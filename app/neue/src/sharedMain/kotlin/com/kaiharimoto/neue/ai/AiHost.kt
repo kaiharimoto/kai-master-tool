@@ -163,7 +163,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             if (spec.name !in agent.role.tools) return result(call, fail("${spec.name} is not one of a ${agent.role.name}'s tools."))
             // One deck for the checks and the tool alike (the red team): a write naming none, or "open", is given the deck the
             // claims are judged on, so a pinned session and the builder's deck can never part them.
-            val input = withDeck(spec.name, call.input)
+            val input = withDeck(spec, call.input, agent)
             // An agent of Ai's code (W.4f) runs only the packages its recipe names, of the open deck.
             if (agent.role.name.startsWith(AgentRecipe.PREFIX) && spec.name == "code_run") {
                 if (ToolArgs.string(input, "name")?.trim() !in agent.role.packages) {
@@ -689,12 +689,18 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         it.mode in AiSession.DECK_MODES || name == "reader_guide" || name == "memory" || name == "session_report"
     }?.deckId ?: state.deckId
 
-    /** [i] with the deck the claims are judged on put in as `deck_id`, for a tool that takes one and was given none or "open". */
-    private fun withDeck(name: String, i: JsonObject): JsonObject {
-        if (name !in ClaimScope.DECK_WRITES) return i
+    /**
+     * [i] with the deck the claims are judged on put in as `deck_id`, for a write that takes one and was given none or "open".
+     * A Heavy Swarm unit's is its campaign's for every tool that takes one, whatever deck is open (B811): it studies one deck all
+     * night, and the builder's put in its place had every write refused.
+     */
+    private fun withDeck(spec: ToolSpec, i: JsonObject, agent: CrewRun): JsonObject {
+        val unit = if (agent.crew.startsWith(Swarms.PREFIX) && ai.prefs.heavySwarm && h.swarmStarted) h.swarm.unitOf(agent.crew) else null
+        val takes = if (unit != null) "deck_id" in (spec.schema["properties"] as? JsonObject).orEmpty() else spec.name in ClaimScope.DECK_WRITES
+        if (!takes) return i
         val given = ToolArgs.string(i, "deck_id")?.trim()
         if (!given.isNullOrEmpty() && given != "open") return i
-        val deck = claimDeck(name) ?: return i
+        val deck = unit?.deck ?: claimDeck(spec.name) ?: return i
         return JsonObject(i + ("deck_id" to JsonPrimitive(deck)))
     }
 

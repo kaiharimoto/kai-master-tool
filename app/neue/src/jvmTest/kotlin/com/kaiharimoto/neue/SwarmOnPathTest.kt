@@ -27,6 +27,17 @@ import com.kaiharimoto.neue.ai.playbookStored
 import com.kaiharimoto.neue.ai.swarm.SwarmFiles
 import com.kaiharimoto.neue.ai.swarm.SwarmScheduler
 import com.kaiharimoto.neue.ai.swarm.Swarms
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.neue.ai.swarm.SwarmUnit
+import kotlin.test.assertNotEquals
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import com.kaiharimoto.mastertool.core.model.Deck
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -269,5 +280,36 @@ class SwarmOnPathTest {
             h.swarm.campaigns.append(other.id) { n -> CampaignEntry(n, 3, CampaignKinds.UNIT_ENDED, unit = "o$i", unitKind = SwarmScheduler.SEMINAR_READ, why = "failed: it broke off") }
         }
         assertNull(scheduler.nextSeminarPart(other))
+    }
+
+    /** A unit's write that names no deck is its campaign's, whatever deck is open in the builder: a unit drafts all night (B811). */
+    @Test
+    fun aUnitDraftsForItsCampaignsDeckWhateverDeckIsOpen() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val deck = "deck-away-" + UUID.randomUUID().toString().take(8)
+        val c = campaign(h, deck)
+        val crew = Swarms.PREFIX + deck
+        val draft = Draft("u1", campaign = c.id, unit = "u1", resource = "playbook:$deck", deck = deck)
+        h.swarm.saveDraft(draft)
+        h.ai.crews.begin(crew, h.swarm.unitProfile(deck))
+        h.swarm.units[crew] = SwarmUnit(c.id, "u1", deck, crew, "brief", draft, h.swarm::saveDraft) { x -> h.swarm.draft(x.campaign, x.id) }
+        try {
+            assertNotEquals(deck, h.builder.deckId, "its deck is not the one open")
+            val entry = """{"kind":"principle","title":"Hold the lantern","body":"Keep it for their starter, and never for their second monster.","sources":["Ai's own study"]}"""
+            for ((n, named) in listOf("", ""","deck_id":"open"""").withIndex()) {
+                val input = Json.parseToJsonElement("""{"op":"add","entry":${entry.replace("lantern", "lantern $n")}$named}""").jsonObject
+                val said = withContext(CrewRun(crew, "t1", Roles.WORKER, AiSession.MODE_CHAT)) { h.ai.host.run(Part.ToolUse("w$n", "playbook_write", input)) }
+                assertFalse(said.isError, said.content)
+            }
+            assertEquals(2, h.swarm.draft(c.id, "u1")!!.ops.size)
+            // What it reads is of its own deck too.
+            h.deps.deckRepository.save(deck, "Its deck", Deck(emptyList(), emptyList(), emptyList()))
+            val read = withContext(CrewRun(crew, "t1", Roles.WORKER, AiSession.MODE_CHAT)) { h.ai.host.run(Part.ToolUse("r", "get_deck", JsonObject(emptyMap()))) }
+            assertTrue("Its deck" in read.content, read.content)
+        } finally {
+            h.swarm.units.remove(crew)
+            h.ai.crews.stop(crew)
+        }
     }
 }
