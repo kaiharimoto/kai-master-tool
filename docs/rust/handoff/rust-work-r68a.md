@@ -27,7 +27,7 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     posts for Ai and what asks the lock are not.
   - *The tunnel*: `Standing::want_tunnel` in `center.rs` says there is none, and `Center::apply` shuts the door whatever
     the settings say. `tunnel.rs` holds the one process for both doors and is tested. Settings' Test needs the query of a
-    request, which the door leaves out: R6.7b's session was told.
+    request, which the door says since `d673ca6cb` (`Head.query`).
   - *Updating, and Keep Neue running*: nothing of either is run or reached from here, and a law test says so.
   - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not here.
 - **The window's tree is not Kotlin's**. Kotlin reads what the window tells Java's accessibility. This app tells no system anything
@@ -83,8 +83,9 @@ Brief: `docs/harness/briefs/r714.md`.
     `health_pins.rs` pins the Kotlin.
 - **Mended since**, from improve-a's reading: a deck Auto save could not write is tried again and, where it fails, keeps the app from
   starting again; minutes that waited together end it once; a dialog that stands is somebody there; `rest_law.rs` counts every
-  wait, wake and frame asked for, however it is written; `main.rs` is held to what it passes on.
-- **Next**: improve-a's word on those mends.
+  wait, wake and frame asked for, however it is written; `main.rs` is held to what it passes on. An empty deck that was
+  never saved holds nothing up.
+- **Reviewed**: improve-a said yes at `0b936bc1e`.
 - **The soak** draws every page there is on a desk, a tablet and a phone, at rest and with everything moving, and fails a
   page that grows by more than 8 MB three times over. CI runs it short on every system, as a test of `neue-app`. By hand:
   `NEUE_SOAK_FRAMES=100000 NEUE_SOAK_WINDOW=desk cargo test --release -p neue-app soak -- --nocapture --test-threads=1`.
@@ -139,10 +140,7 @@ Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68
   three), with fifteen lanes, `operator-*`. Exporters `ParityOperatorDesk.kt` and `ParityOperator.kt`, runners
   `neue-lanes/src/operator_desk.rs` and `operator.rs`, wrong ports `mutants/operator.rs`. `neue-net` reads releases through
   the core's `github_release_api`. The lead's branch of 23 December is merged in.
-- **Mended since**, from improve-a's reading: a deck Auto save could not write is tried again and, where it fails, keeps the app from
-  starting again; minutes that waited together end it once; a dialog that stands is somebody there; `rest_law.rs` counts every
-  wait, wake and frame asked for, however it is written; `main.rs` is held to what it passes on.
-- **Next**: improve-a's word on those mends.
+- **Next**: the reviewer's findings. Nothing else is in hand.
 - **Checks run**: fifteen lanes, 7,088 cases, none differing, and none on random inputs 1000 to 1599 and 2000 to 2799.
   All 247 wrong ports are caught (eight added after critic A: a line break kept in a header field, one a field). Of 3,874 small mistakes 3,725 are caught, 22 do not compile and 127 get through. Those
   were read one by one: they change nothing, or only the words of an error the lanes hold as "it throws". Format, clippy,
