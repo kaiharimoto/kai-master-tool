@@ -281,7 +281,7 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         keep_match(host, root);
         // This phone as a remote of the person's desk, once they scan its code in Settings.
         let keys = Box::new(remote_keys::PhoneKeys);
-        let follows = Follows { follow: remote_keys::follow, notice: remote_keys::notice };
+        let follows = Follows { follow: |desk| ways::AWAKE.hold("desk", desk), notice: remote_keys::notice };
         crate::remote::joined(&mut host.app, DataRoot::clone(root), keys, follows);
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
         // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
