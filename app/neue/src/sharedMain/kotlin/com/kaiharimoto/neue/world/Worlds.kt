@@ -151,6 +151,10 @@ class Worlds(val dir: File) {
 
     val terminal = mutableStateListOf<TermLine>()
 
+    /** Every line the Terminal was given, those it let go of too: it holds [MAX_TERMINAL], and goes on. */
+    var printed by mutableStateOf(0L)
+        private set
+
     /** What is running, in words, or null. */
     var running by mutableStateOf<String?>(null)
         private set
@@ -435,6 +439,13 @@ class Worlds(val dir: File) {
         "Renamed $from to $dest."
     }
 
+    /** A new file of the person's, empty; a name that is taken is refused, or what it holds would be written over. */
+    suspend fun create(path: String): Result<String> {
+        val safe = WorldPaths.safe(path)
+        if (safe != null && readRaw(safe) != null) return Result.failure(IllegalArgumentException("There is a $safe already."))
+        return write(path, "", WorldEvent.YOU)
+    }
+
     /** The person's own edit in the editor, saved. */
     fun saveEditor() {
         val path = editorPath ?: return
@@ -500,6 +511,7 @@ class Worlds(val dir: File) {
         refreshFiles()
         terminal.clear()
         terminal += lines
+        printed += lines.size
         activity = events
         apps.load(root(w))
         showFile(editor)
@@ -738,6 +750,7 @@ class Worlds(val dir: File) {
     private fun line(kind: TermLine.Kind, text: String) {
         scope.launch {
             terminal += TermLine(kind, text)
+            printed++
             if (terminal.size > MAX_TERMINAL) terminal.removeRange(0, terminal.size - MAX_TERMINAL)
         }
     }

@@ -216,7 +216,7 @@ impl Default for World {
             breath: 0.0,
             breathed: 0,
             stepped: None,
-            lines: thoughts::FollowEnd::default(),
+            lines: thoughts::FollowEnd::from_end(),
             said: thoughts::FollowEnd::default(),
             surf: browser::Surf::default(),
             stream: thoughts::Stream::default(),
@@ -763,7 +763,8 @@ impl World {
     /// The lists that follow their end: the Terminal's and Thoughts' while their reader is there, and the editor's while Ai types into it. The
     /// caret brought into view after a key. Whether any moved.
     fn scrolls(&mut self, app: &mut App, w: &Worlds, drawn: &Drawn<'_>) -> bool {
-        let printed = (w.open.as_ref().map(|w| w.id.clone()), w.terminal.len());
+        // Counted with those it let go of: one that holds its most lines grows no more, and still has new ones.
+        let printed = (w.open.as_ref().map(|w| w.id.clone()), w.printed());
         let mut moved = self.lines.keep(app, drawn, terminal::SCROLL, printed);
         let tail = self.tail(w);
         moved |= self.said.keep(app, drawn, thoughts::SCROLL, tail);
@@ -1096,7 +1097,10 @@ impl Page for World {
                 }
                 changed |= self.follow_made(app, w);
             }
+            // The place of a window put away is let go of, which is another picture too.
+            let places = app.scrolls.len();
             self.measured(app, w, drawn);
+            changed |= app.scrolls.len() != places;
             changed |= self.settles_library(app, w);
             changed |= self.settles_study(app, w);
             changed |= self.settles_thoughts(app, w);

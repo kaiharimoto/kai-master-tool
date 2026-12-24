@@ -134,6 +134,17 @@ on the panel's composer, and the cards an answer names are words.
 - The Browser's tips say `Alt ←` and `Ctrl T` on a Mac too, where the keys are others (`browser/`). Here they are read off the
   keyboard's table.
 
+## B669 to B672, mended in both apps
+
+- **B669**: a name a world refuses is said in its dialog, which stays with what was typed. Found beside it: **New file with the
+  name of one that is there emptied it**, in both. It is refused now (`Worlds.create`, `create_file`).
+- **B670**: the Terminal opens at its last line, and goes on with it once it holds its most lines (`printed` counts those it let
+  go of). Thoughts still opens at its top, with a `FollowEnd` of its own in Kotlin.
+- **B671**: an empty cell is no end of a heat map's scale (`Heatmap.min`, `max`). Rust had it too: `world-boards` held NaN.
+- **B672**: nothing hides "Needs Python allowed" for its eight seconds (`AvatarStatus.resolve`).
+- Kotlin's tests: `FollowEndTest`, `WorldsTest`, `WorldTest`, `AvatarStatusTest`. Lanes written again: `world-boards`,
+  `world-status`.
+
 ## Rows for BUGS.md
 
 | No. | What happens | Where | Fixed? |

@@ -414,15 +414,22 @@ pub(super) struct FollowEnd {
     /// Where it was left, and how far down it went then.
     ends: f32,
     most: f32,
+    /// It opens at its end, as the Terminal does; Thoughts is read from its top.
+    from_end: bool,
 }
 
 impl Default for FollowEnd {
     fn default() -> Self {
-        FollowEnd { follow: ChatFollow::new(true), shown: None, ends: 0.0, most: 0.0 }
+        FollowEnd { follow: ChatFollow::new(true), shown: None, ends: 0.0, most: 0.0, from_end: false }
     }
 }
 
 impl FollowEnd {
+    /// One that opens at its end.
+    pub fn from_end() -> Self {
+        FollowEnd { from_end: true, ..FollowEnd::default() }
+    }
+
     /// The list called `list`, which shows `now`. Whether it moved.
     pub fn keep(&mut self, app: &mut App, drawn: &Drawn<'_>, list: &str, now: (Option<String>, usize)) -> bool {
         let Some((_, most)) = drawn.placed.scroll(list) else {
@@ -430,7 +437,9 @@ impl FollowEnd {
             return false;
         };
         let (most, at) = (most as f32, app.scrolls.get(list).copied().unwrap_or(0.0));
-        if self.shown.is_none() {
+        if self.shown.is_none() && self.from_end {
+            self.follow = ChatFollow::new(true);
+        } else if self.shown.is_none() {
             // As its window opens it is read from its top, and followed only when there is no more of it than that.
             self.follow.reader_scrolled(most <= at);
             self.shown = Some(now.clone());

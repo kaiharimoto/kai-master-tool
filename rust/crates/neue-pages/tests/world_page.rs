@@ -479,11 +479,11 @@ fn a_file_is_picked_opened_renamed_and_deleted() {
     assert!(world(&mut w, |x, _| !x.files.contains(&"engine.py3".to_string())));
     w.click("world:files:new");
     assert_eq!(w.why_not("world:dialog:do").as_deref(), Some("Give it a name"));
-    // A path a world cannot have makes nothing and, as in Kotlin, says nothing.
+    // A path a world cannot have makes nothing.
     w.typed("a b.js");
     w.click("world:dialog:do");
     assert_eq!(world(&mut w, |x, _| x.editor_path.clone()).as_deref(), Some("README.md"));
-    w.click("world:files:new");
+    w.hands.dispatch(Input::Key("a", true, false, false));
     w.typed("lib/b.js");
     w.click("world:dialog:do");
     assert_eq!(world(&mut w, |x, _| x.editor_path.clone()).as_deref(), Some("lib/b.js"));
@@ -617,12 +617,12 @@ fn the_terminal_keeps_up_with_its_last_line_only_while_its_reader_is_there() {
     open(&mut w, &[BuiltInApp::Terminal]);
     w.settled();
     let end = |w: &Window| w.hands.page.scroll("scroll:world:terminal").expect("its lines");
-    // Its window opened on more than it holds is read from the top, and follows nothing yet, as Kotlin's does.
+    // Its window opened on more than it holds is at its last line, and goes on with it (B670).
     let (at, most) = end(&w);
-    assert!(most > 0 && at == 0, "{at} of {most}");
-    world(&mut w, |x, _| x.line(LineKind::Out, "not followed"));
+    assert!(most > 0 && at == most, "{at} of {most}");
+    world(&mut w, |x, _| x.line(LineKind::Out, "followed at once"));
     w.settled();
-    assert_eq!(end(&w).0, 0);
+    assert!(end(&w).0 > at && end(&w).0 == end(&w).1);
     let r = rect(&mut w, "terminal");
     w.point((r.center().x as f32, r.center().y as f32 + 48.0));
     wheel(&mut w, 100.0);
@@ -640,6 +640,66 @@ fn the_terminal_keeps_up_with_its_last_line_only_while_its_reader_is_there() {
     world(&mut w, |x, _| x.line(LineKind::Out, "and another"));
     w.settled();
     assert_eq!(end(&w).0, end(&w).1);
+}
+
+/// The terminal holds two thousand lines and goes on: its last is in sight though it grows no more, and not while its reader is
+/// further up (B670).
+#[test]
+fn a_terminal_that_holds_its_most_lines_still_shows_the_newest() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Terminal]);
+    world(&mut w, |x, _| (0..2_000).for_each(|i| x.line(LineKind::Out, format!("line {i}"))));
+    w.settled();
+    assert!(w.says("line 1999"));
+    world(&mut w, |x, _| x.line(LineKind::Out, "the newest\nof two lines"));
+    w.settled();
+    let (at, most) = w.hands.page.scroll("scroll:world:terminal").expect("its lines");
+    assert_eq!(at, most, "{:?}", w.said());
+    let r = rect(&mut w, "terminal");
+    w.point((r.center().x as f32, r.center().y as f32));
+    wheel(&mut w, -8.0);
+    let read = w.hands.page.scroll("scroll:world:terminal").expect("its lines").0;
+    world(&mut w, |x, _| x.line(LineKind::Out, "one more"));
+    w.settled();
+    assert!(w.hands.page.scroll("scroll:world:terminal").expect("its lines").0 <= read);
+}
+
+/// A name a world refuses is said in its dialog, which stays with what was typed; a new file never empties one that is there
+/// (B669).
+#[test]
+fn a_name_refused_is_said_and_nothing_is_written_over() {
+    let mut w = desk();
+    open(&mut w, &[BuiltInApp::Files]);
+    let had = world(&mut w, |x, _| x.peek("engine.py"));
+    assert!(had.as_ref().is_some_and(|text| !text.is_empty()));
+    let files = world(&mut w, |x, _| x.files.clone());
+    w.click("world:files:new");
+    w.typed("engine.py");
+    w.key("enter");
+    assert!(w.says("New file") && w.says("There is a engine.py already."), "{:?}", w.said());
+    assert_eq!(world(&mut w, |x, _| x.peek("engine.py")), had);
+    w.typed("x");
+    assert!(!w.says("There is a engine.py already."), "another name is not refused yet");
+    for _ in 0.."engine.pyx".len() {
+        w.key("backspace");
+    }
+    w.typed("../out.md");
+    w.click("world:dialog:do");
+    assert!(w.mentions("is not a path inside the world"), "{:?}", w.said());
+    assert_eq!(world(&mut w, |x, _| x.files.clone()), files);
+    w.key("escape");
+    w.right_click("world:file:engine.py");
+    w.click("menu:world:rename");
+    w.hands.dispatch(Input::Key("a", true, false, false));
+    w.typed("openings.js");
+    w.key("enter");
+    assert!(w.says("Rename engine.py") && w.says("There is a openings.js already."));
+    assert_eq!(world(&mut w, |x, _| x.files.clone()), files);
+    w.hands.dispatch(Input::Key("a", true, false, false));
+    w.typed("lib/engine.py");
+    w.key("enter");
+    assert!(!w.says("Rename engine.py"));
+    assert!(world(&mut w, |x, _| x.files.contains(&"lib/engine.py".to_string())));
 }
 
 // ---- By itself ----

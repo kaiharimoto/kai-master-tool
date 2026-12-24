@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"df590731187b8de1a40bd71d7907f015f22da241","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"1633917843d1c011f9c829e45e9e5f506d835abd","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -358,7 +358,7 @@
 "world-api":{"file":"world-api.json","kotlin":"com.kaiharimoto.mastertool.core.world.WorldApi","cases":116,"sha256":"b93bd72a33af3a36bb05f4dd40474684afb7c3ec3f7536d2d2a5655e42271b33"},
 "world-apps":{"file":"world-apps.json","kotlin":"com.kaiharimoto.mastertool.core.world.apps: AppCodec, AppManifest, AppEvents, LiveThrottle, AppRunner.check","cases":53,"sha256":"4ff22962d2ad1e7cfdbe076ff6b22cd92c9fc31c17c9033ea0b20db83d7f6e7e"},
 "world-avatar":{"file":"world-avatar.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk: AvatarPilot, AvatarTargets","cases":54,"sha256":"d96b2e7341a006324ed7791920de013584318749475fda02f9620e1e0077ce9a"},
-"world-boards":{"file":"world-boards.json","kotlin":"com.kaiharimoto.mastertool.core.world: ShowSpec, WorldChart, WorldGraph, WorldTable, WorldStat","cases":107,"sha256":"67bbaeacb06eec313a77252c283d3ccca9d64a79432550ed89836089a1d67f1a"},
+"world-boards":{"file":"world-boards.json","kotlin":"com.kaiharimoto.mastertool.core.world: ShowSpec, WorldChart, WorldGraph, WorldTable, WorldStat","cases":107,"sha256":"46613110f89b93060c7d55f98c3e19618d9802b15504fd6d4943e3beb669d8a8"},
 "world-decks":{"file":"world-decks.json","kotlin":"com.kaiharimoto.mastertool.core.world: DeckInstruments, CardText, Instruments, Study","cases":12,"sha256":"1dce684dd14221861719feda31ede6b6f47bb462352299637ad419b9dde5ed80"},
 "world-desk":{"file":"world-desk.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk: Desk.step (DeskReducer), DeskTidy, DeskCodec, AppRef, BuiltInApp","cases":99,"sha256":"df3c9d1008aa9026839ac7490bd0d7ce9ddae338433c8b91fab3e11e3a269a04"},
 "world-focus":{"file":"world-focus.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk: FocusPolicy, PersonState.busy","cases":4,"sha256":"3d5962174efbb6474cb4f62a4935561d2abb501d3fb2a2b1a5a9ba8c76d7877f"},
@@ -375,7 +375,7 @@
 "world-pages":{"file":"world-pages.json","kotlin":"com.kaiharimoto.mastertool.core.world: RunLog, WorldPage, WorldLimits, WorldPrelude, FxPrelude; core.world.apps: AppLimits, AppPaths, AppPrelude","cases":20,"sha256":"5c22fd7a21e9868a6efba4c11edab7be6a2d280e85e83876187d386daa7022e9"},
 "world-path":{"file":"world-path.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk.AvatarPath; core.motion: FamilyEase, DeskLean.approach","cases":48,"sha256":"df5c3811f274d3576c59084bc156456c6b8f3a31d9ec13c351c3ba8b72c05edc"},
 "world-stats":{"file":"world-stats.json","kotlin":"com.kaiharimoto.mastertool.core.world.WorldStats","cases":72,"sha256":"fc51e7cb2aafa01584e0daf3d305ce02b57c0e53f3adb3d04d1b67ad21bdf937"},
-"world-status":{"file":"world-status.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk.AvatarStatus","cases":13,"sha256":"02d7302b7b1159481ab271b3fe5cb10665f9888c3c77c42783044f0f4b7e0a39"},
+"world-status":{"file":"world-status.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk.AvatarStatus","cases":13,"sha256":"c2ebe89f5f23d3a8bb4f4b03465e37efff43e30a9e48c32e596d22ad469c88b7"},
 "world-table":{"file":"world-table.json","kotlin":"com.kaiharimoto.mastertool.core.world.WorldApi: the duel tables a script opens","cases":13,"sha256":"6b24c3612d544478161e62cc3c13d9426a373181b0955754bd69d216b0f0c7a5"},
 "world-tabs":{"file":"world-tabs.json","kotlin":"com.kaiharimoto.mastertool.core.world.desk: BrowserTabs, TabStrip, TabTitles","cases":46,"sha256":"85c9f270bfa147679774f9ee76fc864a1f98b3b5ff515c49f1801d338f7b87b6"},
 "world-terminal":{"file":"world-terminal.json","kotlin":"com.kaiharimoto.mastertool.core.world: TerminalCommand, TerminalHistory","cases":13,"sha256":"055f24f212339e0c3efb033678c09a384193ea3a69d048d008ff4e9535b53c55"},

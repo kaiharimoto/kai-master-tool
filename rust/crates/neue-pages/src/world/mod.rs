@@ -688,6 +688,18 @@ impl Worlds {
         Ok(format!("Deleted {safe}.{}", heard.map(|h| format!("\n{h}")).unwrap_or_default()))
     }
 
+    /// `create(path)`: a new file of the person's, empty.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not made: a name that is taken is refused, or what is there would be written over.
+    pub fn create_file(&mut self, app: &mut App, path: &str) -> Result<Written, String> {
+        if let Some(there) = safe(path).filter(|safe| self.peek(safe).is_some()) {
+            return Err(format!("There is a {there} already."));
+        }
+        self.write(app, path, "", YOU)
+    }
+
     /// `rename(path, to)`.
     ///
     /// # Errors
@@ -819,6 +831,11 @@ impl Worlds {
     pub fn clear_terminal(&mut self) {
         self.forgotten += self.terminal.len() as u64;
         self.terminal = Vec::new();
+    }
+
+    /// Every line the Terminal was given, those it let go of too.
+    pub fn printed(&self) -> usize {
+        usize::try_from(self.forgotten).unwrap_or(usize::MAX).saturating_add(self.terminal.len())
     }
 
     /// A line in the terminal.
