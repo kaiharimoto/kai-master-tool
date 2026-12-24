@@ -28,6 +28,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **R7.5** (`rust-work/r62-book` at `37e2d77f3`): merged on `review/c` with my eight mends and their tests (`a82c01431`,
   `d6f5e65c2`), its builder told. The record is in [R7](../R7.md). 52 mistakes planted, the count in the record. The whole gate runs on it. Its
   builder's second piece is to come: reviewer A's nine and twelve tests of mine.
-- **R6.7c** (`rust-work/r67c`): `tools/policy.rs` read at `e761fd917` beside `AiHost.kt` and `ToolTiers.kt`, nothing to send. The
-  rest is unread.
-- **Next**: R7.5's gate, then R6.7c once critic A's musts are mended. R7.6c is usability/practice's.
+- **R7.5's second piece** (`rust-work/r62-book` to `9b78cb3f7`), **R7.10d** (`rust-work/r67b-apps` to `f91b315a1`, picked without
+  the Lounge) and **the Mapper's tools** (`cd5b41215` and `950078e20` of `rust-work/r67c`), joined on the lead's `fe9810249`. The
+  records are in [R7](../R7.md).
+- **R6.7c** (`rust-work/r67c`): `tools/policy.rs` read at `e761fd917` beside `AiHost.kt` and `ToolTiers.kt`, nothing to send. What
+  is left of it for whoever joins next: `3f2e8a86f` (the training's tools), `ce56d1117` and `9f7e2b18b` (the effects'), `8ba59af47`
+  and `aafb79a15`. A preset not written is mended here already, as `9f7e2b18b` does it.
+- **Next**: one whole gate over all of it, then what the lead gives.
