@@ -64,10 +64,12 @@ pub mod what {
     pub const WORDS: i32 = 17;
     /// A folder to sync with, from the system's picker, its grant kept.
     pub const CHOOSE_FOLDER: i32 = 18;
+    /// A photo taken with the device's own camera, for Ai to see.
+    pub const PHOTO: i32 = 19;
     /// A take's camera, microphone or encoder, after `voice::what`'s: what `neue_takes::phone` asks.
-    pub const TAKES: i32 = 24;
+    pub const TAKES: i32 = 25;
     /// A video to the share sheet: its name, and where it is.
-    pub const SHARE_VIDEO: i32 = 25;
+    pub const SHARE_VIDEO: i32 = 26;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -149,12 +151,14 @@ pub struct Asks {
     whose: Whose,
     /// What is said once a file is on the share sheet: nothing for one whose sheet says it all.
     given: String,
+    /// Whether the clipboard's words are to be pasted where it holds no picture: into Ai's message.
+    or_words: bool,
 }
 
 impl Asks {
     /// Nothing asked by this process yet; and who asked the one before it, whose answer may be on its way.
     pub fn after(root: Option<&DataRoot>) -> Self {
-        Asks { reading: None, whose: Whose::kept(root), given: String::new() }
+        Asks { reading: None, whose: Whose::kept(root), given: String::new(), or_words: false }
     }
 
     /// Who asks now, kept for the app Android may make in this one's place.
@@ -201,7 +205,15 @@ impl Asks {
                 },
                 Ask::PasteWords => ask(app, what::WORDS, "", ""),
                 Ask::ChoosePicture => ask(app, what::PICTURE, "", ""),
-                Ask::PastePicture => ask(app, what::PASTE, "", ""),
+                Ask::PastePicture => {
+                    self.or_words = false;
+                    ask(app, what::PASTE, "", "");
+                }
+                Ask::PasteForAi => {
+                    self.or_words = true;
+                    ask(app, what::PASTE, "", "");
+                }
+                Ask::TakePhoto => ask(app, what::PHOTO, "", ""),
                 Ask::ChooseBackup => ask(app, what::BACKUP, "", ""),
                 Ask::KeepPicture { name, png, missing } => {
                     self.given = if missing == 0 {
@@ -272,12 +284,12 @@ impl Asks {
 
     /// A file larger than its kind may be. Whoever handed it over, the person chose it, and is told.
     fn too_large(&mut self, host: &mut Host, from: i32, why: &str) {
-        let picture = matches!(from, what::SCAN_PICTURE | what::PICTURE | what::PASTE);
+        let picture = matches!(from, what::SCAN_PICTURE | what::PICTURE | what::PASTE | what::PHOTO);
         if from == what::SCAN_PICTURE {
             self.reading = None;
         }
         // A card's picture was asked for by no deck's import, so what one waits for stays.
-        if !matches!(from, what::HANDED | what::PICTURE | what::PASTE) {
+        if !matches!(from, what::HANDED | what::PICTURE | what::PASTE | what::PHOTO) {
             self.whose.taken(host.app.folder.as_ref());
         }
         say(ASK, &format!("{}: too large", source(from)));
@@ -313,11 +325,7 @@ impl Asks {
 
     fn take(&mut self, app: &AndroidApp, host: &mut Host, answer: Answer) {
         match answer {
-            Answer::Ended { ask: what::PIN, outcome: ended, text, .. } => {
-                let asked = ended == outcome::DONE;
-                say(ASK, &format!("shortcut: {} {text}", if asked { "the launcher was asked" } else { "not asked" }));
-                host.pinned(asked);
-            }
+            Answer::Ended { ask: what::PIN, outcome: ended, text, .. } => pinned(host, ended == outcome::DONE, &text),
             Answer::Ended { ask: what::SHARE_VIDEO, outcome: ended, name, text } => {
                 video_shared(host, ended == outcome::DONE, &name, &text);
             }
@@ -368,16 +376,21 @@ impl Asks {
             Answer::Codes { ask: from, texts } => self.codes(app, host, from, &texts),
             Answer::Picked { ask: from, name, bytes } => {
                 say(ASK, &format!("{}: {name}, {} bytes", source(from), bytes.len()));
+                self.or_words = false;
                 let what = if from == what::BACKUP { Opens::Backup } else { Opens::Picture };
                 host.answered(neue_host::system::Answer::Opened(what, name, Ok(bytes)));
             }
             Answer::Ended {
-                ask: from @ (what::PICTURE | what::PASTE | what::BACKUP | what::GIVE),
+                ask: from @ (what::PICTURE | what::PASTE | what::PHOTO | what::BACKUP | what::GIVE),
                 outcome: ended,
                 name,
                 text,
             } => {
                 say(ASK, &format!("{}: {ended} {text}", source(from)));
+                if from == what::PASTE && std::mem::take(&mut self.or_words) {
+                    ask(app, what::WORDS, "", "");
+                    return;
+                }
                 if let Some(said) = self.ended(from, ended, &name, text) {
                     host.app.note(said);
                 }
@@ -427,6 +440,15 @@ fn video_shared(host: &mut Host, shared: bool, name: &str, why: &str) {
     }
 }
 
+/// Whether the launcher was asked for the shortcut, and what it said of it.
+fn pinned(host: &mut Host, asked: bool, text: &str) {
+    say(ASK, &format!("shortcut: {}", if asked { "the launcher was asked" } else { "not asked" }));
+    if !text.is_empty() {
+        say(ASK, &format!("shortcut: {text}"));
+    }
+    host.pinned(asked);
+}
+
 /// Words put on the clipboard, with the note to say of them, or read from it for the field that has the keys.
 fn clipboard(host: &mut Host, from: i32, ended: i32, (name, text): (String, String)) {
     if from == what::WORDS {
@@ -463,6 +485,7 @@ fn source(what: i32) -> &'static str {
         what::BROWSE => "page",
         what::PICTURE => "a card's picture",
         what::PASTE => "the clipboard's picture",
+        what::PHOTO => "a photo",
         what::CHOOSE_FOLDER => "folder",
         what::COPY => "copy",
         what::BACKUP => "backup",

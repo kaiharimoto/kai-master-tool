@@ -11,15 +11,15 @@ use neue_sound::recognised::{System, SystemVoice, Told};
 /// `NeueActivity.ask`'s numbers for it, after [`crate::asks`]' own.
 pub mod what {
     /// Listen: a number and `command` or `words`; then the words likely to be said, a line each.
-    pub const LISTEN: i32 = 19;
+    pub const LISTEN: i32 = 20;
     /// The listening of a number is over, and what was said is still wanted.
-    pub const STOP: i32 = 20;
+    pub const STOP: i32 = 21;
     /// Nothing of the listening of a number is wanted.
-    pub const LET_GO: i32 = 21;
+    pub const LET_GO: i32 = 22;
     /// Read aloud: a number and a pace; then the words.
-    pub const READ: i32 = 22;
+    pub const READ: i32 = 23;
     /// Whatever is being read stops.
-    pub const HUSH: i32 = 23;
+    pub const HUSH: i32 = 24;
 }
 
 /// Something asked of Java.
@@ -139,12 +139,12 @@ mod tests {
         phone.hush();
         let asked: Vec<_> = phone.0.take().into_iter().map(|a| (a.what, a.first, a.second)).collect();
         let expected = [
-            (19, "7 command", "Paper Lantern & Moth\nend turn"),
-            (19, "8 words", ""),
-            (20, "7", ""),
+            (20, "7 command", "Paper Lantern & Moth\nend turn"),
+            (20, "8 words", ""),
             (21, "7", ""),
-            (22, "9 1.25", "two\nlines"),
-            (23, "", ""),
+            (22, "7", ""),
+            (23, "9 1.25", "two\nlines"),
+            (24, "", ""),
         ];
         assert_eq!(asked, expected.map(|(what, first, second)| (what, first.to_string(), second.to_string())));
         assert!(phone.0.take().is_empty());

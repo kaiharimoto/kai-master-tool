@@ -233,7 +233,7 @@ fn kept(
     }
     if !found.records.is_empty() {
         let path = brain_checks::path(deck);
-        let had = brain_checks::read(files::read(app, &path).as_deref());
+        let had = brain_checks::read(files::known(app, &path)?.as_deref());
         let all = found.records.into_iter().fold(had, |all, r| brain_checks::put(&all, r));
         files::write(app, &path, &brain_checks::write(&all))?;
     }
@@ -287,7 +287,7 @@ fn looked_into(app: &mut App, name: &str, deck: &str, items: &[BrainItem], i: &O
     candidates.extend(miners::dead_ends(&hands, &named));
     candidates.extend(miners::shootout(&lifts));
     let (path, at) = (hypotheses::path(deck), now());
-    let judged = hypotheses::judge(&hypotheses::read(files::read(app, &path).as_deref()), &games, deck, at);
+    let judged = hypotheses::judge(&hypotheses::read(files::known(app, &path)?.as_deref()), &games, deck, at);
     if name == "brain_hypothesis" {
         let of = tool_spec::string(i, "candidate").map(kotlin::trim);
         let c = candidates.iter().find(|c| Some(c.id.as_str()) == of);

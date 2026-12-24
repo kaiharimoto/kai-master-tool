@@ -23,7 +23,9 @@ import com.kaiharimoto.neue.ai.guideHtmlDeck
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.FileToChange
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.UnreadableFile
 import com.kaiharimoto.neue.res.Res
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
@@ -47,7 +49,18 @@ import java.io.File
 class SitePublisher(private val h: NeueHolders) {
     private val file = File(Platform.dataDir, SitePublish.STATE)
 
-    var state by mutableStateOf(SitePublish.read(runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()))
+    /** What is kept, or null while it is there and cannot be read: what is up is not known then, and never written over (B430). */
+    private fun kept(): SiteState? = try {
+        SitePublish.read(FileToChange.read(file, SitePublish.STATE, { it }, tries = 1))
+    } catch (e: UnreadableFile) {
+        null
+    }
+
+    /** Whether what is kept could not be read yet, so that nothing is known of what is up. */
+    var unread by mutableStateOf(false)
+        private set
+
+    var state by mutableStateOf(kept() ?: SiteState().also { unread = true })
         private set
 
     var hasToken by mutableStateOf(SecretStore.get(SitePublish.TOKEN) != null)
@@ -74,10 +87,19 @@ class SitePublisher(private val h: NeueHolders) {
 
     /** Why nothing can be published yet, in words, or null when the site is set up. */
     val problem: String?
-        get() = SitePublish.repoProblem(state.repo) ?: SitePublish.branchProblem(state.branch)
+        get() = if (unread) UNREAD else SitePublish.repoProblem(state.repo) ?: SitePublish.branchProblem(state.branch)
             ?: if (!hasToken) "Save a token for the repository first (Settings › Your site)." else null
 
     val ready: Boolean get() = problem == null
+
+    /** Whether what is kept is known, asked again when it was not; [said] says so when it still is not. */
+    private fun known(): Boolean {
+        if (!unread) return true
+        val s = kept() ?: run { said = UNREAD; return false }
+        state = s
+        unread = false
+        return true
+    }
 
     private fun save(s: SiteState) {
         state = s
@@ -90,6 +112,10 @@ class SitePublisher(private val h: NeueHolders) {
     fun setRepo(typed: String, branch: String) {
         val repo = SitePublish.repoOf(typed)
         val b = branch.trim().ifBlank { "main" }
+        if (!known()) {
+            h.neue.note = Note(UNREAD, lastsMs = 10_000)
+            return
+        }
         if (repo == state.repo && b == state.branch) return
         save(if (repo == state.repo) state.copy(branch = b) else SiteState(repo = repo, branch = b))
     }
@@ -113,6 +139,7 @@ class SitePublisher(private val h: NeueHolders) {
 
     /** Reads the repository's copies of the files Publish writes, and names those this app did not write. */
     suspend fun checkForeign() {
+        known()
         foreign = null
         foreignProblem = null
         if (problem != null) {
@@ -177,6 +204,7 @@ class SitePublisher(private val h: NeueHolders) {
 
     /** Reads again whether the guide that is up has changed since: Settings calls it as it opens. */
     suspend fun refresh() {
+        if (unread && known() && working == null) downIfGone()
         val s = state
         orphan = s.deck.isNotBlank() && h.deps.deckRepository.byId(s.deck) == null
         behind = s.deck.isNotBlank() && SitePublish.behind(s, book(s.deck)?.updatedAt ?: 0)
@@ -185,6 +213,10 @@ class SitePublisher(private val h: NeueHolders) {
     /** The person's yes: [deckId]'s guide goes up as it is now, in place of whatever was there. */
     fun publish(deckId: String) {
         if (working != null) return
+        if (!known()) {
+            h.neue.note = Note(UNREAD, lastsMs = 10_000)
+            return
+        }
         // A deck that came back (from a backup, or another device) goes up as any other: this click is the later word.
         gone -= deckId
         goneElsewhere -= deckId
@@ -200,6 +232,7 @@ class SitePublisher(private val h: NeueHolders) {
      */
     fun forgetDeck(id: String) {
         gone += id
+        known()
         if (asking == id) asking = null
         // Whatever is under way is let finish: it may be this very guide going up.
         if (working == null) downIfGone()
@@ -218,6 +251,7 @@ class SitePublisher(private val h: NeueHolders) {
      */
     fun deletedElsewhere(id: String) {
         goneElsewhere += id
+        known()
         if (asking == id) asking = null
         if (working == null) tellOrphan()
     }
@@ -236,7 +270,16 @@ class SitePublisher(private val h: NeueHolders) {
      * Settings › Your site keeps its Take down: what is still up is never forgotten (B426).
      */
     private fun downIfGone() {
-        if (state.deck.isBlank() || state.deck !in gone) return
+        val deck = state.deck
+        if (deck.isBlank() || deck !in gone) return
+        scope.launch {
+            // One that came back since, from a backup or another device, keeps its guide.
+            if (h.deps.deckRepository.byId(deck) != null) gone -= deck
+            else if (working == null && state.deck == deck) takeDownGone()
+        }
+    }
+
+    private fun takeDownGone() {
         val title = state.title
         val stillUp = "“$title” is still up on your site, though its deck is gone. Take it down in Settings › Your site."
         problem?.let {
@@ -315,8 +358,8 @@ class SitePublisher(private val h: NeueHolders) {
         // The placeholder wears the mark too, so the address keeps its icon while no guide is up.
         val page = SiteHead.into(SitePublish.PLACEHOLDER, "Guide", SiteHead.description("Guide", ""), state.address)
         upload(page.encodeToByteArray(), SitePublish.TAKE_DOWN)?.let { return it }
-        putMark()?.let { return it }
         save(state.copy(deck = "", title = "", publishedAt = System.currentTimeMillis(), bookAt = 0, pageHash = Sha256.hex(page)))
+        putMark()?.let { return "The guide is taken down at ${SitePublish.shownAt(state)}, but the icon could not be written: $it" }
         return "Taken down: ${SitePublish.shownAt(state)} shows the placeholder in a minute or two. The icon files stay, so the address keeps its icon."
     }
 
@@ -395,6 +438,8 @@ class SitePublisher(private val h: NeueHolders) {
         }
     }
 }
+
+private const val UNREAD = "What is kept of your site is there but could not be read just now, so nothing was changed. Try again in a moment."
 
 /** Git's blob hash of [bytes] (`git hash-object`): what GitHub calls a file's `sha`, so a file there can be told for the app's. */
 internal fun blobSha(bytes: ByteArray): String {

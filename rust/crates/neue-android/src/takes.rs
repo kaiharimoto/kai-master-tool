@@ -56,7 +56,7 @@ mod tests {
             assert!(takes.contains(&format!("case \"{what}\":")), "{what}");
         }
         let (activity, asks) = (read("NeueActivity.java"), include_str!("asks.rs"));
-        for (name, number) in [("TAKES", 24), ("SHARE_VIDEO", 25)] {
+        for (name, number) in [("TAKES", 25), ("SHARE_VIDEO", 26)] {
             assert!(activity.contains(&format!("static final int {name} = {number};")), "{name}");
             assert!(asks.contains(&format!("pub const {name}: i32 = {number};")), "{name}");
         }

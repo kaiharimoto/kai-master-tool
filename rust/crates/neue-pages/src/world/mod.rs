@@ -28,7 +28,7 @@ use neue_core::world::desk::app_ref::{BuiltInApp, is_slug};
 use neue_core::world::desk::avatar_pilot::AiDoes;
 use neue_core::world::world::{AI, Board, EventKind, MAX_BOARDS, SCOPE_DECK, World, WorldEvent, YOU};
 use neue_core::world::world_api::Shown;
-use neue_core::world::world_codec::{lang, safe};
+use neue_core::world::world_codec::{LANG_PY, lang, safe};
 use neue_core::world::world_limits::MAX_FILE;
 use neue_core::world::{world, world_show};
 use neue_script::Host;
@@ -165,6 +165,8 @@ pub struct Worlds {
     pub chosen_in_menu: Option<String>,
     /// The Library: everything Ai knows.
     pub library: Library,
+    /// What runs now may not have the banlists read again.
+    pub(crate) kept_lists: bool,
     disk: WorldFiles,
     running: Option<Running>,
     typing: Option<Typing>,
@@ -267,6 +269,7 @@ impl Worlds {
             ai: None,
             chosen_in_menu: None,
             library: Library::new(app.folder.clone()),
+            kept_lists: false,
             disk: WorldFiles::new(app.folder.clone()),
             running: None,
             typing: None,
@@ -442,6 +445,35 @@ impl Worlds {
     // ---- Reading ----
 
     /// The app's own folder `path` lies in, and the path under it.
+    /// `shared(path)`: whether `path` is in one of the app's folders that every world sees.
+    pub(crate) fn shared(&self, path: &str) -> bool {
+        safe(path).is_some_and(|path| self.mount_of(&path).is_some())
+    }
+
+    /// `holdsOutside`: whether a world may hold words from outside: a program ran in it, which can reach the network and write any
+    /// of its files, or somebody who had read outside changed it. A program's folder is there from the moment one begins; the log
+    /// and the mark say so on the person's other devices too.
+    pub(crate) fn holds_outside(&self, id: &str) -> bool {
+        self.disk.ran_programs(id)
+            || self.marked_outside(id)
+            || self.disk.log(id).iter().any(|e| e.run.as_ref().is_some_and(|r| r.lang == LANG_PY))
+    }
+
+    /// `markOutside`: whatever is read of a world from now on counts as outside: the whole of it and not a file, since a script may
+    /// copy one into another.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written.
+    pub(crate) fn mark_outside(&self, id: &str) -> Result<(), String> {
+        if self.marked_outside(id) { Ok(()) } else { self.disk.mark_outside(id) }
+    }
+
+    /// `markedOutside`.
+    pub(crate) fn marked_outside(&self, id: &str) -> bool {
+        self.disk.marked_outside(id)
+    }
+
     fn mount_of<'p>(&self, path: &'p str) -> Option<(usize, &'p str)> {
         self.mounts.iter().enumerate().find_map(|(i, m)| {
             let rel = path.strip_prefix(m.prefix()).filter(|rel| !rel.is_empty())?;
@@ -988,6 +1020,6 @@ impl Worlds {
         let files = self.open.as_ref().map(|w| WorldFiles::files_folder(&w.id));
         let mounts = self.mounted(app);
         let known = self.library.ready.then(|| std::sync::Arc::clone(&self.library.catalog));
-        snapshot::take(app, &mut self.pool, Reaches { files, mounts, known })
+        snapshot::take(app, &mut self.pool, Reaches { files, mounts, known }, self.kept_lists)
     }
 }

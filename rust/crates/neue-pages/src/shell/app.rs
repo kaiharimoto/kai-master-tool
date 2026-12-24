@@ -493,6 +493,11 @@ impl App {
     pub fn given(&mut self, name: &str, bytes: &[u8]) {
         self.dropping = false;
         if own_art::is_picture(bytes) {
+            // Ai's panel takes it where it stands open: its head says so while one is carried over the window.
+            if crate::ai::pictures::takes(self) {
+                crate::ai::pictures::attach(self, name, bytes);
+                return;
+            }
             let took = self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, bytes)));
             if took != Some(true) && self.takes(name, bytes) {
                 return;
@@ -632,7 +637,7 @@ impl App {
 
     /// Whether a phone's page is under Ai, which has the whole screen there (`aiSheet`).
     pub(super) fn under_ai(&self) -> bool {
-        self.builder.form.phone() && crate::ai::hands::open(self)
+        (self.builder.form.phone() && crate::ai::hands::open(self)) || crate::ai::hands::setting_up(self)
     }
 
     /// The page asked for since this was last asked.

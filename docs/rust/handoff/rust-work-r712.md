@@ -206,9 +206,15 @@ make. What only a device says: the picture's turn, the encoder's formats, the pe
 - Leaving the app does not wait for an encoder that was told to stop (`Takes::ending`).
 - Found by the test for it: that the disk was full was said, and at once replaced by "Take 1 kept". One note says both.
 
-- The memory guard waits for a take recording or rendering (`neue-host/src/guard.rs`). Kotlin's list also has "the speech model is
-  downloading": no page here can begin one yet, so that line goes with the slice that can (`Sound::download`).
+- The memory guard waits for a take recording or rendering: a row of `WORK` in `neue-host/src/guard.rs`, with both its beginnings
+  in `tests/waits.rs`. Its lines for the microphone, talk mode, speaking aloud and the speech model's download are still "not
+  here": no page speaks to Ai yet. Voice's dialog keeps its Download off, since in Kotlin what follows it is the microphone opening
+  into the message box; a model fetched before then would be of no use. The slice that joins `Sound` to the message box puts on
+  all four, and the dialog's own words go with them.
 
-**Merges of 24 December** (the lead's 87a223e9d, e734f4010, then 6bb918979). Android's voice numbers are 19 to 23, a take's 24, a
-video's sharing 25. The lane `hsb` is the lead's; mine asked the same and is gone. `props/mod.rs`'s row of tabs stands in a box of its own, as Kotlin's does: the kit now centres what is narrower than it
+**Merges of 24 December** (the lead's 87a223e9d, e734f4010, 6bb918979, then fe9810249). Android's voice numbers are 20 to 24, a take's
+25, a video's sharing 26. The lane `hsb` is the lead's; mine asked the same and is gone. `props/mod.rs`'s row of tabs stands in a box of its own, as Kotlin's does: the kit now centres what is narrower than it
 may be. The tests' `dispatch` never turns the clock back.
+`colour.rs` has an allowance in the kit's law for `hsb::from_rgb`, which makes numbers, not a colour. "The disk was full" is
+forgotten as a take begins and when one cannot be kept. A dialog standing by what it names tells a screen reader it is one.
+Known on fe9810249 itself: `ai_panel_pins` and `ai_setup_pins` name lines its Kotlin no longer holds.

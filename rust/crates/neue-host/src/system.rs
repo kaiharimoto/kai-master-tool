@@ -272,6 +272,10 @@ impl Host {
                 Ok(()) => self.app.note(said),
                 Err(why) => self.app.note(format!("That could not be copied: {why}")),
             },
+            Ask::PasteForAi => match system.paste().ok().flatten().and_then(Pasted::file) {
+                Some(bytes) => self.app.given("pasted.png", &bytes),
+                None => self.answer(Ask::PasteWords, Some(system)),
+            },
             Ask::PastePicture => match system.paste() {
                 Ok(Some(pasted)) => match pasted.file() {
                     Some(bytes) => self.app.given("pasted.png", &bytes),
@@ -288,7 +292,7 @@ impl Host {
             Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
                 self.app.missing("Reading a deck's code");
             }
-            Ask::Companion | Ask::Rotate => {}
+            Ask::Companion | Ask::Rotate | Ask::TakePhoto => {}
         }
     }
 
@@ -314,7 +318,7 @@ impl Host {
             }
             Ask::Copy { .. } => self.app.missing("Copying a deck"),
             Ask::PastePicture => self.app.missing("Pasting a picture"),
-            Ask::PasteWords => self.app.missing("Pasting words"),
+            Ask::PasteWords | Ask::PasteForAi => self.app.missing("Pasting words"),
             Ask::DataFolder => self.app.missing("Opening the data folder"),
             Ask::Browse(url) => self.app.note(url),
             Ask::OpenInstaller(_) => self.app.missing("Opening an installer"),

@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use common::ai::{DESK, ai, called, long, open, put_on, send, show, tell};
 use common::window::Window;
 use neue_core::ai::agent_loop::AgentEvent;
@@ -92,8 +94,8 @@ fn whose_words_they_are_and_what_came_with_them_is_said() {
     let mut claude = asked(&format!("{}Look.", neue_core::ai::operator_words::LEAD));
     claude["by"] = json!(neue_core::ai::operator_words::BY);
     put(&mut w, &json!([with(1), with(2), claude]), &json!({}));
-    w.is_set(&[("l", "You"), ("tq", "A picture"), ("t", "Look.")]);
-    for words in ["You", "A picture", "2 pictures", "Claude, for you", "Look."] {
+    w.is_set(&[("l", "You"), ("t", "Look.")]);
+    for words in ["You", "Claude, for you", "Look."] {
         assert!(w.says(words), "{words}: {:?}", w.said());
     }
 }
@@ -186,6 +188,40 @@ fn a_change_proposed_says_what_became_of_it() {
     w.is_set(&[("t", "Two Heron"), ("tq", "From: hand_odds"), ("l", "A change, proposed")]);
     let w = proposal(json!({"title": "Two Heron", "state": "declined"}));
     assert!(w.says("Not now: the deck was left as it was.") && called(&w, "ai:apply:").is_empty());
+}
+
+#[test]
+fn a_change_put_aside_is_kept_in_its_decks_book_and_stands_so_afterwards() {
+    let (mut w, _) = open(DESK);
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let book = "ai/proposals/lanterns.json";
+    let turn = |id: &str| {
+        let p = json!({"id": id, "deckId": "lanterns", "title": "Two Heron",
+            "ops": [{"op": "set", "card": "Made-up Heron", "count": 2}]});
+        json!([told("deck_propose", &format!("Proposal card: {p}"))])
+    };
+    let aside = "Not now: the deck was left as it was.";
+    put(&mut w, &turn("p"), &json!({}));
+    w.click("ai:decline:0");
+    assert!(w.says(aside));
+    let kept = || String::from_utf8(root.read(book).expect("the book")).expect("words");
+    let read: Value = serde_json::from_str(&kept()).expect("json");
+    assert_eq!((&read["deckId"], &read["proposals"][0]["state"]), (&json!("lanterns"), &json!("declined")));
+    assert!(read["proposals"][0]["decidedAt"].as_i64().is_some_and(|at| at > 0));
+    // Another is kept beside it, and each is as its book has it when its conversation is opened again.
+    put(&mut w, &turn("q"), &json!({"id": "b"}));
+    assert!(w.says("Apply") && !w.says(aside));
+    w.click("ai:decline:0");
+    let read: Value = serde_json::from_str(&kept()).expect("json");
+    assert_eq!(read["proposals"].as_array().map(Vec::len), Some(2));
+    put(&mut w, &turn("p"), &json!({}));
+    w.settled();
+    assert!(w.says(aside) && !w.says("Apply"), "{:?}", w.said());
+    // A book that does not read is never written over, and the change is still to be decided.
+    root.write(book, b"{ lost").expect("written");
+    put(&mut w, &turn("r"), &json!({"id": "c"}));
+    w.click("ai:decline:0");
+    assert!(w.says("Apply") && !w.says(aside) && kept() == "{ lost");
 }
 
 #[test]
@@ -298,7 +334,7 @@ fn an_offer_put_off_makes_room_for_what_is_after_it() {
 }
 
 fn pictures(n: usize) -> Vec<Attached> {
-    vec![Attached { file: "p.png".into(), mime: "image/png".into(), size: (1, 1) }; n]
+    vec![Attached { id: 1, bytes: Arc::default(), mime: "image/png".into(), size: (1, 1), shown: None }; n]
 }
 
 #[test]

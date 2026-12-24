@@ -5,8 +5,11 @@
 
 mod common;
 
-use common::table::Table;
+use common::table::{Table, onto, zone};
 use common::window::Window;
+use neue_core::board::board_card::CardPosition;
+use neue_core::duel::action::{DuelAction, Move, Place};
+use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_kit::reader::{Does, Said, What};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Ask, Input};
@@ -213,4 +216,125 @@ fn a_note_is_called_by_its_words() {
     w.hands.app.note("The deck was not saved");
     w.settled();
     assert_eq!(names(&w, What::Note), ["The deck was not saved"]);
+}
+
+/// `uid` put in a zone as `pos` by the table's own hand.
+fn lay(t: &mut Table, uid: i32, to: Place, pos: CardPosition) {
+    let put = Move { uid, to, pos: Some(pos), how: Some("special".into()), over: false };
+    assert!(t.duels(|d, app| d.act(app, &[DuelAction::Move(put)], Some(d.seat_for(uid)))));
+    t.still();
+}
+
+/// What is told of a card on the table, whole.
+fn card(t: &Table, uid: i32) -> String {
+    let own = Does::Hands(format!("duel:card:{uid}"));
+    told(&t.window).into_iter().find(|said| said.does == own).map(|said| said.name).unwrap_or_default()
+}
+
+#[test]
+fn a_card_says_where_it_lies_and_how_and_whose() {
+    let mut t = Table::desk();
+    let numbers = |t: &Table, uid: i32| {
+        let name = t.name(uid);
+        let cards = t.window.hands.app.builder.cards.cards();
+        let card = cards.iter().find(|c| c.name == name).expect("a card of the pool");
+        format!("{} ATK, {} DEF", card.atk.expect("its ATK"), card.def.expect("its DEF"))
+    };
+    let (up, across, trap) = (t.held(0, true, 0), t.held(0, true, 1), t.held(0, false, 0));
+    let (other, theirs) = (t.held(1, true, 0), t.held(1, false, 0));
+    let spells = ZoneKind::Spell;
+    lay(&mut t, up, zone(0, ZoneKind::Monster, 2), CardPosition::FaceUpAtk);
+    lay(&mut t, trap, zone(0, spells, 1), CardPosition::FaceDownAtk);
+    lay(&mut t, other, zone(1, ZoneKind::Monster, 0), CardPosition::FaceUpDef);
+    lay(&mut t, theirs, zone(1, spells, 4), CardPosition::FaceUpAtk);
+    let own = |t: &Table, uid| format!("{}, Monster Zone 3, {}", t.name(uid), numbers(t, uid));
+    assert_eq!(card(&t, up), own(&t, up));
+    assert_eq!(card(&t, trap), format!("{}, Set, Spell and Trap Zone 2", t.name(trap)));
+    let there = format!("{}, in Defense Position, their Monster Zone 1, {}", t.name(other), numbers(&t, other));
+    assert_eq!(card(&t, other), there);
+    assert_eq!(card(&t, theirs), format!("{}, their Spell and Trap Zone 5", t.name(theirs)));
+    // The two shared zones, by the side they are on, and the one of a field.
+    lay(&mut t, across, zone(0, ZoneKind::Emz, 0), CardPosition::FaceUpAtk);
+    assert!(card(&t, across).contains(", Extra Monster Zone on the left, "), "{}", card(&t, across));
+    lay(&mut t, trap, zone(0, ZoneKind::Field, 0), CardPosition::FaceUpAtk);
+    assert_eq!(card(&t, trap), format!("{}, Field Zone", t.name(trap)));
+    // From the other seat's side of the table all of it is the other way round.
+    t.click("duel:bar:seat");
+    t.still();
+    assert!(card(&t, across).contains(", their Extra Monster Zone on the right, "), "{}", card(&t, across));
+    assert_eq!(card(&t, trap), format!("{}, their Field Zone", t.name(trap)));
+    assert!(card(&t, other).contains(", Monster Zone 1, "), "{}", card(&t, other));
+}
+
+#[test]
+fn a_pile_is_one_thing_and_says_whose_it_is() {
+    let mut t = Table::desk();
+    let (own, theirs) = (t.held(0, true, 0), t.held(1, true, 0));
+    t.put(own, onto(0, PileKind::Gy));
+    t.put(theirs, onto(1, PileKind::Banished));
+    t.still();
+    let gy = thing(&t.window, "GY, 1");
+    assert_eq!(gy.also.as_deref(), Some("Open"));
+    assert_eq!(thing(&t.window, "Their Banished, 1").what, What::Item);
+    assert_eq!(thing(&t.window, "Their Deck, ").also.as_deref(), Some("Draw"));
+    assert_eq!((card(&t, own), card(&t, theirs)), (String::new(), String::new()), "the top of a pile is the pile");
+    // Every card of a hand has its own place in its own hand, though both are out.
+    let places = |whose: &str| -> Vec<String> {
+        hand(&t.window, whose).into_iter().filter_map(|name| name.rsplit(", ").next().map(String::from)).collect()
+    };
+    let want: Vec<String> = (1..=4).map(|n| format!("{n} of 4")).collect();
+    assert_eq!((places(""), places("their ")), (want.clone(), want));
+}
+
+#[test]
+fn a_reader_s_press_moves_the_keys_and_enter_does_not_do_it_again() {
+    let mut t = Table::desk();
+    // The keys on a control of the bar, and then a card asked for: they are on the card.
+    ask(&mut t.window, "Replays", Ask::Focus);
+    assert_eq!(on(&t.window).as_deref(), Some("Replays"));
+    let uid = t.hand(0)[2];
+    let name = card(&t, uid);
+    ask(&mut t.window, &name, Ask::Press);
+    key(&mut t.window, "escape");
+    assert_eq!(on(&t.window), Some(name));
+    // A control a reader pressed is where the keys are, and is not marked: Enter there is the page's.
+    let mut w = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Decks);
+    ask(&mut w, "New deck", Ask::Press);
+    assert_eq!(w.hands.shell.focus_mark(&w.hands.page), None);
+    // The builder's search has the keys by a key of its own, and Tab goes on from it.
+    let mut w = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Builder);
+    w.hands.app.builder.search_focused = true;
+    w.settled();
+    let search = on(&w).expect("the search");
+    let field = told(&w).into_iter().find(|said| said.what == What::Field && said.name == search);
+    assert!(field.is_some(), "{search}");
+    key(&mut w, "tab");
+    let first = names(&w, What::Button).into_iter().next();
+    assert!(on(&w).is_some() && on(&w) != Some(search) && on(&w) != first, "{:?}", on(&w));
+}
+
+#[test]
+fn a_phone_s_drawer_takes_the_reader_in_and_gives_them_back() {
+    let (form, size, density) = PHONE;
+    let mut t = Table::bare(form, size, density);
+    ask(&mut t.window, "Test hand", Ask::Press);
+    t.still();
+    t.pass(50);
+    let uid = t.hand(0)[0];
+    let name = card(&t, uid);
+    ask(&mut t.window, &name, Ask::Press);
+    ask(&mut t.window, "Read it", Ask::Press);
+    let all = told(&t.window);
+    assert_eq!((all[1].what, all[1].name.as_str()), (What::Dialog, "The card"), "and nothing of the page under it");
+    assert!(all.iter().all(|said| said.does == Does::Nothing || !said.name.is_empty()));
+    assert!(all.iter().any(|said| said.what == What::Heading && said.name == t.name(uid)));
+    assert!(!all.iter().any(|said| said.name == "Keys"), "a phone has none");
+    let app = &t.window.hands.app;
+    assert_eq!(
+        t.window.hands.shell.reads_on(app, &t.window.hands.page),
+        None,
+        "the table under it has not got the keys"
+    );
+    ask(&mut t.window, "Close", Ask::Press);
+    assert!(on(&t.window).is_some_and(|on| on == "Read it" || on == name), "{:?}", on(&t.window));
 }

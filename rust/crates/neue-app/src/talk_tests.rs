@@ -17,11 +17,12 @@ use neue_pages::ai::run::{Begin, Inbox, Run, Told};
 use neue_pages::shell::Waker;
 use neue_profile::{DataRoot, Scratch};
 
-use super::{Desktop, Here, model};
+use super::{Desktop, Here, NoTools, Queue, address, model, now};
 use neue_ai::talk::Talker;
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
 use neue_net::live::Stop;
+use neue_store::secrets::Secrets;
 
 struct Nothing;
 
@@ -74,7 +75,8 @@ fn desk() -> (Scratch, DataRoot, Desktop) {
     let root = folder.root().clone();
     let traces = Traces::new(root.clone(), Arc::new(Here { ahead: |_| 0 }));
     let talker = Talker::new(Talks::new(root.clone()), traces);
-    (folder, root.clone(), Desktop { root, talker, talk: None })
+    let secrets = Secrets::new(root.clone(), None);
+    (folder, root.clone(), Desktop { root, talker, secrets, talk: None })
 }
 
 fn connection(provider: &str, base: &str) -> AiConnection {
@@ -157,9 +159,10 @@ fn a_stop_gives_back_the_words_so_far_and_says_no_more() {
     let (_folder, _, mut desk) = desk();
     desk.begin(begin(connection("custom", &at))).expect("begun");
     told(&mut desk, |told| matches!(told, Told::Event(AgentEvent::Text(_))));
+    desk.talk.as_ref().expect("under way").change(|session| session.context = 900);
     assert!(desk.clear_results(1), "the run alone changes the conversation meanwhile");
     let left = desk.stop().expect("what was left");
-    assert_eq!(left.cleared_before, 1);
+    assert_eq!((left.cleared_before, left.context), (1, 0), "and how full it is is counted anew");
     assert!(!desk.clear_results(1), "and nothing does once it is over");
     assert!(left.turns.last().expect("a turn").text().starts_with("Three of"));
     assert!(desk.next().is_none() && desk.stop().is_none());
@@ -178,16 +181,19 @@ fn a_server_that_is_not_there_is_said() {
 
 #[test]
 fn what_cannot_answer_yet_says_why_and_asks_nobody() {
-    let why = |provider: &str, base: &str| model(&connection(provider, base), &Stop::new()).expect_err("refused");
+    let folder = DataRoot::scratch().expect("a folder");
+    let secrets = Secrets::new(folder.root().clone(), None);
+    let why =
+        |provider: &str, base: &str| model(&connection(provider, base), &secrets, &Stop::new()).err().expect("refused");
     assert_eq!(why("nobody", ""), "Unknown provider nobody");
     for provider in ["anthropic", "openai", "compatible"] {
-        assert!(why(provider, "https://llm.example.com/v1").starts_with("Keeping a key for "), "{provider}");
+        assert!(why(provider, "https://llm.example.com/v1").starts_with("No key saved for "), "{provider}");
     }
     for provider in ["claude-code", "codex"] {
         assert!(why(provider, "").starts_with("Answering through "), "{provider}");
     }
     assert!(why("custom", "http://llm.example.com/v1").starts_with("llm.example.com is not encrypted"));
-    assert!(model(&connection("custom", "http://192.168.1.20:1234/v1"), &Stop::new()).is_ok());
+    assert!(model(&connection("custom", "http://192.168.1.20:1234/v1"), &secrets, &Stop::new()).is_ok());
 }
 
 #[test]
@@ -211,4 +217,108 @@ fn an_answer_that_landed_as_it_was_stopped_is_not_lost() {
     let left = desk.stop().expect("the conversation");
     assert_eq!((left.turns.len(), left.turns[1].text().as_str()), (2, "Three of them."));
     assert!(desk.next().is_none());
+}
+
+#[test]
+fn a_connection_with_a_key_is_answered_with_it_and_says_it_nowhere() {
+    const KEY: &str = "sk-made-up-0123456789-lantern";
+    let (at, asked) = server("Three of them.", true);
+    let (_folder, root, mut desk) = desk();
+    desk.secrets.put("connection:c", KEY).expect("kept");
+    desk.begin(begin(connection("compatible", &at))).expect("begun");
+    let all = told(&mut desk, |told| matches!(told, Told::Over { .. }));
+    let asked = asked.recv().expect("asked").to_lowercase();
+    assert!(asked.contains(&format!("authorization: bearer {KEY}")), "it is asked with the key");
+    // It is in nothing that is told of it, and in nothing that is kept of the conversation.
+    assert!(!format!("{all:?}").contains(KEY), "{all:?}");
+    desk.talker.talks().settle();
+    let kept = root.read("ai/sessions/talk.json").expect("the conversation");
+    assert!(!String::from_utf8_lossy(&kept).contains(KEY));
+    for day in root.list("ai/traces").unwrap_or_default() {
+        let trace = root.read(&format!("ai/traces/{day}")).expect("the trace");
+        assert!(!String::from_utf8_lossy(&trace).contains(KEY), "{day}");
+    }
+}
+
+#[test]
+fn a_conversation_forgotten_as_it_is_stopped_does_not_come_back() {
+    for _ in 0..5 {
+        let (at, _asked) = server("Three of", false);
+        let (_folder, root, mut desk) = desk();
+        desk.begin(begin(connection("custom", &at))).expect("begun");
+        told(&mut desk, |told| matches!(told, Told::Event(AgentEvent::Text(_))));
+        let _ = desk.stop();
+        desk.forget();
+        for file in root.files("ai/sessions").unwrap_or_default() {
+            root.remove_file(&file).expect("gone");
+        }
+        thread::sleep(Duration::from_millis(60));
+        desk.talker.talks().settle();
+        assert_eq!(root.files("ai/sessions").unwrap_or_default(), Vec::<String>::new(), "it came back");
+    }
+}
+
+#[test]
+fn ai_is_told_who_it_is_by_what_it_keeps_of_itself_and_by_its_name_until_then() {
+    for soul in [None, Some("You are Wick, a quiet lamplighter.")] {
+        let (at, asked) = server("So.", true);
+        let (_folder, root, mut desk) = desk();
+        if let Some(soul) = soul {
+            root.create_dir("ai").expect("a folder");
+            root.write("ai/SOUL.md", soul.as_bytes()).expect("kept");
+        }
+        let mut of = begin(connection("custom", &at));
+        of.prefs.name = "Lantern".into();
+        let waker = of.waker.clone();
+        desk.begin(of).expect("begun");
+        told(&mut desk, |told| matches!(told, Told::Over { .. }));
+        assert!(waker.take(), "the window is woken for what was said");
+        let asked = asked.recv().expect("asked");
+        assert!(asked.contains("Lantern"), "{asked}");
+        assert_eq!(asked.contains("a quiet lamplighter"), soul.is_some(), "{asked}");
+    }
+}
+
+/// One thing waits, once.
+struct One(std::sync::Mutex<Vec<Queued>>);
+
+impl Inbox for One {
+    fn take(&self) -> Vec<Queued> {
+        std::mem::take(&mut *self.0.lock().expect("the queue"))
+    }
+}
+
+#[test]
+fn the_panel_s_queue_is_the_conversation_s_and_a_tool_asked_for_is_refused() {
+    use neue_ai::talk::Inbox as _;
+    let queue = Queue(Arc::new(One(vec![Queued { text: "And lamps?".into() }].into())));
+    assert_eq!(queue.take().iter().map(|q| q.text.as_str()).collect::<Vec<_>>(), ["And lamps?"]);
+    assert!(queue.take().is_empty());
+    let call = neue_core::ai::chat::ToolUse {
+        id: "t".into(),
+        name: "card_info".into(),
+        input: neue_core::json::Object::default(),
+        extra: None,
+        extra_from: String::new(),
+    };
+    let refused = neue_core::ai::agent_loop::ToolRunner::run(&mut NoTools, &call).expect("an answer");
+    assert!(refused.is_error);
+}
+
+#[test]
+fn an_address_left_empty_is_the_provider_s_own_and_one_typed_wins_over_it() {
+    use neue_core::ai::providers::providers::by_id;
+    let ollama = by_id(Some("ollama")).expect("a provider");
+    assert_eq!(address(None, ollama), Ok("http://localhost:11434/v1"));
+    assert_eq!(address(Some("  "), ollama), Ok("http://localhost:11434/v1"));
+    assert_eq!(address(Some("http://192.168.1.20:11434/v1"), ollama), Ok("http://192.168.1.20:11434/v1"));
+}
+
+#[test]
+fn the_day_is_the_one_it_is_here() {
+    use neue_ai::traces::Clock;
+    const DAY: i64 = 86_400_000;
+    let day = |ahead: fn(i64) -> i64| Here { ahead }.today();
+    let of = |days: i64| neue_core::prep::prep_plan::iso_of((now() + days * DAY).div_euclid(DAY));
+    assert_eq!((day(|_| DAY), day(|_| -DAY)), (of(1), of(-1)));
 }

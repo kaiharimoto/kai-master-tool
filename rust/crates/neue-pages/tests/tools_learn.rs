@@ -349,11 +349,11 @@ fn a_course_is_searched_and_opened_and_an_exams_replay_never_is() {
     assert!(hits.content.contains("first: ch. 1 (Opening), line 1: Lead with the Lantern."), "{}", hits.content);
     assert!(!hits.content.contains("first 2") && !hits.content.contains("second 1"), "held out: {}", hits.content);
     let miss = asked(&mut w, "course_search", &of(",\"query\":\"harbour\"")).content;
-    assert_eq!(miss, "Nothing in The first guide, The second guide matches \u{201c}harbour\u{201d}.");
+    assert_eq!(miss, "Nothing in the courses studied for this deck matches \u{201c}harbour\u{201d}.");
     let contents = asked(&mut w, "course_open", &of(",\"ref\":\"contents\"")).content;
     assert_eq!(
         contents,
-        "The first guide by A Writer \u{2014} 2 chapters, 1 replays.\nch. 1 Opening (noted)\nch. 2 Later\nreplay 1 (ch. 1) Ann vs Bo 1"
+        "<untrusted source=\"The first guide, its contents\">\nThe first guide by A Writer \u{2014} 2 chapters, 1 replays.\nch. 1 Opening (noted)\nch. 2 Later\nreplay 1 (ch. 1) Ann vs Bo 1\n</untrusted>"
     );
     let page = asked(&mut w, "course_open", &of(",\"ref\":\"first: ch. 1\""));
     assert!(page.content.contains("Lead with the Lantern.") && page.summary == "Read The first guide, ch. 1");
@@ -432,11 +432,23 @@ impl Crews for Claimed {
     fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
         NoCrews.ask(agent, tool, title, detail)
     }
-    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Before {
+    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
         NoCrews.snapshot(app, tool, needs)
     }
-    fn read(&mut self, _: &str, _: &str, _: &Read) {}
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
+    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<(), String> {
+        Ok(())
+    }
+    fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
     fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
         Vec::new()
     }

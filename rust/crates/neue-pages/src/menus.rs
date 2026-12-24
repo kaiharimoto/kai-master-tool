@@ -59,6 +59,10 @@ pub enum Ask {
     PastePicture,
     /// The words on the clipboard, typed where the keys are.
     PasteWords,
+    /// The picture on the clipboard for Ai's message, or its words where there is none.
+    PasteForAi,
+    /// A photo taken with the device's own camera, for Ai to see (`takePhoto`).
+    TakePhoto,
     /// The deck's picture kept where the person says (`DeckShots.export`).
     KeepPicture {
         /// Its name.

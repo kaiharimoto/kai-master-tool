@@ -123,6 +123,9 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/present/marks.rs", &["no boxes or lines"]),
     // It draws none: "Radial gradient" is what a slide's own ground is called.
     ("../neue-pages/src/pages/present/props/slide.rs", &["no gradient"]),
+    // The colours a slide may be given (`ColorPanel`): `hsb::from_rgb` reads a slide's own stored colour as its hue, its
+    // saturation and its brightness, numbers alone, which this law takes for a colour made.
+    ("../neue-pages/src/pages/present/colour.rs", &["no colour but the tokens"]),
     ("../neue-pages/src/present/paint/pictures.rs", &["no boxes or lines"]),
     ("../neue-pages/src/present/paint/cards.rs", &["no boxes or lines", "no colour but the tokens"]),
     ("../neue-pages/src/present/paint/figures.rs", &["no boxes or lines", "no colour but the tokens"]),

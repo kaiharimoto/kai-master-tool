@@ -152,10 +152,10 @@ fn pinned_target(app: &mut App, on: &str) -> Option<Target> {
     }
 }
 
-/// `files.memory(kind, id, name)`: it as it is kept, or blank under its own title.
-fn kept(app: &App, (kind, id, name): &Target) -> MemoryDoc {
-    let read = files::read(app, &ai_memory::path(*kind, id.as_deref()));
-    read.map_or_else(|| MemoryDoc::blank(&ai_memory::title(*kind, name)), |text| ai_memory::parse(&text))
+/// `files.memoryToChange(kind, id, name)`: it as it is kept, or blank under its own title; refused where it cannot be read.
+fn kept(app: &App, (kind, id, name): &Target) -> Result<MemoryDoc, String> {
+    let read = files::known(app, &ai_memory::path(*kind, id.as_deref()))?;
+    Ok(read.map_or_else(|| MemoryDoc::blank(&ai_memory::title(*kind, name)), |text| ai_memory::parse(&text)))
 }
 
 // ---- writing it ----------------------------------------------------------------------------------------------------
@@ -235,7 +235,11 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
         }
     };
     let kind = on.0;
-    let doc = kept(desk.app, &on);
+    // One that is there and cannot be read is not an empty one: nothing is written over it.
+    let doc = match kept(desk.app, &on) {
+        Ok(doc) => doc,
+        Err(why) => return no(&why),
+    };
     let in_web = scope == "deck" && kind == MemoryKind::Web;
     let entry = text.map(|t| {
         if in_web && !t.starts_with('[') { format!("[{}] {t}", desk.app.builder.name) } else { t.to_string() }
@@ -318,7 +322,10 @@ fn memory_read(desk: &mut Desk<'_>, scope: &str, i: &Object) -> Answer {
     let Some(on) = target(desk, scope, string("id")) else {
         return Answer::fail(format!("Nothing in scope for {scope}."));
     };
-    let doc = kept(desk.app, &on);
+    let doc = match kept(desk.app, &on) {
+        Ok(doc) => doc,
+        Err(why) => return Answer::fail(format!("{why} Never take it for empty.")),
+    };
     let title = doc.preamble.iter().find_map(|l| l.strip_prefix("# ")).map(|t| kotlin::trim(t).to_string());
     let title = title.unwrap_or_else(|| ai_memory::title(on.0, &on.2));
     let (query, label) = (string("query"), string("label"));
@@ -602,7 +609,7 @@ fn session_report(desk: &mut Desk<'_>, i: &Object) -> Told {
         against: s.against_name.clone().unwrap_or_default(),
     };
     let path = session_report::path(&about);
-    let kept = session_report::read(files::read(app, &path).as_deref());
+    let kept = session_report::read(files::known(app, &path)?.as_deref());
     let all = session_report::add(&kept, report.clone(), None);
     files::write(app, &path, &session_report::write(&all).map_err(|why| why.what)?)?;
     let summary = format!(

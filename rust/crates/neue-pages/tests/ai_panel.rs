@@ -15,7 +15,7 @@ use neue_core::model::card::CardId;
 use neue_core::stored::generated::AiConnection;
 use neue_kit::layout::Placed;
 use neue_pages::ai::run::{Answer, Asked, Problem, Told};
-use neue_pages::ai::{AiState, hands};
+use neue_pages::ai::{AiState, Standing, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel};
 use neue_pages::shell::PageId;
@@ -450,7 +450,7 @@ fn off_nothing_of_it_is_left_anywhere() {
 }
 
 #[test]
-fn ctrl_i_opens_it_and_puts_it_away_and_with_no_connection_it_says_what_is_missing() {
+fn ctrl_i_opens_it_and_puts_it_away_and_with_no_connection_it_is_set_up() {
     let (mut w, _) = window(DESK);
     let ctrl_i = |w: &mut Window| w.hands.dispatch(Input::Key("i", true, false, false));
     ctrl_i(&mut w);
@@ -465,7 +465,7 @@ fn ctrl_i_opens_it_and_puts_it_away_and_with_no_connection_it_says_what_is_missi
     w.hands.app.update_settings(|s| s.ai.connections = Vec::new());
     w.click("ai:badge");
     assert!(!hands::open(&w.hands.app));
-    assert!(w.mentions("Setting up a connection to Ai is not in this version yet"), "{:?}", w.said());
+    assert!(hands::setting_up(&w.hands.app) && w.says("Meet Ai."), "{:?}", w.said());
 }
 
 #[test]
@@ -502,6 +502,35 @@ fn its_name_is_changed_where_it_stands() {
     w.typed("s");
     w.click("ai:chat");
     assert_eq!(w.hands.app.settings().ai.name, "Ai Lamps", "a press elsewhere keeps it");
+}
+
+#[test]
+fn a_name_given_in_the_middle_of_a_conversation_is_said_with_the_next_message_once() {
+    let (mut w, made) = open(DESK);
+    let told = |made: &Made| {
+        let made = made.0.borrow();
+        let turn = made.begun.last().expect("begun").session.turns.last().expect("a message").clone();
+        let said = turn.parts.iter().filter_map(|part| match part {
+            Part::Context(context) => Some(context.text.clone()),
+            _ => None,
+        });
+        said.collect::<Vec<_>>()
+    };
+    // Before anything is said there is nothing it was called by.
+    hands::rename(&mut w.hands.app, "Lamp");
+    show(&mut w, long(1));
+    send(&mut w, "Hello");
+    assert!(told(&made).is_empty(), "{:?}", told(&made));
+    tell(&mut w, &made, [OVER]);
+    show(&mut w, long(1));
+    hands::rename(&mut w.hands.app, "Lantern");
+    send(&mut w, "Who are you?");
+    let line = "The person renamed you: you are Lantern from now on, whatever the instructions above call you.";
+    assert_eq!(told(&made), [line]);
+    tell(&mut w, &made, [OVER]);
+    show(&mut w, long(1));
+    send(&mut w, "And now?");
+    assert!(told(&made).is_empty(), "it is said once: {:?}", told(&made));
 }
 
 #[test]
@@ -834,4 +863,49 @@ fn results_cleared_while_it_answers_are_the_run_s_to_clear() {
     assert_eq!(made.0.borrow().cleared, [8]);
     let root = w.hands.app.folder.as_ref().expect("a folder");
     assert!(root.read("ai/sessions/long.json").is_err(), "the panel writes over nothing of the run's");
+}
+
+#[test]
+fn what_is_typed_in_the_panel_is_its_own_on_every_page_whatever_its_letters_do_there() {
+    const ALL: &str = "The quick brown fox jumps over 13 lazy dogs, a/b. x-y=z? 2 4 5 6 7 8 9 0";
+    let (mut w, _) = open(DESK);
+    let mut beside = 0;
+    for page in PageId::ALL {
+        w.go(page);
+        w.hands.app.update_settings(|s| s.ai.panel_open = true);
+        w.settled();
+        if !w.has("ai:box") {
+            continue;
+        }
+        beside += 1;
+        let was = (w.hands.app.builder.deck.clone(), w.hands.app.settings().clone());
+        w.click("ai:box");
+        w.typed(ALL);
+        w.settled();
+        assert_eq!(draft(&w), ALL, "{page:?}");
+        assert!(w.has("ai:box") && w.hands.app.desk.viewing.is_none(), "{page:?}: nothing opened over it");
+        assert_eq!(w.hands.shell.page(), page);
+        assert!(
+            (w.hands.app.builder.deck.clone(), w.hands.app.settings().clone()) == was,
+            "{page:?}: nothing else changed"
+        );
+        // The keys that move and take out are the field's too.
+        for key in ["left", "delete", "home", "right", "backspace", "end"] {
+            w.key(key);
+        }
+        assert_eq!(w.hands.app.builder.deck, was.0, "{page:?}");
+        w.hands.app.with(|ai: &mut AiState, _| ai.stand(Standing::default()));
+        w.settled();
+    }
+    assert!(beside >= 9, "it stands beside {beside} pages");
+    // The name, and the search of what is behind More.
+    w.go(PageId::Builder);
+    w.click("ai:name");
+    w.typed(" of the big lamp");
+    w.key("enter");
+    assert_eq!(w.hands.app.settings().ai.name, "Ai of the big lamp");
+    w.click("ai:more");
+    w.click("ai:directory:find");
+    w.typed("a lamp, for 2");
+    assert!(w.says("a lamp, for 2"), "{:?}", w.said());
 }

@@ -20,10 +20,14 @@ use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
 use neue_core::kotlin;
 use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
+use neue_pages::ai::AiState;
+use neue_pages::ai::course::Studies;
 use neue_pages::library::{civil, fixed};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, Note};
-use neue_pages::{backups, deck_files, present, updates};
+use neue_pages::shootout::Shootouts;
+use neue_pages::world::Worlds;
+use neue_pages::{backups, deck_files, present, site, sync, updates};
 use neue_profile::DataRoot;
 
 use crate::crash;
@@ -99,25 +103,37 @@ impl Guard {
     }
 }
 
-/// What the app is doing that starting it again would cut short, in words (`restartBlockers`): of Kotlin's list, what is here.
+/// One thing a restart would cut short, in words, and whether it goes on.
+type Work = (&'static str, fn(&App) -> bool);
+
+/// What of Kotlin's list (`restartBlockers`) is here, in its order and its words: `tests/waits.rs` holds it to that list, with
+/// what is not here yet named beside why. Something new that a restart would cut short is a line in both.
+const WORK: [Work; 15] = [
+    ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running)),
+    ("a course study", |app| app.held::<Studies>().is_some_and(|s| s.running)),
+    ("a course's exam", |app| app.held::<Studies>().is_some_and(|s| s.exam.running)),
+    ("a Shootout fit", |app| app.held::<Shootouts>().is_some_and(|s| s.thinking || s.versus.thinking)),
+    ("a script of Ai World", |app| app.held::<Worlds>().is_some_and(|w| w.running().is_some())),
+    ("a duel over the network", |app| app.held::<Duels>().is_some_and(|d| d.networked() && d.can_leave())),
+    ("an Ai vs Ai match", |app| app.held::<Duels>().is_some_and(|d| d.matches.running())),
+    ("a review of a duel", |app| app.held::<Duels>().is_some_and(Duels::reviewing)),
+    ("a series with the brain and without", |app| app.held::<Duels>().is_some_and(|d| d.pairs.running())),
+    ("a take recording or rendering", |app| present::takes::recording(app) || present::takes::renders(app)),
+    ("a backup", |app| backups::working(app).is_some()),
+    ("a sync", sync::running),
+    ("your site being updated", site::busy),
+    ("an update downloading", |app| updates::coming(app).is_some()),
+    (UNSAVED, |app| owes_deck(app) && !app.builder.prefs.auto_save),
+];
+
+/// The names of all it can wait for, in order.
+pub fn waits_for() -> impl Iterator<Item = &'static str> {
+    WORK.iter().map(|(name, _)| *name)
+}
+
+/// What the app is doing that starting it again would cut short, in words (`restartBlockers`).
 pub fn blockers(app: &App) -> Vec<String> {
-    let mut out = Vec::new();
-    if app.held::<Duels>().is_some_and(|duels| duels.networked() && duels.can_leave()) {
-        out.push("a duel over the network");
-    }
-    if present::takes::recording(app) || present::takes::renders(app) {
-        out.push("a take recording or rendering");
-    }
-    if backups::working(app).is_some() {
-        out.push("a backup");
-    }
-    if updates::coming(app).is_some() {
-        out.push("an update downloading");
-    }
-    if owes_deck(app) && !app.builder.prefs.auto_save {
-        out.push(UNSAVED);
-    }
-    out.into_iter().map(str::to_string).collect()
+    WORK.iter().filter(|(_, goes_on)| goes_on(app)).map(|(name, _)| (*name).to_string()).collect()
 }
 
 fn mb(n: u64) -> i64 {

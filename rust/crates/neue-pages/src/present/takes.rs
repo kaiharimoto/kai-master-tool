@@ -880,6 +880,7 @@ fn begin(app: &mut App) {
             Ok(work) => (Some(work), None),
             Err(why) => (None, Some(why)),
         };
+        takes.filled = false;
         takes.recording = Some(Recording {
             of,
             id,
@@ -1188,6 +1189,7 @@ impl Takes {
                 self.put(take);
             }
             Done::Kept(Err(why), _) => {
+                self.filled = false;
                 notes.push(Note::new(format!("The take could not be kept. {why}")).lasting(12_000));
             }
             Done::Failed(why) => notes.push(Note::new(why)),

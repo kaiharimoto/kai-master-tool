@@ -9,6 +9,7 @@ mod ambient;
 mod app;
 mod asked;
 mod bar;
+pub mod choosing;
 mod commands;
 mod dialog;
 mod editing;
@@ -119,9 +120,17 @@ impl Default for Shell {
     }
 }
 
+/// Ai's first setup, which has the whole window while Ai is asked for and has no connection.
+fn first_setup(kit: &Kit, app: &App, window: (i32, i32)) -> Option<Node> {
+    crate::ai::hands::setting_up(app).then(|| crate::ai::setup::whole(kit, app, window))
+}
+
 /// What stands over the page `on` while Ai is open: a phone's whole panel, and the card an answer names opened large, over
 /// whatever page is on show (the builder opens its own).
 fn ai_over(kit: &Kit, app: &App, on: PageId, size: (i32, i32)) -> Vec<Node> {
+    if !crate::ai::hands::open(app) {
+        return Vec::new();
+    }
     let (phone, builder) = (app.builder.form.phone(), on == PageId::Builder);
     let panel = phone.then(|| panel::draw(kit, app, size, panel::Place::Phone { builder }));
     let viewer = (phone || !builder).then(|| crate::viewer::draw(kit, app, size));
@@ -267,7 +276,7 @@ impl Shell {
             self.framed(kit, app, (width, height))
         };
         layers.extend(page.over(kit, app, (width, height)));
-        if crate::ai::hands::open(app) && !page.fills(app) {
+        if !page.fills(app) {
             layers.extend(ai_over(kit, app, page.id(), (width, height)));
         }
         layers.extend(zen::over(kit, app));
@@ -276,6 +285,7 @@ impl Shell {
         for (at, dialog) in standing(app, |stands| stands == Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog, at, (width, clear)));
         }
+        layers.extend(first_setup(kit, app, (width, height)));
         let over_page =
             |stands: Stands| matches!(stands, Stands::Middle | Stands::Own | Stands::At(..) | Stands::By(..));
         // Those over the whole window and every other come last.
@@ -480,6 +490,8 @@ impl Shell {
             Input::Left => self.left(app, drawn, time),
             Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
+            // What was chosen on a page is the newest thing chosen: a press in a field lets it go.
+            Input::Key("c", true, false, false) if !app.covered() && choosing::copy(app) => Outcome::done(),
             Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
             Input::LetGo(key) => self.let_go(app, key),
             Input::Chosen(action) => self.chosen(app, drawn, action, time),
@@ -498,6 +510,7 @@ impl Shell {
                     app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= crate::pages::duel::matches::hear(app);
                 outcome.redraw |= crate::tools::hear(app);
                 outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);

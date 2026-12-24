@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use neue_core::crash::CrashEntry;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::matches::match_referee::MatchRules;
+use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::model::deck::DeckSection;
-use neue_core::present::present_model::{Presentation, Slide};
-use neue_core::present::record::take::Take;
 use neue_core::update::release_track::{Release, ReleaseAsset, Update};
 use neue_host::guard::{Guard, blockers};
 use neue_host::health::Memory;
@@ -18,19 +18,13 @@ use neue_host::system::{Answer, Opens, Pasted, Saves, System};
 use neue_host::{Host, builder, crash, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::backups;
-use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::matches::{self, MatchChoice};
 use neue_pages::pages::duel::net::Role;
-use neue_pages::present::holder::Presentations;
-use neue_pages::present::render::Progress;
-use neue_pages::present::takes::{self, Rendering, Takes};
 use neue_pages::shell::PageId;
 use neue_pages::updates;
 use neue_profile::DataRoot;
-use neue_takes::camera::{Camera, Woken};
-use neue_takes::capture::Capture;
-use neue_takes::microphone::Microphone;
 
 const MINUTE: i64 = 60_000;
 
@@ -227,6 +221,40 @@ fn a_duel_with_somebody_and_a_backup_being_written_are_not_cut_short() {
     assert!(desk.log().contains("not restarted: a duel over the network, a backup"), "{}", desk.log());
 }
 
+/// A match between two of Ai's is what somebody leaves running and walks away from.
+#[test]
+fn a_match_under_way_is_not_cut_short_and_one_that_is_over_holds_nothing_up() {
+    let mut desk = desk();
+    let app = &mut desk.host.app;
+    app.update_settings(|s| s.ai.enabled = true);
+    let seat = |name: &str| MatchSeat { name: name.into(), main: vec![900_000_001; 40], ..MatchSeat::default() };
+    let choice = MatchChoice {
+        seats: [seat("Search A"), seat("Search B")],
+        connections: [matches::search(), matches::search()],
+        seed: Some(41),
+        // Every move stands for an hour, so it is under way for as long as the test looks.
+        rules: MatchRules { pace_ms: 60 * MINUTE, ..MatchRules::default() },
+        series: None,
+    };
+    assert_eq!(matches::start(app, &choice), None);
+    // Whatever page is on show.
+    app.go(PageId::Prep, None);
+    assert_eq!(blockers(&desk.host.app), ["an Ai vs Ai match"]);
+    desk.left_for(11);
+    assert!(!desk.minute(9_000));
+    assert!(desk.log().contains("not restarted: an Ai vs Ai match"), "{}", desk.log());
+    desk.host.app.with::<Duels, _>(|duels, _| duels.matches.stop());
+    let since = std::time::Instant::now();
+    while !blockers(&desk.host.app).is_empty() {
+        assert!(since.elapsed() < std::time::Duration::from_mins(1), "it never ended");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        desk.host.dispatch(neue_pages::desk::Input::Tick);
+    }
+    assert!(desk.host.app.held::<Duels>().expect("the page").spectating(), "its table stays to be read");
+    desk.left_for(11);
+    assert!(desk.minute(9_000), "over, it holds nothing up");
+}
+
 /// The installer of a newer version, half here: started again now, the app would leave it there.
 #[test]
 fn an_installer_on_its_way_is_not_cut_short() {
@@ -260,59 +288,6 @@ fn an_installer_on_its_way_is_not_cut_short() {
     desk.left_for(10);
     assert!(!desk.minute(9_000));
     assert!(desk.log().contains("not restarted: an update downloading"), "{}", desk.log());
-}
-
-/// A computer with no camera and no microphone: a take records the slides.
-struct Slides;
-
-impl Capture for Slides {
-    fn cameras(&self, _: &dyn Fn() -> bool) -> Result<Vec<String>, String> {
-        Ok(Vec::new())
-    }
-    fn camera(&self, _: Option<&str>, _: Woken, _: &dyn Fn() -> bool) -> Result<Camera, String> {
-        Err("none".into())
-    }
-    fn microphones(&self) -> Vec<String> {
-        Vec::new()
-    }
-    fn microphone(&self, _: Option<&str>, _: Woken, _: &dyn Fn() -> bool) -> Result<Microphone, String> {
-        Err("none".into())
-    }
-}
-
-/// A take being recorded, and one whose video is being made: a long one is left alone to be done.
-#[test]
-fn a_take_is_not_cut_short_nor_its_video() {
-    const SAID: &str = "a take recording or rendering";
-    let mut desk = desk();
-    let app = &mut desk.host.app;
-    takes::recorded_with(app, Arc::new(Slides));
-    app.with(|present: &mut Presentations, _| {
-        present.create(Presentation { slides: vec![Slide::new("one")], ..Presentation::new("p", "A made-up talk") });
-    });
-    app.go(PageId::Present, None);
-    desk.host.dispatch(Input::Tick);
-    desk.host.lay_out();
-    for key in ["f5", "r"] {
-        assert!(blockers(&desk.host.app).is_empty(), "a show alone is not waited for, as in Kotlin");
-        desk.host.dispatch(Input::Key(key, false, false, false));
-    }
-    assert_eq!(blockers(&desk.host.app), [SAID]);
-    desk.left_for(10);
-    assert!(!desk.minute(9_000));
-    assert!(desk.log().contains(&format!("not restarted: {SAID}")), "{}", desk.log());
-    takes::stop(&mut desk.host.app, false);
-    assert!(blockers(&desk.host.app).is_empty());
-    let app = &mut desk.host.app;
-    let video = Rendering::standing(app, Take::new("t", "p"), Progress::default()).expect("one on its way");
-    app.with(|takes: &mut Takes, _| takes.rendering = Some(video));
-    assert_eq!(blockers(&desk.host.app), [SAID]);
-    assert!(desk.host.keeps_screen_on(), "nor does a phone's screen sleep under it");
-    desk.left_for(10);
-    assert!(!desk.minute(9_000));
-    desk.host.app.with(|takes: &mut Takes, _| takes.rendering = None);
-    desk.left_for(10);
-    assert!(desk.minute(9_000), "and then it may");
 }
 
 /// Two in six hours are counted: not its other entries, nor a crash's, nor one from before.

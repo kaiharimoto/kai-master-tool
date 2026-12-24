@@ -15,8 +15,10 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.ai.AiDocs
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.Confirm
+import com.kaiharimoto.neue.ai.LivingDoc
 import com.kaiharimoto.neue.ai.Question
 import com.kaiharimoto.neue.ai.askTune
 import com.kaiharimoto.neue.ai.crew.CrewProposal
@@ -27,6 +29,7 @@ import com.kaiharimoto.neue.remote.PhoneRemote
 import com.kaiharimoto.neue.remote.RemoteKeys
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -46,8 +49,8 @@ import javax.net.ssl.SSLContext
  * the builder's deck, which `--save=true` gives it), `study` (what a study has done while it was watched: `calls`, each its
  * `name`, `input`, `content`, `summary` and `isError`, and `thinking`), and `open`: what is open over it, `context`, `quick`, `history`,
  * `about`, `teach:<mode>`, `demo:<scene>`,
- * `watch`, `replays`, `crew`, `campaign`, `journal`, `lab:<trial>`, `seminar`,
- * `seminars`, `seminars:<id>` or `desk` (the desk a phone sees, `desk`: its `feed`, `note` and `connected`); and `ai`, more of Ai's settings as they are stored, over the connection's.
+ * `watch`, `replays`, `crew`, `campaign`, `journal`, `lab:<trial>`, `seminar`, `brain:<file>`, `notes`, `profile`,
+ * `forget`, `voice`, `trust:<sets>`, `seminars`, `seminars:<id>` or `desk` (the desk a phone sees, `desk`: its `feed`, `note` and `connected`); and `ai`, more of Ai's settings as they are stored, over the connection's.
  */
 internal object StudioTalk {
     /** What stands over the whole window, for a dialog no holder opens. */
@@ -134,11 +137,32 @@ internal object StudioTalk {
             // Opened from a row of Settings, which holds it: here it stands over the page by itself.
             "lab" -> over = { NuTheme(NuLook.LIGHT) { LabPickDialog(h.lab, of) {} } }
             "teach" -> ai.askTune(of)
+            // What Ai keeps, from the files above: its brain on one of them, a deck's notes, the profile, and Test scores with
+            // the sets named after it opened out (`trust:hand-odds,puzzles`).
+            "brain" -> ai.memoryOpen = of.replace("<deck>", deck)
+            "notes" -> {
+                ai.docOpen = LivingDoc.Guide(deck, h.builder.deckName)
+                System.getenv("NEUE_TALK_PDFS")?.let { papers(h, deck, File(it)) }
+            }
+            "profile" -> ai.docOpen = LivingDoc.Profile
+            "forget" -> ai.forgetAsked = true
+            "voice" -> ai.voiceAsk = true
+            "trust" -> {
+                ai.trustExpanded = of.split(',').filter(String::isNotEmpty).toSet()
+                ai.trustOpen = true
+            }
             "demo" -> {
                 ai.demoStill = of.toInt()
                 ai.demoOpen = true
             }
         }
+    }
+
+    /** The notes and the last session's report as the documents to keep they make, written to [out] (`NEUE_TALK_PDFS=<folder>`). */
+    private fun papers(h: NeueHolders, deck: String, out: File) = runBlocking {
+        out.mkdirs()
+        File(out, "notes.pdf").writeBytes(AiDocs.guideBytes(h, deck, h.builder.deckName))
+        h.ai.files.reports(deck).lastOrNull()?.let { File(out, "report.pdf").writeBytes(AiDocs.reportBytes(h, it)) }
     }
 
     /**

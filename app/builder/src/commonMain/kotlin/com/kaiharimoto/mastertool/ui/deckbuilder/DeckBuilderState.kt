@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.data.PoolCheck
 import com.kaiharimoto.mastertool.core.data.PoolProgress
+import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.data.SyncResult
 import com.kaiharimoto.mastertool.core.deck.DeckEdit
 import com.kaiharimoto.mastertool.core.deck.DeckEditor
@@ -1304,19 +1305,38 @@ class DeckBuilderState(
                 }
                 if (!keepStanding()) return@launch
             }
-            asking = null
-            afterFirstSave = null
-            deck = stored.entry.deck
-            deckName = stored.entry.name
-            deckId = stored.entry.id
-            extended = stored.extended
-            applyStoredGroups(DeckGroupsCodec.read(stored.extended))
-            undoStack.clear()
-            redoStack.clear()
-            stamp()
-            dirty = false
+            show(stored)
             loaded()
         }
+    }
+
+    private fun show(stored: StoredDeck) {
+        asking = null
+        afterFirstSave = null
+        deck = stored.entry.deck
+        deckName = stored.entry.name
+        deckId = stored.entry.id
+        extended = stored.extended
+        applyStoredGroups(DeckGroupsCodec.read(stored.extended))
+        undoStack.clear()
+        redoStack.clear()
+        stamp()
+        dirty = false
+    }
+
+    /** Which deck stands here, and every edit to it: the same twice is a deck nothing was done to between. */
+    fun stands(): Any = Triple(deckId, editSerial, deckName)
+
+    /**
+     * [stored], which another device's sync has just put in the library, on the builder at once where that deck is open: an edit
+     * made before the sync has ended is then of it, and never saved over it (B330). False where the open deck was edited since it
+     * [stood] so, or is not saved: then it stays, and what came is the caller's to keep.
+     */
+    fun arrived(stored: StoredDeck, stood: Any): Boolean {
+        if (deckId != stored.entry.id) return true
+        if (dirty || stands() != stood) return false
+        show(stored)
+        return true
     }
 
     /**
