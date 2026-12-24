@@ -1,8 +1,8 @@
 diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/ToolsFixtureTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/ToolsFixtureTest.kt
-index a55018678..164471d5d 100644
+index a55018678..f06a03ebb 100644
 --- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/ToolsFixtureTest.kt
 +++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/ToolsFixtureTest.kt
-@@ -51,6 +51,15 @@ class ToolsFixtureTest {
+@@ -51,6 +51,18 @@ class ToolsFixtureTest {
      @Test
      fun theShootout() = held("shootout") { play(DeckToolScenes.cards, ShootoutToolScenes.scenes, whole) }
  
@@ -15,14 +15,17 @@ index a55018678..164471d5d 100644
 +    @Test
 +    fun aDecksBrain() = held("brain") { play(DeckToolScenes.cards, BrainToolScenes.scenes, whole) }
 +
++    @Test
++    fun aCoursesStudy() = held("study") { play(DeckToolScenes.cards, StudyToolScenes.scenes, whole) }
++
      private companion object {
          const val HOW = "Write it again: cd app && NEUE_TOOLS_WRITE=1 ./gradlew -Pmastertool.android=true :neue:jvmTest --tests '*ToolsFixtureTest' --rerun"
      }
 diff --git a/rust/crates/neue-pages/tests/tools.rs b/rust/crates/neue-pages/tests/tools.rs
-index a7ecee38e..d3b197090 100644
+index b5dcd0f2e..b750aa57e 100644
 --- a/rust/crates/neue-pages/tests/tools.rs
 +++ b/rust/crates/neue-pages/tests/tools.rs
-@@ -733,3 +733,21 @@ fn preparation_and_predictions() {
+@@ -736,3 +736,27 @@ fn preparation_and_predictions() {
  fn the_shootout() {
      held("shootout");
  }
@@ -43,4 +46,10 @@ index a7ecee38e..d3b197090 100644
 +#[test]
 +fn a_deck_s_brain() {
 +    held("brain");
++}
++
++/// A course's study, as far as it works from what is kept.
++#[test]
++fn a_course_s_study() {
++    held("study");
 +}
