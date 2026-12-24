@@ -74,7 +74,8 @@ object KeyScrub {
             val start = from + 3
             val stop = run.indexOfAny(BREAKS, start)
             if (stop < 0 || stop >= at) return run
-            if (run[stop] == ':') return if (port(run, stop + 1, at)) run else run.substring(0, start) + PLACE + run.substring(at)
+            // One with a port has no login of its own; one after it may.
+            if (run[stop] == ':' && !port(run, stop + 1, at)) return run.substring(0, start) + PLACE + run.substring(at)
             from = run.indexOf("://", start)
         }
         return run
