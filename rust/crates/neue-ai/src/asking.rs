@@ -1,20 +1,22 @@
-//! The app's own asks of a model that are no conversation (Sleep's first): each a run of its
+//! The app's own asks of a model that are no conversation (Sleep's, Heavy Swarm's advisor's and planner's): each a run of its
 //! own on a connection, offered the one tool it answers with or none, traced as every run of Ai's is. A plan's command-line app
 //! reaches that tool through a server of the ask's own, which serves nothing else.
 
 use std::ops::ControlFlow;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::crews::hosted::Stopped;
-use neue_core::ai::agent_loop::{AgentEvent, AgentLoop, ModelBackend, ToolRunner, TurnRequest};
+use neue_core::ai::agent_loop::{AgentEvent, AgentLoop, ModelBackend, Thrown, ToolRunner, TurnRequest};
 use neue_core::ai::chat::{ChatTurn, Role, ToolResult, ToolUse, Usage};
 use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
 use crate::crews::running::{Crews, runs_as_cli};
-use crate::helper::Unstopped;
+use crate::helper::{Unstopped, bare};
 use crate::mcp_desk::{self, McpHandle};
 use crate::talk::window;
 
@@ -54,6 +56,12 @@ pub(crate) struct Came {
     pub said: Option<String>,
     /// What every call of it used, one that failed included.
     pub used: Usage,
+    /// The run's own sum, where it came to its end.
+    pub whole: Option<Usage>,
+    /// Whether every round's use was that round's.
+    pub measured: bool,
+    /// Why it failed.
+    pub failed: Option<String>,
 }
 
 impl<'a> Asker<'a> {
@@ -101,7 +109,7 @@ impl<'a> Asker<'a> {
         let mut request = TurnRequest::new(of.system, vec![ChatTurn::user(of.user, None, 0, Vec::new())], of.tools);
         request.model.clone_from(&self.connection.model);
         request.effort = of.effort.to_string();
-        let mut came = Came::default();
+        let mut came = Came { measured: true, ..Came::default() };
         let mut model = Unstopped(&mut *self.model, self.stop);
         let end = agent.run(&mut model, runner, &request, &mut |event| {
             trace.event(&event);
@@ -109,12 +117,50 @@ impl<'a> Asker<'a> {
                 AgentEvent::Appended(turn) if turn.role == Role::Assistant && !kotlin::is_blank(&turn.text()) => {
                     came.said = Some(turn.text());
                 }
-                AgentEvent::Round { usage, .. } => came.used = came.used.plus(&usage),
+                AgentEvent::Round { usage, measured, .. } => {
+                    came.used = came.used.plus(&usage);
+                    came.measured &= measured;
+                }
+                AgentEvent::Failed { message, .. } => came.failed = Some(message),
+                AgentEvent::Done { usage, .. } => came.whole = Some(usage),
                 _ => {}
             }
             if self.stop.stopped() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
         });
         trace.end(end.is_break());
         if self.stop.stopped() { Err(Stopped) } else { Ok(came) }
+    }
+}
+
+/// Every call of one tool kept, for code to read; any other refused.
+#[derive(Clone)]
+pub(crate) struct Calls {
+    tool: &'static str,
+    /// Said of another: "One verdict, with `swarm_verdict` alone."
+    alone: &'static str,
+    made: Arc<Mutex<Vec<Object>>>,
+}
+
+impl Calls {
+    pub fn of(tool: &'static str, alone: &'static str) -> Self {
+        Self { tool, alone, made: Arc::default() }
+    }
+
+    fn held(&self) -> MutexGuard<'_, Vec<Object>> {
+        self.made.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn all(&self) -> Vec<Object> {
+        self.held().clone()
+    }
+}
+
+impl ToolRunner for Calls {
+    fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
+        if bare(&call.name) != self.tool {
+            return Ok(answer(call, &format!("{}, with {} alone.", self.alone, self.tool), true));
+        }
+        self.held().push(call.input.clone());
+        Ok(answer(call, "Noted.", false))
     }
 }

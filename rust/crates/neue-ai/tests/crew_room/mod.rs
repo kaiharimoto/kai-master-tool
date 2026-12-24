@@ -2,6 +2,8 @@
 //! person who says what a test has them say, and everything the crews tell the app written down. No request leaves it.
 #![allow(dead_code)] // Not every file of tests uses all of it.
 
+pub mod brains;
+
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};

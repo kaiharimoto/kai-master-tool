@@ -657,6 +657,12 @@ impl Crews {
         held(&self.0.shown).get(conversation).cloned()
     }
 
+    /// `shown`: every crew the panel shows, by its conversation.
+    #[must_use]
+    pub fn all_shown(&self) -> Vec<(String, CrewSnapshot)> {
+        held(&self.0.shown).iter().map(|(id, crew)| (id.clone(), crew.clone())).collect()
+    }
+
     /// `working`: the conversations whose crews have a task at work now.
     #[must_use]
     pub fn all_working(&self) -> Vec<String> {

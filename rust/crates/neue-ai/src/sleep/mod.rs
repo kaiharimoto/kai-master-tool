@@ -107,14 +107,14 @@ impl std::fmt::Debug for Sleep {
 }
 
 /// `sleepView(deck)`: the brain, and what reads any view of it.
-struct Sight {
-    view: BrainView,
+pub(crate) struct Sight {
+    pub view: BrainView,
     items: Items,
 }
 
 impl Sight {
     /// The view with each item's state and whose word it is, and the items.
-    fn read(&self, v: &BrainView) -> (BrainView, Vec<BrainItem>) {
+    pub fn read(&self, v: &BrainView) -> (BrainView, Vec<BrainItem>) {
         let items = (self.items)(v);
         let mut view = v.clone();
         view.states = items.iter().map(|i| (i.id.clone(), i.state)).collect();
@@ -158,12 +158,17 @@ impl Sleep {
         self.0.crews.desk().2.clock().now()
     }
 
-    fn sight(&self, deck: &str) -> Option<Sight> {
+    pub(crate) fn sight(&self, deck: &str) -> Option<Sight> {
         let (brain, files) = (self.0.home.brain(deck)?, &self.0.files);
         let marks = sleep::read_marks(files.read(&sleep::marks_path(deck)).as_deref())?;
         let archive = sleep::read_archive(files.read(&sleep::archive_path(deck)).as_deref())?;
         let Brain { book, guide, ledger, checks, items } = brain;
         Some(Sight { view: BrainView { guide, ledger, marks, archive, checks, ..BrainView::new(book) }, items })
+    }
+
+    /// `AiLearn.save(book)`, for what else writes a playbook whole.
+    pub(crate) fn save(&self, book: &Playbook) -> Result<(), String> {
+        self.0.home.save(book)
     }
 
     /// `sleeps(deck)`: its sleeps, newest first.

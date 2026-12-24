@@ -1155,6 +1155,28 @@ impl DataRoot {
         io::Write::write_all(&mut file, bytes).map_err(|error| io(&target, &error))
     }
 
+    /// [`DataRoot::append`] for a journal: a last line that a crash cut off is ended first, so that it alone is lost, and what
+    /// is added is on the disk before this returns.
+    pub fn append_line(&self, relative: &str, line: &[u8]) -> Result<(), Refusal> {
+        let target = self.inside(relative)?;
+        let opened = fs::OpenOptions::new().read(true).append(true).create(true).open(&target);
+        let mut file = opened.map_err(|error| io(&target, &error))?;
+        if self.inside(relative)? != target || !is_the_file_at(&file, &target) {
+            return Err(Refusal::Outside { path: relative.to_string() });
+        }
+        let mut add = || {
+            let mut last = *b"\n";
+            if file.metadata()?.len() > 0 {
+                io::Seek::seek(&mut file, io::SeekFrom::End(-1))?;
+                io::Read::read_exact(&mut file, &mut last)?;
+            }
+            let whole = if last == *b"\n" { line.to_vec() } else { [b"\n", line].concat() };
+            io::Write::write_all(&mut file, &whole)?;
+            file.sync_all()
+        };
+        add().map_err(|error| io(&target, &error))
+    }
+
     /// How many bytes a file inside the folder holds.
     pub fn size(&self, relative: &str) -> Result<u64, Refusal> {
         let path = self.inside(relative)?;

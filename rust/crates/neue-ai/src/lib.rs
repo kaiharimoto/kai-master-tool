@@ -15,6 +15,7 @@ pub mod programs;
 pub mod remote;
 pub mod secrets;
 pub mod sleep;
+pub mod swarm;
 pub mod talk;
 pub mod talks;
 pub mod traces;

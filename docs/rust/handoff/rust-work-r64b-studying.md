@@ -147,5 +147,19 @@ A cloud worker ported what was left of Ai's harness that needs no page, no socke
   `measure.rs` of `rust-work/r67c`, `save` its playbook writer, `batches` is `batches::of` with the key kept. Tests:
   `sleep.rs` (Kotlin's three files by name), `memory_room.rs`. A plan's app whose tool server does not open is refused in
   words for the answer probes, where Kotlin asks it with the panel's own server.
+- Done: **Heavy Swarm.** `neue-ai/src/swarm/`: `unit.rs` (a unit's draft, its overlay), `study.rs` (a unit run as a crew, and
+  those started by hand), `keeper.rs`, `judge.rs`, `land.rs` (the gates, the advisor, a Keep proved or taken back),
+  `review.rs` and `feed.rs` (the person's and the phone's), `campaigns.rs` and `tick.rs` (the loops), `scheduler.rs`,
+  `measures.rs`, `files.rs` (`swarm/desk.lock` by `neue_profile::lock`, which the Kotlin app's hold is seen by). What it asks of
+  the app is the trait `swarm::Home`: `check` is `rust-work/r67c`'s `playbook_check` run as the app, `with_book` is
+  `BookLocks`, `series` the playbook's paired series. The host answers a unit's `playbook_write` and `playbook_check` through
+  `Swarms::unit_of(crew)` (`overlay`, `drafted`, `ran`, `saw`) and refuses its other writes (`DRAFTED`, `ORPHAN`).
+  - Call `Swarms::restore` at launch, `switched_off` when either switch goes off, `close` as the app ends.
+  - Three-way drafting and the weekly exam are switched off in Kotlin's release, and are not ported beyond `neue-core`.
+  - Tests: `swarm.rs` (`SwarmOnPathTest`, `SwarmOffTest`, `ProviderMixTest` by name, whole campaigns, cut off at every line).
 - As in Kotlin: a log cut off in the middle of a line gets its next entry on that half line, and loses it.
-- Left of this slice: Heavy Swarm; `remote::standing::Runs` answered in place of `NoneRuns`; `ProviderMixTest`.
+- Done: **the phone's side.** `remote/on_desk.rs` answers `remote::standing::Runs` (crews, questions, Heavy Swarm), and
+  `Standing::over(crews)` makes the desk's reviews and schedules the crews' own. `neue-app/src/remote.rs` still hands over
+  `NoneRuns`: it takes `OnDesk::new(crews, swarms, window)` once the window makes the crews; `Begins` is what the window does.
+- Left of this slice: `CrewHistoryLawTest`, `CrewTrialRunTest`,
+  `StudyCrewProofTest`, `WorkerPinnedTest`, whose hosts are `rust-work/r67c`'s and `r72a-decks`'; small mistakes planted.

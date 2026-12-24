@@ -4,6 +4,7 @@
 pub mod ai_files;
 pub mod desk;
 pub mod mail_desk;
+pub mod on_desk;
 pub mod phone_remote;
 pub mod remote_door;
 pub mod standing;
@@ -27,6 +28,22 @@ pub trait Files: Send + Sync {
     /// It was not: why.
     fn append(&self, path: &str, line: &str) -> Result<(), String> {
         self.write(path, Some(&(self.read(path).unwrap_or_default() + line)))
+    }
+
+    /// `SwarmFiles.append(f, line)`: a line of a journal, whole and ending in its newline, on the disk before this returns; a last
+    /// line cut off by a crash is ended first, so that it alone is lost.
+    ///
+    /// # Errors
+    ///
+    /// It was not: why.
+    fn append_line(&self, path: &str, line: &str) -> Result<(), String> {
+        let cut = self.read(path).is_some_and(|text| !text.is_empty() && !text.ends_with('\n'));
+        self.append(path, &if cut { format!("\n{line}") } else { line.to_string() })
+    }
+
+    /// Whether a folder is there.
+    fn is_folder(&self, folder: &str) -> bool {
+        !self.list(folder).is_empty()
     }
 
     /// How long a file is, asked before it is read.

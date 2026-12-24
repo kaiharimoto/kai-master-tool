@@ -19,7 +19,7 @@ pub mod tools;
 pub mod tray;
 
 /// `take(n)`: its first `n` UTF-16 units.
-fn take(text: &str, n: usize) -> String {
+pub(crate) fn take(text: &str, n: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().take(n).collect();
     String::from_utf16_lossy(&units)
 }

@@ -66,6 +66,16 @@ impl Files for AiFiles {
         }
     }
 
+    fn is_folder(&self, folder: &str) -> bool {
+        self.0.file_path(&Self::at(folder)).is_ok_and(|path| path.is_dir())
+    }
+
+    fn append_line(&self, path: &str, line: &str) -> Result<(), String> {
+        let at = Self::at(path);
+        self.folder(&at)?;
+        self.0.append_line(&at, line.as_bytes()).map_err(unwritten)
+    }
+
     fn append(&self, path: &str, line: &str) -> Result<(), String> {
         let at = Self::at(path);
         self.folder(&at)?;
