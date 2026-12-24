@@ -11,15 +11,11 @@ use super::item::OPEN;
 use super::page::{DESIGN, EDIT, PASS, PUBLISH, REVIEWS, Reader, STYLE, SUGGEST, TAGLINE, TEACHING, UPDATE};
 use super::shelf::Books;
 use crate::shell::{After, App, Dialog, Drawn};
+use crate::sync;
 
 /// What needs Ai, which is not here yet.
 pub fn not_here(app: &mut App, what: &str) {
     app.missing(what);
-}
-
-/// `Publish`: the person's own site is not here yet.
-pub fn publish(app: &mut App) {
-    app.missing("Your site");
 }
 
 /// `openGuideHome`, from the reader.
@@ -33,7 +29,7 @@ pub fn open_guide(app: &mut App, deck: &str) -> Result<(), String> {
 
 const CLOSE: &str = "tools:close";
 /// What each of the reader's own rows is called, here and on the reader.
-const ASKS: [&str; 9] = [EDIT, SUGGEST, UPDATE, PUBLISH, STYLE, REVIEWS, PASS, TEACHING, OPEN];
+const ASKS: [&str; 10] = [EDIT, SUGGEST, UPDATE, PUBLISH, STYLE, REVIEWS, PASS, TEACHING, OPEN, COPIES];
 
 /// The dialog, for the guide open now: what is asked of the reader is done by the reader, once this has gone.
 #[allow(clippy::struct_excessive_bools)] // What the reader is doing, each on its own.
@@ -126,7 +122,7 @@ impl Dialog for Tools {
             }
             column.push(group(if self.compact { "Export and publish" } else { "Export" }, export));
         }
-        column.push(sync_status(kit));
+        column.push(sync_status(kit, app, &self.deck));
         Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, column).with(Modifier::FillMaxWidth))
     }
 
@@ -138,6 +134,10 @@ impl Dialog for Tools {
         let kept = name.strip_prefix(KEEP).and_then(|words| Kind::ALL.iter().find(|(_, of, _)| *of == words));
         if let Some((kind, ..)) = kept {
             exports::deliver(app, &self.deck, *kind);
+            return After::Stays;
+        }
+        if name == SYNC_NOW {
+            sync::sync_now(app);
             return After::Stays;
         }
         if name == PROFILE {
@@ -152,5 +152,7 @@ impl Dialog for Tools {
 
 const KEEP: &str = "tools:keep:";
 const PROFILE: &str = "tools:profile";
-/// `GuideSync` while nothing is synced, which nothing is here yet.
-pub const SYNC: &str = "On this device. Connect both devices in Settings \u{203a} Sync.";
+/// The reader's Sync now.
+pub(super) const SYNC_NOW: &str = "reader:sync-now";
+/// Its Review copies, which closes Guide tools first.
+pub(super) const COPIES: &str = "reader:copies";

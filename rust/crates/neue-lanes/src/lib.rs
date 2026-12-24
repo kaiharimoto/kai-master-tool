@@ -26,6 +26,7 @@ mod ai_servers;
 mod ai_tools;
 mod anthropic;
 mod builder_pieces;
+mod chessy;
 mod coach;
 mod course;
 mod crash;
@@ -35,6 +36,7 @@ mod cursor;
 mod deck;
 mod duel;
 mod duel_ai;
+mod duel_dice;
 mod duel_match;
 mod duel_net;
 mod duel_search;
@@ -49,6 +51,7 @@ mod effects;
 mod effects_library;
 mod eval;
 mod exam;
+mod face;
 mod field;
 mod field_words;
 mod frame;
@@ -64,6 +67,7 @@ mod guide_suggestions;
 mod guide_writer;
 mod health;
 mod input;
+mod key_scrub;
 mod lab;
 mod lab_book;
 mod layout;
@@ -87,6 +91,7 @@ pub mod mutants;
 mod operator;
 mod operator_desk;
 mod pdf;
+mod petting;
 mod phone;
 mod pool;
 mod prep;
@@ -107,6 +112,7 @@ mod shootout_bench;
 mod shootout_teach;
 mod siding;
 mod site;
+mod sounds;
 mod store;
 mod stored;
 mod swarm;
@@ -190,6 +196,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "card-likeness", at_least: 123, answer: search::card_likeness },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
+    LaneRunner { name: "clear-of", at_least: 3, answer: |i| effects::packed(duel_dice::clear_of(i)) },
     LaneRunner { name: "command-help", at_least: 98, answer: frame::command_help },
     LaneRunner { name: "course-guard", at_least: 1270, answer: course::course_guard },
     LaneRunner { name: "course-kept", at_least: 322, answer: course::course_kept },
@@ -198,6 +205,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "crash-journal", at_least: 241, answer: crash::crash_journal },
     LaneRunner { name: "crash-loop", at_least: 48, answer: settings::crash_loop },
     LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
+    LaneRunner { name: "key-scrub", at_least: 10, answer: key_scrub::key_scrub },
     LaneRunner { name: "days-typed", at_least: 6, answer: siding::days_typed },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
     LaneRunner { name: "deck-fit", at_least: 104, answer: layout::deck_fit },
@@ -239,8 +247,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "web-hops", at_least: 42, answer: |i| effects::packed(ai_reach::web_hops(i)) },
     LaneRunner { name: "fact-check", at_least: 140, answer: |i| effects::packed(ai_reach::fact_check(i)) },
     LaneRunner { name: "ai-strength", at_least: 5, answer: |i| effects::packed(ai_reach::ai_strength(i)) },
-    LaneRunner { name: "anthropic-request", at_least: 114, answer: anthropic::request },
-    LaneRunner { name: "anthropic-stream", at_least: 935, answer: anthropic::stream },
+    LaneRunner { name: "anthropic-request", at_least: 470, answer: anthropic::request },
+    LaneRunner { name: "anthropic-stream", at_least: 1375, answer: anthropic::stream },
     LaneRunner { name: "world-geometry", at_least: 26, answer: |i| effects::packed(world_desk::world_geometry(i)) },
     LaneRunner { name: "world-desk", at_least: 99, answer: |i| effects::packed(world_desk::world_desk(i)) },
     LaneRunner { name: "world-focus", at_least: 4, answer: |i| effects::packed(world_desk::world_focus(i)) },
@@ -252,6 +260,24 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "world-path", at_least: 48, answer: |i| effects::packed(world_avatar::world_path(i)) },
     LaneRunner { name: "world-status", at_least: 13, answer: |i| effects::packed(world_avatar::world_status(i)) },
     LaneRunner { name: "world-icons", at_least: 3, answer: |i| effects::packed(world_avatar::world_icons(i)) },
+    LaneRunner { name: "traced-art", at_least: 2, answer: face::traced_art },
+    LaneRunner { name: "avatar-faces", at_least: 27, answer: face::avatar_faces },
+    LaneRunner { name: "avatar-rig", at_least: 33, answer: face::avatar_rig },
+    LaneRunner { name: "avatar-mood", at_least: 42, answer: face::avatar_mood },
+    LaneRunner { name: "chessy-rig", at_least: 38, answer: chessy::chessy_rig },
+    LaneRunner { name: "chessy-speech", at_least: 22, answer: chessy::chessy_speech },
+    LaneRunner { name: "chessy-pack", at_least: 23, answer: chessy::chessy_pack },
+    LaneRunner { name: "chessy-warp", at_least: 15, answer: chessy::chessy_warp },
+    LaneRunner { name: "chessy-moods", at_least: 42, answer: chessy::chessy_moods },
+    LaneRunner { name: "chessy-words", at_least: 5, answer: chessy::chessy_words },
+    LaneRunner { name: "chessy-crew", at_least: 5, answer: chessy::chessy_crew },
+    LaneRunner { name: "chessy-amie", at_least: 54, answer: petting::chessy_amie },
+    LaneRunner { name: "chessy-toys", at_least: 21, answer: petting::chessy_toys },
+    LaneRunner { name: "chessy-room", at_least: 45, answer: petting::chessy_room },
+    LaneRunner { name: "chessy-gifts", at_least: 27, answer: petting::chessy_gifts },
+    LaneRunner { name: "chessy-takeover", at_least: 10, answer: sounds::chessy_takeover },
+    LaneRunner { name: "sounds", at_least: 71, answer: sounds::sounds },
+    LaneRunner { name: "soundtrack", at_least: 4, answer: sounds::soundtrack },
     LaneRunner { name: "world-kept", at_least: 45, answer: |i| effects::packed(world_pages::world_kept(i)) },
     LaneRunner { name: "world-boards", at_least: 107, answer: |i| effects::packed(world_pages::world_boards(i)) },
     LaneRunner { name: "world-layout", at_least: 20, answer: |i| effects::packed(world_pages::world_layout(i)) },
@@ -280,6 +306,9 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "lounge-wire", at_least: 125, answer: |i| effects::packed(lounge::lounge_wire(i)) },
     LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },
     LaneRunner { name: "duel-complete", at_least: 28, answer: |i| effects::packed(duel_talk::duel_complete(i)) },
+    LaneRunner { name: "duel-dice", at_least: 5, answer: |i| effects::packed(duel_dice::duel_dice(i)) },
+    LaneRunner { name: "duel-dice-stage", at_least: 3, answer: |i| effects::packed(duel_dice::duel_dice_stage(i)) },
+    LaneRunner { name: "duel-die-faces", at_least: 4, answer: |i| effects::packed(duel_dice::duel_die_faces(i)) },
     LaneRunner { name: "duel-drop", at_least: 12, answer: |i| effects::packed(duel_table::duel_drop(i)) },
     LaneRunner { name: "duel-past", at_least: 4, answer: |i| effects::packed(duel_table::duel_past(i)) },
     LaneRunner { name: "duel-focus", at_least: 9, answer: |i| effects::packed(duel_table::duel_focus(i)) },
@@ -300,6 +329,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-shortcuts", at_least: 33, answer: |i| effects::packed(duel_shortcuts::duel_shortcuts(i)) },
     LaneRunner { name: "duel-speech", at_least: 14, answer: |i| effects::packed(duel_talk::duel_speech(i)) },
     LaneRunner { name: "duel-spotlight", at_least: 33, answer: |i| effects::packed(duel_talk::duel_spotlight(i)) },
+    LaneRunner { name: "duel-toss", at_least: 4, answer: |i| effects::packed(duel_dice::duel_toss(i)) },
     LaneRunner { name: "duel-typed", at_least: 8, answer: |i| effects::packed(duel_talk::duel_typed(i)) },
     LaneRunner { name: "duel-verbs", at_least: 20, answer: |i| effects::packed(duel_verbs::duel_verbs(i)) },
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },

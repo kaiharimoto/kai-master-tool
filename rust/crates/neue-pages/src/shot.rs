@@ -531,7 +531,7 @@ pub fn draw(fonts: &Fonts, model: &Model, faces: &Faces) -> Result<(Vec<u8>, usi
 pub fn take(app: &mut App) {
     let now = app.held::<library::Library>().map_or_else(library::now, |library| (library.clock)());
     let model = Model::of(app, now);
-    let drawn = Fonts::new().and_then(|fonts| draw(&fonts, &model, &app.faces));
+    let drawn = Fonts::for_a_person().and_then(|fonts| draw(&fonts, &model, &app.faces));
     match drawn {
         Ok((png, missing)) => app.asked.push(Ask::KeepPicture { name: model.file_name(), png, missing }),
         Err(why) => app.note(format!("The picture could not be saved: {why}")),
@@ -635,7 +635,9 @@ fn words(kit: &Kit, said: &Said, at: At) -> Node {
         max_lines: Some(1),
         composing: None,
         struck: false,
+        first: 0,
         caret: None,
+        chosen: None,
         field: false,
     });
     let line = line.outside(vec![Modifier::Width(kit.px(at.2)), Modifier::Height(kit.px(said.size * 1.3))]);

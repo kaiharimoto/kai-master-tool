@@ -24,8 +24,14 @@ final class Rust {
     /** The app's version and the device in a line, for every crash after. */
     static native void started(String version, String system);
 
+    /** Whether the walk may read what the device's log says of the page and the keys: a debug build alone. */
+    static native void watched(boolean debuggable);
+
     /** Android's certificate verifier made ready for the preview's one way out; whether it is. */
     static native boolean initNet(Context context);
+
+    /** What Rust's threads ask of the system and wait for. */
+    static native void places(Places places);
 
     /** The phone's keys for the remote, which Rust calls by this class: a thread of its own finds no class of the app's. */
     static native void phoneKeys(Class<?> keys, Context context);

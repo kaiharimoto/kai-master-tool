@@ -50,6 +50,45 @@ fn stored(row: &Row<'_>) -> rusqlite::Result<StoredDeck> {
     })
 }
 
+/// What a deck's row holds beside its cards, where it is there and does not read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unread {
+    /// The deck's id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// The text, as it stands.
+    pub text: String,
+}
+
+/// The decks whose groups, siding and the rest beside their cards do not read: each opens without them, and sent so to another
+/// device it would take them from it.
+///
+/// # Errors
+///
+/// SQLite fails.
+pub fn unread(connection: &Connection) -> rusqlite::Result<Vec<Unread>> {
+    let mut statement = connection
+        .prepare("SELECT id, name, extendedJson FROM deckEntity WHERE extendedJson IS NOT NULL ORDER BY id")?;
+    let rows = statement.query_map([], |row| Ok(Unread { id: row.get(0)?, name: row.get(1)?, text: row.get(2)? }))?;
+    rows.filter(|row| row.as_ref().map_or(true, |row| broken(&row.text))).collect()
+}
+
+/// `of`'s row without the text that did not read, once that is kept elsewhere; a row that holds another by now is left.
+///
+/// # Errors
+///
+/// SQLite fails.
+pub fn let_go(connection: &Connection, of: &Unread) -> rusqlite::Result<()> {
+    let sql = "UPDATE deckEntity SET extendedJson = NULL WHERE id = ? AND extendedJson = ?";
+    connection.execute(sql, params![of.id, of.text]).map(|_| ())
+}
+
+/// Whether a payload is there and does not read.
+fn broken(text: &str) -> bool {
+    !neue_core::kotlin::is_blank(text) && payload_of(Some(text.to_string())).is_none()
+}
+
 /// Why a deck was not saved.
 #[derive(Debug)]
 pub enum SaveError {
@@ -57,6 +96,21 @@ pub enum SaveError {
     Sqlite(rusqlite::Error),
     /// The payload holds a number that is not finite.
     Payload(json::EncodingError),
+    /// What the row holds beside the deck's cards does not read, and saving would lose it.
+    Unreadable,
+}
+
+impl std::fmt::Display for SaveError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Sqlite(why) => write!(f, "{why}"),
+            Self::Payload(_) => write!(f, "a number kept with it cannot be written"),
+            Self::Unreadable => write!(
+                f,
+                "its groups and siding on this device cannot be read or set aside, and saving would lose them. Free some space, and open the app again"
+            ),
+        }
+    }
 }
 
 impl From<rusqlite::Error> for SaveError {
@@ -97,7 +151,8 @@ pub fn by_id(connection: &Connection, id: &str) -> rusqlite::Result<Option<Store
 ///
 /// # Errors
 ///
-/// SQLite fails, or the payload holds a number that is not finite.
+/// SQLite fails, the payload holds a number that is not finite, or the row's own payload does not read. That one is kept
+/// in a file as the library is opened (`neue_pages::library::set_aside`), so it is still here only where it could not be.
 pub fn save(
     connection: &Connection,
     id: &str,
@@ -107,10 +162,15 @@ pub fn save(
     notes: &str,
     now: i64,
 ) -> Result<StoredDeck, SaveError> {
-    let created = connection
-        .query_row("SELECT createdAtEpochMs FROM deckEntity WHERE id = ?", [id], |row| row.get::<_, i64>(0))
-        .optional()?
-        .unwrap_or(now);
+    let there = connection
+        .query_row("SELECT createdAtEpochMs, extendedJson FROM deckEntity WHERE id = ?", [id], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?))
+        })
+        .optional()?;
+    if there.as_ref().is_some_and(|(_, payload)| payload.as_deref().is_some_and(broken)) {
+        return Err(SaveError::Unreadable);
+    }
+    let created = there.map_or(now, |(created, _)| created);
     let payload = payload_text(extended).map_err(SaveError::Payload)?;
     connection.execute(
         "INSERT OR REPLACE INTO deckEntity(id, name, main, extra, side, notes, extendedJson, createdAtEpochMs, updatedAtEpochMs)

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use neue_core::crash::CrashEntry;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::model::deck::DeckSection;
+use neue_core::update::release_track::{Release, ReleaseAsset, Update};
 use neue_host::guard::{Guard, blockers};
 use neue_host::health::Memory;
 use neue_host::log::Log;
@@ -20,6 +21,7 @@ use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::net::Role;
 use neue_pages::shell::PageId;
+use neue_pages::updates;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
@@ -75,6 +77,14 @@ impl Desk {
         String::from_utf8(self.root.read("logs/neue.log").expect("a log")).expect("words")
     }
 
+    fn press(&mut self, name: &str) {
+        self.host.lay_out().expect("a page");
+        let at = self.host.laid().expect("a page").placed.press_at(name).expect(name);
+        let (x, y) = (at[0].midpoint(at[2]), at[1].midpoint(at[3]));
+        self.host.dispatch(neue_pages::desk::Input::Pressed(x, y, neue_pages::desk::Button::Primary, false));
+        self.host.dispatch(neue_pages::desk::Input::Released(x, y, neue_pages::desk::Button::Primary));
+    }
+
     /// What the window says in its corner.
     fn note(&self) -> Option<&str> {
         self.host.app.notes.said().map(neue_pages::shell::Note::words)
@@ -108,20 +118,17 @@ fn over_the_line_and_in_use_the_person_is_told_with_a_button() {
     let said = desk.note().expect("told").to_string();
     assert!(said.starts_with("Neue's memory has grown to 8.8 GB. Restart it when convenient: "), "{said}");
     assert!(desk.log().contains("memory-guard: 8.8 GB, over 8192 MB; not restarted: in use"), "{}", desk.log());
-    assert!(!desk.host.start_again(&mut desk.guard, &memory(9_000)), "not until it is asked for");
+    let unread = || panic!("the memory is read for nothing");
+    assert!(!desk.host.start_again(&mut desk.guard, unread), "not until it is asked for");
     // The deck was changed and is not saved: its copy is kept, whole, under a plain name.
     desk.host.app.builder.name = "Lantern: Parade / \u{2116} 2".into();
     let first = desk.host.app.builder.deck.section(DeckSection::Main)[0];
     desk.host.app.builder.deck.main.push(first);
     desk.host.app.builder.dirty = true;
     let cards = desk.host.app.builder.deck.main.len();
-    desk.host.lay_out().expect("a page");
-    let button = desk.host.laid().expect("a page").placed.press_at("shell:note").expect("its button");
-    let (x, y) = (button[0].midpoint(button[2]), button[1].midpoint(button[3]));
-    desk.host.dispatch(neue_pages::desk::Input::Pressed(x, y, neue_pages::desk::Button::Primary, false));
-    desk.host.dispatch(neue_pages::desk::Input::Released(x, y, neue_pages::desk::Button::Primary));
-    assert!(desk.host.start_again(&mut desk.guard, &memory(9_000)));
-    assert!(!desk.host.start_again(&mut desk.guard, &memory(9_000)), "once");
+    desk.press("shell:note");
+    assert!(desk.host.start_again(&mut desk.guard, || memory(9_000)));
+    assert!(!desk.host.start_again(&mut desk.guard, unread), "once");
     let kept = desk.root.files("recovered").expect("the folder");
     let [copy] = &kept[..] else { panic!("{kept:?}") };
     assert!(copy.starts_with("recovered/Lantern Parade   2 20"), "{copy}");
@@ -211,6 +218,41 @@ fn a_duel_with_somebody_and_a_backup_being_written_are_not_cut_short() {
     desk.left_for(10);
     assert!(!desk.minute(9_000));
     assert!(desk.log().contains("not restarted: a duel over the network, a backup"), "{}", desk.log());
+}
+
+/// The installer of a newer version, half here: started again now, the app would leave it there.
+#[test]
+fn an_installer_on_its_way_is_not_cut_short() {
+    let mut desk = desk();
+    let (_gate, waits) = std::sync::mpsc::channel::<()>();
+    let waits = std::sync::Mutex::new(waits);
+    let fetch = move |_: &str, _: u64, _: neue_pages::installers::OnPiece<'_>| {
+        let _ = waits.lock().expect("the gate").recv();
+        Err("let go".to_string())
+    };
+    updates::installers_by(&mut desk.host.app, Arc::new(fetch));
+    let installer = ReleaseAsset {
+        name: "neue-rs-preview-9.0.0.msi".into(),
+        url: "https://example.invalid/9.0.0.msi".into(),
+        size_bytes: 100_000,
+        digest: Some(format!("sha256:{}", "0".repeat(64))),
+    };
+    let release = Release {
+        version_name: "9.0.0".into(),
+        tag_name: "v9.0.0".into(),
+        notes: "One line.".into(),
+        html_url: "https://example.invalid/releases/9.0.0".into(),
+        pre_release: true,
+        assets: Vec::new(),
+    };
+    let newer = Update { version_name: "9.0.0".into(), release, installer: Some(installer) };
+    updates::offer(&mut desk.host.app, newer);
+    desk.press("update:install");
+    assert_eq!(updates::coming(&desk.host.app), Some(0), "on its way");
+    assert_eq!(blockers(&desk.host.app), ["an update downloading"]);
+    desk.left_for(10);
+    assert!(!desk.minute(9_000));
+    assert!(desk.log().contains("not restarted: an update downloading"), "{}", desk.log());
 }
 
 /// Two in six hours are counted: not its other entries, nor a crash's, nor one from before.
@@ -390,6 +432,7 @@ fn minutes_that_waited_together_end_it_once() {
 struct Stands;
 
 impl System for Stands {
+    fn folder(&mut self, _title: &str) {}
     fn open(&mut self, _: Opens) {}
     fn save(&mut self, _: Saves, _: &str, _: Vec<u8>) {}
     fn copy(&mut self, _: &str) -> Result<(), String> {
@@ -402,6 +445,12 @@ impl System for Stands {
         Ok(())
     }
     fn reveal(&mut self, _: &DataRoot) -> Result<(), String> {
+        Ok(())
+    }
+    fn words(&mut self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn install(&mut self, _: &std::path::Path) -> Result<(), String> {
         Ok(())
     }
     fn show(&mut self, _: &DataRoot, _: &str) -> Result<(), String> {

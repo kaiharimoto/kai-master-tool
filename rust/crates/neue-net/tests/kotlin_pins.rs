@@ -45,7 +45,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "require(lan(address)) { \"the remote listens on a private LAN address only, never ${address.hostAddress}\" }",
             "admitUnpinned = { pairing && synchronized(lock) { window?.open(now()) == true } },",
-            "ss.needClientAuth = true",
+            "s.needClientAuth = true",
             "Slots<SSLSocket>(MOST_OPEN, perSource = UNPROVED_PER_ADDRESS)",
             "said(\"too many connections at once\")",
             "said(\"unfinished handshakes gave up their places\")",

@@ -1,0 +1,56 @@
+# Hunt: Android, storage and performance (`hunt/platform`)
+
+- **Done**: read `neue-store`, `neue-profile`, `neue-host`, `neue-net`, `neue-app`, `neue-android` and its Java. Rows B500 to
+  B534 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
+  `neue-store/src/backup.rs`, `neue-pages/src/faces.rs`, `neue-net`), but for what is Android's alone.
+- **Tried in the window** (Xvfb, a folder of its own): a second start leaves and says why; the companion's match is kept; a
+  folder that cannot be written says so; 25 photos worn by cards.
+- **Tried by program** (not kept in the repository): the app killed 31 times in its writes, nothing written was lost; a full
+  disk; 235,000 random fingers, keys, turns and odd words on every page, no panic but for a wheel turned a thousand million
+  notches, now held.
+- **Measured** (optimised, this machine, 14,752 cards, 500 decks): opens in 0.2 s (0.5 the first time), a page draws in 1 to 9
+  ms, 83 MB, level over 300 drawings a page; no work at rest on any page; a duel of 1,000 moves, 5 ms a move and 19 a frame; 300
+  replays read in 0.3 s; the pool read again after a fetch holds the window 0.2 s.
+- **Not run**: what is Android's alone. It is checked with clippy for `x86_64-linux-android` (NDK 27.3, `cargo ndk`).
+- **Shootout and Prep on a finger's screens**: both read beside Kotlin and pressed on phones of 360 and 411 dp, lying down, and a tablet both
+  ways up; random hands with turning, Back and odd words, the log and Prep on the disk compared as they went.
+- **Settings, Decks, Format and Siding on a finger's screens**: every control measured, scrolled to, on phones of 360 and 411 dp, one lying
+  down, and a tablet both ways up, with ordinary letters and Android's largest (twice as big). Settings' every topic and Decks hold;
+  Format (B81, B528) and Siding (B525, B529 to B531) do not. Everything on the four pages was then pressed at every size and what opened was
+  measured: no dialog loses a control, but the menus and the tabs lose words with the largest letters (B532, B533). Not opened: a siding
+  plan's own menus, and dialogs that need a kept deck on Decks.
+- **On this branch for a reader**, Kotlin and Rust in commits of their own: B525 to B533 and B81. Kotlin alone: B523, B621. Rust alone: B534.
+- **The log's scrubber** (`neue-core/src/files/key_scrub.rs`, lane `key-scrub`) is ported from `e858d328a`, Kotlin's form after the release,
+  and agrees with it on 984 cases of shaken lines. The release has the form before it (`114c9a20b`), ported in `af85ed9d0`.
+- **When a Kotlin page is mended**, run `cargo test -p neue-lanes` too: its lists of pinned lines (`tests/*_pins.rs`) fail until they are put right.
+- **Joined**: the lead took this branch whole at `8de056f3e`. What is after it is for the next batch.
+- **No Android SDK or NDK here** until kai has answered for their licence: `:neue`'s tests run with `tools/rewrite/neue-tests.sh`, Android's builds in CI.
+- **After the join**: B536 to B540, Kotlin and Rust in commits of their own; the lead's branch is merged in here on 24 December. B537 is Android's alone and
+  has not been compiled here: CI must build and walk it. B538 in Rust is r67b-apps' (`Ends` in `phone_remote.rs`).
+- **rust-work/r67b-apps** (R6.7f's Android half) read: yes at `4d1926dff`. One of its tests flakes (two tests writing one list), told to its session.
+- **The first-run gestures hint over the card viewer** is Kotlin's too: `Toasts` stand over `CardViewer` in `NeueApp.kt`. Left as it is.
+- **Next**: read R7.14 (memory, rest, health) from the platform's side; then a siding plan's own menus and the dialogs that need a kept deck on Decks,
+  with the largest letters; and whether *Siding as* and the coverage's plans are reached on a phone at letters twice as big.
+- **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
+  ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
+- **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505); the wheel over the pool
+  and the deck (B508).
+- **Open here**: B515 (a search off the window's thread).
+- **The Kotlin patch** (B519, B156, B157, B505) is with reviewer B, a commit a mend.
+
+## R6.7a reviewed, for `docs/rust/R6.md`
+
+`rust-work/r64b-studying` holds at `916540cf2`. The builder's own record (`75fca0d9f`) stands, with these in it or put right:
+
+- **16 lanes, 2,569 cases, 485 wrong ports, all caught** (474 in one build, 11 in builds of their own). The builder's record says
+  548 wrong ports: that is the number of `ai-puzzles`' cases. By lane: `ai-cli` 82, `ai-library` 74, `ai-puzzles` 62, `ai-mcp` 49,
+  `ai-eval` 36, `web-guard` 36, `ai-trust` 29, `ai-optimize` 20, `ai-eval-sets` 17, `field-words` 17, `ai-pictures` 16, `ai-trials`
+  15, `ai-video` 13, `ai-advisor` 8, `ai-spend` 8 and `ai-writes` 3.
+- **Read beside Kotlin**, without a fault: every file with logic in it. Not read line by line: the sets' long texts, the pictures'
+  lists and the puzzles' 17 positions, which the lanes hold by their SHA-256.
+- **Small mistakes**, 5,063 planted over a wider set of files than the builder's: 4,202 caught, 504 got through, 245 never reached,
+  112 did not compile. Seven older lanes that use the same files were then asked and caught 252 of those left.
+- **Six spots no lane asks about**: a wrapped look-alike met twice, a second save while one is being written, an MCP call with no
+  id, how far a puzzle's combination reaches, whom the only-attacking player attacks with, and the optimization's words. The
+  builder is adding the first three and leaves the others open.
+- Android's clippy is clean on it, and `neue-lanes`' tests pass.

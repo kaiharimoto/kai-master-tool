@@ -458,7 +458,7 @@ impl Guest {
         let (name, kept, empty) = if code { (CODE, &self.code, "Passcode") } else { (NAME, &self.nick, "Nickname") };
         let (said, caret) = written(self.writing.as_ref(), name, kept);
         let field = if code {
-            let caret = caret.map(|at| 3 * said.get(..at).unwrap_or_default().chars().count());
+            let caret = caret.map(|caret| caret.over(|at| 3 * said.get(..at).unwrap_or_default().chars().count()));
             kit.field_typed(&"\u{2022}".repeat(said.chars().count()), None, empty, caret, None)
         } else {
             kit.field_typed(said, None, empty, caret, None)

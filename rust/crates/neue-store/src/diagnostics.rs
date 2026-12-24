@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use neue_core::ai::trace::run_trace;
 use neue_core::crash::crash_entry::crash_journal;
+use neue_core::files::key_scrub;
 use neue_core::files::path_scrub::PathScrub;
 use neue_core::kotlin;
 use neue_profile::DataRoot;
@@ -55,8 +56,9 @@ pub fn runs(root: &DataRoot) -> Vec<run_trace::RunTrace> {
     places.filter_map(|place| text(place).ok()).flat_map(|text| run_trace::read(&text)).collect()
 }
 
-/// The zip: `about`, then [`files`], each read as text with `scrub`'s folders and every address taken out. One that cannot be
-/// read is left out.
+/// The zip: `about`, then [`files`], each read as text with what reads as a key ([`key_scrub`]), `scrub`'s folders and every
+/// address taken out. One that cannot be read is left out. Kotlin takes out the keys that are kept as well, whatever they look
+/// like (`Withheld.keys`): that comes where the keys' own store is joined to this.
 ///
 /// # Errors
 ///
@@ -66,7 +68,7 @@ pub fn zip(root: &DataRoot, about: &str, scrub: &PathScrub) -> Result<Vec<u8>, S
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let mut add = |name: &str, text: &str| {
         zip.start_file(name, options).map_err(|why| why.to_string())?;
-        zip.write_all(scrub.scrub(text).as_bytes()).map_err(|why| why.to_string())
+        zip.write_all(scrub.scrub(&key_scrub::scrub(text)).as_bytes()).map_err(|why| why.to_string())
     };
     add(ABOUT, about)?;
     for (name, place) in files(root) {
@@ -184,6 +186,17 @@ mod tests {
             assert!(all.contains(said), "{said}: {all}");
         }
         assert!(!all.contains("secret") && !all.contains("never"), "{all}");
+    }
+
+    /// What a run before this one wrote may hold a key it did not leave out.
+    #[test]
+    fn what_reads_as_a_key_never_goes_in_the_file() {
+        let (_dir, root) = root();
+        put(&root, "logs/neue.log", "asked with api_key=madeup0123456789abcdef and went on\n");
+        put(&root, "crash.txt", "panic: Authorization: Bearer madeup0123456789abcdef\n");
+        let (_, all) = read(zip(&root, "about", &scrub(&root)).expect("a zip"));
+        assert!(all.contains("and went on") && all.contains("panic: "), "{all}");
+        assert!(!all.contains("madeup0123456789"), "{all}");
     }
 
     /// `DiagnosticBundleTest.theFoldersOfThisComputerNeverGoInTheFile`.

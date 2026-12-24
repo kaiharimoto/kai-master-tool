@@ -6,7 +6,11 @@
 //! cards it draws. When the last two runs each closed as they started, the crash report's own window is shown first, and
 //! nothing of the app is read until it is told to go on.
 
+// Windows gives a program built for its console a black window of its own beside the app's.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod crashes;
+mod icon;
 mod keys;
 mod lounge;
 mod memory;
@@ -23,6 +27,7 @@ mod shown;
 #[cfg(test)]
 mod soak;
 mod system;
+mod ways;
 mod zone;
 
 use std::sync::Arc;
@@ -30,6 +35,7 @@ use std::time::Instant;
 
 use neue_host::Host;
 use neue_host::builder;
+use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
 use neue_host::guard::Guard;
 use neue_host::health::Memory;
@@ -94,8 +100,8 @@ enum AppEvent {
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
-    /// The look and the scale the triangle was last drawn in.
-    worn: Option<(Look, bool, f32)>,
+    /// The look and the scale the pointer was last drawn in, and whether it was Chessy's paw, pressed or not.
+    worn: Option<(Look, bool, f32, Option<bool>)>,
     /// Where the builder's cards come from.
     source: builder::Source,
     /// The builder, hosted.
@@ -125,7 +131,7 @@ struct App {
 /// The other window: what of [`App`] is one window's own.
 struct Beside {
     shown: Option<Shown>,
-    worn: Option<(Look, bool, f32)>,
+    worn: Option<(Look, bool, f32, Option<bool>)>,
     modifiers: ModifiersState,
     full: FullScreen,
     covered: bool,
@@ -267,12 +273,17 @@ impl App {
         let Some(shown) = &self.shown else { return };
         let (look, high) = self.host.app.look();
         let scale = shown.window.scale_factor() as f32 * self.scale * self.host.app.settings().scale;
-        if self.worn == Some((look, high, scale)) {
+        let paw = self.host.shell.paw(&self.host.app);
+        if self.worn == Some((look, high, scale, paw)) {
             return;
         }
-        self.worn = Some((look, high, scale));
+        self.worn = Some((look, high, scale, paw));
         let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), scale);
-        if let Some(image) = cursor::triangle_image(&kit) {
+        let image = match paw {
+            Some(pressed) => cursor::paw_image(&kit, pressed),
+            None => cursor::triangle_image(&kit),
+        };
+        if let Some(image) = image {
             pointer::wear(&shown.window, event_loop, image);
         }
     }
@@ -359,7 +370,7 @@ impl App {
         if self.shown.is_some() {
             return;
         }
-        let window = Window::default_attributes().with_title(TITLE);
+        let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon());
         let window = place::placed(window, self.host.app.settings().window.as_ref(), &place::screens(event_loop));
         self.shown = Shown::open(event_loop, window);
         let Some(shown) = &self.shown else {
@@ -378,7 +389,7 @@ impl App {
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
         neue_pages::lounge::center::shut(&mut self.host.app);
-        self.host.keep_settings();
+        self.host.closing();
         if let Some(operator) = &self.operator {
             operator.close();
         }
@@ -441,6 +452,7 @@ impl App {
                 let button = match button {
                     MouseButton::Left => Button::Primary,
                     MouseButton::Right => Button::Secondary,
+                    MouseButton::Middle => Button::Middle,
                     _ => return,
                 };
                 let Some((x, y)) = self.pointer() else {
@@ -455,6 +467,12 @@ impl App {
                     ElementState::Pressed => Input::Pressed(x, y, button, shift),
                     ElementState::Released => Input::Released(x, y, button),
                 });
+            }
+            // What lasts as long as its key is held ends here.
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Released => {
+                if let Some(name) = keys::name(event.physical_key) {
+                    self.dispatch(Input::LetGo(Some(name)));
+                }
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 if self.trace {
@@ -497,7 +515,7 @@ impl App {
             operator.follow(&mut self.host);
         }
         if let Some(guard) = &mut self.guard {
-            self.again |= self.host.start_again(guard, &memory::read());
+            self.again |= self.host.start_again(guard, memory::read);
         }
         if self.again {
             event_loop.exit();
@@ -571,7 +589,7 @@ impl App {
 
 /// The app read and hosted, its window not opened yet; or why it could not be.
 fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Option<&str>) -> Result<App, String> {
-    let fonts = Fonts::new().map_err(|why| format!("the fonts did not load: {why}"))?;
+    let fonts = Fonts::for_a_person().map_err(|why| format!("the fonts did not load: {why}"))?;
     let loaded = builder::load(&source).map_err(|why| format!("the builder could not be read: {why}"))?;
     if let Some(said) = &loaded.said {
         eprintln!("{said}");
@@ -613,6 +631,7 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
     if own {
+        keep_match(&mut host, proxy);
         reaching_out(&mut host.app, proxy, secrets.as_ref());
     }
     let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets));
@@ -637,6 +656,18 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         scale: 1.0,
         beside: None,
     })
+}
+
+/// The Duel Companion's match kept in the preview's folder, as Android's is; where the folder cannot be used the companion
+/// says that it is not.
+fn keep_match(host: &mut Host, proxy: &EventLoopProxy<AppEvent>) {
+    let Some(root) = host.app.folder.clone() else { return };
+    let waking = std::sync::Mutex::new(proxy.clone());
+    let matches = Matches::open(&Arc::new(root), move || {
+        // The window may have closed; then there is no one to wake.
+        let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
+    });
+    host.keep_matches(matches, Box::new(neue_host::wall), false, zone::ahead);
 }
 
 /// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
@@ -667,7 +698,19 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     );
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    updates::installers_by(
+        app,
+        Arc::new(|url, from, on_piece| {
+            neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+        }),
+    );
     backups::opened(app);
+    // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
+        neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
+        // Nothing goes to the person's site but by their own click.
+        neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets.clone());
+    }
     start::offer(app, false);
     updates::check(app, false);
 }
@@ -830,7 +873,7 @@ fn main() -> std::process::ExitCode {
         // The window may have closed; then there is no one to tell.
         let _ = minutes.send_event(AppEvent::Minute(memory));
     });
-    let report = before.closes.map(|trace| Report::new(trace, VERSION));
+    let report = before.closes.map(|trace| Report::new(&trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
         report,
@@ -928,7 +971,7 @@ mod tests {
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
-            "self.again |= self.host.start_again(guard, &memory::read());",
+            "self.again |= self.host.start_again(guard, memory::read);",
             "operator.follow(&mut self.host);",
             // The phone's preview is covered or not by itself.
             "std::mem::swap(&mut self.covered, &mut beside.covered);",
@@ -963,7 +1006,7 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        assert!(closing.contains("        self.host.keep_settings();\n"), "{closing}");
+        assert!(closing.starts_with("        self.host.closing();"), "{closing}");
         assert!(closing.contains("operator.close();"));
         assert!(
             own().contains("            app.closing();\n        }\n        crashes::closed();"),

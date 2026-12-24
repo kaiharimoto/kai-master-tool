@@ -44,12 +44,13 @@ kotlinx_class! {
 }
 
 kotlinx_class! {
-    /// `AssetDto`.
+    /// `AssetDto`, and what GitHub says of a file's bytes, which Kotlin does not read yet.
     #[derive(Debug, Clone, PartialEq)]
     struct AssetDto {
         "name" => name: String = String::new(),
         "browser_download_url" => browser_download_url: String = String::new(),
         "size" => size: i64 = 0,
+        "digest" => digest: Option<String> = None,
     }
 }
 
@@ -65,7 +66,8 @@ pub const ANSWERS: Config = Config {
 /// `ReleaseDto.toDomain`: the tag over the name, which is free text and often blank.
 fn release(dto: ReleaseDto) -> Release {
     let tag = dto.tag_name.strip_prefix('v').unwrap_or(&dto.tag_name);
-    let file = |a: AssetDto| ReleaseAsset { name: a.name, url: a.browser_download_url, size_bytes: a.size };
+    let file =
+        |a: AssetDto| ReleaseAsset { name: a.name, url: a.browser_download_url, size_bytes: a.size, digest: a.digest };
     Release {
         version_name: tag.strip_prefix('V').unwrap_or(tag).to_string(),
         notes: kotlin::trim(dto.body.as_deref().unwrap_or("")).to_string(),

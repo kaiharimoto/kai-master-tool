@@ -54,7 +54,7 @@ impl Choice<'_> {
 
     /// `empty`: neither an answer nor notes.
     #[must_use]
-    pub fn empty(&self) -> bool {
+    pub fn unanswered(&self) -> bool {
         kotlin::is_blank(&self.answer()) && kotlin::is_blank(&self.slide.notes)
     }
 

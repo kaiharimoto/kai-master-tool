@@ -43,6 +43,7 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 pub mod lexical;
@@ -1104,13 +1105,11 @@ impl DataRoot {
     }
 
     fn write_as(&self, relative: &str, bytes: &[u8], private: bool) -> Result<(), Refusal> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let target = self.inside(relative)?;
-        let beside = format!("{relative}.writing-{}", std::process::id());
+        // A name no other write of this process has, so two threads never write into one.
+        let beside = format!("{relative}.writing-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let temporary = self.inside(&beside)?;
-        // Left by a process of the same number that was ended while it wrote: this one's now, and no use to anybody.
-        if fs::symlink_metadata(&temporary).is_ok_and(|there| there.is_file()) {
-            let _ = fs::remove_file(&temporary);
-        }
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -1119,8 +1118,13 @@ impl DataRoot {
         }
         #[cfg(not(unix))]
         let _ = private;
-        let written = options
-            .open(&temporary)
+        let make = || options.open(&temporary);
+        let written = make()
+            // One that is there already was left by a process that ended in a write and had this one's number.
+            .or_else(|error| match error.kind() {
+                io::ErrorKind::AlreadyExists => fs::remove_file(&temporary).and_then(|()| make()),
+                _ => Err(error),
+            })
             .and_then(|mut file| io::Write::write_all(&mut file, bytes).and_then(|()| file.sync_all()));
         if let Err(error) = written {
             let _ = fs::remove_file(&temporary);
@@ -1203,9 +1207,14 @@ impl DataRoot {
     /// Every file below a folder inside the folder, by its path from the data folder with `/` between names, in
     /// order: a name beginning with `.`, a file ending `.tmp` and a file half written by [`DataRoot::write`] are left
     /// out, as a backup leaves them, and a link is never followed. Nothing when the folder is not there.
-    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As the Kotlin app's backup reads names: case for case.
     pub fn files(&self, relative: &str) -> Result<Vec<String>, Refusal> {
-        let mut out = Vec::new();
+        self.files_and_links(relative).map(|(files, _)| files)
+    }
+
+    /// The same, with the links that were passed by: what lies behind one is not here, and is not gone either.
+    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As the Kotlin app's backup reads names: case for case.
+    pub fn files_and_links(&self, relative: &str) -> Result<(Vec<String>, Vec<String>), Refusal> {
+        let (mut out, mut links) = (Vec::new(), Vec::new());
         let mut folders = vec![relative.to_string()];
         while let Some(folder) = folders.pop() {
             let path = self.inside(&folder)?;
@@ -1223,10 +1232,11 @@ impl DataRoot {
                 // it points.
                 let seen = path.join(&name);
                 let meta = fs::symlink_metadata(&seen).map_err(|error| io(&seen, &error))?;
+                let child = format!("{folder}/{name}");
                 if meta.file_type().is_symlink() {
+                    links.push(child);
                     continue;
                 }
-                let child = format!("{folder}/{name}");
                 self.inside(&child)?;
                 if meta.is_dir() {
                     folders.push(child);
@@ -1236,7 +1246,17 @@ impl DataRoot {
             }
         }
         out.sort();
-        Ok(out)
+        links.sort();
+        Ok((out, links))
+    }
+
+    /// Gives a file inside the folder another name in it, one nothing has yet: never written over.
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), Refusal> {
+        let (from, to) = (self.inside(from)?, self.inside(to)?);
+        if fs::symlink_metadata(&to).is_ok() {
+            return Err(io(&to, &io::ErrorKind::AlreadyExists.into()));
+        }
+        fs::rename(&from, &to).map_err(|error| io(&from, &error))
     }
 
     /// Removes a file inside the folder.

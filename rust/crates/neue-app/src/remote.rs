@@ -129,6 +129,10 @@ impl Desk for Door {
         self.door.revoke(fingerprint)
     }
 
+    fn take_letters(&self) -> Result<bool, String> {
+        self.door.take_letters()
+    }
+
     fn through_door(&self) -> bool {
         self.door.through_door()
     }
@@ -197,6 +201,10 @@ mod tests {
         let feed = feeds.recv_timeout(std::time::Duration::from_secs(10)).expect("a feed");
         assert_eq!((feed.deck_name.as_str(), feed.door.as_str()), ("A made-up deck", ""));
         assert_eq!(does(&mut link, r#"{"type":"stop","conversation":"s1"}"#).ok.as_deref(), Some("Stopping."));
+        // After a sync the desk writes what a phone with no line is shown, sealed as its own.
+        assert_eq!(desk.take_letters(), Ok(false), "no letter came");
+        let written = folder.root().read(&format!("ai/{}", neue_core::ai::remote::remote_mail::FEED));
+        assert!(written.is_ok());
         // Ai off, though the door were still open: nothing is done.
         desk.told(&Now { ai_on: false, ..on() });
         let said = does(&mut link, r#"{"type":"stop","conversation":"s1"}"#).ok.expect("an answer");

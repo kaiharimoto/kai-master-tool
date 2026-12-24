@@ -8,13 +8,17 @@ pub mod compare;
 pub mod decks;
 pub mod demo;
 pub mod duel;
+pub mod ear;
 pub mod frame;
 pub mod gestures;
 pub mod hands;
 pub mod lounge;
+pub mod nobody;
 pub mod shootout;
+pub mod shortcut;
 pub mod table;
 pub mod window;
+pub mod worlds;
 
 use std::collections::BTreeSet;
 use std::fs;

@@ -56,6 +56,7 @@ import com.kaiharimoto.neue.kit.EmptyState
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
@@ -361,7 +362,6 @@ private fun VersusResultsView(h: NeueHolders, phone: Boolean) {
     val scroll = rememberScrollState()
     // Every number on one axis, as the results' cards are (Phase G, G.4): the opening hand filled, the draw hollow.
     val axis = remember(r) { Axis.from(r.sides.flatMap { listOfNotNull(it.alone, it.drawn, it.overall) } + r.alone + r.overall) }
-    val plot = if (phone) 120.dp else 280.dp
     Column(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (phone) 16.dp else 32.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -391,8 +391,8 @@ private fun VersusResultsView(h: NeueHolders, phone: Boolean) {
             ) {
                 r.sides.forEach { side ->
                     key(side.stratum) {
-                        SideRow(ShootoutWords.stratum(side.stratum), side.alone, card, sub, ShootoutWords.hands(side.aloneHands) + " of the report's", axis, plot)
-                        side.drawn?.let { SideRow("${ShootoutWords.stratum(side.stratum)} · as your draw", it, card, sub, "rated apart from the five", axis, plot, drawn = true) }
+                        SideRow(ShootoutWords.stratum(side.stratum), side.alone, card, sub, ShootoutWords.hands(side.aloneHands) + " of the report's", axis)
+                        side.drawn?.let { SideRow("${ShootoutWords.stratum(side.stratum)} · as your draw", it, card, sub, "rated apart from the five", axis, drawn = true) }
                     }
                 }
             }
@@ -403,7 +403,7 @@ private fun VersusResultsView(h: NeueHolders, phone: Boolean) {
                 r.overall,
                 "Every hand a shuffle deals, holding the card or not: how often the card turns up counts as much as what it does.",
             ) {
-                r.sides.forEach { side -> key(side.stratum) { OverallRow(side, card, sub, axis, plot) } }
+                r.sides.forEach { side -> key(side.stratum) { OverallRow(side, card, sub, axis) } }
             }
         }
         Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -425,31 +425,39 @@ private fun VersusSection(title: String, verdict: String, e: Estimate, help: Str
 }
 
 @Composable
-private fun SideRow(label: String, e: Estimate, card: String, sub: String, note: String, axis: Axis, plot: Dp, drawn: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Label(label, Modifier.width(180.dp), maxLines = 2)
-        Column(Modifier.weight(1f)) {
-            Words(VersusWords.verdict(e, card, sub), maxLines = 2)
-            Words("${VersusWords.range(e)} · $note", quiet = true, maxLines = 2)
-        }
-        PlotCell(axis, if (drawn) null else e, if (drawn) e else null, Modifier.width(plot).height(26.dp))
-    }
+private fun SideRow(label: String, e: Estimate, card: String, sub: String, note: String, axis: Axis, drawn: Boolean = false) {
+    TurnRow(label, VersusWords.verdict(e, card, sub), "${VersusWords.range(e)} · $note") { PlotCell(axis, if (drawn) null else e, if (drawn) e else null, it) }
 }
 
 @Composable
-private fun OverallRow(side: VersusSide, card: String, sub: String, axis: Axis, plot: Dp) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Label(ShootoutWords.stratum(side.stratum), Modifier.width(180.dp), maxLines = 2)
-        Column(Modifier.weight(1f)) {
-            Words("With $card ${VersusWords.percent(side.withCard)} · with $sub ${VersusWords.percent(side.withSubstitute)}", maxLines = 2)
-            // The decks named as the section's verdict names them, so the sentence starts with its capital.
-            Words(
-                "${VersusWords.verdict(side.overall, "The deck with $card", "The deck with $sub")} · ${VersusWords.range(side.overall)} · $card is in ${(side.heldShare * 10).roundToInt()} hands in 10",
-                quiet = true,
-                maxLines = 2,
-            )
+private fun OverallRow(side: VersusSide, card: String, sub: String, axis: Axis) {
+    TurnRow(
+        ShootoutWords.stratum(side.stratum),
+        "With $card ${VersusWords.percent(side.withCard)} · with $sub ${VersusWords.percent(side.withSubstitute)}",
+        // The decks named as the section's verdict names them, so the sentence starts with its capital.
+        "${VersusWords.verdict(side.overall, "The deck with $card", "The deck with $sub")} · ${VersusWords.range(side.overall)} · $card is in ${(side.heldShare * 10).roundToInt()} hands in 10",
+    ) { PlotCell(axis, side.overall, null, it) }
+}
+
+/** A turn, what it says and its number on the axis: beside each other, or one under another on a phone, which cut the words. */
+@Composable
+private fun TurnRow(label: String, words: String, note: String, plot: @Composable (Modifier) -> Unit) {
+    if (LocalPhone.current) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Label(label, maxLines = 2)
+            Words(words)
+            Words(note, quiet = true)
+            plot(Modifier.fillMaxWidth().height(26.dp))
         }
-        PlotCell(axis, side.overall, null, Modifier.width(plot).height(26.dp))
+        return
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(label, Modifier.width(180.dp), maxLines = 2)
+        Column(Modifier.weight(1f)) {
+            Words(words, maxLines = 2)
+            Words(note, quiet = true, maxLines = 2)
+        }
+        plot(Modifier.width(280.dp).height(26.dp))
     }
 }
 

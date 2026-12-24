@@ -120,16 +120,18 @@ pub fn panicked(info: &PanicHookInfo<'_>) {
     let place = info.location().map(|l| (l.file(), l.line()));
     let trace = panics::trace(message, place);
     let (version, system) = about();
-    let _ = root.write(CRASH_FILE, format!("{system}\n\n{trace}").as_bytes());
+    let _ = root.write(CRASH_FILE, crash::kept(&system, &trace).as_bytes());
     let headline = format!("panic: {message}");
     crash::caught(root, &Caught { trace, headline, thread }, &version, &system, "", &[], &scene());
     say(CRASH, "a panic kept: last-crash.txt and the journal");
 }
 
-/// `Rust.crashCaught`: an exception Java did not catch, kept in the journal (Java wrote `last-crash.txt` itself).
+/// `Rust.crashCaught`: an exception Java did not catch, kept in the journal; and `last-crash.txt`, which Java wrote itself,
+/// written again without what reads as a key.
 pub fn java(trace: &str, thread: &str, headline: &str) {
     let Some(root) = ROOT.get() else { return };
     let (version, system) = about();
+    let _ = root.write(CRASH_FILE, crash::kept(&system, trace).as_bytes());
     let caught = Caught { trace: trace.to_string(), headline: headline.to_string(), thread: thread.to_string() };
     crash::caught(root, &caught, &version, &system, "", &[], &scene());
     say(CRASH, &format!("a Java exception kept in the journal: {headline}"));

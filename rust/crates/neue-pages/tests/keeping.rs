@@ -4,16 +4,19 @@
 mod common;
 
 use common::window::Window;
+use neue_core::duel::log::DuelHeader;
 use neue_core::model::card::Format;
 use neue_core::update::release_track::{Release, ReleaseAsset, Update};
 use neue_pages::backups::{self, Backups, Entry};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{Held, Notes, PageId};
 use neue_pages::updates;
 use neue_pages::webs::Webs;
 use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -206,6 +209,34 @@ fn nothing_is_put_back_where_no_backup_can_be_made_first() {
     assert_eq!(backups::working(&window.hands.app), None);
 }
 
+/// `B318`: put back in the middle of a duel, it would take the table away while the other device plays on.
+#[test]
+fn a_backup_is_not_put_back_while_a_duel_is_open_to_another_device() {
+    use neue_pages::pages::duel::{duels::Duels, net::Role};
+    let mut window = desk();
+    backups::export(&mut window.hands.app);
+    let asked = window.asked();
+    let [Ask::KeepDocument { bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
+    window.keep("d1", "Marsh Choir", &[4], None);
+    let was = kept(&window).len();
+    let at_the_table = |window: &mut Window, role| window.hands.app.with(|duels: &mut Duels, _| duels.net.role = role);
+    for role in [Role::Host, Role::Guest] {
+        at_the_table(&mut window, Some(role));
+        backups::restore(&mut window.hands.app, bytes.clone());
+        assert!(note(&window).starts_with("Leave the table first: "), "{}", note(&window));
+        assert_eq!((window.deck("d1").entry.name.as_str(), kept(&window).len()), ("Marsh Choir", was));
+        // One in the folder of them is not either.
+        window.hands.app.notes = neue_pages::shell::Notes::default();
+        backups::ask(&mut window.hands.app);
+        window.hands.lay_out();
+        window.click(&format!("restore:{}", 0));
+        assert!(note(&window).starts_with("Leave the table first: "), "{}", note(&window));
+    }
+    at_the_table(&mut window, None);
+    backups::restore(&mut window.hands.app, bytes.clone());
+    assert_eq!(kept(&window).len(), was + 1, "the table left, it is put back");
+}
+
 #[test]
 fn what_is_shown_is_what_was_restored() {
     let mut window = desk();
@@ -292,6 +323,40 @@ fn the_deck_on_the_builder_is_read_again_unless_it_is_being_changed() {
             if dirty { (4, "Marsh Choir") } else { (3, "Lantern Parade") }
         );
     }
+}
+
+/// The table's rulings and the duel on it are those that were restored, so the next thing kept there is not written over them.
+#[test]
+fn what_the_table_holds_is_what_was_restored() {
+    let mut window = desk();
+    let rulings = |window: &Window| {
+        let duels = window.hands.app.held::<Duels>().expect("a table");
+        duels.rulings.rulings.iter().map(|r| r.text.clone()).collect::<Vec<_>>()
+    };
+    let rule = |window: &mut Window, text: &str| {
+        window.hands.app.with(|duels: &mut Duels, _| {
+            duels.clock = now;
+            duels.keep_ruling(None, None, text);
+        });
+    };
+    let on_the_table = |window: &mut Window, id: &str| {
+        let header = DuelHeader { id: id.into(), ..DuelHeader::default() };
+        window.hands.app.with(|duels: &mut Duels, app| duels.start(app, &header));
+    };
+    rule(&mut window, "As it was");
+    on_the_table(&mut window, "then");
+    backups::back_up(&mut window.hands.app);
+    later(60_000);
+    rule(&mut window, "Since");
+    on_the_table(&mut window, "now");
+    assert_eq!(rulings(&window).len(), 2);
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:0");
+    let kept = std::fs::read_to_string(window.dir.path().join("data/duel/rulings.json")).expect("there");
+    assert_eq!(rulings(&window), ["As it was"], "{kept}");
+    let game = window.hands.app.held::<Duels>().and_then(|duels| duels.game.as_ref()).map(|g| g.header.id.clone());
+    assert_eq!(game.as_deref(), Some("then"));
 }
 
 #[test]
@@ -637,4 +702,75 @@ fn a_phones_menu_asks_and_then_opens_what_was_found() {
     window.tap("menu:more:updates");
     assert!(window.says("Neue (Rust preview) 0.5.0"));
     assert_eq!(*asks.lock().expect("a count"), 1, "nobody is asked for what is known");
+}
+
+/// A newer version whose installer can be fetched and checked, and the bytes it is.
+fn with_installer(sound: bool) -> (Update, Vec<u8>) {
+    use sha2::{Digest, Sha256};
+    let bytes = vec![7; 100_000];
+    let mut digest = String::new();
+    for byte in Sha256::digest(&bytes) {
+        digest.push_str(&format!("{byte:02x}"));
+    }
+    let installer = ReleaseAsset {
+        name: "neue-rs-preview-0.5.0.msi".into(),
+        url: "https://example.invalid/0.5.0.msi".into(),
+        size_bytes: 100_000,
+        digest: sound.then(|| format!("sha256:{digest}")),
+    };
+    (Update { installer: Some(installer), ..newer("0.5.0", "One line.") }, bytes)
+}
+
+#[test]
+fn a_newer_version_is_downloaded_checked_and_opened() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.version = "0.4.0".into();
+    let (update, bytes) = with_installer(true);
+    let cut = Arc::new(AtomicBool::new(true));
+    let (gate, waits) = std::sync::mpsc::channel::<()>();
+    let waits = Mutex::new(waits);
+    let cut_off = Arc::clone(&cut);
+    updates::installers_by(
+        &mut window.hands.app,
+        Arc::new(move |_, from, on_piece| {
+            let from = usize::try_from(from).expect("small");
+            let end = if cut_off.load(Ordering::SeqCst) { 40_000 } else { bytes.len() };
+            on_piece(from as u64, &bytes[from..end])?;
+            waits.lock().expect("the gate").recv().expect("let go on");
+            if end < bytes.len() { Err("the connection was lost".into()) } else { Ok(()) }
+        }),
+    );
+    updates::offer(&mut window.hands.app, update);
+    window.settled();
+    assert!(window.mentions("You have 0.4.0. The installer downloads and opens."));
+
+    // Cut off: said, and nothing is opened.
+    window.click("update:install");
+    waited(&mut window, |window| updates::coming(&window.hands.app) == Some(40));
+    window.settled();
+    assert!(window.says("Downloading 40%"));
+    window.click("update:install");
+    gate.send(()).expect("sent");
+    waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
+    assert_eq!(note(&window), "The update was not downloaded: the connection was lost.");
+    assert!(window.asked().is_empty());
+
+    // Again: gone on with from where it was, and opened once it is whole.
+    cut.store(false, Ordering::SeqCst);
+    window.click("update:install");
+    gate.send(()).expect("sent");
+    waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
+    assert_eq!(window.asked(), [Ask::OpenInstaller("neue-rs-preview-0.5.0.msi".into())]);
+    let root = window.hands.app.folder.clone().expect("a folder");
+    assert_eq!(root.read("updates/neue-rs-preview-0.5.0.msi").expect("there").len(), 100_000);
+}
+
+#[test]
+fn an_installer_that_cannot_be_checked_is_not_downloaded() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    updates::installers_by(&mut window.hands.app, Arc::new(|_, _, _| panic!("asked for")));
+    updates::offer(&mut window.hands.app, with_installer(false).0);
+    window.settled();
+    assert!(window.mentions("Its page has the installer."));
+    assert!(!window.has("update:install") && window.has("update:page"));
 }

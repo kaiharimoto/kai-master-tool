@@ -23,6 +23,7 @@ use super::page::{
 use super::tools;
 use crate::parts;
 use crate::shell::App;
+use crate::sync;
 
 /// The bar's height, in dp.
 const BAR: f32 = 48.0;
@@ -296,7 +297,7 @@ impl<'a> View<'a> {
             column.push(self.title(title, current));
         }
         let status = Modifier::Padding(0, self.px(32.0), 0, 0);
-        column.push(sync_status(kit).outside(vec![Modifier::FillMaxWidth, status]));
+        column.push(sync_status(kit, self.app, &self.reader.deck).outside(vec![Modifier::FillMaxWidth, status]));
         let name = if self.first { CONTENTS } else { "still:reader-contents" };
         let list = Node::column(0, Bias::START, column).outside(vec![
             Modifier::FillMaxWidth,
@@ -446,15 +447,35 @@ fn scrolled(kit: &Kit, inside: Node, size: (i32, i32), by: i32, name: &str) -> N
         .named(name)
 }
 
-/// `GuideSync` while nothing is synced, which nothing is here yet: its words as wide as there is room, but where that is
-/// too little for Sync now beside them.
-pub(super) fn sync_status(kit: &Kit) -> Node {
-    let own = kit.clone();
+/// `GuideSync`: whether another device has `deck`'s guide as it is here, as wide as there is room, and Sync now beside it, or
+/// under it where that is too little; and Review copies where a sync kept the originals of two edits that met.
+pub(super) fn sync_status(kit: &Kit, app: &App, deck: &str) -> Node {
+    let (own, said) = (kit.clone(), sync::guide_status(app, deck));
+    let (on, running) = (sync::on(app), sync::running(app));
     let words = move |room: Constraints| {
-        let words = own.words(tools::SYNC, false, true);
-        if room.max_width < own.px(264.0) { words } else { words.outside(vec![Modifier::FillMaxWidth]) }
+        let words = own.words(&said, false, true);
+        let now = on.then(|| {
+            let press = Press::new(tools::SYNC_NOW).unless(running, Some("Sync in progress"));
+            own.action("Sync now", ActionStyle { disabled: running, ..ActionStyle::default() }).pressing(press)
+        });
+        match (room.max_width < own.px(264.0), now) {
+            (true, None) => words,
+            (true, Some(now)) => {
+                Node::column(own.px(8.0), Bias::START, vec![words, now.outside(vec![own.flush_start()])])
+            }
+            (false, None) => words.outside(vec![Modifier::FillMaxWidth]),
+            (false, Some(now)) => {
+                Node::row(own.px(12.0), Bias::CENTER, vec![words.weighted(1.0, true), now]).with(Modifier::FillMaxWidth)
+            }
+        }
     };
-    Node::build((Bias::START, Bias::START), words).with(Modifier::FillMaxWidth)
+    let status = Node::build((Bias::START, Bias::START), words).with(Modifier::FillMaxWidth);
+    if sync::guide_recoveries(app, deck).is_empty() {
+        return status;
+    }
+    let review = kit.action("Review copies", ActionStyle { opens: true, ..ActionStyle::default() });
+    let review = review.pressing(Press::new(tools::COPIES)).outside(vec![kit.flush_start()]);
+    Node::column(kit.px(8.0), Bias::START, vec![status, review]).with(Modifier::FillMaxWidth)
 }
 
 /// What a name rested on is, at the side of the window it is not on.
@@ -493,7 +514,7 @@ fn empty(reader: &Reader, kit: &Kit, app: &App, (width, height): (i32, i32)) -> 
             false,
         ));
     }
-    column.push(sync_status(kit));
+    column.push(sync_status(kit, app, &reader.deck));
     if let Some((id, title)) = reader.others.first() {
         let more = if reader.others.len() > 1 { ". See Decks for all guides." } else { "." };
         column.push(kit.words(&format!("Guides belong to a saved deck. Another deck has a guide{more}"), false, true));

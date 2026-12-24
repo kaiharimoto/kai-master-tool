@@ -14,9 +14,12 @@ use neue_core::ai::report::book::guide_card_index::{self, GuideCardMention, Guid
 use neue_core::ai::report::book::guide_facts;
 use neue_core::ai::report::book::ink::Op;
 use neue_core::ai::report::book::pen::Faces;
+use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec;
 use neue_core::input::key_chord::KeyChord;
+use neue_core::json::Object;
 use neue_core::kotlin;
+use neue_core::layout::group_bands::BandLayout;
 use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::card_identity;
@@ -36,6 +39,7 @@ use super::item::{self, Page, board_drawing};
 use super::layout::{ReaderLayout, cover_grid};
 use super::list::{Flows, List, Shape, Source, beside, first_at, flowing};
 use super::passages::{self, Topic};
+use super::recovered::Recovered;
 use super::reviews::{Reviews, Update};
 use super::rows::{self, IN_GLOSSARY, IN_SOURCES, Laid, ORPHANS, Row, SOURCES};
 use super::shelf::{self, Books};
@@ -52,6 +56,7 @@ use crate::menus::Ask;
 use crate::pages::duel::glide::ease;
 use crate::parts::{Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Grip, Stands};
+use crate::sync;
 
 /// The reader's list, which the window scrolls.
 pub const LIST: &str = "scroll:dialog:reader";
@@ -280,6 +285,30 @@ pub struct Reader {
     pub others: Vec<(String, String)>,
 }
 
+/// The groups `deck` was saved with, of the cards still in it.
+fn saved_groups(app: &App, deck: &Deck, extended: Option<&Object>) -> DeckGroups {
+    let all: Vec<CardId> = deck.main.iter().chain(&deck.extra).chain(&deck.side).copied().collect();
+    let canonical = |id| card_identity::canonical(id, |id| app.builder.cards.by_id(id));
+    deck_groups_codec::read(extended).groups.projected_onto(&all, canonical)
+}
+
+/// `bandCache.fittedFor`: the bands the builder shows its Main Deck in, where they are `deck`'s with these `groups`.
+fn shown_bands(app: &App, deck: &Deck, groups: &DeckGroups) -> Option<BandLayout> {
+    let fitted = app.builder.prefs.arrangement == Arrangement::Fitted;
+    let pieces = &app.builder.frame().filter(|_| fitted)?.pieces;
+    let main = pieces.sections.iter().find(|s| s.section == DeckSection::Main)?;
+    let keying = groups::roles(&deck.main, groups);
+    pieces.bands.clone().filter(|b| b.row.len() == deck.main.len() && main.keying == keying)
+}
+
+/// `guideHtmlDeck`'s for a deck as it was saved: laid as the builder shows it only where the builder shows this very one.
+pub(crate) fn saved_fitted(app: &App, id: &str, deck: &Deck, extended: Option<&Object>) -> FittedDeck {
+    let groups = saved_groups(app, deck, extended);
+    let on_builder = app.builder.deck_id.as_deref() == Some(id) && app.builder.deck.main == deck.main;
+    let shown = if on_builder { shown_bands(app, deck, &groups) } else { None };
+    FittedDeck { deck: deck.clone(), groups, shown }
+}
+
 /// `openBook(deckId)`: the guide of `deck` over the window, or of the deck on the builder.
 pub fn open(app: &mut App, deck: Option<&str>) {
     let Some(id) = deck.map(str::to_string).or_else(|| app.builder.deck_id.clone()) else {
@@ -287,6 +316,7 @@ pub fn open(app: &mut App, deck: Option<&str>) {
         return;
     };
     app.scrolls.remove(LIST);
+    sync::open_guide(app, &id);
     let reader = Reader::new(app, id);
     app.open_dialog(reader);
 }
@@ -469,23 +499,13 @@ impl Reader {
         let Some(deck) = self.current.clone().filter(|deck| deck.total_cards() > 0 && wants.next().is_some()) else {
             return;
         };
-        let cards = &app.builder.cards;
         let on_builder = self.on_builder(app);
         let groups = if on_builder {
             app.builder.groups.groups.clone()
         } else {
-            let stored = self.stored(app).and_then(|stored| stored.extended);
-            let all: Vec<CardId> = deck.main.iter().chain(&deck.extra).chain(&deck.side).copied().collect();
-            let canonical = |id| card_identity::canonical(id, |id| cards.by_id(id));
-            deck_groups_codec::read(stored.as_ref()).groups.projected_onto(&all, canonical)
+            saved_groups(app, &deck, self.stored(app).and_then(|stored| stored.extended).as_ref())
         };
-        let fitted = app.builder.prefs.arrangement == Arrangement::Fitted;
-        let shown = app.builder.frame().filter(|_| on_builder && fitted).and_then(|frame| {
-            let pieces = &frame.pieces;
-            let main = pieces.sections.iter().find(|s| s.section == DeckSection::Main)?;
-            let keying = groups::roles(&deck.main, &groups);
-            pieces.bands.clone().filter(|b| b.row.len() == deck.main.len() && main.keying == keying)
-        });
+        let shown = if on_builder { shown_bands(app, &deck, &groups) } else { None };
         self.fitted = Some(FittedDeck { deck, groups, shown });
     }
 
@@ -1315,6 +1335,7 @@ impl Dialog for Reader {
         if let Some(deck) = name.strip_prefix(OTHER) {
             // The reader alone turns to it: the deck on the builder may not be saved.
             self.put_away(app);
+            sync::open_guide(app, deck);
             *self = Reader::new(app, deck.to_string());
             app.scrolls.remove(LIST);
             return After::Stays;
@@ -1377,6 +1398,7 @@ impl Dialog for Reader {
     fn put_away(&mut self, app: &mut App) {
         let (deck, place) = (self.deck.clone(), self.place.borrow().clone());
         app.with(|books: &mut Books, _| books.places.insert(deck, place));
+        sync::close_guide(app);
         exports::forget(app);
         app.scrolls.remove(LIST);
         app.scrolls.remove(SHEET);
@@ -1545,6 +1567,7 @@ impl Dialog for Reader {
             changed = true;
         }
         let Some(list) = self.list(&kit, app, drawn.size.0) else { return changed };
+        let stood = app.scrolls.get(LIST).copied();
         if let Some(id) = landing {
             self.jump(app, &kit, &id);
             changed = true;
@@ -1579,6 +1602,7 @@ impl Dialog for Reader {
             changed = true;
         }
         self.note_place(app, tall);
+        changed |= app.scrolls.get(LIST).copied() != stood;
         changed | self.follow_contents(app, drawn, &list, (&tops, by, tall))
     }
 
@@ -1690,7 +1714,9 @@ impl Reader {
             item::WRITE => tools::not_here(app, "Writing the guide"),
             PASS => tools::not_here(app, "A writing pass"),
             TEACHING => tools::not_here(app, "Teaching notes"),
-            PUBLISH => tools::publish(app),
+            PUBLISH => crate::site::ask(app, &self.deck),
+            tools::SYNC_NOW => sync::sync_now(app),
+            tools::COPIES => app.open_dialog(Recovered::new(&self.deck)),
             _ => {
                 let Some((row, at)) = name.strip_prefix(WORDS).and_then(|rest| rest.rsplit_once('/')) else { return };
                 let edits = self.passages_of(row);

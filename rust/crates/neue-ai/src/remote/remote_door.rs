@@ -12,8 +12,8 @@ use neue_core::kotlin;
 use neue_net::identity::Signs;
 use neue_net::remote_server::{self, RemoteServer};
 
-use super::Files;
 use super::desk::{self, App, RemoteDesk};
+use super::{Files, mail_desk};
 
 /// Under Ai's folder: the address the person picked, this desk's alone.
 pub const CHOSEN: &str = "remote/interface";
@@ -132,6 +132,18 @@ impl RemoteDoor {
     /// It was not kept.
     pub fn choose(&self, address: &str) -> Result<(), String> {
         self.its.files.write(CHOSEN, Some(address))
+    }
+
+    /// `remoteMailDesk()`: the letters its phones sent through sync read, judged and done, and what they are shown written for
+    /// them, after each sync. Whether anything was answered, for which the desk syncs again. It waits for the disk.
+    ///
+    /// # Errors
+    ///
+    /// As [`mail_desk::take`]'s.
+    pub fn take_letters(&self) -> Result<bool, String> {
+        let Its { app, files, around, through } = &self.its;
+        let mut desk = RemoteDesk::new(&**app, &**files).through(through.load(Ordering::SeqCst));
+        mail_desk::take(&**files, &mut desk, || around.identity(), around.now())
     }
 
     /// `open(ai)`: listens on the address chosen, or the only one there is.

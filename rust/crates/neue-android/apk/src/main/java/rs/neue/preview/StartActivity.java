@@ -34,7 +34,7 @@ import java.util.Locale;
  *       the crash to show, with its signal and its frames from Android's own trace (API 31 and up, {@link Tombstone}), and
  *       left in the preview's folder for the journal to adopt. Below API 30 Android keeps no exit
  *       reasons, and a native crash is not seen: the next launch opens the builder.
- *   <li>A crash kept ({@code last-crash.txt}, by Rust's panic hook or Java's handler) is shown with its trace: Share
+ *   <li>A crash kept ({@code last-crash.txt}, by Rust's panic hook or Java's handler) is shown as a report ({@link CrashReport}): Share
  *       hands it to the system's share sheet, Continue clears it and opens the builder.
  *   <li>With nothing to show, the builder ({@link NeueActivity}) opens at once, with what the launch carried: the companion's shortcut, a
  *       deck file another app opened, the walk's extras.
@@ -42,6 +42,9 @@ import java.util.Locale;
  */
 public final class StartActivity extends Activity {
     static final String CRASH = "NeueCrash";
+
+    /** The browser's way back after a sign-in ({@code ways.rs}): it brings the preview to the front, and is no file. */
+    private static final String BACK = "neue-rust-preview";
 
     /** The preview's own folder, made and marked by Rust's data wall: {@code files/neue-rs-preview}. */
     static File folder(Context context) {
@@ -108,7 +111,7 @@ public final class StartActivity extends Activity {
         if (from != null && (from.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
             if (NeueActivity.COMPANION.equals(from.getAction())) {
                 builder.setAction(NeueActivity.COMPANION);
-            } else if (from.getData() != null) {
+            } else if (from.getData() != null && !BACK.equals(from.getData().getScheme())) {
                 builder.setAction(from.getAction());
                 builder.setDataAndType(from.getData(), from.getType());
                 builder.addFlags(from.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -223,8 +226,10 @@ public final class StartActivity extends Activity {
         return view;
     }
 
-    /** The crash screen: a title, a line, Share and Continue, and the trace to scroll and select. */
+    /** The crash screen: a title, a line, Share and Continue, and the report to scroll and select. */
     private void show(String trace) {
+        // What is shown is what is shared: never the trace itself, whose words can be the person's.
+        String report = CrashReport.of(trace);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(Color.WHITE);
@@ -233,7 +238,7 @@ public final class StartActivity extends Activity {
         page.setPadding(pad, pad, pad, pad);
 
         page.addView(words("Neue (Rust preview) crashed last time it ran", 22, Color.BLACK));
-        TextView line = words("Share this report so it can be fixed, then continue.", 14, Color.argb(178, 0, 0, 0));
+        TextView line = words("This is all the report holds. Share it so it can be fixed, or continue.", 14, Color.argb(178, 0, 0, 0));
         line.setPadding(0, dp(this, 6), 0, dp(this, 16));
         page.addView(line);
 
@@ -244,7 +249,7 @@ public final class StartActivity extends Activity {
         int ten = dp(this, 10);
         share.setPadding(ten, ten, ten, ten);
         proceed.setPadding(ten, ten, ten, ten);
-        share.setOnClickListener(v -> share(trace));
+        share.setOnClickListener(v -> share(report));
         proceed.setOnClickListener(v -> dismiss());
         row.addView(share);
         View gap = new View(this);
@@ -253,7 +258,7 @@ public final class StartActivity extends Activity {
         page.addView(row);
 
         ScrollView scroll = new ScrollView(this);
-        TextView text = words(trace, 11, Color.BLACK);
+        TextView text = words(report, 11, Color.BLACK);
         text.setTextIsSelectable(true);
         scroll.addView(text);
         scroll.setPadding(0, dp(this, 12), 0, 0);
@@ -273,10 +278,10 @@ public final class StartActivity extends Activity {
         return at[0] + "," + at[1] + "," + (at[0] + view.getWidth()) + "," + (at[1] + view.getHeight());
     }
 
-    private void share(String trace) {
+    private void share(String report) {
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_TEXT, trace);
+        send.putExtra(Intent.EXTRA_TEXT, report);
         startActivity(Intent.createChooser(send, "Share crash report"));
         Say.line(CRASH, "the share sheet asked for, with the trace");
     }

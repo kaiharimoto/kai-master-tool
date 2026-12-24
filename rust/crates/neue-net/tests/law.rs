@@ -5,7 +5,13 @@
 use std::fs;
 use std::path::Path;
 
-/// Two people's table on their own network, whose sockets are the standard library's: the one file that calls another device.
+/// The way to the place a person syncs through: their own server, or Google Drive.
+const PLACES: &str = "places.rs";
+
+/// Where a sign-in comes back to: the one other file that listens.
+const SIGN_IN: &str = "sign_in.rs";
+
+/// Two people's table on their own network, whose sockets are the standard library's.
 const TABLE: &str = "table.rs";
 /// The Lounge's door and a browser's socket at it: they listen, and call nobody.
 const LOUNGE: [&str; 2] = ["lounge_door.rs", "ws.rs"];
@@ -28,7 +34,7 @@ const RELAY: &str = "door_relay.rs";
 
 fn source() -> String {
     let own = |name: &str| LOUNGE.contains(&name) || BROWSER.contains(&name) || REMOTE.contains(&name);
-    read(|name| ![TABLE, LIVE, KNOCK, DOOR, RELAY].contains(&name) && !own(name))
+    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, KNOCK, DOOR, RELAY].contains(&name) && !own(name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -51,12 +57,55 @@ fn every_request_is_one_get_made_after_the_host_list() {
     for verb in [".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".connect(", ".trace(", ".send("] {
         assert!(!src.contains(verb), "{verb} is not a request the preview makes");
     }
-    let reporting = src.split("pub fn answered").nth(1).expect("answered");
-    let body = &reporting[..reporting.find("\n}\n").expect("its end")];
-    let checked = body.find("if !allowed(url)").expect("the host list asked first");
-    let called = body.find(".call()").expect("the one request is made here");
-    assert!(checked < called, "the host list is asked before the request is made");
-    assert!(body.contains("is_success()"), "an error's page is never read as an answer");
+    let body_of = |name: &str| {
+        let from = src.split(name).nth(1).unwrap_or_else(|| panic!("{name}"));
+        from[..from.find("\n}\n").expect("its end")].to_string()
+    };
+    let request = body_of("\nfn asked");
+    assert!(
+        request.contains(".call()") && request.contains("is_success()"),
+        "an error's page is never read as an answer"
+    );
+
+    // What asks, and what each looks at before it does.
+    let answered = body_of("pub fn answered");
+    assert!(answered.find("if !allowed(url)").expect("the host list") < answered.find("asked(").expect("the request"));
+    let installer = body_of("pub fn installer");
+    let order = ["if !a_file(url)", "asked(url", "if !kept_at(&sent_on)", "asked(&sent_on"];
+    let at = order.map(|step| installer.find(step).unwrap_or_else(|| panic!("{step}")));
+    assert!(at.is_sorted(), "each address is looked at before it is asked: {at:?}");
+    let made = src.matches(" asked(").count() + src.matches("crate::asked(").count();
+    assert_eq!(made, 4, "the request itself, and the three places that make it");
+}
+
+#[test]
+fn a_sync_asks_its_own_place_alone_and_says_nothing_of_it() {
+    let places = read(|name| name == PLACES);
+    let code = places.split("#[cfg(test)]").next().expect("the code");
+    assert_eq!(code.matches("agent.run(").count(), 1, "one request, in one place");
+    for word in
+        [".call()", ".send_empty(", "ureq::get", "ureq::post", "Agent::new", "TcpStream", "println", "eprintln", "log("]
+    {
+        assert!(!code.contains(word), "{word}");
+    }
+    let send = &code[code.find("fn send(").expect("send")..];
+    assert!(send.find("if !self.may(&url)") < send.find("self.once("), "the address is looked at before it is asked");
+    assert!(send.find("sent_on(").expect("sent on") < send.find("trusted &= self.may(&url)").expect("looked at"));
+    // Nothing that went wrong is told but that nothing came back: `ureq`'s own words can hold an address.
+    assert!(
+        !code.contains("to_string())?") && !code.contains("|e|") && !code.contains("|why|"),
+        "a request's fault is said"
+    );
+}
+
+#[test]
+fn a_sign_in_comes_back_to_this_device_alone() {
+    let sign_in = read(|name| name == SIGN_IN);
+    assert_eq!(sign_in.matches("TcpListener::bind").count(), 1);
+    assert!(sign_in.contains("IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)"));
+    for word in ["UNSPECIFIED", "TcpStream::connect", "ureq", "agent("] {
+        assert!(!sign_in.contains(word), "{word}");
+    }
 }
 
 #[test]

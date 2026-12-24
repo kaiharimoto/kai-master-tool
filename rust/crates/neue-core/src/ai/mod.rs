@@ -36,6 +36,7 @@ pub mod calc;
 pub mod card_words;
 pub mod chat;
 pub mod check;
+pub mod chessy;
 pub mod claude_tools;
 pub mod cli;
 pub mod code;

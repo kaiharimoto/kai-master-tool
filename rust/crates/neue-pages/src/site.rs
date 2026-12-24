@@ -1,0 +1,724 @@
+//! The person's guide on their own site (`site/SitePublisher.kt`, `site/SiteSettings.kt`'s dialog): one guide at a time, put
+//! up, updated and taken down **only by the person's click**: the dialog's yes ([`ask`]), and Settings › Your site's Update
+//! and Take down. Nothing here runs by itself, and `neue-lanes`' `site_law.rs` names every file that may ask for it.
+//!
+//! GitHub is asked on a thread of its own. What it wrote is told to the window as it goes, so a guide half put up is known for
+//! the app's when it is put up again.
+//!
+//! Where it is not Kotlin's: a deck deleted while its guide goes up takes it down once it is up, where Kotlin leaves it there;
+//! and one whose guide cannot be taken down says that it is still up.
+
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread;
+
+use neue_core::ai::evidence::ledger;
+use neue_core::ai::memory::ai_memory::{self, MemoryKind};
+use neue_core::ai::report::book::book_notes;
+use neue_core::ai::report::book::guide_book::{self, GuideBook};
+use neue_core::ai::report::book::guide_review::{self, Against};
+use neue_core::ai::report::reader_guide;
+use neue_core::kotlin;
+use neue_core::model::deck::Deck;
+use neue_core::site::site_publish::{self, SiteState};
+use neue_core::site::{git_blob, site_head};
+use neue_core::sync::http::{Answer, Http, Request};
+use neue_core::sync::sha256;
+use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::layout::{Bias, Node};
+use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
+
+use crate::guide_page::{self, Known, Lists};
+use crate::shell::{After, App, Dialog, Held, Waker};
+
+/// The mark's files as the app carries them (`siteFile`), in [`site_head::ASSETS`]' order.
+const FILES: [&[u8]; 5] = [
+    include_bytes!("../../../../app/neue/src/commonMain/composeResources/files/site/favicon.svg"),
+    include_bytes!("../../../../app/neue/src/commonMain/composeResources/files/site/favicon.ico"),
+    include_bytes!("../../../../app/neue/src/commonMain/composeResources/files/site/apple-touch-icon.png"),
+    include_bytes!("../../../../app/neue/src/commonMain/composeResources/files/site/mark-192.png"),
+    include_bytes!("../../../../app/neue/src/commonMain/composeResources/files/site/mark-512.png"),
+];
+
+const NO_TOKEN: &str = "Save a token for the repository first (Settings \u{203a} Your site).";
+const UNREACHED: &str = "The site could not be reached: GitHub did not answer.";
+
+/// How the window reaches what a guide goes up with. A scene and a test that gives none reach nothing.
+pub trait Reach: Send + Sync {
+    /// The way to GitHub, and to nothing else.
+    fn github(&self) -> Box<dyn Http + Send>;
+
+    /// A card's picture by its address, kept here or fetched.
+    fn picture(&self, url: &str) -> Option<Vec<u8>>;
+}
+
+/// What a thread of this told the window.
+enum Told {
+    /// What is known of the site is this from now on.
+    State(Box<SiteState>),
+    /// It ended, with what to say.
+    Ended(String),
+    /// The repository was read for the dialog opened as this many-th: the files in it that are not the app's, and why it could
+    /// not be read.
+    Foreign(u64, Vec<&'static str>, Option<String>),
+}
+
+/// The deck whose guide the person is asked about.
+struct Asking {
+    deck: String,
+    /// Which asking it is, so an answer meant for another is let go of.
+    turn: u64,
+    title: Option<String>,
+    methodology: bool,
+    review: Option<String>,
+    foreign: Option<Vec<&'static str>>,
+    foreign_problem: Option<String>,
+}
+
+/// `SitePublisher`.
+pub struct Site {
+    state: SiteState,
+    has_token: bool,
+    secrets: Option<Secrets>,
+    reach: Option<Arc<dyn Reach>>,
+    asking: Option<Asking>,
+    turns: u64,
+    /// What is under way, in words.
+    working: Option<&'static str>,
+    /// The last outcome, in words.
+    said: Option<String>,
+    /// Whether the guide that is up was changed since.
+    behind: bool,
+    /// A deck deleted while something was under way.
+    gone: Vec<String>,
+    told: (Sender<Told>, Receiver<Told>),
+}
+
+impl Held for Site {
+    fn make(app: &App) -> Self {
+        let kept = app.folder.as_ref().and_then(|root| root.read(site_publish::STATE).ok());
+        let kept = kept.and_then(|bytes| String::from_utf8(bytes).ok());
+        Site {
+            state: site_publish::read(kept.as_deref()),
+            has_token: false,
+            secrets: None,
+            reach: None,
+            asking: None,
+            turns: 0,
+            working: None,
+            said: None,
+            behind: false,
+            gone: Vec::new(),
+            told: channel(),
+        }
+    }
+}
+
+/// A text file of the app's own; none where there is none.
+fn text(root: Option<&DataRoot>, path: &str) -> Option<String> {
+    String::from_utf8(root?.read(path).ok()?).ok()
+}
+
+/// `book(deckId)`: a deck's guide as it is stored.
+fn book(app: &App, deck: &str) -> Option<GuideBook> {
+    guide_book::read(text(app.folder.as_ref(), &format!("ai/{}", guide_book::path(deck))).as_deref())
+}
+
+fn stored(app: &App, deck: &str) -> Option<neue_store::decks::StoredDeck> {
+    neue_store::decks::by_id(app.library.as_ref()?, deck).ok().flatten()
+}
+
+impl Site {
+    /// `problem`: why nothing can be put up yet.
+    fn problem(&self) -> Option<&'static str> {
+        site_publish::repo_problem(&self.state.repo)
+            .or_else(|| site_publish::branch_problem(&self.state.branch))
+            .or_else(|| (!self.has_token || self.reach.is_none()).then_some(NO_TOKEN))
+    }
+
+    fn save(&mut self, app: &mut App, state: SiteState) {
+        self.state = state;
+        let (Some(root), Ok(text)) = (&app.folder, site_publish::write(&self.state)) else { return };
+        let folder = site_publish::STATE.split('/').next().unwrap_or_default();
+        if root.create_dir(folder).and_then(|()| root.write(site_publish::STATE, text.as_bytes())).is_err() {
+            app.note("What is up on your site could not be written down on this device.");
+        }
+    }
+
+    fn refresh(&mut self, app: &App) {
+        let deck = &self.state.deck;
+        let changed = || site_publish::behind(&self.state, book(app, deck).map_or(0, |book| book.updated_at));
+        self.behind = !kotlin::is_blank(deck) && changed();
+    }
+
+    /// `does` on a thread of its own, if nothing else is under way.
+    fn run(&mut self, app: &App, what: &'static str, does: impl FnOnce(&mut Errand) -> Outcome + Send + 'static) {
+        if self.working.is_some() {
+            return;
+        }
+        // Said where the thread ends without a word.
+        let last = Told::Ended("The guide could not be made.".into());
+        let Some(mut errand) = self.errand(app, last) else {
+            self.said = Some(NO_TOKEN.to_string());
+            return;
+        };
+        self.working = Some(what);
+        let run = move || {
+            let (Ok(words) | Err(words)) = does(&mut errand);
+            errand.end.with(Told::Ended(words));
+        };
+        // Where no thread can be started, what was to run is let go of, and that is told.
+        let _ = thread::Builder::new().name("the site".into()).spawn(run);
+    }
+
+    /// What a thread is sent with, which tells `last` as it ends unless it is given other words; none where nothing can be put up.
+    fn errand(&self, app: &App, last: Told) -> Option<Errand> {
+        if self.problem().is_some() {
+            return None;
+        }
+        let (tell, waker) = (self.told.0.clone(), app.waker.clone());
+        Some(Errand {
+            state: self.state.clone(),
+            token: self.secrets.as_ref()?.get(site_publish::TOKEN)?,
+            http: self.reach.as_ref()?.github(),
+            end: Ends { tell, waker, last: Some(last) },
+        })
+    }
+
+    fn publish(&mut self, app: &App, deck: &str) {
+        let known = stored(app, deck).ok_or("That deck is gone.");
+        let known = known.and_then(|stored| Ok((stored, book(app, deck).ok_or("That deck has no guide yet.")?)));
+        let (stored, book) = match known {
+            Ok(known) => known,
+            Err(why) => {
+                self.said = Some(why.to_string());
+                return;
+            }
+        };
+        // The deck's own list from the library, so the page never depends on what the builder has open.
+        let lists = Lists::of(app, deck, &stored.entry.deck, stored.extended.as_ref());
+        let made = Making {
+            deck: deck.to_string(),
+            name: stored.entry.name,
+            book: book.with_ids(),
+            lists,
+            known: Known::of(app),
+            now: crate::library::now(),
+        };
+        let Some(reach) = self.reach.clone() else { return };
+        self.run(app, "Publishing\u{2026}", move |errand| errand.publish(&made, &*reach));
+    }
+
+    fn take_down(&mut self, app: &App) {
+        let now = crate::library::now();
+        self.run(app, "Taking it down\u{2026}", move |errand| errand.take_down(now));
+    }
+
+    fn forget(&mut self, app: &mut App, deck: &str) {
+        if self.working.is_some() {
+            // What is under way may be this deck's going up.
+            self.gone.push(deck.to_string());
+        } else if self.state.deck == deck && !deck.is_empty() {
+            if self.problem().is_none() {
+                self.take_down(app);
+                return;
+            }
+            app.note(format!(
+                "\u{201c}{}\u{201d} is still up at {}: this device has no token to take it down with.",
+                self.state.title,
+                site_publish::shown_at(&self.state)
+            ));
+            let state = SiteState { deck: String::new(), title: String::new(), ..self.state.clone() };
+            self.save(app, state);
+        }
+    }
+}
+
+type Outcome = Result<String, String>;
+
+/// Tells the window that a thread ended, whatever it ended with.
+struct Ends {
+    tell: Sender<Told>,
+    waker: Waker,
+    last: Option<Told>,
+}
+
+impl Ends {
+    /// What is told as it ends.
+    fn with(&mut self, told: Told) {
+        self.last = Some(told);
+    }
+
+    fn say(&self, told: Told) {
+        // The app may have closed; then there is no one to tell.
+        let _ = self.tell.send(told);
+        self.waker.wake();
+    }
+}
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        if let Some(last) = self.last.take() {
+            self.say(last);
+        }
+    }
+}
+
+/// What a guide's page is made from.
+struct Making {
+    deck: String,
+    name: String,
+    book: GuideBook,
+    lists: Lists,
+    known: Known,
+    now: i64,
+}
+
+/// One going to GitHub: what it knows of the site, and the token it goes with.
+struct Errand {
+    state: SiteState,
+    token: String,
+    http: Box<dyn Http + Send>,
+    end: Ends,
+}
+
+/// The mark's files by their names, and a hash of them all.
+fn mark() -> (Vec<(&'static str, &'static [u8])>, String) {
+    let files: Vec<_> = site_head::ASSETS.iter().copied().zip(FILES).collect();
+    let each: Vec<String> = files.iter().map(|(name, bytes)| format!("{name} {}", sha256::hex(bytes))).collect();
+    (files, sha256::hex(each.join("\n").as_bytes()))
+}
+
+fn body(answer: &Answer) -> String {
+    String::from_utf8_lossy(&answer.body).into_owned()
+}
+
+impl Errand {
+    /// What is known of the site is this from now on, kept as it goes.
+    fn keep(&mut self, change: impl FnOnce(&mut SiteState)) {
+        change(&mut self.state);
+        self.end.say(Told::State(Box::new(self.state.clone())));
+    }
+
+    fn ask(&self, method: &'static str, path: &str, says: Option<String>) -> Result<Answer, String> {
+        let branch = says.is_none().then_some(self.state.branch.as_str());
+        let mut request = Request::new(method, site_publish::contents_url(&self.state.repo, path, branch));
+        request.headers = site_publish::headers(&self.token).into();
+        if let Some(says) = says {
+            request.content_type = Some("application/json".into());
+            request.body = says.into_bytes();
+        }
+        self.http.send(&request).map_err(|_| UNREACHED.to_string())
+    }
+
+    fn failure(&self, answer: &Answer) -> String {
+        site_publish::failure(answer.status, &body(answer), &self.state)
+    }
+
+    /// Git's hash of the repository's `path`; none where there is no such file.
+    fn there(&self, path: &str) -> Result<Option<String>, String> {
+        let answer = self.ask("GET", path, None)?;
+        match answer.status {
+            200 => Ok(site_publish::sha_in(&body(&answer))),
+            404 => Ok(None),
+            _ => Err(self.failure(&answer)),
+        }
+    }
+
+    /// `learnAddress()`: the site's own address from the repository's `CNAME`, once. A nicety: where it cannot be read the
+    /// guide goes up without it.
+    fn learn_address(&mut self) {
+        if !kotlin::is_blank(&self.state.address) {
+            return;
+        }
+        let answer = self.ask("GET", "CNAME", None).ok().filter(|answer| answer.status == 200);
+        let address = answer.map(|answer| site_publish::address_from(site_publish::text_in(&body(&answer)).as_deref()));
+        if let Some(address) = address.filter(|address| !address.is_empty()) {
+            self.keep(|state| state.address = address);
+        }
+    }
+
+    /// `upload(page, message, path)`: `holds` written to the repository's `path`, over the one there.
+    fn upload(&mut self, holds: &[u8], message: &str, path: &str) -> Result<(), String> {
+        let sha = self.there(path)?;
+        let says = site_publish::put_body(message, holds, &self.state.branch, sha.as_deref());
+        let answer = self.ask("PUT", path, Some(says))?;
+        if !(200..=201).contains(&answer.status) {
+            return Err(self.failure(&answer));
+        }
+        let sha = git_blob::sha(holds);
+        self.keep(|state| {
+            let written = &mut state.written.0;
+            match written.iter_mut().find(|(name, _)| name == path) {
+                Some((_, kept)) => *kept = sha,
+                None => written.push((path.to_string(), sha)),
+            }
+        });
+        Ok(())
+    }
+
+    /// `putMark()`: the outside mark's files beside the page, only when they are not the ones written last.
+    fn put_mark(&mut self) -> Result<(), String> {
+        let (files, hash) = mark();
+        if hash == self.state.assets_hash {
+            return Ok(());
+        }
+        for (name, bytes) in files {
+            self.upload(bytes, &format!("The guide's icon: {name}"), name)?;
+        }
+        self.keep(|state| state.assets_hash = hash);
+        Ok(())
+    }
+
+    /// `publishNow(deckId)`.
+    fn publish(&mut self, made: &Making, reach: &dyn Reach) -> Outcome {
+        let shared = site_publish::book_for(&made.book);
+        let title = if kotlin::is_blank(&made.book.title) { &made.name } else { &made.book.title };
+        // The site's own address first, so the head can name its picture whole.
+        self.learn_address();
+        let pictures = |url: &str| reach.picture(url);
+        let page = guide_page::html(&made.known, &shared, &made.lists, &site_publish::notes(), made.now, &pictures)?;
+        let page = site_head::into(&page, title, &site_head::description(title, &made.name), &self.state.address);
+        let hash = sha256::hex(page.as_bytes());
+        let read = made.book.updated_at;
+        if hash == self.state.page_hash && self.state.deck == made.deck {
+            self.put_mark()?;
+            self.keep(|state| state.book_at = read);
+            return Ok(format!("Already up to date at {}.", site_publish::shown_at(&self.state)));
+        }
+        self.upload(page.as_bytes(), &site_publish::message(title), site_publish::PAGE)?;
+        self.put_mark()?;
+        self.keep(|state| {
+            (state.deck, state.title) = (made.deck.clone(), title.clone());
+            (state.published_at, state.book_at, state.page_hash) = (made.now, read, hash);
+        });
+        let at = site_publish::shown_at(&self.state);
+        Ok(format!("Published \u{201c}{title}\u{201d} at {at}. It shows there in a minute or two."))
+    }
+
+    /// `takeDownNow()`: the placeholder goes back up, wearing the mark as well.
+    fn take_down(&mut self, now: i64) -> Outcome {
+        let about = site_head::description("Guide", "");
+        let page = site_head::into(site_publish::PLACEHOLDER, "Guide", &about, &self.state.address);
+        self.upload(page.as_bytes(), site_publish::TAKE_DOWN, site_publish::PAGE)?;
+        self.put_mark()?;
+        let hash = sha256::hex(page.as_bytes());
+        self.keep(|state| {
+            (state.deck, state.title) = (String::new(), String::new());
+            (state.published_at, state.book_at, state.page_hash) = (now, 0, hash);
+        });
+        let at = site_publish::shown_at(&self.state);
+        Ok(format!(
+            "Taken down: {at} shows the placeholder in a minute or two. The icon files stay, so the address keeps its icon."
+        ))
+    }
+
+    /// `checkForeign()`: the files Publish would write over that this app did not write, and why one could not be read.
+    fn foreign(&self) -> (Vec<&'static str>, Option<String>) {
+        let (files, hash) = mark();
+        let mut names = vec![site_publish::PAGE];
+        if hash != self.state.assets_hash {
+            names.extend(site_head::ASSETS);
+        }
+        let ours: Vec<_> = files.iter().map(|(name, bytes)| ((*name).to_string(), git_blob::sha(bytes))).collect();
+        let (mut there, mut problem) = (Vec::new(), None);
+        for name in &names {
+            match self.there(name) {
+                Ok(Some(sha)) => there.push(((*name).to_string(), sha)),
+                Ok(None) => {}
+                Err(why) => problem = Some(why),
+            }
+        }
+        (site_publish::foreign(&names, &there, &self.state, &ours), problem)
+    }
+}
+
+/// `reviewSummary(deckId, book)`: how far the person's own review of the guide got. It never goes up itself.
+fn review(app: &App, deck: &str, book: &GuideBook, held: Option<&Deck>) -> Option<String> {
+    let path = format!("ai/{}", book_notes::path(deck));
+    let root = app.folder.as_ref()?;
+    let raw = text(Some(root), &path);
+    if raw.is_none() && !root.list("ai/guides").is_ok_and(|names| names.iter().any(|name| path.ends_with(name))) {
+        return None;
+    }
+    let notes = book_notes::read(raw.as_deref());
+    let unread = !notes.review_storage_readable() || !notes.unread_reviews.is_empty() || !notes.unread.is_empty();
+    if raw.is_none() || unread {
+        return Some("Some review records could not be checked.".to_string());
+    }
+    if kotlin::is_blank(&notes.review_scope) && notes.reviews.is_empty() {
+        return None;
+    }
+    let Some(held) = held else { return Some("Check the saved deck before publishing.".to_string()) };
+    let taught = text(Some(root), &format!("ai/{}", ai_memory::path(MemoryKind::Guide, Some(deck))));
+    let taught = taught.filter(|notes| !kotlin::is_blank(notes)).map(|notes| reader_guide::hash_of(&notes));
+    let print = ledger::fingerprint(held, Some(&|id| app.builder.cards.by_id(id)));
+    let against =
+        Against { deck_print: &print, deck: Some(held), teaching_hash: taught.as_deref(), now: crate::library::now() };
+    let Ok(items) = guide_review::scan(book, &notes, against) else {
+        return Some("Review status unavailable.".to_string());
+    };
+    let (open, stale) = (items.iter().filter(|i| !i.complete).count(), items.iter().filter(|i| i.stale).count());
+    Some(match open {
+        0 => "Review record complete when this dialog opened. Recheck after a sync or edit.".to_string(),
+        open => format!("Review Center \u{b7} {open} open, including {stale} changed since review."),
+    })
+}
+
+// ---- what the app asks of it -----------------------------------------------------------------------------------------
+
+/// GitHub and the pictures are reached with `reach` from now on, and the token is in `secrets`.
+pub fn reached_by(app: &mut App, reach: Arc<dyn Reach>, secrets: Secrets) {
+    app.with(|site: &mut Site, app| {
+        site.has_token = secrets.get(site_publish::TOKEN).is_some();
+        (site.reach, site.secrets) = (Some(reach), Some(secrets));
+        site.refresh(app);
+    });
+}
+
+/// What the threads told, taken in. Whether anything did.
+pub fn follow(app: &mut App) -> bool {
+    if app.held::<Site>().is_none_or(|site| site.reach.is_none()) {
+        return false;
+    }
+    app.with(|site: &mut Site, app| {
+        let mut any = false;
+        while let Ok(told) = site.told.1.try_recv() {
+            any = true;
+            match told {
+                // The person may have named another repository meanwhile: what was written to the last is not on it.
+                Told::State(state) => {
+                    if (&state.repo, &state.branch) == (&site.state.repo, &site.state.branch) {
+                        site.save(app, *state);
+                    }
+                }
+                Told::Ended(words) => {
+                    site.working = None;
+                    app.note(words.clone());
+                    site.said = Some(words);
+                    site.refresh(app);
+                    // The first of them may start another; the rest then wait for that one.
+                    for deck in std::mem::take(&mut site.gone) {
+                        site.forget(app, &deck);
+                    }
+                }
+                Told::Foreign(turn, foreign, problem) => {
+                    if let Some(asking) = site.asking.as_mut().filter(|asking| asking.turn == turn) {
+                        (asking.foreign, asking.foreign_problem) = (Some(foreign), problem);
+                    }
+                }
+            }
+        }
+        any
+    })
+}
+
+/// Asks the person whether `deck`'s guide goes up (`SitePublisher.asking`): the reader's Publish, and nothing else, calls it.
+pub fn ask(app: &mut App, deck: &str) {
+    let guide = book(app, deck);
+    let held = stored(app, deck).map(|stored| stored.entry.deck);
+    let review = guide.as_ref().and_then(|book| review(app, deck, book, held.as_ref()));
+    app.with(|site: &mut Site, app| {
+        site.turns += 1;
+        let turn = site.turns;
+        site.asking = Some(Asking {
+            deck: deck.to_string(),
+            turn,
+            title: guide.as_ref().map(|book| book.title.clone()),
+            methodology: guide.is_some_and(|book| !kotlin::is_blank(&book.methodology)),
+            review,
+            // With nothing to read it from there is nothing to say of it.
+            foreign: Some(Vec::new()),
+            foreign_problem: None,
+        });
+        let last = Told::Foreign(turn, Vec::new(), Some("The repository could not be read.".into()));
+        let Some(mut errand) = site.errand(app, last) else { return };
+        if let Some(asking) = &mut site.asking {
+            asking.foreign = None;
+        }
+        let run = move || {
+            let (foreign, problem) = errand.foreign();
+            errand.end.with(Told::Foreign(turn, foreign, problem));
+        };
+        let _ = thread::Builder::new().name("the site's files".into()).spawn(run);
+    });
+    app.open_dialog(Publish);
+}
+
+/// The deck `id` was deleted: a guide of it that is up comes down, since the person can no longer reach it to take it down.
+pub fn forget_deck(app: &mut App, id: &str) {
+    app.with(|site: &mut Site, app| site.forget(app, id));
+}
+
+/// What Settings shows of the site.
+pub(crate) struct Shown<'a> {
+    /// What is kept of it.
+    pub state: &'a SiteState,
+    /// Whether a token is saved here.
+    pub has_token: bool,
+    /// Why nothing can be put up yet.
+    pub problem: Option<&'static str>,
+    /// What is under way.
+    pub working: Option<&'static str>,
+    /// The last outcome.
+    pub said: Option<&'a str>,
+    /// Whether the guide that is up was changed since.
+    pub behind: bool,
+}
+
+/// Whether a guide is going up or coming down.
+pub fn busy(app: &App) -> bool {
+    app.held::<Site>().is_some_and(|site| site.working.is_some())
+}
+
+/// The site as it is, once something made it.
+pub(crate) fn shown(app: &App) -> Option<Shown<'_>> {
+    app.held::<Site>().map(|site| Shown {
+        state: &site.state,
+        has_token: site.has_token,
+        problem: site.problem(),
+        working: site.working,
+        said: site.said.as_deref(),
+        behind: site.behind,
+    })
+}
+
+/// Reads again whether the guide that is up has changed since: Settings does as it opens.
+pub(crate) fn refresh(app: &mut App) {
+    app.with(|site: &mut Site, app| site.refresh(app));
+}
+
+/// `setRepo(typed, branch)`: another repository forgets what was up on the last one.
+pub(crate) fn set_repo(app: &mut App, typed: &str, branch: &str) {
+    let repo = site_publish::repo_of(typed).to_string();
+    let branch = if kotlin::is_blank(branch) { "main" } else { kotlin::trim(branch) }.to_string();
+    app.with(|site: &mut Site, app| {
+        if (&repo, &branch) == (&site.state.repo, &site.state.branch) {
+            return;
+        }
+        let was = if repo == site.state.repo { site.state.clone() } else { site_publish::read(None) };
+        site.save(app, SiteState { repo, branch, ..was });
+        site.refresh(app);
+    });
+}
+
+/// `setToken(token)`: kept with the app's secrets; none taken away.
+pub(crate) fn set_token(app: &mut App, token: &str) {
+    let token = kotlin::trim(token).to_string();
+    app.with(|site: &mut Site, app| {
+        let Some(secrets) = &site.secrets else { return };
+        let kept = if token.is_empty() {
+            secrets.remove(site_publish::TOKEN)
+        } else {
+            secrets.put(site_publish::TOKEN, &token)
+        };
+        match kept {
+            Ok(()) => site.has_token = !token.is_empty(),
+            Err(why) => app.note(why),
+        }
+    });
+}
+
+/// The person's Update, of the guide that is up.
+pub(crate) fn update(app: &mut App) {
+    app.with(|site: &mut Site, app| {
+        let deck = site.state.deck.clone();
+        site.publish(app, &deck);
+    });
+}
+
+/// The person's Take down.
+pub(crate) fn take_down(app: &mut App) {
+    app.with(|site: &mut Site, app| site.take_down(app));
+}
+
+// ---- the person's yes ------------------------------------------------------------------------------------------------
+
+const CANCEL: &str = "site:cancel";
+const YES: &str = "site:publish";
+
+/// `SitePublishDialog`: where, in place of what, what goes and what stays.
+struct Publish;
+
+impl Publish {
+    /// Why it cannot be pressed now.
+    fn off(site: &Site, asking: &Asking) -> Option<&'static str> {
+        site.problem().or(site.working).or_else(|| match () {
+            () if asking.title.is_none() => Some("This deck has no guide yet"),
+            () if asking.foreign.is_none() => Some("Reading the repository"),
+            () => None,
+        })
+    }
+}
+
+impl Dialog for Publish {
+    fn title(&self, _: &App) -> String {
+        "Publish the guide".to_string()
+    }
+
+    fn width(&self) -> f32 {
+        520.0
+    }
+
+    fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
+        let site = app.held::<Site>()?;
+        let asking = site.asking.as_ref()?;
+        let state = &site.state;
+        let title = asking.title.as_deref().filter(|title| !kotlin::is_blank(title)).unwrap_or("this guide");
+        let mut said = Vec::new();
+        if let Some(problem) = site.problem() {
+            said.push(kit.words(problem, true, false));
+        } else {
+            let place = match () {
+                () if state.deck == asking.deck => ", over the copy there now.".to_string(),
+                () if !kotlin::is_blank(&state.deck) => format!(", in place of \u{201c}{}\u{201d}.", state.title),
+                () => ".".to_string(),
+            };
+            let at = site_publish::shown_at(state);
+            said.push(kit.words(&format!("\u{201c}{title}\u{201d} goes up at {at}{place}"), false, false));
+        }
+        let replacing = asking.foreign.as_deref().map(site_publish::replacing).filter(|words| !words.is_empty());
+        said.extend(replacing.map(|words| kit.words(&words, true, false)));
+        said.extend(asking.foreign_problem.as_deref().map(|words| kit.words(words, false, true)));
+        said.extend(asking.review.as_deref().map(|words| kit.words(words, true, false)));
+        if asking.methodology {
+            said.push(kit.words("Includes the public Methodology text.", false, true));
+        }
+        let stays = [
+            "The published page includes the finished chapters, artwork, fonts and pictures.",
+            "Notes, highlights, private review records and Heavy Swarm's chapters stay out of the public guide.",
+            "Anyone with the address can read it. Where the guide quotes a course someone sells, check they are happy for it \
+             to be public.",
+        ];
+        said.push(Node::column(0, Bias::START, stays.map(|words| kit.words(words, false, true)).into()));
+        Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, said))
+    }
+
+    fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        let cancel = kit.action("Cancel", ActionStyle::default()).pressing(Press::new(CANCEL));
+        let Some((site, asking)) = app.held::<Site>().and_then(|site| Some((site, site.asking.as_ref()?))) else {
+            return vec![cancel];
+        };
+        let off = Self::off(site, asking);
+        let words = if site.state.deck == asking.deck { "Update the guide" } else { "Publish the guide" };
+        let style = ActionStyle { primary: true, disabled: off.is_some(), ..ActionStyle::default() };
+        vec![cancel, kit.action(words, style).pressing(Press::new(YES).unless(off.is_some(), off))]
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        app.with(|site: &mut Site, app| {
+            let Some(asking) = site.asking.take() else { return };
+            if name == YES && Self::off(site, &asking).is_none() {
+                site.publish(app, &asking.deck);
+            }
+        });
+        After::Closes
+    }
+
+    fn put_away(&mut self, app: &mut App) {
+        app.with(|site: &mut Site, _| site.asking = None);
+    }
+}

@@ -13,6 +13,7 @@ pub mod guide_merge;
 pub mod hash_order;
 pub mod http;
 pub mod json_merge;
+pub mod own_place;
 pub mod sha256;
 #[allow(clippy::module_inception)]
 pub mod sync;

@@ -3,10 +3,11 @@
 //! nobody can see draws nothing whatever changes, and the first frame back holds all of it.
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
+use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::diagnostics;
 use neue_pages::shell::{FrameMeter, PageId};
@@ -26,12 +27,18 @@ fn root() -> (tempfile::TempDir, DataRoot) {
     let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
     let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
     seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
+    // The first look at a screen for a finger says what a finger does, and stands twelve seconds: this is a later one.
+    let library = neue_store::open(&root).expect("the database");
+    let mut settings = neue_store::prefs::neue_ui(&library).expect("the settings").value;
+    settings.touch_intro_seen = true;
+    neue_store::prefs::save_neue_ui(&library, &settings).expect("the settings");
     (dir, root)
 }
 
 fn open(root: &DataRoot, (_, width, height, density, android): (&str, u32, u32, f32, bool)) -> (Host, Surface) {
     let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
     host.app.android = android;
+    host.app.builder.form = Form::of(width as f32 / density, height as f32 / density, android);
     host.set_window(width, height, density);
     let surface = skia_safe::surfaces::raster_n32_premul((64, 64)).expect("a canvas");
     (host, surface)
@@ -45,6 +52,12 @@ fn frame(host: &mut Host, surface: &mut Surface) -> bool {
         host.paint(surface.canvas());
     }
     asked
+}
+
+/// The wall clock, in milliseconds.
+fn wall() -> i64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).expect("after 1970");
+    i64::try_from(since.as_millis()).expect("a time")
 }
 
 /// Ticked and drawn until it asks for nothing within a second, as a window left alone.
@@ -74,7 +87,14 @@ fn rests(host: &mut Host, surface: &mut Surface, what: &str) {
             still += 1;
         }
         assert!(frames <= 5, "{what}: it goes on drawing");
-        assert!(still == 0 || next.is_none(), "{what}: it is woken again with nothing drawn");
+        // The World's taskbar, which a phone has not, has a clock: the page is woken as each minute begins, and at no other time.
+        let turns = |at: Instant| {
+            let ahead = i64::try_from(at.saturating_duration_since(Instant::now()).as_millis()).expect("a while");
+            what.starts_with("World on a")
+                && !what.contains("phone")
+                && (wall() + ahead + 500).rem_euclid(60_000) < 1_000
+        };
+        assert!(still == 0 || next.is_none_or(turns), "{what}: it is woken again with nothing drawn");
         std::thread::sleep(Duration::from_micros(500));
     }
 }

@@ -1,0 +1,41 @@
+# hunt/pages: bugs in the pages
+
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B326.
+- **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
+  `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
+- **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
+  field on a phone, over the keyboard and ended by its Enter. A tap on the paper does not let a field go here, as it does there.
+- **Reviewed**: `hunt/platform` passes at `81439ff54`; `hunt/pages` passed its hunter's reading at `778846094`.
+- **B309** is mended here on the merge with `hunt/platform` (`5681a7239`): a page or a dialog says which field it is writing in
+  (`edits`), and the window does the rest. B315 is mended: the builder's page is drawn
+  with the kit it is handed. On `rust-work/r713`, `pool_header`'s own `for_touch` can go when the two meet. The
+  menus of choices are the second improvement pair's; in Rust a menu is never wider than 320 dp, so only Kotlin's opens so wide.
+- **Two worktrees must not share a `target` folder**: cargo gives their crates one name, and one is linked with the other's.
+- **Listed and open**: B301, B302, B310 to B313 and B317 in both apps, and what is left of B309 (its row says). B305 and B306 are mended on `rust-work/r713`.
+- **Looked at**: about 4,100 random runs of 80 to 150 steps over Builder, Decks, Siding, Format, Prep, Shootout, Settings and Present, at eight
+  window sizes, with odd deck names. Nothing stopped the app. In the last 2,400 of them, after every step, the open deck, the webs and their decks were
+  the same as the library's, and undoing everything and redoing it gave the same deck. Every page's words and controls were
+  measured at nine sizes, and in dialogs and menus as the runs met them.
+- **Also looked at, and sound**: five hundred decks (a page is laid out in 8 ms), two thousand (33 ms); Prep's new event and the
+  interface's scale kept when the window is closed at once; a key that changes the deck while a card is in the air.
+- **Finished**: the last pass (1,630 runs, a finger and a mouse together, the setup and the art dialog, Material and Dark with High
+  contrast by eye) found nothing new that matters.
+- **Not looked at**: Present past its first line, which is not ported yet; what backups and the picture dialogs write; Android on
+  a device; the Mac and Windows. The random runs and the scripted camera were tests of this session's own and are not kept.
+- **The emulator walk**: run 51457261715 on `9f14c6cea` passed on both devices, B319 and B322 with it. Copy and paste (`5bf9465f7`)
+  came after it, and have not been walked.
+- **B624** is here with critic A's points answered: Rust's from `improve/keep-before-rust` with three more tests, and Kotlin's three
+  commits (`ece2aa7e9`, `9648200ca`, `5d9e491d1`), of which only the last is new; it goes on top of `improve/keep-before`.
+- **The World's desktop** (R7.6b) is read: 830 random runs of 80 steps at eight sizes, long names and 130 % by eye. B323 to B325. The
+  mend of B324 waits for the lead's word, since Kotlin has it too. Not looked at: the boards (nothing shows them until R7.6c).
+- **Next**: the reader's suggestions and tools (R7.9a).
+- **Android's Java** (`NeueActivity`, the clipboard) was compiled against `android.jar` alone here; the APK's own build has not been run.
+- **Checks run at `778846094`**: every test of `neue-kit`, `neue-host` and `neue-pages`; clippy on those and `neue-app`;
+  `cargo fmt --check`. Not run: the whole gate, the lanes, clippy for Android (one word changed in `neue-android/src/shell.rs`).
+- **To run the app here**: `apt-get install libxkbcommon-x11-0 xdotool wmctrl openbox`, Xvfb, `NEUE_RS_DATA_DIR` in the
+  temporary folder, seeded with `neue_host::seed::seed`.
+- **Android's SDK is not to be used here** until kai has answered on its licence (24 December): this session accepted it on 23 December,
+  unasked, and used it for `:neue`'s tests and Android's clippy. It lies unused in `/opt/android-sdk`.
+- **Kotlin's studio ran here** with an Android SDK (`platforms;android-36`), `tools/shoot.sh` tried again while Maven
+  answers 429, and `--scene=fixtures/ui/builder` with every page, or its cards are unknown.
+- **Decided**: the system's fonts are asked only in the app's own windows, so no compared picture depends on a machine's fonts.
