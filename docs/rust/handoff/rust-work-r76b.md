@@ -236,8 +236,27 @@ In the walk's pictures (run 51645647711) every one of its faces was blank. **Men
   words already show with there.
 - **`neue-android/tests/paths.rs`** draws the twenty faces, and the window with a foiled deck, charts and Chessy, by Mesa's GL in memory
   and without GL, and compares them. It needs `libegl1` and `libegl-mesa0`; `NEUE_GL=must` makes a machine without them fail.
-- **Seen on the way, not touched**: made small on a desk, Chessy's picture is rough and can lose her mouth, since without GL no
-  smaller copies of it are drawn from.
+
+## Pictures made small on the desk
+
+- **What it was**: Kotlin's window is drawn by the graphics card, which sees at each pixel how small Chessy's bent picture is and takes
+  the mipmap for it. The Rust desk draws without a card, and there Skia does not look at the triangles: it sampled her pictures whole,
+  so her lines broke up and her mouth went. A scale on the shader changes nothing (tried).
+- **The mend** (`chessy/pictures.rs`): each picture she wears has a smaller copy for the size she is drawn at, the two mipmaps nearest
+  it mixed as a card mixes them, with Skia's own half step sharper. A new copy each eighth of a halving.
+- **Held to Kotlin's own sampling drawn by GL** (`neue-android/tests/paths.rs`), eight moods at six sizes from 104 to 330: 4 to 11 pixels
+  differ by more than 48. Without the mend, 3,532 at 104.
+- **What it costs**: the twenty-eight pictures of one mood take 0.3 MB at 132 pixels, 4.7 MB at 600 and 18.8 MB at 1,000, and at most
+  32 MB is kept. The first frame at a size takes 5, 30 and 160 ms in a debug build, those after it make nothing. Nothing more is asked
+  for at rest.
+- **The studio's fixtures are rough too**, since Kotlin's studio draws without a card. `Assets::as_kotlin_asks` samples as Kotlin asks,
+  for the tests alone, so they hold her shape to those pictures with their bounds as they were.
+- **Every other picture was right already**: cards, the back, the viewer, zen, the Lounge and slides are put down flat with the part
+  drawn named, and Skia then uses no mipmap, with a card or without. The sampling asked for is Kotlin's in each (`FilterQuality`), and a
+  detailed picture at six card widths differs by 25 levels at the most, at no pixel by 48 (`paths.rs`). Read in the code: each place's quality.
+- **One of ours mended**: a person's own large picture was cut to 813 pixels wide from a few of its pixels (`faces::held`), since a named
+  part leaves its mipmaps out there too. It is made from all of them now.
+- **Not done**: during the takeover's and the crew's short changes of size only the takeover's corner asks for copies of that size.
 
 ## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
 

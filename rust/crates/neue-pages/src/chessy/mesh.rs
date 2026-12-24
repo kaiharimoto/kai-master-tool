@@ -1,7 +1,9 @@
 //! One of Chessy's pictures as a grid of triangles, bent by her rig (`Mesh`, `LidMesh`, `ChessyMesh.kt`).
 
 use neue_core::ai::chessy::chessy_pack::Pic;
-use skia_safe::{BlendMode, Canvas, Color, Paint, Point, Vertices, vertices::VertexMode};
+use skia_safe::{BlendMode, Canvas, Color, Point, Vertices, vertices::VertexMode};
+
+use super::pictures::Sized;
 
 /// Sheet pixels a cell spans at its finest: fine enough for the turn's curve drawn large (`CELL`).
 pub const CELL: f32 = 24.0;
@@ -56,10 +58,10 @@ impl Mesh {
         Mesh { texs, sheet, indices: triangles(across, down) }
     }
 
-    /// Drawn with `paint`, `alpha` of it, each corner where `lands` puts it and as light as it says.
-    pub fn draw(&self, canvas: &Canvas, paint: &Paint, alpha: f32, lands: impl Fn((f32, f32)) -> (Point, f32)) {
+    /// Drawn with its picture made ready for the size, `alpha` of it, each corner where `lands` puts it and as light as it says.
+    pub fn draw(&self, canvas: &Canvas, of: &Sized, alpha: f32, lands: impl Fn((f32, f32)) -> (Point, f32)) {
         let (at, lit): (Vec<Point>, Vec<Color>) = self.sheet.iter().map(|p| lands(*p)).map(shaded).unzip();
-        put(canvas, paint, alpha, (&at, &self.texs, &lit, &self.indices));
+        put(canvas, of, alpha, (&at, &self.texs, &lit, &self.indices));
     }
 }
 
@@ -67,7 +69,7 @@ impl Mesh {
 /// down, where in the picture it is and where on the sheet it stands.
 pub fn lid(
     canvas: &Canvas,
-    paint: &Paint,
+    of: &Sized,
     (p, cell): (&Pic, f32),
     row: impl Fn(f32, f32) -> (f32, f32),
     lands: impl Fn((f32, f32)) -> (Point, f32),
@@ -84,7 +86,7 @@ pub fn lid(
             lit.push(colour);
         }
     }
-    put(canvas, paint, 1.0, (&at, &texs, &lit, &triangles(across, LID_ROWS)));
+    put(canvas, of, 1.0, (&at, &texs, &lit, &triangles(across, LID_ROWS)));
 }
 
 /// A corner's light as the grey its picture is multiplied by.
@@ -93,10 +95,11 @@ fn shaded((at, light): (Point, f32)) -> (Point, Color) {
     (at, Color::from_rgb(l, l, l))
 }
 
-fn put(canvas: &Canvas, paint: &Paint, alpha: f32, (at, texs, lit, indices): (&[Point], &[Point], &[Color], &[u16])) {
-    let mut paint = paint.clone();
+fn put(canvas: &Canvas, of: &Sized, alpha: f32, (at, texs, lit, indices): (&[Point], &[Point], &[Color], &[u16])) {
+    let mut paint = of.paint.clone();
     paint.set_alpha_f(alpha.clamp(0.0, 1.0));
-    let made = Vertices::new_copy(VertexMode::Triangles, at, texs, lit, Some(indices));
+    let texs: Vec<Point> = texs.iter().map(|t| Point::new(t.x * of.by.0, t.y * of.by.1)).collect();
+    let made = Vertices::new_copy(VertexMode::Triangles, at, &texs, lit, Some(indices));
     canvas.draw_vertices(&made, BlendMode::Modulate, &paint);
 }
 

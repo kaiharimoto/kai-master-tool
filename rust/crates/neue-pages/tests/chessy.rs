@@ -1,6 +1,7 @@
 //! Chessy in poses that are the same every time, held to Kotlin's studio (`tools/shoot.sh --chessy=stills`): her three sheet
 //! faces turned, talking, blinking and with her hair swung; her twenty moods, one halfway to another, and her head alone; and
-//! each mood's marks in their foil. The bounds were stated before the first comparison and are not widened.
+//! each mood's marks in their foil. The studio draws without a graphics card and samples her pictures whole, so here she is
+//! drawn from them whole; how a window samples them is held in `neue-android`'s `tests/paths.rs`. The bounds were stated before the first comparison and are not widened.
 #![cfg(target_os = "linux")]
 
 use std::path::PathBuf;
@@ -107,6 +108,7 @@ const SIZE: (f32, f32) = (CELL.0 as f32, CELL.1 as f32);
 #[test]
 fn her_poses_are_kotlins() {
     let all = Assets::read().expect("her pictures");
+    all.as_kotlin_asks();
     let own = ChessyMouth::Own;
     let poses = [
         pose((0.0, 0.0), own, 1.0, 0.0),
@@ -131,6 +133,7 @@ fn her_poses_are_kotlins() {
 #[test]
 fn her_moods_are_kotlins() {
     let all = Assets::read().expect("her pictures");
+    all.as_kotlin_asks();
     let rest = pose((0.0, 0.0), ChessyMouth::Own, 1.0, 0.0);
     let one = |what: String, f: &Figure<'_>| (what, drawn(|canvas| figure::draw(canvas, SIZE, &all, f)));
     let mut cells: Vec<_> = Expression::ENTRIES.into_iter().map(|e| one(format!("{e:?}"), &figure(&rest, e))).collect();

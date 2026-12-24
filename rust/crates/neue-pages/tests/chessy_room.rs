@@ -513,6 +513,7 @@ fn what_holds_still_of_her_room_and_its_drawer_is_kotlins() {
     let given = ["heart", "photo", "cupcake"].map(|id| (id.to_string(), 1));
     window.hands.app.update_settings(|s| s.ai.chessy_gifts.0 = given.to_vec());
     let mut window = out(window);
+    window.hands.app.held::<Pictures>().and_then(Pictures::here).expect("her pictures").as_kotlin_asks();
     holds(&mut window, "chessy-room-parts.png", &ROOM);
     // The rug under her is shaded, all the way to its end.
     let mut surface = surfaces::raster_n32_premul(window.hands.size).expect("a surface");
