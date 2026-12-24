@@ -196,9 +196,11 @@ pub(super) fn ordering(v: &View<'_>, out: &mut Layers<'_>) {
                     .outside(vec![padded])
             }
             None if sees => marks::token_face(kit, &v.name(inst), true, card_w),
-            None => {
-                Node::space().outside(vec![padded, Modifier::Draw(crate::card_back::back(1.0)), Modifier::FillMaxSize])
-            }
+            None => Node::space().outside(vec![
+                padded,
+                Modifier::Draw(faces::back(&v.app.faces, *uid)),
+                Modifier::FillMaxSize,
+            ]),
         };
         let mut boxed =
             Node::stack((Bias::START, Bias::START), vec![face, faces::count_mark(kit, &(i + 1).to_string(), true)])

@@ -21,6 +21,7 @@ final class Tilt implements SensorEventListener {
     private final SensorManager manager;
     private final float[] matrix = new float[9];
     private boolean wanted;
+    private boolean light;
     private boolean front;
     private boolean listening;
 
@@ -29,8 +30,16 @@ final class Tilt implements SensorEventListener {
         this.manager = (SensorManager) activity.getSystemService(Context.SENSOR_SERVICE);
     }
 
-    /** A face that leans is on show, or no longer is. */
-    void want(boolean on) {
+    /**
+     * A face that leans is on show, or cards whose light follows the hand, or neither any longer. The light is read off
+     * gravity alone, as {@code rememberDeviceTilt} reads it.
+     */
+    void want(boolean on, boolean light) {
+        if (listening && light != this.light) {
+            wanted = false;
+            follow();
+        }
+        this.light = light;
         wanted = on;
         follow();
     }
@@ -54,7 +63,7 @@ final class Tilt implements SensorEventListener {
             return;
         }
         Rust.tiltBegins();
-        listening = register(Sensor.TYPE_GAME_ROTATION_VECTOR) || register(Sensor.TYPE_GRAVITY)
+        listening = !light && register(Sensor.TYPE_GAME_ROTATION_VECTOR) || register(Sensor.TYPE_GRAVITY)
                 || register(Sensor.TYPE_ACCELEROMETER);
         if (!listening) {
             Say.line(TAG, "no sensor to lean by");

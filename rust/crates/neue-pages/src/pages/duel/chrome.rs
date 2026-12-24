@@ -112,7 +112,8 @@ pub(super) fn chip(kit: &Kit, name: String, label: &str, key: Option<&str>, stro
     let least = if kit.touch { kit.px(TOUCH_ROW) } else { kit.px(24.0) };
     let mut outside = vec![
         Modifier::HeightIn(least, INFINITY),
-        Modifier::Press(Press::new(name).caption(label)),
+        // Its key beside it is no part of its name.
+        Modifier::Press(Press { label: Some(label.into()), ..Press::new(name).caption(label) }),
         Modifier::Padding(pad, 0, pad, 0),
     ];
     if wide {
@@ -547,6 +548,9 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
         (if right + w <= most_w - 4.0 * px || left < 0.0 { right } else { left }, anchor.top * px)
     };
     let at = (x.clamp(0.0, (most_w - w).max(0.0)) as i32, y.clamp(0.0, (most_h - h).max(0.0)) as i32);
+    // It is read with the card it is of, not after the whole table.
+    let nth = v.scene.frames.iter().position(|own| own.uid == uid);
+    let strip = strip.outside(nth.map(|nth| Modifier::Read(super::table::read(nth) + 1)).into_iter().collect());
     out.put_px(VERB_Z, at, strip);
 }
 

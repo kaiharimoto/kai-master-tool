@@ -230,7 +230,7 @@ private fun saveSpan(h: TableHost, duels: Duels, game: DuelGame, from: Int, to: 
     val steps = ComboRecorder.steps(start, span, duels.catalog, seat, game.header.seed)
     if (steps.isEmpty()) { h.note("Nothing in those lines to keep."); return }
     val needs = ComboRecorder.needs(start, seat, span, duels.catalog)
-    duels.saveSpan(deckId, "Line from turn ${start.turn}", needs, steps) { n -> h.note("Kept “$n”: ${steps.size} steps, in Combos") }
+    duels.saveSpan(deckId, "Line from turn ${start.turn}", needs, steps, refused = { h.note(it) }) { n -> h.note("Kept “$n”: ${steps.size} steps, in Combos") }
     duels.logPick = emptyList()
 }
 

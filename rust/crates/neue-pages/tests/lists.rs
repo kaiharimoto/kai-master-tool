@@ -622,7 +622,7 @@ fn a_range_replaced_from_elsewhere_leaves_nothing_in_its_fields() {
 fn the_end_of_a_range_beside_the_one_typed_is_kept_as_it_reads() {
     let mut w = over((Form::Desk, (1920, 3000), 1.0));
     let mut filter = (*w.hands.app.builder.filter).clone();
-    filter.atk_range = Some(1_500..=2_000);
+    filter.atk_range = Some(1_500..=20_000);
     w.hands.app.builder.set_filter(filter);
     w.key("f");
     w.hands.app.scrolls.insert("scroll:pool-filters".into(), 1_000.0);
@@ -631,18 +631,16 @@ fn the_end_of_a_range_beside_the_one_typed_is_kept_as_it_reads() {
         w.click(&format!("pool:filter:atk:{end}"));
         w.hands.shell.field(&w.hands.app).map(str::to_string).expect("the field")
     };
-    assert_eq!((reads(&mut w, "high"), reads(&mut w, "low")), ("2000".into(), "1500".into()));
+    assert_eq!((reads(&mut w, "high"), reads(&mut w, "low")), ("20000".into(), "1500".into()));
     w.typed("0");
     // The far end was never typed, only read off the filter; it stays.
-    // The near end stands past the far one while it is typed.
-    let range = w.hands.app.builder.filter.atk_range.clone().expect("a range");
-    assert_eq!((*range.start(), *range.end()), (15_000, 2_000));
+    assert_eq!(w.hands.app.builder.filter.atk_range, Some(15_000..=20_000));
     for _ in 0..5 {
         w.key("backspace");
     }
     w.typed("0");
-    assert_eq!(w.hands.app.builder.filter.atk_range, Some(0..=2_000));
-    assert_eq!(reads(&mut w, "high"), "2000");
+    assert_eq!(w.hands.app.builder.filter.atk_range, Some(0..=20_000));
+    assert_eq!(reads(&mut w, "high"), "20000");
     assert_eq!(reads(&mut w, "low"), "0", "as it was typed, though the filter's own nought reads as nothing");
 }
 

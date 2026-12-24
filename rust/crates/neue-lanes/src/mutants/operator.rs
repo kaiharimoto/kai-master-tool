@@ -614,6 +614,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-reach",
         file: REACH,
+        from: "kotlin::lowercase(kotlin::trim(tool_spec::string(input, \"lang\").unwrap_or_default()))",
+        to: "kotlin::lowercase(tool_spec::string(input, \"lang\").unwrap_or_default())",
+        what: "a World's Python named with a space let through",
+    },
+    Mutant {
+        lane: "operator-reach",
+        file: REACH,
         from: "!o.is_empty()\n                && ",
         to: "",
         what: "an empty change to its own switches let by",

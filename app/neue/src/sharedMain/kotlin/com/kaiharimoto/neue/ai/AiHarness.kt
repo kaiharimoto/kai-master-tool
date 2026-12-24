@@ -24,6 +24,7 @@ import com.kaiharimoto.mastertool.core.hand.HandGoal
 import com.kaiharimoto.mastertool.core.world.Goals
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.platform.Platform
@@ -54,7 +55,7 @@ import java.io.File
  */
 internal class AiHarness(private val h: NeueHolders, private val ai: AiState) {
     // The app's dependencies' client (a test's is offline): never one made here, or a test's scripted search reaches the web.
-    private val http by lazy { h.deps.webClient() }
+    private val http by lazy { h.deps.webClient?.invoke() ?: HttpClientFactory.create() }
     private val oneAtATime = Mutex()
     private val cache = File(ai.files.root, "cache")
 
@@ -234,9 +235,10 @@ internal class AiHarness(private val h: NeueHolders, private val ai: AiState) {
 
     /**
      * For an address Ai chose (`web_fetch`): redirects followed by hand, each checked by
-     * [UrlGuard] before it is asked, so a public page cannot bounce the request onto the network.
+     * [UrlGuard] before it is asked, so a public page cannot bounce the request onto the network,
+     * and each address its name leads to by [PublicDns].
      */
-    private val guarded by lazy { h.deps.webClient().config { followRedirects = false } }
+    private val guarded by lazy { (h.deps.webClient?.invoke() ?: PublicDns.client()).config { followRedirects = false } }
 
     /**
      * A page's body, or why not; a Yugipedia answer kept a week when [keep]. The file is named by

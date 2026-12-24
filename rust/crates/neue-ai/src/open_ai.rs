@@ -146,16 +146,16 @@ impl OpenAiBackend {
                         retryable: head.status == 429 || head.status >= 500,
                     });
                 }
-                // Nothing comes after it, and a server that holds the line open has said all it has to say.
-                Got::Line(line) if kotlin::trim(line.strip_prefix("data:").unwrap_or_default()) == "[DONE]" => {
-                    return Some(self.whole(&mut stream));
-                }
                 Got::Line(line) => match stream.line(&line) {
                     Ok(events) => {
                         for event in events {
                             if emit(event).is_break() {
                                 return None;
                             }
+                        }
+                        // Nothing comes after it, and a server that holds the line open has said all it has to say.
+                        if stream.done() {
+                            return Some(self.whole(&mut stream));
                         }
                     }
                     Err(why) => {

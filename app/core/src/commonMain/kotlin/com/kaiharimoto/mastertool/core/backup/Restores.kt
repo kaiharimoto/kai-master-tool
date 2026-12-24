@@ -23,11 +23,12 @@ object Restores {
 
     /**
      * [restored] with this device's own parts kept from [here]: its sync and setup, what opens this computer or runs
-     * programs on it, the lab's budget, and of Ai's settings those sync calls a device's; the [GUARDS] are the stricter of both.
+     * programs on it, how it draws, the lab's budget, and of Ai's settings those sync calls a device's; the [GUARDS] are the stricter of both.
      */
     fun settings(restored: NeuePreferences, here: NeuePreferences): NeuePreferences = restored.copy(
         sync = here.sync, start = here.start, window = here.window, operator = here.operator,
         world = here.world, lounge = here.lounge, mapperTrain = here.mapperTrain, record = here.record, lab = here.lab,
+        renderer = here.renderer, restGiveBack = here.restGiveBack,
         ai = ai(restored.ai, here.ai),
     )
 

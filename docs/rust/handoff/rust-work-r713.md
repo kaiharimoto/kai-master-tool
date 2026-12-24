@@ -34,3 +34,78 @@ Brief: `docs/harness/briefs/r713.md`. Branch `rust-work/r713`. All seven pieces 
   test since. The other 2,338 were tried once before those tests, and what they showed is in them.
 - **Found by it**: a click on the pool's search did not give it the keys; a carried card stayed in the air when its page was
   turned; a tablet's pool head was a mouse's; keys reached the deck under a card opened large.
+
+# R7.8b: Ai's panel
+
+Brief: `docs/harness/briefs/r78b.md`, on the same branch after R7.13. Every piece is drawn and pressed over a made-up
+provider; what answers is a trait nobody has yet.
+
+- **Where it is**: `neue-pages/src/ai/`: `panel` (docked, a phone's, the head, the box), `talk` (the conversation, only what is
+  on show laid out), `rows` (a conversation as its rows), `answer`, `cards` and `chart` (what an answer is drawn as), `queue`,
+  `state` (`AiState`), `hands` (every press, `ai:` first, and the keys), `directory` (behind More), `context`, `quick` (with
+  the model picker). `neue-kit`'s `fonts` draws a letter the family has not from the system's, where `for_words()` is asked.
+- **For R6.7b**: `ai/run.rs` is the one place a run meets the panel (`Run`, `Begin`, `Told`). `Begin.session` has no system
+  words and no context yet: putting them together is the run's. `AiState::runs_on` takes it.
+- **For R7.8e**: the squares for the face are left empty at 28, 44, 40 and 120 dp, with the marks beside names and the line
+  under the face at the box. `tests/common/decks.rs`'s `faces` sets them aside: take that off with them.
+- **Held by**: `neue-lanes/tests/ai_panel_pins.rs`; 47 studio pictures in `fixtures/ui/ai/` (`tools/rust/ai_talks.py` writes
+  the made-up conversations, `--ai=talk` draws them); `neue-pages/tests/` `answers`, `ai_rows`, `ai_talk`, `ai_more`, `ai_panel` (`AiQueueTest`'s cases by
+  their names) and `ai_shots`.
+- **Says it is not here yet**: pictures sent, speaking and talk mode, Teach, About you, a swarm, a seminar, the wizard, the
+  demo, a proposal's Apply, an effect's Write. "Not now" on a proposal is not written to the proposals' book. Pictures in a
+  conversation are said, not drawn. Text of an answer cannot be selected. A provider's live list of models is not asked for;
+  Compact and Start fresh need a run. The crews' block, `/ai`, `/chessy` and `/catmode` are others'.
+- **Kotlin's own ways, followed**: a conversation come back to stands at its beginning until something is added to it.
+- **The studio's Ai**: the pictures of every page are drawn with Ai off, as Kotlin's are (`common::studio_scene`), but those
+  of Ai's own and of a duel the search plays.
+- **Small mistakes planted** over the 14 files of `neue-pages/src/ai/`: 3,540 that compile. A first random 900 found what no
+  test pressed, and `ai_rows`, `ai_more`, `ai_talk` and `charts-more` came of it. Another 500 at random after them: 389 caught.
+  The rest were read one by one: those that changed an answer or a press have a test since; what is left is a shade of ink,
+  the first of things there is one of, room for nothing, or needs a picture to be sent or a run that is not here yet.
+- **Not held by name**: `AiEndToEndTest`'s cases are of the tools and the server (R6.7c), but its plan, which `ai_panel`
+  holds. Of `AiQueueTest`'s, a stop during a summary and a slash command wait for the run and R7.8e.
+
+# R7.8c: Ai's last windows
+
+Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
+
+- **The run is joined** (`neue-app/src/talk.rs`, `c9249ff5`): R6.7b's conversation answers in the panel on the desk, for a
+  connection that needs no key. A key, a command-line app and the app's tools are refused in words until what keeps and runs
+  them is here. That Ai has no tools is said in front of each
+  message, never in the instructions, which are kept for good.
+- **Every screen is drawn and pressed**, over made-up data, and each start says it is not here yet. `neue-pages/src/ai/`:
+  `tune` (Fine Tuning's and Learn About You's launchers, the courses of a deleted deck), `demo`, `eval_pictures`, `ablation`,
+  `course/` (`studies`, `strip`, `monitor`, `replays`), `crew/` (`start`, `route`), `swarm/` (`start`, `journal`,
+  `campaigns`), `feedback`, `lab/` (`pick`), and `seminar/` (`list`, `start`). In Settings: `pages/settings/{swarm,lab,seminar}.rs`.
+- **Held by**: `tests/ai_{tune,demo,course,crew,swarm,ablation,lab,seminar}.rs`, `eval_pictures`, and Kotlin's studio
+  pictures in `fixtures/ui/ai/` (`ai_shots`; `StudioTalk.kt`'s `open` and `files`, `tools/rust/ai_talks.py`).
+  `SwarmDialogTest` and `StudyMonitorTest` are held in `ai_swarm` and `ai_course`; `EvalPicturesTest` ran in Kotlin and
+  the pictures of both were compared by the pixel. `SwarmOnPathTest` and `SwarmOffTest` are of the campaigns that run: R6.7d's.
+- **To place, by R7.8d**: Test scores' eleventh section is `ablation::{read, draw, chose}`.
+- **To join, by R6.7d and R6.7e** (what each screen needs is in `r78c-wiring.md` on `improve/a-critic`): starting a crew, a
+  campaign and a course; undoing and keeping in the journal; adding a replay; sitting an exam; running a trial, opening its
+  two books and keeping a chapter of one; recording a seminar (and its bar over every page), writing one out, learning
+  from one; a connection's live models. `Studies` (a course as it goes), `Campaigns`, `Lab` and `Remote` are what they fill.
+- **Says at the join**: a conversation begun before the tools were here has "in this version of the app you have no tools"
+  in the person's turns for good. Whoever joins R6.7c says in the next message that there are tools now.
+- **Other than Kotlin, by choice**: a list of replays, or a trial's picks, that is there and does not read is never written over
+  (`ai/stored.rs`); a replay that could not be read says so, where Kotlin reads it for good; the journal shows what is held
+  whatever its age and counts what it leaves out; every button of a list is named by what it acts on, never by its
+  place. A seminar's sound whose text is gone is not swept here: only the person's press deletes one.
+- **Not done**: no small mistakes planted over these files yet; an entry the monitor cuts at 6,000 characters does not say so, as Kotlin's
+  does not; a phone's Groups tab beside Ai (`phoneAiGroups`);
+  the demo's pictures are not held, since core's scenes name real cards; the faces and Chessy (R7.8e) are not called yet.
+- **The lead's batch of `f0505c472` is taken in.** Decided in the merge: Kotlin's answers of the evaluation, the outside and
+  Anthropic's wire are the lead's; the app closing no longer saves the builder's deck, as the lead's test has it; a new deck and
+  an import go through `unsaved`; a card of an answer is `Slot::Answered`; the window's own caret writes in Ai's fields and
+  dialogs too (`hands::edits`, each dialog's `edits`); the desktop of the World has a name a reader says. Android's half
+  (`asks.rs`, `NeueActivity.java`: the clipboard's words are number 17) was joined by hand and is not built here.
+- **The lead's `bab2efbeb` and `05e6acf8c`, and reviewer A's `4efa99c31`, are taken in.** The phone's view of the desk is the base's (`neue-pages/src/remote/`), whose
+  controls are named by the print of what they act on; this branch's own is out, and was last at `43788d7cc`
+  (`neue-pages/src/ai/remote/`, `tests/ai_remote.rs`). Its Kotlin pictures stay (`fixtures/ui/ai/desk*`), held by nothing yet:
+  they are for `rust-work/r67b-apps` to hold its page to. `Fonts::reaching` is `widened`. Android's folder chooser is ask 18.
+  A card's picture and a pasted one have the limit a scanned one has; a backup has the device's. Android's Rust passes clippy with
+  no SDK (a compiler that writes empty objects); its Java is read, not built. The World's desktop has a name a screen reader says
+  that Kotlin's has not, which `common/compare.rs` allows.
+- **Android's SDK**: this session agreed to its licence, which was kai's to do. It is not used any more, so pictures of
+  Kotlin's studio and Android's clippy are asked of CI.

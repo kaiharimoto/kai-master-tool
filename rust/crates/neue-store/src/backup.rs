@@ -117,7 +117,7 @@ fn read_within(bytes: &[u8], mut room: Room) -> Result<Backup, ReadError> {
     let mut places: HashMap<String, usize> = HashMap::new();
     for i in 0..archive.len() {
         let file = archive.by_index(i).map_err(zip_error)?;
-        let (folder, name) = (file.is_dir(), file.name().to_string());
+        let (folder, name) = (file.is_dir(), file.name().map_err(zip_error)?.into_owned());
         let mut data = Vec::new();
         file.take(room.next() + 1).read_to_end(&mut data).map_err(|e| ReadError::Zip(e.to_string()))?;
         room.take(data.len())?;
@@ -222,6 +222,8 @@ pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) ->
         mapper_train: here.mapper_train.clone(),
         record: here.record.clone(),
         lab: here.lab.clone(),
+        renderer: here.renderer.clone(),
+        rest_give_back: here.rest_give_back,
         ai,
         ..restored
     }
@@ -788,7 +790,7 @@ mod tests {
             r#"{"ai":{"name":"Here","connections":[{"id":"a","provider":"p"}],"active":"a",
                 "tiers":{"write":"ask","outward":"off","destructive":"ask"}}}"#,
         );
-        let words = r#"{"scale":1.25,"foil":"backed","ai":{"enabled":false,"name":"Backed",
+        let words = r#"{"scale":1.25,"foil":"backed","renderer":"software","restGiveBack":false,"ai":{"enabled":false,"name":"Backed",
             "connections":[{"id":"b","provider":"q","baseUrl":"https://example.org","program":"/x"}],"active":"b","effort":"high",
             "alwaysAllow":true,"panelOpen":true,"panelWidth":500.0,"introSeen":true,"voiceModel":"small","uses":4,"takeover":"seen",
             "courseBrowser":"/y","sleepConnection":"b","routeConnections":{"scout":"b"},"heavySwarm":true,"swarmKeepAwake":true,
@@ -798,6 +800,7 @@ mod tests {
         let back = kept_on_this_device(from.clone(), &here);
         assert_eq!((back.foil.as_str(), back.ai.name.as_str()), ("backed", "Backed"), "the rest is the backup's");
         assert!(back.lab == here.lab && from.lab != here.lab);
+        assert!(back.renderer == here.renderer && from.renderer != here.renderer && back.rest_give_back);
         let (was, now, theirs) = (fields(&here.ai), fields(&back.ai), fields(&from.ai));
         let guards = ["alwaysAllow", "tiers"];
         // Sync's own list, so a field added there is kept by a restore too. A null is left out of the text.

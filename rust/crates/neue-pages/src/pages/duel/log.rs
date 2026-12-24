@@ -293,7 +293,7 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     let head = Node::row(
         kit.px(6.0),
         Bias::CENTER,
-        vec![kit.label("Log", false), kit.label(&played.to_string(), true).weighted(1.0, true)]
+        vec![kit.section("Log"), kit.label(&played.to_string(), true).weighted(1.0, true)]
             .into_iter()
             // Combos are played at the person's own table, never into a match being watched.
             .chain([if watching { Node::space() } else { action(kit, COMBOS, "Combos", opens, None) }])

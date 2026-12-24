@@ -131,7 +131,7 @@ struct Input {
     strength: Strength,
     /// What its seat may see: its own eyes' view, or everything.
     knows: &'static str,
-    /// The other seat's list, where it may see everything; else what the field plays.
+    /// The other seat's list, where it may see everything, or the one Ai named as theirs; else what the field plays.
     list: Option<Vec<i32>>,
     field: Vec<(i32, f64)>,
     pace: Duration,
@@ -582,7 +582,7 @@ impl Duels {
             version,
             strength: Strength::of(&prefs.ai_strength),
             knows: if all { brief::FULL } else { brief::SELF },
-            list: list_told(&g.header, seat, all),
+            list: list_told(&g.header, seat, all).or_else(|| Some(self.named()?.main.clone())),
             field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
             pace: Duration::from_millis(u64::try_from(prefs.ai_pace).unwrap_or(0)),
         };
