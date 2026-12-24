@@ -211,6 +211,9 @@ pub enum Modifier {
     Turned(Turned),
     /// What it is to a screen reader, where its words and its press do not say ([`crate::reader`]).
     Is(Box<Is>),
+    /// Where a screen reader comes to it among what stands beside it, the least first and before whatever has no number; for
+    /// what is painted in another order than it is read in.
+    Read(i32),
     /// `zIndex`: over the ones beside it whose number is less, whatever order they stand in. The outermost of its modifiers.
     Above(i64),
     /// A `graphicsLayer(alpha)` read as it is painted, for what fades by itself; what it answers also says whether what is
@@ -682,6 +685,8 @@ pub struct Placed {
     pub above: i64,
     /// What it is to a screen reader.
     pub is: Option<Box<Is>>,
+    /// Where a screen reader comes to it among what stands beside it ([`Modifier::Read`]).
+    pub read: Option<i32>,
     /// The layer read as it is drawn.
     pub layered: Option<Layered>,
     /// Which of its children is drawn over the others.
@@ -811,6 +816,7 @@ impl Placed {
             fade: None,
             above: 0,
             is: None,
+            read: None,
             layered: None,
             over: None,
             scrolled: None,
@@ -1285,6 +1291,7 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         }
         Modifier::Scale(s) => wrapped(node, rest, constraints, |p| p.scale = Some(*s)),
         Modifier::Turned(by) => wrapped(node, rest, constraints, |p| p.turned = Some(*by)),
+        Modifier::Read(at) => wrapped(node, rest, constraints, |p| p.read = Some(*at)),
         Modifier::Is(is) => wrapped(node, rest, constraints, |p| p.is = Some(is.clone())),
         Modifier::Above(above) => wrapped(node, rest, constraints, |p| p.above = *above),
         Modifier::Fade(fade) => wrapped(node, rest, constraints, |p| p.fade = Some(fade.clone())),

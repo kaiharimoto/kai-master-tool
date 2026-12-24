@@ -14,6 +14,7 @@ use neue_core::settings::settings_catalog::{self as catalog, SettingsFamily, Set
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -489,7 +490,9 @@ impl Sheet<'_> {
         let (kit, grid, query) = (self.kit, tokens().grid, &self.page.query);
         let results = self.page.results(self.app);
         let clear = kit.action("Clear", PLAIN).pressing(Press::new(CLEAR));
-        let title = kit.nu_text("Search results", Role::Title, kit.colors.ink, Some(1), TextAlign::Left);
+        let title = kit
+            .nu_text("Search results", Role::Title, kit.colors.ink, Some(1), TextAlign::Left)
+            .is(Is::a(What::Heading));
         let head = Node::row(0, Bias::CENTER, vec![title.weighted(1.0, true), clear]).with(Modifier::FillMaxWidth);
         let count = match results.len() {
             0 => format!("No settings match \u{201c}{query}\u{201d}."),
@@ -538,7 +541,7 @@ impl Sheet<'_> {
         let listed = rows::listed(kit, self.app, topic, width - start, page.opened.and_then(|found| found.row));
         let mut said = vec![
             kit.label(topic.family().title(), false),
-            kit.nu_text(topic.title(), Role::Title, kit.colors.ink, Some(2), TextAlign::Left),
+            kit.nu_text(topic.title(), Role::Title, kit.colors.ink, Some(2), TextAlign::Left).is(Is::a(What::Heading)),
         ];
         if let Some(found) = page.opened.filter(|_| listed.missing) {
             let words = format!("\u{201c}{}\u{201d} is unavailable with the current setup.", found.label);

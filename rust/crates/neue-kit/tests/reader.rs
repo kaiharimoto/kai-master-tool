@@ -54,3 +54,26 @@ fn a_control_in_a_control_is_told_in_it() {
     assert_eq!(inside, ["Export"]);
     assert!(told[0].inside[0].inside.is_empty());
 }
+
+#[test]
+fn what_is_only_seen_is_no_part_of_a_name() {
+    let shows = |words: &str| {
+        let row = Node::row(0, Bias::START, vec![Node::space().with(Modifier::Describes(words.into()))]);
+        row.outside(vec![Modifier::Press(Press::new("it")), Modifier::Width(100), Modifier::Height(40)])
+    };
+    let named = |words: &str| said(&Node::row(0, Bias::START, vec![shows(words)]))[0].name.clone();
+    assert_eq!(named("Decks \u{2192}"), "Decks");
+    assert_eq!(named("\u{2190} Winter Regional"), "Winter Regional");
+    assert_eq!(named("Versions\u{2026}"), "Versions");
+    assert_eq!(named("\u{2605} Lantern Parade"), "Lantern Parade, one of mine");
+    assert_eq!(named("\u{2191}"), "\u{2191}", "nothing but a sign is what there is");
+}
+
+#[test]
+fn what_is_painted_out_of_turn_is_read_in_its_place() {
+    let read = |at: i32, words: &str| thing(words).outside(vec![Modifier::Read(at)]);
+    let row = Node::row(0, Bias::START, vec![thing("last"), read(2, "second"), read(1, "first")]);
+    let said = said(&row);
+    let names: Vec<&str> = said.iter().map(|said| said.name.as_str()).collect();
+    assert_eq!(names, ["first", "second", "last"]);
+}

@@ -597,8 +597,8 @@ impl Host {
             let on = open.field.and_then(|field| reader::handled(&page, field.name()));
             return reader::tree(&page, on, "Duel Companion");
         }
-        let search = self.app.builder.search_focused.then_some(neue_pages::builder::SEARCH);
-        let on = self.shell.focused().or(search).and_then(|name| reader::focused(&page, name));
+        let on = self.laid.as_ref().and_then(|laid| self.shell.reads_on(&self.app, &laid.placed));
+        let on = reader::focused(&page, on.as_deref());
         reader::tree(&page, on, self.shell.on().title())
     }
 

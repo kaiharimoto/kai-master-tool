@@ -21,13 +21,35 @@ pub(super) struct Focus {
     on: Option<String>,
     /// Whether the keys led last: the mark is shown while they did.
     led: bool,
+    /// What they were on when something opened over it, which they are on again once that is closed.
+    under: Option<String>,
 }
 
 impl Focus {
     /// A press of the pointer or a finger: the mark goes, and the keys stand on `field` when one was pressed, else on
     /// nothing, so that Enter never presses what is not marked.
     pub(super) fn pressed(&mut self, field: Option<&str>) {
-        *self = Focus { on: field.map(str::to_string), led: false };
+        *self = Focus { on: field.map(str::to_string), ..Focus::default() };
+    }
+
+    /// The keys on `name`, `led` there by hand; what they were on is remembered while it is under what is open.
+    fn put(&mut self, placed: &Placed, name: &str, led: bool) {
+        let stops = stops(placed);
+        let there = |name: &str| stops.iter().any(|press| press.name == name);
+        let under = [self.under.take(), self.on.take()].into_iter().flatten().find(|name| !there(name));
+        *self = Focus { on: Some(name.to_string()), led, under };
+    }
+
+    /// A screen reader pressed `name`: it is there, and Enter, which it did not ask for, presses nothing.
+    pub(super) fn asked(&mut self, placed: &Placed, name: &str) {
+        self.put(placed, name, false);
+    }
+
+    /// What of the page the keys are on: what they were on before something opened, once that is closed.
+    fn stands(&self, placed: &Placed) -> Option<&str> {
+        let stops = stops(placed);
+        let mut both = [&self.on, &self.under].into_iter().flatten();
+        both.find(|name| stops.iter().any(|press| press.name == **name)).map(String::as_str)
     }
 
     /// The keys on nothing.
@@ -54,7 +76,7 @@ pub(crate) fn stops(placed: &Placed) -> Vec<&Press> {
 impl Shell {
     /// Where the control the keys are on is drawn, while they led last: never a field, whose own mark is its caret.
     pub fn focus_mark(&self, placed: &Placed) -> Option<[f32; 4]> {
-        let name = self.focus.on.as_ref().filter(|_| self.focus.led)?;
+        let name = self.focus.stands(placed).filter(|_| self.focus.led)?;
         stops(placed).into_iter().find(|press| press.name == *name && !press.text)?;
         placed.press_at(name).filter(|r| r[2] > r[0])
     }
@@ -62,6 +84,13 @@ impl Shell {
     /// What the keys are on, by its name.
     pub fn focused(&self) -> Option<&str> {
         self.focus.on.as_deref()
+    }
+
+    /// What a screen reader is told the keys are on: the control, the builder's search, or what the page's own keys stand on.
+    pub fn reads_on(&self, app: &App, placed: &Placed) -> Option<String> {
+        let search = app.builder.search_focused.then_some(SEARCH);
+        let on = self.focus.stands(placed).or(search).map(str::to_string);
+        on.or_else(|| self.shown().stands(app).filter(|_| !app.overlaid()))
     }
 
     /// Whether the keys were walked to what they are on, and no pointer has pressed anything since.
@@ -72,7 +101,7 @@ impl Shell {
     /// The control before the one the keys are on when `back`, else the one after; the first or the last from nowhere.
     pub(super) fn step_focus(&mut self, app: &mut App, drawn: &Drawn<'_>, back: bool) -> Outcome {
         let stops = stops(drawn.placed);
-        let now = self.focus.on.as_deref().or_else(|| app.builder.search_focused.then_some(SEARCH));
+        let now = self.focus.stands(drawn.placed).or_else(|| app.builder.search_focused.then_some(SEARCH));
         let at = now.and_then(|name| stops.iter().position(|press| press.name == name));
         let next = match (at, back) {
             (Some(at), false) => (at + 1) % stops.len(),
@@ -93,19 +122,19 @@ impl Shell {
         }
         if text {
             let outcome = self.choose(app, drawn, name);
-            self.focus = Focus { on: Some(name.to_string()), led: true };
+            self.focus.put(drawn.placed, name, true);
             return outcome;
         }
         if !app.dialog_open() && self.field(app).is_some() {
             self.shown_mut().unwind(app, Unwind::Focus);
         }
-        self.focus = Focus { on: Some(name.to_string()), led: true };
+        self.focus.put(drawn.placed, name, true);
         Outcome::done()
     }
 
     /// Enter or Space on what the keys are on: pressed. None while they are on nothing that is there, or on a field.
     pub(super) fn press_focus(&mut self, app: &mut App, drawn: &Drawn<'_>, again: bool) -> Option<Outcome> {
-        let name = self.focus.on.clone()?;
+        let name = self.focus.stands(drawn.placed)?.to_string();
         stops(drawn.placed).into_iter().find(|press| press.name == name && !press.text)?;
         // A key held down presses once.
         if again {

@@ -222,6 +222,11 @@ impl Kit {
         self.nu_text(text, Role::Label, colour, Some(1), TextAlign::Left)
     }
 
+    /// A Label in ink over what it names, a stop of its own to a reader that goes by headings.
+    pub fn section(&self, text: &str) -> Node {
+        self.label(text, false).is(Is::a(What::Heading))
+    }
+
     /// Title (20/28): a page's subject, a dialog's title, one figure.
     pub fn title(&self, text: &str, quiet: bool) -> Node {
         let colour = if quiet { self.colors.quiet } else { self.colors.ink };

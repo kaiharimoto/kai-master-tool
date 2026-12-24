@@ -113,7 +113,7 @@ struct Line {
 
 /// A heading in Label, `top` and `bottom` dp of paper round it.
 fn heading(kit: &Kit, words: &str, top: f32, bottom: f32) -> Node {
-    kit.label(words, false).with(Modifier::Padding(0, kit.px(top), 0, kit.px(bottom)))
+    kit.section(words).with(Modifier::Padding(0, kit.px(top), 0, kit.px(bottom)))
 }
 
 /// What something does, on two lines at most, and the keys or the gesture that does it.

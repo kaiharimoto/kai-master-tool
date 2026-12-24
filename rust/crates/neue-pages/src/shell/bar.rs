@@ -3,7 +3,7 @@
 
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::pane_budget;
-use neue_kit::kit::{ActionStyle, Kit, Role};
+use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
@@ -162,7 +162,7 @@ pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> No
     let said = page.phone_bar(kit, app, room as f32 / kit.density).unwrap_or_else(|| {
         let mut place = Vec::new();
         place.extend(page.id().numeral().map(|numeral| kit.label(numeral, true)));
-        place.push(kit.nu_text(page.id().title(), Role::Title, kit.colors.ink, Some(1), TextAlign::Left));
+        place.push(kit.title(page.id().title(), false));
         Node::row(px(grid.unit * 2), Bias::CENTER, place)
     });
     let row = std::iter::once(said.weighted(1.0, true)).chain(after).collect();

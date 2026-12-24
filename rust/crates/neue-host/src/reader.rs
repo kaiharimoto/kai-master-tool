@@ -169,7 +169,13 @@ pub fn handled(page: &Said, name: &str) -> Option<u64> {
     page.all().into_iter().find(|said| said.does == Does::Hands(name.to_string())).map(|said| said.id)
 }
 
-/// The number of what the keys are on, by the name of its press.
-pub fn focused(page: &Said, name: &str) -> Option<u64> {
-    page.all().into_iter().find(|said| said.does == Does::Press(name.to_string())).map(|said| said.id)
+/// The number of what the keys are on, by the name of its press or what the page's own hands know it by; else the newest thing
+/// open over the page, which is where the reader is until the keys stand somewhere in it.
+pub fn focused(page: &Said, name: Option<&str>) -> Option<u64> {
+    let all = page.all();
+    let on = name.and_then(|name| {
+        all.iter().find(|said| matches!(&said.does, Does::Press(own) | Does::Hands(own) if own == name))
+    });
+    let open = || all.iter().rfind(|said| matches!(said.what, What::Dialog | What::Menu));
+    on.or_else(open).map(|said| said.id)
 }

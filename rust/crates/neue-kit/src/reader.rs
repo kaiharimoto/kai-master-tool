@@ -192,6 +192,18 @@ fn numbered(said: &mut Said, taken: &mut std::collections::HashSet<u64>) {
     }
 }
 
+/// A control's words with no sign that is only seen: an arrow or an ellipsis at an end says where it goes, and a star before a
+/// name whose it is. What is nothing but signs is as it was.
+fn plain(words: &str) -> String {
+    let sign = |c: char| matches!(c, '\u{2190}'..='\u{2193}' | '\u{2026}' | ' ');
+    let bare = words.trim_matches(sign);
+    match bare.strip_prefix("\u{2605} ") {
+        Some(name) => format!("{name}, one of mine"),
+        None if bare.is_empty() => words.to_string(),
+        None => bare.to_string(),
+    }
+}
+
 /// What a control says, gathered from everything in it but the controls that stand in it themselves.
 #[derive(Default)]
 struct Told<'a> {
@@ -338,9 +350,16 @@ impl Placed {
         if self.clip && !way.listed {
             way.clip = Some(clipped(self.reach(own, drawn.size()), way.clip));
         }
-        for child in &self.children {
+        for child in self.in_order() {
             child.say(&way, out);
         }
+    }
+
+    /// What stands in it, in the order it is read.
+    fn in_order(&self) -> Vec<&Placed> {
+        let mut children: Vec<&Placed> = self.children.iter().collect();
+        children.sort_by_key(|child| child.read.unwrap_or(i32::MAX));
+        children
     }
 
     /// The one control in this box, when words for it stand on the box: what it chooses, before what is chosen (`format, TCG`).
@@ -393,7 +412,15 @@ impl Placed {
             // One picked out is painted last, over its neighbours, and is still where it was among them.
             inside.sort_by_key(|said| said.place.map_or(usize::MAX, |(at, _)| at));
         }
-        let name = is.name.clone().unwrap_or_else(|| if holds { String::new() } else { told.words.join(" ") });
+        // What it is called stands on it as words for a picture too: that is once.
+        inside.retain(|said| said.what != What::Picture || is.name.as_ref() != Some(&said.name));
+        // A note is said as it comes, by its name: its words are that, and only what is pressed in it is in it.
+        let note = is.what == What::Note;
+        if note {
+            inside.retain(|said| said.does != Does::Nothing);
+        }
+        let words = || if holds && !note { String::new() } else { told.words.join(" ") };
+        let name = is.name.clone().unwrap_or_else(words);
         let does = match (&is.hands, &is.scrolled) {
             (Some(name), _) => Does::Hands(name.clone()),
             (None, Some((name, ..))) => Does::Scrolls(name.clone()),
@@ -424,7 +451,7 @@ impl Placed {
             self.children.iter().for_each(|child| child.say(&within, &mut inside));
             inside.retain(|said| said.does != Does::Nothing);
         }
-        let words = Some(told.words.join(" ")).filter(|words| !words.is_empty());
+        let words = Some(plain(&told.words.join(" "))).filter(|words| !words.is_empty());
         let is = told.is;
         let named = press.label.clone().or_else(|| is.and_then(|is| is.name.clone())).or(words);
         let said = press.reason.clone().or_else(|| press.caption.clone()).or_else(|| press.tip.clone());

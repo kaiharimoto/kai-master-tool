@@ -11,6 +11,7 @@ use neue_core::stored::generated::PrepDoc;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -132,7 +133,7 @@ impl Legality {
         let px = |dp: f32| kit.px(dp);
         let one = |words: &str, name: &str, on: bool| kit.chosen_word(words, on, on).pressing(Press::new(name));
         let against = vec![one("Forbidden & Limited", LIST, !genesys), one("Genesys", GENESYS, genesys)];
-        let mut parts = vec![kit.label("Check against", false), Node::row(0, Bias::CENTER, against)];
+        let mut parts = vec![kit.section("Check against"), Node::row(0, Bias::CENTER, against)];
         if genesys {
             parts.push(cap_head(kit).outside(vec![Modifier::Padding(0, px(8.0), 0, 0)]));
             let (said, caret) = parts::written(self.writing.as_ref(), CAP, &self.cap);
@@ -151,7 +152,7 @@ impl Legality {
     fn day_picker(&self, kit: &Kit, app: &App, parts: &mut Vec<Node>) {
         let mode = self.mode(app);
         let over = Modifier::Padding(0, kit.px(8.0), 0, 0);
-        parts.push(kit.label("Lists and cards as of", false).outside(vec![over]));
+        parts.push(kit.section("Lists and cards as of").outside(vec![over]));
         let mut modes = vec![(Mode::Today, "today", "Today".to_string()), (Mode::Day, "day", "A day".to_string())];
         if let Some(day) = &self.event {
             modes.push((Mode::Event, "event", format!("Event \u{b7} {}", legality::readable(day))));
@@ -362,6 +363,7 @@ fn empty(kit: &Kit, title: &str, line: &str) -> Node {
     let grid = tokens().grid;
     let title = kit
         .nu_text(title, Role::Title, kit.colors.ink, Some(3), TextAlign::Left)
+        .is(Is::a(What::Heading))
         .outside(vec![Modifier::WidthIn(0, kit.px(672.0))]);
     let line = kit.words(line, false, false).outside(vec![Modifier::WidthIn(0, kit.px(448.0))]);
     let (across, down) = (kit.px(grid.margin as f32), kit.px((grid.line * 2) as f32));

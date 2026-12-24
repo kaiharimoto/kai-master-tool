@@ -101,7 +101,7 @@ fn parts(kit: &Kit, state: &BuilderState, stands: Stands) -> Vec<Node> {
     } else {
         // A phone's row over the deck has no room for the set in use: it is here.
         let set = sets::button(kit, state, 160.0);
-        children.push(Node::row(kit.px(unit * 2.0), Bias::CENTER, vec![kit.label("Groups", false), set]));
+        children.push(Node::row(kit.px(unit * 2.0), Bias::CENTER, vec![kit.section("Groups"), set]));
     }
     if groups.is_empty() {
         children.push(kit.words(
@@ -291,7 +291,7 @@ fn palettes(kit: &Kit, state: &BuilderState) -> Node {
         gap,
         Bias::CENTER,
         vec![
-            kit.label("Palette", false),
+            kit.section("Palette"),
             kit.action(now.name, ActionStyle { opens: !open, ..ActionStyle::default() }).pressing(press),
             Node::space().weighted(1.0, true),
             colours(now),

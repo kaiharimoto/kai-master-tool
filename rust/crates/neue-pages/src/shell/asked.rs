@@ -27,8 +27,10 @@ impl Shell {
             (Does::Press(name), Ask::Press) => {
                 let press =
                     drawn.placed.presses().into_iter().map(|(press, _)| press).find(|press| press.name == *name);
-                let Some(press) = press.filter(|press| !press.off) else { return Outcome::default() };
-                self.focus.pressed(press.text.then_some(name.as_str()));
+                if press.is_none_or(|press| press.off) {
+                    return Outcome::default();
+                }
+                self.focus.asked(drawn.placed, name);
                 self.choose(app, drawn, name)
             }
             (Does::Press(name), Ask::Other) => {
@@ -41,6 +43,12 @@ impl Shell {
                 self.stand(app, drawn, name, text && ask == Ask::Focus)
             }
             (Does::Hands(name), Ask::Press | Ask::Other | Ask::Focus) => {
+                if !app.overlaid()
+                    && let Some(outcome) = self.shown_mut().asked(app, drawn, name, ask)
+                {
+                    self.focus.leave();
+                    return outcome;
+                }
                 let seen = drawn.placed.targets(name).into_iter().find(|(own, r)| own == name && r[2] > r[0]);
                 let Some((_, r)) = seen else { return Outcome::default() };
                 let button = if ask == Ask::Other { Button::Secondary } else { Button::Primary };

@@ -506,7 +506,7 @@ impl Sheet<'_> {
     /// The webs down the left, the open one marked.
     fn list(&self, open: &DeckWeb) -> Node {
         let (kit, unit) = (self.kit, self.px(8.0));
-        let mut lines = vec![kit.label("Webs", false).with(Modifier::Padding(unit, 0, 0, unit))];
+        let mut lines = vec![kit.section("Webs").with(Modifier::Padding(unit, 0, 0, unit))];
         lines.extend(self.webs.library().webs.iter().map(|w| {
             let on = w.id == open.id;
             let name = if kotlin::is_blank(&w.name) { "Untitled web" } else { &w.name };
