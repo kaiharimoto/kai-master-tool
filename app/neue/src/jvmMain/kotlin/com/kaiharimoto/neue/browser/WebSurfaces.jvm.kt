@@ -346,6 +346,7 @@ class ChromeSurface private constructor(
     }
 
     override suspend fun press(ref: Int, judge: suspend (List<PageElement>) -> String?): String? {
+        val on = document()
         val (first, listed) = reaches(ref)
         judge(listed)?.let { return it }
         val before = pages()
@@ -363,13 +364,24 @@ class ChromeSurface private constructor(
         // Judged again with the pointer over it and the button next: what a page showed may be something else by now.
         val (now, reached) = reaches(ref)
         judge(reached)?.let { return it }
+        // A press is the button down and up on one page. One that went on meanwhile, to another of the course's too, has the
+        // button let go of off its edge, where nothing hears it.
+        if (document() != on) error(WENT_ON)
         mouse("mousePressed", now)
-        mouse("mouseReleased", now)
+        val stayed = document() == on
+        mouse("mouseReleased", if (stayed) now else buildJsonObject { put("x", -1); put("y", -1) })
+        if (!stayed) error(WENT_ON)
         settle()
         // A press that opened a tab or a window of its own: closed — the study reads the one page it was given (1.1.52).
         (pages() - before).forEach { id -> runCatching { send("Target.closeTarget", buildJsonObject { put("targetId", id) }, browser = true) } }
         return null
     }
+
+    /** Which page is open, as the browser tells one from the next: this load of it, and its address but for what is after the "#". */
+    private suspend fun document(): Pair<String?, String?> =
+        send("Page.getFrameTree")["frameTree"]?.jsonObject?.get("frame")?.jsonObject.let { f ->
+            f?.get("loaderId")?.jsonPrimitive?.contentOrNull to f?.get("url")?.jsonPrimitive?.contentOrNull
+        }
 
     /** The browser's open pages, by target id. */
     private suspend fun pages(): Set<String> = runCatching {
@@ -480,6 +492,8 @@ class ChromeSurface private constructor(
             "--mute-audio",
             start,
         )
+
+        private const val WENT_ON = "The page went on to another as it was pressed: read its elements again."
 
         suspend fun launch(executable: File, profile: File, start: String, visible: Boolean, extra: List<String> = emptyList()): ChromeSurface = withContext(Dispatchers.IO) {
             // Anything else could be read as one of the browser's own flags.

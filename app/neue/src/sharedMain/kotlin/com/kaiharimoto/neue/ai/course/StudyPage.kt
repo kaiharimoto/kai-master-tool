@@ -40,7 +40,7 @@ internal class StudyPage(
     suspend fun <T> reading(read: suspend (WebSurface.Loaded) -> T): T {
         val page = now()
         val was = read(page)
-        if (CourseStudies.place(now().url) != CourseStudies.place(page.url)) throw OffCourse(CHANGED)
+        if (!same(now().url, page.url)) throw OffCourse(CHANGED)
         return was
     }
 
@@ -55,7 +55,7 @@ internal class StudyPage(
         pace.paced {
             s.press(e.ref) { all ->
                 val here = s.here().url
-                all.firstNotNullOfOrNull(::never) ?: BrowseGuard.landedRefusal(here, course, DbReplays.isReplay(here))
+                all.firstNotNullOfOrNull(::never) ?: CourseStudies.HELD_OUT.takeIf { heldOut(here) } ?: BrowseGuard.landedRefusal(here, course, DbReplays.isReplay(here))
             }
         }?.let { throw OffCourse(it) }
         return now()
@@ -75,7 +75,7 @@ internal class StudyPage(
 
     /** An error when the page open now is no longer the one [page] was, or no page of the course's: what was read is not kept. */
     suspend fun still(page: WebSurface.Loaded) {
-        if (CourseStudies.place(arrived(s.here()).url) != CourseStudies.place(page.url)) error(CHANGED)
+        if (!same(arrived(s.here()).url, page.url)) error(CHANGED)
     }
 
     /** Where a load or a press ended, come back from when the study may not be there. */
@@ -93,6 +93,20 @@ internal class StudyPage(
 
     companion object {
         const val CHANGED = "The page changed while it was read: read it again."
+
+        /** Where a player writes how far it is, in the address of its own page. */
+        private val MOVES = setOf("t", "time", "position", "progress")
+
+        /**
+         * Whether [a] and [b], two looks at one page, are the same: lessons may differ after the "?" alone, and what comes
+         * after the "#" moves as a page is scrolled.
+         */
+        fun same(a: String, b: String): Boolean {
+            fun of(url: String) = url.substringBefore('#').let { u ->
+                u.substringBefore('?') to u.substringAfter('?', "").split('&').filter { it.isNotEmpty() && it.substringBefore('=').lowercase() !in MOVES }
+            }
+            return of(a) == of(b)
+        }
 
         /** Whether a video's player is [at] the site it was opened on, [host], over https. */
         fun playerAt(at: WebSurface.Loaded, host: String): Boolean =

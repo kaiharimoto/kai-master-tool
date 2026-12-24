@@ -565,7 +565,7 @@ class CourseStudies(private val ai: AiState) {
         val words = CourseText.words(text)
         // A chapter with a video has it watched, whatever the page says beside it (1.1.44: a page of 150 words or more kept
         // its text alone, and its video was never played).
-        if (surface(course).hasVideo()) return settleVideo(course, n, text, watch(course, chapter, text), fresh = true)
+        if (surface(course).hasVideo()) return settleVideo(course, n, text, watch(course, chapter, text, snap?.url ?: chapter.url), fresh = true)
         when {
             words >= ENOUGH_WORDS -> keep(course, n, text)
             else -> {
@@ -596,10 +596,12 @@ class CourseStudies(private val ai: AiState) {
         data class Failed(val why: String) : Watched
     }
 
-    private suspend fun watch(course: Course, chapter: Chapter, pageWords: String): Watched {
+    /** [chapter]'s video, on the page at [from], whose words are [pageWords]. */
+    private suspend fun watch(course: Course, chapter: Chapter, pageWords: String, from: String): Watched {
         val n = chapter.n
         val s = surface(course)
         val page = arrived(course, s.here())
+        if (!StudyPage.same(page.url, from)) error(StudyPage.CHANGED)
         var player = ""
         var video = s.video() ?: return Watched.Failed("The video would not load.")
         val c = course
@@ -620,7 +622,9 @@ class CourseStudies(private val ai: AiState) {
             val cues = s.captions()
             return Transcript.of(cues.firstOrNull { it.first < 0 }?.let { CaptionCues.parse(it.second) } ?: cues.map { (sec, words) -> Transcript.Line((sec * 1000).toLong(), words) })
         }
+        suspend fun stayed() = s.here().let { if (player.isEmpty()) StudyPage.same(it.url, page.url) else StudyPage.playerAt(it, player) }
         var transcript = caption()
+        if (!stayed()) error(StudyPage.CHANGED)
         if (transcript.words > 0) monitor.reading("Watching chapter $n: ${chapter.title}", transcript.render(chapter.title), "ch. $n")
         val model = voiceModel
         // Captions that stop early are a player loading them as it plays (1.1.52: the first minute passed for the whole):
@@ -636,38 +640,31 @@ class CourseStudies(private val ai: AiState) {
         val sound = java.io.ByteArrayOutputStream()
         val shots = files.file(CoursePaths.frames(c.id, n) + "/.shots").apply { deleteRecursively(); mkdirs() }
         val thumbs = ArrayList<Pair<Long, ByteArray>>()
-        var reached = 0.0
-        var ended = false
+        var played = VideoPlay.Played(0.0, ended = false, left = false)
         if (started == "ok") {
             // As long as the video takes at its pace, and a minute more; never past the longest video it plays.
             val seconds = video.duration.takeIf { it > 0 }?.coerceAtMost(MAX_VIDEO_S.toDouble()) ?: MAX_VIDEO_S.toDouble()
-            val limit = System.currentTimeMillis() + (seconds / WATCH_RATE * 1000).toLong() + 60_000
-            var lastShot = 0L
-            var still = System.currentTimeMillis()
-            // not ambient: a chapter's video watched in the study's browser, bounded by its length and a stall
-            while (System.currentTimeMillis() < limit) {
-                val now = s.video() ?: break
-                if (now.ended) { ended = true; break }
-                // A video that stopped moving (a pause, a stall, "still watching?") for a minute is over as far as it got.
-                if (now.time > reached + 0.5) { reached = now.time; still = System.currentTimeMillis() }
-                else if (System.currentTimeMillis() - still > STALL_MS) break
-                if (System.currentTimeMillis() - lastShot >= SHOT_EVERY_MS) {
-                    lastShot = System.currentTimeMillis()
-                    s.videoFrame(SHOT_SCALE)?.let {
-                        val at = (now.time * 1000).toLong()
-                        File(shots, "$at.jpg").writeBytes(it)
-                        thumbs += at to thumbnail(it)
-                        monitor.picture(it, "${Transcript.clock(at)} of ${Transcript.clock((video.duration * 1000).toLong())}")
-                    }
-                }
-                if (listen) s.takeSound().forEach(sound::write) else s.takeSound()
-                DiagnosticLog.note("video", "chapter $n at ${Transcript.clock((reached * 1000).toLong())} of ${Transcript.clock((video.duration * 1000).toLong())}, ${sound.size() / 1024} KB of sound, ${thumbs.size} shots")
-                delay(1_000)
+            val whole = Transcript.clock((video.duration * 1000).toLong())
+            played = VideoPlay(s, ::stayed, SHOT_EVERY_MS, STALL_MS).play(
+                (seconds / WATCH_RATE * 1000).toLong() + 60_000, SHOT_SCALE,
+                seen = { second, picture ->
+                    val at = (second * 1000).toLong()
+                    File(shots, "$at.jpg").writeBytes(picture)
+                    thumbs += at to thumbnail(picture)
+                    monitor.picture(picture, "${Transcript.clock(at)} of $whole")
+                },
+                heard = { if (listen) sound.write(it) },
+                at = { reached ->
+                    DiagnosticLog.note("video", "chapter $n at ${Transcript.clock((reached * 1000).toLong())} of $whole, ${sound.size() / 1024} KB of sound, ${thumbs.size} shots")
+                },
+            )
+            if (!played.left && (!listen || partial)) {
+                val again = runCatching { caption() }
+                if (stayed()) again.getOrThrow().takeIf { it.words > transcript.words }?.let { transcript = it }
             }
-            s.stopListening()
-            if (listen) s.takeSound().forEach(sound::write)
-            if (!listen || partial) caption().takeIf { it.words > transcript.words }?.let { transcript = it }
         }
+        val reached = played.reached
+        val ended = played.ended
         if (listen && sound.size() > 0) {
             line = "Listening to chapter ${chapter.n}: ${chapter.title}"
             monitor.reading("Listening to chapter $n: ${chapter.title}", "Transcribing the video's sound on this computer…", "ch. $n")
@@ -678,12 +675,6 @@ class CourseStudies(private val ai: AiState) {
             if (heard.words > transcript.words) transcript = heard
         }
         DiagnosticLog.note("video", null)
-        // What was heard and seen is this page's only when it is still here.
-        val stayed = if (player.isEmpty()) place(s.here().url) == place(page.url) else StudyPage.playerAt(s.here(), player)
-        if (!stayed) {
-            shots.deleteRecursively()
-            return Watched.Failed("The page changed while its video was watched.")
-        }
         val kept = keepFrames(c.id, n, shots, thumbs)
         if (transcript.words == 0 && kept.isEmpty()) {
             return Watched.Failed(if (started != "ok") "The video would not play: $started" else "Nothing could be heard or seen in the video.")
@@ -749,12 +740,12 @@ class CourseStudies(private val ai: AiState) {
     private suspend fun watchStep(course: Course, n: Int) {
         val chapter = course.chapter(n) ?: return
         if (BrowseGuard.openRefusal(chapter.url, course) != null) return save(course.with(chapter.copy(videoChecked = true, watched = true)))
-        arrived(course, paced { surface(course).open(chapter.url) })
+        val page = arrived(course, paced { surface(course).open(chapter.url) })
         if (!surface(course).hasVideo()) {
             return save((load(course.id) ?: course).let { c -> c.with((c.chapter(n) ?: chapter).copy(videoChecked = true, hasVideo = false, watched = true)) })
         }
-        val page = pageText(PageSnapshots.read(files.read(CoursePaths.snapshot(course.id, n))))
-        settleVideo(course, n, page, watch(course, chapter, page), fresh = false)
+        val words = pageText(PageSnapshots.read(files.read(CoursePaths.snapshot(course.id, n))))
+        settleVideo(course, n, words, watch(course, chapter, words, page.url), fresh = false)
     }
 
     /** The shots worth keeping, chosen by their [thumbs] and moved out of [shots] as the chapter's frames; their times. */
@@ -924,6 +915,10 @@ class CourseStudies(private val ai: AiState) {
         val dir = files.file(CoursePaths.pictures(course.id, n))
         // Beside it first: those kept before stay until these are known to be of a page that may be kept.
         val beside = File(dir.path + ".part").apply { deleteRecursively() }
+        val before = File(dir.path + ".old")
+        val gone = File(dir.path + ".gone").apply { deleteRecursively() }
+        // Left by a stop between the two writes below: the snapshot still names these.
+        if (before.exists() && dir.deleteRecursively()) before.renameTo(dir)
         try {
             val kept = images.mapNotNull { img ->
                 val bytes = runCatching { s.resource(img.src) }.getOrNull()?.takeIf { it.isNotEmpty() && it.size <= PageSnapshots.MAX_BYTES } ?: return@mapNotNull null
@@ -936,13 +931,21 @@ class CourseStudies(private val ai: AiState) {
             val snap = PageSnapshot(here.url, here.title, System.currentTimeMillis(), links, kept, video = runCatching { s.hasVideo() }.getOrDefault(false))
             val text = pageText(snap)
             page(course).still(here)
-            dir.deleteRecursively()
+            // Set aside whole, and back again when these cannot take their place: one of them open elsewhere holds the folder.
+            if (dir.exists()) java.nio.file.Files.move(dir.toPath(), before.toPath())
+            try {
+                if (kept.isNotEmpty()) java.nio.file.Files.move(beside.toPath(), dir.toPath())
+                files.write(CoursePaths.snapshot(course.id, n), PageSnapshots.write(snap), whole = true)
+            } catch (e: java.io.IOException) {
+                if (dir.deleteRecursively()) before.renameTo(dir)
+                throw e
+            }
+            // Out of the way by its name first: one that cannot be deleted yet is never taken for a stop's.
+            before.renameTo(gone)
+            gone.deleteRecursively()
             if (kept.isNotEmpty()) {
-                dir.mkdirs()
-                kept.forEach { p -> java.nio.file.Files.move(File(beside, p.file).toPath(), File(dir, p.file).toPath()) }
                 monitor.picture(File(dir, kept.first().file).readBytes(), "Chapter $n: ${kept.size} picture${if (kept.size == 1) "" else "s"} kept")
             }
-            files.write(CoursePaths.snapshot(course.id, n), PageSnapshots.write(snap), whole = true)
             return snap to text
         } finally {
             beside.deleteRecursively()

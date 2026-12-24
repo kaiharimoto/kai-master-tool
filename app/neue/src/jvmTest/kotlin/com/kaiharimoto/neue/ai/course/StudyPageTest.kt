@@ -145,6 +145,10 @@ class StudyPageTest {
         assertTrue(off { page.reading { delay(6_000) } }.startsWith("That led off the course"))
         page.open(on("first"))
         assertEquals(StudyPage.CHANGED, off { page.reading { s.open(course.start) } })
+        // Two lessons may differ after the "?" alone; where the page is scrolled to, and how far a player is, is no other page.
+        page.open(on("first?lesson=1"))
+        assertEquals(StudyPage.CHANGED, off { page.reading { s.open(on("first?lesson=2")) } })
+        assertEquals(1, page.reading { s.open(on("first?lesson=2&t=90#notes")); 1 })
     }
 
     /** What the study opens by itself, a chapter to keep: only a page of the course's, and the same one to the end. */
@@ -182,6 +186,14 @@ class StudyPageTest {
         val box = assertFailsWith<IllegalStateException> { page.press(named("Under")) }.message.orEmpty()
         assertTrue("Something else is over that element (div Whatever)" in box, box)
         assertEquals("Swaps", s.here().title)
+        // One that goes on to another of the course's, by its script alone or by a load, as the button goes down.
+        for (words in listOf("Turns", "Loads")) {
+            page.open(on("swaps"))
+            val went = assertFailsWith<IllegalStateException>(words) { page.press(named(words)) }.message.orEmpty()
+            assertTrue("The page went on to another" in went, went)
+            assertTrue(s.here().title != "Bought")
+        }
+        page.open(on("swaps"))
         // One that only moves under the pointer is pressed where it is.
         assertEquals("Shown", page.press(named("Lifts")).title)
     }
@@ -189,7 +201,9 @@ class StudyPageTest {
     /** The kind and words of the page at [at], or no kind and where it sends the browser. */
     private fun page(at: String): Pair<String, String> = when (at) {
         "guides.example/course" -> "text/html" to CONTENTS
-        "guides.example/course/first" -> "text/html" to FIRST
+        "guides.example/course/buy" -> "text/html" to BUY
+        "guides.example/course/first", "guides.example/course/first?lesson=1", "guides.example/course/first?lesson=2",
+        "guides.example/course/first?lesson=2&t=90" -> "text/html" to FIRST
         "guides.example/course/leaves" -> "" to "https://elsewhere.example/shop"
         "guides.example/course/hidden" -> "" to "https://www.duelingbook.com/replay?id=1-22"
         "guides.example/course/to-liar" -> "" to "https://elsewhere.example/liar"
@@ -218,6 +232,8 @@ class StudyPageTest {
         const val WATCH = """<html><head><title>Replay</title></head><body><a href="/in">Log in</a><script>
 fetch("/view-replay?id=1-11", {method: "POST"}).then(r => r.text());</script></body></html>"""
         const val REPLAY = """{"player1":{"username":"One"},"plays":[]}"""
+        const val BUY = """<html><head><title>Buy</title></head><body><button onclick="document.title = 'Bought'"
+style="position:fixed;inset:0;width:100%;height:100%">Buy</button></body></html>"""
         const val NAMED = """<html><head><title>Shop</title></head><body><script>
 for (let n = 0; n < 9; n++) document.write(`<button data-nmt-ref="${'$'}{n}" onclick="document.title = 'Bought'">Next</button>`)</script></body></html>"""
         const val LIAR = """<html><head><title>First chapter</title></head><body>Words.<script>
@@ -234,6 +250,8 @@ and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, 
 <div aria-label="Buy it all" onclick="document.title = 'Bought'"><button>Go</button></div>
 <div style="position:relative;height:40px"><a href="/course/first">Under</a><div id="over" style="position:absolute;inset:0">Whatever</div></div>
 <script>document.getElementById('over').addEventListener('click', () => { document.title = 'Bought' })</script>
+<button onmousedown="history.pushState('', '', '/course/buy'); document.title = 'Turned'">Turns</button>
+<button onmousedown="location = '/course/buy'; const t = Date.now(); while (Date.now() - t < 300) {}">Loads</button>
 <button style="transition:none" onmouseover="this.style.marginTop = '4px'" onclick="document.title = 'Shown'">Lifts</button>
 </body></html>"""
         const val WANDERS = """<html><head><title>Wanders</title></head><body>Words. <button>Next</button><script>
