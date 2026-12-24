@@ -442,7 +442,7 @@ class Duels(val store: DuelStore) {
 
     /** Reads the duel in play again: a backup restored. */
     fun reload() {
-        aiWatch.forgetTriggers(clearWatches = true)
+        aiWatch.otherDuel()
         loaded = false
         game = null
         network.dealt()
