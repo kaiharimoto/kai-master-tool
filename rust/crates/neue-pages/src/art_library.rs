@@ -776,10 +776,6 @@ mod tests {
             self.0.fetch_add(1, Ordering::SeqCst);
             Ok(Some([vec![0xff, 0xd8], vec![0; LEAST]].concat()))
         }
-
-        fn free(&self) -> bool {
-            true
-        }
     }
 
     /// A full disk ends all four threads, each at the picture it could not keep: none asks for it, or for another, again and

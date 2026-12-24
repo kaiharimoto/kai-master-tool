@@ -260,7 +260,9 @@ jobs:
           name: kotlin-reference
           path: ${{ runner.temp }}/reference
 
+      # Files read the same everywhere, and there are now more of them than one command line of Windows's holds.
       - name: Format
+        if: matrix.name == 'linux'
         run: cargo fmt --all --check
 
       - name: Lint
