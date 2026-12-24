@@ -19,6 +19,7 @@ import com.kaiharimoto.mastertool.core.layout.GroupRows
 import com.kaiharimoto.mastertool.core.layout.PaneBudget
 import com.kaiharimoto.mastertool.core.layout.PieceLayout
 import com.kaiharimoto.mastertool.core.layout.ScreenOrientation
+import com.kaiharimoto.mastertool.core.layout.ToolFold
 import com.kaiharimoto.mastertool.core.layout.SectionFit
 import com.kaiharimoto.mastertool.core.layout.SectionFitRequest
 import com.kaiharimoto.mastertool.core.layout.GridDropResolver
@@ -59,7 +60,7 @@ internal object ParityLayout {
         grid(),
         ParityLane("group-bands", "com.kaiharimoto.mastertool.core.layout: GroupBands.layout (and BandSolves), BandLayout (memory, setOrder, pieces), BandMemory, GroupArrangement, GroupRows.layout", groupBands() + groupRows()),
         groupPieces(),
-        ParityLane("panes", "com.kaiharimoto.mastertool.core.layout: EdgeReveal (next, onTap; Revealed), PaneBudget (solve, phone, tall, modules; Holds), FormFactor, ScreenOrientation", edgeReveal() + paneBudget()),
+        ParityLane("panes", "com.kaiharimoto.mastertool.core.layout: EdgeReveal (next, onTap; Revealed), PaneBudget (solve, phone, tall, modules; Holds), FormFactor, ScreenOrientation, ToolFold", edgeReveal() + paneBudget() + toolFold()),
     )
 
     // ---------------------------------------------------------------------------------------------------------
@@ -85,6 +86,41 @@ internal object ParityLayout {
     private fun up(f: Float): Float = Math.nextUp(f)
 
     private fun down(f: Float): Float = Math.nextDown(f)
+
+    // ---------------------------------------------------------------------------------------------------------
+    // ToolFold (core/layout/ToolFold.kt): a bar of tools that folds into More as its width runs out.
+    // ---------------------------------------------------------------------------------------------------------
+
+    /** Each bar at every width that changes what fits: its own sums, a hair either side, and none. */
+    private fun toolFold(): List<ParityCase> {
+        val bars = listOf(
+            listOf(),
+            listOf(48f to 0),
+            listOf(48f to 0, 61.5f to 2, 61.5f to 2, 90f to 1, 40f to 2, 52f to 3, 58.25f to 3, 44f to 3, 60f to 2, 70f to 3, 60f to 1, 50f to 2, 120f to 4),
+            listOf(30f to 1, 30f to 1, 30f to 1, 30f to 0, 30f to 1),
+            listOf(100f to 5, 1f to 1, 100f to 5, 0f to 9, 33.3f to -1),
+        )
+        return bars.flatMapIndexed { b, bar ->
+            listOf(0f to 0f, 4f to 60f, 0.1f to 33.3f).map { (gap, more) ->
+                val tools = bar.map { (width, rank) -> ToolFold.Tool(width, rank) }
+                val sums = (0..bar.size).flatMap { n ->
+                    val sum = bar.take(n).sumOf { it.first.toDouble() }.toFloat() + gap * n
+                    listOf(sum, sum - gap, sum + more).flatMap { listOf(down(it), it, up(it)) }
+                }
+                val widths = sums + listOf(-1f, 10_000f, Float.NaN)
+                ParityCase(
+                    "fold: bar ${b + 1}, gap $gap, more $more",
+                    buildJsonObject {
+                        put("op", "fold"); put("tools", buildJsonArray { bar.forEach { (width, rank) -> add(buildJsonArray { add(text(width)); add(rank) }) } })
+                        put("gap", text(gap)); put("more", text(more)); put("widths", floats(widths))
+                    },
+                    buildJsonObject {
+                        put("fits", line(widths.map { w -> val fit = ToolFold.fit(tools, w, gap, more); "${line(fit.shown.sorted(), "")}/${line(fit.folded, "")}/${fit.overflows}" }, " "))
+                    },
+                )
+            }
+        }
+    }
 
     // ---------------------------------------------------------------------------------------------------------
     // EdgeReveal (core/layout/EdgeReveal.kt): the window's folded bars.

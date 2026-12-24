@@ -108,9 +108,10 @@ const DRAWING: [&str; 6] = ["neue-android", "neue-app", "neue-host", "neue-kit",
 /// Allowed only as [`ANDROID_REACH`] and [`ANDROID_USER`] say.
 const ANDROID: [&str; 3] = ["android-activity", "glutin", "ndk"];
 
-/// The crates whose graphs may hold [`ANDROID`]: the Android app, and the desktop's window, which reaches `GameActivity`'s
-/// glue and the NDK's bindings through winit and softbuffer as the Android triples resolve it and is never built there.
-const ANDROID_REACH: [&str; 2] = ["neue-android", "neue-app"];
+/// The crates whose graphs may hold [`ANDROID`]: the Android app, the desktop's window, which reaches `GameActivity`'s glue
+/// and the NDK's bindings through winit and softbuffer as the Android triples resolve it and is never built there, and the
+/// machine's sound, whose speaker is the NDK's on a phone (`cpal`).
+const ANDROID_REACH: [&str; 3] = ["neue-android", "neue-app", "neue-devices"];
 
 /// The one crate that may use [`ANDROID`] itself.
 const ANDROID_USER: [&str; 1] = ["neue-android"];

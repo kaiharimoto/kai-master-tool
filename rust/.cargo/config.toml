@@ -2,3 +2,15 @@
 # The workspace's own tools: `cargo xtask parity`, `trace-gate`, `deps`, `mutants` and `specimen` (crates/xtask).
 # Locked, so a build never rewrites Cargo.lock on its own.
 xtask = "run --quiet --locked --package xtask --"
+
+# whisper.cpp, which neue-devices builds, is built for any processor of the last ten years and never for the
+# one that builds it: by itself it takes whatever that machine has, and what comes out ends at once on a lesser one.
+# `neue_devices::whisper` asks for these before it runs. A processor that is no x86 passes them by.
+[env]
+GGML_NATIVE = "OFF"
+GGML_SSE42 = "ON"
+GGML_AVX = "ON"
+GGML_AVX2 = "ON"
+GGML_BMI2 = "ON"
+GGML_FMA = "ON"
+GGML_F16C = "ON"
