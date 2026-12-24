@@ -125,8 +125,8 @@ Then the pages.
 | ☑ | R7.8j The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
 
 **What the app still says it has not got.** Counted from the app's own words ("is not in this version yet"), again on 24 December 2026 as
-R7.8h, R7.8i, R7.15, the operator and the ladder joined, so that nothing is left at the end that nobody was building. A slice that brings
-one takes its words away.
+voice, seminars, Ai's face and the lab joined: 41 places, down from 57 the join before. Nothing is left at the end that nobody was
+building. A slice that brings one takes its words away.
 
 | What says so | With |
 | --- | --- |
