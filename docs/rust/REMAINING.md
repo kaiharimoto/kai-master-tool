@@ -57,7 +57,7 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | ☑ | [R6.7b](R6.md#r67b-reaching-a-model) Reaching a model: keys, streamed requests, every provider, the command-line apps, the MCP server, and a conversation that runs | `neue/ai` | R6.7a |
 | ☑ | [R6.7c](R6.md#r67c-ais-tools-answered) Every tool answered: `AiHost` and its groups, the tiers and asking first | `neue/ai` | R6.7b, and the holders of the pages below |
 | ☑ | [R6.7d](R6.md#r67d-crews-schedules-sleep-and-heavy-swarm-running) Crews, schedules, Sleep and Heavy Swarm, running | `neue/ai/crew`, `swarm` | R6.7c |
-| ☐ | R6.7e Courses, exams, the lab, Test scores' runs and seminars, running, with the browser a course is read in | `neue/ai/course`, `lab`, `neue/seminar`, `browser` | R6.7c |
+| ☑ | [R6.7e](R6.md#r67e-courses-exams-the-lab-and-seminars-running) Courses, exams, the lab, Test scores' runs and seminars, running, with the browser a course is read in | `neue/ai/course`, `lab`, `neue/seminar`, `browser` | R6.7c |
 | ☑ | [R6.7f](R6.md#r67f-the-phone-remote) The phone remote: its keys, its server and the mail | `neue/remote` | R6.7d |
 | ☐ | R6.8b The operator: its server, its reach, its records, unattended updates | `neue/operator` | R6.7d, R6.8a |
 
