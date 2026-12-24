@@ -57,6 +57,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -171,7 +172,7 @@ private class Said(private val whole: File?, private val near: Boolean) {
 
     fun text(raw: String): String {
         val named = MADE.replace(raw) { m -> ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
-        return MOMENT.replace(named, "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
+        return MOMENT.replace(TOOK.replace(named, "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */
@@ -184,7 +185,9 @@ private class Said(private val whole: File?, private val near: Boolean) {
     }
 
     private companion object {
-        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|[cdr]1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,})\b""")
+        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|[cdr]1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,}|wm[0-9a-z]{7}a*|b\d{1,2}-[0-9a-z]{4}|m[0-9a-z]{7}(?=\.log\b))\b""")
+        /** How long a run in a World took. */
+        val TOOK = Regex("""(\bin |"ms":)\d+(?= ms\b|[,}])""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }
@@ -215,13 +218,13 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
         })
     }
     val busy = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
-    val h = TestHolders.make(scope, webClient = web?.let { { it } }, cards = cards, clock = { at ?: System.currentTimeMillis() }) { decks, preferences ->
+    val h = TestHolders.make(scope, webClient = web?.let { { it } }, cards = cards, clock = { at ?: System.currentTimeMillis() }, stored = { decks, preferences ->
         scene.decks.forEach { at = it.at; decks.save(it.id, it.name, it.deck, it.extended) }
         at = null
         preferences.saveWebs(scene.webs)
         preferences.savePrep(scene.prep)
         preferences.saveNeue(scene.settings)
-    }
+    })
     val said = Said(whole, scene.near)
     try {
         return runBlocking {
@@ -266,6 +269,8 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 if (scene.results) read { h.shootout.showResults() }
                 if (scene.results) settle { h.shootout.results != null }
             }
+            // Read a moment after it is first asked for: a call that came before finds no world at all.
+            scene.settings.world.open?.let { open -> settle { h.world.open?.id == open } }
             // At rest before the first call: the deck's groups come a moment after the deck.
             var before = settled(h, emptyMap())
             val calls = scene.calls.map { call ->
@@ -287,9 +292,9 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                     if (questions.isNotEmpty()) put("asked", JsonArray(questions.map { a -> JsonObject((a as JsonObject).mapValues { (_, v) -> plain(said, v) }) }))
                     val changed = TreeMap<String, JsonElement>()
                     (before.keys + after.keys).filter { before[it] != after[it] }.sorted().forEach { k ->
-                        // A duel dealt is dealt by chance: that it was is all that is held.
+                        // A duel dealt is dealt by chance: who sits where, with what, is all that is held.
                         val chance = call.tool == "duel_setup" && k == "file duel/current.json"
-                        changed[said.text(k)] = if (chance) JsonPrimitive("<dealt>") else after[k]?.let(said::element) ?: JsonNull
+                        changed[said.text(k)] = if (chance) JsonPrimitive(seated(after.getValue(k))) else after[k]?.let(said::element) ?: JsonNull
                     }
                     if (changed.isNotEmpty()) put("changed", JsonObject(changed))
                 }
@@ -393,6 +398,12 @@ private suspend fun settled(h: NeueHolders, before: Map<String, String>): Map<St
 /** The folders of the app's own that a tool may write in. A deck's versions are kept by the window, which is not here. */
 private val WATCHED = listOf("ai", "duel", "effects", "shootout", "seminar-audio", "world", "present", "field")
 
+/** Who sits at the duel [record] holds, with what, and whether they are alone and roll for it. */
+private fun seated(record: String): String {
+    val header = Json.parseToJsonElement(record).jsonObject.getValue("header").jsonObject
+    return listOf("seats", "solo", "openingRoll").joinToString("; ", "<dealt> ") { "$it ${header[it]}" }
+}
+
 /** Everything a tool may change, by what it is called. */
 private suspend fun state(h: NeueHolders): Map<String, String> {
     val out = TreeMap<String, String>()
@@ -408,13 +419,15 @@ private suspend fun state(h: NeueHolders): Map<String, String> {
         out["note"] = b.toast?.message.orEmpty()
         out["format"] = b.format.name
         out["searchEffects"] = b.searchEffects.toString()
-        AiSettings.flatten(h.neue.prefs).forEach { (k, v) -> out["setting $k"] = v.toString() }
+        // Which World is open is kept by its page, which is not here.
+        AiSettings.flatten(h.neue.prefs).filterKeys { it != "world" }.forEach { (k, v) -> out["setting $k"] = v.toString() }
         out["webs"] = json.encodeToString(WebLibrary.serializer(), h.webs.library)
         out["prep"] = json.encodeToString(PrepDoc.serializer(), h.prep.doc)
     }
     WATCHED.map { File(Platform.dataDir, it) }.flatMap { it.walkTopDown().filter(File::isFile).toList() }.forEach { f ->
         val name = f.relativeTo(Platform.dataDir).invariantSeparatorsPath
-        if (!f.name.endsWith(".tmp")) out["file $name"] = runCatching { f.readText() }.getOrDefault("")
+        // Where a World's windows stand is held by its own fixture, and is written a while after they move.
+        if (!f.name.endsWith(".tmp") && f.name != "desk.json") out["file $name"] = runCatching { f.readText() }.getOrDefault("")
     }
     return out
 }

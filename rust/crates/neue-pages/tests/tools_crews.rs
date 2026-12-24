@@ -14,7 +14,9 @@ use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::json::{self, Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
+use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
 use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Read, Waits, Wrote};
@@ -296,8 +298,10 @@ struct Held {
 }
 
 impl Law for Held {
-    fn change(&self, _: &App, _: Option<&str>, _: (&Deck, &Deck)) -> Option<String> {
-        None
+    fn change(&self, _: &App, deck: Option<&str>, cards: (&Deck, &Deck)) -> Option<String> {
+        let (was, will) = (cards.0.main.len(), cards.1.main.len());
+        self.kept.lock().unwrap().push(format!("{} from {was} to {will}", deck.unwrap_or("none")));
+        self.refuses.then(|| "The person's within thirty days.".into())
     }
     fn deleting(&self, _: &App, _: &str) -> Option<String> {
         self.refuses.then(|| "The person's within thirty days.".into())
@@ -725,4 +729,81 @@ fn a_call_let_go_of_is_never_run() {
     u.w.settled();
     assert!(waits.now().is_some());
     assert_eq!(u.ran().len(), 1);
+}
+
+/// `OperatorDeckLaw`: a deck Claude changes, steps back through or deletes is judged first, as it was and as it would be, and what
+/// is refused changes nothing.
+#[test]
+fn a_deck_claude_changes_is_held_to_its_law() {
+    let mut u = real(Double::default()).free();
+    let deck = Deck { main: vec![CardId(1), CardId(1), CardId(2)], ..Deck::default() };
+    let library = u.w.hands.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, "deck-1", "One", &deck, None, "", 1).expect("saved");
+    let (index, app) = (cards(), &mut u.w.hands.app);
+    app.builder.cards = Arc::new(index);
+    app.builder.deck_id = Some("deck-1".into());
+    app.builder.deck = deck.clone();
+    let by = |refuses: bool, kept: &Told| {
+        let told = kept.clone();
+        move || {
+            let law = std::rc::Rc::new(Held { refuses, kept: told });
+            Caller { operator: Some(Operator { own: true, turns: Vec::new(), law }), ..Caller::default() }
+        }
+    };
+    let add = r#"{"ops":[{"op":"add","card":"Lantern Keeper"}]}"#;
+    let no = "The person's within thirty days.";
+    let mut asks = |refuses: bool, name: &str, input: &str| {
+        let kept = Told::default();
+        let said = u.call(name, input, by(refuses, &kept));
+        let judged = kept.lock().unwrap().clone();
+        (said, judged, u.w.hands.app.builder.deck.main.len())
+    };
+    let (said, judged, left) = asks(true, "edit_deck", add);
+    assert_eq!((said.content.as_str(), judged, left), (no, vec!["deck-1 from 3 to 4".to_string()], 3));
+    let (said, _, left) = asks(false, "edit_deck", add);
+    assert_eq!((said.is_error, left), (false, 4), "{}", said.content);
+    let (said, judged, left) = asks(true, "undo", "{}");
+    assert_eq!((said.content.as_str(), judged, left), (no, vec!["deck-1 from 4 to 3".to_string()], 4));
+    let (_, _, left) = asks(false, "undo", "{}");
+    assert_eq!(left, 3);
+    let (said, judged, left) = asks(true, "undo", r#"{"redo":true}"#);
+    assert_eq!((said.content.as_str(), judged, left), (no, vec!["deck-1 from 3 to 4".to_string()], 3));
+    let (said, _, left) = asks(true, "run_action", r#"{"action":"REDO"}"#);
+    assert_eq!((said.content.as_str(), left), (no, 3));
+    let (said, ..) = asks(true, "delete_deck", r#"{"deck_id":"deck-1"}"#);
+    assert_eq!(said.content, no);
+    let there = |u: &Under| {
+        neue_store::decks::by_id(u.w.hands.app.library.as_ref().expect("one"), "deck-1").expect("read").is_some()
+    };
+    assert!(there(&u));
+}
+
+fn cards() -> CardIndex {
+    let card = |id: i32, name: &str| Card {
+        id: CardId(id),
+        name: name.into(),
+        type_name: "Effect Monster".into(),
+        frame_type: "effect".into(),
+        ..Card::default()
+    };
+    CardIndex::build(vec![card(1, "Lantern Warden"), card(2, "Lantern Keeper")])
+}
+
+/// `exportDeck`: what each form is told to have done; and a pool that is not here yet is said.
+#[test]
+fn a_deck_goes_out_in_each_form() {
+    let mut u = real(Double::default()).free();
+    u.w.hands.app.builder.cards = Arc::new(CardIndex::build(Vec::new()));
+    assert_eq!(u.panel("new_deck", r#"{"name":"New","main":["x"]}"#).content, "The card pool has not loaded yet.");
+    u.w.hands.app.builder.cards = Arc::new(cards());
+    for (format, says) in [
+        ("ydk", "A save dialog is open for the person."),
+        ("YDKX", "A save dialog is open for the person."),
+        ("ydke", "Copied to the clipboard."),
+        ("text", "Copied to the clipboard."),
+        ("qr", "The QR code is on screen."),
+    ] {
+        let said = u.panel("export_deck", &format!(r#"{{"format":"{format}"}}"#));
+        assert_eq!((said.is_error, said.content.as_str()), (false, says), "{format}");
+    }
 }

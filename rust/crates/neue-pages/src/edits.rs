@@ -19,7 +19,6 @@ use neue_store::decks::StoredDeck;
 
 use crate::builder::{BuilderState, Toast};
 
-
 /// `UNDO_DEPTH`: the most steps undo keeps.
 pub const UNDO_DEPTH: usize = 50;
 

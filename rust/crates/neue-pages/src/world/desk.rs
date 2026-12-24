@@ -468,6 +468,11 @@ impl Worlds {
         self.arrive_in(app, &to.app(), does, true);
     }
 
+    /// The same, in an app that Ai made.
+    pub(crate) fn arrive_at(&mut self, app: &mut App, to: &AppRef, does: &AiDoes) {
+        self.arrive_in(app, to, does, true);
+    }
+
     /// `arriveNow(ref, does)`: the same, with no wait.
     pub fn arrive_now(&mut self, app: &mut App, to: &AppRef, does: &AiDoes) {
         self.arrive_in(app, to, does, false);

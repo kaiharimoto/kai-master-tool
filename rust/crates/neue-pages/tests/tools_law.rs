@@ -27,7 +27,6 @@ use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner, 
 
 /// Tools whose group is not here yet, each to go from this list with the slice that brings it.
 const NOT_YET: &[&str] = &[
-    "run_instrument",
     "delegate",
     "consult",
     "watch_video",
@@ -38,15 +37,7 @@ const NOT_YET: &[&str] = &[
     "value_propose",
     "match_request",
     "match_results",
-    "world_state",
-    "world_new",
-    "world_write",
-    "world_read",
-    "world_run",
-    "world_tool",
-    "world_show",
     "world_app",
-    "world_open",
     "fx_state",
     "fx_check",
     "fx_request",

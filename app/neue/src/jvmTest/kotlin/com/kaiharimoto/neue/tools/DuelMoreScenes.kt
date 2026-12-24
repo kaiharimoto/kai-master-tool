@@ -59,6 +59,10 @@ object DuelMoreScenes {
             call("duel_log"), call("duel_state"), act("lp -100", more = listOf("at" to "t1 m1", "seat" to 0)), call("duel_log", "count" to 3),
         ),
     )
+    private val reached = Scene(
+        "what may not be reached", decks, "deck-plain", session = chat(), settings = table(), files = mapOf(current(dealt())),
+        calls = listOf(act("m1"), act("end")) + listOf("r oh1", "h oh1", "s oh1", "t oh1", "a oh1", "g oh1").flatMap { listOf(act(it), act(it, more = listOf("at" to "t1 m1"))) } + listOf(call("duel_log"), call("duel_state")),
+    )
     private val saying = Scene(
         "what Ai says", decks, "deck-plain", session = chat(), settings = table(), files = mapOf(current(dealt())),
         calls = listOf(act("say Tidecaller Nix, Lantern Warden, Lantern Keeper"), act("CHAT Tidecaller Nix, Lantern Warden, Lantern Keeper"), act("  Note  Tidecaller Nix, Lantern Warden, Lantern Keeper  "), act("lock Tidecaller Nix, Lantern Warden, Lantern Keeper"), act("say"), act("", "\t", "lp -1"), call("duel_log"), call("duel_state")),
@@ -103,5 +107,5 @@ object DuelMoreScenes {
         setting("alone at the first seat", "solo" to true, change = { it.copy(aiSeat = 0, names = listOf("Rowan", "Wren")) }), setting("at the first seat", change = { it.copy(aiSeat = 0, names = listOf("Rowan", "Wren")) }), setting("at the second seat", change = { it.copy(names = listOf("Rowan", "Wren")) }), setting("with Ai put away", ai = false, change = { it.copy(names = listOf("Rowan", "Wren")) }),
     )
 
-    val scenes = listOf(solving, known, idle, asking("a question across the table", 1), asking("a question from the first seat", 0), past, saying, fields, long, combos, theirs, records, empty, watched) + setups
+    val scenes = listOf(solving, known, idle, reached, asking("a question across the table", 1), asking("a question from the first seat", 0), past, saying, fields, long, combos, theirs, records, empty, watched) + setups
 }

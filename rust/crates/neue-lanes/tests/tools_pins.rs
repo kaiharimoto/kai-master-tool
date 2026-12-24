@@ -18,7 +18,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "b5722280dd42b6dd28de7e41c5e186194c0cb0bcdfc65273301920011e5133a0",
+        "e8c8ce566670459fe0985e9541ff1b6a60dff1f833bc55fad924662241fe4bf9",
     ),
     ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
     ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
@@ -52,6 +52,17 @@ const PINS: &[(&str, &str, &str)] = &[
     ("tools::predict", "AiPredict.kt", "0d7e10ecc55ec15dfbf340b7e0a72cc7cf213030a214230f89405ec0bbf545bc"),
     ("tools::shootout", "AiShootout.kt", "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd"),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
+    ("tools::world", "AiWorld.kt", "97533f725a5b1abb7c8a43b3bee8ec51b0f516b921524b0a0ed5ad53e766f366"),
+    (
+        "tools::world (world_open, world_read; world_app is R7.6c's)",
+        "AiWorldApps.kt",
+        "80315bf4d44ceea8d235f96f07617b97c88f6ebb9853a071879fe7d382ce225f",
+    ),
+    (
+        "tools::world (what is on the desktop)",
+        "../world/apps/DeskWords.kt",
+        "a3d6d7ceb902c7aaa7fe8ed5e7616d0e2e436d3a9c2c2a45bec0d07ac102906d",
+    ),
     ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
     (
         "tools::courses, tools::learn (courses)",
