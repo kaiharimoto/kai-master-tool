@@ -226,7 +226,13 @@ internal class AiPresent(private val h: NeueHolders) {
                         }
                     }
                 }
-                null -> { lines += "${lines.size + 1}. An op has no action."; failed = true }
+                null -> {
+                    // The ops before it are done, as the answer says of them.
+                    flushRun()
+                    if (failed) break
+                    lines += "${lines.size + 1}. An op has no action."
+                    failed = true
+                }
                 else -> {
                     if (action !in PresentWriter.ACTIONS) {
                         flushRun()
