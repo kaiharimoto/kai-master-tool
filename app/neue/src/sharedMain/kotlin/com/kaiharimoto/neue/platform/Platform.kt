@@ -1,6 +1,8 @@
 package com.kaiharimoto.neue.platform
 
+import com.kaiharimoto.mastertool.core.files.KeyScrub
 import com.kaiharimoto.mastertool.core.crash.CrashJournal
+import com.kaiharimoto.mastertool.core.crash.CrashReport
 import com.kaiharimoto.neue.platform.reportIssue
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
@@ -139,7 +141,8 @@ val Platform.crashFile: File get() = File(dataDir, "crash.txt")
 
 /**
  * A new GitHub issue with the version and the system already written in.
- * [detail] is a crash trace when there is one; it is cut to fit in a URL.
+ * [detail] is a crash trace when there is one: an issue is public, so only what [CrashReport] makes of it goes in, and the
+ * whole of it stays in the file the person may add. It is cut to fit in a URL.
  */
 fun Platform.reportIssue(title: String = "", detail: String? = null) {
     val body = buildString {
@@ -154,8 +157,9 @@ fun Platform.reportIssue(title: String = "", detail: String? = null) {
         if (detail != null) {
             appendLine()
             appendLine("```")
-            appendLine(detail.take(5000))
+            appendLine(CrashReport.of(detail).take(5000))
             appendLine("```")
+            appendLine("The error's own words are left out: they can hold your data. They are in last-crash.txt in the app's folder, if you want to add them.")
         }
     }
     fun enc(s: String) = URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20")
@@ -165,7 +169,7 @@ fun Platform.reportIssue(title: String = "", detail: String? = null) {
 fun Platform.writeCrash(error: Throwable) {
     DiagnosticLog.event("crashed, crash.txt written: ${error::class.simpleName}: ${error.message.orEmpty()}")
     runCatching {
-        crashFile.writeText(systemLine() + "\n\n" + error.stackTraceToString())
+        crashFile.writeText(systemLine() + "\n\n" + KeyScrub.scrub(error.stackTraceToString()))
     }
     // Kept in the crash journal too (Phase K, `K.md` §3½): every crash, with what ran and the log's last lines.
     runCatching {

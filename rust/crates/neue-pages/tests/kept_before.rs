@@ -1,0 +1,111 @@
+//! What stands on the builder is saved before another deck takes its place (B162), pressed as a window presses it, inside
+//! the wait of Auto save.
+
+mod common;
+
+use common::window::Window;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::{Deck, DeckSection};
+use neue_pages::builder::Form;
+use neue_pages::desk::Input;
+use neue_pages::library;
+use neue_pages::shell::PageId;
+
+/// The scene's cards by their places in its pool.
+fn cards(window: &Window, places: std::ops::Range<usize>) -> Deck {
+    let main: Vec<CardId> = window.hands.app.builder.cards.cards()[places].iter().map(|card| card.id).collect();
+    Deck { main, ..Deck::default() }
+}
+
+/// Two saved decks, the first on the builder with a card taken out and not saved.
+fn changed(auto: bool) -> Window {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.keep("a", "First", &[0, 1, 2, 3], None);
+    window.keep("b", "Second", &[5, 6], None);
+    window.hands.app.update_settings(|s| s.auto_save_on = auto);
+    assert!(library::load(&mut window.hands.app, "a"));
+    window.go(PageId::Decks);
+    let first = window.hands.app.builder.cards.cards()[0].clone();
+    assert!(window.hands.app.builder.remove_at(&first, DeckSection::Main, 0));
+    window.settled();
+    window
+}
+
+fn main(window: &Window, id: &str) -> usize {
+    window.deck(id).entry.deck.main.len()
+}
+
+#[test]
+fn a_deck_opened_from_decks_keeps_what_auto_save_still_owes() {
+    let mut window = changed(true);
+    window.click("decks:row:b");
+    window.settled();
+    assert_eq!((window.hands.app.builder.name.as_str(), main(&window, "a")), ("Second", 3));
+}
+
+#[test]
+fn the_deck_on_the_builder_opened_again_is_as_it_stands() {
+    for auto in [true, false] {
+        let mut window = changed(auto);
+        window.click("decks:row:a");
+        window.settled();
+        assert_eq!(window.hands.shell.page(), PageId::Builder);
+        assert_eq!(window.hands.app.builder.deck.main.len(), 3, "auto save {auto}");
+        assert!(window.hands.app.builder.history.can_undo());
+    }
+}
+
+#[test]
+fn a_new_deck_and_an_import_keep_it_and_undo_goes_back_to_it() {
+    let new_by_key = |window: &mut Window| {
+        window.hands.dispatch(Input::Key("n", true, false, false));
+    };
+    let new_on_decks = |window: &mut Window| window.click("decks:new");
+    let dropped = |window: &mut Window| window.hands.app.given("Third.ydk", b"#main\n900000009\n");
+    for (at, does) in [&new_by_key as &dyn Fn(&mut Window), &new_on_decks, &dropped].into_iter().enumerate() {
+        let mut window = changed(true);
+        does(&mut window);
+        window.settled();
+        assert_ne!(window.hands.app.builder.name, "First", "{at}");
+        assert_eq!((main(&window, "a"), window.deck("a").entry.name.as_str()), (3, "First"), "{at}");
+        window.hands.app.builder.undo();
+        assert_eq!(window.hands.app.builder.deck_id.as_deref(), Some("a"), "{at}");
+        assert_eq!(window.kept().len(), 2, "never a second copy: {at}");
+    }
+}
+
+#[test]
+fn a_version_put_back_keeps_a_deck_never_saved_whatever_auto_save_says() {
+    for auto in [true, false] {
+        let mut window = changed(auto);
+        for places in [9..11, 12..15] {
+            assert!(library::load(&mut window.hands.app, "b"));
+            let next = cards(&window, places);
+            window.hands.app.builder.set_cards(next, "changed");
+            library::save_builder(&mut window.hands.app).expect("saved");
+        }
+        window.hands.app.builder.new_deck();
+        window.hands.app.builder.name = "Never saved".into();
+        let built = cards(&window, 0..40);
+        window.hands.app.builder.set_cards(built, "built");
+        window.go(PageId::Decks);
+        window.right_click("decks:row:b");
+        window.click("menu:deck:versions");
+        window.settled();
+        let presses = window.hands.page.presses();
+        let back = presses.iter().map(|(press, _)| press.name.clone()).find(|name| name.starts_with("versions:back:"));
+        window.click(&back.expect("an older version"));
+        window.settled();
+        assert_eq!(window.hands.app.builder.deck_id.as_deref(), Some("b"));
+        let kept = window.kept().into_iter().find(|d| d.entry.name == "Never saved").expect("kept");
+        assert_eq!(kept.entry.deck.main.len(), 40, "auto save {auto}");
+    }
+}
+
+#[test]
+fn a_deleted_deck_is_not_brought_back_by_what_it_was_owed() {
+    let mut window = changed(true);
+    library::delete(&mut window.hands.app, "a").expect("deleted");
+    assert!(window.kept().iter().all(|d| d.entry.id != "a"));
+    assert_eq!(window.hands.app.builder.name, "Second");
+}

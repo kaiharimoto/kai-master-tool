@@ -181,7 +181,10 @@ fun DecksPage(
             neue.go(Page.BUILDER)
         }
         when {
-            id == state.deckId || !state.dirty || neue.prefs.autoSave -> go()
+            // On the builder already: as it stands there, never read again over changes not saved yet.
+            id == state.deckId -> neue.go(Page.BUILDER)
+            // What Auto save still owes is saved by the load itself.
+            !state.dirty || neue.prefs.autoSave -> go()
             state.deckId != null -> state.save(quiet = true) { go() }
             state.deck.totalCards == 0 -> go()
             else -> unsavedBeforeOpen = id

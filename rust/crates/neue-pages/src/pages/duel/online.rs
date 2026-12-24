@@ -57,10 +57,9 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, over_table: Option<i32>) -> Option<N
     let plain = ActionStyle::default;
     let primary = || ActionStyle { primary: true, ..ActionStyle::default() };
     let status = duels.net.status.as_deref().unwrap_or_default();
-    let mut row = vec![
-        kit.label("Online", waiting != Some(me)),
-        line_of(kit, status, false, false, 1).with(Modifier::FillMaxWidth).weighted(1.0, true),
-    ];
+    let mut row = Vec::new();
+    row.extend((!duels.net.gone).then(|| kit.label("Online", waiting != Some(me))));
+    row.push(line_of(kit, status, false, false, 1).with(Modifier::FillMaxWidth).weighted(1.0, true));
     let code = duels.net.code.as_deref().filter(|_| role == Role::Host && duels.net.peer.is_none());
     row.extend(code.map(|code| kit.words(code, true, false)));
     if asked {
@@ -79,7 +78,7 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, over_table: Option<i32>) -> Option<N
     room.push(Modifier::HeightIn(kit.px(ROW), INFINITY));
     if over_table.is_some() {
         room.push(over(kit));
-    } else {
+    } else if duels.can_leave() {
         row.push(action(kit, LEAVE, "Leave", plain(), None));
     }
     room.push(Modifier::Padding(kit.px(12.0), 0, kit.px(4.0), 0));

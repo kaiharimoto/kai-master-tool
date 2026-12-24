@@ -15,6 +15,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
+        from: " || self.lengths.get(hash).is_some_and(|l| *l != length)",
+        to: "",
+        what: "a file cut off as it was sent taken for sent",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
         from: "at: at.max(parent + 1),",
         to: "at,",
         what: "a clock behind undoes an edit",

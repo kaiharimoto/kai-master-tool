@@ -40,13 +40,25 @@ class WebDavStore(
         if (r.status.value == 404) return emptyList()
         check(r, "list the folder")
         val self = path(url)
-        return HREF.findAll(r.bodyAsText()).map { it.groupValues[1].trim() }
-            .map { path(it) }
-            .filter { it != self && it.trimEnd('/') != self.trimEnd('/') && !it.endsWith("/") }
-            .map { it.substringAfterLast('/') }
-            .filter { it.isNotEmpty() }
-            .toList()
+        val said = r.bodyAsText()
+        val hrefs = HREF.findAll(said).toList()
+        val out = ArrayList<String>()
+        val long = HashMap<String, Long>()
+        hrefs.forEachIndexed { i, m ->
+            val of = path(m.groupValues[1].trim())
+            if (of == self || of.trimEnd('/') == self.trimEnd('/') || of.endsWith("/")) return@forEachIndexed
+            val name = of.substringAfterLast('/').ifEmpty { return@forEachIndexed }
+            out += name
+            // What is said of a file stands between its address and the next one's.
+            LENGTH.find(said.substring(m.range.last + 1, hrefs.getOrNull(i + 1)?.range?.first ?: said.length))?.groupValues?.get(1)?.toLongOrNull()?.let { long[name] = it }
+        }
+        lengths[folder.trim('/')] = long
+        return out
     }
+
+    private val lengths = HashMap<String, Map<String, Long>>()
+
+    override suspend fun lengths(folder: String): Map<String, Long>? = lengths[folder.trim('/')]
 
     override suspend fun read(name: String): ByteArray? {
         val r = call(HttpMethod.Get, root + encode(name))
@@ -131,7 +143,8 @@ class WebDavStore(
         private val PROPFIND = HttpMethod("PROPFIND")
         private val MKCOL = HttpMethod("MKCOL")
         private val HREF = Regex("""<(?:[A-Za-z0-9]+:)?href>([^<]+)</(?:[A-Za-z0-9]+:)?href>""")
-        private const val PROPFIND_BODY = """<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>"""
+        private val LENGTH = Regex("""<(?:[A-Za-z0-9]+:)?getcontentlength[^>]*>\s*([0-9]+)\s*</""")
+        private const val PROPFIND_BODY = """<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>"""
 
         /** Where the common services keep their WebDAV, for the address field's hints. */
         val PRESETS = listOf(
