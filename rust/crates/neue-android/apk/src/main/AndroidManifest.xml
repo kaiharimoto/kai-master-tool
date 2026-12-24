@@ -17,6 +17,20 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Speaking to the app, through the phone's own recogniser (Hearing), asked for the first time somebody speaks. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- The recogniser and the voice are other apps' services, which this one may not see unless it says so. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <!-- The preview reads nothing of anyone's. Its files are its own internal storage alone, and are never backed up by
          the system. -->
     <application

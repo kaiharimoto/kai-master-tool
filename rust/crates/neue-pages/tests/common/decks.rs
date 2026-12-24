@@ -189,8 +189,8 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" if self.page == "duel" => moved([624, 368, 1296, 762], -24),
-            // Ai's live face in the log's head is not drawn yet. The card just drawn has the last half of a pixel to go in Kotlin's picture, and each hand closes round it: they are
-            // other shots'.
+            // Ai's live face in the log's head is not drawn yet. The card just drawn has the last half of a pixel to go in
+            // Kotlin's picture, and each hand closes round it: they are other shots'.
             "search" if self.page == "duel" => {
                 let table = [
                     [0, 48, 505, 1080],
@@ -205,6 +205,20 @@ impl Shot {
             "search-phone" | "at-table-phone" | "match-dialog-phone" | "ai-seat-phone" if self.page == "duel" => {
                 Some(vec![still([0, 130, 1080, 2400])])
             }
+            // Over a show: the bar of a take, and the camera in its zone but for its edge. The slide is other shots'. The studio is too slow
+            // for its own count-in, so that one records already.
+            "countdown" | "bar" | "paused" if self.page == "takes" => {
+                Some(vec![still([16, 16, 330, 48]), still([1388, 772, 1892, 1052])])
+            }
+            // The page behind stands as the show's end left it, its list of slides scrolled on.
+            "takes" | "takes-dark" => Some(vec![still([576, 400, 1344, 680])]),
+            // But for the picture of the frame just made, which the studio's own render had come to.
+            "rendering" => {
+                Some(vec![still([576, 275, 1344, 439]), still([924, 439, 1344, 621]), still([576, 621, 1344, 805])])
+            }
+            "takes-lying" => Some(vec![still([192, 124, 2208, 972])]),
+            "setup" if self.page == "takes" => Some(vec![still([656, 72, 1264, 1008])]),
+            "setup-lying" => Some(vec![still([402, 36, 1998, 1044])]),
             // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
             // line is not judged.
             "records" | "records-dark" if self.page == "duel" => {
@@ -221,6 +235,22 @@ impl Shot {
             "join-phone" if self.page == "duel" => dialog(&[[0, 270, 1080, 2110]], -1),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
+            // Present's own dialogs stand in its page's column as well.
+            "new" => dialog(&[[592, 236, 1328, 892]], -24),
+            // Taller than the page has room for, so theirs shows less of its form: what both show, and what stands under it.
+            "add-combo" => {
+                let foot = Part { at: [1090, 1026, 1364, 1062], moved: (0, -10) };
+                Some(vec![Part { at: [556, 62, 1364, 992], moved: (0, -38) }, foot])
+            }
+            "new-lying" => {
+                let form = Part { at: [310, 200, 2240, 820], moved: (-74, -148) };
+                Some(vec![form, Part { at: [1520, 910, 2240, 1000], moved: (-74, 0) }])
+            }
+            "add-odds-dark" => dialog(&[[556, 300, 1364, 800]], -24),
+            // The studio reads the page behind the presenter's view as well, and its clocks run on while it is drawn: the first
+            // shows eight seconds.
+            "console" | "console-pen" => Some(vec![still([0, 0, 1750, 1080]), still([1750, 56, 1920, 1080])]),
+            "console-narrow" => Some(vec![still([0, 0, 1110, 720]), still([1110, 56, 1280, 720])]),
             // Ai's mark stands beside its name in the steps, and is another's to draw (R7.8e).
             "ai-steps" | "ai-steps-dark" => Some(vec![still([0, 48, 1920, 1080])]),
             "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
@@ -255,6 +285,9 @@ impl Shot {
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
+            // Its day is the one it was shot on.
+            "library" if self.page == "present" => vec![[24, 364, 199, 384]],
+            "editor-tablet" if self.page == "present" => vec![[1920, 1240, 2532, 1530]],
             // The still ground held under the note is another moment's of the moving one, by a few steps of 255.
             "cover-material" => vec![[1700, 990, 1920, 1080]],
             // Kotlin gives these words of the bar behind a pixel more than it does in every other picture of them.
@@ -384,6 +417,7 @@ impl Shot {
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
         self.page == "ai"
+            || self.page == "present"
             || self.page == "world"
             || self.name.starts_with("drills")
             || ["event-unplayed", "cards", "start-art", "exam"].contains(&self.name.as_str())
@@ -507,6 +541,7 @@ impl Shot {
             Some("shootout") => Some(PageId::Shootout),
             Some("settings") => Some(PageId::Settings),
             Some("duel") => Some(PageId::Duel),
+            Some("present") => Some(PageId::Present),
             Some("world") => Some(PageId::World),
             _ => None,
         };
@@ -536,6 +571,7 @@ impl Shot {
         if self.says("drawer", "issues") {
             framed.run(DeskAction::Issues);
         }
+        super::present::put(self, &mut framed);
         // Before the duel, whose dice are thrown by the clock.
         self.built(&mut framed);
         self.duelled(&mut framed);

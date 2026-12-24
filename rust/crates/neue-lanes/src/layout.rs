@@ -21,6 +21,7 @@ use neue_core::layout::group_bands::{self, BandInput, BandLayout, BandMemory, Ba
 use neue_core::layout::group_pieces::{self, PieceLayout};
 use neue_core::layout::group_rows::{self, RowInput};
 use neue_core::layout::pane_budget::{self, Choices, Holds};
+use neue_core::layout::tool_fold::{self, Tool};
 use serde_json::{Value, json};
 
 fn field<'a>(input: &'a Value, key: &str) -> &'a Value {
@@ -764,6 +765,7 @@ fn pane_constants() -> Value {
 /// `ScreenOrientation`.
 pub fn panes(input: &Value) -> Value {
     match text(input, "op") {
+        "fold" => folds(input),
         "edgeConstants" | "reveal" => edge_reveal(input),
         "paneConstants" => pane_constants(),
         "solve" => {
@@ -843,4 +845,20 @@ pub fn panes(input: &Value) -> Value {
         }
         other => panic!("no op {other:?}"),
     }
+}
+
+/// `ToolFold`: what of a bar stands at each width, and what is in More.
+fn folds(input: &Value) -> Value {
+    let tool = |tool: &Value| Tool {
+        width: tool[0].as_str().and_then(|w| w.parse().ok()).expect("a width"),
+        rank: tool[1].as_i64().and_then(|rank| i32::try_from(rank).ok()).expect("a rank"),
+    };
+    let tools: Vec<Tool> = field(input, "tools").as_array().expect("the tools").iter().map(tool).collect();
+    let (gap, more) = (float(input, "gap"), float(input, "more"));
+    let places = |places: &[usize]| places.iter().map(usize::to_string).collect::<String>();
+    let fits = floats(input, "widths").into_iter().map(|width| {
+        let fit = tool_fold::fit(&tools, width, gap, more);
+        format!("{}/{}/{}", places(&fit.shown), places(&fit.folded), fit.overflows())
+    });
+    json!({ "fits": line(fits, " ") })
 }

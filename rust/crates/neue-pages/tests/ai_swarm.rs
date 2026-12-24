@@ -314,10 +314,17 @@ fn agreeing_and_tapping_are_kept_and_nothing_else_is() {
     w.click("ai:journal:undo:1:one");
     assert!(w.says("Heavy Swarm does not run here."), "nothing runs it, and it says so");
     assert_eq!(self::kept(&w, &path), before);
+    let acts = over(&mut w);
     w.click("ai:journal:agree:1:one");
-    assert!(w.says("Marked as looked at."));
-    let all = keep_journal::read(Some(&self::kept(&w, &path)));
-    assert_eq!((all.len(), all[1].agrees, all[1].n), (2, Some(1), 2));
+    until(&mut w, |w| w.says("Marked as looked at."));
+    assert!(
+        acts.done().contains(&"agree one 1".to_string()),
+        "what writes the journal is asked, and nothing beside it"
+    );
+    assert_eq!(self::kept(&w, &path), before);
+    acts.at(|kept| kept.refuses = Some("The disk is full.".into()));
+    w.click("ai:journal:agree:1:one");
+    until(&mut w, |w| w.says("That could not be marked. The disk is full."));
     w.click("ai:journal:good:1:one");
     assert!(w.says("Marked good."));
     w.click("ai:journal:bad:1:one");
@@ -344,6 +351,7 @@ fn what_is_held_is_shown_whatever_its_age_and_what_is_not_is_counted() {
 #[test]
 fn a_press_is_of_the_decision_it_was_drawn_on() {
     let (mut w, _) = window();
+    let acts = over(&mut w);
     journal(&mut w, &[decided(1, 10, JournalOutcome::Kept)]);
     until(&mut w, |w| w.mentions("Draft 1"));
     // Another campaign's own first decision, newer than it.
@@ -351,24 +359,31 @@ fn a_press_is_of_the_decision_it_was_drawn_on() {
         JournalEntry { campaign: "two".into(), title: "Another's".into(), ..decided(1, 20, JournalOutcome::Kept) };
     let path = format!("ai/{}", swarm_paths::journal("two"));
     write(&w, &path, &format!("{}\n", keep_journal::line(&other).expect("a line")));
-    w.click("ai:journal:agree:1:one");
-    until(&mut w, |w| w.mentions("Another's"));
-    w.click("ai:journal:agree:1:one");
-    let mine = keep_journal::read(Some(&self::kept(&w, &format!("ai/{}", swarm_paths::journal("one")))));
-    assert_eq!((mine.len(), keep_journal::read(Some(&self::kept(&w, &path))).len()), (3, 1), "never the one above it");
+    acts.done();
+    for turn in 0..2 {
+        w.click("ai:journal:agree:1:one");
+        assert_eq!(asked(&mut w, &acts), ["agree one 1"], "never the one above it: {turn}");
+        until(&mut w, |w| w.mentions("Another's"));
+    }
 }
 
+/// What is pressed one after another is done in that order, though each is done away from the window.
 #[test]
-fn a_line_cut_short_costs_itself_alone() {
+fn quick_presses_are_done_in_their_order() {
     let (mut w, _) = window();
-    let line = keep_journal::line(&decided(1, 10, JournalOutcome::Kept)).expect("a line");
-    let path = format!("ai/{}", swarm_paths::journal("one"));
-    write(&w, &path, &format!("{line}\n{{\"n\":2,\"at"));
-    journal::open(&mut w.hands.app);
-    until(&mut w, |w| w.mentions("Draft 1"));
-    w.click("ai:journal:agree:1:one");
-    let all = keep_journal::read(Some(&self::kept(&w, &path)));
-    assert_eq!(all.iter().filter(|e| e.agrees == Some(1)).count(), 1, "the agreement is on a line of its own");
+    let acts = over(&mut w);
+    memory(&mut w);
+    acts.done();
+    acts.at(|kept| kept.slow = 30);
+    let mut all = Vec::new();
+    for turn in 0..6 {
+        let on = turn % 2 == 0;
+        w.click(&format!("settings:swarm:heavy:{}", if on { "on" } else { "off" }));
+        all.push(format!("switched {on} "));
+    }
+    until(&mut w, |_| acts.at(|kept| kept.did.len()) == all.len());
+    let did = acts.done();
+    assert!(did.iter().zip(&all).all(|(did, all)| did.starts_with(all.as_str())), "{did:?}");
 }
 
 #[test]

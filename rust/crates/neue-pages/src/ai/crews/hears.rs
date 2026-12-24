@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{Beat, Crews, Engine, Made, Panel, Read, Seen, Wish, Wishes, does};
+use super::{Beat, Crews, Engine, Job, Made, Panel, Read, Seen, Wish, Wishes, does};
 use crate::ai::AiState;
 use crate::ai::crew::start;
 use crate::shell::App;
@@ -15,8 +15,8 @@ use neue_core::ai::asked::Asked;
 pub fn runs(app: &mut App, made: impl FnOnce(Wishes, Beat) -> Made) {
     app.with(|crews: &mut Crews, app| {
         crews.wishes.sees(sees(app));
-        let Made { engine, sleep, swarm } = made(crews.wishes.clone(), crews.beat.clone());
-        (crews.engine, crews.sleep, crews.swarm) = (Some(engine), sleep, swarm);
+        let Made { engine, sleep, swarm, learns } = made(crews.wishes.clone(), crews.beat.clone());
+        (crews.engine, crews.sleep, crews.swarm, crews.learns) = (Some(engine), sleep, swarm, learns);
     });
 }
 
@@ -85,10 +85,28 @@ pub fn hear(app: &mut App) -> bool {
 }
 
 impl Crews {
+    /// What waits begun, wherever nothing before it in its lane goes on.
+    pub(super) fn goes_on(&mut self, app: &mut App) {
+        let Some(engine) = self.engine.clone() else { return };
+        let mut waits = std::mem::take(&mut self.next);
+        while let Some((lane, job)) = waits.pop_front() {
+            let before = |(of, _): &(String, Job)| *of == lane;
+            if self.next.iter().any(before) || self.doing.iter().any(|(of, _)| *of == lane) {
+                self.next.push_back((lane, job));
+                continue;
+            }
+            let engine = engine.clone();
+            match Work::begin(&lane, app.waker.clone(), move |_, tell| tell.say(job(&*engine))) {
+                Ok(work) => self.doing.push((lane, work)),
+                Err(why) => app.note(why),
+            }
+        }
+    }
+
     /// What came of what was begun away from the window.
     fn came(&mut self, app: &mut App) -> bool {
         let mut any = false;
-        self.doing.retain(|work| {
+        self.doing.retain(|(_, work)| {
             loop {
                 match work.next() {
                     Some(Came::Found(said)) => {
@@ -110,6 +128,7 @@ impl Crews {
                 }
             }
         });
+        self.goes_on(app);
         let came = self.reading.as_ref().and_then(|(.., work)| work.next());
         if let Some(came) = came
             && let Some((id, at, _)) = self.reading.take()

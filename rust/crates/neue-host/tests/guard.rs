@@ -428,6 +428,12 @@ fn minutes_that_waited_together_end_it_once() {
 struct Stands;
 
 impl System for Stands {
+    fn keep(&mut self, _: &str, _: std::path::PathBuf) {}
+
+    fn open_own(&mut self, _: &std::path::Path) -> Result<(), String> {
+        Ok(())
+    }
+
     fn folder(&mut self, _title: &str) {}
     fn open(&mut self, _: Opens) {}
     fn save(&mut self, _: Saves, _: &str, _: Vec<u8>) {}

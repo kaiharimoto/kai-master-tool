@@ -823,3 +823,25 @@ decisions are at the top of each section, each with its date (UTC).
 - **Opening one's own Deck in a duel** is to be a copy handed out once, and no take-back or replay may reach behind the look or the
   shuffle after it; else Kotlin stays as it is and Rust alone gets it, after the Lounge.
 - **The six wordings of Ai's setup** a newcomer stumbles on (`docs/usability/first-connection.md`) go into both apps after the rewrite.
+- **The deck Auto save still owes is saved as the app closes**, in Rust now and in Kotlin with the next release (B702): a change made
+  in the last second and a half was lost by closing.
+- **The study's browser gets two readers**, since its fault is in the app people use now. The release after 1.3.3 waits for it; it
+  does not wait for B440, B441 or B443, which came in time all the same, nor for B444.
+- **Who has each tool of Ai's that nobody answers yet** is a table in `docs/rust/REMAINING.md`; a slice that joins takes its names out.
+- **The base `fe9810249` was green but for three things**: Windows' clippy did not compile (an import only a Unix test used), three
+  lists of Kotlin's lines were behind Kotlin's own mends, and the slow computer's drawing was ten times over (B703). The first two are
+  mended; B703 goes to the session that brought the foil, with the same pixels asked for and no budget raised.
+- **No strangers are asked to walk the app until Ai's tools, sound and recording have joined.** The usability session's own walk of
+  `fe9810249` is not a stranger's evidence and says so.
+- **The old data's kept copy is deleted only by the person's own click.** It is put to kai with R8's other decisions.
+- **The next Kotlin release goes out as soon as the study's browser is mended** (24 December): critic A and the second reader have both
+  said yes to `78501eae6`, each from a page of their own that moves under the press. What the security session mends after it goes
+  into the release after.
+- **B703 was split between the two sessions that had both begun it**: keeping a foiled card's picture through a scroll is the installs'
+  and is joined; what shading one card costs is `rust-work/r710a-sync`'s. The pixels stay the same in both.
+- **Windows is linted by a job of its own**, which does not wait for Kotlin's answers: twice a base passed here and did not compile there,
+  and the word came three quarters of an hour late. The job that tests goes on linting too.
+- **CI holds the notices to what is carried** (`cargo xtask notices --check`), since they had fallen a hundred crates behind.
+- **The Rust release's workflow stands in `.github/workflows/`**, started by hand alone. Without `publish` it releases nothing, and it
+  reaches `main`, from where it can be started, with the next Kotlin release.
+- **Every deletion of a deck goes through `deckGone`**, in CLAUDE.md now that it ships.

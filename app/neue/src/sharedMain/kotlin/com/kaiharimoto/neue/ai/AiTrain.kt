@@ -136,10 +136,17 @@ internal class AiTrain(private val h: NeueHolders) {
         val id = idOf(i)
         if (id != null && id != h.builder.deckId) return fail("The gate runs on the builder's deck: open that deck first.")
         if (!h.effects.loaded) h.effects.reloadNow()
+        // Which network waits is in the deck's files, read first: the Training tab may never have been opened (B440). And
+        // Python is looked for as for a round, where the person has the trainer on.
+        withContext(Dispatchers.Main) { t.open(id) }?.join()
+        if (t.prefs.on && t.python == null) withContext(Dispatchers.Main) { t.check(probe = false) }?.join()
+        val before = withContext(Dispatchers.Main) { t.ladder.gates.size }
         val refused = withContext(Dispatchers.Main) { t.gate(TrainState.AI) }
         if (refused != null) return fail(refused)
         withContext(Dispatchers.Main) { t.current }?.join()
-        val last = withContext(Dispatchers.Main) { t.ladder.lastGate }
+        // The run as the gate left it. A verdict that was there before is an earlier network's, never this gate's (B441).
+        withContext(Dispatchers.Main) { t.open(id) }?.join()
+        val last = withContext(Dispatchers.Main) { t.ladder.gates.drop(before).lastOrNull() }
         return if (last != null) ok(TrainWords.gate(last), if (last.promote) "Network ${last.candidate} passed the gate" else "Network ${last.candidate} did not pass")
         else fail(t.said ?: "The gate kept nothing.")
     }

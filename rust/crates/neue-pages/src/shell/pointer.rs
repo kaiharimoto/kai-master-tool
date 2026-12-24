@@ -39,6 +39,10 @@ const ACROSS: [&str; 2] = ["scroll:across:", "scroll:dialog:across:"];
 /// A box in which a finger that strays from what it came down on is the page's, and not only the thing's it left.
 pub const SWIPE: &str = "swipe:";
 
+/// The same for the mouse: a press that strays from what it is on in such a box is the page's, told where it came down.
+pub const CARRY: &str = "carry:";
+/// How far a mouse goes before it drags, in dp (Compose's `touchSlop` on a desktop).
+pub const MOUSE_SLOP: f32 = 18.0;
 /// A box that stands over the lists under it: the wheel and a finger on it reach none of them.
 pub const WALL: &str = "scroll:wall:";
 
@@ -51,6 +55,8 @@ pub(super) struct Hands {
     pub(super) caption: Option<Caption>,
     /// The press on the window's chrome, until it comes up.
     pub(super) down: Option<Down>,
+    /// Where the mouse came down on it.
+    came: (f32, f32),
     /// Whether a press is the page's: everything is, until it comes up.
     pub(super) page: bool,
     /// What the middle button went down on, until it comes up.
@@ -224,6 +230,14 @@ impl Shell {
             return outcome;
         }
         if self.hands.down.is_some() {
+            let from = self.hands.came;
+            let strayed = (at.0 - from.0).hypot(at.1 - from.1) > MOUSE_SLOP * drawn.density;
+            if strayed && !app.overlaid() && drawn.placed.hit(CARRY, from.0, from.1).is_some() {
+                (self.hands.down, self.hands.page) = (None, true);
+                let began = Input::Pressed(from.0, from.1, Button::Primary, false);
+                outcome.with(self.shown_mut().input(app, drawn, began, time));
+                outcome.with(self.shown_mut().input(app, drawn, Input::Moved(at.0, at.1), time));
+            }
             outcome.handled = true;
             return outcome;
         }
@@ -418,6 +432,7 @@ impl Shell {
             self.press_field(app, drawn, (&name, at, time), before);
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
+            self.hands.came = at;
         }
         outcome
     }

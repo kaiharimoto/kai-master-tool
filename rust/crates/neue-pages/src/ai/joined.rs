@@ -22,8 +22,8 @@ pub fn hear(app: &mut App) -> bool {
     }
     let page = app.page();
     let did = crate::tools::hear(app);
-    // One asked with no conversation yet (a schedule said yes to in Settings) makes the panel it stands in.
-    if app.held::<AiState>().is_some() || app.held::<Host>().is_some_and(|host| host.asking().is_some()) {
+    // One asked with no conversation yet opens the panel, which makes its own, and stands in it from the next tick on.
+    if app.held::<AiState>().is_some() {
         return takes(app, page != app.page()) || did || heard;
     }
     did || heard

@@ -24,6 +24,8 @@ rustc-demangle = "0.1"
 skia-safe = { workspace = true }
 
 [dev-dependencies]
+# A take under way, for what the memory guard does then.
+neue-takes = { workspace = true }
 # A library that takes no more decks, for what the memory guard does then.
 rusqlite = { workspace = true }
 # The deck's save is tried in a scratch data folder of the preview's own, behind the same wall.

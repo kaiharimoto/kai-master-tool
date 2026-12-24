@@ -354,7 +354,9 @@ internal class AiMapper(private val h: NeueHolders) {
         job.join()
         // This deck's, whichever the page shows by now; and this run's, never an earlier one where it failed.
         val run = files(id).first[first]?.run?.takeIf { it != before } ?: return fail(m.said ?: "The run kept nothing.")
-        return ok(MapperReport.run(run) + "\nRead the library with mapper_library.", "Mapped ${GoldfishWords.count(run.hands)} dealt hands")
+        // What was mapped and could not be kept is said to be so.
+        val failed = m.said?.takeIf { it.startsWith("The run failed") }?.let { "\n$it" }.orEmpty()
+        return ok(MapperReport.run(run) + failed + "\nRead the library with mapper_library.", "Mapped ${GoldfishWords.count(run.hands)} dealt hands")
     }
 
     private suspend fun preset(i: JsonObject): MetaAnswer {

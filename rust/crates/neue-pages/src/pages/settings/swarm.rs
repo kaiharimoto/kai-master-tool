@@ -32,7 +32,7 @@ pub(super) const HEAVY: Switch = Switch {
     write: |app, on| {
         app.update_settings(|s| s.ai.heavy_swarm = on);
         campaigns::reread(app);
-        crews::swarms(app, "ai-swarm-switch", move |swarm| {
+        crews::swarms(app, move |swarm| {
             swarm.switched(on);
             None
         });
@@ -45,7 +45,7 @@ pub(super) const AWAKE: Switch = Switch {
     read: |app| app.settings().ai.swarm_keep_awake,
     write: |app, on| {
         app.update_settings(|s| s.ai.swarm_keep_awake = on);
-        crews::swarms(app, "ai-swarm-awake", move |swarm| {
+        crews::swarms(app, move |swarm| {
             swarm.keep_awake(on);
             None
         });
@@ -130,7 +130,7 @@ pub(super) fn chose(app: &mut App, name: &str) -> Option<Outcome> {
     match name {
         LINE => {
             let deck = app.builder.deck_id.clone()?;
-            crews::swarms(app, "ai-swarm-line", move |swarm| {
+            crews::swarms(app, move |swarm| {
                 swarm.study_line(&deck);
                 None
             });
@@ -145,7 +145,7 @@ pub(super) fn chose(app: &mut App, name: &str) -> Option<Outcome> {
             ];
             let (id, does) =
                 ways.into_iter().find_map(|(of, does)| Some((name.strip_prefix(of)?.to_string(), does)))?;
-            crews::swarms(app, "ai-campaign", move |swarm| does(swarm, &id).err());
+            crews::swarms(app, move |swarm| does(swarm, &id).err());
         }
     }
     Some(Outcome::done())

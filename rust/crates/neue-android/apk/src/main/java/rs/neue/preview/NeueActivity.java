@@ -103,6 +103,16 @@ public final class NeueActivity extends GameActivity {
     static final int WORDS = 17;
     static final int CHOOSE_FOLDER = 18;
     static final int PHOTO = 19;
+    /** The phone's recogniser and voice ({@code src/voice.rs}'s {@code what}). */
+    static final int LISTEN = 20;
+    static final int STOP_LISTENING = 21;
+    static final int LET_GO = 22;
+    static final int READ = 23;
+    static final int HUSH = 24;
+    /** A take's camera, microphone and encoder ({@link Takes}). */
+    static final int TAKES = 25;
+    /** A video to the share sheet: its name, and where it is. */
+    static final int SHARE_VIDEO = 26;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -144,6 +154,7 @@ public final class NeueActivity extends GameActivity {
     private int choosing;
     private ActivityResultLauncher<Intent> scanCode;
     private ActivityResultLauncher<String> createDocument;
+    private ActivityResultLauncher<String> microphone;
     private ActivityResultLauncher<Uri> openTree;
     private ActivityResultLauncher<String> askCamera;
     private ActivityResultLauncher<Uri> takePicture;
@@ -155,6 +166,10 @@ public final class NeueActivity extends GameActivity {
     private String pictureTarget;
     /** The phone's sensors, for the card shown alone. */
     private Tilt tilt;
+    /** The phone's recogniser and its voice. */
+    private Hearing hearing;
+    /** What a take is recorded with. */
+    private Takes takes;
     /** Whether anything reads the screen, and what is told when that changes. */
     private AccessibilityManager readers;
     private final AccessibilityManager.AccessibilityStateChangeListener reading = Rust::reading;
@@ -186,7 +201,13 @@ public final class NeueActivity extends GameActivity {
         turn(Rust.firstWay(getResources().getConfiguration().smallestScreenWidthDp));
         Rust.pinnable(canPin());
         Rust.device(getResources().getConfiguration().fontScale, name());
+        Rust.recognises(Hearing.there(this));
         tilt = new Tilt(this);
+        microphone = registerForActivityResult(new ActivityResultContracts.RequestPermission(),
+                allowed -> hearing.allowed(allowed));
+        hearing = new Hearing(this, () -> microphone.launch(Manifest.permission.RECORD_AUDIO));
+        takes = new Takes(this, registerForActivityResult(new ActivityResultContracts.RequestPermission(),
+                allowed -> takes.allowed(allowed)));
         readers = getSystemService(AccessibilityManager.class);
         if (readers != null) {
             readers.addAccessibilityStateChangeListener(reading);
@@ -324,6 +345,9 @@ public final class NeueActivity extends GameActivity {
     protected void onStop() {
         super.onStop();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (hearing != null) {
+            hearing.away();
+        }
     }
 
     @Override
@@ -331,6 +355,12 @@ public final class NeueActivity extends GameActivity {
         PhoneKeys.gone(this);
         if (readers != null) {
             readers.removeAccessibilityStateChangeListener(reading);
+        }
+        if (hearing != null) {
+            hearing.close();
+        }
+        if (takes != null) {
+            takes.close();
         }
         super.onDestroy();
     }
@@ -508,6 +538,27 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case BROWSE:
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(first)));
+                        break;
+                    case LISTEN:
+                        hearing.listen(first, second);
+                        break;
+                    case STOP_LISTENING:
+                        hearing.stop(first);
+                        break;
+                    case LET_GO:
+                        hearing.letGo(first);
+                        break;
+                    case READ:
+                        hearing.read(first, second);
+                        break;
+                    case HUSH:
+                        hearing.hush();
+                        break;
+                    case TAKES:
+                        takes.ask(first, second);
+                        break;
+                    case SHARE_VIDEO:
+                        off(() -> shareVideo(first, new File(second)));
                         break;
                     case PICTURE:
                     case BACKUP:
@@ -844,6 +895,40 @@ public final class NeueActivity extends GameActivity {
             Rust.answered(SHARE_FILE, DONE, name, uri.toString());
         } catch (Exception e) {
             Rust.answered(SHARE_FILE, FAILED, name, e.toString());
+        }
+    }
+
+    /** A take's video to the share sheet ({@code deliverCopy}): a copy of it, made off the main thread, for it is large. */
+    private void shareVideo(String name, File from) {
+        try {
+            File shared = new File(getCacheDir(), "shared");
+            if (!shared.isDirectory() && !shared.mkdirs()) {
+                throw new IOException("cannot make " + shared);
+            }
+            File file = new File(shared, name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " "));
+            try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(file)) {
+                byte[] buffer = new byte[1 << 16];
+                int read;
+                while ((read = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, read);
+                }
+            }
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("video/mp4");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.putExtra(Intent.EXTRA_TITLE, name);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            runOnUiThread(() -> {
+                try {
+                    startActivity(Intent.createChooser(send, name));
+                    Rust.answered(SHARE_VIDEO, DONE, name, "");
+                } catch (RuntimeException e) {
+                    Rust.answered(SHARE_VIDEO, FAILED, name, "nothing here can take a video");
+                }
+            });
+        } catch (Exception e) {
+            Rust.answered(SHARE_VIDEO, FAILED, name, e.toString());
         }
     }
 

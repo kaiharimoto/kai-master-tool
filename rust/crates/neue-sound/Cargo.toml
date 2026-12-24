@@ -1,0 +1,23 @@
+[package]
+name = "neue-sound"
+description = "What Neue hears and sounds: one seam for the microphone, words out of speech, a voice that reads aloud and the speaker."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+# The seam and all that is decided behind it, tried on made-up devices. The machine's own are `neue-devices`.
+[dependencies]
+neue-core = { workspace = true }
+# Where the speech models are kept: every path in the data folder is checked.
+neue-profile = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+neue-profile = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

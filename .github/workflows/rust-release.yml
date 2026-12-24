@@ -1,0 +1,400 @@
+# Neue Master Tool, the Rust app, on both tracks at once: neue-v<version> (a pre-release, always) and v<version> (the APK's, and
+# so /releases/latest). What each step is for: docs/release/rust-release.md.
+#
+# Without `publish` it builds, packages and starts everything, keeps the files as artifacts and ends there: the one job that may
+# write to the repository does not begin. A version tried so is not spent.
+name: Release Neue Master Tool (Rust)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The version, such as 2.0.0 (tagged neue-v2.0.0 and v2.0.0)'
+        required: true
+        type: string
+      publish:
+        description: 'Publish both releases. Off: a trial that ends before anything is released'
+        type: boolean
+        default: false
+
+# Only the last job may write.
+permissions:
+  contents: read
+
+# Kotlin's desktop release has this group too: the two never run at once.
+concurrency:
+  group: release-neue
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  version:
+    name: The version, its notes and the app itself
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: It fits all four systems, and rises on both tracks
+        run: |
+          set -euo pipefail
+          # Two digits for the last two: the APK's code is 100000 + major * 10000 + minor * 100 + patch.
+          [[ "$VERSION" =~ ^[1-9][0-9]{0,1}\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]] || { echo "::error::not a version: $VERSION"; exit 1; }
+          for track in neue-v v; do
+            newest=$(git tag -l "$track*" | sed -nE "s/^$track([0-9]+\.[0-9]+\.[0-9]+)$/\1/p" | sort -V | tail -1)
+            test -n "$newest"
+            [ "$newest" != "$VERSION" ] || { echo "::error::$track$VERSION is spent"; exit 1; }
+            [ "$(printf '%s\n%s\n' "$newest" "$VERSION" | sort -V | tail -1)" = "$VERSION" ] || { echo "::error::$VERSION is not above $track$newest"; exit 1; }
+          done
+      - name: Published from main, with notes, and as the app
+        if: inputs.publish
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::published from main alone"; exit 1; }
+          test -s "docs/releases/$VERSION.md" || { echo "::error::docs/releases/$VERSION.md is missing"; exit 1; }
+          # The preview never goes out under the app's name: these two are what R8 changes last.
+          if grep -q 'const TITLE: &str = "Neue (Rust preview)"' rust/crates/neue-app/src/main.rs; then echo "::error::the app still calls itself the preview"; exit 1; fi
+          test -x tools/lounge/page.sh || { echo "::error::the Lounge's page cannot be built"; exit 1; }
+          grep -rqs 'option_env!("GOOGLE_OAUTH_CLIENT_ID")' rust/crates || { echo "::error::Google's registration is not read: Drive would not sync"; exit 1; }
+          if grep -q 'Track::PREVIEW' rust/crates/neue-pages/src/updates.rs rust/crates/neue-net/src/releases.rs; then echo "::error::the app still looks for the preview's updates"; exit 1; fi
+
+  # docs/rust/LOUNGE-PAGE.md. A trial goes on without it until the Lounge is in the tree; `version` publishes nothing so.
+  page:
+    name: The Lounge's page
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain and Emscripten
+        run: |
+          set -euo pipefail
+          test -x tools/lounge/page.sh || exit 0
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-emscripten --no-self-update
+          git clone --quiet --depth 1 --branch 4.0.23 https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 4.0.23
+          "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.23
+      - name: Build it
+        run: |
+          mkdir -p rust/target/lounge-page
+          if [ ! -x tools/lounge/page.sh ]; then echo none > rust/target/lounge-page/none.txt; exit 0; fi
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          tools/lounge/page.sh
+          test -s rust/target/lounge-page/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lounge-page
+          path: rust/target/lounge-page
+          if-no-files-found: error
+          retention-days: 7
+
+  desk:
+    name: Desk (${{ matrix.name }})
+    needs: [version, page]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest there is: a program asks for the C library of the system it was built on, or a newer one.
+          - { name: linux, os: ubuntu-22.04, ends: .deb, ffmpeg: linux-x86_64 }
+          # WiX v3 is on the 2022 image.
+          - { name: windows, os: windows-2022, ends: .msi, ffmpeg: windows-x86_64 }
+          - { name: macos-arm64, os: macos-15, ends: -arm64.dmg, cpu: arm64, ffmpeg: macosx-arm64 }
+          - { name: macos-x64, os: macos-15-intel, ends: -x64.dmg, cpu: x86_64, ffmpeg: macosx-x86_64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The processor is the one this leg is for
+        if: matrix.cpu
+        run: test "$(uname -m)" = "${{ matrix.cpu }}"
+
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+
+      - name: What it is built with on Linux
+        if: matrix.name == 'linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0
+
+      - name: Where Windows keeps libclang
+        if: matrix.name == 'windows'
+        run: |
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
+      - name: The program's icon and version on Windows
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          $rc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\rc.exe" | Sort-Object FullName | Select-Object -Last 1
+          $sdk = $rc.Directory.Parent.Name
+          $include = "${env:ProgramFiles(x86)}\Windows Kits\10\Include\$sdk"
+          $major, $minor, $patch = $env:VERSION.Split('.')
+          & $rc.FullName /nologo /I "$include\um" /I "$include\shared" "/dMAJOR=$major" "/dMINOR=$minor" "/dPATCH=$patch" /fo "$env:RUNNER_TEMP\neue.res" rust\packaging\app\windows\neue.rc
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "NEUE_WINDOWS_RESOURCE=$env:RUNNER_TEMP\neue.res" >> $env:GITHUB_ENV
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: lounge-page
+          path: ${{ runner.temp }}/lounge-page
+
+      # Google's registration is given to this step and no other.
+      - name: Build the app
+        working-directory: rust
+        env:
+          NEUE_VERSION: ${{ inputs.version }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          [ -n "$GOOGLE_OAUTH_CLIENT_ID" ] && [ -n "$GOOGLE_OAUTH_CLIENT_SECRET" ] || { echo "::error::no Google registration: Drive would not sync"; exit 1; }
+          page="$RUNNER_TEMP/lounge-page"
+          if [ "${{ matrix.name }}" = windows ]; then page=$(cygpath -w "$page"); fi
+          if [ -s "$RUNNER_TEMP/lounge-page/index.html" ]; then export NEUE_LOUNGE_PAGE="$page"; fi
+          cargo build --locked --release --package neue-app
+
+      - name: FFmpeg, as Kotlin ships it
+        run: rust/packaging/ffmpeg.sh ${{ matrix.ffmpeg }} "$RUNNER_TEMP/ffmpeg"
+
+      - name: Package it
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          out="$RUNNER_TEMP/out/neue-master-tool-$VERSION${{ matrix.ends }}" ffmpeg="$RUNNER_TEMP/ffmpeg"
+          case ${{ matrix.name }} in
+            linux) rust/packaging/app/linux/package.sh rust/target/release/neue-preview "$VERSION" "$out" "$ffmpeg" ;;
+            macos-*) rust/packaging/app/macos/package.sh rust/target/release/neue-preview "$VERSION" "$out" "$ffmpeg" ;;
+            windows) pwsh rust/packaging/app/windows/package.ps1 -Exe "$(cygpath -w rust/target/release/neue-preview.exe)" -Version "$VERSION" -Out "$(cygpath -w "$out")" -FFmpeg "$(cygpath -w "$ffmpeg")" ;;
+          esac
+          test "$(ls "$RUNNER_TEMP/out" | wc -l)" -eq 1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.name }}
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  apk:
+    name: The APK
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # The versions rust-android.yml builds the preview with.
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.3.13750724'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Install the pinned toolchain and cargo-ndk
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android,x86_64-linux-android --no-self-update
+          cd rust && cargo install cargo-ndk --version 4.1.2 --locked
+      # Gradle hands the version to the library as NEUE_VERSION, and works out the code by release.yml's rule.
+      - name: Build it under the app's id
+        working-directory: rust/crates/neue-android
+        env:
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          [ -n "$GOOGLE_OAUTH_CLIENT_ID" ] && [ -n "$GOOGLE_OAUTH_CLIENT_SECRET" ] || { echo "::error::no Google registration: Drive would not sync"; exit 1; }
+          gradle -p apk assembleTakesOver -PneueTakesOver="$VERSION" --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
+          grep -q 'BUILD SUCCESSFUL' "$RUNNER_TEMP/build.log"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp apk/build/outputs/apk/takesOver/*.apk "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk"
+      # R8: with the new key (docs/release/android-key.md), the `sign` job of docs/release/release-yml.patch stands between this
+      # job and `start-apk`, as it is there: kai's Approve, both keys, and its own check of what each Android sees.
+      - name: It is the app, and signed as the installed one is
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0" apk="$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk"
+          IFS=. read -r major minor patch <<< "$VERSION"
+          code=$((100000 + major * 10000 + minor * 100 + patch))
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          grep -q "^package: name='com.kaiharimoto.mastertool' versionCode='$code' versionName='$VERSION'" badging.txt
+          grep -q "native-code: 'arm64-v8a' 'x86_64'" badging.txt
+          "$tools/apksigner" verify --print-certs "$apk" | grep -q 'SHA-256 digest: 0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-android
+          path: ${{ runner.temp }}/out/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  # What is published, on a machine that did not build it.
+  start-desk:
+    name: Start (${{ matrix.name }})
+    needs: desk
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-latest }
+          - { name: windows, os: windows-latest }
+          - { name: macos-arm64, os: macos-15 }
+          - { name: macos-x64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-${{ matrix.name }}
+          path: out
+      # Installed as a person installs it, opened with no data and no network's help asked, and asked what it is.
+      - name: Install it, open it, and read what it says of itself
+        env:
+          NEUE_THROWAWAY: '1'
+        run: |
+          set -euo pipefail
+          case ${{ matrix.name }} in
+            linux)
+              # The oldest system it is for, and the newest.
+              for system in ubuntu:22.04 ubuntu:24.04; do
+                docker run --rm -e NEUE_THROWAWAY=1 -v "$PWD:$PWD:ro" -w "$PWD" "$system" tools/release/start.sh linux "$VERSION" out/*.deb
+              done ;;
+            *) tools/release/start.sh ${{ matrix.name == 'windows' && 'windows' || 'macos' }} "$VERSION" out/* ;;
+          esac
+
+  start-apk:
+    name: Start (Android)
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-android
+          path: out
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          NEUE_THROWAWAY: '1'
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/release/start.sh android "$VERSION" out/*.apk
+
+  # A trial ends here.
+  collect:
+    name: The five files and their sums
+    needs: [version, start-desk, start-apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: out
+          merge-multiple: true
+      - name: Five files by name, and their sums
+        working-directory: out
+        run: |
+          set -euo pipefail
+          for name in "neue-master-tool-$VERSION.msi" "neue-master-tool-$VERSION-arm64.dmg" "neue-master-tool-$VERSION-x64.dmg" "neue-master-tool-$VERSION.deb" "kai-master-tool-$VERSION.apk"; do test -s "$name"; done
+          test "$(ls | wc -l)" -eq 5
+          sha256sum -- * | tee "$RUNNER_TEMP/sums.txt"
+          { echo '```'; cat "$RUNNER_TEMP/sums.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sums
+          path: ${{ runner.temp }}/sums.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  # The one job that may write.
+  publish:
+    name: Both releases
+    if: ${{ inputs.publish }}
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/releases
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: out
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: sums
+          path: sums
+      - name: They are the files that were started
+        working-directory: out
+        run: test "$(ls | wc -l)" -eq 5 && sha256sum --check ../sums/sums.txt
+
+      # Nobody's app sees a draft. Both stand whole before either is shown.
+      - name: Both as drafts
+        run: |
+          set -euo pipefail
+          notes="docs/releases/$VERSION.md"
+          gh release create "neue-v$VERSION" out/neue-master-tool-* --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Neue Master Tool $VERSION" --notes-file "$notes"
+          gh release create "v$VERSION" "out/kai-master-tool-$VERSION.apk" --draft --target "$GITHUB_SHA" --title "kai's master tool v$VERSION" --notes-file "$notes"
+
+      # The app takes no installer whose sum it cannot check, and GitHub's own `digest` is the sum it checks it by.
+      - name: GitHub holds what was built
+        run: |
+          set -euo pipefail
+          for tag in "neue-v$VERSION" "v$VERSION"; do
+            gh release view "$tag" --json assets --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"'
+          done | sort > "$RUNNER_TEMP/held.txt"
+          sort sums/sums.txt | diff - "$RUNNER_TEMP/held.txt"
+
+      # The desk first. If the second fails, phones and tablets are merely not offered it yet.
+      - name: Published
+        run: |
+          set -euo pipefail
+          gh release edit "neue-v$VERSION" --draft=false --prerelease --latest=false
+          gh release edit "v$VERSION" --draft=false --latest
+
+      - name: What the installed apps will read
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "v$VERSION"
+          test "$(gh api "repos/$GH_REPO/releases/tags/neue-v$VERSION" --jq '"\(.prerelease) \(.draft) \(.assets | length)"')" = "true false 4"
+          test "$(gh api "repos/$GH_REPO/releases/tags/v$VERSION" --jq '"\(.prerelease) \(.draft) \(.assets | length)"')" = "false false 1"

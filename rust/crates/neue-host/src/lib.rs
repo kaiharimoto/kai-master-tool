@@ -58,9 +58,10 @@ use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
-use neue_pages::phone_preview::{self, Beside, Viewport};
-use neue_pages::shell::{App, Drawn, PageId, SETTLES, Shell};
-use neue_pages::{backups, diagnostics, operator, prep, sync, updates, webs, world};
+use neue_pages::phone_preview::{self, Viewport};
+use neue_pages::present::holder::Presentations;
+use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
+use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, webs, world};
 use neue_store::prefs::{self, SaveError};
 use skia_safe::{Canvas, Image};
 
@@ -140,7 +141,7 @@ impl Laid {
 struct Other {
     /// What the preview is of.
     view: Viewport,
-    own: Beside,
+    own: phone_preview::Beside,
     shell: Shell,
     window: Option<Window>,
     laid: Option<Laid>,
@@ -320,7 +321,7 @@ impl Host {
                 ground.on_a_thread(self.app.waker.clone());
                 self.other = Some(Box::new(Other {
                     view,
-                    own: Beside::preview(view),
+                    own: phone_preview::Beside::preview(view),
                     shell: Shell::new(),
                     window: None,
                     laid: None,
@@ -452,11 +453,52 @@ impl Host {
         self.pressed.take()
     }
 
-    /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): never for the companion, which
-    /// lets it sleep, in Standby most of all. Deep zen does, and a card shown full screen; a presentation is
-    /// R7.10's, added here with its page.
+    /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): while a presentation is shown, and
+    /// never for the companion, which lets it sleep, in Standby most of all. Deep zen keeps it on, a card shown full
+    /// screen, and a take's video being made, which a phone gone to sleep would stop.
     pub fn keeps_screen_on(&self) -> bool {
-        self.companion.is_none() && (self.app.zen.deep() || neue_pages::showcase::is_open(&self.app))
+        let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
+        let rests = self.app.zen.deep() || neue_pages::showcase::is_open(&self.app);
+        let renders = present::takes::renders(&self.app);
+        self.companion.is_none() && (shows || rests || renders)
+    }
+
+    /// The pointer over the window.
+    pub fn pointer(&self) -> Pointer {
+        if self.companion.is_some() { Pointer::Triangle } else { self.shell.wears(&self.app) }
+    }
+
+    /// The window the page on show has beside this one, while it wants one: the slides of a presentation.
+    pub fn beside(&self) -> Option<Beside> {
+        if self.companion.is_some() { None } else { self.shell.beside(&self.app) }
+    }
+
+    /// Whether that window is to be drawn again, since this was last asked.
+    pub fn take_beside_redraw(&mut self) -> bool {
+        std::mem::take(&mut self.app.beside_changed)
+    }
+
+    /// That window painted at `size` pixels and the system's `density`.
+    pub fn paint_beside(&self, canvas: &Canvas, size: (u32, u32), density: f32) {
+        let (look, high) = self.app.look();
+        let density = density * self.app.settings().scale;
+        let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), density);
+        self.shell.lay_out_beside(&kit, &self.app, (size.0 as i32, size.1 as i32)).paint(canvas);
+    }
+
+    /// One input on that window, `size` pixels large, or (`None`) it was closed by the person. A key there is this window's.
+    pub fn dispatch_beside(&mut self, input: Option<Input<'_>>, size: (u32, u32)) {
+        let time = self.now();
+        self.app.ambient.input(time);
+        if self.lay_out().is_none() {
+            return;
+        }
+        let Some(laid) = &self.laid else { return };
+        let given = (input, (size.0 as i32, size.1 as i32));
+        if self.shell.beside_input(&mut self.app, &laid.drawn(), given, time).redraw {
+            self.invalidate();
+        }
+        self.follow();
     }
 
     /// What became of asking the launcher to pin the shortcut.
@@ -579,15 +621,26 @@ impl Host {
         next
     }
 
-    /// How the screen may turn (`NeueState.orientation`): what the settings say, else the form's own way.
+    /// How the screen may turn (`MainActivity.applyOrientation`): lying down on Present and while a show stands, whose slides are
+    /// 16:9, else as [`Host::chosen_way`] has it.
     pub fn orientation(&self) -> ScreenOrientation {
+        let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
+        self.way(self.companion.is_none() && (self.shell.page() == PageId::Present || shows))
+    }
+
+    /// `NeueState.orientation`: what the settings say, else the form's own way.
+    fn chosen_way(&self) -> ScreenOrientation {
+        self.way(false)
+    }
+
+    fn way(&self, lying: bool) -> ScreenOrientation {
         let form = if self.app.builder.form.phone() { FormFactor::Phone } else { FormFactor::Tablet };
-        ScreenOrientation::resolve(self.app.builder.prefs.orientation.as_deref(), form, false)
+        ScreenOrientation::resolve(self.app.builder.prefs.orientation.as_deref(), form, lying)
     }
 
     /// The next of the three ways the screen may turn (`NeueState.rotate`), kept in the settings.
     fn rotate(&mut self) {
-        let next = self.orientation().next();
+        let next = self.chosen_way().next();
         self.app.update_settings(|settings| settings.orientation = Some(next.key().to_string()));
         self.app.note(format!("Screen: {}", next.label()));
     }
@@ -616,6 +669,8 @@ impl Host {
         self.laid = None;
         self.heard_whole = false;
         self.redraw = true;
+        // What changed here may stand there too.
+        self.app.beside_changed = true;
     }
 
     fn invalidate_other(&mut self) {
@@ -931,6 +986,8 @@ impl Host {
         let Some(laid) = &self.laid else { return Outcome::default() };
         let filled = self.app.immersive();
         let outcome = self.shell.input(&mut self.app, &laid.drawn(), input, time);
+        // A tick says itself whether the window beside this one moved: the presenter's clock is not on it.
+        let beside = !matches!(input, Input::Tick) || self.app.beside_changed;
         match input {
             Input::Moved(x, y) => self.ground.points(Some((x, y)), nanos(time)),
             Input::Finger(finger) => self.ground.points(Some((finger.x, finger.y)), nanos(time)),
@@ -950,6 +1007,7 @@ impl Host {
                 self.invalidate_own();
             }
         }
+        self.app.beside_changed = beside;
         // What one window changes of the deck, the settings or anything else they share is seen in the other.
         if outcome.redraw || outcome.edited {
             self.invalidate_other();
@@ -1067,9 +1125,25 @@ impl Host {
     }
 
     /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
-    /// World's editor and desktop with it.
+    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. Kotlin's
+    /// desktop loses a deck changed within Auto save's second and a half of the close.
     pub fn closing(&mut self) {
+        if self.app.builder.prefs.auto_save {
+            self.save();
+        }
         world::keep(&mut self.app);
+        present::holder::closing(&mut self.app);
+        self.keep_settings();
+    }
+
+    /// The app out of sight on a phone (`MainActivity.onStop`), which may end it there and not say so: what is owed is written,
+    /// and a take being recorded is kept as it stands. A video being made goes on for as long as the phone lets it.
+    pub fn out_of_sight(&mut self) {
+        if self.app.builder.prefs.auto_save {
+            self.save();
+        }
+        world::keep(&mut self.app);
+        present::holder::out_of_sight(&mut self.app);
         self.keep_settings();
     }
 
