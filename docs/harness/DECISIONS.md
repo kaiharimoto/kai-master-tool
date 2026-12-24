@@ -707,3 +707,14 @@ decisions are at the top of each section, each with its date (UTC).
   `:neue`'s tests, the reference pictures and Android's lints were run with it until 24 December. Three other sessions
   accepted licences themselves, and four fetched Android's native kit (the NDK) straight from Google, which shows no prompt
   but comes under the same terms. All of it is unused now and part of the question.
+- **Neither `:neue`'s desktop tests nor the reference pictures need Android's SDK** (2026-12-24, critic A's finding). With no
+  SDK, no NDK and no licence file on its machine it ran both from Google's public library server alone, which asks nobody to
+  accept anything, and a picture it drew is the kept one to the byte. `tools/rewrite/neue-tests.sh` does it and refuses where an
+  SDK would be picked up, and `studio-setup.sh` is gone. Only what is built for Android itself still needs the SDK, and that
+  comes from CI: the question to kai is smaller than it was, and nothing waits on the answer.
+- **A take is recorded by FFmpeg as a program beside the app** (R7.7d). The rewrite starts it by its full path in the app's own
+  folder and never by a name on the PATH, reads what it prints as untrusted, ships the notices Kotlin's app ships with it, and
+  uses the system's H.264 or VP9, never the OpenH264 some builds carry.
+- **Ai World is joined with its fields on the window's own caret** (R7.6b, 2026-12-24). The Editor, the Terminal and Thoughts had
+  a caret, choosing and undo of their own; they now use the one every other field has, and the Editor lays out only the lines near
+  what is in view, so a caret far down a long file is still the whole file's.
