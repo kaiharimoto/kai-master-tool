@@ -14,6 +14,7 @@ use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::scope_targets;
 use neue_core::ai::crew::taint;
 use neue_core::ai::lab::lab_tools;
+use neue_core::ai::learn_tools;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_scope::{self, MemoryScope};
 use neue_core::ai::tool_spec::{self, ToolSpec};
@@ -127,6 +128,30 @@ impl Judged {
     }
 }
 
+/// Across the table from the person, what is kept of a deck is read of its own seat's alone (`OF_A_DECK`): why `j` is refused, or
+/// none, its deck named in it. Every other id is answered alike, or the answer would tell which is the person's.
+fn its_own_deck(app: &App, j: &mut Judged) -> Option<&'static str> {
+    let name = j.call.name.as_str();
+    let duels = app.held::<Duels>().filter(|duels| duels.across(app))?;
+    if name != "hand_odds" && !learn_tools::READING.contains(&name) {
+        return None;
+    }
+    let seat = usize::try_from(app.settings().duel.ai_seat).ok();
+    let own = seat.and_then(|seat| duels.game.as_ref()?.header.seats.get(seat)?.deck_id.clone());
+    let named = tool_spec::string(&j.input, "deck_id").map(kotlin::trim).filter(|id| !id.is_empty());
+    if named.is_some() && named != own.as_deref() {
+        return Some("At this table you read your own seat's deck alone: omit deck_id.");
+    }
+    let Some(own) = own else {
+        return Some("Your seat plays no saved deck, so there is nothing kept of it to read.");
+    };
+    // Said by its id: left out, hand_odds would read the builder's deck, which is mostly the person's.
+    if named.is_none() {
+        j.input.put("deck_id", Element::string(&own));
+    }
+    None
+}
+
 fn no(why: impl Into<String>) -> Next {
     Next::Step(Step::Over(Answer::fail(why)))
 }
@@ -229,6 +254,12 @@ impl Host {
             return no(broken(name));
         }
         if let Some(why) = tool_spec::problem(spec, &j.input) {
+            return no(why);
+        }
+        if mode.as_deref() == Some(MODE_DUEL)
+            && j.caller.study.is_none()
+            && let Some(why) = its_own_deck(app, j)
+        {
             return no(why);
         }
         // A study's step runs under its own mode, never the panel's; run for a crew, under its crew's too.
