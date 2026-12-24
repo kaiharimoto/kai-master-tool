@@ -41,6 +41,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **The lead's base `7e5f5dc36`** merged under it. Its seat for Ai, with a key and what was learned, was `rust-work/r78a`'s, and was kept.
 - **R7.15 and `rust-work/r712`** are joined.
 - **Whole crews played by both languages** (row 10 of `LATER.md` on `hunt/ai`): done on the lead's `5c349adf5`. The record is in
-  [R6](../R6.md), under R6.7d. `LATER.md` is not on this branch, so its row is still to be ticked. Both sides again:
+  [R6](../R6.md), under R6.7d. Both sides again:
   `tools/rewrite/neue-tests.sh '*CrewFixtureTest'` and `cargo test -p neue-runs --lib crews_played_tests`.
-- **Next**: whether a crew cut off in the night should wait for its root, in both apps. The lead's to say.
+- **B751 and B752** are in [the list of faults](../BUGS.md). The second is decided: Rust alone, after the switch.
+- **`rust-work/r712` at `a7d8cf092`** (the Lounge page's size): read, yes. **Next**: `hunt/platform`'s next hash.

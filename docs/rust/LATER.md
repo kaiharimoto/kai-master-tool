@@ -20,7 +20,6 @@ Most serious first, by the numbers they were first given. Closed since: 1, 3, 5,
 | 4 | **Reading a player's conversation** after a match of Ai against Ai. `neue-pages/src/pages/duel/match_bar.rs:158` says it is not here. REMAINING gives it to R7.10d and R7.3f, and both are done. | REMAINING, the table of words | Small: a page that shows a kept conversation, which the panel already draws | Yes, said |
 | 7 | **Duels save on the window's own thread**, the whole log at each move: 11 ms at 1,000 entries (`neue-pages/src/pages/duel/duels.rs` `save`; B203's second half). R7.3c wanted it measured before R8. | R7.3c, "Differences" | Small to middling: written on a thread, the newest last, and owed as the app closes | Yes |
 | 8 | **Searching the pool holds the window** for 45 to 58 ms (B515's second half), more on a phone. | `handoff/hunt-platform.md` | Middling: the search on a thread of its own | Yes |
-| 10 | **Whole crews played by both languages with equal logs.** `:neue`'s tests need no Android SDK any more, which was the reason given. | R6.7d; `handoff/rust-work-r64b-studying.md` | Middling: a fixture written by Kotlin, as `fixtures/study/` was | Yes |
 | 11 | **The phone walk's own failure in Kotlin** (`aPhoneHeldUpright`, the switch to English text), never explained. The last Kotlin release needs that walk green. | R1; IMPROVEMENTS 87 | Unknown. Its next failing log says what the window held | Yes |
 | 12 | *Drawing* and *Memory at rest* in Settings say they are not here, and have nothing to choose. R8 is to take the two rows away. | R7.1b; REMAINING | Minutes: `neue-pages/src/pages/settings/rows.rs:659-668` and its list | Yes |
 | 13 | Windows does not tell the app that it is shutting down, so the next start may say the last one never closed, and the record of crashes counts one. | R7.14 | Small: a hidden window that hears the end of the session, tried on Windows | Yes, said, or the week's "no crash" row misleads |
@@ -126,6 +125,7 @@ fallbacks of a window with no model, which the app itself never shows.
 | R7.9a: its pictures not compared | `neue-pages/tests/reader_shots.rs`, 68 of 71 |
 | R7.10b: Drive, *Review copies*, a guide's art and home page | R7.10d; `neue-pages/src/sync/art.rs`, `neue-pages/src/reader/recovered.rs` |
 | R7.14: Android could not share the diagnostics | `neue-pages/src/diagnostics.rs:76`, `neue-android/src/asks.rs:226`; no device has done it |
+| R6.7d: whole crews played by both languages with equal logs | `neue-runs/src/crews_played_tests.rs`, `fixtures/crews/`; it found B751 and B752 |
 | Newcomers: nothing kept for a new account on Linux; no word where there is no file chooser; Tab under the setup | `f5e0a25cf`; `neue-host/src/system.rs:387`; `neue-pages/tests/tabbing.rs` |
 
 ## What kai alone can do
