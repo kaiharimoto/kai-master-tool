@@ -50,10 +50,13 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - R7.7b, Present's page (`rust-work/r712`): **yes**, at `e7d7cd706`. Clippy passes and so do the workspace's tests, 1,705 of them, without the three slow parity tests. Not read: `paint/`,
   the small dialogs (cards, colour, picture, reasons) and the rest of the props panel. `e55e68c4d` after it fails `coverage`; `738893d85` mends that, and its Undo in the words is read and right.
   The rest of that commit is R7.7d's recording, not read here. Of 29 planted mistakes 26 were caught. Three got through, none a fault by itself: a finished job's change over a newer talk (`mod.rs`), going back builds again (`show.rs`), the picked range past the words' end.
-- R7.12, R7.7b and R7.7d as one hash, `aff36f90c` on `rust-work/r712`: **read, its checks still running**. R7.7d's two musts and six smaller points are mended and tested there. The merge's own Rust
-  changes, and what was unread of R7.7b, are read: no musts. Recording on Android (`8fe027bed`, inside it) is read too, but was never built or run on Android by anybody.
-- R7.3f, Ai against Ai (`rust-work/r78a`): **not yet**, at `0c99fe215`. Two musts sent: a failed model is asked again with no pause (`AgentLoop::sleep` in `ai_match.rs`), and tests for the laws of a match,
-  since 14 of 37 planted mistakes got through. Read only what changed after it.
+- R7.12, R7.7b and R7.7d as one hash, `d74352e9e` on `rust-work/r712`: **not yet**. The merge's own changes read right; clippy and the workspace's tests are queued here. Asked for: a take being recorded
+  or rendered holds the memory guard's restart (`blockers` in `neue-host/src/guard.rs`; it is on Kotlin's list), and a first take waits for Android's question about the camera. Read only what
+  changes after it. The tests passed at `aff36f90c` (2,806, without the three slow parity tests). Nobody has run it on Android.
+- R7.3f, Ai against Ai (`rust-work/r78a`): **not yet**, at `ebdb94445`. Its two musts are mended, and 17 of 17 planted mistakes were caught at `784629d20`. rest_law, clippy and `neue-app`'s tests pass there.
+  Asked for: a match under way holds the memory guard's restart too.
+- `hunt/ai`'s site mends (B426, B430) at `ef080a2a0`: read, right; the tests and planted mistakes are queued.
+- For the lead: the guard's list also lacks a sync and a Shootout fit, and `a_very_long_line_is_gone_over_once` in `key_scrub.rs` fails here even when run alone.
 - No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
 **Owed:**
