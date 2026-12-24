@@ -251,7 +251,11 @@ impl Asks {
                         host.invalidate();
                         return;
                     }
-                    neue_pages::library::keep_before_another(&mut host.app);
+                    if !neue_pages::library::keep_before_another(&mut host.app) {
+                        say(ASK, "codes: not opened, for the deck there could not be saved");
+                        host.invalidate();
+                        return;
+                    }
                     let said = imports::code(&mut host.app.builder, &whole);
                     say(ASK, &format!("codes: a whole deck's code from the {}: {said} {}", source(from), counts(host)));
                     host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });

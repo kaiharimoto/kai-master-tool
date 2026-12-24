@@ -50,17 +50,38 @@ fn stored(row: &Row<'_>) -> rusqlite::Result<StoredDeck> {
     })
 }
 
-/// The names of the decks whose groups, siding and the rest beside their cards are there and do not read: each opens without
-/// them, and sent so to another device it would take them from it.
+/// What a deck's row holds beside its cards, where it is there and does not read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unread {
+    /// The deck's id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// The text, as it stands.
+    pub text: String,
+}
+
+/// The decks whose groups, siding and the rest beside their cards do not read: each opens without them, and sent so to another
+/// device it would take them from it.
 ///
 /// # Errors
 ///
 /// SQLite fails.
-pub fn unread(connection: &Connection) -> rusqlite::Result<Vec<String>> {
-    let mut statement =
-        connection.prepare("SELECT name, extendedJson FROM deckEntity WHERE extendedJson IS NOT NULL")?;
-    let rows = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
-    rows.map(|row| row.map(|(name, text)| broken(&text).then_some(name))).filter_map(Result::transpose).collect()
+pub fn unread(connection: &Connection) -> rusqlite::Result<Vec<Unread>> {
+    let mut statement = connection
+        .prepare("SELECT id, name, extendedJson FROM deckEntity WHERE extendedJson IS NOT NULL ORDER BY id")?;
+    let rows = statement.query_map([], |row| Ok(Unread { id: row.get(0)?, name: row.get(1)?, text: row.get(2)? }))?;
+    rows.filter(|row| row.as_ref().map_or(true, |row| broken(&row.text))).collect()
+}
+
+/// `of`'s row without the text that did not read, once that is kept elsewhere; a row that holds another by now is left.
+///
+/// # Errors
+///
+/// SQLite fails.
+pub fn let_go(connection: &Connection, of: &Unread) -> rusqlite::Result<()> {
+    let sql = "UPDATE deckEntity SET extendedJson = NULL WHERE id = ? AND extendedJson = ?";
+    connection.execute(sql, params![of.id, of.text]).map(|_| ())
 }
 
 /// Whether a payload is there and does not read.
@@ -86,7 +107,7 @@ impl std::fmt::Display for SaveError {
             Self::Payload(why) => write!(f, "{why}"),
             Self::Unreadable => write!(
                 f,
-                "its groups and siding on this device cannot be read, and saving would lose them. Duplicate it, and save the copy"
+                "its groups and siding on this device cannot be read or set aside, and saving would lose them. Free some space, and open the app again"
             ),
         }
     }
@@ -130,8 +151,8 @@ pub fn by_id(connection: &Connection, id: &str) -> rusqlite::Result<Option<Store
 ///
 /// # Errors
 ///
-/// SQLite fails, the payload holds a number that is not finite, or the row's own payload does not read: Kotlin keeps that one
-/// in a file and writes over it, and here nothing is written over it.
+/// SQLite fails, the payload holds a number that is not finite, or the row's own payload does not read. That one is kept
+/// in a file as the library is opened (`neue_pages::library::set_aside`), so it is still here only where it could not be.
 pub fn save(
     connection: &Connection,
     id: &str,

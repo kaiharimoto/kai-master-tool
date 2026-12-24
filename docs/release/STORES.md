@@ -10,9 +10,9 @@ another thing's own id.
 
 | | Stores |
 | --- | ---: |
-| The Rust app cannot read these yet | 18 |
+| The Rust app cannot read these yet | 17 |
 | The format is ported, and nothing in the app opens the file yet | 40 |
-| The Rust app opens these | 24 |
+| The Rust app opens these | 25 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 2 |
 
@@ -31,7 +31,6 @@ another thing's own id.
 | `duel/puzzles/*.json` | Positions saved as puzzles |
 | `effects/mapper/*/*.json` | Boards the Mapper found, its runs and its stress suites |
 | `guide-art/*.zip` | A guide's own covers |
-| `backups/unread/` | Stored documents that did not read, kept whole |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left |
 | `recovered/*.ydkx` | A deck saved in a hurry when memory ran out |
 | `updates/neue-master-tool-*` | The installers kept to go back with, and their scripts |
@@ -105,6 +104,7 @@ another thing's own id.
 | `custom-art/` | The person's own card pictures | `neue-pages/src/own_art.rs` |
 | `companion/match.json` | The Duel Companion's match | `neue-host/src/companion.rs` |
 | `backups/*.nmtbackup` | Backups, and the version last seen | `neue-pages/src/backups.rs` |
+| `backups/unread/` | Stored documents that did not read, kept whole | `neue-pages/src/library.rs` |
 | `sync/state.json, seen.json, place.txt` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
 | `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |
 | `banlists/*.json` | Banlists by date, and where cards were printed | `neue-pages/src/banlists.rs` |

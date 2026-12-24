@@ -358,12 +358,12 @@ fn the_first_start_keeps_the_data_as_it_was_and_the_next_keeps_that() {
 fn a_deck_whose_payload_does_not_read_is_named() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let library = Connection::open(home(dir.path(), schema::VERSION)).expect("opened");
-    assert_eq!(neue_store::decks::unread(&library).expect("read"), Vec::<String>::new());
+    assert_eq!(neue_store::decks::unread(&library).expect("read"), []);
     for (text, names) in [("{}", 0), (" ", 0), ("[]", 1), ("{\"groups\":", 1)] {
         library.execute("UPDATE deckEntity SET extendedJson = ?", [text]).expect("written");
         let named = neue_store::decks::unread(&library).expect("read");
         assert_eq!(named.len(), names, "{text}");
-        assert!(named.iter().all(|name| name == "Made up"), "{named:?}");
+        assert!(named.iter().all(|of| (of.name.as_str(), of.text.as_str()) == ("Made up", text)), "{named:?}");
         // Nor is it written over: the text is still there for whoever can read it.
         let id: String = library.query_row("SELECT id FROM deckEntity", [], |row| row.get(0)).expect("a deck");
         let saved = neue_store::decks::save(&library, &id, "Later", &Deck::default(), None, "", 9);
@@ -372,6 +372,14 @@ fn a_deck_whose_payload_does_not_read_is_named() {
             library.query_row("SELECT extendedJson FROM deckEntity", [], |row| row.get(0)).expect("it");
         assert_eq!(there.as_deref(), (names == 1).then_some(text));
         library.execute("UPDATE deckEntity SET name = 'Made up'", []).expect("written");
+        // Kept elsewhere, it is let go of, and only the text that was kept.
+        for of in named {
+            let other = neue_store::decks::Unread { text: "another".into(), ..of.clone() };
+            neue_store::decks::let_go(&library, &other).expect("written");
+            assert_eq!(neue_store::decks::unread(&library).expect("read"), [of.clone()]);
+            neue_store::decks::let_go(&library, &of).expect("written");
+            assert_eq!(neue_store::decks::unread(&library).expect("read"), []);
+        }
     }
 }
 

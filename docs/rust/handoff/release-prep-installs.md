@@ -81,4 +81,9 @@ a save writes its cards and leaves them, so groups edited then are not stored. W
 
 **In Rust** what waits is on the shelf. An edit made here meanwhile stays, and Settings says how many wait. Once the app is brought
 up to date a deck is kept beside what came, settings and Prep are merged, and of anything else the later edit stands. Settings the app
-cannot save stop the sync, and so do a deck's groups or a format that do not read here; such a deck is not saved over either.
+cannot save stop the sync, and so does a format that does not read here. A deck's groups that do not read are kept in `backups/unread`
+as the library is opened, and the deck is saved and synced as any other; where the file cannot be written nothing is saved over them, that is
+said, and New deck, an import or another deck leaves the edit on the builder.
+
+**For whoever is next in the Kotlin tree:** where a deck's groups can be neither read nor kept, a note should say so (reviewer B).
+Today only sync does. It needs `:neue` compiled, which waits for the SDK licence.
