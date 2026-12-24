@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B341.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B342.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -83,3 +83,7 @@
 - **Crews, Sleep, Heavy Swarm and the seminars**: 500 random runs of 90 steps at eight sizes, over a made-up engine whose crews, questions,
   writes and schedules change under the window. Nothing stopped the app, and nothing was kept, undone or started but by a press.
 - `present_takes` wavered once in thirteen under load: a note was read before the take was written. The test waits for it now.
+- **On the base of 24 December's afternoon** (merge after `2f3e2c70f`): the Mapper's five tabs and the Effects app by eye on a small phone, one lying
+  down, a small desk and a tablet: B341, open in both. `settings_remote` wavered under load and waits for the phone's answer itself now.
+- **The twenty rounds are done**: 96 test files twenty times eight at once; `ai_more`, `world_app_window`, `present_takes` and `settings_remote`
+  were what wavered, and are mended.
