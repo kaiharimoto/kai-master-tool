@@ -63,7 +63,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "../world/apps/DeskWords.kt",
         "a3d6d7ceb902c7aaa7fe8ed5e7616d0e2e436d3a9c2c2a45bec0d07ac102906d",
     ),
-    ("tools::mapper", "AiMapper.kt", "4a46e42681b927b33b78998e9c643f57bee304adaba51ef5dde64ac2d5361409"),
+    ("tools::mapper", "AiMapper.kt", "38e34443903bd9e6b947d5181187b00be716df16310d9d40ae23468ee1189bea"),
     ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
     (
         "tools::courses, tools::learn (courses)",

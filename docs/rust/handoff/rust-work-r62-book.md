@@ -24,8 +24,8 @@
   - What a classifier's answer is kept under is the name written inside its file, not the one it is in use by. A file whose two names
     differ, as one arrived by sync may, writes over another classifier's reading. Found by reading. Open in both. Where:
     `neue/ai/AiCodeTools.kt:188`.
-  - Not mended, and by design rather than by fault: a number answered inside an object or a list, or said only in the lines, is asked
-    for no second way at all. The critic alone reads it.
+  - **For IMPROVEMENTS, after the rewrite** (the lead's word): a number answered inside an object or a list, or said only in the lines, is
+    asked for no second way at all, though a guide may quote it as proved. The gate could ask it of every number the answer holds.
 - **Differences from Kotlin.** A records' file that cannot be read is never written over. The Mapper's small files are asked for
   once, not three times.
 
