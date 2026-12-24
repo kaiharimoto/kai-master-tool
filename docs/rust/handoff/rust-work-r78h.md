@@ -71,3 +71,20 @@ and `NeueActivity.feel` its words for Android's. Nothing on a desk. Held by `tes
 - In zen, cards let go on the open table are felt too, where Kotlin's words say only that joining a block is: they are of their own
   block still, and its size is what is asked (`CardPointer.kt`, `zen.blockOf(zenKey).size > group.size`). Ported as it is.
 - How it feels is not known: no device has run it.
+
+**What the emulators' walk on 5c349adf5 found**
+
+- **A tablet held upright lost its take as it was begun.** The app's, not the walk's: Android stops the app and starts it again, 4 ms
+  apart, as a camera opens on a screen that stands the other way, and that was taken for leaving. A take now waits half a second for
+  the app to be back (`LEAVES_MS`, `present/takes.rs`), what it has written down first, and ends if it is not. Nothing is waited for
+  where no take is under way. Kotlin's does not end a take there at all. Whether the camera itself goes on through it is the next
+  walk's to say. Held by `a_take_goes_on_through_a_stop_the_system_makes_and_takes_back`.
+- **The soft keyboard stood over Ai's message box** on a phone and a tablet, and over the first setup: Kotlin's `imePadding` was not
+  ported. The walk's tap on the box fell on the keyboard's V. Held by `what_is_written_to_ai_stands_over_a_soft_keyboard`.
+- Step 20c reads the answer from the app's own layout lines, as `ai:answer:28`: where it stands and how many letters its first line
+  has, and none of its words. Those lines are a watched debug build's alone.
+- The bare figure beside Chat is Kotlin's (`ContextPanel.kt`): the tokens read, of which the made-up model says 9.
+- **Open: Ai's face is not drawn** in any of the pictures of the panel, where its room stands empty (`40-ai-answered.png`). It is drawn by
+  plain filled paths, and is right in the desk's pictures, so what differs is Android's GL. Not known: whether a device does the same.
+
+**Not run**: the walk since these mends.

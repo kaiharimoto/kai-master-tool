@@ -44,6 +44,9 @@ use crate::work::{Came, Work};
 const LEAST_MS: i64 = 1_000;
 /// How often the take so far is written down, so that one the app ended on is kept up to then.
 const SAVES_MS: i64 = 5_000;
+/// How long the app may be out of sight before a take is over. Android stops an app and starts it again within a few milliseconds
+/// as its camera opens on a screen that stands the other way (a tablet held upright), and nobody has gone anywhere.
+const LEAVES_MS: i64 = 500;
 /// How long a microphone is given to open before a take begins without it.
 const OPENS_MS: u128 = 3_000;
 /// A take is not begun with less room than this on the disk, some minutes of a camera, and ends when there is less than
@@ -315,6 +318,8 @@ pub struct Takes {
     filled: bool,
     /// Whether the app is out of sight, where it opens nothing.
     away: bool,
+    /// When a take ends that was under way as the app went out of sight, on its own clock.
+    leaves: Option<i64>,
 }
 
 impl Held for Takes {
@@ -343,6 +348,7 @@ impl Held for Takes {
             one: Arc::default(),
             filled: false,
             away: false,
+            leaves: None,
         }
     }
 }
@@ -1083,6 +1089,9 @@ fn shows(words: String, of: String) -> Note {
 pub fn wakes(app: &App) -> Option<i64> {
     let takes = app.held::<Takes>()?;
     let recording = takes.recording.as_ref()?;
+    if let Some(leaves) = takes.leaves {
+        return Some(app.time + (leaves - (takes.steady)()).max(0));
+    }
     match recording.phase {
         Phase::Counting(begins) => {
             let left = begins? - app.time;
@@ -1107,6 +1116,10 @@ pub fn follow(app: &mut App) -> bool {
         rests && t.recording.is_none() && t.rendering.is_none()
     }) {
         return false;
+    }
+    if is_gone(app) {
+        left(app);
+        return true;
     }
     let (changed, notes) = app.with(|takes: &mut Takes, app| {
         let mut notes = Vec::new();
@@ -1308,18 +1321,39 @@ pub fn closing(app: &mut App) {
                 while !matches!(work.wait(), Came::Over | Came::Died(_)) {}
             }
         });
-        out_of_sight(app);
+        left(app);
     }
 }
 
 /// The app out of sight on a phone: a take being recorded is over and kept, and the camera and the microphone are let go of,
-/// which no app may use from there. A video being made goes on.
+/// which no app may use from there. A video being made goes on. A take waits a moment for the app to be back ([`LEAVES_MS`]), what
+/// it has so far written down in case it never is.
 pub fn out_of_sight(app: &mut App) {
+    if app.held::<Takes>().is_none_or(|takes| takes.recording.is_none()) {
+        return left(app);
+    }
+    app.with(|takes: &mut Takes, app| {
+        let now = (takes.steady)();
+        takes.leaves = Some(now + LEAVES_MS);
+        if takes.recording.as_ref().is_some_and(|own| !matches!(own.phase, Phase::Counting(_))) {
+            takes.save(app, now);
+        }
+    });
+}
+
+/// Whether the moment a take waits for the app has gone by.
+fn is_gone(app: &App) -> bool {
+    app.held::<Takes>().is_some_and(|takes| takes.leaves.is_some_and(|at| (takes.steady)() >= at))
+}
+
+/// It is gone: whatever takes hold is kept and let go of.
+fn left(app: &mut App) {
     if app.held::<Takes>().is_none() {
         return;
     }
     stop(app, false);
     app.with(|takes: &mut Takes, app| {
+        takes.leaves = None;
         let mut notes = Vec::new();
         for work in std::mem::take(&mut takes.busy) {
             while let Came::Found(done) = work.wait() {
@@ -1338,6 +1372,12 @@ pub fn out_of_sight(app: &mut App) {
 
 /// The app in sight again: the camera is opened for whoever still shows it, and the devices being chosen are.
 pub fn in_sight(app: &mut App) {
+    if is_gone(app) {
+        // The system held the app still meanwhile, so nothing here ended it.
+        left(app);
+    } else if app.held::<Takes>().is_some() {
+        app.with(|takes: &mut Takes, _| takes.leaves = None);
+    }
     if app.held::<Takes>().is_none_or(|takes| !takes.away) {
         return;
     }
