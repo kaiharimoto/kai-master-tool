@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignLog
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
 import com.kaiharimoto.mastertool.core.world.WorldPrefs
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
@@ -278,7 +280,7 @@ class BackupRoundTripTest {
 
     /**
      * The other way (`docs/rust/R2.md`, §3's second condition for backups): the file at `NEUE_BACKUP_IN`, which the Rust
-     * preview wrote (`cargo xtask backup-out`) after restoring `fixtures/backups/kotlin-2026-12-15.nmtbackup`, restored by
+     * preview wrote (`cargo xtask backup-out`; `tools/rewrite/backup.sh` runs both) after restoring `fixtures/backups/kotlin-2026-12-15.nmtbackup`, restored by
      * the real `BackupCenter` and held to that backup's own expectations. Run alone on an empty test home.
      */
     @Test
@@ -289,6 +291,11 @@ class BackupRoundTripTest {
         val h = TestHolders.make(scope)
         val b = h.backups
         val decks = expect.getValue("decks").jsonArray.map { it.jsonObject }
+        // What an earlier run left is not taken for what this one puts back.
+        runBlocking { decks.forEach { h.deps.deckRepository.delete(it.getValue("id").jsonPrimitive.content) } }
+        fun place(name: String) = if (name.startsWith("ai/")) File(h.ai.files.root, name.removePrefix("ai/")) else File(Platform.dataDir, name)
+        val campaign = listOf("campaign.json", "log.jsonl", "journal.jsonl").map { place("ai/swarm/desk-made-up/$it") }
+        (expect.getValue("files").jsonObject.keys.map(::place) + campaign).forEach { it.delete() }
         b.restore(BackupCenter.Entry(File(given), BackupManifest()))
         waitFor("the preview's backup was restored") {
             decks.all { d -> runBlocking { h.deps.deckRepository.byId(d.getValue("id").jsonPrimitive.content) } != null } && b.working == null
@@ -310,10 +317,16 @@ class BackupRoundTripTest {
         assertEquals(settings.getValue("scale").jsonPrimitive.content, h.neue.prefs.scale.toString())
         assertEquals(settings.getValue("aiName").jsonPrimitive.content, h.neue.prefs.ai.name)
         expect.getValue("files").jsonObject.forEach { (name, text) ->
-            val file = if (name.startsWith("ai/")) File(h.ai.files.root, name.removePrefix("ai/")) else File(Platform.dataDir, name)
-            assertEquals(text.jsonPrimitive.content, file.readTextOrNull(), name)
+            assertEquals(text.jsonPrimitive.content, place(name).readTextOrNull(), name)
         }
-        println("BackupRoundTripTest: the preview's backup restored as expected: ${decks.size} decks, ${expect.getValue("files").jsonObject.size} files")
+        // A Heavy Swarm campaign that was at work comes back with its record, and waits for the person's Go on (`copy_check.rs`).
+        assertTrue(campaign.all { it.isFile }, campaign.toString())
+        val log = CampaignLog.read(campaign[1].readText())
+        assertEquals(listOf(4 to CampaignKinds.RESUMED, 5 to CampaignKinds.PAUSED), log.map { it.n to it.kind })
+        val said = "the Rust app's backup restored as expected: ${decks.size} decks, ${expect.getValue("files").jsonObject.size} files and a campaign, paused"
+        println("BackupRoundTripTest: $said")
+        // For `tools/rewrite/backup.sh`, which must know that this ran.
+        System.getenv("NEUE_BACKUP_SAID")?.let { File(it).writeText("backup: $said\n") }
     }
 
     private fun File.readTextOrNull(): String? = takeIf { it.isFile }?.readText()

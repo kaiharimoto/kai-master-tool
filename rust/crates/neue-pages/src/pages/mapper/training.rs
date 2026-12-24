@@ -335,7 +335,7 @@ impl Sheet<'_> {
             parts.extend([self.half(), self.label("The run's log")]);
             parts.extend(st.log.iter().rev().take(LOG).map(|note| {
                 let by = match note.by.as_str() {
-                    AI => &self.app.settings().ai.name,
+                    AI => self.app.assistant(),
                     PERSON => "You",
                     _ => "Loop",
                 };

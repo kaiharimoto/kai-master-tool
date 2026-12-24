@@ -484,9 +484,26 @@ fn a_disk_with_too_little_room_begins_no_take_and_one_that_fills_ends_it() {
     room.store(149_999_999, Ordering::SeqCst);
     t.pass(5_000);
     t.until("stopped", |t| t.takes().recording.is_none());
-    assert!(t.says("The disk is nearly full, so Take 1 was stopped and kept: 0:"), "{:?}", t.window.said());
+    // Said once it is written, which is done away from the window.
+    t.until("why it stopped", |t| t.says("The disk is nearly full, so Take 1 was stopped and kept: 0:"));
     let takes = t.kept();
     assert!(takes[0].finished && takes[0].duration_ms > 9_000);
+}
+
+#[test]
+fn a_take_that_cannot_be_kept_is_said() {
+    let mut t = table(false);
+    t.window.key("f5");
+    t.record();
+    t.pass(2_000);
+    t.until("written down", |t| !t.takes().busy());
+    let takes = t.store().of(&common::takes::present(&t.window).open().expect("open").id);
+    let folder = t.place(&takes[0], Take::FILE).parent().expect("its folder").to_path_buf();
+    std::fs::remove_dir_all(&folder).expect("gone");
+    std::fs::write(&folder, "in its place").expect("a file");
+    t.window.key("escape");
+    t.until("said", |t| t.says("The take could not be kept. "));
+    assert!(t.takes().recording.is_none() && t.takes().takes.is_empty());
 }
 
 /// Listens until it is stopped, and hears nothing.

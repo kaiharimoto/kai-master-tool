@@ -439,9 +439,7 @@ pub fn check_copy(folder: &Path) -> Result<Report, CheckError> {
                     report.lost.push(format!("backup {name}: {} decks said, {} back", read.manifest.decks, done.decks));
                 }
                 for (entry, why) in done.left {
-                    let campaign = entry.starts_with("ai/swarm/");
-                    let line = format!("backup {name}: {entry} left: {why}");
-                    if campaign { report.lines.push(line) } else { report.lost.push(line) }
+                    report.lost.push(format!("backup {name}: {entry} left: {why}"));
                 }
             }
             Err(why) => report.lost.push(format!("backup {name}: did not restore ({why:?})")),

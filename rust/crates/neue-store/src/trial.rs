@@ -9,6 +9,7 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
+use neue_core::ai::swarm::{campaign_log, swarm_paths};
 use neue_profile::DataRoot;
 use rusqlite::Connection;
 
@@ -77,7 +78,8 @@ fn tried(folder: &Path) -> Result<Vec<String>, String> {
     }
     let mut wrong = 0usize;
     for file in adopt::files_in(folder).map_err(|why| why.to_string())? {
-        let same = fs::read(home.join(&file)).is_ok_and(|now| fs::read(folder.join(&file)).is_ok_and(|was| was == now));
+        let (was, now) = (fs::read(folder.join(&file)), fs::read(home.join(&file)));
+        let same = was.is_ok_and(|was| now.is_ok_and(|now| came_back(&file.to_string_lossy(), &was, &now)));
         wrong += usize::from(!same);
     }
     if wrong > 0 {
@@ -92,4 +94,16 @@ fn tried(folder: &Path) -> Result<Vec<String>, String> {
         lines.insert(1, "move-check: a write the app had not finished was settled on the copy".to_string());
     }
     Ok(lines)
+}
+
+/// Whether `now` is `was`, the file at `name`, as it is put back: byte for byte, but for a Heavy Swarm campaign's log, which has a
+/// line more, the one that pauses it.
+fn came_back(name: &str, was: &[u8], now: &[u8]) -> bool {
+    let name = name.replace('\\', "/");
+    if name.strip_prefix("ai/").and_then(swarm_paths::campaign_of_log).is_none() {
+        return was == now;
+    }
+    let (was, now) = (String::from_utf8_lossy(was), String::from_utf8_lossy(now));
+    let last = campaign_log::read(Some(&now)).pop();
+    last.is_some_and(|e| campaign_log::paused(&was, e.at, &e.why).is_ok_and(|text| text == now))
 }

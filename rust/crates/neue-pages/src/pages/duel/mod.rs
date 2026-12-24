@@ -37,6 +37,7 @@ mod chrome;
 mod combos;
 pub mod dice;
 pub mod duels;
+mod ear;
 pub mod effects;
 mod focus;
 pub(crate) mod glide;
@@ -1041,6 +1042,7 @@ impl Page for Duel {
         self.on = true;
         self.on_table(app, |_, app, duels| {
             duels.plays_on();
+            duels.warm_the_voice(app);
             if about == Some(ASK_REPLAYS) {
                 library::open(app, duels);
             }

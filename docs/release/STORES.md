@@ -11,8 +11,8 @@ another thing's own id.
 | | Stores |
 | --- | ---: |
 | The Rust app cannot read these yet | 7 |
-| The format is ported, and nothing in the app opens the file yet | 6 |
-| The Rust app opens these | 69 |
+| The format is ported, and nothing in the app opens the file yet | 2 |
+| The Rust app opens these | 73 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 3 |
 
@@ -32,11 +32,7 @@ another thing's own id.
 
 | Path | What it holds | In Rust |
 | --- | --- | --- |
-| `ai/brain/*/playbook-series.json` | The playbook tried in games | `neue-core/src/duel/matches/series/playbook_series_record.rs` |
-| `ai/schedules.json` | Work set to start by itself | `neue-core/src/ai/crew/schedules.rs` |
 | `ai/remote/devices.json, desk.json, mail-*` | Phones paired with this computer | `neue-core/src/ai/remote/remote_devices.rs` |
-| `duel/ladder.json` | The app's own players, rated | `neue-core/src/duel/search/ladder/ladder.rs` |
-| `seminar-audio/*/` | The sound of a seminar, and one not finished | `neue-core/src/ai/seminar/seminar.rs` |
 | `updates/notes.json` | The notes of the releases read | `neue-core/src/crash/crash_status.rs` |
 
 ## The Rust app opens these
@@ -65,6 +61,7 @@ another thing's own id.
 | `ai/brain/*.checks.json` | The brain's own checks | `neue-pages/src/tools/brain.rs` |
 | `ai/brain/*/hypotheses.json` | What the app is testing of a deck's games | `neue-pages/src/tools/brains.rs` |
 | `ai/brain/*/admitted.json` | Which of Ai's code this device let in | `neue-pages/src/tools/code/library.rs` |
+| `ai/brain/*/playbook-series.json` | The playbook tried in games | `neue-pages/src/ai/playbook_series.rs` |
 | `ai/code/*/` | Ai's own code, by package, and what it read | `neue-pages/src/tools/code/library.rs` |
 | `ai/courses/*/` | A course studied: its plan, pages, notes, replays and pictures | `neue-pages/src/ai/course/studies.rs` |
 | `ai/courses/pace.txt` | How fast the study reads pages | `neue-pages/src/study/engine.rs` |
@@ -72,6 +69,7 @@ another thing's own id.
 | `ai/seminars/*/*.json` | A deck taught aloud, on one clock | `neue-pages/src/seminars/files.rs` |
 | `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote | `neue-ai/src/crews/reviews.rs` |
 | `ai/crewhistory/*/*.json` | Crews that ended, for the other devices | `neue-ai/src/crews/running.rs` |
+| `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
 | `ai/run/` | This device's own answers: schedules confirmed, routes seen, minutes a phone may use | `neue-ai/src/crews/start.rs` |
@@ -84,7 +82,8 @@ another thing's own id.
 | `duel/combos/*.json` | Combos recorded for a deck | `neue-pages/src/pages/duel/combos.rs` |
 | `duel/coach/*.json` | Replays reviewed | `neue-pages/src/pages/duel/reviews.rs` |
 | `duel/series/*.json` | Two versions of a deck played against each other | `neue-pages/src/mapper/series.rs` |
-| `duel/search/value-*.json` | Versions of the app's own player | `neue-pages/src/pages/duel/reviews.rs` |
+| `duel/search/value-*.json` | Versions of the app's own player | `neue-pages/src/ai/ladder.rs` |
+| `duel/ladder.json` | The app's own players, rated | `neue-pages/src/ai/ladder.rs` |
 | `duel/puzzles/*.json` | Positions saved as puzzles | `neue-pages/src/mapper/puzzles.rs` |
 | `duel/net/seat-*.txt` | The seat held at somebody's table | `neue-pages/src/pages/duel/net.rs` |
 | `effects/*.js, asked.json, played.json` | Card effects written, asked for and marked | `neue-pages/src/effects/mod.rs` |
@@ -100,7 +99,8 @@ another thing's own id.
 | `present/*/takes/` | Recordings: the camera, the sound and what happened | `neue-pages/src/present/takes.rs` |
 | `world/*/` | Ai's worlds: files, desk, boards, apps and log | `neue-pages/src/world/files.rs` |
 | `companion/match.json` | The Duel Companion's match | `neue-host/src/companion.rs` |
-| `lab/` | Trials of Ai's own workings | `neue-pages/src/ai/lab/mod.rs` |
+| `seminar-audio/*/` | The sound of a seminar, and one not finished | `neue-pages/src/seminars/files.rs` |
+| `lab/` | Trials of Ai's own workings | `neue-pages/src/lab/files.rs` |
 | `backups/*.nmtbackup` | Backups, and the version last seen | `neue-pages/src/backups.rs` |
 | `backups/unread/` | Stored documents that did not read, kept whole | `neue-pages/src/library.rs` |
 | `sync/state.json, seen.json, place.txt` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |

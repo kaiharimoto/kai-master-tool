@@ -213,6 +213,30 @@ impl BookNotes {
         next
     }
 
+    /// `onExport(book)`: whether a file made of `book`, as it leaves the app, has a highlight or a note to leave out. A mark
+    /// on a part a rewrite took out is on no file, and a stepper's frame goes with its stepper.
+    #[must_use]
+    pub fn on_export(&self, book: &GuideBook) -> bool {
+        let ids = guide_book::block_ids(book);
+        let part = |m: &Mark| m.block.split_once("/frame/").map_or(m.block.as_str(), |(part, _)| part).to_string();
+        let said = |m: &Mark| m.highlight || !kotlin::is_blank(&m.note);
+        self.marks.iter().any(|k| said(&k.mark) && ids.contains(&part(&k.mark)))
+    }
+
+    /// `forExport(asked)`: what a guide saved as a file carries of the person's: their highlights and notes where they asked for
+    /// them, and nothing else. What they ticked, and how they graded themselves, is not what the switch asks about.
+    #[must_use]
+    pub fn for_export(mut self, asked: bool) -> Self {
+        if !asked {
+            return Self::default();
+        }
+        for Kept { mark, .. } in &mut self.marks {
+            (mark.ticks, mark.got, mark.missed) = (Vec::new(), Vec::new(), Vec::new());
+        }
+        self.marks.retain(|k| !k.mark.empty());
+        self
+    }
+
     /// `orphans(book)`: the marks on a block a rewrite took out. They wait, never dropped.
     #[must_use]
     pub fn orphans(&self, book: &GuideBook) -> Vec<&Mark> {

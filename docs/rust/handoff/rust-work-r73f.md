@@ -43,5 +43,11 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
 - **An answer is looked at once it landed** (`AiState::checks_the_last`, `Run::check` in `neue-app/src/talk.rs`, the check itself
   `neue_ai::helper`): in a chat, and at the table for the person's own words alone. A wrong claim has the model say so once, in a run
   of `Work::Correction`; that is not checked, and at the table it moves nothing. Proof: `neue-app/src/checks_tests.rs`.
-- **Next:** Ai's live face in the bar and in the log's head, where an empty badge stands.
+- **`LATER.md`'s rows 14, 15, 17, 20 and 21** (on 5c349adf5). 14: a history's names are asked of the pool once a list and kept while
+  the lists and the pool are the same (`Reached`), with a count of what is asked in `neue-core/tests/banlist_history.rs`; sixty
+  lists of 150 names went from 13.8 ms a look to 0.23 ms, unoptimised. 17: `Hands::counts` and `tapped_together` serve deep zen as
+  they do the window. 20: `present/scrub.rs`, for the panel's amounts and the presenter's text size. 21 was done already
+  (6f47bd336, `net.rs` `is_the_guest`). 15 cannot be done on winit 0.30, which hands a window files alone on Windows, the Mac
+  and X11; it is said where a drop is read (`neue-app/src/main.rs`).
+- **Next:** Ai's still mark in the World's lines, once Ai's living face is in the base.
 - **Decided:** a match begun in the millisecond of the last takes the next id, so no record is written over (Kotlin's would be).

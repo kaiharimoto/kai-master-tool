@@ -13,7 +13,6 @@ use neue_profile::DataRoot;
 
 use super::halt::Halt;
 use crate::library;
-use crate::shell::not_here;
 
 /// Who runs a call: made for each one, on the thread that waits for it.
 pub type Runners = Arc<dyn Fn() -> Box<dyn ToolRunner> + Send + Sync>;
@@ -48,9 +47,17 @@ pub struct Model {
     pub held: Box<dyn Any>,
 }
 
-/// A phone's or a tablet's: what a course kept from the desk is read, copied and pointed at a deck with, and no browser to study
-/// one in (`WebSurfaces.android.kt`, `VideoListening.android.kt`). It says what happened to whoever keeps its log.
-pub struct Phone(pub fn(&str));
+/// A phone's or a tablet's: what a course kept from the desk is read, copied and pointed at a deck with, its exam sat with a model
+/// of this device's, and no browser to study one in (`WebSurfaces.android.kt`, `VideoListening.android.kt`).
+pub struct Phone {
+    /// Told what happened: its log.
+    pub says: fn(&str),
+    /// Its models ([`Ways::model`]).
+    pub models: Models,
+}
+
+/// Where a piece of work's own model is had.
+pub type Models = Box<dyn Fn(Wanted) -> Result<Model, String> + Send + Sync>;
 
 /// What a phone says instead of studying (`WebSurfaces.missing`).
 const DESK_ALONE: &str =
@@ -67,8 +74,8 @@ impl Ways for Phone {
         Err(Fault::Said(DESK_ALONE.into()))
     }
 
-    fn model(&self, _: Wanted) -> Result<Model, String> {
-        Err(not_here("An exam on a phone"))
+    fn model(&self, wanted: Wanted) -> Result<Model, String> {
+        (self.models)(wanted)
     }
 
     fn deaf(&self, _: &str) -> Option<String> {
@@ -80,7 +87,7 @@ impl Ways for Phone {
     }
 
     fn event(&self, words: &str) {
-        (self.0)(words);
+        (self.says)(words);
     }
 
     fn now(&self) -> i64 {

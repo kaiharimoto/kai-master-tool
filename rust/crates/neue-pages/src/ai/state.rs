@@ -8,10 +8,12 @@ use std::sync::Arc;
 
 use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::ai_modes;
+use neue_core::ai::avatar::ai_mood::is_thanks;
 use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_DUEL, MODE_MATCH, MODE_PROFILE, MODE_REFACTOR,
     MODE_RUBRIC, MODE_WRITE, Role, ToolUse,
 };
+use neue_core::ai::chessy::chessy::SlashCommand;
 use neue_core::ai::operator_words;
 use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::proposals::proposals::Proposal;
@@ -30,11 +32,13 @@ use super::claude::Turn;
 use super::context;
 use super::demo::Demo;
 use super::directory::{self, Directory, Listed};
+use super::face;
 use super::in_world::InWorld;
 use super::joined;
 use super::notice::Ended;
 use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
+use super::recheck;
 use super::review::Lesson;
 use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Checked, Checking, Problem, Run, Told, Work};
@@ -104,6 +108,8 @@ pub(super) struct Live {
     pub activity: Vec<Activity>,
     /// What it is doing, in words.
     pub working: Option<String>,
+    /// The tool that runs, by its name, for its face.
+    pub tool: Option<String>,
     pub status: Option<String>,
     memo: RefCell<MarkdownMemo>,
     read: RefCell<(usize, Rc<Vec<Block>>)>,
@@ -169,6 +175,17 @@ pub(super) enum Writing {
     Setup(Line),
 }
 
+/// Something of a run's that its face wears for a moment, and that Chessy counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Passed {
+    /// The person sent something, and whether it was thanks.
+    Asked { thanks: bool },
+    /// An answer landed whole, and whether it was a chat's.
+    Answered { chat: bool },
+    /// The person stopped it.
+    Stopped,
+}
+
 /// The rows' heights at a width, by what each says: so a row that has been measured is not measured again.
 pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 
@@ -176,6 +193,8 @@ pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What is open and what is under way, each read alone.
 pub struct AiState {
+    /// How many runs are over, for talk mode to follow ([`super::hearing`]).
+    pub(super) ends: Ends,
     session: Option<AiSession>,
     /// Counted on each time another conversation, or more of it, is on screen.
     pub(super) told_at: u64,
@@ -277,8 +296,17 @@ pub struct AiState {
     pub(super) at_end: Cell<bool>,
     pub(super) names: Names,
     pub(super) heights: Heights,
+    /// What passed since its face last looked ([`super::face::follow`]).
+    pub(super) passed: Vec<Passed>,
     /// What of the panel's the pointer is on, by its name.
     pub(super) over: Option<String>,
+}
+
+/// How many runs came to their answer, and how many ended short: stopped, gone wrong, or never begun.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct Ends {
+    pub landed: u64,
+    pub short: u64,
 }
 
 impl Held for AiState {
@@ -470,6 +498,13 @@ impl AiState {
     /// The words the box holds and the pictures with them sent (`submit`): at once when Ai is idle, else queued, never dropped
     /// and never an interruption.
     pub(super) fn submit(app: &mut App) {
+        // A whole message that is a command is the app's, never the model's, and is never queued.
+        let command = app.held::<AiState>().filter(|ai| ai.attached.is_empty() && !ai.pictures.preparing());
+        if let Some(command) = command.and_then(|ai| SlashCommand::parse(ai.draft.text())) {
+            app.with(|ai: &mut AiState, _| ai.draft = Field::default());
+            face::command(app, command);
+            return;
+        }
         if app.settings().ai.connection().is_none() {
             setup::open(app, false);
             return;
@@ -496,7 +531,7 @@ impl AiState {
     }
 
     /// What the box holds, sent (`send`). Whether it was.
-    fn send(&mut self, app: &mut App) -> bool {
+    pub(super) fn send(&mut self, app: &mut App) -> bool {
         let words = kotlin::trim(self.draft.text()).to_string();
         self.says(app, &words, "")
     }
@@ -546,6 +581,7 @@ impl AiState {
             // The person speaking where Claude has been talking closes Claude's thread there.
             super::claude::person_spoke(app, &session);
         }
+        self.passed.push(Passed::Asked { thanks: own_words && is_thanks(&words) });
         let renamed = self.renamed.take();
         let context = told::message(app, &mut session, &connection, &words, renamed.as_deref());
         // Claude's are led by Claude's lead, so that the model sees who spoke; any other's come led by whoever says them.
@@ -723,6 +759,8 @@ impl AiState {
         if let Some(deck) = app.builder.deck_id.clone() {
             // A ledger that cannot be read now is looked at again with the next message.
             let _ = helpers::restale(app, &deck);
+            // Nor with a number of another deck's as this one's: it is worked out again out of sight.
+            recheck::marked(app, &deck);
         }
         let id = session.id.clone();
         self.answers_on = Some((connection.id.clone(), connection.model.clone()));
@@ -753,13 +791,25 @@ impl AiState {
                 self.answering = Some(id);
                 self.calls = Some(its_calls);
             }
-            Err(message) => self.problem = Some(Problem { message, auth: self.run.is_some() }),
+            Err(message) => {
+                self.ended(true);
+                self.problem = Some(Problem { message, auth: self.run.is_some() });
+            }
+        }
+    }
+
+    /// An answer is over, `short` of its end or not, for talk mode to follow. A summary is no answer.
+    fn ended(&mut self, short: bool) {
+        if self.does.0 == Work::Answer {
+            *if short { &mut self.ends.short } else { &mut self.ends.landed } += 1;
         }
     }
 
     /// Stops the answer: what was written is kept, and the queue goes back to the box.
     pub(super) fn stop(&mut self) {
         let Some(id) = self.answering.take() else { return };
+        self.ended(true);
+        self.passed.push(Passed::Stopped);
         let left = self.run.as_mut().and_then(|run| run.stop());
         if let Some(left) = left.filter(|s| s.id == id) {
             self.told(left);
@@ -799,6 +849,11 @@ impl AiState {
                 self.writing = Some(Writing::Box);
             }
         }
+    }
+
+    /// The keys are the box's.
+    pub(super) fn writes_in_box(&mut self) {
+        self.writing = Some(Writing::Box);
     }
 
     /// `words` into the box, after what is typed there already.
@@ -883,12 +938,17 @@ impl AiState {
             Told::Over { problem, .. } => {
                 let ran = self.answering.take();
                 let failed = problem.is_some();
+                self.ended(failed);
                 if let Some(ran) = ran.filter(|_| self.does.0.speaks()) {
                     self.told_claude(app, &ran, problem.as_ref());
                 }
                 self.problem = problem;
                 self.ended = (self.does.0 == Work::Answer)
                     .then(|| Ended::of(self.session.as_ref(), self.problem.as_ref().map(|p| p.message.as_str())));
+                if !failed && matches!(self.does.0, Work::Answer) {
+                    let chat = self.session.as_ref().is_some_and(|s| s.mode == MODE_CHAT);
+                    self.passed.push(Passed::Answered { chat });
+                }
                 self.over();
                 if let (Work::Summary(_), before) = &self.does
                     && !failed
@@ -983,11 +1043,12 @@ impl AiState {
             }
             AgentEvent::ToolRunning(call) => {
                 live.working = Some(call.name.replace('_', " "));
+                live.tool = Some(call.name.clone());
                 if let Some(plan) = plan(&call) {
                     self.todos = plan;
                 }
             }
-            AgentEvent::ToolDone(_) => live.working = None,
+            AgentEvent::ToolDone(_) => (live.working, live.tool) = (None, None),
             AgentEvent::ToolSeen { name, summary } => {
                 live.activity.push(Activity { name, summary, is_error: false });
             }

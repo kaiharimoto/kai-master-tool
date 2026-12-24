@@ -435,8 +435,8 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
   (`StartingDeck`). A library row shows up to three chosen covers
   (`DeckCovers`), and a card's alternate artworks are a picture choice applied
   inside `NeueCard` (`CardArt`, `LocalArts`) — never a change to the deck. The
-  switch is **on the card** (a `2/9` chip on hover, `A`), because the
-  inspector follows the pointer and lets go of a card before you reach it.
+  switch is the inspector's arrows and `A`; no card shows the `2/9` chip of 1.0.16
+  since 1.0.89 (kai: "distracting and not necessary").
   YGOPRODeck has no picture for an alternate sharing its passcode (Nibiru,
   Lady Labrynth), so **+ Your own** in the inspector imports one (`CustomArt`;
   a choice is a passcode, or −k for an own picture). **It crops** (1.0.34,
@@ -475,8 +475,7 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
   *across*, since the pool scrolls). **Android reports no button for a finger**,
   so a "primary press" is `isPrimaryPress` and a finger is `byFinger`
   (`kit/Pointer.kt`); a right-click menu is `onContextMenu`, which a held finger
-  opens too. Every hover-only affordance has a finger's form (the art chip on the
-  selected card, swatches on a tap, the rail pinned, a pinch for the wheel), and
+  opens too. Every hover-only affordance has a finger's form (swatches on a tap, the rail pinned, a pinch for the wheel), and
   a mouse and keyboard plugged into the tablet keep the desk's idioms.
   **The touch swarm** (v1.3.1–v1.3.4, `NEUE.md` §1b) gave the tablet its deck
   width (`PaneBudget`), Back as Esc (`BackChain` — and `MainActivity` hands Back
