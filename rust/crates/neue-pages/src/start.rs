@@ -72,7 +72,7 @@ fn arrived(step: StartStep) -> Option<&'static str> {
         | StartStep::Record
         | StartStep::Seminar => Some("0.4.0"),
         StartStep::Art => Some("0.5.0"),
-        _ => None,
+        StartStep::Lounge => None,
     }
 }
 
@@ -432,7 +432,7 @@ impl Sheet<'_> {
                 ]));
                 self.column(16.0, said)
             }
-            step => {
+            StartStep::Lounge => {
                 let mut said = self.told(step);
                 // As tall as the choice it stands for.
                 said.push(self.quiet(ABSENT).with(Modifier::HeightIn(self.kit.line(), INFINITY)));
