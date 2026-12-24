@@ -518,7 +518,7 @@ impl Held for Host {
             Box::new(roles::Roles),
         ]);
         host.calls.waker = app.waker.clone();
-        host.talk.desk = !app.builder.form.touch();
+        host.talk.desk = !app.android;
         host
     }
 }

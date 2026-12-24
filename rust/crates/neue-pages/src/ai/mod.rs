@@ -22,6 +22,7 @@ pub mod lab;
 mod lazy;
 mod living;
 mod memory;
+pub mod notice;
 mod offered;
 pub mod panel;
 pub mod pictures;

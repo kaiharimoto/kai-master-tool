@@ -270,6 +270,15 @@ impl Form {
         matches!(self, Form::Phone { .. })
     }
 
+    /// What Ai is told that it is (`AiState`'s `where`).
+    pub fn word(self) -> &'static str {
+        match self {
+            Form::Desk => "desktop",
+            Form::Tablet => "tablet",
+            Form::Phone { .. } => "phone",
+        }
+    }
+
     /// Its name, as a log says it.
     pub fn name(self) -> &'static str {
         match self {

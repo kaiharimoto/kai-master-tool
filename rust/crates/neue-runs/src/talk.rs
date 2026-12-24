@@ -32,7 +32,6 @@ use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_pages::ai::AiState;
 use neue_pages::ai::run::{Answer, Begin, Inbox, Problem, Run, Told, Work};
-use neue_pages::ai::setup::Ways;
 use neue_pages::shell::App;
 use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Caller, Calls, Ends, Host, Runner};
@@ -41,7 +40,7 @@ use neue_store::secrets::Secrets;
 
 use super::crews::{self, Runs};
 use super::model::Models;
-use super::{event, scores};
+use super::{Place, event, scores};
 
 /// How what an earlier version said in front of each message began: it had no tools, and a conversation keeps it for good.
 const HAD_NONE: &str = "In this version of the app you have no tools,";
@@ -50,10 +49,13 @@ const HAS: &str = "You have the app's tools now: what earlier messages here say 
                    this version yet says so when it is called.";
 
 /// Ai answers in `app`'s panel from now on, its conversations kept in `root` and its keys with the app's others, and its
-/// crews run. `computer` is what this one has of programs, and how it looks a connection up.
-pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, computer: Arc<dyn Ways>) -> Arc<Runs> {
+/// crews run. On a phone or a tablet there are no crews: what the panel's conversation asks of a helper, an advisor and Shootout's judge
+/// is asked by itself.
+pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, place: &Place) -> Arc<Runs> {
+    let desk = place.runs_agents();
     // Its folder emptied of what a crash left, once a launch and before anything runs in it.
-    if let Ok(data) = root.file_path("ai").map(|ai| ai.parent().map(std::path::Path::to_path_buf))
+    if desk
+        && let Ok(data) = root.file_path("ai").map(|ai| ai.parent().map(std::path::Path::to_path_buf))
         && let Some(data) = data
         && let Err(why) = private_folders::prepare_cli_run(&data)
     {
@@ -61,24 +63,22 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, computer: Arc<dy
     }
     let clock = Arc::new(Here { ahead: app.zone });
     let (talks, traces) = (Talks::new(root.clone()), Traces::new(root.clone(), clock));
-    let models = Models::new(root.clone(), secrets.clone());
+    let models = Models::new(root.clone(), secrets.clone(), desk);
     let reaching = helps(app, &models, &traces);
-    let runs = crews::runs(app, &root, (&talks, &traces), &models);
-    app.models = Some(Arc::new(Judged::new(reaching, runs.crews().clone(), now())));
-    scores::asked(app, models.clone(), traces.clone());
-    let talker = Talker::new(talks, traces).with_crews(runs.crews().clone());
+    let runs = crews::runs(app, &root, (&talks, &traces), &models, place);
+    let mut talker = Talker::new(talks, traces.clone());
+    if desk {
+        app.models = Some(Arc::new(Judged::new(reaching, runs.crews().clone(), now())));
+        talker = talker.with_crews(runs.crews().clone());
+    } else {
+        app.models = Some(reaching);
+    }
+    scores::asked(app, models.clone(), traces);
+    let own = desk.then(|| runs.clone());
     let version = app.version.clone();
     app.with(|ai: &mut AiState, _| {
-        ai.reaches(computer, Some(secrets));
-        ai.runs_on(Box::new(Desktop {
-            version,
-            root,
-            talker,
-            models,
-            runs: Some(runs.clone()),
-            talk: None,
-            served: None,
-        }));
+        ai.reaches(place.ways.clone(), Some(secrets));
+        ai.runs_on(Box::new(Desktop { version, root, talker, models, runs: own, talk: None, served: None }));
     });
     runs
 }
@@ -137,7 +137,7 @@ struct Desktop {
     root: DataRoot,
     talker: Talker,
     models: Models,
-    /// The crews; none in a test of the conversation alone.
+    /// The crews; none on a phone, and in a test of the conversation alone.
     runs: Option<Arc<Runs>>,
     /// The conversation under way.
     talk: Option<Talk>,
@@ -147,7 +147,7 @@ struct Desktop {
 
 impl Run for Desktop {
     fn begin(&mut self, begin: Begin) -> Result<(), String> {
-        let Begin { mut session, connection, prefs, work, tools, calls, inbox, waker } = begin;
+        let Begin { mut session, connection, prefs, device, work, tools, calls, inbox, waker } = begin;
         let stop = Stop::new();
         let cli = runs_as_cli(&connection);
         self.served = if cli {
@@ -164,7 +164,7 @@ impl Run for Desktop {
         let model = self.models.backend(&connection, self.served.as_ref(), &stop)?;
         if session.system.is_empty() {
             // Written once, and never again for this conversation.
-            session.system = self.instructions(&prefs, &session, cli);
+            session.system = self.instructions(&prefs, &session, (cli, device));
             if let Some(runs) = &self.runs {
                 runs.begun_here(&session.id);
             }
@@ -264,7 +264,7 @@ impl Desktop {
 
     /// `systemPrompt`: what a conversation begins with, from who Ai is, what it knows of the person, its own notes within their
     /// room, and what it can do.
-    fn instructions(&self, prefs: &AiPrefs, session: &AiSession, cli: bool) -> String {
+    fn instructions(&self, prefs: &AiPrefs, session: &AiSession, (cli, device): (bool, &str)) -> String {
         let entries = |kind: MemoryKind| {
             let doc = self.read(&ai_memory::path(kind, None)).map(|text| ai_memory::parse(&text));
             doc.map(|doc| doc.entries).unwrap_or_default()
@@ -289,7 +289,7 @@ impl Desktop {
             via_mcp: cli,
             mode: session.mode.clone(),
             voice: chessy_voice::section(voice),
-            ..Setup::new(name, &soul, &lines(entries(MemoryKind::User)), &notes.lines(), &known, "desktop")
+            ..Setup::new(name, &soul, &lines(entries(MemoryKind::User)), &notes.lines(), &known, device)
         })
     }
 }

@@ -49,9 +49,9 @@ use neue_profile::DataRoot;
 
 use super::brains::{Asleep, Brains, Standing};
 use super::crew_tools::{Policy, Tools};
-use super::event;
 use super::model::Models;
 use super::talk::now;
+use super::{Place, event};
 
 /// What Claude at the desk is told with: a kind, words, and what they are about.
 type Tells = Box<dyn Fn(&str, &str, &[String]) + Send + Sync>;
@@ -272,8 +272,15 @@ pub struct Runs {
 }
 
 /// Made for `app`'s window, whose folder is `root`: nothing of a crew runs until the person or Ai starts one, but what the app
-/// closed under is taken up again, and the schedules' clock begins.
-pub fn runs(app: &mut shell::App, root: &DataRoot, kept: (&Talks, &Traces), models: &Models) -> Arc<Runs> {
+/// closed under is taken up again, and the schedules' clock begins. On a phone or a tablet no agent runs, and Sleep does.
+pub fn runs(
+    app: &mut shell::App,
+    root: &DataRoot,
+    kept: (&Talks, &Traces),
+    models: &Models,
+    place: &Place,
+) -> Arc<Runs> {
+    let (desk, awake) = (place.runs_agents(), place.awake);
     let calls = app.with(|host: &mut Host, _| host.calls());
     let (books, zone, version) = (app.books.clone(), app.zone, app.version.clone());
     let mut made = None;
@@ -295,18 +302,25 @@ pub fn runs(app: &mut shell::App, root: &DataRoot, kept: (&Talks, &Traces), mode
         let _ = window.crews.set(crews.clone());
         let kept = (window.wishes.clone(), window.beat.clone());
         let secrets = models.secrets.clone();
-        let brains = Arc::new(Brains::new(kept, root.clone(), secrets, window.books.clone(), zone));
-        let sleep = Sleep::new(crews.clone(), brains.clone(), true);
+        let brains = Arc::new(Brains::new(kept, root.clone(), secrets, window.books.clone(), (zone, awake)));
+        let sleep = Sleep::new(crews.clone(), brains.clone(), desk);
         let (of, on, root) = (crews.clone(), sleep.clone(), root.clone());
-        let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), true));
+        let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), desk));
         let swarms = Arc::<OnceLock<Swarms>>::default();
         let standing = Arc::new(Standing { made: swarms.clone(), makes });
         let asleep = Asleep { sleep, wishes: window.wishes.clone(), going: Mutex::default() };
         let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone() });
         made = Some(runs.clone());
-        page::Made { engine: runs, sleep: Some(Arc::new(asleep)), swarm: Some(standing) }
+        page::Made {
+            engine: runs,
+            sleep: Some(Arc::new(asleep)),
+            swarm: desk.then_some(standing as Arc<dyn Campaigns>),
+        }
     });
     let runs = made.unwrap_or_else(|| unreachable!("they are made as they are asked for"));
+    if !desk {
+        return runs;
+    }
     let (policy, tools) = (Policy::new(runs.clone()), Tools::new(runs.clone()));
     app.with(|host: &mut Host, _| {
         host.crews = Box::new(policy);

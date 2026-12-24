@@ -1,8 +1,10 @@
 //! Ai at work behind the window: the panel's run ([`talk`]), its crews ([`crews`]), Sleep and Heavy Swarm, Test scores, and the
 //! models two seats play a duel with ([`seats`]). The desk's window and Android's take the same, so what is a window's own is
-//! handed in: what the machine has of programs (a computer's is [`machine`]'s), and the log ([`logs_to`]).
+//! handed in: what this device is ([`Place`]), and the log ([`logs_to`]).
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
+
+use neue_pages::ai::setup::Ways;
 
 mod brains;
 mod crew_tools;
@@ -12,6 +14,33 @@ mod model;
 mod scores;
 pub mod seats;
 pub mod talk;
+
+/// Keeps the app alive out of sight under a name, said by a title and a line; or no longer (`Platform.keepAwake`).
+pub type HoldsAwake = fn(&'static str, Option<(&str, &str)>);
+
+/// What the device is that Ai works on.
+#[derive(Clone)]
+pub struct Place {
+    /// What it has of programs, and how a connection is looked up. Agents run where a plan's command-line app does: on a desk
+    /// (`AiDesk.canRunCli`), and on no phone or tablet.
+    pub ways: Arc<dyn Ways>,
+    /// A phone's: the system stops an app nobody looks at, unless it says that it works.
+    pub awake: Option<HoldsAwake>,
+}
+
+impl Place {
+    /// This computer.
+    #[must_use]
+    pub fn desk() -> Self {
+        Self { ways: Arc::new(machine::Here), awake: None }
+    }
+
+    /// Whether agents run here.
+    #[must_use]
+    pub fn runs_agents(&self) -> bool {
+        self.ways.runs_apps()
+    }
+}
 
 static LOG: OnceLock<fn(&str)> = OnceLock::new();
 

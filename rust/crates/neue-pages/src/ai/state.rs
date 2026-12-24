@@ -30,6 +30,7 @@ use super::demo::Demo;
 use super::directory::{Directory, Listed};
 use super::in_world::InWorld;
 use super::joined;
+use super::notice::Ended;
 use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
 use super::review::Lesson;
@@ -172,6 +173,8 @@ pub struct AiState {
     pub(super) asks: Option<Ask>,
     pub(super) problem: Option<Problem>,
     pub(super) notice: Option<String>,
+    /// The answer that ended last, until the window has told of it ([`super::notice`]).
+    pub(super) ended: Option<Ended>,
     /// Ai's plan for the job in hand.
     pub(super) todos: Vec<String>,
     /// The connection, its setting and the model the provider said answered.
@@ -378,6 +381,11 @@ impl AiState {
         self.answering.is_some()
     }
 
+    /// What it is doing while it answers, where it says.
+    pub(super) fn doing(&self) -> Option<&str> {
+        self.live.working.as_deref().or(self.live.status.as_deref())
+    }
+
     /// What answers from now on; what was running before it stops.
     pub fn runs_on(&mut self, run: Box<dyn Run>) {
         self.stop();
@@ -567,7 +575,8 @@ impl AiState {
         });
         self.does = (work.clone(), session.summarized);
         let (prefs, waker) = (app.settings().ai.clone(), app.waker.clone());
-        let with = Begin { session, connection, prefs, work, tools, calls, inbox, waker };
+        let device = app.builder.form.word();
+        let with = Begin { session, connection, prefs, device, work, tools, calls, inbox, waker };
         let begun = match &mut self.run {
             Some(run) => run.begin(with),
             None => Err("Answering is not in this version yet. The app you have now has it.".to_string()),
@@ -683,6 +692,8 @@ impl AiState {
                 self.answering = None;
                 let failed = problem.is_some();
                 self.problem = problem;
+                self.ended = (self.does.0 == Work::Answer)
+                    .then(|| Ended::of(self.session.as_ref(), self.problem.as_ref().map(|p| p.message.as_str())));
                 self.over();
                 if let (Work::Summary(_), before) = &self.does
                     && !failed

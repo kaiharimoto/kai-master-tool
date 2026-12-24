@@ -27,12 +27,14 @@ const CLI_RUN: &str = "cli-run";
 #[derive(Clone)]
 pub struct Models {
     root: DataRoot,
+    /// Whether a plan's command-line app runs on this device.
+    desk: bool,
     pub secrets: Secrets,
 }
 
 impl Models {
-    pub fn new(root: DataRoot, secrets: Secrets) -> Self {
-        Self { root, secrets }
+    pub fn new(root: DataRoot, secrets: Secrets, desk: bool) -> Self {
+        Self { root, desk, secrets }
     }
 
     /// `newBackend(connection, tools)`: a model of its own, its requests ended by `stop`; `served` is the app's tools as a
@@ -74,6 +76,9 @@ impl Models {
             Wire::ClaudeCli | Wire::CodexCli => {
                 let app = if provider.wire == Wire::ClaudeCli { CliApp::Claude } else { CliApp::Codex };
                 let label = provider.label;
+                if !self.desk {
+                    return Err(format!("{label} runs on the desktop app only."));
+                }
                 let lost = || format!("Set up {label} again: the app lost where it is installed.");
                 let program = connection.program.as_ref().ok_or_else(lost)?;
                 let served = served.ok_or_else(|| format!("The app could not open its tools to {label}."))?;

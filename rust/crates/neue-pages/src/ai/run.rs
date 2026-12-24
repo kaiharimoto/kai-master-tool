@@ -23,6 +23,8 @@ pub struct Begin {
     pub connection: AiConnection,
     /// The settings as they stand now: how hard it thinks, what it may do, whether it may read the web.
     pub prefs: AiPrefs,
+    /// What the app runs on, as its instructions say it: `desktop`, `tablet` or `phone`.
+    pub device: &'static str,
     /// What it is to do.
     pub work: Work,
     /// Every tool there is here; which are offered is the run's to work out.

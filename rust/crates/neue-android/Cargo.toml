@@ -21,6 +21,7 @@ neue-kit = { workspace = true }
 neue-pages = { workspace = true }
 neue-profile = { workspace = true }
 # Speaking and sounding, by their seam: the phone's recogniser and voice are Java's (`src/voice.rs`).
+neue-runs = { workspace = true }
 neue-sound = { workspace = true }
 neue-store = { workspace = true }
 # A take's camera, microphone and encoder, by their seam: the phone's are Java's (`Takes.java`).

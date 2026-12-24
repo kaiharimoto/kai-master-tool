@@ -26,7 +26,7 @@ use neue_pages::shell::BookLock;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
-use super::event;
+use super::{HoldsAwake, event};
 
 /// What a campaign holds this computer awake for, as the system shows it.
 const AWAKE: &str = "A Heavy Swarm campaign is running";
@@ -39,6 +39,8 @@ pub struct Brains {
     pub secrets: Secrets,
     pub books: BookLock,
     pub zone: fn(i64) -> i64,
+    /// A phone's way to stay alive out of sight.
+    phone: Option<HoldsAwake>,
     awake: Mutex<KeepAwake>,
 }
 
@@ -48,9 +50,9 @@ impl Brains {
         root: DataRoot,
         secrets: Secrets,
         books: BookLock,
-        zone: fn(i64) -> i64,
+        (zone, phone): (fn(i64) -> i64, Option<HoldsAwake>),
     ) -> Self {
-        Self { wishes, beat, root, secrets, books, zone, awake: Mutex::default() }
+        Self { wishes, beat, root, secrets, books, zone, phone, awake: Mutex::default() }
     }
 
     fn awake(&self) -> std::sync::MutexGuard<'_, KeepAwake> {
@@ -86,8 +88,12 @@ impl sleep::Home for Brains {
         batches::of(connection, key.as_deref(), stop)
     }
 
-    /// Only a phone's screen is kept on for a sleep.
-    fn awake(&self, _: Option<(&str, &str)>) {}
+    /// Only a phone stops an app nobody looks at.
+    fn awake(&self, words: Option<(&str, &str)>) {
+        if let Some(holds) = self.phone {
+            holds("sleep", words);
+        }
+    }
 }
 
 impl swarm::Home for Brains {

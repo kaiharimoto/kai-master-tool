@@ -139,7 +139,7 @@ mod tests {
     fn a_set_is_asked_over_the_wire_and_graded() {
         let folder = DataRoot::scratch().expect("a folder");
         let root = folder.root().clone();
-        let models = Models::new(root.clone(), Secrets::new(root.clone(), None));
+        let models = Models::new(root.clone(), Secrets::new(root.clone(), None), true);
         let mut desk = Desk { models, traces: Traces::new(root, Arc::new(Still)), exam: None };
         let of = |provider: &str, base: &str| -> AiConnection {
             let text = format!(r#"{{"id":"c","provider":"{provider}","model":"made-up","baseUrl":"{base}"}}"#);

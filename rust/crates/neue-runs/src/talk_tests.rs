@@ -84,7 +84,7 @@ fn desk() -> (Scratch, DataRoot, Desktop) {
             version: "1.2.3".into(),
             root: root.clone(),
             talker,
-            models: Models::new(root, secrets),
+            models: Models::new(root, secrets, true),
             runs: None,
             talk: None,
             served: None,
@@ -107,6 +107,7 @@ fn begin(connection: AiConnection) -> Begin {
         session,
         connection,
         prefs,
+        device: "desktop",
         work: Work::Answer,
         tools: Vec::new(),
         calls: Calls::default(),
@@ -207,7 +208,7 @@ fn a_server_that_is_not_there_is_said() {
 #[test]
 fn what_cannot_answer_yet_says_why_and_asks_nobody() {
     let folder = DataRoot::scratch().expect("a folder");
-    let models = Models::new(folder.root().clone(), Secrets::new(folder.root().clone(), None));
+    let models = Models::new(folder.root().clone(), Secrets::new(folder.root().clone(), None), true);
     let model = |of: AiConnection| models.backend(&of, None, &Stop::new());
     let why = |provider: &str, base: &str| model(connection(provider, base)).err().expect("refused");
     assert_eq!(why("nobody", ""), "Unknown provider nobody");

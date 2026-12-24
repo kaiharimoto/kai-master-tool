@@ -68,7 +68,8 @@ import java.util.List;
  *       is drawn in ({@link #page}) only while it is.
  *   <li>Android's certificate verifier made ready for the network before Rust asks it anything.
  *   <li>A crash still to show is {@link StartActivity}'s: this activity then hands over and starts nothing of Rust's.
- *   <li>The walk's extras, in a debug build alone: the made-up scene seeded ({@code neue.seed}), a crash provoked
+ *   <li>The walk's extras, in a debug build alone: the made-up scene seeded ({@code neue.seed}), with Ai on a made-up
+ *       model where one is named ({@code neue.ai}), a crash provoked
  *       ({@code neue.crash}), a document or a picture handed in by the path the picker's answer takes ({@code
  *       neue.document}, {@code neue.picture}), an export written to a file of the app's ({@code neue.export}), a share
  *       ({@code neue.share}) and a request to the pool's host ({@code neue.net}).
@@ -957,7 +958,15 @@ public final class NeueActivity extends GameActivity {
     /** The made-up scene from the debug APK's assets into files/seed, which Rust reads once and takes away. */
     private void seedScene() {
         try {
-            copy(getAssets(), "scene", new File(getFilesDir(), "seed"));
+            File seed = new File(getFilesDir(), "seed");
+            copy(getAssets(), "scene", seed);
+            // Where a made-up model of the walk's answers, for Ai to be on with.
+            String model = getIntent().getStringExtra("neue.ai");
+            if (model != null) {
+                try (OutputStream out = new FileOutputStream(new File(seed, "ai"))) {
+                    out.write(model.getBytes(StandardCharsets.UTF_8));
+                }
+            }
         } catch (IOException e) {
             Log.w("NeueStart", "the scene was not copied: " + e);
         }

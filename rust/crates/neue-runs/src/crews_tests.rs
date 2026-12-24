@@ -17,6 +17,7 @@ use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{self, CLOCK, FREE_HAND, RunBudget, RunProfile};
 use neue_core::ai::evidence::ledger::{self, Status};
+use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::json::{self, Element};
@@ -26,8 +27,9 @@ use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_net::live::Stop;
 use neue_pages::ai::crews::{self, Engine};
-use neue_pages::ai::setup::secret_name;
+use neue_pages::ai::setup::{Ran, Ways, secret_name};
 use neue_pages::ai::{AiState, hands};
+use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::tools::crews::Waits;
 use neue_profile::{DataRoot, Scratch};
@@ -108,11 +110,25 @@ struct Room {
 
 impl Room {
     fn new(mind: impl Fn(&str) -> Says + Send + Sync + 'static) -> (Self, Arc<Mutex<Vec<String>>>) {
+        Self::on(None, mind)
+    }
+
+    /// On a phone: its screen, and the system it is kept alive by.
+    fn on(
+        phone: Option<crate::HoldsAwake>,
+        mind: impl Fn(&str) -> Says + Send + Sync + 'static,
+    ) -> (Self, Arc<Mutex<Vec<String>>>) {
         let (at, asked) = model(Arc::new(mind));
         let folder = DataRoot::scratch().expect("a folder");
         let root = folder.root().clone();
         let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, Box::new(|_| {}));
-        host.set_window(1400, 900, 1.0);
+        if phone.is_some() {
+            host.app.android = true;
+            host.app.builder.form = Form::Phone { tall: true };
+            host.set_window(1080, 2400, 2.625);
+        } else {
+            host.set_window(1400, 900, 1.0);
+        }
         let connection: AiConnection = kotlinx::constant(&format!(
             r#"{{"id":"c","provider":"custom","label":"Paper Lamp","model":"lamp","baseUrl":"{at}"}}"#
         ));
@@ -125,7 +141,11 @@ impl Room {
         });
         let secrets = Secrets::new(root.clone(), None);
         secrets.put(&secret_name("c"), KEY).expect("kept");
-        let runs = talk::answers(&mut host.app, root.clone(), secrets, Arc::new(crate::machine::Here));
+        let place = match phone {
+            Some(_) => crate::Place { ways: Arc::new(NoPrograms), awake: phone },
+            None => crate::Place::desk(),
+        };
+        let runs = talk::answers(&mut host.app, root.clone(), secrets, &place);
         (Room { host, runs, root, _folder: folder }, asked)
     }
 
@@ -568,4 +588,86 @@ fn a_spent_budget_stops_the_root_before_its_next_tool() {
     assert!(why.contains("budget of $1 is spent"), "{why}");
     let none = policy.before_root_tool("another");
     assert_eq!(waited(&mut room, "the way", none), None, "a conversation under no budget goes on");
+}
+
+/// A phone, as the setup sees it: the network alone.
+struct NoPrograms;
+
+impl Ways for NoPrograms {
+    fn runs_apps(&self) -> bool {
+        false
+    }
+    fn os(&self) -> Os {
+        Os::Android
+    }
+    fn env(&self, _: &str) -> Option<String> {
+        None
+    }
+    fn which(&self, _: &str, _: Option<&str>) -> Option<String> {
+        None
+    }
+    fn run(&self, _: &[&str], _: u64) -> Ran {
+        Ran { exit: -1, ..Ran::default() }
+    }
+    fn open_terminal(&self, _: &str) -> bool {
+        false
+    }
+    fn models(&self, _: &'static Provider, _: &str, _: Option<&str>) -> Result<Vec<String>, String> {
+        Err("Nobody asks.".into())
+    }
+    fn calls_tools(&self, _: &'static Provider, _: &str, _: &str, _: &str) -> bool {
+        true
+    }
+    fn watches(&self, _: &str) -> Result<String, String> {
+        Err("Nobody asks.".into())
+    }
+}
+
+/// A phone answers over the network with the tools a phone has: a helper is one more request of its own, and what starts
+/// agents is neither offered nor, called all the same, done.
+#[test]
+fn a_phone_answers_with_a_helper_and_without_agents() {
+    let (mut room, asked) = Room::on(Some(|_, _| ()), |body| {
+        if body.contains("You are a helper") {
+            return Says::Words("There are three.");
+        }
+        match body.matches("\"role\":\"tool\"").count() {
+            0 => Says::Calls("agent_spawn", r#"{"role":"scout","brief":"The job is lanterns"}"#),
+            1 => Says::Calls("schedule_run", "{}"),
+            2 => Says::Calls("delegate", r#"{"task":"Count the lanterns"}"#),
+            _ => Says::Words("The helper found three."),
+        }
+    });
+    room.says("How many lanterns?");
+    let talk = room.answered();
+    assert_eq!(talk.turns.last().expect("a turn").text(), "The helper found three.");
+    assert!(room.runs.crews().shown(&talk.id).is_none(), "no crew was begun");
+    let bodies = asked.lock().expect("held").clone();
+    let (first, last) = (&bodies[0], bodies.last().expect("asked"));
+    assert!(first.contains("\"name\":\"delegate\"") && !first.contains("\"name\":\"agent_spawn\""), "{first}");
+    assert!(first.contains("phone"), "its instructions say where it is");
+    for said in ["There is no tool agent_spawn", "There is no tool schedule_run", "There are three."] {
+        assert!(last.contains(said), "{said}: {last}");
+    }
+}
+
+/// A plan's command-line app, brought to a phone by a sync, says where it runs.
+#[test]
+fn a_plans_app_does_not_answer_on_a_phone() {
+    let (mut room, asked) = Room::on(Some(|_, _| ()), |_| Says::Words("Never."));
+    room.host.app.update_settings(|s| {
+        s.ai.connections =
+            vec![kotlinx::constant(r#"{"id":"c","provider":"claude-code","label":"A plan","program":"/opt/plan"}"#)];
+    });
+    room.says("How many lanterns?");
+    room.until("the reason", |room| {
+        room.host
+            .lay_out()?
+            .placed
+            .readings()
+            .iter()
+            .any(|r| r.value.contains("runs on the desktop app only."))
+            .then_some(())
+    });
+    assert!(asked.lock().expect("held").is_empty());
 }
