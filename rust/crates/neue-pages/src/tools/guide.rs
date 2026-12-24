@@ -2,7 +2,6 @@
 //! the writer's side of what its editor suggested. A book this version cannot read is never written over.
 
 use neue_core::ai::evidence::evidence::{self, Source};
-use neue_core::ai::evidence::numbers;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::providers::model_names;
 use neue_core::ai::report::book::book_notes::{self, BookNotes};
@@ -19,7 +18,7 @@ use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
 
 use super::decks::{print, stored};
-use super::memory::about;
+use super::memory::{about, admitted_source};
 use super::{Answer, Desk, Group, Reply, files};
 use crate::library::now;
 
@@ -116,15 +115,18 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     } else {
         None
     };
-    // A chapter's numbers are held to the facts, to what the conversation computed and to the notes on the deck.
-    let (bare, rest): (Vec<Source>, Vec<Source>) =
-        evidence::sources(desk.ran()).into_iter().partition(|s| numbers::BARE_TOOLS.contains(&s.tool.as_str()));
-    let said = |all: Vec<Source>| all.into_iter().map(|s| s.content).collect::<Vec<_>>();
-    let entries: Vec<String> = ai_memory::parse(&notes).entries.iter().map(|e| format!("- {e}")).collect();
-    let mut sources = said(rest);
-    sources.push(entries.join("\n"));
-    let calculated = said(bare);
-    let proofs = Proofs { sources: &sources, calculated: &calculated, review_notes: review.as_ref() };
+    // A chapter's numbers are held to the facts, to what the conversation computed and to the notes on the deck. One of Ai's own
+    // code vouches only while its package is admitted on this device, as in the guide.
+    let entries = ai_memory::parse(&notes).entries;
+    let code = desk.prefs().code_proofs;
+    let admitted = |s: &Source| code && admitted_source(app, &id, &s.content);
+    let held = evidence::for_book(&evidence::sources(desk.ran()), &entries, &admitted);
+    let proofs = Proofs {
+        sources: &held.sources,
+        calculated: &held.calculated,
+        heard: &held.heard,
+        review_notes: review.as_ref(),
+    };
     let result = reader_guide_tool::run(&book, i, &ctx, &proofs).map_err(|why| why.what)?;
     if !result.ok {
         return no(result.message);

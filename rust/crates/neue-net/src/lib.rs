@@ -13,8 +13,13 @@
 
 pub mod browser;
 pub mod door;
+pub mod door_relay;
+pub mod identity;
+mod line;
 pub mod live;
+pub mod phone_link;
 pub mod releases;
+pub mod remote_server;
 pub mod table;
 
 use std::io::Read;

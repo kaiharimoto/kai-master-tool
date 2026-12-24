@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.pages
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.NeueHolders
 import androidx.compose.foundation.layout.Column
@@ -33,7 +35,8 @@ internal fun SidingPage(webs: Webs, state: DeckBuilderState, neue: NeueState, re
     if (!webs.loaded) return
     val target = webs.sidingDeckId ?: state.deckId
     if (target == null) {
-        Column(Modifier.fillMaxSize()) {
+        // It scrolls: with large letters on a phone its one action was under the page's foot (B529).
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             PageHeader(numeral = 3, title = "Siding", subtitle = state.deckName.ifBlank { "An unsaved deck" })
             EmptyState(
                 "Save this deck to side it.",

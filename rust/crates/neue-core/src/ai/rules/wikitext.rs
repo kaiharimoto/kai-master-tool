@@ -6,6 +6,7 @@
 //!
 //! Parity lane: `ai-rules`.
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use crate::ai::web::html_text;
@@ -87,10 +88,38 @@ pattern!(MAGIC_WORD, false, "__[A-Z]+__");
 pattern!(LINE_END, false, r"\s*\n\s*");
 pattern!(SPACES, false, "[ \t\u{A0}]{2,}");
 
+/// The most templates and links inside each other that are read. Each is read by a call inside the last one's, and anyone may
+/// write a page: Kotlin throws and its caller says so, but here a few thousand would stop the app.
+const DEEPEST: usize = 40;
+
+/// `s` with the marks of what stands deeper than [`DEEPEST`] left out, and its words kept.
+fn shallow(s: &str) -> Cow<'_, str> {
+    let mut out = String::new();
+    let (mut from, mut at, mut depth) = (0, 0, 0_usize);
+    while let Some(mark) = s[at..].find(['{', '[', '}', ']']).map(|i| at + i) {
+        let opens = s[mark..].starts_with("{{") || s[mark..].starts_with("[[");
+        if !opens && !s[mark..].starts_with("}}") && !s[mark..].starts_with("]]") {
+            at = mark + 1;
+            continue;
+        }
+        at = mark + 2;
+        if depth + usize::from(opens) > DEEPEST {
+            out.push_str(&s[from..mark]);
+            from = at;
+        }
+        depth = if opens { depth + 1 } else { depth.saturating_sub(1) };
+    }
+    if from == 0 {
+        return Cow::Borrowed(s);
+    }
+    out.push_str(&s[from..]);
+    Cow::Owned(out)
+}
+
 /// `plain(wikitext)`.
 #[must_use]
 pub fn plain(wikitext: &str) -> String {
-    let s = expand_templates(&strip_refs(&strip_comments(wikitext)));
+    let s = expand_templates(&strip_refs(&strip_comments(&shallow(wikitext))));
     let s = EXTERNAL_LINK.replace(&links(&s), "$2");
     let s = BR.replace(&BOLD_ITALIC.replace(&s, ""), "\n");
     let s = MAGIC_WORD.replace(&HTML_TAG.replace(&s, ""), "");
@@ -455,4 +484,31 @@ fn lines(s: &str) -> String {
         blank = false;
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_of_templates_inside_each_other_is_read() {
+        let small = std::thread::Builder::new().stack_size(1024 * 1024).spawn(|| {
+            for (open, close) in [("{{card|", "}}"), ("[[a|", "]]"), ("{{card|[[a|", "]]}}")] {
+                let page = format!("before {}a word{} after", open.repeat(2_000), close.repeat(2_000));
+                let read = plain(&page);
+                assert!(read.starts_with("before") && read.ends_with("after"), "{open}");
+                assert_eq!(rulings(&format!("== Rulings ==\n* {page}")).len(), 1, "{open}");
+                assert_eq!(sections(&format!("== One ==\n{page}")).len(), 1, "{open}");
+            }
+        });
+        small.expect("a thread").join().expect("read to its end");
+    }
+
+    #[test]
+    fn what_a_page_holds_is_kept_whole() {
+        let deep = format!("{}a{}", "{{card|".repeat(DEEPEST), "}}".repeat(DEEPEST));
+        assert!(matches!(shallow(&deep), Cow::Borrowed(_)));
+        let left = shallow(&format!("[[x|{deep}]] {{{{b}}}}")).into_owned();
+        assert_eq!(left, format!("[[x|{}card|a{}]] {{{{b}}}}", "{{card|".repeat(39), "}}".repeat(39)));
+    }
 }

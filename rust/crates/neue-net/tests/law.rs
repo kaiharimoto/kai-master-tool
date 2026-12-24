@@ -14,8 +14,14 @@ const LIVE: &str = "live.rs";
 /// The app's own server, which answers and asks nobody.
 const DOOR: &str = "door.rs";
 
+/// The phone remote: the desk's server, the phone's link, and what both speak over.
+const REMOTE: [&str; 3] = ["remote_server.rs", "phone_link.rs", "line.rs"];
+
+/// The remote's way through the Lounge's door, the phone's end and the desk's.
+const RELAY: &str = "door_relay.rs";
+
 fn source() -> String {
-    read(|name| ![TABLE, LIVE, DOOR].contains(&name))
+    read(|name| ![TABLE, LIVE, DOOR, RELAY].contains(&name) && !REMOTE.contains(&name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -150,4 +156,45 @@ fn a_door_answers_and_asks_nobody() {
     assert!(
         judged < code.find("from.just(n)").expect("read") && judged < code.find("serves.answer(").expect("answered")
     );
+}
+
+/// The remote listens in one place, after its address is judged; the phone's link reaches the desk a code names and nobody
+/// else, over the one handshake there is.
+#[test]
+fn the_remote_listens_at_home_and_reaches_only_its_desk() {
+    let of = |file: &str| -> String {
+        let all = read(|name| name == file);
+        let code = all.split("#[cfg(test)]").next().expect("the code");
+        code.lines().filter(|l| !l.trim_ascii_start().starts_with("//")).collect::<Vec<_>>().join("\n")
+    };
+    let [server, link, words] = REMOTE.map(of);
+    for code in [&server, &link, &words] {
+        for word in ["ureq", "UdpSocket", "ToSocketAddrs", "lookup_host", "println", "http://"] {
+            assert!(!code.contains(word), "{word}");
+        }
+    }
+    assert_eq!((server.matches("TcpListener::bind").count(), server.matches("TcpStream::connect").count()), (1, 1));
+    let judged = server.find("if !lan(address)").expect("judged");
+    assert!(judged < server.find("TcpListener::bind").expect("listens"));
+    assert_eq!(link.matches("TcpStream::connect").count(), 1);
+    assert!(!link.contains("TcpListener") && !words.contains("TcpStream::connect") && !words.contains("TcpListener"));
+    // Who anybody is, is judged in one file, and nowhere believed without it.
+    for code in [&server, &link, &words, &source().replace(&read(|name| name == "identity.rs"), "")] {
+        for word in ["dangerous()", "assertion()", "with_no_client_auth"] {
+            assert!(!code.contains(word), "{word}");
+        }
+    }
+}
+
+/// The way through the door goes to the address the desk named, by the system's own trust, and to this device's own port.
+#[test]
+fn the_way_through_the_door_is_trusted_by_the_system_alone() {
+    let all = read(|name| name == RELAY);
+    let code = all.split("#[cfg(test)]").next().expect("the code");
+    for word in ["dangerous()", "ureq", "TcpListener", "println", "http://", "Origin:", "Cookie"] {
+        assert!(!code.contains(word), "{word}");
+    }
+    assert_eq!(code.matches("TcpStream::connect").count(), 2);
+    assert_eq!(code.matches("TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))").count(), 1);
+    assert_eq!(code.matches("BuilderVerifierExt::with_platform_verifier").count(), 1);
 }

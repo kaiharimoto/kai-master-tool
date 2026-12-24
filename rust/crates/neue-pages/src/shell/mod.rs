@@ -15,6 +15,7 @@ mod field;
 mod help;
 mod keys;
 mod menu;
+mod meter;
 mod notes;
 mod page;
 mod palette;
@@ -41,6 +42,7 @@ pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
+pub use meter::FrameMeter;
 pub use notes::{Note, Notes};
 pub use page::{Bar, Claim, Drawn, HOLD, Hold, Items, More, Page, PageId, Room};
 pub use palette::{Command, keys};
@@ -49,6 +51,7 @@ pub use waker::Waker;
 
 use crate::builder::Form;
 use crate::desk::{Input, Outcome};
+use crate::operator;
 use crate::pages;
 use pointer::Hands;
 
@@ -281,7 +284,7 @@ impl Shell {
         if ime > 0 {
             column.push(Node::space().with(Modifier::Height(ime)));
         } else if below > 0 {
-            column.push(rail::tabs(kit, self.on));
+            column.push(rail::tabs(kit, self.on, width));
         }
         let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
         let standing =
@@ -314,6 +317,7 @@ impl Shell {
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
         layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
+        layers.extend(meter::draw(kit, app));
         if layers.len() == 1 {
             return layers.remove(0);
         }
@@ -371,6 +375,7 @@ impl Shell {
         let on = pointer.and_then(|(x, y)| drawn.placed.pressed(x, y));
         let rested = on.is_some_and(|(press, _)| press.name != VEIL);
         outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.lives(app, rested, time))) == Some(true);
+        outcome.redraw |= operator::tick(app, time);
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;
             outcome.redraw = true;
@@ -463,7 +468,8 @@ impl Shell {
         let dialog = dialog.filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
         let over = app.top_dialog().and_then(Dialog::wakes);
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, dialog, menu, over]
+        let claude = operator::next(app);
+        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, dialog, menu, over, claude]
             .into_iter()
             .flatten()
             .min()

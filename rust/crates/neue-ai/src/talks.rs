@@ -227,12 +227,19 @@ impl Kept {
         listed.push((name.to_string(), stamp, what));
     }
 
+    /// Where a picture is, by its name in a conversation: a file inside the pictures' own folder, wherever a link leads.
+    fn pictures_own(&self, file: &str) -> Option<String> {
+        let relative = format!("ai/images/{}", file.strip_prefix("images/")?);
+        let real = |of: &str| self.root.file_path(of).ok()?.canonicalize().ok();
+        real(&relative)?.starts_with(real("ai/images")?).then_some(relative)
+    }
+
     fn picture(&self, file: &str) -> Option<String> {
         let mut ready = held(&self.pictures);
         let known = ready.iter().position(|(f, _)| f == file).map(|at| ready.remove(at));
         let found = match known {
             Some(found) => found,
-            None => (file.to_string(), base64(&self.root.read(&format!("ai/{file}")).ok()?)),
+            None => (file.to_string(), base64(&self.root.read(&self.pictures_own(file)?).ok()?)),
         };
         let data = found.1.clone();
         if ready.len() == READY {
