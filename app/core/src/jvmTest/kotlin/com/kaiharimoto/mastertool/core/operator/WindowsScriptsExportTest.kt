@@ -45,6 +45,8 @@ class WindowsScriptsExportTest {
             // The tenth is whether the check asks for the server too (Unattended.needsServer); off, as a desk with the operator off.
             10 to arrayOf<Any?>(NEW, KEPT, EXE, ALIVE, VERSION, FROM, LOG, PID, QUIT, false),
         )?.let { written["update.cmd"] = it }
+        // The same as an update asked for through the operator, whose server was open: the new build's has to open too.
+        call("windows", 10 to arrayOf<Any?>(NEW, KEPT, EXE, ALIVE, VERSION, FROM, LOG, PID, QUIT, true))?.let { written["update-served.cmd"] = it }
         call(
             "windowsRollback",
             8 to arrayOf<Any?>(NEW, KEPT, EXE, VERSION, FROM, LOG, PID, "three crashes within the hour"),

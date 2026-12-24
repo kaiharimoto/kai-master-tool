@@ -101,8 +101,9 @@ impl SharedPool {
 }
 
 /// The app read now for a script of a world's.
-pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches) -> Host {
-    for region in [Format::Tcg, Format::Ocg] {
+pub(super) fn take(app: &mut App, pool: &mut SharedPool, reaches: Reaches, kept: bool) -> Host {
+    // Where the outside is not allowed, a script reads the lists there are.
+    for region in [Format::Tcg, Format::Ocg].into_iter().filter(|_| !kept) {
         if region == app.builder.format || app.held::<Banlists>().is_some_and(|b| b.of(region).is_some()) {
             banlists::ask(app, region);
         }

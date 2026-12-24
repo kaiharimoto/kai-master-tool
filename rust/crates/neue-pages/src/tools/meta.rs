@@ -168,7 +168,8 @@ fn as_of(
         return then(app, Ok(Some(AsOf { day, list: None })));
     };
     let on = day.clone();
-    list_on(app, region, &on, move |app, dated| {
+    // Whoever asks may reach outside, or the call was refused.
+    list_on(app, region, &on, false, move |app, dated| {
         then(app, dated.map(|dated| Some(AsOf { day, list: Some((region, dated)) })))
     })
 }
@@ -970,10 +971,9 @@ fn field_compare(app: &mut App, seen: &Seen, i: &Object) -> Reply {
                 let like = || clusters.iter().find(|c| kotlin::contains_ignore_case(&c.name, asked));
                 let Some(cluster) = same.or_else(like) else {
                     let names: Vec<&str> = clusters.iter().map(|c| c.name.as_str()).collect();
-                    return Answer::fail(format!(
-                        "No strategy called \u{201c}{asked}\u{201d} in this field. They are: {}.",
-                        names.join(", ")
-                    ));
+                    let no = format!("No strategy called \u{201c}{asked}\u{201d} in this field");
+                    let said = format!("{no}. They are:\n{}", untrusted::wrap("YGOPRODeck field", &names.join(", ")));
+                    return Answer { is_error: true, ..Answer::ok(said, no) };
                 };
                 (cluster, None)
             } else {

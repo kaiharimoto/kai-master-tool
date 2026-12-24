@@ -88,7 +88,7 @@ impl Helpers {
         let (agent, study, until) = (desk.caller.agent.clone(), desk.caller.study.clone(), ending.clone());
         let mut runner = Runner {
             calls: self.calls.clone(),
-            caller: Arc::new(move || Caller { agent: agent.clone(), study: study.clone(), operator: None }),
+            caller: Arc::new(move || Caller { agent: agent.clone(), study: study.clone(), ..Caller::default() }),
             until: Box::new(move |end| {
                 until.also(end);
                 Box::new(())

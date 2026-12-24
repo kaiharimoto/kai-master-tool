@@ -487,8 +487,9 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     private fun marks(): CheckIns.Marks = synchronized(marksLock) { CheckIns.read(runCatching { marksFile.takeIf { it.isFile }?.readText() }.getOrNull()) }
 
     private fun keepMarks(change: (CheckIns.Marks) -> CheckIns.Marks) = synchronized(marksLock) {
-        // Marks that are there and cannot be read are not none: left as they are, and said below (B430).
-        runCatching { writeWhole(marksFile, CheckIns.write(change(FileToChange.read(marksFile, CheckIns.FILE) { CheckIns.read(it) } ?: CheckIns.read(null)))) }
+        // Marks that are there and cannot be read are not none: left as they are, and said below (B430). Marks that say nothing
+        // this version knows start afresh: at worst a missed check-in is said once more.
+        runCatching { writeWhole(marksFile, CheckIns.write(change(FileToChange.read(marksFile, CheckIns.FILE, { CheckIns.read(it) }) ?: CheckIns.read(null)))) }
             .onFailure { DiagnosticLog.event("Claude at your desk: the check-ins' marks could not be kept: ${it.javaClass.simpleName}") }
     }
 

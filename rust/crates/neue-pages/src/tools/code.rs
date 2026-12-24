@@ -27,7 +27,7 @@ use super::helpers::Helpers;
 use super::{Answer, Desk, Reply, files, units};
 use crate::library::now;
 use crate::shell::App;
-use crate::world::{Worlds, on_worlds};
+use crate::world::on_worlds;
 
 /// `RUN_MS`: one run of a package.
 const RUN_MS: u64 = 30_000;
@@ -69,8 +69,16 @@ impl WorldHost for CardsAndDecks {
     }
 }
 
-fn host(app: &mut App) -> Host {
-    Arc::new(CardsAndDecks(on_worlds(app, Worlds::host_now)))
+/// The app as a package reads it now; a call that may reach nothing outside has the banlists as they are kept.
+fn host(desk: &mut Desk<'_>) -> Host {
+    let kept = desk.caller.within.kept_lists;
+    let read = on_worlds(desk.app, |w, app| {
+        w.kept_lists = kept;
+        let read = w.host_now(app);
+        w.kept_lists = false;
+        read
+    });
+    Arc::new(CardsAndDecks(read))
 }
 
 /// `sandboxed(host, code, millis)`: `code` in the World's engine, with its limits of steps, time and memory.
@@ -295,7 +303,7 @@ fn judge(
     kept: Kept,
     says: impl Fn(&App, &Kept, &Admission) -> Result<Answer, String> + 'static,
 ) -> Result<Reply, String> {
-    let judging = Judging { p: kept.p.clone(), host: host(desk.app), phone: desk.app.builder.form.phone() };
+    let judging = Judging { p: kept.p.clone(), host: host(desk), phone: desk.app.builder.form.phone() };
     let on = connection(desk);
     helpers.away(
         desk,
@@ -359,7 +367,7 @@ fn ran(
     }
     let args = if kotlin::is_blank(args) { "{}" } else { args };
     let script = package_harness::run(&kept.p.main, args, package_harness::SEED);
-    let (host, library) = (host(desk.app), library.to_string());
+    let (host, library) = (host(desk), library.to_string());
     helpers.away(
         desk,
         "a package of code",

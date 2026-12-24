@@ -89,5 +89,16 @@
   {"name": "teach-seminar-dark", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/teach-seminar.talk.json", "--save=true", "--theme=ink"]},
   {"name": "teach-material", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/teach.talk.json", "--save=true", "--look=material", "--material-motion=false"]},
   {"name": "tables-lying", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/tables.talk.json", "--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--touch=true"]},
-  {"name": "queue-lying", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/queue.talk.json", "--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--touch=true"]}
+  {"name": "queue-lying", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/queue.talk.json", "--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--touch=true"]},
+  {"name": "brain", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/brain.talk.json", "--save=true"]},
+  {"name": "brain-you", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/brain-you.talk.json", "--save=true"]},
+  {"name": "notes", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/notes.talk.json", "--save=true"]},
+  {"name": "notes-new", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/notes-new.talk.json", "--save=true"]},
+  {"name": "profile", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/profile.talk.json", "--save=true"]},
+  {"name": "forget", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/forget.talk.json", "--save=true"]},
+  {"name": "brain-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/brain.talk.json", "--save=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
+  {"name": "notes-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/notes.talk.json", "--save=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]},
+  {"name": "notes-dark", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/notes.talk.json", "--save=true", "--theme=ink"]},
+  {"name": "scores", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/trust.talk.json", "--save=true"]},
+  {"name": "scores-phone", "args": ["--ai-off=false", "--ai=talk", "--ai-step=<repo>/fixtures/ui/ai/trust.talk.json", "--save=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--touch=true"]}
 ]
