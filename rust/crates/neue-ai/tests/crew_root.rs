@@ -126,6 +126,32 @@ fn why(room: &Room, conversation: &str) -> Option<String> {
     room.crews.of(conversation).entries().iter().rev().find_map(|e| e.why.clone())
 }
 
+/// `aSummaryIsCountedAgainstTheSwarmsBudget`: what a long conversation's summary costs is its swarm's budget's too, once.
+#[test]
+fn a_summary_is_counted_against_the_swarms_budget() {
+    let room = Room::new();
+    held(&room.desk.prefs).connections[0].window = Some(12_000);
+    let mut session = asking("s-sum", "Begin.");
+    for n in 1..=12 {
+        let said = format!("{n} {}", "word ".repeat(1_200));
+        session.turns.push(ChatTurn::assistant(&said, 1));
+        session.turns.push(ChatTurn::user(&said, None, 1, Vec::new()));
+    }
+    session.turns.push(ChatTurn::assistant("So.", 1));
+    session.turns.push(ChatTurn::user("Go on.", None, 1, Vec::new()));
+    room.crews.begin("s-sum", &free(&[])).expect("begun");
+    let asked = Asked::default();
+    let going =
+        run(&room, &session, &asked, |_| round(vec![Part::of_text("In short: a plan.")], used(1_000, 10, None)));
+    let (last, problem) = to_the_end(&room, going);
+    assert_eq!(problem, None);
+    let asked = held(&asked).len();
+    assert!(asked > 1 && held(&room.desk.prefs).connections.len() == 1, "a summary, then the answer: {asked}");
+    let each = i64::try_from(asked).expect("a few") * 1_000;
+    assert_eq!(last.expect("the conversation").usage.input, each);
+    assert_eq!(room.crews.of("s-sum").snapshot().spent.input, each, "{asked} asked");
+}
+
 /// `aRootThatStopsEarlyIsCuedUntilItsPartsAreDone`.
 #[test]
 fn a_root_that_stops_early_is_cued_until_its_parts_are_done() {

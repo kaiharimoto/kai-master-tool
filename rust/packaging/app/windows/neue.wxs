@@ -40,6 +40,7 @@
     <DirectoryRef Id="LICENSES">
       <Component Id="Licenses" Guid="6E1B7E57-3D52-4C6B-8B73-54B7E4D3A902">
         <File Id="Licence" Source="$(var.Licence)" Name="LICENSE.txt" />
+        <File Id="Notices" Source="$(var.Notices)" Name="THIRD-PARTY.txt" />
         <RegistryValue Root="HKCU" Key="Software\kaiharimoto\NeueMasterTool" Name="licenses" Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RemoveLicenses" On="uninstall" />
       </Component>
@@ -62,6 +63,7 @@
       <ComponentRef Id="Licenses" />
       <ComponentRef Id="Desktop" />
       <ComponentRef Id="Menu" />
+      <ComponentGroupRef Id="FFmpeg" />
     </Feature>
   </Product>
 </Wix>

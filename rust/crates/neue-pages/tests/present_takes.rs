@@ -5,12 +5,14 @@
 mod common;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::time::Duration;
 
 use common::takes::{MadeUp, Table, present, table};
+use common::window::Window;
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::present::record::take::{Take, TakeEvent};
+use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
 use neue_pages::present::holder::Presentations;
@@ -550,4 +552,62 @@ fn on_a_phone_the_count_waits_for_the_camera_to_be_allowed() {
     t.pass(2_000);
     t.window.key("escape");
     assert!(t.kept()[0].camera.is_some(), "the first take has its camera");
+}
+
+/// The way `neue-android/walk.sh` takes a take on the emulators, by the names it presses there: a name that moves fails here
+/// before it fails there. Its dialogs' things it finds by their words (`neue-android/src/spoken.rs`).
+#[test]
+fn the_walk_on_android_finds_its_way_to_a_take() {
+    for (form, size, density) in [
+        (Form::Tablet, (2560, 1600), 2.0),
+        (Form::Phone { tall: false }, (2400, 1080), 2.625),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625),
+    ] {
+        let mut window = Window::over(form, size, density, PageId::Builder);
+        window.hands.app.android = true;
+        let devices = Arc::new(MadeUp::default());
+        takes::recorded_with(&mut window.hands.app, Arc::clone(&devices) as Arc<dyn Capture>);
+        let now = Arc::new(AtomicI64::new(1_000));
+        let clock = Arc::clone(&now);
+        takes::timed_by(&mut window.hands.app, Arc::new(move || clock.load(Ordering::SeqCst)));
+        let mut t = Table { window, devices, now };
+        t.window.hands.dispatch(Input::Key("6", true, false, false));
+        t.until("read", |t| t.window.hands.app.held::<Presentations>().is_some_and(|p| p.loaded));
+        t.window.tap("present:new");
+        // `draw_to`: a dialog longer than the screen is drawn up by a finger, as far as the walk's goes.
+        let tall = |t: &Table| t.window.hands.page.press_at("presentnew:camera").map_or(0.0, |r| r[3] - r[1]);
+        let (x, high) = (size.0 as f32 / 2.0, size.1 as f32);
+        for _ in 0..8 {
+            if tall(&t) < 40.0 {
+                t.window.hands.drag((x, high * 2.0 / 3.0), (x, high * 2.0 / 5.0), 30);
+                t.window.settled();
+            }
+        }
+        assert!(tall(&t) >= 40.0, "{form:?}: the camera is not reached");
+        t.window.tap("presentnew:camera");
+        t.window.tap("presentnew:blank");
+        t.window.hands.dispatch(Input::Key("r", true, true, false));
+        t.until("counting", |t| {
+            let phase = t.takes().recording.as_ref().map(|own| own.phase);
+            matches!(phase, Some(Phase::Counting(Some(_)))) && !t.takes().opens()
+        });
+        t.pass(3_000 + 4_000);
+        assert!(t.says("Recording") && !t.says("without"), "{form:?}: {:?}", t.window.said());
+        t.window.tap("present:take:mark");
+        t.pass(1_000);
+        t.window.tap("present:take:stop");
+        let take = t.kept().remove(0);
+        assert!(take.camera.is_some() && take.audio.is_some() && take.duration_ms >= 5_000, "{form:?}: {take:?}");
+        t.window.hands.shell.back(&mut t.window.hands.app);
+        t.until("shown", |t| t.says("Takes of "));
+        assert!(t.window.says("Render") && !t.window.says("Share"), "{form:?}: {:?}", t.window.said());
+        let path = t.place(&take, "Take 1.mp4");
+        std::fs::write(&path, vec![0; 2_000]).expect("written");
+        let next = Take { rendered: Some("Take 1.mp4".into()), rendered_codec: Some("h264".into()), ..take.clone() };
+        t.store().write(&next).expect("written");
+        t.window.hands.app.with(|takes: &mut Takes, app| takes.load(app, &take.presentation_id));
+        t.until("read", |t| !t.takes().busy());
+        t.press("Share");
+        assert_eq!(t.window.asked(), [Ask::KeepFile { name: "Take 1.mp4".into(), from: path }], "{form:?}");
+    }
 }

@@ -480,7 +480,13 @@ impl Swarms {
         let log = self.log(&c.id);
         let queued = log.iter().filter(|e| e.kind == kinds::UNIT_QUEUED && e.unit_kind == SEMINAR_READ);
         let taken: Vec<&str> = queued.map(|e| e.target.as_str()).collect();
-        let ready = |s: &Seminar| s.transcription.state == "done" || !s.speech.is_empty();
+        // Written out part-way it has words already, and its parts are not yet what they will be: one taken then is never read
+        // again (B445).
+        let ready = |s: &Seminar| match s.transcription.state.as_str() {
+            seminar::DONE => true,
+            seminar::PARTIAL => false,
+            _ => !s.speech.is_empty(),
+        };
         for s in self.seminars(&c.deck).iter().filter(|s| ready(s)) {
             for (k, chunk) in seminar_timeline::chunks(s, seminar_timeline::CHUNK).iter().enumerate() {
                 let target = format!("{}#{k}", s.id);

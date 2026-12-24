@@ -40,10 +40,10 @@ fn tried(folder: &Path) -> Result<Vec<String>, String> {
     let said = |error: std::io::Error| error.to_string();
     let scratch = DataRoot::scratch().map_err(|why| why.to_string())?;
     let home = scratch.root().file_path("home").map_err(|why| why.to_string())?;
-    let files = adopt::make(folder, &home).map_err(|why| why.to_string())?;
+    let (files, _) = adopt::make(folder, &home).map_err(|why| why.to_string())?;
     // As it was, laid out as a data folder is.
     let kept_beside = home.join("files");
-    for file in adopt::files_in(folder).map_err(said)? {
+    for file in adopt::files_in(folder).map_err(|why| why.to_string())? {
         let to = home.join(&file);
         fs::create_dir_all(to.parent().unwrap_or(&home)).map_err(said)?;
         fs::rename(kept_beside.join(&file), to).map_err(said)?;
@@ -54,9 +54,9 @@ fn tried(folder: &Path) -> Result<Vec<String>, String> {
     let first = fs::read(home.join(DATABASE)).map_err(said)?;
 
     let kept = adopt::keep(&home, FROM, Duration::ZERO).map_err(|why| why.to_string())?;
-    let (place, decks) = (kept.place.clone(), kept.held.decks.len());
-    if kept.files != files {
-        return Err(format!("{files} files to keep, {} kept", kept.files));
+    let (place, decks) = (kept.copy.place.clone(), kept.copy.held.decks.len());
+    if kept.copy.files != files {
+        return Err(format!("{files} files to keep, {} kept", kept.copy.files));
     }
     drop(kept);
     let settled = fs::read(home.join(&place).join(DATABASE)).map_err(said)?;
@@ -65,7 +65,7 @@ fn tried(folder: &Path) -> Result<Vec<String>, String> {
     let used = Connection::open(home.join(DATABASE)).map_err(|why| why.to_string())?;
     used.execute("DELETE FROM deckEntity", []).map_err(|why| why.to_string())?;
     drop(used);
-    for (at, file) in adopt::files_in(folder).map_err(said)?.iter().enumerate() {
+    for (at, file) in adopt::files_in(folder).map_err(|why| why.to_string())?.iter().enumerate() {
         let there = home.join(file);
         if at % 2 == 0 { fs::remove_file(there) } else { fs::write(there, b"written since") }.map_err(said)?;
     }
@@ -75,7 +75,7 @@ fn tried(folder: &Path) -> Result<Vec<String>, String> {
         return Err("the database did not come back as it was kept".to_string());
     }
     let mut wrong = 0usize;
-    for file in adopt::files_in(folder).map_err(said)? {
+    for file in adopt::files_in(folder).map_err(|why| why.to_string())? {
         let same = fs::read(home.join(&file)).is_ok_and(|now| fs::read(folder.join(&file)).is_ok_and(|was| was == now));
         wrong += usize::from(!same);
     }
