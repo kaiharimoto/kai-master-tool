@@ -267,9 +267,9 @@ Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68
   `walk_systems.py` does for Windows and the Mac was written from their documentation. It changes the machine it runs on.
 - **Not walked on a Mac**: a person's own Quit, and the button of the box a second start shows. Both need a leave a person gives.
 - **`operator-night.py`** ran whole on Linux, in a build made for tests: 756 calls in twelve hours, none refused, none over
-  0.8 s of real time. 24 clients that stopped answering cost 6 threads and 21 MB, all let go of within twenty minutes. The tunnel came
+  0.9 s of real time. 24 clients that stopped answering cost 6 threads and 21 MB, all let go of within twenty minutes. The tunnel came
   back each of five times, and the app after a close and after an end by force, its campaign with it.
-- **Memory** stands at 30 MB of its own, and 130 once Chessy has come. Without `MALLOC_ARENA_MAX=1` it climbs to 190 on Linux: glibc keeps
+- **Memory** stands at 30 MB of its own, and 130 to 150 once Chessy has come, and is level from then on. Without `MALLOC_ARENA_MAX=1` it climbs to 190 on Linux: glibc keeps
   what threads that ended let go of. Windows and the Mac have other heaps, and were not measured.
 - **Not in the clock**: the processor's time, the pretend servers' and the files' own dates, which are this computer's. So the
   digest leaves out ends it reads by a log's date.
