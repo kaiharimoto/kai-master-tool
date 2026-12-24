@@ -18,6 +18,7 @@ use neue_core::duel::mapper::board_query::BoardPreset;
 use neue_core::duel::mapper::board_read::BoardTraits;
 use neue_core::duel::mapper::compare::ablation::{self, Copies};
 use neue_core::duel::mapper::compare::version_compare::MapCache;
+use neue_core::duel::mapper::map_work::Crew;
 use neue_core::duel::mapper::mapper::{self as core, MapperSetup};
 use neue_core::duel::mapper::mapper_files;
 use neue_core::duel::mapper::starter_table;
@@ -529,7 +530,14 @@ fn each_card_is_measured_without_a_copy_of_it() {
     let total = mapper(&w).progress().expect("a run").total;
     over_with(&mut w);
     let kit = w.hands.app.held::<neue_pages::effects::Effects>().expect("read").kit(&w.hands.app);
-    let set = ablation::Settings { first: true, seed: 1, hands: 300, budget: RUN_BUDGET, stop: Rc::new(|| false) };
+    let set = ablation::Settings {
+        first: true,
+        seed: 1,
+        hands: 300,
+        budget: RUN_BUDGET,
+        stop: Rc::new(|| false),
+        crew: Crew::default(),
+    };
     let deck = goldfish_deck(&w.hands.app);
     let own = ablation::engine(&deck, Copies::One, &ask.read(), &kit, &mut MapCache::default(), &set);
     let rows = &mapper(&w).without().expect("on show").rows;

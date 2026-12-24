@@ -6,6 +6,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::super::map_search::MovePrior;
 use super::super::training_export::{self, DECK_ZONE, MapperVocab};
@@ -70,6 +71,9 @@ pub trait PriorNet {
     /// Lets go of what it holds: it is not run again.
     fn close(&self) {}
 }
+
+/// The same network again, for a thread of its own: a graph is one thread's.
+pub type Copies = Arc<dyn Fn() -> Rc<dyn PriorNet> + Send + Sync>;
 
 /// `NetInput.MAX_TOKENS`.
 pub const MAX_TOKENS: usize = 128;

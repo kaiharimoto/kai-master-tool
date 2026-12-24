@@ -281,11 +281,9 @@ fn the_plan_is_the_probe_s_until_the_person_sets_their_own() {
     assert_eq!((format!("{:?}", plan.tier).as_str(), plan.personal, plan.why.as_str()), ("M", true, "Yours."));
     w.click("mapper:train:batch:3");
     assert_eq!(app(&mut w).settings().mapper_train.plan.as_ref().map(|p| p.batch), Some(256));
-    // On the one thread a round maps on here, whatever the plan gives it; the plan is kept as it is, for Kotlin's app.
     app(&mut w).update_settings(|s| s.mapper_train.plan.as_mut().expect("theirs").workers = 6);
     w.settled();
-    says(&w, ", 1 engine worker, ");
-    assert_eq!(app(&mut w).settings().mapper_train.plan.as_ref().map(|p| p.workers), Some(6));
+    says(&w, ", 6 engine workers, ");
     w.click("mapper:train:probe");
     looked(&mut w);
     assert_eq!(
@@ -414,6 +412,50 @@ fn a_round_is_paused_between_two_steps_gone_on_with_and_ends_at_the_gate() {
 }
 
 /// A network that waited at the gate as the app closed is judged when the person asks, and nothing else is.
+/// The plan's workers map a round's hands and its gate, and what they write is the same with one of them, two or seven: the
+/// second round here is ordered by the first one's network, which each worker loads for itself.
+#[test]
+fn a_round_writes_the_same_records_with_any_number_of_workers() {
+    let round = |workers: i32| {
+        let made = Made::default();
+        let mut w = on_switched(&made);
+        small(&mut w);
+        w.click("mapper:train:tier:0");
+        w.click("mapper:train:tier:1");
+        app(&mut w).update_settings(|s| s.mapper_train.plan.as_mut().expect("theirs").workers = workers);
+        w.click("mapper:train:start");
+        rested(&mut w);
+        let read = |name: &str| fs::read_to_string(train(&w).join(name)).unwrap_or_else(|why| panic!("{name}: {why}"));
+        let first = [read("run/records-1.jsonl"), read("gate.json"), judged(&read("ladder.json"))];
+        // In use, whatever the gate said of it.
+        let ladder = train_ladder::decode(&read("ladder.json")).expect("reads");
+        let used = train_ladder::TrainLadder { in_use: 1, ..ladder };
+        fs::write(train(&w).join("ladder.json"), used.encode().expect("written")).expect("written");
+        let runs = made.0.runs.load(Ordering::SeqCst);
+        w.click("mapper:train:start");
+        rested(&mut w);
+        assert!(made.0.runs.load(Ordering::SeqCst) > runs, "the network is asked");
+        let read = |name: &str| fs::read_to_string(train(&w).join(name)).unwrap_or_else(|why| panic!("{name}: {why}"));
+        (first, [read("run/records-2.jsonl"), judged(&read("ladder.json"))])
+    };
+    let alone = round(1);
+    assert!(alone.0[0].lines().count() > 20 && alone.1[0] != alone.0[0]);
+    for workers in [2, 7] {
+        assert!(round(workers) == alone, "{workers} workers");
+    }
+}
+
+/// A ladder without the moments it was written at.
+fn judged(ladder: &str) -> String {
+    let mut ladder = train_ladder::decode(ladder).expect("reads");
+    for v in &mut ladder.versions {
+        v.at = 0;
+        v.rated.iter_mut().for_each(|r| r.at = 0);
+    }
+    ladder.gates.iter_mut().for_each(|g| g.at = 0);
+    format!("{ladder:?}")
+}
+
 #[test]
 fn a_network_that_waits_is_judged_when_it_is_asked() {
     let made = Made::default();

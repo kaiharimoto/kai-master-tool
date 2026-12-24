@@ -3,6 +3,7 @@
 //!
 //! Parity lane: `mapper-compare`.
 
+use crate::duel::mapper::map_work::Crew;
 use std::rc::Rc;
 
 use crate::duel::effects::goldfish::deck::GoldfishDeck;
@@ -243,6 +244,8 @@ pub struct Settings {
     pub budget: i32,
     /// `stop`.
     pub stop: Rc<dyn Fn() -> bool>,
+    /// `workers`: who maps. No answer is another for it.
+    pub crew: Crew,
 }
 
 /// `run(deck, swaps, ask, kit, cache, …)`: the deck against each swap on the same hands; a swap the guard refuses is
@@ -299,6 +302,7 @@ pub fn run_telling(
                     budget: set.budget,
                     recheck: 1,
                     sequential: false,
+                    crew: set.crew.clone(),
                     against: set.against.clone(),
                     ..CompareSetup::new(base.clone(), b, ask.clone())
                 };

@@ -4,7 +4,10 @@
 //!
 //! Parity lanes: `train-gate`, `train-loop`.
 
+use crate::duel::mapper::map_work::{Crew, OwnPrior};
+use crate::duel::mapper::train::net_prior::Copies;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::super::board_read;
 use super::super::map_deal::MapDeal;
@@ -235,14 +238,14 @@ pub(super) fn mapped(
     MapSearch::new(plan.kit, set).map(&t, &fodder)
 }
 
-/// `GateSet.build(deck, kit, hands, budget, exhaustive, workers, stop, done)`: the first hands whose whole maps end and hold a
+/// `GateSet.build(deck, kit, hands, budget, exhaustive, workers, stop, done)`, its maps `crew`'s: the first hands whose whole maps end and hold a
 /// choice, half going first and half second where the deck allows. `done` is told after each map; none when stopped.
 #[must_use]
 pub fn build(
     deck: &GoldfishDeck,
     kit: &GoldfishKit,
     sizes: &GateSizes,
-    workers: i32,
+    (workers, crew): (i32, &Crew),
     stop: &Stop,
     done: &mut dyn FnMut(),
 ) -> Option<GateSet> {
@@ -257,11 +260,12 @@ pub fn build(
         let mut i = at;
         while out.len() < need && i < from.len() {
             let part = &from[i..from.len().min(i + chunk)];
-            let maps = map_work::each(part.len(), &**stop, &mut |j| {
-                let m = mapped(&plan, &part[j], map_search::none(), None, stop);
-                done();
-                (m.complete && m.ends.len() >= 2).then(|| gate_deal(&part[j], &m, sizes.budget))
-            });
+            let budget = sizes.budget;
+            let one = |plan: &MapPlan<'_>, j: usize, halt: &Stop| {
+                let m = mapped(plan, &part[j], map_search::none(), None, halt);
+                (m.complete && m.ends.len() >= 2).then(|| gate_deal(&part[j], &m, budget))
+            };
+            let maps = map_work::each(&plan, crew, part.len(), stop, &one, &mut |_| done());
             if stop() {
                 return None;
             }
@@ -324,29 +328,55 @@ pub struct Measured {
     pub value_error: Vec<(String, f64)>,
 }
 
+/// The order `net` gives, whose vocabulary was asked for already.
+pub(super) fn order(net: Rc<dyn PriorNet>, vocab: Rc<MapperVocab>) -> Rc<dyn MovePrior> {
+    Rc::new(NetPrior::new(net, vocab, SLOTS).expect("a network of this vocabulary"))
+}
+
+/// The same order for each worker, from its own copy of the network.
+pub(super) fn own(copies: Option<&Copies>, vocab: &Rc<MapperVocab>) -> Option<OwnPrior> {
+    let (copies, vocab) = (copies?.clone(), (**vocab).clone());
+    Some(Arc::new(move |_: &GoldfishKit| order(copies(), Rc::new(vocab.clone()))))
+}
+
 /// `GateRun`: a set's hands mapped by one network after another.
 pub struct GateRun<'a> {
     set: &'a GateSet,
     plan: MapPlan<'a>,
     vocab: Rc<MapperVocab>,
+    crew: Crew,
 }
 
 impl<'a> GateRun<'a> {
     /// `GateRun(set, deck, kit, vocab)`.
     #[must_use]
     pub fn new(set: &'a GateSet, deck: &GoldfishDeck, kit: &'a GoldfishKit, vocab: Rc<MapperVocab>) -> Self {
-        Self { set, plan: planned(deck, kit, true, 1, GATE_SEED, set.budget).maps, vocab }
+        Self { set, plan: planned(deck, kit, true, 1, GATE_SEED, set.budget).maps, vocab, crew: Crew::default() }
     }
 
-    /// `recall(prior, stop, done)`: none when stopped.
+    /// The same, its maps `crew`'s.
     #[must_use]
-    pub fn recall(&self, prior: &Rc<dyn MovePrior>, stop: &Stop, done: &mut dyn FnMut()) -> Option<Vec<(String, f64)>> {
-        let out = map_work::each(self.set.hands.len(), &**stop, &mut |i| {
-            let g = &self.set.hands[i];
-            let m = mapped(&self.plan, &g.deal, prior.clone(), None, stop);
-            done();
-            (g.key(), train_gate::auc(&g.front, &m.found(), self.set.budget))
-        });
+    pub fn on(self, crew: &Crew) -> Self {
+        Self { crew: crew.clone(), ..self }
+    }
+
+    /// `recall(prior, stop, done)`: none when stopped. `own` makes the same order for each worker.
+    #[must_use]
+    pub fn recall(
+        &self,
+        prior: &Rc<dyn MovePrior>,
+        own: Option<OwnPrior>,
+        stop: &Stop,
+        done: &mut dyn FnMut(),
+    ) -> Option<Vec<(String, f64)>> {
+        let set = self.set;
+        let one = |plan: &MapPlan<'_>, i: usize, halt: &Stop| {
+            let g = &set.hands[i];
+            let m = mapped(plan, &g.deal, plan.prior.clone(), None, halt);
+            (g.key(), train_gate::auc(&g.front, &m.found(), set.budget))
+        };
+        let plan = MapPlan { prior: prior.clone(), ..self.plan.clone() };
+        let out = map_work::each(&plan, &self.crew.ordered_by(own), set.hands.len(), stop, &one, &mut |_| done());
         if stop() { None } else { out.into_iter().collect::<Option<Vec<_>>>().map(table) }
     }
 
@@ -389,19 +419,25 @@ impl<'a> GateRun<'a> {
         each.fold(0.0, |sum, x| sum + x) / ai::count(self.set.hands.len().max(1))
     }
 
-    /// `measure(net, stop, done)`: none when stopped.
+    /// `measure(net, stop, done)`: none when stopped. Without `copies` of the network its maps are the asking thread's.
     ///
     /// # Panics
     ///
     /// The network was trained on another vocabulary: whoever loaded it asks [`net_prior::refusal`] first.
     #[must_use]
-    pub fn measure(&self, net: &Rc<dyn PriorNet>, stop: &Stop, done: &mut dyn FnMut()) -> Option<Measured> {
-        let recall = self.recall(&self.prior(net), stop, done)?;
+    pub fn measure(
+        &self,
+        net: &Rc<dyn PriorNet>,
+        copies: Option<&Copies>,
+        stop: &Stop,
+        done: &mut dyn FnMut(),
+    ) -> Option<Measured> {
+        let recall = self.recall(&self.prior(net), own(copies, &self.vocab), stop, done)?;
         Some(Measured { recall, value_error: self.value_error(&**net) })
     }
 
     fn prior(&self, net: &Rc<dyn PriorNet>) -> Rc<dyn MovePrior> {
-        Rc::new(NetPrior::new(net.clone(), self.vocab.clone(), SLOTS).expect("a network of this vocabulary"))
+        order(net.clone(), self.vocab.clone())
     }
 
     /// `regressions(prior, confirmed, stop)`: the confirmed boards `net`'s maps no longer find; none when stopped.
@@ -410,17 +446,25 @@ impl<'a> GateRun<'a> {
     ///
     /// As [`GateRun::measure`].
     #[must_use]
-    pub fn regressions(&self, net: &Rc<dyn PriorNet>, confirmed: &[Confirmed], stop: &Stop) -> Option<Vec<String>> {
+    pub fn regressions(
+        &self,
+        net: &Rc<dyn PriorNet>,
+        copies: Option<&Copies>,
+        confirmed: &[Confirmed],
+        stop: &Stop,
+    ) -> Option<Vec<String>> {
         if confirmed.is_empty() {
             return Some(Vec::new());
         }
-        let prior = self.prior(net);
-        let out = map_work::each(confirmed.len(), &**stop, &mut |i| {
+        let one = |plan: &MapPlan<'_>, i: usize, halt: &Stop| {
             let c = &confirmed[i];
-            let m = mapped(&self.plan, &c.deal, prior.clone(), None, stop);
+            let m = mapped(plan, &c.deal, plan.prior.clone(), None, halt);
             let words = if kotlin::is_blank(&c.words) { &c.key } else { &c.words };
             if m.ends.iter().any(|e| e.key == c.key) { String::new() } else { words.clone() }
-        });
+        };
+        let plan = MapPlan { prior: self.prior(net), ..self.plan.clone() };
+        let crew = self.crew.ordered_by(own(copies, &self.vocab));
+        let out = map_work::each(&plan, &crew, confirmed.len(), stop, &one, &mut |_| {});
         if stop() {
             return None;
         }
