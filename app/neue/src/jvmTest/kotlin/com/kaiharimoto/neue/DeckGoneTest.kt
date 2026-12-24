@@ -188,6 +188,45 @@ class DeckGoneTest {
     }
 
     @Test
+    fun aGuideThatMayBeUpIsWrittenDownAsUp() = runBlocking {
+        // The page was taken, and then an icon was not, or the page's own answer was lost.
+        for (lost in listOf(false, true)) {
+            val h = TestHolders.make(scope)
+            val b = joined(h, h.webs.create("Field"), "Deck B")
+            up("")
+            h.ai.files.write(GuideBook.path(b), GuideBook.write(GuideBook("The guide to B", chapters = listOf(GuideBook.Chapter(title = "First")))))
+            h.site.client = {
+                HttpClient(MockEngine { request ->
+                    val page = request.url.encodedPath.endsWith("index.html")
+                    when {
+                        request.method != HttpMethod.Put -> respond("{}", HttpStatusCode.NotFound)
+                        page && lost -> throw java.io.IOException("reset")
+                        page -> respond("{}", HttpStatusCode.OK)
+                        else -> respond("{}", HttpStatusCode.InternalServerError)
+                    }
+                })
+            }
+            h.site.publish(b)
+            until("over") { h.neue.note != null && h.site.working == null }
+            assertEquals(b, h.site.state.deck, "lost: $lost")
+            assertEquals("The guide to B", h.site.state.title)
+        }
+    }
+
+    @Test
+    fun aGuideThatWasRefusedLeavesTheOneBeforeIt() = runBlocking {
+        val h = TestHolders.make(scope)
+        val web = h.webs.create("Field")
+        val (a, b) = joined(h, web, "Deck A") to joined(h, web, "Deck B")
+        up(a)
+        h.ai.files.write(GuideBook.path(b), GuideBook.write(GuideBook("Another guide", chapters = listOf(GuideBook.Chapter(title = "First")))))
+        h.site.client = Repository(HttpStatusCode.Forbidden)::client
+        h.site.publish(b)
+        until("over") { h.neue.note != null && h.site.working == null }
+        assertEquals(a to "The guide to B", h.site.state.deck to h.site.state.title)
+    }
+
+    @Test
     fun aDeckThatCameBackIsPublishedAsAnyOther() = runBlocking {
         val h = TestHolders.make(scope)
         val web = h.webs.create("Field")

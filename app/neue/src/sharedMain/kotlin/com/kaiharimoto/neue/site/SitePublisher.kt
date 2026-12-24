@@ -266,9 +266,16 @@ class SitePublisher(private val h: NeueHolders) {
             save(state.copy(bookAt = book.updatedAt))
             return "Already up to date at ${SitePublish.shownAt(state)}."
         }
-        upload(page.encodeToByteArray(), SitePublish.message(title))?.let { return it }
-        putMark()?.let { return it }
-        save(state.copy(deck = deckId, title = title, publishedAt = now, bookAt = book.updatedAt, pageHash = hash))
+        // Written down before it is sent: an answer that is lost, or an error after the page was taken, leaves a guide that may
+        // be up, and what may be up must be there to be taken down. Only a plain refusal means nothing changed.
+        val was = state
+        save(was.copy(deck = deckId, title = title, pageHash = ""))
+        upload(page.encodeToByteArray(), SitePublish.message(title))?.let { refused ->
+            save(state.copy(deck = was.deck, title = was.title, pageHash = was.pageHash))
+            return refused
+        }
+        save(state.copy(publishedAt = now, bookAt = book.updatedAt, pageHash = hash))
+        putMark()?.let { return "“$title” is up at ${SitePublish.shownAt(state)}, but its icon is not: $it" }
         DiagnosticLog.event("the site: a guide published (${page.length / 1024} KB)")
         return "Published “$title” at ${SitePublish.shownAt(state)}. It shows there in a minute or two."
     }
@@ -332,7 +339,12 @@ class SitePublisher(private val h: NeueHolders) {
                 signed()
                 setBody(TextContent(body, ContentType.Application.Json))
             }
-            if (put.status.value !in 200..201) return SitePublish.failure(put.status.value, put.bodyAsText(), s)
+            if (put.status.value !in 200..201) {
+                val why = SitePublish.failure(put.status.value, put.bodyAsText(), s)
+                // The server's own trouble says nothing of whether the file was taken; a refusal does.
+                if (put.status.value >= 500) throw java.io.IOException(why)
+                return why
+            }
             // What was written, by git's own hash of it: a later file there with another is someone else's (Publish names it).
             save(state.copy(written = state.written + (path to blobSha(page))))
             // The site's own address, once: its CNAME, so the person is told where to look.
