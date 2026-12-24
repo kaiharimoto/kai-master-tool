@@ -12,13 +12,15 @@ use neue_core::offline::{ArtCount, pool_line, readiness};
 use neue_core::settings::settings_catalog::{self as catalog, SettingsTopic};
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::stored::in_force::{SCALES, TEXT_SCALES};
-use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
+use skia_safe::textlayout::TextAlign;
 
-use super::{ROW, operator, remote};
+use super::forms::Forms;
+use super::{ROW, operator, remote, site, sync};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
@@ -27,7 +29,7 @@ use crate::{backups, diagnostics, offline, start, updates};
 /// Said in the place of a control whose part is not here yet.
 const ABSENT: &str = "Not in this version yet. The app you have now has it.";
 /// Why one of several choices cannot be chosen, for the same reason.
-const ABSENT_CHOICE: &str = "Not in this version yet";
+pub(super) const ABSENT_CHOICE: &str = "Not in this version yet";
 
 /// The choices of a setting, each called by this and its place, and the settings with one thing to press.
 const LOOK: &str = "settings:look:";
@@ -88,7 +90,7 @@ const EFFECTS: Switch = Switch {
     // The classic row's, which the app keeps beside its own settings (`onSearchEffectsChange`).
     write: |app, on| app.builder.prefs.search_effects = on,
 };
-const SWITCHES: [Switch; 5] = [TILT, MARKS, EFFECTS, operator::ON, remote::THROUGH];
+const SWITCHES: [Switch; 6] = [TILT, MARKS, EFFECTS, sync::AUTO, operator::ON, remote::THROUGH];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -176,16 +178,27 @@ pub(super) struct Listed {
 pub(super) struct Sheet<'a> {
     pub(super) kit: &'a Kit,
     pub(super) app: &'a App,
+    /// What is written on it.
+    pub(super) forms: &'a Forms,
     /// How wide the settings are, in pixels.
     width: i32,
+    /// Whether they stand in the setup, one under another whatever the room (`start/StartScreen.kt`'s own row).
+    setup: bool,
     rows: Vec<Node>,
     /// What each is called, for the one asked for.
     labels: Vec<&'static str>,
 }
 
 /// `topic`'s settings in `width` pixels, and whether `asked`, the one a search opened, is not here.
-pub(super) fn listed(kit: &Kit, app: &App, topic: SettingsTopic, width: i32, asked: Option<&str>) -> Listed {
-    let mut sheet = Sheet { kit, app, width, rows: Vec::new(), labels: Vec::new() };
+pub(super) fn listed(
+    kit: &Kit,
+    app: &App,
+    forms: &Forms,
+    topic: SettingsTopic,
+    width: i32,
+    asked: Option<&str>,
+) -> Listed {
+    let mut sheet = Sheet { kit, app, forms, width, setup: false, rows: Vec::new(), labels: Vec::new() };
     match topic {
         SettingsTopic::Display => sheet.display(),
         SettingsTopic::CardTreatment => sheet.cards(),
@@ -193,6 +206,8 @@ pub(super) fn listed(kit: &Kit, app: &App, topic: SettingsTopic, width: i32, ask
         SettingsTopic::Pool => sheet.pool(),
         SettingsTopic::Pictures => sheet.pictures(),
         SettingsTopic::Backups => sheet.backups(),
+        SettingsTopic::Sync => sheet.sync(),
+        SettingsTopic::Site => sheet.site(),
         SettingsTopic::Offline => sheet.offline(),
         SettingsTopic::Updates => sheet.updates(),
         SettingsTopic::Diagnostics => sheet.diagnostics(),
@@ -202,6 +217,13 @@ pub(super) fn listed(kit: &Kit, app: &App, topic: SettingsTopic, width: i32, ask
     }
     let missing = asked.is_some_and(|asked| !sheet.labels.iter().any(|shown| catalog::matches_row(asked, shown)));
     Listed { rows: sheet.rows, missing }
+}
+
+/// Device sync's settings in the setup, `width` pixels wide.
+pub(super) fn sync_step(kit: &Kit, app: &App, forms: &Forms, width: i32) -> Node {
+    let mut sheet = Sheet { kit, app, forms, width, setup: true, rows: Vec::new(), labels: Vec::new() };
+    sheet.sync();
+    Node::column(kit.px(12.0), Bias::START, sheet.rows).with(Modifier::FillMaxWidth)
 }
 
 /// A key's own words, for a sentence that names it.
@@ -227,6 +249,13 @@ impl Sheet<'_> {
     /// there is no room.
     pub(super) fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
         let (kit, grid) = (self.kit, tokens().grid);
+        if self.setup {
+            let label = kit.nu_text(label, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left);
+            let node = Node::column(self.px(6.0), Bias::START, vec![label, kit.words(help, false, true), control]);
+            let pad = self.px(8.0);
+            self.rows.push(node.with(Modifier::Padding(0, pad, 0, pad)).outside(vec![Modifier::FillMaxWidth]));
+            return;
+        }
         let said = Node::column(0, Bias::START, vec![kit.words(label, false, false), kit.words(help, false, true)]);
         let pad = self.px((grid.unit * 2) as f32);
         let padded = Modifier::Padding(0, pad, 0, pad);
@@ -564,7 +593,7 @@ fn orientation(app: &App) -> ScreenOrientation {
 }
 
 /// The place of the choice `name` is, among those called `prefix` and their place.
-fn at(name: &str, prefix: &str) -> Option<usize> {
+pub(super) fn at(name: &str, prefix: &str) -> Option<usize> {
     name.strip_prefix(prefix).and_then(|at| at.parse().ok())
 }
 
@@ -588,7 +617,10 @@ fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
 }
 
 /// What pressing `name` does.
-pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    if let Some(took) = sync::chose(app, forms, name).or_else(|| site::chose(app, forms, name)) {
+        return took;
+    }
     for switch in &SWITCHES {
         let on = match name.strip_prefix(switch.name) {
             None => continue,
@@ -677,6 +709,7 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 /// The page opened: what it shows of files is read again.
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
+    crate::site::refresh(app);
     turned(app);
 }
 

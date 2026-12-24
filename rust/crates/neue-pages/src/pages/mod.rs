@@ -9,6 +9,7 @@ pub mod duel;
 mod format;
 mod prep;
 mod settings;
+pub(crate) use settings::SyncStep;
 mod shootout;
 mod siding;
 mod unported;

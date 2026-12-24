@@ -110,6 +110,9 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/decklist_pdf.rs", &["one family"]),
     // The back of a card (`CardBackArt.kt`, content): the app's own artwork, read from the folder Kotlin keeps it in.
     ("../neue-pages/src/card_back.rs", &["one family"]),
+    // The guide's page embeds the family by its weights, and the site's own icons go up beside it.
+    ("../neue-pages/src/guide_page.rs", &["two weights"]),
+    ("../neue-pages/src/site.rs", &["one family"]),
     // What stands on the cards of the duel's table (`CardMarks.kt`, content): the plate of a monster's numbers, a token's
     // face and the word on a set card; the zones' outlines, the arrows between cards and the ring on what the keys are at.
     ("../neue-pages/src/pages/duel/marks.rs", &["no boxes or lines"]),

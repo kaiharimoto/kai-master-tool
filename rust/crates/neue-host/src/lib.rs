@@ -58,7 +58,7 @@ use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::phone_preview::{self, Beside, Viewport};
 use neue_pages::shell::{App, Drawn, PageId, SETTLES, Shell};
-use neue_pages::{backups, diagnostics, operator, prep, updates, webs, world};
+use neue_pages::{backups, diagnostics, operator, prep, sync, updates, webs, world};
 use neue_store::prefs::{self, SaveError};
 use skia_safe::{Canvas, Image};
 
@@ -976,11 +976,17 @@ impl Host {
             // with; each may ask the window for
             // something.
             let (backed_up, checked) = (backups::follow(&mut self.app), updates::follow(&mut self.app));
+            // A guide went up, came down or did not.
+            let sited = neue_pages::site::follow(&mut self.app);
             let at_desk = operator::follow(&mut self.app);
-            if diagnostics::follow(&mut self.app) || backed_up || checked || at_desk {
+            if diagnostics::follow(&mut self.app) || backed_up || checked || sited || at_desk {
                 self.follow();
                 self.invalidate();
             }
+        }
+        if open && sync::follow(&mut self.app) {
+            self.follow();
+            self.invalidate();
         }
         if open && (woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
             self.dispatch(Input::Tick);
@@ -1000,8 +1006,10 @@ impl Host {
             .wakes(&self.app, now)
             .filter(|_| open)
             .map(|at| Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
+        let due = sync::wait(&self.app).filter(|_| open).map(|wait| Instant::now() + wait);
         let meter = self.meter_tick();
-        tick.into_iter().chain(beside).chain(self.save_at).chain(self.keep_at).chain(companion).chain(meter).min()
+        let page = tick.into_iter().chain(beside).chain(due);
+        page.chain(self.save_at).chain(self.keep_at).chain(companion).chain(meter).min()
     }
 
     /// Time passed in the phone's preview, `woken` by a thread or not: its page's own tick, and when it wants the next. What the

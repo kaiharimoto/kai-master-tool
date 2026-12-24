@@ -10,9 +10,9 @@ another thing's own id.
 
 | | Stores |
 | --- | ---: |
-| The Rust app cannot read these yet | 19 |
-| The format is ported, and nothing in the app opens the file yet | 41 |
-| The Rust app opens these | 21 |
+| The Rust app cannot read these yet | 17 |
+| The format is ported, and nothing in the app opens the file yet | 40 |
+| The Rust app opens these | 25 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 3 |
 
@@ -25,14 +25,12 @@ another thing's own id.
 | `ai/courses/pace.txt` | How fast the study reads pages |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns |
 | `ai/credentials.*, ai/run/ (before 1.0.99)` | The keys' and the command-line apps' old places |
-| `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's |
 | `browser/` | The course study's browser, with its logins |
 | `duel/lines.txt` | Lines typed lately at the table |
 | `duel/ladder.json` | The app's own players, rated |
 | `duel/puzzles/*.json` | Positions saved as puzzles |
 | `effects/mapper/*/*.json` | Boards the Mapper found, its runs and its stress suites |
 | `guide-art/*.zip` | A guide's own covers |
-| `sync/state.json, seen.json, place.txt, aside.txt` | What this device last sent and took, where, and with which library |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left |
 | `recovered/*.ydkx` | A deck saved in a hurry when memory ran out |
 | `updates/neue-master-tool-*` | The installers kept to go back with, and their scripts |
@@ -83,7 +81,6 @@ another thing's own id.
 | `world/*/` | Ai's worlds: files, desk, boards, apps and log | `neue-core/src/world/world_codec.rs` |
 | `seminar-audio/*/` | The sound of a seminar, and one not finished | `neue-core/src/ai/seminar/seminar.rs` |
 | `lab/` | Trials of Ai's own workings | `neue-core/src/ai/lab/lab_trial.rs` |
-| `site/site.json` | Where the guide is published | `neue-core/src/site/site_publish.rs` |
 | `updates/notes.json` | The notes of the releases read | `neue-core/src/crash/crash_status.rs` |
 
 ## The Rust app opens these
@@ -93,6 +90,7 @@ another thing's own id.
 | `kai_master_tool.db` | Decks, the card pool and the settings documents | `neue-store/src/schema.rs` |
 | `ai/playbooks/*.json` | What Ai knows of a deck, play by play, with the same in words beside it | `neue-pages/src/playbooks.rs` |
 | `ai/code/*/` | Ai's own code, by package, and what it read | `neue-pages/src/pages/prep/plan.rs` |
+| `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/rulings.json` | The table's house rulings | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/replays/*.json` | Replays | `neue-pages/src/pages/duel/replays.rs` |
@@ -106,6 +104,9 @@ another thing's own id.
 | `custom-art/` | The person's own card pictures | `neue-pages/src/own_art.rs` |
 | `companion/match.json` | The Duel Companion's match | `neue-host/src/companion.rs` |
 | `backups/*.nmtbackup` | Backups, and the version last seen | `neue-pages/src/backups.rs` |
+| `backups/unread/` | Stored documents that did not read, kept whole | `neue-pages/src/library.rs` |
+| `sync/state.json, seen.json, place.txt` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
+| `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |
 | `banlists/*.json` | Banlists by date, and where cards were printed | `neue-pages/src/banlists.rs` |
 | `field/latest.json, archive/` | Tournament lists last read | `neue-pages/src/field.rs` |
 | `logs/neue.log` | What the app did, a line at a time | `neue-host/src/log.rs` |

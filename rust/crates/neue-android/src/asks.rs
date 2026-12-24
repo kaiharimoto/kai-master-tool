@@ -14,7 +14,7 @@ use neue_core::ydk::ydk_codec;
 use neue_host::Host;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
-use neue_pages::webs;
+use neue_pages::{sync, webs};
 use neue_profile::DataRoot;
 
 use crate::log::{ASK, say};
@@ -50,6 +50,8 @@ pub mod what {
     pub const COPY: i32 = 12;
     /// The words on the clipboard, for the field that has the keys. They are never said in the log.
     pub const WORDS: i32 = 13;
+    /// A folder to sync with, from the system's picker, its grant kept.
+    pub const CHOOSE_FOLDER: i32 = 14;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -193,12 +195,19 @@ impl Asks {
                     });
                     host.invalidate();
                 }
+                Ask::ChooseFolder => ask(app, what::CHOOSE_FOLDER, "", ""),
                 // An address of the app's own making: no other is opened.
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
                 // Settings has no such row on Android. Nor does the app fetch an installer here yet.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::OpenInstaller(_) => {}
+                // The soft keyboard pastes by itself.
+                Ask::Companion
+                | Ask::Rotate
+                | Ask::Web { .. }
+                | Ask::DataFolder
+                | Ask::OpenInstaller(_)
+                | Ask::PasteWords => {}
             }
         }
         // The remote's own scan, which reads a desk's code and no deck.
@@ -307,6 +316,13 @@ impl Asks {
                     }
                 }
             }
+            // A chooser put away is no news.
+            Answer::Ended { ask: what::CHOOSE_FOLDER, outcome: outcome::CANCELLED, .. } => say(ASK, "folder: put away"),
+            // Its address may name a folder of the person's: the log says that one was chosen and no more.
+            Answer::Ended { ask: what::CHOOSE_FOLDER, outcome: outcome::DONE, name, .. } => {
+                say(ASK, "folder: chosen");
+                sync::folder_chosen(&mut host.app, &name);
+            }
             // A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
             Answer::Ended { ask: what::HANDED, text, .. } => say(ASK, &format!("handed over: not read: {text}")),
             Answer::Ended { ask: from, outcome: ended, name, text } => {
@@ -351,6 +367,7 @@ fn source(what: i32) -> &'static str {
         what::TILT => "tilt",
         what::SCREEN => "screen",
         what::BROWSE => "page",
+        what::CHOOSE_FOLDER => "folder",
         what::COPY => "copy",
         what::WORDS => "clipboard",
         _ => "an ask",
