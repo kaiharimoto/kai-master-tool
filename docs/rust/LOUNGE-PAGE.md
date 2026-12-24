@@ -56,7 +56,7 @@ the app what it had heard, and `App::follow_rules` carried the takes, Shootout a
 
 - The deck editor has the search and not the builder's filters, which are not in Rust yet (R7.13).
 - Ai in a room is R6.7: the rooms say it is not on, and the page asks it nothing.
-- `/` and the command line's box, and a combo's dialog, say they are not here yet, as they do in the app.
+- A friend has no library, so neither combos nor their word over the log, a new duel or a turn solved, nor the keys for them.
 - A card's original picture is not in this version, so the small one stands for it.
 - On a screen that is touched the page is drawn at no more than 2.625 pixels a point, and typing goes through a field of the
   browser's own, so a phone's keyboard comes up.

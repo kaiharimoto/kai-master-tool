@@ -301,8 +301,8 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
         Bias::CENTER,
         vec![kit.section("Log"), kit.label(&played.to_string(), true).weighted(1.0, true)]
             .into_iter()
-            // Combos are played at the person's own table, never into a match being watched.
-            .chain([if watching { Node::space() } else { action(kit, COMBOS, "Combos", opens, None) }])
+            // Combos are played at the person's own table, never into a match being watched; and a friend in a browser has none.
+            .chain([if watching || v.app.guest { Node::space() } else { action(kit, COMBOS, "Combos", opens, None) }])
             .collect(),
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);
