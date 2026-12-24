@@ -762,6 +762,7 @@ fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood:
         }
         let new = beside(path, ".putting");
         copy(&from, &new)?;
+        settled(folder, &[&new])?;
         put_over(&new, path)?;
     }
     Ok(())
