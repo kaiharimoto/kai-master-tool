@@ -338,6 +338,45 @@ impl Device {
     }
 }
 
+/// `NeueEffects`' `active`: a phone nobody looks at asks nothing of the place, and asks at once when somebody is back; what was
+/// saved a moment before it was put away still goes. A desk hears of the phone whatever window is before it.
+#[test]
+fn a_phone_nobody_looks_at_asks_nothing_and_a_desk_goes_on() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    phone.app().android = true;
+    for device in [&mut desk, &mut phone] {
+        device.folder(folder.path());
+        later(2_000);
+        sync::follow(device.app());
+        device.rest();
+        sync::looked_at(device.app(), false);
+    }
+    assert!(sync::wait(phone.app()).is_none(), "nothing to wake for");
+    assert!(sync::wait(desk.app()).is_some());
+    phone.window.keep("d1", "Lantern Parade", &[1], None);
+    sync::follow(phone.app());
+    later(2_000);
+    sync::follow(phone.app());
+    phone.rest();
+    later(200_000);
+    sync::follow(desk.app());
+    desk.rest();
+    assert_eq!(desk.names(), ["Lantern Parade"], "saved, sent, and heard of");
+    desk.window.keep("d2", "Second", &[2], None);
+    sync::follow(desk.app());
+    later(2_000);
+    sync::follow(desk.app());
+    desk.rest();
+    later(900_000);
+    sync::follow(phone.app());
+    assert!(!sync::running(phone.app()), "a quarter of an hour in a pocket");
+    sync::looked_at(phone.app(), true);
+    phone.rest();
+    assert_eq!(phone.names(), ["Lantern Parade", "Second"], "looked at again");
+    assert!(sync::wait(phone.app()).is_some());
+}
+
 #[test]
 fn it_goes_when_a_place_is_chosen_a_little_after_a_save_and_every_few_minutes() {
     let folder = tempfile::tempdir().expect("a folder");

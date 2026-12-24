@@ -75,3 +75,23 @@ fn what_was_done_a_moment_before_the_app_was_killed_is_there_when_it_opens_again
         assert!(said, "the duel's last word");
     });
 }
+
+/// A phone with no room left refuses the last move's file, and has room again before the app leaves: the move is kept.
+#[test]
+fn a_duel_the_disk_refused_is_written_as_the_app_leaves() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let data = dir.path().join("data");
+    let root = DataRoot::open_at(&data).expect("a data folder");
+    let mut host = open(&root);
+    host.app.with(|duels: &mut Duels, app| duels.start(app, &DuelHeader::default()));
+    // Nothing is put in the place of a folder with something in it.
+    let file = data.join("duel/current.json");
+    std::fs::remove_file(&file).expect("the duel's file");
+    std::fs::create_dir_all(file.join("full")).expect("in its way");
+    host.app.with(|duels: &mut Duels, app| duels.say(app, "Good luck"));
+    assert!(host.app.with(|duels: &mut Duels, _| duels.unsaid.iter().any(|said| said.contains("could not be kept"))));
+    std::fs::remove_dir_all(&file).expect("out of its way");
+    host.out_of_sight();
+    let kept = std::fs::read_to_string(&file).expect("written");
+    assert!(kept.contains("Good luck"), "{kept}");
+}

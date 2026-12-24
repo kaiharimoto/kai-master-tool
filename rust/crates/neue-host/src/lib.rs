@@ -63,6 +63,7 @@ use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
+use neue_pages::pages::duel::Duels;
 use neue_pages::phone_preview::{self, Viewport};
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::takes;
@@ -446,6 +447,7 @@ impl Host {
     /// clock ticks only while it is looked at, and shows the time as it is the moment it is looked at again.
     pub fn set_focused(&mut self, focused: bool) {
         self.focused = focused;
+        sync::looked_at(&mut self.app, focused);
         if focused {
             self.shown = None;
             self.app.ambient.input(self.now());
@@ -1222,6 +1224,9 @@ impl Host {
         }
         world::keep(&mut self.app);
         present::holder::closing(&mut self.app);
+        if self.app.held::<Duels>().is_some() {
+            self.app.with(|duels: &mut Duels, _| duels.keep_owed());
+        }
         // What changed since the last input is owed with the rest.
         self.follow();
         self.keep_settings();
@@ -1235,6 +1240,9 @@ impl Host {
         }
         world::keep(&mut self.app);
         present::holder::out_of_sight(&mut self.app);
+        if self.app.held::<Duels>().is_some() {
+            self.app.with(|duels: &mut Duels, _| duels.keep_owed());
+        }
         // What changed since the last input is owed with the rest.
         self.follow();
         self.keep_settings();

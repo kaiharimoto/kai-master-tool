@@ -70,7 +70,10 @@ const SEED: &str = "seed";
 /// How the sensors are asked for the light on the cards alone (`Tilt.java`).
 const LIGHT: &str = "light";
 
-/// How long the loop sleeps at most with nothing owed, so a sign from Java that came without a wake is not missed.
+/// How long the loop sleeps at most with nothing owed. Whatever Java or a thread has to say wakes it, as it does a desk's.
+const NAP: Duration = Duration::from_mins(1);
+
+/// The same before there is a window, where a thread's end is asked after.
 const IDLE: Duration = Duration::from_secs(1);
 
 /// The most characters a layout's line holds: well under where the device's log cuts a line.
@@ -558,7 +561,7 @@ impl Shell {
         if self.owed && self.target.is_some() {
             return Duration::ZERO;
         }
-        wake.map_or(IDLE, |at| at.saturating_duration_since(Instant::now()).min(IDLE))
+        wake.map_or(NAP, |at| at.saturating_duration_since(Instant::now()).min(NAP))
     }
 
     fn event(&mut self, event: PollEvent<'_>) {

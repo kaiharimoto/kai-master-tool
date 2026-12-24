@@ -290,6 +290,8 @@ pub struct Duels {
     unread: Vec<&'static str>,
     /// What of that is still to be said.
     pub unsaid: Vec<String>,
+    /// Whether the last write of the duel in play failed: it is written again as the app leaves ([`Duels::keep_owed`]).
+    owed: bool,
     /// The wall's clock, in milliseconds.
     pub clock: fn() -> i64,
     /// How many pings stood on the table when its moments were last looked at.
@@ -442,6 +444,7 @@ impl Duels {
             store,
             unread: Vec::new(),
             unsaid: Vec::new(),
+            owed: false,
             clock: now,
             pinged: 0,
         }
@@ -1155,8 +1158,17 @@ impl Duels {
         let parent = self.origin.as_ref().map(|(id, _)| id.as_str());
         let record = g.record("", parent, self.origin.as_ref().map(|(_, at)| *at), 0);
         let written = DuelCodec::encode(&record).map_err(|_| "its log does not write".to_string());
-        if let Err(why) = written.and_then(|text| self.store.write(CURRENT, &text)) {
+        let kept = written.and_then(|text| self.store.write(CURRENT, &text));
+        self.owed = kept.is_err();
+        if let Err(why) = kept {
             self.unsaid.push(format!("The duel could not be kept: {why}"));
+        }
+    }
+
+    /// The duel written once more where its last write failed: the app is leaving, or is out of sight (`flush`).
+    pub fn keep_owed(&mut self) {
+        if self.owed {
+            self.save();
         }
     }
 

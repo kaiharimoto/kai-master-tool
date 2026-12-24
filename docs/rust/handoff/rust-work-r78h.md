@@ -123,3 +123,13 @@ and `NeueActivity.feel` its words for Android's. Nothing on a desk. Held by `tes
    when one is taken away, so that is number 1 again. Open in both apps: Photo says nothing ([B791](../bugs/B791.md)), and pictures that
    failed with no network wait to be scrolled to ([B792](../bugs/B792.md)). A network that costs holds back the full-size pictures alone, as in
    Kotlin; one that is there and answers nothing is given up after 30 seconds a connection.
+5. *No room left.* Read by hand on a disk of 6 MB filled to the last byte, everything written at once: the deck, the settings, Prep, a web,
+   the World's file, a duel, a backup and a pool of 3,000 cards. Each says so (the pool leaves the old one whole, and no half-written file
+   stays), nothing closes the app, and it opens on a full disk. The deck and the settings are tried again every ten seconds and were kept
+   once there was room. Mended: a duel's last move that was refused was never tried again; it is as the app leaves (`Duels::keep_owed`),
+   where Kotlin's writes the duel again each time.
+6. *The battery.* The loop woke every second for as long as the app lived, in sight or not: once a minute now, since all that Java and the
+   threads say wakes it. Mended as well: **a phone out of sight went on asking the sync's place every 10 to 180 seconds**, where Kotlin's
+   stops as the window loses the keys and syncs at once as it has them again (`sync::looked_at`). The full-size pictures' download goes
+   on out of sight in both. The walk's limits (one frame, 0.6 s of the processor a minute at rest, 0.2 s out of sight) are guesses until it
+   has run once.

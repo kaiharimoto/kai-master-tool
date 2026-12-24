@@ -183,3 +183,48 @@ sleep 15
 n=$(count NeueNet)
 adb shell am start -W $carrying -n "$activity" --es neue.net check > /dev/null 2>&1
 cexpect "$n" NeueNet 'GET .*: HTTP [0-9]+' 60 "the network back, a request is answered"
+
+# 20j. No room left while a deck is saved: said, and the app goes on; with room again the deck is kept without being asked. The room is
+# taken by one file of the walk's own, and given back whatever happens.
+free_kb=$(adb shell run-as "$pkg" df files 2>/dev/null | tr -d '\r' | awk 'NR == 2 { print $4 }')
+row=$(addable | awk '{ print $1 }')
+if [ -z "${free_kb:-}" ] || [ "$free_kb" -gt 6000000 ] || [ -z "$row" ]; then
+  note "- not checked: a full phone (free: ${free_kb:-unknown} KB; a card to add: ${row:-none})"
+else
+  adb shell run-as "$pkg" sh -c "'dd if=/dev/zero of=files/walk-filler bs=1048576 2>/dev/null; dd if=/dev/zero bs=4096 >> files/walk-filler 2>/dev/null'"
+  note "- free with the phone filled: $(adb shell run-as "$pkg" df files | tr -d '\r' | awk 'NR == 2 { print $4 }') KB"
+  before=$(total)
+  read -r x y <<< "$(centre "card:pool:$row")"
+  adb shell "input tap $x $y; sleep 0.05; input tap $x $y"
+  sleep 4
+  shot 59-no-room
+  if alive; then pass "still running with no room left"; else fail "the app is gone with no room left"; fi
+  adb shell run-as "$pkg" rm -f files/walk-filler
+  sleep 15
+  adb shell input keyevent KEYCODE_HOME
+  if killed_and_back killed-after-full; then
+    if [ "$(total)" = "$((before + 1))" ]; then pass "the card added with no room is kept once there is: $(total) cards"; else fail "the deck opened with $(total) cards, not the $((before + 1)) it held with no room"; fi
+  fi
+fi
+
+# 20k. The battery: two minutes with nobody touching it, of which the first is the minute the app takes to rest, and a minute out of
+# sight. Ticks are hundredths of a second of the processor's time, by every thread.
+ticks() { adb shell run-as "$pkg" cat "/proc/$(adb shell pidof "$pkg" | tr -d '\r')/stat" 2>/dev/null | tr -d '\r' | sed 's/^.*) //' | awk '{ print $12 + $13 }'; }
+sleep 70
+f=$(frames)
+t=$(ticks)
+sleep 60
+drew=$(($(frames) - f))
+used=$(($(ticks) - ${t:-0}))
+if [ "$drew" -le 1 ]; then pass "at rest it drew $drew frames in a minute"; else fail "at rest it drew $drew frames in a minute"; fi
+if [ "$used" -le 60 ]; then pass "at rest it took $used hundredths of a second of the processor in a minute"; else fail "at rest it took $used hundredths of a second of the processor in a minute (60 at most)"; fi
+adb shell input keyevent KEYCODE_HOME
+sleep 10
+t=$(ticks)
+sleep 60
+used=$(($(ticks) - ${t:-0}))
+if [ "$used" -le 20 ]; then pass "out of sight it took $used hundredths of a second in a minute"; else fail "out of sight it took $used hundredths of a second in a minute (20 at most)"; fi
+if adb shell dumpsys power | grep -E 'WAKE_LOCK' | grep -q 'neue'; then fail "it holds the phone awake with nothing at work"; else pass "nothing of it holds the phone awake"; fi
+if adb shell dumpsys activity services "$pkg" | grep -q 'isForeground=true'; then fail "a service stands with nothing at work"; else pass "no service stands"; fi
+adb shell am start -W -n "$activity" > /dev/null 2>&1
+sleep 3
