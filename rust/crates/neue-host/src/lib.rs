@@ -622,15 +622,26 @@ impl Host {
         next
     }
 
-    /// How the screen may turn (`NeueState.orientation`): what the settings say, else the form's own way.
+    /// How the screen may turn (`MainActivity.applyOrientation`): lying down on Present and while a show stands, whose slides are
+    /// 16:9, else as [`Host::chosen_way`] has it.
     pub fn orientation(&self) -> ScreenOrientation {
+        let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
+        self.way(self.companion.is_none() && (self.shell.page() == PageId::Present || shows))
+    }
+
+    /// `NeueState.orientation`: what the settings say, else the form's own way.
+    fn chosen_way(&self) -> ScreenOrientation {
+        self.way(false)
+    }
+
+    fn way(&self, lying: bool) -> ScreenOrientation {
         let form = if self.app.builder.form.phone() { FormFactor::Phone } else { FormFactor::Tablet };
-        ScreenOrientation::resolve(self.app.builder.prefs.orientation.as_deref(), form, false)
+        ScreenOrientation::resolve(self.app.builder.prefs.orientation.as_deref(), form, lying)
     }
 
     /// The next of the three ways the screen may turn (`NeueState.rotate`), kept in the settings.
     fn rotate(&mut self) {
-        let next = self.orientation().next();
+        let next = self.chosen_way().next();
         self.app.update_settings(|settings| settings.orientation = Some(next.key().to_string()));
         self.app.note(format!("Screen: {}", next.label()));
     }

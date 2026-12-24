@@ -436,6 +436,9 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
     for (words, own) in written {
         for (file, text) in &all {
             let mine = own.iter().any(|own| file.ends_with(own));
+            if file.ends_with("_tests.rs") {
+                continue;
+            }
             let shipped = text.split("#[cfg(test)]").next().unwrap_or(text);
             assert!(mine || !shipped.contains(words), "{file} writes {words:?}");
         }

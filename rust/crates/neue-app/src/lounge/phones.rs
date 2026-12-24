@@ -32,7 +32,7 @@ fn a_paired_phone_comes_through_the_lounges_door_while_the_person_lets_it() {
         settings.lounge.lan = false;
     });
     let here = || vec![("Made-up".to_string(), IpAddr::V4(Ipv4Addr::LOCALHOST))];
-    let phones = Arc::new(Door::on(root.clone(), secrets.clone(), |_| {}, here));
+    let phones = Arc::new(Door::alone(root.clone(), secrets.clone(), here));
     desk_by(&mut host.app, phones.clone());
     center::opened_by(&mut host.app, Box::new(Desk::new(root, secrets.clone(), phones.clone())), secrets);
     // The first port that nobody else on this computer has.

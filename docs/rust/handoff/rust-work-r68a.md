@@ -45,16 +45,17 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     request, which the door says since `d673ca6cb` (`Head.query`).
   - *Updating, restarting, and Keep Neue running*: nothing of them is run or reached from here, and a law test says so.
     `desk_set_prefs` keeps the last one's switch and says that nothing is registered.
-  - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not here. As each is joined it also needs its
+  - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not told there. As each is joined it also needs its
     line in `guard.rs`'s `blockers`, or the memory guard would cut it short (reviewer B).
 - **Decided for the operating half**:
   - An inbox file that is there and does not read (`inbox.jsonl`, `channel.json`) holds all that acts, says so once in the log and
     is never written over; it is read again by whoever asks next (reviewer B).
   - A call that acts is written in the app's log as it begins, by its tool and what it was asked, and in the operator's own
     log once it has ended, as Kotlin does. A second line in the operator's log would be counted twice by the digest.
-  - A window that began something and is slow is waited for a minute more, and then said not to be known. Kotlin says of
-    both cases that nothing was done.
-  - Keeping a write that is not there, or is decided, is refused. Kotlin says that it kept it.
+  - A window that began something and is slow is waited for a minute more, and then said not to be known; keeping a write that is
+    not there is refused; and a request's answer is kept with no key in it. Kotlin does the same since `add1fc986`.
+  - What the person decided within thirty days holds what may take it back while the file that keeps it is there and does not
+    read (r64b's builder).
   - A tool of Ai's is refused while the Duel Companion stands over the window: nothing there would answer it.
   - Claude's settings are judged and kept by the path to each value (`decision_log::changes`), as Kotlin does; R6.7c's tool
     named a map of them whole, so that a patch and `set_setting` were not seen to be the same setting.
@@ -76,15 +77,15 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - Settings' words are Kotlin's again, but for claude.ai, which needs the tunnel.
   - A deck, a folder or a picture is read by its real place each time; nothing the operator reads is kept but the last six
     pictures' pixels, in memory.
-- **Where it stands, 24 December, 09:10 UTC**:
-  - R6.7b's newest (`6d78c68f8`) and R6.7c's (`cd5b41215`) are merged in. **The lead's newest (`6bb918979`) is not**: it clashes with
-    this in 33 files, and nearly all of those are R6.7b's and R6.7c's with it, theirs to settle. This slice's own there are
-    `crews/reviews.rs` and `remote/standing.rs` (R6.7d's `wrote` beside `unknown` and `writes`: keep both; its record of what
-    was read outside may answer `unknown` better), the host's `lib.rs` (its `after` beside the ground's pointer), `shell/mod.rs`
-    (`act` beside `hears`, whose arm for a tick takes the edit that a tool makes) and `rest_law.rs`.
-  - One test fails that is R6.7c's own: `tools_pins`, since `AiPrep.kt` changed. All of `neue-pages`' tests ran before R6.7c's
-    newest was taken in, and after it those of the tools, the settings, the reader, the decks, the World and 31 more files,
-    without the pictures from `duel_shots` on.
+- **Where it stands, 24 December, 12:30 UTC**:
+  - The lead's base `fe032db40` is merged in, with the crews and Heavy Swarm running, and R6.7b's branch (`ee34efb95`) before it. R6.7c's is
+    in at `cd5b41215`; its 33 commits after that are not.
+  - Two tests fail that are R6.7c's and R7.5's to mend, each a pin on Kotlin that changed after it was read: `tools_pins` (it fails
+    on the base alone too) and `mapper_pins` (presets, sets and rulings that could not be written are taken off the screen).
+  - Found by the merges and mended: the restart guard now waits for the Mapper's run, its training, a goldfish run, simulated
+    matches and the open Lounge; a card opened large said its Do twice; four of the Mapper's fields had no caret, Undo or paste.
+  - `desk_crew` keeps and undoes a crew's write by the crews' own hand (`Crews::reviews`). It does not start, stop, take up or answer one
+    yet: r64b's builder has offered to write that join.
   - The quit file, `<data>/operator/quit` (`neue-app/src/crashes.rs`): let go of as the app opens, written as the person quits, and
     not when the system stops the app or it starts itself again. Nothing reads it before Keep Neue running, which is this slice's too.
     Critic A said yes at `7f987c712`. To settle with the keeper, in both apps: on a Mac a logout or a shutdown ends the app as Quit

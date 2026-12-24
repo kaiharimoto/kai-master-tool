@@ -31,17 +31,22 @@ const PINS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorKeys.kt",
+        &[
+            "if (text.length <= BLOCK) return Withheld.keys(text, secrets)",
+            "private const val BLOCK = 256 * 1024",
+            "val whole = secrets.filter { it.length >= Withheld.SHORTEST }.fold(text) { t, s -> t.replace(s, Withheld.KEY) }",
+            "append(Withheld.keys(whole.substring(at, till), secrets))",
+        ],
+    ),
+    (
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorHost.kt",
         &[
             r#"private fun page(text: String, input: JsonObject): String = OperatorPaging.page(scrub(text), ToolArgs.int(input, "offset") ?: 0)"#,
-            "if (text.length <= BLOCK) return Withheld.keys(text, secrets)",
             "SightTree.lines(clean(root, desk.secrets()), ",
             "CrewLog.read(scrub(f.readText()))",
             "Json.parseToJsonElement(scrub(f.readText())).jsonObject",
-            "private const val BLOCK = 256 * 1024",
             "private const val TAIL_START = 16 * 1024",
-            "val whole = secrets.filter { it.length >= Withheld.SHORTEST }.fold(text) { t, s -> t.replace(s, WITHHELD) }",
-            "append(Withheld.keys(whole.substring(at, till), secrets))",
             "[refused: keys or logins]",
             "[a link, not followed]",
             "[leads elsewhere, not opened]",
@@ -174,7 +179,7 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorOperate.kt",
         &[
             "synchronized(requests) { requests.before(rid, name) }?.let { return Operated(it.text, it.error) }",
-            "if (lines.size > OperatorRequests.MAX) requestsFile.writeText(",
+            "if (lines.size > OperatorRequests.MAX || lines != was) requestsFile.writeText(",
             "(its frame thread is busy or hung): nothing was done. desk_status and desk_log still answer.",
             "private suspend fun once(name: String, input: JsonObject, who: String): Operated = locked(name, input) ?: when (name) {",
             "h.operator.lockHandingOver(reach)?.let { return Operated(it.said, true) }",
@@ -184,7 +189,8 @@ const PINS: &[(&str, &[&str])] = &[
             "if (action in DeskAction.AI) OperatorReach.shellRefusal(providersInPlay(), action.name)?.let { return Operated(it, true) }",
             "if (target.neue.page == Page.PRESENT || target.neue.page == Page.DUEL) null else OperatorDeckLaw.steps(target, action == DeskAction.REDO)",
             r#"if (target.neue.companionOpen && action != DeskAction.DISMISS) return@onMain Operated("Dismiss Duel Companion first.", true)"#,
-            "withContext(OperatorRun(who, id) { turns }) { h.ai.host.run(use) }.also { evidence.kept(scope, use, it) }",
+            "val came = withContext(OperatorRun(who, id) { turns }) { h.ai.host.run(use) }",
+            "evidence.kept(scope, use.copy(input = asked), said)",
             "if (r.content.length <= OperatorPaging.SIZE) return Operated(r.content, r.isError)",
             "DecisionLaw.settings(patch, current, mine, System.currentTimeMillis())?.let { return@onMain Operated(it.said, true) }",
             r#"OperatorPatch.unkept(patch, back)?.let { return@onMain Operated("Not applied: $it.", true) }"#,
@@ -298,6 +304,16 @@ const TESTS: &[(&str, &[&str])] = &[
             "noAnswerCarriesAPlantedSecret",
             "aPartOfAKeptValueIsWithheldToo",
             "theMeasuresReadOnlyWhatTheAppsCodeWrote",
+        ],
+    ),
+    (
+        "OperatorKeptTest",
+        &[
+            "aKeyOverAPagesEdgeIsInNeitherPage",
+            "aFirstAnswerIsKeptWithNoKeyInIt",
+            "whatProvesANumberHoldsNoKey",
+            "aWriteThatIsNotThereIsNotSaidToBeKept",
+            "aCallTheWindowDidNotTakeUpIsNeverMadeAndOneItBeganIsNotSaidToBeUndone",
         ],
     ),
     (

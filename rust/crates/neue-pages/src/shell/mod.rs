@@ -41,7 +41,7 @@ use neue_kit::tokens::tokens;
 pub use ambient::Ambient;
 pub(crate) use app::Own;
 pub(crate) use app::not_here;
-pub use app::{App, Held, Tapped, Work};
+pub use app::{App, BookLock, Held, Tapped, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
 pub use field::Field;
@@ -545,7 +545,7 @@ impl Shell {
                 // What a tool does to the deck is an edit, saved as the person's own is.
                 let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
                 let before = crate::tools::asked(app).then(|| deck(app));
-                outcome.redraw |= crate::tools::hear(app);
+                outcome.redraw |= crate::ai::joined::hear(app);
                 outcome.edited |= before.is_some_and(|before| before != deck(app));
                 // A line made again turns to the duel's page, whichever is on show.
                 outcome.redraw |= crate::mapper::follow(app);

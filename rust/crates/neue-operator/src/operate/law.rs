@@ -15,6 +15,7 @@ use neue_pages::shell::App;
 use neue_pages::tools::Law;
 
 use super::Shared;
+use crate::center::unknown;
 
 /// The law over one call.
 #[derive(Clone)]
@@ -29,11 +30,11 @@ impl DeskLaw {
         Rc::new(self)
     }
 
-    /// What the person decided of a deck's proposals.
-    fn decided(&self, deck: &str) -> Vec<Decision> {
+    /// What the person decided of a deck's proposals; or, in words, that it is not known.
+    fn decided(&self, deck: &str) -> Result<Vec<Decision>, String> {
         let at = format!("ai/{}", proposals::path(deck));
-        let text = self.0.files().ok().and_then(|files| files.text(&at));
-        decision_log::proposals(&proposals::decode(text.as_deref()).proposals, &at)
+        let text = self.0.files().and_then(|files| files.deciding(&at)).map_err(|why| unknown(&why))?;
+        Ok(decision_log::proposals(&proposals::decode(text.as_deref()).proposals, &at))
     }
 }
 
@@ -46,19 +47,28 @@ impl Law for DeskLaw {
             Resolved::Unknown { .. } => None,
         };
         let canonical = |id| card_identity::canonical(id, |id| cards.by_id(id));
-        let decided = self.decided(deck);
+        let decided = match self.decided(deck) {
+            Ok(decided) => decided,
+            Err(why) => return Some(why),
+        };
         let refusal = decision_log::deck_change(deck, (before, after), &decided, self.0.at(), card, canonical);
         refusal.map(|r| r.said())
     }
 
     fn deleting(&self, _: &App, deck: &str) -> Option<String> {
-        decision_log::deleting(deck, &self.decided(deck), self.0.at()).map(|r| r.said())
+        match self.decided(deck) {
+            Ok(decided) => decision_log::deleting(deck, &decided, self.0.at()).map(|r| r.said()),
+            Err(why) => Some(why),
+        }
     }
 
     fn settings(&self, _: &App, changes: &[(String, Option<String>, String)]) -> Option<String> {
         let paths: Vec<String> = changes.iter().map(|(path, ..)| path.clone()).collect();
         let was = |path: &str| changes.iter().find(|(p, ..)| p == path).and_then(|(_, was, _)| was.clone());
-        decision_log::settings_refusal(&paths, was, &self.0.setting_decisions(), self.0.at()).map(|r| r.said())
+        match self.0.setting_decisions() {
+            Ok(mine) => decision_log::settings_refusal(&paths, was, &mine, self.0.at()).map(|r| r.said()),
+            Err(why) => Some(why),
+        }
     }
 
     fn kept(&self, _: &App, changes: &[(String, Option<String>, String)]) {

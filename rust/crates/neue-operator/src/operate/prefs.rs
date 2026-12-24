@@ -27,7 +27,7 @@ impl Center {
         let off = own.is_some_and(|own| own.get("on").is_some());
         let keep = own.and_then(|own| own.get("keepRunning")).and_then(Element::content).map(|on| on == "true");
         // Read before the window is asked: they lie in files.
-        let (mine, at) = (self.setting_decisions(), self.at());
+        let (mine, at) = (self.setting_decisions()?, self.at());
         if off {
             // This answer gets out before the server closes.
             self.close_soon();

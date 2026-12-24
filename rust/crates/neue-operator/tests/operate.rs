@@ -27,6 +27,7 @@ use neue_core::operator::decision_log::{self, SettingChange};
 use neue_core::operator::operator_door::Way;
 use neue_core::operator::operator_inbox::{self, InboxMessage};
 use neue_core::operator::operator_log::{self, OperatorCall};
+use neue_core::operator::operator_requests::OperatorRequests;
 use neue_core::operator::{operator_lock, operator_tools as names};
 use neue_core::stored::generated::{AiConnection, NeueTheme, OperatorPrefs};
 use neue_core::sync::synced_prefs;
@@ -37,6 +38,8 @@ use neue_operator::desk::{CrewWrites, Desk};
 use neue_operator::operate::{self, Operated};
 use neue_operator::tools::{Tools, Who};
 use neue_operator::window::{About, Window};
+use neue_pages::ai::hands;
+use neue_pages::desk::{Button, Input};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::phone_preview::Viewport;
 use neue_pages::shell::{App, PageId};
@@ -56,7 +59,7 @@ impl CrewWrites for Writes {
         self.0.writes().of(conversation)
     }
     fn unknown(&self, conversation: &str) -> Vec<Unwatched> {
-        self.0.writes().unknown(conversation)
+        self.0.writes().outside().unknown_of(conversation)
     }
     fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
         self.0.writes().keep(conversation, n, why)
@@ -667,7 +670,7 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
     h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
     assert_eq!(h.ok(names::CREW, &keep(1)), "Kept write 1 of c1.");
     assert!(h.no(names::CREW, &keep(1)).contains("decided already"), "once");
-    assert!(h.no(names::CREW, &keep(9)).contains("decided already"), "and none that is not there");
+    assert!(h.no(names::CREW, &keep(9)).contains("This crew has no write 9"), "and none that is not there");
     assert_eq!(h.ok(names::CREW, r#"{"op":"undo","conversation":"c1","n":2}"#), "Undid write 2 of c1.");
     assert_eq!(h.read("ai/x/made-up.txt").as_deref(), Some("old"));
     let all = crew_review::read(h.read("ai/crews/c1/wrote.json").as_deref());
@@ -690,16 +693,16 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
     for (input, says) in [
         (r#"{"op":"start"}"#, "start needs a brief"),
         (r#"{"op":"start","brief":"x","preset":"wild"}"#, "No preset wild"),
-        (r#"{"op":"start","brief":"x"}"#, "do not run in this version"),
-        (r#"{"op":"open","conversation":"c1"}"#, "do not run in this version"),
+        (r#"{"op":"start","brief":"x"}"#, "Claude cannot do that to a crew"),
+        (r#"{"op":"open","conversation":"c1"}"#, "Claude cannot do that to a crew"),
         (r#"{"op":"resume","conversation":"c1"}"#, "resume needs a task"),
-        (r#"{"op":"stop","conversation":"c1"}"#, "nothing to stop"),
+        (r#"{"op":"stop","conversation":"c1"}"#, "Claude cannot do that to a crew"),
         (r#"{"op":"answer","row":"r"}"#, "answer needs yes"),
-        (r#"{"op":"answer","row":"r","yes":true}"#, "No question r"),
+        (r#"{"op":"answer","row":"r","yes":true}"#, "Claude cannot do that to a crew"),
         (r#"{"op":"keep"}"#, "keep needs n"),
         (r#"{"op":"hold","n":1,"conversation":"c1"}"#, "needs a campaign"),
         (r#"{"op":"undo","n":1}"#, "needs a campaign (Heavy Swarm) or a conversation"),
-        (r#"{"op":"keep","n":1,"campaign":"camp1"}"#, "Heavy Swarm is not in this version"),
+        (r#"{"op":"keep","n":1,"campaign":"camp1"}"#, "Claude cannot decide a draft"),
         (r#"{"op":"dance"}"#, "No op dance"),
         ("{}", "op is required"),
     ] {
@@ -774,7 +777,7 @@ fn one_request_is_done_once_over_a_restart_too() {
 }
 
 #[test]
-fn a_long_answer_is_paged_with_every_key_out_of_it_first() {
+fn a_key_over_a_pages_edge_is_in_neither_page() {
     let mut h = Seat::new();
     h.ai(&["anthropic"]);
     h.secrets.put("ai:made-up", SECRET).expect("kept");
@@ -881,18 +884,31 @@ fn what_was_read_goes_with_the_next_call_that_acts() {
 }
 
 #[test]
-fn a_window_that_never_comes_leaves_it_undone() {
+fn a_call_the_window_did_not_take_up_is_never_made_and_one_it_began_is_not_said_to_be_undone() {
     let h = Seat::new();
     let window = h.window.clone();
     let done = Arc::new(Mutex::new(0));
     let does = Arc::clone(&done);
-    let asks = std::thread::spawn(move || window.does(move |_| *does.lock().expect("a count") += 1));
-    std::thread::sleep(Duration::from_millis(20_300));
+    let short = (Duration::from_millis(200), Duration::from_millis(200));
+    let asks = std::thread::spawn(move || window.does_within(short, move |_| *does.lock().expect("a count") += 1));
+    std::thread::sleep(Duration::from_millis(400));
     assert_eq!(asks.join().expect("answered"), Err(neue_operator::window::Late::Unbegun));
     // And it is not done late.
     let mut h = h;
     h.window.answer(&mut h.host, &About::default);
     assert_eq!(*done.lock().expect("a count"), 0);
+    // Begun, and slower than the wait: it is done all the same, and not said to be undone.
+    let (window, does) = (h.window.clone(), Arc::clone(&done));
+    let slow = move |_: &mut Host| {
+        std::thread::sleep(Duration::from_secs(1));
+        *does.lock().expect("a count") += 1;
+    };
+    let asks = std::thread::spawn(move || window.does_within(short, slow));
+    while !h.window.answer(&mut h.host, &About::default) {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(asks.join().expect("answered"), Err(neue_operator::window::Late::Unended));
+    assert_eq!(*done.lock().expect("a count"), 1);
 }
 
 #[test]
@@ -1098,7 +1114,7 @@ fn a_draft_is_judged_by_its_own_row() {
     h.law(names::CREW, &ask("undo", 2), "journal.jsonl #2");
     // What agrees with kai's own decision reverses nothing.
     for (op, n) in [("hold", 1), ("keep", 2)] {
-        assert!(h.no(names::CREW, &ask(op, n)).contains("not in this version"), "{op} {n}");
+        assert!(h.no(names::CREW, &ask(op, n)).contains("Claude cannot decide a draft"), "{op} {n}");
     }
 }
 
@@ -1162,13 +1178,14 @@ fn a_file_that_is_there_and_does_not_read_is_never_written_over() {
     for name in ["operator/settings.json", "operator/checkins.json"] {
         std::fs::create_dir_all(at(name).join("kept")).expect("a folder");
     }
-    h.ok(names::SET_PREFS, r#"{"patch":{"theme":"INK"}}"#);
+    // What Claude set within thirty days is not known, so nothing of it is set over.
+    h.law(names::SET_PREFS, r#"{"patch":{"theme":"INK"}}"#, "is not known: operator/settings.json");
     neue_pages::operator::AtDesk::dismiss(&*h.center, "made-up");
     for name in ["operator/settings.json", "operator/checkins.json"] {
         assert!(h.dir.path().join("data").join(name).join("kept").is_dir(), "{name}");
     }
     let said = h.says.lock().expect("the log").join("\n");
-    assert_eq!(said.matches("could not be read, so it is left as it is").count(), 2, "{said}");
+    assert_eq!(said.matches("could not be read, so it is left as it is").count(), 1, "{said}");
 }
 
 #[test]
@@ -1213,7 +1230,7 @@ fn an_inbox_that_is_there_and_does_not_read_holds_what_acts_and_is_left_as_it_is
 }
 
 #[test]
-fn what_is_kept_as_a_numbers_proof_has_no_key_in_it() {
+fn what_proves_a_number_holds_no_key() {
     let mut h = Seat::new();
     h.ai(&["anthropic"]);
     // A key that a sum may be written with: digits alone.
@@ -1226,4 +1243,110 @@ fn what_is_kept_as_a_numbers_proof_has_no_key_in_it() {
     h.ok(names::AI_TOOL, write);
     let proof = h.read(&format!("ai/evidence/{DECK}.json")).expect("its proof is kept");
     assert!(proof.contains("calculate") && !proof.contains(key), "{proof}");
+}
+
+/// `name` put aside, and a folder in its place: there, and no file to read. What puts it back.
+fn unreadable(h: &Seat, name: &str) -> impl FnOnce() + use<> {
+    let (at, aside) = (h.dir.path().join("data").join(name), h.dir.path().join("aside"));
+    std::fs::rename(&at, &aside).expect("aside");
+    std::fs::create_dir(&at).expect("in its place");
+    move || {
+        std::fs::remove_dir(&at).expect("out of its place");
+        std::fs::rename(&aside, &at).expect("back");
+    }
+}
+
+#[test]
+fn a_write_that_is_not_there_is_not_said_to_be_kept() {
+    let mut h = Seat::new();
+    let why = h.no(names::CREW, r#"{"op":"keep","conversation":"s-none","n":7}"#);
+    assert!(why.starts_with("This crew has no write 7") && h.read("ai/crews/s-none/wrote.json").is_none(), "{why}");
+    // Nor is one kept unjudged whose record does not read just then.
+    let tainted = CrewWrite { outside: vec!["web: made up".to_string()], ..written(1, "memory", "guides/d.md") };
+    h.write("ai/crews/c1/wrote.json", &crew_review::write(&[tainted]).expect("text"));
+    h.write("ai/crews/c1/outside.json", r#"{"@desk":[]}"#);
+    let keep = r#"{"op":"keep","conversation":"c1","n":1}"#;
+    let back = unreadable(&h, "ai/crews/c1/wrote.json");
+    let why = h.no(names::CREW, keep);
+    assert!(why.contains("does not read just now"), "{why}");
+    back();
+    assert!(h.no(names::CREW, keep).starts_with("[refused_law]"), "and then it is judged");
+}
+
+#[test]
+fn what_the_person_decided_that_does_not_read_holds_what_may_take_it_back() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    saved(&mut h);
+    h.proposed(vec![proposal("p1", FIRST, proposals::DECLINED, now() - DAY)]);
+    let file = format!("ai/proposals/{DECK}.json");
+    let edit = format!(r#"{{"tool":"edit_deck","input":{{"ops":[{{"op":"remove","card":"{FIRST}"}}]}}}}"#);
+    let deck = h.host.app.builder.deck.clone();
+    let back = unreadable(&h, &file);
+    h.law(names::AI_TOOL, &edit, "is not known: ai/proposals/");
+    back();
+    let whole = h.read(&file).expect("there");
+    h.write(&file, "{ cut short");
+    h.law(names::AI_TOOL, &edit, "is not known: ai/proposals/");
+    assert!(h.host.app.builder.deck == deck, "and the deck is as it was");
+    h.write(&file, &whole);
+    // The settings Claude set, which somebody may have changed since.
+    h.ok(names::SET_PREFS, r#"{"patch":{"theme":"INK"}}"#);
+    let back = unreadable(&h, "operator/settings.json");
+    h.law(names::SET_PREFS, r#"{"patch":{"theme":"PAPER"}}"#, "is not known: operator/settings.json");
+    let set = r#"{"tool":"set_setting","input":{"key":"theme","value":"PAPER"}}"#;
+    h.law(names::AI_TOOL, set, "is not known: operator/settings.json");
+    assert_eq!(h.theme(), NeueTheme::Ink);
+    back();
+    // And a campaign's journal.
+    h.write("ai/swarm/c/journal.jsonl", "");
+    let back = unreadable(&h, "ai/swarm/c/journal.jsonl");
+    h.law(names::CREW, r#"{"op":"keep","campaign":"c","n":1}"#, "is not known: ai/swarm/c/");
+    back();
+    assert!(h.no(names::CREW, r#"{"op":"keep","campaign":"c","n":1}"#).contains("Claude cannot decide a draft"));
+}
+
+#[test]
+fn no_picture_is_taken_of_a_key_that_is_typed_in_the_open() {
+    const KEY: &str = "a-made-up-key-nobody-kept";
+    let mut h = Seat::new();
+    hands::set_open(&mut h.host.app, true);
+    hands::open_settings(&mut h.host.app);
+    let shot =
+        |h: &mut Seat| h.while_open(|center| Desk::shot(center.as_ref(), false, None).map(|shot| shot.jpeg.len()));
+    let press = |h: &mut Seat, name: &str| {
+        let at = h.host.lay_out().expect("a page").placed.press_at(name);
+        let [left, top, right, bottom] = at.unwrap_or_else(|| panic!("nothing to press called {name}"));
+        let (x, y) = (f32::midpoint(left, right), f32::midpoint(top, bottom));
+        std::thread::sleep(Duration::from_millis(30));
+        h.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
+        h.host.dispatch(Input::Released(x, y, Button::Primary));
+    };
+    h.host.invalidate();
+    press(&mut h, "ai:video:key");
+    h.host.dispatch(Input::Typed(KEY));
+    assert!(shot(&mut h).is_ok(), "as dots it is a picture like any other");
+    press(&mut h, "ai:video:show");
+    let why = shot(&mut h).expect_err("it is in the open");
+    assert!(why.contains("Show on") && !why.contains(KEY), "{why}");
+    press(&mut h, "ai:video:show");
+    assert!(shot(&mut h).is_ok());
+}
+
+#[test]
+fn a_first_answer_is_kept_with_no_key_in_it() {
+    let mut h = Seat::new();
+    h.secrets.put("ai:made-up", SECRET).expect("kept");
+    // One an older build kept as it came.
+    let old = OperatorRequests::default().after("old", names::NOTE, &format!("It said {SECRET}."), false, now());
+    h.write("operator/requests.jsonl", &(old + "\n"));
+    let call = format!(r#"{{"text":"The word is {SECRET}.","request_id":"again {SECRET}"}}"#);
+    h.ok(names::NOTE, &call);
+    let kept = h.read("operator/requests.jsonl").expect("kept");
+    assert!(kept.lines().count() == 2 && !kept.contains(SECRET), "{kept}");
+    // The same call is still known, over a restart too.
+    assert!(h.ok(names::NOTE, &call).contains("nothing run again"));
+    h.again();
+    assert!(h.ok(names::NOTE, &call).contains("nothing run again"));
+    assert!(h.ok(names::NOTE, r#"{"text":"x","request_id":"old"}"#).contains("nothing run again"));
 }

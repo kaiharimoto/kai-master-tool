@@ -1,7 +1,7 @@
 //! What only the person does: starting a swarm or a campaign, keeping and undoing what was written, answering what waits, and a
 //! schedule's yes. Each is a function of the engine's, so the law is who calls it: the files named here, which are the person's
-//! own hand, their paired phone's signed word, or the engine beneath them. The window's screens join by name when they are
-//! drawn. No tool, action or prompt ever does.
+//! own hand, their paired phone's signed word, or the engine beneath them. What the window's screens ask of the app is
+//! `neue-pages/tests/crews_law.rs`'s. No tool, action or prompt ever does.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,21 +19,25 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// The app's own answer to the page's presses (`neue_pages::ai::crews::Engine`): who may ask it is
+/// `neue-pages/tests/crews_law.rs`'s.
+const APP: &str = "neue-app/src/crews.rs";
+
 /// What a call reads like once its white space is gone, and who may make it.
 const LAW: [(&str, &[&str]); 14] = [
-    ("start_swarm(", &["neue-ai/src/crews/start.rs"]),
+    ("start_swarm(", &["neue-ai/src/crews/start.rs", APP]),
     (".begins.begin(", &[]),
-    ("reviews().keep(", &["neue-ai/src/remote/standing.rs"]),
-    ("reviews().undo(", &["neue-ai/src/remote/standing.rs"]),
-    ("tray().reply(", &["neue-ai/src/remote/on_desk.rs"]),
+    ("reviews().keep(", &["neue-ai/src/remote/standing.rs", APP]),
+    ("reviews().undo(", &["neue-ai/src/remote/standing.rs", APP]),
+    ("tray().reply(", &["neue-ai/src/remote/on_desk.rs", APP]),
     ("schedules().confirm_again(", &[]),
     ("schedules.confirm_again(", &["neue-ai/src/crews/schedule_runs.rs"]),
     ("schedules().confirm_from_remote(", &["neue-ai/src/remote/standing.rs"]),
-    ("schedules().delete(", &[]),
+    ("schedules().delete(", &[APP]),
     ("schedules().add(", &[]),
     ("schedules.add(", &["neue-ai/src/crews/schedule_runs.rs"]),
-    (".confirm_schedule(", &[]),
-    ("sleep.decide(", &[]),
+    (".confirm_schedule(", &[APP]),
+    ("sleep.decide(", &["neue-app/src/brains.rs"]),
     (".reverse_batch(", &["neue-ai/src/remote/desk.rs", "neue-ai/src/remote/on_desk.rs"]),
 ];
 

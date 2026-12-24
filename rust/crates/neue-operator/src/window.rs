@@ -142,16 +142,28 @@ impl Window {
     /// # Errors
     ///
     /// The window did not begin it in time, and then it is never done; or it has not ended, and nobody knows what came of it.
-    /// (Kotlin says of both that nothing was done.)
     pub fn does<T: Send + 'static>(&self, does: impl FnOnce(&mut Host) -> T + Send + 'static) -> Result<T, Late> {
+        self.does_within((DOES, ENDS), does)
+    }
+
+    /// The same, waited for as long as `begins`, and `ends` more once it has begun.
+    ///
+    /// # Errors
+    ///
+    /// As [`Window::does`].
+    pub fn does_within<T: Send + 'static>(
+        &self,
+        (begins, ends): (Duration, Duration),
+        does: impl FnOnce(&mut Host) -> T + Send + 'static,
+    ) -> Result<T, Late> {
         let (tell, told) = sync_channel(1);
         let taken = Arc::new(AtomicBool::new(false));
         let done: Does = Box::new(move |host| drop(tell.send(does(host))));
-        self.put(DOES, Question::Does(Arc::clone(&taken), done));
-        match told.recv_timeout(DOES) {
+        self.put(begins, Question::Does(Arc::clone(&taken), done));
+        match told.recv_timeout(begins) {
             Ok(came) => Ok(came),
             Err(_) if !taken.swap(true, Ordering::SeqCst) => Err(Late::Unbegun),
-            Err(_) => told.recv_timeout(ENDS).map_err(|_| Late::Unended),
+            Err(_) => told.recv_timeout(ends).map_err(|_| Late::Unended),
         }
     }
 
@@ -203,6 +215,13 @@ fn of<T>(host: &mut Host, phone: bool, does: impl FnOnce(&mut Host) -> Result<T,
 /// The window drawn again as it is now, whether or not anybody can see it.
 fn shot(host: &mut Host, crop: Option<ShotBox>) -> Result<Shot, String> {
     let size = open(host)?;
+    if host.laid().is_some_and(|laid| laid.placed.bares_a_secret()) {
+        // No store knows it yet, so nothing else could withhold it.
+        return Err(
+            "A key is being typed with Show on, so no picture is taken of it. Ask again once it is hidden or kept."
+                .into(),
+        );
+    }
     sight::shot(size, crop, |canvas| host.paint(canvas))
 }
 
@@ -251,7 +270,7 @@ fn live(host: &Host, about: &About) -> String {
         let (label, model) = (or(&c.label, "(no label)"), or(&c.model, "the provider's default"));
         out.push_str(&format!("- {}: {} \u{b7} {label} \u{b7} model {model}{panel}\n", c.id, c.provider));
     }
-    out.push_str("Ai's runs, crews and campaigns, the Lounge and the tunnel: not in this version yet\n");
+    out.push_str("Ai's runs, crews and campaigns, the Lounge and the tunnel: not told here yet (desk_runs reads the crews' own files)\n");
     out
 }
 

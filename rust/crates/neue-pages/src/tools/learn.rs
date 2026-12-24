@@ -47,7 +47,7 @@ type Said = Result<Answer, String>;
 /// `Swarms.ORPHAN`: a Heavy Swarm unit whose campaign is not at work here, as none is yet.
 const ORPHAN: &str = "This Heavy Swarm unit's campaign is not running here: nothing is written.";
 
-const DECK_MOVED: &str = "The deck changed while they ran: nothing was kept \u{2014} check them again.";
+pub(crate) const DECK_MOVED: &str = "The deck changed while they ran: nothing was kept \u{2014} check them again.";
 
 impl Group for Learn {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
@@ -119,6 +119,17 @@ pub(crate) fn deck_name(app: &App, deck: &str) -> String {
         courses(app).into_iter().find(|c| c.deck_id == deck).and_then(|c| named(c.deck_name))
     };
     name.unwrap_or_else(|| "this deck".into())
+}
+
+/// `deckNames[deck]`: a deck's name in the library; none where it is not there.
+pub(crate) fn known_name(app: &App, deck: &str) -> Option<String> {
+    let kept = decks::by_id(app.library.as_ref()?, deck).ok()??;
+    Some(kept.entry.name)
+}
+
+/// Whether `reference` names a replay a course holds out for its exam.
+pub(crate) fn holds_out(app: &App, reference: &str) -> bool {
+    is_held(reference, &held_out(&courses(app)))
 }
 
 fn kept(app: &App, deck: &str) -> Option<Playbook> {
@@ -431,10 +442,10 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object) -> Said {
 type Ran = (Play, Verdict, String, Option<Check>);
 
 /// The entries asked for, and what came of each that there is.
-pub(super) type Followed = Vec<(String, Option<Ran>)>;
+pub(crate) type Followed = Vec<(String, Option<Ran>)>;
 
 /// What lines are followed with, on a thread of its own.
-pub(super) struct Lines {
+pub(crate) struct Lines {
     pub pool: Arc<CardIndex>,
     pub root: Option<DataRoot>,
     pub deck: GoldfishDeck,
@@ -442,7 +453,7 @@ pub(super) struct Lines {
 }
 
 /// A deck as the goldfish takes it, under its print as it stands.
-pub(super) fn goldfish(app: &App, id: &str, d: &Deck) -> GoldfishDeck {
+pub(crate) fn goldfish(app: &App, id: &str, d: &Deck) -> GoldfishDeck {
     let codes = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
     GoldfishDeck {
         main: codes(&d.main),
@@ -456,7 +467,7 @@ pub(super) fn goldfish(app: &App, id: &str, d: &Deck) -> GoldfishDeck {
 }
 
 /// The lines of `asked` made ready to be followed; or why they cannot be, in words.
-pub(super) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<Lines, String>, String> {
+pub(crate) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<Lines, String>, String> {
     let Some(book) = kept(app, deck) else { return Ok(Err(UNREADABLE.into())) };
     let Some(d) = deck_of(app, deck)? else {
         return Ok(Err(format!("No saved deck {deck}: a line is checked on the deck it is about.")));
@@ -470,7 +481,7 @@ pub(super) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<
 }
 
 /// Each line followed on the written effects.
-pub(super) fn follow(lines: Lines, (kit, pool): (&GoldfishKit, &CardIndex), stop: &Stop) -> Followed {
+pub(crate) fn follow(lines: Lines, (kit, pool): (&GoldfishKit, &CardIndex), stop: &Stop) -> Followed {
     let (name, by_name) = (|code: i32| kit.name(code), |name: &str| pool.by_name(name).map(|c| c.id.0));
     let until = Instant::now() + Duration::from_secs(u64::try_from(line_check::SECONDS).unwrap_or(0));
     let cancelled = || stop.stopped() || Instant::now() > until;
@@ -542,7 +553,7 @@ pub(super) fn away<T: Send + 'static>(
 
 /// What each run proved kept on its entry: the playbook and the deck read again first, so what changed while it ran is never
 /// written over.
-pub(super) fn proved(app: &App, deck: &str, print: &str, ran: &[(String, Option<Ran>)]) -> Said {
+pub(crate) fn proved(app: &App, deck: &str, print: &str, ran: &[(String, Option<Ran>)]) -> Said {
     let Some(before) = kept(app, deck) else { return Ok(Answer::fail(UNREADABLE)) };
     let moved = deck_of(app, deck)?.map(|d| super::decks::print(&app.builder.cards, &d)).as_deref() != Some(print);
     let (mut said, mut after, mut verified) = (Vec::new(), before.clone(), 0);

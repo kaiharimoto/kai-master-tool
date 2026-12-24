@@ -8,6 +8,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
+use neue_core::ai::crew::crew_fold::CrewSnapshot;
+use neue_core::ai::crew::crew_form::Fields;
+use neue_core::ai::crew::crew_history::CrewHistory;
+use neue_core::ai::crew::crew_review::CrewWrite;
+use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::effects::fx_codec::FxCodec;
 use neue_core::duel::effects::fx_ref;
@@ -38,6 +43,7 @@ use neue_host::log::Log;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::course::Studies;
+use neue_pages::ai::crews;
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::{Button, Input};
@@ -374,6 +380,116 @@ fn opens_the_door(desk: &mut Desk) {
     desk.app().with(|c: &mut Center, app| c.open(app));
 }
 
+/// A crew's tasks and Heavy Swarm's units at work, as whoever runs them says.
+struct Busy(usize, usize);
+
+fn works(desk: &mut Desk, tasks: usize, units: usize) {
+    crews::runs(desk.app(), |_, _| {
+        let busy = Arc::new(Busy(tasks, units));
+        crews::Made { engine: busy.clone(), sleep: None, swarm: Some(busy) }
+    });
+    let words = [(0, 2, "Heavy Swarm: 2 units at work"), (1, 0, "swarm c-1: 1 task at work")];
+    let is = words.iter().find(|(t, u, _)| (*t, *u) == (tasks, units)).expect("one of them").2;
+    assert_eq!(blockers(desk.app()), [is], "as Kotlin says it");
+}
+
+const NEVER: &str = "nobody asks it";
+
+impl crews::Engine for Busy {
+    fn shown(&self, _: &str) -> Option<CrewSnapshot> {
+        None
+    }
+    fn used(&self, _: &str) -> Option<f64> {
+        None
+    }
+    fn profiled(&self, _: &str) -> bool {
+        false
+    }
+    fn working(&self) -> Vec<(String, usize)> {
+        if self.0 == 0 { Vec::new() } else { vec![("c-1".into(), self.0)] }
+    }
+    fn tray(&self) -> Vec<crews::Row> {
+        Vec::new()
+    }
+    fn reply(&self, _: &str, _: bool) {}
+    fn stop(&self, _: &str) {}
+    fn cancel(&self, _: &str, _: &str) {}
+    fn reviewed(&self) -> u64 {
+        0
+    }
+    fn restore(&self, _: &str) {}
+    fn resume(&self, _: &str, _: &str) -> Option<String> {
+        None
+    }
+    fn writes(&self, _: &str) -> Vec<CrewWrite> {
+        Vec::new()
+    }
+    fn keep(&self, _: &str, _: i32) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn undo(&self, _: &str, _: i32) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn elsewhere(&self, _: &str) -> Vec<CrewHistory> {
+        Vec::new()
+    }
+    fn routed(&self) -> Option<crews::Routed> {
+        None
+    }
+    fn models(&self, _: &AiConnection) -> Vec<String> {
+        Vec::new()
+    }
+    fn start(&self, _: &Fields) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn schedules(&self) -> Vec<crews::Standing> {
+        Vec::new()
+    }
+    fn pause(&self, _: &str, _: bool) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn delete(&self, _: &str) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn confirm(&self, _: &str) -> Result<bool, String> {
+        Err(NEVER.into())
+    }
+    fn forget(&self) {}
+}
+
+impl crews::Campaigns for Busy {
+    fn last_unit(&self) -> String {
+        String::new()
+    }
+    fn at_work(&self) -> usize {
+        self.1
+    }
+    fn awake_why(&self) -> Option<String> {
+        None
+    }
+    fn study_line(&self, _: &str) {}
+    fn start(&self, _: &str, _: &str, _: Vec<RouteStep>, _: Vec<RouteStep>) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn pause(&self, _: &str) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn go_on(&self, _: &str) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn stop(&self, _: &str) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn reverse(&self, _: &str, _: i32, _: bool) -> String {
+        NEVER.into()
+    }
+    fn agree(&self, _: &str, _: i32) -> Result<(), String> {
+        Err(NEVER.into())
+    }
+    fn switched(&self, _: bool) {}
+    fn keep_awake(&self, _: bool) {}
+}
+
 /// A computer with no camera and no microphone: a take records the slides.
 struct Slides;
 
@@ -415,8 +531,10 @@ fn renders(desk: &mut Desk) {
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 22] = [
+const BEGUN: [(&str, Begins); 24] = [
     ("Ai is answering in the panel", answers),
+    ("swarm ", |desk| works(desk, 1, 0)),
+    ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
     // The study and its exam are not here yet, and the panel shows these two already.
     ("a course study", |desk| desk.app().with(|s: &mut Studies, _| s.running = true)),
     ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
@@ -489,9 +607,10 @@ fn nothing_that_goes_on_is_cut_short() {
         let mut desk = Desk::new();
         assert!(blockers(desk.app()).is_empty(), "{name}: nothing goes on");
         begins(&mut desk);
-        assert_eq!(blockers(desk.app()), [name]);
+        let now = blockers(desk.app());
+        assert!(now.len() == 1 && now[0].starts_with(name), "{name}: {now:?}");
         assert!(!desk.left_alone(), "{name}: it would be lost");
-        assert!(desk.log().contains(&format!("not restarted: {name}")), "{name}: {}", desk.log());
+        assert!(desk.log().contains(&format!("not restarted: {}", now[0])), "{name}: {}", desk.log());
         tried.push(name);
     }
     tried.dedup();
@@ -521,9 +640,7 @@ fn kotlin_sources() -> BTreeMap<PathBuf, String> {
 
 /// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
 /// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 13] = [
-    ("swarm ", Not::Said("ai/crew/start.rs", r#"app.missing("A swarm")"#)),
-    ("Heavy Swarm: ", Not::Said("ai/swarm/start.rs", r#"app.missing("A campaign of Heavy Swarm")"#)),
+const NOT_HERE: [(&str, Not); 11] = [
     ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
     ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
     ("Ai is speaking aloud", Not::Named("AiVoice.kt")),

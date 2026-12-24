@@ -12,6 +12,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use neue_core::json::{self, Element};
 use neue_core::kotlin;
 use neue_core::operator::operator_files;
 use neue_profile::DataRoot;
@@ -172,6 +173,23 @@ impl Files {
     pub fn text(&self, rel: &str) -> Option<String> {
         let found = self.resolve(rel).ok().filter(|f| !f.folder)?;
         Some(self.words(&self.bytes(&found).ok()?))
+    }
+
+    /// A file that decides whether something may be done: its words, or none where there is no such file.
+    ///
+    /// # Errors
+    ///
+    /// Something is there and its words cannot be read, or are no object where it is one of those (`.json`): what it holds is
+    /// not known.
+    pub fn deciding(&self, rel: &str) -> Result<Option<String>, String> {
+        let unread = || format!("{rel} is there and does not read");
+        let Some(text) = self.text(rel) else {
+            let there = fs::symlink_metadata(self.real.join(rel)).is_ok();
+            return if there { Err(unread()) } else { Ok(None) };
+        };
+        let whole = std::path::Path::new(rel).extension().is_none_or(|e| e != "json")
+            || matches!(json::parse(&text), Ok(Element::Object(_)));
+        if whole { Ok(Some(text)) } else { Err(unread()) }
     }
 
     /// What `bytes` say, every key withheld.

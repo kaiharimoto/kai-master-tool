@@ -160,6 +160,13 @@ fn path(name: &str) -> String {
     format!("{FOLDER}/{name}")
 }
 
+/// That what the person decided cannot be read, so that nothing which may take it back is done.
+pub(crate) fn unknown(why: &str) -> String {
+    let words =
+        format!("What was decided within thirty days is not known: {why}. It is left as it is until it reads again.");
+    operator_codes::say(operator_codes::LAW, &words)
+}
+
 /// What [`Life`] stands on in the app.
 struct Standing(Weak<Center>);
 
@@ -501,9 +508,10 @@ impl Center {
         operator_log::read(&self.read_file(FILE).unwrap_or_default())
     }
 
-    /// `settingDecisions()`: what Claude set of the settings, as the 30-day law reads it.
-    pub(crate) fn setting_decisions(&self) -> Vec<Decision> {
-        self.files().map(|files| decisions::settings(&files)).unwrap_or_default()
+    /// `settingDecisions()`: what Claude set of the settings, as the 30-day law reads it; or, in words, that it is not known.
+    /// Kotlin takes a store that does not read for one that holds nothing.
+    pub(crate) fn setting_decisions(&self) -> Result<Vec<Decision>, String> {
+        self.files().and_then(|files| decisions::settings_deciding(&files)).map_err(|why| unknown(&why))
     }
 
     /// `keepSettings(changes)`.

@@ -197,6 +197,13 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
     ("wake(", "neue-android/src/voice.rs", 1, "Java is asked to listen or to read"),
+    (
+        "wake(",
+        "neue-app/src/crew_tools.rs",
+        1,
+        "what an agent, a helper or the person was waited for has come, or ended",
+    ),
+    ("wake(", "neue-app/src/crews.rs", 1, "a question is taken back, for whoever asked it has ended"),
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
     ("wake(", "neue-app/src/talk.rs", 1, "the run said something"),
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
@@ -208,6 +215,13 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         "the window is asked something, and did something it is to keep and draw",
     ),
     ("wake(", "neue-pages/src/ai/course/replays.rs", 1, "a replay is on the table, and the page is to turn to it"),
+    ("wake(", "neue-pages/src/ai/crews/mod.rs", 1, "something of the crews that is shown is another"),
+    (
+        "wake(",
+        "neue-pages/src/ai/crews/wishes.rs",
+        3,
+        "an engine asks the window something, or its own thread waits for it",
+    ),
     (
         "wake(",
         "neue-pages/src/ai/seminar/list.rs",

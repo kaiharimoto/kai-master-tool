@@ -138,20 +138,17 @@ impl Center {
     /// The day's answers of the launches before, the file made small again.
     fn requests(&self) -> OperatorRequests {
         let mut kept = OperatorRequests::default();
-        if let Some(text) = self.read_file(operator_requests::FILE) {
+        if let Some(was) = self.read_file(operator_requests::FILE) {
+            // An older build kept them as they came.
+            let text = Keys::new(&self.keys()).withhold(&was);
             kept.restore(&text, self.at());
-            self.write_small(&text);
+            let lines: Vec<&str> = text.lines().collect();
+            if lines.len() > operator_requests::MAX || text != was {
+                let last = lines[lines.len().saturating_sub(operator_requests::MAX)..].join("\n") + "\n";
+                self.write_whole(operator_requests::FILE, &last);
+            }
         }
         kept
-    }
-
-    /// `text` written back as its last answers, where it holds more.
-    fn write_small(&self, text: &str) {
-        let lines: Vec<&str> = text.lines().collect();
-        if lines.len() > operator_requests::MAX {
-            let last = lines[lines.len() - operator_requests::MAX..].join("\n") + "\n";
-            self.write_whole(operator_requests::FILE, &last);
-        }
     }
 
     /// An answer kept, at the end of the others. It is never let go of for the file's size alone: a request asked again after a
