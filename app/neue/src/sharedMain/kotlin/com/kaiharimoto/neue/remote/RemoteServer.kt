@@ -275,7 +275,8 @@ class RemoteServer(
             nonces.dropAll(fp)
             live.remove(fp)
         }
-        sockets?.toList()?.forEach(::cut)
+        // Copied by Java, under the list's own lock: Kotlin's copy of the last one throws if it ends as it is taken (B536).
+        sockets?.let { ArrayList(it) }?.forEach(::cut)
         log("Remote: a phone was unpaired; its connections were closed.")
     }
 
