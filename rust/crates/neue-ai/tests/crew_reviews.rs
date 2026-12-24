@@ -138,7 +138,7 @@ fn a_package_out_of_use_again_takes_its_numbers_with_it() {
     let reviews = room.crews.reviews();
     let package = r#"{"name":"odds","version":1,"kind":"instrument","summary":"x","main":"","tests":""}"#;
     let admitted = format!(
-        r#"{{"{}":{{"gates":[{{"name":"tests pass twice","ok":true,"words":""}}]}}}}"#,
+        r#"{{"{}":{{"gates":[{{"name":"checked a second way","ok":true,"words":"its number is held to the app's own"}}]}}}}"#,
         code_tools::hash(package)
     );
     let at = |path: &str| format!("../{path}");

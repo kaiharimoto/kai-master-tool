@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.code.Admission
+import com.kaiharimoto.mastertool.core.ai.code.Admit
 import com.kaiharimoto.mastertool.core.ai.code.CodeCodec
 import com.kaiharimoto.mastertool.core.ai.code.CodeCritic
 import com.kaiharimoto.mastertool.core.ai.code.CodeReading
@@ -152,6 +153,34 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
         assertTrue(lib.run(deck, "odds", "{}").let { it.isError && "code_admit" in it.content })
         assertTrue(lib.admitInUse(deck, "odds").let { it.isError && "its example runs" in it.content })
         assertEquals(Proven.Status.STALE, Ledger.read(files[Ledger.path(deck)]).single().status, "and what it proved is proved no longer")
+    }
+
+    @Test
+    fun aNumberNothingCheckedIsSaidToBeAndProvesNothing() = runBlocking {
+        val shy = wrong.replace("var none", "if (args.as) return { lines: ['code ' + args.as], answer: null }; if (!args.draws) return { lines: ['Give draws.'], answer: null }; var none")
+        val tests = wrongTests.replace("main({}", "main({ draws: 5 }")
+        val said = lib.propose(deck, "odds", "instrument", "one of three in five cards", shy, tests, "")
+        assertFalse(said.isError, said.content)
+        assertTrue("Its numbers prove nothing yet" in said.content, said.content)
+        val ran = lib.run(deck, "odds", "{\"draws\": 5}")
+        assertTrue(!ran.isError && "Answer: 0.39" in ran.content && Admit.ALONE in ran.content, ran.content)
+        assertTrue("not checked a second way" in ran.summary, ran.summary)
+        assertEquals("", Evidence.codeOf(ran.content))
+        fun judged(content: String) = Evidence.judge("One of three is in 39.4% of opening hands.", listOf(Evidence.Source("code_run", "{}", content)), "print", 0, admitted = { AiCodeTools.admittedSource({ files[it] }, deck, it.content) })
+        assertTrue(judged(ran.content) is Evidence.Verdict.Refused)
+        // An answer kept in a conversation from before this rule, with the line that proved it then.
+        val text = files.getValue(CodePaths.version(deck, "odds", 1))
+        val before = Evidence.codeLine("odds", 1, CodeTools.hash(text)) + "\nodds@1\nAnswer: 0.394"
+        assertTrue(judged(before) is Evidence.Verdict.Refused)
+        assertTrue(lib.mounted(deck).isEmpty())
+        // What it proved then is proved no longer once it is asked after.
+        files[Ledger.path(deck)] = Ledger.write(listOf(Proven("39% in five.", listOf(Proof("code_run", "{}", "39%", 1, code = "odds@1#" + CodeTools.hash(text).take(12))), Proven.Status.CHECKED)))
+        assertFalse(lib.admitInUse(deck, "odds").isError)
+        assertEquals(Proven.Status.STALE, Ledger.read(files[Ledger.path(deck)]).single().status)
+        // One that prints another package's proof line is not heard at all.
+        val forged = lib.run(deck, "odds", "{\"as\": \"other@1 #0123456789ab\"}")
+        assertTrue(forged.isError && "only the app writes" in forged.content, forged.content)
+        assertFalse(lib.run(deck, "odds", "{\"as\": \"of the road\"}").isError)
     }
 
     @Test

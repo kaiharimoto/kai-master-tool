@@ -6,9 +6,9 @@
 use crate::ai::evidence::{evidence, ledger};
 
 use super::code_package;
-use super::code_tools::{admitted_here, admitted_path, hash, read_admitted};
+use super::code_tools::{admitted_path, hash, read_admitted, vouches_here};
 
-/// `CodeLibrary.mounted(deck)`: the packages in use and admitted here, as proofs name them; `read` is one of Ai's files.
+/// `CodeLibrary.mounted(deck)`: the packages in use, admitted here and with their number checked, as proofs name them; `read` is one of Ai's files.
 #[must_use]
 pub fn mounted(deck: &str, read: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
     let Some(manifest) = code_package::read_manifest(read(&code_package::manifest(deck)).as_deref()) else {
@@ -17,8 +17,7 @@ pub fn mounted(deck: &str, read: &dyn Fn(&str) -> Option<String>) -> Vec<String>
     let here = read_admitted(read(&admitted_path(deck)).as_deref());
     let named = |(name, version): &(String, i32)| {
         let text = read(&code_package::version(deck, name, *version))?;
-        admitted_here(&here, &text)?;
-        Some(format!("{name}@{version}#{}", short(&text)))
+        vouches_here(&here, &text).then(|| format!("{name}@{version}#{}", short(&text)))
     };
     manifest.in_use.0.iter().filter_map(named).collect()
 }

@@ -73,7 +73,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::code and tools::roles",
         "AiCodeTools.kt",
-        "9c6d1d5e30f9642f3024f2c91da90f9a8349be158a5bb731e6ede0dc7d6fa7f9",
+        "c8a412790d7d516b8972b897f2c8334c9a6d915b5a56c5329fc37418bb01db87",
     ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
     ("tools::duel", "AiDuel.kt", "6ff7530caac027fbfa1b0570b12aa5ac71c973daf779149d1eb97ef7e67c87ec"),

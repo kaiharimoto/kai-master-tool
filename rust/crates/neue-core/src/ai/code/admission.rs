@@ -132,6 +132,9 @@ impl Gates {
 pub const EXAMPLE: &str = "its example runs";
 const SECOND_WAY: &str = "checked a second way";
 const NO_NUMBER: &str = "its answer is not a number";
+const HELD: &str = "its number is held to the app's own";
+/// `Admit.ALONE`: said with what a package answers when it does not vouch ([`vouches`]), in the person's words.
+pub const ALONE: &str = "Not checked a second way: Ai's code worked this out, and nothing else confirmed it.";
 /// `SHAPED`: the kinds whose answer has a shape of its own to be read as ([`decodes`]).
 const SHAPED: [&str; 4] = ["agent", "target", "classifier", "prior"];
 
@@ -143,6 +146,14 @@ pub fn on_nothing(a: &Admission, kind: Option<&str>) -> bool {
     !a.gates.iter().any(|g| g.name == EXAMPLE)
         && a.gates.iter().any(|g| g.name == SECOND_WAY && g.ok && g.words == NO_NUMBER)
         && !kind.is_some_and(|kind| SHAPED.contains(&kind))
+}
+
+/// `Admit.vouches(a)`: whether a number of the package `a` let in may prove anything: only where its own example answered a
+/// number a test holds to the app's maths. One that answers nothing for its example and a number for other arguments, or its
+/// numbers inside an object or in its lines alone, passed the gates with no number ever checked.
+#[must_use]
+pub fn vouches(a: &Admission) -> bool {
+    a.passed() && a.gates.iter().any(|g| g.name == SECOND_WAY && g.words == HELD)
 }
 
 /// `Admit.admit(p, run, phone, now, clock)`.
@@ -233,7 +244,7 @@ pub fn admit(
     let words = if !numeric {
         NO_NUMBER
     } else if second_way {
-        "its number is held to the app's own"
+        HELD
     } else {
         "it answers a number no test works out a second way with the app's maths or instruments"
     };

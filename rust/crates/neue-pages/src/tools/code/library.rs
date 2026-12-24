@@ -113,6 +113,8 @@ pub(super) struct Played {
     pub code: String,
     pub answer: Option<Element>,
     pub words: String,
+    /// Whether a number of it may prove anything.
+    pub vouches: bool,
 }
 
 /// Said of a call that was let go of; nobody hears it.
@@ -237,7 +239,13 @@ impl Library<'_> {
         self.files.write(&code_package::manifest(deck), &code_package::write_manifest(&manifest))?;
         self.restale(deck)?;
         let same = a.same_model_words();
-        Ok(Answer::ok(format!("{named} admitted and in use{same}:\n{said}"), format!("{named} admitted{same}")))
+        let alone = if admission::vouches(&a) {
+            ""
+        } else {
+            "\nIts numbers prove nothing yet: that takes an example it answers with a number, and a test that holds that \
+             number to the app's own maths."
+        };
+        Ok(Answer::ok(format!("{named} admitted and in use{same}:\n{said}{alone}"), format!("{named} admitted{same}")))
     }
 
     /// `inUse(deck, name)`: its version, its file and what is in it.
@@ -263,6 +271,8 @@ impl Library<'_> {
         let named = format!("{name}@{}", p.version);
         let short = format!("{named} admitted");
         if let Some(a) = self.admitted(deck, &text) {
+            // What a package proved that vouches for nothing now (`admission::vouches`) is proved no longer.
+            self.restale(deck)?;
             let words = format!("{named} is already admitted on this device{}.", a.same_model_words());
             return Ok(Answer::ok(words, short));
         }
@@ -311,8 +321,15 @@ impl Library<'_> {
             _ => Vec::new(),
         };
         let answer = o.and_then(|o| o.get("answer")).cloned();
-        // The package as it ran, by its file's hash: what a number written from this answer is proved by.
-        let mut words = format!("{}\n{named}", evidence::code_line(name, p.version, &code_tools::hash(&text)));
+        // The package as it ran, by its file's hash: what a number written from this answer is proved by. No such line where
+        // nothing checked its number, which is said instead.
+        let vouches = code_tools::vouches_here(&self.admissions(deck), &text);
+        let proof = if vouches {
+            evidence::code_line(name, p.version, &code_tools::hash(&text))
+        } else {
+            admission::ALONE.to_string()
+        };
+        let mut words = format!("{proof}\n{named}");
         if !lines.is_empty() {
             words += ":\n";
             words += &lines[..lines.len().min(MOST_LINES)].join("\n");
@@ -322,13 +339,22 @@ impl Library<'_> {
         }
         words += "\nAnswer: ";
         words += &answer.as_ref().map_or_else(|| "none".to_string(), show);
-        Ok(Played { code: format!("{named}#{}", code_mounts::short(&text)), p, answer, words })
+        // Its lines are its own: one that reads as the app's proof line would vouch in another package's name.
+        if !vouches && !evidence::code_of(&words).is_empty() {
+            return Err(format!(
+                "{named} printed a line only the app writes, one that names a package as proof. Nothing it computed is kept."
+            ));
+        }
+        Ok(Played { code: format!("{named}#{}", code_mounts::short(&text)), p, answer, words, vouches })
     }
 
     /// `run(deck, name, args)`.
     pub fn run(&self, deck: &str, name: &str, args: &str) -> Answer {
         match self.ran(deck, name, args, false) {
-            Ok(r) => Answer::ok(r.words, format!("Ran {}@{}", r.p.name, r.p.version)),
+            Ok(r) => {
+                let alone = if r.vouches { "" } else { ": not checked a second way" };
+                Answer::ok(r.words, format!("Ran {}@{}{alone}", r.p.name, r.p.version))
+            }
             Err(why) => Answer::fail(why),
         }
     }

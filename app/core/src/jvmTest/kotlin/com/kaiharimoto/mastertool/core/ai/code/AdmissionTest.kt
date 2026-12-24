@@ -122,6 +122,23 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
     }
 
     @Test
+    fun aNumberProvesSomethingOnlyWhereItsOwnExamplesWasChecked() {
+        assertTrue(Admit.vouches(Admit.admit(pkg(), ::run)))
+        // The wrong number again, answered for other arguments than the example's: every gate passes and none saw it.
+        val shy = Admit.admit(wrong.copy(main = wrong.main.replace("var none", "if (!args.draws) return { lines: ['Give draws.'], answer: null }; var none"), tests = wrong.tests.replace("main({}", "main({ draws: 5 }")), ::run)
+        assertTrue(shy.passed, "${shy.gates}")
+        assertFalse(Admit.vouches(shy))
+        // Inside an object, and in its lines alone.
+        for (answer in listOf("{ chance: 1 - none }", "null")) {
+            val a = Admit.admit(pkg(main = main.replace("answer: 1 - none", "answer: $answer"), tests = "ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2)); ygo.test.eq(choose(3, 5), 0); ygo.test.eq(choose(4, 0), 1); main({}, ygo); });"), ::run)
+            assertFalse(Admit.vouches(a), "$answer: ${a.gates}")
+        }
+        // Refused after, by its shape or by the critic, it proves nothing.
+        val good = Admit.admit(pkg(), ::run)
+        assertFalse(Admit.vouches(good.copy(gates = good.gates + CodeCritic.closed("no connection"))))
+    }
+
+    @Test
     fun theRewriterMakesEachKindAndNeverTouchesStringsOrComments() {
         val src = "function f(a, b) { // a < b\n  if (a < b && b > 10) { return a + 1; }\n  return 'x < y';\n}"
         val kinds = Mutants.all(src).map { it.kind }.toSet()
