@@ -211,3 +211,7 @@ security session's.
   150,000 random texts scrubbed the same as Kotlin (`tools/improve/ScrubFuzzTest.kt` writes them, `scrub_fuzz.rs` compares). Its
   one line behind Kotlin is `255b103b1` (a reader's value whose closing quote a cut took). hunt/ai's Rust halves are read, no fault;
   the yes waits for reviewer B's run of the lanes and wrong ports.
+- **02:55 UTC. R6.8b's first four pieces** (`rust-work/r68a`, `5357868ad`): read whole, its 85 tests pass, 17 of 18 planted mistakes
+  caught, no odd path or number got through. Two things to mend before the yes; they are in a message to its session and to the lead,
+  and not here until they ship. Read only the mend when it comes. Not run by me: its lanes, clippy, the whole gate.
+- **Waiting on others**: r67c's six mends (still `911f334d8`), reviewer B's run for hunt/ai's Rust halves, R6.8b's mend.
