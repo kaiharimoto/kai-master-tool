@@ -225,6 +225,8 @@ class Seminars(private val h: NeueHolders) {
                 h.neue.note = Note("The seminar could not be written: it is kept on this computer and recovered when the app next opens")
                 return@launch
             }
+            // Deleted since, or its deck: it is not kept, and nobody is told that it is.
+            if (!files.file(SeminarPaths.path(seminar.deck, seminar.id)).exists()) return@launch
             h.neue.note = Note("Seminar kept: ${clock(seminar.durationMs)}")
             // Written out at once when the speech model is here; else when the person asks (the list's Transcribe).
             if (SeminarSpeech.canTranscribe && !Voice.needsModel(h.ai.voiceModel)) transcribe(seminar.deck, seminar.id)
@@ -370,6 +372,7 @@ class Seminars(private val h: NeueHolders) {
     /**
      * [id]'s raw sound brought to 16 kHz, if there is one: one at a time a seminar (the review: Stop's conversion and a
      * transcription's both wrote one `.part`, and one deleted the raw file under the other). Blocking; off the frame thread.
+     * One deleted as it is made small stays deleted.
      */
     internal fun convert(deck: String, id: String) {
         val key = "$deck/$id"
@@ -381,6 +384,11 @@ class Seminars(private val h: NeueHolders) {
             try {
                 if (!SeminarAudio.to16k(raw, kept)) DiagnosticLog.event("A seminar's sound could not be converted ($id)")
             } finally {
+                // Deleted meanwhile, its sound alone or with its deck: what was still being read or written then is not put back (B345).
+                if (synchronized(gone) { key in silenced || key in gone || "$deck/" in gone }) {
+                    kept.delete()
+                    raw.delete()
+                }
                 converting = converting - key
             }
         }
@@ -503,6 +511,9 @@ class Seminars(private val h: NeueHolders) {
     /** Seminars deleted this run ("deck/id"), and decks ("deck/"): a transcription never writes one back. */
     private val gone = HashSet<String>()
 
+    /** Seminars whose sound was deleted this run ("deck/id"): one being made small then is not put back. Guarded by [gone]. */
+    private val silenced = HashSet<String>()
+
     /** [id] of [deck] (every seminar of it, when [id] is null) is deleted: nothing writes it again. */
     internal fun forget(deck: String, id: String? = null) {
         synchronized(gone) { gone += if (id == null) "$deck/" else "$deck/$id" }
@@ -511,6 +522,9 @@ class Seminars(private val h: NeueHolders) {
     /** A deck deleted (`AiState.forgetDeckLearning`): its seminars forgotten and a transcription of one stopped. */
     fun forgetDeck(deck: String) {
         forget(deck)
+        // Those just stopped, whose sound is still being made small.
+        val sounds = File(dataDir, SeminarPaths.audioDir(deck)).list().orEmpty().filter { it.endsWith(RAW) }.map { "$deck/${it.removeSuffix(RAW)}" }
+        synchronized(gone) { silenced += sounds }
         if (listening?.deck == deck) listenJob?.cancel()
         // A seminar of it being recorded stops and goes, sound and all (the review): its deck is gone, and nothing brings it back.
         if (recorder?.deckId == deck) discard()
@@ -547,6 +561,7 @@ class Seminars(private val h: NeueHolders) {
 
     /** What [delete] removes, at once: the sound and its raw copy, the working copy; and the duels and the text unless [soundOnly]. */
     internal fun deleteFiles(s: Seminar, soundOnly: Boolean) {
+        synchronized(gone) { silenced += "${s.deck}/${s.id}" }
         val sound = File(dataDir, SeminarPaths.audio(s.deck, s.id))
         sound.delete()
         SeminarAudio.rawOf(sound).delete()
@@ -708,6 +723,9 @@ class Seminars(private val h: NeueHolders) {
     }
 
     companion object {
+        /** How a sound's name ends as it is recorded (`SeminarAudio.rawOf`). */
+        private const val RAW = ".raw.wav"
+
         /** What Whisper is told to expect, at most (its prompt is a few hundred tokens). */
         const val HINTS = 600
 

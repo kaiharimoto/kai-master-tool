@@ -149,6 +149,25 @@ class SeminarFilesTest {
         assertTrue(h.seminars.converting.isEmpty())
     }
 
+    /** B345: Windows deletes no file that is open, so what is read or written as a sound is deleted is there after. */
+    @Test
+    fun aSoundDeletedAsItIsMadeSmallIsNotPutBack() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val s = Seminar(id = "s44", deck = "silent-deck", durationMs = 1_000)
+        val kept = File(Platform.dataDir, SeminarPaths.audio(s.deck, s.id))
+        val raw = File(kept.parentFile, "s44.raw.wav")
+        fun left() = kept.parentFile.list().orEmpty().toList()
+        h.seminars.deleteFiles(s, soundOnly = true)
+        rawWav(raw)
+        h.seminars.convert(s.deck, s.id)
+        assertEquals(emptyList(), left())
+        // With its deck: the one just stopped goes, whatever becomes of the deck since.
+        rawWav(File(kept.parentFile, "s45.raw.wav"))
+        h.seminars.forgetDeck(s.deck)
+        h.seminars.convert(s.deck, "s45")
+        assertEquals(emptyList(), left())
+    }
+
     @Test
     fun soundAndDuelsWhoseSeminarIsGoneAreSwept() {
         val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
