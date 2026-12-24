@@ -47,7 +47,10 @@ class GuidePreviewActivity : Activity() {
                 val page = url.path?.removePrefix("/")
                 if (url.scheme == "https" && url.host == "guide.invalid" && (page == "guide.html" || page == "tuner.html")) {
                     val file = folder.resolve(page)
-                    if (file.isFile) return WebResourceResponse("text/html", "utf-8", file.inputStream())
+                    if (file.isFile) {
+                        val said = mapOf("Content-Security-Policy" to GUIDE_POLICY)
+                        return WebResourceResponse("text/html", "utf-8", 200, "OK", said, file.inputStream())
+                    }
                 }
                 return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(byteArrayOf()))
             }

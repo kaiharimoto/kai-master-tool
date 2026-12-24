@@ -345,8 +345,9 @@ fn what_it_is_doing_is_said_beside_its_face() {
         let mut s = moded(mode);
         s.id = id;
         show(&mut w, s);
-        let line = w.said().into_iter().find_map(|said| said.strip_prefix("(\u{30fb}_\u{30fb})").map(str::to_string));
-        line.expect("the line")
+        // After the face in type, whichever it wears.
+        let line = w.said().into_iter().find(|said| said.starts_with('(') && said.contains("  ")).expect("the line");
+        line[line.find("  ").expect("a line of both")..].to_string()
     };
     assert_eq!(says("chat"), "  thinking");
     assert_eq!(says(MODE_STUDY), "  studying the deck");
@@ -354,7 +355,8 @@ fn what_it_is_doing_is_said_beside_its_face() {
     assert_eq!(says(MODE_REFACTOR), "  refactoring the guide");
     assert_eq!(says(MODE_WRITE), "  writing the guide");
     let (mut w, _) = open(DESK);
-    assert!(w.says("(\u{30fb}_\u{30fb})"), "at rest it says nothing");
+    w.settled();
+    assert!(w.says("(\u{ff3e}_\u{2212})\u{2606}"), "it only winks: {:?}", w.said());
     let problem = Some(Problem { message: "No.".into(), auth: false });
     w.hands.app.with(|ai: &mut AiState, _| ai.stand(Standing { problem, ..Standing::default() }));
     w.settled();
@@ -372,7 +374,7 @@ fn every_word_to_press_says_what_it_is_for() {
         ("ai:crew", "Start a swarm: agents working at once, within a budget you set"),
         ("ai:seminar", "Record a seminar: talk through the deck and play it, for Ai to learn from"),
         ("ai:about", "Learn About You: Ai interviews you, and keeps your profile"),
-        ("ai:speak", "Speak to Ai"),
+        ("ai:speak", "Speak to Ai \u{b7} Ctrl Shift Space"),
     ] {
         assert_eq!(tip(&w, name), says, "{name}");
     }
@@ -739,19 +741,12 @@ fn what_is_not_here_yet_says_so_by_its_name() {
     let (mut w, _) = open((Form::Desk, (2560, 1440), 1.0));
     w.go(PageId::Settings);
     set(&mut w, |s| s.panel_width = 720.0);
-    // Speaking says what it needs, and downloads nothing for a part that is not here.
+    // Where nothing hears, that is said.
     for press in ["ai:speak", "ai:talk"] {
         w.click(press);
         w.settled();
-        assert!(w.says("Voice on this computer") && w.mentions("Speaking is not in this version yet"));
-        assert_eq!(w.why_not("ai:voice:download").as_deref(), Some("Not in this version yet"));
-        assert!(w.says("Download 147 MB"));
-        w.click("ai:voice:model:2");
-        w.settled();
-        assert!(w.says("Download 487 MB") && w.hands.app.settings().ai.voice_model == "small.en");
-        w.click("ai:voice:model:1");
-        w.click("ai:voice:later");
-        assert!(!w.has("ai:voice:later"));
+        assert!(w.says("No microphone could be found") && !w.has("ai:voice:later"));
+        w.hands.app.notes = neue_pages::shell::Notes::default();
     }
     // A lesson that is no deck's is finished: an ordinary conversation stands in its place.
     show(&mut w, moded(MODE_WRITE));
@@ -963,7 +958,7 @@ fn a_face_has_its_room_on_a_desk_and_on_a_phone() {
             hands::lets_go(&mut w.hands.app);
         }
         w.settled();
-        let all = w.hands.page.readings().into_iter().filter(|r| r.value == "Ai, idle");
+        let all = w.hands.page.readings().into_iter().filter(|r| r.value.starts_with("Ai, "));
         all.map(|r| r.exact[2] - r.exact[0]).next_back().expect("the box's")
     };
     assert!((wide(DESK, true) - 44.0).abs() < 0.6);

@@ -34,6 +34,8 @@ pub(super) const ASKED: &str = "present:asked:";
 pub(super) type Deed = Rc<dyn Fn(&mut App)>;
 /// What words typed do.
 type Put = Rc<dyn Fn(&mut App, &str)>;
+/// What an amount dragged to does.
+type Slide = Rc<dyn Fn(&mut App, f32)>;
 /// What a colour chosen does; none is no colour.
 pub(super) type Dye = Rc<dyn Fn(&mut App, Option<&str>)>;
 
@@ -51,6 +53,8 @@ enum Act {
     Choose(Vec<Choice>),
     /// Words typed: what they are, whether of several lines, and whether they are read only once they are let go of.
     Write(String, bool, Put, bool),
+    /// An amount under a drag: what it is, how much there is from end to end, and the amount put.
+    Slide(f32, f32, Slide),
     /// A colour, `none` where it may have none.
     Dye {
         value: Option<String>,
@@ -139,7 +143,7 @@ pub(super) enum Hold {
         name: String,
         shown: String,
         ends: (bool, bool),
-        acts: (usize, usize),
+        acts: (usize, usize, usize),
     },
     Field {
         label: Option<String>,
@@ -236,10 +240,16 @@ impl Word {
     }
 }
 
-/// `Amount` as two steps: less, what it is now over at least 40 dp, and more, read together as `name`.
-pub(super) fn amount(kit: &Kit, name: &str, shown: &str, [less, more]: [Node; 2]) -> Node {
+/// `Amount`: less, what it is now over at least 40 dp, and more, read together as `name`. The figure is dragged across, as the
+/// press called `slides`.
+pub(super) fn amount(kit: &Kit, name: &str, (shown, slides): (&str, &str), [less, more]: [Node; 2]) -> Node {
     let value = Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.words_line(shown, false, TextAlign::Center)]);
-    let value = value.outside(vec![Modifier::WidthIn(kit.px(40.0), INFINITY)]);
+    let slides = Press::new(slides).caption(name).handed();
+    let value = value.outside(vec![
+        Modifier::WidthIn(kit.px(40.0), INFINITY),
+        Modifier::HeightIn(kit.line(), INFINITY),
+        Modifier::Press(slides),
+    ]);
     Node::row(0, Bias::CENTER, vec![less, value, more]).outside(vec![Modifier::Describes(name.to_string())])
 }
 
@@ -334,8 +344,14 @@ impl Form {
             (least + at * step).clamp(least, most)
         };
         let (less, more) = (to(-1.0), to(1.0));
-        let (down, up) = (Rc::clone(&put), put);
+        let (down, up) = (Rc::clone(&put), Rc::clone(&put));
         let acts = (self.does(move |app| down(app, less)), self.does(move |app| up(app, more)));
+        let across = move |app: &mut App, to: f32| {
+            let at = ((to.clamp(least, most) - least) / step).round_ties_even();
+            put(app, (least + at * step).clamp(least, most));
+        };
+        let slides = self.act(Act::Slide(value, most - least, Rc::new(across)));
+        let acts = (acts.0, acts.1, slides);
         Hold::Step { name: name.to_string(), shown, ends: (value <= least, value >= most), acts }
     }
 
@@ -473,6 +489,14 @@ impl Form {
         }
     }
 
+    /// The amount called `name` is dragged across: what it is now, how much there is from end to end, and what puts another.
+    pub(super) fn slid(&self, name: &str) -> Option<(f32, f32, Slide)> {
+        match self.at(name)? {
+            Act::Slide(value, span, put) => Some((*value, *span, Rc::clone(put))),
+            _ => None,
+        }
+    }
+
     /// The thing called `name` pressed. Whether there was one.
     pub(super) fn chose(self, app: &mut App, drawn: &Drawn<'_>, (name, theme): (&str, &Theme)) -> bool {
         let at = placed(name);
@@ -490,7 +514,7 @@ impl Form {
                 let at = drawn.placed.press_at(name).unwrap_or_default();
                 colour::open(app, (at[0], at[3]), (value, none), theme.clone(), dye);
             }
-            Act::Write(..) => return false,
+            Act::Write(..) | Act::Slide(..) => return false,
         }
         true
     }
@@ -632,10 +656,11 @@ impl Sheet<'_> {
                     step("\u{2212}", ends.0, acts.0, "Less", AT_THE_LEAST),
                     step("+", ends.1, acts.1, "More", AT_THE_MOST),
                 ];
+                let slides = self.name_of(acts.2);
                 Node::row(
                     0,
                     Bias::CENTER,
-                    vec![kit.label(name, false).weighted(1.0, true), amount(kit, name, shown, steps)],
+                    vec![kit.label(name, false).weighted(1.0, true), amount(kit, name, (shown, &slides), steps)],
                 )
                 .with(Modifier::Width(width))
                 .with(Modifier::HeightIn(kit.px(tokens().grid.line as f32), INFINITY))

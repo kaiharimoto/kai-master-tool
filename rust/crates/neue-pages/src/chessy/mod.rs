@@ -5,6 +5,7 @@
 //! - [`pictures`]: her pack and her pictures, decoded off the window's thread.
 //! - [`figure`]: one frame of her, in any mood and on her way to another.
 //! - [`mesh`]: a picture as a grid of triangles.
+//! - `glitch`: her name as an empty conversation meets her.
 //! - `ink`: her marks, filled with the cards' foil.
 //! - [`crew`]: her copies beside what Ai's tools work on.
 //! - [`petting`]: her out large in a room of her own, with a hand on her, toys and gifts.
@@ -16,6 +17,7 @@ pub mod crew;
 mod drawer;
 pub mod figure;
 mod gifts;
+pub(crate) mod glitch;
 mod ink;
 mod mesh;
 mod pen;
@@ -51,6 +53,12 @@ use pictures::Assets;
 
 /// The smallest she is drawn, in dp: kai wants her never too small to be read (`ChessySizes.MIN`).
 pub const MIN: f32 = 104.0;
+/// At the message box, where she lives (`ChessySizes.chat`).
+pub const CHAT: f32 = 132.0;
+/// The same on a phone.
+pub const CHAT_PHONE: f32 = 112.0;
+/// An empty conversation's hello (`ChessySizes.greeting`).
+pub const GREETING: f32 = 168.0;
 
 /// The pointer in her room (`drawPaw`), its middle at a point, `px` pixels a dp, squashed onto her while it is pressed.
 pub fn paw(canvas: &Canvas, at: (f32, f32), px: f32, pressed: bool, look: &Colors) {
@@ -94,7 +102,8 @@ pub struct LiveChessy {
     rested: Option<i64>,
     /// Her middle in the window and her width, in pixels, once she has been laid out.
     stands: Option<[f32; 3]>,
-    drawn: RefCell<Option<Rc<Shown>>>,
+    /// Her as she stands, which what is laid out draws whenever it is painted; none until she is first drawn.
+    drawn: Rc<RefCell<Option<Rc<Shown>>>>,
 }
 
 impl LiveChessy {
@@ -113,8 +122,13 @@ impl LiveChessy {
             last: None,
             rested: None,
             stands: None,
-            drawn: RefCell::new(None),
+            drawn: Rc::default(),
         }
+    }
+
+    /// What she wears.
+    pub fn wears(&self) -> Expression {
+        self.worn
     }
 
     /// What moves her, for a hand to flick her bell or an ear, or to carry her.
@@ -218,7 +232,10 @@ impl LiveChessy {
         };
         let words = if self.talking { None } else { Some(&mut self.words) };
         self.rig.step(dt, &moment, words);
-        self.drawn.replace(None);
+        // Nobody draws one that was never laid out.
+        if self.drawn.borrow().is_some() {
+            self.drawn.replace(Some(Rc::new(self.shown())));
+        }
         true
     }
 
@@ -232,12 +249,14 @@ impl LiveChessy {
         Node::space().outside(own)
     }
 
-    /// What draws her as she stands, in the box it is given: the same moment until she is stepped again.
+    /// What draws her in the box it is given, as she stands when it is painted.
     pub fn paints(&self, all: &Rc<Assets>) -> Rc<Draws> {
-        let shown = self.drawn.borrow_mut().get_or_insert_with(|| Rc::new(self.shown())).clone();
+        self.drawn.borrow_mut().get_or_insert_with(|| Rc::new(self.shown()));
+        let drawn = self.drawn.clone();
         let head = self.size < HEAD_BELOW_DP;
         let all = all.clone();
         Rc::new(move |canvas: &Canvas, r: Rect| {
+            let Some(shown) = drawn.borrow().clone() else { return };
             let saved = canvas.save();
             canvas.translate((r.x as f32, r.y as f32));
             let figure = Figure {

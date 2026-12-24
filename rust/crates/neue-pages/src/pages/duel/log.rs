@@ -31,9 +31,8 @@ use super::rails::turn_tally;
 use super::table::{View, line_of};
 use crate::ai::AiState;
 use crate::ai::at_table::{self as ais, Said};
-use crate::ai::hands;
+use crate::ai::{face, hands};
 use crate::parts::{Writing, written};
-use crate::shell::bar::badge;
 use crate::shell::{App, Drawn};
 
 /// The box the lines scroll in, and what is pressed in the rail.
@@ -380,7 +379,7 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     // Combos are played at the person's own table, never into a match being watched; and a friend in a browser has none.
     let mut ends = Vec::new();
     ends.extend((!watching && !v.app.guest).then(|| action(kit, COMBOS, "Combos", opens, None)));
-    ends.extend(hands::enabled(v.app).then(|| badge(kit, v.app, BADGE)));
+    ends.extend(hands::enabled(v.app).then(|| face::badge(kit, v.app, face::At::Log, BADGE, hands::LOG)));
     let head = Node::row(
         kit.px(6.0),
         Bias::CENTER,
@@ -530,13 +529,13 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
                 format!("{ai} may respond: your move waits")
             };
             let tip = format!("Go on without {ai}'s answer");
-            vec![ais::mark(kit, ai), says(&waits, false), button(CUE, "Don't wait", false, &tip, answer)]
+            vec![ais::mark(kit, app), says(&waits, false), button(CUE, "Don't wait", false, &tip, answer)]
         }
         AiCue::Busy => {
             let doing = app.held::<AiState>().and_then(ais::doing).unwrap_or_else(|| format!("{ai} is thinking"));
             let stops = key_of(DeskAction::Dismiss);
             let tip = format!("Stop {ai} where it is");
-            vec![ais::mark(kit, ai), says(&doing, false), button(CUE, "Stop", false, &tip, stops.as_deref())]
+            vec![ais::mark(kit, app), says(&doing, false), button(CUE, "Stop", false, &tip, stops.as_deref())]
         }
         AiCue::Done => {
             let tip = format!("Tell {ai} you have responded");

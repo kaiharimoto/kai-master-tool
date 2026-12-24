@@ -23,6 +23,12 @@ pub fn given_to(app: &mut App) {
     study::opened_by(app, Arc::new(Kept));
 }
 
+/// The lab given what it runs trials with, which here is nothing: what is kept of them is read and picked all the same.
+#[allow(dead_code)] // Not every binary with a study has a lab.
+pub fn lab(w: &mut Window) {
+    neue_pages::lab::opened_by(&mut w.hands.app, Arc::new(Kept));
+}
+
 struct Kept;
 
 impl Ways for Kept {

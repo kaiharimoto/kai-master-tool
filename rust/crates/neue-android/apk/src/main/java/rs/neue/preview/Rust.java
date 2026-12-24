@@ -42,6 +42,18 @@ final class Rust {
     /** How the owner answered an approval's prompt ({@link PhoneKeys}'s numbers), with the signature of a yes. */
     static native void approved(long ask, int outcome, String words, byte[] signature);
 
+    /**
+     * The document {@code id} of the data folder lent to the Files app, or what is {@code inside} it: a line each, {@code
+     * folder|file <size> <changed> <id>}; null when it is not there or may not be seen. {@code files} is the app's own folder.
+     */
+    static native String lent(String files, String id, boolean inside);
+
+    /** A file of it opened to be read, as a descriptor to adopt; -1 when it is not there, or may not be seen, or written. */
+    static native int lentOpen(String files, String id, String mode);
+
+    /** Whether one document of it is somewhere under another. */
+    static native boolean lentUnder(String parent, String child);
+
     /** An exception nothing caught, kept in the crash journal. */
     static native void crashCaught(String trace, String thread, String headline);
 

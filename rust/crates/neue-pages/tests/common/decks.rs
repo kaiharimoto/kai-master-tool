@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use neue_core::ai::avatar::expression::Expression;
 use neue_core::ai::report::book::guide_book::{self, Block};
 use neue_core::ai::report::book::{book_notes, book_suggestions};
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -199,21 +200,11 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" if self.page == "duel" => moved([624, 368, 1296, 762], -24),
-            // Ai's live face in the log's head is not drawn yet. The card just drawn has the last half of a pixel to go in
+            // The card just drawn has the last half of a pixel to go in
             // Kotlin's picture, and each hand closes round it: they are other shots'.
             "search" if self.page == "duel" => {
-                let table = [
-                    [0, 48, 505, 1080],
-                    [574, 190, 1366, 938],
-                    [1300, 335, 1540, 938],
-                    [1540, 48, 1864, 108],
-                    [1540, 108, 1920, 1080],
-                ];
+                let table = [[0, 48, 505, 1080], [574, 190, 1366, 938], [1300, 335, 1540, 938], [1540, 48, 1920, 1080]];
                 Some(table.map(still).into())
-            }
-            // Ai's live face in a phone's bar is not drawn yet (R7.8e): all under the bar is judged.
-            "search-phone" | "at-table-phone" | "match-dialog-phone" | "ai-seat-phone" if self.page == "duel" => {
-                Some(vec![still([0, 130, 1080, 2400])])
             }
             // Over a show: the bar of a take, and the camera in its zone but for its edge. The slide is other shots'. The studio is too slow
             // for its own count-in, so that one records already.
@@ -263,13 +254,6 @@ impl Shot {
             // shows eight seconds.
             "console" | "console-pen" => Some(vec![still([0, 0, 1750, 1080]), still([1750, 56, 1920, 1080])]),
             "console-narrow" => Some(vec![still([0, 0, 1110, 720]), still([1110, 56, 1280, 720])]),
-            // Ai's mark stands beside its name in the steps, and is another's to draw (R7.8e).
-            "ai-steps" | "ai-steps-dark" => Some(vec![still([0, 48, 1920, 1080])]),
-            "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
-            // Nor has the line that begins with its name its mark yet (R7.8), which moves the words after it.
-            "ai-sitting" => Some(vec![still([0, 100, 1920, 1080])]),
-            "ai-supervised" => Some(vec![still([0, 48, 1920, 816]), still([0, 842, 1920, 1080])]),
-            "ai-supervised-phone" => Some(vec![still([0, 126, 1080, 1488]), still([0, 1548, 1080, 2400])]),
             _ => self.mapper_parts(),
         }
     }
@@ -446,18 +430,13 @@ impl Shot {
         }
     }
 
-    /// Where Ai's face and the marks beside its name stand, which are another's to draw (R7.8e).
+    /// Where Ai's face stands alive, as it moves by itself: the studio's was at another moment. Its marks beside its name are
+    /// still, and are judged.
     fn faces(&self) -> Vec<[i32; 4]> {
         let file = folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name));
-        let faces = super::semantics_at(&file)
-            .into_iter()
-            .filter(|r| r.0 == "ContentDescription" && (r.1 == "Ai" || r.1.starts_with("Ai, ")));
-        let faces = faces.map(|r| super::covering(r.2));
-        // And beside the one at the box the face in type, on the line that says what it is doing.
-        let typed = super::semantics_at(&file).into_iter();
-        let typed = typed.filter(|r| r.0 == "Text" && (r.1.starts_with('(') || r.1.starts_with('\u{ff08}')));
-        let width = self.number("width", 1920.0) as i32;
-        faces.chain(typed.map(|r| super::covering(r.2)).map(|at| [at[0], at[1], width, at[3]])).collect()
+        let faces =
+            super::semantics_at(&file).into_iter().filter(|r| r.0 == "ContentDescription" && r.1.starts_with("Ai, "));
+        faces.map(|r| super::covering(r.2)).collect()
     }
 
     /// Whether what it opens covers the whole page.
@@ -619,7 +598,22 @@ impl Shot {
         if self.arg("zen").is_some() {
             super::afloat::float(self, &mut framed);
         }
+        self.faced(&mut framed);
         Scene { framed, pointer, rests: self.arg("hovers").is_some(), _dir: dir }
+    }
+
+    /// Ai's faces in the look the studio's had when it was drawn: an empty conversation's wink is over in some of its shots.
+    fn faced(&self, framed: &mut Framed) {
+        if !framed.app.settings().ai.enabled {
+            return;
+        }
+        framed.dispatch(Input::Tick);
+        let file = folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name));
+        let idle = file.exists() && super::semantics_at(&file).iter().any(|r| r.1 == "Ai, idle");
+        if idle && neue_pages::ai::face::worn(&framed.app) == Expression::Wink {
+            framed.dispatch_at(Input::Tick, framed.app.time + 3_100);
+        }
+        settle(framed);
     }
 
     /// The setup over the page, and the page the whole window, its bar brought out.

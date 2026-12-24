@@ -9,6 +9,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::settings::settings_catalog::{self as catalog, SettingsFamily, SettingsTopic};
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_pages::builder::Form;
+use neue_pages::chessy::takeover::Takeovers;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
 use neue_pages::offline::{self, Job};
@@ -243,7 +244,6 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
             SettingsTopic::Operator,
             &[
                 "Let Claude work in this app",
-                "Keep Neue running",
                 "On this computer",
                 "Token",
                 "Claude Code",
@@ -282,7 +282,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let mut window = desk();
     let absent = "Not in this version yet. The app you have now has it.";
     let said = |window: &Window| window.said().iter().filter(|said| *said == absent).count();
-    let whole = [(SettingsTopic::Operator, 11)];
+    let whole = [(SettingsTopic::Operator, 10)];
     for (topic, many) in whole {
         turn(&mut window, topic);
         assert_eq!((said(&window), pressable(&window)), (many, Vec::new()), "{}", topic.title());
@@ -295,18 +295,40 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::Display, 0),
         (SettingsTopic::Connections, 0),
         (SettingsTopic::Permissions, 0),
-        (SettingsTopic::Teaching, 4),
+        (SettingsTopic::Teaching, 2),
         (SettingsTopic::Memory, 0),
         (SettingsTopic::Runs, 6),
     ];
-    for (topic, many) in partly {
+    let found = partly.map(|(topic, _)| {
         turn(&mut window, topic);
-        assert_eq!(said(&window), many, "{}", topic.title());
-    }
+        (topic, said(&window))
+    });
+    assert_eq!(found, partly);
     // A long page, whole.
     let mut tall = sized(Form::Desk, (1920, 3000), 1.0);
     turn(&mut tall, SettingsTopic::Lounge);
     assert_eq!(said(&tall), 0, "Lounge hosting");
+}
+
+#[test]
+fn who_answers_is_chosen_there_and_her_own_settings_come_with_her() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Teaching);
+    let ai = |window: &Window| window.hands.app.settings().ai.clone();
+    let hers = ["Cat mode", "Petting sounds"];
+    assert!(window.says("Takeover") && window.says("Play it") && !hers.iter().any(|row| window.says(row)));
+    window.is_set(&[("tm", "Ai"), ("tq", "Chessy")]);
+    window.click("settings:ai:persona:1");
+    assert!(ai(&window).persona == "chessy" && hers.iter().all(|row| window.says(row)));
+    window.click("settings:ai:cat:on");
+    window.click("settings:ai:pets:off");
+    window.click("settings:ai:horn:off");
+    let now = ai(&window);
+    assert_eq!((now.cat_mode, now.pet_sound, now.takeover_sound), (true, false, false));
+    window.click("settings:ai:persona:0");
+    assert_eq!(ai(&window).persona, "ai");
+    window.click("settings:ai:takeover");
+    assert!(window.hands.app.held::<Takeovers>().is_some_and(Takeovers::is_on));
 }
 
 #[test]
@@ -1112,7 +1134,9 @@ fn a_tablet_and_a_phone_have_what_is_theirs() {
     assert_eq!(rows(&window), ["Foil", "Foil follows the tilt", "Card names", "Limit marks"]);
     turn(&mut window, SettingsTopic::Diagnostics);
     assert_eq!(rows(&window), ["Diagnostics", "Data folder"]);
-    assert!(window.mentions("In the Files app") && !window.has("settings:data"));
+    assert!(window.mentions("In the Files app as Neue Master Tool, read only. Your keys are never in it."));
+    window.click("settings:data");
+    assert!(window.asked().iter().any(|ask| matches!(ask, Ask::DataFolder)), "it is opened there");
     turn(&mut window, SettingsTopic::Teaching);
     assert_eq!(rows(&window), ["Who answers", "Takeover", "Name"]);
     turn(&mut window, SettingsTopic::Memory);

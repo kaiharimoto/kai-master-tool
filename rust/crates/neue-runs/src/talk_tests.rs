@@ -34,7 +34,7 @@ impl Inbox for Nothing {
 }
 
 /// A server that streams `words` to whoever asks, and then ends the answer, or holds it open. What each asked is told.
-fn server(words: &'static str, ends: bool) -> (String, Receiver<String>) {
+pub fn server(words: &'static str, ends: bool) -> (String, Receiver<String>) {
     let door = TcpListener::bind("127.0.0.1:0").expect("a port");
     let at = format!("http://{}/v1", door.local_addr().expect("its address"));
     let (told, asked) = channel();

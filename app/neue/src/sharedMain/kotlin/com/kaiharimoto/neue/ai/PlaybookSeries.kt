@@ -36,6 +36,9 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
 
     var plan by mutableStateOf<PlayerSeries.Plan?>(null)
         private set
+    /** How many deals the run playing has: its plan is let go of as it begins. */
+    var deals by mutableStateOf(0)
+        private set
     var played by mutableStateOf(0)
         private set
     var verdict by mutableStateOf<PlayerSeries.Verdict?>(null)
@@ -56,21 +59,24 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
     var priorPackage by mutableStateOf<String?>(null)
 
     /** What a run would play for [deck] and its cost, or why it cannot: said before anything is started. */
-    suspend fun prepare(deck: String): String? {
-        val (field, lines) = inputs(deck) ?: return problem
-        if (field.isEmpty()) return "The deck is in no web with other decks: the series plays against the web's field."
+    suspend fun prepare(deck: String): String? = planned(deck).fold({ plan = it; null }, { it.message })
+
+    /** The plan a run of [deck] would have as everything stands now; its deals, its bar and its words are the same until something changes. */
+    private suspend fun planned(deck: String): Result<PlayerSeries.Plan> {
+        fun no(why: String?) = Result.failure<PlayerSeries.Plan>(IllegalStateException(why))
+        val (field, lines) = inputs(deck) ?: return no(problem)
+        if (field.isEmpty()) return no("The deck is in no web with other decks: the series plays against the web's field.")
         val pkg = priorPackage
         val candidate = if (pkg != null) {
-            priorOf(deck, pkg).getOrElse { return it.message }
+            priorOf(deck, pkg).getOrElse { return no(it.message) }
             "the same search guessing their hands by Ai's admitted prior $pkg"
         } else {
-            if (lines == 0) return "No line of this deck's playbook is checked yet: there is nothing to order the search by."
+            if (lines == 0) return no("No line of this deck's playbook is checked yet: there is nothing to order the search by.")
             "the same search reading the deck's $lines checked lines"
         }
         // The attempt this would be on the deck as it stands: alpha split honestly among every run tried on this print.
         val attempt = PlaybookSeriesRecord.next(record(deck), printNow(deck))
-        plan = PlayerSeries.plan(field, attempts = attempt, candidate = candidate)
-        return null
+        return Result.success(PlayerSeries.plan(field, attempts = attempt, candidate = candidate))
     }
 
     /** [pkg]'s prior for [deck]: only from a package admitted here, its answer read and bounded ([PriorPackage]). */
@@ -137,10 +143,14 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
         if (running && swarmRun) stopping = true
     }
 
-    /** Starts the run of [deck] as [plan] says: the person's press only. */
+    /**
+     * Starts the run of [deck] as [plan] says: the person's press only. A plan is of one attempt (B733): its bar is spent as it
+     * is played, so it is let go of here and the next is prepared again, and one made before something changed is not played.
+     */
     fun start(deck: String) {
         val p = plan ?: return
         if (running) return
+        plan = null
         launchRun(deck, p, usePrior = true, done = null)
     }
 
@@ -149,10 +159,13 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
         swarmRun = false
         stopping = false
         played = 0
+        deals = p.deals.size
         verdict = null
         problem = null
         job = scope.launch {
             try {
+                // Heavy Swarm's plan was fixed when its question was declared, and is judged by that.
+                if (done == null && planned(deck).getOrThrow() != p) error(CHANGED)
                 val index = h.builder.index
                 val stored = h.webs.stored(deck) ?: error("The deck is gone.")
                 val d = h.webs.deckOf(stored, h.builder)
@@ -253,6 +266,7 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
     companion object {
         const val GAMES_A_MATCH = 2.5
         const val SECONDS_A_GAME = 7.0
+        private const val CHANGED = "the deck, its web, its playbook or its last run changed since this was prepared. Prepare it again."
 
         /** The last verdict, this device's alone (`brain/`): a run is the device's, as a check is. */
         fun path(deck: String) = "brain/$deck/playbook-series.txt"

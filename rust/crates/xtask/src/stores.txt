@@ -95,7 +95,7 @@ ai/brain/*/hypotheses.json | What the app is testing of a deck's games | opened 
   core/ai/brain/insight/Hypotheses.kt : brain/*/hypotheses.json
 ai/brain/*/admitted.json | Which of Ai's code this device let in | opened | neue-pages/src/tools/code/library.rs :: code_tools::admitted_path
   core/ai/code/CodeTools.kt : brain/*/admitted.json
-ai/brain/*/playbook-series.json | The playbook tried in games | format | neue-core/src/duel/matches/series/playbook_series_record.rs :: playbook-series
+ai/brain/*/playbook-series.json | The playbook tried in games | opened | neue-pages/src/ai/playbook_series.rs :: record::path
   core/duel/match/series/PlaybookSeriesRecord.kt : brain/*/playbook-series.json
   neue/ai/PlaybookSeries.kt : brain/*/playbook-series.txt
 ai/code/*/ | Ai's own code, by package, and what it read | opened | neue-pages/src/tools/code/library.rs :: code_package::version
@@ -112,6 +112,7 @@ ai/replays/ | The person's own DuelingBook replays | opened | neue-pages/src/ai/
   core/ai/course/ReplayLibrary.kt : */*.json */*.md */library.json
 ai/seminars/*/*.json | A deck taught aloud, on one clock | opened | neue-pages/src/seminars/files.rs :: seminar::FOLDER
   core/ai/seminar/Seminar.kt : */*.json
+  neue/seminar/Seminars.kt : *.json
 ai/crews/*/ | A crew's log, its agents' conversations and what they wrote | opened | neue-ai/src/crews/reviews.rs :: core::path
   core/ai/crew/CrewLog.kt : log-*.jsonl
   core/ai/crew/CrewReview.kt : */*/wrote.json
@@ -121,7 +122,7 @@ ai/crews/*/ | A crew's log, its agents' conversations and what they wrote | open
   neue/operator/OperatorHost.kt : session.json
 ai/crewhistory/*/*.json | Crews that ended, for the other devices | opened | neue-ai/src/crews/running.rs :: crew_history::path
   core/ai/crew/CrewHistory.kt : */*.json
-ai/schedules.json | Work set to start by itself | format | neue-core/src/ai/crew/schedules.rs :: schedules.json
+ai/schedules.json | Work set to start by itself | opened | neue-pages/src/ai/memory.rs :: schedules::PATH
   core/ai/crew/Schedules.kt : schedules.json
 ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal | opened | neue-ai/src/swarm/mod.rs :: swarm_paths::journal
   core/ai/swarm/SwarmPaths.kt : */gates-*/gates.jsonl /*.json /campaign.json /gates.jsonl /journal.jsonl /log.jsonl campaign.json gates.jsonl journal.jsonl log.jsonl
@@ -175,9 +176,9 @@ duel/coach/*.json | Replays reviewed | opened | neue-pages/src/pages/duel/review
   neue/duel/Reviews.kt : *.json @"duel"
 duel/series/*.json | Two versions of a deck played against each other | opened | neue-pages/src/mapper/series.rs :: series_compare::FOLDER
   neue/duel/Series.kt : *.json @"duel"
-duel/search/value-*.json | Versions of the app's own player | opened | neue-pages/src/pages/duel/reviews.rs :: search_version::decode
+duel/search/value-*.json | Versions of the app's own player | opened | neue-pages/src/ai/ladder.rs :: search_version::decode
   core/duel/search/SearchVersion.kt : value-*.json
-duel/ladder.json | The app's own players, rated | format | neue-core/src/duel/search/ladder/ladder.rs :: pub fn decode
+duel/ladder.json | The app's own players, rated | opened | neue-pages/src/ai/ladder.rs :: ladder_of::FILE
   core/duel/search/ladder/Ladder.kt : ladder.json
 duel/puzzles/*.json | Positions saved as puzzles | opened | neue-pages/src/mapper/puzzles.rs :: map_puzzle::decode
   core/duel/mapper/puzzle/MapPuzzle.kt : */*.json
@@ -248,12 +249,12 @@ world/*/ | Ai's worlds: files, desk, boards, apps and log | opened | neue-pages/
   neue/sync/NeueSyncLocal.kt : @"world"
 companion/match.json | The Duel Companion's match | opened | neue-host/src/companion.rs :: companion/match.json
   neue/companion/CompanionSession.kt : @"companion/match.json" companion/match.json
-seminar-audio/*/ | The sound of a seminar, and one not finished | format | neue-core/src/ai/seminar/seminar.rs :: seminar-audio
+seminar-audio/*/ | The sound of a seminar, and one not finished | opened | neue-pages/src/seminars/files.rs :: seminar::AUDIO
   core/ai/seminar/Seminar.kt : */*.wav .timeline.json
   core/ai/seminar/SeminarAudio.kt : .raw.wav
   neue/seminar/Seminars.kt : *.raw.wav *.wav .raw.wav @SeminarPaths.AUDIO @SeminarPaths.audio(deck, id @SeminarPaths.audio(s.deck, s.id @SeminarPaths.duel(r.deckId, r.id, g.header.id.ifBlank @SeminarPaths.duel(s.deck, s.id, duelId @SeminarPaths.duelsDir(s.deck, s.id @SeminarPaths.working(deckNow, seminar.id @SeminarPaths.working(s.deck, s.id @SeminarPaths.audioDir(r.deckId
   neue/ai/AiFiles.kt : @SeminarPaths.audioDir(deckId
-lab/ | Trials of Ai's own workings | opened | neue-pages/src/ai/lab/mod.rs :: LabPaths::LOG
+lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: LabPaths::LOG
   core/ai/lab/LabTrial.kt : decisions.jsonl kept.jsonl log.jsonl spend.json trials/*/judge.json trials/*/picks.json trials/*/reading.json trials/*/trial.json variants/*.json
   neue/ai/lab/Labs.kt : *.json */book.json */index.html */judge-operator.json */left.html */measures.json */notes.md */right.html */run.json */runs/*/book.json */transcript.json @LabPaths.FOLDER measures.json run.json trial.json
 backups/*.nmtbackup | Backups, and the version last seen | opened | neue-pages/src/backups.rs :: last-version.txt

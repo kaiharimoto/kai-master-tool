@@ -13,6 +13,7 @@ use super::chrome::{can_concede, key_of};
 use super::duels::{Drawer, Duels};
 use super::match_bar;
 use super::voice::{ALOUD, Phase, SPEAKING, Voice};
+use crate::ai::hearing;
 use crate::shell::{App, Menu, Row};
 
 pub(super) const NEW: &str = "duel:bar:new";
@@ -93,7 +94,7 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
                 row.extend(match_bar::status(kit, duels));
             } else {
                 row.push(command(kit, narrow).weighted(1.0, true));
-                row.push(speak(kit, &duels.voice, 28.0));
+                row.push(speak(kit, app, &duels.voice, 28.0));
             }
             let shown = app.settings().duel.log_shown;
             let (caption, tip) = if shown {
@@ -151,17 +152,21 @@ fn command(kit: &Kit, short: bool) -> Node {
 }
 
 /// `DuelMic`: the word to hold to speak a command, which says what it does while it is held; quiet where nothing hears.
-pub(super) fn speak(kit: &Kit, voice: &Voice, least: f32) -> Node {
-    let (pad, off) = (kit.px(8.0), !voice.hears());
+pub(super) fn speak(kit: &Kit, app: &App, voice: &Voice, least: f32) -> Node {
+    let fetched = hearing::fetched(app).filter(|_| voice.is_here());
+    let (pad, off) = (kit.px(8.0), !voice.hears() || fetched.is_some());
     let on = voice.held || voice.phase == Phase::Listening;
-    let deaf = "No microphone could be found";
+    let deaf = match fetched {
+        Some(here) if voice.hears() => format!("Downloading the speech model \u{b7} {here}%"),
+        _ => "No microphone could be found".to_string(),
+    };
     let words = match voice.phase {
         _ if on => "Listening",
         Phase::Writing => "Writing",
         _ => "Speak",
     };
     let tip = match voice.phase {
-        _ if voice.is_here() && off => deaf,
+        _ if voice.is_here() && off => &deaf,
         Phase::Listening => "Listening \u{b7} let go to send",
         Phase::Writing => "Writing out what you said",
         _ => "Hold to speak a command",
@@ -175,7 +180,7 @@ pub(super) fn speak(kit: &Kit, voice: &Voice, least: f32) -> Node {
     Node::row(kit.px(6.0), Bias::CENTER, row).outside(vec![
         Modifier::HeightIn(kit.px(least), INFINITY),
         // With no voice at all it is pressed to be told so.
-        Modifier::Press(press.unless(voice.is_here() && off, Some(deaf))),
+        Modifier::Press(press.unless(voice.is_here() && off, Some(&deaf))),
         Modifier::Padding(pad, 0, pad, 0),
     ])
 }
@@ -194,7 +199,7 @@ pub(super) fn phone_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Nod
     if let Some(watched) = duels.filter(|d| d.replay.is_none()).and_then(|d| match_bar::phone(kit, d)) {
         rows.push(watched);
     } else if let Some(d) = duels.filter(|d| d.shown().is_some()) {
-        rows.push(line(PHONE_ROWS.1, vec![command(kit, true).weighted(1.0, true), speak(kit, &d.voice, 36.0)]));
+        rows.push(line(PHONE_ROWS.1, vec![command(kit, true).weighted(1.0, true), speak(kit, app, &d.voice, 36.0)]));
     }
     rows
 }

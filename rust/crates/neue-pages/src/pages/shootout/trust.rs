@@ -73,7 +73,7 @@ impl Dialog for Trust {
         let s = app.held::<Shootouts>()?;
         Some(format!(
             "Which kinds of hand {} may judge for you on {} {}, measured only on hands it never learned from.",
-            app.settings().ai.name,
+            app.assistant(),
             s.deck_name,
             against(s)
         ))
@@ -433,7 +433,7 @@ impl Dialog for Rubric {
              to change.",
             s.deck_name,
             against(s),
-            app.settings().ai.name
+            app.assistant()
         ))
     }
 
