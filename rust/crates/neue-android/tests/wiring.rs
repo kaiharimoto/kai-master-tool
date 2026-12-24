@@ -22,3 +22,32 @@ fn a_key_that_comes_up_and_a_screen_that_loses_the_keys_are_heard() {
     let (up, measured) = (key.find("Input::LetGo").expect("up"), key.find("self.measure()").expect("measured"));
     assert!(up < measured);
 }
+
+/// Kotlin's `DataFolderProvider`, whose folder is lent read only and only to the system: the manifest and the Java say no more than
+/// it does, and leave to `neue_host::lent` what may be seen.
+#[test]
+fn the_data_folder_is_lent_to_the_system_alone_and_only_to_be_read() {
+    let plain = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let kotlin = plain(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"));
+    let ours = plain(include_str!("../apk/src/main/AndroidManifest.xml"));
+    let lent = |manifest: &str| {
+        let at = manifest.find("android:name=\".DataFolderProvider\"").expect("it is there");
+        manifest[at..].split("</provider>").next().unwrap_or_default().to_string()
+    };
+    assert_eq!(lent(&ours), lent(&kotlin));
+    assert!(lent(&ours).contains("android:permission=\"android.permission.MANAGE_DOCUMENTS\""));
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/DataFolderProvider.java");
+    for none in [
+        "java.io.File;",
+        "new File(",
+        "FLAG_SUPPORTS_WRITE",
+        "FLAG_SUPPORTS_DELETE",
+        "FLAG_SUPPORTS_CREATE",
+        "listFiles",
+    ] {
+        assert!(!java.contains(none), "{none}");
+    }
+    for asks in ["Rust.lent(files(), id, inside)", "Rust.lentOpen(files(), documentId, mode)", "Rust.lentUnder("] {
+        assert_eq!(java.matches(asks).count(), 1, "{asks}");
+    }
+}

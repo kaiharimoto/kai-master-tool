@@ -31,6 +31,8 @@ pub mod fullscreen;
 pub mod guard;
 pub mod health;
 pub mod kept;
+#[cfg(unix)]
+pub mod lent;
 pub mod log;
 pub mod panics;
 pub mod pool;

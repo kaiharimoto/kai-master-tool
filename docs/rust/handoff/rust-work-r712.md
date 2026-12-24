@@ -247,3 +247,24 @@ same for every lesson, `improve/a`'s).
 
 **On 2f3e2c70f itself**: `tools_pins` names two Kotlin files that have changed since (`AiHost`, `AiDuel`). Put right here:
 two lines of the memory guard that stood in another order than Kotlin's, and a wait the rest law named though only a test has it.
+
+# The data folder in Android's Files app (the same branch, by the lead's order of 24 December). For reviewer A and security
+
+**Done**: Settings' *Data folder* on a phone or tablet, as Kotlin's (`DataFolderProvider.kt`, `DataTree.kt`, `openFolder`), under the
+app's own id and `.data`. `neue-host/src/lent.rs` says what may be seen, lists it and opens it, and its tests run on any Unix;
+`DataFolderProvider.java` makes, looks at and opens no path. The manifest's entry is held to Kotlin's word for word
+(`neue-android/tests/wiring.rs`): only the system may ask (`MANAGE_DOCUMENTS`).
+
+**Decided**
+- More is kept back than Kotlin's, which hides `secrets/`, `cli-run/`, `browser/`, `ai/credentials.*` and `ai/run`: also the phones'
+  pins (`ai/remote/`), the Lounge's members and any file named or ending as one of keys, in any case (`operator_files::keys`, the
+  operator's own list). A guide's private review and Ai's messages are lent: they are the person's own.
+- A link is never lent, wherever it leads, nor a file with two names. Kotlin lends a link that stays inside, `secrets/` among it.
+- An app that was never opened lends nothing, and no folder is made for the asking. The library is loaded by the provider when the
+  system asks while the app is closed.
+- The preview is called by its own name in the Files app, since Kotlin's app may stand beside it as *Neue Master Tool*; the
+  settings' sentence has Kotlin's words, which are right once it takes that app's place.
+- In the Kotlin APK's place it lends nothing until the data wall opens that folder: `neue-android/src/lent.rs` opens what the app opens.
+
+**Not tried**: anything on Android. The Rust is type-checked for x86-64 Android with no SDK; the Java was compiled against stubs of
+the calls it makes. What only a device says: that the Files app shows it, opens at it, and that a closed app answers.

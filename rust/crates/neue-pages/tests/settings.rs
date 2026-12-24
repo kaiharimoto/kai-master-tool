@@ -1110,7 +1110,9 @@ fn a_tablet_and_a_phone_have_what_is_theirs() {
     assert_eq!(rows(&window), ["Foil", "Foil follows the tilt", "Card names", "Limit marks"]);
     turn(&mut window, SettingsTopic::Diagnostics);
     assert_eq!(rows(&window), ["Diagnostics", "Data folder"]);
-    assert!(window.mentions("In the Files app") && !window.has("settings:data"));
+    assert!(window.mentions("In the Files app as Neue Master Tool, read only. Your keys are never in it."));
+    window.click("settings:data");
+    assert!(window.asked().iter().any(|ask| matches!(ask, Ask::DataFolder)), "it is opened there");
     turn(&mut window, SettingsTopic::Teaching);
     assert_eq!(rows(&window), ["Who answers", "Takeover", "Name"]);
     turn(&mut window, SettingsTopic::Memory);

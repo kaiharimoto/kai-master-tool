@@ -12,6 +12,7 @@
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::num::NonZeroU32;
+use std::os::fd::IntoRawFd;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -316,6 +317,58 @@ pub extern "system" fn Java_rs_neue_preview_Rust_crashCaught<'local>(
         Ok(())
     })
     .resolve::<LogErrorAndDefault>();
+}
+
+/// `Rust.lent(files, id, inside)`: the document `id` of the data folder lent to the Files app, or what is `inside` it: a line
+/// each ([`neue_host::lent::Row`]); null when it is not there or may not be seen.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_lent<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    files: JString<'local>,
+    id: JString<'local>,
+    inside: u8,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        let (files, id) = (files.try_to_string(env)?, id.try_to_string(env)?);
+        match crate::lent::said(&files, &id, inside != 0) {
+            Some(lines) => env.new_string(lines),
+            None => Ok(JString::default()),
+        }
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+/// `Rust.lentOpen(files, id, mode)`: a file of it opened to be read, as a descriptor that is Java's to close; -1 for none.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_lentOpen<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    files: JString<'local>,
+    id: JString<'local>,
+    mode: JString<'local>,
+) -> i32 {
+    env.with_env(|env| -> jni::errors::Result<i32> {
+        let (files, id, mode) = (files.try_to_string(env)?, id.try_to_string(env)?, mode.try_to_string(env)?);
+        // One more than itself, so that what went wrong, which is nought, is none too.
+        Ok(crate::lent::opened(&files, &id, &mode).map_or(0, |file| file.into_raw_fd() + 1))
+    })
+    .resolve::<LogErrorAndDefault>()
+        - 1
+}
+
+/// `Rust.lentUnder(parent, child)`: whether one document of it is somewhere under another.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_lentUnder<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    parent: JString<'local>,
+    child: JString<'local>,
+) -> u8 {
+    env.with_env(|env| -> jni::errors::Result<u8> {
+        Ok(u8::from(neue_host::lent::under(&parent.try_to_string(env)?, &child.try_to_string(env)?)))
+    })
+    .resolve::<LogErrorAndDefault>()
 }
 
 /// `Rust.scanBegin()`: a camera's scan begins, with no part read.

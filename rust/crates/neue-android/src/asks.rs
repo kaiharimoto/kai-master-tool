@@ -9,6 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use android_activity::AndroidApp;
 use neue_core::deck::deck_groups_codec;
+use neue_core::files::data_tree;
 use neue_core::ydk::deck_exports;
 use neue_core::ydk::deck_qr::{DeckQrParts, Offer};
 use neue_core::ydk::file_names;
@@ -70,6 +71,8 @@ pub mod what {
     pub const TAKES: i32 = 25;
     /// A video to the share sheet: its name, and where it is.
     pub const SHARE_VIDEO: i32 = 26;
+    /// The data folder in the system's Files app, which it is lent to (`DataFolderProvider.java`).
+    pub const DATA_FOLDER: i32 = 27;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -240,15 +243,10 @@ impl Asks {
                 // An address of the app's own making: no other is opened.
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
-                // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
-                // Settings has no such row on Android. Nor does the app fetch an installer here yet.
+                Ask::DataFolder => ask(app, what::DATA_FOLDER, data_tree::ROOT, ""),
+                // The host's own, done as they were asked. Nor does the app fetch an installer here yet.
                 // The soft keyboard pastes by itself.
-                Ask::Companion
-                | Ask::Rotate
-                | Ask::Web { .. }
-                | Ask::DataFolder
-                | Ask::Show(_)
-                | Ask::OpenInstaller(_) => {}
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::Show(_) | Ask::OpenInstaller(_) => {}
             }
         }
         // The remote's own scan, which reads a desk's code and no deck.
@@ -276,6 +274,9 @@ impl Asks {
             // Java says why in the words Kotlin has for it (`deliverFile`).
             what::GIVE => text,
             what::PASTE if ended == outcome::NOT_FOUND => "There is no picture on the clipboard.".to_string(),
+            what::DATA_FOLDER if ended == outcome::FAILED => {
+                "No Files app on this device would show the data folder.".to_string()
+            }
             _ if ended == outcome::FAILED => format!("{name} could not be read: {text}"),
             _ => String::new(),
         };

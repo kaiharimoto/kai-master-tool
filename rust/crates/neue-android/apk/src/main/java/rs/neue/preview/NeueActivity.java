@@ -21,6 +21,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Log;
@@ -113,6 +114,8 @@ public final class NeueActivity extends GameActivity {
     static final int TAKES = 25;
     /** A video to the share sheet: its name, and where it is. */
     static final int SHARE_VIDEO = 26;
+    /** The data folder in the Files app ({@link DataFolderProvider}). */
+    static final int DATA_FOLDER = 27;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -560,6 +563,9 @@ public final class NeueActivity extends GameActivity {
                     case SHARE_VIDEO:
                         off(() -> shareVideo(first, new File(second)));
                         break;
+                    case DATA_FOLDER:
+                        dataFolder(first);
+                        break;
                     case PICTURE:
                     case BACKUP:
                         choosing = what;
@@ -602,6 +608,20 @@ public final class NeueActivity extends GameActivity {
                 Rust.answered(what, FAILED, "", e.toString());
             }
         });
+    }
+
+    /** The data folder's document {@code id} in the Files app, else its root there ({@code Platform.openFolder}). */
+    private void dataFolder(String id) {
+        String lent = getPackageName() + ".data";
+        Intent document = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(DocumentsContract.buildDocumentUri(lent, id), DocumentsContract.Document.MIME_TYPE_DIR);
+        Intent root = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(DocumentsContract.buildRootUri(lent, id), DocumentsContract.Root.MIME_TYPE_ITEM);
+        try {
+            startActivity(document.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            startActivity(root.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        }
     }
 
     /** A picture for a card or a backup the picker answered, whole ({@code Platform.pick}). */
