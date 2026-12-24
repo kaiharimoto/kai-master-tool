@@ -449,6 +449,10 @@ internal object ParityLounge {
                 intent(0, DuelAction.Lp(0, -100)), intent(0, DuelAction.Lp(0, -100)), intent(0, DuelAction.Lp(0, -100), force = true), intent(1, DuelAction.Answer(0, false)), intent(1, DuelAction.EndTurn), intent(1, DuelAction.Position(u(0, 3), atk)), intent(1, DuelAction.Reveal(1, listOf(u(0, 3)))), intent(1, DuelAction.Lp(0, set = 0)), intent(1, DuelAction.Position(99, atk)), intent(0),
                 intent(0, DuelAction.EndTurn, DuelAction.EndTurn), intent(0, DuelAction.EndTurn), ask(0), answer(1, true), windows(5, "off"), ask(1), intent(1, DuelAction.Draw(0)), answer(0, true),
             )))
+            add(session("moves asked back after words", A.game(T.hands), listOf(
+                intent(0, DuelAction.Lp(0, -500)), intent(0, DuelAction.Chat(0, "a slip")), ask(0), answer(1, true), intent(0, DuelAction.Lp(0, -700)), intent(1, DuelAction.Chat(1, "sure?")), intent(0, DuelAction.Chat(0, "no")), ask(0), answer(1, true),
+                intent(1, DuelAction.Lp(1, -100)), intent(0, DuelAction.Chat(0, "mine?")), ask(0), answer(1, true), ask(1), answer(0, true), ask(0), answer(1, true),
+            )))
             add(session("a table asked to take back the deal", DuelGame.start(T.header(hand = 5), 3L), listOf(ask(0), answer(1, true), intent(0, DuelAction.Draw(0)), ask(0), answer(1, true), ask(0), answer(1, true))))
             for ((k, log) in (A.logs.drop(5).take(9) + A.logs.drop(14)).withIndex()) {
                 val g = A.read(log.second)

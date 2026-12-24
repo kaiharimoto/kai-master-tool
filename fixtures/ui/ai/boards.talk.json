@@ -1,0 +1,38 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "What does it end on?"
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "```board\nEMZ: Made-up Quarry\nMonsters: -, Made-up Lantern, Made-up Ivory\nSpells: Made-up Abacus (set), -, Made-up Quill\nField: Made-up Pergola\nHand: 2 Made-up Heron\nGY: Made-up Kettle, Made-up Compass\nBanished: Made-up Ledger\n```\n\n```deck\nMain:\n3 Made-up Lantern\n3 Made-up Heron\n3 Made-up Kettle\n2 Made-up Pergola\n1 Made-up Abacus\nExtra:\n1 Made-up Ivory\n2 Made-up Quarry\nSide:\n2 Made-up Chisel\n```"
+     }
+    ],
+    "at": 1797975000000
+   }
+  ]
+ }
+}

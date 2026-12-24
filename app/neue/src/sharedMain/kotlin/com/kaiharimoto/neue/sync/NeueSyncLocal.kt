@@ -156,8 +156,11 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
                 val id = SyncedDeck.idOf(path) ?: return false
                 // The open deck's unsaved edits are not written under, nor its deletion taken; it is offered again.
                 if (editing(id)) return false
-                if (bytes == null) h.deps.deckRepository.delete(id)
-                else {
+                if (bytes == null) {
+                    h.deps.deckRepository.delete(id)
+                    // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
+                    withContext(Dispatchers.Main) { h.site.deletedElsewhere(id) }
+                } else {
                     val d = SyncedDeck.read(bytes) ?: return false
                     h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes)
                 }

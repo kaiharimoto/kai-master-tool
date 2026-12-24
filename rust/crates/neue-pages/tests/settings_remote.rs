@@ -432,7 +432,7 @@ fn found(window: &mut Window) {
     window.go(PageId::Builder);
     window.go(PageId::Settings);
     window.click("settings:find");
-    window.hands.dispatch(Input::Typed("unpair"));
+    window.hands.typed("unpair");
     window.click("settings:result:0");
 }
 
@@ -658,7 +658,7 @@ fn a_swarm_is_started_from_the_phone() {
     settled(&mut window);
     assert!(held(&pocket.sent).is_empty());
     window.click("desk:brief");
-    window.hands.dispatch(Input::Typed(" Read the field "));
+    window.hands.typed(" Read the field ");
     assert!(!says(&window, "Say what to do."));
     window.click("desk:minutes");
     window.hands.dispatch(Input::Query("9x99998"));
@@ -793,7 +793,7 @@ fn heavy_swarm_is_steered_from_the_phone() {
     assert!(held(&pocket.sent).is_empty(), "a mark is on something");
     window.click("swarm:target:c1/play:1");
     window.click("swarm:words");
-    window.hands.dispatch(Input::Typed(" not so "));
+    window.hands.typed(" not so ");
     let steer = format!(
         r#"{{"type":"swarm-steer","campaign":"c1","deck":"d1","target":"play:1","mark":"WRONG","words":"not so","print":"{print}"}}"#
     );
@@ -811,7 +811,7 @@ fn heavy_swarm_is_steered_from_the_phone() {
     );
     let row = |n: i32| feed.journal.iter().find(|r| r.n == n).expect("it").clone();
     window.click("swarm:why:c1/7");
-    window.hands.dispatch(Input::Typed("made up"));
+    window.hands.typed("made up");
     let reverse = |n: i32, rest: &str| {
         let print = swarm_feed::print_row(&row(n));
         let (before, after) = rest.split_once('|').expect("two");

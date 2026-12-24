@@ -70,8 +70,12 @@ class DuelRecords(private val d: Duels) {
         }
     }
 
+    /** What a duel's result is kept under: its own name, and for a what-if where it was branched. */
+    fun idOf(g: DuelGame, origin: Pair<String, Int>? = d.replayer.origin): String =
+        if (origin == null) g.header.id else "${g.header.id}-w${origin.first}-${origin.second}"
+
     private fun noteRead(g: DuelGame, origin: Pair<String, Int>?) {
-        val id = if (origin == null) g.header.id else "${g.header.id}-w${origin.first}-${origin.second}"
+        val id = idOf(g, origin)
         val r = DuelResults.of(g, Duels.now(), id, whatIf = origin != null, cards = d.cardIndex?.let { it::byId })
         val kept = results.firstOrNull { it.id == id }
         // An Ai vs Ai match's record is the match's own, written by it: the table's reading never replaces it.

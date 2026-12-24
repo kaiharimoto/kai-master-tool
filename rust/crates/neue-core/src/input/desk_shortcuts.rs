@@ -628,6 +628,7 @@ impl DeskAction {
         Self::DuelOrderLater,
         Self::SeminarRecord,
         Self::SeminarMark,
+        Self::PresentRecord,
         Self::DuelDefault,
         Self::DuelActivate,
         Self::DuelSummon,

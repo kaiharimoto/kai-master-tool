@@ -89,7 +89,7 @@ impl Report {
                     match self.screen.up(x, y) {
                         Some(Verb::Copy) => tell(desk.copy(&self.screen.trace)),
                         Some(Verb::Report) => {
-                            tell(desk.browse(&updates::issue(&self.version, Some(&self.screen.trace))));
+                            tell(desk.browse(&updates::issue(&self.version, Some(&self.screen.trace), &folders())));
                         }
                         Some(Verb::Continue) => return Some(Ended::Continue),
                         None => {}
@@ -104,6 +104,14 @@ impl Report {
         }
         None
     }
+}
+
+/// The folders whose names say who the person is, and what stands for each in what goes to a public page.
+fn folders() -> Vec<(String, &'static str)> {
+    let homes = ["HOME", "USERPROFILE"].into_iter().filter_map(|name| std::env::var(name).ok());
+    let mut folders: Vec<(String, &'static str)> = homes.map(|home| (home, "<home>")).collect();
+    folders.push((std::env::temp_dir().to_string_lossy().into_owned(), "<temp>"));
+    folders
 }
 
 /// What could not be done, on the terminal: the report has nowhere else to say it.

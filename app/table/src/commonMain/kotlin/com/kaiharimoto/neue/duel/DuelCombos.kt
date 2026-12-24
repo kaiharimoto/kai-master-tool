@@ -36,9 +36,9 @@ class DuelCombos(private val d: Duels) {
     fun combosNow(deckId: String): ComboBook =
         runCatching { d.store.readNow(ComboCodec.path(deckId))?.let(ComboCodec::decode) }.getOrNull() ?: ComboBook()
 
-    suspend fun saveCombos(deckId: String, book: ComboBook) {
-        d.io.withLock { d.store.write(ComboCodec.path(deckId), ComboCodec.encode(book)) }
-    }
+    /** [change] made to the combos kept with the deck, and what they are after it; null when they could not be read ([HELD]). */
+    suspend fun changeCombos(deckId: String, change: (ComboBook) -> ComboBook): ComboBook? =
+        d.io.withLock { d.store.change(ComboCodec.path(deckId), ComboCodec::read, ComboBook(), ComboCodec::encode, change) }
 
     /**
      * [steps] played on the table for [seat], checked whole first (nothing moves if a step cannot be
@@ -87,5 +87,10 @@ class DuelCombos(private val d: Duels) {
             d.aiWatch.aiActing = byAi
         }
         return report("Played all ${plan.steps.size} steps:")
+    }
+
+    companion object {
+        /** Said when a deck's combos are there and could not be read, so a change to them was not made. */
+        const val HELD = "This deck's combos are there but could not be read just now, so nothing was written and they are as they were. Try again in a moment."
     }
 }

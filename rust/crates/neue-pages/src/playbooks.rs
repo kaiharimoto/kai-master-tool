@@ -8,9 +8,11 @@ use neue_core::kotlin;
 
 use crate::library::now;
 use crate::shell::App;
+use crate::tools::learn::deck_name;
 
 /// `AiLearn.UNREADABLE`, as the person reads it.
-const UNREADABLE: &str = "The playbook file could not be read: it is left as it is, never written over.";
+pub(crate) const UNREADABLE: &str =
+    "The playbook file could not be read: it is left as it is, never written over. Tell the person.";
 
 /// The folder Ai's files are in.
 const FOLDER: &str = "ai";
@@ -60,21 +62,21 @@ pub(crate) fn keep(app: &App, deck: &str, drafts: &[Draft]) -> String {
     if out.changed.is_empty() {
         return out.message();
     }
-    // A deck that is not on the builder is named by its course alone, and courses are not here yet (R7.8).
-    let builder = &app.builder;
-    let own = Some(&builder.name).filter(|n| builder.deck_id.as_deref() == Some(deck) && !kotlin::is_blank(n));
-    let name = own.map_or("this deck", String::as_str);
-    let written = app.folder.as_ref().map_or(Ok(()), |root| {
-        let text = playbook::write(&out.book).map_err(|why| why.what)?;
-        let file = file(deck);
-        let folder = file.rsplit_once('/').map_or(FOLDER, |(folder, _)| folder);
-        root.create_dir(folder).map_err(|why| why.to_string())?;
-        root.write(&file, text.as_bytes()).map_err(|why| why.to_string())?;
-        let beside = format!("{}.md", file.trim_end_matches(".json"));
-        root.write(&beside, words(&out.book, name).as_bytes()).map_err(|why| why.to_string())
-    });
-    match written {
+    match save(app, &out.book) {
         Ok(()) => out.message(),
         Err(why) => format!("The playbook could not be written: {why}"),
     }
+}
+
+/// `AiLearn.save(book)`: the playbook, and the same in words beside it, for the Library and for `recall`.
+pub(crate) fn save(app: &App, book: &Playbook) -> Result<(), String> {
+    let Some(root) = &app.folder else { return Ok(()) };
+    let text = playbook::write(book).map_err(|why| why.what)?;
+    let file = file(&book.deck_id);
+    let folder = file.rsplit_once('/').map_or(FOLDER, |(folder, _)| folder);
+    root.create_dir(folder).map_err(|why| why.to_string())?;
+    root.write(&file, text.as_bytes()).map_err(|why| why.to_string())?;
+    let beside = format!("{}.md", file.trim_end_matches(".json"));
+    let name = deck_name(app, &book.deck_id);
+    root.write(&beside, words(book, &name).as_bytes()).map_err(|why| why.to_string())
 }

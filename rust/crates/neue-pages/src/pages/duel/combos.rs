@@ -23,8 +23,8 @@ use super::library;
 use super::seat_dialog;
 use super::store::Kept;
 use crate::desk::Input;
-use crate::parts::{Writing, Wrote, written};
-use crate::shell::{After, App, Dialog};
+use crate::parts::{self, Writing, Wrote, written};
+use crate::shell::{After, App, Dialog, Field};
 
 const TITLE: &str = "Ai and combos";
 const NAME: &str = "duel:combo:name";
@@ -210,6 +210,11 @@ impl Duels {
         Ok(PlayOut { name: String::new(), duel, seat, steps: run.steps, done: 0, pace: 0, due: 0 })
     }
 
+    /// Whether a line is being played out, a combo's or Ai's (`playing`).
+    pub(super) fn plays_out(&self) -> bool {
+        self.playing.is_some() || self.ai.playing()
+    }
+
     /// The step that is due made, if one is. Whether anything was done.
     pub(super) fn play_on(&mut self, app: &App) -> bool {
         let now = self.now();
@@ -241,6 +246,8 @@ impl Duels {
 
     /// Esc while a combo plays (`stopRequested`): what is made stays made, and the rest is let go.
     pub(super) fn stop_playing(&mut self) {
+        // Ai's own line says itself where it stopped.
+        self.ai.stop = self.ai.playing();
         let Some(out) = self.playing.clone() else { return };
         let head = format!("Stopped by the person after {} of {} steps:", out.done, out.steps.len());
         self.played_out(&out, &head);
@@ -334,7 +341,7 @@ impl Combos {
         let about = kit.nu_text(&about, Role::Text, kit.colors.quiet, Some(2), TextAlign::Left);
         let said = Node::column(0, Bias::START, vec![kit.words(&combo.name, false, false), about]);
         let why = away.map(|away| format!("Not in hand: {away}"));
-        let off = duels.game.is_none() || why.is_some() || duels.playing.is_some();
+        let off = duels.game.is_none() || why.is_some() || duels.plays_out();
         let runs = kit.action("Run", ActionStyle { disabled: off, ..ActionStyle::default() });
         let mut row =
             vec![said.weighted(1.0, true), runs.pressing(Press::new(format!("{RUN}{at}")).unless(off, why.as_deref()))];
@@ -494,6 +501,10 @@ impl Dialog for Combos {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {
