@@ -10,9 +10,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use neue_ai::crews::reviews::Reviews;
+use neue_ai::crews::schedules::Schedules;
+use neue_ai::remote::Files;
+use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
-use neue_core::ai::chat::{AiSession, ChatTurn, Part, SESSION_JSON, ToolUse};
+use neue_core::ai::chat::{AiSession, ChatTurn, Part, SESSION_JSON, ToolResult, ToolUse};
+use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry};
+use neue_core::ai::swarm::swarm_paths;
 use neue_core::companion::session::{LifeChange, Player};
 use neue_core::duel::effects::fx_trust::FxPlayedUse;
 use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
@@ -30,6 +36,7 @@ use neue_host::log::Log;
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::AiState;
+use neue_pages::ai::course::Studies;
 use neue_pages::ai::swarm::journal;
 use neue_pages::desk::{Button, Input};
 use neue_pages::effects::goldfish::GoldfishRuns;
@@ -108,6 +115,19 @@ impl Round {
 
     /// One of Ai's tools, which reach a store by the page's own holder.
     fn tool(&mut self, name: &str, input: &str) -> String {
+        let said = self.asked(name, input);
+        assert!(!said.is_error, "{name}: {}", said.content);
+        said.content
+    }
+
+    /// One that says no.
+    fn refused(&mut self, name: &str, input: &str) -> String {
+        let said = self.asked(name, input);
+        assert!(said.is_error, "{name}: {}", said.content);
+        said.content
+    }
+
+    fn asked(&mut self, name: &str, input: &str) -> ToolResult {
         let Element::Object(input) = json::parse(input).expect("JSON") else { panic!("not an object") };
         let call = ToolUse { id: "t1".into(), name: name.into(), input, extra: None, extra_from: String::new() };
         let calls = self.host.app.with(|host: &mut tools::Host, _| host.calls());
@@ -117,9 +137,7 @@ impl Round {
             said = said.take().or_else(|| waiting.now());
             said.is_some()
         });
-        let said = said.expect("an answer");
-        assert!(!said.is_error, "{name}: {}", said.content);
-        said.content
+        said.expect("an answer")
     }
 
     /// What can be pressed, for what is said when something cannot.
@@ -212,12 +230,13 @@ impl Round {
         let app = &mut self.host.app;
         app.update_settings(|settings| {
             settings.ai.enabled = true;
+            settings.ai.brain_insights = true;
             settings.ai.tiers.write = "allow".into();
             settings.ai.connections.iter_mut().for_each(|c| c.ceiling.write = "allow".into());
         });
         self.settings(
             &format!("{KOTLIN}#neue.ui.json"),
-            &["/ai/enabled", "/ai/tiers", "/ai/connections/0/ceiling/write", "/world/open"],
+            &["/ai/enabled", "/ai/brainInsights", "/ai/tiers", "/ai/connections/0/ceiling/write", "/world/open"],
         );
         let app = &mut self.host.app;
         let web = app.with(|webs: &mut Webs, _| webs.library().webs[0].id.clone());
@@ -280,8 +299,6 @@ impl Round {
         });
         self.press("ai:journal:good:1:made-up");
         self.changes("ai/feedback.jsonl", &["/9999"]);
-        self.press("ai:journal:agree:1:made-up");
-        self.changes("ai/swarm/made-up/journal.jsonl", &["/9999"]);
         self.press("ai:journal:close");
     }
 
@@ -304,6 +321,46 @@ impl Round {
         let connection = kotlinx::decode(connection, &SESSION_JSON).expect("a connection");
         Traces::new(root.clone(), Arc::new(ThatDay)).begin("chat", "made-up", &connection).end(false);
         self.changes("ai/traces/2026-12-01.jsonl", &["/9999"]);
+    }
+
+    /// What a deck was taught, and what crews left waiting: one thing more of each.
+    fn the_learning(&mut self, root: &DataRoot) {
+        self.tool(
+            "session_report",
+            r#"{"summary":"Another made-up run","learned":["Count first"],"understanding":60,"playing":50,"mirror":40,"why":"Made up"}"#,
+        );
+        self.changes(&format!("ai/reports/{DECK}.json"), &["/1"]);
+        // What the app is testing is judged again by the games there are.
+        self.tool("brain_candidates", "{}");
+        let away = ("example-kites", "Example Kites");
+        self.host
+            .app
+            .with(|s: &mut Studies, _| s.repoint(root, "made-up", away, &["example-kites".to_string()]))
+            .expect("pointed at another deck");
+        self.changes("ai/courses/made-up/course.json", &["/deckId", "/deckName", "/updatedAt"]);
+        // A package written beside Kotlin's: with no model to ask, it is written and not let in.
+        self.host.app.with(|w: &mut Worlds, app| {
+            assert!(w.open_world(app, "made-up"));
+            w.write(app, "odds.js", "function main() { return { answer: 1 }; }", "person").expect("written");
+        });
+        let of = r#"{"path":"odds.js","name":"made_up_too","kind":"instrument","summary":"One"}"#;
+        assert!(self.refused("code_propose", of).contains("made_up_too@1 written, not admitted"));
+        self.changes(&format!("ai/brain/{DECK}/admitted.json"), &["/9999"]);
+
+        let files: Arc<dyn Files> = Arc::new(AiFiles::new(root.clone()));
+        let schedules = Schedules::new(files.clone());
+        let one = schedules.read().first().expect("the schedule").clone();
+        schedules.pause(&one.id, !one.paused).expect("kept");
+        self.changes("ai/schedules.json", &["/0/paused"]);
+        // The person agrees with a decision: as Heavy Swarm writes it, which itself runs only beside a window that can reach a model.
+        let path = swarm_paths::journal("made-up");
+        let decisions = keep_journal::read(files.read(&path).as_deref());
+        let agreed = keep_journal::agreement(&decisions, &decisions[0], "desk", NOW, false);
+        let agreed = JournalEntry { n: keep_journal::next(&decisions), at: NOW, ..agreed };
+        files.append_line(&path, &keep_journal::line(&agreed).expect("a line")).expect("kept");
+        self.changes("ai/swarm/made-up/journal.jsonl", &["/9999"]);
+        Reviews::new(files).keep("made-up", 1, "Kept at the desk").expect("kept");
+        self.changes("ai/crews/made-up/wrote.json", &["/0/state", "/0/why"]);
     }
 
     /// The guide opened, marked up, and put up again.
@@ -509,6 +566,7 @@ fn round(home: &Path, back: &Path, later: bool) {
     round.the_library();
     round.what_ai_keeps();
     round.the_talk(&root);
+    round.the_learning(&root);
     round.the_guide(&root);
     round.the_duel();
     round.the_effects();
