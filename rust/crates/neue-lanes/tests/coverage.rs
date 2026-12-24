@@ -575,6 +575,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("web/web_codec.rs", "web_codec"),
     ("ydk/base45.rs", "b45"),
     ("ydk/deck_exports.rs", "deck_exports"),
+    ("ydk/deck_file.rs", "deck_file"),
     ("ydk/deck_qr.rs", "deck_qr"),
     ("ydk/ydk_codec.rs", "ydk_codec"),
     ("input/mod.rs", "DeskAction"),

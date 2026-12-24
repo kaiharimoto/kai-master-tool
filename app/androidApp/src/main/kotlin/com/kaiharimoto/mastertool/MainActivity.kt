@@ -57,6 +57,7 @@ import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.Device
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.NeueUpdateChecker
+import com.kaiharimoto.mastertool.core.ydk.DeckFile
 import com.kaiharimoto.mastertool.ui.DeckFileAccess
 import com.kaiharimoto.mastertool.ui.ImportedFile
 import com.kaiharimoto.neue.NeueHolders
@@ -800,7 +801,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         val name = displayName(uri) ?: "deck.ydk"
         val bytes = handed(uri, HandedFile.DECK) ?: return null
         // As words it is twice as large, and may be more than this device has.
-        val content = try { bytes.decodeToString() } catch (e: OutOfMemoryError) { tooLarge(HandedFile.ANY); return null }
+        val content = try { DeckFile.text(bytes) } catch (e: OutOfMemoryError) { tooLarge(HandedFile.ANY); return null }
         ImportedFile(name, content)
     }.getOrNull()
 
