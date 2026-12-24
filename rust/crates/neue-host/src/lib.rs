@@ -38,6 +38,7 @@ pub mod panics;
 pub mod pool;
 pub mod reader;
 pub mod seed;
+pub mod session_end;
 pub mod system;
 
 use std::sync::Arc;

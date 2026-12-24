@@ -139,7 +139,7 @@ struct Door {
     pings: Mutex<HashMap<String, (i64, u32)>>,
     /// Phones on their way to the remote.
     phones: Mutex<DoorThrottle>,
-    shut: AtomicBool,
+    shut: Arc<AtomicBool>,
     /// By their numbers, and so the longest there first.
     open: Mutex<BTreeMap<u64, Place>>,
     next: AtomicU64,
@@ -190,7 +190,7 @@ pub fn open(behind: Box<dyn Behind>, id: &str, port: u16, lan: bool) -> Result<H
         packed: Mutex::default(),
         pings: Mutex::default(),
         phones: Mutex::default(),
-        shut: AtomicBool::new(false),
+        shut: Arc::default(),
         open: Mutex::default(),
         next: AtomicU64::new(1),
         most: handles::most().map_or(MOST, |all| (all / PART).clamp(1, MOST)),
@@ -773,7 +773,7 @@ impl Door {
         }
         to.set_write_timeout(None)?;
         to.set_read_timeout(None)?;
-        door_relay::carry(to, reads.buffer().to_vec(), port)
+        door_relay::carry(to, reads.buffer().to_vec(), port, &self.shut)
     }
 }
 
