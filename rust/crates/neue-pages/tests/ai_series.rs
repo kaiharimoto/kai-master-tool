@@ -63,8 +63,10 @@ fn desk(web: bool, checked: bool) -> Window {
     let forty = |from: usize| (0..40).map(|i| from + i / 3).collect::<Vec<usize>>();
     w.keep(MINE, "Lantern Parade", &forty(0), None);
     w.keep("deck-theirs", "Harbour Bells", &forty(2), None);
+    // Another of the person's own in the web is no part of the field.
+    w.keep("deck-other", "Paper Kites", &forty(4), None);
     if web {
-        let text = r#"{"webs":[{"id":"w1","name":"Lake","entries":[{"deckId":"deck-mine","mine":true},{"deckId":"deck-theirs","share":4}]}]}"#;
+        let text = r#"{"webs":[{"id":"w1","name":"Lake","entries":[{"deckId":"deck-mine","mine":true},{"deckId":"deck-other","mine":true},{"deckId":"deck-theirs","share":4}]}]}"#;
         let library = kotlinx::constant::<WebLibrary>(text);
         neue_store::prefs::save_webs(w.hands.app.library.as_ref().expect("a library"), &library).expect("saved");
         w.hands.app.with(|webs: &mut Webs, app| *webs = Webs::make(app));
@@ -127,6 +129,7 @@ fn its_plan_and_its_time_are_said_before_anything_is_played_and_stop_makes_no_ve
     press(&mut w, "ai:series:prepare");
     until(&mut w, "planned", |w| w.has("ai:series:start"));
     assert!(w.mentions("24 seeds from both openers (48 deals, each a best of three), against Harbour Bells \u{d7}24"));
+    assert!(!w.mentions("Paper Kites"), "{:?}", w.said());
     assert!(
         w.mentions("the same search reading the deck's 1 checked lines") && w.mentions("attempt 1 on this version")
     );
