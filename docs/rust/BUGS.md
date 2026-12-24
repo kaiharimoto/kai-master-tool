@@ -55,6 +55,7 @@ These can lose work, show what should stay hidden, send a key in the clear, or s
 | B648 | A presentation the app cannot read is written over by the next save, so what a newer version made, or a file cut short, is lost. | `neue/present/PresentFiles.kt` | Open in Kotlin, by reading. Mended in Rust with R7.7b: the save says so and is kept |
 | B649 | A change to a presentation whose save failed is given up as soon as another presentation is edited, though the app said it once. A presentation deleted while the folder is being read comes back. | `neue/present/Presentations.kt` (`save`, `delete`) | Open in Kotlin, by reading. Mended in Rust with R7.7b |
 | B654 | A replay kept back for one course's exam can be read through `course_search` or `course_open` when a course of the deck in view links to it as well: those two ask that deck's courses alone what is kept back, where the library asks every course. An exam on it then counts what was already read. | `neue/ai/AiLearn.kt` (`heldOut`) | Open in Kotlin, by reading. Mended in Rust with R6.7c |
+| B655 | An app's state in a World, written after the app was deleted, makes its folder again with the state alone in it, and the next app made under that name begins with the old one's. It needs a write that is late: one under way as the app is deleted, or its window closed after a sync took the app away. | `core/world/apps/AppStore.kt:99`, called at `neue/world/apps/WorldApps.kt:369` | Open in Kotlin, by reading. Mended in Rust with R7.6c |
 
 ## Middling
 
@@ -257,6 +258,9 @@ These need odd input, or are only words.
 | B651 | In a slide's colours, the shades of "Any colour" stay those of the colour the picker was opened on when one of the ready colours is chosen. | `neue/present/paint/SlideColors.kt:126` | Open in both |
 | B652 | In the library of presentations, one whose first slide is a deck is shown without its cards. | `neue/present/PresentPage.kt` (`LibraryTile`) | Open in Kotlin, by reading. Mended in Rust with R7.7b |
 | B653 | Present's dialogs open in the page's own column, so the bar above stays bright and can be pressed, and on a phone lying down two lines of a form are all that fit. | `neue/present/PresentPage.kt` | Open in Kotlin. Mended in Rust with R7.7b |
+| B656 | Stop does nothing to an instrument that is running in a World: it runs to its end, and nothing else can run until then. | `neue/world/Worlds.kt:638` | Open in Kotlin, by reading. Mended in Rust with R7.6c |
+| B657 | A file shown in the World's Browser, and a document in its Library, go on showing the old text after the file was changed. Leaving the tab and coming back mends the first. | `neue/world/browser/BrowserPages.kt`, `neue/world/library/WorldLibrary.kt` | Open in Kotlin, by reading. Mended in Rust with R7.6c |
+| B658 | Letters typed quickly into a line that an app of Ai's follows are lost when its answer to an earlier one arrives after them. | `neue/world/apps/AppWindow.kt` (`AppInput`) | Open in both, by reading |
 
 ## In tests, CI and tools
 
