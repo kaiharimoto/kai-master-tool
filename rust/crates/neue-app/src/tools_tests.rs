@@ -276,6 +276,11 @@ fn slow_web(room: &mut Room) -> (Arc<AtomicBool>, Sender<()>) {
     (reads, go)
 }
 
+fn call(id: &str, name: &str, input: &str) -> ToolUse {
+    let input = json::parse(input).expect("json").as_object().expect("an object").clone();
+    ToolUse { id: id.into(), name: name.into(), input, extra: None, extra_from: String::new() }
+}
+
 /// The moment after the press of Stop and before the run's own thread has heard of it, held open: a "yes" then is nobody's, a
 /// call sent then is not begun, and another run's calls are answered as ever.
 #[test]
@@ -284,17 +289,7 @@ fn from_the_press_of_stop_none_of_a_runs_calls_go_on() {
     tiers(&mut room, ASK, ALLOW, ALLOW);
     let all = room.host.app.with(|tools: &mut Tools, _| tools.calls());
     let (stopped, other) = (all.of_a_run(), all.of_a_run());
-    let note = |id: &str| ToolUse {
-        id: id.into(),
-        name: "memory".into(),
-        input: json::parse(r#"{"action":"add","scope":"agent","text":"Lanterns hang in threes."}"#)
-            .expect("json")
-            .as_object()
-            .expect("an object")
-            .clone(),
-        extra: None,
-        extra_from: String::new(),
-    };
+    let note = |id: &str| call(id, "memory", r#"{"action":"add","scope":"agent","text":"Lanterns hang in threes."}"#);
     // Neither is let go of by whoever asked: only the press has been.
     let _asks = stopped.ask(note("first"), Caller::default);
     let id = room.until("the question", waits);
@@ -309,6 +304,43 @@ fn from_the_press_of_stop_none_of_a_runs_calls_go_on() {
     let id = room.until("the other's question", waits);
     room.host.app.with(|tools: &mut Tools, app| tools.say(app, id, Said::Confirmed(true)));
     room.until("its note", |room| (!notes(room).is_empty()).then_some(()));
+}
+
+/// A call that runs for no answer on screen, let go of while it runs, is no longer said to be at work.
+#[test]
+fn a_call_nobody_waits_for_is_not_said_to_be_at_work() {
+    let (mut room, _) = Room::new(|_| Says::Words("So."));
+    tiers(&mut room, ALLOW, ALLOW, ALLOW);
+    let (reads, go) = slow_web(&mut room);
+    let run = room.host.app.with(|tools: &mut Tools, _| tools.calls()).of_a_run();
+    let _asked = run.ask(call("one", "web_fetch", r#"{"url":"https://lanterns.example.com/three"}"#), Caller::default);
+    room.until("the page asked for", |_| reads.load(Ordering::Acquire).then_some(()));
+    assert!(at_work(&room));
+    run.ends();
+    room.host.dispatch(Input::Tick);
+    assert!(!at_work(&room), "nobody waits for it, though the page has not come");
+    let _ = go.send(());
+}
+
+/// Two that wait on the person at once are asked one after the other: the next is there as the first is answered.
+#[test]
+fn the_next_question_is_there_as_the_first_is_answered() {
+    let (mut room, _) = Room::new(|_| Says::Words("So."));
+    room.says("Go on");
+    room.answered();
+    let all = room.host.app.with(|tools: &mut Tools, _| tools.calls());
+    let ask = |words: &str| call(words, "ask_user", &format!(r#"{{"question":"{words}","options":["Red"]}}"#));
+    let _first = all.of_a_run().ask(ask("Which lantern?"), Caller::default);
+    let first = room.until("the first", waits);
+    let _second = all.of_a_run().ask(ask("Which paper?"), Caller::default);
+    for _ in 0..5 {
+        room.host.dispatch(Input::Tick);
+    }
+    assert_eq!(waits(&mut room), Some(first), "one at a time");
+    press(&mut room, "ai:option:0");
+    assert_ne!(waits(&mut room), Some(first));
+    let laid = room.host.lay_out().expect("the window");
+    assert!(laid.placed.press_at("ai:option:0").is_some(), "with no tick between");
 }
 
 /// Stopped while a tool runs, while the person is asked whether to, while they are asked something, and before the second of
