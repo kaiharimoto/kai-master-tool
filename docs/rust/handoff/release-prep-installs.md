@@ -7,7 +7,8 @@ Nothing here is released, and no workflow was started.
 | --- | --- | --- |
 | The switch (R8) | `docs/rust/R8.md` | Written. Six decisions in it are kai's |
 | Moving data | `docs/release/DATA.md`, `STORES.md`, `cargo xtask stores`, `neue-store`'s `adopt` and `files`, `neue-profile`'s `lock` | Done and tested with made-up homes |
-| Installers | `docs/release/INSTALLERS.md`, `SIGNING.md`, `rust/packaging/app/`, `.github/workflows/rust-switch-trial.yml` | Run 51508194202 passed on all five systems, with the unattended update put back. Run 51515788733, the first to ask that it be kept, passed on Android and Linux. Windows looked in the wrong folder (mended in `4b37a07bf`), and the Apple silicon Mac's app had kept no library after ten seconds, not yet explained: the script now waits a minute and says what the app was doing. **Next: a run from `460ee3e29` or later** |
+| The first start, and the way back | `neue-store`'s `adopt::{keep, put_back}` and `trial`; `neue-preview --move-check <copy>` | Tried on a made-up folder with a file in every store. Nothing in the app calls them, and the door to Kotlin's folder is shut. What is missing: `R8.md`, "What a folder must pass" |
+| Installers | `docs/release/INSTALLERS.md`, `SIGNING.md`, `rust/packaging/app/`, `.github/workflows/rust-switch-trial.yml` | Run 51529833857 passed on all five systems at `64c7eeb4`, both ways, the unattended update kept and put back. `8e220a7c` gives the Linux trial's app a limit; that has not run on CI |
 | Updates | `docs/release/UPDATES.md` | Done and tested, once against GitHub itself |
 | Slower devices | `docs/release/SLOW.md`, `rust/budgets.json`, `tools/rewrite/slow.sh` | See the page |
 | Crash reports | `docs/release/CRASHES.md`, `neue-host`'s `crash_report` | Done. Where a report goes is kai's to choose |
