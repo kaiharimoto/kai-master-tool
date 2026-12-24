@@ -280,3 +280,18 @@ fn a_limited_card_of_an_answer_says_so_in_its_corner() {
     let (free, limited) = (drawn(BanStatus::Unlimited), drawn(BanStatus::Limited));
     assert!((limited - free).abs() > 5, "{free} {limited}");
 }
+
+#[test]
+fn an_offer_put_off_makes_room_for_what_is_after_it() {
+    let (mut w, _) = open((Form::Desk, (1920, 1600), 1.0));
+    let offer = |id: &str| {
+        let what = "the starters, every one of them, and what each of them finds when it is the first card played";
+        told("fx_request", &format!("Request card: {}", json!({"id": id, "what": what, "write": [900_000_001]})))
+    };
+    put(&mut w, &json!([offer("a"), asked("And after?")]), &json!({}));
+    let line = top(&w, "And after?") - top(&w, "Write it");
+    let not_now = called(&w, "ai:notnow:")[0].clone();
+    w.click(&not_now);
+    let now = top(&w, "And after?") - top(&w, "Not now: nothing was asked.");
+    assert!(now > 0.0 && (now - line).abs() < 24.0, "{line} {now}");
+}

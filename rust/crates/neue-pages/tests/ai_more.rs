@@ -485,6 +485,14 @@ fn what_it_remembers_is_said_by_its_size() {
     w.click("ai:context");
     assert!(w.says("About you") && w.says("1.0k tokens"), "{:?}", w.said());
     assert!(w.said().iter().any(|said| said.ends_with(" of 1M tokens")), "{:?}", w.said());
+    // Its files are read as it opens, not each time it is drawn.
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.write("ai/USER.md", "x".repeat(8_000).as_bytes()).expect("kept");
+    w.settled();
+    assert!(w.says("1.0k tokens") && !w.mentions("2.0k tokens"));
+    w.click("ai:context:done");
+    w.click("ai:context");
+    assert!(w.mentions("2.0k tokens"), "{:?}", w.said());
 }
 
 #[test]
