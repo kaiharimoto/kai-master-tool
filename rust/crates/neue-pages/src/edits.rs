@@ -84,7 +84,22 @@ impl BuilderState {
     fn apply_groups(&mut self, groups: StoredGroups) {
         self.forget_draft();
         self.set_groups(groups.lens == Lens::Roles);
-        self.groups = groups;
+        // As Kotlin: a question of another set's group asks nothing of it from here on (B761).
+        let goals = hand_goal::pruned(&groups.goals, &groups.groups);
+        self.groups = StoredGroups { goals, ..groups };
+        self.spread_groups();
+    }
+
+    /// The groups spread over every printing the deck holds (`DeckGroups.projectedOnto`): a card is put in a group by its own
+    /// passcode, and the deck may hold it by another picture's, now or once a pool read later knows that one.
+    pub(crate) fn spread_groups(&mut self) {
+        if self.groups.groups.assignments.is_empty() {
+            return;
+        }
+        let deck = &self.deck;
+        let ids: Vec<CardId> = [&deck.main, &deck.extra, &deck.side].into_iter().flatten().copied().collect();
+        let find = |id| self.cards.by_id(id);
+        self.groups.groups = self.groups.groups.projected_onto(&ids, |id| card_identity::canonical(id, find));
     }
 
     fn identity(&self) -> Identity {
@@ -106,6 +121,7 @@ impl BuilderState {
     fn edited(&mut self) {
         self.edits += 1;
         self.dirty = true;
+        self.spread_groups();
     }
 
     /// `showToast`: `words` in a passing note.
@@ -295,12 +311,7 @@ impl BuilderState {
 
     /// `setFittedOrder`: the order the groups stand in Fitted and Separate, a change to the groups that undo takes back.
     pub fn set_fitted_order(&mut self, order: Vec<CardId>) {
-        if self.groups.groups.fitted == order {
-            return;
-        }
-        let snapshot = self.stored_groups();
-        self.push_undo(self.deck.clone(), None, Some(snapshot));
-        self.groups.groups.fitted = order;
+        self.update_groups(DeckGroups { fitted: order, ..self.groups.groups.clone() });
     }
 
     /// The groups, their sets and the deck's questions as they stand, kept to go back to.
@@ -312,16 +323,13 @@ impl BuilderState {
     /// `updateGroups`: the groups in use changed, as one step of undo; the same groups are no step. A question asks nothing
     /// of a group that is gone.
     pub(crate) fn update_groups(&mut self, groups: DeckGroups) {
-        // The same cards in the same groups, in whatever order they were put there.
-        let now = &self.groups.groups;
-        let as_was = now.assignments.len() == groups.assignments.len()
-            && now.assignments.iter().all(|assigned| groups.assignments.contains(assigned));
-        if as_was && (&now.groups, &now.fitted) == (&groups.groups, &groups.fitted) {
+        if groups == self.groups.groups {
             return;
         }
         self.push_groups_undo();
         self.groups.goals = hand_goal::pruned(&self.groups.goals, &groups);
         self.groups.groups = groups;
+        self.spread_groups();
     }
 
     /// `assignCardToGroup`: a card in a group, or in none, every printing of it together.
@@ -359,6 +367,7 @@ impl BuilderState {
         }
         self.groups.sets = sets;
         self.groups.groups = groups;
+        self.spread_groups();
         true
     }
 

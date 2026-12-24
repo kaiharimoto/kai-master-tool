@@ -360,7 +360,7 @@ impl App {
 
     /// What the builder's own hands changed of its settings (the wheel's size, a pane hidden) put with the rest. Whether it
     /// changed any.
-    pub(super) fn follow_builder(&mut self) -> bool {
+    pub(crate) fn follow_builder(&mut self) -> bool {
         if self.builder.prefs == Preferences::of(&self.settings, self.builder.prefs.search_effects) {
             return false;
         }

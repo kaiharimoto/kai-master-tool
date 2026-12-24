@@ -643,6 +643,7 @@ impl BuilderState {
     pub fn renew_pool(&mut self, cards: impl Into<Arc<CardIndex>>) {
         self.cards = cards.into();
         self.loads += 1;
+        self.spread_groups();
     }
 
     /// The card the side column reads (`NeueState.inspected`): the one under the pointer, else the selected one.

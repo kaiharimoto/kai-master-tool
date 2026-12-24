@@ -91,7 +91,7 @@ impl BuilderState {
     }
 
     /// `updateGoals`: the questions changed, as one step of undo.
-    fn update_goals(&mut self, goals: Vec<HandGoal>) {
+    pub(crate) fn update_goals(&mut self, goals: Vec<HandGoal>) {
         if goals != self.groups.goals {
             self.push_groups_undo();
             self.groups.goals = goals;
