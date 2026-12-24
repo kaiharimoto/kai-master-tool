@@ -23,6 +23,8 @@ use crate::shell::App;
 
 mod drops;
 mod hands;
+mod kept;
+mod words;
 
 fn number(of: &Value) -> i32 {
     i32::try_from(of.as_i64().expect("a number")).expect("a small one")
@@ -126,6 +128,9 @@ struct Played<'a> {
     asked: &'a Asked,
     app: App,
     laid: drops::Laid,
+    room: words::Room,
+    /// Where its library is, for a part that has one.
+    folder: Option<tempfile::TempDir>,
     /// The notes with an Undo said so far.
     notes: Vec<Toast>,
     /// Ids made as it is played, by the order they were first met in.
@@ -165,7 +170,15 @@ impl<'a> Played<'a> {
             extended: kept.extended.clone(),
         });
         let app = App::new(state, Faces::new());
-        Played { asked, app, laid: drops::Laid::default(), notes: Vec::new(), made: Vec::new() }
+        Played {
+            asked,
+            app,
+            laid: drops::Laid::default(),
+            room: words::Room::default(),
+            folder: None,
+            notes: Vec::new(),
+            made: Vec::new(),
+        }
     }
 
     fn met(&mut self, id: &str) {
@@ -404,14 +417,18 @@ impl<'a> Played<'a> {
     }
 }
 
-/// How a part's step is done, and what it leaves.
-type Does = (fn(&mut Played<'_>, &Value) -> Value, fn(&mut Played<'_>) -> Map<String, Value>);
+/// How a part's script is begun, how a step of it is done, and what it leaves.
+struct Part {
+    begins: for<'a> fn(&'a Asked, usize) -> Played<'a>,
+    does: fn(&mut Played<'_>, &Value) -> Value,
+    leaves: fn(&mut Played<'_>) -> Map<String, Value>,
+}
 
 /// The scripts of `part` played, each step done by `does`; the first difference of each script, in words.
-fn differences(asked: &Asked, (does, stands_now): Does) -> Vec<String> {
+fn differences(asked: &Asked, part: &Part) -> Vec<String> {
     let mut wrong = Vec::new();
     for script in &asked.scripts {
-        let mut played = Played::of(asked, usize::try_from(number(&script["on"])).expect("a deck"));
+        let mut played = (part.begins)(asked, usize::try_from(number(&script["on"])).expect("a deck"));
         let steps = script["steps"].as_array().expect("steps");
         let mut stands = steps[0].as_object().expect("how it stands").clone();
         let mut seen = |n: usize, step: &Value, want: &Map<String, Value>, got: &Map<String, Value>| {
@@ -427,11 +444,11 @@ fn differences(asked: &Asked, (does, stands_now): Does) -> Vec<String> {
             }
             off.is_empty()
         };
-        if !seen(0, &Value::Null, &stands, &stands_now(&mut played)) {
+        if !seen(0, &Value::Null, &stands, &(part.leaves)(&mut played)) {
             continue;
         }
         for (n, step) in steps.iter().enumerate().skip(1) {
-            let answer = does(&mut played, &step[0]);
+            let answer = (part.does)(&mut played, &step[0]);
             let said = played.said();
             for (key, value) in step[3].as_object().expect("what changed") {
                 stands.insert(key.clone(), value.clone());
@@ -439,7 +456,7 @@ fn differences(asked: &Asked, (does, stands_now): Does) -> Vec<String> {
             let mut want = stands.clone();
             want.insert("answers".into(), drops::felt(&step[1]));
             want.insert("says".into(), step[2].clone());
-            let mut got = stands_now(&mut played);
+            let mut got = (part.leaves)(&mut played);
             got.insert("answers".into(), answer);
             got.insert("says".into(), said);
             if !seen(n, &step[0], &want, &got) {
@@ -450,7 +467,7 @@ fn differences(asked: &Asked, (does, stands_now): Does) -> Vec<String> {
     wrong
 }
 
-fn held(part: &str, does: Does) {
+fn held(part: &str, does: &Part) {
     let asked = Asked::read(part);
     let wrong = differences(&asked, does);
     assert!(
@@ -464,15 +481,34 @@ fn held(part: &str, does: Does) {
 
 #[test]
 fn the_deck_s_edits_are_kotlin_s() {
-    held("edits", (|played, step| played.edit(step), |played| played.stands()));
+    let part = Part { begins: |a, on| Played::of(a, on), does: |p, step| p.edit(step), leaves: |p| p.stands() };
+    held("edits", &part);
 }
 
 #[test]
 fn a_card_carried_lands_where_kotlin_s_does() {
-    held("drops", (|played, step| played.carried(step), |played| played.in_the_air()));
+    let part = Part { begins: |a, on| Played::of(a, on), does: |p, step| p.carried(step), leaves: |p| p.in_the_air() };
+    held("drops", &part);
 }
 
 #[test]
 fn a_press_a_menu_and_a_key_do_what_kotlin_s_do() {
-    held("hands", (|played, step| played.handed(step), |played| played.chosen()));
+    let part = Part { begins: |a, on| Played::of(a, on), does: |p, step| p.handed(step), leaves: |p| p.chosen() };
+    held("hands", &part);
+}
+
+#[test]
+fn what_is_not_saved_is_kept_as_kotlin_keeps_it() {
+    let part = Part {
+        begins: |a, on| Played::in_a_library(a, on),
+        does: |p, step| p.keeps(step),
+        leaves: |p| p.in_the_library(),
+    };
+    held("kept", &part);
+}
+
+#[test]
+fn what_it_says_of_the_deck_and_how_its_groups_stand_are_kotlin_s() {
+    let part = Part { begins: |a, on| Played::of(a, on), does: |p, step| p.told(step), leaves: |p| p.said_of() };
+    held("words", &part);
 }

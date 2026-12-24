@@ -158,6 +158,7 @@ impl BuilderState {
         self.deck = deck;
         self.name = name.to_string();
         self.deck_id = None;
+        self.arrived += 1;
         self.extended = extended;
         self.apply_groups(groups);
         self.say_undo(format!("Imported {} cards.", self.deck.total_cards()));
@@ -165,6 +166,7 @@ impl BuilderState {
 
     /// `load`: a saved deck put on the builder, saved as it stands: nothing to undo, since nothing was edited.
     pub fn load(&mut self, stored: StoredDeck) {
+        self.arrived += 1;
         self.deck = stored.entry.deck;
         self.name = stored.entry.name;
         self.deck_id = Some(stored.entry.id);
@@ -193,6 +195,7 @@ impl BuilderState {
         self.push_undo(previous, Some(identity), Some(stored));
         self.name = "Untitled Deck".to_string();
         self.deck_id = None;
+        self.arrived += 1;
         self.extended = None;
         self.apply_groups(StoredGroups::default());
         self.say_undo("Started a new deck.");
@@ -477,6 +480,7 @@ impl BuilderState {
     fn restore(&mut self, entry: Entry) {
         self.deck = entry.deck;
         if let Some(identity) = entry.identity {
+            self.arrived += 1;
             self.name = identity.name;
             self.deck_id = identity.id;
             self.extended = identity.extended;

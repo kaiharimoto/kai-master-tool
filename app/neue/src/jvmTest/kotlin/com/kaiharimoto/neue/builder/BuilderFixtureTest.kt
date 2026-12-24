@@ -46,6 +46,12 @@ class BuilderFixtureTest {
 
     @Test
     fun whatAPressAMenuAndAKeyDo() = held("hands") { BuilderScripts.file(it, ::BuilderHands) }
+
+    @Test
+    fun whatIsKeptBeforeAnotherComes() = held("kept") { BuilderScripts.file(it, ::BuilderKept) }
+
+    @Test
+    fun whatItSaysOfTheDeckAndHowItsGroupsStand() = held("words") { BuilderScripts.file(it, ::BuilderWords) }
 }
 
 private const val HOW = "If the builder was meant to change, write the fixtures again with NEUE_BUILDER_WRITE=1, and change the Rust port to match."

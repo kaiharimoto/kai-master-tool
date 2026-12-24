@@ -100,7 +100,7 @@ impl BuilderState {
 }
 
 /// `57 · 65`: going first, then going second.
-fn pair(odds: &Odds) -> String {
+pub(crate) fn pair(odds: &Odds) -> String {
     format!("{} \u{b7} {}", pct_bare(odds.first), pct_bare(odds.second))
 }
 
@@ -123,6 +123,12 @@ fn moved(now: f64, before: Option<f64>) -> Option<String> {
 
 fn named<'a>(goal: &'a HandGoal, or: &'a str) -> &'a str {
     if kotlin::is_blank(&goal.name) { or } else { &goal.name }
+}
+
+/// Each question's name, and what it comes out at (`goalOdds`).
+#[cfg(test)]
+pub(crate) fn counted(state: &BuilderState) -> Vec<(String, Option<Odds>)> {
+    state.groups.goals.iter().map(|goal| goal.name.clone()).zip(state.questions()).collect()
 }
 
 /// The deck's first question that can be counted, for its row (`headline`): `Opens 57 · 65`.

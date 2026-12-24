@@ -629,7 +629,7 @@ impl App {
     }
 
     /// The newest dialog, changed with the app beside it; it closes when `change` says so. None when no dialog is open.
-    pub(super) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
+    pub(crate) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
         let mut dialog = self.dialogs.pop()?;
         let at = self.dialogs.len();
         (self.shut, self.finished) = (None, false);

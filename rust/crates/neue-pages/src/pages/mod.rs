@@ -3,7 +3,7 @@
 
 mod board;
 pub(crate) mod builder;
-mod decks;
+pub(crate) mod decks;
 pub mod duel;
 mod effects;
 mod format;

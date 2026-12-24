@@ -283,6 +283,11 @@ pub fn save_builder(app: &mut App) -> Result<(), String> {
     Ok(())
 }
 
+/// What is said once the person's own save is done.
+pub fn saved_words(app: &App) -> String {
+    format!("Saved \"{}\".", named(&app.builder.name))
+}
+
 /// A deck's name, or what one with none is called.
 pub fn named(name: &str) -> &str {
     if kotlin::is_blank(name) { UNTITLED } else { name }

@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.builder
 
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.kaiharimoto.mastertool.core.deck.IssueSeverity
 import com.kaiharimoto.mastertool.core.deck.DeckGroup
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
@@ -78,6 +79,15 @@ internal interface Part {
 
     /** [step] done, and what it answers beside what it leaves; null for nothing. */
     fun play(step: Step, app: Played): Any?
+
+    /** The deck a script begins on. */
+    fun on(d: Draw): Int = d.below(BuilderScripts.decks.size)
+
+    /** What is made ready before a script. */
+    fun begin(app: Played) {}
+
+    /** What a step said, as it is written. */
+    fun said(said: Any?): Any? = said
 
     /** What a step leaves, by name: only what has changed is written. */
     fun left(app: Played): Map<String, Any?> = app.stands()
@@ -227,10 +237,20 @@ internal object BuilderScripts {
         else -> error("not written: $value")
     }
 
+    private var driver: JdbcSqliteDriver? = null
+
+    /** The library written to, or refusing it. */
+    fun refuses(on: Boolean) {
+        for (what in listOf("INSERT", "UPDATE")) {
+            driver!!.execute(null, "DROP TRIGGER IF EXISTS refused_$what", 0)
+            if (on) driver!!.execute(null, "CREATE TRIGGER refused_$what BEFORE $what ON deckEntity BEGIN SELECT RAISE(ABORT, 'no room'); END", 0)
+        }
+    }
+
     fun file(which: IntRange, part: () -> Part): String {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val h = TestHolders.make(scope, cards = pool, clock = { DeckToolScenes.BEGAN }) { library, _ ->
+            val h = TestHolders.make(scope, cards = pool, clock = { DeckToolScenes.BEGAN }, opened = { driver = it }, library = Dispatchers.Unconfined) { library, _ ->
                 decks.forEachIndexed { n, (name, deck, extended) -> library.save(deckId(n), name, deck, extended) }
             }
             // The pool is asked after once as the app opens, and nothing answers here: said, and put away.
@@ -251,7 +271,7 @@ internal object BuilderScripts {
     private fun script(part: Part, h: NeueHolders, n: Int): String {
         val d = Draw(part::class.simpleName.hashCode() * 1_000_003L + n)
         val app = Played(h)
-        val on = d.below(decks.size)
+        val on = part.on(d)
         // As the app is first opened, but that nothing is saved by itself: what an earlier script chose is not taken along.
         h.neue.update(persist = false) { NeuePreferences(autoSave = false) }
         h.drag.cancel()
@@ -259,6 +279,7 @@ internal object BuilderScripts {
         h.neue.viewing = null
         h.neue.poolCursor = 0
         h.setGroups(false)
+        part.begin(app)
         open(app, on)
         h.builder.consumeToast()
         var was = part.left(app)
@@ -266,7 +287,7 @@ internal object BuilderScripts {
         for (i in 1..part.steps) {
             val step = part.next(d, app)
             val answer = part.play(step, app)
-            val said = app.said()
+            val said = part.said(app.said())
             // Two groups in one place stand by their ids, which are drawn anew each time: nothing more can be asked of it.
             if (app.tied()) break
             val now = part.left(app)
