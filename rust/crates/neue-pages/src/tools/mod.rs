@@ -10,8 +10,8 @@
 //! - **A tool that fails never ends the run**: what it threw is its answer, in words.
 
 mod banlist;
-mod brain;
-mod brains;
+pub(crate) mod brain;
+pub(crate) mod brains;
 mod courses;
 pub mod crews;
 mod decks;
@@ -22,7 +22,7 @@ mod files;
 mod guide;
 pub mod held;
 pub(crate) mod learn;
-mod measure;
+pub(crate) mod measure;
 mod memory;
 mod meta;
 mod numbers;
@@ -420,8 +420,11 @@ pub struct Runner {
     /// In whose name.
     pub caller: Arc<dyn Fn() -> Caller + Send + Sync>,
     /// Has a wait ended when the run is stopped, for as long as what it gives back is kept (`Stop::also`).
-    pub until: Box<dyn Fn(Ends) -> Box<dyn std::any::Any> + Send>,
+    pub until: Until,
 }
+
+/// What ends a wait with the run, for as long as what it gives back is kept.
+pub type Until = Box<dyn Fn(Ends) -> Box<dyn std::any::Any> + Send>;
 
 impl ToolRunner for Runner {
     fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {

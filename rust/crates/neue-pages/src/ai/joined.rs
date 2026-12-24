@@ -4,7 +4,7 @@
 use neue_core::ai::asked::Said;
 
 use super::run::{Answer, Asked};
-use super::state::{AiState, Ask};
+use super::state::{AiState, Ask, Compact};
 use crate::shell::{App, Field};
 use crate::tools::Host;
 use crate::world::Worlds;
@@ -83,7 +83,7 @@ fn takes(app: &mut App, turned: bool) {
             ai.live.activity.extend(activity);
         }
         ai.todos = todos;
-        ai.compacts = compact.or(ai.compacts.take());
+        ai.compacts = compact.map(Compact).or(ai.compacts.take());
         ai.renamed = renamed.or(ai.renamed.take());
         ai.notice = filled.or(ai.notice.take());
         let on = ai.asks.as_ref().filter(|ask| ask.of_tool).map(|ask| ask.id);

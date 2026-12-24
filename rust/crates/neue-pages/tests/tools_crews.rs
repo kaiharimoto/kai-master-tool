@@ -1290,7 +1290,7 @@ fn a_dated_check_reads_the_lists_kept() {
         let fetch = Arc::new(|_: &str| -> Result<String, _> { panic!("nothing may be asked for") });
         neue_pages::banlists::fetched_by(&mut u.w.hands.app, fetch);
         u.w.hands.app.with(|b: &mut neue_pages::banlists::Banlists, _| {
-            b.hold(Format::Tcg, neue_core::cards::banlist_store::decode(old).expect("lists"))
+            b.hold(Format::Tcg, neue_core::cards::banlist_store::decode(old).expect("lists"));
         });
         u
     };

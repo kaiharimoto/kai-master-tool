@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{Beat, Crews, Engine, Panel, Read, Seen, Wish, Wishes, does};
+use super::{Beat, Crews, Engine, Made, Panel, Read, Seen, Wish, Wishes, does};
 use crate::ai::AiState;
 use crate::ai::crew::start;
 use crate::shell::App;
@@ -12,10 +12,11 @@ use crate::work::{Came, Work};
 use neue_core::ai::asked::Asked;
 
 /// Crews run here from now on: `made` is given what they ask of the window with, and what they say that they changed with.
-pub fn runs(app: &mut App, made: impl FnOnce(Wishes, Beat) -> Arc<dyn Engine>) {
+pub fn runs(app: &mut App, made: impl FnOnce(Wishes, Beat) -> Made) {
     app.with(|crews: &mut Crews, app| {
         crews.wishes.sees(sees(app));
-        crews.engine = Some(made(crews.wishes.clone(), crews.beat.clone()));
+        let Made { engine, sleep, swarm } = made(crews.wishes.clone(), crews.beat.clone());
+        (crews.engine, crews.sleep, crews.swarm) = (Some(engine), sleep, swarm);
     });
 }
 
@@ -181,6 +182,7 @@ fn grants(app: &mut App) -> bool {
                 app.with(|host: &mut Host, app| host.confirms(app, asked, to, gone));
             }
             Wish::Note(words) => app.note(words),
+            Wish::Does(what) => what(app),
             Wish::Propose(proposal) => start::open(app, Some(proposal)),
         }
     }

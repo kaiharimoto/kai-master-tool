@@ -4,7 +4,7 @@
 use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -139,6 +139,9 @@ pub struct App {
     pub memory: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
     pub waker: Waker,
+    /// Held while a guide book is read, changed and written (`BookLocks`): an agent's write taken back on another thread and a
+    /// save of the person's never write over each other.
+    pub books: BookLock,
     /// The dialogs, the newest last.
     pub(super) dialogs: Vec<Box<dyn Dialog>>,
     /// The settings, as they are kept.
@@ -177,6 +180,18 @@ pub(crate) struct Own {
     doing: Vec<DeskAction>,
     /// Zen's clock and hands, on the layer the window's own deck floats in.
     pub zen: Zen,
+}
+
+/// One writer of guide books at a time, on any thread (`BookLocks`).
+#[derive(Debug, Clone, Default)]
+pub struct BookLock(Arc<Mutex<()>>);
+
+impl BookLock {
+    /// `step`, while nobody else writes one.
+    pub fn with<R>(&self, step: impl FnOnce() -> R) -> R {
+        let _held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        step()
+    }
 }
 
 impl App {
@@ -222,6 +237,7 @@ impl App {
             library: None,
             folder: None,
             unread: RefCell::default(),
+            books: BookLock::default(),
             shares: false,
             dropping: false,
             holding: Holding::default(),

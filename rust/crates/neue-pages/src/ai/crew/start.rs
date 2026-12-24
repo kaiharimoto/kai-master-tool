@@ -19,9 +19,9 @@ use neue_kit::press::Press;
 
 use super::route;
 use crate::ai::AiState;
+use crate::ai::context::{form, labelled};
 use crate::ai::crews::{self, Routed};
 use crate::ai::hands;
-use crate::ai::context::{form, labelled};
 use crate::ai::offered::Offered;
 use crate::ai::quick;
 use crate::desk::Input;

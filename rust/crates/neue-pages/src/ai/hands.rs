@@ -144,6 +144,12 @@ pub fn stops(app: &mut App) {
     app.with(|ai: &mut AiState, _| ai.stop());
 }
 
+/// `words` written in the box and sent, as the person's own.
+pub fn say(app: &mut App, words: &str) {
+    app.with(|ai: &mut AiState, _| ai.draft = Field::new(words));
+    AiState::submit(app);
+}
+
 /// A conversation begun afresh, in the panel.
 pub fn new_chat(app: &mut App) {
     set_open(app, true);
@@ -659,7 +665,10 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
         directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
         directory::REALLY => app.with(delete),
-        _ if crews::block::chose(app, name) || pictures::chose(app, name) || demo::chose(app, name) || course::strip::chose(app, name) => {}
+        _ if crews::block::chose(app, name)
+            || pictures::chose(app, name)
+            || demo::chose(app, name)
+            || course::strip::chose(app, name) => {}
         _ => {
             if let Some(what) = elsewhere(name) {
                 app.missing(what);

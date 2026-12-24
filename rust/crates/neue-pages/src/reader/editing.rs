@@ -255,6 +255,10 @@ pub fn save_text(app: &App, deck: &str, base: &Edit, draft: &Draft) -> Result<()
 ///
 /// As [`save_text`].
 pub fn save_edits(app: &App, deck: &str, edits: &[(Edit, Draft)], chapter: Option<&Chapter>) -> Result<(), String> {
+    app.books.with(|| save_edits_held(app, deck, edits, chapter))
+}
+
+fn save_edits_held(app: &App, deck: &str, edits: &[(Edit, Draft)], chapter: Option<&Chapter>) -> Result<(), String> {
     let file = guide_book::path(deck);
     // A style may be written down before a first chapter. A guide that was removed is never begun again by an edit.
     let raw = match shelf::read(app, &file) {
@@ -407,6 +411,10 @@ fn latest(app: &App, deck: &str) -> Result<(GuideBook, Object), String> {
 ///
 /// It is no tagline, or the saved one changed since: in the words said to the person.
 pub fn save_tagline(app: &App, deck: &str, original: &KeyTagline, next: &KeyTagline) -> Result<(), String> {
+    app.books.with(|| save_tagline_held(app, deck, original, next))
+}
+
+fn save_tagline_held(app: &App, deck: &str, original: &KeyTagline, next: &KeyTagline) -> Result<(), String> {
     if let Some(problem) = next.problem() {
         return Err(problem);
     }
@@ -430,6 +438,10 @@ pub fn save_tagline(app: &App, deck: &str, original: &KeyTagline, next: &KeyTagl
 ///
 /// It is no design, or the saved one changed since: in the words said to the person.
 pub fn save_home(app: &App, deck: &str, original: &GuideHome, next: &GuideHome) -> Result<(), String> {
+    app.books.with(|| save_home_held(app, deck, original, next))
+}
+
+fn save_home_held(app: &App, deck: &str, original: &GuideHome, next: &GuideHome) -> Result<(), String> {
     if let Some(problem) = next.problem() {
         return Err(problem);
     }

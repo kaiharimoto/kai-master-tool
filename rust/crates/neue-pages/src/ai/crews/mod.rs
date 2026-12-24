@@ -14,12 +14,14 @@ mod wishes;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use neue_core::ai::brain::sleep::sleep::SleepRecord;
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::routes::Resolved;
 use neue_core::ai::crew::schedules::Schedule;
+use neue_core::ai::swarm::campaign::RouteStep;
 
 use crate::shell::{App, Held, Waker};
 use crate::work::Work;
@@ -126,6 +128,102 @@ pub trait Engine: Send + Sync {
     fn forget(&self);
 }
 
+/// Sleep, as a deck's brain asks it. All of it but [`Sleeps::connected`] reads or writes files, or asks a model, and is asked
+/// away from the window.
+pub trait Sleeps: Send + Sync {
+    /// At once: `sleepConnection(…) != null`: whether there is a connection for a sleep with Ai.
+    fn connected(&self) -> bool;
+    /// `sleeps(deck)`: its sleeps, the newest first.
+    fn sleeps(&self, deck: &str) -> Vec<SleepRecord>;
+    /// `sleepResume(deck)`: a Deep sleep that waited for its batch, finished once that has ended.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be.
+    fn resume(&self, deck: &str) -> Result<Option<SleepRecord>, String>;
+    /// `sleepSuggestion(deck)`: why a sleep is suggested now.
+    fn suggestion(&self, deck: &str) -> Option<String>;
+    /// `sleepLight(deck)`: by code alone.
+    ///
+    /// # Errors
+    ///
+    /// Why it did not, in words.
+    fn light(&self, deck: &str) -> Result<SleepRecord, String>;
+    /// At once: what sleeps with Ai on `deck` ends, as it does when the person closes what they began it from.
+    fn stop(&self, deck: &str);
+    /// `sleepWithAi(deck, minutes)`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Sleeps::light`].
+    fn with_ai(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String>;
+    /// `deepEstimate(deck)`: what a Deep one would cost, in words.
+    fn estimate(&self, deck: &str) -> String;
+    /// `sleepDeep(deck, minutes)`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Sleeps::light`].
+    fn deep(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String>;
+    /// `sleepDecide(deck, n, op, keep)`: one of its changes kept or undone, by the person alone.
+    ///
+    /// # Errors
+    ///
+    /// Why it stands as it was.
+    fn decide(&self, deck: &str, n: i32, op: i32, keep: bool) -> Result<SleepRecord, String>;
+}
+
+/// Heavy Swarm, as its settings, its start card and the advisor's journal ask it.
+pub trait Campaigns: Send + Sync {
+    /// At once: `lastUnit`: what the last unit started by hand came to.
+    fn last_unit(&self) -> String;
+    /// At once: `awakeWhy`: why this computer could not be held awake.
+    fn awake_why(&self) -> Option<String>;
+    /// `studyLine(deck, "")`: one unit on the deck, started by the person.
+    fn study_line(&self, deck: &str);
+    /// `start(deck, "", name, decides, writes)`: a campaign, started by the person's press on the start card.
+    ///
+    /// # Errors
+    ///
+    /// Why nothing began.
+    fn start(&self, deck: &str, name: &str, decides: Vec<RouteStep>, writes: Vec<RouteStep>) -> Result<(), String>;
+    /// `pause(id)`.
+    ///
+    /// # Errors
+    ///
+    /// It goes on: it could not be written down.
+    fn pause(&self, campaign: &str) -> Result<(), String>;
+    /// `resume(id)`.
+    ///
+    /// # Errors
+    ///
+    /// It is as it was.
+    fn go_on(&self, campaign: &str) -> Result<(), String>;
+    /// `stop(id)`: for good.
+    ///
+    /// # Errors
+    ///
+    /// All of it ended, and that could not be written down.
+    fn stop(&self, campaign: &str) -> Result<(), String>;
+    /// `reverse(campaign, n, to, DESK, "")`: a Keep undone, or what was undone or held kept, by the person: the gates run
+    /// again first. What came of it, in words.
+    fn reverse(&self, campaign: &str, n: i32, keep: bool) -> String;
+    /// The switch was turned on (`campaigns.restore()`) or off (`switchedOff()`): off, everything of it ends and keeps its state.
+    fn switched(&self, on: bool);
+    /// `keepAwakeChanged(on)`.
+    fn keep_awake(&self, on: bool);
+}
+
+/// Everything that runs behind the page.
+pub struct Made {
+    /// The crews.
+    pub engine: Arc<dyn Engine>,
+    /// Sleep.
+    pub sleep: Option<Arc<dyn Sleeps>>,
+    /// Heavy Swarm.
+    pub swarm: Option<Arc<dyn Campaigns>>,
+}
+
 /// Told by an engine that something it shows is another, from any thread.
 #[derive(Debug, Clone, Default)]
 pub struct Beat(Arc<AtomicU64>, Waker);
@@ -158,6 +256,8 @@ type Said = Option<String>;
 pub struct Crews {
     /// None where nothing runs them: a phone, a tablet, a window with no folder.
     pub(super) engine: Option<Arc<dyn Engine>>,
+    sleep: Option<Arc<dyn Sleeps>>,
+    swarm: Option<Arc<dyn Campaigns>>,
     /// What an engine asks of the window with.
     pub wishes: Wishes,
     /// What an engine says that it changed with.
@@ -178,6 +278,8 @@ impl Held for Crews {
     fn make(app: &App) -> Self {
         Crews {
             engine: None,
+            sleep: None,
+            swarm: None,
             wishes: Wishes::new(app.waker.clone()),
             beat: Beat(Arc::default(), app.waker.clone()),
             told: 0,
@@ -200,6 +302,23 @@ pub fn here(app: &App) -> bool {
 /// Whoever runs them, for a screen that asks it something away from the window.
 pub(crate) fn engine(app: &App) -> Option<Arc<dyn Engine>> {
     app.held::<Crews>()?.engine.clone()
+}
+
+/// Sleep, where it runs.
+pub fn sleep(app: &App) -> Option<Arc<dyn Sleeps>> {
+    app.held::<Crews>()?.sleep.clone()
+}
+
+/// Heavy Swarm, where it runs: whether its switch is on is the caller's to ask.
+pub fn swarm(app: &App) -> Option<Arc<dyn Campaigns>> {
+    app.held::<Crews>()?.swarm.clone()
+}
+
+/// Something the person pressed done of Heavy Swarm away from the window; what it says of it is noted, and the campaigns are
+/// read again.
+pub fn swarms(app: &mut App, name: &str, what: impl FnOnce(&dyn Campaigns) -> Said + Send + 'static) {
+    let Some(swarm) = swarm(app) else { return };
+    does(app, name, move |_| what(&*swarm));
 }
 
 /// Something the person pressed done by the engine away from the window; what it says of it is noted when it is done.

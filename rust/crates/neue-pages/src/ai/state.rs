@@ -28,10 +28,10 @@ use super::cards::Names;
 use super::context;
 use super::demo::Demo;
 use super::directory::{Directory, Listed};
+use super::joined;
 use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
 use super::rows::{self, Entry};
-use super::joined;
 use super::run::{Answer, Asked, Begin, Problem, Run, Told, Work};
 use super::setup::{self, Line, Ways, Wizard};
 use super::talk::thought_key;
@@ -118,6 +118,9 @@ pub struct Standing {
     pub notice: Option<String>,
 }
 
+/// A summary asked for, and what it must keep, in the words of whoever asked.
+pub(super) struct Compact(pub Option<String>);
+
 /// Which of the panel's fields has the keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Writing {
@@ -202,7 +205,7 @@ pub struct AiState {
     /// What the run under way is to do, and how many messages were summed up as it began.
     does: (Work, i32),
     /// A summary asked for while it answered (`pendingCompact`), and what it must keep: made once the answer is done.
-    pub(super) compacts: Option<Option<String>>,
+    pub(super) compacts: Option<Compact>,
     /// The connection it is answered on and its setting, as they were when it began.
     answers_on: Option<(String, String)>,
     /// How many turns that hold queued words the conversation had when it was last told.
@@ -622,7 +625,7 @@ impl AiState {
                         "There was not enough to summarise yet.".to_string()
                     });
                 }
-                if let Some(focus) = self.compacts.take().filter(|_| !failed) {
+                if let Some(Compact(focus)) = self.compacts.take().filter(|_| !failed) {
                     self.compacts_now(app, focus);
                 }
                 if failed {
@@ -721,7 +724,7 @@ impl AiState {
     /// `compactNow(focus)`: the start of the conversation summed up, once an answer under way is done.
     pub(super) fn compacts_now(&mut self, app: &mut App, focus: Option<String>) {
         if self.running() {
-            self.compacts = Some(focus);
+            self.compacts = Some(Compact(focus));
             return;
         }
         let connection = app.settings().ai.connection().cloned();

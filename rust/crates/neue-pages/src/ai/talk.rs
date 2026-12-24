@@ -15,8 +15,8 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::answer::{Sheet, opens};
-use super::rows::{Entry, Reply, Who, check_line};
 use super::crews::block::Block;
+use super::rows::{Entry, Reply, Who, check_line};
 use super::run::Asked;
 use super::state::{AiState, Ask, Place, Writing};
 use crate::shell::{App, choosing};

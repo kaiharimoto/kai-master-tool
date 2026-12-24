@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
 use crate::ai::crew::start::Proposal;
-use crate::shell::Waker;
+use crate::shell::{App, Waker};
 
 /// The conversation on the panel, as an engine may know it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -75,6 +75,8 @@ pub enum Wish {
     },
     /// Said in a passing note.
     Note(String),
+    /// Something done on the window's thread, with the app as it stands.
+    Does(Box<dyn FnOnce(&mut App) + Send>),
     /// The start dialog, filled in (`profile_propose`).
     Propose(Proposal),
 }
@@ -108,11 +110,33 @@ impl Wishes {
         self.waker.wake();
     }
 
+    /// The window woken: something it was asked has gone.
+    pub fn wake(&self) {
+        self.waker.wake();
+    }
+
+    /// What the window is woken with.
+    #[must_use]
+    pub fn waker(&self) -> Waker {
+        self.waker.clone()
+    }
+
     /// Made, and what the window will say to it.
     pub fn ask<T>(&self, of: impl FnOnce(Sender<T>) -> Wish) -> Receiver<T> {
         let (to, from) = channel();
         self.make(of(to));
         from
+    }
+
+    /// `what` done on the window's thread, and what it comes to; none once the window has closed. Never asked on the window's
+    /// own thread, which would wait for itself.
+    pub fn does<T: Send + 'static>(&self, what: impl FnOnce(&mut App) -> T + Send + 'static) -> Option<T> {
+        let from = self.ask(|to| {
+            Wish::Does(Box::new(move |app| {
+                let _ = to.send(what(app));
+            }))
+        });
+        from.recv().ok()
     }
 
     /// The window as it last was.

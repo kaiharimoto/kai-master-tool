@@ -41,7 +41,7 @@ fn grouped(n: i64) -> String {
     let digits = n.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(digit);
@@ -175,7 +175,8 @@ impl<'a> Block<'a> {
         parts.extend(self.review());
         if let Some(limit) = &crew.limit {
             let after = crew.overrun.read() + crew.overrun.output;
-            let more = if after > 0 { format!(" The reports took {} tokens more.", grouped(after)) } else { String::new() };
+            let more =
+                if after > 0 { format!(" The reports took {} tokens more.", grouped(after)) } else { String::new() };
             parts.push(kit.words(&format!("{limit}{more}"), false, false));
         }
         self.apart(4.0, parts)
@@ -278,8 +279,9 @@ pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
         does(app, "ai-crew-keep", move |engine| engine.keep(&conversation, n).err());
     } else if let Some(n) = number(UNDO) {
         does(app, "ai-crew-undo", move |engine| engine.undo(&conversation, n).err());
-    } else if let Some((n, kind, says)) =
-        [(TAP, GOOD, "good"), (NOT, NOT_GOOD, "not good")].into_iter().find_map(|(of, kind, says)| Some((number(of)?, kind, says)))
+    } else if let Some((n, kind, says)) = [(TAP, GOOD, "good"), (NOT, NOT_GOOD, "not good")]
+        .into_iter()
+        .find_map(|(of, kind, says)| Some((number(of)?, kind, says)))
     {
         let kept = app.folder.as_ref().is_some_and(|root| feedback::tap(root, taps::crew(&conversation, n), kind));
         app.note(if kept {
