@@ -15,6 +15,7 @@ use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
 use neue_host::log::Log;
 use neue_host::panics;
+use neue_host::session_end;
 use neue_profile::DataRoot;
 
 use crate::memory;
@@ -57,10 +58,16 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     let closes = crash::loop_trace(&root, log.previous.as_ref());
     let trace = crash::previous(&root);
     {
-        let (root, last) = (Arc::clone(&root), log.previous.clone());
+        let (root, mut last, log) = (Arc::clone(&root), log.previous.clone(), log.clone());
         let (version, system) = (version.to_string(), system.to_string());
         // A Rust program leaves no report of a native crash of its own to adopt.
-        let journal = move || crash::at_launch(&root, last.as_ref(), &version, &system, &[]);
+        let journal = move || {
+            // A computer turned off is no crash, though Windows never said so to the app.
+            if last.take_if(|last| session_end::ended(last)).is_some() {
+                log.event("the last run ended with its Windows session");
+            }
+            crash::at_launch(&root, last.as_ref(), &version, &system, &[]);
+        };
         // Where it cannot be started, the journal waits for the next launch.
         let _ = thread::Builder::new().name("the crash journal".into()).spawn(journal);
     }

@@ -1,0 +1,96 @@
+//! Whether the run before this one was ended with the person's Windows session: signed out of, shut down or started again. Windows says
+//! that to a window alone, in a message neither winit hands on nor this workspace may hear (it asks for `unsafe`), and then ends the
+//! app; so the next start asks Windows' own log, and does not count a computer turned off as a crash. When the computer was last
+//! started would not say it: with Fast Startup, as Windows comes, turning it off and on is no start.
+//!
+//! Linux and the Mac ask the app to stop, which it hears (`stops_when_asked`).
+
+use neue_core::crash::crash_entry::crash_journal::LastRun;
+
+use crate::log;
+
+/// How long after a run's last line its session may have ended: it writes one a minute, and Windows waits some seconds for it.
+const AFTER: i64 = 120_000;
+/// A session's end is written down as it begins, a moment before the last of what still runs.
+const BEFORE: i64 = 5_000;
+
+/// What Windows' log is asked, with `wevtutil`: a sign-out (Winlogon's 7002, which a shutdown is too) or a shutdown asked for
+/// (User32's 1074) about when a run wrote its last line, at `last`.
+fn asks(last: i64) -> Vec<String> {
+    let at = |ms: i64| format!("{}.000Z", log::stamp(ms).replace(' ', "T"));
+    let query = format!(
+        "*[System[((Provider[@Name='Microsoft-Windows-Winlogon'] and EventID=7002) or (Provider[@Name='User32'] and \
+         EventID=1074)) and TimeCreated[@SystemTime>='{}' and @SystemTime<='{}']]]",
+        at(last - BEFORE),
+        at(last + AFTER)
+    );
+    ["qe".to_string(), "System".into(), format!("/q:{query}"), "/c:1".into(), "/f:xml".into()].into()
+}
+
+/// Whether `last`, which never said that it closed, was ended so, as `log` answers what it is asked; no where it does not answer.
+fn ended_by(last: &LastRun, log: impl FnOnce(&[String]) -> Option<String>) -> bool {
+    let wrote = last.lines.last().and_then(|line| log::began(line.get(..19)?));
+    !last.closed && wrote.is_some_and(|at| log(&asks(at)).is_some_and(|said| said.contains("<Event ")))
+}
+
+/// Whether `last` was ended with its session. Windows alone is asked, off the window's thread: it may take a second.
+#[must_use]
+pub fn ended(last: &LastRun) -> bool {
+    cfg!(windows) && ended_by(last, windows)
+}
+
+fn windows(asks: &[String]) -> Option<String> {
+    let mut command = std::process::Command::new("wevtutil");
+    command.args(asks).stdin(std::process::Stdio::null());
+    // No console window flashes up.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+    let answer = command.output().ok().filter(|answer| answer.status.success())?;
+    Some(String::from_utf8_lossy(&answer.stdout).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EVENT: &str = "<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System/></Event>";
+
+    fn run(closed: bool, last: &str) -> LastRun {
+        let lines = vec!["2026-12-24 17:00:00  started \u{b7} Neue".to_string(), last.to_string()];
+        LastRun { session: "2026-12-24 17:00:00".into(), closed, lines }
+    }
+
+    #[test]
+    fn a_run_ended_with_its_session_is_told_from_one_that_crashed() {
+        let minute = "2026-12-24 23:59:10  memory \u{b7} a minute's line";
+        let asked = std::cell::RefCell::new(String::new());
+        let says = |said: Option<&str>| {
+            let asked = &asked;
+            let said = said.map(str::to_string);
+            move |asks: &[String]| {
+                *asked.borrow_mut() = asks.join(" ");
+                said
+            }
+        };
+        assert!(ended_by(&run(false, minute), says(Some(EVENT))));
+        let words = asked.borrow().clone();
+        assert!(words.starts_with("qe System /q:*[System[") && words.ends_with("/c:1 /f:xml"), "{words}");
+        assert!(
+            words.contains("@SystemTime>='2026-12-24T23:59:05.000Z' and @SystemTime<='2026-12-25T00:01:10.000Z'"),
+            "over midnight as well: {words}"
+        );
+        assert!(!ended_by(&run(false, minute), says(Some("\r\n"))), "nothing was written down then: it crashed");
+        assert!(!ended_by(&run(false, minute), says(None)), "not known, which is no reason to hide one");
+        let never = |_: &[String]| -> Option<String> { panic!("not asked") };
+        assert!(!ended_by(&run(true, minute), never), "it closed by itself");
+        assert!(!ended_by(&run(false, "no stamp"), never));
+        assert!(!ended_by(&run(false, "\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}\u{2014}"), never));
+    }
+
+    /// Windows' own log reads the question, and in a minute nobody was there it has no answer to it.
+    #[cfg(windows)]
+    #[test]
+    fn windows_answers_what_it_is_asked() {
+        assert_eq!(windows(&asks(1_000_000_000_000)).as_deref().map(str::trim), Some(""));
+    }
+}
