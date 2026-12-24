@@ -1269,9 +1269,12 @@ dependencies = [
 name = "neue-net"
 version = "0.0.0"
 dependencies = [
+ "aws-lc-rs",
+ "base64",
  "httparse",
  "jni",
  "neue-core",
+ "rustix 1.1.6",
  "rustls",
  "rustls-platform-verifier",
  "serde_json",
