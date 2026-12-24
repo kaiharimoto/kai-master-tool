@@ -96,6 +96,7 @@ fn a_study_is_a_crew_s_task_only_where_the_person_said_so() {
         assert_eq!(agent.is_some(), as_crew);
         if let Some((crew, role, mode)) = agent {
             assert_eq!((role.as_str(), mode.as_str()), ("student", "course"));
+            room.runs.crews().settle();
             assert_eq!(crews::at_work(&room.host.app), [format!("swarm {crew}: 1 task at work")]);
             room.runs.stop(&crew);
         } else {
