@@ -298,7 +298,7 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     if let Some(study) = &desk.caller.study {
         let of = |doc: &MemoryDoc| [(path.clone(), Some(doc.render()))];
         let list = wrote::path(&study.course);
-        let mut all = wrote::read(files::read(app, &list).as_deref());
+        let mut all = wrote::read(files::known(app, &list)?.as_deref());
         all.extend(memory_review::diff(&of(&doc), &of(&next)));
         files::write(app, &list, &wrote::write(&all).map_err(|why| why.what)?)?;
     }

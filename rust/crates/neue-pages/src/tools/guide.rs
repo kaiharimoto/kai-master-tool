@@ -115,8 +115,8 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     } else {
         None
     };
-    // A chapter's numbers are held to the facts, to what the conversation computed and to the notes on the deck. One of Ai's own
-    // code vouches only while its package is admitted on this device, as in the guide.
+    // A chapter's numbers are held to the facts, to what the conversation computed and to the notes on the deck.
+    // One of Ai's own code vouches only while its package is admitted on this device, as in the guide.
     let entries = ai_memory::parse(&notes).entries;
     let code = desk.prefs().code_proofs;
     let admitted = |s: &Source| code && admitted_source(app, &id, &s.content);

@@ -28,15 +28,20 @@ pub(super) struct BrainRead {
     pub prints: Vec<String>,
 }
 
-/// `brainRead(deck)`, whole or not at all: none when the playbook, the guide, its proofs or its checks cannot be read.
+/// `brainRead(deck)`; none when the playbook cannot be read.
 pub(super) fn read(app: &App, deck: &str) -> Option<BrainRead> {
-    let book = super::learn::kept(app, deck)?;
-    let guide = files::known(app, &ai_memory::path(MemoryKind::Guide, Some(deck))).ok()?;
+    let book = files::playbook(app, deck)?;
+    let paths = [ai_memory::path(MemoryKind::Guide, Some(deck)), ledger::path(deck), brain_checks::path(deck)];
+    let [guide, ledger, checks] = paths.each_ref().map(|path| files::read(app, path));
+    // Read whole or not at all: a file that could not be read says nothing of what it holds.
+    if paths.iter().any(|path| files::is_unread(app, path)) {
+        return None;
+    }
     Some(BrainRead {
         book,
         guide: guide.map(|text| ai_memory::parse(&text).entries).unwrap_or_default(),
-        ledger: ledger::read(files::known(app, &ledger::path(deck)).ok()?.as_deref()),
-        checks: brain_checks::read(files::known(app, &brain_checks::path(deck)).ok()?.as_deref()),
+        ledger: ledger::read(ledger.as_deref()),
+        checks: brain_checks::read(checks.as_deref()),
         prints: prints_now(app, deck),
     })
 }

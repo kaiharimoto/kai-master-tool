@@ -2,7 +2,8 @@
 //! pictures, what stands over the page, and what one page keeps for another to read.
 
 use std::any::{Any, TypeId};
-use std::collections::{HashMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use neue_core::data::pool_sync::PoolProgress;
@@ -80,6 +81,9 @@ pub struct App {
     pub library: Option<Database>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
     pub folder: Option<DataRoot>,
+    /// Ai's files whose last read failed, though they are there (`AiFiles.unread`): what is made of nothing is not written over
+    /// one.
+    pub(crate) unread: RefCell<BTreeSet<String>>,
     /// Whether a file is held over the window, to be dropped on it.
     pub dropping: bool,
     /// The modifiers held now.
@@ -135,8 +139,6 @@ pub struct App {
     settings: NeuePreferences,
     /// What the faces were last given their artworks from ([`crate::own_art`]).
     pub(crate) worn: own_art::Worn,
-    /// The files of Ai's whose last read failed: nothing is written over one.
-    pub unread: crate::tools::Unread,
     /// Whether they changed since they were last kept.
     unsaved: bool,
     /// The dialog being told something is done with ([`App::finish_dialog`]).
@@ -208,6 +210,7 @@ impl App {
             faces,
             library: None,
             folder: None,
+            unread: RefCell::default(),
             shares: false,
             dropping: false,
             holding: Holding::default(),
@@ -236,7 +239,6 @@ impl App {
             dialogs: Vec::new(),
             settings,
             worn: own_art::Worn::default(),
-            unread: crate::tools::Unread::default(),
             unsaved: false,
             finished: false,
             held: HashMap::new(),

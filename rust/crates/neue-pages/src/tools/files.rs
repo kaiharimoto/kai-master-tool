@@ -1,9 +1,6 @@
 //! Ai's files as the tools read and write them (`ai/AiFiles.kt`): text in `<data>/ai/`, each written beside and moved into
 //! place, and what goes with a deck that is deleted.
 
-use std::cell::RefCell;
-use std::collections::HashSet;
-
 use neue_core::ai::deck_learning;
 use neue_core::ai::exam::author_exam;
 use neue_core::ai::playbook::playbook::{self, Playbook};
@@ -23,34 +20,11 @@ fn said(root: &DataRoot, path: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&root.read(path).ok()?).into_owned())
 }
 
-/// The files of Ai's whose last read failed (`AiFiles.unread`): there, and held by another program or refused by the disk. What
-/// was read of one is nothing, and what is made of nothing is never written over it.
-#[derive(Debug, Default)]
-pub struct Unread {
-    paths: RefCell<HashSet<String>>,
-    /// The one no read reaches: a test's way to make one fail (`AiFiles.words`).
-    held: RefCell<Option<String>>,
-}
-
-impl Unread {
-    /// From here on every read of `path`, a file of Ai's folder, fails; of none, each reads again.
-    pub fn hold(&self, path: Option<&str>) {
-        *self.held.borrow_mut() = path.map(String::from);
-    }
-
-    /// Whether `path` is there and its last read failed (`isUnread`).
-    pub fn is(&self, path: &str) -> bool {
-        self.paths.borrow().contains(path)
-    }
-}
-
-/// `files.read(path)`: none when it is not there, and when it could not be read. Where the two must be told apart, [`known`].
+/// `files.read(path)`: what it says; none when it is not there, and when it could not be read, which [`known`] tells apart.
 pub(crate) fn read(app: &App, path: &str) -> Option<String> {
-    let held = app.unread.held.borrow().as_deref() == Some(path);
-    let text = if held { None } else { said(app.folder.as_ref()?, &format!("{FOLDER}/{path}")) };
-    let failed = text.is_none() && is_file(app, path);
-    let mut unread = app.unread.paths.borrow_mut();
-    if failed {
+    let text = said(app.folder.as_ref()?, &format!("{FOLDER}/{path}"));
+    let mut unread = app.unread.borrow_mut();
+    if text.is_none() && there(app, path) {
         unread.insert(path.to_string());
     } else {
         unread.remove(path);
@@ -58,10 +32,15 @@ pub(crate) fn read(app: &App, path: &str) -> Option<String> {
     text
 }
 
-/// `files.known(path)`: none only when it is not there; the refusal in words when it is there and could not be read.
+/// `files.isUnread(path)`: whether it is there and its last read failed.
+pub(crate) fn is_unread(app: &App, path: &str) -> bool {
+    app.unread.borrow().contains(path)
+}
+
+/// `files.known(path)`: what it says, none only when it is not there; refused when it is there and could not be read.
 pub(super) fn known(app: &App, path: &str) -> Result<Option<String>, String> {
     let text = read(app, path);
-    if text.is_none() && app.unread.is(path) { Err(unread(path)) } else { Ok(text) }
+    if text.is_none() && is_unread(app, path) { Err(unread(path)) } else { Ok(text) }
 }
 
 /// `FileUnread`.
@@ -69,9 +48,23 @@ fn unread(path: &str) -> String {
     format!("ai/{path} could not be read just now, so nothing is written over it. Try again.")
 }
 
-fn is_file(app: &App, path: &str) -> bool {
-    let at = app.folder.as_ref().and_then(|root| root.file_path(&format!("{FOLDER}/{path}")).ok());
-    at.is_some_and(|at| at.is_file())
+/// `orSay { … }`: a file that could not be read is said to the person, and what stood on it goes on without; anything else that
+/// went wrong is the call's.
+pub(super) fn or_say(app: &mut App, path: &str, did: Result<(), String>) -> Result<(), String> {
+    match did {
+        Err(why) if is_unread(app, path) => {
+            app.note(why);
+            Ok(())
+        }
+        did => did,
+    }
+}
+
+/// `playbookStored(deck)`: a deck's playbook as it is kept, an empty one when it has none; none when it could not be read.
+pub(crate) fn playbook(app: &App, deck: &str) -> Option<Playbook> {
+    let path = playbook::path(deck);
+    let text = read(app, &path);
+    if is_unread(app, &path) { None } else { playbook::read(text.as_deref(), deck) }
 }
 
 /// Whether a file of Ai's is there, read or not.
@@ -92,17 +85,17 @@ pub(super) fn beside(app: &App, path: &str) -> Option<String> {
     said(app.folder.as_ref()?, path)
 }
 
-/// `files.write(path, text)`, made from what was read there: refused when that read failed, and nothing is written.
+/// `files.write(path, text)`: made from what was read there, so refused when that read failed.
 pub(crate) fn write(app: &App, path: &str, text: &str) -> Result<(), String> {
-    if app.unread.is(path) && is_file(app, path) {
+    if is_unread(app, path) && there(app, path) {
         return Err(unread(path));
     }
     overwrite(app, path, text)
 }
 
-/// `files.overwrite(path, text)`, whatever is there: for what is new and whole, never for what was made from the old words.
+/// `files.overwrite(path, text)`: whatever is there; for what is new and whole, never for what was made from the old words.
 pub(super) fn overwrite(app: &App, path: &str, text: &str) -> Result<(), String> {
-    app.unread.paths.borrow_mut().remove(path);
+    app.unread.borrow_mut().remove(path);
     let Some(root) = &app.folder else { return Err("there is no folder to keep it in".into()) };
     let path = format!("{FOLDER}/{path}");
     let dir = path.rsplit_once('/').map_or(FOLDER, |(dir, _)| dir);

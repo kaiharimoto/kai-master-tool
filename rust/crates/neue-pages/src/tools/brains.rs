@@ -160,7 +160,7 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
     }
     let ies = if asked.len() == 1 { "y" } else { "ies" };
     let did = format!("Checked {} entr{ies} by running them", asked.len());
-    let Some(book) = super::learn::kept(app, deck) else {
+    let Some(book) = files::playbook(app, deck) else {
         return Answer::ok("The deck's playbook could not be read.", did).into();
     };
     // What a run can measure: all but a principle.

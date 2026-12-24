@@ -46,10 +46,10 @@ impl Group for WorldTools {
             "world_new" => told(make(app, string("title"), string("scope"), string("world_id"))),
             "world_write" => write(app, i),
             "world_read" => told(read(app, string("path").unwrap_or_default(), int("from").unwrap_or(0).max(0))),
-            "world_open" => told(open(app, string("address").unwrap_or_default())),
+            "world_open" => landed(open(app, string("address").unwrap_or_default())),
             "world_run" => run(app, string("path"), string("code"), string("lang"), int("seconds").unwrap_or(30)),
             "world_tool" => tool(app, string("name").unwrap_or_default(), i.get("args")),
-            "world_show" => told(show(app, i)),
+            "world_show" => landed(show(app, i)),
             "run_instrument" => instrument(app, string("name"), i.get("args")),
             _ => return None,
         })
@@ -59,6 +59,22 @@ impl Group for WorldTools {
 /// An answer, a refusal being one too.
 fn told(said: Said) -> Reply {
     said.unwrap_or_else(Answer::fail).into()
+}
+
+/// Whether the window Ai goes to is still on its way there.
+fn coming(app: &mut App) -> bool {
+    on_worlds(app, |w, _| !w.desk.arrived() && w.desk.on_its_way())
+}
+
+/// The same, once the window Ai goes to stands there: what it looks at next has it open.
+fn landed(said: Said) -> Reply {
+    let mut said = Some(said);
+    Reply::Waits(Box::new(move |app| {
+        if coming(app) {
+            return Poll::Pending;
+        }
+        said.take().map_or(Poll::Pending, |said| Poll::Ready(told(said)))
+    }))
 }
 
 // ---- looking ---------------------------------------------------------------------------------------------------------
@@ -262,6 +278,9 @@ fn write(app: &mut App, i: &Object) -> Reply {
         Err(why) => return Answer::fail(why).into(),
     }
     Reply::Waits(Box::new(move |app| {
+        if coming(app) {
+            return Poll::Pending;
+        }
         on_worlds(app, |w, app| {
             // Typed out for whoever watches; with the World not on show, it is written at once.
             if app.page() != PageId::World {
@@ -308,6 +327,9 @@ fn edited(w: &mut Worlds, path: &str, edits: &[&Object]) -> Result<String, Strin
 fn waits(run: Option<LetGo>, then: impl FnOnce(crate::world::RunOutcome) -> Answer + 'static) -> Reply {
     let (mut then, mut run) = (Some(then), run);
     Reply::Waits(Box::new(move |app| {
+        if coming(app) {
+            return Poll::Pending;
+        }
         let came = on_worlds(app, |w, _| {
             let ours = run.as_ref().is_some_and(|run| w.runs_still(run));
             if ours { None } else { Some(w.outcome.take()) }

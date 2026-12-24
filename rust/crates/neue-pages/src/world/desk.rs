@@ -384,6 +384,11 @@ impl WorldDesk {
         true
     }
 
+    /// Whether a window of Ai's is still on its way.
+    pub(crate) fn on_its_way(&self) -> bool {
+        self.arriving.is_some()
+    }
+
     /// `aiMadeApp(slug, name, made)`.
     pub fn ai_made_app(&mut self, slug: &str, name: &str, made: bool) {
         self.refresh_apps();

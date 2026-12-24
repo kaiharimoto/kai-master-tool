@@ -47,6 +47,9 @@
 | `delegate`, `consult`, `watch_video` | run a model: whoever joins the run to the panel adds them by `Host::join` |
 
 **Decided**
+- A file of Ai's that is there and does not read is never written over (`files::known`, `write`, `overwrite`; Kotlin's `FileUnread`):
+  `App::unread` keeps which. A tool that makes a file of what it read uses `write`; one that writes it whole, `overwrite`.
+- `world_open`, a script run and a file written are answered once Ai's window stands there, as Kotlin's wait for it.
 - `Law` is what Claude at the desk is held to (`OperatorDeckLaw`, `DecisionLaw`): given with the operator (R6.8b), so an
   `Operator` caller cannot be made without one.
 - `show_in_pool` keeps its facets with the search they came with (`BuilderState::pool_filter`): another search typed lets them go,
@@ -93,5 +96,9 @@ and `fixtures/tools/**` for the Rust jobs.
 
 **Real names in the fixtures**: only what the app's own words say (`hand_odds`' refusal gives two printed cards as its example).
 
-**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (17 groups, 2,527 calls), `tools_law` (12), `tools_crews` (19); `tools_pins`;
-clippy on `neue-pages` and `neue-lanes`.
+**Small mistakes planted** (`tools/mistakes`, over the groups' own tests): 8,626 in 35 files before the World, 132 of which do not
+compile. 7,248 of 8,494 are caught; 865 change nothing any scene sees and 381 are never reached. What is left is mostly words
+for an error of the disk's, limits one off, defaults the schema fills, and places that answer the same. Over the World's file: 343 of 400.
+
+**Ran**: `ToolsFixtureTest` (17 groups, 2,628 calls) and the port over it; `tools_law` (12), `tools_crews` (21), `tools_pins`;
+`player-pages`' 12 wrong ports, all caught; every parity fixture written again and the same but that lane.

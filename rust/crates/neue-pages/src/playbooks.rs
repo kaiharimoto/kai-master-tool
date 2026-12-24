@@ -8,7 +8,6 @@ use neue_core::kotlin;
 
 use crate::library::now;
 use crate::shell::App;
-use crate::tools::files;
 use crate::tools::learn::deck_name;
 
 /// `AiLearn.UNREADABLE`, as the person reads it.
@@ -71,11 +70,13 @@ pub(crate) fn keep(app: &App, deck: &str, drafts: &[Draft]) -> String {
 
 /// `AiLearn.save(book)`: the playbook, and the same in words beside it, for the Library and for `recall`.
 pub(crate) fn save(app: &App, book: &Playbook) -> Result<(), String> {
-    if app.folder.is_none() {
-        return Ok(());
-    }
-    let path = playbook::path(&book.deck_id);
-    files::write(app, &path, &playbook::write(book).map_err(|why| why.what)?)?;
+    let Some(root) = &app.folder else { return Ok(()) };
+    let text = playbook::write(book).map_err(|why| why.what)?;
+    let file = file(&book.deck_id);
+    let folder = file.rsplit_once('/').map_or(FOLDER, |(folder, _)| folder);
+    root.create_dir(folder).map_err(|why| why.to_string())?;
+    root.write(&file, text.as_bytes()).map_err(|why| why.to_string())?;
+    let beside = format!("{}.md", file.trim_end_matches(".json"));
     let name = deck_name(app, &book.deck_id);
-    files::write(app, &format!("{}.md", path.trim_end_matches(".json")), &words(book, &name))
+    root.write(&beside, words(book, &name).as_bytes()).map_err(|why| why.to_string())
 }

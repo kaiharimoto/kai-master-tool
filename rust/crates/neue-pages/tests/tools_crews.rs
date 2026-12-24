@@ -21,6 +21,7 @@ use neue_core::stored::generated::AiConnection;
 use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Read, Waits, Wrote};
 use neue_pages::tools::{Answer, Caller, Desk, Group, Host, Law, Operator, Reply, Study};
+use neue_pages::world::Worlds;
 
 type Told = Arc<Mutex<Vec<String>>>;
 
@@ -806,4 +807,86 @@ fn a_deck_goes_out_in_each_form() {
         let said = u.panel("export_deck", &format!(r#"{{"format":"{format}"}}"#));
         assert_eq!((said.is_error, said.content.as_str()), (false, says), "{format}");
     }
+}
+
+/// What Ai reads from its start and what it opens stand in the Editor, a later page of a file does not move it; and what it
+/// writes in sight is said once it is typed out.
+#[test]
+fn the_editor_shows_what_ai_is_at() {
+    let mut u = real(Double::default()).free();
+    let shows = |u: &Under| {
+        let worlds = u.w.hands.app.held::<Worlds>().expect("the worlds");
+        (worlds.editor_path.clone().unwrap_or_default(), worlds.editor_text.clone())
+    };
+    let file = |path: &str, text: &str| (path.to_string(), text.to_string());
+    let done = |u: &mut Under, name: &str, input: &str| {
+        let said = u.panel(name, input);
+        assert!(!said.is_error, "{name}: {}", said.content);
+    };
+    done(&mut u, "world_new", r#"{"title":"Marks"}"#);
+    done(&mut u, "world_write", r#"{"path":"lab/a.js","text":"1 + 1"}"#);
+    done(&mut u, "world_write", r#"{"path":"lab/b.js","text":"2 + 2"}"#);
+    done(&mut u, "world_read", r#"{"path":"lab/a.js"}"#);
+    assert_eq!(shows(&u), file("lab/a.js", "1 + 1"));
+    done(&mut u, "world_read", r#"{"path":"lab/b.js","from":2}"#);
+    assert_eq!(shows(&u), file("lab/a.js", "1 + 1"));
+    done(&mut u, "world_open", r#"{"address":"lab/b.js"}"#);
+    assert_eq!(shows(&u), file("lab/b.js", "2 + 2"));
+    done(&mut u, "world_open", r#"{"address":"world://home"}"#);
+    let tabs = u.w.hands.app.held::<Worlds>().expect("the worlds").desk.desk.tabs.clone();
+    let tab = tabs.current().expect("a tab");
+    assert!((tab.by.as_str(), tab.turn > 0, tab.opened > 0) == ("ai", true, true), "{tab:?}");
+    assert_eq!(u.w.hands.app.page(), PageId::World);
+    done(&mut u, "world_write", r#"{"path":"lab/c.js","text":"print('typed')\nprint('out')"}"#);
+    assert_eq!(shows(&u), file("lab/c.js", "print('typed')\nprint('out')"));
+    done(&mut u, "world_read", r#"{"path":"lab/c.js"}"#);
+}
+
+/// `UnreadFileTest`: a file of Ai's that is there and could not be read is not an absent one. What would have been made of
+/// nothing is not written over it, and it is written again once it has been read.
+#[test]
+fn a_file_that_cannot_be_read_is_not_written_over() {
+    let mut u = real(Double::default()).free();
+    let root = u.w.hands.app.folder.as_ref().expect("a folder").file_path("ai").expect("Ai's");
+    let kept = "# Guide\n\n- The person's line\n";
+    // A folder stands where a file was: it is there, and it does not read.
+    let hold = |path: &str| {
+        let (file, aside) = (root.join(path), root.join("aside"));
+        std::fs::rename(&file, &aside).expect("aside");
+        std::fs::create_dir(&file).expect("held");
+    };
+    let let_go = |path: &str| {
+        let (file, aside) = (root.join(path), root.join("aside"));
+        std::fs::remove_dir(&file).expect("let go");
+        std::fs::rename(&aside, &file).expect("back");
+    };
+    let refused =
+        |path: &str| format!("ai/{path} could not be read just now, so nothing is written over it. Try again.");
+    std::fs::create_dir_all(root.join("guides")).expect("a folder");
+    let (guide, ledger) = ("guides/deck-1.md", "evidence/deck-1.json");
+    std::fs::write(root.join(guide), kept).expect("a guide");
+    let library = u.w.hands.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, "deck-1", "One", &Deck::default(), None, "", 1).expect("saved");
+    u.w.hands.app.builder.deck_id = Some("deck-1".into());
+    let add = r#"{"scope":"guide","action":"add","text":"Open with the warden."}"#;
+    hold(guide);
+    let said = u.panel("memory", add);
+    assert_eq!((said.is_error, said.content), (true, format!("memory failed: {}", refused(guide))));
+    let_go(guide);
+    assert_eq!(std::fs::read_to_string(root.join(guide)).expect("there"), kept);
+    let said = u.panel("memory", add);
+    assert!(!said.is_error, "{}", said.content);
+    let now = std::fs::read_to_string(root.join(guide)).expect("there");
+    assert!(now.contains("The person's line") && now.contains("Open with the warden."), "{now}");
+    // Its proofs are read before it is written, so neither is where they cannot be.
+    std::fs::create_dir_all(root.join("evidence")).expect("a folder");
+    std::fs::write(root.join(ledger), "[]").expect("a ledger");
+    hold(ledger);
+    let said = u.panel("memory", r#"{"scope":"guide","action":"add","text":"Then the keeper."}"#);
+    assert_eq!((said.is_error, said.content), (true, refused(ledger)));
+    // Nor is the brain, which is read whole or not at all.
+    let whole = u.panel("brain_state", "{}");
+    let_go(ledger);
+    assert_eq!(std::fs::read_to_string(root.join(guide)).expect("there"), now);
+    assert_ne!(whole.content, u.panel("brain_state", "{}").content);
 }

@@ -18,7 +18,7 @@ mod decks;
 mod duel;
 mod duel_words;
 mod edits;
-pub(crate) mod files;
+mod files;
 mod guide;
 pub(crate) mod learn;
 mod measure;
@@ -42,7 +42,7 @@ mod world;
 mod wrote;
 
 pub use edits::apply_proposal;
-pub use files::{Unread, carry_learning};
+pub use files::carry_learning;
 pub(crate) use files::{delete, forget_deck};
 pub use outside::read_by;
 
