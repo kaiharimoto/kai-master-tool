@@ -173,8 +173,7 @@ fn refusal(app: &App, m: &Mappers) -> Option<String> {
     let reading = || Some("Reading the written effects".to_string());
     let Some(effects) = app.held::<Effects>() else { return reading() };
     if !effects.loaded {
-        let died =
-            effects.problem.as_ref().map(|why| format!("The library of written effects could not be read: {why}"));
+        let died = effects.problem.as_ref().map(|why| format!("The library could not be read: {why}"));
         return died.or_else(reading);
     }
     m.refusal(&effects.today(app).deck, &effects.kit(app), m.first)

@@ -25,18 +25,20 @@ impl Sheet<'_> {
         let e = self.m;
         let rows = e.sorted(self.app);
         let mut parts = vec![self.label("The library")];
-        parts.push(self.words(&if rows.is_empty() && e.problem.is_some() {
-            // Why is said over it.
-            "Nothing of it can be shown.".into()
-        } else if rows.is_empty() {
-            "No card's effect is written yet. Ask for one above, from a card's Write its effect, or in the chat.".into()
-        } else {
-            let by = FxStatus::ENTRIES.iter().filter_map(|status| {
-                let n = rows.iter().filter(|row| row.0 == *status).count();
-                (n > 0).then(|| format!("{n} {}", status.words()))
-            });
-            let n = rows.len();
-            format!("{n} card{}: {}", if n == 1 { "" } else { "s" }, by.collect::<Vec<_>>().join(" \u{b7} "))
+        // Why it is not shown is said over it.
+        let shut = rows.is_empty() && e.problem.is_some();
+        parts.extend((!shut).then(|| {
+            self.words(&if rows.is_empty() {
+                "No card's effect is written yet. Ask for one above, from a card's Write its effect, or in the chat."
+                    .into()
+            } else {
+                let by = FxStatus::ENTRIES.iter().filter_map(|status| {
+                    let n = rows.iter().filter(|row| row.0 == *status).count();
+                    (n > 0).then(|| format!("{n} {}", status.words()))
+                });
+                let n = rows.len();
+                format!("{n} card{}: {}", if n == 1 { "" } else { "s" }, by.collect::<Vec<_>>().join(" \u{b7} "))
+            })
         }));
         parts.push(self.quiet(
             "One script a card, read by every deck that plays it, in any printing. Everything here is unverified until it \
