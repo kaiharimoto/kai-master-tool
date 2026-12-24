@@ -128,11 +128,6 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
     ("neue-pages/src/lounge/center.rs", 2, "for the first cards, and every five seconds while the Lounge is open"),
     (
-        "neue-pages/src/lounge/center.rs",
-        2,
-        "a tick of the rooms' clock while the Lounge is open, and once for its cards",
-    ),
-    (
         "neue-pages/src/pages/duel/matches.rs",
         2,
         "for a player's time to run out, until the match is over; and between two moves or two tries, until Stop",
