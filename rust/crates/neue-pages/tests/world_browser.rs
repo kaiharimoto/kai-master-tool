@@ -610,3 +610,51 @@ fn every_part_says_what_it_does_and_is_called() {
         ]
     );
 }
+
+#[test]
+fn with_every_program_open_the_page_at_rest_asks_for_its_clock_alone() {
+    const DIE: &str = "function init() { return {}; } function view(s) { return ui.text('a die'); }";
+    let mut w = desk();
+    browse(&mut w, "boards/b1");
+    let m = neue_core::world::apps::app_manifest::AppManifest::new("dice");
+    on(&mut w, |x, app| x.make_app(app, &m, DIE)).expect("taken");
+    let end = Instant::now() + Duration::from_secs(20);
+    while !on(&mut w, |x, _| x.apps.made.is_some()) {
+        assert!(Instant::now() < end, "it was never made");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    on(&mut w, |x, app| {
+        for of in BuiltInApp::ENTRIES {
+            x.desk.open(&of.app());
+        }
+        x.desk.open(&neue_core::world::desk::app_ref::AppRef::Made("dice".into()));
+        x.app_host(app, "dice");
+    });
+    let up = |x: &Worlds| x.apps.live("dice").is_some_and(|h| h.tree.is_some() && h.idle()) && x.library.ready;
+    while !on(&mut w, |x, _| up(x)) {
+        assert!(Instant::now() < end, "they never came up");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // What was said of them goes by itself, and the desktop is written down.
+    on(&mut w, |x, _| {
+        x.desk.notices = x.desk.notices.dismiss();
+        x.desk.flush();
+    });
+    w.hands.app.notes = neue_pages::shell::Notes::default();
+    w.hands.app.builder.toast = None;
+    w.hands.wait(5_000);
+    let mut frames = 0;
+    let begun = Instant::now();
+    while begun.elapsed() < Duration::from_millis(1_500) {
+        let next = w.hands.shell.wakes(&w.hands.app, w.hands.clock);
+        let soon = next.is_some_and(|at| at <= w.hands.clock);
+        frames += i32::from(soon);
+        if soon {
+            w.hands.dispatch(Input::Tick);
+        }
+        std::thread::sleep(Duration::from_millis(16));
+        w.hands.clock += 16;
+    }
+    assert!(frames <= 1, "{frames} frames in a second and a half of rest");
+    assert_eq!(on(&mut w, |x, _| x.desk.desk.windows.len()), BuiltInApp::ENTRIES.len() + 1);
+}
