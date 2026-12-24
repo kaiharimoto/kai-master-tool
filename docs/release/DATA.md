@@ -80,7 +80,7 @@ with one of every store on [the list](STORES.md), every field of each filled, an
 app opens it with its own holders, changes one thing in each store its pages reach, and closes. The Kotlin app reads the
 folder again. `--home` makes the first folder alone. The code is `neue/stores/EveryStoreTest.kt` and `neue-host/tests/every_store.rs`.
 
-**On 24 December 2026 nothing was lost.** Of 145 files and database rows, 99 were left as they were, byte for byte, and 46
+**On 24 December 2026 nothing was lost.** Of 145 files and database rows, 95 were left as they were, byte for byte, and 50
 were changed. No file was renamed, and Kotlin read every one again.
 
 | Store | What was done to it | A later version's key |
@@ -181,13 +181,13 @@ Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes
 
 | Store | What the test does |
 | --- | --- |
-| `duel/replays/*.json`, `records/*.json` | A replay is named and a step cut; a duel ends and is counted with Kotlin's |
-| `duel/combos/*.json` | A combo recorded beside the first |
+| `duel/replays/*.json`, `records/*.json` | **Done** for a replay, a note written in it. A duel that ends and is counted with Kotlin's is not |
+| `duel/combos/*.json` | **Done.** A combo beside the first |
 | `duel/coach/*.json` | A replay reviewed half way is gone on with |
 | `duel/series/*.json`, `ladder.json`, `search/value-*.json` | A game more in each; the version in use stays the one in use. No writer yet for the ladder |
-| `duel/lines.txt` | A line typed, the older ones still offered |
+| `duel/lines.txt` | **Done.** A line made, the older ones still offered |
 | `effects/mapper/*/starters.json`, `train/` | A round goes on from Kotlin's checkpoint; the network in use stays |
-| `shootout/*/versus/`, `*.priors.json`, `*.ablation.json` | A pair judged, a line of the reading changed, a comparison run again |
+| `shootout/*/versus/`, `*.priors.json`, `*.ablation.json` | **Done** for the reading, a line of it turned off. A pair judged and a comparison run again are not |
 | `deckversions/*/` | An older version put back, and compared |
 | `banlists/`, `field/latest.json` | A newer list fetched from a stand-in; the older days stay |
 | `crashes/*.json` | A second crash of the same kind is counted with the first |

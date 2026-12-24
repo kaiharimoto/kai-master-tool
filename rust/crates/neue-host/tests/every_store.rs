@@ -412,8 +412,16 @@ impl Round {
             duels.keep_ruling(Some(LANTERN), Some("Example Lantern 1".into()), "It stays.").expect("kept");
             let used = FxPlayedUse { card: LANTERN, script: "another".into(), effect: "1".into() };
             duels.effects.play(&[used], true, NOW);
+            duels.remember_line("s h1 m1");
             assert!(duels.open_replay("duel-one", None));
+            duels.annotate("A made-up note");
         });
+        self.changes("duel/lines.txt", &["text"]);
+        self.changes("duel/replays/duel-one.json", &["/entries", "/saved"]);
+        let combo =
+            format!(r#"{{"action":"save","deck_id":"{DECK}","name":"Another","steps":["ns Example Lantern 1"]}}"#);
+        self.tool("duel_combo", &combo);
+        self.changes(&format!("duel/combos/{DECK}.json"), &["/version"]);
         self.changes("duel/current.json", &["/cursor"]);
         self.changes("duel/rulings.json", &["/version"]);
         self.changes("effects/played.json", &["/version"]);
@@ -471,6 +479,9 @@ impl Round {
         );
         own_art::keep(app, LANTERN, &pixel.expect("a picture"), NOW).expect("kept");
         app.go(PageId::Shootout, None);
+        self.settled();
+        self.host.app.with(|s: &mut Shootouts, app| s.toggle_lean(app, "Made up role"));
+        self.changes(&format!("shootout/{DECK}/alone.priors.json"), &["/leans/0/on", "/by"]);
         self.settled();
         self.host.app.with(|s: &mut Shootouts, _| s.start());
         self.until("a hand", |host| host.app.with(|s: &mut Shootouts, _| s.running()));
