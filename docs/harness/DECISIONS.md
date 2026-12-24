@@ -799,3 +799,11 @@ decisions are at the top of each section, each with its date (UTC).
   `rust-work/r72a-decks`, R6.8b by reviewer B: reviewers A, B and C have R6.7b, R7.5, the Lounge and the joined tree.
 - **Every pinned line that Kotlin moved is listed at once** by `tools/rewrite/pins.py`: the tests stop at their first, and hunt/ai's
   mends had moved nineteen.
+- **1.3.3 and 1.5.9 went out from `97d985462`** (24 December, 07:38 UTC), every job of its three runs green. The next Kotlin release
+  ships from the lead's own branch: every mend read since is on it, and nothing needs picking.
+- **The duel's mends were taken by the commit and not by the branch** (B69, B200, B205, B207, B208): `hunt/duel` also holds R7.10c, which is
+  not reviewed whole, and `0a56c9885`, which was sent back. Kotlin's answers and 77 of the window's tests pass on the joined tree.
+- **A run was stopped to be begun again on more** (07:39 UTC): the whole tests of R6.7c's join were a third done when reviewer A's tree,
+  R6.7d and the platform hunter's mends had passed. One run on the sum costs less than two.
+- **B699**: the walk over every page's fields leaves the pool's search out by name until its caret is made. The first run of two joined
+  branches met it; neither alone had.
