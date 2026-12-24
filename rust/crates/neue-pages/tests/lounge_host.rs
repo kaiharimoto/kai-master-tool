@@ -749,3 +749,58 @@ fn a_table_nobody_moved_at_is_kept_by_nobody() {
     l.say(ASH, &LoungeWire::End);
     assert!(l.host.kept.is_empty() && l.host.results.is_empty());
 }
+
+// ---- what the reviewer's planted mistakes came through
+
+#[test]
+fn whoever_came_back_stays_and_the_connection_they_left_is_nobodys() {
+    let mut l = Lounge::new();
+    l.joins(MIRA, "Mira");
+    let (ash, token) = l.joins(ASH, "Ash");
+    l.with(|host, around| host.gone(ASH, around));
+    l.wait(100);
+    assert_eq!(l.back(5, "", Some(&token)).0, ash);
+    l.wait(600);
+    assert!(l.host.lounge.member(&ash).is_some_and(|m| m.online), "the count of their absence was let go of");
+    // In again beside the connection they are at: that one is told nothing more, and what it says is nobody's.
+    assert_eq!(l.back(6, "", Some(&token)).0, ash);
+    l.took(MIRA);
+    l.with(|host, around| host.hear(5, LoungeWire::Say(Say { text: "a ghost".into() }), around));
+    assert!(l.took(MIRA).into_iter().find_map(said).is_none());
+    l.with(|host, around| host.gone(5, around));
+    assert!(l.host.lounge.member(&ash).is_some_and(|m| m.online), "nor does its end put them away");
+}
+
+#[test]
+fn a_deck_of_no_cards_or_none_is_not_ready() {
+    let mut l = Lounge::new();
+    l.table();
+    let empty = l.deck(ASH, "#main\n#extra\n90001001\n!side\n");
+    let why = l.refusal(ASH, &LoungeWire::Ready(Ready { deck: empty }));
+    assert_eq!(why, "Bring a deck with a Main Deck");
+    assert!(!l.host.lounge.rooms[0].seats[0].ready);
+}
+
+#[test]
+fn ending_ends_the_match_with_the_duel_and_says_which() {
+    for games in [1, 3] {
+        let mut l = Lounge::new();
+        let decks = l.table();
+        let room = l.room();
+        l.say(ASH, &LoungeWire::RoomSet(RoomSet { best_of: Some(games), ..set(&room) }));
+        l.deals(&decks);
+        l.opens();
+        l.does(ASH, vec![DuelAction::Draw(Draw { seat: 0, n: 1 })]);
+        assert!(l.refusal(KIM, &LoungeWire::End).starts_with("Only a player at the table"));
+        l.say(MIRA, &LoungeWire::End);
+        let words = l.last(KIM, said).text;
+        assert_eq!(words, if games == 1 { "ended the duel" } else { "ended the match" });
+        let at = &l.host.lounge.rooms[0];
+        assert!(!at.playing && at.score.is_none() && l.host.duel(&room).is_none());
+        // It is kept, and is nobody's win.
+        assert_eq!((l.host.kept.len(), l.host.results.iter().filter(|r| r.winner.is_some()).count()), (1, 0));
+        // The next is dealt from the decks brought for it, sided by nobody.
+        l.deals(&decks);
+        assert_eq!(l.game().header.seats[0].main.iter().filter(|c| **c / 10_000_000 == 2).count(), 0);
+    }
+}

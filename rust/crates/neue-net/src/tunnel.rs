@@ -211,7 +211,12 @@ pub fn cloudflared() -> Option<PathBuf> {
     let programs = ["ProgramFiles(x86)", "ProgramFiles"].iter().filter_map(env::var_os);
     let known = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from);
     let folders = env::split_paths(&path).chain(known).chain(programs.map(|p| PathBuf::from(p).join("cloudflared")));
-    folders.filter(|folder| folder.is_absolute()).map(|folder| folder.join(name)).find(|file| runnable(file))
+    first_of(folders, name)
+}
+
+/// The first of the folders that has such a program: never one named from wherever the app was started.
+fn first_of(mut folders: impl Iterator<Item = PathBuf>, name: &str) -> Option<PathBuf> {
+    folders.find_map(|folder| Some(folder.join(name)).filter(|file| folder.is_absolute() && runnable(file)))
 }
 
 pub(crate) fn runnable(file: &std::path::Path) -> bool {
@@ -284,4 +289,29 @@ fn one_line(from: &mut impl BufRead) -> Option<String> {
         from.skip_until(b'\n').ok()?;
     }
     Some(kotlin::trim_end(&String::from_utf8_lossy(&raw)).to_string())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+
+    use super::first_of;
+
+    #[test]
+    fn a_program_is_never_taken_from_wherever_the_app_was_started() {
+        // The tests are started in the crate's own folder: `.` and an empty part of the PATH are that one.
+        let name = "a-program-of-this-test";
+        let here = std::env::current_dir().expect("a folder");
+        let dir = tempfile::tempdir_in(&here).expect("a folder in it");
+        let file = dir.path().join(name);
+        std::fs::write(&file, "").expect("written");
+        let relative = PathBuf::from(dir.path().file_name().expect("its name"));
+        let found = |folder: &PathBuf| first_of([PathBuf::new(), folder.clone()].into_iter(), name);
+        assert_eq!(found(&dir.path().to_path_buf()), None, "it may not be run");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).expect("set");
+        assert!(relative.join(name).exists(), "it would be found");
+        assert_eq!(found(&relative), None);
+        assert_eq!(found(&dir.path().to_path_buf()), Some(file));
+    }
 }

@@ -19,6 +19,8 @@ pub struct Seen {
     pub wants: usize,
     pub releases: usize,
     pub knocks: usize,
+    /// How often the computer was looked over.
+    pub looks: usize,
     /// The computer the studio drew its pictures on, which has no `cloudflared`.
     pub studio: bool,
 }
@@ -66,10 +68,14 @@ impl Ways for Door {
         self.0.lock().unwrap().releases += 1;
     }
     fn installed(&self) -> bool {
-        !self.0.lock().unwrap().studio
+        let mut seen = self.0.lock().unwrap();
+        seen.looks += 1;
+        !seen.studio
     }
     fn lan(&self) -> Option<String> {
-        Some(if self.0.lock().unwrap().studio { "192.0.2.2" } else { "192.168.0.7" }.into())
+        let mut seen = self.0.lock().unwrap();
+        seen.looks += 1;
+        Some(if seen.studio { "192.0.2.2" } else { "192.168.0.7" }.into())
     }
     fn knock(&self) -> fn(&str) -> Result<(u16, String), String> {
         self.0.lock().unwrap().knocks += 1;

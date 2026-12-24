@@ -501,7 +501,7 @@ fn a_phone_has_the_table_and_its_log() {
 
 #[test]
 fn a_take_back_is_the_others_to_answer_and_what_waits_is_said_once() {
-    let (mut t, _door, mut b, ash) = dealt(DESK);
+    let (mut t, door, mut b, ash) = dealt(DESK);
     roll(&mut t, &mut b, &ash);
     b.hands.app.update_settings(|s| s.duel.windows = "full".into());
     for _ in 0..3 {
@@ -511,6 +511,11 @@ fn a_take_back_is_the_others_to_answer_and_what_waits_is_said_once() {
     let told =
         b.asked.iter().filter(|a| matches!(a, Asks::Send(text) if text.contains("indows") && text.contains("full")));
     assert_eq!(told.count(), 1, "the room is told once");
+    // This browser keeps it, and is asked to once.
+    let keeps = b.asked.iter().filter(|a| matches!(a, Asks::Keep(guest::PREFS, Some(_)))).count();
+    assert!(keeps == 1 && b.kept[guest::PREFS].contains("full"), "{keeps}");
+    let again = Browser::open(&door, DESK.0, DESK.1, DESK.2, b.kept.clone());
+    assert_eq!(again.hands.app.settings().duel.windows, "full");
     b.hands.dispatch(Input::Key("d", false, false, false));
     b.runs(&mut t);
     let drawn = b.duels().state().unwrap().seats[1].hand.len();
@@ -548,4 +553,113 @@ fn a_match_is_sided_from_the_lobby_and_the_next_game_begins() {
         "sided, there is nothing left to side: {:?}",
         b.said()
     );
+}
+
+#[test]
+fn what_stands_in_a_room_is_what_its_reader_may_do() {
+    let (mut t, door, mut b, ash) = seated(DESK, 1);
+    let mut w = come_in_as(&mut t, &door, "Kim");
+    w.click("lounge:go:0");
+    w.runs(&mut t);
+    // Only the host sends anyone away.
+    for page in [&b, &w] {
+        assert!(!page.says("Send away"), "{:?}", page.said());
+    }
+    assert!(b.has("lounge:stand") && !b.says("Ask to swap seats") && !w.has("lounge:stand"));
+    // Which of the decks is chosen, and which cannot be.
+    b.told(Answer::File("Empty.ydk".into(), "#main\n#extra\n!side\n13\n".into()));
+    b.runs(&mut t);
+    assert!(b.says("Use") && !b.said().iter().any(|s| s == "Ready"), "{:?}", b.said());
+    let at = |b: &Browser, empty: bool| b.client().decks.iter().position(|d| (d.main == 0) == empty).unwrap();
+    b.click(&format!("lounge:ready:{}", at(&b, true)));
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Lobby, "an empty deck is not taken");
+    b.click(&format!("lounge:ready:{}", at(&b, false)));
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Table);
+    b.click("guest:screen:0");
+    b.runs(&mut t);
+    assert!(b.says("To the table") && !b.says("Watch the duel"), "{:?}", b.said());
+    w.runs(&mut t);
+    w.click("guest:screen:0");
+    w.runs(&mut t);
+    assert!(w.says("Watch the duel") && !w.says("To the table") && !w.says("End the duel"), "{:?}", w.said());
+    assert!(!b.has("lounge:stand"), "nobody stands up in a duel");
+    // The seats are swapped by asking and by the other's answer.
+    b.click("lounge:swap");
+    b.runs(&mut t);
+    assert!(b.says("Asked Ash to swap seats"), "{:?}", b.said());
+    assert!(!w.says("to swap seats"), "a watcher is not asked");
+    ash.says(&LoungeWire::Swap(lounge_wire::Swap { yes: Some(false) }));
+    b.runs(&mut t);
+    assert!(!b.says("Asked Ash") && b.duels().my_seat() == 1, "{:?}", b.said());
+    for (answer, seat) in [("lounge:swap:no", 1), ("lounge:swap:yes", 0)] {
+        ash.says(&LoungeWire::Swap(lounge_wire::Swap { yes: None }));
+        b.runs(&mut t);
+        assert!(b.says("Ash ask to swap seats"), "{:?}", b.said());
+        b.click(answer);
+        b.runs(&mut t);
+        assert!(!b.says("Ash ask to swap") && b.duels().my_seat() == seat, "{answer}: {:?}", b.said());
+    }
+    b.click("lounge:end");
+    b.runs(&mut t);
+    assert!(b.has("lounge:stand") && !b.says("To the table"), "{:?}", b.said());
+}
+
+#[test]
+fn a_deck_that_is_still_being_changed_is_not_checked() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    b.click("guest:screen:1");
+    b.click("decks:new");
+    b.runs(&mut t);
+    let name = b.hands.app.builder.cards.by_id(neue_core::model::card::CardId(monsters(&b)[0])).unwrap().name.clone();
+    b.click("decks:find");
+    b.types(&name);
+    b.runs(&mut t);
+    b.hands.wait(1_000);
+    b.runs(&mut t);
+    let sent = |b: &Browser| b.asked.iter().filter(|a| matches!(a, Asks::Send(s) if s.contains("check"))).count();
+    let before = sent(&b);
+    b.click("decks:take:0");
+    // The hand rests for a second after a click: this is the moment of it.
+    b.hands.clock -= 1_000;
+    b.runs(&mut t);
+    assert_eq!(sent(&b), before, "it has only just changed");
+    assert!(b.hands.shell.wakes(&b.hands.app, b.hands.clock).is_some(), "and is to be looked at again");
+    b.hands.wait(1_000);
+    b.runs(&mut t);
+    assert_eq!(sent(&b), before + 1);
+    b.hands.wait(5_000);
+    b.runs(&mut t);
+    assert_eq!(sent(&b), before + 1, "once, while it stands");
+}
+
+#[test]
+fn a_page_the_host_let_go_of_leaves_the_table_and_says_why() {
+    let (mut t, door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: true, yes: false });
+    intent(&ash, DuelAction::Draw(neue_core::duel::action::Draw { seat: 0, n: 1 }));
+    ash.says(&LoungeWire::Table(lounge_wire::Table { wire: ask }));
+    b.runs(&mut t);
+    assert!(b.says("asks to take back"), "{:?}", b.said());
+    drop(door);
+    t.click("loungedesk:close");
+    b.runs(&mut t);
+    assert!(b.says("kai closed the Lounge") && !b.says("asks to take back"), "{:?}", b.said());
+    assert!(!b.duels().in_room() && b.waits.is_empty(), "and comes back by itself no more");
+}
+
+#[test]
+fn an_empty_token_kept_is_none() {
+    let (mut t, door) = opened();
+    let kept = HashMap::from([(TOKEN, String::new()), (NICK, "Lee".to_string())]);
+    let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, kept);
+    b.runs(&mut t);
+    assert!(b.says("Your name here") && b.client().member().is_none(), "{:?}", b.said());
+    b.enters();
+    b.runs(&mut t);
+    assert_eq!(b.client().member().map(|m| m.nick.as_str()), Some("Lee"));
+    assert!(!b.kept[TOKEN].is_empty());
 }

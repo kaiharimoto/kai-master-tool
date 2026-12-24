@@ -441,6 +441,11 @@ fn choice(kit: &Kit, prefix: &str, words: &[&str], chosen: usize) -> Node {
     Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect())
 }
 
+/// Whether what is written now is the passcode, which no keyboard is to learn.
+pub fn hides(app: &App) -> bool {
+    app.held::<Guest>().is_some_and(|guest| guest.stage == Stage::Passcode && guest.writing.is_some())
+}
+
 impl Guest {
     /// The passcode, or the name: a title, what it is, a field, and what went wrong.
     fn asking(&self, kit: &Kit) -> Node {

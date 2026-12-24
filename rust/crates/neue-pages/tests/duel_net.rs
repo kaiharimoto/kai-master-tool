@@ -501,7 +501,7 @@ fn either_side_may_leave_and_the_other_is_told() {
     while table::dial("127.0.0.1", u16::try_from(port).expect("a port")).is_ok() {
         assert!(begun.elapsed() < Duration::from_secs(20), "it listens still");
     }
-    // The host's end, heard by a guest.
+    // The host's end, heard by a guest; who may join the next table with the same app.
     let (mut host, mut guest, _) = seated();
     host.duels(|d, _| d.leave_table());
     until(&mut [&mut guest], "the end", |two| two[0].duel().net.status.as_deref() == Some("Player 1 left the table."));
@@ -509,6 +509,27 @@ fn either_side_may_leave_and_the_other_is_told() {
     assert!(guest.window.says("Player 1 left") && guest.duel().shown().is_some(), "its own side of it stays");
     assert!(!guest.duels(|d, app| d.act(app, &[DuelAction::Draw(action::Draw { seat: 1, n: 1 })], Some(1))));
     assert_eq!(guest.note(), "Not connected to the table");
+    let mut next = app();
+    let code = hosted(&mut next);
+    joins(&mut guest, &code);
+    assert!(!guest.duel().left() && !guest.window.says("Player 1 left"), "{:?}", guest.window.said());
+    until(&mut [&mut next, &mut guest], "the next duel", |two| two[1].duel().net.lines.len() > 1);
+    assert!(guest.duels(|d, app| d.act(app, &[DuelAction::Draw(action::Draw { seat: 1, n: 1 })], Some(1))));
+}
+
+/// Nobody's window passes by itself unless they asked for it.
+#[test]
+fn a_window_waits_for_ever_when_nothing_else_was_asked_for() {
+    let (mut host, mut guest, _) = seated();
+    let trap = host.held(0, false, 0);
+    both(&mut host, &mut guest, "the activation", |host, _| {
+        assert!(host.duels(|d, app| d.verb(app, trap, DuelVerb::Activate, Aim::default())));
+    });
+    guest.pass(600_000);
+    // And the one who waits does not answer for the other, whatever they asked for themselves.
+    host.window.hands.app.update_settings(|s| s.duel.auto_pass = 5);
+    host.pass(600_000);
+    assert_eq!((guest.duel().waiting_for(), host.duel().waiting_for()), (Some(1), Some(1)));
 }
 
 /// A duel of two devices whose table is left, or that is read back from its file, stays as its seat saw it, with no more moves.

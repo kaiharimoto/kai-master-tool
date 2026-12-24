@@ -44,6 +44,8 @@ pub struct View {
     wants: Vec<Value>,
     /// What the field that has the keys said when the browser was last told, if one did.
     field: Option<String>,
+    /// Whether that was the passcode.
+    hides: bool,
     now: i64,
 }
 
@@ -93,6 +95,7 @@ impl View {
             fetching: BTreeSet::new(),
             wants: Vec::new(),
             field: None,
+            hides: false,
             now: 0,
         };
         view.sized(message);
@@ -279,9 +282,11 @@ impl View {
             }
         }
         let field = self.shell.field(&self.app);
-        if field != self.field.as_deref() {
+        let hides = guest::hides(&self.app);
+        if field != self.field.as_deref() || hides != self.hides {
             self.field = field.map(str::to_string);
-            self.wants.push(json!({ "do": "field", "says": self.field }));
+            self.hides = hides;
+            self.wants.push(json!({ "do": "field", "says": self.field, "hides": hides }));
         }
         Value::Array(std::mem::take(&mut self.wants)).to_string()
     }
@@ -346,7 +351,7 @@ mod tests {
         assert_eq!(view.frame(1).expect("a first frame").len(), 800 * 600 * 4);
         assert!(view.frame(2).is_none(), "nothing changed");
         view.told(&json!({ "is": "me", "status": 401, "at": 3 }));
-        assert!(view.asks().contains(r#"{"do":"field","says":""}"#), "the passcode's field has the keys");
+        assert!(view.asks().contains(r#"{"do":"field","hides":true,"says":""}"#), "the passcode's field has the keys");
         for key in ["a", "B", " ", "1"] {
             view.told(&json!({ "is": "key", "code": "", "key": key }));
         }
@@ -361,6 +366,11 @@ mod tests {
         view.told(&json!({ "is": "key", "code": "Enter", "key": "Enter" }));
         assert!(view.asks().contains(r#"{\"passcode\":\"from a phone\"}"#));
         assert!(view.frame(4).is_some());
+        // The name is a word like any other, though both fields begin empty.
+        view.asks();
+        view.told(&json!({ "is": "entered", "status": 204, "words": "" }));
+        let asked = view.asks();
+        assert!(!asked.contains(r#""hides":true"#) && asked.contains(r#""hides":false"#), "{asked}");
     }
 
     #[test]

@@ -8,12 +8,13 @@
 //! while it is closed.
 
 use std::any::Any;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use neue_core::deck::deck_validator::IssueSeverity;
 use neue_core::duel::lounge::lounge_auth;
@@ -21,8 +22,9 @@ use neue_core::duel::lounge::lounge_probe::{self, Probe, Verdict};
 use neue_core::duel::lounge::lounge_wire::{self, LoungeWire};
 use neue_core::duel::lounge::tunnel_token;
 use neue_core::kotlin;
-use neue_core::model::card::CardId;
+use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_store::secrets::Secrets;
 
 use super::cards;
@@ -45,6 +47,10 @@ const WAITING: usize = 64;
 const AT_ONCE: usize = 32;
 /// How often the Lounge looks at the clock: for seats held too long, and for a game's end to stand.
 const TICK: Duration = Duration::from_secs(5);
+/// How long what this computer was seen to have is taken as it was.
+const LOOKS: Duration = Duration::from_secs(5);
+/// How long the first cards are waited for.
+const WRITING: Duration = Duration::from_secs(10);
 
 /// What a browser is told with, a message by its text; none lets it go.
 pub type Says = Box<dyn Fn(Option<String>) + Send>;
@@ -97,12 +103,22 @@ enum Told {
     Tick,
 }
 
+/// The cards the door hands out.
+#[derive(Default)]
+struct Pool {
+    /// Which of the pools it was given this is; 0 before the first.
+    of: u64,
+    written: Arc<Vec<u8>>,
+    /// Every passcode of theirs.
+    known: HashSet<i32>,
+}
+
 /// What the door's threads ask while it is open: they never touch the app itself.
 pub struct House {
     secrets: Secrets,
-    cards: Mutex<(u64, Arc<Vec<u8>>)>,
-    /// Every passcode of theirs.
-    known: Mutex<HashSet<i32>>,
+    pool: Mutex<Pool>,
+    /// The first of them are here.
+    there: Condvar,
     tells: SyncSender<(u64, Told)>,
     number: u64,
     waker: Mutex<Waker>,
@@ -125,13 +141,27 @@ impl House {
 
     /// Every card, and which text of them this is.
     pub fn cards(&self) -> (u64, Arc<Vec<u8>>) {
-        let cards = self.cards.lock().unwrap_or_else(PoisonError::into_inner);
-        (cards.0, Arc::clone(&cards.1))
+        // The first are written as the door opens: whoever is there sooner waits for them, on a thread of their own.
+        let kept = self.pool.lock().unwrap_or_else(PoisonError::into_inner);
+        let waits = self.there.wait_timeout_while(kept, WRITING, |kept| kept.of == 0);
+        let (kept, _) = waits.unwrap_or_else(PoisonError::into_inner);
+        (kept.of, Arc::clone(&kept.written))
+    }
+
+    /// The cards written for the door, unless later ones already are.
+    fn given(&self, of: u64, cards: &[Card]) {
+        let written = Arc::new(cards::written(cards));
+        let known = cards.iter().flat_map(Card::passcodes).map(|id| id.0).collect();
+        let mut kept = self.pool.lock().unwrap_or_else(PoisonError::into_inner);
+        if of > kept.of {
+            *kept = Pool { of, written, known };
+            self.there.notify_all();
+        }
     }
 
     /// Whether a passcode is a card's of the app's.
     pub fn knows(&self, passcode: i32) -> bool {
-        self.known.lock().unwrap_or_else(PoisonError::into_inner).contains(&passcode)
+        self.pool.lock().unwrap_or_else(PoisonError::into_inner).known.contains(&passcode)
     }
 
     /// A browser was let in.
@@ -159,8 +189,9 @@ struct Open {
     house: Arc<House>,
     opened: Opened,
     says: HashMap<u64, Says>,
-    /// The cards the door was given: where they are, and how many.
-    pool: (usize, usize),
+    /// The cards the door was given, and how many times it was.
+    pool: Option<Arc<CardIndex>>,
+    pools: u64,
 }
 
 /// `LoungeCenter`.
@@ -171,6 +202,9 @@ pub struct Center {
     tells: SyncSender<(u64, Told)>,
     told: Receiver<(u64, Told)>,
     openings: u64,
+    /// What this computer was last seen to have, and when: the settings ask as often as they are laid.
+    looked: Cell<Option<(Instant, bool)>>,
+    lan: RefCell<Option<(Instant, Option<String>)>>,
     /// What went wrong, until it is opened again.
     pub problem: Option<String>,
     /// What the tunnel said last: connecting, connected, or why it stopped.
@@ -195,6 +229,8 @@ impl Held for Center {
             tells,
             told,
             openings: 0,
+            looked: Cell::default(),
+            lan: RefCell::default(),
             problem: None,
             tunnel: None,
             has_passcode: false,
@@ -264,12 +300,25 @@ impl Center {
 
     /// Whether `cloudflared` is on this computer.
     pub fn installed(&self) -> bool {
-        self.ways.as_ref().is_some_and(|ways| ways.installed())
+        let seen = self.looked.get().filter(|(at, _)| at.elapsed() < LOOKS);
+        seen.map_or_else(
+            || {
+                let is = self.ways.as_ref().is_some_and(|ways| ways.installed());
+                self.looked.set(Some((Instant::now(), is)));
+                is
+            },
+            |(_, is)| is,
+        )
     }
 
     /// This computer's address on its own network.
     pub fn lan(&self) -> Option<String> {
-        self.ways.as_ref()?.lan()
+        if let Some((_, lan)) = self.lan.borrow().as_ref().filter(|(at, _)| at.elapsed() < LOOKS) {
+            return lan.clone();
+        }
+        let lan = self.ways.as_ref()?.lan();
+        *self.lan.borrow_mut() = Some((Instant::now(), lan.clone()));
+        lan
     }
 
     /// Whether the address is being asked after now.
@@ -346,8 +395,8 @@ impl Center {
         let number = self.openings;
         let house = Arc::new(House {
             secrets: secrets.clone(),
-            cards: Mutex::default(),
-            known: Mutex::default(),
+            pool: Mutex::default(),
+            there: Condvar::new(),
             tells: self.tells.clone(),
             number,
             waker: Mutex::new(app.waker.clone()),
@@ -370,7 +419,7 @@ impl Center {
         let ticking = thread::Builder::new().name("the Lounge's clock".into()).spawn(ticks);
         ticking.map_err(|why| format!("The Lounge's clock could not be started: {why}"))?;
         let host = LoungeHost::new(app.folder.clone(), ways.chance());
-        let mut open = Open { number, host, house, opened, says: HashMap::new(), pool: (0, 0) };
+        let mut open = Open { number, host, house, opened, says: HashMap::new(), pool: None, pools: 0 };
         app.with(|client: &mut Client, _| {
             *client = Client::default();
             // Kotlin's window never asks, and shows its person none of their decks until they bring one.
@@ -545,16 +594,18 @@ impl Center {
 }
 
 impl Open {
-    /// The door hands out the cards the app has now.
+    /// The door hands out the cards the app has now, written away from the window: there may be thirteen thousand.
     fn follow_the_pool(&mut self, app: &App) {
-        let cards = app.builder.cards.cards();
-        let pool = (cards.as_ptr() as usize, cards.len());
-        if self.pool != pool {
-            self.pool = pool;
-            let mut kept = self.house.cards.lock().unwrap_or_else(PoisonError::into_inner);
-            *kept = (kept.0 + 1, Arc::new(cards::written(cards)));
-            let all = cards.iter().flat_map(neue_core::model::card::Card::passcodes).map(|id| id.0);
-            *self.house.known.lock().unwrap_or_else(PoisonError::into_inner) = all.collect();
+        let cards = &app.builder.cards;
+        if self.pool.as_ref().is_some_and(|given| Arc::ptr_eq(given, cards)) {
+            return;
+        }
+        self.pool = Some(Arc::clone(cards));
+        self.pools += 1;
+        let (house, cards, of) = (Arc::clone(&self.house), Arc::clone(cards), self.pools);
+        let writes = move || house.given(of, cards.cards());
+        if thread::Builder::new().name("the Lounge's cards".into()).spawn(writes).is_err() {
+            self.house.given(of, app.builder.cards.cards());
         }
     }
 }

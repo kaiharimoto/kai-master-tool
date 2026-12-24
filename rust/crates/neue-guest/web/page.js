@@ -91,6 +91,9 @@
     field: a => {
       field = a.says !== null;
       if (!touch) return;
+      // A passcode is no word for a phone's keyboard to learn.
+      const kind = a.hides ? 'password' : 'text';
+      if (typed.type !== kind) typed.type = kind;
       if (field) { if (typed.value !== a.says) typed.value = a.says; typed.focus({ preventScroll: true }); } else typed.blur();
     },
   };
