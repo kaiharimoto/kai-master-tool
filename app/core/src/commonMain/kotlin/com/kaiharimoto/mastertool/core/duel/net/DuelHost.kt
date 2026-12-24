@@ -34,6 +34,16 @@ object DuelHost {
     /** What the log says when the host lays their own Deck open: only their screen shows it (a guest is sent its backs). */
     const val LOOKS = "looks through their Deck"
 
+    /**
+     * Whether the newest move is the shuffle that ends the host's look through their own Deck: a take-back passes over it, and
+     * the Deck is shuffled again after, so the order seen never comes back.
+     */
+    fun looked(game: DuelGame): Boolean {
+        val end = (game.cursor - 1 downTo game.floor).firstOrNull { !DuelGame.isTalk(game.entries[it].action) } ?: return false
+        val a = game.entries[end].action as? DuelAction.Shuffle ?: return false
+        val before = (end - 1 downTo game.floor).map { game.entries[it].action }.takeWhile(DuelGame::isTalk)
+        return a.pile == PileKind.DECK && before.any { it is DuelAction.Note && it.text == LOOKS && it.seat == a.seat }
+    }
 
     /**
      * Shortcut at a networked table (Phase D §5½ 5): refused in words. The guest's own engine would need cards its view does
@@ -184,10 +194,12 @@ object DuelHost {
          * search plays. A networked table never passes it.
          */
         engine: Boolean = false,
+        /** The shuffle after a look: no move of the turn's, so it waits on no window, answers none and opens none. */
+        aside: Boolean = false,
     ): DuelGame.Result {
         if (!engine && fx.any { it != null }) return DuelGame.Result(game, NO_SHORTCUTS)
         val w = game.state.window
-        val tableMoves = actions.any { !it.social && it !is DuelAction.Answer }
+        val tableMoves = !aside && actions.any { !it.social && it !is DuelAction.Answer }
         if (w != null && w.opener == seat && tableMoves && !force) {
             return DuelGame.Result(game, "Waiting for ${DuelWords.seatName(game.state, w.responder)} to respond or pass")
         }
@@ -197,7 +209,7 @@ object DuelHost {
         // The responder acting closes the window as surely as a Pass does.
         if (w != null && w.responder == seat && tableMoves) s = s.copy(window = null)
         val other = 1 - seat
-        if (!s.solo && Windows.opens(actions, windows[other] ?: Windows.OFF)) {
+        if (!aside && !s.solo && Windows.opens(actions, windows[other] ?: Windows.OFF)) {
             s = s.copy(window = ResponseWindow(seat, other, r.game.cursor - 1, actions.firstOrNull { !it.social }?.let { it::class.simpleName.orEmpty() } ?: ""))
         }
         return DuelGame.Result(r.game.copy(state = s), null)

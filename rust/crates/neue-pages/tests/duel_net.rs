@@ -290,6 +290,72 @@ fn a_deck_looked_through_is_said_and_shuffled() {
     assert_eq!((host.pile(0, PileKind::Deck), said(&guest)), (now, 1));
 }
 
+/// Shutting the Deck is no answer to what the table waits on, whichever way it is shut, and leaves no way to keep its order.
+#[test]
+fn a_look_answers_nothing_and_its_order_is_never_kept() {
+    let ways: [fn(&mut Table); 4] = [
+        |t| t.duels(|d, app| d.close_strip(app)),
+        |t| t.click("duel:strip:shuffle"),
+        |t| {
+            let game = t.duel().game.clone().expect("a duel");
+            t.duels(|d, app| assert!(d.open_game(app, "Another", &game)));
+            t.duels(|d, _| d.close_replay());
+        },
+        |t| t.duels(|d, app| d.open_pile(app, 0, PileKind::Extra)),
+    ];
+    for (way, shuts) in ways.into_iter().enumerate() {
+        for host_waits in [false, true] {
+            let (mut host, mut guest, _) = seated();
+            for t in [&mut host, &mut guest] {
+                t.window.hands.app.update_settings(|s| s.duel.windows = duel_wire::ALWAYS.into());
+            }
+            let uid = if host_waits { host.held(0, false, 0) } else { guest.hand(1)[0] };
+            both(&mut host, &mut guest, "the activation", |host, guest| {
+                let (t, seat) = if host_waits { (host, 0) } else { (guest, 1) };
+                let add = DuelAction::ChainAdd(action::ChainAdd {
+                    seat,
+                    uid: Some(uid),
+                    note: String::new().into(),
+                    targets: Vec::new(),
+                });
+                assert!(t.duels(|d, app| d.act(app, &[add], Some(seat))));
+            });
+            let (waits, was) = (host.duel().waiting_for(), host.pile(0, PileKind::Deck));
+            assert_eq!(waits, Some(i32::from(host_waits)));
+            both(&mut host, &mut guest, "the look", |host, _| {
+                host.duels(|d, app| d.open_pile(app, 0, PileKind::Deck));
+                host.window.settled();
+            });
+            both(&mut host, &mut guest, "the shuffle", |host, _| shuts(host));
+            assert_ne!(host.pile(0, PileKind::Deck), was, "way {way}: the order seen is not kept");
+            assert_eq!((host.duel().waiting_for(), guest.duel().waiting_for()), (waits, waits), "way {way}");
+        }
+    }
+}
+
+/// A take-back passes over the look: the move asked about goes, and the order seen does not come back.
+#[test]
+fn a_move_taken_back_past_a_look_leaves_the_deck_shuffled() {
+    let (mut host, mut guest, _) = seated();
+    let uid = host.held(0, true, 0);
+    both(&mut host, &mut guest, "a monster", |host, _| host.put(uid, zone(0, ZoneKind::Monster, 2)));
+    let was = host.pile(0, PileKind::Deck);
+    for _ in 0..2 {
+        both(&mut host, &mut guest, "the look", |host, _| {
+            host.duels(|d, app| d.open_pile(app, 0, PileKind::Deck));
+        });
+        both(&mut host, &mut guest, "the shuffle", |host, _| host.duels(|d, app| d.close_strip(app)));
+    }
+    let seen = host.pile(0, PileKind::Deck);
+    host.click("duel:bar:undo");
+    until(&mut [&mut host, &mut guest], "the asking", |two| two[1].window.has("duel:net:allow"));
+    guest.click("duel:net:allow");
+    until(&mut [&mut host, &mut guest], "the move back", |two| two[1].zone(0, ZoneKind::Monster, 2).is_none());
+    assert!(host.hand(0).contains(&uid));
+    let now = host.pile(0, PileKind::Deck);
+    assert!(now != was && now != seen, "neither order that was seen");
+}
+
 /// A replay open over the table, the answer still goes to the table and never into the replay.
 #[test]
 fn a_window_is_answered_with_a_replay_open_over_the_table() {
@@ -307,7 +373,7 @@ fn a_window_is_answered_with_a_replay_open_over_the_table() {
         assert!(host.duels(|d, app| d.verb(app, trap, DuelVerb::Activate, Aim::default())));
     });
     let id = format!("r{}", common::table::MOMENT);
-    guest.duels(|d, _| assert!(d.open_replay(&id, None)));
+    guest.duels(|d, app| assert!(d.open_replay(app, &id, None)));
     let steps = guest.duel().replay.as_ref().expect("open").record.entries.len();
     both(&mut host, &mut guest, "the answer", |_, guest| guest.click("duel:net:pass"));
     assert_eq!(guest.duel().replay.as_ref().expect("open").record.entries.len(), steps);

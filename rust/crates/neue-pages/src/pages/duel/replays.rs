@@ -249,7 +249,7 @@ impl Duels {
     }
 
     /// `openReplay(id, at)`: a kept replay on the table, where its own moves begin or at a step. Whether it could be read.
-    pub fn open_replay(&mut self, id: &str, at: Option<usize>) -> bool {
+    pub fn open_replay(&mut self, app: &App, id: &str, at: Option<usize>) -> bool {
         self.attacking = None;
         let read = self.store.read(&format!("{FOLDER}/{id}{ENDS}"), DuelCodec::decode);
         let opened = match read {
@@ -260,17 +260,17 @@ impl Duels {
             self.problem = Some("That replay could not be read".into());
             return false;
         };
-        self.on_the_table(replay);
+        self.on_the_table(app, replay);
         true
     }
 
     /// `openGame(name, game)`: a game opened to watch and not written: it stands at the deal, its line ahead of it, and is
     /// put in the library when the person keeps it.
-    pub fn open_game(&mut self, name: &str, game: &DuelGame) -> bool {
+    pub fn open_game(&mut self, app: &App, name: &str, game: &DuelGame) -> bool {
         self.attacking = None;
         let now = self.now();
         match Replay::of(format!("g{now}"), game.record(name, None, None, now), None, false) {
-            Ok(replay) => self.on_the_table(replay),
+            Ok(replay) => self.on_the_table(app, replay),
             Err(thrown) => {
                 self.problem = Some(thrown.what.into());
                 return false;
@@ -279,12 +279,12 @@ impl Duels {
         true
     }
 
-    fn on_the_table(&mut self, replay: Replay) {
+    fn on_the_table(&mut self, app: &App, replay: Replay) {
+        self.end_look(app);
         self.load_reviews();
         self.replay = Some(replay);
         self.turned();
         self.clear_selection();
-        self.strip = None;
         self.placed = None;
     }
 

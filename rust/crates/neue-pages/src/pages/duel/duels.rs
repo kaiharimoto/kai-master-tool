@@ -863,12 +863,27 @@ impl Duels {
         self.pile_shut();
         if self.searches(Some((seat, kind))) {
             // Whatever the table waits on, what was seen is not left lying in its order.
-            self.net.force_next = true;
-            let shuffle = action::Shuffle { seat, pile: PileKind::Deck, salt: 0 };
-            self.act(app, &[DuelAction::Shuffle(shuffle)], Some(seat));
+            self.shuffle_seen(app, seat);
         } else if kind == PileKind::Deck {
             self.offer_shuffle = Some((seat, self.now() + SHUFFLE_OFFER_MS));
         }
+    }
+
+    /// Something else is put on the table: the host's own Deck, laid open, is shut as its cross shuts it.
+    pub(super) fn end_look(&mut self, app: &App) {
+        if self.searches(self.strip) {
+            self.close_strip(app);
+        }
+        self.strip = None;
+    }
+
+    /// "Shuffle and close" over an open Deck: shutting the host's own at a table of two shuffles it already.
+    pub(super) fn shuffle_and_close(&mut self, app: &App) {
+        if !self.searches(self.strip) {
+            self.shuffle(app, self.strip.map_or(self.bottom, |(seat, _)| seat));
+            self.strip = None;
+        }
+        self.close_strip(app);
     }
 
     /// What a moment that has passed leaves. Whether anything drawn went.

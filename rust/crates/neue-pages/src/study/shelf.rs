@@ -214,8 +214,8 @@ impl ReplayShelf {
             match came {
                 Came::Found(Ok(found)) => {
                     let game = read_back(&found.log);
-                    let opens = |duels: &mut Duels, game: &DuelGame| duels.open_game(&found.name, game);
-                    if game.is_ok_and(|game| app.with(|duels: &mut Duels, _| opens(duels, &game))) {
+                    let opens = |duels: &mut Duels, app: &App, game: &DuelGame| duels.open_game(app, &found.name, game);
+                    if game.is_ok_and(|game| app.with(|duels: &mut Duels, app| opens(duels, app, &game))) {
                         self.open = false;
                         app.go(PageId::Duel, None);
                         app.note(found.said);

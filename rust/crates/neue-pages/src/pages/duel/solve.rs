@@ -173,12 +173,12 @@ impl Duels {
     }
 
     /// `play()`: the line opened as a replay of its fork, unsaved. Whether it was.
-    fn play_solved(&mut self) -> bool {
+    fn play_solved(&mut self, app: &App) -> bool {
         let Some(found) = self.solver.found.clone() else { return false };
         match read_back(&found.game) {
             Ok(game) => {
                 self.close_solver();
-                self.open_game(&format!("Solved: turn {}", found.turn), &game)
+                self.open_game(app, &format!("Solved: turn {}", found.turn), &game)
             }
             Err(why) => {
                 self.problem = Some(format!("The line could not be opened: {why}"));
@@ -288,7 +288,7 @@ impl Dialog for SolveTurn {
                 duels.solve(app);
                 After::Stays
             }
-            PLAY if duels.play_solved() => After::Closes,
+            PLAY if duels.play_solved(app) => After::Closes,
             CLOSE => {
                 duels.close_solver();
                 After::Closes

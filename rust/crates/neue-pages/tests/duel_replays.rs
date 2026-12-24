@@ -60,7 +60,7 @@ fn watching(mut t: Table, name: &str) -> Table {
             d.now()
         })
     );
-    assert!(t.duels(|d, _| d.open_replay(&id, None)));
+    assert!(t.duels(|d, app| d.open_replay(app, &id, None)));
     t
 }
 
@@ -136,7 +136,7 @@ fn the_newest_kept_stands_first_and_one_let_go_leaves_the_folder_and_the_table()
     t.duels(|d, app| assert!(d.save_replay(app, "The later")));
     let names: Vec<&str> = t.duel().library.replays.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["The later", "The long one"]);
-    t.duels(|d, _| d.open_replay(&format!("r{MOMENT}"), None));
+    t.duels(|d, app| d.open_replay(app, &format!("r{MOMENT}"), None));
     t.window.hands.app.go(PageId::Duel, Some("replays".into()));
     t.window.settled();
     assert!(t.window.says("The duel in play"), "the palette opens it from anywhere");
@@ -164,7 +164,7 @@ fn a_file_that_cannot_be_read_is_left_as_it_is_and_the_library_says_so() {
     t.duels(|d, _| d.load_replays());
     assert!(t.window.mentions("One replay in duel/replays cannot be read"));
     // One gone from under the list is said, and nothing opens.
-    t.duels(|d, _| assert!(!d.open_replay("broken", None) && !d.open_replay("gone", None)));
+    t.duels(|d, app| assert!(!d.open_replay(app, "broken", None) && !d.open_replay(app, "gone", None)));
     assert!(t.duel().replay.is_none());
     assert_eq!(t.note(), "That replay could not be read");
 }
@@ -506,7 +506,7 @@ fn a_game_opened_to_watch_is_written_only_when_it_is_kept() {
     let mut t = Table::desk();
     play(&mut t);
     let game: DuelGame = t.duel().game.clone().expect("a duel");
-    t.duels(|d, _| assert!(d.open_game("A line to watch", &game)));
+    t.duels(|d, app| assert!(d.open_game(app, "A line to watch", &game)));
     assert!(t.window.says("A line to watch") && t.window.has("duel:replay:keep"));
     t.key("right");
     t.duels(|d, _| d.annotate("said"));
@@ -536,7 +536,7 @@ fn a_replay_neither_asks_nor_ends_and_the_table_has_no_command_line() {
     t.duels(|d, app| d.act(app, &[DuelAction::Concede(action::Concede { seat: 1 })], Some(1)));
     assert!(t.window.mentions("wins the duel"));
     t.duels(|d, app| assert!(d.save_replay(app, "Ended")));
-    t.duels(|d, _| d.open_replay(&format!("r{MOMENT}"), Some(usize::MAX)));
+    t.duels(|d, app| d.open_replay(app, &format!("r{MOMENT}"), Some(usize::MAX)));
     assert_eq!(at(&t), steps(&t), "held to its length");
     assert!(!t.window.mentions("wins the duel"));
     t.key("m");

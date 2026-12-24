@@ -388,7 +388,7 @@ private fun RowScope.StripHead(duels: Duels, s: DuelState, seat: Int, kind: Pile
         Glyph("↓", { duels.stripRow = (first + 1).coerceAtMost(grid.rows - grid.visibleRows) }, label = "Later rows", enabled = first < grid.rows - grid.visibleRows, reason = "The last rows")
     }
     if (kind == PileKind.DECK) {
-        Action("Shuffle and close", { duels.act(DuelAction.Shuffle(seat, PileKind.DECK), seat); duels.strip = null }, Modifier.weight(1f, fill = false))
+        Action("Shuffle and close", { duels.shuffleAndClose(seat) }, Modifier.weight(1f, fill = false))
     }
     Glyph("×", { duels.closeStrip() }, label = "Close")
 }

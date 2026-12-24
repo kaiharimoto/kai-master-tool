@@ -478,7 +478,7 @@ fn replayed(framed: &mut Framed, review: Option<&str>) {
     }
     framed.app.with(|d: &mut Duels, app| {
         d.clock = shot;
-        assert!(d.open_replay("studio", Some(at)));
+        assert!(d.open_replay(app, "studio", Some(at)));
         d.annotate("A trap here would have stopped the whole line");
         if library {
             assert!(d.save_replay(app, "Studio duel"));

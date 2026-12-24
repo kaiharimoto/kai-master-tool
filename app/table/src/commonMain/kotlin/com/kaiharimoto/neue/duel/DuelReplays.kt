@@ -138,10 +138,10 @@ class DuelReplays(private val d: Duels) {
             val r = d.store.read("$replayDir/$id.json")?.let(DuelCodec::decode)
             if (r == null) { d.problem = "That replay could not be read"; return@launch }
             val floor = r.entries.indexOfFirst { it.seat != null }.let { if (it < 0) r.entries.size else it }
+            d.endLook()
             replay = Replay(id, r, at?.coerceIn(0, r.entries.size) ?: floor)
             libraryOpen = false
             d.picking.clearSelection()
-            d.strip = null
             d.placed = null
         }
     }
@@ -157,10 +157,10 @@ class DuelReplays(private val d: Duels) {
         val record = game.record(name, saved = Duels.now())
         val floor = record.entries.indexOfFirst { it.seat != null }.let { if (it < 0) record.entries.size else it }
         closeReplay()
+        d.endLook()
         replay = Replay("g${Duels.now()}", record, floor, kept = false)
         libraryOpen = false
         d.picking.clearSelection()
-        d.strip = null
         d.placed = null
     }
 

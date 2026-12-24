@@ -73,7 +73,7 @@ fn a_what_if_is_kept_under_an_id_of_its_own_and_marked() {
     let mut t = Table::desk();
     concede(&mut t, 0);
     t.duels(|d, app| assert!(d.save_replay(app, "")));
-    t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(0))));
+    t.duels(|d, app| assert!(d.open_replay(app, &format!("r{MOMENT}"), Some(0))));
     assert_eq!(files(&t), ["made-up.json"], "a replay on the table ends nothing");
     t.duels(|d, _| d.branch());
     assert_eq!(files(&t), ["made-up.json"], "the duel branched from stays as it ended");

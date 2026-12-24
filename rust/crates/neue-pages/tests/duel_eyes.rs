@@ -223,7 +223,7 @@ fn replayed(form: Form, size: (i32, i32), density: f32) {
     t.window.settled();
     silent(&t, &theirs, "in the library");
     t.key("escape");
-    t.duels(|d, _| assert!(d.open_replay(&id, Some(0))));
+    t.duels(|d, app| assert!(d.open_replay(app, &id, Some(0))));
     for drawer in [None, Some(Drawer::Log), Some(Drawer::Card)] {
         t.duels(|d, _| {
             d.drawer = drawer;

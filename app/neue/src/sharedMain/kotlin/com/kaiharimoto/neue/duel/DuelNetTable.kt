@@ -238,13 +238,13 @@ internal class DuelNet(private val d: Duels) : TableNet {
 
     private fun windows(): Map<Int, String> = mapOf(0 to myWindows, 1 to guestWindows)
 
-    override fun hostAct(actions: List<DuelAction>, seat: Int): Boolean {
+    override fun hostAct(actions: List<DuelAction>, seat: Int, aside: Boolean): Boolean {
         val g = d.game ?: return false
         if (left) { d.problem = NetReplay.LEFT; return false }
-        val r = DuelHost.act(g, seat, actions, windows(), forceNext, Duels.now(), by = d.provenance())
-        forceNext = false
+        val r = DuelHost.act(g, seat, actions, windows(), forceNext, Duels.now(), by = d.provenance(), aside = aside)
+        if (!aside) forceNext = false
         // A move made after asking to take back the last one: the ask is over.
-        if (actions.any { !it.social }) hostAskedTakeBack = false
+        if (!aside && actions.any { !it.social }) hostAskedTakeBack = false
         if (!r.ok) { d.problem = r.problem; return false }
         d.game = r.game
         d.problem = null
@@ -348,14 +348,19 @@ internal class DuelNet(private val d: Duels) : TableNet {
     /** [seat]'s last move undone on the host's table, when it is that seat's. */
     private fun takeBack(seat: Int) {
         val g = d.game ?: return
-        if (g.lastMove?.seat != seat) {
+        // The shuffle after the host's look is nobody's move: the one before it is what was asked about.
+        var at = g
+        while (DuelHost.looked(at)) at = at.undoMove()
+        if (at.lastMove?.seat != seat) {
             // Whoever asked hears why, as a guest of the Lounge does.
             val why = "The last move is not theirs to take back"
             if (seat == 0) d.problem = why else link?.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Refused(0, why))
             return
         }
         // Words said since the move stay, before it now: the guest is sent the log from there again.
-        val next = g.undoMove()
+        var next = at.undoMove()
+        // And the Deck's order, which the host saw, does not come back with it.
+        if (at !== g) next = DuelHost.act(next, 0, listOf(DuelAction.Shuffle(0, PileKind.DECK)), windows(), at = Duels.now(), by = d.provenance(), aside = true).game
         d.game = next
         sentTo = minOf(sentTo, next.sharedWith(g))
         d.save()

@@ -546,7 +546,7 @@ impl Seminars {
         };
         let of = if kotlin::is_blank(&s.deck_name) { "a deck" } else { &s.deck_name };
         let name = format!("Seminar \u{b7} {of}");
-        if app.with(|duels: &mut Duels, _| duels.open_game(&name, &game)) {
+        if app.with(|duels: &mut Duels, app| duels.open_game(app, &name, &game)) {
             app.go(PageId::Duel, None);
         }
     }

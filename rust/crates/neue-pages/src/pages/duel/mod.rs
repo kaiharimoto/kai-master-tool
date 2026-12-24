@@ -450,11 +450,7 @@ impl Duel {
             match what {
                 "earlier" => duels.turn_rows(-1),
                 "later" => duels.turn_rows(1),
-                "shuffle" => {
-                    let seat = duels.strip.map_or(duels.bottom, |(seat, _)| seat);
-                    duels.shuffle(app, seat);
-                    duels.strip = None;
-                }
+                "shuffle" => duels.shuffle_and_close(app),
                 _ => duels.close_strip(app),
             }
             return true;

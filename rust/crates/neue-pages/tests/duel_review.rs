@@ -34,7 +34,7 @@ fn on_disk(t: &Table) -> ReviewBook {
 /// The replay kept and on the table, standing at its end.
 fn watched(t: &mut Table) {
     t.duels(|d, app| assert!(d.save_replay(app, "Reviewed")));
-    t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(usize::MAX))));
+    t.duels(|d, app| assert!(d.open_replay(app, &format!("r{MOMENT}"), Some(usize::MAX))));
 }
 
 /// A turn ended at once on the ladder's cards. The end is among the ways the search weighs where nothing in the hand would be
@@ -111,7 +111,7 @@ fn a_review_stopped_is_kept_as_far_as_it_went_and_leaving_the_page_stops_it() {
     assert!(t.window.mentions("Reviewed: nothing judged"), "{:?}", t.window.said());
     t.key("escape");
     std::fs::remove_file(book_file(&t)).expect("removed");
-    t.duels(|d, _| d.open_replay(&format!("r{MOMENT}"), None));
+    t.duels(|d, app| d.open_replay(app, &format!("r{MOMENT}"), None));
     t.click("duel:replay:review");
     t.window.go(PageId::Decks);
     let begun = std::time::Instant::now();
@@ -261,7 +261,7 @@ fn a_review_that_cannot_be_read_is_left_and_not_made_again_over_it() {
     hands.app.folder = folder;
     t.window.hands = hands;
     t.window.go(PageId::Duel);
-    t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), None)));
+    t.duels(|d, app| assert!(d.open_replay(app, &format!("r{MOMENT}"), None)));
     t.click("duel:replay:review");
     assert!(t.note().contains("cannot be read by this version"), "{}", t.note());
     assert!(!t.duel().reviewing());

@@ -153,7 +153,7 @@ class DuelMatches internal constructor(private val d: Duels) : LiveMatch {
         models = choice.seats.map { ModelNames.short(it.model).ifBlank { it.name } }
         sessions = sessionIds
         d.closeReplay()
-        d.strip = null
+        d.endLook()
         d.clearSelection()
         val match = AiMatch(
             table, players, engineList, Duels::now,

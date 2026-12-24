@@ -849,9 +849,21 @@ class Duels(val store: DuelStore) {
         focusPart.pileShut()
         if (searches(open)) {
             // Whatever the table waits on, what was seen is not left lying in its order.
-            network.forceNext = true
-            act(DuelAction.Shuffle(open.first, PileKind.DECK), open.first)
+            network.hostAct(listOf(DuelAction.Shuffle(open.first, PileKind.DECK)), open.first, aside = true)
         } else if (open.second == PileKind.DECK) offerShuffle = open.first to now() + SHUFFLE_OFFER_MS
+    }
+
+    /** Something else is put on the table: the host's own Deck, laid open, is shut as its ✕ shuts it. */
+    fun endLook() {
+        if (searches(strip)) closeStrip()
+        strip = null
+    }
+
+    /** "Shuffle and close" over an open Deck: shutting the host's own at a table of two shuffles it already. */
+    fun shuffleAndClose(seat: Int) {
+        if (searches(strip)) { closeStrip(); return }
+        act(DuelAction.Shuffle(seat, PileKind.DECK), seat)
+        strip = null
     }
 
     private var saveJob: Job? = null
