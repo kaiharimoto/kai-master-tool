@@ -43,6 +43,7 @@ mod duel_net;
 mod duel_search;
 mod duel_series;
 mod duel_shortcuts;
+mod duel_stores;
 mod duel_table;
 mod duel_tables;
 mod duel_talk;
@@ -371,6 +372,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-files", at_least: 22, answer: train::mapper_files },
     LaneRunner { name: "mapper-library", at_least: 42, answer: mapper::mapper_library },
     LaneRunner { name: "mapper-puzzle", at_least: 20, answer: mapper::mapper_puzzle },
+    LaneRunner { name: "mapper-replay", at_least: 6, answer: mapper::mapper_replay },
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
@@ -413,6 +415,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "search-value", at_least: 88, answer: duel_search::search_value },
     LaneRunner { name: "search-versions", at_least: 34, answer: duel_search::search_versions },
     LaneRunner { name: "search-words", at_least: 17, answer: duel_search::search_words },
+    LaneRunner { name: "duel-stores", at_least: 60, answer: duel_stores::duel_stores },
     LaneRunner { name: "table-cue", at_least: 163, answer: duel_search::table_cues },
     LaneRunner { name: "search-worlds", at_least: 148, answer: duel_search::search_worlds },
     LaneRunner { name: "decks", at_least: 6, answer: runners::decks },

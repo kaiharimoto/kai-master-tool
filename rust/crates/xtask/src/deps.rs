@@ -16,7 +16,7 @@
 //!   so the parity lanes, the wrong ports, the store and the core build without it; every other toolkit, and the
 //!   windowing, drawing and text packages one is built on, is refused anywhere ([`TOOLKITS`]). Android's own packages
 //!   ([`ANDROID`]: `GameActivity`'s glue, the NDK's bindings, EGL's contexts; `docs/rust/R5.md`) may be used only by the
-//!   Android app.
+//!   Android app, and the engine a trained network runs on ([`ENGINE`]) only by `neue-prior`, for the desktop's.
 //! - **Names of its own.** Kotlin's updater, its keeper and its scripts find the shipping app by its program's name
 //!   and end it by that name. Nothing this workspace builds may carry one of the Kotlin app's names
 //!   (`neue_profile::production_name`), so nothing the preview installs can be taken for it.
@@ -98,11 +98,22 @@ const NETWORKED: [&str; 5] = ["neue-ai", "neue-android", "neue-app", "neue-net",
 /// The one crate that may use [`CLIENT`] itself: every request goes through its host list.
 const CLIENT_USER: [&str; 1] = ["neue-net"];
 
+/// What runs the Mapper's trained network (`docs/phases/M.md` §4.4): the core, the pages and the parity lanes know only the
+/// seam it stands behind (`PriorNet`), and a phone, which trains nothing, does not carry it.
+const ENGINE: [&str; 5] = ["ort", "tract", "tract-core", "tract-hir", "tract-onnx"];
+
+/// The crates that may reach [`ENGINE`]: `neue-prior`, and the desktop's app through it.
+const TRAINED: [&str; 2] = ["neue-app", "neue-prior"];
+
+/// The one crate that may use [`ENGINE`] itself.
+const ENGINE_USER: [&str; 1] = ["neue-prior"];
+
 /// The chosen toolkit's packages (`docs/rust/R0.md`, `docs/rust/R3.md`): allowed only under [`DRAWING`].
 const CHOSEN: [&str; 3] = ["skia-bindings", "skia-safe", "winit"];
 
 /// The workspace's crates that draw, and the only ones whose graphs may hold the [`CHOSEN`] toolkit.
-const DRAWING: [&str; 6] = ["neue-android", "neue-app", "neue-host", "neue-kit", "neue-operator", "neue-pages"];
+const DRAWING: [&str; 7] =
+    ["neue-android", "neue-app", "neue-guest", "neue-host", "neue-kit", "neue-operator", "neue-pages"];
 
 /// The Android app's own packages (`docs/rust/R5.md`): `GameActivity`'s glue, the NDK's bindings and EGL's contexts.
 /// Allowed only as [`ANDROID_REACH`] and [`ANDROID_USER`] say.
@@ -247,7 +258,7 @@ struct Placement {
 }
 
 /// Where the chosen toolkit, the one network client and Android's own packages may be.
-const PLACEMENTS: [Placement; 3] = [
+const PLACEMENTS: [Placement; 4] = [
     Placement {
         packages: &CHOSEN,
         reach: &DRAWING,
@@ -265,6 +276,12 @@ const PLACEMENTS: [Placement; 3] = [
         reach: &ANDROID_REACH,
         direct: &ANDROID_USER,
         what: "Android's own packages, which only neue-android may use",
+    },
+    Placement {
+        packages: &ENGINE,
+        reach: &TRAINED,
+        direct: &ENGINE_USER,
+        what: "the engine a trained network runs on, which only neue-prior may use and only it and the desktop's app may reach",
     },
 ];
 
@@ -591,6 +608,41 @@ mod tests {
     }
 
     #[test]
+    fn the_network_s_engine_is_used_only_by_neue_prior_and_reached_only_by_it_and_the_desktop_s_app() {
+        let package = |id: &str, name: &str| {
+            serde_json::json!({ "id": id, "name": name, "version": "0.0.0", "license": "MIT",
+                "targets": [{ "name": name.replace('-', "_") }] })
+        };
+        let judged = |pages: &[&str], app: &[&str], android: &[&str]| {
+            let mut whole = graph(&[
+                package("prior", "neue-prior"),
+                package("pages", "neue-pages"),
+                package("app", "neue-app"),
+                package("android", "neue-android"),
+                package("registry:tract", "tract"),
+            ]);
+            whole["workspace_members"] = serde_json::json!(["core", "prior", "pages", "app", "android"]);
+            whole["resolve"] = serde_json::json!({ "nodes": [
+                { "id": "core", "dependencies": ["serde"] },
+                { "id": "prior", "dependencies": ["core", "registry:tract"] },
+                { "id": "pages", "dependencies": pages },
+                { "id": "app", "dependencies": app },
+                { "id": "android", "dependencies": android },
+                { "id": "serde", "dependencies": [] },
+                { "id": "registry:tract", "dependencies": [] },
+            ] });
+            judge(&whole).map(|_| ())
+        };
+        judged(&["core"], &["pages", "prior"], &["pages"]).expect("the desktop's app reaches it through neue-prior");
+        let why = judged(&["core", "prior"], &["pages"], &["core"]).expect_err("the pages know the seam alone");
+        assert!(why.contains("neue-pages: reaches tract, the engine a trained network runs on"), "{why}");
+        let why = judged(&["core"], &["pages", "registry:tract"], &["pages"]).expect_err("the app hands it on");
+        assert!(why.contains("neue-app: uses tract itself, the engine"), "{why}");
+        let why = judged(&["core"], &["pages"], &["prior"]).expect_err("a phone trains nothing");
+        assert!(why.contains("neue-android: reaches tract, the engine"), "{why}");
+    }
+
+    #[test]
     fn the_lists_are_sorted_and_single() {
         assert!(NETWORK.windows(2).all(|pair| pair[0] < pair[1]), "sorted, so a duplicate or a typo shows in review");
         assert!(TOOLKITS.windows(2).all(|pair| pair[0] < pair[1]), "sorted, so a duplicate or a typo shows in review");
@@ -607,6 +659,9 @@ mod tests {
         );
         assert!(ANDROID.iter().all(|name| refused(name).is_none()), "Android's packages are allowed by place");
         assert!(ANDROID_USER.iter().all(|name| DRAWING.contains(name)), "the Android app draws");
+        assert!(ENGINE.windows(2).all(|pair| pair[0] < pair[1]), "sorted, so a typo shows in review");
+        assert!(ENGINE_USER.iter().all(|name| TRAINED.contains(name)), "what uses the engine reaches it");
+        assert!(ENGINE.iter().all(|name| refused(name).is_none()), "the engine is allowed by place");
     }
 
     #[test]

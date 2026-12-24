@@ -7,16 +7,18 @@
 #![allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin's `endsWith`: case for case.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use neue_core::ai::chat::is_seat_text;
 use neue_core::backup::paths;
+use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
-use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal, Version};
+use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
 use neue_core::sync::{sync_engine, synced_deck};
 use neue_profile::DataRoot;
 
+use super::art::{self, Art};
 use super::memory;
 use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
@@ -81,6 +83,8 @@ pub(super) struct Items<'a> {
     pub changed: RefCell<Changed>,
     /// How many things changed here stay here, a newer version of each waiting on the shelf to be read.
     pub waiting: Cell<usize>,
+    /// What went and came of the guides' artwork.
+    pub art: Cell<Art>,
     /// The library's mark, where what comes may be written down as agreed before the sync ends.
     pub agrees: RefCell<Option<String>>,
     /// Each item's hash as the sync found it.
@@ -99,6 +103,7 @@ impl<'a> Items<'a> {
             version: version.to_string(),
             changed: RefCell::default(),
             waiting: Cell::default(),
+            art: Cell::default(),
             agrees: RefCell::default(),
             found: RefCell::default(),
             clock,
@@ -370,6 +375,22 @@ impl SyncLocal for Items<'_> {
         let at = place(path).ok_or_else(|| SyncError::Fault(format!("{path} is no guide's")))?;
         self.file(path, &at, bytes, expected, GUIDE_MOVED)?;
         self.change("guides");
+        Ok(())
+    }
+
+    fn sync_guide_art(
+        &self,
+        store: &dyn SyncStore,
+        agreed: &HashOrdered<Version>,
+        known: Option<&HashSet<String>>,
+    ) -> Result<(), SyncError> {
+        let art =
+            art::carry(&self.root, store, agreed, known, |path| paths::guide_deck(path).and_then(|_| place(path)));
+        if art.received > 0 {
+            self.change("ai");
+            self.change("guides");
+        }
+        self.art.set(art);
         Ok(())
     }
 

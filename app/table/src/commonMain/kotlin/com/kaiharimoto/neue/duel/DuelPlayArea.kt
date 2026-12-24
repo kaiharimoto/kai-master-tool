@@ -42,7 +42,8 @@ import com.kaiharimoto.neue.theme.Nu
  * drawers where there is no room for them, what the table waits on over its top edge, and the Spotlight over it all.
  * Neue's Duel page and the Lounge's browser table both compose this, so a friend in a browser sees kai's table.
  * Everything about the table's size is [DuelLayouter]'s; this only gives it the room. The app's own pieces come in:
- * the log's head ([logHead]) and, at a networked table, the bar of what it waits on ([netBar]).
+ * the log's head ([logHead]). What a networked table waits on ([NetBar]) is over the table's top edge, and on a phone in a
+ * row of its own, which the page round this places.
  */
 @Composable
 fun DuelPlayArea(
@@ -53,7 +54,6 @@ fun DuelPlayArea(
     phone: Boolean,
     modifier: Modifier = Modifier,
     logHead: @Composable () -> Unit = {},
-    netBar: (@Composable () -> Unit)? = null,
 ) {
     val c = Nu.colors
     val prefs = h.duelPrefs
@@ -106,7 +106,7 @@ fun DuelPlayArea(
         // What a networked table waits on, over its top edge: never a row that pushes the cards down.
         // Over the table's own width, between the rails, never over their heads.
         val across = Modifier.offset(layout.field.left.dp, 4.dp).width((layout.phases.right - layout.field.left).dp)
-        if (netBar != null) Box(Modifier.zIndex(95f).then(across)) { netBar() }
+        if (duels.role != null && !phone) Box(Modifier.zIndex(95f).then(across)) { NetBar(h, duels, overlay = true) }
         // The other seat's ask to move on, for the turn player to answer (1.0.79).
         if (game.state.proposal != null && replay == null && !duels.spectating) {
             Box(Modifier.zIndex(96f).then(across)) { ProposalBar(duels, game.state) }

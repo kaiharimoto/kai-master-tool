@@ -15,6 +15,7 @@ use crate::builder::{
 };
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
+use crate::effects::coverage;
 use crate::inspector::{self, INSPECT};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
@@ -80,7 +81,7 @@ impl Page for Builder {
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let written = self.writing.as_ref().map(|w| (w.name.clone(), w.field.text().to_string(), w.field.caret()));
-        app.builder.written.replace(written);
+        app.builder.typing.replace(written);
         app.builder.scrolled.set(Scrolled {
             filters: app.scrolled(FILTERS_SCROLL),
             card: app.scrolled(CARD_SCROLL),
@@ -185,6 +186,7 @@ impl Page for Builder {
                 let least = drawn.placed.press_at(UNDO).is_none();
                 app.menu = Some(menus::builder_more(app, drawn.below(MORE), least));
             }
+            coverage::WRITE => coverage::not_written(app),
             name if name == drafting::DRAFT_NAME || name.starts_with(drafting::NAME) => {
                 app.builder.let_go_of_search();
                 self.writing = kept(&app.builder, name).map(|says| Writing::new(name, &says, false));

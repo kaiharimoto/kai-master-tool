@@ -766,7 +766,7 @@ fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Devi
     pair.desk.write("sync/shelf.json", &item);
     let waiting = |desk: &Device, place: &dyn SyncStore| {
         let who = Who { name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
-        let (done, _, waiting) = run_once(place, "here", &who, desk, None);
+        let (done, _, waiting, _) = run_once(place, "here", &who, desk, None);
         done.expect("synced");
         waiting
     };

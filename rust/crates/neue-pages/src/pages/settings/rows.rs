@@ -25,7 +25,7 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use super::forms::Forms;
-use super::{ROW, lab, operator, remote, running, seminar, site, swarm, sync};
+use super::{ROW, lab, lounge, operator, remote, running, seminar, site, swarm, sync};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
@@ -248,11 +248,12 @@ pub(super) fn listed(
         SettingsTopic::Sync => sheet.sync(),
         SettingsTopic::Site => sheet.site(),
         SettingsTopic::Offline => sheet.offline(),
+        SettingsTopic::Lounge => sheet.lounge(),
         SettingsTopic::Updates => sheet.updates(),
         SettingsTopic::Diagnostics => sheet.diagnostics(),
         SettingsTopic::Licences => sheet.licences(),
         SettingsTopic::Operator if sheet.operator() => {}
-        _ => sheet.absent(topic),
+        SettingsTopic::Operator => sheet.absent(topic),
     }
     let missing = asked.is_some_and(|asked| !sheet.labels.iter().any(|shown| catalog::matches_row(asked, shown)));
     Listed { rows: sheet.rows, missing }
@@ -691,6 +692,9 @@ pub(super) fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
 
 /// What pressing `name` does.
 pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    if lounge::chose(app, name) {
+        return Outcome::done();
+    }
     if let Some(took) = sync::chose(app, forms, name).or_else(|| site::chose(app, forms, name)) {
         return took;
     }
@@ -793,9 +797,11 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 /// The page opened: what it shows of files is read again.
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
+    lounge::opened(app);
     crate::ai::swarm::campaigns::reread(app);
     lab::opened(app);
     crate::site::refresh(app);
+    lounge::opened(app);
     turned(app);
 }
 

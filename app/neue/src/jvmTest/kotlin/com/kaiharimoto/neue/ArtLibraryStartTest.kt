@@ -1,6 +1,9 @@
 package com.kaiharimoto.neue
 
 import com.kaiharimoto.neue.art.ArtLibrary
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.CardId
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +42,26 @@ class ArtLibraryStartTest {
             art.start()
             assertTrue(art.sweeping, "a window started over a catalogued pool, and nothing started the sweep")
             assertEquals(1, art.holding)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    /** B725: a card whose picture's address is none closed the app at every start. It has no picture, and the sweep goes on. */
+    @Test
+    fun anAddressThatIsNoneIsACardWithoutAPicture() {
+        val thrown = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> thrown += e })
+        try {
+            val art = ArtLibrary(Files.createTempDirectory("art").toFile(), scope)
+            art.start()
+            val wrong = listOf("u1", "", "not an address", "file:///made/up.jpg", "https://", "https:///x.jpg")
+            art.catalogue(wrong.mapIndexed { i, url -> Card(CardId(900_000_001 + i), "Made-up $i", "Normal Monster", "normal", imageUrl = url) })
+            val until = System.currentTimeMillis() + 10_000
+            while (art.unavailable < wrong.size && thrown.isEmpty() && System.currentTimeMillis() < until) Thread.sleep(20)
+            assertTrue(thrown.isEmpty(), "${thrown.firstOrNull()}")
+            assertEquals(wrong.size, art.unavailable)
+            assertTrue(ArtLibrary.isAddress("https://images.example.test/cards/1.jpg"))
         } finally {
             scope.cancel()
         }

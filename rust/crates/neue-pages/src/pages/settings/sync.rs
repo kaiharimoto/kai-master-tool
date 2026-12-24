@@ -117,7 +117,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, name: &str) -> Option<Outc
             }
             RENAME => rename(app, forms),
             NOW => sync::sync_now(app),
-            SIGN_IN => sync::sign_in(app, None),
+            SIGN_IN => sync::sign_in(app),
             SIGN_OUT => sync::sign_out(app),
             FINISH => finish(app, forms),
             _ => return None,
@@ -211,7 +211,8 @@ impl Sheet<'_> {
         let mut said = Vec::new();
         if let Some(folder) = folder {
             let words = kit.words_line(&sync::folder_label(app, folder), false, TextAlign::Left);
-            said.push(words.outside(vec![Modifier::WidthIn(0, self.px(320.0))]));
+            // Change has its room first: beside a long path it was given none (B552).
+            said.push(words.outside(vec![Modifier::WidthIn(0, self.px(320.0))]).weighted(1.0, false));
         }
         let words = if folder.is_some() { "Change" } else { "Choose folder" };
         said.push(self.action(CHOOSE, words, ActionStyle { opens: true, ..PLAIN }, None));

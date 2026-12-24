@@ -151,3 +151,8 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 - **Agents together against one** (`neue-ai/src/crew_trial.rs`): it ends with the dialog, as Kotlin's does, and is kept nowhere.
 - **Other than Kotlin**: a series' record that is there and does not read is left as it is and nothing is played over it; a
   plan belongs to the deck it was made for.
+- **Two ports met** when `claude/lucid-franklin-yc4auk` was merged (24 December): the playbook's series is this one alone, and
+  the hunt's `neue-pages/src/playbook_series.rs` is gone, its test of the table's seat kept (`tests/playbook_series.rs`). The
+  ladder's file is read by one codec, which tells a book that does not read (`read`) from an empty one (`decode`).
+- **Still twice in `neue-ai`**: the questions (`exams.rs`; the hunt's `scores.rs`) and agents together against one
+  (`crew_trial.rs`; the hunt's `trials.rs`, which has the advisor's trial too). Test scores' page runs the first of each.

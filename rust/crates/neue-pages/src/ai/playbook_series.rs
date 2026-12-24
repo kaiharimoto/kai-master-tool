@@ -12,6 +12,7 @@
 //! Not here: a run guessing their hands by a package of Ai's code, which no page of Kotlin's offers.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::playbook::line_hints;
@@ -36,8 +37,7 @@ use neue_profile::DataRoot;
 use neue_store::decks;
 
 use super::memory::{on_disk, to_disk};
-use crate::pages::duel::reviews::version_in_use;
-use crate::pages::duel::store::Store;
+use crate::pages::duel::version_of;
 use crate::shell::{App, Held};
 use crate::tools::learn;
 use crate::webs::{self, Webs};
@@ -104,7 +104,7 @@ struct Input {
     mine: SeriesDeck,
     field: Vec<Opponent>,
     book: Option<Playbook>,
-    cards: Vec<Card>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
     version: SearchVersion,
     clock: fn() -> i64,
@@ -143,9 +143,9 @@ impl Input {
             mine,
             field,
             book: learn::view(app, deck),
-            cards: app.builder.cards.cards().to_vec(),
+            cards: Arc::clone(&app.builder.cards),
             root: app.folder.clone(),
-            version: version_in_use(&Store::new(app.folder.clone())),
+            version: version_of(app),
             clock: library::now,
         })
     }
@@ -164,7 +164,7 @@ impl Input {
             return Err("The deck is in no web with other decks: the series plays against the web's field.".to_string());
         }
         let was = kept(self.root.as_ref(), &self.deck)?;
-        let (kit, pool) = effects::kit(self.root.as_ref(), self.cards.clone());
+        let (kit, pool) = (effects::kit(self.root.as_ref(), &self.cards), Arc::clone(&self.cards));
         let lines = self.lines(&kit, &pool).len();
         if lines == 0 {
             return Err(
@@ -180,7 +180,7 @@ impl Input {
     /// Every deal played by both, and the verdict kept, with the version of the deck it is of; none for a run that was stopped.
     fn played(self, plan: &Plan, asked: &Asked, tell: &Tell<Told>) -> Result<Option<(Verdict, String)>, String> {
         let was = kept(self.root.as_ref(), &self.deck)?;
-        let (kit, pool) = effects::kit(self.root.as_ref(), self.cards.clone());
+        let (kit, pool) = (effects::kit(self.root.as_ref(), &self.cards), Arc::clone(&self.cards));
         let lines = self.lines(&kit, &pool);
         let is_extra = |c: CardId| pool.by_id(c).is_some_and(Card::is_extra_deck);
         let rig = Rig { kit: &kit, is_extra: &is_extra, turns: match_series::TURNS };
@@ -581,7 +581,7 @@ mod tests {
     use neue_core::model::card::{Card, CardId};
     use neue_core::model::deck::Deck;
 
-    use super::{Came, Input, Opponent, SeriesDeck, Told, Work, kept, player_series, record};
+    use super::{Arc, Came, CardIndex, Input, Opponent, SeriesDeck, Told, Work, kept, player_series, record};
     use crate::shell::Waker;
 
     fn card(n: i32) -> Card {
@@ -613,12 +613,13 @@ mod tests {
             mine: deck("d", 1),
             field: vec![Opponent { deck: deck("o", 3), share: 1.0 }],
             book: playbook::read(Some(&book), "d"),
-            cards: (1..=20).map(card).collect(),
+            cards: Arc::new(CardIndex::build((1..=20).map(card).collect())),
             root: Some(root.clone()),
             version: neue_core::duel::search::search_version::v0(),
             clock: || 77,
         };
-        let (kit, pool) = crate::effects::kit(Some(&root), input().cards);
+        let pool = input().cards;
+        let kit = crate::effects::kit(Some(&root), &pool);
         assert_eq!(input().lines(&kit, &pool).len(), 1, "the candidate has a line to read");
         for tries in 1..=2 {
             // One seed of the field in place of all of them.

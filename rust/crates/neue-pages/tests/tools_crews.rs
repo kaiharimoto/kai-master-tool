@@ -33,6 +33,8 @@ struct Double {
     profile: Option<RunProfile>,
     spent: Option<String>,
     claims: Vec<Claim>,
+    /// One more it claims, a world made once the test runs.
+    world: Arc<Mutex<Option<String>>>,
     outside: Arc<Mutex<Vec<String>>>,
     /// The one task that read it; every one when none is named.
     whose: Option<&'static str>,
@@ -64,7 +66,8 @@ impl Crews for Double {
         Box::new(move |_| Poll::Ready(spent.clone()))
     }
     fn claims_of(&self, _: &Agent) -> Vec<Claim> {
-        self.claims.clone()
+        let world = self.world.lock().unwrap().as_ref().map(|id| claim(&format!("world:{id}")));
+        self.claims.iter().cloned().chain(world).collect()
     }
     fn ask(&mut self, agent: &Agent, tool: &str, title: &str, _: &str) -> Waits<Option<String>> {
         self.note(format!("asked by {} for {tool}: {title}", agent.label()));
@@ -1388,6 +1391,34 @@ fn a_world_changed_after_reading_outside_is_marked() {
     assert!(refused.is_error && u.told().is_empty());
 }
 
+/// What an agent changes in a world is marked by what the agent read, and not by what the root of its crew did.
+#[test]
+fn a_world_an_agent_changed_is_marked_by_its_own_reading() {
+    for (whose, marked) in [("t1", true), ("root", false)] {
+        let claimed = Arc::<Mutex<Option<String>>>::default();
+        let read = Double {
+            outside: Arc::new(Mutex::new(vec!["web_fetch https://page.example".into()])),
+            whose: Some(whose),
+            world: Arc::clone(&claimed),
+            ..Double::default()
+        };
+        let mut u = real(read).free();
+        u.w.hands.app.with(|w: &mut Worlds, app| {
+            assert!(w.create(app, "Clean", None, "you"));
+            *claimed.lock().unwrap() = w.open.as_ref().map(|open| open.id.clone());
+        });
+        let mut able = role("worker");
+        able.tools.push("world_write".into());
+        let write = r#"{"path":"b.txt","text":"what it read"}"#;
+        let said = u.call("world_write", write, by(agent(able, "conv")));
+        assert!(!said.is_error, "{whose}: {}", said.content);
+        u.told();
+        u.call("world_state", "{}", by(agent(role("scout"), "conv")));
+        let outside = u.told().iter().any(|told| told.starts_with("conv/t1 read Outside"));
+        assert_eq!(outside, marked, "{whose}");
+    }
+}
+
 /// The effects' folder, as every world sees it.
 struct Effects;
 
@@ -1407,6 +1438,19 @@ impl neue_pages::world::WorldMount for Effects {
     fn listed(&self, _: &App) -> Vec<String> {
         Vec::new()
     }
+}
+
+/// A world is told with its own runs, and another's with none.
+#[test]
+fn a_world_is_told_with_its_own_runs_alone() {
+    let mut u = real(Double::default()).free();
+    u.panel("world_new", r#"{"title":"First"}"#);
+    let first = u.w.hands.app.held::<Worlds>().and_then(|w| w.open.clone()).expect("a world").id;
+    u.panel("world_new", r#"{"title":"Second"}"#);
+    u.panel("world_run", r#"{"code":"print('a line')","lang":"js"}"#);
+    assert!(u.panel("world_state", "{}").content.contains("a line"));
+    let other = u.panel("world_state", &format!(r#"{{"world_id":"{first}"}}"#)).content;
+    assert!(other.contains("First") && !other.contains("Last runs") && !other.contains("a line"), "{other}");
 }
 
 /// What every world shares can be marked for none of them, so a crew's task that read outside does not write there.

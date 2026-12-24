@@ -1106,6 +1106,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "operator-decisions",
         file: DECIDE,
+        from: "let source = one_line::of(source, one_line::MAX, false);",
+        to: "",
+        what: "a file's name that starts a line of its own",
+    },
+    Mutant {
+        lane: "operator-decisions",
+        file: DECIDE,
+        from: "kotlinx::decode::<Doc>(text, &LENIENT).ok().map(|d| d.changes)",
+        to: "Some(kotlinx::decode::<Doc>(text, &LENIENT).map(|d| d.changes).unwrap_or_default())",
+        what: "a store that does not read taken for an empty one",
+    },
+    Mutant {
+        lane: "operator-decisions",
+        file: DECIDE,
         from: "matches!(self, Self::Person | Self::Unknown)",
         to: "matches!(self, Self::Person)",
         what: "a record that names no one not read as kai's",

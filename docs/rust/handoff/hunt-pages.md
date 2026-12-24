@@ -61,6 +61,10 @@
 - **B710, B712, B714** are mended and B711 was already (their rows). `tests/editing.rs` had half of two mends again, and `ai_settings`' law took
   a local called `ceiling` for a write of the setting.
 - **To build the app here** since the sound came: `apt-get install libasound2-dev`.
+- **Present** (R7.7): 760 random runs of 90 steps at eight sizes, and by eye at 360 dp, lying down and at 1000 × 700. Nothing stopped it, no
+  two slides had one id, and every presentation undone whole and done again was the same. Upright on a phone its editor has no room, but the
+  phone is laid down for it, as Kotlin's is. Recording a take was not run: there is no camera here.
+- B712 and B714 passed critic A.
 - **Next**: each test file twenty times under load on this base; then a last pass.
 - **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
   beside it, and passed alone and in the whole file after. It leans on real time somewhere.

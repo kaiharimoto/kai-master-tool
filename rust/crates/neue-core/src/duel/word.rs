@@ -2,11 +2,11 @@
 //!
 //! In Kotlin a copy of such a text is a reference. The engine tags every action it makes with three of them and binds
 //! its picks by name, so the port keeps them as references too: a word the engine itself says is the program's own
-//! text, any other is shared by all who hold it. It reads, compares and is written as the `String` it stands for.
+//! text, any other is shared by all who hold it, on any thread. It reads, compares and is written as the `String` it stands for.
 
 use std::fmt;
 use std::ops::Deref;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::json::Element;
 use crate::kotlinx::{Config, Failure, Key, Typed};
@@ -17,7 +17,7 @@ pub enum Word {
     /// One the engine says itself.
     Known(&'static str),
     /// One read from a script or a file.
-    Read(Rc<str>),
+    Read(Arc<str>),
 }
 
 impl Word {
