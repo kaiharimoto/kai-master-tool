@@ -26,7 +26,7 @@ use neue_net::live::Stop;
 
 use self::batches::Batches;
 use crate::crews::running::{App, Crews};
-use crate::remote::Files;
+use crate::remote::{Files, kept};
 
 /// Every item of a brain, as the stores say its state is for a view of it (`BrainRead.items`).
 pub type Items = Box<dyn Fn(&BrainView) -> Vec<BrainItem> + Send + Sync>;
@@ -160,8 +160,9 @@ impl Sleep {
 
     pub(crate) fn sight(&self, deck: &str) -> Option<Sight> {
         let (brain, files) = (self.0.home.brain(deck)?, &self.0.files);
-        let marks = sleep::read_marks(files.read(&sleep::marks_path(deck)).as_deref())?;
-        let archive = sleep::read_archive(files.read(&sleep::archive_path(deck)).as_deref())?;
+        // Whole or not at all: a Keep writes each of them again, so one that does not read is never taken for none.
+        let marks = sleep::read_marks(kept(&**files, &sleep::marks_path(deck)).ok()?.as_deref())?;
+        let archive = sleep::read_archive(kept(&**files, &sleep::archive_path(deck)).ok()?.as_deref())?;
         let Brain { book, guide, ledger, checks, items } = brain;
         Some(Sight { view: BrainView { guide, ledger, marks, archive, checks, ..BrainView::new(book) }, items })
     }
@@ -230,7 +231,7 @@ impl Sleep {
     pub fn decide(&self, deck: &str, n: i32, op: i32, keep: bool) -> Result<SleepRecord, String> {
         let _deciding = self.0.deciding.lock().unwrap_or_else(PoisonError::into_inner);
         let files = &self.0.files;
-        let record = sleep::read_record(files.read(&sleep::record_path(deck, n)).as_deref());
+        let record = sleep::read_record(kept(&**files, &sleep::record_path(deck, n))?.as_deref());
         let mut record = record.ok_or("That sleep is gone.")?;
         if self.sleeps(deck).first().map(|r| r.n) != Some(n) {
             return Err("Only the latest sleep's changes can be kept or undone: the ones before are folded in.".into());
@@ -261,7 +262,7 @@ impl Sleep {
         // never held, and every later Keep would be refused.
         if after.guide != before.guide {
             let path = ai_memory::path(MemoryKind::Guide, Some(deck));
-            let doc = files.read(&path).map(|text| ai_memory::parse(&text));
+            let doc = kept(&**files, &path)?.map(|text| ai_memory::parse(&text));
             let preamble = doc.map_or_else(Vec::new, |doc| doc.preamble);
             files.write(&path, Some(&MemoryDoc { preamble, entries: after.guide.clone() }.render()))?;
         }

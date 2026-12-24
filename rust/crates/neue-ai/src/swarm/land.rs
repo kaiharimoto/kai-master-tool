@@ -83,7 +83,12 @@ impl Swarms {
     }
 
     /// `landKeep(d, decided, recovered)`: `recovered` is the intent of a Keep whose entries landed before the app was stopped.
-    pub(super) fn land_keep(&self, d: &Draft, decided: &JournalEntry, recovered: Option<&JournalEntry>) -> String {
+    pub(super) fn land_keep(
+        &self,
+        d: &Draft,
+        decided: &JournalEntry,
+        recovered: Option<&JournalEntry>,
+    ) -> Result<String, String> {
         let waits = |why: &str, wait_for: &str| self.waits(d, WAITING, why, wait_for, Some(decided));
         if !self.on() {
             return waits(OFF_LANDS, READ);
@@ -114,7 +119,7 @@ impl Swarms {
 
     /// `recoverHeld(d, decided, intent)`: read again under the claim, its lines checked as any Keep's; gone since, it is judged
     /// afresh.
-    fn recover_held(&self, d: &Draft, decided: &JournalEntry, intent: &JournalEntry) -> String {
+    fn recover_held(&self, d: &Draft, decided: &JournalEntry, intent: &JournalEntry) -> Result<String, String> {
         let Some(stored) = self.stored(&d.deck) else {
             return self.waits(d, WAITING, "the playbook could not be read at Keep: the draft waits", READ, None);
         };
@@ -126,7 +131,7 @@ impl Swarms {
         self.prove_and_settle(d, decided, &Landed { undo: intent.undo.clone(), items: intent.items.clone(), ids })
     }
 
-    fn keep_held(&self, d: &Draft, decided: &JournalEntry) -> String {
+    fn keep_held(&self, d: &Draft, decided: &JournalEntry) -> Result<String, String> {
         let Some(stored) = self.stored(&d.deck) else {
             let why = "the playbook could not be read at Keep: the draft waits";
             return self.waits(d, WAITING, why, READ, Some(decided));
@@ -134,8 +139,8 @@ impl Swarms {
         let applied = match keep_apply::apply(&stored, d, self.now()) {
             Ok(applied) => applied,
             Err(why) => {
-                self.settle(d, REFUSED, refusal(decided, G7, why.clone()));
-                return format!("Refused: {why}");
+                self.settle(d, REFUSED, refusal(decided, G7, why.clone()))?;
+                return Ok(format!("Refused: {why}"));
             }
         };
         // Waiting with its decision before the intent is journalled: an end of the app between the save and the check leaves a
@@ -147,7 +152,7 @@ impl Swarms {
             wait_for: READ.to_string(),
             waited_at: 0,
             ..d.clone()
-        });
+        })?;
         let mut reasons = vec![KEEPING.to_string()];
         reasons.extend(decided.reasons.iter().cloned());
         let intent = JournalEntry {
@@ -157,7 +162,8 @@ impl Swarms {
             items: items.clone(),
             ..decided.clone()
         };
-        self.journal_now(&d.campaign, intent);
+        // No Keep without its intent on the disk: nothing has been written of it yet.
+        self.journal_now(&d.campaign, intent)?;
         if let Err(why) = self.0.sleep.save(&applied.book) {
             // Nothing landed: its intent stands beside a playbook without it, and it is judged again.
             let why = format!("the playbook could not be written at Keep ({why}): the draft waits");
@@ -170,7 +176,7 @@ impl Swarms {
 
     /// `takeBack(why)`: a Keep's entries out again; not, when they cannot be, which is said and the draft held: never
     /// journalled as kept by a later judging.
-    fn take_back(&self, d: &Draft, decided: &JournalEntry, landed: &Landed, why: &str) -> bool {
+    fn take_back(&self, d: &Draft, decided: &JournalEntry, landed: &Landed, why: &str) -> Result<bool, String> {
         let held = |why: String| {
             let line = JournalEntry {
                 outcome: JournalOutcome::Held,
@@ -182,23 +188,23 @@ impl Swarms {
                 agrees: None,
                 ..decided.clone()
             };
-            self.journal_now(&d.campaign, line);
-            self.save_draft(&Draft { state: HELD.to_string(), ..d.clone() });
-            false
+            self.journal_now(&d.campaign, line)?;
+            self.save_draft(&Draft { state: HELD.to_string(), ..d.clone() })?;
+            Ok(false)
         };
         let Some(now) = self.stored(&d.deck) else {
             return held(format!("{why}, and the playbook could not be read to take it back out"));
         };
         let back = keep_apply::undo(&now, &as_now(&landed.undo, Some(&now)));
         match back.and_then(|book| self.0.sleep.save(&book)) {
-            Ok(()) => true,
+            Ok(()) => Ok(true),
             Err(err) => held(format!("{why}, and it could not be taken back out cleanly: {err}")),
         }
     }
 
     /// `proveAndSettle(…)`: the check run again at Keep on the stored entries, which writes each one's check. A line it does not
     /// prove is taken back out and the draft refused; when it cannot run, the Keep is taken back and the draft waits.
-    fn prove_and_settle(&self, d: &Draft, decided: &JournalEntry, landed: &Landed) -> String {
+    fn prove_and_settle(&self, d: &Draft, decided: &JournalEntry, landed: &Landed) -> Result<String, String> {
         let kept = self.stored(&d.deck);
         let is_line = |id: &&String| kept.as_ref().and_then(|b| b.entry(id)).is_some_and(checked_kind);
         let lines: Vec<String> = landed.ids.iter().filter(is_line).cloned().collect();
@@ -210,8 +216,10 @@ impl Swarms {
             let proven = |id: &&String| after.as_ref().and_then(|b| b.entry(id)).is_some_and(Play::checked);
             let unproven: Vec<&str> = lines.iter().filter(|id| !proven(id)).map(String::as_str).collect();
             if let Some(why) = refused.first().filter(|_| !unproven.is_empty()) {
-                if !self.take_back(d, decided, landed, "the check at Keep could not run") {
-                    return "Held: the check at Keep could not run, and the Keep could not be taken back.".to_string();
+                if !self.take_back(d, decided, landed, "the check at Keep could not run")? {
+                    return Ok(
+                        "Held: the check at Keep could not run, and the Keep could not be taken back.".to_string()
+                    );
                 }
                 let why = format!("the check at Keep could not run ({}): the Keep waits", take(why, 160));
                 let wait_for = if self.0.home.engine_busy() { ENGINE } else { DECK };
@@ -219,20 +227,20 @@ impl Swarms {
             }
             if !unproven.is_empty() {
                 let why = format!("the check at Keep did not prove {}", unproven.join(", "));
-                if !self.take_back(d, decided, landed, &why) {
-                    return "Held: the check failed and the Keep could not be taken back.".to_string();
+                if !self.take_back(d, decided, landed, &why)? {
+                    return Ok("Held: the check failed and the Keep could not be taken back.".to_string());
                 }
-                self.settle(d, REFUSED, refusal(decided, G10, why.clone()));
-                return format!("Refused: {why}.");
+                self.settle(d, REFUSED, refusal(decided, G10, why.clone()))?;
+                return Ok(format!("Refused: {why}."));
             }
         }
         let undo = as_now(&landed.undo, self.stored(&d.deck).as_ref());
-        self.settle(d, KEPT, JournalEntry { outcome: JournalOutcome::Kept, undo, ..decided.clone() });
-        if decided.reverses.is_some() {
+        self.settle(d, KEPT, JournalEntry { outcome: JournalOutcome::Kept, undo, ..decided.clone() })?;
+        Ok(if decided.reverses.is_some() {
             "Kept.".to_string()
         } else {
             format!("Kept by the advisor: {}.", landed.ids.join(", "))
-        }
+        })
     }
 }
 

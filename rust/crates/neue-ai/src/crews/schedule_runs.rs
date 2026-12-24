@@ -93,7 +93,9 @@ impl Crews {
             turns: vec![brief],
             ..AiSession::new(conversation)
         });
-        self.reviews().outside().begun_here(conversation);
+        if let Err(why) = self.reviews().outside().begun_here(conversation) {
+            app.event(&format!("Schedule {}: its conversation is marked as this desk's for now alone: {why}", s.id));
+        }
         let failed = |why: &str| app.event(&format!("Schedule {} could not start: {why}", s.id));
         if let Err(why) = self.begin(conversation, &s.profile) {
             return failed(&why);

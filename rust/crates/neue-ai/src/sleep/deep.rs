@@ -99,6 +99,12 @@ impl Sleep {
         if !batches.ended(&record.batch).unwrap_or(false) {
             return Ok(Some(record));
         }
+        // One hand finishes it: a brain opened twice would ask what the batch left out twice, and pay twice. Kotlin does.
+        let Ok(_job) = self.job(deck, false) else { return Ok(Some(record)) };
+        let Some(record) = self.sleeps(deck).into_iter().find(|r| r.n == record.n) else { return Ok(None) };
+        if record.answers.is_some() {
+            return Ok(Some(record));
+        }
         let got = batches.results(&record.batch)?;
         let terms = Terms { connection, minutes: profile.minutes, profile };
         self.finish(&record, &got, true, &terms, stop).map(Some)

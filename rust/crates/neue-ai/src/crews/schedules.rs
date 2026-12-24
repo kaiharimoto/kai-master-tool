@@ -61,6 +61,11 @@ impl Schedules {
         core::read(self.files.read(PATH).as_deref())
     }
 
+    /// The list, to be written again: one that is there and does not read is never taken for none.
+    fn known(&self) -> Result<Vec<Schedule>, String> {
+        Ok(core::read(kept(&*self.files, PATH)?.as_deref()))
+    }
+
     fn write(&self, next: &[Schedule]) -> Result<(), String> {
         self.files.write(PATH, Some(&core::write(next).map_err(|why| why.what)?))
     }
@@ -122,8 +127,7 @@ impl Schedules {
     /// It was not kept.
     pub fn add(&self, s: &Schedule) -> Result<(), String> {
         let _turn = self.turn();
-        kept(&*self.files, PATH)?;
-        let mut all = self.read();
+        let mut all = self.known()?;
         all.retain(|other| other.id != s.id);
         all.push(s.clone());
         self.write(&all)?;
@@ -153,7 +157,7 @@ impl Schedules {
     /// It is still there.
     pub fn delete(&self, id: &str) -> Result<(), String> {
         let _turn = self.turn();
-        let mut all = self.read();
+        let mut all = self.known()?;
         let had = all.len();
         all.retain(|s| s.id != id);
         if all.len() == had { Ok(()) } else { self.write(&all) }
@@ -167,7 +171,7 @@ impl Schedules {
     /// One of them is still there.
     pub fn forget_here(&self) -> Result<(), String> {
         let _turn = self.turn();
-        let all = self.read();
+        let all = self.known()?;
         let kept = core::forget(&all, &self.id().unwrap_or_default());
         if kept != all {
             self.write(&kept)?;
@@ -183,11 +187,12 @@ impl Schedules {
     }
 
     /// `tick(now)`: what is due here at `now`, each handed to `run` with the conversation it begins; one whose last crew still
-    /// works, as `live` says, is skipped. Kept as run once each was handed on.
+    /// works, as `live` says, is skipped. Kept as run before any of them is handed on: one that cannot be written down would run
+    /// again every minute, each a paid crew.
     ///
     /// # Errors
     ///
-    /// They were run and could not be kept as run.
+    /// The list could not be read, or they could not be kept as run: none of them ran.
     pub fn tick(
         &self,
         now: i64,
@@ -195,19 +200,22 @@ impl Schedules {
         run: &mut dyn FnMut(&Schedule, &str),
     ) -> Result<Vec<Schedule>, String> {
         let _turn = self.turn();
-        let mut all = self.read();
+        let mut all = self.known()?;
         let due = core::due(&all, now, &self.id().unwrap_or_default(), &self.confirmed(), live);
         if due.run.is_empty() {
             return Ok(due.skipped);
         }
+        let conversation = |s: &Schedule| format!("sched-{}-{now}", s.id);
         for s in &due.run {
-            let conversation = format!("sched-{}-{now}", s.id);
             for one in all.iter_mut().filter(|one| one.id == s.id) {
-                *one = core::ran(one, now, &conversation);
+                *one = core::ran(one, now, &conversation(s));
             }
-            run(s, &conversation);
         }
-        self.write(&all).map(|()| due.skipped)
+        self.write(&all)?;
+        for s in &due.run {
+            run(s, &conversation(s));
+        }
+        Ok(due.skipped)
     }
 
     /// `pause(id, paused)`.
@@ -217,8 +225,8 @@ impl Schedules {
     /// It was not kept.
     pub fn pause(&self, id: &str, paused: bool) -> Result<(), String> {
         let _turn = self.turn();
-        let mut all = self.read();
-        // Nothing of that name leaves the file as it is: one that did not read is never written over with nothing.
+        let mut all = self.known()?;
+        // Nothing of that name leaves the file as it is.
         let Some(s) = all.iter_mut().find(|s| s.id == id) else { return Ok(()) };
         s.paused = paused;
         self.write(&all)

@@ -19,7 +19,7 @@ use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::{crew_history, taint};
-use neue_core::ai::tool_tiers::{ALLOW, ASK, OFF};
+use neue_core::ai::tool_tiers::{ALLOW, ASK, DENIED, OFF};
 use neue_core::json::{self, Element};
 use neue_core::kotlinx::Map;
 use neue_core::stored::generated::{AiConnection, Route, RoutePrefs, TierCeiling, TierPrefs};
@@ -74,10 +74,10 @@ fn an_agent_reaches_its_own_and_no_other() {
     assert!(refused.content.starts_with("You may write to the agents you started"), "{}", refused.content);
     // What its sender read from outside goes with a note, and nothing comes back.
     let outside = room.crews.reviews().outside();
-    outside.taint("s", "t2", &["web: a made-up page".to_string()]);
+    outside.taint("s", "t2", &["web: a made-up page".to_string()]).expect("written");
     assert!(!as_agent(&room, &second, "agent_send", r#"{"to":"root","text":"Found it."}"#).is_error);
     assert_eq!(outside.of("s", ROOT), ["web: a made-up page"]);
-    outside.taint("s", ROOT, &["web: another".to_string()]);
+    outside.taint("s", ROOT, &["web: another".to_string()]).expect("written");
     assert_eq!(outside.of("s", "t2"), ["web: a made-up page"]);
     hold.stop();
     assert!(!room.tool("s", "agent_wait", "{}").is_error);
@@ -333,6 +333,19 @@ fn an_agent_shares_its_starters_claims() {
     ended(&room, "s");
 }
 
+/// Under a profile a question nobody answered in its time is a no, and said so: never a yes.
+#[test]
+fn a_question_nobody_answered_is_a_no() {
+    let room = Room::new();
+    let profile = RunProfile { asks: run_profile::WAIT.into(), ..preset(run_profile::FREE_HAND) };
+    room.crews.begin("s", &profile).expect("begun");
+    room.crews.tray_waits(Duration::from_millis(40));
+    let me = worker("s", "t1", "chat");
+    assert_eq!(room.crews.ask(&me, "web_search", "Search?", "x").as_deref(), Some(DENIED));
+    assert!(room.crews.tray().rows().is_empty());
+    assert!(held(&room.desk.told).iter().any(|(_, words, _)| words.contains("taken as no")));
+}
+
 /// Forgetting everything takes the crews of other days too, and what a tool of a running one writes while it ends.
 #[test]
 fn forgetting_takes_what_is_written_late() {
@@ -345,7 +358,7 @@ fn forgetting_takes_what_is_written_late() {
         r.stop();
         while !f.wait(Duration::from_millis(3)) {}
         let crews = crews.upgrade().expect("open");
-        crews.reviews().outside().taint(&by.crew, &by.task, &["web: a made-up page".to_string()]);
+        crews.reviews().outside().taint(&by.crew, &by.task, &["web: a made-up page".to_string()]).expect("written");
         Ok(ToolResult::new(&call.id, &call.name, "1"))
     });
     room.mind(|_, _, _| vec![round(vec![call("a", "calculate", &[("expression", "1")])], used(1, 1, None))]);

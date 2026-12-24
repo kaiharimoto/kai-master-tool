@@ -40,7 +40,7 @@ const WORKER: Writer<'static> = Writer { crew: "s", task: "t1", role: "worker" }
 /// A memory file written as an agent's tool writes it, and the review told.
 fn writes(room: &Room, by: Writer<'_>, resource: &str, text: &str) {
     let reviews = room.crews.reviews();
-    let before = reviews.snapshot("memory", &[resource.to_string()]);
+    let before = reviews.snapshot("memory", &[resource.to_string()]).expect("read");
     assert_eq!(before.len(), 1, "{resource} is reviewed");
     let (file, _) = neue_core::ai::crew::review_targets::target("memory", resource).expect("a file");
     room.put(&format!("../{file}"), text);
@@ -72,7 +72,7 @@ fn a_write_is_kept_with_its_undo_and_the_later_goes_first() {
     assert!(reads(&room, "guide:d-1").is_none_or(|text| !text.contains("One.")), "as it was before either");
     assert!(reviews.of("s").iter().all(|w| w.state == UNDONE));
     // A write that changed nothing is none.
-    let before = reviews.snapshot("memory", &["guide:d-1".into(), "nothing:reviewed".into()]);
+    let before = reviews.snapshot("memory", &["guide:d-1".into(), "nothing:reviewed".into()]).expect("read");
     reviews.wrote(WORKER, ("memory", "x"), &before, None, 8).expect("written down");
     assert_eq!(reviews.of("s").len(), 2);
 }
@@ -82,19 +82,19 @@ fn what_rests_on_the_outside_waits_when_the_next_crew_begins() {
     let room = Room::new();
     let reviews = room.crews.reviews();
     writes(&room, WORKER, "guide:d-1", "- Mine.\n");
-    reviews.outside().taint("s", "t2", &["a made-up page".into()]);
+    reviews.outside().taint("s", "t2", &["a made-up page".into()]).expect("written");
     let two = Writer { task: "t2", ..WORKER };
     writes(&room, two, "web:w-1", "- From outside.\n");
-    reviews.settle("s");
+    reviews.settle("s").expect("written");
     let states: Vec<(String, bool)> = reviews.of("s").iter().map(|w| (w.state.clone(), w.pending())).collect();
     assert_eq!(states[0].0, KEPT);
     assert!(states[1].1, "never kept by a next run: {states:?}");
     assert_eq!(reviews.of("s")[1].outside, ["a made-up page"]);
     // Whoever reads the deck's knowledge while it waits has read it too; the one that wrote it already had.
-    reviews.launder("s", "t3");
+    reviews.launder("s", "t3").expect("written");
     assert_eq!(reviews.outside().of("s", "t3"), ["a made-up page"]);
     assert_eq!(reviews.keep("s", 2, ""), Ok(()));
-    reviews.launder("s", "t4");
+    reviews.launder("s", "t4").expect("written");
     assert!(reviews.outside().of("s", "t4").is_empty(), "kept, it is the person's");
 }
 
@@ -104,7 +104,7 @@ fn a_books_write_is_what_the_call_itself_left() {
     let room = Room::new();
     let reviews = room.crews.reviews();
     let (file, kind) = neue_core::ai::crew::review_targets::target("reader_guide", "deck:d-1").expect("a file");
-    let before = reviews.snapshot("reader_guide", &["deck:d-1".into()]);
+    let before = reviews.snapshot("reader_guide", &["deck:d-1".into()]).expect("read");
     room.put(&format!("../{file}"), "whatever stands there now");
     reviews.wrote(WORKER, ("reader_guide", "x"), &before, None, 7).expect("written down");
     reviews.wrote(WORKER, ("reader_guide", "x"), &before, Some(&BookWrite::default()), 7).expect("written down");
@@ -120,7 +120,7 @@ fn a_books_write_is_undone_over_the_book_as_it_is_once_held() {
     assert_eq!(format!("../{file}"), BOOK);
     let (was, is) = (chapters(&[("c-1", "Openings")]), chapters(&[("c-1", "Openings"), ("c-2", "Agent's")]));
     room.put(BOOK, &was);
-    let before = reviews.snapshot("reader_guide", &["deck:d-1".into()]);
+    let before = reviews.snapshot("reader_guide", &["deck:d-1".into()]).expect("read");
     room.put(BOOK, &is);
     let wrote = BookWrite { before: Some(was), after: Some(is) };
     reviews.wrote(WORKER, ("reader_guide", "x"), &before, Some(&wrote), 7).expect("written down");

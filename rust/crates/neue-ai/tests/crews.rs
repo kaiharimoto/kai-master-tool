@@ -912,7 +912,7 @@ fn what_was_read_from_outside_goes_with_the_brief() {
     let room = Room::new();
     let outside = |task: &str| room.crews.reviews().outside().of("s", task);
     held(&room.desk.prefs).tiers = TierPrefs { outward: OFF.into(), ..plain("{}") };
-    room.crews.reviews().outside().taint("s", ROOT, &["a made-up page".into()]);
+    room.crews.reviews().outside().taint("s", ROOT, &["a made-up page".into()]).expect("written");
     let _ = room.tool("s", "agent_spawn", r#"{"role":"scout","brief":"x"}"#);
     let _ = room.tool("s", "agent_wait", "{}");
     assert_eq!(outside("t1"), ["a made-up page"]);
@@ -923,7 +923,7 @@ fn what_was_read_from_outside_goes_with_the_brief() {
     // An unreadable record is tainted for everyone, and is not written over.
     room.put("s/outside.json", "{");
     assert_eq!(outside("t9"), [taint::UNREADABLE]);
-    room.crews.reviews().outside().taint("s", "t9", &["more".into()]);
+    room.crews.reviews().outside().taint("s", "t9", &["more".into()]).expect("written");
     assert_eq!(room.read("s/outside.json").as_deref(), Some("{"));
 }
 

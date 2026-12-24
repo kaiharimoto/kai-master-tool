@@ -47,9 +47,12 @@ fn standing<'a>(all: &'a [JournalEntry], draft: &str) -> Option<&'a JournalEntry
 impl Swarms {
     /// `classReadings(campaign)`: its calibration classes as they read now: the person's resumes lift a pause from before them,
     /// and one they paused by hand stays paused until they resume it. What the feed, the progress chapter and the Keep all read.
-    #[must_use]
-    pub fn class_readings(&self, campaign: &str) -> Vec<Reading> {
-        let (log, all) = (self.log(campaign), self.journal(campaign));
+    ///
+    /// # Errors
+    ///
+    /// The log or the journal is there and does not read: which are paused is not known, which is not none.
+    pub fn class_readings(&self, campaign: &str) -> Result<Vec<Reading>, String> {
+        let (log, all) = (self.log_known(campaign)?, self.journal_known(campaign)?);
         let of_class: Vec<&CampaignEntry> = log.iter().filter(|e| e.kind == CLASS_KIND).collect();
         let mut resumed: Vec<(String, i64)> = Vec::new();
         for e in of_class.iter().filter(|e| e.why == "resume") {
@@ -79,14 +82,17 @@ impl Swarms {
                 r.why = "you paused it".to_string();
             }
         }
-        out
+        Ok(out)
     }
 
     /// `pausedClasses(campaign)`: by the person's checks, or by their own word, until resumed.
-    #[must_use]
-    pub fn paused_classes(&self, campaign: &str) -> Vec<String> {
-        let all = self.class_readings(campaign);
-        all.into_iter().filter(|r| r.paused).map(|r| r.cls.id()).collect()
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::class_readings`]'s.
+    pub fn paused_classes(&self, campaign: &str) -> Result<Vec<String>, String> {
+        let all = self.class_readings(campaign)?;
+        Ok(all.into_iter().filter(|r| r.paused).map(|r| r.cls.id()).collect())
     }
 
     /// `spot(campaign)`: today's spot check, drawn once a day and kept in the campaign's log, so that what the person does to a
@@ -106,7 +112,11 @@ impl Swarms {
             keeper_calibration::sample(&all, &c.id, &day, most, &looked).iter().map(|e| e.n).collect();
         if !drawn.is_empty() {
             let drafts = drawn.iter().map(ToString::to_string).collect();
-            self.append(campaign, CampaignEntry { target: day, drafts, ..self.entry(kinds::SPOT) });
+            // Drawn and not written down, it would be another draw the next time it is asked: none until it is.
+            if let Err(why) = self.append(campaign, CampaignEntry { target: day, drafts, ..self.entry(kinds::SPOT) }) {
+                self.0.home.note(&why);
+                return Vec::new();
+            }
         }
         drawn
     }
@@ -133,7 +143,7 @@ impl Swarms {
                 entry: d.entry,
                 chapter: String::new(),
             }));
-            for r in self.class_readings(&c.id) {
+            for r in self.class_readings(&c.id).unwrap_or_default() {
                 let mut card = ClassCard {
                     cls: r.cls.id(),
                     words: r.words(),

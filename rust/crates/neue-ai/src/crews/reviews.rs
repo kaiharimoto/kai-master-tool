@@ -83,14 +83,23 @@ impl Reviews {
     }
 
     /// `settle(conversation)`: its next crew begins: what still waits is kept as it stands, and said so.
-    pub fn settle(&self, conversation: &str) {
+    ///
+    /// # Errors
+    ///
+    /// It was not written down: all of it waits as before.
+    pub fn settle(&self, conversation: &str) -> Result<(), String> {
         let _turn = self.turn();
-        let all = self.of(conversation);
-        if all.iter().any(CrewWrite::pending)
-            && let Ok(text) = core::write(&core::settle(&all))
-        {
-            let _ = self.files.write(&core::path(conversation), Some(&text));
+        let all = self.known(conversation)?;
+        if all.iter().any(CrewWrite::pending) {
+            let text = core::write(&core::settle(&all)).map_err(|why| why.what)?;
+            self.files.write(&core::path(conversation), Some(&text))?;
         }
+        Ok(())
+    }
+
+    /// Its writes, to be written again with more: one that is there and does not read is never taken for none.
+    fn known(&self, conversation: &str) -> Result<Vec<CrewWrite>, String> {
+        Ok(core::read(kept(&*self.files, &core::path(conversation))?.as_deref()))
     }
 
     /// `of(conversation)`.
@@ -106,9 +115,15 @@ impl Reviews {
     }
 
     /// `snapshot(tool, resources)`: the texts of what a write by `tool` changes, taken before it, to compare after.
-    #[must_use]
-    pub fn snapshot(&self, tool: &str, resources: &[String]) -> Before {
-        let file = |r: &String| Some((r.clone(), self.files.read(&review_targets::target(tool, r)?.0)));
+    ///
+    /// # Errors
+    ///
+    /// One is there and does not read: the tool must not run, or its undo would take away what stood there.
+    pub fn snapshot(&self, tool: &str, resources: &[String]) -> Result<Before, String> {
+        let file = |r: &String| {
+            let (path, _) = review_targets::target(tool, r)?;
+            Some(kept(&*self.files, &path).map(|was| (r.clone(), was)))
+        };
         resources.iter().filter_map(file).collect()
     }
 
@@ -128,8 +143,7 @@ impl Reviews {
         now: i64,
     ) -> Result<(), String> {
         let _turn = self.turn();
-        kept(&*self.files, &core::path(by.crew))?;
-        let mut all = self.of(by.crew);
+        let mut all = self.known(by.crew)?;
         let outside = self.outside.of(by.crew, by.task);
         for (resource, was) in before {
             let Some((file, kind)) = review_targets::target(tool, resource) else { continue };
@@ -152,7 +166,7 @@ impl Reviews {
                 state: PENDING.to_string(),
                 why: String::new(),
             };
-            let is = self.files.read(&file);
+            let is = kept(&*self.files, &file)?;
             let (was, is) = (was.as_deref(), is.as_deref());
             let written = match kind {
                 MEMORY => core::memory(&base, was, is),
@@ -176,10 +190,14 @@ impl Reviews {
 
     /// `launder(conversation, task)`: it read a deck's knowledge: the sources of every tainted write still waiting there are
     /// its too.
-    pub fn launder(&self, conversation: &str, task: &str) {
-        let waiting = self.of(conversation).into_iter().filter(|w| w.pending() && w.tainted() && w.task != task);
+    ///
+    /// # Errors
+    ///
+    /// What waits could not be read, or what it rests on not written down: what it read is not to be given to it.
+    pub fn launder(&self, conversation: &str, task: &str) -> Result<(), String> {
+        let waiting = self.known(conversation)?.into_iter().filter(|w| w.pending() && w.tainted() && w.task != task);
         let sources: Vec<String> = waiting.flat_map(|w| w.outside).collect();
-        self.outside.taint(conversation, task, &sources);
+        self.outside.taint(conversation, task, &sources)
     }
 
     /// `keep(conversation, n, why)`: `why` is who kept it and on what, when it was not the person's own hand.
@@ -189,7 +207,7 @@ impl Reviews {
     /// It is decided already, or was not written down.
     pub fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
         let _turn = self.turn();
-        let all = self.of(conversation);
+        let all = self.known(conversation)?;
         if !all.iter().any(|w| w.n == n && w.pending()) {
             return Err(DECIDED.to_string());
         }
@@ -209,7 +227,7 @@ impl Reviews {
     /// written over.
     pub fn undo(&self, conversation: &str, n: i32, follows: &dyn Follows, now: i64) -> Result<(), String> {
         let _turn = self.turn();
-        let all = self.of(conversation);
+        let all = self.known(conversation)?;
         let found = all.iter().find(|w| w.n == n && w.pending());
         let w = found.ok_or(DECIDED)?;
         // Later writes to the same file go first: an undo takes back one write, as it was made.

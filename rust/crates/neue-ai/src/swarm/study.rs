@@ -47,7 +47,7 @@ pub(super) struct Runs<'a> {
     /// the connection and the pin wins over the worker's route. None for a unit started by hand, which is routed as any worker.
     pub pin: Option<&'a str>,
     /// Told the crew and the task once it has begun.
-    pub began: &'a dyn Fn(&str, &str),
+    pub began: &'a dyn Fn(&str, &str) -> Result<(), String>,
     /// Told what the crew spent, when the unit is stopped or could not go on.
     pub cut: &'a dyn Fn(&AiConnection, &Usage, bool),
 }
@@ -68,10 +68,19 @@ pub(super) struct UnitRan {
     pub budget_spent: bool,
 }
 
-/// Why a unit came to no end of its own.
-pub(super) enum Cut {
+/// Why a unit, or a judging, came to no end of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Cut {
+    /// It was stopped.
     Stopped,
+    /// It failed, or what it came to could not be written down: why.
     Failed(String),
+}
+
+impl From<String> for Cut {
+    fn from(why: String) -> Self {
+        Self::Failed(why)
+    }
 }
 
 impl From<Stopped> for Cut {
@@ -179,8 +188,10 @@ impl Swarms {
                 against: "",
                 kind: "",
                 pin: None,
-                began: &|_, _| {},
-                cut: &|on, used, unpriced| self.spent_on(&campaign, on, used, unpriced, "a unit stopped"),
+                began: &|_, _| Ok(()),
+                cut: &|on, used, unpriced| {
+                    self.say_unwritten(self.spent_on(&campaign, on, used, unpriced, "a unit stopped"));
+                },
             },
             stop,
         );
@@ -190,18 +201,25 @@ impl Swarms {
             Err(Cut::Failed(why)) => return Ok(format!("The unit failed: {why}")),
         };
         // What it cost, in the hand campaign's log like a campaign's unit.
-        self.spent_on(&campaign, &ran.connection, &ran.spent, ran.unpriced, "a unit");
+        self.say_unwritten(self.spent_on(&campaign, &ran.connection, &ran.spent, ran.unpriced, "a unit"));
         let nothing = "The unit drafted nothing.".to_string();
         let Some(ended) = ran.draft else {
             return Ok(if kotlin::is_blank(&ran.failure) { nothing } else { ran.failure });
         };
         if ended.ops.is_empty() {
-            self.save_draft(&Draft { state: UNDONE.to_string(), ..ended });
-            return Ok(nothing);
+            return Ok(self.save_draft(&Draft { state: UNDONE.to_string(), ..ended }).err().unwrap_or(nothing));
         }
         let id = ended.id.clone();
-        self.save_draft(&Draft { state: WAITING.to_string(), ..ended });
-        let said = self.judge(&campaign, &id, stop)?;
+        if let Err(why) = self.save_draft(&Draft { state: WAITING.to_string(), ..ended }) {
+            return Ok(format!("The unit's draft could not be kept: {why}"));
+        }
+        let said = match self.judge(&campaign, &id, stop) {
+            Ok(said) => said,
+            Err(Cut::Stopped) => return Err(Stopped),
+            Err(Cut::Failed(why)) => {
+                format!("The unit's draft waits: what it came to could not be written down. {why}")
+            }
+        };
         if self.draft(&campaign, &id).is_some_and(|d| waits(&d)) {
             self.judge_hand_waiting();
         }
@@ -241,7 +259,12 @@ impl Swarms {
                 if !self.on() {
                     return Ok(left);
                 }
-                self.judge(&id, &d.id, stop)?;
+                match self.judge(&id, &d.id, stop) {
+                    Ok(_) => {}
+                    Err(Cut::Stopped) => return Err(Stopped),
+                    // It waits, and is tried again with the others.
+                    Err(Cut::Failed(why)) => self.0.home.note(&format!("the draft {} waits: {why}", d.id)),
+                }
             }
         }
         Ok(left)
@@ -278,11 +301,11 @@ impl Swarms {
             &conversation,
             start.clone(),
             Box::new(move |d| {
-                keeps.save_draft(d);
-                keeps.draft(&d.campaign, &d.id)
+                keeps.save_draft(d)?;
+                Ok(keeps.draft(&d.campaign, &d.id))
             }),
         );
-        self.save_draft(&start);
+        self.save_draft(&start)?;
         let unit = Arc::new(unit);
         held(&self.0.units).insert(conversation.clone(), unit.clone());
         let at_work = AtWork { swarms: self, unit: unit.clone() };
@@ -292,7 +315,9 @@ impl Swarms {
         };
 
         // A unit's conversation is made here by code: begun on this desk before anything can spawn.
-        crews.reviews().outside().begun_here(&conversation);
+        if let Err(why) = crews.reviews().outside().begun_here(&conversation) {
+            self.0.home.note(&format!("{conversation} is marked as this desk's for now alone: {why}"));
+        }
         if let Err(why) = crews.begin(&conversation, &Self::unit_profile(of.deck)) {
             cut();
             return Err(Cut::Failed(why));
@@ -310,9 +335,15 @@ impl Swarms {
             let failure = format!("{}: {why}.", campaign_decisions::COULD_NOT_START);
             return Ok(UnitRan { draft: Some(unit.draft()), ..nothing(failure, &on) });
         };
-        (of.began)(&conversation, &task);
         let ids = [task];
         let outside = || unit.outside(&crews.reviews().outside().of(&conversation, &ids[0]));
+        // One that is not in its campaign's log as begun would be begun again beside itself.
+        if let Err(why) = (of.began)(&conversation, &ids[0]) {
+            unit.freeze();
+            crews.cancel(&conversation, &ids[0]);
+            cut();
+            return Err(Cut::Failed(why));
+        }
         let Ok(views) = crews.of(&conversation).wait(&ids, true, UNIT_WAIT, Some(crew_log::ROOT), stop) else {
             // What it read outside is on its draft before the draft is carried on.
             outside();

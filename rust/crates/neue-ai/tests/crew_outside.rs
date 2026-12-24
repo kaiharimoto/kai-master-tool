@@ -39,7 +39,7 @@ fn a_write_is_decided_once_and_the_window_hears_of_an_undo() {
     let room = Room::new();
     let (reviews, told) = (room.crews.reviews(), Told(Mutex::default()));
     let note = |of: &str, text: &str| {
-        let before = reviews.snapshot("memory", &[of.to_string()]);
+        let before = reviews.snapshot("memory", &[of.to_string()]).expect("read");
         let (file, _) = neue_core::ai::crew::review_targets::target("memory", of).expect("a file");
         room.put(&format!("../{file}"), text);
         let by = Writer { crew: "s", task: "t1", role: "worker" };
@@ -65,11 +65,11 @@ fn a_record_that_cannot_be_read_is_read_as_the_worst() {
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("made");
     std::fs::write(&path, [0xff, 0xfe, 0x00]).expect("written");
     assert_eq!(outside.of("s", "t1"), [taint::UNREADABLE]);
-    outside.taint("s", "t1", &["web: a made-up page".to_string()]);
-    outside.arrived("s");
+    outside.taint("s", "t1", &["web: a made-up page".to_string()]).expect("written");
+    outside.arrived("s").expect("written");
     assert_eq!(outside.unknown_of("s"), [NotBegunHere]);
     // Begun here in this run of the app, whatever its file has become.
-    outside.begun_here("s");
+    outside.begun_here("s").expect("written");
     assert_eq!(outside.unknown_of("s"), []);
     assert_eq!(std::fs::read(path).expect("there"), [0xff, 0xfe, 0x00]);
 }
@@ -79,11 +79,11 @@ fn a_record_that_cannot_be_read_is_read_as_the_worst() {
 fn a_fresh_start_carries_what_was_read_and_what_is_not_known() {
     let room = Room::new();
     let outside = room.crews.reviews().outside();
-    outside.begun_here("from");
-    outside.taint("from", ROOT, &["web: a made-up page".to_string()]);
-    outside.arrived("from");
-    outside.begun_here("to");
-    outside.carry("from", "to");
+    outside.begun_here("from").expect("written");
+    outside.taint("from", ROOT, &["web: a made-up page".to_string()]).expect("written");
+    outside.arrived("from").expect("written");
+    outside.begun_here("to").expect("written");
+    outside.carry("from", "to").expect("written");
     assert_eq!(outside.of("to", ROOT), ["web: a made-up page"]);
     assert_eq!(outside.unknown_of("to"), [Arrived]);
     assert_eq!(outside.for_claude("to").len(), 2);
@@ -117,7 +117,7 @@ fn a_record_held_by_another_program_is_tainted() {
     room.put("s/outside.json", "{}");
     let outside = Outside::new(Arc::new(Locked(AiFiles::new(room.root.clone()))));
     assert_eq!(outside.of("s", "t1"), [taint::UNREADABLE]);
-    outside.taint("s", "t1", &["web: a made-up page".to_string()]);
+    outside.taint("s", "t1", &["web: a made-up page".to_string()]).expect("written");
     assert!(outside.of("another", "t1").is_empty(), "where there is no record nothing was read");
 }
 
@@ -140,7 +140,7 @@ fn work_done_is_what_landed() {
     };
     assert_eq!(room.crews.work_done(&session), 1, "one was refused, and one only looked");
     let (reviews, told) = (room.crews.reviews(), Told(Mutex::default()));
-    let before = reviews.snapshot("memory", &["guide:d-1".to_string()]);
+    let before = reviews.snapshot("memory", &["guide:d-1".to_string()]).expect("read");
     let (file, _) = neue_core::ai::crew::review_targets::target("memory", "guide:d-1").expect("a file");
     room.put(&format!("../{file}"), "- One.\n");
     let by = Writer { crew: "s", task: "t1", role: "worker" };

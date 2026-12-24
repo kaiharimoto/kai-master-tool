@@ -413,6 +413,14 @@ fn a_batch_waits_in_the_record_and_is_resumed_by_its_id_and_keys() {
     let resume = || bed.sleep.resume(DECK, &Stop::new()).expect("looked at").expect("a sleep");
     assert_eq!(resume(), waiting, "not ended: still waiting");
     *held(&made.ended) = true;
+    // Opened twice, the brain is finished by one hand: the other leaves it as it is, and asks nothing.
+    let asked = held(&bed.room.desk.made).len();
+    let other = [Claim::new(&format!("brain:{DECK}"), true)];
+    bed.room.crews.job_began("sleep/other#1");
+    bed.room.crews.board().lock().expect("held").look("sleep/other#1", &other, &[]).expect("free");
+    assert_eq!((resume(), held(&bed.room.desk.made).len()), (waiting.clone(), asked));
+    bed.room.crews.release("sleep/other#1");
+    bed.room.crews.job_ended("sleep/other#1");
     let done = resume();
     // Every ask but the one that failed twice is answered; that one counts neither way.
     assert_eq!(done.answers.as_ref().map(|a| a.not_answered), Some(1), "{:?}", done.answers);
@@ -591,4 +599,24 @@ fn a_cooled_entry_is_marked_only_by_the_persons_keep() {
     let r = bed.sleep.with_ai(deck, 5, &profile(), &Stop::new()).expect("a sleep");
     let of = |kind: &str| r.ops.iter().filter(|o| o.kind == kind).map(|o| o.status.as_str()).collect::<Vec<_>>();
     assert_eq!((of(MERGE), of(COOL)), (vec![PROPOSED], vec![REFUSED]));
+}
+
+/// Critic A's: a store of the brain that is there and does not read is not an empty one: nothing sleeps on it, and no Keep
+/// writes it whole.
+#[test]
+fn a_brain_that_cannot_be_read_whole_is_not_slept_on() {
+    let (bed, deck) = (bed(), "sleep-spoilt");
+    *held(&bed.room.time.0) = Some(1_764_547_200_000);
+    bed.book(deck, alike());
+    let r = bed.sleep.light(deck).expect("a sleep");
+    let op = r.ops.iter().find(|o| o.status == PROPOSED).expect("one").n;
+    for path in [sleep::marks_path(deck), sleep::archive_path(deck)] {
+        let at = bed.room.root.file_path(&format!("ai/{path}")).expect("a path");
+        std::fs::create_dir_all(&at).expect("in its place");
+        assert!(bed.sleep.light(deck).is_err() && bed.sleep.decide(deck, r.n, op, true).is_err(), "{path}");
+        assert!(at.is_dir());
+        std::fs::remove_dir(&at).expect("mended");
+    }
+    assert_eq!(bed.sleep.sleeps(deck), std::slice::from_ref(&r), "nothing was decided");
+    bed.sleep.decide(deck, r.n, op, true).expect("kept");
 }

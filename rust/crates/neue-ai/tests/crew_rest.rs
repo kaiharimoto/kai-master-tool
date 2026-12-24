@@ -200,9 +200,9 @@ fn a_new_crew_settles_the_last_ones_writes_and_hides_it() {
     let reviews = room.crews.reviews();
     let profile = preset(run_profile::FREE_HAND);
     room.crews.begin("s", &profile).expect("begun");
-    reviews.outside().taint("s", "t2", &["web: a made-up page".to_string()]);
+    reviews.outside().taint("s", "t2", &["web: a made-up page".to_string()]).expect("written");
     for (task, of) in [("t1", "guide:d-1"), ("t2", "guide:d-2")] {
-        let before = reviews.snapshot("memory", &[of.to_string()]);
+        let before = reviews.snapshot("memory", &[of.to_string()]).expect("read");
         let (file, _) = neue_core::ai::crew::review_targets::target("memory", of).expect("a file");
         room.put(&format!("../{file}"), "- One.\n");
         let by = neue_ai::crews::reviews::Writer { crew: "s", task, role: "worker" };
@@ -418,7 +418,7 @@ fn kept_work_is_what_was_kept() {
     let room = Room::new();
     let reviews = room.crews.reviews();
     for of in ["guide:d-1", "guide:d-2"] {
-        let before = reviews.snapshot("memory", &[of.to_string()]);
+        let before = reviews.snapshot("memory", &[of.to_string()]).expect("read");
         let (file, _) = neue_core::ai::crew::review_targets::target("memory", of).expect("a file");
         room.put(&format!("../{file}"), "- One.\n");
         let by = neue_ai::crews::reviews::Writer { crew: "s", task: "t1", role: "worker" };

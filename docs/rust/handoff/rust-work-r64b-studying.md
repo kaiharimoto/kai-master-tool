@@ -184,3 +184,37 @@ A cloud worker ported what was left of Ai's harness that needs no page, no socke
   forgotten crew's lines, a full transcript, a second `reopen`), the clock of a crew that was replaced, a wait nobody hears
   any more, which words refuse a task that cannot be taken up, and a blank report, which an agent cannot end with.
 
+## A disk that fails (critic A's five musts on R6.7d, one root)
+
+Kotlin's `AiFiles.known` throws on a file that is there and does not read, and `write` on one whose last read failed; the work
+stops there. Here the same is an error every caller must answer. `AiFiles` refuses the write itself, as Kotlin's does: the last
+guard. The first is `remote::kept`, asked before anything stands on a file. Held by `tests/crew_disk.rs`, and by the last tests
+of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` that let one go, and whether Kotlin stops there:
+
+| Where | Kotlin | Here now |
+| --- | --- | --- |
+| `outside.rs`: taint, inherit, carry, arrived, begun here | stops | an error; what was not written is kept in memory, read with the record and written with the next |
+| An agent offered the provider's web, a note, a conversation's own provider web | stops | does not begin; not sent; the answer ends, said |
+| `reviews.rs`: snapshot, wrote, launder, keep, undo, settle | stops | an error: the tool must not run, nothing is decided |
+| `reviews.rs`: settle, as a crew begins | the crew does not begin | it begins, what waited still waits, said in the log |
+| `schedules.rs`: tick | runs, then writes, before any model | written first; nothing runs that was not |
+| `schedules.rs`: add, delete, pause, forget, a yes | writes over nothing: refused by `write` | an error |
+| A crew's log that does not read | opens with no profile: no budget, the person's own tiers | starts nothing, its root only looks, until it reads |
+| A crew's log line not written | noted | noted |
+| An agent's transcript before its calls | stops | its task fails, no call runs |
+| Swarm: `journalNow`, `saveDraft`, `append`, `save` | stops | an error: no Keep without its intent, a failed step backs off |
+| Swarm: Pause, Go on, a class, an order, a mark | throws, unseen by the person | they are told it is as before |
+| Swarm: Stop | throws before it stops anything | stops everything, and says it was not written |
+| Swarm: a playbook, journal, log, campaign or gate ledger that does not read | read as none | an error, or the draft waits: never none |
+| Swarm: a unit's draft not written | throws | the write is refused to the unit; what it read from outside stays on it |
+| Swarm: ratings | read as none, then refused by `write` | worked out again, the kept ones not written over |
+| Swarm: the desk's id | a new one | an error: its campaigns wait |
+| Swarm: a campaign restored from a backup whose log does not read | taken as one with no log | an error: it must not run |
+| Swarm: what a model cost | stops a unit, not the advisor | the same |
+| Sleep: marks, archive, the guide's opening | read as none, then refused by `write` | an error before anything is decided |
+| Shown only: the feed, the journal as listed, history, what each route came to last time | read as none | the same |
+
+- `Sleep::resume` takes the deck's claim: one hand finishes a batch.
+- `Follows`, `Files`, `Runs` and `desk::Swarm` changed with it: `Swarm::go` answers; `Reviews::snapshot`, `settle`, `launder` and
+  `Outside`'s writers answer. **R6.7c's host must not run a tool whose snapshot failed, nor give an answer whose taint did.**
+
