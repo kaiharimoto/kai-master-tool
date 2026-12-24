@@ -54,12 +54,11 @@ fun AiState.listen(send: Boolean) {
         return
     }
     if (voice.needsModel(voiceModel)) {
-        voiceAsk = true
+        askForListening()
         return
     }
     stopSpeaking()
-    val before = draft.trimEnd()
-    fun joined(words: String) = if (before.isEmpty()) words.trim() else "$before ${words.trim()}"
+    val inBox = HeardWords(draft)
     hearing = true
     // One microphone (1.0.87): the duel's push-to-talk, if it listens, is stopped first; holding M later takes it back.
     voiceJob = Mic.listen(scope, "ai", onLost = { micTaken() }) {
@@ -68,7 +67,7 @@ fun AiState.listen(send: Boolean) {
                 when (heard) {
                     is com.kaiharimoto.neue.platform.Heard.Level -> voiceLevel = heard.rms
                     is com.kaiharimoto.neue.platform.Heard.Partial -> {
-                        draft = joined(heard.text)
+                        composerField = inBox.heard(composerField, heard.text)
                         // Speech is input: talk mode goes minutes with no key or pointer (docs/PERFORMANCE.md §1).
                         Ambient.input()
                     }
@@ -77,9 +76,9 @@ fun AiState.listen(send: Boolean) {
                         transcribing = true
                     }
                     is com.kaiharimoto.neue.platform.Heard.Final -> {
-                        draft = joined(heard.text)
+                        composerField = inBox.heard(composerField, heard.text)
                         Ambient.input()
-                        if (send) send(draft) else focusTick++
+                        if (send && heard.text.isNotBlank()) send(draft) else focusTick++
                     }
                     is com.kaiharimoto.neue.platform.Heard.Failed -> {
                         if (talkMode) {
@@ -99,9 +98,20 @@ fun AiState.listen(send: Boolean) {
     }
 }
 
+/** The model asked for so that Ai may listen. Talk mode waits for the yes: with a no, nothing would listen for it (B348). */
+internal fun AiState.askForListening() {
+    // On its way already: talk mode begins with it.
+    if (voiceDownload != null) return
+    voiceForTalk = talkMode
+    talkMode = false
+    voiceForDuel = false
+    voiceAsk = true
+}
+
 /** The download dialog, for Ai's voice or ([forDuel]) the duel's commands. */
 fun AiState.askVoiceModel(forDuel: Boolean) {
     if (voiceDownload != null) return
+    voiceForTalk = false
     voiceForDuel = forDuel
     voiceAsk = true
 }
@@ -128,6 +138,8 @@ fun AiState.micTaken() {
 /** The speech model, downloaded once with the person's yes; then the microphone opens (not for the duel: see [voiceForDuel]). */
 fun AiState.downloadVoiceModel() {
     voiceAsk = false
+    if (voiceForTalk) talkMode = true
+    voiceForTalk = false
     val model = voiceModel
     val forDuel = voiceForDuel
     voiceForDuel = false

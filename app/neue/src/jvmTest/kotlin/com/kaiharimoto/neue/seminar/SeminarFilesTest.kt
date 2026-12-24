@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.present.record.Wav
 import com.kaiharimoto.mastertool.core.present.record.WavReader
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.ai.AiFiles
+import com.kaiharimoto.neue.deckGone
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -249,8 +250,15 @@ class SeminarFilesTest {
         withContext(Dispatchers.Main) {
             h.seminars.start()
             assertTrue(h.seminars.recording)
-            h.seminars.forgetDeck("back-deck")
+            // The only deck deleted, and the note's own Undo pressed.
+            h.deps.deckRepository.delete("back-deck")
+            h.deckGone("back-deck")
+        }
+        until("the new deck") { h.builder.deckId == null && h.builder.toast?.undo != null }
+        withContext(Dispatchers.Main) {
             assertFalse(h.seminars.recording)
+            h.builder.toast!!.undo!!()
+            assertEquals("back-deck", h.builder.deckId)
             h.seminars.start()
         }
         assertTrue(names(SeminarPaths.audioDir("back-deck")).any { it.endsWith(SeminarPaths.WORKING) }, "a working copy at once")

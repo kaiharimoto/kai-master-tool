@@ -99,6 +99,7 @@ class StudyFixtureTest {
         val scene = given.getValue("scenes").jsonArray.map { it.jsonObject }.first { it.str("start").contains("short") && it["cuts"] != null }
         val had = listOf(1, 5, 12, 27, 29, 31).map { at -> Play(scene, at).losesItsDeck(bySync = at == 12) }
         assertTrue(had.any { it }, "no cut fell after something of the deck was written")
+        Play(scene, null).losesItsDeckOnceDone()
     }
 
     private fun scene(scene: JsonObject): String {
@@ -254,6 +255,38 @@ class StudyFixtureTest {
                     assertEquals("" to "", c.courses().single().note to c.line)
                     h.scopes.forEach { it.cancel() }
                     had
+                }
+            } finally {
+                server.stop(0)
+            }
+        }
+
+        /** The study at its end, its review on screen, as the deck goes: the review goes too, and the course is done yet. */
+        fun losesItsDeckOnceDone() {
+            val data = Platform.dataDir
+            listOf("ai", "logs").forEach { File(data, it).deleteRecursively() }
+            val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+            server.executor = Executors.newCachedThreadPool()
+            server.createContext("/v1/chat/completions") { ex -> runCatching { answer(ex) }.onFailure { ex.close() } }
+            server.start()
+            try {
+                runBlocking {
+                    val h = opens(server.address.port)
+                    val c = h.ai.courses
+                    withContext(Dispatchers.Main) { c.prepare(scene.str("start")) ?: error("not prepared: ${c.problem}") }
+                    settle { c.awaitingLogin && log.any { "opened the browser" in it.toString() } }
+                    withContext(Dispatchers.Main) { c.begin() }
+                    settle { !c.running && h.ai.review != null }
+                    withContext(Dispatchers.Main) {
+                        assertEquals(Course.State.DONE, c.current?.state)
+                        h.deps.deckRepository.delete("lantern-deck")
+                        h.deckGone("lantern-deck")
+                        assertNull(h.ai.review, "its Undo would write the guide again")
+                    }
+                    delay(200)
+                    assertEquals(Course.State.DONE to true, c.courses().single().let { it.state to it.reviewed })
+                    assertTrue(DeckLearning.paths("lantern-deck").none { File(data, "ai/$it").exists() })
+                    h.scopes.forEach { it.cancel() }
                 }
             } finally {
                 server.stop(0)

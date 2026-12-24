@@ -551,3 +551,43 @@ fn what_is_half_heard_as_talk_mode_is_stopped_is_not_sent() {
         assert_eq!(draft(&w), "");
     }
 }
+
+/// B347: what is typed while it listens stays, and the keys go on where they were.
+#[test]
+fn what_is_typed_while_it_listens_is_kept() {
+    let (mut w, made, mouth) = desk();
+    w.click(SPEAK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    w.click("ai:box");
+    w.typed("by ha");
+    mouth.hears(Heard::Final("said aloud".into()));
+    until(&mut w, "over", |w| !hearing::microphone(&w.hands.app));
+    assert_eq!(draft(&w), "by ha said aloud");
+    w.typed("nd");
+    assert_eq!(draft(&w), "by hand said aloud");
+    assert!(made.0.borrow().begun.is_empty());
+}
+
+/// B348: talk mode begun without the model waits for a yes. Not now, or Escape, leaves nothing on.
+#[test]
+fn talk_mode_is_not_left_on_where_the_model_is_not_wanted() {
+    for by_key in [true, false] {
+        let (mut w, _, mouth) = desk();
+        mouth.kept().lacks = true;
+        w.click(TALK);
+        if by_key {
+            w.key("escape");
+        } else {
+            w.click("ai:voice:later");
+        }
+        w.settled();
+        assert!(!w.has(DOWNLOAD) && !hearing::talking(&w.hands.app) && w.says("Talk"), "{by_key}");
+        // A yes goes on with it.
+        w.click(TALK);
+        w.click(DOWNLOAD);
+        assert!(hearing::talking(&w.hands.app));
+        mouth.kept().pieces.push_back(Ok(VoiceModel::BaseEn.bytes()));
+        until(&mut w, "listened to", |_| listens(&mouth, 1));
+        assert!(w.says("Talk mode \u{b7} listening"));
+    }
+}

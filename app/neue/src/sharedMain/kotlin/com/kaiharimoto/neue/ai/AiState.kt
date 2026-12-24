@@ -524,6 +524,9 @@ class AiState(internal val h: NeueHolders) {
     var voiceForDuel by mutableStateOf(false)
         internal set
 
+    /** It was talk mode that asked for the model: a yes goes on with it, and any other way out leaves it off (B348). */
+    internal var voiceForTalk = false
+
     // ---- pictures (1.0.55) -----------------------------------------------------
 
     /** Pictures waiting in the composer for the next message. */

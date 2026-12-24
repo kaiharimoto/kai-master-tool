@@ -101,5 +101,5 @@
   for a deck that is back. The *playbook's series* only stops the run under way. *Present* remembers presentations, not decks. The seminars alone were wrong.
 - **Hearing, talk mode, the table's microphone and a seminar in one window** (the base `275df182c`): 1,100 random runs of 80 steps at five sizes, Ai turned
   off, the deck deleted and the microphone gone in the middle. There was never more than one listener, none with Ai off, none over a seminar, and every
-  seminar begun was kept. B346 to B348 came of reading and are made to fail, open in both. A real microphone was not heard.
-- `hunt/duel`'s `4e7ba9642`: its Kotlin half is read, compiled and tested here, and passes.
+  seminar begun was kept. B346 to B348 came of reading and are mended in both. A real microphone was not heard.
+- `hunt/duel`'s `4fd81f53a`: its Kotlin half is read, compiled and tested here, and passes.
