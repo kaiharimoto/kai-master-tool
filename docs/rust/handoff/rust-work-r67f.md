@@ -35,10 +35,10 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
   - R6.7d (`rust-work/r64b-studying`), which owns `neue-ai/src/crews/` from here on: `standing::Runs`, in place of `NoneRuns`: the crews on show, their questions, start, stop, cancel and Heavy Swarm.
     Until then a phone that starts one is told that it does not run in this version yet. `desk::remember` is called as the
     person starts a crew. Undoing a book's write takes the book's lock in Kotlin, and there is none here yet.
-  - R7.10b: after a sync, `mail_desk::take(files, &mut RemoteDesk::new(…), …)`; when it says that something was answered, sync
-    again.
-  - R7.10b again: a letter written asks for no sync, and a sync that brings the desk's feed does not have an open page read it
-    again: it reads as it opens, as the line comes or goes, and after each letter.
+  - R7.10b (`release-prep/installs`), two calls from its sync centre: `neue_pages::remote::synced(app)` as a sync ends (a desk
+    takes in its phones' letters on a thread; a phone's open page reads what came), and, as the window ticks,
+    `neue_pages::remote::owes_a_sync(app)`: true once after a letter or an answer was written, to be synced quietly where the
+    person lets it by itself (`prefs.auto`).
   - R7.8d: the switch that turns Ai off.
 - **Kotlin and Rust talk both ways**: `tools/rewrite/remote-talk.sh`, every kind of message.
   `fixtures/remote/kotlin.json` is what `RemoteExchangeTest` writes; every key in it is made up.

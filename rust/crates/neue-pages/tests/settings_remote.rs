@@ -33,6 +33,8 @@ struct Door {
     open: AtomicBool,
     through: AtomicBool,
     fails: AtomicBool,
+    /// It answered a phone's letter as it took them in.
+    answers: AtomicBool,
     left: AtomicI64,
     chosen: Mutex<Option<String>>,
     addresses: Mutex<Vec<(String, String)>>,
@@ -101,6 +103,11 @@ impl Desk for Door {
         self.does(&format!("revoke {fingerprint}"))?;
         held(&self.devices).retain(|d| d.fingerprint != fingerprint);
         Ok(())
+    }
+
+    fn take_letters(&self) -> Result<bool, String> {
+        self.does("letters")?;
+        Ok(self.answers.load(Ordering::SeqCst))
     }
 
     fn through_door(&self) -> bool {
@@ -296,6 +303,26 @@ fn the_door_is_told_of_the_deck_that_is_open() {
 }
 
 #[test]
+fn a_desk_takes_in_its_phones_letters_after_a_sync() {
+    let (mut window, door) = a_desk();
+    door.done();
+    assert!(!remote::owes_a_sync(&mut window.hands.app));
+    for (answers, owes) in [(true, true), (false, false)] {
+        door.answers.store(answers, Ordering::SeqCst);
+        remote::synced(&mut window.hands.app);
+        let until = Instant::now() + Duration::from_secs(10);
+        while held(&door.did).is_empty() {
+            assert!(Instant::now() < until, "nobody took them");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(door.done(), ["letters"]);
+        assert_eq!(remote::owes_a_sync(&mut window.hands.app), owes, "what it answered goes with another sync");
+        assert!(!remote::owes_a_sync(&mut window.hands.app));
+    }
+}
+
+#[test]
 fn where_there_is_no_remote_its_row_says_so() {
     let mut window = Window::bare(Form::Desk, (1920, 1600), 1.0);
     window.hands.app.update_settings(|s| s.ai.enabled = true);
@@ -379,8 +406,9 @@ impl Phone for Pocket {
         held(&self.live).note = Some("Done there.".into());
     }
 
-    fn send_by_sync(&self, message: &RemoteMessage, _: i64, asked: &str) {
+    fn send_by_sync(&self, message: &RemoteMessage, _: i64, asked: &str) -> bool {
         held(&self.sent).push((message.clone(), format!("by sync: {asked}")));
+        !held(&self.live).busy && held(&self.far).as_str() != "No pen."
     }
 
     fn letters(&self) -> Letters {
@@ -659,7 +687,20 @@ fn with_no_line_the_same_goes_through_sync() {
     assert!(says(&window, "The desk did not answer.") && says(&window, "Not reachable now: through sync instead."));
     assert!(says(&window, "Letter 4: Answer 4.") && says(&window, "Letter 2:") && !says(&window, "Letter 1:"));
     assert!(!says(&window, "live. Every yes"));
+    assert!(!remote::owes_a_sync(&mut window.hands.app));
     assert_eq!(sent(&mut window, &pocket, "desk:yes:q1").1, "by sync: Read a made-up page?");
+    // The letter is for a sync to carry, asked for once; and what a sync brought is read by the page that is open.
+    let app = &mut window.hands.app;
+    assert!(remote::owes_a_sync(app) && !remote::owes_a_sync(app));
+    held(&pocket.letters).said.push((5, "Done at last.".into()));
+    settled(&mut window);
+    assert!(!says(&window, "Letter 5:"));
+    remote::synced(&mut window.hands.app);
+    settled(&mut window);
+    assert!(says(&window, "Letter 5: Done at last."));
+    *held(&pocket.far) = "No pen.".into();
+    sent(&mut window, &pocket, "desk:no:q1");
+    assert!(!remote::owes_a_sync(&mut window.hands.app), "one that was not written goes nowhere");
     // One its desk did not seal is not shown, and why is said.
     *held(&pocket.letters) = Letters { problem: Some("Not your desk's.".into()), ..Letters::default() };
     held(&pocket.live).busy = true;

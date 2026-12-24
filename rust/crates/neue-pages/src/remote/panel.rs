@@ -64,8 +64,11 @@ pub(crate) struct YourDesk {
     live: Live,
     letters: Letters,
     calling: Option<Work<()>>,
-    sending: Option<Work<()>>,
+    /// Whether what is on its way was a letter written for sync.
+    sending: Option<Work<bool>>,
     reading: Option<Work<Letters>>,
+    /// The syncs there were when it last read.
+    syncs: u64,
     /// The profile a start is under, once one was chosen.
     profile: Rc<RefCell<Option<Profile>>>,
     /// Its minutes, while they are other than its own.
@@ -91,6 +94,7 @@ pub(crate) fn open(app: &mut App) {
         calling: None,
         sending: None,
         reading: None,
+        syncs: super::held(app).map_or(0, |remote| remote.syncs),
         profile: Rc::default(),
         minutes: Rc::default(),
         brief: String::new(),
@@ -183,10 +187,8 @@ impl YourDesk {
         let begun = Work::begin("a message to the desk", self.waker.clone(), move |_, tell| {
             if connected {
                 phone.send(&message, now(), &asked);
-            } else {
-                phone.send_by_sync(&message, now(), &asked);
             }
-            tell.say(());
+            tell.say(!connected && phone.send_by_sync(&message, now(), &asked));
         });
         self.sending = self.begun(begun);
     }
@@ -667,15 +669,21 @@ impl Dialog for YourDesk {
     }
 
     /// What the phone's threads said since: taken in here alone, and drawn at once, so what is pressed is what was drawn.
-    fn lives(&mut self, _: &mut App, _rested: bool, _time: i64) -> bool {
+    fn lives(&mut self, app: &mut App, _rested: bool, _time: i64) -> bool {
         let mut changed = heard(&mut self.calling, |_| {});
-        changed |= heard(&mut self.sending, |_| {});
+        let mut letter = false;
+        changed |= heard(&mut self.sending, |written| letter |= written.unwrap_or_default());
+        if letter {
+            super::written(app);
+        }
+        let syncs = super::held(app).map_or(0, |remote| remote.syncs);
         let live = self.phone.0.live();
         let moved = (live.connected, live.busy) != (self.live.connected, self.live.busy);
         if live != self.live {
             (self.live, changed) = (live, true);
         }
-        if moved {
+        if moved || syncs != self.syncs {
+            self.syncs = syncs;
             self.read();
         }
         let letters = &mut self.letters;
