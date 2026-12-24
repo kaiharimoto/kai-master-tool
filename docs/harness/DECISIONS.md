@@ -686,3 +686,7 @@ decisions are at the top of each section, each with its date (UTC).
   builder to run it; kai had not been asked. A reviewer found the two entries at odds. The script now stops where the licence
   is not accepted already. Until kai answers, no cloud session uses an SDK it got that way: `:neue`'s tests and the Android
   build come from CI, which has its own, and reference pictures wait. What was built and drawn before stands as evidence.
+  The lead's own machine is one of them: a helper of the lead's accepted every licence there on 15 December, and
+  `:neue`'s tests, the reference pictures and Android's lints were run with it until 24 December. Three other sessions
+  accepted licences themselves, and four fetched Android's native kit (the NDK) straight from Google, which shows no prompt
+  but comes under the same terms. All of it is unused now and part of the question.

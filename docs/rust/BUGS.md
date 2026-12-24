@@ -54,6 +54,7 @@ These can lose work, show what should stay hidden, send a key in the clear, or s
 | B647 | Whether the speech model is there is judged by its length alone, so a file of the right length that was damaged on the disk is handed to the speech library as it is. Downloading it again is never offered. | `platform/Voice.jvm.kt` (`needsModel`) | Open in Kotlin, by reading. Mended in Rust with R7.12, which holds the file to its sum before it is used |
 | B648 | A presentation the app cannot read is written over by the next save, so what a newer version made, or a file cut short, is lost. | `neue/present/PresentFiles.kt` | Open in Kotlin, by reading. Mended in Rust with R7.7b: the save says so and is kept |
 | B649 | A change to a presentation whose save failed is given up as soon as another presentation is edited, though the app said it once. A presentation deleted while the folder is being read comes back. | `neue/present/Presentations.kt` (`save`, `delete`) | Open in Kotlin, by reading. Mended in Rust with R7.7b |
+| B654 | A replay kept back for one course's exam can be read through `course_search` or `course_open` when a course of the deck in view links to it as well: those two ask that deck's courses alone what is kept back, where the library asks every course. An exam on it then counts what was already read. | `neue/ai/AiLearn.kt` (`heldOut`) | Open in Kotlin, by reading. Mended in Rust with R6.7c |
 
 ## Middling
 
