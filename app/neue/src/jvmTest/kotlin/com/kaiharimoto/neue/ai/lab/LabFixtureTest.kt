@@ -114,12 +114,12 @@ class LabFixtureTest {
                 ai = Json.decodeFromJsonElement(AiPrefs.serializer(), scene.getValue("ai")),
                 lab = scene["lab"]?.let { Json.decodeFromJsonElement(LabPrefs.serializer(), it) } ?: LabPrefs(),
             )
-            val h = TestHolders.make(scope, cards = DeckToolScenes.cards) { decks, preferences ->
+            val h = TestHolders.make(scope, cards = DeckToolScenes.cards, fill = { decks, preferences ->
                 decks.save(DECK, "Lanterns", deck(1, 1, 1, 2, 2, 13, 6), null)
                 decks.save("tide-deck", "Tide", Deck(main = codes(4, 7, 7, 5), extra = codes(9), side = emptyList()), null)
                 if (scene["web"] != null) preferences.saveWebs(WebLibrary(listOf(DeckWeb("web-1", "The regional", entries = listOf(WebEntry(DECK, mine = true), WebEntry("tide-deck", share = 20))))))
                 preferences.saveNeue(settings)
-            }
+            })
             runBlocking {
                 withContext(Dispatchers.Main) {
                     h.neue.update { settings }

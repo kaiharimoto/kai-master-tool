@@ -758,6 +758,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/board_library.rs", "board_library"),
     ("duel/mapper/board_library.rs", "BoardLibrary"),
     ("duel/mapper/board_library.rs", "BoardEntry"),
+    ("duel/search/ladder/ladder.rs", "ladder"),
     ("duel/mapper/board_query.rs", "board_query"),
     ("duel/mapper/board_query.rs", "pareto"),
     ("duel/mapper/board_query.rs", "BoardPreset"),
@@ -781,6 +782,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/map_line.rs", "map_line"),
     ("duel/mapper/map_line.rs", "MapLine"),
     ("duel/mapper/map_line.rs", "MapStep"),
+    ("duel/mapper/map_replay.rs", "map_replay"),
+    ("duel/mapper/map_replay.rs", "Replay"),
     ("duel/mapper/map_work.rs", "map_work"),
     ("duel/mapper/map_work.rs", "MapPlan"),
     ("duel/mapper/mapper.rs", "mapper"),
@@ -789,6 +792,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/mapper/mapper_lines.rs", "mapper_lines"),
     ("duel/mapper/mapper_report.rs", "mapper_report"),
     ("duel/mapper/mapper_view.rs", "mapper_view"),
+    ("duel/mapper/mapper_view.rs", "Order"),
     ("duel/mapper/mapper_words.rs", "mapper_words"),
     ("duel/mapper/puzzle/board_goal.rs", "board_goal"),
     ("duel/mapper/puzzle/board_goal.rs", "BoardGoal"),
@@ -1572,6 +1576,18 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "status",
         "anthropic_stream::failed says an error by it, which anthropic-stream asks",
     ),
+    // R7.5, a series stopped between two moves.
+    (
+        "duel/matches/series/match_series.rs",
+        "play_until",
+        "play is it with nothing to stop it, which match-series asks",
+    ),
+    // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
+    (
+        "duel/effects/goldfish/goldfish_result.rs",
+        "read",
+        "GoldfishDoc::decode is it, and an empty file of what does not read",
+    ),
     (
         "duel/ai/combos.rs",
         "read",
@@ -1700,6 +1716,16 @@ const THROUGH: &[(&str, &str, &str)] = &[
     (
         "store/guide_art.rs",
         "export",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "export_synced",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "install_synced",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
     (
@@ -2492,10 +2518,14 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "damaged",
         "neue-host's tests of faults damage a library in two places, and hold one that is busy or newer",
     ),
-    ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
     ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
     ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
     ("store/lib.rs", "others", "the same tests, where another program wrote to it"),
+    ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
+    ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
+    ("store/lib.rs", "gone", "the same tests, which ask it before the library is looked for"),
+    ("store/lib.rs", "stands", "neue-store's tests of a library that is not down yet, or was cut off in a write"),
+    ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
     ("store/backup.rs", "write", "neue-store's tests write a backup and restore it into another store through it"),
     (
         "store/backup.rs",
@@ -2863,6 +2893,23 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "untested",
         "BoardLibrary::rebased, mapper::run and version_compare::run read a board without its stress results through it",
     ),
+    (
+        "duel/effects/fx_facts.rs",
+        "over",
+        "FxFacts::of_cards is the same over cards of its own; neue-pages holds the two alike",
+    ),
+    (
+        "duel/effects/goldfish/kit.rs",
+        "shared",
+        "GoldfishKit::over is the same over cards of its own; neue-pages holds the two alike",
+    ),
+    ("duel/mapper/board_library.rs", "revalidated_telling", "BoardLibrary::revalidated is it, never stopped"),
+    ("duel/mapper/compare/ablation.rs", "engine_telling", "ablation::engine is it, telling nobody"),
+    ("duel/mapper/compare/ratio_search.rs", "run_telling", "ratio_search::run is it, telling nobody"),
+    ("duel/mapper/compare/version_compare.rs", "run_telling", "version_compare::run is it, telling nobody"),
+    ("duel/mapper/mapper.rs", "run_telling", "mapper::run is it, telling nobody"),
+    ("duel/mapper/starter_table.rs", "run_telling", "starter_table::run is it, telling nobody"),
+    ("duel/mapper/stress/stress_run.rs", "run_telling", "stress_run::run is it, telling nobody"),
     ("duel/mapper/compare/paired.rs", "newcombe", "Paired::interval is it"),
     ("duel/mapper/compare/paired.rs", "mcnemar", "Paired::p_value is it"),
     ("duel/mapper/compare/ratio_search.rs", "change", "ratio_search::run makes every swap's variant through it"),
@@ -2912,10 +2959,15 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/mapper/map_work.rs", "zones_matter", "MapPlan::new decides by it whether the zones matter"),
     (
         "duel/mapper/map_work.rs",
-        "here",
+        "all",
         "mapper::run, starter_table::run and version_compare::run map their deals through it",
     ),
     ("duel/mapper/map_work.rs", "each", "version_compare::run runs its stress tests through it"),
+    (
+        "duel/mapper/map_work.rs",
+        "ordered_by",
+        "GateRun's maps and a round's go by it to more workers than one, held in neue-core's tests/workers.rs",
+    ),
     ("duel/mapper/mapper_words.rs", "head", "mapper_report and stress_run::report name a head through it"),
     (
         "duel/mapper/mapper_words.rs",
@@ -3604,6 +3656,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-host/src", "builder.rs"),
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
+        ("neue-pages/src", "sync/art.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

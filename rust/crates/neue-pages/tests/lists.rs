@@ -128,11 +128,13 @@ fn a_list_is_shown_by_its_key_and_deleted_from_its_menu() {
     assert!(w.hands.app.settings().pool_visible && w.has("pool:list:list-1"));
     turn(&mut w);
     w.right_click("pool:list:list-1");
-    assert_eq!(w.menu(), ["Add cards\u{2026}", "Show in the pool | Shift L", "Delete \u{201c}Considering\u{201d}"]);
+    let key = if cfg!(target_os = "macos") { "\u{21e7}L" } else { "Shift L" };
+    let shows = format!("Show in the pool | {key}");
+    assert_eq!(w.menu(), ["Add cards\u{2026}", &shows, "Delete \u{201c}Considering\u{201d}"]);
     w.click("menu:list:show");
     assert_eq!(all(&w), [one("[Considering]", &[])]);
     w.right_click("pool:list:list-1");
-    assert_eq!(w.menu()[1], "Show every card | Shift L");
+    assert_eq!(w.menu()[1], format!("Show every card | {key}"));
     w.click("menu:list:show");
     assert_eq!((all(&w), pool(&w).len()), (vec![one("Considering", &[])], 60));
     w.right_click("pool:list:list-1");

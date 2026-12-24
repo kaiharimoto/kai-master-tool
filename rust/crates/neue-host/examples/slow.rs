@@ -5,7 +5,6 @@
 //! `cargo run --release -p neue-host --example slow`
 
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -16,112 +15,20 @@ use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::mapper::board_library::BoardLibrary;
 use neue_core::duel::mapper::mapper::{self, MapperSetup};
 use neue_core::duel::search::ladder::bench;
-use neue_core::model::card::{Card, CardId};
-use neue_host::{Host, Pictures, builder, seed};
+use neue_core::model::card::CardId;
+use neue_host::{Host, Pictures, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
-use neue_pages::faces;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
-use skia_safe::{AlphaType, Color, ColorType, EncodedImageFormat, ImageInfo, Paint, Surface, surfaces};
+use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 
-/// As many cards as the real pool holds, near enough.
-const CARDS: usize = 14_000;
+mod common;
+use common::{Slow, Waiting, folder, jpeg, peak, picture, spread};
+
 const WINDOW: (i32, i32) = (1920, 1080);
-
-fn folder() -> (tempfile::TempDir, DataRoot) {
-    let dir = tempfile::tempdir().expect("a scratch folder");
-    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
-    let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
-    seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
-    let mut store = neue_store::open(&root).expect("the store");
-    let few = neue_store::cards::all(&store).expect("the scene's cards");
-    let many: Vec<Card> = (0..CARDS)
-        .map(|i| {
-            let mut card = few[i % few.len()].clone();
-            if i >= few.len() {
-                card.id = CardId(910_000_000 + i32::try_from(i).expect("small"));
-                card.name = format!("{} {i}", card.name);
-            }
-            card
-        })
-        .collect();
-    neue_store::cards::replace_all(&mut store, &many, 1_797_893_759_000).expect("a full pool");
-    (dir, root)
-}
-
-/// The cards drawn without their picture, as a window's own fetcher is told of them.
-struct Waiting(Rc<RefCell<Vec<i32>>>);
-
-impl Pictures for Waiting {
-    fn may_ask(&self, _: &str) -> bool {
-        true
-    }
-    fn want(&mut self, cards: Vec<(i32, String)>) {
-        *self.0.borrow_mut() = cards.into_iter().map(|(card, _)| card).collect();
-    }
-}
-
-/// The app, the picture it draws in, and a card's picture as the web keeps one: a JPEG of 268 by 391.
-struct Slow {
-    host: Host,
-    surface: Surface,
-    waiting: Rc<RefCell<Vec<i32>>>,
-    jpeg: Vec<u8>,
-}
-
-/// A made-up card's picture at the size and in the kind the real ones have, busy enough to take as long to open.
-fn jpeg() -> Vec<u8> {
-    let mut surface = surfaces::raster_n32_premul((268, 391)).expect("a picture");
-    let mut paint = Paint::default();
-    for n in 0..4_000u32 {
-        let of = |by: u32, to: u32| (n.wrapping_mul(by) >> 3) % to;
-        paint.set_color(Color::from_rgb(of(7_919, 256) as u8, of(104_729, 256) as u8, of(1_299_709, 256) as u8));
-        surface.canvas().draw_circle((of(15_485_863, 268) as f32, of(32_452_843, 391) as f32), 9.0, &paint);
-    }
-    let image = surface.image_snapshot();
-    image.encode(None, EncodedImageFormat::JPEG, Some(90)).expect("a JPEG").as_bytes().to_vec()
-}
-
-impl Slow {
-    fn draw(&mut self) {
-        self.host.lay_out().expect("a page");
-        self.host.paint(self.surface.canvas());
-    }
-
-    /// Drawn, then every picture it asked for opened and drawn with. A window opens them on threads of its own, which on one
-    /// core take the same time from it.
-    fn whole(&mut self) {
-        self.draw();
-        while !self.waiting.borrow().is_empty() {
-            for card in self.waiting.take() {
-                self.host.picture(card, Some(faces::decode(card, &self.jpeg).expect("it opens")));
-            }
-            self.draw();
-        }
-    }
-
-    /// `n` frames, each after `change`, with every picture it brought.
-    fn frames(&mut self, n: usize, mut change: impl FnMut(&mut Host, usize)) -> (f64, f64) {
-        let one = |i| {
-            let began = Instant::now();
-            change(&mut self.host, i);
-            self.host.invalidate();
-            self.whole();
-            began.elapsed()
-        };
-        spread((0..n).map(one).collect())
-    }
-}
-
-/// The middle one and the one that nineteen of twenty are under, in milliseconds.
-fn spread(mut times: Vec<Duration>) -> (f64, f64) {
-    times.sort();
-    let at = |part: usize| times[(times.len() * part / 100).min(times.len() - 1)].as_secs_f64() * 1000.0;
-    (at(50), at(95))
-}
 
 /// The pool's cards on show.
 fn cards(host: &mut Host) -> Vec<String> {
@@ -165,20 +72,6 @@ fn phone(root: &DataRoot, was: Slow) -> (Duration, (f64, f64), (f64, f64)) {
     }
     picture(&mut slow.surface, "phone.png");
     (first, spread(laid), spread(drawn))
-}
-
-/// What is drawn now, kept where `NEUE_SLOW_PICTURES` says, for whoever asks what was measured.
-fn picture(surface: &mut Surface, name: &str) {
-    let Some(folder) = std::env::var_os("NEUE_SLOW_PICTURES") else { return };
-    let png = surface.image_snapshot().encode(None, EncodedImageFormat::PNG, None).expect("a picture");
-    std::fs::write(PathBuf::from(folder).join(name), png.as_bytes()).expect("kept");
-}
-
-/// The most memory the process has held, in megabytes; 0 where the system does not say.
-fn peak() -> u64 {
-    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-    let line = status.lines().find_map(|line| line.strip_prefix("VmHWM:"));
-    line.and_then(|line| line.split_ascii_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0) / 1024
 }
 
 fn main() {
