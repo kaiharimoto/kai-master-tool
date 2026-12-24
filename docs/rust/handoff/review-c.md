@@ -51,8 +51,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`rust-work/r67b-apps` at `f2d8caadc`, then `7160e66a5`** (Android's own life): read, its tests asked for and mended, yes. 17 of 21
   mistakes noticed at first; the four are held now. The walk of it on an emulator is still to be seen.
 - **Waiting for a mend, each to be read again**: `rust-work/r78a` `50cd9b009` (a test that counts Ai's name, a reply without its name);
-  the soak `5a511f38a` on `rust-work/r710a-sync` (a leak while the app is used, lines without frames, keys, a hang, the crew);
   `rust-work/r712` `a5b45751a` (who is told that they were away too long).
-- **Next, by the lead's order**: r78a's mend, `release-prep/security`'s Rust half, what improve-a sends, r712's mend, the soak's.
+- **The soak** (`rust-work/r710a-sync` at `5a511f38a`, mended at `27fefe8e2`): read, yes. A leak that comes only from use is told from
+  13 MB an hour, a steady one from 12; with no leak, rounds that differ by chance fail about one night in eight.
+- **Next, by the lead's order**: r78a's mend, `release-prep/security`'s Rust half, what improve-a sends, r712's mend.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
