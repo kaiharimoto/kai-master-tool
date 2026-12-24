@@ -33,7 +33,6 @@ const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/shootout/asks.rs", "name"),
     ("neue-pages/src/shootout/teach.rs", "A supervised session with Ai"),
     ("neue-pages/src/shootout/teach.rs", "An apprentice session with Ai"),
-    ("neue-pages/src/start.rs", "Not in this version yet"),
     ("neue-pages/src/study/tools.rs", "{name} is not in this version of the app yet"),
     ("neue-pages/src/tools/mod.rs", "{name} is not in this version of the app yet"),
 ];

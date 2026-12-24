@@ -600,9 +600,11 @@ pub(crate) fn settle(app: &mut App, drawn: &Drawn<'_>) -> bool {
         return false;
     }
     let first = app.held::<Faces>().is_none();
+    // Under what covers the whole window none of them is seen, so none of them moves.
+    let covered = super::hands::setting_up(app) || app.wholly_covered();
     app.with(|faces: &mut Faces, _| {
         for (at, face) in At::ALL.into_iter().zip(&mut faces.at) {
-            let stands = drawn.placed.whole(at.name());
+            let stands = drawn.placed.whole(at.name()).filter(|_| !covered);
             faces.shown[at as usize] = stands.is_some();
             if let (Some(face), Some([x, y, right, foot])) = (face.get_mut(), stands) {
                 let (width, height) = ((right - x) as i32, (foot - y) as i32);
