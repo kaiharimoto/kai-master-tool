@@ -57,6 +57,7 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.ai.AiDesk
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.resumeRoot
+import com.kaiharimoto.neue.ai.rootCutOff
 import com.kaiharimoto.neue.ai.listModelsOf
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
@@ -247,8 +248,13 @@ class Crews(private val ai: AiState) {
     fun restore(conversation: String) {
         if (!here) return
         val engine = of(conversation)
-        if (profileOf(conversation)?.resume == true) work.launch {
-            engine.snapshot().tasks.filter { it.state == TaskState.STOPPED && it.resumable }.forEach { resume(conversation, it.id) }
+        val goesOn = profileOf(conversation)?.resume == true
+        val cutOff = ai.rootCutOff(conversation)
+        work.launch {
+            // Before its agents go on, which may be done in a moment: the root is owed its own turn (B457).
+            if (goesOn && cutOff == true) engine.takenUp(cutOff = true)
+            if (goesOn) engine.snapshot().tasks.filter { it.state == TaskState.STOPPED && it.resumable }.forEach { resume(conversation, it.id) }
+            if (cutOff == false) engine.takenUp(cutOff = false)
         }
         // Its root was cut off too (G1): cued to carry on when it is the panel's and idle, else Claude is told.
         if (!engine.ended) ai.resumeRoot(conversation)

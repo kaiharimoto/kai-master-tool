@@ -984,6 +984,8 @@ class AiState(internal val h: NeueHolders) {
         files.deleteSession(id)
         // A save already on its way would bring the file back: the deletion goes in after it.
         if (saves.has(id)) saves.put(id, null)
+        // Nobody works on for a conversation that is gone, and nobody would see what it spends (B458).
+        if (crews.here) crews.stop(id)
         if (session?.id == id) session = null
         sessionsRevision++
     }
