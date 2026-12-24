@@ -697,7 +697,7 @@ impl AiState {
         let with = Begin { session, connection, prefs, device, strength, names, work, tools, calls, inbox, waker };
         let begun = match &mut self.run {
             Some(run) => run.begin(with),
-            None => Err("Answering is not in this version yet. The app you have now has it.".to_string()),
+            None => Err("This window was given nothing to answer with.".to_string()),
         };
         match begun {
             Ok(()) => {

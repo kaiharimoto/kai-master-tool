@@ -110,7 +110,10 @@ fn a_run_says_its_cost_and_begins_by_the_person_s_second_press_alone() {
     assert!(w.has("ai:ablation:run") && !w.mentions("tokens"));
     w.click("ai:ablation:run");
     w.click("ai:ablation:really");
-    assert!(w.mentions("Judging your Shootout hands again is not in this version yet") && w.has("ai:ablation:run"));
+    assert!(
+        w.mentions("Judging your Shootout hands again asks a model, and this window was given no way to one.")
+            && w.has("ai:ablation:run")
+    );
     w.click("ai:ablation:run");
     opened(&mut w);
     assert!(!w.mentions("tokens"), "opened again it asks afresh");

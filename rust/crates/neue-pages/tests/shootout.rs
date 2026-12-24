@@ -1108,6 +1108,7 @@ fn against_an_opponent_two_cards_are_weighed_in_game_one() {
 // ---- what of Ai needs none -------------------------------------------------------------------------------------------
 
 const NOT_HERE: &str = "is not in this version yet";
+const NO_MODEL: &str = "asks a model, and this window was given no way to one.";
 
 /// Ai connected to `provider`, by a connection nothing here ever opens.
 fn connected(window: &mut Window, provider: &str) {
@@ -1161,7 +1162,7 @@ fn ai_not_connected_is_said_before_anything_is_pressed() {
 }
 
 #[test]
-fn every_press_that_would_ask_ai_says_it_is_not_here() {
+fn every_press_that_would_ask_ai_says_why_it_cannot() {
     let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
     let mut window = judged(window, Some(1), &Ask::of(40, View::Setup));
     connected(&mut window, "anthropic");
@@ -1172,7 +1173,8 @@ fn every_press_that_would_ask_ai_says_it_is_not_here() {
         window.hands.app.notes = neue_pages::shell::Notes::default();
         let before = log(&window);
         press(&mut window, name);
-        assert!(note(&window).contains(NOT_HERE), "{name}: {}", note(&window));
+        let words = if name == "shootout:read" { NO_MODEL } else { NOT_HERE };
+        assert!(note(&window).contains(words), "{name}: {}", note(&window));
         assert_eq!((log(&window), s(&window).view), (before, View::Setup));
     }
 }
@@ -1197,7 +1199,7 @@ fn a_calibration_set_is_judged_blind_and_its_exam_waits_for_ai() {
         }
     }
     assert_eq!(s(&window).view, View::Exam);
-    says(&window, NOT_HERE);
+    says(&window, "exam asks a model, and this window was given no way to one.");
     let set: Vec<StoredTrial> =
         kept(&window, Some(1)).trials.into_iter().filter(|t| t.mode.as_deref() == Some("calibration")).collect();
     assert_eq!(set.len(), of);

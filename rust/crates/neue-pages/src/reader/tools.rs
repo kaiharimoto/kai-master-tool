@@ -14,11 +14,6 @@ use crate::present::holder;
 use crate::shell::{After, App, Dialog, Drawn, PageId};
 use crate::sync;
 
-/// What needs Ai, which is not here yet.
-pub fn not_here(app: &mut App, what: &str) {
-    app.missing(what);
-}
-
 /// `openGuideHome`, from the reader.
 ///
 /// # Errors

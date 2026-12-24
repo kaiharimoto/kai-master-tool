@@ -1514,7 +1514,10 @@ fn google_drive_says_that_it_comes_and_is_signed_in_to_where_it_is_here() {
     let made = Made::default();
     let mut desk = Device::new("Desk", &made);
     desk.settings();
-    assert_eq!(desk.window.why_not("settings:sync:place:3").as_deref(), Some("Not in this version yet"));
+    assert_eq!(
+        desk.window.why_not("settings:sync:place:3").as_deref(),
+        Some("This build cannot sign in to Google Drive. A folder or WebDAV syncs.")
+    );
     desk.app().update_settings(|settings| settings.sync.service = "gdrive".into());
     desk.window.settled();
     assert!(desk.window.says("It comes with the finished app. A folder or WebDAV syncs now."));

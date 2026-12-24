@@ -34,7 +34,7 @@ use super::judging;
 use super::teach::{self, Exam, judge_problem, read_problem};
 use super::worker::{self, Table};
 use super::{Came as Reread, Shootouts, View, then, why};
-use crate::shell::{App, not_here};
+use crate::shell::{App, no_model};
 use crate::tools::helpers::Ends;
 use crate::webs::Webs;
 use crate::work::{Came, Work};
@@ -134,7 +134,7 @@ fn put<T: Send + 'static>(
     asks: impl FnOnce() -> Said<Question> + Send + 'static,
     mut reads: impl FnMut(&Object, &str) -> Said<T> + Send + 'static,
 ) -> Said<Asked<T>> {
-    let models = app.models.clone().ok_or_else(|| not_here(name))?;
+    let models = app.models.clone().ok_or_else(|| no_model(name))?;
     let ai = &app.settings().ai;
     let by = Asker {
         session: "shootout".to_string(),
@@ -417,7 +417,7 @@ impl Shootouts {
     /// answers on the disk.
     pub fn exam_problem(&self, app: &App) -> Option<String> {
         let what = format!("{}'s exam", app.settings().ai.name);
-        self.held_out_problem(app, &what).or_else(|| app.models.is_none().then(|| not_here(&what)))
+        self.held_out_problem(app, &what).or_else(|| app.models.is_none().then(|| no_model(&what)))
     }
 
     /// `heldOutProblem`: the same of `what`, a test on answers the person has given.

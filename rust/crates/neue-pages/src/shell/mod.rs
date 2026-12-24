@@ -40,8 +40,8 @@ use neue_kit::tokens::tokens;
 
 pub use ambient::Ambient;
 pub(crate) use app::Own;
-pub(crate) use app::not_here;
 pub use app::{App, BookLock, Held, Tapped, Work};
+pub(crate) use app::{no_model, not_here};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
 pub use field::Field;
@@ -781,7 +781,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_that_is_not_here_yet_says_so_under_its_own_name() {
+    fn every_page_there_is_opens_under_its_own_name() {
         let (mut shell, mut app) = (Shell::new(), app());
         for page in PageId::ALL {
             shell.go(&mut app, page, None);
@@ -789,8 +789,6 @@ mod tests {
             let words = said(&shell, &app, (1280, 800), 1.0);
             assert!(words.contains(&page.title().to_string()), "{page:?}: {words:?}");
             assert_eq!(page.numeral().is_none(), page == PageId::Settings);
-            let missing = format!("{} is not in this version yet. The app you have now has it.", page.title());
-            assert!(!words.contains(&missing), "{page:?}: {words:?}");
         }
         app.builder.form = Form::Phone { tall: true };
         shell.go(&mut app, PageId::Decks, None);

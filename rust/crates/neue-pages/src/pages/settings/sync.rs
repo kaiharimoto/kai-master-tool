@@ -9,7 +9,7 @@ use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
 use super::forms::{Forms, LINE, Line, PLAIN};
-use super::rows::{ABSENT_CHOICE, Sheet, Switch, at};
+use super::rows::{Sheet, Switch, at};
 use crate::desk::Outcome;
 use crate::menus::Ask;
 use crate::shell::App;
@@ -32,7 +32,8 @@ const SERVERS: &str = "scroll:settings:sync:servers";
 const WAYS: [(&str, &str); 4] = [(OFF, "Off"), (FOLDER, "Folder"), (WEB_DAV, "WebDAV"), (GOOGLE_DRIVE, "Google Drive")];
 
 /// Said where Google's sign-in would be.
-const DRIVE_LATER: &str = "It comes with the finished app. A folder or WebDAV syncs now.";
+/// Said of Google Drive in a build that has no registration to sign in with (`CloudClients`).
+const NO_DRIVE: &str = "This build cannot sign in to Google Drive. A folder or WebDAV syncs.";
 
 pub(super) static URL: Line = Line { name: "settings:sync:url", kept: |app| &app.settings().sync.webdav_url, ..LINE };
 pub(super) static USER: Line =
@@ -147,7 +148,7 @@ impl Sheet<'_> {
         let on = WAYS.iter().position(|(id, _)| *id == chosen);
         let one = |(at, word): (usize, &&str)| {
             let (on, never) = (on == Some(at), at == 3 && !sync::has_drive(app));
-            let press = Press::new(format!("{PLACE}{at}")).unless(never, Some(ABSENT_CHOICE));
+            let press = Press::new(format!("{PLACE}{at}")).unless(never, Some(NO_DRIVE));
             kit.chosen_word(word, on, on).pressing(press)
         };
         let places = Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect());
@@ -283,7 +284,7 @@ impl Sheet<'_> {
             "Your own account. The app sees only its own folder: a hidden app folder in your Drive."
         };
         if !sync::has_drive(app) {
-            let later = kit.words(DRIVE_LATER, false, true);
+            let later = kit.words(NO_DRIVE, false, true);
             self.row("Google Drive", help, None, later);
             return;
         }

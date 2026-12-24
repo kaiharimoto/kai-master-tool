@@ -156,16 +156,8 @@ impl Brain {
         let narrow = (width as f32) < NARROW * kit.density;
         let over = || {
             let mut parts = vec![kit.label(&of.join(" \u{b7} "), false), kit.words(&about, false, true)];
-            match &self.sleep {
-                Some(sleep) => parts.extend(sleep.draw(kit, app, writing, narrow)),
-                None => {
-                    parts.push(kit.words(
-                        "Sleep, which tidies what it knows, is not in this version yet.",
-                        false,
-                        true,
-                    ));
-                }
-            }
+            // None where nothing runs behind the window: a scene.
+            parts.extend(self.sleep.iter().flat_map(|sleep| sleep.draw(kit, app, writing, narrow)));
             parts
         };
         let reviewed = self.sleep.as_ref().and_then(Sleeping::reviewed);

@@ -261,3 +261,8 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   same lane). The fourth, `goes_on` in `hears.rs` not looking at what waits in the lane, changes nothing: what goes on there
   stops every later one of the lane by itself.
 - **The lead's base `a991ff016` is not merged here**: it clashes widely with what `rust-work/r68a` holds of other branches.
+- **"Not in this version yet"** (on the base `5c349adf5`): what is left of the list in `neue-pages/tests/not_here_yet.rs` is
+  another session's. Where a window was given nothing at all it says so in other words (`shell::app::no_model`). Settings'
+  *Drawing* and *Memory at rest* are gone. `tests/every_action.rs` holds that no key but Ai's voice is said to be for later.
+- **A gap found by it**: the key of Editor Suggestions (`GUIDE_EDITOR`) did nothing; it turns the mode on and off now.
+- **Still open**: no shell gives the duel its microphone (`d.voice.given` is asked by tests alone).

@@ -86,11 +86,13 @@ fn tail(token: &str) -> String {
 
 impl Sheet<'_> {
     /// The section, or the words that it is not here where this window has no operator.
-    pub(super) fn operator(&mut self) -> bool {
+    pub(super) fn operator(&mut self) {
         let app = self.app;
-        let (Some(desk), Some(view)) = (operator::desk(app), operator::view(app)) else { return false };
+        let (Some(desk), Some(view)) = (operator::desk(app), operator::view(app)) else {
+            let words = "Only the app's own window opens a door to Claude, and this is not one.";
+            return self.rows.push(self.kit.words(words, false, true));
+        };
         self.operator_here(desk.as_ref(), view);
-        true
     }
 
     fn operator_here(&mut self, desk: &dyn AtDesk, view: &View) {

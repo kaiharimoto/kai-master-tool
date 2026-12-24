@@ -839,7 +839,8 @@ fn choose_row(app: &mut App, at: usize) {
             "Read the deck guide" => page::open(app, None),
             "Record a seminar" => seminar::start::open(app),
             "Read past seminars" => seminar::list::open(app),
-            _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),
+            // Every tool the directory lists is above.
+            _ => {}
         },
         _ => {}
     }

@@ -74,6 +74,11 @@ pub(crate) fn not_here(what: &str) -> String {
     format!("{what} is not in this version yet. The app you have now has it.")
 }
 
+/// The words for something that asks a model, in a window that was given no way to one: a scene.
+pub(crate) fn no_model(what: &str) -> String {
+    format!("{what} asks a model, and this window was given no way to one.")
+}
+
 /// A press from its going down to its coming up, on the clock the inputs are on.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Tapped {
@@ -596,6 +601,15 @@ impl App {
     /// Whether a dialog of type `T` is open.
     pub(crate) fn dialog_is<T: Dialog>(&self) -> bool {
         self.dialogs.iter().any(|dialog| (dialog.as_ref() as &dyn Any).is::<T>())
+    }
+
+    /// The dialog on top, where it is a `D`, with the app beside it.
+    pub(crate) fn with_top<D: Dialog>(&mut self, does: impl FnOnce(&mut D, &mut App)) {
+        let Some(mut top) = self.dialogs.pop_if(|top| (&**top as &dyn Any).is::<D>()) else { return };
+        if let Some(own) = (&mut *top as &mut dyn Any).downcast_mut() {
+            does(own, self);
+        }
+        self.dialogs.push(top);
     }
 
     /// Closes the dialog of type `T`, wherever among them it stands: what it was open for is over.

@@ -219,7 +219,7 @@ impl Around for Standing {
 
     fn want_tunnel(&mut self, era: u64) -> Result<(), String> {
         let center = self.0.upgrade().ok_or("the app is closing")?;
-        let tunnel = center.outside.tunnel.as_ref().ok_or("it is not in this version")?;
+        let tunnel = center.outside.tunnel.as_ref().ok_or("this window was given no tunnel")?;
         // The holder tells a door that joins what is up before it returns, and the life is held here until it has: what is
         // said waits its turn on a thread of its own, which ends with the claim it was begun for.
         let (says, told) = channel::<Said>();

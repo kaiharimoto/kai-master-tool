@@ -1174,6 +1174,23 @@ fn a_link_to_a_video_has_its_mark_and_one_arrow() {
 
 // ---- Editor Suggestions ----------------------------------------------------------------------------------------------
 
+/// The mode has its key wherever the reader is open, and does nothing under another dialog or away from it (`GUIDE_EDITOR`).
+#[test]
+fn the_desk_s_key_turns_the_suggesting_on_and_off() {
+    let mut reading = Reading::desk();
+    let keyed = |r: &mut Reading| {
+        r.hands.dispatch(Input::Key("e", true, true, false));
+        r.settle();
+    };
+    keyed(&mut reading);
+    if !reading.has("suggest:new") {
+        reading.click(page::INDEX);
+    }
+    assert!(reading.says("Editor Suggestions"), "{:?}", reading.said());
+    keyed(&mut reading);
+    assert!(!reading.says("Editor Suggestions"));
+}
+
 /// The reader with the guide being marked up.
 fn marking(mut reading: Reading) -> Reading {
     if reading.has("reader:suggest") {

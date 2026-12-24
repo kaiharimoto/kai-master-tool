@@ -190,7 +190,7 @@ impl Engine {
                 );
                 Ok(Answer { pictures: vec![one], ..Answer::ok(words, "Looked at the page") })
             }
-            _ => fail(format!("{name} is not in this version of the app yet.")),
+            _ => fail(format!("There is no tool {name} in this version of the app.")),
         }
     }
 

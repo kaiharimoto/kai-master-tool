@@ -570,7 +570,7 @@ pub fn problems(app: &App, duels: Option<&Duels>, choice: &MatchChoice) -> Vec<S
     for c in std::iter::once(one).chain((one.id != two.id).then_some(two)) {
         out.extend(unusable(c));
         if c.provider != SEARCH_PROVIDER && unusable(c).is_none() && !reached {
-            out.push(format!("{} cannot be asked in this version yet. Search plays a seat without it.", called(c)));
+            out.push(format!("{} cannot be asked from this window. Search plays a seat without it.", called(c)));
         }
     }
     for s in choice.seats.iter().filter(|s| s.main.is_empty()) {
