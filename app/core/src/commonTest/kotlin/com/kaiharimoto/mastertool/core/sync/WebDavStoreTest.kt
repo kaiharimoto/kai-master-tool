@@ -100,7 +100,7 @@ class WebDavStoreTest {
 
     @Test
     fun plainHttpFurtherIsRefusedInWordsAndNothingIsAsked() = runTest {
-        for (address in listOf("http://cloud.example/dav", " HTTP://cloud.example/dav", "http://8.8.8.8/dav", "http://192.168.1.20@cloud.example/dav", "http://192.168.1.20.cloud.example/dav", "cloud.example/dav")) {
+        for (address in listOf("http://cloud.example/dav", " HTTP://cloud.example/dav", "http://8.8.8.8/dav", "http://192.168.1.20@cloud.example/dav", "http://192.168.1.20.cloud.example/dav", "http://nas/dav", "cloud.example/dav")) {
             var asked = 0
             val s = at(address, HttpClientFactory.create(MockEngine { asked++; respond("", HttpStatusCode.OK) }))
             for (does in listOf<suspend () -> Unit>({ s.test() }, { s.list("devices") }, { s.read("blobs/a") }, { s.write("blobs/a", byteArrayOf(1)) }, { s.delete("blobs/a") })) {
@@ -108,7 +108,7 @@ class WebDavStoreTest {
             }
             assertEquals(0, asked, address)
         }
-        assertTrue("https://" in WebDavStore.NOT_ENCRYPTED && "Settings › Sync" in WebDavStore.NOT_ENCRYPTED && "own network" in WebDavStore.NOT_ENCRYPTED)
+        assertTrue("https://" in WebDavStore.NOT_ENCRYPTED && "Settings › Sync" in WebDavStore.NOT_ENCRYPTED && "http://nas.local" in WebDavStore.NOT_ENCRYPTED)
     }
 
     /** An address an older build saved: the sync stops with the words before it asks, and changes nothing on this device. */

@@ -101,6 +101,9 @@ class SyncCenter(private val h: NeueHolders) {
 
     private var checkedPresent = -1
 
+    /** Whether the person was told, since the app was opened, that sync stopped for its server's address. */
+    private var toldNotEncrypted = false
+
     /** A completed transfer is different from a second device seeing the document and every pinned file. */
     fun presentationStatus(p: com.kaiharimoto.mastertool.core.present.Presentation): String {
         if (h.presentStarted && h.present.saving) return h.present.saveProblem ?: "Saving here…"
@@ -284,7 +287,10 @@ class SyncCenter(private val h: NeueHolders) {
         } catch (e: Exception) {
             checks.failed(h.deps.now())
             problem = if (e is SyncException) e.message else "Sync could not finish: ${e.message ?: e::class.simpleName}"
-            if (!quiet) h.neue.note = com.kaiharimoto.neue.Note(problem ?: "Sync could not finish")
+            // It worked before the app was updated, and stops for good until the address is changed: said once, whoever asked (B665).
+            val stopped = e is SyncException && e.message == WebDavStore.NOT_ENCRYPTED && !toldNotEncrypted
+            if (stopped) toldNotEncrypted = true
+            if (!quiet || stopped) h.neue.note = com.kaiharimoto.neue.Note(problem ?: "Sync could not finish", lastsMs = if (stopped) 30_000 else 6_000)
         } finally {
             running = false
             // Files installed before an unrelated download failed are already readable.
