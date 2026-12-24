@@ -97,7 +97,7 @@ Then the pages.
 | ☐ | R7.6c World: Browser, Library, Thoughts, Instruments and the apps Ai makes | `neue/world` | R7.6b |
 | ☐ | R7.7b Present: its slides drawn, its page and editor, the show and what goes out of it, deck profiles included | `neue/present` | R7.1a, R7.7a, R7.7c |
 | ☐ | R7.7d Recording: the camera, the microphone, takes and the video made from one | `neue/present/record`, `platform` | R7.7b |
-| ☐ | R7.8b Ai's panel: the conversation, its blocks and cards, the box, the context and the model's picker | `neue/ai` | R6.7b, R7.1a |
+| ☑ | [R7.8b](R7.md#r78b-ais-panel) Ai's panel: the conversation, its blocks and cards, the box, the context and the model's picker | `neue/ai` | R6.7b, R7.1a |
 | ☐ | R7.8d Ai's setup, settings, memory and papers | `neue/ai` | R7.8b |
 | ☐ | R7.8e Ai's face and Chessy drawn, petting, the gifts and the takeover | `neue/ai/avatar`, `chessy` | R7.1a, R7.8a |
 | ☐ | R7.8c Fine Tuning, courses, seminars, crews, Heavy Swarm and Test scores on screen | `neue/ai`, `remote`, `seminar` | R6.7d, R6.7e, R6.7f, R7.8d |

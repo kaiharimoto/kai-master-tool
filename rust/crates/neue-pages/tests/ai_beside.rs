@@ -6,11 +6,11 @@ use common::ai::{ai, draft, open};
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_pages::builder::Form;
-use neue_pages::desk::Input;
+use neue_pages::desk::{Button, Input};
 use neue_pages::drafting;
 
 /// A window whose side column gives way and comes out as a layer.
-const NARROW: (Form, (i32, i32), f32) = (Form::Desk, (1000, 900), 1.0);
+const NARROW: (Form, (i32, i32), f32) = (Form::Desk, (800, 900), 1.0);
 const WIDE: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
 
 fn does(w: &mut Window, action: DeskAction) {
@@ -35,7 +35,9 @@ fn a_group_begun_while_it_is_open_has_its_fields_in_its_place() {
     for size in [WIDE, NARROW] {
         let (mut w, _) = open(size);
         assert!(!w.has(drafting::DRAFT_NAME));
-        does(&mut w, DeskAction::NewGroup);
+        // The box lets the keys go first: until then an N is a letter of the message.
+        w.key("escape");
+        w.key("n");
         assert!(w.has(drafting::DRAFT_NAME) && w.has("ai:chat"), "{:?}", w.said());
         // What is typed in its name is not the message's.
         w.click(drafting::DRAFT_NAME);
@@ -52,12 +54,18 @@ fn a_group_begun_while_it_is_open_has_its_fields_in_its_place() {
 #[test]
 fn the_groups_in_its_place_have_the_card_read_under_them() {
     let (mut w, _) = open(WIDE);
-    let card = w.hands.app.builder.cards.cards()[0].clone();
-    w.click("card:main:0");
+    let state = &w.hands.app.builder;
+    let card = state.cards.by_id(state.deck.main[0]).expect("a card").clone();
+    let at = w.hands.middle("card:main:0");
+    w.click_at(at, Button::Primary);
     w.click("ai:groups");
     assert!(w.has(drafting::NEW) && !w.has("ai:box"), "{:?}", w.said());
-    assert!(w.mentions(&card.name), "{:?}", w.said());
-    assert!(!w.says("Hide"), "there is no column to hide");
+    assert!(w.mentions(&card.description), "{:?}", w.said());
+    assert_eq!(
+        w.said().iter().filter(|words| *words == "Hide").count(),
+        1,
+        "the pool's alone: there is no column to hide"
+    );
     w.click("ai:chat");
     assert!(w.has("ai:box") && !w.has(drafting::NEW));
 }
