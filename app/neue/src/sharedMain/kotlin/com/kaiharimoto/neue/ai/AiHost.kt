@@ -357,7 +357,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             else -> runOn.copy(ceiling = runOn.ceiling.with(agentOn.ceiling))
         }
         val deletes = ToolTiers.deletes(spec, i)
-        val person = if (study == null) ToolTiers.policyFor(spec, i, ai.prefs, on) else if (deletes && !ai.prefs.alwaysAllow) TierPrefs.ASK else TierPrefs.ALLOW
+        fun person(): String = if (study == null) ToolTiers.policyFor(spec, i, ai.prefs, on) else if (deletes && !ai.prefs.alwaysAllow) TierPrefs.ASK else TierPrefs.ALLOW
         // A crew the person started runs under its profile (O.2): stricter than the person's settings, never looser. A study
         // running as a crew's task is clamped by that crew's profile too — the study's own rule is no exemption from it
         // (the review of O.2b's plan, D); the panel's own course study, outside any crew, keeps its rule as it was.
@@ -369,7 +369,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             studyCrew != null -> ai.crews.profileOf(studyCrew.crew)
             else -> null
         }
-        val policy = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on)) } } ?: person
+        fun policy(): String = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person()) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on)) } } ?: person()
+        val policy = policy()
         // Nothing from outside the app (IMPROVEMENTS #74): a crew started so reads nothing that brings outside words in — the
         // course's kept pages and replays too, which no tier names.
         if (profile != null && profile.barsOutside(spec.name)) return fail(RunProfile.INSIDE_ONLY_REFUSAL)
@@ -394,6 +395,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // A schedule shows its own whole card every time (O.2c): never a second, shorter one before it.
         if (policy == TierPrefs.ASK && spec.name !in ScheduleTools.names) {
             val (title, detail) = if (deletes) consequence(spec, i) else asking(spec, i, ToolTiers.asking(spec, i, ai.prefs, on))
+            val still = stillAbout(spec, i)
             // An agent never takes the panel's one card (O.1's review): under its crew's profile it waits in the Questions tray,
             // assumes no, or tells the agent that started it (O.2b). A yes comes from the person alone, never an agent's word.
             // A study run as a crew's task (h2) asks as its crew says, as an agent does — never the panel's card.
@@ -403,6 +405,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             } else if (!ai.ask(Confirm(title, detail, action = spec.name))) {
                 return fail(ToolTiers.DENIED)
             }
+            // The answer is to what was asked: judged again on the settings as they are now, and on what was in view then.
+            if (policy() == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
+            if (!still()) return fail(MOVED_ON)
         }
         // Every handler in turn, the deck's and the app's own first: one list, so a new group is one more line (I.5).
         outsideRefusal()?.let { return fail(it) }
@@ -555,8 +560,29 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         else -> "${spec.name}?" to spec.description
     }
 
+    /**
+     * Whether what a call is about is still what it was when the person was asked: the deck or web it touches
+     * ([scopeTargets]), and the open deck itself for the app's own actions, which work on whatever is open. A deck with no id
+     * yet that was saved meanwhile is the same deck.
+     */
+    private suspend fun stillAbout(spec: ToolSpec, i: JsonObject): suspend () -> Boolean {
+        val (about, id, name) = Triple(scopeTargets(spec.name, i), state.deckId, state.deckName)
+        val open = spec.name == "run_action" || about?.contains("deck:" + id.orEmpty()) == true
+        return {
+            val now = scopeTargets(spec.name, i)
+            if (id == null && open) state.deckName == name && (now == about || now == listOf("deck:" + state.deckId.orEmpty()))
+            else now == about && (spec.name != "run_action" || state.deckId == id)
+        }
+    }
+
+    /** The deck a change is about, by name, for the card that asks: the call names none and it is the open one, or it names it. */
+    private suspend fun deckAsked(spec: ToolSpec, i: JsonObject): String? {
+        val id = scopeTargets(spec.name, i)?.singleOrNull()?.takeIf { it.startsWith("deck:") }?.removePrefix("deck:") ?: return null
+        return if (id.isEmpty() || id == state.deckId) state.deckName else h.deps.deckRepository.byId(id)?.entry?.name
+    }
+
     /** What the person is asked before a change or a reach outside the app, when they asked to be (H.4): [tiers] are the ones asking. */
-    private fun asking(spec: ToolSpec, i: JsonObject, tiers: Set<ToolTier>): Pair<String, String> {
+    private suspend fun asking(spec: ToolSpec, i: JsonObject, tiers: Set<ToolTier>): Pair<String, String> {
         val doing = describe(spec, i)
         val what = when {
             ToolTier.OUTWARD in tiers && ToolTiers.runsPython(spec, i) -> "This runs Python, a program on this computer that can reach the network (${spec.name})"
@@ -564,7 +590,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             ToolTier.OUTWARD in tiers -> "This reaches outside the app (${spec.name})"
             else -> "This changes something of yours (${spec.name})"
         }
-        return "Let ${ai.name} go ahead? $doing" to "$what. You asked to be asked first: Settings › Ai."
+        val deck = deckAsked(spec, i)?.let { " The deck is “$it”." }.orEmpty()
+        return "Let ${ai.name} go ahead? $doing" to "$what.$deck You asked to be asked first: Settings › Ai."
     }
 
     // ---- where the person is ---------------------------------------------------
@@ -682,5 +709,10 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
                     (h.world.editorPath?.let { "; the editor shows $it" } ?: "") + "; world_state has the rest",
             )
         }
+    }
+
+    private companion object {
+        /** What Ai is told when another deck or web came into view while the person was asked: their yes was to the one before. */
+        const val MOVED_ON = "Another deck or web was opened while the person was asked, so this was not done: look at what is open now, and ask again if it is still wanted."
     }
 }

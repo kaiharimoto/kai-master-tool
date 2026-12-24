@@ -212,6 +212,28 @@ class AiPermissionsTest {
     }
 
     @Test
+    fun aYesIsToWhatWasAsked() = runBlocking {
+        val h = TestHolders.make(scope)
+        h.tool("new_deck", "name" to "First", "main" to listOf("3 Raigeki"))
+        withTimeout(5_000) { while (h.builder.deckId == null) delay(20) }
+        // A plain yes is one, and the card names the deck.
+        h.tiers(TierPrefs(write = TierPrefs.ASK))
+        val (plain, card) = h.yes("rename_deck", "name" to "Second") {}
+        assertFalse(plain.isError, plain.content)
+        assertTrue("“First”" in card, card)
+        assertEquals("Second", h.builder.deckName)
+        // Changes turned off while the person was asked: nothing changes.
+        val (off, _) = h.yes("rename_deck", "name" to "Third") { h.tiers(TierPrefs(write = TierPrefs.OFF)) }
+        assertTrue(ToolTiers.refused(off.content), off.content)
+        assertEquals("Second", h.builder.deckName)
+        // Another deck opened meanwhile: the yes was to the one before.
+        h.tiers(TierPrefs(write = TierPrefs.ASK))
+        val (moved, _) = h.yes("rename_deck", "name" to "Fourth") { h.builder.newDeck() }
+        assertTrue(moved.isError && "Another deck" in moved.content, moved.content)
+        assertFalse(h.builder.deckName == "Fourth")
+    }
+
+    @Test
     fun aCallIsJudgedByEveryTierItNeeds() = runBlocking {
         val h = TestHolders.make(scope)
         // No web on this connection: Python reaches outside, so it is refused before anything runs; JavaScript is not.
