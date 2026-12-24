@@ -36,7 +36,7 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   | The World's mark | `68a4d43ee`, `3282cbdd4` | Reviewer C, by reading |
   | The log's scrubbing | `255b103b1`, `e858d328a` | Reviewer B |
   | B624 | `9548383fc`, `089f7a8c9`, `5d9e491d1` | Critic A |
-  | B209, B210 | `61015de00` | On the lead's list |
+  | B209, B210 | `61015de00` | The lead, by reading |
   | B643 | `c94041bb6`, `d99f557dd` | Reviewer B |
   | B525 to B527 | `e660a8ef4`, `48777d7d2`, `5c5cb2e5d` | Critic A |
   | B621, B536 | `4a916a78d`, `4a1f42808`, `1e659fce2` | Critic A |
@@ -50,6 +50,7 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   until they allow it.
 - **For whoever merges `3282cbdd4`**: add `outside` to `xtask/src/stores.txt`, under `world/*/`, on the line of
   `neue/world/Worlds.kt`, in the same merge; that file is on `review/c`, and its check refuses the name before then.
+- **On it and waiting**: `4fb99b8fb`, the operator's two, for critic A.
 - **Not on it**: hunt/duel's `3536b82b`, which needs B200 and B208 beside it, and B205 and B207, until that session says who
   passed them. B523 (`2b7d128fd`), which nobody has passed for this patch.
 - B636, B637, B639 and B640 have their Rust half with R6.7c's builder; B635 and B638 carry theirs.
