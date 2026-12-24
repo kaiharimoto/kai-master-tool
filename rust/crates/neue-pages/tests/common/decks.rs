@@ -278,7 +278,7 @@ impl Shot {
                 aside.extend(self.name.starts_with("result").then_some([79, 178, 340, 1036]));
                 aside.into_iter().chain(self.face()).collect()
             }
-            _ if self.page == "world" || self.page == "effects" => self.taskbar_clock(),
+            _ if self.page == "effects" => self.taskbar_clock(),
             _ if self.page == "world" => {
                 self.taskbar_clock().into_iter().chain(self.mixed_lines()).chain(self.pages()).collect()
             }
@@ -416,11 +416,6 @@ impl Shot {
             "start-lying" => Some("phone-lying"),
             _ => None,
         }
-    }
-
-    /// Whether Ai's face is all that is set aside, which ours does not say yet (R7.8).
-    pub fn faced_alone(&self) -> bool {
-        self.page == "effects" && self.says("form", "phone")
     }
 
     /// Where Ai's face and the marks beside its name stand, which are another's to draw (R7.8e).
