@@ -162,8 +162,12 @@ data class ChatTurn(
     val toolUses: List<Part.ToolUse> get() = parts.filterIsInstance<Part.ToolUse>()
     val toolResults: List<Part.ToolResult> get() = parts.filterIsInstance<Part.ToolResult>()
 
-    /** A turn of tool results only: the app answering, not the person speaking. */
-    val isToolResults: Boolean get() = role == Role.USER && parts.isNotEmpty() && parts.all { it is Part.ToolResult }
+    /**
+     * A turn of tool results, and the pictures that came with them ([AgentLoop] puts those after the results): the app
+     * answering, not the person speaking. With a picture in it such a turn was taken for the person's (B217).
+     */
+    val isToolResults: Boolean
+        get() = role == Role.USER && parts.any { it is Part.ToolResult } && parts.all { it is Part.ToolResult || it is Part.Image }
 
     /**
      * The person's own words in this turn (2026-12): a message's words, and words they queued while Ai worked — those a

@@ -148,7 +148,7 @@ pub struct Engine {
     given: Mutex<Given>,
     pub(super) hand: Mutex<Hand>,
     /// The job that runs, for the browser to stop with: it may outlive one, as from the login to the study.
-    pub(super) halt: Mutex<Halt>,
+    pub(super) halt: Arc<Mutex<Halt>>,
     closes: AtomicU64,
     /// Replays in a row nothing was sent for.
     pub(super) unsent: AtomicI32,
@@ -176,7 +176,7 @@ impl Engine {
             shown: Mutex::default(),
             given: Mutex::default(),
             hand: Mutex::default(),
-            halt: Mutex::default(),
+            halt: Arc::default(),
             closes: AtomicU64::new(0),
             unsent: AtomicI32::new(0),
             logged_out: AtomicBool::new(false),
@@ -341,8 +341,9 @@ impl Engine {
             return Ok(());
         }
         let asked = self.closes.load(Ordering::SeqCst);
-        let halt = held(&self.halt).clone();
-        let stops = Arc::new(move || halt.stopped());
+        // The browser may outlive the job it was opened for, as from the login to the study: it stops with the one that runs.
+        let halt = Arc::clone(&self.halt);
+        let stops = Arc::new(move || held(&halt).stopped());
         let custom = held(&self.given).prefs.course_browser.clone();
         let mut browser = self.ways.launch(&self.root, start, &custom, stops)?;
         if asked != self.closes.load(Ordering::SeqCst) {

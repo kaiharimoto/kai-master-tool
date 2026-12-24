@@ -1,0 +1,981 @@
+//! A course studied from end to end, as Kotlin's app studied it (`fixtures/study/`, written by `StudyFixtureTest`): the same
+//! made-up pages and the same made-up model, whole and cut off at every page and every answer, and the same words to each step,
+//! the same answers to each call, the same pages asked for, and the same files left.
+
+mod common;
+
+use std::collections::{BTreeMap, HashMap};
+use std::ops::ControlFlow;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use common::said::*;
+use common::window::Window;
+use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+use neue_core::ai::chat::{ChatTurn, Part, Role, StopReason, Text, ToolResult, ToolUse, Usage};
+use neue_core::ai::course::browse_guard::PageElement;
+use neue_core::ai::course::course::CourseState;
+use neue_core::ai::course::page_snapshot::PageImage;
+use neue_core::ai::course::transcript::Line;
+use neue_core::ai::course::web_surface::{Fault, Loaded, Received, Video, WebSurface};
+use neue_core::ai::queued::Queued;
+use neue_core::model::deck::{Deck, DeckEntry};
+use neue_core::search::card_index::CardIndex;
+use neue_pages::builder::Form;
+use neue_pages::library::{self, day};
+use neue_pages::study::halt::Halt;
+use neue_pages::study::ways::{Model, Wanted, Ways};
+use neue_pages::study::{self, Studies};
+use neue_pages::tools::Host;
+use neue_profile::DataRoot;
+use neue_store::decks::{self, StoredDeck};
+use serde_json::{Value, json};
+
+/// A course's id, which holds when it was begun, said the same whenever that was.
+fn unnamed(raw: &str) -> String {
+    let mut out = String::new();
+    let mut rest = raw;
+    let mut before = ' ';
+    while let Some(c) = rest.chars().next() {
+        let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        let slug = ["lantern-", "short-"].into_iter().find(|s| rest.starts_with(s)).filter(|_| !word(before));
+        if let Some(slug) = slug {
+            let tail = &rest[slug.len()..];
+            let made = tail.bytes().take_while(|b| b.is_ascii_digit() || b.is_ascii_lowercase()).count();
+            if made == 6 && !tail[6..].starts_with(word) {
+                out += "<course>";
+                (rest, before) = (&tail[6..], '>');
+                continue;
+            }
+        }
+        out.push(c);
+        (rest, before) = (&rest[c.len_utf8()..], c);
+    }
+    out
+}
+
+fn sum(bytes: &[u8]) -> String {
+    neue_specimen::picture::sha256(bytes)
+}
+
+/// `n` in a list or a number of the scene.
+fn whole(of: &Value) -> usize {
+    of.as_u64().and_then(|n| usize::try_from(n).ok()).unwrap_or(0)
+}
+
+/// What a run wrote down, and where it is cut.
+struct Seen {
+    log: Vec<Value>,
+    same: Same,
+    points: usize,
+    cut: Option<usize>,
+    reached: bool,
+    opened: HashMap<String, usize>,
+    stumbled: HashMap<usize, usize>,
+    late: i64,
+    /// Everything said to the model, whole.
+    told: Vec<String>,
+}
+
+/// A scene as it is played: the browser, the model, the clock and the log.
+struct Scene {
+    given: Value,
+    seen: Mutex<Seen>,
+}
+
+#[derive(Clone)]
+struct Played(Arc<Scene>);
+
+impl Scene {
+    fn text(&self, raw: &str) -> Value {
+        plain(&mut self.seen.lock().unwrap().same, &Value::String(unnamed(raw)))
+    }
+
+    fn note(&self, what: &str, of: Vec<(String, Value)>) {
+        let mut line = serde_json::Map::new();
+        line.insert("did".into(), what.into());
+        line.extend(of);
+        self.seen.lock().unwrap().log.push(Value::Object(line));
+    }
+
+    /// Whether this is where the run is cut.
+    fn cut_here(&self) -> bool {
+        let mut seen = self.seen.lock().unwrap();
+        seen.points += 1;
+        let here = seen.cut == Some(seen.points);
+        seen.reached |= here;
+        here
+    }
+
+    fn page(&self, url: &str) -> Value {
+        self.given["site"][url].clone()
+    }
+
+    fn times(&self, url: &str) -> usize {
+        self.seen.lock().unwrap().opened.get(url).copied().unwrap_or(0)
+    }
+}
+
+fn one(key: &str, value: impl Into<Value>) -> (String, Value) {
+    (key.to_string(), value.into())
+}
+
+impl Ways for Played {
+    fn missing(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    fn launch(
+        &self,
+        _: &DataRoot,
+        start: &str,
+        _: &str,
+        stops: Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> Result<Box<dyn WebSurface>, Fault> {
+        self.0.note("opened the browser", vec![one("on", start)]);
+        let mut made = Made {
+            scene: Arc::clone(&self.0),
+            stops,
+            at: String::new(),
+            page: Value::Null,
+            time: 0.0,
+            plays: false,
+            frame: 0,
+            alive: true,
+        };
+        made.show(start);
+        Ok(Box::new(made))
+    }
+
+    fn model(&self, wanted: Wanted) -> Result<Model, String> {
+        let backend = Box::new(Scripted { scene: Arc::clone(&self.0), halt: wanted.halt });
+        let budget = 200_000;
+        Ok(Model { backend, budget, trace: Box::new(|_| {}), held: Box::new(()) })
+    }
+
+    fn deaf(&self, _: &str) -> Option<String> {
+        Some(self.0.given["deaf"].as_str().expect("why nothing listens").to_string())
+    }
+
+    fn transcribe(&self, _: &[u8], _: &str, _: f64, _: &Halt) -> Result<Vec<Line>, String> {
+        Err("nothing listens".into())
+    }
+
+    fn event(&self, _: &str) {}
+
+    fn now(&self) -> i64 {
+        library::now() + self.0.seen.lock().unwrap().late
+    }
+
+    fn chance(&self) -> f64 {
+        0.5
+    }
+
+    /// Nobody waits, but where a scene says that its video is watched.
+    fn rest(&self, ms: i64, halt: &Halt) -> bool {
+        // A limit waited out, and not a page's turn.
+        if ms >= 50_000 && self.0.given["waits"] == true {
+            self.0.note("waits", Vec::new());
+            return halt.rest(ms);
+        }
+        if self.0.given["slow"] == true && ms <= 1_000 { halt.rest(ms) } else { !halt.stopped() }
+    }
+}
+
+/// `fixtures/study/courses.json`'s model: what a step is answered by what it was told and how far it is.
+struct Scripted {
+    scene: Arc<Scene>,
+    halt: Halt,
+}
+
+fn words(turn: &ChatTurn) -> String {
+    let said = |p: &Part| if let Part::Text(t) = p { Some(t.text.clone()) } else { None };
+    turn.parts.iter().filter_map(said).collect::<Vec<_>>().join("\n")
+}
+
+impl ModelBackend for Scripted {
+    fn runs_own_loop(&self) -> bool {
+        false
+    }
+
+    fn turn(
+        &mut self,
+        request: &TurnRequest,
+        _: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let scene = &self.scene;
+        let brief = words(&request.history[0]);
+        let round = request.history.iter().filter(|t| t.role == Role::Assistant).count();
+        if round == 0 {
+            let tools: Vec<&str> = request.tools.iter().map(|t| t.name.as_str()).collect();
+            let of = vec![
+                one("system", scene.text(&request.system)),
+                one("brief", scene.text(&brief)),
+                one("tools", json!(tools)),
+            ];
+            scene.note("a step", of);
+        } else {
+            let last = request.history.last().expect("a turn");
+            let results = last.parts.iter().filter_map(|p| if let Part::ToolResult(r) = p { Some(r) } else { None });
+            // As the wire that Kotlin's was asked over says one that failed.
+            let said = |r: &ToolResult| format!("{}{}", if r.is_error { "Error: " } else { "" }, r.content);
+            let said = results.enumerate().map(|(i, r)| (i.to_string(), scene.text(&said(r)))).collect();
+            scene.note("answered", said);
+        }
+        let all = request.history.iter().flat_map(|t| &t.parts).map(|p| match p {
+            Part::ToolResult(r) => r.content.clone(),
+            Part::Text(t) => t.text.clone(),
+            _ => String::new(),
+        });
+        let mut told: Vec<String> = all.collect();
+        told.push(request.system.clone());
+        scene.seen.lock().unwrap().told.extend(told);
+        if scene.cut_here() {
+            while !self.halt.stopped() {
+                std::thread::yield_now();
+            }
+            return ControlFlow::Break(());
+        }
+        for (i, s) in scene.given["stumbles"].as_array().into_iter().flatten().enumerate() {
+            let mut seen = scene.seen.lock().unwrap();
+            let had = seen.stumbled.entry(i).or_default();
+            if brief.contains(text(s, "when")) && *had < whole(&s["times"]) {
+                *had += 1;
+                drop(seen);
+                // The wire's own reading of it is held in `neue-ai`; here are Kotlin's words for it.
+                let auth = s["status"] == 401;
+                return emit(BackendEvent::Failed { message: text(s, "says").into(), auth, retryable: !auth });
+            }
+        }
+        let its = |r: &&Value| {
+            r["when"].as_array().expect("words").iter().all(|w| brief.contains(w.as_str().expect("words")))
+        };
+        let rule = scene.given["model"].as_array().expect("rules").iter().find(its);
+        let calls = rule.and_then(|r| r["rounds"][round].as_array().cloned()).unwrap_or_default();
+        let usage = Some(Usage { input: 100, output: 10, ..Usage::default() });
+        let part = |(i, c): (usize, &Value)| {
+            let input = object(&c["input"].to_string());
+            let (id, name) = (format!("call_{round}_{i}"), text(c, "name").into());
+            Part::ToolUse(ToolUse { id, name, input, extra: None, extra_from: String::new() })
+        };
+        let (stop, parts) = if calls.is_empty() {
+            let say = rule.map_or("Nothing to do.", |r| text(r, "say"));
+            emit(BackendEvent::TextDelta(say.into()))?;
+            let long = rule.is_some_and(|r| r["finish"] == "length");
+            (if long { StopReason::MaxTokens } else { StopReason::End }, vec![Part::Text(Text { text: say.into() })])
+        } else {
+            (StopReason::ToolUse, calls.iter().enumerate().map(part).collect())
+        };
+        let turn = Some(ChatTurn::new(Role::Assistant, parts, 0));
+        emit(BackendEvent::Finished { stop, turn, usage, text: String::new(), served: String::new() })
+    }
+}
+
+/// A browser over the scene's own pages.
+struct Made {
+    scene: Arc<Scene>,
+    stops: Arc<dyn Fn() -> bool + Send + Sync>,
+    at: String,
+    page: Value,
+    time: f64,
+    plays: bool,
+    frame: usize,
+    alive: bool,
+}
+
+impl Made {
+    fn show(&mut self, url: &str) -> Loaded {
+        (self.time, self.plays, self.page) = (0.0, false, self.scene.page(url));
+        self.at = self.page["lands"].as_str().unwrap_or(url).to_string();
+        self.stands()
+    }
+
+    fn stands(&self) -> Loaded {
+        Loaded { url: self.at.clone(), title: text(&self.page, "title").into() }
+    }
+
+    fn visit(&self, what: &str, url: &str, referrer: Option<&str>) -> Result<(), Fault> {
+        self.scene.note(what, vec![one("url", url), one("from", referrer)]);
+        if self.scene.cut_here() {
+            while !(self.stops)() {
+                std::thread::yield_now();
+            }
+            return Err(Fault::Stopped);
+        }
+        let n = {
+            let mut seen = self.scene.seen.lock().unwrap();
+            let times = seen.opened.entry(url.to_string()).or_default();
+            *times += 1;
+            *times - 1
+        };
+        match self.scene.page(url)["fails"][n].as_str() {
+            Some(why) => Err(Fault::Said(format!("The page would not load: {why}"))),
+            None => Ok(()),
+        }
+    }
+
+    fn list(&self, key: &str) -> Vec<Value> {
+        self.page[key].as_array().cloned().unwrap_or_default()
+    }
+}
+
+fn bytes(of: &Value) -> Option<Vec<u8>> {
+    const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let (mut out, mut held, mut bits) = (Vec::new(), 0_usize, 0);
+    for b in of.as_str()?.bytes().filter(|b| *b != b'=') {
+        held = held << 6 | LETTERS.iter().position(|l| *l == b).expect("base64");
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(u8::try_from(held >> bits & 255).expect("a byte"));
+            held &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
+impl WebSurface for Made {
+    fn open(&mut self, url: &str, referrer: Option<&str>) -> Result<Loaded, Fault> {
+        self.visit("opened", url, referrer)?;
+        Ok(self.show(url))
+    }
+
+    fn here(&mut self) -> Result<Loaded, Fault> {
+        Ok(self.stands())
+    }
+
+    fn asks_login(&mut self) -> bool {
+        !self.page["login"].is_null() && self.scene.times(&self.at) <= whole(&self.page["login"])
+    }
+
+    fn open_receiving(&mut self, url: &str, _: &str, _: Duration) -> Result<Received, Fault> {
+        self.visit("received", url, None)?;
+        let sent = self.scene.times(url) > whole(&self.scene.page(url)["unsent"]);
+        let loaded = self.show(url);
+        Ok(Received { loaded, body: self.page["sent"].as_str().filter(|_| sent).map(String::from) })
+    }
+
+    fn html(&mut self) -> Result<String, Fault> {
+        Ok(text(&self.page, "html").into())
+    }
+
+    fn links(&mut self) -> Result<Vec<(String, String)>, Fault> {
+        let word = |v: &Value| v.as_str().expect("words").to_string();
+        Ok(self.list("links").iter().map(|l| (word(&l[0]), word(&l[1]))).collect())
+    }
+
+    fn elements(&mut self) -> Result<Vec<PageElement>, Fault> {
+        Ok(self.list("elements").iter().map(|e| stored(&e.to_string())).collect())
+    }
+
+    fn element_at(&mut self, x: i32, _: i32) -> Result<Option<PageElement>, Fault> {
+        Ok(self.elements()?.into_iter().find(|e| e.handle == x))
+    }
+
+    fn click(&mut self, handle: i32) -> Result<(), Fault> {
+        self.scene.note("pressed", vec![one("ref", handle)]);
+        let to = self.page["press"][handle.to_string()].clone();
+        if let Some(url) = to["goes"].as_str() {
+            self.show(url);
+        }
+        if let Some(shows) = to["shows"].as_str() {
+            self.page = self.scene.page(shows);
+        }
+        Ok(())
+    }
+
+    fn scroll(&mut self, down: bool) -> Result<(), Fault> {
+        self.scene.note("scrolled", vec![one("down", down)]);
+        Ok(())
+    }
+
+    fn screenshot(&mut self) -> Result<Vec<u8>, Fault> {
+        Ok(b"a picture of the page".to_vec())
+    }
+
+    fn has_video(&mut self) -> Result<bool, Fault> {
+        Ok(!self.page["video"].is_null())
+    }
+
+    fn pictures(&mut self) -> Vec<PageImage> {
+        self.list("pictures").iter().map(|p| stored(&p.to_string())).collect()
+    }
+
+    fn marked_html(&mut self) -> Result<String, Fault> {
+        let marked = self.page["marked"].as_str().map(String::from);
+        marked.map_or_else(|| self.html(), Ok)
+    }
+
+    fn resource(&mut self, url: &str) -> Result<Option<Vec<u8>>, Fault> {
+        Ok(self.list("pictures").iter().find(|p| p["src"] == url).and_then(|p| bytes(&p["bytes"])))
+    }
+
+    fn video(&mut self) -> Result<Option<Video>, Fault> {
+        let v = &self.page["video"];
+        if v.is_null() {
+            return Ok(None);
+        }
+        let duration = v["duration"].as_f64().unwrap_or(0.0);
+        if self.plays {
+            self.time = duration.min(self.time + v["step"].as_f64().expect("a step"));
+        }
+        let ended = self.plays && self.time >= duration;
+        let frame = text(v, "frame").into();
+        Ok(Some(Video { frame, duration, time: self.time, ended, paused: !self.plays, ..Video::default() }))
+    }
+
+    fn captions(&mut self) -> Result<Vec<(f64, String)>, Fault> {
+        let cues = self.page["video"]["captions"].as_array().cloned().unwrap_or_default();
+        Ok(cues.iter().map(|c| (c[0].as_f64().expect("when"), c[1].as_str().expect("words").to_string())).collect())
+    }
+
+    fn listen(&mut self, rate: f64) -> Result<String, Fault> {
+        self.scene.note("played", vec![one("rate", rate)]);
+        (self.time, self.plays) = (0.0, true);
+        Ok("ok".into())
+    }
+
+    fn take_sound(&mut self) -> Result<Vec<Vec<u8>>, Fault> {
+        Ok(Vec::new())
+    }
+
+    fn stop_listening(&mut self) -> Result<(), Fault> {
+        self.plays = false;
+        Ok(())
+    }
+
+    fn video_frame(&mut self, _: f64) -> Result<Option<Vec<u8>>, Fault> {
+        let frames = self.page["video"]["frames"].as_array().cloned().unwrap_or_default();
+        if frames.is_empty() {
+            return Ok(None);
+        }
+        self.frame += 1;
+        Ok(bytes(&frames[(self.frame - 1) % frames.len()]))
+    }
+
+    fn alive(&mut self) -> bool {
+        self.alive
+    }
+
+    fn close(&mut self) {
+        if self.alive {
+            self.scene.note("closed the browser", Vec::new());
+        }
+        self.alive = false;
+    }
+}
+
+/// An app over a folder that another was open on, or a new one.
+fn opens(cards: &CardIndex, played: &Played, data: Option<DataRoot>) -> Window {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    if let Some(root) = data {
+        w.hands.app.folder = Some(root);
+    }
+    let app = &mut w.hands.app;
+    app.builder.cards = Arc::new(CardIndex::build(cards.cards().to_vec()));
+    app.builder.today = day(library::now());
+    let of = |ns: &[usize]| ns.iter().map(|n| cards.cards()[n - 1].id).collect::<Vec<_>>();
+    let deck = Deck { main: of(&[1, 1, 1, 2, 2, 13, 4, 6]), extra: of(&[8]), side: Vec::new() };
+    let at = library::now();
+    let (id, name) = ("lantern-deck".to_string(), "Lanterns".to_string());
+    let entry = DeckEntry { id: id.clone(), name, deck, created_at: at, updated_at: at, notes: String::new() };
+    decks::put(app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+    app.update_settings(|s| {
+        s.ai = stored(r#"{"connections":[{"id":"made-up","provider":"custom","model":"made-up","baseUrl":"http://127.0.0.1:1/v1"}],"active":"made-up"}"#);
+    });
+    assert!(library::load(app, &id));
+    study::opened_by(app, Arc::new(played.clone()));
+    w
+}
+
+fn studies<T>(w: &mut Window, does: impl FnOnce(&mut Studies, &mut neue_pages::shell::App) -> T) -> T {
+    w.hands.app.with(does)
+}
+
+fn settle(w: &mut Window, played: &Played, what: &str, done: impl Fn(&mut Window) -> bool) {
+    let begun = Instant::now();
+    loop {
+        w.settled();
+        if done(w) {
+            return;
+        }
+        std::thread::yield_now();
+        if begun.elapsed() > Duration::from_mins(2) {
+            let seen = played.0.seen.lock().unwrap();
+            let last: Vec<String> =
+                seen.log.iter().rev().take(4).map(|l| l.to_string().chars().take(500).collect()).collect();
+            panic!("{}, cut at {:?}, {what} never came:\n{}", played.0.given["name"], seen.cut, last.join("\n"));
+        }
+    }
+}
+
+/// What the person sees now.
+fn stands(w: &mut Window, played: &Played, name: &str) {
+    let (shown, course) = studies(w, |s, _| (s.shown(), s.courses().into_iter().next()));
+    let review = w.hands.app.with(|host: &mut Host, _| host.talk.review.lock().unwrap().clone());
+    let texts = |all: &[String]| Value::Array(all.iter().map(|t| played.0.text(t)).collect());
+    let line = played.0.text(&shown.line);
+    let problem = shown.problem.map_or(Value::Null, |p| played.0.text(&p));
+    let note = played.0.text(course.as_ref().map_or("", |c| c.note.as_str()));
+    let state = course.map(|c| match c.state {
+        CourseState::Studying => "STUDYING",
+        CourseState::Paused => "PAUSED",
+        CourseState::Blocked => "BLOCKED",
+        CourseState::Done => "DONE",
+    });
+    let review = review.map(|r| {
+        let one = |c: &neue_core::ai::memory::memory_review::MemoryChange| {
+            json!({ "path": c.path, "added": texts(&c.added), "removed": texts(&c.removed) })
+        };
+        r.changes.iter().map(one).collect::<Vec<_>>()
+    });
+    let of = json!({ "line": line, "problem": problem, "awaiting": shown.awaiting_login, "state": state, "note": note, "review": review });
+    played.0.note(name, of.as_object().unwrap().clone().into_iter().collect());
+}
+
+/// A line as the exporter writes it: its keys in order, but for a long text's sum, which comes before its length.
+fn written(v: &Value) -> String {
+    match v {
+        Value::Object(o) if o.contains_key("sha256") => {
+            format!("{{\"sha256\":{},\"length\":{}}}", v["sha256"], v["length"])
+        }
+        Value::Object(o) => {
+            let fields = o.iter().map(|(k, v)| format!("{}:{}", Value::from(k.as_str()), written(v)));
+            format!("{{{}}}", fields.collect::<Vec<_>>().join(","))
+        }
+        Value::Array(all) => format!("[{}]", all.iter().map(written).collect::<Vec<_>>().join(",")),
+        other => other.to_string(),
+    }
+}
+
+struct Ran {
+    log: Vec<Value>,
+    left: BTreeMap<String, Value>,
+    points: usize,
+}
+
+fn new_same() -> Same {
+    Same { ids: Vec::new(), today: day(library::now()), near: Vec::new() }
+}
+
+/// An app with one scene's files, nothing begun yet.
+fn begun(cards: &CardIndex, given: &Value, cut: Option<usize>) -> (Played, Window) {
+    let seen = Seen {
+        log: Vec::new(),
+        same: new_same(),
+        points: 0,
+        cut,
+        reached: false,
+        opened: HashMap::new(),
+        stumbled: HashMap::new(),
+        late: 0,
+        told: Vec::new(),
+    };
+    let played = Played(Arc::new(Scene { given: given.clone(), seen: Mutex::new(seen) }));
+    let w = opens(cards, &played, None);
+    let root = w.hands.app.folder.clone().expect("a folder");
+    for (path, said) in given["files"].as_object().into_iter().flatten() {
+        root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+        root.write(path, said.as_str().expect("text").as_bytes()).expect("written");
+    }
+    (played, w)
+}
+
+fn runs(w: &mut Window) -> bool {
+    studies(w, |s, _| s.runs())
+}
+
+/// The person pastes the address, logs in and presses Begin.
+fn begins(w: &mut Window, played: &Played, start: &str) {
+    assert!(studies(w, |s, app| s.prepare(app, start)).is_some(), "not prepared");
+    settle(w, played, "the login", |w| {
+        let opened = played.0.seen.lock().unwrap().log.iter().any(|l| l["did"] == "opened the browser");
+        opened && studies(w, |s, _| s.shown().awaiting_login)
+    });
+    stands(w, played, "prepared");
+    studies(w, Studies::begin);
+}
+
+/// Every file of Ai's own, said the same on every run.
+fn files_of(root: &DataRoot) -> BTreeMap<String, Value> {
+    let mut files = BTreeMap::new();
+    for file in root.files("ai").expect("listed") {
+        if file.starts_with("ai/traces/") {
+            continue;
+        }
+        let read = root.read(&file).expect("read");
+        let said = if matches!(file.rsplit('.').next(), Some("png" | "jpg")) {
+            Value::String(sum(&read))
+        } else {
+            let mut said = undated(&unnamed(&String::from_utf8(read).expect("text")));
+            if file.ends_with("/pace.txt") {
+                said = format!("<day>{}", said.trim_start_matches(|c: char| c.is_ascii_digit()));
+            }
+            plain(&mut new_same(), &Value::String(said))
+        };
+        files.insert(unnamed(&file), said);
+    }
+    files
+}
+
+/// One scene played once, cut off at its `cut`th page or answer when there is one.
+fn play(cards: &CardIndex, given: &Value, cut: Option<usize>) -> Ran {
+    let (played, mut w) = begun(cards, given, cut);
+    let root = w.hands.app.folder.clone().expect("a folder");
+    // The first app's folder, for as long as the second is open on it.
+    let mut first = None;
+    if given["how"] == "reopen" {
+        studies(&mut w, Studies::reopen);
+    } else {
+        begins(&mut w, &played, text(given, "start"));
+    }
+    if cut.is_some() {
+        settle(&mut w, &played, "the cut", |_| played.0.seen.lock().unwrap().reached);
+        study::shut(&mut w.hands.app);
+        settle(&mut w, &played, "its end", |w| !runs(w));
+        stands(&mut w, &played, "closed");
+        let Window { hands, dir } = w;
+        drop(hands);
+        w = opens(cards, &played, Some(root.clone()));
+        first = Some(dir);
+        studies(&mut w, Studies::reopen);
+    }
+    let mut left = 3;
+    loop {
+        settle(&mut w, &played, "the end", |w| !runs(w));
+        let again = given["again"].as_str();
+        if again == Some("begin")
+            && played.0.seen.lock().unwrap().log.last().is_some_and(|l| l["did"] == "closed the browser")
+        {
+            // Logged out: the browser is opened again for the person.
+            let begun = Instant::now();
+            while begun.elapsed() < Duration::from_millis(60) {
+                w.settled();
+            }
+        }
+        stands(&mut w, &played, "over");
+        let blocked = studies(&mut w, |s, _| s.courses()[0].state == CourseState::Blocked);
+        if again.is_none() || left == 0 || !blocked {
+            break;
+        }
+        left -= 1;
+        studies(&mut w, |s, app| if again == Some("begin") { s.begin(app) } else { s.resume(app) });
+    }
+    let files = files_of(&root);
+    drop((w, first));
+    let mut seen = played.0.seen.lock().unwrap();
+    Ran { log: std::mem::take(&mut seen.log), left: files, points: seen.points }
+}
+
+/// The day a course's pages were counted on, said the same on every day.
+fn undated(text: &str) -> String {
+    const KEY: &str = "\"loadsDay\": ";
+    text.split(KEY)
+        .enumerate()
+        .map(|(i, part)| {
+            let day = part.trim_start_matches(|c: char| c.is_ascii_digit());
+            if i == 0 || day.len() == part.len() { part.to_string() } else { format!("<day>{day}") }
+        })
+        .collect::<Vec<_>>()
+        .join(KEY)
+}
+
+fn folder() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/study")
+}
+
+fn read(name: &str) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(folder().join(name)).expect("the fixture")).expect("JSON")
+}
+
+/// The first few lines that differ.
+fn differ(theirs: &[Value], ours: &[Value]) -> Vec<String> {
+    let mut out = Vec::new();
+    for i in 0..theirs.len().max(ours.len()) {
+        let (a, b) = (theirs.get(i), ours.get(i));
+        if a != b {
+            let fields = |v: Option<&Value>| v.and_then(Value::as_object).cloned().unwrap_or_default();
+            let (x, y) = (fields(a), fields(b));
+            out.push(format!(" line {i}, {}:", x.get("did").or(y.get("did")).unwrap_or(&Value::Null)));
+            for key in x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))) {
+                if x.get(key) != y.get(key) {
+                    out.push(format!("  {key}\n   kotlin {:?}\n   rust   {:?}", x.get(key), y.get(key)));
+                }
+            }
+        }
+        if out.len() > 8 {
+            break;
+        }
+    }
+    out
+}
+
+fn left(all: &Value) -> BTreeMap<String, Value> {
+    all.as_object().expect("files").iter().map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
+fn files_differ(theirs: &BTreeMap<String, Value>, ours: &BTreeMap<String, Value>) -> Vec<String> {
+    let mut keys: Vec<&String> = theirs.keys().chain(ours.keys()).collect();
+    keys.sort();
+    keys.dedup();
+    let wrong = keys.into_iter().filter(|k| theirs.get(*k) != ours.get(*k));
+    wrong.map(|k| format!(" file {k}\n   kotlin {:?}\n   rust   {:?}", theirs.get(k), ours.get(k))).collect()
+}
+
+/// The scenes with everything both tests need of them.
+fn scenes() -> (CardIndex, Vec<(Value, Value)>) {
+    let (given, played) = (read("courses.json"), read("played.json"));
+    let cards = CardIndex::build(played["cards"].as_array().expect("cards").iter().map(card).collect());
+    let only = std::env::var("NEUE_STUDY_ONLY").unwrap_or_default();
+    let all = given["scenes"].as_array().expect("scenes").iter().filter(|s| text(s, "name").contains(&only));
+    let pairs = all.map(|s| {
+        let theirs = played["scenes"].as_array().unwrap().iter().find(|p| p["name"] == s["name"]);
+        let mut s = s.clone();
+        s["deaf"] = given["deaf"].clone();
+        (s, theirs.unwrap_or_else(|| panic!("not played")).clone())
+    });
+    (cards, pairs.collect())
+}
+
+#[test]
+fn a_course_is_studied_as_kotlin_studied_it() {
+    let (cards, scenes) = scenes();
+    let mut wrong = Vec::new();
+    for (given, theirs) in &scenes {
+        let ours = play(&cards, given, None);
+        let mut found = differ(theirs["log"].as_array().unwrap(), &ours.log);
+        found.extend(files_differ(&left(&theirs["left"]), &ours.left));
+        if !found.is_empty() {
+            wrong.push(format!("== {}\n{}", given["name"], found.join("\n")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+/// Cut off wherever it waits, the app closed there and opened again: what Kotlin leaves, byte for byte.
+#[test]
+fn a_study_cut_off_anywhere_goes_on_as_kotlins_does() {
+    let (cards, scenes) = scenes();
+    let mut wrong = Vec::new();
+    for (given, theirs) in scenes.iter().filter(|(given, _)| given["cuts"] == true) {
+        let whole = left(&theirs["left"]);
+        let cuts = theirs["cuts"].as_array().expect("cuts");
+        assert_eq!(play(&cards, given, None).points, cuts.len(), "as many places to be cut at");
+        for cut in cuts {
+            let at = usize::try_from(cut["at"].as_u64().unwrap()).unwrap();
+            let ours = play(&cards, given, Some(at));
+            let mut expected = whole.clone();
+            expected.extend(left(&cut["left"]));
+            for gone in cut["gone"].as_array().into_iter().flatten() {
+                expected.remove(gone.as_str().unwrap());
+            }
+            let mut found = files_differ(&expected, &ours.left);
+            let log: Vec<String> = ours.log.iter().map(written).collect();
+            let log = log.join("\n");
+            if cut["log"] != sum(log.as_bytes()) {
+                if let Ok(out) = std::env::var("NEUE_TOOLS_WHOLE") {
+                    std::fs::write(std::path::Path::new(&out).join(format!("cut-{at}")), &log).unwrap();
+                }
+                found.push(" what it was told and asked".into());
+            }
+            if !found.is_empty() {
+                wrong.push(format!("== cut at {at}\n{}", found.join("\n")));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} wrong\n{}",
+        wrong.len(),
+        wrong.iter().take(6).cloned().collect::<Vec<_>>().join("\n\n")
+    );
+}
+
+/// The short course, with `also` changed in it.
+fn short(also: &[(&str, Value)]) -> (CardIndex, Value, Value) {
+    let (cards, scenes) = scenes();
+    let (mut given, theirs) = scenes.into_iter().find(|(given, _)| given["cuts"] == true).expect("the short course");
+    for (key, value) in also {
+        given[*key] = value.clone();
+    }
+    (cards, given, theirs)
+}
+
+fn course(w: &mut Window) -> neue_core::ai::course::course::Course {
+    studies(w, |s, _| s.courses().remove(0))
+}
+
+/// Pause waits for the job, which saves nothing over it, and Go on takes the part up again: the same files as Kotlin leaves
+/// when it is cut off in the same place.
+#[test]
+fn pause_waits_for_the_job_and_go_on_takes_the_part_up_again() {
+    let (cards, given, theirs) = short(&[]);
+    for at in [1, 4, 6, 9] {
+        let (played, mut w) = begun(&cards, &given, Some(at));
+        begins(&mut w, &played, text(&given, "start"));
+        settle(&mut w, &played, "the cut", |_| played.0.seen.lock().unwrap().reached);
+        studies(&mut w, Studies::pause);
+        // Pressed while it still ends: it is paused all the same, and goes on after.
+        settle(&mut w, &played, "Paused", |w| !runs(w) && studies(w, |s, _| s.shown().line) == "Paused.");
+        assert_eq!(course(&mut w).state, CourseState::Paused);
+        assert_eq!(played.0.seen.lock().unwrap().log.last().unwrap()["did"], "closed the browser");
+        studies(&mut w, Studies::resume);
+        settle(&mut w, &played, "the end", |w| !runs(w));
+        assert_eq!(course(&mut w).state, CourseState::Done, "paused at {at}");
+        let mut expected = left(&theirs["left"]);
+        expected.extend(left(&theirs["cuts"][at - 1]["left"]));
+        let ours = files_of(&w.hands.app.folder.clone().unwrap());
+        assert_eq!(files_differ(&expected, &ours), Vec::<String>::new(), "paused at {at}");
+    }
+}
+
+/// Stop is for good: the browser closed, what it wrote reviewed, and nothing begun by itself after.
+#[test]
+fn stop_is_for_good_and_what_it_wrote_is_reviewed() {
+    let (cards, given, _) = short(&[]);
+    // Cut in the guide's own part, so that there is something written to review.
+    let mut wrote = false;
+    for at in [5, 27, 29, 31] {
+        let (played, mut w) = begun(&cards, &given, Some(at));
+        begins(&mut w, &played, text(&given, "start"));
+        settle(&mut w, &played, "the cut", |_| played.0.seen.lock().unwrap().reached);
+        studies(&mut w, Studies::stop);
+        settle(&mut w, &played, "the stop", |w| !runs(w) && studies(w, |s, _| s.shown().current.is_none()));
+        let c = course(&mut w);
+        assert_eq!((c.state, c.note.is_empty()), (CourseState::Blocked, false));
+        let review = w.hands.app.with(|host: &mut Host, _| host.talk.review.lock().unwrap().clone());
+        let guide = w.hands.app.folder.clone().unwrap().read("ai/guides/lantern-deck.md").is_ok();
+        assert_eq!(review.is_some(), guide, "stopped at {at}");
+        wrote |= guide;
+        let steps = played.0.seen.lock().unwrap().log.len();
+        studies(&mut w, Studies::reopen);
+        for _ in 0..5 {
+            w.settled();
+        }
+        assert!(!runs(&mut w));
+        assert_eq!(played.0.seen.lock().unwrap().log.len(), steps, "it goes on by itself");
+    }
+    assert!(wrote, "no cut fell after the guide was written in");
+}
+
+/// A limit is waited out where it stands, and Try now goes on from the same part.
+#[test]
+fn a_limit_is_waited_out_and_try_now_goes_on() {
+    let limit =
+        json!([{ "when": "master chapter 1 of", "times": 8, "status": 429, "says": "HTTP 429: Rate limit reached" }]);
+    let (cards, given, theirs) = short(&[("waits", true.into()), ("stumbles", limit)]);
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    for nth in 1..=2 {
+        settle(&mut w, &played, "the limit", |w| {
+            // Go on begins the count of tries again.
+            let waits = |l: &&Value| l["did"] == "waits";
+            course(w).tries == 1 && played.0.seen.lock().unwrap().log.iter().filter(waits).count() == nth
+        });
+        let shown = studies(&mut w, |s, _| s.shown().line);
+        assert!(shown.starts_with("Stopped: HTTP 429") && shown.contains("It goes on by itself"), "{shown}");
+        studies(&mut w, Studies::try_now);
+        // Pressed again while the wait still ends, it is begun once.
+        studies(&mut w, Studies::try_now);
+    }
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    assert_eq!(course(&mut w).state, CourseState::Done);
+    let ours = files_of(&w.hands.app.folder.clone().unwrap());
+    let notes = "ai/courses/<course>/notes/1.md";
+    assert_eq!(ours[notes], theirs["left"][notes], "a part tried again is noted once");
+}
+
+/// Codex's sandbox reads the disk, the exam's replays among it: no study begins, goes on or tries again there.
+#[test]
+fn nothing_is_studied_over_codex() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, None);
+    w.hands.app.update_settings(|s| {
+        s.ai = stored(r#"{"connections":[{"id":"c","provider":"codex","model":"m"}],"active":"c"}"#);
+    });
+    let start = text(&given, "start").to_string();
+    assert!(studies(&mut w, |s, app| s.prepare(app, &start)).is_none());
+    assert!(studies(&mut w, |s, _| s.shown().problem).unwrap().contains("not studied over Codex"));
+    let old = json!({ "id": "c1", "start": start, "deckId": "lantern-deck", "state": "PAUSED" }).to_string();
+    let root = w.hands.app.folder.clone().unwrap();
+    root.create_dir("ai/courses/c1").unwrap();
+    root.write("ai/courses/c1/course.json", old.as_bytes()).unwrap();
+    studies(&mut w, Studies::reopen);
+    for go in [Studies::begin, Studies::resume] {
+        studies(&mut w, go);
+        w.settled();
+        assert!(!runs(&mut w));
+    }
+    assert!(played.0.seen.lock().unwrap().log.is_empty(), "a browser was opened");
+}
+
+/// The exam's duel is never told: not in a tool, not in a search, not in the course's state, not in a brief.
+#[test]
+fn the_exams_replay_is_never_told() {
+    let (cards, mut given, _) = short(&[]);
+    let asks = json!([[{ "name": "course_state", "input": {} }, { "name": "replay_read", "input": { "replay": 2 } },
+        { "name": "replay_read", "input": { "replay": 2, "what": "notes" } }, { "name": "course_cards", "input": { "replay": 2 } },
+        { "name": "notes_coverage", "input": { "replay": 2 } }, { "name": "course_replays", "input": {} },
+        { "name": "course_replays", "input": { "player": "Cleo" } }, { "name": "course_search", "input": { "query": "Cleo" } },
+        { "name": "course_open", "input": { "ref": "replay 2" } }, { "name": "course_open", "input": { "ref": "contents" } }]]);
+    given["model"]
+        .as_array_mut()
+        .unwrap()
+        .insert(0, json!({ "when": ["Step: every chapter"], "rounds": asks, "say": "Done." }));
+    given["model"]
+        .as_array_mut()
+        .unwrap()
+        .insert(0, json!({ "when": ["Step: the course is read"], "rounds": asks, "say": "Done." }));
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    assert_eq!(course(&mut w).state, CourseState::Done);
+    let seen = played.0.seen.lock().unwrap();
+    let kept = w.hands.app.folder.clone().unwrap().files("ai/courses").unwrap();
+    assert!(kept.iter().any(|f| f.ends_with("replays/2.md")), "the exam has nothing to ask from");
+    assert!(seen.told.iter().any(|t| t.contains("held out")), "nothing was asked of it");
+    let told: Vec<&String> = seen.told.iter().filter(|t| t.contains("Cleo") && !t.contains("\u{201c}Cleo")).collect();
+    assert!(told.is_empty(), "{told:#?}");
+}
+
+/// Whatever a model asks for, each tool of each step answers, and the study goes on to its end.
+#[test]
+fn a_misshapen_call_is_answered_and_nothing_ends() {
+    let odd = [
+        json!({}),
+        json!({ "chapter": "one", "replay": [], "from": {}, "section": -5, "through": "x", "pictures": "1", "notes": 7, "ref": "a", "x": -1, "y": null, "url": 5, "op": [], "entries": "no", "ids": 3, "query": {} }),
+        json!({ "chapter": 9_999_999_999_i64, "replay": 0, "from": i64::MAX, "section": i64::MIN, "through": i64::MAX, "pictures": [i64::MAX, "x", null], "what": "\u{0}", "ref": i64::MIN, "x": i64::MAX, "y": i64::MIN, "url": "https://\u{202e}", "query": "\"" }),
+        json!({ "chapter": 1, "replay": 1, "from": -9, "section": 3, "through": 1, "pictures": [], "notes": "\u{feff}", "append": "yes", "url": "https://[::1", "near": "(", "direction": "sideways", "chapters": [1, {}, { "title": 1 }], "op": "add", "entries": [1, {}, { "kind": "line", "steps": [[]] }], "scope": "guide", "action": "add", "text": "" }),
+    ];
+    let (cards, mut given, _) = short(&[]);
+    let named: Vec<String> = neue_core::ai::course_tools::all().iter().map(|t| t.name.clone()).collect();
+    assert!(named.len() >= 18, "{named:?}");
+    let also = [
+        "playbook_write",
+        "playbook_search",
+        "playbook_read",
+        "playbook_gaps",
+        "course_search",
+        "course_open",
+        "memory",
+        "memory_read",
+        "card_info",
+    ];
+    let all: Vec<&str> = named.iter().map(String::as_str).chain(also).collect();
+    let rounds: Vec<Value> =
+        odd.iter().map(|input| all.iter().map(|name| json!({ "name": name, "input": input })).collect()).collect();
+    for rule in given["model"].as_array_mut().unwrap() {
+        let mut more = rounds.clone();
+        more.extend(rule["rounds"].as_array().unwrap().clone());
+        rule["rounds"] = Value::Array(more);
+    }
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    assert_eq!(course(&mut w).state, CourseState::Done, "{}", course(&mut w).note);
+    let seen = played.0.seen.lock().unwrap();
+    let asked =
+        seen.log.iter().filter(|l| l["did"] == "answered").filter(|l| l.as_object().unwrap().len() == all.len() + 1);
+    assert!(asked.count() > 4 * 10, "a call went unanswered");
+}

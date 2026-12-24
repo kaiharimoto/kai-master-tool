@@ -132,6 +132,11 @@ class CourseStudies(private val ai: AiState) {
 
     private val files get() = ai.files
 
+    /** The browser and the waits, which a test hands of its own: a made-up site, and nobody waiting (`StudyFixtureTest`). */
+    internal var missing: (String) -> String? = WebSurfaces::missing
+    internal var launch: suspend (File, String, String) -> WebSurface = { at, start, custom -> WebSurfaces.launch(at, start, custom, visible = true) }
+    internal var rest: suspend (Long) -> Unit = { delay(it) }
+
     /** Where the study's browser keeps its profile: the person's login to the course, on this device alone. */
     val profile: File get() = File(Platform.dataDir, PROFILE)
 
@@ -146,7 +151,7 @@ class CourseStudies(private val ai: AiState) {
         val url = start.trim().let { if (it.startsWith("http://", true)) "https://" + it.substringAfter("://") else it }
         val deckId = ai.h.builder.deckId ?: return null.also { problem = "Save the deck first: the course is studied for its guide." }
         if (!url.startsWith("https://", ignoreCase = true) || BrowseGuard.host(url).isBlank()) return null.also { problem = "That is not a course's address." }
-        WebSurfaces.missing(ai.prefs.courseBrowser)?.let { return null.also { _ -> problem = it } }
+        missing(ai.prefs.courseBrowser)?.let { return null.also { _ -> problem = it } }
         if (running) return null.also { problem = "A course is being studied already: stop it first." }
         refusal()?.let { return null.also { _ -> problem = it } }
         val deckName = ai.h.builder.deckName
@@ -235,7 +240,7 @@ class CourseStudies(private val ai: AiState) {
     fun resume() {
         val id = current?.id ?: return
         refusal()?.let { problem = it; return }
-        WebSurfaces.missing(ai.prefs.courseBrowser)?.let { problem = it; return }
+        missing(ai.prefs.courseBrowser)?.let { problem = it; return }
         afterJob(cancel = false) { load(id)?.let { run(goingOn(it)) } }
     }
 
@@ -360,7 +365,7 @@ class CourseStudies(private val ai: AiState) {
         }
         current = going
         line = if (going.note == AWAITING_LOGIN) "Log in to the course in the browser window — Go on opens it — then press Begin." else StudyQueue.line(going)
-        if (going.state == Course.State.STUDYING && ai.configured && WebSurfaces.missing(ai.prefs.courseBrowser) == null) run(going)
+        if (going.state == Course.State.STUDYING && ai.configured && missing(ai.prefs.courseBrowser) == null) run(going)
     }
 
     /** Every course studied or begun, newest first. */
@@ -434,7 +439,7 @@ class CourseStudies(private val ai: AiState) {
             val wait = course.retryAt - System.currentTimeMillis()
             if (wait > 0 && course.state == Course.State.STUDYING) {
                 line = course.note.ifBlank { "Waiting to go on." }
-                delay(wait)
+                rest(wait)
                 // The wait is over: said so before the part runs again, or Try now would offer to start it over (1.1.47).
                 load(id)?.takeIf { it.state == Course.State.STUDYING }?.let { save(it.copy(retryAt = 0, note = "")) }
                 continue
@@ -655,7 +660,7 @@ class CourseStudies(private val ai: AiState) {
                 }
                 if (listen) s.takeSound().forEach(sound::write) else s.takeSound()
                 DiagnosticLog.note("video", "chapter $n at ${Transcript.clock((reached * 1000).toLong())} of ${Transcript.clock((video.duration * 1000).toLong())}, ${sound.size() / 1024} KB of sound, ${thumbs.size} shots")
-                delay(1_000)
+                rest(1_000)
             }
             s.stopListening()
             if (listen) s.takeSound().forEach(sound::write)
@@ -1417,7 +1422,7 @@ class CourseStudies(private val ai: AiState) {
     private suspend fun openBrowser(course: Course, start: String = BLANK): WebSurface = lock.withLock {
         browser?.takeIf { it.alive }?.let { return it }
         val asked = closes
-        val b = WebSurfaces.launch(profile, start, ai.prefs.courseBrowser, visible = true)
+        val b = launch(profile, start, ai.prefs.courseBrowser)
         if (asked != closes) {
             runCatching { b.close() }
             error("The browser was closed as it opened.")
@@ -1440,11 +1445,11 @@ class CourseStudies(private val ai: AiState) {
         // The person may be logging in to a course in that browser (1.1.52: the replay took the page from under them).
         if (awaitingLogin) error("The study's browser is waiting for you to log in to a course: press Begin first, or Stop.")
         if (receiving) error("A replay is being added already.")
-        WebSurfaces.missing(ai.prefs.courseBrowser)?.let { error(it) }
+        missing(ai.prefs.courseBrowser)?.let { error(it) }
         if (!DbReplays.isReplay(url)) error("That is not a DuelingBook replay's address.")
         receiving = true
         try {
-            val s = lock.withLock { browser?.takeIf { it.alive } ?: WebSurfaces.launch(profile, BLANK, ai.prefs.courseBrowser, visible = true).also { browser = it } }
+            val s = lock.withLock { browser?.takeIf { it.alive } ?: launch(profile, BLANK, ai.prefs.courseBrowser).also { browser = it } }
             // At a person's pace, as every load of the study's browser is.
             val got = paced { s.openReceiving(url, DbReplays.DATA, REPLAY_WAIT_MS) }
             val body = got.body ?: error(NOT_SENT)
@@ -1496,9 +1501,9 @@ class CourseStudies(private val ai: AiState) {
         val (day, count) = profileLoads()
         if (id?.let(::load)?.let { HumanPace.spent(it, now) } == true || (day == now / DAY_MS && count >= HumanPace.DAILY)) {
             line = "Resting: it has read as many pages today as a person would. It goes on tomorrow."
-            delay(HumanPace.untilTomorrow(now))
+            rest(HumanPace.untilTomorrow(now))
         }
-        delay(HumanPace.wait(lastLoad, System.currentTimeMillis(), Random.nextDouble()))
+        rest(HumanPace.wait(lastLoad, System.currentTimeMillis(), Random.nextDouble()))
         val result = action()
         lastLoad = System.currentTimeMillis()
         id?.let(::load)?.let { save(HumanPace.loaded(it, lastLoad)) }

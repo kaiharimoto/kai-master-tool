@@ -1,6 +1,6 @@
 # hunt/duel: bugs in the duel engine and the table
 
-Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B217**.
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B218**.
 
 - **Found.** B200, B205 to B211 (in both, or in Kotlin alone), B202 and B204 (Rust's, mended with their
   tests), B203 (Rust's, open). B201 and B212 went to the lead by message, as
@@ -24,6 +24,22 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is on this branch: the door, the tunnel, the desk's side and the page.
   `docs/rust/LOUNGE-PAGE.md` has how the page is built, what CI has to do, what is left out and what was decided.
   B209 and B210 are mended in both; B211 in Rust alone; B213 to B216 are Kotlin's.
+- **R6.7e, courses, exams, the lab, Test scores' runs and seminars, running** (`docs/harness/briefs/r67e.md`), is under way
+  here, a commit a piece.
+  - *The browser over the DevTools Protocol* (`neue-net/src/browser.rs`). A download that cannot be refused is a fault; a click
+    with no place is refused; new tabs are closed only when the pages before were known; a browser that will not close is ended;
+    every wait ends on Stop.
+  - *A study a step at a time* (`neue-pages/src/study/`, `neue-app/src/study.rs`, `neue-ai/src/connect.rs`). `fixtures/study/`
+    holds 14 made-up courses with the pages, the answers and what Kotlin did with them (`StudyFixtureTest`), one of them cut off at
+    each of its 35 pages and answers and gone on with by an app opened again; `neue-pages/tests/study.rs` plays the same and leaves
+    the same files, tells each step the same and asks for the same pages. `CourseStudies` was given three seams for it (the
+    browser, whether there is one, and its waits). Alone in Rust: Pause, Stop and Try now while a job ends, nothing over Codex, the
+    held-out replay never told, and every tool of every step asked with misshapen words.
+    Found so: B217, mended in both, and in the port alone a Pause that a page still loading did not hear when the browser had
+    been opened for the login.
+    Not here yet: the claims on the crews' board and `studyAsCrew` (R6.7d); a voice model that listens to a video, so one without
+    captions waits as it does in Kotlin without the model; a study going on by itself as the app opens, until a panel can show and
+    stop it (R7.8b, `Studies::reopen`); the review and the saved copy wait in the app for the panel.
 - **Checked on the last tree.** Clippy over the workspace, `deps`, the pins, `stale`, `coverage`, the lanes `lounge-table`,
   `lounge-rules` and `duel-wire` here and with `ulp.sh`, the five pictures of the Lounge, and `tools/lounge/walk-rust.sh`. Every lane
   answers as Kotlin does. The other crates' tests pass but for `webs_shots`, which was stopped after eight minutes: in a build

@@ -1,7 +1,8 @@
 //! The Kotlin files Ai's tools are read from (R6.7c), held whole: they are in `:neue`, where no lane can call them. What they
 //! answer is held by `fixtures/tools/`, which Kotlin writes (`ToolsFixtureTest`) and `neue-pages/tests/tools.rs` asks of the
 //! port; this says when one of them changed at all, so that a new branch of a tool is read, given a call in the fixture and
-//! ported before its sum here is changed.
+//! ported before its sum here is changed. A course's study is held so by `fixtures/study/` (`StudyFixtureTest`,
+//! `neue-pages/tests/study.rs`).
 //!
 //! A sum is of the file's lines without their margins, its imports, blank lines and lines that are comments alone.
 
@@ -39,6 +40,14 @@ const PINS: &[(&str, &str, &str)] = &[
         "course/ReplayShelf.kt",
         "22eb509f6fe99590204f0049c86da1dc2a09eeeb9b134f37057833618e883d50",
     ),
+    (
+        "study (engine, run, watch, tools, mod)",
+        "course/CourseStudies.kt",
+        "eab3358435fbd12b3b748e93c1973297c2b6ef67917715856f3558b2b730fe38",
+    ),
+    ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
+    ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
+    ("study::monitor", "course/StudyMonitor.kt", "3f67a10c2d4205233349b711bd33eff9bc2468f23a3012ad12e2d0f3ab0ae52d"),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
     (

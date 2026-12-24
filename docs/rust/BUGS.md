@@ -265,6 +265,7 @@ These need odd input, or are only words.
 | B641 | In the guide's reader a card set face down shows its front: the back is squashed into the part of the box it is cut to, and lands outside the cut. The PDF and the web page draw it right. | `neue/ai/reader/DrawingView.kt` (`Tile`, `Drawing.Back`) | Open in Kotlin, which Rust follows until it is mended |
 | B642 | After a Stop, one of Ai's tool calls can be given the answer of an earlier one, where a provider uses the same id twice in one run. | `neue/ai/AiRun.kt` (`ranResults`, emptied only at a run's end) | Open in Kotlin, by reading. Mended in Rust |
 | B644 | A Mapper run whose file is damaged ends the app when its page is opened. | `core/duel/mapper/Mapper.kt:101` (`MapperRun.reaching`) | Open in both; found by reviewer A in R7.5 |
+| B217 | A round of tool answers with a picture among them was not known for one. What was read in that round proved nothing, so a number Ai had just read was refused; the chat showed the picture as one the person had sent; and a long conversation could be cut between the calls and their answers. | `core/ai/Chat.kt` (`isToolResults`), Rust's `chat.rs` | Mended in both on `hunt/duel` |
 
 ## In tests, CI and tools
 
