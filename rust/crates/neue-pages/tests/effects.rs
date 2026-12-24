@@ -14,7 +14,8 @@ use neue_core::duel::effects::fx_library::{self, FxReview, FxStatus};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::CardId;
 use neue_pages::builder::{Form, Selection};
-use neue_pages::effects::{Effects, Shelf};
+use neue_pages::desk::Input;
+use neue_pages::effects::{Effects, Shelf, Tab};
 use neue_pages::shell::PageId;
 
 const LANTERN: i32 = 900_000_001;
@@ -247,6 +248,13 @@ fn the_app_opens_from_the_palette_s_rows() {
     w.hands.app.run(DeskAction::WorldAppEffects);
     w.settled();
     assert!(w.has("effects:tab:0"));
+    w.go(PageId::Builder);
+    w.hands.dispatch(Input::Key("k", true, false, false));
+    w.typed("Goldfish: how often");
+    w.key("enter");
+    w.settled();
+    assert_eq!(w.hands.shell.page(), PageId::World);
+    assert_eq!(w.hands.app.held::<Effects>().expect("held").pane.tab, Tab::Goldfish);
 }
 
 /// Each file of a card's stands for itself: a source nobody compiled, a script of an older source, one that is no script, and a

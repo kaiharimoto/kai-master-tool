@@ -656,3 +656,44 @@ fn the_rest_of_the_page_s_presses_do_what_they_say() {
     w.tap(&format!("menu:mapperorder:{}", other.words()));
     assert_eq!(mapper(&w).order, *other);
 }
+
+/// From another page the palette's rows turn to this one and do what they say; Stop is among them only while a run goes on.
+#[test]
+fn the_palette_s_rows_begin_and_end_a_run() {
+    let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Mapper, &WRITTEN);
+    until(&mut w, "the deck's boards", |w| mapper(w).loaded());
+    let asks = |w: &mut Window, words: &str| {
+        w.go(PageId::Builder);
+        w.hands.dispatch(Input::Key("k", true, false, false));
+        w.typed(words);
+        w.key("enter");
+        w.settled();
+        if w.hands.app.palette.is_some() {
+            w.key("escape");
+        }
+    };
+    asks(&mut w, "Stop the run, what it mapped kept");
+    assert_eq!(w.hands.shell.page(), PageId::Builder, "nothing runs: there is no such row");
+    asks(&mut w, "Going first, or going second");
+    assert!(!mapper(&w).first);
+    asks(&mut w, "Map the starter table");
+    assert!(mapper(&w).busy() && w.hands.shell.page() == PageId::Mapper);
+    asks(&mut w, "Stop the run, what it mapped kept");
+    assert!(mapper(&w).stopping() || !mapper(&w).busy());
+    over_with(&mut w);
+    asks(&mut w, "Deal hands and map them");
+    assert!(mapper(&w).busy());
+    w.click("mapper:stop");
+    over_with(&mut w);
+    // With a board of before in it, every line can be played again.
+    let mut w = desk();
+    let mut side = mapper(&w).side().clone();
+    side.library.boards[0].stale = true;
+    on(&mut w, |m, _, deck| m.give(deck, side));
+    w.settled();
+    w.click("mapper:tune");
+    w.click("mapper:check");
+    assert!(mapper(&w).busy());
+    over_with(&mut w);
+    assert!(said(&w).starts_with("Played every line again: "), "{}", said(&w));
+}

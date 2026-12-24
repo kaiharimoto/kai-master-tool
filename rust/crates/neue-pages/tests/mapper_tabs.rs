@@ -769,6 +769,12 @@ fn a_puzzle_is_walked_to_solved_and_opened_by_the_keys() {
     assert_eq!(chosen(&w), ids[1]);
     w.key("down");
     assert_eq!(chosen(&w), ids[1], "and at the last");
+    // A press on a row chooses it, and lets go of a name being changed on another.
+    w.click("mapper:puzzle:rename");
+    assert!(w.has("mapper:puzzle:as-it-was"));
+    w.click(&format!("mapper:puzzle:row:{}", ids[0]));
+    assert!(chosen(&w) == ids[0] && !w.has("mapper:puzzle:as-it-was"));
+    w.click(&format!("mapper:puzzle:row:{}", ids[1]));
     // Back puts the choice away, and the newest is on show again.
     w.key("escape");
     assert!(puzzles(&w).selected.is_none());

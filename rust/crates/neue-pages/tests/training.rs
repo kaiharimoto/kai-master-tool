@@ -474,7 +474,9 @@ fn a_round_goes_on_as_another_deck_is_opened() {
     w.settled();
     assert!(training(&w).running() && training(&w).deck_id() == Some(DECK), "the round on show is the one that runs");
     assert_eq!(training(&w).curves.steps.len(), 2);
+    assert!(!training(&w).pausing());
     app(&mut w).with(|t: &mut Training, _| t.pause("ai"));
+    assert!(training(&w).pausing());
     until(&mut w, "the other's", |w| training(w).deck_id() == Some("other") && !training(w).reading());
     assert!(!training(&w).running() && training(&w).curves.steps.is_empty() && training(&w).said.is_none());
     says(&w, "No round yet");
@@ -570,6 +572,9 @@ fn a_deck_deleted_stops_its_round_and_nothing_of_it_comes_back() {
     small(&mut w);
     w.click("mapper:train:start");
     until(&mut w, "its first steps", |w| training(w).curves.steps.len() == 2);
+    w.click("mapper:train:pause");
+    assert!(training(&w).pausing());
+    assert_eq!(w.why_not("mapper:train:pause").as_deref(), Some("Pausing"));
     neue_pages::library::delete(app(&mut w), DECK).expect("deleted");
     assert!(!training(&w).running());
     std::thread::sleep(Duration::from_millis(100));
