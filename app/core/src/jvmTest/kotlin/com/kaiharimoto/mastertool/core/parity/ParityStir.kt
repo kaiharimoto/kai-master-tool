@@ -41,7 +41,7 @@ internal object ParityStir {
         ParityWorldDesk::lanes, ParityWorldAvatar::lanes, ParityWorldPages::lanes, ParityWorldStudy::lanes,
         ParityAiOutside::lanes, ParityFieldWords::lanes, ParityAiServers::lanes, ParityEval::lanes,
         ParityDuelStores::lanes,
-        ParityVoice::lanes,
+        ParityVoice::lanes, ParityLadderBook::lanes,
         ParityOperatorDesk::lanes, ParityOperator::lanes,
         ParityAiReach::lanes, ParityAnthropic::lanes,
         ParityFace::stirred, ParityChessy::stirred, ParityPetting::stirred,

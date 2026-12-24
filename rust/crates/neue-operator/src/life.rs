@@ -8,10 +8,9 @@
 use std::collections::BTreeSet;
 
 use neue_core::kotlin;
-use neue_core::operator::tunnel_health;
+use neue_core::operator::tunnel_health::{self, REGISTERED};
 use neue_core::stored::generated::OperatorPrefs;
 
-use crate::tunnel::CONNECTED;
 use crate::words::take;
 
 /// `BACKOFF`.
@@ -42,13 +41,13 @@ pub trait Around: Send {
     fn open(&mut self, port: u16) -> Result<Box<dyn Handle>, String>;
     /// `hasTunnelToken()`.
     fn has_tunnel_token(&self) -> bool;
-    /// `tunnel.want(OPERATOR)`: the lines that say what is up already. Its lines and its end come to [`Life::heard`] and
-    /// [`Life::ended`] with `era`.
+    /// `tunnel.want(OPERATOR)`. Its lines, what is up already among them, and its end come to [`Life::heard`] and
+    /// [`Life::ended`] with `era`, once this has returned.
     ///
     /// # Errors
     ///
     /// Why there is no tunnel.
-    fn want_tunnel(&mut self, era: u64) -> Result<Vec<String>, String>;
+    fn want_tunnel(&mut self, era: u64) -> Result<(), String>;
     /// `tunnel.release(OPERATOR)`.
     fn release_tunnel(&mut self);
     /// `alive(port)`: the server opened.
@@ -66,6 +65,8 @@ pub struct Life<A> {
     problem: Option<String>,
     tunnel_words: Option<String>,
     door: bool,
+    /// The door is on and found no token to claim the tunnel with.
+    tokenless: bool,
     /// Restarts since the tunnel last connected: the next wait is [`BACKOFF`] at this index, the last one after that.
     attempts: usize,
     era: u64,
@@ -102,6 +103,7 @@ impl<A: Around> Life<A> {
             problem: None,
             tunnel_words: None,
             door: false,
+            tokenless: false,
             attempts: 0,
             era: 0,
             last: None,
@@ -166,12 +168,14 @@ impl<A: Around> Life<A> {
             self.problem = None;
         }
         let wants = p.on && p.door && self.running();
-        if wants && !self.door {
+        // Kotlin waits for the switch to be turned off and on again once a token is pasted.
+        let pasted = self.tokenless && self.around.has_tunnel_token();
+        if wants && (!self.door || pasted) {
             self.door = true;
             self.attempts = 0;
             self.claim();
         } else if !wants && self.door {
-            self.door = false;
+            (self.door, self.tokenless) = (false, false);
             self.era += 1;
             self.around.release_tunnel();
             self.tunnel_words = None;
@@ -197,7 +201,8 @@ impl<A: Around> Life<A> {
     /// The door claims the tunnel: started if nobody runs it, joined if the Lounge does.
     fn claim(&mut self) {
         self.links.clear();
-        if !self.around.has_tunnel_token() {
+        self.tokenless = !self.around.has_tunnel_token();
+        if self.tokenless {
             self.tunnel_words = Some(
                 "No tunnel token yet: paste it in Settings \u{203a} Lounge \u{203a} Cloudflare tunnel".to_string(),
             );
@@ -205,14 +210,9 @@ impl<A: Around> Life<A> {
         }
         self.era += 1;
         self.tunnel_words = Some("Connecting\u{2026}".to_string());
-        match self.around.want_tunnel(self.era) {
-            Ok(said) => {
-                for line in said {
-                    self.heard(self.era, &line);
-                }
-            }
-            // The process could not start (cloudflared busy, a file locked): tried again as an ended one is.
-            Err(why) => self.again(&format!("could not start: {why}")),
+        // The process could not start (cloudflared busy, a file locked): tried again as an ended one is.
+        if let Err(why) = self.around.want_tunnel(self.era) {
+            self.again(&format!("could not start: {why}"));
         }
     }
 
@@ -224,7 +224,7 @@ impl<A: Around> Life<A> {
         let Some(up) = tunnel_health::next(&self.links, line) else { return };
         let was = !self.links.is_empty();
         self.links = up;
-        if !self.links.is_empty() && line.contains(CONNECTED) {
+        if !self.links.is_empty() && line.contains(REGISTERED) {
             self.attempts = 0;
             let host = self.last.as_ref().map(|p| p.hostname.as_str()).filter(|h| !kotlin::is_blank(h));
             self.tunnel_words =

@@ -13,7 +13,7 @@ use neue_core::ai::crew::crew_history::{self, CrewHistory};
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::routes::{self, Resolved};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
-use neue_core::ai::crew::{assumptions, claim_scope, claims, consult_brief};
+use neue_core::ai::crew::{assumptions, claim_scope, claims, consult_brief, crew_rules};
 use neue_core::ai::tool_tiers;
 use neue_core::ai::web::one_line;
 use neue_core::kotlin;
@@ -295,6 +295,11 @@ impl Crews {
         let model = if kotlin::is_blank(&view.model) { connection.model.clone() } else { view.model.clone() };
         let connection = AiConnection { model, ..connection };
         let session = self.0.app.session(conversation);
+        // Whose limit it began under can no longer be read: never taken up under its route's alone.
+        let on = session.as_ref().and_then(|s| s.connection.as_deref());
+        if let Some(why) = crew_rules::left_behind(on, &self.0.app.prefs().connections) {
+            return Some(format!("{task}: {why}"));
+        }
         // Judged as it was when it began: its route's limit never loosens that of the connection its conversation is held on.
         let held = session.as_ref().and_then(|s| s.connection.clone());
         let limit =

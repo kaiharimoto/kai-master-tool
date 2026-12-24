@@ -408,6 +408,9 @@ impl Panel<'_> {
             return Some("Waiting on you".into());
         }
         if !ai.running() {
+            if ai.is_checked_now() {
+                return Some("Checking its answer against the card text".into());
+            }
             return ai.problem.is_some().then(|| "Could not finish".into());
         }
         let doing = || match self.mode() {

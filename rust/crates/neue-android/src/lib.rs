@@ -16,6 +16,7 @@
 //! - [`panics`]: what a debug build's walk can provoke.
 //! - [`remote`]: this phone as a remote of the person's desk, joined to the window's settings.
 //! - `remote_keys`: the phone's two keys for the remote, in Android's Keystore.
+//! - [`work`]: Ai at work while the app is out of sight.
 //! - [`whose`]: who asked for the file being chosen, kept while Android's picker stands over the app.
 //! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch`, `reader` and `platform` are Android's alone: the activity's events,
 //!   GLES and Skia, the device's log, what the builder asks of the Java layer, what Android hands the app from outside, the
@@ -34,6 +35,7 @@ pub mod takes;
 pub mod text;
 pub mod voice;
 pub mod whose;
+pub mod work;
 
 #[cfg(target_os = "android")]
 mod asks;

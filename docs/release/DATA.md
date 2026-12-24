@@ -14,7 +14,7 @@ What the Rust app does with a data folder the Kotlin one wrote, and what holds i
 
 `neue_store::adopt::keep` is the first start's first half: it holds the folder, copies the database with whatever lies
 beside it and the person's files, settles the copy, looks at every page of it, reads everything in it, and only then gives the copy its name,
-`backups/before-<version>/`. The original is not touched. **It refuses the Kotlin app's own folder until the switch.**
+`backups/before-<version>/`. The original is not touched. **Only the switch's own build opens the Kotlin app's folder** (`docs/rust/R8.md`, "The door").
 
 | The folder | What happens |
 | --- | --- |
@@ -82,10 +82,11 @@ scribbled on, and none is then taken for a file that was read.
 `tools/rewrite/stores.sh <folder>` goes the whole way round, with made-up data and no Android SDK. The Kotlin app writes a folder
 with one of every store on [the list](STORES.md), every field of each filled, and some with a key no version knows. The Rust
 app opens it with its own holders, changes one thing in each store its pages reach, and closes. The Kotlin app reads the
-folder again. `--home` makes the first folder alone. The code is `neue/stores/EveryStoreTest.kt` and `neue-host/tests/every_store.rs`.
+folder again. `--home` makes the first folder alone. The code is `neue/stores/EveryStoreTest.kt` and `neue-app/tests/every_store.rs`; the work Kotlin was in the middle of (`UnderWay.kt`) is gone on with by
+`what_kotlin_left_…` in `neue-ai/tests/swarm.rs` and `neue-operator/tests/center.rs`.
 
-**On 24 December 2026 nothing was lost.** Of 145 files and database rows, 107 were left as they were, byte for byte, and 38
-were changed. No file was renamed, and Kotlin read every one again.
+**On 24 December 2026 nothing was lost.** Of 166 files and database rows, 95 were left as they were, byte for byte, 69
+were changed and the 2 of a replay taken out were gone. No file was renamed, and Kotlin read every other one again.
 
 | Store | What was done to it | A later version's key |
 | --- | --- | --- |
@@ -111,10 +112,94 @@ they are left as they are, and every change lasts only while it is open. Kotlin 
 them instead. It cannot happen on the day of the switch if the Rust app knows every setting of the last Kotlin release, so the
 last Kotlin release before it must not add one.
 
-**Not changed in this round**, only opened over and found as they were: conversations, reports, exams, courses, seminars, crews,
-schedules, the lab, Sleep's files, Ai's code, kept replays, finished duels, combos, reviews, series, the ladder, the starter table and the
-training, earlier deck versions, sync's memory, the site, banlists, the field and crash reports. Whether each has a
-test of its own that changes a file of Kotlin's was not looked into. Nothing here opens an installer, Windows or a Mac: `rust-switch-trial.yml` does.
+### A sync that goes on over the switch
+
+`tools/rewrite/stores.sh --sync <folder>`, last on 24 December 2026, made-up data. A desk with one of every store and a tablet synced in a
+folder with the Kotlin app. The Rust app opened the desk's folder, synced, added a card, deleted a deck, added a line to a note
+the tablet had written, and synced again. Then Kotlin synced the tablet, and the desk with Kotlin put back on it.
+
+- The desk took what the tablet had sent. It sent nothing of its own but the letter to its paired phone.
+- The tablet got the three changes and no other. Its own deck and note stayed.
+- Kotlin, put back on the desk, had nothing to take, to merge or to choose between.
+
+**The preview does not do this, and must not.** It refuses a place a Kotlin app has used, and the test holds that first: not a
+byte there changes. What the app itself does on the person's own data is written beside it and tried in the same run:
+
+- **The wall is not asked** (`neue_core::sync::own_place`): the folder is one taken over (`DataRoot::taken`), which no build opens yet.
+- **Kotlin's own agreement is taken over** at the first start (`neue_pages::sync::take_over`), so that the device goes on as the one
+  it was. Without that, the desk came back as another device, and a deck deleted on it since its last sync came back; a test
+  shows both. It is taken over only where Kotlin itself would hold to it: `sync/place.txt` names a place, and `sync/aside.txt` knows
+  every library and document set aside since. Anywhere else the place is met afresh, and nothing is deleted.
+
+### What was only opened over
+
+The others were found as they were, which shows that opening the app harms none of them. It does not show that the Rust app
+can change one and leave it whole. Below, each kind somebody would miss and what a test must do before that is shown. All of
+them go into the same round: Kotlin writes the file with every field filled, the Rust app changes it as its page does, and
+Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes the file, so there is nothing to test.
+
+**First: conversations, sync and the site**
+
+| Store | What the test does |
+| --- | --- |
+| `ai/sessions/*.json` | **Done.** A turn said in it and its title changed: every earlier part is still there |
+| `ai/images/*/` | **Done.** A second picture shown: the first stays |
+| `ai/traces/*.jsonl` | **Done.** A run of the same day adds its line, and the others stay |
+| `ai/predictions.json`, by a duel's end | **Done.** A duel ends and the chance given on it is scored, the others left |
+| `sync/state.json`, `place.txt`, the synced folder | **Done**, as above |
+| `sync/seen.json` | **Done**, in the sync that goes on over the switch |
+| `site/site.json` | **Done.** The guide put up again on a stand-in for GitHub, to the repository Kotlin wrote down |
+| `ai/guides/*.suggestions.json` | **Done.** A pass begun beside Kotlin's: its suggestion, answers and comments stay |
+| `guide-art/*.zip` | Nothing: a pack is named by its content, so a new cover is a new file and none is written over |
+
+**Second: what a deck has been taught**
+
+| Store | What the test does |
+| --- | --- |
+| `ai/reports/*.json` | **Done.** A run ends with a report after Kotlin's |
+| `ai/exams/*.json` and `*.sitting.json` | A sitting half answered goes on from its next question. No writer yet |
+| `ai/courses/*/course.json` | **Done** for one pointed at another deck. Paused and gone on with waits for the study itself |
+| `ai/courses/*/notes`, `pages`, `pace.txt` | **Done** for the day's count of pages, which goes on. A chapter read adds its page and its notes: not tried |
+| `ai/replays/library.json` | **Done.** A replay added from its page, and one taken out with its words |
+| `ai/seminars/*/*.json` | **Done.** Its sound written out: what was done in it, its clock and its duels stay. Neither app renames one |
+| `ai/brain/*/` (Sleep) | **Done.** From a night Kotlin wrote down, the change it had kept put back and the other kept |
+| `ai/brain/*/hypotheses.json` | **Done** for one judged again by the games there are. One more stated waits for a pattern to state it of |
+| `ai/code/*/`, `admitted.json` | **Done.** A package written beside Kotlin's and refused here: Kotlin's records stay |
+| `ai/brain/*/playbook-series.json` | A series ends and is added. No writer yet |
+
+**Third: work under way**
+
+| Store | What the test does |
+| --- | --- |
+| `ai/crews/*/log.jsonl`, `wrote.json` | **Done.** A write that waits is kept, and one taken back. A crew Kotlin was cut off in goes on, and its scout ends with a report |
+| `ai/crewhistory/*/*.json` | A second crew ends beside the first |
+| `ai/schedules.json`, `ai/run/confirmed.json` | **Done** for one turned off. One confirmed under Kotlin is not asked about again: not tried |
+| `ai/run/routes-seen.json` | A new route is said once, and an old one not again |
+| `ai/swarm/*/` but the journal | **Done.** A campaign goes on from its log with the unit that was at work queued again, and a draft held for the person is kept by them |
+| `ai/remote/devices.json`, `mail-seq.txt` | A paired phone is still paired, and the next letter takes the next number. No writer of the number yet |
+| `ai/evals/*.json` | A set run again stands beside the earlier run. No writer yet |
+| `lab/kept.jsonl`, `log.jsonl` | A trial kept, after those there. No trial runs in the Rust app yet |
+| `lounge/` | **Done.** A friend is known again by the token their browser kept, with the deck they left. A seat itself is held in memory alone, in both apps |
+| `operator/` | **Done.** A call adds to the log, a message of Ai's nobody had read is unread still, and the next is numbered after it |
+
+**Last: the duel, the Mapper and what is read from the network**
+
+| Store | What the test does |
+| --- | --- |
+| `duel/replays/*.json`, `records/*.json` | **Done** for a replay, a note written in it. A duel that ends is counted beside Kotlin's |
+| `duel/combos/*.json` | **Done.** A combo beside the first |
+| `duel/coach/*.json` | A replay reviewed half way is gone on with |
+| `duel/series/*.json`, `ladder.json`, `search/value-*.json` | A game more in each; the version in use stays the one in use. No writer yet for the ladder |
+| `duel/lines.txt` | **Done.** A line made, the older ones still offered |
+| `effects/mapper/*/starters.json`, `train/` | A round goes on from Kotlin's checkpoint; the network in use stays |
+| `shootout/*/versus/`, `*.priors.json`, `*.ablation.json` | **Done** for the reading, a line of it turned off. A pair judged and a comparison run again are not |
+| `deckversions/*/` | **Done.** An older list put back and saved is a version more, and the older one stays |
+| `banlists/`, `field/latest.json` | A newer list fetched from a stand-in; the older days stay |
+| `crashes/*.json` | A second crash of the same kind is counted with the first |
+
+Not listed: pictures and downloads, which come back by themselves, and this device's locks and scripts. Many of these have a
+test in Rust that writes and reads its own file. Those do not count here, because Kotlin has not read what they leave.
+Nothing here opens an installer, Windows or a Mac: `rust-switch-trial.yml` does.
 
 ## Still open
 

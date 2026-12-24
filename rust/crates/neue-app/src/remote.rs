@@ -9,13 +9,16 @@ use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::desk::OpenDeck;
 use neue_ai::remote::remote_door::{Around, RemoteDoor};
 use neue_ai::remote::standing::{Now as Told, Standing};
+use neue_core::ai::crew::crew_review::CrewWrite;
+use neue_core::ai::crew::unwatched::Unwatched;
 use neue_net::identity::{Identity, Signs};
 use neue_net::remote_server;
+use neue_operator::desk::CrewWrites;
 use neue_pages::library::now;
 use neue_pages::remote::{Desk, Now, Paired};
 use neue_store::secrets::Secrets;
 
-use super::crews::Runs;
+use neue_runs::crews::Runs;
 
 /// What the desk's certificate is called.
 const NAME: &str = "Neue Master Tool";
@@ -90,6 +93,25 @@ impl Door {
         let none = Box::new(neue_ai::remote::standing::NoneRuns);
         let standing = Standing::new(files.clone(), none, Box::new(|_| {}), now);
         Self::on((files, standing), secrets, |_| {}, addresses)
+    }
+}
+
+/// Claude at the desk keeps and undoes a crew's write by the same hand as the person and their phones.
+impl CrewWrites for Door {
+    fn of(&self, conversation: &str) -> Vec<CrewWrite> {
+        self.standing.writes().of(conversation)
+    }
+
+    fn unknown(&self, conversation: &str) -> Vec<Unwatched> {
+        self.standing.writes().outside().unknown_of(conversation)
+    }
+
+    fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String> {
+        self.standing.writes().keep(conversation, n, why)
+    }
+
+    fn undo(&self, conversation: &str, n: i32) -> Result<(), String> {
+        self.standing.take_back(conversation, n)
     }
 }
 

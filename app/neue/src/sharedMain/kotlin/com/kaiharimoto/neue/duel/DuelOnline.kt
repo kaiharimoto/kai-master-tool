@@ -76,7 +76,7 @@ internal fun OnlineSetup(h: NeueHolders, duels: Duels, hosting: Boolean, mine: (
         }
     } else {
         Column {
-            Field(code, { code = it }, Modifier.fillMaxWidth(), label = "The table's code", placeholder = "K7Q2-M9XA-3FBCP", onSubmit = { duels.join(code, mine()) })
+            Field(code, { code = it }, Modifier.fillMaxWidth(), label = "The table's code", placeholder = "K7Q2-M9XA-3FBCP", onSubmit = { duels.join(code, mine()) }, holdsKey = true)
             Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
                 Action("Join the table", { duels.join(code, mine()) }, primary = true, enabled = PairCode.decode(code) != null, reason = "Type the code the host shows")
                 duels.netStatus.takeIf { duels.role == Duels.NetRole.GUEST }?.let { Words(it, Modifier.padding(horizontal = NuGrid.unit)) }

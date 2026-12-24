@@ -65,3 +65,18 @@ fn android_neither_turns_nor_restarts_the_app_as_the_camera_opens() {
         assert_eq!(head.matches(&line).count(), 1, "{what}");
     }
 }
+
+/// What Rust asks of the activity has one number on both sides.
+#[test]
+fn an_ask_has_the_number_java_knows_it_by() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let asks = include_str!("../src/asks.rs");
+    let what = asks.split("pub mod outcome").next().expect("the asks come first");
+    let mut held = 0;
+    for line in what.lines().filter_map(|line| neue_core::kotlin::trim(line).strip_prefix("pub const ")) {
+        let (name, number) = line.trim_end_matches(';').split_once(": i32 = ").expect("a number");
+        assert!(java.contains(&format!("static final int {name} = {number};")), "{name} is {number}");
+        held += 1;
+    }
+    assert!(held > 25, "{held}");
+}

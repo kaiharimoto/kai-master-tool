@@ -18,7 +18,7 @@ const TAKES: Duration = Duration::from_secs(20);
 /// What the PowerShell says once Windows took it.
 const HELD: &str = "HELD";
 /// Who asks, as the system shows it.
-const WHO: &str = "Neue (Rust preview)";
+const WHO: &str = neue_core::edition::NAME;
 
 /// A system it can be asked of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

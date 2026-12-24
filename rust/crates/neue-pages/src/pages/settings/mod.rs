@@ -510,6 +510,7 @@ fn lines(app: &App, topic: SettingsTopic, forms: &Forms) -> Vec<&'static Line> {
     match topic {
         SettingsTopic::Sync => sync::lines(app, forms),
         SettingsTopic::Site => site::lines(),
+        SettingsTopic::Operator => vec![&operator::HOSTNAME],
         SettingsTopic::Teaching => vec![&rows::assistant::NAME],
         _ => Vec::new(),
     }

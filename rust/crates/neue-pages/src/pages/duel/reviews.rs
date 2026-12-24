@@ -3,7 +3,7 @@
 //! the bar's timeline marks, and what the library's chart of misplays counts.
 //!
 //! The search in use is the newest that passed its gate, of those built in and those in `duel/search/` (`Ladders.kt`'s
-//! `inUse`); the ladder itself is Test scores' (R7.8).
+//! `inUse`), which Test scores' ladder keeps ([`ladder`]).
 //!
 //! A decision is said in full only to eyes that see the seat it was made from: what it played, what was better and the line name
 //! what that seat held.
@@ -36,6 +36,7 @@ use neue_profile::DataRoot;
 use super::duels::Duels;
 use super::replays::Replay;
 use super::store::{Kept, Store};
+use crate::ai::ladder;
 use crate::field::Field;
 use crate::library::civil;
 use crate::shell::App;
@@ -110,14 +111,7 @@ pub(crate) fn prior_of(cards: Vec<(i32, f64)>) -> Prior {
 
 /// `Ladders.inUse`: the search that plays and judges, of the built-in versions and the files.
 pub(crate) fn version_in_use(store: &Store) -> SearchVersion {
-    let files = store.list(search_version::FOLDER, ".json").into_iter().filter(|f| f.name.starts_with("value-"));
-    let read = files.filter_map(|f| {
-        match store.read(&format!("{}/{}", search_version::FOLDER, f.name), search_version::decode) {
-            Kept::Read(version) => Some(version),
-            Kept::None | Kept::Unread => None,
-        }
-    });
-    search_version::in_use(&search_version::all(&read.collect::<Vec<_>>()))
+    search_version::in_use(&ladder::versions(store))
 }
 
 /// The same, of the app's own folder.
@@ -264,6 +258,9 @@ impl Duels {
 
     /// `start(id, record)`: the replay on the table reviewed, by the search in use.
     pub(super) fn review(&mut self, app: &App) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         if self.reviewing() {
             return;
         }

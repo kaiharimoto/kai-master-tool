@@ -409,14 +409,14 @@ pub extern "system" fn Java_rs_neue_preview_Rust_answered<'local>(
     wake();
 }
 
-/// `Rust.most(picture)`: the most a file may hold that is a picture, or else a deck ([`crate::limits`]).
+/// `Rust.most(ask)`: the most the file an ask brings may hold ([`crate::limits`]).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_most<'local>(
     _env: EnvUnowned<'local>,
     _class: JClass<'local>,
-    picture: u8,
+    ask: i32,
 ) -> i64 {
-    i64::try_from(crate::limits::most(picture != 0)).unwrap_or(i64::MAX)
+    i64::try_from(crate::limits::most(&crate::asks::opens(ask))).unwrap_or(i64::MAX)
 }
 
 /// `Rust.codesRead(ask, texts)`: the codes read out of a picture or by the camera.
@@ -836,6 +836,11 @@ fn places<T>(does: impl FnOnce(&mut Env, &JObject) -> jni::errors::Result<T>) ->
     })
 }
 
+/// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); not, where it does not say.
+pub fn unmetered() -> bool {
+    places(|env, places| env.call_method(places, jni_str!("unmetered"), jni_sig!("()Z"), &[])?.z()).unwrap_or(false)
+}
+
 /// An answer of words, one after another.
 fn words(env: &mut Env, answer: JObject) -> jni::errors::Result<Vec<String>> {
     let answer = env.cast_local::<JObjectArray<JString>>(answer)?;
@@ -856,11 +861,6 @@ fn bytes(env: &mut Env, answer: JObject) -> jni::errors::Result<Option<Vec<u8>>>
     }
     let answer = env.cast_local::<JByteArray>(answer)?;
     env.convert_byte_array(answer).map(Some)
-}
-
-/// Whether the network costs nothing (`Platform.onUnmeteredNetwork`); one that cannot be asked of does.
-pub fn network_free() -> bool {
-    places(|env, places| env.call_method(places, jni_str!("free"), jni_sig!("()Z"), &[])?.z()).unwrap_or(false)
 }
 
 /// `DocumentsContract.getTreeDocumentId(tree)`.

@@ -6,7 +6,7 @@ use neue_core::ai::crew::crew_fold::{TaskState, TaskView};
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::{self, BOOK, CrewWrite, MEMORY, PLAYBOOK};
 use neue_core::ai::crew::run_profile::{NONE, RunBudget};
-use neue_core::ai::crew::{routes, taint};
+use neue_core::ai::crew::{crew_rules, routes, taint};
 use neue_core::ai::feedback::{self as taps, GOOD, NOT_GOOD};
 use neue_core::ai::providers::{model_names, providers};
 use neue_core::kotlin;
@@ -18,7 +18,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use super::{Crews, does};
-use crate::ai::feedback;
+use crate::ai::{AiState, feedback};
 use crate::shell::App;
 
 /// What everything of the block's to press begins with.
@@ -184,12 +184,17 @@ impl<'a> Block<'a> {
 
     fn task(&self, t: &TaskView) -> Node {
         let connections = &self.app.settings().ai.connections;
-        let words = self.cut(&line(connections, t), t.state.ended(), 2);
+        let takes_up = t.state == TaskState::Stopped && t.resumable;
+        let session = self.app.held::<AiState>().and_then(AiState::session).filter(|s| s.id == self.conversation);
+        let held = session.and_then(|s| s.connection.as_deref()).filter(|_| takes_up);
+        let left = crew_rules::left_behind(held, connections);
+        let said = line(connections, t) + &left.map(|why| format!(" \u{b7} {why}")).unwrap_or_default();
+        let words = self.cut(&said, t.state.ended(), if left.is_none() { 2 } else { 4 });
         let mut row = vec![self.kit.label(&t.id, true), words.weighted(1.0, true)];
         if !t.state.ended() {
             row.push(self.does("Stop", format!("{STOP}{}", t.id)));
         }
-        if t.state == TaskState::Stopped && t.resumable {
+        if takes_up && left.is_none() {
             row.push(self.does("Go on", format!("{GO_ON}{}", t.id)));
         }
         Node::row(self.kit.px(8.0), Bias::CENTER, row).with(Modifier::FillMaxWidth)

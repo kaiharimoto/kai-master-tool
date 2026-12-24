@@ -241,7 +241,7 @@ fn study(talk: &Value, app: &mut App) {
                 let mut result = ToolResult::new("c", &name, &word(call, "content").unwrap_or_default());
                 result.is_error = yes(call, "isError");
                 result.summary = word(call, "summary").unwrap_or_default();
-                studies.monitor.saw(&made, &result);
+                studies.monitor.saw(&made, &result, 0);
             }
             studies.monitor.thinks(&word(study, "thinking").unwrap_or_default());
         });
@@ -390,7 +390,10 @@ fn opens(talk: &Value, app: &mut App) {
 
 /// The courses read again as the files have them, as they are when the app opens.
 pub fn courses(app: &mut App) {
+    super::studies::given_to(app);
+    app.with(neue_pages::study::Studies::reopen);
     app.with(|studies: &mut Studies, app| *studies = Studies::make(app));
+    Studies::hear(app);
     // They are read on a thread of their own.
     while app.held::<Studies>().is_some_and(Studies::being_read) {
         std::thread::sleep(std::time::Duration::from_millis(2));

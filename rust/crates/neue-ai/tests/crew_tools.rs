@@ -3,6 +3,7 @@
 
 mod crew_room;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -61,13 +62,17 @@ fn an_agent_reaches_its_own_and_no_other() {
     // The provider's own web closed: an agent that begins is tainted by nothing of its own.
     held(&room.desk.prefs).tiers = TierPrefs { outward: OFF.into(), ..plain("{}") };
     let hold = Stop::new();
-    let h = hold.clone();
+    let (h, begun) = (hold.clone(), Arc::new(AtomicUsize::new(0)));
+    let b = begun.clone();
     room.mind(move |_, _, stop| {
+        b.fetch_add(1, Ordering::SeqCst);
         while !h.stopped() && !stop.wait(Duration::from_millis(3)) {}
         vec![answers("Report")]
     });
     spawned(&room, "s", r#"{"role":"worker","brief":"one"}"#);
     spawned(&room, "s", r#"{"role":"scout","brief":"two"}"#);
+    // Each takes on what its root has read as it begins: both have begun before anything is.
+    until("both have begun", || begun.load(Ordering::SeqCst) == 2);
     let (first, second) = (worker("s", "t1", "chat"), worker("s", "t2", "chat"));
     let other = as_agent(&room, &first, "agent_wait", r#"{"ids":["t2"],"seconds":5}"#);
     assert_eq!((other.is_error, other.content.as_str()), (true, "You have no agents to wait for."));

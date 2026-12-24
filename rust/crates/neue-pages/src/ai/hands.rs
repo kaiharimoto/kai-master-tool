@@ -403,7 +403,7 @@ pub fn settle(app: &mut App) -> bool {
     }
     setup::settle(app);
     // A lesson left by anything but Finish hands over what it learned all the same.
-    let learned = review::settle(app);
+    let learned = review::settle(app) | review::offered(app);
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.settled());
     }
@@ -435,8 +435,22 @@ pub fn hear(app: &mut App) -> bool {
     let video = video_key::hear(app);
     let world = in_world::hear(app);
     let exams = super::exams::hear(app);
+    let ladder = super::ladder::hear(app);
+    let series = super::playbook_series::hear(app);
     let listed = super::crew::listed::hear(app);
-    listed || exams || campaigns || lab || run || spoken || courses || pictures || crews || video || world
+    listed
+        || exams
+        || ladder
+        || series
+        || campaigns
+        || lab
+        || run
+        || spoken
+        || courses
+        || pictures
+        || crews
+        || video
+        || world
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.

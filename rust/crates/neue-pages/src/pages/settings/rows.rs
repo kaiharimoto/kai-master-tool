@@ -118,7 +118,7 @@ const ART: Switch = Switch {
     write: |app, on| app.update_settings(|s| s.hd_art = on),
 };
 
-const SWITCHES: [Switch; 13] = [
+const SWITCHES: [Switch; 17] = [
     ART,
     TILT,
     MARKS,
@@ -127,9 +127,13 @@ const SWITCHES: [Switch; 13] = [
     MOTION,
     sync::AUTO,
     operator::ON,
+    operator::KEPT,
+    operator::DOOR,
+    operator::ONLY,
     remote::THROUGH,
     swarm::HEAVY,
     swarm::AWAKE,
+    swarm::LOGIN,
     lab::ALLOW,
     seminar::SOUND,
 ];
