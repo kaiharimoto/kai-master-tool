@@ -21,6 +21,7 @@ neue-pages = { workspace = true }
 neue-net = { workspace = true }
 # Claude at your desk: the server on this computer, which the window begins, answers and ends.
 neue-operator = { workspace = true }
+neue-prior = { workspace = true }
 neue-profile = { workspace = true }
 neue-store = { workspace = true }
 skia-safe = { workspace = true }

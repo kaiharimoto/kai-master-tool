@@ -272,11 +272,16 @@ fn open(w: &mut Worlds, app: BuiltInApp) {
 impl Shot {
     /// `studioWorld`, before the page is turned to.
     pub(super) fn world_seeded(&self, app: &mut App) {
+        // The Effects app's window opens over the same world, with Ai on.
+        let effects = self.arg("effects").is_some();
         if self.arg("page") == Some("world") {
             app.update_settings(|s| s.ai.enabled = false);
         }
-        if let Some(world) = self.arg("world") {
+        if let Some(world) = self.arg("world").or(effects.then_some("demo")) {
             seed(app, world == "fresh");
+        }
+        if effects {
+            app.update_settings(|s| s.ai.enabled = true);
         }
     }
 
@@ -492,7 +497,7 @@ impl Shot {
     /// How many letters of its file Ai had typed when the studio's picture was made; all of them before it is made.
     fn typed(&self) -> usize {
         let read = self.studio(&self.name).map(|_| {
-            super::semantics_at(&super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name)))
+            super::semantics_at(&super::decks::folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name)))
         });
         let says = |r: &super::Read| r.0 == "EditableText" && OPENINGS.starts_with(r.1.as_str()) && !r.1.is_empty();
         let read = read.and_then(|all| all.into_iter().find(says));
@@ -501,7 +506,7 @@ impl Shot {
 
     /// Whether the studio's clock says how long Ai's turn has lasted.
     fn in_turn(&self) -> bool {
-        let file = super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name));
+        let file = super::decks::folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name));
         self.studio(&self.name).is_none()
             || super::semantics_at(&file).iter().any(|r| r.0 == "Text" && r.1.contains(" \u{b7} 0:"))
     }
@@ -509,7 +514,7 @@ impl Shot {
     /// Where the studio has Ai's face, which comes with Ai (R7.8), with the room its frame may differ by.
     pub(super) fn face(&self) -> Option<[i32; 4]> {
         self.studio(&self.name)?;
-        let file = super::decks::folder_of("world").join(format!("{}.semantics.jsonl", self.name));
+        let file = super::decks::folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name));
         let face =
             super::semantics_at(&file).into_iter().find(|r| r.0 == "ContentDescription" && r.1.starts_with("Ai"))?;
         let [left, top, right, bottom] = super::covering(face.2);

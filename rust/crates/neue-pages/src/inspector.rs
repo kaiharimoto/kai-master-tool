@@ -277,20 +277,18 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     }
     let text = if kotlin::is_blank(&card.description) { "No card text." } else { &card.description };
     let art = art_switch(kit, art, state.form.touch());
+    let mut folds = vec![
+        fold(kit, state, ("Details", "details"), || tags(kit, INSPECT, card, column)),
+        fold(kit, state, ("In the deck", "deck"), || in_the_deck(kit, state, card)),
+    ];
+    let written = state.written.as_ref();
+    folds.extend(written.map(|w| fold(kit, state, ("Effect as code", "effects"), || w.node(kit, &state.cards, card))));
+    folds.push(fold(kit, state, ("Artwork", "art"), || art));
     vec![
         Node::row(0, Bias::START, vec![face, beside]),
         Node::column(kit.px(unit), Bias::START, says),
         kit.words(text, false, false),
-        Node::column(
-            0,
-            Bias::START,
-            vec![
-                fold(kit, state, ("Details", "details"), || tags(kit, INSPECT, card, column)),
-                fold(kit, state, ("In the deck", "deck"), || in_the_deck(kit, state, card)),
-                fold(kit, state, ("Artwork", "art"), || art),
-            ],
-        )
-        .outside(vec![Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
+        Node::column(0, Bias::START, folds).outside(vec![Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
     ]
 }
 

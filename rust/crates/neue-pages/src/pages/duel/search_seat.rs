@@ -11,6 +11,7 @@
 //! It sits at no networked table and in no replay, and stops as the page is left.
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -35,7 +36,7 @@ use neue_core::duel::search::worlds::Prior;
 use neue_core::duel::state::DuelState;
 use neue_core::duel::text::{Eyes, spotlight};
 use neue_core::duel::view::DuelSight;
-use neue_core::model::card::Card;
+use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
 use super::duels::{Acting, Duels};
@@ -125,7 +126,7 @@ impl SearchSeat {
 struct Input {
     record: String,
     seat: i32,
-    cards: Vec<Card>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
     version: SearchVersion,
     strength: Strength,
@@ -148,7 +149,7 @@ fn written(game: &DuelGame) -> String {
 /// The cue answered, on its thread.
 fn answer(input: Input, asked: &Asked, tell: &Tell<Told>, answers: &Receiver<Answer>) {
     let game = read(&input.record).unwrap_or_else(|| panic!("the duel does not read"));
-    let (kit, _) = effects::kit(input.root.as_ref(), input.cards);
+    let kit = effects::kit(input.root.as_ref(), &input.cards);
     let Some(kind) = table_cue::of(&table(&game, &kit), input.seat) else { return };
     tell.say(Told::Thinking);
     let (list, field) = (input.list, input.field);
@@ -528,7 +529,7 @@ impl Duels {
     }
 
     /// `aiEngaged`: the seat the search holds, whose hand is its own, while it takes that seat's turns.
-    pub(super) fn searched_seat(&self, app: &App) -> Option<i32> {
+    pub(crate) fn searched_seat(&self, app: &App) -> Option<i32> {
         let settings = app.settings();
         let sits = settings.ai.enabled && settings.duel.ai_plays && settings.duel.ai_player == SEARCH;
         let two = self.game.as_ref().is_some_and(|g| !g.state.solo);
@@ -576,7 +577,7 @@ impl Duels {
         let input = Input {
             record: written(g),
             seat,
-            cards: app.builder.cards.cards().to_vec(),
+            cards: app.builder.cards.clone(),
             root: app.folder.clone(),
             version,
             strength: Strength::of(&prefs.ai_strength),
