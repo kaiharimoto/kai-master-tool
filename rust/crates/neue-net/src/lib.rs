@@ -1,7 +1,7 @@
 //! The preview's one way out (`docs/rust/R3.md`, "The card pool"): GET requests to YGOPRODeck for the card pool and
 //! its pictures, as the Kotlin app makes them (`YgoProDeckApi`), and for the tournament lists somebody asked for
 //! (`YgoProDeckDecks`), to Yugipedia for the Forbidden & Limited lists (`BanlistCenter`), to GitHub for the preview's own
-//! releases ([`releases`]), and nothing else. On Android the system's trust is
+//! releases ([`releases`]), to Hugging Face for the speech model somebody asked for ([`speech`]), and nothing else. On Android the system's trust is
 //! asked through the platform verifier's Java component ([`init_android`], `docs/rust/R5.md`). Every address is held to
 //! [`HOSTS`] before a request is made, and nothing is ever sent but the request itself. An installer alone is asked of a
 //! host outside that list, where GitHub sends a request for one of the preview's own on to ([`releases::installer`]).
@@ -20,6 +20,7 @@ pub mod places;
 pub mod releases;
 pub mod remote_server;
 pub mod sign_in;
+pub mod speech;
 pub mod table;
 
 use std::io::Read;
@@ -97,17 +98,20 @@ fn trust() -> TlsConfig {
 /// answer (tens of megabytes), and no redirect away from what [`allowed`] judged.
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
-    AGENT.get_or_init(|| {
-        Agent::config_builder()
-            .tls_config(trust())
-            .max_redirects(0)
-            .timeout_global(Some(Duration::from_mins(5)))
-            .timeout_resolve(Some(REACH))
-            .timeout_connect(Some(REACH))
-            .user_agent(USER_AGENT)
-            .build()
-            .into()
-    })
+    AGENT.get_or_init(|| agent_for(Duration::from_mins(5)))
+}
+
+/// An agent whose requests take `longest` at the most.
+fn agent_for(longest: Duration) -> Agent {
+    Agent::config_builder()
+        .tls_config(trust())
+        .max_redirects(0)
+        .timeout_global(Some(longest))
+        .timeout_resolve(Some(REACH))
+        .timeout_connect(Some(REACH))
+        .user_agent(USER_AGENT)
+        .build()
+        .into()
 }
 
 /// How long a server is looked for (`HttpClientFactory.CONNECT_TIMEOUT_MS`): a network that swallows what is sent, as one does
@@ -157,11 +161,11 @@ pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, NetE
     Ok(Answer { status, bytes })
 }
 
-/// The one request every other is made through, of an address its caller has judged ([`allowed`], [`releases::installer`]):
-/// each piece of the answer handed to `on_piece` with the byte of the file it begins at. `from`: an installer's, and asked
-/// for from that byte on.
-fn asked(url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
-    let mut request = agent().get(url);
+/// The one request every other is made through, by `agent`, of an address its caller has judged ([`allowed`],
+/// [`releases::installer`], [`speech::model`]): each piece of the answer, `most` bytes of it, handed to `on_piece` with the byte
+/// of the file it begins at. `from`: an installer's, and asked for from that byte on.
+fn asked_by(agent: &Agent, most: u64, url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
+    let mut request = agent.get(url);
     if let Some(from) = from.filter(|from| *from > 0) {
         request = request.header("Range", format!("bytes={from}-"));
     }
@@ -185,7 +189,6 @@ fn asked(url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, Net
         Some(from) => download::begins(from, status, header("content-range").as_deref())
             .ok_or_else(|| NetError::Unreadable("another part of the file came than was asked for".to_string()))?,
     };
-    let most = if from.is_some() { download::MOST } else { MOST };
     let mut reader = response.into_body().into_with_config().limit(most).reader();
     let mut chunk = vec![0; CHUNK];
     loop {
@@ -196,6 +199,12 @@ fn asked(url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, Net
         on_piece(at, &chunk[..n]).map_err(NetError::Stopped)?;
         at += n as u64;
     }
+}
+
+/// The same by the agent all but a speech model is asked by.
+fn asked(url: &str, from: Option<u64>, on_piece: OnPiece<'_>) -> Result<u16, NetError> {
+    let most = if from.is_some() { download::MOST } else { MOST };
+    asked_by(agent(), most, url, from, on_piece)
 }
 
 /// The words at `url`, and what went wrong said as Kotlin's request says it (`BanlistCenter.get`): a server that answered

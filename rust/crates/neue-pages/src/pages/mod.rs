@@ -8,6 +8,7 @@ mod decks;
 pub mod duel;
 mod format;
 mod prep;
+pub(crate) mod present;
 mod settings;
 pub(crate) use settings::SyncStep;
 mod shootout;
@@ -34,7 +35,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         //
         Box::<prep::Prep>::default(),
         //
-        Box::new(Unported(PageId::Present)),
+        Box::<present::Present>::default(),
         //
         Box::<duel::Duel>::default(),
         //

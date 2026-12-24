@@ -66,6 +66,10 @@ pub mod what {
     pub const CHOOSE_FOLDER: i32 = 18;
     /// A photo taken with the device's own camera, for Ai to see.
     pub const PHOTO: i32 = 19;
+    /// A take's camera, microphone or encoder, after `voice::what`'s: what `neue_takes::phone` asks.
+    pub const TAKES: i32 = 25;
+    /// A video to the share sheet: its name, and where it is.
+    pub const SHARE_VIDEO: i32 = 26;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -195,6 +199,10 @@ impl Asks {
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
                 Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &file_names::safe(&name), &text),
                 Ask::Copy { text, said } => ask(app, what::COPY, &text, &said),
+                Ask::KeepFile { name, from } => match from.to_str() {
+                    Some(from) => ask(app, what::SHARE_VIDEO, &name, from),
+                    None => host.app.note(format!("{name} could not be shared")),
+                },
                 Ask::PasteWords => ask(app, what::WORDS, "", ""),
                 Ask::ChoosePicture => ask(app, what::PICTURE, "", ""),
                 Ask::PastePicture => {
@@ -219,8 +227,9 @@ impl Asks {
                     self.given = String::new();
                     give(app, &name, kind(&name), &bytes);
                 }
-                Ask::ChooseArt | Ask::ChooseFindings | Ask::OpenGuide { .. } => {
+                Ask::ChooseTalk | Ask::ChooseArt | Ask::ChooseFindings | Ask::OpenGuide { .. } => {
                     host.app.missing(match &asked {
+                        Ask::ChooseTalk => "Choosing a presentation's file",
                         Ask::ChooseFindings => "Choosing a file of findings",
                         Ask::ChooseArt => "Choosing artwork",
                         _ => "Opening the guide's page",
@@ -233,7 +242,13 @@ impl Asks {
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
                 // Settings has no such row on Android. Nor does the app fetch an installer here yet.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::OpenInstaller(_) => {}
+                // The soft keyboard pastes by itself.
+                Ask::Companion
+                | Ask::Rotate
+                | Ask::Web { .. }
+                | Ask::DataFolder
+                | Ask::Show(_)
+                | Ask::OpenInstaller(_) => {}
             }
         }
         // The remote's own scan, which reads a desk's code and no deck.
@@ -311,6 +326,9 @@ impl Asks {
     fn take(&mut self, app: &AndroidApp, host: &mut Host, answer: Answer) {
         match answer {
             Answer::Ended { ask: what::PIN, outcome: ended, text, .. } => pinned(host, ended == outcome::DONE, &text),
+            Answer::Ended { ask: what::SHARE_VIDEO, outcome: ended, name, text } => {
+                video_shared(host, ended == outcome::DONE, &name, &text);
+            }
             Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {
                 clipboard(host, from, ended, (name, text));
             }
@@ -347,13 +365,7 @@ impl Asks {
                 if matches!(self.whose, Whose::Remote) =>
             {
                 self.whose.taken(host.app.folder.as_ref());
-                let how = match ended {
-                    outcome::CANCELLED => remote::Ended::PutAway,
-                    outcome::NO_CAMERA => remote::Ended::NoCamera,
-                    _ => remote::Ended::NotFound,
-                };
-                say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
-                remote::ended(&mut host.app, how);
+                no_code(host, from, ended);
             }
             Answer::Codes { ask: from, texts } => self.codes(app, host, from, &texts),
             Answer::Picked { ask: from, name, bytes } => {
@@ -414,6 +426,25 @@ impl Asks {
     }
 }
 
+/// A scan for the remote that read no code, and why.
+fn no_code(host: &mut Host, from: i32, ended: i32) {
+    let how = match ended {
+        outcome::CANCELLED => remote::Ended::PutAway,
+        outcome::NO_CAMERA => remote::Ended::NoCamera,
+        _ => remote::Ended::NotFound,
+    };
+    say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
+    remote::ended(&mut host.app, how);
+}
+
+/// How a video's sharing ended: Android's own sheet shows that it did, and that it did not is said.
+fn video_shared(host: &mut Host, shared: bool, name: &str, why: &str) {
+    say(ASK, &format!("video: {}", if shared { "to the share sheet" } else { why }));
+    if !shared {
+        host.app.note(format!("{name} could not be shared: {why}"));
+    }
+}
+
 /// Whether the launcher was asked for the shortcut, and what it said of it.
 fn pinned(host: &mut Host, asked: bool, text: &str) {
     say(ASK, &format!("shortcut: {}", if asked { "the launcher was asked" } else { "not asked" }));
@@ -465,6 +496,13 @@ fn source(what: i32) -> &'static str {
         what::BACKUP => "backup",
         what::GIVE => "give",
         what::WORDS => "clipboard",
+        what::TAKES => "a take's",
+        what::SHARE_VIDEO => "video",
+        crate::voice::what::LISTEN => "listen",
+        crate::voice::what::STOP => "stop listening",
+        crate::voice::what::LET_GO => "let go of the microphone",
+        crate::voice::what::READ => "read aloud",
+        crate::voice::what::HUSH => "hush",
         _ => "an ask",
     }
 }

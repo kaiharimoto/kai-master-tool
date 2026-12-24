@@ -5,7 +5,7 @@ use neue_core::duel::text::command_help;
 use neue_core::input::desk_shortcuts;
 use neue_core::input::duel_input::{self, DuelInputAction, DuelTarget};
 use neue_core::input::mapper_input::{self, MapperAction, MapperTarget};
-use neue_core::input::present_input::{self, PresentAction, PresentTarget};
+use neue_core::input::present_input::{self, PresentAction, PresentPress, PresentTarget};
 use neue_core::input::shootout_input::{self, ShootoutAction, ShootoutTarget};
 use neue_core::layout::follow_scroll::FollowScroll;
 use neue_core::look::material::tables;
@@ -75,8 +75,45 @@ macro_rules! page {
     }};
 }
 
-/// `page-gestures`: the mouse's and the finger's tables of the pages with their own, row by row.
+/// A press on a slide, by the words of what is not its default.
+fn present_press(target: &str, facts: &str) -> PresentPress {
+    let target = PresentTarget::ENTRIES.iter().find(|t| t.name() == target).expect("a target");
+    let mut p = PresentPress::new(*target);
+    for fact in facts.split_whitespace() {
+        match fact {
+            "finger" => p.finger = true,
+            "secondary" => p.secondary = true,
+            "shift" => p.shift = true,
+            "ctrl" => p.ctrl = true,
+            "alt" => p.alt = true,
+            "double" => p.taps = 2,
+            "held" => p.held = true,
+            "moved" => p.moved = true,
+            "two" => p.fingers = 2,
+            "spread" => p.spread = true,
+            "wheel" => p.wheel = true,
+            "round" => p.round_handle = true,
+            "corner" => p.corner = true,
+            "several" => p.select_several = true,
+            "keep" => p.keep_shape = true,
+            "duplicated" => p.after_duplicate = true,
+            "grip" => p.on_grip = true,
+            "laser" => p.laser = true,
+            "left" => p.left_half = true,
+            other => panic!("a press is never {other}"),
+        }
+    }
+    p
+}
+
+/// `page-gestures`: the mouse's and the finger's tables of the pages with their own, row by row, and what every press on a
+/// slide is.
 pub fn page_gestures(input: &Value) -> Value {
+    if text(input, "op") == "press" {
+        let facts = input["facts"].as_array().expect("the facts").iter();
+        let press = |facts: &Value| present_press(text(input, "target"), facts.as_str().expect("words"));
+        return facts.map(|facts| json!(present_input::classify(press(facts)).map(PresentAction::name))).collect();
+    }
     match text(input, "page") {
         "duel" => page!(input, DuelTarget, DuelInputAction, duel_input::MOUSE, duel_input::TOUCH),
         "present" => page!(input, PresentTarget, PresentAction, present_input::MOUSE, present_input::TOUCH),
