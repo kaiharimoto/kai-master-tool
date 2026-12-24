@@ -26,7 +26,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   (`--config profile.dev.package.neue-pages.opt-level=0`), half a minute each where it was two and a half. Run `--lib` too:
   the slice's own unit tests caught two that its test programs did not.
 - **R7.5** (`rust-work/r62-book` at `37e2d77f3`): merged on `review/c` with my eight mends and their tests (`a82c01431`,
-  `d6f5e65c2`), its builder told. The record is in [R7](../R7.md). 52 mistakes are being planted, then the whole gate.
+  `d6f5e65c2`), its builder told. The record is in [R7](../R7.md). 52 mistakes planted, the count in the record. The whole gate runs on it. Its
+  builder's second piece is to come: reviewer A's nine and twelve tests of mine.
 - **R6.7c** (`rust-work/r67c`): `tools/policy.rs` read at `e761fd917` beside `AiHost.kt` and `ToolTiers.kt`, nothing to send. The
   rest is unread.
 - **Next**: R7.5's gate, then R6.7c once critic A's musts are mended. R7.6c is usability/practice's.
