@@ -889,6 +889,23 @@ fn the_picker_of_a_model_offers_what_the_provider_lists() {
     assert_eq!(model(&s), "paper-lamp-3");
     s.w.settled();
     assert_eq!(s.asked().len(), 1, "it is asked once for each connection shown");
+    // Another connection chosen while it is open is asked in its turn, and the last one's are not offered on it.
+    s.w.hands.app.update_settings(|own| {
+        let mut other = own.ai.connections[0].clone();
+        (other.id, other.provider, other.model) = ("other".into(), "openrouter".into(), "a-lamp".into());
+        own.ai.connections.push(other);
+    });
+    let first = s.w.hands.app.settings().ai.connections[0].id.clone();
+    s.fake.has(|m| m.models = Some(Err("nobody there".into())));
+    hands::use_connection(&mut s.w.hands.app, "other");
+    s.until("Model \u{b7} OpenRouter");
+    while s.asked().len() < 2 {
+        s.w.settled();
+    }
+    assert_eq!(s.asked().len(), 2, "{:?}", s.asked());
+    s.until("Model \u{b7} OpenRouter");
+    assert!(!s.w.mentions("2 offered") && !s.w.has("ai:quick:model"), "{:?}", s.w.said());
+    hands::use_connection(&mut s.w.hands.app, &first);
     s.w.key("escape");
     // One that cannot be read leaves what the app knows, and says nothing of the key.
     s.fake.has(|m| m.models = Some(Err(format!("no: {KEY}"))));
@@ -1039,18 +1056,31 @@ fn a_key_given_for_one_host_is_let_go_and_said_when_the_address_is_another_s() {
         assert_eq!(s.asked().len(), before);
     }
     // Typed by hand, it is the same.
-    let mut s = given(true);
-    s.w.click("ai:setup:field:4");
-    s.w.hands.dispatch(Input::Query("https://lamps.example.com/v1"));
-    s.w.settled();
-    assert!(s.w.mentions("so it is not sent to lamps.example.com") && !s.w.mentions("in hand"), "{:?}", s.w.said());
+    let by_hand = |s: &mut Setup, address: &str| {
+        s.w.click("ai:setup:field:4");
+        s.w.hands.dispatch(Input::Query(address));
+        s.w.settled();
+    };
+    for tried in [false, true] {
+        let mut s = given(tried);
+        by_hand(&mut s, "https://lamps.example.com/v1");
+        assert!(s.w.mentions("so it is not sent to lamps.example.com") && !s.w.mentions("in hand"), "{:?}", s.w.said());
+    }
     // A key given before any address was there waits for the one typed, letter by letter.
     let mut s = Setup::desk();
     s.to(BY_KEY, neue_core::ai::providers::providers::COMPATIBLE.label);
     s.write(2, KEY);
     s.write(4, "https://lamps.example.com/v1");
     assert!(s.w.why_not("ai:setup:check").is_none(), "{:?}", s.w.said());
-    // And then is that one's.
+    // Sent there, it is that one's; and so it is once another is pressed.
+    s.fake.has(|m| m.models = Some(Err("not now".into())));
+    s.press("Try the key");
+    s.until("That key did not work");
+    by_hand(&mut s, "https://heron.example.com/v1");
+    assert!(s.w.mentions("was for lamps.example.com") && s.w.why_not("ai:setup:check").is_some());
+    by_hand(&mut s, "");
+    s.write(2, KEY);
+    s.write(4, "https://lamps.example.com/v1");
     s.press("DeepSeek");
     assert!(s.w.mentions("was for lamps.example.com") && s.w.why_not("ai:setup:check").is_some());
 }
@@ -1092,6 +1122,17 @@ fn a_key_shown_is_dots_again_once_its_step_is_left() {
     s.write(2, KEY);
     assert_eq!(times(&s, "Hide"), hides);
     assert!(s.w.says("Show") && s.w.says(&"\u{2022}".repeat(KEY.len())), "{:?}", s.w.said());
+    // A server found with nothing on it stays on its step, and its key is in hand and shown no more.
+    let mut s = Setup::desk();
+    s.to(LOCAL, neue_core::ai::providers::providers::by_id(Some("custom")).expect("there").label);
+    s.write(4, "http://localhost:8000/v1");
+    s.write(2, KEY);
+    s.press("Show");
+    assert_eq!(times(&s, "Hide"), hides + 1);
+    s.fake.has(|m| m.models = Some(Ok(Vec::new())));
+    s.w.click("ai:setup:check");
+    s.until("Found the server, with no models loaded.");
+    assert_eq!(times(&s, "Hide"), hides);
 }
 
 #[test]

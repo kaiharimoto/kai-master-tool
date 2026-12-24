@@ -127,7 +127,7 @@ fn quoted(t: Text<'_>, at: usize) -> Option<Match> {
     Some(Match::Out { keeps: from, ends: frame.unwrap_or_else(|| run(t, from, |c| c != '\n')) })
 }
 
-/// What a reader was given, quoted after its error: to its closing quote, or to its line's end where a cut took that.
+/// The number or word a reader quotes after its error, to its closing quote, or its line's end where a cut took that.
 fn literal(t: Text<'_>, at: usize) -> Option<Match> {
     let said = ["for input", "parse literal", "input string:"].iter().find_map(|w| any_case(t, at, w))?;
     let from = optional(t, said, ' ');
@@ -489,11 +489,17 @@ mod tests {
             " ",
             "\u{301}",
         ];
-        for piece in pieces {
-            let line = piece.repeat(100_000 / piece.len());
+        let took = |piece: &str, length: usize| {
+            let line = piece.repeat(length / piece.len());
             let began = Instant::now();
             assert!(!scrub(&line).is_empty());
-            assert!(began.elapsed() < Duration::from_secs(3), "{piece} took {:?}", began.elapsed());
+            began.elapsed()
+        };
+        for piece in pieces {
+            // A slow machine is slow at both lengths. Gone over once, eight times the line is eight times the time; read again
+            // from each beginning, it is sixty-four.
+            let (short, long) = (took(piece, 12_500), took(piece, 100_000));
+            assert!(long < 24 * short + Duration::from_millis(100), "{piece} took {short:?}, and then {long:?}");
         }
     }
 }

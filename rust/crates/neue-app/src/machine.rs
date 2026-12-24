@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use neue_ai::programs::find::{self, Places};
 use neue_ai::programs::{self, Launch, terminal};
-use neue_ai::{asking, gemini};
+use neue_ai::{gemini, offers};
 use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::ai::video::gemini_video;
 use neue_net::live::Stop;
@@ -46,11 +46,11 @@ impl Ways for Here {
     }
 
     fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String> {
-        asking::models(provider, key, base)
+        offers::models(provider, key, base)
     }
 
     fn calls_tools(&self, provider: &'static Provider, key: &str, base: &str, model: &str) -> bool {
-        asking::calls_tools(provider, key, base, model)
+        offers::calls_tools(provider, key, base, model)
     }
 
     fn watches(&self, key: &str) -> Result<String, String> {

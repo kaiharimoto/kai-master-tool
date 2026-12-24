@@ -315,16 +315,20 @@ fn stop_reaches_an_agent_at_work() {
         let id = room.talk()?.id;
         room.runs.shown(&id).is_some_and(|crew| crew.active().count() == 1).then_some(id)
     });
-    assert!(crews::at_work(&room.host.app), "the app is not to be started again now");
+    let waits = [format!("swarm {id}: 1 task at work")];
+    assert_eq!(crews::at_work(&room.host.app), waits, "the app is not to be started again now");
     let begun = Instant::now();
     room.press("ai:crew:stop");
     room.until("it stopped", |room| (room.crew(&id).active().count() == 0).then_some(()));
     hands::stops(&mut room.host.app);
     room.until("the answer ended", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
     assert!(begun.elapsed() < Duration::from_secs(7), "it waited for the model: {:?}", begun.elapsed());
-    assert_eq!(room.crew(&id).tasks[0].state, TaskState::Stopped);
-    assert!(!crews::at_work(&room.host.app));
+    assert_eq!(room.crew(&id).tasks[0].state, TaskState::Cancelled);
+    assert!(crews::at_work(&room.host.app).is_empty());
 }
+
+/// What Settings does to a campaign, given its id.
+type Does = fn(&dyn crews::Campaigns, &str) -> Result<(), String>;
 
 /// A campaign as Settings runs it: begun on a deck, paused, gone on with and stopped, each written in its log.
 #[test]
@@ -347,7 +351,6 @@ fn a_campaign_lives_as_the_person_says() {
         ids.iter().filter_map(|id| Some((id.clone(), String::from_utf8(read(id)?).ok()?))).collect()
     };
     let id = logs().first().expect("a campaign").0.clone();
-    type Does = fn(&dyn crews::Campaigns, &str) -> Result<(), String>;
     let ways: [(Does, &str); 3] =
         [(|s, id| s.pause(id), "paused"), (|s, id| s.go_on(id), "resumed"), (|s, id| s.stop(id), "stopped")];
     for (does, kind) in ways {
@@ -358,7 +361,7 @@ fn a_campaign_lives_as_the_person_says() {
         let said = logs().remove(0).1;
         assert!(said.contains(&format!("\"kind\":\"{kind}\"")), "{kind}: {said}");
     }
-    room.until("nothing of it is at work", |_| (!swarm.at_work()).then_some(()));
+    room.until("nothing of it is at work", |_| (swarm.at_work() == 0).then_some(()));
 }
 
 /// The key is where keys are, and nowhere else: not in a request's words, an agent's log, a review, a trace or the settings.
@@ -382,19 +385,19 @@ fn a_key_is_in_nothing_a_crew_leaves() {
     room.host.closing();
     let said = asked.lock().expect("held").clone();
     assert!(said.len() >= 6 && said.iter().all(|body| !body.contains(KEY)), "{}", said.len());
-    let mut folders = vec![String::new()];
+    let mut folders = vec![std::path::PathBuf::from(room.root.describe())];
     let mut looked = 0;
     while let Some(folder) = folders.pop() {
-        for name in room.root.list(&folder).unwrap_or_default() {
-            let path = if folder.is_empty() { name } else { format!("{folder}/{name}") };
-            match room.root.read(&path) {
-                Ok(bytes) => {
-                    looked += 1;
-                    let holds = String::from_utf8_lossy(&bytes).contains(KEY);
-                    assert!(!holds || path.starts_with("secrets"), "{path} holds the key");
-                }
-                Err(_) => folders.push(path),
+        for entry in std::fs::read_dir(folder).expect("a folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
             }
+            looked += 1;
+            let holds = String::from_utf8_lossy(&std::fs::read(&path).expect("read")).contains(KEY);
+            let own = path.parent().is_some_and(|of| of.ends_with("secrets"));
+            assert!(!holds || own, "{} holds the key", path.display());
         }
     }
     assert!(looked > 5, "{looked}");

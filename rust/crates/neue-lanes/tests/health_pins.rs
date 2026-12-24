@@ -110,7 +110,10 @@ const PINS: &[(&str, &[&str])] = &[
     ),
     (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/perf/AppWork.kt",
-        &[r#"if (duel.role != null && duel.network.canLeave) add("a duel over the network")"#],
+        &[
+            r#"if (duel.role != null && duel.network.canLeave) add("a duel over the network")"#,
+            r#"if (runCatching { duel.match.running }.getOrDefault(false)) add("an Ai vs Ai match")"#,
+        ],
     ),
     (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/perf/MemoryGuardRunner.kt",
@@ -181,5 +184,5 @@ fn the_kotlin_lines_the_apps_health_is_read_from_are_still_there() {
         }
     }
     assert!(gone.is_empty(), "change the port to match the new Kotlin, then pin the new line:\n{}", gone.join("\n"));
-    assert!(held >= 70, "pinned lines were lost: {held}");
+    assert!(held >= 71, "pinned lines were lost: {held}");
 }

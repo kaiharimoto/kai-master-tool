@@ -64,7 +64,7 @@ fn what_decides_of_the_crews_is_the_persons_own_press() {
     for file in files {
         let name = file.strip_prefix(&src).expect("beneath").to_string_lossy().replace('\\', "/");
         let text = fs::read_to_string(&file).expect("read");
-        let text: String = text.lines().filter(|line| !line.trim_start().starts_with("//")).collect();
+        let text: String = text.lines().filter(|line| !neue_core::kotlin::trim_start(line).starts_with("//")).collect();
         let text: String = text.split_whitespace().collect();
         for (at, (call, may)) in LAW.iter().enumerate() {
             if text.contains(call) {

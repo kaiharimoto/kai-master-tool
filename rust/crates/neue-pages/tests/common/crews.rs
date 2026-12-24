@@ -32,8 +32,8 @@ pub struct Kept {
     pub schedules: Vec<Standing>,
     pub models: Vec<String>,
     pub last: String,
-    pub unit: bool,
-    pub working: Vec<String>,
+    pub units: usize,
+    pub working: Vec<(String, usize)>,
 }
 
 #[derive(Clone, Default)]
@@ -81,7 +81,7 @@ impl Engine for Acts {
         self.at(|kept| kept.profiled.iter().any(|id| id == of))
     }
 
-    fn working(&self) -> Vec<String> {
+    fn working(&self) -> Vec<(String, usize)> {
         self.at(|kept| kept.working.clone())
     }
 
@@ -176,8 +176,8 @@ impl Campaigns for Acts {
         self.at(|kept| kept.last.clone())
     }
 
-    fn at_work(&self) -> bool {
-        self.at(|kept| kept.unit)
+    fn at_work(&self) -> usize {
+        self.at(|kept| kept.units)
     }
 
     fn awake_why(&self) -> Option<String> {

@@ -76,8 +76,8 @@ pub trait Engine: Send + Sync {
     fn used(&self, conversation: &str) -> Option<f64>;
     /// At once: `profileOf(conversation) != null`: the person started it, and it works on when the panel turns elsewhere.
     fn profiled(&self, conversation: &str) -> bool;
-    /// At once: the conversations whose crews have a task at work now.
-    fn working(&self) -> Vec<String>;
+    /// At once: the conversations whose crews have a task at work now, and how many.
+    fn working(&self) -> Vec<(String, usize)>;
     /// At once: the questions that wait.
     fn tray(&self) -> Vec<Row>;
     /// At once: the person's answer to one.
@@ -191,8 +191,8 @@ pub trait Sleeps: Send + Sync {
 pub trait Campaigns: Send + Sync {
     /// At once: `lastUnit`: what the last unit started by hand came to.
     fn last_unit(&self) -> String;
-    /// At once: whether a unit of it is at work.
-    fn at_work(&self) -> bool;
+    /// At once: how many units of it are at work.
+    fn at_work(&self) -> usize;
     /// At once: `awakeWhy`: why this computer could not be held awake.
     fn awake_why(&self) -> Option<String>;
     /// `studyLine(deck, "")`: one unit on the deck, started by the person.
@@ -310,14 +310,20 @@ impl Held for Crews {
     }
 }
 
-/// Whether a crew has a task at work, which starting the app again would cut short.
-pub fn at_work(app: &App) -> bool {
-    engine(app).is_some_and(|engine| !engine.working().is_empty())
+/// The crews with tasks at work, each in words: what starting the app again would cut short (`AppWork.kt`).
+pub fn at_work(app: &App) -> Vec<String> {
+    let one = |(conversation, n): (String, usize)| format!("swarm {conversation}: {n} task{} at work", s(n));
+    engine(app).map_or_else(Vec::new, |engine| engine.working()).into_iter().map(one).collect()
 }
 
-/// Whether a unit of Heavy Swarm is at work.
-pub fn campaign_at_work(app: &App) -> bool {
-    swarm(app).is_some_and(|swarm| swarm.at_work())
+/// Heavy Swarm's units at work, in words.
+pub fn units_at_work(app: &App) -> Option<String> {
+    let n = swarm(app)?.at_work();
+    (n > 0).then(|| format!("Heavy Swarm: {n} unit{} at work", s(n)))
+}
+
+fn s(n: usize) -> &'static str {
+    if n == 1 { "" } else { "s" }
 }
 
 /// How often an engine has said that something is another, as of the last tick: what is read of its files is read again when
@@ -337,7 +343,7 @@ pub(crate) fn engine(app: &App) -> Option<Arc<dyn Engine>> {
 }
 
 /// Sleep, where it runs.
-pub fn sleep(app: &App) -> Option<Arc<dyn Sleeps>> {
+pub fn sleeps(app: &App) -> Option<Arc<dyn Sleeps>> {
     app.held::<Crews>()?.sleep.clone()
 }
 

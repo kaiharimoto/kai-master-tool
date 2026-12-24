@@ -257,8 +257,8 @@ impl Campaigns for Standing {
         self.made.get().map(Swarms::last_unit).unwrap_or_default()
     }
 
-    fn at_work(&self) -> bool {
-        self.made.get().is_some_and(Swarms::at_work)
+    fn at_work(&self) -> usize {
+        self.made.get().map_or(0, Swarms::at_work)
     }
 
     fn awake_why(&self) -> Option<String> {

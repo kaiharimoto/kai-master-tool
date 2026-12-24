@@ -187,6 +187,23 @@ fn words_that_cannot_be_saved_stop_whoever_leaves_them_once() {
 }
 
 #[test]
+fn words_let_go_are_on_no_other_page_and_are_not_written_later() {
+    let entry = |n: usize| format!("- entry {n} {}\n", ["word"; 60].join(" "));
+    let all = (1..=450).map(entry).collect::<Vec<_>>().concat();
+    let mut w = open(DESK, &[("MEMORY.md", &all)], "MEMORY.md");
+    edit(&mut w, "- Mine\n");
+    root(&w).write("ai/MEMORY.md", &[0xff, 0xfe, 0x00]).expect("written");
+    press(&mut w, "ai:memory:after");
+    assert!(w.mentions("- Mine") && w.says("Entries 1\u{2013}200 of 450"), "stopped once");
+    press(&mut w, "ai:memory:after");
+    assert!(w.says("Entries 201\u{2013}400 of 450") && !w.mentions("- Mine") && w.mentions("entry 201 "));
+    // The file reads again: what was let go is let go.
+    put(&w, "MEMORY.md", "- Theirs\n");
+    press(&mut w, "ai:memory:close");
+    assert_eq!(get(&w, "MEMORY.md"), "- Theirs\n");
+}
+
+#[test]
 fn a_file_that_does_not_read_is_said_and_never_written_over() {
     let (mut w, _) = window(DESK);
     put(&w, "USER.md", "");
@@ -425,4 +442,6 @@ fn on_a_phone_lying_down_the_line_written_on_is_in_sight() {
     let words = w.hands.page.press_at("ai:memory:text").expect("the words");
     let foot = w.hands.page.press_at("ai:memory:close").expect("its foot");
     assert!(words[3] - words[1] >= 40.0 && words[3] <= foot[1], "{words:?} over {foot:?}");
+    let caret = w.hands.page.caret_place().expect("a caret");
+    assert!(caret[1] >= words[1] && caret[1] + caret[3] <= words[3] + 1.0, "{caret:?} in {words:?}");
 }

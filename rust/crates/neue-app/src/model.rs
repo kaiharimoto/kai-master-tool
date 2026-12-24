@@ -2,13 +2,13 @@
 //! `newBackend` and `listModelsOf`). No key of the person's is ever in what it says back.
 
 use neue_ai::anthropic::AnthropicBackend;
-use neue_ai::asking;
 use neue_ai::cli_backend::{CliApp, CliBackend};
 use neue_ai::mcp_desk::McpHandle;
+use neue_ai::offers;
 use neue_ai::open_ai::OpenAiBackend;
 use neue_core::ai::agent_loop::ModelBackend;
 use neue_core::ai::crew::routes;
-use neue_core::ai::providers::providers::{self, Wire};
+use neue_core::ai::providers::providers::{self, Provider, Wire};
 use neue_core::ai::wire::unreachable;
 use neue_core::ai::withheld::WithheldBackend;
 use neue_core::kotlin;
@@ -66,13 +66,8 @@ impl Models {
                 if key.is_none() && provider.needs_key {
                     return Err(missing());
                 }
-                let base =
-                    own.filter(|base| !kotlin::is_blank(base)).or(provider.base_url).ok_or("No server address.")?;
-                if !providers::plain_http_allowed(base) {
-                    let host = unreachable::host(base);
-                    return Err(format!("{host} is not encrypted; use https, or a server on this machine or network."));
-                }
-                let endpoint = asking::endpoint(provider, key.as_deref().unwrap_or_default(), base);
+                let base = address(own, provider)?;
+                let endpoint = offers::endpoint(provider, key.as_deref().unwrap_or_default(), base);
                 let backend = OpenAiBackend::new(endpoint, stop.clone(), Box::new(now));
                 Ok(Box::new(WithheldBackend::new(backend, held)))
             }
@@ -102,13 +97,36 @@ impl Models {
             Wire::CodexCli => None,
             Wire::Anthropic | Wire::OpenaiCompat => {
                 let key = self.secrets.look(&secret_name(&connection.id)).ok()?.unwrap_or_default();
-                let base = connection.base_url.as_deref().or(provider.base_url);
                 // An editor opened asks by itself, so a key goes nowhere the setup would not have sent it.
-                if !base.is_some_and(providers::plain_http_allowed) {
-                    return None;
-                }
-                asking::models(provider, &key, base).ok()
+                let base = address(connection.base_url.as_deref(), provider);
+                offers::models(provider, &key, Some(base.ok()?)).ok()
             }
         }
+    }
+}
+
+/// Where `provider` is asked, and so where the key goes: `own`, the connection's address, or the provider's where that is blank.
+/// One not encrypted is refused, but on this machine or its network.
+fn address<'a>(own: Option<&'a str>, provider: &'a Provider) -> Result<&'a str, String> {
+    let base = own.filter(|base| !kotlin::is_blank(base)).or(provider.base_url).ok_or("No server address.")?;
+    if !providers::plain_http_allowed(base) {
+        let host = unreachable::host(base);
+        return Err(format!("{host} is not encrypted; use https, or a server on this machine or network."));
+    }
+    Ok(base)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::address;
+    use neue_core::ai::providers::providers::by_id;
+
+    #[test]
+    fn an_address_left_empty_is_the_provider_s_own_and_one_typed_wins_over_it() {
+        let ollama = by_id(Some("ollama")).expect("a provider");
+        assert_eq!(address(None, ollama), Ok("http://localhost:11434/v1"));
+        assert_eq!(address(Some("  "), ollama), Ok("http://localhost:11434/v1"));
+        assert_eq!(address(Some("http://192.168.1.20:11434/v1"), ollama), Ok("http://192.168.1.20:11434/v1"));
+        assert!(address(Some("http://example.com/v1"), ollama).is_err(), "never unencrypted beyond its network");
     }
 }

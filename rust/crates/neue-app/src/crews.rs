@@ -392,8 +392,9 @@ impl page::Engine for Runs {
         self.crews.profile_of(conversation).is_some()
     }
 
-    fn working(&self) -> Vec<String> {
-        self.crews.all_working()
+    fn working(&self) -> Vec<(String, usize)> {
+        let count = |(id, crew): (String, CrewSnapshot)| Some((id, crew.active().count())).filter(|(_, n)| *n > 0);
+        self.crews.all_shown().into_iter().filter_map(count).collect()
     }
 
     fn tray(&self) -> Vec<Row> {

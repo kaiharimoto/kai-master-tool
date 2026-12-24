@@ -352,25 +352,3 @@ impl Window {
         out
     }
 }
-
-/// The key a letter is typed with on a US board, by the name the window gives it, and whether Shift is held; none for a letter
-/// that has no key there.
-fn key_of(letter: char) -> (Option<String>, bool) {
-    let named = |key: &str, shift| (Some(key.to_string()), shift);
-    match letter {
-        'a'..='z' | '0'..='9' => named(&letter.to_string(), false),
-        'A'..='Z' => named(&letter.to_ascii_lowercase().to_string(), true),
-        ' ' => named("space", false),
-        '/' | '?' => named("slash", letter == '?'),
-        ',' | '<' => named("comma", letter == '<'),
-        '.' | '>' => named("period", letter == '>'),
-        '-' | '_' => named("minus", letter == '_'),
-        '=' | '+' => named("equals", letter == '+'),
-        '!' => named("1", true),
-        ')' => named("0", true),
-        '(' => named("9", true),
-        '*' => named("8", true),
-        '&' => named("7", true),
-        _ => (None, false),
-    }
-}

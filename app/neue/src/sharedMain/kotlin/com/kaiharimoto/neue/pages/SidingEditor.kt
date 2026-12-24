@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -134,7 +135,9 @@ internal fun SidingEditor(
     val myDeck = webs.deckOf(me, state)
     var choosing by remember { mutableStateOf(holders != null && webs.chooseSide) }
     LaunchedEffect(Unit) { webs.chooseSide = false }
-    var siding by remember(me.entry.id) { mutableStateOf(webs.sidingOf(me, state)) }
+    // The plans as they stand, never a copy of the page's own: another device's may come while it is open (B333).
+    val opened = remember(me.entry.id) { webs.sidingOf(me, state) }
+    val siding by remember(me.entry.id) { derivedStateOf { webs.plansOf(me.entry.id) ?: opened } }
     var turn by remember { mutableStateOf(Turn.FIRST) }
     val opponents = if (web == null) emptyList() else decks.filter { it.entry.id != me.entry.id }
     // Matchups against no deck of this web: a legacy plan, one the deck brought from elsewhere,
@@ -154,7 +157,6 @@ internal fun SidingEditor(
     val theirDeck = opponent ?: linked(matchup)
 
     fun save(next: DeckSiding) {
-        siding = next
         webs.saveSiding(me.entry.id, next, state)
     }
 

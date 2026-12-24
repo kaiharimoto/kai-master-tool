@@ -36,9 +36,9 @@ impl Duels {
 
     /// `mayRoll(seat, playsBoth)`: whether the person throws a seat's dice, or chooses for it: never a replay's, nor the seat
     /// the app's own search holds, which throws its own; at a networked table their own seat's; else the seat they sit at,
-    /// or either where they play both. No match of Ai's is watched yet.
+    /// or either where they play both. The dice of a match being watched are its players'.
     pub fn may_roll(&self, app: &App, seat: i32, plays_both: bool) -> bool {
-        if self.replay.is_some() || self.searched_seat(app) == Some(seat) {
+        if self.replay.is_some() || self.spectating() || self.searched_seat(app) == Some(seat) {
             false
         } else if self.networked() {
             seat == self.my_seat()

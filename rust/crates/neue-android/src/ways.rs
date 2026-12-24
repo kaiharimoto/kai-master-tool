@@ -1,7 +1,7 @@
 //! Android's ways to a synced place (`SyncPlatform.android.kt`): a folder the system's picker granted, a `WebDAV` server, and
 //! the browser coming back from a sign-in; and the Keystore the person's passwords are shut with.
 
-use neue_ai::{asking, gemini};
+use neue_ai::{gemini, offers};
 use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::ai::video::gemini_video;
 use neue_core::sync::http::Http;
@@ -143,11 +143,11 @@ impl SetupWays for Setup {
     }
 
     fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String> {
-        asking::models(provider, key, base)
+        offers::models(provider, key, base)
     }
 
     fn calls_tools(&self, provider: &'static Provider, key: &str, base: &str, model: &str) -> bool {
-        asking::calls_tools(provider, key, base, model)
+        offers::calls_tools(provider, key, base, model)
     }
 
     fn watches(&self, key: &str) -> Result<String, String> {

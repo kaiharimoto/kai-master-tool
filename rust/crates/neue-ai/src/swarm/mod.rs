@@ -278,10 +278,10 @@ impl Swarms {
         prefs.heavy_swarm && prefs.enabled
     }
 
-    /// `units.size > 0`: whether a unit is at work.
+    /// `units.size`: how many units are at work.
     #[must_use]
-    pub fn at_work(&self) -> bool {
-        !held(&self.0.units).is_empty()
+    pub fn at_work(&self) -> usize {
+        held(&self.0.units).len()
     }
 
     /// `unitOf(conversation)`: the unit at work in a crew's conversation.

@@ -55,7 +55,7 @@ fn choices<'a>(kit: &Kit, name: &str, now: Option<usize>, options: impl Iterator
 }
 
 /// A whole number with its thousands apart.
-fn thousands(n: i32) -> String {
+pub(super) fn thousands(n: i32) -> String {
     let digits = n.unsigned_abs().to_string();
     let first = digits.len() % 3;
     let mut out = String::new();

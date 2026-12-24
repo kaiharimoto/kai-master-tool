@@ -103,7 +103,7 @@ impl Sheet<'_> {
     pub(super) fn running(&mut self, label: &str, help: &str) -> bool {
         let control = match label {
             "Agents' models" if crews::here(self.app) => self.agents(),
-            "Sleep" => self.sleep(),
+            "Sleep" => self.asleep(),
             "Schedules" if crews::here(self.app) => self.schedules(),
             _ => return false,
         };
@@ -125,7 +125,7 @@ impl Sheet<'_> {
         Node::column(self.px(4.0), Bias::START, parts)
     }
 
-    fn sleep(&self) -> Node {
+    fn asleep(&self) -> Node {
         let ai = &self.app.settings().ai;
         let (sleep, own) = (&ai.sleep, &ai.sleep_connection);
         let minutes = format!("{} min", sleep.minutes);
