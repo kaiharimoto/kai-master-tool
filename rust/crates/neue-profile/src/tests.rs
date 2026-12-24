@@ -1322,6 +1322,27 @@ fn a_folder_behind_a_link_opens_and_one_that_is_away_is_not_made() {
     assert_eq!(back.read("kai_master_tool.db").expect("read"), b"made up");
 }
 
+/// Everything in the folder is copied by the first start, so one that is a whole home or drive is not the app's.
+#[cfg(unix)]
+#[test]
+fn a_link_to_more_than_the_app_s_own_files_is_refused() {
+    for up in ["home", ""] {
+        let (_keep, base) = scratch();
+        let env = here(&base, &base.join("unused"));
+        let folder = PathBuf::from(planned(&env));
+        fs::create_dir_all(folder.parent().expect("a parent")).expect("made");
+        std::os::unix::fs::symlink(base.join(up), &folder).expect("linked");
+        let refusal = DataRoot::open_kotlins_in(&env);
+        assert!(refusal.is_err(), "{up:?}: {refusal:?}");
+    }
+    // A home elsewhere, with none of Kotlin's folders in it, is one all the same; and so is a whole drive.
+    let (_keep, base) = scratch();
+    let real = Lexical::read(Os::host().expect("a desk"), base.to_str().expect("text")).expect("plain");
+    assert!(DataRoot::taken_over(real.clone(), Vec::new(), &[real.child("someone")]).is_err());
+    assert!(DataRoot::taken_over(real.child("data"), Vec::new(), &[real.child("someone")]).is_ok());
+    assert!(DataRoot::taken_over(Lexical::read(real.os(), "/").expect("a root"), Vec::new(), &[]).is_err());
+}
+
 /// Where a start's variables lead somewhere new while data lies where another start would find it, no empty app is opened.
 #[cfg(unix)]
 #[test]

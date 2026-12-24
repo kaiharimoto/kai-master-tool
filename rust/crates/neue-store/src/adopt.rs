@@ -48,10 +48,14 @@ const AGREED: [&str; 5] =
     ["sync/taken.jsonl", "sync/state.json", "sync/aside.txt", "sync/library.txt", "sync/place.txt"];
 
 /// Folders the kept copy leaves out: what is made again when it is missing, what is only of this moment (an update's
-/// script reads `alive.json`, and one put back would speak for an app that is not running), and what is too large to have twice, which the app that takes over never writes over. The keys are left out so that they lie in one place only.
+/// script reads `alive.json`, and one put back would speak for an app that is not running), and what is too large to have twice, which the app that takes over never writes over. The keys are left out so that they lie in one place only, a run's token of long ago
+/// with them. What says whom this device lets in stays as it stands: the phones it trusts and the last letter from each (`ai/remote`),
+/// what it said yes to (`ai/run`), the Lounge's members. An older one put back would let in again whom the person let go of since.
 /// A `*` is any one name.
 const LEFT: &[&str] = &[
     "ai/cache",
+    "ai/remote",
+    "ai/run",
     "backups",
     "browser",
     "card-art",
@@ -59,6 +63,8 @@ const LEFT: &[&str] = &[
     "cli-run",
     "fxcache",
     "logs",
+    "lounge/members.json",
+    "lounge/members.json.tmp",
     "operator/alive.json",
     "operator/quit",
     "operator/update.log",
@@ -261,9 +267,10 @@ fn left_out(path: &Path) -> bool {
     }) || path.parent() == Some(Path::new("ai")) && path.file_name().is_some_and(is_login)
 }
 
-/// Ai's keys as they lay before 1.0.99.
+/// Ai's keys as they lay before 1.0.99, one half written (`.credentials.tmp`) too.
 fn is_login(name: &std::ffi::OsStr) -> bool {
-    name.to_string_lossy().starts_with("credentials.")
+    let name = name.to_string_lossy();
+    name.starts_with("credentials.") || name.starts_with(".credentials")
 }
 
 /// Every file under `folder` that is kept, by its path inside it, in order. The database, what lies beside it and the lock

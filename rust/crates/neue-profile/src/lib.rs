@@ -1043,20 +1043,26 @@ impl DataRoot {
         others.retain(|root| {
             *root != folder && *root != real && (mine.is_none() || identity(Path::new(&root.text())) != mine)
         });
-        Self::taken_over(real, others)
+        let homes = env.other_homes.iter().filter_map(|home| Lexical::read(env.os, home).ok()).chain([env.home()?]);
+        Self::taken_over(real, others, &with_real(env.os, homes.collect())?)
     }
 
-    /// The folder `real`, taken over, beside the Kotlin app's `others`.
-    fn taken_over(real: Lexical, others: Vec<Lexical>) -> Result<Self, Refusal> {
+    /// The folder `real`, taken over, beside the Kotlin app's `others`. All of it is the app's to copy and write, so it holds neither one of
+    /// those nor one of the person's `homes`, as it would where a link leads to a whole drive.
+    fn taken_over(real: Lexical, others: Vec<Lexical>, homes: &[Lexical]) -> Result<Self, Refusal> {
         let path = PathBuf::from(real.text());
         if fs::metadata(&path).is_ok_and(|metadata| !metadata.is_dir()) {
             return Err(Refusal::Malformed { path: real.text(), why: "it is a file, not a folder" });
         }
-        if let Some(root) = others.iter().find(|root| real.is_within(root)) {
-            return Err(Refusal::ProductionRoot { path: real.text(), root: root.text(), relation: Relation::Within });
+        clear_of(&real, &others)?;
+        let known = identities(&others);
+        identified(&real, &known)?;
+        let mine = identity(&path);
+        let holds = |home: &Lexical| home.is_within(&real) || mine.is_some_and(|mine| lineage(home).contains(&mine));
+        if real.parent().is_none() || homes.iter().any(holds) {
+            return Err(Refusal::Malformed { path: real.text(), why: "it holds more than the app's own files" });
         }
-        let identified = identities(&others);
-        Ok(Self { path, real, roots: others, identified, taken: true, library: None })
+        Ok(Self { path, real, roots: others, identified: known, taken: true, library: None })
     }
 
     /// A data folder at `dir`, a folder inside this system's temporary folder, checked by every rule against the
@@ -1159,7 +1165,7 @@ impl DataRoot {
             if own.child(name) != real {
                 return Err(Refusal::Outside { path: real.text() });
             }
-            Self::taken_over(real, Vec::new())
+            Self::taken_over(real, Vec::new(), &[])
         };
         let folder = open(&files, "files")?;
         let made = PathBuf::from(databases.text());
