@@ -275,6 +275,42 @@ fn closing_says_goodbye_and_keeps_the_duel() {
     assert!(door.0.lock().unwrap().house.is_none());
 }
 
+/// Words typed in the field called `name`, pressed first.
+fn typed(t: &mut Table, field: &str, words: &str) {
+    t.window.click(field);
+    t.window.hands.dispatch(Input::Query(words));
+    t.window.settled();
+}
+
+/// The tunnel's token: pasted, never copied out, and gone by its own press alone.
+fn a_token_is_kept_and_taken_away(t: &mut Table, secrets: &Secrets) {
+    typed(t, "settings:lounge:token", "cloudflared service install eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9");
+    t.window.click("settings:lounge:token:save");
+    assert_eq!(secrets.get(TUNNEL).as_deref(), Some("eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9"));
+    // Enter with nothing pasted keeps the one there is.
+    t.window.click("settings:lounge:token");
+    t.window.hands.dispatch(Input::Key("enter", false, false, false));
+    t.window.settled();
+    assert!(secrets.get(TUNNEL).is_some() && center(t).has_token);
+    // It goes by its own press, and the same line brings it back.
+    t.window.click("settings:lounge:token:remove");
+    assert!(secrets.get(TUNNEL).is_none() && !center(t).has_token && !t.window.has("settings:lounge:token:remove"));
+    typed(t, "settings:lounge:token", "eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9");
+    t.window.hands.app.asked.clear();
+    for key in ["a", "c"] {
+        t.window.hands.dispatch(Input::Key(key, true, false, false));
+    }
+    assert!(!t.window.hands.app.asked.iter().any(|ask| matches!(ask, Ask::Copy { .. })));
+    t.window.click("settings:lounge:token:save");
+    assert!(center(t).has_token);
+    // It stands there while one is kept and none is being pasted.
+    typed(t, "settings:lounge:token", "e");
+    assert!(!t.window.has("settings:lounge:token:remove"), "one is being pasted");
+    t.window.hands.dispatch(Input::Key("backspace", false, false, false));
+    t.window.settled();
+    assert!(t.window.has("settings:lounge:token:remove") && center(t).has_token);
+}
+
 #[test]
 fn it_is_set_up_in_the_settings() {
     let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
@@ -286,11 +322,6 @@ fn it_is_set_up_in_the_settings() {
     t.window.hands.dispatch(Input::Typed("passcode"));
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     t.window.settled();
-    let typed = |t: &mut Table, field: &str, words: &str| {
-        t.window.click(field);
-        t.window.hands.dispatch(Input::Query(words));
-        t.window.settled();
-    };
     // Not without a passcode; a short one is refused, and none is ever drawn.
     t.window.click("settings:lounge:open:0");
     assert!(t.window.says("Set a passcode first: it is what friends type to come in"), "{:?}", t.window.said());
@@ -329,31 +360,7 @@ fn it_is_set_up_in_the_settings() {
         (kept.address.as_str(), kept.port, kept.nick.as_str(), kept.lan),
         ("https://duel.example", 47380, "Host", true)
     );
-    typed(&mut t, "settings:lounge:token", "cloudflared service install eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9");
-    t.window.click("settings:lounge:token:save");
-    assert_eq!(secrets.get(TUNNEL).as_deref(), Some("eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9"));
-    // Enter with nothing pasted keeps the one there is.
-    t.window.click("settings:lounge:token");
-    t.window.hands.dispatch(Input::Key("enter", false, false, false));
-    t.window.settled();
-    assert!(secrets.get(TUNNEL).is_some() && center(&t).has_token);
-    // It goes by its own press, and the same line brings it back.
-    t.window.click("settings:lounge:token:remove");
-    assert!(secrets.get(TUNNEL).is_none() && !center(&t).has_token && !t.window.has("settings:lounge:token:remove"));
-    typed(&mut t, "settings:lounge:token", "eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9");
-    t.window.hands.app.asked.clear();
-    for key in ["a", "c"] {
-        t.window.hands.dispatch(Input::Key(key, true, false, false));
-    }
-    assert!(!t.window.hands.app.asked.iter().any(|ask| matches!(ask, Ask::Copy { .. })));
-    t.window.click("settings:lounge:token:save");
-    assert!(center(&t).has_token);
-    // It stands there while one is kept and none is being pasted.
-    typed(&mut t, "settings:lounge:token", "e");
-    assert!(!t.window.has("settings:lounge:token:remove"), "one is being pasted");
-    t.window.hands.dispatch(Input::Key("backspace", false, false, false));
-    t.window.settled();
-    assert!(t.window.has("settings:lounge:token:remove") && center(&t).has_token);
+    a_token_is_kept_and_taken_away(&mut t, &secrets);
     t.window.click("settings:lounge:address:copy");
     assert!(matches!(t.window.hands.app.asked.pop(), Some(Ask::Copy { text, .. }) if text == "https://duel.example"));
 
