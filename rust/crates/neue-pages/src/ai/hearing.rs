@@ -506,6 +506,10 @@ fn came(app: &mut App) -> bool {
                 if coming.for_duel {
                     app.note("Voice is ready. Hold M, or the microphone, to speak a command");
                     app.with(|sound: &mut Sound, _| sound.prewarm(coming.model));
+                    // Talk mode, begun while it was on its way for the table, waited for it too (B348).
+                    if talking(app) {
+                        listen(app, true);
+                    }
                 } else {
                     let sends = talking(app);
                     listen(app, sends);
