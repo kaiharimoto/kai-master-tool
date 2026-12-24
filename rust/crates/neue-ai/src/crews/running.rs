@@ -516,6 +516,16 @@ impl Crews {
         self.ring();
     }
 
+    /// The app, its files and its traces, for the app's own work that is no crew's.
+    pub(crate) fn desk(&self) -> (&Arc<dyn App>, &Arc<dyn Files>, &Traces) {
+        (&self.0.app, &self.0.files, &self.0.traces)
+    }
+
+    /// The app's version, as its tool servers say it.
+    pub(crate) fn version(&self) -> &str {
+        &self.0.version
+    }
+
     /// A learning job is on the board (`jobsAlive`), until [`Self::job_ended`].
     pub fn job_began(&self, holder: &str) {
         held(&self.0.jobs_alive).insert(holder.to_string());

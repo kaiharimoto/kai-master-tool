@@ -500,6 +500,90 @@ const PINS: &[(&str, &[&str])] = &[
             "if (crews.profileOf(start.id) == null) crews.begin(start.id, StudyClaims.tuneProfile(deck))",
         ],
     ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiSleep.kt",
+        &[
+            "val n = (sleeps(deck).maxOfOrNull { it.n } ?: 0) + 1",
+            "Sleep never verifies a line",
+            "val exam = ExamLog.read(files.read(ExamLog.path(deck))).filter { !it.control }.maxByOrNull { it.at }",
+            "if (n != sleeps(deck).maxOfOrNull { it.n }) error(",
+            "if (keep) Sleeper.keep(v, items, o, record.probes, n, now, read).getOrThrow()",
+            "if (after.guide != view.guide) {",
+            "if (after.ledger != view.ledger) files.write(Ledger.path(deck), Ledger.write(after.ledger))",
+            "if (after.book != view.book) AiLearn(h, this).save(after.book)",
+            "if (after.marks != view.marks) files.write(SleepPaths.marks(deck), SleepCodec.write(after.marks))",
+            "if (after.archive != view.archive) files.write(SleepPaths.archive(deck), SleepCodec.writeArchive(after.archive))",
+            "if (after.checks != view.checks) files.write(BrainChecks.path(deck), BrainChecks.write(after.checks))",
+            "BlindWork.refusal(connection.provider, \"Sleep with Ai\")?.let { error(it) }",
+            "val id = prefs.sleepConnection.ifBlank { profile.connection }",
+            "crews.codeTask(\"sleep-$deck-${light.n}\", null,",
+            "running && session?.deckId == deck && session?.mode in AiSession.DECK_MODES",
+            "val holder = \"sleep/$deck#${jobs.incrementAndGet()}\"",
+            "crews.board.take(holder, listOf(Claim(\"brain:$deck\", write = true)), wait = false)?.let { why ->",
+            "error(if (why.contains(\"by sleep/\")) \"A sleep is already working on this deck.\" else \"Sleep waits: $why.\")",
+            "val deadline = System.currentTimeMillis() + minutes.coerceIn(1, CrewForm.MAX_MINUTES) * 60_000L",
+            "if (call.name.removePrefix(\"mcp__neue__\") == SleepBrief.TOOL && got == null) {",
+            "AgentLoop(model, runner, maxSteps = 3, now = System::currentTimeMillis, budget = budgetFor(connection))",
+            "if (System.currentTimeMillis() > deadline || capped()) break",
+            "val ordered = (passingCode + proposed).sortedBy { if (it.kind == SleepOp.COOL) 1 else 0 }",
+            "aiShown = shown, notReached = total - shown,",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiSleepDeep.kt",
+        &[
+            ".maxTokens(1_024).system(system).addUserMessage(user)",
+            ".processingStatus() == MessageBatch.ProcessingStatus.ENDED",
+            "val m = r.result().succeeded().map { it.message() }.orElse(null)",
+            "if (Providers.byId(c.provider)?.wire != Wire.ANTHROPIC) return null",
+            "BlindWork.refusal(connection.provider, \"A Deep sleep\")?.let { error(it) }",
+            "val left = if (profile.dollars > 0.0) profile.dollars - standard.spent else null",
+            "val batchFits = left == null || (estimate != null && estimate <= left)",
+            "minutes.coerceAtLeast(1) * 60_000L",
+            "if (r.level != SleepRecord.DEEP || r.batch.isEmpty() || r.answers != null) return r",
+            "SleepAnswers.key(i, SleepAnswers.BEFORE, k) to SleepAnswers.message(before, itemsBefore, q),",
+            "if (System.currentTimeMillis() > deadline || capped(total)) { out[id] = null to Usage(); continue }",
+            ".run(TurnRequest(SleepAnswers.SYSTEM, listOf(ChatTurn.user(user)), emptyList(), connection.model, \"low\"))",
+            "val spentSoFar = r.spent + (price?.let { Prices.cost(it, usage) * (if (batched) 0.5 else 1.0) } ?: 0.0)",
+            "System.currentTimeMillis() + 10 * 60_000L",
+            "SleepAnswers.Asked(q.id, side, k, answered = said != null, pass = said != null && SleepAnswers.grade(q, said))",
+            "Nothing in this brain makes a question code can grade yet",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiMemoryRoom.kt",
+        &[
+            "MemoryBudget.chars(kind, on?.let(::windowOf) ?: 0)",
+            "host.scope()?.name).distinct())",
+            "val chars = doc.entries.sumOf { it.length + 3 }",
+            "return if (chars <= room) {",
+            "\"the most relevant and the index line — the rest through memory_read scope $scope or recall scope memory.\"",
+        ],
+    ),
+    (
+        "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SleepHolderTest.kt",
+        &[
+            "fun aLightSleepIsKeptAsItsRecordAndEachChangeIsThePersons(): Unit = runBlocking {",
+            "fun oneSleepADeckAtATime(): Unit = runBlocking {",
+            "fun keepingADistilWritesTheGuideAndUndoPutsItBack(): Unit = runBlocking {",
+        ],
+    ),
+    (
+        "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SleepSweepRunTest.kt",
+        &[
+            "fun aiProposesWithOneToolAndWritesNothing(): Unit = runBlocking {",
+            "fun theProfileChoosesTheSleepsPartsAndACapNeedsAPrice(): Unit = runBlocking {",
+        ],
+    ),
+    (
+        "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/SleepDeepTest.kt",
+        &[
+            "fun inlineEachSideAnswersFromItsOwnBrainAndTheReadingIsKept(): Unit = runBlocking {",
+            "fun aBatchWaitsInTheRecordAndIsResumedByItsIdAndKeys(): Unit = runBlocking {",
+            "fun codexGetsTheBlindWorkRefusalAndLightStillRuns(): Unit = runBlocking {",
+            "fun deepsProbesStopAtTheCap(): Unit = runBlocking {",
+        ],
+    ),
 ];
 
 #[test]
@@ -518,5 +602,5 @@ fn the_kotlin_lines_ais_connections_are_ported_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 309, "pinned lines were lost: {held}");
+    assert!(held >= 363, "pinned lines were lost: {held}");
 }

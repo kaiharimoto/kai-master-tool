@@ -81,7 +81,7 @@ struct Ran {
 }
 
 /// `call.name.removePrefix("mcp__neue__")`.
-fn bare(name: &str) -> &str {
+pub(crate) fn bare(name: &str) -> &str {
     name.strip_prefix("mcp__neue__").unwrap_or(name)
 }
 

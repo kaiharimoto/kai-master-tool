@@ -141,5 +141,11 @@ A cloud worker ported what was left of Ai's harness that needs no page, no socke
   `schedule_runs.rs` runs what is due and is the tool that makes one. The clock ticks only while a schedule of this desk's
   may run, so call `Crews::start_schedules` at launch and whenever the list changes. Tests: `crew_reviews.rs`,
   `crew_schedules.rs`. `remote::standing::Standing` still makes `Reviews` and `Schedules` of its own: they are to be the crews'.
+- Done: **Sleep.** `neue-ai/src/sleep/`: the light sleep and the person's Keep (`mod.rs`), Ai's part (`sweep.rs`), a Deep
+  one's answer probes (`deep.rs`) and Anthropic's Message Batches over HTTP (`batches.rs`); `memory_room.rs` beside it. What
+  Sleep asks of a deck's brain is the trait `sleep::Home`: `brain` and `measure` are `neue-pages/src/tools/`'s `brain.rs` and
+  `measure.rs` of `rust-work/r67c`, `save` its playbook writer, `batches` is `batches::of` with the key kept. Tests:
+  `sleep.rs` (Kotlin's three files by name), `memory_room.rs`. A plan's app whose tool server does not open is refused in
+  words for the answer probes, where Kotlin asks it with the panel's own server.
 - As in Kotlin: a log cut off in the middle of a line gets its next entry on that half line, and loses it.
-- Left of this slice: Sleep, Heavy Swarm; `remote::standing::Runs` answered in place of `NoneRuns`; `ProviderMixTest`.
+- Left of this slice: Heavy Swarm; `remote::standing::Runs` answered in place of `NoneRuns`; `ProviderMixTest`.
