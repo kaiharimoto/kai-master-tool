@@ -2,7 +2,9 @@
 //! over the builder's made-up scene with its deck saved in a library of its own.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use neue_core::ai::report::book::guide_book::{self, Block};
 use neue_core::ai::report::book::{book_notes, book_suggestions};
@@ -14,6 +16,9 @@ use neue_core::search::card_filter::CardFilter;
 use neue_core::search::effect_kinds::EffectKind;
 use neue_core::start::start_steps::StartStep;
 use neue_core::stored::generated::{NeueTheme, PrepDoc, TestGame};
+use neue_core::sync::http::Http;
+use neue_core::sync::sha256;
+use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
 use neue_pages::builder::{Arrangement, Form, Selection};
@@ -32,10 +37,13 @@ use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shootout::Shootouts;
 use neue_pages::shot::{self, Model, Style};
 use neue_pages::start;
+use neue_pages::sync::{self, Drive, Ways};
 use neue_pages::versions::Versions;
 use neue_pages::webs::{self, View, Webs};
 use neue_profile::DataRoot;
 use neue_specimen::picture::Picture;
+use neue_store::folder_place::FolderPlace;
+use neue_store::secrets::Secrets;
 use tempfile::TempDir;
 
 use super::demo::{self, bare};
@@ -44,6 +52,9 @@ use super::shootout as made_up;
 
 /// The day the pictures are said to be of; the studio's say the day they are shot.
 pub const DAY: i64 = 1_797_300_000_000;
+
+/// The reader's shots where the note of the deck saved still stands once all is pressed.
+const NOTED: [&str; 2] = ["contents-phone", "tools-copies-phone"];
 
 /// A part of the window that is judged.
 pub struct Part {
@@ -515,8 +526,8 @@ impl Shot {
     fn played(&self, framed: &mut Framed) -> Option<(f32, f32)> {
         let (width, height) = (framed.size.0 as f32, framed.size.1 as f32);
         let mut last = None;
-        if self.page == "reader" && self.arg("mouse").is_some() && self.name != "contents-phone" {
-            // The note of the deck saved has gone by the time the studio has pressed all it presses, but in one.
+        if self.page == "reader" && self.arg("mouse").is_some() && !NOTED.contains(&&*self.name) {
+            // The note of the deck saved has gone by the time the studio has pressed all it presses, but in these.
             framed.app.builder.toast = None;
         }
         for step in self.arg("mouse")?.split(';') {
@@ -618,6 +629,9 @@ impl Shot {
             books.asked = self.arg("reader-suggest").map(|_| "reader:suggest".to_string());
         });
         page::open(&mut framed.app, Some(&deck));
+        if let Some(from) = self.arg("recovered") {
+            recovered(&mut framed.app, &deck, Path::new(&repo(from)));
+        }
     }
 
     /// Shootout's hands, answered as the studio's judge answers them, and the view asked for.
@@ -885,4 +899,52 @@ pub fn settle(framed: &mut Framed) {
         let drawn = Drawn { placed: &placed, size: framed.size, density: framed.density };
         framed.shell.settle(&mut framed.app, &drawn);
     }
+}
+
+/// The way to a folder and to nothing else.
+struct ToFolder;
+
+impl Ways for ToFolder {
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(Path::new(folder))))
+    }
+    fn folder_label(&self, folder: &str) -> String {
+        folder.to_string()
+    }
+    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
+        Err("There is none.".into())
+    }
+    fn drive(&self) -> Option<Drive> {
+        None
+    }
+    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        Err(SyncError::said("Nobody comes back."))
+    }
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        Ok("r".repeat(length))
+    }
+}
+
+/// `--recovered=<folder>`: the originals sync kept of `deck`'s guide, and one real sync with an empty place, which is what makes
+/// the reader offer them; and the guide written since, so no time of day is said.
+fn recovered(app: &mut App, deck: &str, from: &Path) {
+    let root = app.folder.clone().expect("a folder");
+    let path = guide_book::path(deck);
+    let leaf = path.rsplit('/').next().and_then(|leaf| leaf.strip_suffix("book.json")).expect("a guide's");
+    for kind in ["book", "notes"] {
+        let text = fs::read(from.join(format!("{kind}.json"))).expect("an original");
+        let folder = format!("ai/guide-recovery/{leaf}{kind}.json");
+        root.create_dir(&folder).expect("a folder");
+        root.write(&format!("{folder}/{}.json", sha256::hex(&text)), &text).expect("kept");
+    }
+    let place = tempfile::tempdir().expect("a place");
+    sync::reached_by(app, Arc::new(ToFolder), Secrets::new(root, None));
+    app.update_settings(|s| s.sync.auto = false);
+    sync::folder_chosen(app, place.path().to_str().expect("its name"));
+    let until = Instant::now() + Duration::from_mins(1);
+    while sync::guide_recoveries(app, deck).len() < 2 || sync::running(app) {
+        assert!(Instant::now() < until, "{}", sync::status(app));
+        sync::follow(app);
+    }
+    sync::book_changed(app);
 }
