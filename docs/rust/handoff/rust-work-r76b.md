@@ -171,7 +171,7 @@ It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6
 - **`code_apply` puts a classifier's reading only.** A target is refused in words until the goldfish and the Mapper are here.
 - **Shootout** (`shootout/asks.rs`): the deck read before any hand, and Ai's exam on a calibration set, each a question by
   itself (`Models::question`): one tool, nothing of a conversation, over with the first answer that reads. A page asks through
-  `App::models`; while it is none, the page says so as before. **To join it**: `app.models = Some(Arc::new(reaching))`.
+  `App::models`; while it is none, the page says so as before.
 - **The exam is blind.** With a hand goes only what was known before it was answered: earlier hands, the model as it stood before
   the set, and the rubric only if its file is older. It is refused on Codex. Another deck or target ends it, where Kotlin goes
   on; begun again, it asks what is left. The kept answers name no session, where Kotlin gives them the page's.

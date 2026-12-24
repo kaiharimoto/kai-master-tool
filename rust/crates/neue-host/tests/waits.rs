@@ -343,8 +343,8 @@ impl Models for Gate {
 /// Sixty hands of the person's judged, and Ai at the first of them again.
 fn judges_again(desk: &mut Desk) {
     let library = desk.app().library.as_ref().expect("a library");
-    let deck = decks::all(library).expect("read").first().expect("a deck").entry.id.clone();
-    made_up::demo(desk.app(), &deck, None, &made_up::Ask::of(60, View::Setup));
+    let judged = decks::all(library).expect("read").first().expect("a deck").entry.id.clone();
+    made_up::demo(desk.app(), &judged, None, &made_up::Ask::of(60, View::Setup));
     connected(desk);
     let gate = desk.gate();
     desk.app().models = Some(Arc::new(gate));
