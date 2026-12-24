@@ -1,7 +1,7 @@
 //! What the hands do to Ai's panel: a press on something of its own, a key and words while one of its fields has them, the
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
-use neue_core::ai::chat::{DECK_MODES, Role};
+use neue_core::ai::chat::Role;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
@@ -16,6 +16,7 @@ use super::demo;
 use super::directory::{self, Read, Scope, Shown};
 use super::in_world;
 use super::joined;
+use super::lessons;
 use super::living::{self, Living};
 use super::memory::{Forgetting, Memory};
 use super::panel;
@@ -422,7 +423,7 @@ pub fn hear(app: &mut App) -> bool {
     }
     let campaigns = super::swarm::campaigns::hear(app);
     let lab = super::lab::hear(app);
-    let run = app.held::<AiState>().is_some() && AiState::hear(app);
+    let run = app.held::<AiState>().is_some() && (AiState::hear(app) | lessons::wrapped(app));
     let courses = Studies::hear(app);
     let pictures = pictures::hear(app);
     let crews = crews::hear(app);
@@ -720,7 +721,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         }
         panel::SEND | panel::QUEUE => AiState::submit(app),
         panel::TEACH => tune::ask(app, None),
-        panel::FINISH if !a_deck_s(app) => finish(app),
+        panel::FINISH => lessons::finish(app),
         panel::ABOUT => tune::ask_about(app),
         panel::MODEL => open_settings(app),
         panel::CREW => crew::start::open(app, None),
@@ -781,23 +782,9 @@ fn delete(ai: &mut AiState, app: &mut App) {
     look(ai, app);
 }
 
-/// Whether the conversation teaches Ai a deck, whose end is Fine Tuning's: a report is asked for first.
-fn a_deck_s(app: &App) -> bool {
-    let session = app.held::<AiState>().and_then(AiState::session);
-    session.is_some_and(|s| DECK_MODES.contains(&s.mode.as_str()))
-}
-
-/// A lesson that is no deck's done (`completeTuning`): what it learned to keep or undo, then an ordinary conversation.
-fn finish(app: &mut App) {
-    app.with(|ai: &mut AiState, _| ai.stop());
-    review::over(app);
-    app.with(|ai: &mut AiState, _| ai.new_chat());
-}
-
 /// What of the panel's is another part's, and not here yet.
 fn elsewhere(name: &str) -> Option<&'static str> {
     Some(match name {
-        panel::FINISH => "Fine Tuning",
         panel::SPEAK => "Speaking to Ai",
         panel::TALK => "Talk mode",
         _ => return None,

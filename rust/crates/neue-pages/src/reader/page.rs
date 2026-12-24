@@ -1,10 +1,12 @@
 //! The player's guide over the whole window (`BookReader.kt`, `ReaderPage`): what is open of it, what is pressed on it, and
 //! where in it the person is. How it is drawn is [`super::chrome`] and [`super::item`].
 
+use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use neue_core::ai::chat::MODE_WRITE;
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::report::book::book_freshness::{self, Status};
@@ -291,6 +293,28 @@ pub fn open(app: &mut App, deck: Option<&str>) {
     sync::open_guide(app, &id);
     let reader = Reader::new(app, id);
     app.open_dialog(reader);
+}
+
+/// The reader closed where it is open on `deck`, its place in the guide kept.
+pub(crate) fn leave(app: &mut App, deck: &str) {
+    let on = |dialog: &dyn Dialog| (dialog as &dyn Any).downcast_ref::<Reader>().is_some_and(|r| r.deck == deck);
+    let place = app.dialogs().filter(|dialog| on(*dialog)).last().and_then(|dialog| {
+        let reader = (dialog as &dyn Any).downcast_ref::<Reader>()?;
+        Some(reader.place.borrow().clone())
+    });
+    let Some(place) = place else { return };
+    forget(app, deck, place);
+    app.shut::<Reader>();
+}
+
+/// What the reader held while it was open let go of, and its place in the guide of `deck` kept.
+fn forget(app: &mut App, deck: &str, place: (String, i32)) {
+    app.with(|books: &mut Books, _| books.places.insert(deck.to_string(), place));
+    sync::close_guide(app);
+    exports::forget(app);
+    app.scrolls.remove(LIST);
+    app.scrolls.remove(SHEET);
+    app.scrolls.remove(CONTENTS);
 }
 
 /// `reminderPath(deckId)`.
@@ -1378,13 +1402,8 @@ impl Dialog for Reader {
     }
 
     fn put_away(&mut self, app: &mut App) {
-        let (deck, place) = (self.deck.clone(), self.place.borrow().clone());
-        app.with(|books: &mut Books, _| books.places.insert(deck, place));
-        sync::close_guide(app);
-        exports::forget(app);
-        app.scrolls.remove(LIST);
-        app.scrolls.remove(SHEET);
-        app.scrolls.remove(CONTENTS);
+        let place = self.place.borrow().clone();
+        forget(app, &self.deck, place);
     }
 
     fn back(&mut self, app: &mut App) -> bool {
@@ -1702,7 +1721,12 @@ impl Reader {
                 self.flag_numbers = !self.flag_numbers;
                 self.forget_layout();
             }
-            item::WRITE => tools::not_here(app, "Writing the guide"),
+            item::WRITE => {
+                self.put_away(app);
+                app.shut::<Reader>();
+                crate::ai::hands::set_open(app, true);
+                crate::ai::tune::ask(app, Some(MODE_WRITE));
+            }
             PASS => tools::not_here(app, "A writing pass"),
             TEACHING => crate::ai::hands::open_notes(app, Some(&self.deck)),
             PUBLISH => crate::site::ask(app, &self.deck),

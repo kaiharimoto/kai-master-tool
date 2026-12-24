@@ -753,10 +753,7 @@ fn what_is_not_here_yet_says_so_by_its_name() {
         w.click("ai:voice:later");
         assert!(!w.has("ai:voice:later"));
     }
-    // A deck's lesson ends with a report, which is not here; any other's is simply over.
     show(&mut w, moded(MODE_TUNE));
-    w.click("ai:finish");
-    assert!(w.mentions("Fine Tuning is not in this version yet"), "{:?}", w.said());
     let problem = Some(Problem { message: "The key was refused.".into(), auth: true });
     w.hands.app.with(|ai: &mut AiState, _| ai.stand(Standing { problem, ..Standing::default() }));
     w.settled();
