@@ -38,15 +38,16 @@ import java.io.File
 /**
  * Ai vs Ai photographed (`docs/phases/C.md` §6, `--duel-match=dialog|live|over`): the start dialog with two connections
  * set up; a match being watched — two scripted players through the real referee and table, the second seat mid-turn,
- * thinking; or one played to its end. No model is called: the players are scripts, the rest is the app's own.
+ * thinking; or one played to its end. No model is called: the players are scripts, the rest is the app's own. [madeUp] names
+ * no real model or provider, for the pictures the Rust rewrite keeps, and has Ai on only where the dialog asks for it.
  */
-internal suspend fun studioMatch(h: NeueHolders, how: String, clock: FrameClock) {
+internal suspend fun studioMatch(h: NeueHolders, how: String, clock: FrameClock, madeUp: Boolean = false) {
     val b = h.builder
     val index = b.index
     h.duel.catalog = DuelCatalog { code -> index.byId(CardId(code))?.let(DuelCardInfo::of) }
-    val opus = AiConnection("studio-a", "anthropic", "Anthropic", "claude-opus-5-5")
-    val gpt = AiConnection("studio-o", "openai", "OpenAI", "gpt-5")
-    h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(opus, gpt), active = opus.id)) }
+    val opus = if (madeUp) AiConnection("studio-a", "custom", "First server", "model-one") else AiConnection("studio-a", "anthropic", "Anthropic", "claude-opus-5-5")
+    val gpt = if (madeUp) AiConnection("studio-o", "custom", "Second server", "model-two") else AiConnection("studio-o", "openai", "OpenAI", "gpt-5")
+    h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(opus, gpt), active = opus.id, enabled = it.ai.enabled || (madeUp && how == "dialog"))) }
     h.neue.page = Page.DUEL
     clock.run(20)
     if (how == "dialog") {
@@ -58,8 +59,8 @@ internal suspend fun studioMatch(h: NeueHolders, how: String, clock: FrameClock)
     val extra = b.deck.extra.map { it.value }
     val seats = listOf(
         // Named as the dialog names them: the model said short (the design review, finding 2).
-        MatchSeat(ModelNames.short(opus.model), b.deckId, b.deckName, main, extra, "Anthropic", opus.model),
-        MatchSeat(ModelNames.short(gpt.model), b.deckId, b.deckName, main, extra, "OpenAI", gpt.model),
+        MatchSeat(ModelNames.short(opus.model), b.deckId, b.deckName, main, extra, opus.label, opus.model),
+        MatchSeat(ModelNames.short(gpt.model), b.deckId, b.deckName, main, extra, gpt.label, gpt.model),
     )
     if (how == "search") {
         // Phase E, E.3: the bottom seat the app's own search (no key, no tokens), the top a quiet script; watched mid-match.

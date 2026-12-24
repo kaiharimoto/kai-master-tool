@@ -312,8 +312,6 @@ class SyncCenter(private val h: NeueHolders) {
         if (changed.isEmpty()) return
         if ("decks" in changed) {
             h.decksReload++
-            val open = h.builder.deckId
-            if (open != null && "deck:$open" in changed && !h.builder.dirty) h.builder.load(open)
         }
         if ("ai" in changed) h.ai.bookChanged()
         // What came in may move a check's reading (W.2a): the open deck's cheap checks — its matchups, by the games — run

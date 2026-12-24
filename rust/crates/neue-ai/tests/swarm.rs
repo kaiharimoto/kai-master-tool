@@ -1659,3 +1659,15 @@ fn a_units_outside_read_outlives_a_disk_that_refused_it() {
     assert_eq!((d.outside.clone(), d.ops.len()), (vec!["web: a made-up page".to_string()], 1), "{d:?}");
     bed.closed();
 }
+
+/// One restored from a backup whose log does not read is not one with nothing to pause: it must not run.
+#[test]
+fn a_restored_campaign_whose_log_cannot_be_read_is_not_taken_for_a_new_one() {
+    let bed = bed();
+    let c = bed.campaign("deck-restored");
+    assert_eq!(files::pause_restored(bed.files(), "none", 5), Ok(false));
+    assert_eq!(files::pause_restored(bed.files(), &c.id, 5), Ok(true));
+    assert_eq!(bed.swarms.view(&c.id).state, PAUSED);
+    spoil(&bed, &swarm_paths::log(&c.id));
+    assert!(files::pause_restored(bed.files(), &c.id, 5).is_err());
+}

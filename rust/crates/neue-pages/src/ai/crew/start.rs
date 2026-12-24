@@ -19,6 +19,7 @@ use neue_kit::press::Press;
 use super::route;
 use crate::ai::AiState;
 use crate::ai::context::{form, labelled};
+use crate::ai::offered::Offered;
 use crate::ai::quick;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
@@ -69,6 +70,7 @@ struct Start {
     /// The orchestrator's model's id as it is typed, and what it was when it was last looked at.
     typed: String,
     on: String,
+    offered: Offered,
     writing: Option<Writing>,
     /// What each kind of agent came to when a crew was last begun, by the preset.
     seen: routes::Seen,
@@ -93,6 +95,7 @@ pub fn open(app: &mut App, proposal: Option<Proposal>) {
         inside: false,
         typed: model.clone(),
         on: model,
+        offered: Offered::default(),
         writing: None,
         seen: routes::read_seen(seen.and_then(|text| String::from_utf8(text).ok()).as_deref()),
     });
@@ -252,9 +255,10 @@ impl Start {
             kit.words(about, false, true),
         ];
         let provider = connection.and_then(|c| providers::by_id(Some(&c.provider)));
-        if let Some(of) = connection.zip(provider) {
+        if let Some((connection, provider)) = connection.zip(provider) {
             let (said, caret) = parts::written(self.writing.as_ref(), quick::TYPED, &self.typed);
             let field = quick::typed_id(kit, said, caret);
+            let of = (connection, provider, &self.offered);
             let picker = quick::picker(kit, of, "Orchestrator's model", &self.typed, field);
             holds.push(picker.outside(vec![Modifier::Padding(0, kit.px(6.0), 0, 0)]));
         }
@@ -456,7 +460,7 @@ impl Dialog for Start {
             }
             quick::MODEL => {
                 self.writing = None;
-                app.menu = quick::models(app, drawn.under_choice(name));
+                app.menu = quick::models(app, &self.offered, drawn.under_choice(name));
             }
             AGENTS => {
                 self.writing = None;
@@ -541,6 +545,6 @@ impl Dialog for Start {
         if changed && self.writing.is_none() {
             self.typed = model;
         }
-        changed
+        self.offered.lives(app) || changed
     }
 }

@@ -952,6 +952,7 @@ class Duels(val store: DuelStore) {
     fun reloadRulings() = houseRulings.reloadRulings()
     fun keepRuling(code: Int?, card: String?, text: String): HouseRuling = houseRulings.keepRuling(code, card, text)
     fun forgetRuling(id: String): Boolean = houseRulings.forgetRuling(id)
+    suspend fun rulingsSettled() = houseRulings.settled()
 
     private var tallyOf: Triple<DuelGame, Int?, Tally>? = null
 

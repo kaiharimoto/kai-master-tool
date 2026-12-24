@@ -11,7 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::model::card::CardId;
 use neue_core::settings::settings_catalog::SettingsTopic;
+use neue_core::siding::deck_siding;
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_pages::builder::Form;
@@ -23,6 +25,7 @@ use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::sync::{self, Drive, Ways};
 use neue_pages::world::Worlds;
+use neue_store::decks::StoredDeck;
 use neue_store::folder_place::FolderPlace;
 use neue_store::guide_art;
 use neue_store::secrets::Secrets;
@@ -45,6 +48,7 @@ fn later(by: i64) {
 
 /// What the made-up services hold, and what they do wrong.
 #[derive(Default)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a fault of its own that a test turns on")]
 struct Kept {
     files: BTreeMap<String, Vec<u8>>,
     asked: Vec<String>,
@@ -171,9 +175,11 @@ struct Test {
     held: Arc<AtomicBool>,
     /// A phone's: what it was kept awake with, and the page its browser was shown.
     said: Arc<Mutex<Vec<String>>>,
+    /// It takes nothing until this is let go of: a sync that has taken in what came, and not ended.
+    ending: Arc<AtomicBool>,
 }
 
-struct Slow(FolderPlace, Arc<AtomicBool>);
+struct Slow(FolderPlace, Arc<AtomicBool>, Arc<AtomicBool>);
 
 impl SyncStore for Slow {
     fn label(&self) -> String {
@@ -189,6 +195,9 @@ impl SyncStore for Slow {
         self.0.read(name)
     }
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        while self.2.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
         self.0.write(name, bytes)
     }
     fn delete(&self, name: &str) -> Result<(), SyncError> {
@@ -201,7 +210,7 @@ impl Ways for Test {
         if folder == "falls" {
             return Ok(Box::new(Falls));
         }
-        Ok(Box::new(Slow(FolderPlace::new(Path::new(folder)), Arc::clone(&self.held))))
+        Ok(Box::new(Slow(FolderPlace::new(Path::new(folder)), Arc::clone(&self.held), Arc::clone(&self.ending))))
     }
     fn folder_label(&self, folder: &str) -> String {
         format!("~{folder}")
@@ -244,6 +253,7 @@ struct Device {
     back: Arc<Mutex<Option<String>>>,
     held: Arc<AtomicBool>,
     said: Arc<Mutex<Vec<String>>>,
+    ending: Arc<AtomicBool>,
 }
 
 impl Device {
@@ -252,8 +262,8 @@ impl Device {
         window.hands.app.device = name.into();
         window.hands.app.zone = |_| 0;
         window.hands.app.version = "0.4.0".into();
-        let (back, held, said) = (Arc::default(), Arc::default(), Arc::default());
-        let mut device = Device { window, made: made.clone(), back, held, said };
+        let (back, held, ending, said) = (Arc::default(), Arc::default(), Arc::default(), Arc::default());
+        let mut device = Device { window, made: made.clone(), back, held, ending, said };
         sync::timed(device.app(), now);
         device.reached(false);
         device
@@ -264,8 +274,9 @@ impl Device {
     }
 
     fn reached(&mut self, drive: bool) {
-        let (back, held, said) = (Arc::clone(&self.back), Arc::clone(&self.held), Arc::clone(&self.said));
-        let ways = Test { made: self.made.clone(), drive, back, held, said };
+        let (back, held, ending, said) =
+            (Arc::clone(&self.back), Arc::clone(&self.held), Arc::clone(&self.ending), Arc::clone(&self.said));
+        let ways = Test { made: self.made.clone(), drive, back, held, ending, said };
         let secrets = Secrets::new(self.app().folder.clone().expect("a folder"), None);
         sync::reached_by(self.app(), Arc::new(ways), secrets);
     }
@@ -940,6 +951,88 @@ fn what_came_is_on_the_page_and_in_the_builder_unless_it_was_being_edited() {
     assert_eq!((count(&mut phone), phone.app().builder.dirty), (1, true));
 }
 
+/// `d1` open on the phone, a newer one sent from the desk, and the phone's sync held once that has come and before it ends.
+fn held_as_it_came(folder: &Path, edited: bool) -> Device {
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    desk.window.keep("d1", "Lantern Parade", &[0], None);
+    desk.folder(folder);
+    phone.folder(folder);
+    assert!(library::load(phone.app(), "d1"));
+    if edited {
+        phone.app().builder.prefs.auto_save = false;
+        phone.app().builder.deck.main.push(CardId(900_000_002));
+        phone.app().builder.dirty = true;
+    }
+    later(1_000);
+    let theirs = r#"{"siding":{"matchups":[{"name":"Theirs"}]}}"#;
+    desk.window.keep("d1", "Lantern Parade", &[0, 1, 2], Some(theirs));
+    sync::sync_now(desk.app());
+    desk.rest();
+    phone.ending.store(true, Ordering::SeqCst);
+    sync::sync_now(phone.app());
+    let until = Instant::now() + Duration::from_mins(1);
+    while kept(&mut phone).iter().all(|(_, cards, _)| *cards != 3) {
+        assert!(Instant::now() < until && sync::running(phone.app()), "it never came");
+        std::thread::sleep(Duration::from_millis(2));
+        sync::follow(phone.app());
+    }
+    assert!(sync::running(phone.app()));
+    phone
+}
+
+/// Every deck kept, by its name: how many cards its Main Deck has, and whether it is the desk's plan it carries.
+fn kept(device: &mut Device) -> Vec<(String, usize, bool)> {
+    let all = neue_store::decks::all(device.app().library.as_ref().expect("a library")).expect("read");
+    let planned = |deck: &StoredDeck| {
+        let siding = deck_siding::read(deck.extended.as_ref());
+        siding.matchups.iter().any(|m| m.name == "Theirs")
+    };
+    let mut all: Vec<_> = all.iter().map(|d| (d.entry.name.clone(), d.entry.deck.main.len(), planned(d))).collect();
+    all.sort();
+    all
+}
+
+/// `B330`: a deck that came while it is open is on the builder at once, before the sync it came with has ended, so an edit made
+/// meanwhile is of the deck that came, its plans with it, and is never saved over it.
+#[test]
+fn an_edit_made_before_the_sync_has_ended_is_of_the_deck_that_came() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut phone = held_as_it_came(folder.path(), false);
+    let builder = &mut phone.app().builder;
+    builder.deck.main.push(builder.deck.main[0]);
+    builder.dirty = true;
+    library::save_builder(phone.app()).expect("saved");
+    assert_eq!(kept(&mut phone), [("Lantern Parade".to_string(), 4, true)]);
+    phone.ending.store(false, Ordering::SeqCst);
+    phone.rest();
+    assert_eq!(
+        kept(&mut phone),
+        [("Lantern Parade".to_string(), 4, true)],
+        "what the other device did is under the edit"
+    );
+}
+
+/// `B330`: one that came under edits not saved yet is kept beside them, the person is told, and saving writes over neither.
+#[test]
+fn a_deck_that_came_under_edits_not_saved_is_kept_beside_them() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut phone = held_as_it_came(folder.path(), true);
+    library::save_builder(phone.app()).expect("saved");
+    let both =
+        [("Lantern Parade".to_string(), 2, false), ("Lantern Parade (from another device)".to_string(), 3, true)];
+    assert_eq!(kept(&mut phone), both);
+    phone.ending.store(false, Ordering::SeqCst);
+    phone.rest();
+    phone.window.settled();
+    assert!(phone.window.mentions("Both are kept"), "{:?}", phone.window.said());
+    for _ in 0..3 {
+        later(1_000);
+        sync::sync_now(phone.app());
+        phone.rest();
+    }
+    assert_eq!(kept(&mut phone), both, "and no sync after makes another");
+}
+
 /// The table's rulings, a world's file in the editor and the hands judged for a deck are read again when a sync puts others in
 /// their place, so what is done here next is not written over them.
 #[test]
@@ -955,7 +1048,7 @@ fn a_page_that_is_open_goes_on_from_what_came() {
         later(1_000);
         device.app().with(|duels: &mut Duels, _| {
             duels.clock = now;
-            duels.keep_ruling(None, None, text);
+            duels.keep_ruling(None, None, text).expect("kept");
         });
     };
     let at = |device: &Device, file: &str| device.window.dir.path().join("data").join(file);

@@ -94,8 +94,48 @@ fn a_folder_that_cannot_be_looked_into_is_not_taken_for_an_empty_one() {
     let (dir, root) = root();
     // Where the folder should be there is something the system will not look into.
     std::fs::write(dir.path().join("data/secrets"), "in the way").expect("written");
-    let why = Secrets::new(root, None).put("a", "one").expect_err("refused");
+    let secrets = Secrets::new(root, None);
+    let why = secrets.put("a", "one").expect_err("refused");
     assert!(why.starts_with("The keys file could not be read."), "{why}");
+    assert!(secrets.look("a").is_err(), "not known, which is not none");
+}
+
+/// Opens nothing any more, and says so.
+struct Gone;
+
+impl Seal for Gone {
+    fn shut(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(plain.to_vec())
+    }
+    fn open(&self, _: &[u8]) -> Result<Vec<u8>, String> {
+        Err("no such key".into())
+    }
+    fn lost(&self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_store_is_begun_anew_only_when_it_can_never_be_read() {
+    let (_dir, root) = root();
+    let plain = Secrets::new(root.clone(), None);
+    plain.put("a", "one").expect("kept");
+    assert!(!plain.lost() && plain.begin_anew().is_err());
+    assert_eq!(plain.get("a").as_deref(), Some("one"));
+    root.write("secrets/credentials.json", b"{\"a\":\"on").expect("cut short");
+    assert!(plain.lost());
+    plain.begin_anew().expect("begun anew");
+    assert!(!plain.lost() && plain.values().is_empty());
+    plain.put("b", "two").expect("kept");
+    // A seal that only refuses now may open later: that is not lost, and neither is a store with nothing in it.
+    root.write("secrets/credentials.bin", b"\x01").expect("another's");
+    let busy = Secrets::new(root.clone(), Some(Box::new(Over)));
+    assert!(!busy.lost() && busy.begin_anew().is_err());
+    let gone = Secrets::new(root.clone(), Some(Box::new(Gone)));
+    assert!(gone.lost());
+    gone.begin_anew().expect("begun anew");
+    assert!(!gone.lost(), "there is nothing left to lose");
+    assert_eq!(plain.get("b").as_deref(), Some("two"), "another store's file is not touched");
 }
 
 /// A folder that lets a file be read by its name and will not be listed holds its keys all the same.

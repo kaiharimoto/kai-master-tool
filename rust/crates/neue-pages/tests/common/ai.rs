@@ -10,6 +10,8 @@ use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, MODE_COURSE, MODE_PRINCIPLES, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE,
     MODE_WRITE, Part, Role, SESSION_JSON, ToolResult, ToolUse,
 };
+use neue_core::ai::eval::eval_sets;
+use neue_core::ai::providers::setup_steps::SetupStep;
 use neue_core::ai::remote::remote_feed;
 use neue_core::ai::remote::remote_messages::RemoteMessage;
 use neue_core::model::card::CardId;
@@ -41,6 +43,8 @@ pub struct Kept {
     /// What a stop gives back.
     pub left: Option<AiSession>,
     pub stops: usize,
+    /// How many times what waits to be kept was let go, and how many times it had been stopped by then.
+    pub forgets: Vec<usize>,
     /// Before which turns the results were cleared while it ran.
     pub cleared: Vec<i32>,
     /// Why it will not begin.
@@ -74,6 +78,12 @@ impl Run for Made {
         kept.left.take()
     }
 
+    fn forget(&mut self) {
+        let mut kept = self.0.borrow_mut();
+        let stops = kept.stops;
+        kept.forgets.push(stops);
+    }
+
     fn clear_results(&mut self, turn: i32) -> bool {
         self.0.borrow_mut().cleared.push(turn);
         true
@@ -99,10 +109,36 @@ fn yes(of: &Value, key: &str) -> bool {
 
 /// The shot's conversation put in the panel, when it has one.
 pub fn talk(shot: &Shot, app: &mut App) {
+    if let Some(mode @ ("setup" | "wizard")) = shot.arg("ai") {
+        set_up(mode, shot.arg("ai-step"), app);
+        return;
+    }
     let Some(file) = shot.arg("ai-step") else { return };
     let name = file.rsplit('/').next().expect("a name");
     let text = std::fs::read_to_string(super::folder().join("../ai").join(name)).expect("the talk");
-    put(&serde_json::from_str(&text).expect("json"), app);
+    let talk: Value = serde_json::from_str(&text).expect("json");
+    // A brain's file says the deck's id, which the studio makes anew each time: the one its picture has.
+    if word(&talk, "open").is_some_and(|open| open.starts_with("brain:")) {
+        let said = super::semantics_at(&super::folder().join(format!("../ai/{}.semantics.jsonl", shot.name)));
+        let id = said.iter().find_map(|r| Some(r.1.strip_prefix("guides/")?.split_once(".md")?.0.to_string()));
+        app.builder.deck_id = id.or(app.builder.deck_id.take());
+    }
+    put(&talk, app);
+}
+
+/// The setup on a step (`--ai-step=KEY:anthropic`): the first, or in the panel of one who has a connection.
+fn set_up(mode: &str, step: Option<&str>, app: &mut App) {
+    app.update_settings(|s| {
+        s.ai.enabled = true;
+        s.ai.panel_open = true;
+        s.ai.connections = if mode == "wizard" { vec![connection("one")] } else { Vec::new() };
+        s.ai.active = s.ai.connections.first().map(|c| c.id.clone());
+    });
+    hands::set_up(app, false);
+    let Some(step) = step else { return };
+    let (step, provider) = step.split_once(':').map_or((step, None), |(step, of)| (step, Some(of)));
+    let step = SetupStep::ENTRIES.into_iter().find(|of| of.name() == step).expect("a step");
+    app.with(|ai: &mut AiState, _| ai.stand_at(step, provider));
 }
 
 /// The same from the file as it is read.
@@ -244,6 +280,11 @@ impl Phone for Paired {
     }
 }
 
+/// Time for what is read on a thread of its own.
+fn read_away() {
+    std::thread::sleep(std::time::Duration::from_millis(150));
+}
+
 /// What is open over it all.
 fn opens(talk: &Value, app: &mut App) {
     let open = word(talk, "open");
@@ -253,6 +294,16 @@ fn opens(talk: &Value, app: &mut App) {
                 let ways =
                     [MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES, MODE_WRITE, MODE_REFACTOR, MODE_SEMINAR, MODE_COURSE];
                 hands::teach(app, Some(ways.into_iter().find(|way| *way == of).expect("a way")));
+            }
+            "brain" => {
+                let deck = app.builder.deck_id.clone().unwrap_or_default();
+                hands::open_brain(app, &of.replace("<deck>", &deck));
+                read_away();
+            }
+            "trust" => {
+                let sets = eval_sets::all();
+                let at = |id: &str| sets.iter().position(|set| set.id == id).expect("a set");
+                hands::open_scores_on(app, &of.split(',').map(at).collect::<Vec<_>>());
             }
             "seminars" => {
                 seminars::read(app, of);
@@ -273,6 +324,16 @@ fn opens(talk: &Value, app: &mut App) {
     }
     match open.as_deref() {
         Some("about") => hands::learn_about(app),
+        Some("notes") => {
+            hands::open_notes(app, None);
+            read_away();
+        }
+        Some("profile") => {
+            hands::open_profile(app);
+            read_away();
+        }
+        Some("forget") => hands::ask_to_forget(app),
+        Some("voice") => hands::open_voice(app),
         Some("watch") => monitor::open(app),
         Some("crew") => {
             let of = |p: &Value| Proposal {

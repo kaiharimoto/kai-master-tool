@@ -159,7 +159,12 @@ fn learn_about_you_needs_no_deck_and_only_a_connection() {
     w.click("ai:tune:intensity:0");
     assert!(w.says("About five minutes") && w.mentions("questions, one at a time"));
     w.click("ai:profile:open");
-    assert!(w.mentions("Your profile is not in this version yet"));
+    w.settled();
+    assert!(w.has("ai:living:learn") && !w.has("ai:tune:start"));
+    w.click("ai:living:edit");
+    w.settled();
+    w.key("escape");
+    w.click("ai:about");
     w.click("ai:tune:start");
     assert!(w.mentions("An interview about you is not in this version yet"), "{:?}", w.said());
     w.hands.app.update_settings(|s| s.ai.connections.clear());

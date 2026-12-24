@@ -632,11 +632,6 @@ fn reload(app: &mut App, changed: &Changed) {
     if changed.contains("decks") {
         library::reread(app);
         webs::reread(app);
-        if let Some(open) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty)
-            && changed.contains(&format!("deck:{open}"))
-        {
-            library::load(app, &open);
-        }
     }
     if changed.contains("art") {
         own_art::reread(app);
@@ -727,7 +722,11 @@ impl SyncCenter {
         // A thread that no longer waits has ended.
         match told {
             Told::Here(to) => drop(to.send(window::here(app))),
-            Told::Put(came, was, to) => drop(to.send(window::put(app, came, was.as_deref(), now))),
+            Told::Put(came, was, to) => {
+                let shown = matches!(came, Came::Deck(..));
+                drop(to.send(window::put(app, came, was.as_deref(), now)));
+                return shown;
+            }
             Told::Copy(deck, from, to) => drop(to.send(window::copy(app, &deck, &from, now))),
             Told::Mark(to) => drop(to.send(window::mark(app))),
             Told::MarkAgain(was, next, to) => drop(to.send(window::mark_again(app, &was, &next))),

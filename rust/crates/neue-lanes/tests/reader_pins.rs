@@ -1085,7 +1085,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "private val busy: () -> Unit = {},",
             "val disk = load() ?: return@locked\n",
             "val disk = load() ?: return@locked busy()",
-            "load = { runCatching { BookSuggestions.read(ai.files.known(path)) }.getOrNull() },",
+            "load = { runCatching { BookSuggestions.read(ai.files.readToChange(path)) }.getOrNull() },",
             "else BookSuggestions.merge(BookSuggestions.write(doc), BookSuggestions.write(s), BookSuggestions.write(disk))?.let { BookSuggestions.read(it) } ?: s",
             "private fun working(): Pair<BookSuggestions, String> {",
             "fun on(id: String): List<BookSuggestions.Suggestion> =",

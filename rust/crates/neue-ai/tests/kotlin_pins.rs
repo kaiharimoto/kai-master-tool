@@ -475,7 +475,7 @@ const PINS: &[(&str, &[&str])] = &[
     (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/CrewReviews.kt",
         &[
-            "val all = read(conversation) ?: return listOf(Taint.UNREADABLE)",
+            "val read = if (all == null) listOf(Taint.UNREADABLE) else all[task].orEmpty()",
             "if (!begun) add(Unwatched.NOT_BEGUN_HERE)",
             "taint(to, CrewEntry.ROOT, outsideOf(from, CrewEntry.ROOT))",
             "unknown(to, unknownOf(from))",
