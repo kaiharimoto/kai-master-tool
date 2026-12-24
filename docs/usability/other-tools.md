@@ -35,7 +35,8 @@ file that cannot be opened says so in Rust. Undo takes an import back.
 
 Small: "Imported 1 cards."
 
-B870, B871, B872 and B873 are mended on this branch, each with its test; B874 waits for the switch.
+B870, B871, B872 and B873 are mended on this branch, each with its test; B874 waits for the switch. Still open: the Lounge's web page reads an uploaded file
+as UTF-8 (`app/guest` `Web.kt`, `chooseText`), so a UTF-16 deck has no cards there (critic A).
 
 ## One way in
 
