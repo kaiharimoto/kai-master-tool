@@ -1,13 +1,15 @@
 //! The largest letters the system has, on the smallest phone and a tablet held upright: no word that names a place or an
-//! action is cut where it stands in a place that cannot grow (B529, B530, B532, B533).
+//! action is cut where it stands in a place that cannot grow (B529, B530, B532, B533, B535).
 
 mod common;
 
 use common::window::Window;
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::{desk_touch, duel_input, mapper_input, present_input, shootout_input};
 use neue_kit::kit::Role;
 use neue_kit::layout::{Property, Reading};
 use neue_pages::builder::Form;
-use neue_pages::shell::PageId;
+use neue_pages::shell::{Drawn, PageId};
 use neue_pages::webs::Webs;
 
 /// Android's largest, and two on the way to it.
@@ -123,6 +125,54 @@ fn a_strip_s_words_are_whole() {
             let search = said(&window, "Search").into_iter().find(|r| r.exact[2] <= strip + 1.0);
             let search = search.unwrap_or_else(|| panic!("no Search in the strip at x{letters}, {:?}", place.1));
             assert!(whole(&window, &search, Role::Label, 16.0), "x{letters}, {:?}: {:?}", place.1, search.exact);
+        }
+    }
+}
+
+/// The help opened as the menu opens it.
+fn helped(place: (Form, (i32, i32), f32), letters: f32) -> Window {
+    let mut window = over(place, letters, PageId::Decks);
+    let hands = &mut window.hands;
+    let drawn = Drawn { placed: &hands.page, size: hands.size, density: hands.kit.density };
+    hands.shell.run(&mut hands.app, &drawn, DeskAction::Help);
+    window.settled();
+    window
+}
+
+#[test]
+fn the_help_says_every_gesture_and_what_it_does_whole() {
+    let mut said: Vec<(&str, &str)> = desk_touch::ALL.iter().map(|b| (b.description, b.gesture.label())).collect();
+    said.extend(desk_touch::WINDOW.iter().map(|b| (b.description, b.gesture.label())));
+    said.extend(duel_input::TOUCH.iter().map(|b| (b.description, b.gesture)));
+    said.extend(present_input::TOUCH.iter().map(|b| (b.description, b.gesture)));
+    said.extend(shootout_input::TOUCH.iter().map(|b| (b.description, b.gesture)));
+    said.extend(mapper_input::TOUCH.iter().map(|b| (b.description, b.gesture)));
+    for letters in [1.0, 2.0] {
+        for place in [UPRIGHT, LYING, (Form::Tablet, (1_600, 2_560), 2.0), (Form::Tablet, (2_560, 1_600), 2.0)] {
+            let mut window = helped(place, letters);
+            let mut left: Vec<(&str, Role, f32)> = Vec::new();
+            for (does, gesture) in &said {
+                left.push((does, Role::Text, 20.0));
+                left.push((gesture, Role::Label, 16.0));
+            }
+            // On a phone upright the pool's drag is said another way.
+            left.retain(|(words, ..)| !words.starts_with("Drag it across onto the deck"));
+            let (_, most) = window.hands.page.scroll("scroll:dialog:help").expect("its scroll");
+            for down in (0..=most + 300).step_by(300) {
+                window.hands.app.scrolls.insert("scroll:dialog:help".to_string(), down.min(most) as f32);
+                window.hands.lay_out();
+                let kit = &window.hands.kit;
+                let readings = window.hands.page.readings();
+                // Whole: as many lines, as wide as they are, as the words ask for.
+                left.retain(|(words, role, line)| {
+                    let sp = kit.sp(*role);
+                    !readings.iter().filter(|r| r.property == Property::Text && r.value == *words).any(|r| {
+                        let lines = ((r.exact[3] - r.exact[1]) / (line * sp)).round();
+                        (r.exact[2] - r.exact[0] + 1.0) * lines >= kit.width_of(words, *role) as f32
+                    })
+                });
+            }
+            assert!(left.is_empty(), "x{letters}, {:?}: {} cut, {:?}", place.1, left.len(), &left[..left.len().min(6)]);
         }
     }
 }
