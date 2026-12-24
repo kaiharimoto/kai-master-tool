@@ -8,7 +8,7 @@ use std::path::Path;
 /// Two people's table on their own network, whose sockets are the standard library's: the one file that calls another device.
 const TABLE: &str = "table.rs";
 /// The Lounge's door and a browser's socket at it: they listen, and call nobody.
-const DOOR: [&str; 2] = ["door.rs", "ws.rs"];
+const DOOR: [&str; 2] = ["lounge_door.rs", "ws.rs"];
 /// The person's own address, asked whether their door answers there.
 const KNOCK: &str = "knock.rs";
 /// The study's own browser, run by the app and spoken to on this computer.

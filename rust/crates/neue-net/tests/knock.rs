@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::thread;
 
 use neue_core::duel::lounge::lounge_probe::{self, Asked, Came, Verdict};
-use neue_net::door::{self, Behind};
 use neue_net::knock::knock;
+use neue_net::lounge_door::{self as door, Behind};
 use neue_net::ws::Says;
 
 struct Nobody;

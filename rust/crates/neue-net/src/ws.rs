@@ -1,4 +1,4 @@
-//! A browser's socket at the Lounge's door ([`door`](super::door)): RFC 6455 as a server speaks it, text alone. What it is told
+//! A browser's socket at the Lounge's door ([`lounge_door`](super::lounge_door)): RFC 6455 as a server speaks it, text alone. What it is told
 //! waits in a line of its own, which a browser that reads nothing cannot make grow without end; what it says is held to a size
 //! and a pace.
 
@@ -24,6 +24,8 @@ const BURST: f64 = 40.0;
 const RATE: f64 = 15.0;
 /// The most that waits to be sent. Past it the browser is let go of, and comes back by itself with the whole table.
 const BEHIND: usize = 24 * 1024 * 1024;
+/// How long one write may wait on whoever reads it.
+const WRITE_TIME: Duration = Duration::from_secs(30);
 /// How long the last words have to go out.
 const LAST_WORDS: Duration = Duration::from_millis(1500);
 
@@ -119,14 +121,24 @@ fn goodbye(code: u16, why: &str) -> Vec<u8> {
 }
 
 /// Told why, and let go of (1008, against the policy).
-pub(crate) fn refuse(to: &mut TcpStream, why: &str) -> io::Result<()> {
+pub(crate) fn refuse(mut to: &TcpStream, why: &str) -> io::Result<()> {
+    let until = Instant::now() + LAST_WORDS;
+    to.set_write_timeout(Some(LAST_WORDS))?;
     to.write_all(&goodbye(1008, why))?;
-    to.flush()?;
     let _ = to.shutdown(Shutdown::Write);
     // What the browser had already sent is read out, or its system would throw the answer away with it.
-    to.set_read_timeout(Some(LAST_WORDS))?;
-    let _ = io::copy(&mut to.take(64 * 1024), &mut io::sink());
-    Ok(())
+    // It has one time for all of that: a byte now and then buys no more.
+    let mut sent = [0; 16 * 1024];
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Ok(());
+        }
+        to.set_read_timeout(Some(left))?;
+        if !matches!(to.read(&mut sent), Ok(1..)) {
+            return Ok(());
+        }
+    }
 }
 
 enum Told {
@@ -166,6 +178,7 @@ impl Says {
 
 /// The line to a browser begun: written by a thread of its own, for as long as it may be here.
 pub(crate) fn says(mut to: TcpStream, stays: Box<dyn Fn() -> bool + Send>) -> io::Result<Says> {
+    to.set_write_timeout(Some(WRITE_TIME))?;
     let (line, told) = channel();
     let waiting = Arc::new(AtomicUsize::new(0));
     let (left, stream) = (Arc::clone(&waiting), Arc::new(to.try_clone()?));
@@ -230,6 +243,25 @@ fn read(from: &mut impl Read) -> io::Result<(bool, u8, Vec<u8>)> {
     Ok((last, kind, body))
 }
 
+/// How many messages a browser may send now.
+struct Pace {
+    budget: f64,
+    since: Instant,
+}
+
+impl Pace {
+    /// One more, at `now`: whether it is within what may be sent.
+    fn takes(&mut self, now: Instant) -> bool {
+        self.budget = (self.budget + now.saturating_duration_since(self.since).as_secs_f64() * RATE).min(BURST);
+        self.since = now;
+        let within = self.budget >= 1.0;
+        if within {
+            self.budget -= 1.0;
+        }
+        within
+    }
+}
+
 /// A browser heard until it ends: each message handed on, those past its pace and those that are none let go of.
 pub(crate) fn hears(
     mut from: BufReader<TcpStream>,
@@ -240,7 +272,7 @@ pub(crate) fn hears(
     if from.get_ref().set_read_timeout(Some(SILENCE)).is_err() {
         return;
     }
-    let (mut budget, mut since) = (BURST, Instant::now());
+    let mut pace = Pace { budget: BURST, since: Instant::now() };
     let mut message: Option<(u8, Vec<u8>)> = None;
     while let Ok((last, kind, body)) = read(&mut from) {
         match kind {
@@ -260,13 +292,9 @@ pub(crate) fn hears(
                     message = Some((of, whole));
                     continue;
                 }
-                let now = Instant::now();
-                budget = (budget + (now - since).as_secs_f64() * RATE).min(BURST);
-                since = now;
-                if budget < 1.0 {
+                if !pace.takes(Instant::now()) {
                     continue;
                 }
-                budget -= 1.0;
                 if !stays() {
                     return;
                 }
@@ -283,13 +311,25 @@ pub(crate) fn hears(
 
 #[cfg(test)]
 mod tests {
-    use super::{accepts, base64, frame, sha1};
+    use std::time::{Duration, Instant};
+
+    use super::{BURST, Pace, accepts, base64, frame, sha1};
 
     #[test]
     fn a_browsers_key_is_answered_as_the_standard_has_it() {
         assert_eq!(base64(&sha1(b"abc")), "qZk+NkcGgWq6PiVxeFDCbJzQ2J0=");
         assert_eq!([base64(b""), base64(b"f"), base64(b"fo"), base64(b"foo")], ["", "Zg==", "Zm8=", "Zm9v"]);
         assert!(accepts("dGhlIHNhbXBsZSBub25jZQ==").contains("Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=\r\n"));
+    }
+
+    #[test]
+    fn a_quiet_hour_buys_one_burst_and_no_more() {
+        let begun = Instant::now();
+        let mut pace = Pace { budget: BURST, since: begun };
+        let burst = |pace: &mut Pace, at| (0..200).filter(|_| pace.takes(at)).count();
+        assert_eq!(burst(&mut pace, begun), 40);
+        assert_eq!(burst(&mut pace, begun + Duration::from_secs(1)), 15);
+        assert_eq!(burst(&mut pace, begun + Duration::from_hours(1)), 40);
     }
 
     #[test]

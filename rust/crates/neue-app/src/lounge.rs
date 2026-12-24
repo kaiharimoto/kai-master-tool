@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use neue_host::kept::kept_as;
-use neue_net::door::{self, Behind};
 use neue_net::knock::knock;
+use neue_net::lounge_door::{self as door, Behind};
 use neue_net::table::lan_address;
 use neue_net::tunnel::{self, LOUNGE, Tunnel};
 use neue_net::ws;

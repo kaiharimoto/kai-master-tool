@@ -5,7 +5,7 @@
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -14,7 +14,7 @@ use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_gate::{FAILURES, HEADER, WINDOW_MS};
 use neue_core::duel::lounge::lounge_probe;
 use neue_core::duel::lounge::lounge_wire::{self, LoungeWire, MAX_IN};
-use neue_net::door::{self, Behind, Holds, MOST};
+use neue_net::lounge_door::{self as door, Behind, EACH, Holds, MOST};
 use neue_net::ws::Says;
 
 const RIGHT: &str = "a-quiet-night";
@@ -27,6 +27,8 @@ struct House {
     here: Mutex<Vec<(u64, Says)>>,
     gone: AtomicUsize,
     clock: AtomicI64,
+    /// How often its cards changed.
+    cards: AtomicU64,
 }
 
 struct Doorman(Arc<House>);
@@ -47,7 +49,8 @@ impl Behind for Doorman {
     }
 
     fn cards(&self) -> (u64, Arc<Vec<u8>>) {
-        (1, Arc::new(b"[]".to_vec()))
+        let of = self.0.cards.load(Ordering::SeqCst);
+        (of, Arc::new(format!("[{of}]").into_bytes()))
     }
 
     fn art(&self, original: bool, id: i32) -> Option<Vec<u8>> {
@@ -294,7 +297,7 @@ fn no_more_is_read_of_a_passcode_than_one_could_be() {
 
 #[test]
 fn nothing_is_told_before_the_passcode() {
-    let (_house, holds) = opened();
+    let (house, holds) = opened();
     let port = holds.port;
     for path in ["/cards.json", "/art/s/1001.jpg", "/art/f/1001.jpg", "/art/f/7.jpg", "/api/me"] {
         let got = get(port, path, &[("Cookie", "lounge=0000")]);
@@ -311,8 +314,11 @@ fn nothing_is_told_before_the_passcode() {
     let cards = get(port, "/cards.json", &mine);
     assert_eq!(
         (cards.status, cards.header("Content-Encoding"), unpacked(&cards.body)),
-        (200, Some("gzip"), b"[]".to_vec())
+        (200, Some("gzip"), b"[0]".to_vec())
     );
+    // Packed once for what they are, and anew when they change.
+    house.cards.store(7, Ordering::SeqCst);
+    assert_eq!(unpacked(&get(port, "/cards.json", &mine).body), b"[7]");
 }
 
 /// What a browser makes of a packed body, its header and its two sums read too.
@@ -465,12 +471,17 @@ fn what_is_too_long_or_no_frame_ends_the_socket() {
     bare.0.write_all(&[0x81, 1, b'x']).unwrap();
     let mut half = friend();
     half.send(0x80, b" ");
+    let mut inside = friend();
+    inside.send(0x01, b"{");
+    inside.send(0x81, &decks());
+    let mut parted = friend();
+    parted.send(0x09, b"he");
     let mut packed = friend();
     packed.send(0xc1, b"x");
-    for mut one in [whole, pieces, said, bare, half, packed] {
+    for mut one in [whole, pieces, said, bare, half, inside, parted, packed] {
         assert_eq!(one.closed(), 1000, "told at once, and not waited out");
     }
-    soon("all six are gone", || house.gone.load(Ordering::SeqCst) == 6);
+    soon("all eight are gone", || house.gone.load(Ordering::SeqCst) == 8);
     assert_eq!(house.heard.load(Ordering::SeqCst), 0);
 }
 
@@ -504,19 +515,157 @@ fn no_request_of_a_strangers_stops_the_door() {
     assert_eq!(get(port, "/", &[]).status, 200);
 }
 
+/// Whether a connection was ended by the door.
+fn ended(from: &mut TcpStream) -> bool {
+    from.set_read_timeout(Some(Duration::from_millis(1500))).unwrap();
+    match from.read(&mut [0]) {
+        Ok(n) => n == 0,
+        Err(why) => !matches!(why.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut),
+    }
+}
+
 #[test]
-fn a_crowd_is_let_in_only_so_far_and_the_door_opens_again_after_it() {
+fn a_crowd_of_strangers_shuts_nobody_out() {
     let (_house, holds) = opened();
+    let port = holds.port;
+    let mine = cookie(port, RIGHT);
+    let mut ash = Friend::new(port, &mine, &own(port));
+    ash.send(0x81, &decks());
+    ash.hear().unwrap();
+    let mut crowd: Vec<TcpStream> = (0..MOST + 8).map(|_| call(port)).collect();
+    assert_eq!(get(port, "/api/me", &[("Cookie", &mine)]).status, 204, "the door is full of strangers, and opens");
+    assert_eq!(get(port, "/", &[]).status, 200);
+    assert!(ended(&mut crowd[0]) && !ended(&mut crowd[MOST + 7]), "the one there longest went first");
+    ash.send(0x81, &decks());
+    assert_eq!(ash.hear().unwrap().0, 0x81, "and nobody who showed the passcode");
+}
+
+#[test]
+fn one_address_has_so_many_places_and_no_more() {
+    let (_house, holds) = opened();
+    let port = holds.port;
+    let mine = cookie(port, RIGHT);
+    // A passcode's body that never comes: the request is there, and is a stranger's.
+    let waits = |from: &str| {
+        let mut to = call(port);
+        let head = format!("POST /api/enter HTTP/1.1\r\n{HEADER}: {from}\r\nContent-Length: 9\r\n\r\n");
+        to.write_all(head.as_bytes()).unwrap();
+        thread::sleep(Duration::from_millis(5));
+        to
+    };
+    let mut other = waits("198.51.100.4");
+    let mut strangers: Vec<TcpStream> = (0..=EACH).map(|_| waits("203.0.113.5")).collect();
+    assert!(ended(&mut strangers[0]) && !ended(&mut strangers[1]) && !ended(&mut other));
+    // Those let in are counted by themselves, and one too many is told to wait.
+    let from = [("Cookie", mine.as_str()), (HEADER, "203.0.113.5")];
+    assert_eq!(get(port, "/api/me", &from).status, 204);
+    let friends: Vec<Friend> = (0..EACH).map(|_| Friend::new(port, &mine, &own(port))).collect();
+    let late = get(port, "/api/me", &[("Cookie", &mine)]);
+    assert_eq!((late.status, late.header("Retry-After")), (429, Some("5")));
+    assert_eq!(get(port, "/api/me", &from).status, 204, "another address is not theirs");
+    drop(friends);
+    soon("there is room again", || get(port, "/api/me", &[("Cookie", &mine)]).status == 204);
+}
+
+#[test]
+fn a_friends_kept_connection_is_nobodys_between_requests() {
+    let (_house, holds) = opened();
+    let mine = cookie(holds.port, RIGHT);
+    // As the tunnel does: one connection after another kept open, each having carried a friend's request.
+    let mut kept: Vec<TcpStream> = (0..EACH + 4)
+        .map(|_| {
+            let mut to = call(holds.port);
+            to.write_all(format!("GET /api/me HTTP/1.1\r\nCookie: {mine}\r\n\r\n").as_bytes()).unwrap();
+            assert_eq!(read_one(&mut to).status, 204);
+            to
+        })
+        .collect();
     let crowd: Vec<TcpStream> = (0..MOST).map(|_| call(holds.port)).collect();
-    let mut late = call(holds.port);
-    let _ = late.write_all(b"GET / HTTP/1.1\r\n\r\n");
-    assert!(matches!(late.read(&mut [0]), Ok(0) | Err(_)));
+    assert_eq!(get(holds.port, "/", &[]).status, 200);
+    assert!(ended(&mut kept[0]), "one that waits for its next is let go of for a new one");
     drop(crowd);
-    soon("there is room again", || {
+}
+
+#[test]
+fn a_socket_turned_away_has_one_time_for_all_it_sends() {
+    let (_house, holds) = opened();
+    let begun = Instant::now();
+    let mut stranger = Friend::new(holds.port, "x=1", &own(holds.port));
+    assert_eq!(stranger.closed(), 1008);
+    while stranger.0.write_all(&[0]).is_ok() {
+        assert!(begun.elapsed() < Duration::from_secs(4), "a byte now and then bought more time");
+        thread::sleep(Duration::from_millis(300));
+    }
+}
+
+#[test]
+fn every_answer_says_what_a_browser_may_not_do_with_it() {
+    let (_house, holds) = opened();
+    for path in ["/", "/nothing", "/api/me"] {
+        let got = get(holds.port, path, &[]);
+        let said = ["X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy"].map(|name| got.header(name));
+        assert_eq!(said, [Some("nosniff"), Some("DENY"), Some("no-referrer")], "{path}");
+    }
+}
+
+#[test]
+fn a_connection_ends_with_a_body_that_was_not_read() {
+    let (_house, holds) = opened();
+    let hidden = "GET /api/ping?n=hidden HTTP/1.1\r\nHost: x\r\n\r\n";
+    let long = format!("{}{hidden}", " ".repeat(1025));
+    for (first, body) in [("GET / ", hidden), ("DELETE / ", hidden), ("POST /api/enter ", &long)] {
         let mut to = call(holds.port);
-        let sent = to.write_all(b"GET / HTTP/1.1\r\n\r\n");
-        sent.is_ok() && matches!(to.read(&mut [0]), Ok(1))
-    });
+        let head = format!("{first}HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+        to.write_all(head.as_bytes()).unwrap();
+        let got = read_one(&mut to);
+        assert_eq!(got.header("Connection"), Some("close"), "{first}");
+        let mut rest = Vec::new();
+        let _ = to.read_to_end(&mut rest);
+        assert!(rest.is_empty(), "{first}: a request inside a body was answered");
+    }
+}
+
+#[test]
+fn only_so_many_passcodes_wait_to_be_checked() {
+    let (house, holds) = opened();
+    *house.passcode.lock().unwrap() = Some(lounge_auth::hash(RIGHT, &[3; 16], 400_000));
+    let port = holds.port;
+    let tries: Vec<_> =
+        (0..24).map(|n| thread::spawn(move || enter(port, RIGHT, Some(&format!("203.0.113.{n}"))))).collect();
+    let got: Vec<Got> = tries.into_iter().map(|t| t.join().unwrap()).collect();
+    let busy = got.iter().filter(|g| g.status == 429 && g.header("Retry-After") == Some("5")).count();
+    let right = got.iter().filter(|g| g.status == 204).count();
+    assert_eq!(busy + right, 24);
+    assert!(busy >= 6 && right >= 10, "{busy} were told it is busy, {right} came in");
+    assert_eq!(enter(port, RIGHT, None).status, 204, "the turns are given back");
+}
+
+#[test]
+fn a_word_for_an_old_passcode_is_not_said() {
+    let (house, holds) = opened();
+    let mine = cookie(holds.port, RIGHT);
+    let mut ash = Friend::new(holds.port, &mine, &own(holds.port));
+    soon("it is here", || house.here.lock().unwrap().len() == 1);
+    let says = house.here.lock().unwrap()[0].1.clone();
+    says.say("while it stands");
+    assert_eq!(ash.hear(), Some((0x81, b"while it stands".to_vec())));
+    set(&house, "another-night");
+    says.say("a table that is not for them any more");
+    assert_eq!(ash.hear().map(|(first, _)| first), Some(0x88), "the goodbye, and nothing before it");
+}
+
+#[test]
+fn a_browser_that_keeps_up_may_be_told_without_end() {
+    let (house, holds) = opened();
+    let mine = cookie(holds.port, RIGHT);
+    let mut ash = Friend::new(holds.port, &mine, &own(holds.port));
+    soon("it is here", || house.here.lock().unwrap().len() == 1);
+    let says = house.here.lock().unwrap()[0].1.clone();
+    let long = "x".repeat(1024 * 1024);
+    for n in 0..40 {
+        says.say(&long);
+        assert_eq!(ash.hear().map(|(_, body)| body.len()), Some(long.len()), "{n}");
+    }
 }
 
 #[test]

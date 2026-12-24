@@ -8,16 +8,18 @@
 //! size and pace of what is sent. The address a request is counted under is the tunnel's word only from this computer.
 //!
 //! It is `std::net`'s alone: HTTP/1.1 as browsers and the tunnel write it, a thread a connection and [`MOST`] of them. What a
-//! stranger sends is read up to a bound and within a time, or the connection ends.
+//! stranger sends is read up to a bound and within a time, or the connection ends, and an answer has a time for the whole of
+//! it. A place is kept for whoever has shown the passcode: when the door is full, the stranger there longest goes first, and
+//! one address holds [`EACH`] at most.
 
 #![allow(clippy::disallowed_types)]
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -29,14 +31,18 @@ use neue_core::sync::sha256::hex_text;
 
 use crate::ws;
 
-/// Connections held at once: past it a new one is let go of at its first byte.
+/// Connections held at once: past it a stranger's is let go of for the new one, and the new one when there is no stranger's.
 pub const MOST: usize = 256;
+/// The most of them that are one address's, its strangers and those let in counted apart: a house of friends stands behind one.
+pub const EACH: usize = 64;
 /// The most of a request's head that is read.
 const HEAD: usize = 16 * 1024;
 /// How long a head may take to come, from its first byte or from the last answer.
 const HEAD_TIME: Duration = Duration::from_secs(15);
-/// How long one write may wait on whoever reads it.
+/// How long an answer may take to be read, and what is added to it for each second's worth of a body at [`SLOWEST`].
 const WRITE_TIME: Duration = Duration::from_secs(30);
+/// The slowest a body may be read, in bytes a second.
+const SLOWEST: usize = 16 * 1024;
 /// `ENTER_MOST`: the most bytes read of a passcode sent.
 const ENTER_MOST: usize = 1024;
 /// `PINGS`: address checks one address may ask a minute.
@@ -87,6 +93,32 @@ struct Turns {
     waiting: usize,
 }
 
+/// A connection's place at the door.
+struct Place {
+    stream: TcpStream,
+    /// The address it came from itself; none for this computer's, which the tunnel's are and are nobody's until they ask.
+    own: Option<String>,
+    /// Whose request it carries now.
+    who: Option<String>,
+    /// That one has shown the passcode.
+    known: bool,
+}
+
+impl Place {
+    fn is_of(&self, who: &str) -> bool {
+        self.who.as_deref().or(self.own.as_deref()) == Some(who)
+    }
+}
+
+/// The stranger there longest let go of, of those `which` names; whether there was one.
+fn lets_go(open: &mut BTreeMap<u64, Place>, which: impl Fn(u64, &Place) -> bool) -> bool {
+    let Some(number) = open.iter().find(|(n, p)| !p.known && which(**n, p)).map(|(n, _)| *n) else { return false };
+    if let Some(place) = open.remove(&number) {
+        let _ = place.stream.shutdown(Shutdown::Both);
+    }
+    true
+}
+
 struct Door {
     behind: Box<dyn Behind>,
     /// Which door this is: *Test the address* knows its own door's answer by it.
@@ -98,8 +130,8 @@ struct Door {
     packed: Mutex<HashMap<String, Packed>>,
     pings: Mutex<HashMap<String, (i64, u32)>>,
     shut: AtomicBool,
-    open: Mutex<HashMap<u64, TcpStream>>,
-    count: AtomicUsize,
+    /// By their numbers, and so the longest there first.
+    open: Mutex<BTreeMap<u64, Place>>,
     next: AtomicU64,
 }
 
@@ -114,8 +146,8 @@ impl Drop for Holds {
     fn drop(&mut self) {
         self.door.shut.store(true, Ordering::SeqCst);
         // Everyone was told goodbye before this: what is still in the pipe has a moment, and then the sockets end.
-        for stream in held(&self.door.open).values() {
-            let _ = stream.shutdown(Shutdown::Read);
+        for place in held(&self.door.open).values() {
+            let _ = place.stream.shutdown(Shutdown::Read);
         }
         let _ = TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, self.port)), KNOCK);
     }
@@ -147,7 +179,6 @@ pub fn open(behind: Box<dyn Behind>, id: &str, port: u16, lan: bool) -> Result<H
         pings: Mutex::default(),
         shut: AtomicBool::new(false),
         open: Mutex::default(),
-        count: AtomicUsize::new(0),
         next: AtomicU64::new(1),
     });
     let hall = Arc::clone(&door);
@@ -168,31 +199,37 @@ pub fn open(behind: Box<dyn Behind>, id: &str, port: u16, lan: bool) -> Result<H
     Ok(Holds { door, port })
 }
 
-/// A connection given a thread of its own, unless there are too many.
+/// A connection given a thread of its own, and a place: a stranger's, when there is none left.
 fn let_in(door: &Arc<Door>, stream: TcpStream) {
-    if door.count.fetch_add(1, Ordering::SeqCst) >= MOST {
-        door.count.fetch_sub(1, Ordering::SeqCst);
-        return;
-    }
-    let mine = Arc::clone(door);
+    let (Ok(copy), Ok(from)) = (stream.try_clone(), stream.peer_addr()) else { return };
+    let from = from.ip().to_string();
+    let own = lounge_gate::parse(&from).filter(|ip| !ip.loopback()).map(|_| lounge_gate::counted_as(&from, None));
     let number = door.next.fetch_add(1, Ordering::SeqCst);
-    if let Ok(copy) = stream.try_clone() {
-        held(&door.open).insert(number, copy);
-    }
-    let answers = move || {
-        struct Leaves(Arc<Door>, u64);
-        impl Drop for Leaves {
-            fn drop(&mut self) {
-                held(&self.0.open).remove(&self.1);
-                self.0.count.fetch_sub(1, Ordering::SeqCst);
-            }
+    {
+        let mut open = held(&door.open);
+        if let Some(own) = &own
+            && open.values().filter(|p| !p.known && p.is_of(own)).count() >= EACH
+        {
+            lets_go(&mut open, |_, p| p.is_of(own));
         }
-        let _leaves = Leaves(Arc::clone(&mine), number);
-        let _ = mine.serve(stream, number);
-    };
-    if thread::Builder::new().name("a guest of the Lounge".into()).spawn(answers).is_err() {
-        held(&door.open).remove(&number);
-        door.count.fetch_sub(1, Ordering::SeqCst);
+        if open.len() >= MOST && !lets_go(&mut open, |_, _| true) {
+            return;
+        }
+        open.insert(number, Place { stream: copy, own, who: None, known: false });
+    }
+    let leaves = Leaves(Arc::clone(door), number);
+    // A thread that cannot be had lets go of what it was given, its place too.
+    let _ = thread::Builder::new().name("a guest of the Lounge".into()).spawn(move || {
+        let _ = leaves.0.serve(stream, &from, number);
+    });
+}
+
+/// A connection's place, given back when it is done with.
+struct Leaves(Arc<Door>, u64);
+
+impl Drop for Leaves {
+    fn drop(&mut self) {
+        held(&self.0.open).remove(&self.1);
     }
 }
 
@@ -257,7 +294,8 @@ impl Answer {
         self
     }
 
-    fn write(&self, to: &mut impl Write, goes_on: bool) -> io::Result<()> {
+    fn write(&self, to: &TcpStream, goes_on: bool) -> io::Result<()> {
+        let until = Instant::now() + time_for(self.body.len());
         let reason = match self.status {
             200 => "OK",
             204 => "No Content",
@@ -281,12 +319,33 @@ impl Answer {
             let _ = write!(head, "Content-Length: {}\r\n", self.body.len());
         }
         head.push_str(if goes_on { "Connection: keep-alive\r\n\r\n" } else { "Connection: close\r\n\r\n" });
-        to.write_all(head.as_bytes())?;
-        if !matches!(self.status, 204 | 304) {
-            to.write_all(&self.body)?;
-        }
-        to.flush()
+        send(to, head.as_bytes(), until)?;
+        if matches!(self.status, 204 | 304) { Ok(()) } else { send(to, &self.body, until) }
     }
+}
+
+/// How long a body so long may take to be read.
+fn time_for(length: usize) -> Duration {
+    WRITE_TIME + Duration::from_secs(u64::try_from(length / SLOWEST).unwrap_or(u64::MAX))
+}
+
+/// All of it written by `until`, however little is read of it at a time.
+fn send(mut to: &TcpStream, mut bytes: &[u8], until: Instant) -> io::Result<()> {
+    while !bytes.is_empty() {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        // Set on the very handle that writes: one set on a copy is not heard of on Windows.
+        to.set_write_timeout(Some(left))?;
+        match to.write(&bytes[..bytes.len().min(64 * 1024)]) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(n) => bytes = &bytes[n..],
+            Err(why) if why.kind() == io::ErrorKind::Interrupted => {}
+            Err(why) => return Err(why),
+        }
+    }
+    Ok(())
 }
 
 fn wrong(what: &str) -> io::Error {
@@ -413,17 +472,19 @@ fn kind(path: &str) -> (&'static str, bool) {
 
 impl Door {
     /// A connection's requests, one after another, until it ends or a socket takes it over.
-    fn serve(self: &Arc<Self>, stream: TcpStream, number: u64) -> io::Result<()> {
+    fn serve(self: &Arc<Self>, stream: TcpStream, from: &str, number: u64) -> io::Result<()> {
         stream.set_nodelay(true)?;
-        stream.set_write_timeout(Some(WRITE_TIME))?;
-        let from = stream.peer_addr()?.ip();
-        let mut to = stream.try_clone()?;
+        let to = stream.try_clone()?;
         let mut reads = BufReader::new(stream);
         while let Some(asked) = head(&mut reads)? {
             if self.shut.load(Ordering::SeqCst) {
                 return Ok(());
             }
-            let who = lounge_gate::counted_as(&from.to_string(), asked.header(lounge_gate::HEADER));
+            let who = lounge_gate::counted_as(from, asked.header(lounge_gate::HEADER));
+            if !self.takes(number, &who, self.signed_in(&asked)) {
+                let full = "Too many are here from your address: try again in a moment";
+                return Answer::words(429, full).with("Retry-After", "5").write(&to, false);
+            }
             if asked.method == "GET" && asked.path == "/ws" {
                 return self.socket(&asked, reads, to, number);
             }
@@ -441,12 +502,30 @@ impl Door {
                 ("GET", _) => self.get(&asked, &who),
                 _ => Answer::empty(405),
             };
-            answer.write(&mut to, goes_on)?;
+            answer.write(&to, goes_on)?;
             if !goes_on {
                 return Ok(());
             }
+            self.waits(number);
         }
         Ok(())
+    }
+
+    /// A place taken for a request of `who`'s: a stranger's address over its count lets go of its oldest, and one let in is
+    /// refused. False when there is none for it, or its own was given to another meanwhile.
+    fn takes(&self, number: u64, who: &str, known: bool) -> bool {
+        let mut open = held(&self.open);
+        let Some(mine) = open.get_mut(&number) else { return false };
+        (mine.who, mine.known) = (Some(who.to_string()), known);
+        let theirs = open.values().filter(|p| p.known == known && p.is_of(who)).count();
+        theirs <= EACH || !known && lets_go(&mut open, |n, p| n != number && p.is_of(who))
+    }
+
+    /// The request is answered: until the next, the place is nobody's of the tunnel's visitors.
+    fn waits(&self, number: u64) {
+        if let Some(mine) = held(&self.open).get_mut(&number) {
+            (mine.who, mine.known) = (None, false);
+        }
     }
 
     fn get(&self, asked: &Asked, who: &str) -> Answer {
@@ -615,20 +694,20 @@ impl Door {
         self: &Arc<Self>,
         asked: &Asked,
         reads: BufReader<TcpStream>,
-        mut to: TcpStream,
+        to: TcpStream,
         number: u64,
     ) -> io::Result<()> {
         let key = asked.header("sec-websocket-key").filter(|_| asked.says("upgrade", "websocket"));
         let Some(key) = key.filter(|_| asked.header("sec-websocket-version") == Some("13")) else {
-            return Answer::empty(400).write(&mut to, false);
+            return Answer::empty(400).write(&to, false);
         };
-        to.write_all(ws::accepts(key).as_bytes())?;
+        send(&to, ws::accepts(key).as_bytes(), Instant::now() + WRITE_TIME)?;
         let token = asked.cookie(COOKIE).unwrap_or_default().to_string();
         let origin = asked.header("origin").and_then(|o| o.split_once("://")).map(|(_, rest)| host_of(rest));
         let host = asked.header("host").map(host_of);
         let same = matches!((origin, host), (Some(o), Some(h)) if !o.is_empty() && o.eq_ignore_ascii_case(h));
         if !same || !self.goes_on(&token) {
-            return ws::refuse(&mut to, "Enter the passcode first");
+            return ws::refuse(&to, "Enter the passcode first");
         }
         let (door, mine) = (Arc::clone(self), token.clone());
         let says = ws::says(to, Box::new(move || door.goes_on(&mine)))?;
@@ -660,3 +739,6 @@ fn body_of(from: &mut BufReader<TcpStream>, length: usize) -> io::Result<Vec<u8>
     }
     Ok(body)
 }
+
+#[cfg(test)]
+mod tests;

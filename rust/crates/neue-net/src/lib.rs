@@ -15,8 +15,8 @@
 
 pub mod browser;
 mod devtools;
-pub mod door;
 pub mod knock;
+pub mod lounge_door;
 pub mod page_scripts;
 pub mod releases;
 pub mod table;
