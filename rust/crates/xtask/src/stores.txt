@@ -175,7 +175,7 @@ duel/coach/*.json | Replays reviewed | opened | neue-pages/src/pages/duel/review
   neue/duel/Reviews.kt : *.json @"duel"
 duel/series/*.json | Two versions of a deck played against each other | opened | neue-pages/src/mapper/series.rs :: series_compare::FOLDER
   neue/duel/Series.kt : *.json @"duel"
-duel/search/value-*.json | Versions of the app's own player | opened | neue-pages/src/pages/duel/reviews.rs :: search_version::decode
+duel/search/value-*.json | Versions of the app's own player | opened | neue-pages/src/ai/ladder.rs :: search_version::decode
   core/duel/search/SearchVersion.kt : value-*.json
 duel/ladder.json | The app's own players, rated | format | neue-core/src/duel/search/ladder/ladder.rs :: pub fn decode
   core/duel/search/ladder/Ladder.kt : ladder.json
@@ -251,7 +251,7 @@ companion/match.json | The Duel Companion's match | opened | neue-host/src/compa
 seminar-audio/*/ | The sound of a seminar, and one not finished | format | neue-core/src/ai/seminar/seminar.rs :: seminar-audio
   core/ai/seminar/Seminar.kt : */*.wav .timeline.json
   core/ai/seminar/SeminarAudio.kt : .raw.wav
-  neue/seminar/Seminars.kt : *.raw.wav *.wav .raw.wav @SeminarPaths.AUDIO @SeminarPaths.audio(deck, id @SeminarPaths.audio(s.deck, s.id @SeminarPaths.duel(r.deckId, r.id, g.header.id.ifBlank @SeminarPaths.duel(s.deck, s.id, duelId @SeminarPaths.duelsDir(s.deck, s.id @SeminarPaths.working(deckNow, seminar.id @SeminarPaths.working(s.deck, s.id @SeminarPaths.audioDir(r.deckId
+  neue/seminar/Seminars.kt : *.json *.raw.wav *.wav .raw.wav @SeminarPaths.AUDIO @SeminarPaths.audio(deck, id @SeminarPaths.audio(s.deck, s.id @SeminarPaths.duel(r.deckId, r.id, g.header.id.ifBlank @SeminarPaths.duel(s.deck, s.id, duelId @SeminarPaths.duelsDir(s.deck, s.id @SeminarPaths.working(deckNow, seminar.id @SeminarPaths.working(s.deck, s.id @SeminarPaths.audioDir(r.deckId
   neue/ai/AiFiles.kt : @SeminarPaths.audioDir(deckId
 lab/ | Trials of Ai's own workings | opened | neue-pages/src/ai/lab/mod.rs :: LabPaths::LOG
   core/ai/lab/LabTrial.kt : decisions.jsonl kept.jsonl log.jsonl spend.json trials/*/judge.json trials/*/picks.json trials/*/reading.json trials/*/trial.json variants/*.json

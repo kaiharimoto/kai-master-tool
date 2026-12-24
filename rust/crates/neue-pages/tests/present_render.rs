@@ -4,7 +4,6 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -23,9 +22,8 @@ use neue_pages::present::holder::Presentations;
 use neue_pages::present::service::Source;
 use neue_pages::present::takes::{self, Takes};
 use neue_takes::frames::{Reader, Track};
-use neue_takes::program::Program;
 use neue_takes::store::{HALF, Store};
-use neue_takes::video::{Cutting, Film, Shape, Studio, Video};
+use neue_takes::video::{Film, Shape, Studio, Video};
 use skia_safe::{AlphaType, ColorType, ImageInfo};
 
 /// A studio that keeps what it is handed, and goes wrong as it is told to.

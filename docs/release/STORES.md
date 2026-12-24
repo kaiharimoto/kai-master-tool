@@ -84,7 +84,7 @@ another thing's own id.
 | `duel/combos/*.json` | Combos recorded for a deck | `neue-pages/src/pages/duel/combos.rs` |
 | `duel/coach/*.json` | Replays reviewed | `neue-pages/src/pages/duel/reviews.rs` |
 | `duel/series/*.json` | Two versions of a deck played against each other | `neue-pages/src/mapper/series.rs` |
-| `duel/search/value-*.json` | Versions of the app's own player | `neue-pages/src/pages/duel/reviews.rs` |
+| `duel/search/value-*.json` | Versions of the app's own player | `neue-pages/src/ai/ladder.rs` |
 | `duel/puzzles/*.json` | Positions saved as puzzles | `neue-pages/src/mapper/puzzles.rs` |
 | `duel/net/seat-*.txt` | The seat held at somebody's table | `neue-pages/src/pages/duel/net.rs` |
 | `effects/*.js, asked.json, played.json` | Card effects written, asked for and marked | `neue-pages/src/effects/mod.rs` |
