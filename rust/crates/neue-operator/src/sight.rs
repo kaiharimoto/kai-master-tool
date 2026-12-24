@@ -8,6 +8,7 @@
 //! tip says, that a second button opens a menu, and that something stands over it. It does not say what Kotlin's does: the
 //! window's own bars, which control holds the focus, what is selected or checked, and which part stands in which.
 
+use neue_core::ai::withheld;
 use neue_core::kotlin;
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
 use neue_kit::layout::{Placed, Property};
@@ -120,6 +121,35 @@ pub fn shot(window: (u32, u32), crop: Option<ShotBox>, paint: impl FnOnce(&Canva
     Ok(Shot { jpeg, window, part, pixels, size })
 }
 
+/// How far past its edge a key is covered: what is drawn there is smoothed into its neighbours.
+const EDGE: f32 = 4.0;
+
+/// `JpegFit.covered`: one flat grey box over each of `spots`, shown or as dots, so that neither a key nor how long it is is told;
+/// in the picture handed on alone, before anything is cut from it, made smaller, kept or compared.
+pub fn cover(canvas: &Canvas, spots: &[[f32; 4]]) {
+    for [left, top, right, bottom] in spots {
+        canvas.save();
+        canvas.clip_rect(Rect::new(left - EDGE, top - EDGE, right + EDGE, bottom + EDGE), None, false);
+        // Cleared, so that nothing under it is left at all.
+        canvas.clear(Color::from_rgb(128, 128, 128));
+        canvas.restore();
+    }
+}
+
+/// From this many characters a key is looked for inside other words too.
+const PART: usize = 4;
+
+/// `WindowSight.seen`: what is read, or that it is withheld: one of `keys` on the page, as it is or as dots, whose number
+/// tells its length.
+fn seen(text: &str, keys: &[&str]) -> Option<String> {
+    let dots = text.chars().count();
+    let all = dots > 0 && text.chars().all(|c| c == '\u{2022}');
+    // A page draws a dot for a letter as Compose counts them, or as Rust does.
+    let hides = |key: &str| all && (kotlin::length(key) == dots || key.chars().count() == dots);
+    let holds = |key: &&str| text == *key || (kotlin::length(key) >= PART && text.contains(*key)) || hides(key);
+    keys.iter().any(holds).then(|| withheld::KEY.to_string())
+}
+
 fn pixels(r: [f32; 4]) -> Option<ShotBox> {
     let [left, top, right, bottom] = r;
     // What is scrolled away or covered by its clip is there to be read, and nowhere to be pressed.
@@ -185,7 +215,11 @@ pub fn tree(title: &str, window: (u32, u32), page: &Placed) -> SightNode {
     let (cards, fields) = (page.targets(builder::TARGET), page.targets("field:"));
     let mut inside: Vec<Vec<String>> = vec![Vec::new(); presses.len()];
     let mut texts = Vec::new();
-    for reading in page.readings() {
+    let keys: Vec<&str> = page.keys_shown().into_iter().map(|(_, words)| words).collect();
+    for mut reading in page.readings() {
+        if let Some(withheld) = seen(&reading.value, &keys) {
+            reading.value = withheld;
+        }
         // The smallest thing to press that has the whole of it: what is painted over both says nothing of whose words they are.
         let on = (0..presses.len())
             .filter(|i| offered(presses[*i].0) && covers(presses[*i].1, reading.exact) && !empty(reading.exact))
@@ -226,6 +260,8 @@ pub fn tree(title: &str, window: (u32, u32), page: &Placed) -> SightNode {
             continue;
         }
         let mut node = pressed(press, *at, words);
+        node.name = seen(&node.name, &keys).unwrap_or(node.name);
+        node.description = seen(&node.description, &keys).unwrap_or(node.description);
         // Something painted after it takes a press anywhere on it: a dialog, a menu, the ground of either.
         if node.bounds.is_some() && presses[n + 1..].iter().any(|(_, over)| covers(*over, *at)) {
             let says = if node.description.is_empty() { "" } else { "; " };

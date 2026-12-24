@@ -3,12 +3,16 @@
 mod desk;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use desk::{http, now, rpc};
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
+use neue_net::tunnel::Tunnel;
 use neue_operator::center::{Center, Outside};
+use neue_operator::desk::{Install, Launch};
 use neue_operator::window::Window;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
@@ -25,6 +29,14 @@ struct Seat {
 
 impl Seat {
     fn new() -> Self {
+        Self::with(None)
+    }
+
+    fn with(tunnel: Option<Tunnel>) -> Self {
+        Self::over(tunnel, None)
+    }
+
+    fn over(tunnel: Option<Tunnel>, launch: Option<Arc<dyn Launch>>) -> Self {
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
@@ -41,6 +53,12 @@ impl Seat {
             zone: |_| 0,
             says: Arc::new(|_| {}),
             window: Window::default(),
+            tunnel,
+            knocks: |_| Ok((530, String::new())),
+            crews: None,
+            launch,
+            releases: None,
+            runs: None,
             changed: Box::new(move || shown.wake()),
         });
         operator::stands(&mut host.app, Arc::clone(&center) as Arc<dyn AtDesk>);
@@ -63,7 +81,7 @@ impl Seat {
         let [left, top, right, bottom] = at.unwrap_or_else(|| panic!("nothing to press called {name}"));
         let (x, y) = (f32::midpoint(left, right), f32::midpoint(top, bottom));
         // One press arriving twice is one, so the next is a moment after.
-        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::thread::sleep(Duration::from_millis(30));
         self.host.dispatch(Input::Moved(x, y));
         self.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
         self.host.dispatch(Input::Released(x, y, Button::Primary));
@@ -144,4 +162,142 @@ fn a_window_with_no_operator_says_the_section_is_not_here() {
     seat.settings();
     assert!(seat.shows("Let Claude work in this app") && seat.shows("Not in this version yet"));
     assert!(seat.host.lay_out().expect("a page").placed.press_at("settings:operator:on:on").is_none());
+}
+
+#[test]
+fn the_door_its_hostname_and_the_test_are_the_persons_to_set() {
+    // A window with no tunnel to run says so in their places.
+    let mut seat = Seat::new();
+    seat.settings();
+    assert!(seat.shows("Through your door") && seat.host.lay_out().expect("a page").placed.press_at(DOOR).is_none());
+    let start = |_: &str, _: neue_net::tunnel::Line, _: neue_net::tunnel::Ended| {
+        Ok(Box::new(|| {}) as Box<dyn FnOnce() + Send>)
+    };
+    let mut seat = Seat::with(Some(Tunnel::new(Box::new(start), Box::new(|| None))));
+    seat.settings();
+    assert!(seat.shows("Closed") && seat.shows("https://<hostname>/mcp"));
+    seat.press(DOOR);
+    seat.press("settings:operator:only:off");
+    let operator = seat.host.app.settings().operator.clone();
+    assert!(operator.door && !operator.only_claude && !operator.on, "each its own switch");
+    assert!(seat.shows("Open to the tunnel"));
+    // With no hostname there is nothing to test or copy.
+    seat.press("settings:operator:test");
+    assert!(!seat.center.view().checking && seat.center.view().check.is_none());
+    assert!(seat.host.lay_out().expect("a page").placed.press_at("settings:operator:copy-connector").is_none());
+    // A whole address is kept as its name, and what is no name as none.
+    let typed = |seat: &mut Seat, words: &str| {
+        seat.press("settings:operator:hostname");
+        seat.host.dispatch(Input::Key("a", true, false, false));
+        seat.host.dispatch(Input::Typed(words));
+        seat.host.dispatch(Input::Key("enter", false, false, false));
+        seat.host.app.settings().operator.hostname.clone()
+    };
+    assert_eq!(typed(&mut seat, "https://Desk.Example.com/mcp"), "desk.example.com");
+    assert_eq!(typed(&mut seat, "not a name"), "");
+    assert_eq!(typed(&mut seat, "desk.example.com"), "desk.example.com");
+    seat.press("settings:operator:copy-connector");
+    assert_eq!(seat.copied(), "https://desk.example.com/mcp");
+    #[allow(clippy::disallowed_types)] // Only to be told of a port nobody has.
+    let free = std::net::TcpListener::bind("127.0.0.1:0").expect("a port").local_addr().expect("its address").port();
+    seat.host.app.update_settings(|s| (s.operator.port, s.operator.on) = (i32::from(free), true));
+    seat.follow();
+    assert!(seat.shows("No tunnel token yet: paste it in Settings"), "what the tunnel says stands under its door");
+    seat.press("settings:operator:test");
+    let begun = std::time::Instant::now();
+    while seat.center.view().check.is_none() {
+        assert!(begun.elapsed() < std::time::Duration::from_secs(20), "it never came");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    seat.host.tick();
+    assert!(seat.shows("Not reached") && seat.shows("Cloudflare reached no tunnel for desk.example.com (530)"));
+}
+
+const DOOR: &str = "settings:operator:door:on";
+
+/// How the system starts an app that is made up.
+#[derive(Default)]
+struct Starts {
+    can: bool,
+    left: AtomicBool,
+    fails: AtomicBool,
+    asked: Mutex<Vec<bool>>,
+}
+
+impl Launch for Starts {
+    fn can_keep_running(&self) -> bool {
+        self.can
+    }
+    fn keep_running(&self, on: bool) -> Result<(), String> {
+        self.asked.lock().expect("the record").push(on);
+        if self.fails.load(Ordering::SeqCst) { Err("the system said no".into()) } else { Ok(()) }
+    }
+    fn keep_running_left(&self) -> bool {
+        self.left.load(Ordering::SeqCst)
+    }
+    fn extension(&self) -> &'static str {
+        "msi"
+    }
+    fn can_install(&self) -> Result<(), String> {
+        Err("Nothing is installed by this one.".into())
+    }
+    fn install(&self, _: &Install<'_>) -> Result<(), String> {
+        unreachable!("nobody asks for one here")
+    }
+    fn end(&self) {}
+}
+
+#[test]
+fn keep_neue_running_is_made_to_match_its_switch_and_what_was_left_is_taken_away() {
+    let starts = Arc::new(Starts { can: true, ..Starts::default() });
+    let mut h = Seat::over(None, Some(Arc::clone(&starts) as Arc<dyn Launch>));
+    let asked = |h: &mut Seat, want: &[bool]| {
+        let began = Instant::now();
+        while *starts.asked.lock().expect("the record") != want {
+            assert!(began.elapsed() < Duration::from_secs(10), "{:?} never was {want:?}", starts.asked);
+            h.follow();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    h.settings();
+    assert!(h.shows("Keep Neue running") && h.host.laid().is_some());
+    asked(&mut h, &[]);
+    h.press("settings:operator:keep:on");
+    assert!(h.host.app.settings().operator.keep_running);
+    asked(&mut h, &[true]);
+    assert!(h.shows("Registered"));
+    // Another of its switches asks nothing more of the system.
+    h.host.app.update_settings(|s| s.operator.only_claude = false);
+    h.follow();
+    starts.fails.store(true, Ordering::SeqCst);
+    h.press("settings:operator:keep:off");
+    asked(&mut h, &[true, false]);
+    let began = Instant::now();
+    while !h.shows("Could not remove it: the system said no") {
+        assert!(began.elapsed() < Duration::from_secs(10), "it is said");
+        h.follow();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    // The next start: off, and nothing left of it, asks nothing; something left is taken away once, here or on a build that
+    // could not register it.
+    for (left, can, want) in [(false, true, &[][..]), (true, true, &[false]), (true, false, &[false])] {
+        let starts = Arc::new(Starts { can, left: left.into(), ..Starts::default() });
+        let mut h = Seat::over(None, Some(Arc::clone(&starts) as Arc<dyn Launch>));
+        for _ in 0..40 {
+            h.follow();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(*starts.asked.lock().expect("the record"), want, "left: {left}, can: {can}");
+    }
+    // On a build that cannot, the switch is not offered, and one set elsewhere registers nothing.
+    let starts = Arc::new(Starts::default());
+    let mut h = Seat::over(None, Some(Arc::clone(&starts) as Arc<dyn Launch>));
+    h.settings();
+    h.host.app.update_settings(|s| s.operator.keep_running = true);
+    for _ in 0..40 {
+        h.follow();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(starts.asked.lock().expect("the record").is_empty() && !h.shows("Registered"));
 }

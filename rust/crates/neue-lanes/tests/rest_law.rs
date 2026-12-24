@@ -111,16 +111,27 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-net/src/ws.rs", 2, "for a friend's next word, a ping between, and once for the last words to go out"),
     (
         "neue-operator/src/center.rs",
-        2,
-        "once before a port or the tunnel is tried again, and once an hour for a missed check-in",
+        4,
+        "once before a port or the tunnel is tried again, once an hour for a missed check-in, every half hour while the door \
+         is on for a tunnel nobody came through, and a second for the answer \
+         of the call that turned it off to get out",
     ),
     (
         "neue-operator/src/inbox.rs",
         1,
         "for a message, at most as long as whoever reads it said, or until the server stops",
     ),
+    (
+        "neue-operator/src/operate/versions.rs",
+        3,
+        "a moment before the app closes and fifteen seconds after, and every five while an update or a restart waits for work",
+    ),
     ("neue-operator/src/server.rs", 1, "five moments at most, for this app's own last server to let go of the port"),
-    ("neue-operator/src/window.rs", 1, "for the window's answer, five seconds at most"),
+    (
+        "neue-operator/src/window.rs",
+        3,
+        "for the window's answer, a minute and a half at most, or as long as a look is worth",
+    ),
     ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
     (
         "neue-pages/src/art_library.rs",
@@ -239,7 +250,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-app/src/talk.rs", 1, "the run said something"),
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
-    ("wake(", "neue-operator/src/window.rs", 1, "the window is asked something"),
+    (
+        "wake(",
+        "neue-operator/src/window.rs",
+        2,
+        "the window is asked something, and did something it is to keep and draw",
+    ),
     ("wake(", "neue-pages/src/ai/course/replays.rs", 1, "a replay is on the table, and the page is to turn to it"),
     ("wake(", "neue-pages/src/ai/crews/mod.rs", 1, "something of the crews that is shown is another"),
     (

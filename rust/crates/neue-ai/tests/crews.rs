@@ -282,6 +282,26 @@ fn a_note_written_while_its_reader_waits_is_handed_over() {
     assert_eq!(room.tool("s-note", "agent_inbox", "{}").content, "No new messages.", "and once");
 }
 
+/// `providersBegunOn`: where its tasks began, whatever is used now, read from its log before the crew is opened and from the crew
+/// after; and a log that does not read is never one that says nothing.
+#[test]
+fn where_a_crews_tasks_began_is_known_before_it_is_taken_up_again() {
+    let room = Room::new();
+    killed(&room, "s-res", "");
+    let shell = AiConnection { provider: "codex".into(), ..connection("c-made") };
+    held(&room.desk.prefs).connections = vec![connection("c-panel"), shell];
+    let began = |of: &str, task| room.crews.providers_begun_on(of, task);
+    assert_eq!(began("s-res", None), Ok(vec!["codex".to_string()]));
+    assert_eq!(
+        (began("s-res", Some("t1")), began("s-res", Some("t9"))),
+        (Ok(vec!["codex".to_string()]), Ok(Vec::new()))
+    );
+    assert!(!room.crews.has("s-res"), "asking opens nothing");
+    assert_eq!(began("s-none", None), Ok(Vec::new()));
+    let _ = room.crews.of("s-res");
+    assert_eq!(began("s-res", None), Ok(vec!["codex".to_string()]));
+}
+
 /// `aTaskWhoseConnectionIsGoneStaysStopped`.
 #[test]
 fn a_task_whose_connection_is_gone_stays_stopped() {

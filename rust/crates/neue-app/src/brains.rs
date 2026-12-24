@@ -12,7 +12,7 @@ use neue_core::ai::brain::sleep::sleep::SleepRecord;
 use neue_core::ai::playbook::playbook::{Play, Playbook};
 use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::swarm::campaign::RouteStep;
-use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
+use neue_core::ai::swarm::keep::keep_journal::{DESK, JournalOutcome, OPERATOR};
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
@@ -27,6 +27,7 @@ use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use super::crashes;
+use super::launch::Launches;
 
 /// What a campaign holds this computer awake for, as the system shows it.
 const AWAKE: &str = "A Heavy Swarm campaign is running";
@@ -153,9 +154,8 @@ impl swarm::Home for Brains {
         self.awake().release();
     }
 
-    /// The preview never starts itself: the app the person has does.
     fn login_start(&self, on: bool) -> Option<String> {
-        on.then(|| "Starting at login is not in this version yet.".to_string())
+        Launches::new(self.root.clone()).login_start(on)
     }
 
     fn login_start_is(&self, on: bool) {
@@ -253,6 +253,14 @@ impl Standing {
     fn swarms(&self) -> &Swarms {
         self.made.get_or_init(|| (self.makes)())
     }
+
+    /// `reverse(campaign, n, to, DecidedBy.OPERATOR, why)`: decided by Claude at the desk for the person, and written down so: its
+    /// gates run as they do for them.
+    pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str) -> String {
+        let by = Said { device: OPERATOR, why, sampled: false };
+        let said = self.swarms().reverse(row, to, by, None, &Stop::new());
+        said.unwrap_or_else(|_| "Stopped.".to_string())
+    }
 }
 
 impl Campaigns for Standing {
@@ -290,7 +298,7 @@ impl Campaigns for Standing {
 
     fn reverse(&self, campaign: &str, n: i32, keep: bool) -> String {
         let to = if keep { JournalOutcome::Kept } else { JournalOutcome::Undone };
-        let by = Said { device: neue_core::ai::swarm::keep::keep_journal::DESK, why: "", sampled: false };
+        let by = Said { device: DESK, why: "", sampled: false };
         let said = self.swarms().reverse((campaign, n), to, by, None, &Stop::new());
         said.unwrap_or_else(|_| "Stopped.".to_string())
     }
@@ -311,5 +319,9 @@ impl Campaigns for Standing {
         if let Some(swarms) = self.made.get() {
             swarms.keep_awake_changed(on);
         }
+    }
+
+    fn login_start(&self, on: bool) -> Option<String> {
+        self.swarms().set_login_start(on)
     }
 }

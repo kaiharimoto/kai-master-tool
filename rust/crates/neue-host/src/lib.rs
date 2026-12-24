@@ -42,6 +42,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use neue_core::companion::session::RoundInstant;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
 use neue_core::model::card::{CardId, Format};
 use neue_core::model::card_art;
@@ -168,11 +169,22 @@ struct Other {
     wanted: Vec<(i32, String)>,
 }
 
+/// How the app closes by itself, everything it owes kept first and no person having quit it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaves {
+    /// It opens again, as it was started.
+    Again,
+    /// A script waits for it to go, and starts what is to run then.
+    HandedOver,
+}
+
 /// The app hosted: its state, its pictures and its hands, the page as last laid out, and when the deck is next
 /// saved.
 #[allow(clippy::struct_excessive_bools)] // Facts of the window and what stands on it, each read alone.
 pub struct Host {
     fonts: Fonts,
+    /// How the app is to close by itself; none while it is to stay.
+    pub leaves: Option<Leaves>,
     /// The app: the builder's state, the cards' pictures and the hands, and what the pages share.
     pub app: App,
     /// The window's frame and its pages.
@@ -277,6 +289,7 @@ impl Host {
         ground.on_a_thread(loaded.app.waker.clone());
         let mut host = Host {
             fonts,
+            leaves: None,
             app: loaded.app,
             shell: Shell::new(),
             pictures,
@@ -1040,6 +1053,25 @@ impl Host {
             Input::Left => self.ground.points(None, nanos(time)),
             _ => {}
         }
+        self.after(outcome, filled, beside)
+    }
+
+    /// One of the desk's actions done for Claude at the desk (`OperatorActing.asOperator { h.run(action) }`), as its key does it;
+    /// none while there is no window for it to be done in.
+    pub fn act(&mut self, action: DeskAction) -> Option<Outcome> {
+        let time = self.now();
+        self.lay_out()?;
+        let laid = self.laid.as_ref()?;
+        let filled = self.app.immersive();
+        self.app.at_desk = true;
+        let outcome = self.shell.act(&mut self.app, &laid.drawn(), action, time);
+        self.app.at_desk = false;
+        Some(self.after(outcome, filled, true))
+    }
+
+    /// What an input or an action came to: the page laid out again if it changed, and its edits kept a moment later. `filled` is
+    /// whether the page filled the screen before it, `beside` whether the window beside this one is to be drawn again.
+    fn after(&mut self, outcome: Outcome, filled: bool, beside: bool) -> Outcome {
         if outcome.redraw && self.app.immersive() != filled {
             // The window is about to have another size: the page is laid out once, at that one.
             self.invalidate_own();
