@@ -238,3 +238,4 @@ security session's.
   `fcf0a7c87` on `rust-work/r68a`: preview, duel_page and neue-app pass. Waiting: B324's next hash on `hunt/pages`, and r67c's five.
 - **04:38 UTC.** `ef46cdcd0` on `hunt/platform` (B541 to B543): yes, that commit alone. Its guard and app tests pass; the Windows line
   was type-checked by itself for a Windows target.
+- **04:41 UTC.** The yes on `rust-work/r68a` moves to `97f3d189f`.
