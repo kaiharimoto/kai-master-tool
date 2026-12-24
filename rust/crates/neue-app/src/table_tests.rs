@@ -61,6 +61,7 @@ fn table(mind: impl Fn(&str) -> Says + Send + Sync + 'static) -> (Room, Arc<Mute
     room.host.dispatch(Input::Tick);
     let seat = |seat: i32, name: &str| SeatSetup {
         name: name.into(),
+        deck_id: Some(format!("deck-{seat}")),
         deck_name: format!("Deck {seat}"),
         main: (1..=8).flat_map(|i| [code(seat, i); 5]).collect(),
         ..SeatSetup::default()
@@ -376,4 +377,37 @@ fn ai_never_searches_from_the_persons_seat_without_full_knowledge() {
             assert!(!said[0].content.contains(&name), "it names {name}");
         }
     }
+}
+
+/// The guide of the deck Ai plays is told once a conversation, never the person's, and stands again beside a summary of the
+/// turns that held it.
+#[test]
+fn its_decks_guide_is_told_once_and_outlives_a_summary() {
+    let (mut room, asked) = table(|body| {
+        let sums = body.contains(&neue_core::ai::compaction::SUMMARY_ASK[..24]);
+        Says::Words(if sums { "They spoke of turns." } else { "So." })
+    });
+    room.root.create_dir("ai/guides").expect("a folder");
+    room.root.write("ai/guides/deck-1.md", b"# Guide\n\n- Blow the low note first.\n").expect("kept");
+    room.root.write("ai/guides/deck-0.md", b"# Guide\n\n- Light the red one last.\n").expect("kept");
+    for _ in 0..2 {
+        key(&mut room, "y", false);
+        idle(&mut room);
+    }
+    let bodies = asked.lock().expect("held").clone();
+    assert!(last(&bodies[0]).contains("Blow the low note first."), "{}", last(&bodies[0]));
+    assert!(!last(&bodies[1]).contains("Blow the low note first."), "once a conversation");
+    // Its model holds little, so the start is soon summed up.
+    room.host.app.update_settings(|s| s.ai.connections[0].window = Some(9_000));
+    let summary = (0..12).find_map(|_| {
+        key(&mut room, "y", false);
+        idle(&mut room);
+        room.talk().map(|talk| talk.summary).filter(|summary| !summary.is_empty())
+    });
+    let summary = summary.expect("a summary");
+    assert!(summary.contains("They spoke of turns.") && summary.contains("Blow the low note first."), "{summary}");
+    assert!(
+        asked.lock().expect("held").iter().all(|body| !body.contains("Light the red one last.")),
+        "never the person's"
+    );
 }

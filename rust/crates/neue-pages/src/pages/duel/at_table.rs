@@ -477,6 +477,13 @@ fn guide_block(app: &mut App, decks: &[Known]) -> String {
     blocks.filter(|block| !kotlin::is_blank(block)).collect::<Vec<_>>().join("\n\n")
 }
 
+/// `duelGuide()`'s block for Ai at the table now; none where there is no table of its, or nothing is known of its deck.
+pub(crate) fn guide(app: &mut App) -> Option<String> {
+    app.held::<Duels>()?;
+    let (_, decks) = duels(app, |d, app| d.guides(app))?;
+    Some(guide_block(app, &decks)).filter(|block| !kotlin::is_blank(block))
+}
+
 fn duels<R>(app: &mut App, does: impl FnOnce(&mut Duels, &mut App) -> R) -> R {
     app.with(does)
 }
