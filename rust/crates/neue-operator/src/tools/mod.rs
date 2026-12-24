@@ -13,9 +13,9 @@ use neue_core::ai::chat::{Image, ToolResult, ToolUse};
 use neue_core::ai::feedback;
 use neue_core::ai::tool_spec::{self, ToolSpec};
 use neue_core::ai::web::untrusted;
-use neue_core::json::{self, Element, Object};
+use neue_core::json::{Element, Object};
 use neue_core::kotlin;
-use neue_core::operator::desk_sight::{self, ShotBox};
+use neue_core::operator::desk_sight::{self, ShotBox, SightNode};
 use neue_core::operator::operator_digest::{self, HOUR_MS};
 use neue_core::operator::operator_door::Way;
 use neue_core::operator::operator_inbox::{
@@ -30,15 +30,12 @@ mod runs;
 
 use crate::desk::Desk;
 use crate::files::{Files, Found, Kid, size};
+use crate::keys::Keys;
 use crate::sight::{self, Shot};
 use crate::words::{Glob, cut, take};
 
 /// `SHOTS_KEPT`: pictures kept for `compare_to`, in memory only.
 pub const SHOTS_KEPT: usize = 6;
-/// `WITHHELD`.
-pub const WITHHELD: &str = "[a key, withheld]";
-/// `MIN_SECRET`: shorter values are words, not keys.
-const MIN_SECRET: usize = 8;
 /// `MAX_PICTURE`.
 const MAX_PICTURE: u64 = 40 * 1024 * 1024;
 const PICTURES: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
@@ -50,23 +47,6 @@ const DAY_MS: i64 = 24 * HOUR_MS;
 #[must_use]
 pub fn served() -> Vec<ToolSpec> {
     names::all()
-}
-
-/// `scrub(text)`: `text` with each of `keys` withheld, wherever it stands and as JSON writes it too.
-#[must_use]
-pub fn withhold(text: &str, mut keys: Vec<String>) -> String {
-    keys.retain(|key| kotlin::length(key) >= MIN_SECRET);
-    // The longest first, so that one that begins another never leaves the other's end behind.
-    keys.sort_by_key(|key| std::cmp::Reverse(key.len()));
-    let written = |text: &str| {
-        let text = json::to_text(&Element::string(text));
-        text[1..text.len() - 1].to_string()
-    };
-    keys.iter().fold(text.to_string(), |text, key| {
-        // Deepest first: JSON kept as words inside JSON, as a conversation's file holds a tool's answer.
-        let once = written(key);
-        text.replace(&written(&once), WITHHELD).replace(&once, WITHHELD).replace(key.as_str(), WITHHELD)
-    })
 }
 
 /// Who a call came from.
@@ -124,6 +104,12 @@ fn said<'a>(input: &'a Object, key: &str) -> Option<&'a str> {
     tool_spec::string(input, key)
 }
 
+/// The window's tree with every key withheld.
+fn clean(node: SightNode, keys: &Keys) -> SightNode {
+    let children = node.children.into_iter().map(|n| clean(n, keys)).collect();
+    SightNode { name: keys.withhold(&node.name), description: keys.withhold(&node.description), children, ..node }
+}
+
 /// `ToolArgs.string(input, key)?.trim()?.takeIf { it.isNotEmpty() }`.
 fn trimmed<'a>(input: &'a Object, key: &str) -> Option<&'a str> {
     said(input, key).map(kotlin::trim).filter(|s| !s.is_empty())
@@ -149,7 +135,7 @@ impl Tools {
     }
 
     fn files(&self) -> Result<Files, String> {
-        Files::new(self.desk.data())
+        Files::new(self.desk.data(), Keys::new(&self.desk.secrets()))
     }
 
     /// `call(use, who)`.
@@ -213,7 +199,7 @@ impl Tools {
 
     /// `scrub(text)`: every value kept with the app's keys, withheld wherever it stands.
     pub(crate) fn scrub(&self, text: &str) -> String {
-        withhold(text, self.desk.secrets())
+        Keys::new(&self.desk.secrets()).withhold(text)
     }
 
     /// `page(text, input)`: withheld whole, and then a page of it.
@@ -308,7 +294,7 @@ impl Tools {
         if files.binary(&found)? {
             return Err(format!("{rel} is not text ({}): not sent", size(found.size)));
         }
-        let text = self.text_of(&files, &found, tool_spec::int(input, "tail"), said(input, "grep"))?;
+        let text = Self::text_of(&files, &found, tool_spec::int(input, "tail"), said(input, "grep"))?;
         let (from, all) = (offset(input) as usize, kotlin::length(&text));
         let limit = tool_spec::int(input, "limit").map_or(operator_files::PAGE, |l| l.max(1) as usize);
         let paged = if limit < operator_files::PAGE && all > from.saturating_add(limit) {
@@ -327,7 +313,7 @@ impl Tools {
         let files = self.files()?;
         let found = files.resolve(&format!("logs/{name}")).map_err(|_| format!("The app has no logs/{name} yet"))?;
         let tail = tool_spec::int(input, "tail").unwrap_or(200);
-        let text = self.text_of(&files, &found, Some(tail), said(input, "grep"))?;
+        let text = Self::text_of(&files, &found, Some(tail), said(input, "grep"))?;
         Ok(untrusted::wrap(
             &format!("the app's log logs/{name}"),
             &operator_files::page(&text, offset(input), "offset"),
@@ -336,8 +322,8 @@ impl Tools {
     }
 
     /// `textOf(p, size, tail, grep)`: a file's words with every key withheld, and of those the lines asked for.
-    fn text_of(&self, files: &Files, found: &Found, tail: Option<i32>, grep: Option<&str>) -> Result<String, String> {
-        let text = self.scrub(&files.long_text(found, tail.is_some())?);
+    fn text_of(files: &Files, found: &Found, tail: Option<i32>, grep: Option<&str>) -> Result<String, String> {
+        let text = files.long_text(found, tail.is_some())?;
         let mut lines = kotlin::lines(&text);
         if let Some(grep) = grep {
             lines.retain(|line| kotlin::contains_ignore_case(line, grep));
@@ -435,6 +421,8 @@ impl Tools {
     fn tree(&self, input: &Object) -> Answer {
         Self::window(input)?;
         let root = self.desk.tree().map_err(|why| format!("No tree: {why}"))?;
+        // Before a name is cut short, as a line has it.
+        let root = clean(root, &Keys::new(&self.desk.secrets()));
         let lines = desk_sight::lines(&root, trimmed(input, "under"));
         if lines.is_empty() {
             return Ok("Nothing under that name in the window's tree.".to_string().into());

@@ -50,6 +50,15 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - Settings' words say what this version does: it reads and changes nothing.
   - A deck, a folder or a picture is read by its real place each time; nothing the operator reads is kept but the last six
     pictures' pixels, in memory.
+- **Mended since**, from critic A's first round at `5357868ad`:
+  - A token inside a document kept with the keys is withheld too, by `ai/withheld.rs`'s own rule (`held`).
+  - A file's words leave `files.rs` with every key withheld, so no cut, search or end of a file comes before it. The
+    window's tree is made clean before its names are cut, which nobody had seen.
+  - `keys.rs` finds a key as JSON or an address writes it, however many times over. Ten keys in 32 MB take
+    about a second, optimised, and no memory for each letter. A key cut short before it was written down is not found.
+  - A large file of one line has no end to read, since its cut may fall inside a key. A picture on the disk of more than 50
+    million points is refused by what its head says. A batch's second call is not made once the server is off, held by a test.
+  - Kept: `REFUSED_FOLDERS` compares case as Kotlin's does, since the real path is what is judged.
 - **Left out, and why**: the phone window of Kotlin's `desk_screenshot` and `desk_tree` (there is no phone preview here); typing
   a port; `OperatorServerTest`'s probe; `OperatorLawTest`'s sync paths (`InboundPath` comes with sync; a backup and a restore are
   held to leave `operator/` out instead).

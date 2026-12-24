@@ -285,7 +285,7 @@ impl Tools {
         );
         for (name, n) in [("log.jsonl", 40), ("journal.jsonl", 40), ("gates.jsonl", 20)] {
             let Some(found) = files.resolve(&format!("{at}/{name}")).ok().filter(|f| !f.folder) else { continue };
-            let text = self.text_of(files, &found, Some(n), None).unwrap_or_else(|why| why);
+            let text = Self::text_of(files, &found, Some(n), None).unwrap_or_else(|why| why);
             out.push_str(&format!("\n{name}, the last {n} lines:\n{}\n", untrusted::wrap(&found.rel, &text)));
         }
         if files.resolve(&format!("{at}/drafts")).is_ok_and(|f| f.folder) {
@@ -296,7 +296,7 @@ impl Tools {
 
     pub(super) fn study(&self, files: &Files, id: &str) -> Option<String> {
         let found = files.resolve(&format!("ai/courses/{id}/course.json")).ok().filter(|f| !f.folder)?;
-        let text = self.text_of(files, &found, None, None).unwrap_or_else(|why| why);
+        let text = Self::text_of(files, &found, None, None).unwrap_or_else(|why| why);
         Some(format!(
             "Course study {id} ({}): {}\n\n{}",
             found.rel,

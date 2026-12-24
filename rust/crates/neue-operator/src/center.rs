@@ -32,10 +32,10 @@ use neue_store::secrets::Secrets;
 
 use crate::desk::Desk;
 use crate::inbox::Inbox;
+use crate::keys::Keys;
 use crate::life::{Around, Handle, Life, Wait};
 use crate::server;
 use crate::sight::Shot;
-use crate::tools::withhold;
 use crate::window::Window;
 
 /// `TOKEN`: what it is kept as, with the app's keys.
@@ -473,7 +473,7 @@ impl Center {
     /// `tell(kind, words, about)`: said to Claude while the operator is on; off, nothing is kept, since nobody would read it.
     pub fn tell(&self, kind: &str, words: &str, about: &[String]) {
         // Kotlin takes a key out of it only as it is read.
-        let words = withhold(words, self.secrets());
+        let words = Keys::new(&self.secrets()).withhold(words);
         if held(&self.prefs).on
             && let Err(why) = self.letters().post(kind, &words, about, (self.outside.now)())
         {

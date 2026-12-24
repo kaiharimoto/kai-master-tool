@@ -475,3 +475,32 @@ fn it_listens_on_this_computer_alone() {
     let open = Open::new();
     assert!(open.server.as_ref().expect("open").at().ip().is_loopback());
 }
+
+#[test]
+#[allow(clippy::disallowed_types)] // The test's own knock.
+fn a_second_call_of_a_batch_is_not_made_once_the_server_is_off() {
+    let mut open = Open::new();
+    let (port, server) = (open.port, std::sync::Mutex::new(open.server.take()));
+    *open.desk.draws.lock().expect("the window") = Box::new(move |_| {
+        // The person turns it off while the first is answered.
+        let off = server.lock().expect("the server").take();
+        std::thread::spawn(move || drop(off));
+        for _ in 0..500 {
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+                return Err("off".to_string());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the door never shut");
+    });
+    let call = |name: &str| rpc("tools/call", &format!(r#"{{"name":"{name}","arguments":{{}}}}"#));
+    let batch = format!("[{},{}]", call(names::SCREENSHOT), call(names::STATUS));
+    // Whether an answer still gets out is the socket's; what was called is what is asked.
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| open.post(&batch, &[])));
+    let moment = || std::thread::sleep(std::time::Duration::from_millis(10));
+    (0..500).take_while(|_| open.desk.logged().is_empty()).for_each(|_| moment());
+    // Time enough for the second, were it made.
+    (0..30).for_each(|_| moment());
+    let called: Vec<String> = open.desk.logged().into_iter().map(|c| c.tool).collect();
+    assert_eq!(called, [names::SCREENSHOT]);
+}

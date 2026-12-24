@@ -14,6 +14,7 @@ pub mod desk;
 pub mod files;
 pub mod icons;
 pub mod inbox;
+pub mod keys;
 pub mod life;
 pub mod server;
 pub mod sight;

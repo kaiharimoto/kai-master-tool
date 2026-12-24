@@ -1743,6 +1743,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/schedules.rs", "MOST", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/schedules.rs", "fields", "rhythm, rhythm_words, print and card read it"),
     ("ai/crew/review_targets.rs", "NONE_YET", "one of the reasons in UNREVIEWED, which crew-review asks whole"),
+    ("ai/withheld.rs", "held", "keys looks for what it gives and for nothing else"),
     ("ai/withheld.rs", "KEY", "what keys puts in a key's place, which ai-wire reads in every answer"),
     ("ai/withheld.rs", "SHORTEST", "keys leaves a shorter one, and ai-wire asks one of seven and one of eight"),
     ("ai/withheld.rs", "host", "from says an address by it, and Unreachable::host is it by another name"),

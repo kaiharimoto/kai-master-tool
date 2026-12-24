@@ -3,6 +3,9 @@
 //!
 //! Where it is stricter than Kotlin's: what the preview's own wall refuses ([`DataRoot::file_path`]) is refused here too, a
 //! file with a second name outside the folder among it.
+//!
+//! Words are handed out with every key withheld and in no other way, so nothing that looks in them, or cuts them short, can
+//! tell one.
 
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -12,6 +15,8 @@ use std::time::UNIX_EPOCH;
 use neue_core::kotlin;
 use neue_core::operator::operator_files;
 use neue_profile::DataRoot;
+
+use crate::keys::Keys;
 
 /// `MAX_TEXT`, and what is read of the end of a file that is larger (`TAIL_READ`).
 const MAX_TEXT: u64 = 32 * 1024 * 1024;
@@ -58,6 +63,7 @@ pub enum Kid {
 pub struct Files {
     root: DataRoot,
     real: PathBuf,
+    keys: Keys,
 }
 
 fn changed(meta: &fs::Metadata) -> i64 {
@@ -71,17 +77,17 @@ fn slashed(path: &Path) -> Option<String> {
 }
 
 impl Files {
-    /// The folder of `root`.
+    /// The folder of `root`, its words with none of `keys`.
     ///
     /// # Errors
     ///
     /// It cannot be read.
-    pub fn new(root: &DataRoot) -> Result<Self, String> {
+    pub fn new(root: &DataRoot, keys: Keys) -> Result<Self, String> {
         // A name in it, asked of the wall, and the folder that name is in.
         let inside = root.file_path("operator").map_err(|why| why.to_string())?;
         let folder = inside.parent().ok_or("The data folder could not be read")?;
         let real = fs::canonicalize(folder).map_err(|why| format!("The data folder could not be read: {why}"))?;
-        Ok(Self { root: root.clone(), real })
+        Ok(Self { root: root.clone(), real, keys })
     }
 
     /// `resolve(typed)`: what `typed` names, or why it is not read.
@@ -149,7 +155,7 @@ impl Files {
         self.kids(&folder).into_iter().filter_map(here).collect()
     }
 
-    /// A file's bytes.
+    /// A file's bytes as they are, for what is no text.
     ///
     /// # Errors
     ///
@@ -162,7 +168,12 @@ impl Files {
     #[must_use]
     pub fn text(&self, rel: &str) -> Option<String> {
         let found = self.resolve(rel).ok().filter(|f| !f.folder)?;
-        Some(kotlin::decode_to_string(&self.bytes(&found).ok()?))
+        Some(self.words(&self.bytes(&found).ok()?))
+    }
+
+    /// What `bytes` say, every key withheld.
+    fn words(&self, bytes: &[u8]) -> String {
+        self.keys.withhold(&kotlin::decode_to_string(bytes))
     }
 
     /// Whether a file is no text: a nought among its first bytes.
@@ -190,14 +201,16 @@ impl Files {
                 f.take(TAIL_READ).read_to_end(&mut last)
             });
             read.map_err(|why| format!("{} could not be read: {why}", found.rel))?;
-            let text = kotlin::decode_to_string(&last);
-            // From the first line that is whole.
-            return Ok(text.split_once('\n').map_or(text.clone(), |(_, rest)| rest.to_string()));
+            // From the first line that is whole: of a key that stands across the cut, no other way would know the end.
+            let whole = last.iter().position(|b| *b == b'\n').map(|at| &last[at + 1..]);
+            return whole.map(|whole| self.words(whole)).ok_or_else(|| {
+                format!("{} has no line that begins in its last {}: read it with grep", found.rel, size(TAIL_READ))
+            });
         }
         if found.size > MAX_TEXT {
             return Err(format!("{} is {}: read its end with tail", found.rel, size(found.size)));
         }
-        Ok(kotlin::decode_to_string(&self.bytes(found)?))
+        Ok(self.words(&self.bytes(found)?))
     }
 }
 

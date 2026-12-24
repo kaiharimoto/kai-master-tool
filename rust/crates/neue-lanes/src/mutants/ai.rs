@@ -1592,8 +1592,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: WITHHELD,
-        from: "filter(|k| k.len() >= SHORTEST)",
-        to: "filter(|k| k.len() > SHORTEST)",
+        from: "filter(|s| kotlin::length(s) >= SHORTEST)",
+        to: "filter(|s| kotlin::length(s) > SHORTEST)",
         what: "a key of eight characters left in",
     },
     // ---- ai-trace ------------------------------------------------------------------------------------------------------

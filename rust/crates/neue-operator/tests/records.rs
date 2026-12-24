@@ -4,9 +4,11 @@
 mod desk;
 
 use desk::{FakeDesk, SECRET, ask, now, tools};
+use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::operator::desk_sight::SightNode;
 use neue_core::operator::operator_log::{self, OperatorCall};
 use neue_core::operator::operator_tools as names;
-use neue_operator::tools::WITHHELD;
+use neue_operator::keys::WITHHELD;
 
 const DAY: i64 = 86_400_000;
 
@@ -39,6 +41,104 @@ fn a_key_that_begins_another_leaves_nothing_of_it() {
     desk.write("ai/both.md", format!("one {long} two {short} tiny"));
     let said = ask(&tools(&desk), names::READ, r#"{"path":"ai/both.md"}"#).content;
     assert!(said.contains(&format!("one {WITHHELD} two {WITHHELD} tiny")), "{said}");
+}
+
+#[test]
+fn a_token_inside_a_kept_document_is_withheld_too() {
+    let desk = FakeDesk::new();
+    let (refresh, access) = ("1//made-up-0123456789abcdef", "ya29.made-up/0123456789abcdefghijklmnop");
+    *desk.more.lock().expect("the keys") = vec![format!(r#"{{"refresh":"{refresh}","access":"{access}"}}"#)];
+    let address = access.replace('/', "%2F");
+    desk.write(
+        "logs/neue.log",
+        format!("refused {access}\nat a?key={address}&x=1\nand {{\"r\":\"1\\/\\/{}\"}}\n", &refresh[3..]),
+    );
+    let said = ask(&tools(&desk), names::LOG, "{}").content;
+    let left = format!("refused {WITHHELD}\nat a?key={WITHHELD}&x=1\nand {{\"r\":\"{WITHHELD}\"}}");
+    assert!(said.contains(&left), "{said}");
+}
+
+/// Every place that cuts a text short, each tried with the cut at every letter of the key.
+#[test]
+fn a_key_across_a_cut_leaves_nothing_of_itself() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let said = |name: &str, input: &str| ask(&tools, name, input).content;
+    let of = |seq: i32, kind: &str, text: String| CrewEntry {
+        seq,
+        text,
+        ..CrewEntry::new(1_000 + i64::from(seq), "t1", kind)
+    };
+    for cut in [80, 100, 120, 140, 160, 200, 300, 400, 600] {
+        for kept in [1, 9, 20, SECRET.len() - 1] {
+            let text = format!("{}{SECRET} and more words after it", "x".repeat(cut - kept));
+            let state = Some(crew_log::FAILED.to_string());
+            let mut all = vec![
+                of(1, crew_log::SPAWNED, text.clone()),
+                of(2, crew_log::STARTED, String::new()),
+                of(3, crew_log::PROGRESS, text.clone()),
+                of(4, crew_log::REPORT, text.clone()),
+            ];
+            for ended in [false, true] {
+                if ended {
+                    all.push(CrewEntry { state: state.clone(), ..of(5, crew_log::ENDED, text.clone()) });
+                }
+                let lines: Vec<String> = all.iter().map(|e| crew_log::line(e).expect("a line") + "\n").collect();
+                desk.write("ai/crews/c2/log-2000.jsonl", lines.concat());
+                *desk.live.lock().expect("the crews") = vec!["c2".to_string()];
+                *desk.tree.lock().expect("the tree") = Ok(SightNode {
+                    role: "button".to_string(),
+                    name: text.clone(),
+                    description: format!("y{text}"),
+                    ..SightNode::default()
+                });
+                for (name, input) in [
+                    (names::STATUS, "{}"),
+                    (names::RUNS, "{}"),
+                    (names::RUNS, r#"{"brief":true}"#),
+                    (names::RUNS, r#"{"id":"c2"}"#),
+                    (names::RUNS, r#"{"id":"c2","brief":true}"#),
+                    (names::DIGEST, "{}"),
+                    (names::TREE, "{}"),
+                ] {
+                    let answer = said(name, input);
+                    assert!(!answer.contains("xs"), "{name} {input} cut at {cut}, {kept} of it before: {answer}");
+                }
+                assert!(
+                    said(names::RUNS, r#"{"id":"c2"}"#).contains("xxxx") && said(names::TREE, "{}").contains("xxxx")
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_large_files_end_tells_nothing_of_a_key_by_what_is_looked_for_or_by_where_it_is_cut() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let line = "x".repeat(99) + "\n";
+    desk.write("logs/neue.log", format!("{}{SECRET} is the end", line.repeat(45_000)));
+    let of = |more: &str| ask(&tools, names::READ, &format!(r#"{{"path":"logs/neue.log","tail":1,{more}}}"#)).content;
+    assert!(of(r#""limit":60"#).contains(&format!("{WITHHELD} is the end")));
+    for limit in 1..SECRET.len() {
+        assert!(!of(&format!(r#""limit":{limit}"#)).contains("sk-"), "{limit}");
+    }
+    assert!(!of(r#""grep":"sk-PLANTED""#).contains("is the end"), "whoever looks for it learns nothing");
+}
+
+#[test]
+fn a_large_file_of_one_line_has_no_end_to_read() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    // The last four megabytes begin inside the key.
+    desk.write("ai/one.md", format!("{SECRET}{}", "x".repeat(4 * 1024 * 1024 - 10)));
+    let said = ask(&tools, names::READ, r#"{"path":"ai/one.md","tail":1}"#);
+    assert!(
+        said.is_error && said.content.contains("no line that begins"),
+        "{}",
+        &said.content[..200.min(said.content.len())]
+    );
+    assert!(ask(&tools, names::READ, r#"{"path":"ai/one.md","limit":60}"#).content.contains(&format!("{WITHHELD}xxx")));
 }
 
 #[test]
@@ -212,4 +312,23 @@ fn a_picture_with_nothing_behind_it_is_sent_on_paper() {
     let shown = Image::from_encoded(Data::new_copy(&jpeg)).expect("it reads");
     let fitted = neue_operator::sight::fit(&shown, None, 1_280).expect("its pixels");
     assert!(fitted.pixels.iter().all(|p| *p == 0xffff_ffff), "{:x}", fitted.pixels[0]);
+}
+
+#[test]
+fn a_small_file_that_holds_a_great_many_points_is_not_drawn() {
+    let mut surface = skia_safe::surfaces::raster_n32_premul((4, 4)).expect("a surface");
+    let png = surface.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, 100).expect("a PNG");
+    let of = |wide: u32, high: u32| {
+        // Its first part says its size, and ends with a sum over itself.
+        let mut png = png.as_bytes().to_vec();
+        png[16..20].copy_from_slice(&wide.to_be_bytes());
+        png[20..24].copy_from_slice(&high.to_be_bytes());
+        let sum = png[12..29].iter().fold(u32::MAX, |sum, byte| {
+            (0..8).fold(sum ^ u32::from(*byte), |s, _| if s & 1 == 1 { (s >> 1) ^ 0xEDB8_8320 } else { s >> 1 })
+        });
+        png[29..33].copy_from_slice(&(!sum).to_be_bytes());
+        neue_operator::sight::fit_file(&png, 1_280)
+    };
+    assert!(of(4, 4).is_ok());
+    assert_eq!(of(30_000, 30_000), Err("It is 30000\u{d7}30000 points: too large to send".to_string()));
 }

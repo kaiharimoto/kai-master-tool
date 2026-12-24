@@ -13,7 +13,8 @@ use neue_core::operator::operator_tools as names;
 use neue_core::sync::synced_prefs;
 use neue_operator::desk::Desk;
 use neue_operator::files::Files;
-use neue_operator::tools::{WITHHELD, served};
+use neue_operator::keys::{Keys, WITHHELD};
+use neue_operator::tools::served;
 
 fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates")
@@ -169,7 +170,7 @@ fn it_opens_nothing_but_its_door_on_this_computer_and_runs_nothing() {
 #[test]
 fn refused_paths_are_refused() {
     let desk = FakeDesk::new();
-    let files = Files::new(desk.data()).expect("the folder");
+    let files = Files::new(desk.data(), Keys::default()).expect("the folder");
     for path in [
         "..",
         "../x",

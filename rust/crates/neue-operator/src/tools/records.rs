@@ -157,7 +157,7 @@ impl Tools {
         let at = format!("ai/{}", feedback::FILE);
         let files = self.files().ok()?;
         match files.resolve(&at) {
-            Ok(found) => Some(feedback::read(Some(&kotlin::decode_to_string(&files.bytes(&found).ok()?)))),
+            Ok(found) => Some(feedback::read(Some(&files.text(&found.rel)?))),
             Err(_) => Some(Vec::new()),
         }
     }

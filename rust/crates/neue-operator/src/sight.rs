@@ -15,6 +15,8 @@ use neue_kit::press::Press;
 use neue_pages::builder;
 use skia_safe::{AlphaType, Canvas, Color, ColorType, EncodedImageFormat, Image, ImageInfo, Rect, surfaces};
 
+/// The most points a picture on the disk may have: 200 MB while it is made smaller.
+const MAX_POINTS: i64 = 50_000_000;
 /// `OperatorCenter.MAX_WIDTH`.
 pub const MAX_WIDTH: i32 = 1_280;
 const QUALITY: u32 = 85;
@@ -88,6 +90,11 @@ pub fn fit(image: &Image, part: Option<ShotBox>, max_width: i32) -> Result<Fitte
 /// It is no picture, or could not be encoded.
 pub fn fit_file(bytes: &[u8], max_width: i32) -> Result<Vec<u8>, String> {
     let image = Image::from_encoded(skia_safe::Data::new_copy(bytes)).ok_or("It is not a picture that reads")?;
+    // Its size is read off its head; its points are not made until it is drawn. A small file may hold a great many.
+    let points = i64::from(image.width()) * i64::from(image.height());
+    if points > MAX_POINTS {
+        return Err(format!("It is {}\u{d7}{} points: too large to send", image.width(), image.height()));
+    }
     Ok(fit(&image, None, max_width)?.jpeg)
 }
 
