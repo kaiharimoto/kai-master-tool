@@ -217,3 +217,7 @@ security session's.
 - **Waiting on others**: r67c's six mends (still `911f334d8`), reviewer B's run for hunt/ai's Rust halves, R6.8b's mend.
 - **03:25 UTC. R6.8b's first four pieces hold** at `6342a1450`, and Kotlin's half of the same mends at `4fb99b8fb`
   (`release-prep/security`). Told to the lead, both sessions too.
+- **03:50 UTC. R7.8c, a first reading** (`rust-work/r713`, `19b2518d3`; session_01Sk61mSooCzY55RBquYXHqC). Only the two launchers
+  are pushed. Every word of Kotlin's is there but for the courses of a deleted deck, which its note names; its 6 tests and the
+  panel's 38 pass here. `docs/rust/handoff/r78c-wiring.md` is the list of what the other screens need from R6.7d and R6.7e.
+- **Next**: r67c's five mends when pushed, then each screen of R7.8c as it is finished, beside that list.
