@@ -422,11 +422,25 @@ impl Engine {
 
     /// `openBrowser(course, start)`: opened on `start` when it is not open. A close while it was opening wins.
     pub(super) fn open_browser(&self, start: &str) -> Result<(), Trouble> {
-        let mut hand = held(&self.hand);
-        self.opened(&mut hand, start)
+        self.open_asked(start, self.closes())
     }
 
-    fn opened(&self, hand: &mut Hand, start: &str) -> Result<(), Trouble> {
+    /// How often it was closed: asked by whoever opens it before they hand that to a thread of its own.
+    pub(super) fn closes(&self) -> u64 {
+        self.closes.load(Ordering::SeqCst)
+    }
+
+    /// The same, asked for when it had been closed `asked` times: a close since then wins, though nothing had begun to open.
+    pub(super) fn open_asked(&self, start: &str, asked: u64) -> Result<(), Trouble> {
+        let mut hand = held(&self.hand);
+        self.opened(&mut hand, start, asked)
+    }
+
+    fn opened(&self, hand: &mut Hand, start: &str, asked: u64) -> Result<(), Trouble> {
+        const CLOSED: &str = "The browser was closed as it opened.";
+        if asked != self.closes() {
+            return Err(CLOSED.into());
+        }
         // One stopped with the job before answers nothing more: it is closed, and another opened on the same profile.
         let over = held(&self.its).stopped();
         if hand.browser.as_mut().is_some_and(|b| b.alive()) && !over {
@@ -435,7 +449,6 @@ impl Engine {
         if let Some(mut gone) = hand.browser.take() {
             gone.close();
         }
-        let asked = self.closes.load(Ordering::SeqCst);
         // The browser may outlive the job it was opened for, as from the login to the study: it stops with the one that runs.
         let its = Halt::default();
         *held(&self.its) = its.clone();
@@ -444,9 +457,9 @@ impl Engine {
         }
         let custom = held(&self.given).prefs.course_browser.clone();
         let mut browser = self.ways.launch(&self.root, start, &custom, &its)?;
-        if asked != self.closes.load(Ordering::SeqCst) {
+        if asked != self.closes() {
             browser.close();
-            return Err("The browser was closed as it opened.".into());
+            return Err(CLOSED.into());
         }
         hand.browser = Some(browser);
         Ok(())
@@ -458,7 +471,7 @@ impl Engine {
         does: impl FnOnce(&mut (dyn WebSurface + 'static)) -> Result<T, Fault>,
     ) -> Result<T, Trouble> {
         let mut hand = held(&self.hand);
-        self.opened(&mut hand, BLANK)?;
+        self.opened(&mut hand, BLANK, self.closes())?;
         let Some(browser) = hand.browser.as_mut() else { return Err("The browser is closed.".into()) };
         Ok(does(browser.as_mut())?)
     }
@@ -472,7 +485,17 @@ impl Engine {
 
     /// `closeBrowser()`.
     pub(super) fn close_browser(&self) {
+        self.to_be_closed();
+        self.shut_browser();
+    }
+
+    /// Whatever was asked to open before now does not.
+    pub(super) fn to_be_closed(&self) {
         self.closes.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// The browser that is open closed, which may wait for what it is in the middle of.
+    pub(super) fn shut_browser(&self) {
         let browser = held(&self.hand).browser.take();
         if let Some(mut browser) = browser {
             browser.close();
@@ -608,7 +631,25 @@ fn sites(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::sites;
+    use std::sync::Arc;
+
+    use neue_profile::DataRoot;
+
+    use super::{Engine, sites};
+    use crate::study::ways::Phone;
+
+    /// Asked to open, then closed before it began: nothing is launched. Asked after, it is tried.
+    #[test]
+    fn a_close_before_it_began_to_open_wins() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let ways = Arc::new(Phone(|_| {}));
+        let engine = Engine::new(ways, folder.root().clone(), crate::shell::Waker::default(), Arc::default());
+        let asked = engine.closes();
+        engine.close_browser();
+        let said = |tried| format!("{:?}", engine.open_asked("https://guides.example/a", tried));
+        assert!(said(asked).contains("closed as it opened"), "{}", said(asked));
+        assert!(said(engine.closes()).contains("needs the desktop app"), "it came as far as its launch");
+    }
 
     #[test]
     fn an_address_is_said_by_its_site_alone() {
