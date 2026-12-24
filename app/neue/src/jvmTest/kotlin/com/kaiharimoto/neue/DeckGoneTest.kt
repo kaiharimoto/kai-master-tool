@@ -249,6 +249,28 @@ class DeckGoneTest {
         }
     }
 
+    /** Critic A's: with no network nothing goes out, so the guide that was up is still the one named, and still comes down. */
+    @Test
+    fun aGuideThatNeverWentOutLeavesTheOneThatIsUp() = runBlocking {
+        val h = TestHolders.make(scope)
+        val web = h.webs.create("Field")
+        val (a, b) = joined(h, web, "Deck A") to joined(h, web, "Deck B")
+        up(a)
+        h.ai.files.write(GuideBook.path(b), GuideBook.write(GuideBook("Another guide", chapters = listOf(GuideBook.Chapter(title = "First")))))
+        var sent = 0
+        h.site.client = { HttpClient(MockEngine { request -> if (request.method == HttpMethod.Put) sent++; throw java.io.IOException("no network") }) }
+        h.site.publish(b)
+        until("over") { h.neue.note != null && h.site.working == null }
+        assertEquals(0, sent)
+        assertEquals(a, h.site.state.deck, "nothing was sent, so A is what is up: " + h.site.said)
+        assertEquals("The guide to B", h.site.state.title)
+        val there = Repository()
+        h.site.client = there::client
+        h.webs.remove(web.id, a)
+        until("taken down") { h.site.state.deck == "" && h.site.working == null }
+        assertEquals(1, there.pages.size)
+    }
+
     @Test
     fun aGuideThatWasRefusedLeavesTheOneBeforeIt() = runBlocking {
         val h = TestHolders.make(scope)
