@@ -286,6 +286,22 @@ internal object ParityDuelText {
             ParityStir.texts("duel $op ${t.name} $seat", seeds, pieces).chunked(20).mapIndexed { i, lines -> make(t, seat, lines).let { ParityCase("${it.name}, $op, shaken $seat.$i", it.input, it.expect) } }
         }
 
+    /** A table wandered to by a stir and lines shaken for it, by a seat: every one beside its twin. */
+    private fun astray(op: String, make: (ParityTables.Table, Int, List<String>) -> ParityCase): List<ParityCase> =
+        ParityStir.made("duel $op astray", 4) { i, r ->
+            val t = ParityDuelTable.wandering(r, "random table $i")
+            val lines = List(12) { if (r.below(3) == 0) seeds[r.below(seeds.size)] else pieced(r) }.distinct()
+            listOf(make(t, i / 4 % 2, lines).let { ParityCase("${it.name}, $op, astray", it.input, it.expect) })
+        }
+
+    /** A line of a verb and one or two places, as a person types one, some of them nowhere. */
+    private fun pieced(r: SplitMix): String {
+        fun <X> pick(list: List<X>) = list[r.below(list.size)]
+        fun card(): String = pick(listOf("", "", "o")) + pick(listOf("h", "m", "s", "e", "gy", "ban", "ex", "dk")) + (1 + r.below(6))
+        fun place(): String = pick(listOf("m1", "m3", "s2", "e1", "e2", "fz", "gy", "hand", "ban", "deck", "bottom", "ex", "om2", "os4", "ofz"))
+        return pick(listOf("s", "a", "e", "ss", "g", "b", "h", "x", "f", "p", "t", "o", "u", "d", "?", "read", "move", "target", "attach", "to")).let { v -> pick(listOf("$v ${card()}", "$v ${card()} ${place()}", "${card()} to ${place()}", "$v ${card()} ${card()}", "$v ${card()}; $v ${card()}", "mill 1; $v ${card()}", "${pick(listOf("mill 2", "excavate 1", "look 2", "draw", "dk1 to gy"))}; $v ${pick(listOf(card(), "ash", "battle", "light", "m", "bloom to hand"))}")) }
+    }
+
     private fun stirredAsk(op: String, ask: (ParityTables.Table, Int, String, DuelState) -> JsonElement): List<ParityCase> =
         stirred(op) { t, seat, lines -> atTable(t.name, t, listOf(Ask(op, seat, strings(lines)) { s, line -> ask(t, seat, line.string, s) })) }
 
@@ -479,6 +495,7 @@ internal object ParityDuelText {
             fun parsed(t: ParityTables.Table, seat: Int, line: String, s: DuelState) = parsedJson(DuelCommand.parse(line, s, seat, T.catalog, t.secret))
             addAll(typedCases("parse", "lines typed", ask = ::parsed)); addAll(turnedCases("parse", "a word turned", ask = ::parsed))
             addAll(foundCases("parse", ParityFound.parsed, ::parsed)); addAll(stirredAsk("parse", ::parsed))
+            addAll(astray("parse") { t, seat, lines -> atTable(t.name, t, listOf(Ask("parse", seat, strings(lines)) { s, line -> parsed(t, seat, line.string, s) }), twin = true) })
             addAll(priedCases("parse", "lines typed", ask = ::parsed))
             val either = listOf("wyrm to gy", "blue-iced white wyrm to gy", "send wyrm to gy", "wyrm to gy; wyrm to gy", "sheep to gy", "wyrm attacks directly", "target wyrm", "attach bloom to wyrm", "u wyrm", "read wyrm", "?wyrm", "p wyrm", "pos wyrm")
             // A pile's card named after a chance move, and words that begin a line of several.
@@ -544,6 +561,7 @@ internal object ParityDuelText {
             // Every other line: `duel-command` asks them all.
             addAll(typedCases("preview", "previewed", { it % 2 == 0 }, ::shown)); addAll(turnedCases("preview", "a word turned", { it % 3 == 0 }, ::shown))
             addAll(foundCases("preview", ParityFound.previewed, ::shown)); addAll(stirredAsk("preview", ::shown))
+            addAll(astray("preview") { t, seat, lines -> atTable(t.name, t, listOf(Ask("preview", seat, strings(lines)) { s, line -> shown(t, seat, line.string, s) }), twin = true) })
             for (t in listOf(T.odd, T.crowd, T.leak, T.opening)) add(atTable("${t.name}, moves no line writes", t, (0..1).map { seat ->
                 Ask("of", seat, unwritten(t).filterIndexed { i, _ -> i % 2 == seat }.map { actionTexts(it) }) { s, line ->
                     val list = (line as JsonArray).map { DuelCodec.json.decodeFromString(DuelAction.serializer(), it.string) }
@@ -575,6 +593,7 @@ internal object ParityDuelText {
         buildList {
             for (t in listOf(T.main, T.leak, T.crowd, T.chain, T.bareLink, T.solo, T.opening, T.rolled, T.chosen, T.tied, T.tiedAgain, T.stranger, T.proposal, T.odd)) add(sayCase(t, whole = t === T.leak || t === T.crowd))
             for (viewer in 0..1) add(sayTwin(T.leak, viewer))
+            addAll(ParityStir.made("duel say astray", 8) { i, r -> ParityDuelTable.wandering(r, "random table $i").let { t -> listOf(sayCase(t, whole = false), sayTwin(t, 0), sayTwin(t, 1)) } })
             val people = listOf("Marcus", "Tess", "TESS", "", "s", "S", "Ai", "You", "Opponent", "Player", "Player 1", "North", "\u0130s", "you", " You ")
             add(ParityCase("whose", buildJsonObject { put("op", "whose"); put("names", T.words(people)) }, JsonArray(people.map { JsonPrimitive(DuelWords.possessive(it)) })))
             for ((a, b) in listOf("You" to "Opponent", "Marcus" to "Tess", "" to " ", "Player" to "Player", "North" to "North", "Opponent" to "You", "you" to "Ai")) {
@@ -729,6 +748,7 @@ internal object ParityDuelText {
             add(completeCase(T.leakTheirs, listOf(1 to attacks), twin = true))
             for ((t, list) in ParityFound.completed.groupBy { it.table }) add(completeCase(t, list.map { it.seat to emptyList() }, twin = t === T.leak, "completed where a mistake turned on it", list.map { it.lines }))
             addAll(stirred("complete") { t, seat, lines -> completeCase(t, listOf(seat to lines)) })
+            addAll(astray("complete") { t, seat, lines -> completeCase(t, listOf(seat to lines), twin = true) })
             for (t in listOf(T.leak, T.crowd, T.bare, T.solo, T.full)) add(atTable("every card in reach at ${t.name}", t, (0..1).map { seat -> Ask("reach", seat, listOf(JsonNull)) { s, _ -> T.ints(DuelComplete.reach(s, seat, T.catalog, t.secret)) } }, twin = t === T.leak))
             val taken = listOf(
                 DuelComplete.Suggestion("m3", "M3", DuelComplete.Kind.ZONE, 5), DuelComplete.Suggestion("draw 2", "draw 2", DuelComplete.Kind.HISTORY), DuelComplete.Suggestion("bp", "Battle Phase", DuelComplete.Kind.PHASE, 0), DuelComplete.Suggestion("om1", "x", DuelComplete.Kind.CARD, 2),
@@ -781,6 +801,7 @@ internal object ParityDuelText {
             add(viewCase(T.leakTheirs, listOf(1 to spotLines.filter { it.startsWith("a") || it.length < 3 }), twin = true))
             for ((t, list) in ParityFound.viewed.groupBy { it.table }) add(viewCase(t, list.map { it.seat to emptyList() }, twin = t === T.leak || t === T.leakBattle, "shown where a mistake turned on it", list.map { it.lines }))
             addAll(stirred("view") { t, seat, lines -> viewCase(t, listOf(seat to lines)) })
+            addAll(astray("view") { t, seat, lines -> viewCase(t, listOf(seat to lines), twin = true) })
             // What moves come to, asked of actions the line would never write too.
             for (t in listOf(T.battle, T.leakBattle, T.crowd, T.stranger)) {
                 val lists = actionLists(t)

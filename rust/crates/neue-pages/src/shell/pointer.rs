@@ -59,6 +59,8 @@ pub(super) struct Hands {
     came: (f32, f32),
     /// Whether a press is the page's: everything is, until it comes up.
     pub(super) page: bool,
+    /// The mouse's button whose press is under way: it alone ends what it began, and no other is heard until then.
+    button: Option<Button>,
     /// What the middle button went down on, until it comes up.
     middle: Option<String>,
     /// What opens a menu under a finger that is the page's, held still: its name, where the finger is and when it does.
@@ -374,6 +376,10 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         self.hands.pointer = Some(at);
+        if self.hands.button.is_some_and(|held| held != button) {
+            return Outcome::taken();
+        }
+        self.hands.button = Some(button);
         let folded = self.press_outside(app, drawn, at);
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
         if self.press_words(app, drawn, (at, button, shift), time) {
@@ -481,6 +487,10 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         self.hands.pointer = Some(at);
+        if self.hands.button.is_some_and(|held| held != button) {
+            return Outcome::taken();
+        }
+        self.hands.button = None;
         if button == Button::Primary && (self.release_field() || choosing::released(app)) {
             return Outcome::taken();
         }
@@ -509,6 +519,24 @@ impl Shell {
             return Outcome::taken();
         }
         self.choose(app, drawn, &down.name)
+    }
+
+    /// The window lost the focus: a press under way does nothing, and nothing is held by it any more.
+    pub(super) fn lost(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> Outcome {
+        if self.hands.button.take().is_none() {
+            return Outcome::default();
+        }
+        if self.hands.grip.is_some() {
+            let outcome = self.grip(app, drawn, |_| Grip::Up(0));
+            self.hands.grip = None;
+            return outcome;
+        }
+        let pressed = self.hands.down.take().is_some();
+        let mut outcome = Outcome { redraw: pressed, ..Outcome::default() };
+        if std::mem::take(&mut self.hands.page) {
+            outcome.with(self.shown_mut().input(app, drawn, Input::Lost, time));
+        }
+        outcome
     }
 
     /// The wheel: the list under the pointer, else the page's own.
