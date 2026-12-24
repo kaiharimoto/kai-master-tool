@@ -27,6 +27,7 @@ import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ToolGroup
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.Withheld
 import com.kaiharimoto.mastertool.core.ai.cli.ClaudeCli
 import com.kaiharimoto.mastertool.core.ai.cli.CodexCli
 import com.kaiharimoto.mastertool.core.ai.providers.ConnectKind
@@ -540,7 +541,12 @@ private fun ServerStep(w: WizardState) {
 }
 
 /** What a provider offers, by its own list. */
-internal suspend fun listModels(p: Provider, key: String, base: String?): Result<List<String>> = when (p.wire) {
+internal suspend fun listModels(p: Provider, key: String, base: String?): Result<List<String>> = listed(p, key, base).recoverCatching { t ->
+    // The key may be one being typed, which the app does not hold yet.
+    error(Withheld.from(t.message ?: t::class.simpleName.orEmpty(), SecretStore.values() + key))
+}
+
+private suspend fun listed(p: Provider, key: String, base: String?): Result<List<String>> = when (p.wire) {
     Wire.ANTHROPIC -> AnthropicBackend(key, null).let { b -> b.models().also { b.close() } }
     else -> OpenAiChatBackend(HttpClientFactory.create(), OpenAiEndpoint(base.orEmpty(), key.takeIf { it.isNotBlank() }, p.headers)).models()
         .map { Providers.chatModels(it) }

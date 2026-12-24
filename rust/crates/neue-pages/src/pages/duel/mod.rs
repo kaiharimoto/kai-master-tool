@@ -122,9 +122,13 @@ impl Duel {
                 _ => None,
             };
         }
-        let uid = if self.hands.finger_last { duels.inspected } else { duels.hovered }?;
-        let in_hand = duels.state()?.seats.iter().any(|seat| seat.hand.contains(&uid));
-        in_hand.then_some(uid)
+        // A card whose verbs stand open keeps its place while the pointer goes to them: they hang from it, and would
+        // slide away from the pointer with it.
+        let state = duels.state()?;
+        let in_hand = |uid: &i32| state.seats.iter().any(|seat| seat.hand.contains(uid));
+        let opened = duels.inspected.filter(|_| duels.verbs_shown()).filter(in_hand);
+        let read = if self.hands.finger_last { duels.inspected } else { duels.hovered };
+        opened.or(read).filter(in_hand)
     }
 
     /// The table as it was last drawn.

@@ -456,6 +456,7 @@ impl Duels {
                 self.origin = Some((id, at));
                 self.replay = None;
                 self.changed(game);
+                self.dealt();
                 self.clear_selection();
                 self.warn_unkept();
                 self.save();

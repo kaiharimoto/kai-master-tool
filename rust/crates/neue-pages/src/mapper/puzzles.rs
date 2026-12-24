@@ -98,7 +98,7 @@ fn knows(app: &App, duels: &Duels) -> &'static str {
 pub fn save_refusal(app: &App) -> Option<String> {
     let Some(duels) = app.held::<Duels>() else { return Some("No duel is on the table.".to_string()) };
     let Some(game) = duels.shown() else { return Some("No duel is on the table.".to_string()) };
-    if duels.networked() {
+    if duels.between_two() {
         return Some("A table with another player is theirs and yours: nothing is saved from it.".to_string());
     }
     let seat = game.state.active;

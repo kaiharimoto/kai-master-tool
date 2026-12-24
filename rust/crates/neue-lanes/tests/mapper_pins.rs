@@ -642,7 +642,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "return byId(id)?.takeIf { it.answer != null && solving == null && solved[id] != null }",
             "return if (seen.containsAll(listOf(0, 1))) DuelBrief.FULL else DuelBrief.SELF",
             "val g = d.shown ?: return \"No duel is on the table.\"",
-            "if (d.role != null) return \"A table with another player is theirs and yours: nothing is saved from it.\"",
+            "if (d.networked) return \"A table with another player is theirs and yours: nothing is saved from it.\"",
             "if (d.spectating) return \"An Ai vs Ai match is on the table.\"",
             "if (!g.state.solo && d.aiEngaged && h.neue.prefs.duel.aiSeat == seat && d.replay == null) {",
             "return \"It is ${h.ai.name}'s turn, and its hand is its own.\"",

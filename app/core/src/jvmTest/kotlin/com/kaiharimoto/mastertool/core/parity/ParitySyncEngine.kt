@@ -49,6 +49,8 @@ internal object ParitySyncEngine {
         val edit: Int = 0, val path: String = "", val text: String = "",
         /** The names of a folder come twice over; a content comes short. */
         val twice: Boolean = false, val short: Boolean = false,
+        /** The write that is cut leaves half of its file behind, under its name. */
+        val half: Boolean = false,
         /** What was agreed is not remembered: the app was closed before it was written. */
         val forgets: Boolean = false,
     ) {
@@ -58,6 +60,7 @@ internal object ParitySyncEngine {
             if (edit > 0) { it["edit"] = edit; it["path"] = path; it["text"] = text }
             if (twice) it["twice"] = true
             if (short) it["short"] = true
+            if (half) it["half"] = true
             if (forgets) it["forgets"] = true
         }
     }
@@ -125,12 +128,16 @@ internal object ParitySyncEngine {
                 override suspend fun list(folder: String) = request("list", folder) { files.keys.filter { it.startsWith("$folder/") }.map { it.removePrefix("$folder/") }.let { if (f.twice) it + it else it } }
                 override suspend fun stamps(folder: String) = request("stamps", folder) { files.filterKeys { it.startsWith("$folder/") && !it.endsWith("nostamp.json") }.map { (k, v) -> k.removePrefix("$folder/") to Sha256.hex(v).take(6) }.toMap() }
                 override suspend fun read(name: String) = request("read", name) { files[name]?.let { if (f.short && name.startsWith("blobs/")) it.copyOf(it.size / 2) else it } }
-                override suspend fun write(name: String, bytes: ByteArray) = request("write", name) { files[name] = bytes }
+                override suspend fun write(name: String, bytes: ByteArray) = run {
+                    if (f.half && asked.size + 1 == f.cut) files[name] = bytes.copyOf(bytes.size / 2)
+                    request("write", name) { files[name] = bytes }
+                }
+                override suspend fun lengths(folder: String) = files.filterKeys { it.startsWith("$folder/") }.map { (k, v) -> k.removePrefix("$folder/") to v.size.toLong() }.toMap()
                 override suspend fun delete(name: String) = request("delete", name) { files.remove(name); Unit }
             }
             val own = object : SyncLocal {
                 override suspend fun snapshot() = d.items.mapValues { (p, v) -> LocalItem(Sha256.hex(v.first), v.second) { (d.items[p] ?: v).first } }
-                override suspend fun apply(path: String, bytes: ByteArray?) { if (bytes == null) d.items.remove(path) else d.items[path] = bytes to d.now() }
+                override suspend fun apply(path: String, bytes: ByteArray?): Boolean { if (bytes == null) d.items.remove(path) else d.items[path] = bytes to d.now(); return true }
                 override suspend fun syncGuideArt(store: SyncStore, agreed: Map<String, Version>, knownBlobs: Set<String>?) { asked += "art ${agreed.size} ${knownBlobs?.size}" }
                 override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean {
                     if (!path.startsWith("decks/")) return false
@@ -292,6 +299,8 @@ internal object ParitySyncEngine {
             put("desk", BOOK, here), put("desk", "decks/a.json", "{\"d\":1}"), put("desk", "prefs/neue.json", "{\"a\":1,\"b\":2}"), put("desk", "ai/MEMORY.md", "- a\n- d\n"), put("desk", "webs/d.json", "{\"d\":2}"),
         )
         for (late in listOf(false, true)) for (n in 1..28) script(a, "ended at request $n${if (late) ", which was done" else ""}", before + listOf(sync("desk", Fault(cut = n, late = late)), sync("phone"), sync("desk"), sync("phone"), sync("desk")), brief = true)
+        // A file whose sending was cut half way is sent again, and another device then takes it.
+        for (n in 1..6) script(a, "half a file left at request $n", listOf(put("desk", "webs/w.json", "{\"a\":[1,2,3]}"), put("desk", "ai/SOUL.md", "a voice"), sync("desk", Fault(cut = n, half = true)), sync("phone"), sync("desk"), sync("phone")))
     }
 
     // ---- Scripts nobody wrote ------------------------------------------------------------------------------------------

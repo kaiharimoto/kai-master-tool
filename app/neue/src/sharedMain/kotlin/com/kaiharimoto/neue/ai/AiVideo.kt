@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.Withheld
 import com.kaiharimoto.mastertool.core.ai.video.GeminiVideo
 import com.kaiharimoto.mastertool.core.ai.video.YouTube
 import com.kaiharimoto.mastertool.core.ai.wire.Unreachable
@@ -64,7 +65,7 @@ internal class AiVideo(private val ai: AiState) {
         }.getOrElse { Result.failure(it) }
         val text = said.getOrElse {
             // Gemini's own refusals are already in words; a network failure is said plainly.
-            return fail(if (it is IllegalStateException) it.message.orEmpty() else Unreachable.say(GeminiVideo.BASE, it.message))
+            return fail(Withheld.from(if (it is IllegalStateException) it.message.orEmpty() else Unreachable.say(GeminiVideo.BASE, it.message), SecretStore.values() + key))
         }
         // The title, the channel and everything said or shown in the video are its maker's: outside text.
         val seen = buildString {
@@ -89,7 +90,7 @@ internal class AiVideo(private val ai: AiState) {
             val body = r.bodyAsText()
             if (r.status.value !in 200..299) GeminiVideo.read(r.status.value, body).getOrThrow()
             GeminiVideo.pick(body)
-        }.recoverCatching { if (it is IllegalStateException) throw it else error(Unreachable.say(GeminiVideo.BASE, it.message)) }
+        }.recoverCatching { error(Withheld.from(if (it is IllegalStateException) it.message.orEmpty() else Unreachable.say(GeminiVideo.BASE, it.message), listOf(key))) }
 
         const val NEEDS_KEY = "Watching a video needs a Gemini API key: Gemini is the model that can watch a YouTube video, " +
             "frames and sound. A box for the key is now shown in the chat under your answer, with a link to make a free one at " +

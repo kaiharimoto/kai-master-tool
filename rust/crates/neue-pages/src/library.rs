@@ -245,15 +245,10 @@ pub fn open_kept(app: &mut App, id: &str) {
 
 /// The same with the page left as it is. Whether the deck is on the builder now.
 pub fn step_to(app: &mut App, id: &str) -> bool {
-    let state = &app.builder;
-    if state.deck_id.as_deref() == Some(id) {
+    if app.builder.deck_id.as_deref() == Some(id) {
         return true;
     }
-    if state.dirty
-        && (state.deck_id.is_some() || state.deck.total_cards() > 0)
-        && let Err(why) = save_builder(app)
-    {
-        app.note(format!("The deck was not saved: {why}"));
+    if !keep_standing(app) {
         return false;
     }
     let there = load(app, id);
@@ -261,6 +256,27 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
         app.with(|webs: &mut Webs, app| webs.reread(app));
     }
     there
+}
+
+/// The builder's deck kept before another takes its place, while Auto save is on and still owes it (B162). Whether the
+/// other may take it: not where it could not be kept, which is said.
+pub fn keep_before_another(app: &mut App) -> bool {
+    !app.builder.prefs.auto_save || keep_standing(app)
+}
+
+/// The same whatever Auto save says, a deck never saved included.
+pub fn keep_standing(app: &mut App) -> bool {
+    let state = &app.builder;
+    if app.library.is_none() || !state.dirty || (state.deck_id.is_none() && state.deck.total_cards() == 0) {
+        return true;
+    }
+    match save_builder(app) {
+        Ok(()) => true,
+        Err(why) => {
+            app.note(format!("The deck was not saved: {why}"));
+            false
+        }
+    }
 }
 
 /// The deck called `id` duplicated (`duplicate`): a copy after its name, with its payload, its notes, its covers and its

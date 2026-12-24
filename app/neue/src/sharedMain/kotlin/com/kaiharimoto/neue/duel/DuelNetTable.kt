@@ -12,10 +12,12 @@ import com.kaiharimoto.mastertool.core.duel.net.DuelHost
 import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 import com.kaiharimoto.mastertool.core.duel.net.HelloGate
 import com.kaiharimoto.mastertool.core.duel.net.Line
+import com.kaiharimoto.mastertool.core.duel.net.NetReplay
 import com.kaiharimoto.mastertool.core.duel.net.PairCode
 import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.neue.duel.Duels.NetRole
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -41,12 +43,14 @@ internal class DuelNet(private val d: Duels) : TableNet {
     /** This player's own response windows, set by the page from its settings. */
     override var myWindows: String = Windows.ACTIVATIONS
     private var guestWindows: String = Windows.ACTIVATIONS
-    private var hosting: DuelHosting? = null
-    private var link: DuelLink? = null
+    private var hosting by mutableStateOf<DuelHosting?>(null)
+    private var link by mutableStateOf<DuelLink?>(null)
     private var hostSeat: SeatSetup? = null
     private var guestToken: String? = null
     /** The duel [guestToken] sits in: a token is never a seat at another duel (1.0.85). */
-    private var guestDuel: String? = null
+    private var guestDuel by mutableStateOf<String?>(null)
+    /** The guest's own duel is being dealt: not another one put in its place. */
+    private var dealing = false
     private var token: String? = null
     private var joinedSecret: Int? = null
 
@@ -60,11 +64,39 @@ internal class DuelNet(private val d: Duels) : TableNet {
     /** This player's seat at a networked table: the host sits at 0, the guest at 1. */
     override val mySeat: Int get() = if (role == NetRole.GUEST) 1 else 0
 
+    override val linked: Boolean get() = link != null
+
+    override val left: Boolean get() = role == NetRole.HOST && playedOver()?.let { it.header.id != guestDuel } == true
+
+    /** A table opened after one was left waits for a guest over the old duel: it can be left too. */
+    override val canLeave: Boolean get() = !left || hosting != null
+
+    /** The duel on the table, when it was played over a network and is no what-if of one. */
+    private fun playedOver(): DuelGame? = d.game?.takeIf { d.replayer.origin == null && NetReplay.networked(it) }
+
+    /**
+     * A duel played over a network stays at the host's seat when its table is left, and when it is read back from its file: it
+     * holds the other player's hidden cards, and this screen alone would turn them face-up.
+     */
+    override fun readBack() {
+        if (role != null) return
+        val g = playedOver() ?: return
+        role = NetRole.HOST
+        d.bottom = 0
+        peer = g.header.seats.getOrNull(1)?.name
+        netStatus = "You left this table"
+    }
+
+    /** Another duel on the table: the one a guest sat in is left, and they are told. One still waited for goes on waiting. */
+    override fun dealt() {
+        if (!dealing && role == NetRole.HOST && (guestDuel != null || hosting == null)) leave()
+    }
+
     /** Whose answer the table waits on now, if anyone's. */
     override val waitingFor: Int?
         get() = when (role) {
             NetRole.GUEST -> remoteWaiting
-            NetRole.HOST -> d.game?.state?.window?.responder
+            NetRole.HOST -> if (left) null else d.game?.state?.window?.responder
             null -> null
         }
 
@@ -75,6 +107,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
     override fun host(mine: SeatSetup) {
         leave()
         role = NetRole.HOST
+        peer = null
         hostSeat = mine
         d.bottom = 0
         netStatus = "Opening the table…"
@@ -100,17 +133,43 @@ internal class DuelNet(private val d: Duels) : TableNet {
     private fun guestArrived(socket: java.net.Socket) {
         if (link != null) { runCatching { socket.close() }; return }
         linkFrom = socket.inetAddress?.hostAddress.orEmpty()
+        greeted = false
         val l = DuelLink(socket, ::hostHears) { _ ->
             link = null
-            netStatus = "${peer ?: "The other player"} left. They can join again with the same code."
+            if (greeted) says("${peer ?: "The other player"} left. They can join again with the same code.")
+            greeted = false
         }
         link = l
         l.start()
+        // The one seat is not held by a device that never says who it is.
+        d.scope.launch {
+            delay(HELLO_MS)
+            if (link === l && !greeted) turnAway("The table heard nothing. Join again with its code.")
+        }
     }
+
+    /** The other player is gone: said on the page too, since the table's own row is not on a desk's. */
+    private fun says(words: String) {
+        netStatus = words
+        d.problem = words
+    }
+
+    /** Whoever is on [link] gave the table's code: until then nothing is sent there, and nothing it asks is done. */
+    private var greeted = false
+
+    private fun turnAway(why: String) {
+        link?.run { send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected(why)); close() }
+        link = null
+        greeted = false
+    }
+
+    /** Whether the duel on the table is the one the guest sits in: no other of the host's is the guest's to see or to move in. */
+    private fun guests(g: DuelGame): Boolean = greeted && g.header.id == guestDuel
 
     private fun hostHears(w: com.kaiharimoto.mastertool.core.duel.net.Wire) {
         val l = link ?: return
         val h = hosting ?: return
+        if (!greeted && w !is com.kaiharimoto.mastertool.core.duel.net.Wire.Hello) { turnAway("The code is not this table's."); return }
         when (w) {
             is com.kaiharimoto.mastertool.core.duel.net.Wire.Hello -> {
                 helloGate.judge(w, h.secret, linkFrom, Duels.now())?.let { why ->
@@ -123,13 +182,15 @@ internal class DuelNet(private val d: Duels) : TableNet {
                 if (seated && !back) {
                     l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected("A duel is in play at this table.")); l.close(); link = null; return
                 }
+                greeted = true
                 guestWindows = w.windows
                 if (!back) {
                     val mine = hostSeat ?: return
                     guestToken = java.util.UUID.randomUUID().toString()
+                    dealing = true
                     d.start(
                         DuelHeader(
-                            id = "n${Duels.now()}",
+                            id = NetReplay.id(Duels.now()),
                             seed = java.security.SecureRandom().nextLong(),
                             seats = listOf(mine, DuelHost.guestSeat(w)),
                             created = Duels.now(),
@@ -137,6 +198,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
                             openingRoll = d.opener.openingRoll,
                         ),
                     )
+                    dealing = false
                     role = NetRole.HOST
                     guestDuel = d.game?.header?.id
                 }
@@ -149,6 +211,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
             }
             is com.kaiharimoto.mastertool.core.duel.net.Wire.Intent -> {
                 val g = d.game ?: return
+                if (!guests(g)) { l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Refused(w.seq, "The host has put another duel on the table")); return }
                 val (resolved, why) = DuelHost.resolve(g.state, 1, g.header.seed, w.actions)
                 if (resolved == null) { l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Refused(w.seq, why ?: "No")); return }
                 // The guest's own move, written as the guest's (Phase C): the host's log keeps whose seat was whose.
@@ -168,7 +231,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
                 d.problem = "${peer ?: "They"} would rather you did not take it back"
             }
             is com.kaiharimoto.mastertool.core.duel.net.Wire.SetWindows -> guestWindows = w.windows
-            com.kaiharimoto.mastertool.core.duel.net.Wire.Bye -> { netStatus = "${peer ?: "The other player"} left the table."; link?.close(); link = null }
+            com.kaiharimoto.mastertool.core.duel.net.Wire.Bye -> { says("${peer ?: "The other player"} left the table."); link?.close(); link = null }
             else -> Unit
         }
     }
@@ -177,6 +240,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
 
     override fun hostAct(actions: List<DuelAction>, seat: Int): Boolean {
         val g = d.game ?: return false
+        if (left) { d.problem = NetReplay.LEFT; return false }
         val r = DuelHost.act(g, seat, actions, windows(), forceNext, Duels.now(), by = d.provenance())
         forceNext = false
         // A move made after asking to take back the last one: the ask is over.
@@ -190,7 +254,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
     }
 
     private fun sendUpdate(takeBackFrom: Int? = null) {
-        val g = d.game ?: return
+        val g = d.game?.takeIf(::guests) ?: return
         val l = link ?: return
         sentTo = minOf(sentTo, g.cursor)
         l.send(DuelHost.update(g, 1, sentTo, g.header.seed, d.catalog, takeBackFrom, folds = d.folds(g)))
@@ -202,6 +266,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
         val table = PairCode.decode(code) ?: run { d.problem = "That is not a table's code"; return }
         leave()
         role = NetRole.GUEST
+        peer = null
         d.bottom = 1
         netStatus = "Joining…"
         d.scope.launch {
@@ -212,7 +277,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
             }
             val l = DuelLink(socket, ::guestHears) { _ ->
                 link = null
-                netStatus = "The table closed. Join again with the same code to sit back down."
+                says("The table closed. Join again with the same code to sit back down.")
             }
             link = l
             l.start()
@@ -241,6 +306,8 @@ internal class DuelNet(private val d: Duels) : TableNet {
                 remoteWaiting = w.waitingFor
                 takeBackAsked = w.takeBackFrom
             }
+            // The host left, or put another duel there: this seat's table stays as it was last sent.
+            com.kaiharimoto.mastertool.core.duel.net.Wire.Bye -> { says("${peer ?: "The host"} left the table."); link?.close(); link = null }
             is com.kaiharimoto.mastertool.core.duel.net.Wire.Refused -> d.problem = w.reason
             is com.kaiharimoto.mastertool.core.duel.net.Wire.Rejected -> { d.problem = w.reason; leave() }
             else -> Unit
@@ -258,6 +325,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
 
     /** Asks the other player to let this one take back its last move. */
     override fun askTakeBack() {
+        if (left) { d.problem = NetReplay.LEFT; return }
         when (role) {
             NetRole.GUEST -> link?.send(com.kaiharimoto.mastertool.core.duel.net.Wire.TakeBack(ask = true))
             NetRole.HOST -> { hostAskedTakeBack = true; sendUpdate(takeBackFrom = 0) }
@@ -287,7 +355,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
         sendUpdate()
     }
 
-    /** Leaves the networked table; the duel stays on this device. */
+    /** Leaves the networked table; the duel stays on this device, as this seat saw it ([readBack]). */
     override fun leave() {
         link?.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Bye)
         link?.close()
@@ -307,5 +375,11 @@ internal class DuelNet(private val d: Duels) : TableNet {
         d.attacking = null
         hostAskedTakeBack = false
         d.aiWatch.forgetTriggers(clearWatches = false)
+        readBack()
+    }
+
+    companion object {
+        /** How long a device that found the table has to give its code. */
+        const val HELLO_MS = 10_000L
     }
 }

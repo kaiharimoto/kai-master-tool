@@ -378,7 +378,9 @@ internal object ParityShootoutTeach {
             val said = JudgeAblation.Variant.entries.filter { r != 3 || it != JudgeAblation.Variant.NO_RUBRIC }.flatMap { v ->
                 people.filter { mix.below(10) > 0 }.map { p -> JudgeAblation.said(p, v, if (p.kind == "rate") Answer.entries[mix.below(if (r % 2 == 0) 5 else 3)].name else null, if (p.kind == "compare") listOf("left", "right")[mix.below(2)] else null, if (mix.below(5) == 0 || r == 5) null else mix.below(101) / 100.0) }
             } + (if (r == 6) listOf(JudgeAblation.Said("p0", "FULL", agrees = true), JudgeAblation.Said("p0", "FULL", agrees = false), JudgeAblation.Said("p1", "LATER")) else emptyList())
-            val run = JudgeAblation.Run("r$r", 5, hands = people.map { it.id }, said = if (r == 4) said.filter { it.variant == "FULL" } else said)
+            // One against six is a chance of an eighth, half a hundredth over twelve: its word would turn on a last digit.
+            val clear = said.filterNot { r == 0 && it.variant == "NO_EXAMPLES" && it.trial == "p0" }
+            val run = JudgeAblation.Run("r$r", 5, hands = people.map { it.id }, said = if (r == 4) clear.filter { it.variant == "FULL" } else clear)
             add(case("score/$r", "score", { put("log", JsonPrimitive(JudgeAblation.encode(JudgeAblation.Log(runs = listOf(run))))) }, buildJsonArray {
                 JudgeAblation.score(run).forEach { s -> add(buildJsonObject {
                     put("variant", s.variant.name); put("agreed", s.agreed); put("of", s.of); put("range", range(s.range)); put("brier", bitsOrNull(s.brier)); put("lost", s.lost); put("gained", s.gained); put("p", near(s.p)); put("share", bits(s.share)); put("words", JudgeAblation.words(s))

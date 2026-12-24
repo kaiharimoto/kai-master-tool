@@ -40,6 +40,7 @@ import com.kaiharimoto.mastertool.core.ai.Resolved
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.neue.ai.crew.AiScheduleTools
 import com.kaiharimoto.mastertool.core.ai.ScheduleTools
+import com.kaiharimoto.mastertool.core.ai.crew.ReviewTargets
 import com.kaiharimoto.mastertool.core.ai.crew.ScopeTargets
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
@@ -86,6 +87,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.ai.crew.AiCrewTools
+import com.kaiharimoto.neue.ai.crew.BookWrite
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.neue.ai.swarm.Swarms
 import com.kaiharimoto.neue.builder.CardActions
@@ -196,8 +198,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             val reviewed: (suspend () -> Unit)? = if (writes && !needs.isNullOrEmpty()) {
                 { before = withContext(Dispatchers.IO) { ai.crews.reviews.snapshot(spec.name, needs) } }
             } else null
+            val book = if (spec.name == "reader_guide") bookWrite(needs.takeIf { reviewed != null }) else null
             val answer = try {
-                dispatch(spec, pinned, agent = agent, beforeRun = reviewed)
+                keeping(book) { dispatch(spec, pinned, agent = agent, beforeRun = reviewed) }
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -212,7 +215,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
                     reviews.inherit(agent.crew, agent.task, ai.crews.of(agent.crew).snapshot().children(agent.task).map { it.id })
                 }
                 if (spec.name in Taint.KNOWLEDGE_READS) reviews.launder(agent.crew, agent.task)
-                if (before.isNotEmpty()) reviews.wrote(agent, spec.name, answer.summary, before)
+                if (before.isNotEmpty()) reviews.wrote(agent, spec.name, answer.summary, before, book)
             }
             return result(call, answer)
         }
@@ -256,14 +259,15 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         val conversation = ai.session?.id
         val rootNeeds = if (conversation != null && currentCoroutineContext()[OperatorRun] == null && spec.name !in RunProfile.PROOF_TOOLS &&
             ai.crews.profileOf(conversation) != null && ToolTiers.tiersOf(spec, call.input).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }
-        ) claimNeeds(spec.name, call.input) else null
+        ) ReviewTargets.resources(spec.name, call.input, claimNeeds(spec.name, call.input)) else null
         var before = emptyMap<String, String?>()
         val reviewed: (suspend () -> Unit)? = if (!rootNeeds.isNullOrEmpty()) {
             { before = withContext(Dispatchers.IO) { ai.crews.reviews.snapshot(spec.name, rootNeeds) } }
         } else null
+        val book = if (spec.name == "reader_guide") bookWrite(rootNeeds.takeIf { reviewed != null }) else null
         var said: Answer? = null
         val answer = try {
-            dispatch(spec, call.input, beforeRun = reviewed).also { said = it }
+            keeping(book) { dispatch(spec, call.input, beforeRun = reviewed) }.also { said = it }
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
@@ -280,10 +284,15 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // conversation: it taints nothing there (the review of S5).
         if (!answer.isError && currentCoroutineContext()[OperatorRun] == null) ai.session?.id?.let { rootRead(it, spec.name, call.input) }
         if (!answer.isError && before.isNotEmpty() && conversation != null) {
-            withContext(Dispatchers.IO) { ai.crews.reviews.wroteRoot(conversation, spec.name, answer.summary, before) }
+            withContext(Dispatchers.IO) { ai.crews.reviews.wroteRoot(conversation, spec.name, answer.summary, before, book) }
         }
         return result(call, answer)
     }
+
+    /** Where `reader_guide` leaves what it wrote, for the review of a write on [needs]; null for a call that is not reviewed. */
+    private fun bookWrite(needs: List<String>?): BookWrite? = needs?.singleOrNull()?.takeIf { it.startsWith("deck:") }?.let { BookWrite(it.substringAfter(':')) }
+
+    private suspend fun keeping(book: BookWrite?, call: suspend () -> Answer): Answer = if (book == null) call() else withContext(book) { call() }
 
     /**
      * The root's taint (REDTEAM X2, S5): the panel's conversation is a crew's root, a task like its agents — tainted by what it
@@ -372,6 +381,15 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         if (profile != null && ToolTiers.tiersOf(spec, i).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }) {
             profile.scopeRefusal(scopeTargets(spec.name, i))?.let { return fail(it) }
         }
+        // What can neither wait for a Keep nor be taken back is refused once this task has read outside the app. Read here, before
+        // anyone is asked, and again as the tool is about to run: a read that came in meanwhile counts.
+        suspend fun outsideRefusal(): String? {
+            if (profile == null || spec.name !in ReviewTargets.NOT_AFTER_OUTSIDE) return null
+            val by = agent ?: studyCrew
+            val crew = by?.crew ?: ai.session?.id ?: return null
+            return ReviewTargets.outsideRefusal(spec.name, withContext(Dispatchers.IO) { ai.crews.reviews.outsideOf(crew, by?.task ?: CrewEntry.ROOT) })
+        }
+        outsideRefusal()?.let { return fail(it) }
         if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
         // A schedule shows its own whole card every time (O.2c): never a second, shorter one before it.
         if (policy == TierPrefs.ASK && spec.name !in ScheduleTools.names) {
@@ -387,6 +405,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             }
         }
         // Every handler in turn, the deck's and the app's own first: one list, so a new group is one more line (I.5).
+        outsideRefusal()?.let { return fail(it) }
         beforeRun?.invoke()
         for (handler in handlers) handler(spec.name, i, study)?.let { return Answer(it.content, it.summary, it.isError, it.pictures) }
         return fail("${spec.name} is not in this version of the app yet.")

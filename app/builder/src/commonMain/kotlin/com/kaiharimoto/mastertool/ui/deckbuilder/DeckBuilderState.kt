@@ -1162,15 +1162,43 @@ class DeckBuilderState(
     /**
      * Renaming is not a deck edit and deliberately does not touch the undo
      * stack: it used to be restored alongside the deck, so undoing a card add
-     * silently reverted a rename made after it.
+     * silently reverted a rename made after it. It does leave the deck to be saved
+     * (2026-12, B157: a new name alone was lost), without a step of its own.
      */
     fun rename(value: String) {
+        if (value == deckName) return
         deckName = value
+        dirty = true
     }
 
     // ---- persistence -------------------------------------------------------
 
-    fun newDeck() {
+    /** Whether a changed deck is saved by itself after a moment (Neue's Auto save): what is owed then is saved before another deck comes. */
+    var savesByItself: () -> Boolean = { false }
+
+    /** A deck as it stands, taken at once, so what the builder does next is never written under its id. */
+    private class Standing(val id: String, val name: String, val deck: Deck, val extended: JsonObject?, val serial: Long, val first: ((String) -> Unit)?)
+
+    /** What must be saved before another deck takes the builder's place (B162); null when nothing is owed. */
+    private fun owed(keep: KeepFirst): Standing? {
+        val saves = keep == KeepFirst.ALWAYS || (keep == KeepFirst.AUTO_SAVE && savesByItself())
+        if (!saves || !dirty || (deckId == null && deck.totalCards == 0)) return null
+        val first = afterFirstSave.takeIf { deckId == null }
+        afterFirstSave = null
+        val id = deckId ?: deps.newDeckId().also { deckId = it }
+        return Standing(id, deckName.ifBlank { "Untitled Deck" }, deck, extendedForWrite(), editSerial, first)
+    }
+
+    private suspend fun write(kept: Standing) {
+        deps.deckRepository.save(kept.id, kept.name, kept.deck, kept.extended)
+        kept.first?.invoke(kept.id)
+        afterEverySave?.invoke(kept.id, kept.name, kept.deck)
+        if (editSerial == kept.serial) dirty = false
+    }
+
+    /** An empty deck begun; [keep] says what becomes of the changes not saved yet. */
+    fun newDeck(keep: KeepFirst = KeepFirst.AUTO_SAVE) {
+        owed(keep)?.let { kept -> scope.launch { write(kept) } }
         afterFirstSave = null
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
         deck = Deck.EMPTY
@@ -1190,6 +1218,7 @@ class DeckBuilderState(
     /** Saves the deck; [quiet] is an autosave, which says nothing. */
     fun save(quiet: Boolean = false, onSaved: (String) -> Unit = {}) {
         val serial = editSerial
+        val named = deckName
         scope.launch {
             val fresh = deckId == null
             val id = deckId ?: deps.newDeckId().also { deckId = it }
@@ -1203,14 +1232,16 @@ class DeckBuilderState(
             afterFirstSave = null
             afterEverySave?.invoke(id, deckName.ifBlank { "Untitled Deck" }, deck)
             // An edit made while the write was in flight is still unsaved.
-            if (editSerial == serial) dirty = false
+            if (editSerial == serial && deckName == named) dirty = false
             if (!quiet) showToast("Saved \"$deckName\".")
             onSaved(id)
         }
     }
 
-    fun load(id: String) {
+    /** The saved deck [id] put on the builder, once what stands there is saved as [keep] says: a load leaves no undo. */
+    fun load(id: String, keep: KeepFirst = KeepFirst.AUTO_SAVE) {
         scope.launch {
+            owed(keep)?.let { write(it) }
             val stored = deps.deckRepository.byId(id) ?: return@launch
             afterFirstSave = null
             deck = stored.entry.deck
@@ -1293,6 +1324,7 @@ class DeckBuilderState(
     private var afterFirstSave: ((String) -> Unit)? = null
 
     private fun adopt(parsed: YdkParseResult, name: String) {
+        owed(KeepFirst.AUTO_SAVE)?.let { kept -> scope.launch { write(kept) } }
         afterFirstSave = null
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
         deck = parsed.document.deck
@@ -1399,6 +1431,18 @@ class DeckBuilderState(
         const val RESULT_LIMIT = 150
         const val UNDO_DEPTH = 50
     }
+}
+
+/** What becomes of a deck's unsaved changes when another takes its place on the builder. */
+enum class KeepFirst {
+    /** Saved while Auto save is on, which owes them; else whoever asks has settled it. */
+    AUTO_SAVE,
+
+    /** Saved whatever Auto save says, a deck never saved included. */
+    ALWAYS,
+
+    /** Let go: the deck was deleted, and a save would bring it back. */
+    NEVER,
 }
 
 /** What the inspector is showing, and what it can page to from there. */
