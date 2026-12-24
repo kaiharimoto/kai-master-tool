@@ -4,12 +4,18 @@
 
 mod common;
 
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+
 use common::ai::{connection, window};
 use common::window::Window;
 use neue_core::ai::eval::{self, EvalRun, EvalSet, ItemOutcome, eval_sets, trust_words};
 use neue_core::stored::generated::AiConnection;
+use neue_pages::ai::exams::{Examines, Exams, Sitting, Told};
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
+use neue_pages::desk::Input;
 
 const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 6000), 1.0);
 const PHONE: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (945, 2100), 2.625);
@@ -108,7 +114,126 @@ fn a_run_says_what_it_would_spend_and_is_never_begun_by_one_press() {
     assert!(w.has("ai:trust:run:0") && !w.has("ai:trust:really"));
     press(&mut w, "ai:trust:run:0");
     press(&mut w, "ai:trust:really");
-    assert!(w.mentions("Asking a model the questions is not in this version yet"));
+    assert!(w.mentions("This version cannot ask a model yet") && w.has("ai:trust:run:0"), "{:?}", w.said());
+}
+
+/// Whoever asks the model, by hand: what it is begun with, what it tells next, and whether it was stopped.
+#[derive(Default)]
+struct Hand {
+    begun: Vec<(String, String, i32, usize)>,
+    tells: VecDeque<Told>,
+    stopped: bool,
+    refuses: Option<String>,
+    own_loop: bool,
+}
+
+#[derive(Clone, Default)]
+struct By(Rc<RefCell<Hand>>);
+
+impl Examines for By {
+    fn own_loop(&self, _: &AiConnection) -> bool {
+        self.0.borrow().own_loop
+    }
+
+    fn begin(&mut self, of: Sitting) -> Result<(), String> {
+        let mut own = self.0.borrow_mut();
+        own.begun.push((of.set.id, of.connection.id, of.tries, of.tools.len()));
+        own.refuses.clone().map_or(Ok(()), Err)
+    }
+
+    fn next(&mut self) -> Option<Told> {
+        self.0.borrow_mut().tells.pop_front()
+    }
+
+    fn stop(&mut self) {
+        self.0.borrow_mut().stopped = true;
+    }
+}
+
+impl By {
+    fn tells(&self, w: &mut Window, told: Told) {
+        self.0.borrow_mut().tells.push_back(told);
+        w.hands.dispatch(Input::Tick);
+        w.settled();
+    }
+}
+
+fn joined(w: &mut Window) -> By {
+    let by = By::default();
+    let own = by.clone();
+    w.hands.app.with(|exams: &mut Exams, _| exams.asked_by(Box::new(own)));
+    by
+}
+
+#[test]
+fn a_set_is_asked_whatever_is_on_show_stopped_and_kept() {
+    let set = odds();
+    let mut w = open(DESK, &[]);
+    let by = joined(&mut w);
+    press(&mut w, "ai:trust:tries:3");
+    press(&mut w, "ai:trust:run:0");
+    press(&mut w, "ai:trust:really");
+    let (id, on, tries, tools) = by.0.borrow().begun[0].clone();
+    assert_eq!((id, on, tries), (set.id.clone(), "one".to_string(), 3));
+    assert!(tools > 0, "the app's tools go with it");
+    let of = |n: usize| format!("{n} of {}", set.items.len());
+    assert!(w.says("Asking") && w.says(&of(0)) && !w.has("ai:trust:run:0") && !w.has("ai:trust:really"));
+    assert_eq!(w.why_not("ai:trust:run:1").as_deref(), Some("Another set is running"));
+    by.tells(&mut w, Told::Graded(4));
+    assert!(w.says(&of(4)));
+    // The dialog put away, it goes on, and is where it came to when it is opened again.
+    press(&mut w, "ai:trust:close");
+    by.tells(&mut w, Told::Graded(5));
+    hands::open_scores(&mut w.hands.app);
+    read(&mut w);
+    assert!(w.says(&of(5)) && by.0.borrow().begun.len() == 1);
+    press(&mut w, "ai:trust:stop");
+    assert!(by.0.borrow().stopped && w.says("Asking"), "it is over when it says so");
+    let had = EvalRun { stopped_early: true, ..run(&set, "one", 1_791_029_100_000, 2) };
+    by.tells(&mut w, Told::Over(Some(Box::new(had))));
+    assert!(!w.says("Asking") && w.says("Run again") && w.says("2 missed"), "{:?}", w.said());
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let path = format!("ai/{}", eval::path("one"));
+    let kept = || eval::read(Some(&String::from_utf8(root.read(&path).expect("kept")).expect("words")));
+    assert_eq!(kept().len(), 1);
+    // Another beside it; and one of which nothing was graded leaves them as they were.
+    for (over, runs) in [(Some(Box::new(run(&set, "one", 1_791_029_200_000, 0))), 2), (None, 2)] {
+        press(&mut w, "ai:trust:run:0");
+        press(&mut w, "ai:trust:really");
+        by.tells(&mut w, Told::Over(over));
+        assert_eq!(kept().len(), runs);
+    }
+    // A log that is there and does not read is never written over.
+    root.write(&path, b"[{ lost").expect("written");
+    press(&mut w, "ai:trust:run:0");
+    press(&mut w, "ai:trust:really");
+    by.tells(&mut w, Told::Over(Some(Box::new(run(&set, "one", 1_791_029_300_000, 0)))));
+    assert_eq!(root.read(&path).expect("it"), b"[{ lost");
+    assert!(w.mentions("could not be read just now, so nothing is written over it"), "{:?}", w.said());
+}
+
+#[test]
+fn what_cannot_be_asked_says_why_and_nobody_is() {
+    let mut w = open(DESK, &[]);
+    let by = joined(&mut w);
+    let pictures = eval_sets::all().iter().position(|set| set.id == eval_sets::DECKLIST_PICTURES).expect("the set");
+    let asks = |w: &mut Window, n: usize| {
+        press(w, &format!("ai:trust:run:{n}"));
+        press(w, "ai:trust:really");
+    };
+    w.hands.app.update_settings(|s| s.ai.connections[0].model = "deepseek-chat".into());
+    asks(&mut w, pictures);
+    assert!(w.mentions("deepseek-chat does not see pictures: run them on a model that does."), "{:?}", w.said());
+    by.0.borrow_mut().own_loop = true;
+    asks(&mut w, 0);
+    assert!(w.mentions("Test scores run on API connections") && by.0.borrow().begun.is_empty());
+    *by.0.borrow_mut() = Hand { refuses: Some("No key saved for it.".into()), ..Hand::default() };
+    asks(&mut w, 0);
+    assert!(w.says("Could not connect to Paper Lamp. No key saved for it.") && w.has("ai:trust:run:0"));
+    // Another begun takes what was said of the last one away.
+    by.0.borrow_mut().refuses = None;
+    asks(&mut w, 0);
+    assert!(w.says("Asking") && !w.mentions("Could not connect"));
 }
 
 #[test]

@@ -31,6 +31,7 @@ use super::directory::{Directory, Listed};
 use super::joined;
 use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
+use super::review::Lesson;
 use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Problem, Run, Told, Work};
 use super::setup::{self, Line, Ways, Wizard};
@@ -187,9 +188,15 @@ pub struct AiState {
     pub(super) asked: FxAsked,
     /// The offers to write effects the person has put off (`Effects.declined`).
     pub(super) not_now: HashSet<String>,
+    /// What came of each Apply pressed while the app is open, by its proposal.
+    pub(super) applied: HashMap<String, String>,
+    /// What the games since say of the proposals applied, by the proposal.
+    pub(super) since: HashMap<String, String>,
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
     run: Option<Box<dyn Run>>,
+    /// The lesson under way, when the conversation on screen is one.
+    pub(super) lesson: Option<Lesson>,
     /// The setup, and whether the panel shows it in the conversation's place.
     pub(super) wizard: Wizard,
     pub(super) wizard_open: bool,
@@ -348,6 +355,8 @@ impl AiState {
     /// shown.
     pub(super) fn forgets(&mut self) {
         self.stop();
+        // What it learned is deleted, not offered.
+        self.lesson = None;
         if let Some(run) = &mut self.run {
             run.forget();
         }
@@ -480,6 +489,25 @@ impl AiState {
         self.show(Some(session.clone()));
         self.begin(app, session, connection, Work::Answer);
         true
+    }
+
+    /// A conversation of `mode` begun on the connection in use, and `words` its first message (`begin`, `send`), by the person's
+    /// press: what was on screen stops first, and what is written in the box stays there. Its id; none where none was begun.
+    pub(super) fn opens_with(&mut self, app: &mut App, mode: &str, words: &str) -> Option<String> {
+        let connection = app.settings().ai.connection()?.id.clone();
+        self.stop();
+        self.demo = None;
+        (self.history_open, self.wizard_open, self.groups_shown) = (false, false, false);
+        self.todos = Vec::new();
+        let session = AiSession { mode: mode.to_string(), ..begun(&connection, now()) };
+        let id = session.id.clone();
+        // It is begun with the name it has now.
+        self.renamed = None;
+        self.show(Some(session));
+        let box_of = (std::mem::take(&mut self.draft), std::mem::take(&mut self.attached));
+        let said = self.says(app, words, "");
+        (self.draft, self.attached) = box_of;
+        said.then_some(id)
     }
 
     fn begin(&mut self, app: &mut App, session: AiSession, connection: AiConnection, work: Work) {
