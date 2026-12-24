@@ -24,6 +24,7 @@ import com.kaiharimoto.neue.tools.DeckToolScenes
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +44,28 @@ class SaidWhereItIsReadTest {
         val conn = AiConnection("c-said", "anthropic", model = "scripted")
         h.neue.update(persist = false) { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id), duel = it.duel.copy(aiSeat = 1)) }
         h.ai.wizardOpen = false
+    }
+
+    /** B729: the run's end is said as a new conversation begins, whose greeting stood in its place. */
+    @Test
+    fun aLessonThatUsedItsRoomSaysSoOverTheNewConversation() {
+        val h = connected()
+        runBlocking {
+            withContext(Dispatchers.Main) {
+                h.ai.notice = "Of the last one."
+                h.ai.tuneBefore = emptyMap()
+                h.ai.guideFilled = "This run used all of its room."
+                h.ai.newChat()
+            }
+        }
+        runComposeUiTest {
+            // Its face over the greeting never comes to rest by itself.
+            mainClock.autoAdvance = false
+            setContent { NuTheme(NuLook.LIGHT) { Box(Modifier.size(420.dp, 900.dp)) { Transcript(h.ai) } } }
+            assertEquals(1, onAllNodes(hasText("This run used all of its room.", substring = true)).fetchSemanticsNodes().size)
+        }
+        runBlocking { withContext(Dispatchers.Main) { h.ai.newChat() } }
+        assertNull(h.ai.notice, "and the one after has nothing of it")
     }
 
     /** B728: a replay of another duel is open over the table, whose cards hide nothing of what Ai holds in this one. */

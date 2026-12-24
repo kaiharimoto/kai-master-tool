@@ -834,6 +834,8 @@ class AiState(internal val h: NeueHolders) {
     fun newChat(mode: String = AiSession.MODE_CHAT) {
         h.neue.showBuilderAiGroups(false)
         stop(keepProfiledCrew = true)
+        // What the last one said goes with it; what its end says next stands over the new one (B729).
+        notice = null
         settleTuning()
         todos = emptyList()
         session?.let(::reflect)
