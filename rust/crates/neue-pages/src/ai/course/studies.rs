@@ -100,7 +100,8 @@ fn more_to_study(course: &Course) -> String {
     let shallow = count(&|c| c.state == ChapterState::Noted && c.depth < DEPTH);
     let unsaved = count(&|c| !c.saved && (read(c.state) || c.state == ChapterState::Waiting));
     let left = course.replays.iter().filter(|r| r.state != ChapterState::Noted && !r.gave_up() && !r.exam).count();
-    let replays = |lead: &str| if left > 0 { format!(", and {lead}{left} replay{}.", s(left)) } else { ".".to_string() };
+    let replays =
+        |lead: &str| if left > 0 { format!(", and {lead}{left} replay{}.", s(left)) } else { ".".to_string() };
     if unsaved > 0 && shallow == 0 {
         format!(
             "This version keeps every page of a course on this computer \u{2014} its pictures and links too \u{2014} so it is \
@@ -118,7 +119,8 @@ fn more_to_study(course: &Course) -> String {
     } else if left > 0 {
         format!("It links to {left} DuelingBook replay{} not studied yet.", s(left))
     } else {
-        "This version can study the DuelingBook replays a course links to: it looks for them in each chapter first.".into()
+        "This version can study the DuelingBook replays a course links to: it looks for them in each chapter first."
+            .into()
     }
 }
 
@@ -151,7 +153,8 @@ impl Studies {
         let stopped = || first(&|c| c.state == CourseState::Blocked && c.note != STOPPED);
         let (course, line) = if let Some(course) = going {
             let line = if course.note == AWAITING {
-                "Log in to the course in the browser window \u{2014} Go on opens it \u{2014} then press Begin.".to_string()
+                "Log in to the course in the browser window \u{2014} Go on opens it \u{2014} then press Begin."
+                    .to_string()
             } else {
                 study_queue::line(course, &study_queue::next(course, self.can_watch))
             };
@@ -199,7 +202,8 @@ impl Studies {
     /// Why an exam cannot be sat now, or none.
     pub(super) fn exam_refusal(&self, app: &App) -> Option<String> {
         if self.running || self.awaiting_login {
-            let why = "The study is going: the exam waits until it is paused or done, so it asks one state of knowledge.";
+            let why =
+                "The study is going: the exam waits until it is paused or done, so it asks one state of knowledge.";
             return Some(why.to_string());
         }
         let provider = app.settings().ai.connection().map(|connection| connection.provider.as_str());

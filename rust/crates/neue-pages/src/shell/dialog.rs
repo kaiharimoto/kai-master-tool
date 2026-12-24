@@ -212,6 +212,12 @@ pub trait Dialog: Any {
         None
     }
 
+    /// One of its own lists, of which only what is on show is laid out, moved `pixels` down. Whether it did; none for a list
+    /// that is not its own, or that the window scrolls.
+    fn moves(&mut self, _list: &str, _pixels: f32) -> Option<bool> {
+        None
+    }
+
     /// After every input and tick while it is the newest, `rested` whether the pointer is on it. Whether it is drawn anew.
     fn lives(&mut self, _app: &mut App, _rested: bool, _time: i64) -> bool {
         false

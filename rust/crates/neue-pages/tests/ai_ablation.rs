@@ -89,7 +89,10 @@ fn it_waits_for_a_deck_and_for_enough_blind_answers() {
     assert!(w.mentions("deck \u{b7} the deck alone: your 20 newest blind answers held out, each judged by Ai"));
     assert!(w.says("Not run yet."));
     let why = w.why_not("ai:ablation:run").expect("too few");
-    assert!(why.starts_with("It needs ") && why.ends_with(" more of your blind answers on this deck and target first."), "{why}");
+    assert!(
+        why.starts_with("It needs ") && why.ends_with(" more of your blind answers on this deck and target first."),
+        "{why}"
+    );
     assert!(ablation::chose(&mut w.hands.app, "ai:ablation:run") && !ablation::chose(&mut w.hands.app, "ai:send"));
     w.hands.lay_out();
     assert!(!w.has("ai:ablation:really"), "a run that cannot begin is not asked about");

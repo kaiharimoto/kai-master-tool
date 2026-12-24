@@ -105,6 +105,9 @@ const UNPLACED: [&str; 3] = [
     "Ai is answering \u{b7} Queue to add",
 ];
 
+/// See [`panel`].
+const STALE: &str = "What is topping in the TCG right now?";
+
 /// The same of Ai's panel alone, for a window whose page is not the studio's yet: a phone's is under the panel's own paper,
 /// and a tablet's beside it (R7.11). The panel's words are those from its head on, which both trees end with.
 pub fn panel(shot: &Shot) -> Vec<String> {
@@ -128,7 +131,9 @@ pub fn panel(shot: &Shot) -> Vec<String> {
     let file = folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name));
     let (kotlin, rust) = (own(semantics_in_order(&file)), own(ours(&scene.framed.lay_out())));
     let said = |who: &str, r: &Read| format!("{}: {who} {} {:?} at {}", shot.name, r.0, r.1, pixels(r.2));
-    let unplaced = |r: &&Read| !UNPLACED.contains(&r.1.as_str());
+    // A tag of the greeting that the strip has pushed under the box: Kotlin's tree keeps the place it had before that.
+    let stale = |r: &Read| ["course-watch-phone", "replays-phone"].contains(&shot.name.as_str()) && r.1 == STALE;
+    let unplaced = |r: &&Read| !UNPLACED.contains(&r.1.as_str()) && !stale(r);
     let mut wrong: Vec<String> = kotlin.difference(&rust).filter(unplaced).map(|r| said("the studio has", r)).collect();
     wrong.extend(rust.difference(&kotlin).map(|r| said("we have", r)));
     let head = kotlin.iter().map(|r| r.2[0]).min().unwrap_or(0) / 1_000;

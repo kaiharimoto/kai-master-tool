@@ -425,6 +425,10 @@ impl Dialog for Watched {
         if name == CLOSE { After::Closes } else { After::Stays }
     }
 
+    fn moves(&mut self, list: &str, pixels: f32) -> Option<bool> {
+        (list == WRITING).then(|| self.list.scrolled(pixels))
+    }
+
     /// A new page is read from its top.
     fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
         let reads = app.held::<Studies>().map_or(0, |s| s.monitor.reads);

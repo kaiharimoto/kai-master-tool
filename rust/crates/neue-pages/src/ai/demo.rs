@@ -165,7 +165,8 @@ impl Talk<'_> {
         let plain = ActionStyle::default();
         let action = |words: &str, name: &str, style| kit.action(words, style).pressing(Press::new(name));
         let place = kit.label(&format!("{} of {}", demo.at + 1, SCENES.len()), true).weighted(1.0, true);
-        let person = Node::column(unit, Bias::START, vec![kit.label("You", false), kit.words(scene.person, false, false)]);
+        let person =
+            Node::column(unit, Bias::START, vec![kit.label("You", false), kit.words(scene.person, false, false)]);
         let mut parts = vec![
             Node::row(0, Bias::CENTER, vec![place, action("Skip", SKIP, plain)]),
             kit.nu_text(scene.title, Role::Title, kit.colors.ink, Some(2), TextAlign::Left),

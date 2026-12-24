@@ -810,6 +810,9 @@ pub(super) fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) 
     {
         return moved;
     }
+    if let Some(moved) = app.with_dialog(|dialog, _| (After::Stays, dialog.moves(list, pixels))).flatten() {
+        return moved;
+    }
     let Some((_, most)) = drawn.placed.scroll(list) else { return false };
     if !pixels.is_finite() || pixels == 0.0 {
         return false;

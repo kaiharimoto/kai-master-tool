@@ -7,15 +7,17 @@ use std::rc::Rc;
 
 use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, MODE_COURSE, MODE_PRINCIPLES, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE,
-    MODE_WRITE, Part, Role, SESSION_JSON, ToolResult,
+    MODE_WRITE, Part, Role, SESSION_JSON, ToolResult, ToolUse,
 };
-use neue_core::kotlinx;
 use neue_core::model::card::CardId;
-use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::{AiConnection, AiPrefs};
+use neue_core::{json, kotlinx};
+use neue_pages::ai::course::{Studies, monitor, replays};
+use neue_pages::ai::crew::start::{self, Proposal};
 use neue_pages::ai::run::{Answer, Asked, Begin, Problem, Run, Told};
 use neue_pages::ai::{AiState, Standing, demo, hands};
 use neue_pages::builder::Form;
-use neue_pages::shell::App;
+use neue_pages::shell::{App, Held};
 use serde_json::Value;
 
 use super::decks::Shot;
@@ -108,6 +110,13 @@ pub fn put(talk: &Value, app: &mut App) {
         s.ai.active = connection.as_ref().map(|c| c.id.clone());
         s.ai.connections = connection.into_iter().collect();
     });
+    if let Some(more) = talk["ai"].as_object() {
+        let text = kotlinx::encode(&app.settings().ai, &SESSION_JSON).expect("the settings");
+        let mut kept: Value = serde_json::from_str(&text).expect("json");
+        kept.as_object_mut().expect("an object").extend(more.clone());
+        let ai: AiPrefs = kotlinx::decode(&kept.to_string(), &SESSION_JSON).expect("the settings");
+        app.update_settings(|s| s.ai = ai);
+    }
     let question = talk.get("question").map(|q| Asked::Question {
         question: word(q, "question").unwrap_or_default(),
         options: words(q, "options"),
@@ -157,18 +166,49 @@ pub fn put(talk: &Value, app: &mut App) {
             root.write(&path, text.as_bytes()).expect("kept");
         }
     }
+    if talk["files"].as_object().is_some_and(|files| files.keys().any(|path| path.starts_with("ai/courses/"))) {
+        courses(app);
+    }
     let open = word(talk, "open");
     if let Some((what, of)) = open.as_deref().and_then(|open| open.split_once(':')) {
         match what {
             "teach" => {
-                let ways = [MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES, MODE_WRITE, MODE_REFACTOR, MODE_SEMINAR, MODE_COURSE];
+                let ways =
+                    [MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES, MODE_WRITE, MODE_REFACTOR, MODE_SEMINAR, MODE_COURSE];
                 hands::teach(app, Some(ways.into_iter().find(|way| *way == of).expect("a way")));
             }
             _ => demo::show(app, Some(of.parse().expect("a scene"))),
         }
     }
+    if let Some(study) = talk.get("study") {
+        app.with(|studies: &mut Studies, _| {
+            for call in study["calls"].as_array().into_iter().flatten() {
+                let name = word(call, "name").unwrap_or_default();
+                let input = json::parse_strict(&call["input"].to_string()).expect("an input");
+                let input = input.as_object().cloned().unwrap_or_default();
+                let made =
+                    ToolUse { id: "c".into(), name: name.clone(), input, extra: None, extra_from: String::new() };
+                let mut result = ToolResult::new("c", &name, &word(call, "content").unwrap_or_default());
+                result.is_error = yes(call, "isError");
+                result.summary = word(call, "summary").unwrap_or_default();
+                studies.monitor.saw(&made, &result);
+            }
+            studies.monitor.thinks(&word(study, "thinking").unwrap_or_default());
+        });
+    }
     match open.as_deref() {
         Some("about") => hands::learn_about(app),
+        Some("watch") => monitor::open(app),
+        Some("crew") => {
+            let of = |p: &Value| Proposal {
+                brief: word(p, "brief").unwrap_or_default(),
+                preset: word(p, "preset").unwrap_or_default(),
+                minutes: p["minutes"].as_i64().map(|n| n as i32),
+                dollars: p["dollars"].as_f64(),
+            };
+            start::open(app, talk.get("proposal").map(of));
+        }
+        Some("replays") => replays::open(app),
         Some("context") => {
             // The studio's deck has been saved by the time it is asked what is remembered of it.
             app.builder.deck_id = Some("made-up".to_string());
@@ -187,6 +227,11 @@ pub fn put(talk: &Value, app: &mut App) {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
     }
+}
+
+/// The courses read again as the files have them, as they are when the app opens.
+pub fn courses(app: &mut App) {
+    app.with(|studies: &mut Studies, app| *studies = Studies::make(app));
 }
 
 pub const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);

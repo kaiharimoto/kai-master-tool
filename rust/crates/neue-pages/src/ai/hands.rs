@@ -9,6 +9,7 @@ use neue_core::model::card::CardId;
 use super::answer::CARD;
 use super::context::Context;
 use super::course::{self, Studies};
+use super::crew;
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
 use super::panel;
@@ -48,8 +49,6 @@ pub fn set_open(app: &mut App, wanted: bool) {
         return;
     }
     app.update_settings(|s| s.ai.panel_open = wanted);
-    // What is kept of the courses is read as the panel is first shown.
-    app.with(|_: &mut Studies, _| ());
     app.with(|ai: &mut AiState, _| {
         ai.groups_shown = false;
         ai.writing = None;
@@ -208,10 +207,14 @@ fn loud(name: Option<&str>) -> bool {
 }
 
 /// After the window is laid out: a reader who let go at the conversation's end is followed on from it.
-pub fn settle(app: &mut App) {
+///
+/// The courses kept are read when the panel is first on show. Whether that changes what is drawn.
+pub fn settle(app: &mut App) -> bool {
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.settled());
     }
+    let first = open(app) && app.held::<Studies>().is_none();
+    first && app.with(|studies: &mut Studies, _| studies.current.is_some())
 }
 
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
@@ -465,6 +468,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::TEACH => tune::ask(app, None),
         panel::ABOUT => tune::ask_about(app),
         panel::MODEL => open_settings(app),
+        panel::CREW => crew::start::open(app, None),
         panel::CONTEXT => open_context(app),
         panel::STOP => app.with(|ai: &mut AiState, _| ai.stop()),
         talk::YES => app.with(|ai: &mut AiState, _| ai.answer(Answer::Confirmed(true))),
@@ -516,7 +520,6 @@ fn delete(ai: &mut AiState, app: &mut App) {
 /// What of the panel's is another part's, and not here yet.
 fn elsewhere(name: &str) -> Option<&'static str> {
     Some(match name {
-        panel::CREW => "A swarm",
         panel::SEMINAR => "Recording a seminar",
         panel::FINISH => "Fine Tuning",
         panel::READ => "Reading a guide as it is written",
@@ -553,6 +556,7 @@ fn choose_row(app: &mut App, at: usize) {
             "Model settings" => open_settings(app),
             "Context" => open_context(app),
             "Teach this deck" => tune::ask(app, None),
+            "Start a Swarm" => crew::start::open(app, None),
             "About you" => tune::ask_about(app),
             _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),
         },

@@ -7,6 +7,7 @@ pub mod cards;
 pub mod chart;
 mod context;
 pub mod course;
+pub mod crew;
 pub mod demo;
 mod directory;
 pub mod eval_pictures;

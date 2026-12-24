@@ -734,9 +734,7 @@ fn what_is_not_here_yet_says_so_by_its_name() {
         w.click(press);
         assert!(w.mentions(&format!("{what} is not in this version yet")), "{press}: {:?}", w.said());
     };
-    missing(&mut w, "ai:demo", "Ai's show of what it can do");
     for (press, what) in [
-        ("ai:crew", "A swarm"),
         ("ai:seminar", "Recording a seminar"),
         ("ai:picture", "Showing Ai a picture"),
         ("ai:speak", "Speaking to Ai"),

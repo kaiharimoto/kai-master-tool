@@ -119,7 +119,7 @@ struct Library {
 }
 
 /// The library opened.
-pub(in crate::ai) fn open(app: &mut App) {
+pub fn open(app: &mut App) {
     let courses = app.with(|studies: &mut Studies, _| studies.courses().to_vec());
     let kept = app.folder.clone().map(|root| Arc::new(Kept { root, parsed: Mutex::default() }));
     let mut library = Library {
@@ -329,7 +329,11 @@ fn about(e: &Entry) -> String {
 }
 
 fn row(kit: &Kit, e: &Entry, chosen: bool) -> Node {
-    let name = if chosen { kit.nu_text(&e.label(), Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left) } else { kit.words_line(&e.label(), false, TextAlign::Left) };
+    let name = if chosen {
+        kit.nu_text(&e.label(), Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left)
+    } else {
+        kit.words_line(&e.label(), false, TextAlign::Left)
+    };
     let press = Press::labelled(format!("{ROW}{}", e.id), &e.label());
     let press = if chosen { press } else { press.caption("Read") };
     Node::column(0, Bias::START, vec![name, kit.words(&about(e), false, true)])
@@ -338,7 +342,8 @@ fn row(kit: &Kit, e: &Entry, chosen: bool) -> Node {
 
 /// One turn: whose it is, and each thing done and said in it.
 fn turn(kit: &Kit, t: &Turn) -> Node {
-    let whose = if t.n == 0 { "Before the first turn".to_string() } else { format!("Turn {} \u{b7} {}", t.n, t.player) };
+    let whose =
+        if t.n == 0 { "Before the first turn".to_string() } else { format!("Turn {} \u{b7} {}", t.n, t.player) };
     let lines = t.lines.iter().map(|line| {
         if line.chat {
             kit.words(&format!("{}: \u{201c}{}\u{201d}", line.who, line.text), false, false)
@@ -474,7 +479,9 @@ impl Dialog for Library {
 
     fn describes(&self, _: &App) -> Option<String> {
         let many = self.all.len();
-        Some(format!("Every DuelingBook replay kept on this computer: {many}. Read here, never from DuelingBook again."))
+        Some(format!(
+            "Every DuelingBook replay kept on this computer: {many}. Read here, never from DuelingBook again."
+        ))
     }
 
     fn width(&self) -> f32 {
@@ -492,7 +499,8 @@ impl Dialog for Library {
         if let Some(said) = &self.said {
             parts.push(kit.words(said, false, false).outside(vec![Modifier::Padding(0, unit * 2, 0, 0)]));
         }
-        let (shelf, reader) = (self.shelf(kit), self.reader(kit));
+        let pane = |of: Node| Node::column(0, Bias::START, vec![of]);
+        let (shelf, reader) = (pane(self.shelf(kit)), pane(self.reader(kit).weighted(1.0, false)));
         let (both, most) = if room >= kit.px(720.0) {
             let sides = vec![shelf.weighted(0.9, true), reader.weighted(1.6, true)];
             (Node::row(kit.px((grid.gutter * 2) as f32), Bias::START, sides), 600.0)
@@ -562,6 +570,14 @@ impl Dialog for Library {
 
     fn field(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.field.text())
+    }
+
+    fn moves(&mut self, list: &str, pixels: f32) -> Option<bool> {
+        match list {
+            SHELF => Some(self.list.scrolled(pixels)),
+            TURNS => Some(self.turns.scrolled(pixels)),
+            _ => None,
+        }
     }
 
     fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {

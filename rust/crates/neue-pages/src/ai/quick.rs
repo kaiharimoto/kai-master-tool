@@ -20,10 +20,10 @@ const DONE: &str = "ai:quick:done";
 const BRAIN: &str = "ai:quick:brain";
 const NEW: &str = "ai:quick:new";
 const NAME: &str = "ai:quick:name";
-const CONNECTION: &str = "ai:quick:connection";
-const MODEL: &str = "ai:quick:model";
-const TYPED: &str = "ai:quick:typed";
-const USE: &str = "ai:quick:use";
+pub(super) const CONNECTION: &str = "ai:quick:connection";
+pub(super) const MODEL: &str = "ai:quick:model";
+pub(super) const TYPED: &str = "ai:quick:typed";
+pub(super) const USE: &str = "ai:quick:use";
 const WINDOW: &str = "ai:quick:window";
 const KEY: &str = "ai:quick:key";
 /// What a choice begins with, then its row and its place in it.
@@ -197,7 +197,6 @@ impl Quick {
     fn field(&self, kit: &Kit, name: &str, (label, placeholder): (Option<&str>, &str), dense: bool) -> Node {
         let kept = match name {
             NAME => &self.name,
-            TYPED => &self.typed,
             _ => &self.window,
         };
         let (said, caret) = parts::written(self.writing.as_ref(), name, kept);
@@ -212,28 +211,41 @@ impl Quick {
         };
         field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(name))])
     }
+}
 
-    /// `ModelPicker`: the models the provider offers, any id typed, and what its default is.
-    fn model(&self, kit: &Kit, connection: &AiConnection, provider: &Provider) -> Node {
-        let offered = provider.preset_models.iter().filter(|model| !kotlin::is_blank(model)).count();
-        let how_many = if offered > 0 { format!(" \u{b7} {offered} offered") } else { String::new() };
-        let mut rows = vec![kit.label(&format!("Model \u{b7} {}{how_many}", provider.label), false)];
-        if offered > 0 {
-            let now = model_names::label(&connection.model, &connection.provider);
-            let press = Press::labelled(MODEL, "model");
-            rows.push(kit.choice_menu(&now).pressing(press).outside(vec![Modifier::FillMaxWidth]));
-        }
-        rows.push(self.field(kit, TYPED, (None, "Or type a model's id"), true));
-        if self.typed != connection.model {
-            let model = if kotlin::is_blank(&self.typed) { "the default" } else { &self.typed };
-            let uses = kit.action(&format!("Use {model}"), ActionStyle::default()).pressing(Press::new(USE));
-            let row = vec![uses.outside(vec![kit.flush_start()]), kit.words("Enter does the same.", false, true)];
-            rows.push(Node::row(kit.px(8.0), Bias::CENTER, row));
-        }
-        rows.push(kit.words(&model_names::default_means(&connection.provider), false, true));
-        rows.extend(model_names::note(&connection.provider).map(|note| kit.words(note, false, true)));
-        Node::column(kit.px(6.0), Bias::START, rows)
+/// `ModelPicker`: the models the provider offers, any id typed, and what its default is. Its presses are [`picked`]'s, and what
+/// is typed is `field`'s.
+pub(super) fn picker(
+    kit: &Kit,
+    (connection, provider): (&AiConnection, &Provider),
+    label: &str,
+    typed: &str,
+    field: Node,
+) -> Node {
+    let offered = provider.preset_models.iter().filter(|model| !kotlin::is_blank(model)).count();
+    let how_many = if offered > 0 { format!(" \u{b7} {offered} offered") } else { String::new() };
+    let mut rows = vec![kit.label(&format!("{label} \u{b7} {}{how_many}", provider.label), false)];
+    if offered > 0 {
+        let now = model_names::label(&connection.model, &connection.provider);
+        let press = Press::labelled(MODEL, "model");
+        rows.push(kit.choice_menu(&now).pressing(press).outside(vec![Modifier::FillMaxWidth]));
     }
+    rows.push(field);
+    if typed != connection.model {
+        let model = if kotlin::is_blank(typed) { "the default" } else { typed };
+        let uses = kit.action(&format!("Use {model}"), ActionStyle::default()).pressing(Press::new(USE));
+        let row = vec![uses.outside(vec![kit.flush_start()]), kit.words("Enter does the same.", false, true)];
+        rows.push(Node::row(kit.px(8.0), Bias::CENTER, row));
+    }
+    rows.push(kit.words(&model_names::default_means(&connection.provider), false, true));
+    rows.extend(model_names::note(&connection.provider).map(|note| kit.words(note, false, true)));
+    Node::column(kit.px(6.0), Bias::START, rows)
+}
+
+/// The field a model's id is typed in, in the picker.
+pub(super) fn typed_id(kit: &Kit, said: &str, caret: Option<usize>) -> Node {
+    let field = kit.dense_typed(said, "Or type a model's id", caret);
+    field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(TYPED))])
 }
 
 /// A connection's model and window as their fields say them.
@@ -244,7 +256,7 @@ fn said(connection: Option<&AiConnection>) -> (String, String) {
 }
 
 /// The connection in use changed (`tweak`).
-fn tweak(app: &mut App, change: impl FnOnce(&mut AiConnection)) {
+pub(super) fn tweak(app: &mut App, change: impl FnOnce(&mut AiConnection)) {
     let Some(id) = app.settings().ai.connection().map(|c| c.id.clone()) else { return };
     app.update_settings(|s| {
         if let Some(connection) = s.ai.connections.iter_mut().find(|c| c.id == id) {
@@ -254,7 +266,7 @@ fn tweak(app: &mut App, change: impl FnOnce(&mut AiConnection)) {
 }
 
 /// What a connection is called.
-fn called(connection: &AiConnection) -> &str {
+pub(super) fn called(connection: &AiConnection) -> &str {
     if !kotlin::is_blank(&connection.label) {
         return &connection.label;
     }
@@ -331,7 +343,9 @@ impl Dialog for Quick {
             parts.push(labelled(kit, &format!("Connection, {} saved", ai.connections.len()), vec![choice]));
         }
         if let Some((connection, provider)) = connection.zip(provider) {
-            parts.push(self.model(kit, connection, provider));
+            let (said, caret) = parts::written(self.writing.as_ref(), TYPED, &self.typed);
+            let field = typed_id(kit, said, caret);
+            parts.push(picker(kit, (connection, provider), "Model", &self.typed, field));
             if !matches!(provider.wire, Wire::ClaudeCli | Wire::CodexCli) {
                 let local = provider.kind == ConnectKind::Local;
                 let guessed = context_windows::of(&connection.provider, &connection.model, local);
@@ -377,7 +391,7 @@ impl Dialog for Quick {
 
     fn chose_at(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> After {
         match name {
-            CONNECTION => app.menu = Some(connections(app, drawn.under_choice(CONNECTION))),
+            CONNECTION => app.menu = Some(connections(app, drawn.under_choice(CONNECTION), |c| called(c).to_string())),
             MODEL => app.menu = models(app, drawn.under_choice(MODEL)),
             _ => return self.chose(app, name),
         }
@@ -441,12 +455,13 @@ impl Dialog for Quick {
     }
 }
 
-fn connections(app: &App, at: (f32, f32)) -> Menu {
+/// The connections, each as `says` has it, the one in use chosen; another taken is the panel's from then on.
+pub(super) fn connections(app: &App, at: (f32, f32), says: impl Fn(&AiConnection) -> String) -> Menu {
     let now = app.settings().ai.connection().map(|c| c.id.clone());
     let rows = app.settings().ai.connections.iter().map(|connection| {
         let id = connection.id.clone();
         let chosen = now.as_ref() == Some(&id);
-        Row::new(id.clone(), called(connection), move |app: &mut App| {
+        Row::new(id.clone(), says(connection), move |app: &mut App| {
             app.update_settings(|s| s.ai.active = Some(id.clone()));
         })
         .chosen(chosen)
@@ -455,7 +470,7 @@ fn connections(app: &App, at: (f32, f32)) -> Menu {
 }
 
 /// The provider's models, its default first, and the one in use where it is none of them.
-fn models(app: &App, at: (f32, f32)) -> Option<Menu> {
+pub(super) fn models(app: &App, at: (f32, f32)) -> Option<Menu> {
     let connection = app.settings().ai.connection()?;
     let provider = providers::by_id(Some(&connection.provider))?;
     let offered = provider.preset_models.iter().copied().filter(|model| !kotlin::is_blank(model));

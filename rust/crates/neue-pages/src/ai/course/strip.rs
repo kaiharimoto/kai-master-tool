@@ -38,7 +38,11 @@ pub(in crate::ai) fn draw(kit: &Kit, app: &App) -> Option<Node> {
     let studied = studies.studying();
     let course = studied.or_else(|| studies.examined(app.builder.deck_id.as_deref()))?;
     let studying = studied.is_some();
-    let mut parts = vec![kit.label(&format!("{}{}", if studying { "Studying \u{b7} " } else { "Exam \u{b7} " }, course.label()), false)];
+    let mut parts =
+        vec![kit.label(
+            &format!("{}{}", if studying { "Studying \u{b7} " } else { "Exam \u{b7} " }, course.label()),
+            false,
+        )];
     let words = |said: &str| kit.words(said, false, false);
     if studying {
         let line = if kotlin::is_blank(&studies.line) { "Ready" } else { &studies.line };

@@ -393,6 +393,7 @@ impl Shell {
                 outcome.redraw |= crate::reader::exports::hear(app);
                 // And so does an answer arrive.
                 outcome.redraw |= crate::ai::hands::hear(app);
+                outcome.redraw |= crate::ai::hands::plays(app, drawn, time);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
@@ -426,8 +427,8 @@ impl Shell {
         let caption = self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
         let over = app.settle_dialogs(drawn);
-        crate::ai::hands::settle(app);
-        self.shown_mut().settle(app, drawn) || caption || dressed || over
+        let panel = crate::ai::hands::settle(app);
+        self.shown_mut().settle(app, drawn) || caption || dressed || over || panel
     }
 
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was
@@ -444,6 +445,7 @@ impl Shell {
         [
             app.notes.next(app.builder.toast.as_ref()),
             page.wakes(app),
+            crate::ai::hands::wakes(app),
             ambient,
             dialog,
             menu,

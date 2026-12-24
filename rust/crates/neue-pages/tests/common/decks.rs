@@ -196,6 +196,13 @@ impl Shot {
         }
     }
 
+    /// Whether Ai's panel is all there is of a shot of it on a desk, with no dialog over it: the studio's note is there yet.
+    fn stands_open(&self) -> bool {
+        let file = self.arg("ai-step").and_then(|step| step.rsplit('/').next()).unwrap_or_default();
+        let text = fs::read_to_string(folder_of("ai").join(file)).unwrap_or_default();
+        self.arg("form").is_none() && !text.contains("\n \"open\":")
+    }
+
     /// What of the window is left out of how much of it differs, where Kotlin's own answer is not one to port.
     pub fn aside(&self) -> Vec<[i32; 4]> {
         match self.name.as_str() {
@@ -346,7 +353,7 @@ impl Shot {
             // The studio says so, and what is opened over the page comes once the note has gone; a dialog of Ai's too, but for
             // the look that is put on after it is said.
             framed.app.builder.toast = None;
-            if self.arg("open").is_none() && (self.page != "ai" || self.arg("look").is_some()) {
+            if self.arg("open").is_none() && (self.page != "ai" || self.arg("look").is_some() || self.stands_open()) {
                 framed.app.builder.say("Saved \"deck\".");
             }
         }

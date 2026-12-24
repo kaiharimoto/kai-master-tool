@@ -9,7 +9,6 @@ use neue_core::ai::ai_demo::SCENES;
 use neue_pages::ai::{demo, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
-use neue_pages::shell::Drawn;
 
 /// The demo opened from an empty conversation.
 fn shown() -> (Window, Made) {
@@ -22,8 +21,7 @@ fn shown() -> (Window, Made) {
 /// The window's tick `ms` after the last, and it laid out again. Whether more of the scene shows.
 fn after(w: &mut Window, ms: i64) -> bool {
     w.hands.clock += ms;
-    let drawn = Drawn { placed: &w.hands.page, size: w.hands.size, density: w.hands.kit.density };
-    let more = hands::plays(&mut w.hands.app, &drawn, w.hands.clock);
+    let more = w.hands.dispatch(Input::Tick).redraw;
     w.hands.lay_out();
     more
 }
