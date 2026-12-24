@@ -62,7 +62,7 @@
   its letters or a disk that copies by writing. With `cfg!(target_os = "macos")` in `neue-pages` made `true` for a run here, nothing of the
   keys is left. A Mac has yet to answer.
 - **A data folder that is away**: the start is `release-prep/installs`' (`Began::Gone`); its return while the app is open is here (`Host::library_again`,
-  which calls `start::begin` before it opens a library no start has kept).
+  which calls `start::came_back` before it opens a library no start has kept; a way back asked for waits for the next start).
 
 ## R6.7a reviewed, for `docs/rust/R6.md`
 
