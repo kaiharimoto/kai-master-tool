@@ -247,7 +247,7 @@ impl Library {
         let (mut here, mut bytes) = (Vec::new(), 0_i64);
         for name in self.root.list(FOLDER).unwrap_or_default() {
             let path = format!("{FOLDER}/{name}");
-            if name.ends_with(".part") {
+            if name.strip_suffix(".part").is_some() {
                 // As the Kotlin app writes one, in a folder that was its own.
                 let _ = self.root.remove_file(&path);
             } else if let Some((_, whose)) = name.split_once(".writing-") {
