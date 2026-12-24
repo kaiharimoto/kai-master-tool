@@ -83,7 +83,6 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
-    ("neue-app/src/lounge/browser.rs", 1, "a test's own"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
     (
         "neue-core/src/duel/mapper/map_work.rs",
@@ -126,7 +125,6 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
-    ("neue-pages/src/lounge/center.rs", 2, "for the first cards, and every five seconds while the Lounge is open"),
     (
         "neue-pages/src/lounge/center.rs",
         2,
@@ -169,6 +167,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
+    ("neue-pages/src/tools/present.rs", 1, "for the pictures of a slide Ai looks at, twenty seconds at most"),
     ("neue-pages/src/world/known.rs", 1, "for the typing to pause, until it does or the asking is stopped"),
     ("neue-prior/src/desk.rs", 1, "for a Python to say its version, until it does or its time is up"),
     ("neue-prior/src/process.rs", 4, "for the trainer the person started, until it ends, is stopped or its time is up"),

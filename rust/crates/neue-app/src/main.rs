@@ -846,6 +846,8 @@ fn reaching_out(
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
+    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     sounding(app);
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.

@@ -13,6 +13,7 @@ use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::worlds::Prior;
 
 use super::duels::{Acting, Duels};
+use super::net::Role;
 use super::reviews::{field_of, prior_of, version_in_use};
 use super::store::Kept;
 use crate::shell::App;
@@ -64,6 +65,8 @@ pub(crate) struct Line {
     seat: i32,
     /// Whose eyes read back what each step did.
     viewer: Option<i32>,
+    /// The duel it was checked on, and who holds its table: it is played there alone (B434).
+    on: (String, Option<Role>),
     /// How many are played, and what each did.
     pub done: usize,
     said: Vec<String>,
@@ -186,7 +189,8 @@ impl Duels {
             let words = "a player does not do that to a card they cannot see.";
             return Ok(Err(format!("Nothing was played. {why}: {words}")));
         }
-        Ok(Ok(Line { steps: plan.steps, seat, viewer, done: 0, said: Vec::new() }))
+        let on = (g.header.id.clone(), self.net.role);
+        Ok(Ok(Line { steps: plan.steps, seat, viewer, on, done: 0, said: Vec::new() }))
     }
 
     /// The next step of a line, each its own step of undo; what came of the line when that was its last, or it stopped.
@@ -197,6 +201,12 @@ impl Duels {
         };
         if self.ai.stop {
             return Ok(Some(line.report(format!("Stopped by the person after {done} of {of} steps:"))));
+        }
+        let same = self.game.as_ref().is_some_and(|g| g.header.id == line.on.0);
+        if !same || self.replay.is_some() || self.net.role != line.on.1 {
+            return Ok(Some(line.report(format!(
+                "Stopped after {done} of {of} steps: another table was opened meanwhile, and the rest was not played there. What was played:"
+            ))));
         }
         let before = self.game.as_ref().map_or(0, |g| g.cursor);
         if !self.as_ai(false, |d| d.act(app, &actions, Some(line.seat))) {

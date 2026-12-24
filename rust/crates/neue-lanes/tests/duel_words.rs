@@ -88,7 +88,7 @@ const OWN: [&str; 74] = [
     "The search could not be asked: {}",
     "It does not read.",
     "{} itself at the table is not in this version yet. Search plays the seat without it.",
-    "Its source has changed since it was compiled, which this version does not do yet.",
+    "Its source has changed since it was compiled.",
     "a guest's hello",
     "it ended without a word",
     "no thread could be started: {}",

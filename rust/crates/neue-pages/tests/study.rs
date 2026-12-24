@@ -636,7 +636,7 @@ struct Ran {
 }
 
 fn new_same() -> Same {
-    Same { ids: Vec::new(), today: day(library::now()), near: Vec::new() }
+    Same::new(day(library::now()), Vec::new())
 }
 
 /// An app with one scene's files, nothing begun yet.

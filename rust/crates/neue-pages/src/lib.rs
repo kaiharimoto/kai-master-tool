@@ -129,6 +129,7 @@ pub mod shell;
 pub mod shootout;
 pub mod shot;
 pub mod showcase;
+pub mod siding_guide;
 pub mod site;
 pub mod slides;
 pub mod sound;
