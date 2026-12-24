@@ -33,6 +33,21 @@ pub trait Seal: Send + Sync {
     ///
     /// It was not shut here, or the system would not.
     fn open(&self, kept: &[u8]) -> Result<Vec<u8>, String>;
+
+    /// Whether what it shut with is gone for good, so that nothing kept can be opened again: never for a system that is only
+    /// busy or locked.
+    fn lost(&self) -> bool {
+        false
+    }
+
+    /// Another begun, in place of the one that was lost.
+    ///
+    /// # Errors
+    ///
+    /// The system would not.
+    fn anew(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// `SecretStore`, for every thread that asks.
@@ -144,6 +159,37 @@ impl Secrets {
     /// As [`Secrets::put`].
     pub fn remove(&self, key: &str) -> Result<(), String> {
         self.change(|all| all.retain(|(k, _)| k != key))
+    }
+
+    /// Whether the keys kept can never be read again: what they were shut with is gone, or the file is there, was read whole and
+    /// holds no keys. A file the system would not give is not lost.
+    #[must_use]
+    pub fn lost(&self) -> bool {
+        let _turn = self.0.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        self.is_lost()
+    }
+
+    fn is_lost(&self) -> bool {
+        let Inner { root, seal, .. } = &*self.0;
+        self.read().is_err() && root.read(self.at()).is_ok() && seal.as_ref().is_none_or(|seal| seal.lost())
+    }
+
+    /// The keys begun anew, for the person's own press alone: the file that can never be read is deleted. Nothing is done while
+    /// it still might be.
+    ///
+    /// # Errors
+    ///
+    /// It can be read, or could not be deleted: in words to say.
+    pub fn begin_anew(&self) -> Result<(), String> {
+        let _turn = self.0.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        if !self.is_lost() {
+            return Err("The saved keys may still be read, so nothing was deleted.".to_string());
+        }
+        let Inner { root, seal, .. } = &*self.0;
+        if let Some(seal) = seal {
+            seal.anew()?;
+        }
+        root.remove_file(self.at()).map_err(|_| "The old keys file could not be deleted.".to_string())
     }
 
     /// `values()`: every value kept, for whoever has to withhold each from what it says.

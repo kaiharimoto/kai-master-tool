@@ -12,6 +12,7 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
 use super::bar::{NEW, REPLAYS};
@@ -145,6 +146,7 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
         Modifier::Width(wide),
         Modifier::Height(height),
     ]);
+    let sheet = sheet.is(Is::a(What::Dialog).called(title));
     let veil = Node::space().outside(vec![
         Modifier::Press(Press::new(VEIL)),
         Modifier::Width(width),

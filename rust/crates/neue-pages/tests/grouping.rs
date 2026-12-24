@@ -11,6 +11,8 @@ use neue_pages::builder::{Form, GROUPS, Selection};
 use neue_pages::desk::{Button, Input};
 use neue_pages::drafting::{self, CARDS, DELETE, DOWN, HUE, NAME, ROW, SQUARE, UP};
 use neue_pages::fingers::FingerPhase;
+use neue_pages::markers;
+use neue_pages::panel::{PALETTE, PALETTES};
 
 fn window(form: Form, size: (i32, i32), density: f32) -> Window {
     let mut w = Window::bare(form, size, density);
@@ -302,4 +304,82 @@ fn a_finger_taps_the_colours_out_and_holds_a_line_for_its_menu() {
         assert_eq!((picked(&w), &w.hands.app.builder.deck), (before, &deck), "{form:?}");
         assert!(w.hands.app.desk.viewing.is_none(), "{form:?}");
     }
+}
+
+#[test]
+fn a_finger_s_second_tap_on_a_square_puts_its_colours_away() {
+    let mut w = window(Form::Tablet, (2560, 1600), 2.0);
+    let group = groups(&w).remove(0);
+    let square = named(SQUARE, &group);
+    let hue = format!("{HUE}3:{}", group.id);
+    let tap = |w: &mut Window| {
+        w.tap(&square);
+        w.hands.clock += 1_000;
+        w.settled();
+    };
+    assert!(!w.has(&hue));
+    tap(&mut w);
+    assert!(w.has(&hue));
+    tap(&mut w);
+    assert!(!w.has(&hue));
+    assert!(w.hands.app.builder.alone.is_none(), "a finger's tap shows no group alone");
+}
+
+#[test]
+fn more_like_these_goes_by_the_cards_of_that_group_alone() {
+    let mut w = desk();
+    let all = groups(&w);
+    let mut like = |group: &DeckGroup| {
+        w.hands.app.builder.likeness = None;
+        w.right_click(&named(SQUARE, group));
+        w.click("menu:group-row:like");
+        for _ in 0..200 {
+            if w.hands.app.builder.likeness.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            w.settled();
+        }
+        let like = w.hands.app.builder.likeness.clone().expect("cards like them");
+        assert_eq!(like.label, format!("Like {}", group.name));
+        let state = &w.hands.app.builder;
+        let own =
+            |id: &i32| state.groups.groups.group_of(neue_core::model::card::CardId(*id)) == Some(group.id.as_str());
+        assert!(!like.ids.iter().any(own), "none of its own");
+        like.ids
+    };
+    let (one, other) = (like(&all[0]), like(&all[1]));
+    assert_ne!(one, other);
+}
+
+#[test]
+fn the_palettes_unfold_and_the_one_pressed_is_in_use() {
+    let mut w = window(Form::Phone { tall: true }, (1080, 4800), 2.625);
+    // Pressed by its name: it may stand below what the dock shows.
+    let press = |w: &mut Window, name: &str| {
+        let does = neue_kit::reader::Does::Press(name.to_string());
+        assert!(w.hands.dispatch(Input::Asked(&does, neue_pages::desk::Ask::Press)).handled);
+        w.hands.lay_out();
+        w.settled();
+    };
+    let rows = |w: &Window| markers::PALETTES.iter().filter(|p| w.has(&format!("{PALETTE}{}", p.id))).count();
+    let said = |w: &Window, name: &str| {
+        let presses = w.hands.page.presses();
+        presses.into_iter().find(|(press, _)| press.name == name).and_then(|(press, _)| press.caption.clone())
+    };
+    assert_eq!((rows(&w), said(&w, PALETTES).as_deref()), (0, Some("Palettes")));
+    press(&mut w, PALETTES);
+    assert_eq!((rows(&w), said(&w, PALETTES).as_deref()), (markers::PALETTES.len(), Some("Fold")));
+    let now = w.hands.app.builder.prefs.group_palette.clone();
+    let other = markers::PALETTES.iter().find(|p| p.id != now && p.id != markers::PALETTES[0].id).expect("another");
+    let name = format!("{PALETTE}{}", other.id);
+    assert_eq!(said(&w, &name).as_deref(), Some("Use"));
+    press(&mut w, &name);
+    assert_eq!(w.hands.app.builder.prefs.group_palette, other.id);
+    if !w.has(&name) {
+        press(&mut w, PALETTES);
+    }
+    assert_eq!(said(&w, &name).as_deref(), Some("In use"));
+    press(&mut w, PALETTES);
+    assert_eq!(rows(&w), 0);
 }

@@ -63,21 +63,21 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// `AiDocs.date(at)`: the day in words, by the device's own clock.
-fn date(app: &App, at: i64) -> String {
+pub(crate) fn date(app: &App, at: i64) -> String {
     let (year, month, day) = library::civil((at + (app.zone)(at)).div_euclid(86_400_000));
     let month = usize::try_from(month - 1).ok().and_then(|m| MONTHS.get(m)).copied().unwrap_or_default();
     format!("{day} {month} {year}")
 }
 
 /// `safe(name)`: a guide's title as a file's name.
-fn safe(name: &str) -> String {
+pub(crate) fn safe(name: &str) -> String {
     let safe = name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "-");
     let safe = kotlin::trim(&safe);
     if safe.is_empty() { "Deck".into() } else { safe.into() }
 }
 
-/// `image` as a JPEG `width` pixels wide, its own shape kept: small enough to send in a chat.
-fn jpeg(image: &Image, width: i32, quality: u32) -> Option<(i32, i32, Vec<u8>)> {
+/// `image` drawn `width` pixels wide, its own shape kept.
+fn scaled(image: &Image, width: i32) -> Option<Image> {
     let height = ((width as f32 * image.height() as f32 / image.width().max(1) as f32) as i32).max(1);
     let info = ImageInfo::new((width, height), ColorType::N32, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None)?;
@@ -86,8 +86,28 @@ fn jpeg(image: &Image, width: i32, quality: u32) -> Option<(i32, i32, Vec<u8>)> 
     let to = Rect::from_wh(width as f32, height as f32);
     let sampling = SamplingOptions::from(CubicResampler::mitchell());
     surface.canvas().draw_image_rect_with_sampling_options(image, None, to, sampling, &paint);
-    let bytes = surface.image_snapshot().encode(None, EncodedImageFormat::JPEG, quality)?;
-    Some((width, height, bytes.as_bytes().to_vec()))
+    Some(surface.image_snapshot())
+}
+
+/// The same as a JPEG: small enough to send in a chat.
+fn jpeg(image: &Image, width: i32, quality: u32) -> Option<(i32, i32, Vec<u8>)> {
+    let small = scaled(image, width)?;
+    let bytes = small.encode(None, EncodedImageFormat::JPEG, quality)?;
+    Some((small.width(), small.height(), bytes.as_bytes().to_vec()))
+}
+
+/// The same by its colours, for a page printed plainly (`GuideExport.picture`).
+pub(crate) fn print(image: &Image, width: i32) -> Option<Rc<PdfImage>> {
+    let small = scaled(image, width)?;
+    let (wide, tall) = (small.width(), small.height());
+    let info = ImageInfo::new((wide, tall), ColorType::RGBA8888, AlphaType::Premul, None);
+    let row = usize::try_from(wide).ok()? * 4;
+    let mut pixels = vec![0; row * usize::try_from(tall).ok()?];
+    if !small.read_pixels(&info, &mut pixels, row, (0, 0), skia_safe::image::CachingHint::Disallow) {
+        return None;
+    }
+    let colours = pixels.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+    PdfImage::rgb(wide, tall, colours).ok().map(Rc::new)
 }
 
 /// A card's picture as a print holds it, by the card and the width asked for.

@@ -57,6 +57,16 @@ impl PartialEq for Reply {
     }
 }
 
+impl Entry {
+    /// The pictures of a message of the person's.
+    pub(super) fn pictures(&self) -> &[Image] {
+        match self {
+            Entry::Person { images, .. } => images,
+            _ => &[],
+        }
+    }
+}
+
 /// One thing drawn in the conversation (`Entry`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Entry {
