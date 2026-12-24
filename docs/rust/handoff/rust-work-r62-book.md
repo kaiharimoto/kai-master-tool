@@ -26,14 +26,37 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
   closes as it goes; the core, the pages, the lanes and Android do not see it, and `cargo xtask deps` holds that. `tract` runs the
   trainer's graph within a thousandth of ONNX Runtime (`tests/tiny.rs`), so `ort` was not needed. A whole round with a real
   Python: `NEUE_TRAINER_PYTHON=<python> cargo test --release -p neue-prior --test whole -- --nocapture`.
-- **Next.** The search's guess held to what its seat knows; pins of the slice's `:neue` files; small mistakes planted; the
-  checks before the report. `stores.txt` once `release-prep/installs` is on the lead's branch.
+- **Held to Kotlin's source**: `neue-lanes/tests/mapper_pins.rs` (1,077 lines of the 21 files outside `:core`) and
+  `duel_words.rs`, which now reads every sentence of this slice too.
+- **Next.** Small mistakes planted over the slice, and the checks before the report. `stores.txt` once
+  `release-prep/installs` is on the lead's branch: the readers are named above.
 - **Checks.** `mapper_runs` for the holder, `mapper`, `mapper_tabs`, `training` and `mapper_shots` for the page; `effects`,
   `goldfish` and `effects_shots` for the Effects app; both lanes with their wrong ports; coverage and stale.
 - **Decisions.** A library that changed on disk while a run went on is put together with the run's, and one that stopped
   reading is left; presets and sets are not kept over a file that does not read. Playing every line again can be stopped,
   which Kotlin's cannot. The card pool is shared with the threads that search, no longer copied, and an effects kit reads a card
   when it is first asked for.
+
+## R7.5: Gameplay Mapper, the effects, the goldfish and the training
+
+*(The record for `docs/rust/R7.md`, in the lead's hands from here.)*
+
+- **The holder** runs each of Kotlin's runs on a thread of its own, stopped within a second and said when it dies. A library only
+  grows: one that changed on disk while a run went on is put together with the run's.
+- **The pages**: the Mapper's five tabs, its dialogs, the Effects app and the goldfish, held to 40 of the studio's pictures.
+- **Training** runs the person's own Python, off until they turn it on. `tract` runs the graph on the processor, 1.4 ms an
+  answer here. One whole round with PyTorch: mapped, trained, exported, judged, and four whole maps with the same boards in
+  the network's order as in the hand-written one.
+- **The search at the table** is held to what its seat has seen: with other cards in the person's hand and Deck it makes the same
+  moves, on six deals.
+- **Differences from Kotlin.** A file that does not read is left and said, never written over (Kotlin takes nine kinds of them
+  for empty and saves over them). Playing every line again can be stopped. A round's name while it runs is the round being run.
+  A run maps on one thread, where Kotlin spreads its hands over several.
+- **Left out.** Everything Ai does here (R7.8): writing an effect, `mapper_*` and `train_*`. The Effects app stands on
+  World's page until the desktop (R7.6b) takes `pages/effects/mod.rs`'s `body`. "Effect as code" in the card opened large.
+  A combo's "Write its cards" (R7.3d).
+- **For whoever sits Ai at the table (R7.8)**: Kotlin's `SearchSeat.stop()` has no caller. What should call it is the page left,
+  a replay or another duel opened, and the app closing; here the search is let go of at each.
 
 # rust-work/r62-book: R7.3e, the duel page past the table
 

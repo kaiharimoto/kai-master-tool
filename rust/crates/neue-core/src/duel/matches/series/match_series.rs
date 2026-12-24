@@ -174,7 +174,8 @@ pub fn play(
     players: &mut Players<'_>,
     lines: Option<&Lines>,
 ) -> Result<SeriesMatch, Thrown> {
-    let played = play_until(decks, (seed, opener), rig, players, lines, &(Rc::new(|| false) as Stopped))?;
+    let never: Stopped = Rc::new(|| false);
+    let played = play_until(decks, (seed, opener), rig, players, lines, &never)?;
     Ok(played.expect("nothing stops it"))
 }
 

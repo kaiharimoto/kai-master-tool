@@ -4,9 +4,10 @@
 
 use std::cell::RefCell;
 use std::fs;
+use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -24,14 +25,30 @@ struct Made {
     dir: TempDir,
 }
 
+/// `text` made a program. A process another test starts at this moment may hold it open for writing until it is under way.
+fn program(file: &Path, text: &str) {
+    fs::write(file, text).expect("written");
+    fs::set_permissions(file, fs::Permissions::from_mode(0o755)).expect("a program");
+    let busy = || match Command::new(file).arg("--version").stdout(Stdio::null()).spawn() {
+        Ok(mut child) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            false
+        }
+        Err(why) => why.kind() == ErrorKind::ExecutableFileBusy,
+    };
+    while busy() {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
 impl Made {
     fn new(does: &str) -> Self {
         let dir = tempfile::tempdir().expect("a folder");
         let file = dir.path().join("python");
         let script =
             format!("#!/bin/sh\ncase \"$1\" in --version) echo 'Python 3.99.1'; exit 0;; esac\nshift\n{does}\n");
-        fs::write(&file, script).expect("written");
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).expect("a program");
+        program(&file, &script);
         Made { dir }
     }
 
@@ -69,7 +86,7 @@ fn never() -> Stop {
 
 /// Whether the process of this number is still there.
 fn lives(id: &str) -> bool {
-    Command::new("kill").args(["-0", id]).stderr(std::process::Stdio::null()).status().expect("asked").success()
+    Command::new("kill").args(["-0", id]).stderr(Stdio::null()).status().expect("asked").success()
 }
 
 #[test]
@@ -84,8 +101,7 @@ fn a_python_is_found_where_it_is_said_to_be_and_nowhere_else() {
     for (name, says) in [("two", "echo 'Python 2.7.18'"), ("fails", "echo 'Python 3.1'; exit 2"), ("hangs", "sleep 30")]
     {
         let file = made.at(name);
-        fs::write(&file, format!("#!/bin/sh\n{says}\n")).expect("written");
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).expect("a program");
+        program(&file, &format!("#!/bin/sh\n{says}\n"));
         let begun = Instant::now();
         assert_eq!(desk.python(&file.display().to_string()), None, "{name}");
         assert!(begun.elapsed() < Duration::from_secs(8), "{name}");
