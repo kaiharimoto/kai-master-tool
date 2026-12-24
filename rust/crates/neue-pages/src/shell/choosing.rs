@@ -3,8 +3,10 @@
 //! held still, opens a menu of what to do with them, on the word there when nothing was chosen under it.
 //!
 //! One thing is chosen in the window at a time, and a press anywhere else lets it go. What was chosen before something came over it
-//! waits until that is gone: `Ctrl C` is then for what stands over it.
+//! waits until that is gone: `Ctrl C` is then for what stands over it. What a field is then told by the keys is newer than what is
+//! chosen beside it, and lets it go; so does shutting the dialog it is in, or turning its page.
 
+use neue_core::model::card::CardId;
 use neue_kit::choosing::{Choosing, Spot};
 use neue_kit::kit::Kit;
 use neue_kit::layout::Modifier;
@@ -14,6 +16,7 @@ use super::editing::DOUBLE_MS;
 use super::field::Field;
 use super::menu::{Menu, Row};
 use super::page::Drawn;
+use crate::ai::WORDS;
 use crate::menus::Ask;
 
 /// What is chosen, and the press that chooses it.
@@ -31,11 +34,11 @@ struct Chosen {
     over: Over,
 }
 
-/// How many dialogs, and whether a card opened large or the palette.
-type Over = (usize, bool, bool);
+/// How many dialogs, the card opened large, and whether the palette.
+type Over = (usize, Option<CardId>, bool);
 
 fn over(app: &App) -> Over {
-    (app.dialogs().count(), app.desk.viewing.is_some(), app.palette.is_some())
+    (app.dialogs().count(), app.desk.viewing, app.palette.is_some())
 }
 
 /// What is chosen in the window, as whatever draws words is handed it: the box it is in, and from where to where.
@@ -156,6 +159,27 @@ pub(super) fn let_go(app: &mut App) -> bool {
             *on = Chosen::default();
             true
         })
+}
+
+/// The field that has the keys was written in, or its caret moved, by them: that is newer than what is chosen where the field
+/// stands. Whether anything was let go.
+pub(super) fn written(app: &mut App) -> bool {
+    let over = over(app);
+    app.held::<Chosen>().is_some_and(|on| on.over == over) && let_go(app)
+}
+
+/// The dialog `at` from the first is shut: what was chosen in it, or in one over it, is gone with it.
+pub(super) fn shut(app: &mut App, at: usize) {
+    if app.held::<Chosen>().is_some_and(|on| on.over.0 > at) {
+        let_go(app);
+    }
+}
+
+/// Another page is on show: what was chosen on the last one is out of sight. Ai's panel stands beside them all.
+pub(super) fn turned(app: &mut App) {
+    if app.held::<Chosen>().is_some_and(|on| !on.name.starts_with(WORDS)) {
+        let_go(app);
+    }
 }
 
 /// What is chosen copied, unless something has come over it since. Whether anything was.

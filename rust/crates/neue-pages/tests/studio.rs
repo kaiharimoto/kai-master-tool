@@ -74,6 +74,45 @@ fn the_picked_card_is_kept_while_the_pointer_reads_across_the_index() {
     assert_eq!(w.hands.app.builder.filter.active_facet_count(), 0);
 }
 
+/// What a field says is newer than what was picked out beside it, once the keys are in it, and a dialog takes what was picked out
+/// in it with it.
+#[test]
+fn ctrl_c_is_for_what_was_chosen_last_and_never_for_what_is_out_of_sight() {
+    let all = |w: &mut Window| w.hands.dispatch(Input::Key("a", true, false, false));
+    let mut w = open(NARROW);
+    w.click("studio:filter:card:2");
+    w.click("studio:row:1");
+    let text = w.hands.app.builder.cards.by_name("Made-up Awning").expect("one").description.clone();
+    w.click(studio::QUERY);
+    w.typed("made");
+    assert_eq!(w.drags(&text).as_deref(), Some(&*text), "newer than what was typed");
+    assert_eq!(field(&w), Some("made"), "and the field has the keys still");
+    all(&mut w);
+    assert_eq!(w.copies().as_deref(), Some("made"));
+    assert_eq!(w.drags(&text).as_deref(), Some(&*text));
+    w.typed("-");
+    assert_eq!(w.copies(), None, "typing lets go of it");
+    all(&mut w);
+    assert_eq!(w.copies().as_deref(), Some("-"));
+    // Shut and opened again, it has nothing picked out, and copies nothing of before.
+    assert_eq!(w.drags(&text).as_deref(), Some(&*text));
+    for _ in 0..6 {
+        if w.has(studio::QUERY) {
+            w.key("escape");
+            w.settled();
+        }
+    }
+    assert!(!w.has(studio::QUERY));
+    w.hands.dispatch(Input::Key("f", true, true, false));
+    w.settled();
+    assert!(w.has(studio::QUERY));
+    assert_eq!(w.copies(), None);
+    w.click(studio::QUERY);
+    w.typed("lantern");
+    all(&mut w);
+    assert_eq!(w.copies().as_deref(), Some("-lantern"));
+}
+
 #[test]
 fn enter_reads_the_latest_match_and_only_named_actions_change_the_deck_or_the_list() {
     let mut w = over(PHONE);

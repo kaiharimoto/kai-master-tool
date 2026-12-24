@@ -17,6 +17,7 @@ use neue_profile::DataRoot;
 use neue_store::Database;
 
 use super::ambient::Ambient;
+use super::choosing;
 use super::dialog::{self, After, Dialog};
 use super::menu::{self, Menu};
 use super::meter::FrameMeter;
@@ -623,6 +624,7 @@ impl App {
     pub fn close_dialog(&mut self) -> bool {
         let closed = self.dialogs.pop();
         self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
+        choosing::shut(self, self.dialogs.len());
         closed.map(|mut dialog| dialog.put_away(self)).is_some()
     }
 
@@ -633,6 +635,9 @@ impl App {
 
     /// Closes the dialog of type `T`, wherever among them it stands: what it was open for is over.
     pub(crate) fn shut<T: Dialog>(&mut self) {
+        if let Some(at) = self.dialogs.iter().position(|dialog| (dialog.as_ref() as &dyn Any).is::<T>()) {
+            choosing::shut(self, at);
+        }
         self.dialogs.retain(|dialog| !(dialog.as_ref() as &dyn Any).is::<T>());
         // One that closes itself is off the list while it is asked.
         self.shut = Some(TypeId::of::<T>());
@@ -657,6 +662,7 @@ impl App {
             self.dialogs.insert(at.min(self.dialogs.len()), dialog);
         } else {
             self.scrolls.remove(&dialog::scroll(at));
+            choosing::shut(self, at);
         }
         Some(said)
     }
@@ -670,6 +676,7 @@ impl App {
             changed |= dialog.settle(self, drawn);
             if self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id()) {
                 self.scrolls.remove(&dialog::scroll(open.len()));
+                choosing::shut(self, open.len());
                 changed = true;
             } else {
                 open.push(dialog);

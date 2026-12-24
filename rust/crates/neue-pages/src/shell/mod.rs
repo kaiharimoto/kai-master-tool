@@ -203,6 +203,7 @@ impl Shell {
         if from != to {
             self.pages[from].close(app);
             app.desk.leave(&mut app.builder);
+            choosing::turned(app);
         }
         self.on = page;
         app.on = page;
@@ -543,11 +544,24 @@ impl Shell {
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
             // What was chosen on a page is the newest thing chosen: a press in a field lets it go.
             Input::Key("c", true, false, false) if app.menu.is_none() && choosing::copy(app) => Outcome::done(),
-            Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
+            Input::Key(key, ctrl, ..) | Input::Again(key, ctrl, ..) => {
+                let newer = writes(key, ctrl) && self.field(app).is_some() && choosing::written(app);
+                let mut outcome = self.key(app, drawn, input, time);
+                outcome.redraw |= newer;
+                outcome
+            }
             Input::LetGo(key) => self.let_go(app, key),
             Input::Chosen(action) => self.chosen(app, drawn, action, time),
-            Input::Typed(words) => self.typed(app, drawn, words, time),
-            Input::Query(words) => self.said(app, drawn, words, time),
+            Input::Typed(_) | Input::Query(_) => {
+                let field = self.field(app).is_some();
+                let mut outcome = match input {
+                    Input::Query(words) => self.said(app, drawn, words, time),
+                    Input::Typed(words) => self.typed(app, drawn, words, time),
+                    _ => return Outcome::default(),
+                };
+                outcome.redraw |= field && outcome.handled && choosing::written(app);
+                outcome
+            }
             Input::Asked(does, ask) => self.asked_of(app, drawn, (does, ask), time),
             Input::Holding(held) => {
                 app.holding = held;
@@ -757,6 +771,12 @@ fn acts(input: Input<'_>) -> bool {
         Input::Chosen(_) => true,
         _ => false,
     }
+}
+
+/// Whether a key writes in the field that has the keys, moves its caret or chooses in it.
+fn writes(key: &str, ctrl: bool) -> bool {
+    const PLAIN: [&str; 8] = ["left", "right", "home", "end", "up", "down", "backspace", "delete"];
+    PLAIN.contains(&key) || ctrl && ["a", "v", "x", "y", "z"].contains(&key)
 }
 
 /// The dialogs that stand so, each by its place among them all, the newest last.

@@ -169,4 +169,6 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
 - A siding guide goes on being made when its page is left. Kotlin drops it without a word.
 - Next: Present built with Ai and restyled, then a card's effect. Both need the panel's run.
 - **Joined to the base `275df182c` on 24 December** (`834f3f8b0`), with R7.8k's record written for `rust-work/r713`: the ladder, the
-  playbook's series and agents together. Nothing is left here but what reviewer B finds.
+  playbook's series and agents together.
+  Reviewer B's one must on the words picked out by dragging is mended after it: what a field is told by the keys lets go of what is
+  picked out beside it, and so does shutting its dialog or turning its page. The crash window's own Ctrl C has no test.

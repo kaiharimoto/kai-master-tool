@@ -11,6 +11,7 @@ use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::Ask;
+use neue_pages::shell::PageId;
 use neue_pages::{questions, updates, viewer};
 
 type Over = (Form, (i32, i32), f32);
@@ -416,6 +417,20 @@ fn a_cards_words_are_picked_out_by_dragging() {
         w.settled();
         assert_eq!(w.copies(), None, "closed, they are gone with it");
     }
+    // Something written in over them leaves them as they are, and they go with their page.
+    let mut w = over(DESK);
+    read(&mut w, 0);
+    w.drags(&first);
+    w.hands.dispatch(Input::Key("k", true, false, false));
+    w.typed("lantern");
+    assert!(w.hands.app.palette.is_some());
+    assert_eq!(w.copies(), None, "nothing is chosen in the palette");
+    w.hands.dispatch(Input::Key("k", true, false, false));
+    w.settled();
+    assert!(w.hands.app.palette.is_none());
+    assert_eq!(w.copies().as_deref(), Some(&*first));
+    w.go(PageId::Decks);
+    assert_eq!(w.copies(), None, "out of sight, they are not copied");
     let mut w = over(DESK);
     read(&mut w, 0);
     w.drags(&first);
