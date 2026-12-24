@@ -1,0 +1,46 @@
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/ToolsFixtureTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/ToolsFixtureTest.kt
+index a55018678..164471d5d 100644
+--- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/ToolsFixtureTest.kt
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/ToolsFixtureTest.kt
+@@ -51,6 +51,15 @@ class ToolsFixtureTest {
+     @Test
+     fun theShootout() = held("shootout") { play(DeckToolScenes.cards, ShootoutToolScenes.scenes, whole) }
+ 
++    @Test
++    fun theSeminars() = held("seminars") { play(DeckToolScenes.cards, SeminarToolScenes.scenes, whole) }
++
++    @Test
++    fun whatADeckIsLearnedWith() = held("learn") { play(DeckToolScenes.cards, LearnToolScenes.scenes, whole) }
++
++    @Test
++    fun aDecksBrain() = held("brain") { play(DeckToolScenes.cards, BrainToolScenes.scenes, whole) }
++
+     private companion object {
+         const val HOW = "Write it again: cd app && NEUE_TOOLS_WRITE=1 ./gradlew -Pmastertool.android=true :neue:jvmTest --tests '*ToolsFixtureTest' --rerun"
+     }
+diff --git a/rust/crates/neue-pages/tests/tools.rs b/rust/crates/neue-pages/tests/tools.rs
+index a7ecee38e..d3b197090 100644
+--- a/rust/crates/neue-pages/tests/tools.rs
++++ b/rust/crates/neue-pages/tests/tools.rs
+@@ -733,3 +733,21 @@ fn preparation_and_predictions() {
+ fn the_shootout() {
+     held("shootout");
+ }
++
++/// The seminars, found and read.
++#[test]
++fn the_seminars() {
++    held("seminars");
++}
++
++/// The playbook, the courses as a reference and the replay library.
++#[test]
++fn what_a_deck_is_learned_with() {
++    held("learn");
++}
++
++/// A deck's brain counted, searched and read, and what the runs used.
++#[test]
++fn a_deck_s_brain() {
++    held("brain");
++}
