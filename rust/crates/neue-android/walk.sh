@@ -889,19 +889,19 @@ wait_named() {
   done
   return 1
 }
-# Android's own dialog for <permission> answered with yes.
+# Android's own dialog, the <first|second> of the two, answered with yes.
 allow() {
-  local n=$1 what=$2 ax ay
+  local n=$1 which=$2 ax ay
   for _ in 1 2 3 4 5 6 7 8; do
     read -r ax ay <<< "$(ui_centre permission_allow_foreground_only_button)"
     [ -n "${ax:-}" ] || read -r ax ay <<< "$(ui_centre permission_allow_button)"
     [ -n "${ax:-}" ] && break
     sleep 1
   done
-  shot "33-asks-$what"
-  if [ -z "${ax:-}" ]; then fail "Android's dialog for $what was not found to answer (on top: $(top | cut -c1-160))"; return 1; fi
+  shot "33-asks-$which"
+  if [ -z "${ax:-}" ]; then fail "Android's $which dialog was not found to answer (on top: $(top | cut -c1-160))"; return 1; fi
   adb shell input tap "$ax" "$ay"
-  cexpect "$n" NeueTakes "$what was allowed" 15 "the walk allowed $what on Android's dialog"
+  cexpect "$n" NeueTakes "android\.permission\.[A-Z_]+ was allowed" 15 "the walk's yes on Android's $which dialog"
 }
 # The take's folder, as the app's own files have it (the star is the app's own user's to read), and how many bytes <file> in it holds.
 take_folder() { adb shell "run-as $pkg sh -c 'ls -d files/neue-rs-preview/present/*/takes/*'" 2>/dev/null | tr -d '\r' | tail -1; }
@@ -935,9 +935,9 @@ n=$(count NeueTakes)
 adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_SHIFT_LEFT KEYCODE_R
 sleep 2
 # The two are asked for one after the other, whichever thread was first.
-allow "$n" 'android.permission.[A-Z_]*'
+allow "$n" first
 sleep 2
-allow "$(( $(count NeueTakes) ))" 'android.permission.[A-Z_]*'
+allow "$(count NeueTakes)" second
 cexpect "$n" NeueTakes 'camera [0-9]+ is open' 30 "the take's camera open"
 cexpect "$n" NeueTakes 'microphone [0-9]+ is open' 30 "the take's microphone open"
 # The count-in waits for both, then counts three.
