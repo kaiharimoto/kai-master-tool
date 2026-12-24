@@ -21,13 +21,10 @@ page tests; the rules under it had their lanes already (`sync-cloud`, `sync-engi
 - The way back from the browser is `neue-rust-preview://signed-in`, since the Kotlin app may stand beside the preview. R8 gives it
   Kotlin's `neuemastertool`.
 - A token asked for again during a sync is let go of where the person signed out or in to another account while it was asked
-  for. Kotlin looks before it asks and not after (`SyncCenter.kt`, `access`), so its answer can be put over the new account's
-  token, or back after a sign-out: **a small fault of Kotlin's, for the list**.
+  for. Kotlin put it back over theirs; mended there too (B701), with "at at" in `presentationStatus` (B700).
 - The pack a guide names is read from the very bytes that were agreed. A guide written again during the sync waits for the next one.
 - A guide whose artwork is not on this device is not published, and it is said why. Kotlin says the same after "The site could not
   be reached".
-- `presentationStatus` says "Matched Phone at at 22:55." (`SyncCenter.kt:119`: `clock` says "at" itself). Kept as Kotlin has it, **for the
-  list**.
 - The remote's page open makes the pace ten seconds at once, not from the next look on.
 
 **For whoever joins R7.7b (Present)**
