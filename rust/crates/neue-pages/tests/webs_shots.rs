@@ -7,9 +7,12 @@
 mod common;
 
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::thread;
 
 use common::compare;
-use common::decks::shots_of;
+use common::decks::{Shot, shots_of};
 
 /// The pages.
 const PAGES: [&str; 5] = ["format", "siding", "prep", "rules", "shootout"];
@@ -27,25 +30,63 @@ fn the_studio_has_drawn_every_shot() {
     }
 }
 
+/// What was found of a shot: what is wrong of it against the studio's, and the sum of its picture.
+struct Found {
+    page: String,
+    name: String,
+    wrong: Vec<String>,
+    sum: String,
+}
+
+/// Every shot, drawn once for both tests and a few at a time: Shootout's each judge sixty hands first, which is half a minute
+/// unoptimised.
+fn found() -> &'static [Found] {
+    static FOUND: OnceLock<Vec<Found>> = OnceLock::new();
+    FOUND.get_or_init(|| {
+        let shots: Vec<Shot> = PAGES.into_iter().flat_map(shots_of).collect();
+        // The last page's take the longest, and go first.
+        let (left, found) = (AtomicUsize::new(shots.len()), Mutex::new(Vec::new()));
+        let next = || left.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).ok().map(|n| n - 1);
+        let work = || {
+            while let Some(at) = next() {
+                let one = one(&shots[at]);
+                found.lock().expect("no other failed").push((at, one));
+            }
+        };
+        thread::scope(|scope| {
+            for _ in 0..thread::available_parallelism().map_or(2, usize::from).min(8) {
+                scope.spawn(work);
+            }
+        });
+        let mut found = found.into_inner().expect("none failed");
+        assert_eq!(found.len(), shots.len());
+        found.sort_by_key(|(at, _)| *at);
+        found.into_iter().map(|(_, found)| found).collect()
+    })
+}
+
+fn one(shot: &Shot) -> Found {
+    let scene = shot.scene();
+    let drawn = scene.framed.drawn();
+    // With `NEUE_SHOTS_OUT` naming a folder, each is kept there to be looked at.
+    if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
+        let png = drawn.encode().expect("a picture");
+        std::fs::write(format!("{out}/{}-{}.png", shot.page, shot.name), png).expect("kept");
+    }
+    let wrong = compare::scene(shot, &scene);
+    Found { page: shot.page.clone(), name: shot.name.clone(), wrong, sum: drawn.sha256() }
+}
+
 #[test]
 fn every_window_drawn_is_as_the_studio_draws_it() {
-    let shots = PAGES.into_iter().flat_map(shots_of);
-    let wrong: Vec<String> = shots.flat_map(|shot| compare::window(&shot)).collect();
+    let wrong: Vec<&str> = found().iter().flat_map(|found| &found.wrong).map(String::as_str).collect();
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
 
 #[test]
 fn every_shot_of_the_list_is_a_state_of_its_own() {
-    // With `NEUE_SHOTS_OUT` naming a folder, each is kept there to be looked at.
-    for page in PAGES {
-        let mut seen = BTreeSet::new();
-        for shot in shots_of(page) {
-            let drawn = shot.scene().framed.drawn();
-            if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
-                let png = drawn.encode().expect("a picture");
-                std::fs::write(format!("{out}/{page}-{}.png", shot.name), png).expect("kept");
-            }
-            assert!(seen.insert(drawn.sha256()), "{page}: {} is drawn as another is", shot.name);
-        }
+    let mut seen = BTreeSet::new();
+    for shot in found() {
+        assert!(seen.insert((&shot.page, &shot.sum)), "{}: {} is drawn as another is", shot.page, shot.name);
     }
 }

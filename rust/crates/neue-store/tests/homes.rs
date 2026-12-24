@@ -1,0 +1,536 @@
+//! Made-up homes: a data folder holding every shape an older build wrote, whole, damaged, half copied and from a newer build
+//! (`docs/rust/R8.md`, step 3). The shapes are `OldDataTest`'s own, read out of the Kotlin test as it stands: each document it
+//! hands one of Kotlin's codecs is put where the app keeps that codec's files. A shape added there is in these homes at once.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use neue_core::json;
+use neue_profile::DataRoot;
+use neue_store::adopt::{self, Stops};
+use neue_store::files::{self, Reading};
+use neue_store::{check, decks, prefs, schema};
+use rusqlite::Connection;
+
+/// Kotlin's codecs by the call that reads a document, and where the app keeps such a file.
+const CODECS: &[(&str, &str)] = &[
+    ("GuideBook.read(", "ai/guides/*.book.json"),
+    ("BookNotes.read(", "ai/guides/*.notes.json"),
+    ("BookSuggestions.read(", "ai/guides/*.suggestions.json"),
+    ("ReportLog.read(", "ai/reports/*.json"),
+    ("Ledger.read(", "ai/evidence/*.json"),
+    ("PlaybookCodec.read(", "ai/playbooks/*.json"),
+    ("ExamLog.read(", "ai/exams/*.json"),
+    ("ExamLog.readSitting(", "ai/exams/*.sitting.json"),
+    ("ProposalCodec.decode(", "ai/proposals/*.json"),
+    ("CourseCodec.read(", "ai/courses/*/course.json"),
+    ("CrewLog.read(", "ai/crews/*/log-1.jsonl"),
+    ("TraceBook.read(", "ai/traces/*.jsonl"),
+    ("DuelCodec.decode(", "duel/replays/*.json"),
+    ("DuelResultCodec.decode(", "duel/records/*.json"),
+    ("ReviewCodec.decode(", "duel/coach/*.json"),
+    ("SeriesCodec.decode(", "duel/series/*.json"),
+    ("SearchVersions.decode(", "duel/search/value-*.json"),
+    ("FxCodec.decode(", "effects/*.json"),
+    ("FxReviews.decode(", "effects/*.review.json"),
+    ("GoldfishCodec.decode(", "effects/goldfish/*.json"),
+    ("MapperPresets.decode(", "effects/mapper/*/presets.json"),
+    ("ShootoutCodec.decode(", "shootout/d/*.json"),
+    ("ShootoutPriorsCodec.decode(", "shootout/d/*.priors.json"),
+    ("JudgeAblation.decode(", "shootout/d/*.ablation.json"),
+    ("DeckVersionCodec.decode(", "deckversions/d/*.json"),
+    ("PresentCodec.decode(", "present/*.json"),
+    ("TakeCodec.decode(", "present/p/takes/*/take.json"),
+    ("WorldCodec.decode(", "world/*/world.json"),
+    ("DeskCodec.decode(", "world/*/desk.json"),
+];
+
+/// A document of `OldDataTest`'s.
+struct Shape {
+    /// The test that holds it.
+    test: String,
+    /// Where the app would keep it.
+    path: String,
+    text: String,
+    /// Whether the test says it reads as nothing.
+    refused: bool,
+}
+
+fn kotlin_test() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/compat/OldDataTest.kt");
+    fs::read_to_string(&path).unwrap_or_else(|why| panic!("{}: {why}", path.display())).replace("\r\n", "\n")
+}
+
+/// The raw string `text` begins with, and what follows it: none for a string with a template in it.
+fn raw(text: &str) -> Option<&str> {
+    let inside = text.strip_prefix("\"\"\"")?;
+    let words = &inside[..inside.find("\"\"\"")?];
+    // A string joined to another is half a document.
+    let after = inside[words.len() + 3..].trim_ascii_start();
+    (!words.contains('$') && !after.starts_with('+')).then_some(words)
+}
+
+/// Every document of the Kotlin test handed to a codec, as a raw string there or as a value of the same test.
+fn shapes() -> Vec<Shape> {
+    let source = kotlin_test();
+    let mut out = Vec::new();
+    for body in source.split("\n    fun ").skip(1) {
+        let function = body[..body.find('(').expect("a function")].to_string();
+        let named: BTreeMap<&str, &str> = body
+            .match_indices("val ")
+            .filter_map(|(at, _)| {
+                let (name, value) = body[at + 4..].split_once('=')?;
+                let name = name.split(':').next()?.trim_ascii();
+                Some((name, raw(value.trim_ascii_start())?))
+            })
+            .collect();
+        for (codec, place) in CODECS {
+            for (at, _) in body.match_indices(codec) {
+                // `DuelCodec` is not the end of another codec's name.
+                if body[..at].ends_with(|c: char| c.is_ascii_alphanumeric()) {
+                    continue;
+                }
+                let given = body[at + codec.len()..].trim_ascii_start();
+                let document = raw(given).or_else(|| {
+                    let name = given.split([')', ',', '.']).next()?;
+                    named.get(name).copied()
+                });
+                let Some(document) = document else { continue };
+                let line = &body[body[..at].rfind('\n').map_or(0, |i| i + 1)..at];
+                let refused = line.contains("assertNull(") || line.contains("assertEquals(null");
+                let path = place.replace('*', &format!("s{}", out.len()));
+                out.push(Shape { test: function.clone(), path, text: document.to_string(), refused });
+            }
+        }
+    }
+    out
+}
+
+/// Whether `shape` is a log, a document a line.
+fn a_log(shape: &Shape) -> bool {
+    Path::new(&shape.path).extension().is_some_and(|end| end == "jsonl")
+}
+
+fn is_json(shape: &Shape) -> bool {
+    let documents: Vec<&str> = if a_log(shape) {
+        shape.text.lines().filter(|line| !line.trim_ascii().is_empty()).collect()
+    } else {
+        vec![shape.text.as_str()]
+    };
+    documents.iter().all(|text| json::parse_strict(text).is_ok())
+}
+
+#[test]
+fn every_shape_an_older_build_wrote_reads_and_what_it_held_comes_back() {
+    let shapes = shapes();
+    let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+    let mut wrong = Vec::new();
+    for shape in &shapes {
+        let reading = files::read(&shape.path, &shape.text);
+        let kind = shape.path.replace(|c: char| c.is_ascii_digit(), "");
+        *kinds.entry(kind).or_default() += 1;
+        let read = !matches!(reading, Reading::Unread | Reading::Unknown);
+        if read == (shape.refused || !is_json(shape)) {
+            wrong.push(format!("{} ({}): {reading:?}\n{}", shape.test, shape.path, shape.text));
+        }
+    }
+    println!("{} shapes: {kinds:?}", shapes.len());
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+    // The test they are read from may be written another way one day: then this says so, and does not pass on nothing.
+    assert!(shapes.len() >= 55 && kinds.len() >= 25, "{} shapes of {} kinds", shapes.len(), kinds.len());
+}
+
+/// What a disk leaves of a file: cut short, emptied, filled with nothing after a power cut, or with a letter changed.
+fn damaged(text: &str) -> Vec<(&'static str, Vec<u8>)> {
+    let bytes = text.trim_ascii().as_bytes();
+    let mut first = bytes.to_vec();
+    first[0] = b'#';
+    vec![
+        ("cut in half", bytes[..bytes.len() / 2].to_vec()),
+        ("short by its last letter", bytes[..bytes.len() - 1].to_vec()),
+        ("empty", Vec::new()),
+        ("filled with nothing", vec![0; bytes.len()]),
+        ("its first letter changed", first),
+        ("half of it nothing", [&bytes[..bytes.len() / 2], &vec![0; bytes.len() / 2][..]].concat()),
+    ]
+}
+
+#[test]
+fn a_damaged_file_is_never_taken_for_one_that_was_read() {
+    for shape in shapes().iter().filter(|shape| !shape.refused && is_json(shape)) {
+        for (how, bytes) in damaged(&shape.text) {
+            // A log with no lines yet is a log.
+            if bytes.is_empty() && a_log(shape) {
+                continue;
+            }
+            let text = String::from_utf8_lossy(&bytes);
+            let reading = files::read(&shape.path, &text);
+            assert_eq!(reading, Reading::Unread, "{} ({}), {how}", shape.test, shape.path);
+        }
+    }
+}
+
+/// A home at `folder`, as the Kotlin app at schema `version` left it: its database with a deck and its settings, each shape in
+/// its place, and what the preview does not read beside them.
+fn home(folder: &Path, version: i64) -> PathBuf {
+    let database = folder.join(check::DATABASE);
+    let connection = Connection::open(&database).expect("a database");
+    let first = "CREATE TABLE deckEntity (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, main TEXT NOT NULL DEFAULT '', \
+                 extra TEXT NOT NULL DEFAULT '', side TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', \
+                 extendedJson TEXT, createdAtEpochMs INTEGER NOT NULL, updatedAtEpochMs INTEGER NOT NULL);
+                 CREATE TABLE cardSyncState (id INTEGER NOT NULL PRIMARY KEY, lastSyncEpochMs INTEGER NOT NULL, \
+                 cardCount INTEGER NOT NULL);
+                 CREATE TABLE cardEntity (id INTEGER NOT NULL PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, \
+                 frameType TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', race TEXT, \
+                 attribute TEXT NOT NULL DEFAULT 'UNKNOWN', atk INTEGER, def INTEGER, level INTEGER, linkValue INTEGER, \
+                 linkMarkers TEXT NOT NULL DEFAULT '', pendulumScale INTEGER, archetype TEXT, imageUrl TEXT, \
+                 imageUrlSmall TEXT, tcgBanStatus TEXT NOT NULL DEFAULT 'UNLIMITED', \
+                 ocgBanStatus TEXT NOT NULL DEFAULT 'UNLIMITED', alternateIds TEXT NOT NULL DEFAULT '');";
+    connection.execute_batch(first).expect("version 1");
+    schema::migrate(&connection, 1, version).expect("brought up");
+    connection.pragma_update(None, "user_version", version).expect("stamped");
+    connection
+        .execute(
+            "INSERT INTO deckEntity VALUES ('d1', 'Made up', '900000001,900000001,900000002', '900000003', '', 'notes', \
+             '{\"groups\":[],\"kept\":{\"by\":1}}', 5, 6)",
+            [],
+        )
+        .expect("a deck");
+    if version >= 2 {
+        prefs::upsert(&connection, "neue.ui", r#"{"theme":"INK","scale":1.25}"#).expect("settings");
+        prefs::upsert(&connection, "neue.prep", r#"{"games":[]}"#).expect("prep");
+    }
+    drop(connection);
+    for shape in shapes().iter().filter(|shape| !shape.refused && is_json(shape)) {
+        put(folder, &shape.path, shape.text.as_bytes());
+    }
+    put(folder, "secrets/credentials.json", b"made-up key");
+    put(folder, "ai/MEMORY.md", b"- made up\n");
+    put(folder, "neue.lock", b"");
+    put(folder, "card-art/1.jpg", b"no picture");
+    database
+}
+
+fn put(folder: &Path, path: &str, bytes: &[u8]) {
+    let file = folder.join(path);
+    fs::create_dir_all(file.parent().expect("a folder")).expect("made");
+    fs::write(file, bytes).expect("written");
+}
+
+/// Every file under `folder` with its bytes.
+fn everything(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    let mut left = vec![folder.to_path_buf()];
+    while let Some(at) = left.pop() {
+        for entry in fs::read_dir(&at).expect("listed").flatten() {
+            if entry.path().is_dir() {
+                left.push(entry.path());
+            } else {
+                out.insert(entry.path(), fs::read(entry.path()).expect("read"));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_home_of_every_schema_is_read_with_nothing_lost_and_not_a_byte_changed() {
+    for version in 1..=schema::VERSION {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        home(dir.path(), version);
+        let before = everything(dir.path());
+        let report = check::check_copy(dir.path()).unwrap_or_else(|why| panic!("version {version}: {why:?}"));
+        assert_eq!(report.lost, Vec::<String>::new(), "version {version}");
+        assert_eq!(everything(dir.path()), before, "version {version}: the copy is as it was");
+        assert!(report.unread.iter().any(|line| line == "secrets: not listed"));
+        let said = [report.lines, report.moved, report.unread].concat().join("\n");
+        assert!(!said.contains("made-up key") && !said.contains("Made up"), "no value: {said}");
+    }
+}
+
+#[test]
+fn a_damaged_file_in_a_home_is_said_and_the_rest_is_read() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    put(dir.path(), "duel/replays/broken.json", b"{\"header\":{");
+    put(dir.path(), "ai/predictions.json", b"\0\0\0\0");
+    let read = files::read_all(dir.path(), &["duel"]);
+    assert!(read.kinds.contains_key("ai/predictions.json"), "{:?}", read.kinds.keys());
+    assert!(!read.kinds.contains_key("duel/replays/*.json"), "a folder passed over is not read");
+    assert!(read.kinds.keys().all(|kind| files::kinds().any(|known| known == *kind)));
+    let report = check::check_copy(dir.path()).expect("run");
+    assert_eq!(report.lost.len(), 2, "{:?}", report.lost);
+    assert_eq!(report.lost[0], "ai/predictions.json: 1 of 1 do not read");
+    assert!(report.lost[1].starts_with("duel/replays/*.json: 1 of "), "{:?}", report.lost);
+}
+
+#[test]
+fn a_home_from_a_newer_app_or_half_copied_is_refused_and_left_as_it_was() {
+    let refused = |change: &dyn Fn(&Path)| {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let database = home(dir.path(), schema::VERSION);
+        change(&database);
+        let before = everything(dir.path());
+        let why = check::verdict(dir.path()).expect_err("refused").join("\n");
+        assert_eq!(everything(dir.path()), before, "{why}");
+        why
+    };
+    let newer = refused(&|database| {
+        let connection = Connection::open(database).expect("opened");
+        connection.pragma_update(None, "user_version", schema::VERSION + 1).expect("stamped");
+    });
+    assert!(newer.contains("written by a newer app"), "{newer}");
+    let journal = refused(&|database| fs::write(format!("{}-journal", database.display()), b"x").expect("written"));
+    assert!(journal.contains("lies beside the database"), "{journal}");
+    // Cut where a copy stopped, emptied, and written over.
+    for keep in [0.6, 0.1] {
+        let cut = refused(&|database| {
+            let bytes = fs::read(database).expect("read");
+            fs::write(database, &bytes[..(bytes.len() as f64 * keep) as usize]).expect("written");
+        });
+        assert!(cut.contains("did not run") || cut.contains("lost"), "{cut}");
+    }
+    let nothing = refused(&|database| fs::write(database, [0; 8192]).expect("written"));
+    assert!(nothing.contains("did not run"), "{nothing}");
+}
+
+/// The database alone, open in the Kotlin app as the copy is made: a write under way has its journal beside it.
+#[test]
+fn a_home_with_a_write_under_way_is_refused() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let database = home(dir.path(), schema::VERSION);
+    let app = Connection::open(&database).expect("opened");
+    app.execute_batch("BEGIN IMMEDIATE; UPDATE deckEntity SET name = 'Half'").expect("a write begun");
+    assert!(check::check_copy(dir.path()).is_err(), "a write under way");
+    app.execute_batch("ROLLBACK").expect("put back");
+    drop(app);
+    let report = check::check_copy(dir.path()).expect("settled");
+    assert!(report.lost.is_empty());
+    assert_eq!(decks::all(&neue_store::read_copy(&database).expect("read")).expect("decks")[0].entry.name, "Made up");
+}
+
+const NOW: Duration = Duration::ZERO;
+
+/// The deck's name in a database.
+fn name_in(held: &check::Snapshot) -> &str {
+    &held.decks[0].entry.name
+}
+
+#[test]
+fn the_first_start_keeps_the_data_as_it_was_and_the_next_keeps_that() {
+    for version in 1..=schema::VERSION {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let database = home(dir.path(), version);
+        let before = everything(dir.path());
+        let kept = adopt::keep(dir.path(), "1.3.0", NOW).unwrap_or_else(|why| panic!("version {version}: {why:?}"));
+        assert!(kept.place.starts_with(adopt::KEPT), "{}", kept.place);
+        assert_eq!((kept.version, name_in(&kept.held)), (version, "Made up"));
+        let copy = dir.path().join(&kept.place).join(check::DATABASE);
+        assert_eq!(fs::read(&copy).expect("kept"), before[&database], "byte for byte");
+        drop(kept);
+        let mut after = everything(dir.path());
+        after.retain(|path, _| !path.starts_with(dir.path().join("backups")));
+        assert_eq!(after, before, "nothing else changed");
+
+        // The app goes on and is started again: what is kept is still the data before its first change.
+        let app = Connection::open(&database).expect("opened");
+        app.execute("UPDATE deckEntity SET name = 'Later'", []).expect("changed");
+        drop(app);
+        assert_eq!(name_in(&adopt::keep(dir.path(), "1.3.0", NOW).expect("kept").held), "Made up");
+        assert_eq!(name_in(&adopt::keep(dir.path(), "1.3.1", NOW).expect("kept").held), "Later");
+    }
+}
+
+/// A home whose app was ended in a write, as a crash or Android ends it: `begin` leaves the write as far as it goes, and the
+/// files are taken as they then stand on the disk.
+fn cut_off(begin: &str) -> tempfile::TempDir {
+    let (first, second) = (tempfile::tempdir().expect("a folder"), tempfile::tempdir().expect("a folder"));
+    let database = home(first.path(), schema::VERSION);
+    let app = Connection::open(&database).expect("opened");
+    let many = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 400) \
+                INSERT INTO preferenceEntity SELECT 'made-up-' || i, hex(zeroblob(400)) FROM n;";
+    app.execute_batch(many).expect("rows");
+    app.execute_batch(begin).expect("a write");
+    for (path, bytes) in everything(first.path()) {
+        put(
+            second.path(),
+            &path.strip_prefix(first.path()).expect("inside").to_string_lossy().replace('\\', "/"),
+            &bytes,
+        );
+    }
+    second
+}
+
+#[test]
+fn a_write_that_was_cut_off_is_settled_on_the_copy_and_never_on_the_original() {
+    // A write the app had not finished, some of it in the file already: put back.
+    let undone = cut_off(
+        "PRAGMA cache_size = 2; BEGIN; UPDATE deckEntity SET name = 'Half'; \
+         UPDATE preferenceEntity SET prefValue = 'half' WHERE prefKey LIKE 'made-up-%';",
+    );
+    // One it had finished, still only in the log beside the file, as Android keeps it.
+    let done = cut_off("PRAGMA journal_mode = WAL; UPDATE deckEntity SET name = 'Done';");
+    for (dir, beside, name) in [(&undone, "-journal", "Made up"), (&done, "-wal", "Done")] {
+        let journal = dir.path().join(format!("{}{beside}", check::DATABASE));
+        assert!(fs::metadata(&journal).is_ok_and(|meta| meta.len() > 0), "{beside}");
+        let before = everything(dir.path());
+        let kept = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
+        assert_eq!(name_in(&kept.held), name, "{beside}");
+        assert!(!kept.held.prefs.iter().any(|(_, value)| value == "half"), "{beside}");
+        let after = everything(dir.path());
+        assert!(
+            before.iter().all(|(path, bytes)| after.get(path) == Some(bytes)),
+            "{beside}: the original is as it was"
+        );
+    }
+}
+
+#[test]
+fn data_that_cannot_be_kept_is_left_as_it_was_and_why_is_said() {
+    let refused = |change: &dyn Fn(&Path)| {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let database = home(dir.path(), schema::VERSION);
+        change(&database);
+        let before = everything(dir.path());
+        let why = adopt::keep(dir.path(), "1.3.0", NOW).expect_err("refused");
+        assert_eq!(everything(dir.path()), before, "{why:?}");
+        why
+    };
+    let newer = refused(&|database| {
+        let connection = Connection::open(database).expect("opened");
+        connection.pragma_update(None, "user_version", 5).expect("stamped");
+    });
+    assert_eq!(newer, Stops::Newer(5));
+    let cut = refused(&|database| {
+        let bytes = fs::read(database).expect("read");
+        fs::write(database, &bytes[..bytes.len() * 6 / 10]).expect("written");
+    });
+    assert!(matches!(cut, Stops::Damaged(_)), "{cut:?}");
+    let nothing = refused(&|database| fs::write(database, [0; 8192]).expect("written"));
+    assert!(matches!(nothing, Stops::Damaged(_)), "{nothing:?}");
+    let emptied = refused(&|database| fs::write(database, b"").expect("written"));
+    assert!(matches!(emptied, Stops::Damaged(_)), "{emptied:?}");
+    let scribbled = refused(&|database| {
+        let mut bytes = fs::read(database).expect("read");
+        let page = bytes.len() / 2 / 4096 * 4096;
+        bytes[page..page + 4096].fill(0xA5);
+        fs::write(database, bytes).expect("written");
+    });
+    assert!(matches!(scribbled, Stops::Damaged(_)), "{scribbled:?}");
+    let gone = refused(&|database| fs::remove_file(database).expect("removed"));
+    assert_eq!(gone, Stops::Nothing);
+}
+
+/// Not a test of its own: a process the next one starts with the largest file it may write made small, as a full disk is.
+#[test]
+#[ignore = "the_disk_is_full runs it as a process of its own"]
+fn on_a_full_disk() {
+    let folder = PathBuf::from(std::env::var("NEUE_FULL_HOME").expect("run by a test"));
+    let why = adopt::keep(&folder, "1.3.0", NOW).expect_err("no room");
+    assert!(matches!(why, Stops::NoRoom(bytes) if bytes > 8_192), "{why:?}");
+    assert!(!folder.join("backups").exists() || fs::read_dir(folder.join("backups")).expect("listed").next().is_none());
+
+    // A save of the preview's own: the file that was there stays whole.
+    let own = tempfile::tempdir().expect("a scratch folder");
+    let root = DataRoot::open_at(&own.path().join("own")).expect("a folder of its own");
+    root.write("kept.json", b"whole").expect("a small file");
+    assert!(root.write("kept.json", &vec![b'x'; 65_536]).is_err(), "no room");
+    assert_eq!(root.read("kept.json").expect("read"), b"whole");
+    assert_eq!(everything(own.path()).len(), 2, "its marker and the file, and nothing half written");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_disk_is_full() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    let before = everything(dir.path());
+    // The signal that ends a process past its limit is passed by, so a write answers with an error, as on a full disk.
+    let limited = "trap '' XFSZ; ulimit -f 16; exec \"$0\" --exact on_a_full_disk --ignored";
+    let run = std::process::Command::new("sh")
+        .args(["-c", limited])
+        .arg(std::env::current_exe().expect("this program"))
+        .env("NEUE_FULL_HOME", dir.path())
+        .output()
+        .expect("run");
+    assert!(run.status.success(), "{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+    let after = everything(dir.path());
+    assert!(before.iter().all(|(path, bytes)| after.get(path) == Some(bytes)), "the data is as it was");
+}
+
+/// Not a test of its own: a process the next one starts with a made-up home of the person's, and so with the Kotlin app's folder
+/// in it.
+#[test]
+#[ignore = "the_kotlin_app_s_own_folder_is_not_opened runs it as a process of its own"]
+fn at_the_kotlin_app_s_folder() {
+    let folder = PathBuf::from(std::env::var("NEUE_KOTLINS_HOME").expect("run by a test"));
+    assert_eq!(adopt::keep(&folder, "1.3.0", NOW).expect_err("shut"), Stops::NotYet);
+}
+
+/// The door is shut until the switch: where the folder is the Kotlin app's by its place, not even its lock is taken.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_kotlin_app_s_own_folder_is_not_opened() {
+    let person = tempfile::tempdir().expect("a made-up home");
+    let folder = person.path().join(".local/share/neue-master-tool");
+    fs::create_dir_all(&folder).expect("made");
+    home(&folder, schema::VERSION);
+    let before = everything(person.path());
+    let run = std::process::Command::new(std::env::current_exe().expect("this program"))
+        .args(["--exact", "at_the_kotlin_app_s_folder", "--ignored"])
+        .env("HOME", person.path())
+        .env_remove("XDG_DATA_HOME")
+        .env("NEUE_KOTLINS_HOME", &folder)
+        .output()
+        .expect("run");
+    let said = String::from_utf8_lossy(&run.stdout);
+    assert!(run.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&run.stderr));
+    assert_eq!(everything(person.path()), before);
+}
+
+/// Every row reads and the file is still not whole: an index that lost its rows answers a search with nothing.
+#[test]
+fn a_database_that_reads_and_is_not_whole_is_damaged() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let connection = Connection::open(home(dir.path(), schema::VERSION)).expect("opened");
+    let lost = "CREATE INDEX of_decks ON deckEntity(name); CREATE INDEX of_cards ON cardEntity(name); \
+                PRAGMA writable_schema = ON; \
+                UPDATE sqlite_master SET rootpage = (SELECT rootpage FROM sqlite_master WHERE name = 'of_cards') \
+                WHERE name = 'of_decks';";
+    connection.execute_batch(lost).expect("an index that is another's");
+    drop(connection);
+    let why = adopt::keep(dir.path(), "1.3.0", NOW).expect_err("refused");
+    assert!(matches!(why, Stops::Damaged(_)), "{why:?}");
+}
+
+/// What a start that was cut off left is no part of the copy the next one makes.
+#[test]
+fn a_copy_that_was_cut_off_is_begun_again() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    let part = format!("{}1.3.0.making", adopt::KEPT);
+    put(dir.path(), &format!("{part}/{}", check::DATABASE), b"half");
+    put(dir.path(), &format!("{part}/{}-wal", check::DATABASE), b"of another");
+    put(dir.path(), &format!("{part}/left"), b"by an older build");
+    let kept = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
+    assert_eq!(name_in(&kept.held), "Made up");
+    let there: Vec<_> = everything(&dir.path().join(&kept.place)).into_keys().collect();
+    assert_eq!(there, [dir.path().join(&kept.place).join(check::DATABASE)]);
+    assert!(!dir.path().join(part).exists());
+}
+
+/// A log that loses a line, and a document nothing is made of, are not read, however much of the rest is.
+#[test]
+fn a_line_lost_and_a_document_of_nothing_are_not_read() {
+    let logs: Vec<Shape> =
+        shapes().into_iter().filter(|shape| a_log(shape) && !shape.refused && is_json(shape)).collect();
+    assert!(!logs.is_empty());
+    for shape in logs {
+        let more = format!("{}\n[]\n", shape.text.trim_ascii_end());
+        assert_eq!(files::read(&shape.path, &more), Reading::Unread, "{}", shape.path);
+    }
+    assert_eq!(files::read("ai/evidence/d.json", r#"{"made":"up"}"#), Reading::Unread);
+}

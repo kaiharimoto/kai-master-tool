@@ -40,7 +40,6 @@ mod usage;
 mod webs;
 mod wrote;
 
-pub(crate) use decks::within;
 pub use edits::apply_proposal;
 pub(crate) use files::{carry_learning, delete, forget_deck};
 pub use outside::read_by;

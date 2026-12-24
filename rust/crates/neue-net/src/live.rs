@@ -66,6 +66,9 @@ pub struct Ask {
     pub whole: Duration,
     /// The most bytes of its answer.
     pub most: usize,
+    /// Its answer comes as it is and not in lines: a page, whose letters are for whoever knows its charset. One longer than
+    /// [`Self::most`] ends there, whole as far as it goes.
+    pub raw: bool,
 }
 
 impl Ask {
@@ -80,6 +83,7 @@ impl Ask {
             silence: SILENCE,
             whole: WHOLE,
             most: MOST,
+            raw: false,
         }
     }
 }
@@ -100,6 +104,8 @@ pub enum Got {
     Head(Head),
     /// A line of it, without its end.
     Line(String),
+    /// Some of it, when it was asked for as it is ([`Ask::raw`]).
+    Bytes(Vec<u8>),
     /// It is whole.
     End,
     /// It could not be asked, or broke off: in Kotlin's words for the same.
@@ -280,7 +286,7 @@ impl Live {
         let got = self.come.recv().unwrap_or_else(|_| Got::Failed(fault("IOException", "the request ended by itself")));
         // One stopped while a line was on its way says so, and not the line.
         let got = if self.stop.stopped() { Got::Stopped } else { got };
-        self.over = !matches!(got, Got::Head(_) | Got::Line(_));
+        self.over = !matches!(got, Got::Head(_) | Got::Line(_) | Got::Bytes(_));
         got
     }
 
@@ -300,11 +306,36 @@ impl Live {
                     said += &line;
                 }
                 Got::Line(_) | Got::End => return Ok(said),
-                Got::Head(_) => {}
+                Got::Head(_) | Got::Bytes(_) => {}
                 other => return Err(other),
             }
         }
     }
+}
+
+impl Live {
+    /// What is left of an answer asked for as it is ([`Ask::raw`]).
+    ///
+    /// # Errors
+    ///
+    /// What ended it before its end.
+    pub fn bytes(&mut self) -> Result<Vec<u8>, Got> {
+        let mut all = Vec::new();
+        loop {
+            match self.got() {
+                Got::Bytes(some) => all.extend(some),
+                Got::End => return Ok(all),
+                Got::Head(_) | Got::Line(_) => {}
+                other => return Err(other),
+            }
+        }
+    }
+}
+
+/// The words that go with a status, empty for one of no known kind.
+#[must_use]
+pub fn reason(status: u16) -> &'static str {
+    ureq::http::StatusCode::from_u16(status).ok().and_then(|s| s.canonical_reason()).unwrap_or_default()
 }
 
 impl Drop for Live {
@@ -370,7 +401,12 @@ fn asked(ask: &Ask, its: &Its, send: &SyncSender<Got>) -> Got {
     // One byte more than there may be, so that an answer of just that many is whole.
     let most = u64::try_from(ask.most).unwrap_or(u64::MAX).saturating_add(1);
     let mut body = answer.into_body().into_with_config().limit(most).reader();
-    match lines(&mut body, (LONGEST, ask.most), &mut |line| send.send(Got::Line(line)).is_ok()) {
+    let whole = if ask.raw {
+        bytes(&mut body, ask.most, &mut |some| send.send(Got::Bytes(some)).is_ok())
+    } else {
+        lines(&mut body, (LONGEST, ask.most), &mut |line| send.send(Got::Line(line)).is_ok())
+    };
+    match whole {
         Ok(true) => Got::End,
         Ok(false) => Got::Stopped,
         Err(why) => {
@@ -378,6 +414,26 @@ fn asked(ask: &Ask, its: &Its, send: &SyncSender<Got>) -> Got {
             Got::Failed(said(&why, &ask.url))
         }
     }
+}
+
+/// `from` as it comes, and no more of it than `most`; whether whoever reads it stayed to the end.
+fn bytes(from: &mut dyn Read, most: usize, some: &mut dyn FnMut(Vec<u8>) -> bool) -> io::Result<bool> {
+    let mut chunk = [0; 16 * 1024];
+    let mut left = most;
+    while left > 0 {
+        let n = match from.read(&mut chunk) {
+            Err(why) if why.kind() == io::ErrorKind::Interrupted => continue,
+            n => n?.min(left),
+        };
+        if n == 0 {
+            break;
+        }
+        left -= n;
+        if !some(chunk[..n].to_vec()) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Every line of `from`, however it ends (`\n`, `\r\n` or `\r`), and what is left after the last end; whether whoever reads

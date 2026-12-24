@@ -22,12 +22,15 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Turned, meas
 use skia_safe::textlayout::TextAlign;
 
 use super::chrome::{self, over};
+use super::dice::{self, Dice};
 use super::duels::{Duels, Pool};
 use super::glide::{Drawn, Glides};
 use super::hands::Hands;
 use super::marks::{self, Shaft, Stats};
 use super::picks;
 use super::scene::{Scene, seen_box};
+use super::shortcut_window;
+use super::spotlight;
 use crate::cursor;
 use crate::faces::{self, Shown};
 use crate::parts::Writing;
@@ -56,6 +59,7 @@ pub(super) struct View<'a> {
     pub scene: &'a Scene,
     pub hands: &'a Hands,
     pub glides: &'a RefCell<Glides>,
+    pub dice: &'a RefCell<Dice>,
     /// The field being written.
     pub writing: Option<&'a Writing>,
     /// Concede has been pressed and is asked about.
@@ -87,6 +91,11 @@ impl View<'_> {
     /// A card's name for the table's eyes; where they do not see it, that it is Set.
     pub fn name(&self, card: &CardInst) -> String {
         if self.sees(card.uid) { verbs::name_of(&self.pool(), card) } else { "a set card".into() }
+    }
+
+    /// A card's name, whoever sees it: only ever asked where that is already known.
+    pub fn name_of(&self, card: &CardInst) -> String {
+        verbs::name_of(&self.pool(), card)
     }
 
     /// The card of the pool a card on the table is; none for a token with no card of its own.
@@ -175,7 +184,7 @@ pub(super) fn draw(v: &View<'_>, out: &mut Layers<'_>) {
     }
     chrome::shuffle_offer(v, out);
     if !carried {
-        if v.duels.verbs_shown() && v.duels.selection.len() < 2 {
+        if v.duels.verbs_shown() && v.duels.selection.len() < 2 && v.duels.choosing().is_none() {
             chrome::verb_strip(v, out);
         }
         picks::badges(v, out);
@@ -215,16 +224,21 @@ pub(super) fn draw(v: &View<'_>, out: &mut Layers<'_>) {
     if let Some(seat) = v.duels.lp_pad {
         chrome::lp_pad(v, out, seat);
     }
+    dice::draw(v, out);
+    if !carried {
+        shortcut_window::draw(v, out);
+    }
+    spotlight::dim(v, out);
 }
 
 /// A box of a slot's size, what is in it in its middle.
-fn boxed(kit: &Kit, slot: Slot, inside: Vec<Node>) -> Node {
+pub(super) fn boxed(kit: &Kit, slot: Slot, inside: Vec<Node>) -> Node {
     Node::stack((Bias::CENTER, Bias::CENTER), inside)
         .outside(vec![Modifier::Width(kit.px(slot.width)), Modifier::Height(kit.px(slot.height))])
 }
 
 /// A word held over the table, `across` and `down` dp of room round it.
-fn tagged(kit: &Kit, words: &str, quiet: bool, across: f32, down: f32) -> Node {
+pub(super) fn tagged(kit: &Kit, words: &str, quiet: bool, across: f32, down: f32) -> Node {
     let (x, y) = (kit.px(across), kit.px(down));
     kit.label(words, quiet).outside(vec![over(kit), Modifier::Padding(x, y, x, y)])
 }
@@ -430,7 +444,7 @@ pub(super) fn caption(app: &App, duels: &Duels, scene: &Scene, f: &CardFrame) ->
         } else {
             s.solo || seat == duels.bottom
         };
-        let verb = if plays { verbs::default_verb(s, seat, uid, &pool) } else { DuelVerb::Target };
+        let verb = if plays { duels.default_verb(app, uid, seat) } else { DuelVerb::Target };
         return Some(verb.label().to_string());
     }
     Some(if in_deck { "Draw" } else { "Open" }.to_string())

@@ -227,3 +227,93 @@ fn the_dialog_fits_a_phone() {
     t.tap("duel:solve:play");
     assert!(t.duel().replay.is_some());
 }
+
+/// What it finds is made as the table's, on a fork, and read again as it was found.
+#[test]
+fn a_solved_line_is_the_tables_own_and_reads_as_it_was_found() {
+    let mut t = desk(7);
+    solved(&mut t);
+    let found = t.duel().solver.found.clone().expect("found");
+    t.window.is_set(&[("l", "It comes to"), ("t", &found.comes_to), ("lq", "01"), ("t", &found.line[0])]);
+    // Asked again it searches from the start, and finds the same.
+    t.click("duel:solve:again");
+    assert!(t.window.has("duel:solve:stop") && !t.window.has("duel:solve:play"), "{:?}", t.window.said());
+    assert!(t.window.mentions("Searching every line"));
+    searched(&mut t);
+    assert_eq!(t.duel().solver.found.as_ref(), Some(&found));
+    // Its key again over the dialog opens no second one.
+    t.duels(|_, _| ());
+    t.click("duel:solve:play");
+    assert!(!t.window.hands.app.dialog_open());
+    let r = t.duel().replay.as_ref().expect("a replay");
+    let own: Vec<_> = r.record.entries.iter().filter(|e| e.seat == Some(0)).filter_map(|e| e.by.clone()).collect();
+    let line = own.iter().filter(|by| by.by == Provenance::TABLE).count();
+    assert!(line > 0, "{own:?}");
+}
+
+/// What came to nothing, and what could not be made to its end, are said as they are.
+#[test]
+fn a_line_with_nothing_in_it_and_one_cut_short_are_said_so() {
+    let mut t = desk(7);
+    solved(&mut t);
+    let mut none = t.duel().solver.found.clone().expect("found");
+    (none.line, none.plays, none.complete) = (Vec::new(), false, false);
+    t.duels(|d, _| d.solver.found = Some(none.clone()));
+    t.window.is_set(&[("t", "Nothing is worth doing: end the turn as it stands.")]);
+    assert!(t.window.mentions("The search was cut short: the best line found \u{b7} "));
+    assert!(!t.window.has("duel:solve:play") && t.window.has("duel:solve:again"));
+    let cut = neue_pages::pages::duel::solve::Found {
+        line: vec!["Summon the Tall One".into(); 10],
+        problem: Some("the table refused it".into()),
+        plays: true,
+        ..none
+    };
+    t.duels(|d, _| d.solver.found = Some(cut));
+    t.window.is_set(&[("t", "It could not be played out to the end: the table refused it"), ("lq", "10")]);
+    assert!(!t.window.mentions("Nothing is worth doing"));
+    // Two figures or one, the steps stand in one column.
+    let lefts: Vec<f32> = t
+        .window
+        .hands
+        .page
+        .readings()
+        .into_iter()
+        .filter(|r| r.value == "Summon the Tall One")
+        .map(|r| r.exact[0])
+        .collect();
+    assert!(lefts.len() == 10 && lefts.iter().all(|x| (x - lefts[0]).abs() < 0.5), "{lefts:?}");
+    // A line that does not read is said, and the dialog stays.
+    t.duels(|d, _| d.solver.found.as_mut().expect("it").game = "{".into());
+    t.click("duel:solve:play");
+    assert!(t.note().starts_with("The line could not be opened: "), "{}", t.note());
+    assert!(t.window.says("Solve this turn") && t.duel().replay.is_none());
+}
+
+/// The search's end wakes the window, which asks for no frame while it waits.
+#[test]
+fn a_search_wakes_the_window_when_it_has_something_to_say() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    let mut t = desk(7);
+    let woken = Arc::new(AtomicU64::new(0));
+    let count = woken.clone();
+    t.window.hands.app.waker.bind(move || {
+        count.fetch_add(1, Ordering::Relaxed);
+    });
+    t.window.hands.app.waker.take();
+    t.key("alt s");
+    let begun = std::time::Instant::now();
+    // No tick is given until the waker asks for one, which it may have done before the key's own work was over.
+    let mut seen = 0;
+    while t.duel().solver.running() {
+        assert!(begun.elapsed().as_secs() < 120, "the window was never woken for the end");
+        let now = woken.load(Ordering::Relaxed);
+        if now != seen {
+            seen = now;
+            t.window.hands.app.waker.take();
+            t.window.hands.dispatch(neue_pages::desk::Input::Tick);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert!(t.duel().solver.found.is_some());
+}

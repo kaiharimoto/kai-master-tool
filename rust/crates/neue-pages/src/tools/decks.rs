@@ -763,7 +763,7 @@ fn distinct<T: PartialEq>(all: impl IntoIterator<Item = T>) -> Vec<T> {
 }
 
 /// `withRules`: a filter read under the rules in force.
-pub(crate) fn within<'a>(
+pub(super) fn within<'a>(
     filter: CardFilter<'a>,
     rules: &'a DeckRules,
     source: &'a dyn BanSource,

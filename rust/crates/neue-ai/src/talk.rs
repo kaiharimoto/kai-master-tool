@@ -38,6 +38,10 @@ use crate::traces::{Traces, Tracing};
 pub trait Inbox: Send + Sync {
     /// Those that may be read now, taken off the queue: from the front, up to the first with pictures. Called between two
     /// steps and never after [`Talk::stop`] has returned; it must not wait for whoever may be stopping.
+    ///
+    /// Whoever holds the queue keeps what it gave until an [`AgentEvent::Appended`] turn with queued words says that they
+    /// stand in the conversation (Kotlin's `inFlight`): a command-line app may take seconds to say so, and a stop meanwhile
+    /// gives them back to the person's box.
     fn take(&self) -> Vec<Queued>;
 }
 
@@ -75,7 +79,8 @@ pub struct Begin {
     pub stop: Stop,
     /// Every tool there is; which are offered is worked out here.
     pub tools: Vec<ToolSpec>,
-    /// What runs them.
+    /// What runs them. A stop waits for no tool, so one may still run when the next run begins: it holds the same
+    /// [`Self::stop`], and looks at it before it changes anything.
     pub runner: Box<dyn ToolRunner + Send>,
     /// What stands beside a summary.
     pub desk: Box<dyn Desk>,
@@ -242,6 +247,18 @@ impl Talk {
     }
 }
 
+impl Talk {
+    /// Changes the conversation under way (`clearToolResults`), as nobody else may: the run writes its own over any other.
+    /// Its turns so far are kept as they were for the model, which is sent what it was sent. Whether it is still under way.
+    pub fn change(&self, what: impl FnOnce(&mut AiSession)) -> bool {
+        let changed = self.shared.on(|shared, heard| {
+            what(&mut heard.session);
+            shared.commit(heard);
+        });
+        changed.is_continue()
+    }
+}
+
 impl Drop for Talk {
     fn drop(&mut self) {
         let _ = self.stop();
@@ -353,6 +370,10 @@ impl Shared {
                     heard.seen.push(Activity { name: name.clone(), summary: summary.clone(), is_error: false });
                 }
                 AgentEvent::Appended(turn) => {
+                    if turn.is_tool_results() {
+                        // A provider may give a later call an id it used before: its answer is not that one's.
+                        heard.ran.clear();
+                    }
                     let turn = heard.appended(turn.clone());
                     heard.told.push_back(Told::Event(AgentEvent::Appended(turn.clone())));
                     heard.session.turns.push(turn);

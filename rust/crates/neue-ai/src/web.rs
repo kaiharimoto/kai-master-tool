@@ -2,18 +2,20 @@
 //! addresses may be asked is `neue-core`'s to say ([`url_guard::refusal`]), of every place a page sends on to as well; what is
 //! read is outside text, and whoever hands it to a model puts it in its envelope (`Untrusted.wrap`).
 
+use encoding_rs::{Encoding, UTF_8, UTF_16BE};
 use neue_core::ai::rules::yugipedia;
 use neue_core::ai::web::search_results::{self, Hit};
 use neue_core::ai::web::url_guard;
 use neue_core::ai::wire::unreachable::{self, Fault};
 use neue_core::kotlin;
 use neue_net::live::{self, Ask, Got, Place, Stop};
+use std::time::Duration;
 
 /// `UrlGuard.get`'s most redirects.
 pub const HOPS: usize = 5;
-/// The most of a page that is read, in bytes.
+/// The most of a page that is read, in bytes: more than [`KEPT`] characters are, however many bytes each takes.
 const MOST: usize = 8 * 1024 * 1024;
-/// `MAX_BODY`: the most of it that is kept, in characters.
+/// `MAX_BODY`: the most of it that is kept, in UTF-16 units.
 pub const KEPT: usize = 2_000_000;
 
 /// What one request brought back.
@@ -33,20 +35,63 @@ pub type Asks<'a> = &'a mut dyn FnMut(&str) -> Result<Page, Fault>;
 /// The network, for a [`page`] or a [`search`]: `stop` ends what is under way.
 pub fn network(stop: &Stop) -> impl FnMut(&str) -> Result<Page, Fault> {
     let stop = stop.clone();
-    move |url| {
-        let mut ask = Ask::new(Place::Page, url);
-        ask.headers = vec![("Accept".to_string(), "text/html,application/json;q=0.9,*/*;q=0.5".to_string())];
-        ask.most = MOST;
-        ask.silence = std::time::Duration::from_secs(30);
-        let mut coming = live::ask(ask, &stop);
-        let ended = |got| if let Got::Failed(why) = got { why } else { refusal("Stopped.") };
-        let head = match coming.got() {
-            Got::Head(head) => head,
-            other => return Err(ended(other)),
-        };
-        // Only where it sends on is read of one that does.
-        let body = if head.location.is_empty() { coming.rest(MOST).map_err(ended)? } else { String::new() };
-        Ok(Page { status: head.status, location: head.location, body })
+    move |url| read(request(Place::Page, url), &stop)
+}
+
+/// How a page is asked for: by whoever fetches it, and how long it may take.
+#[must_use]
+pub fn request(place: Place, url: &str) -> Ask {
+    let mut ask = Ask::new(place, url);
+    ask.headers = vec![("Accept".to_string(), "text/html,application/json;q=0.9,*/*;q=0.5".to_string())];
+    ask.most = MOST;
+    ask.raw = true;
+    ask.silence = Duration::from_secs(30);
+    ask.whole = Duration::from_mins(3);
+    ask
+}
+
+/// What one request brings back, its letters read by the charset it says they are in.
+///
+/// # Errors
+///
+/// Why it brought nothing, or was stopped.
+pub fn read(ask: Ask, stop: &Stop) -> Result<Page, Fault> {
+    let mut coming = live::ask(ask, stop);
+    let ended = |got| if let Got::Failed(why) = got { why } else { refusal("Stopped.") };
+    let head = match coming.got() {
+        Got::Head(head) => head,
+        other => return Err(ended(other)),
+    };
+    // Only where it sends on is read of one that does.
+    let body = if sends_on(head.status, &head.location) {
+        String::new()
+    } else {
+        words(&coming.bytes().map_err(ended)?, &head.content_type)
+    };
+    Ok(Page { status: head.status, location: head.location, body })
+}
+
+fn sends_on(status: u16, location: &str) -> bool {
+    (300..400).contains(&status) && !kotlin::is_blank(location)
+}
+
+/// `bodyAsText`: by the charset the page's `Content-Type` names, and as UTF-8 when it names none or one nobody knows.
+fn words(bytes: &[u8], content_type: &str) -> String {
+    let named = content_type.split(';').skip(1).find_map(|part| {
+        let (name, value) = part.split_once('=')?;
+        kotlin::trim(name).eq_ignore_ascii_case("charset").then(|| kotlin::trim(value).trim_matches('"'))
+    });
+    let named = named.unwrap_or_default().to_ascii_lowercase();
+    if matches!(named.as_str(), "iso-8859-1" | "iso8859-1" | "iso8859_1" | "iso_8859-1" | "latin1" | "l1") {
+        // Each byte is its own letter: what a browser reads instead is another's (windows-1252).
+        return bytes.iter().copied().map(char::from).collect();
+    }
+    match Encoding::for_label(named.as_bytes()) {
+        Some(encoding) if encoding != UTF_8 => {
+            let encoding = if named == "utf-16" { UTF_16BE } else { encoding };
+            encoding.decode(bytes).0.into_owned()
+        }
+        _ => kotlin::decode_to_string(bytes),
     }
 }
 
@@ -63,12 +108,13 @@ pub fn page(asks: Asks<'_>, url: &str) -> Result<String, Fault> {
             return Err(refusal(&why));
         }
         let page = asks(&at)?;
-        if (300..400).contains(&page.status) && !kotlin::is_blank(&page.location) {
+        if sends_on(page.status, &page.location) {
             at = sent_on(&at, &page.location);
             continue;
         }
         if !(200..300).contains(&page.status) {
-            return Err(refusal(&format!("{} answered {}", unreachable::host(&at), page.status)));
+            let said = format!("{} answered {} {}", unreachable::host(&at), page.status, live::reason(page.status));
+            return Err(refusal(&said));
         }
         return Ok(kept(page.body));
     }
@@ -94,8 +140,16 @@ pub fn search(asks: Asks<'_>, query: &str) -> Option<(Vec<Hit>, &'static str)> {
     })
 }
 
-fn kept(body: String) -> String {
-    if body.len() <= KEPT { body } else { body.chars().take(KEPT).collect() }
+fn kept(mut body: String) -> String {
+    let mut units = 0;
+    let past = body.char_indices().find(|(_, c)| {
+        units += c.len_utf16();
+        units > KEPT
+    });
+    if let Some((at, _)) = past {
+        body.truncate(at);
+    }
+    body
 }
 
 fn refusal(why: &str) -> Fault {

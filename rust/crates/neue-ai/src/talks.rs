@@ -5,6 +5,7 @@
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::SystemTime;
 
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, SESSION_JSON};
 use neue_core::ai::latest_writes::LatestWrites;
@@ -58,9 +59,12 @@ struct Kept {
     over: Condvar,
     /// A picture's file and it in base64, the one used longest ago first.
     pictures: Mutex<Vec<(String, String)>>,
-    /// Each file as it was last read or written: its length, and what the history says of it.
-    listed: Mutex<Vec<(String, u64, Option<Summary>)>>,
+    /// Each file as it was last read or written: which it was, and what the history says of it.
+    listed: Mutex<Vec<(String, Stamp, Option<Summary>)>>,
 }
+
+/// A file's length and when it was written.
+type Stamp = (u64, SystemTime);
 
 fn held<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
     of.lock().unwrap_or_else(PoisonError::into_inner)
@@ -128,7 +132,7 @@ impl Talks {
     }
 
     /// `summaries()`: every kept conversation as the history lists it, the newest first. A file is read once, and again only
-    /// when it is another length than it was.
+    /// when it is another length than it was, or was written since.
     #[must_use]
     pub fn summaries(&self) -> Vec<Summary> {
         let mut out: Vec<Summary> = self.0.names().iter().filter_map(|name| self.0.summary(name)).collect();
@@ -180,8 +184,8 @@ impl Kept {
         let name = name(&session.id);
         let written =
             self.root.create_dir(FOLDER).and_then(|()| self.root.write(&format!("{FOLDER}/{name}"), text.as_bytes()));
-        if written.is_ok() {
-            self.list(&name, u64::try_from(text.len()).unwrap_or(0), Some(Summary::of(session)));
+        if let Ok(stamp) = written.and_then(|()| self.root.stamp(&format!("{FOLDER}/{name}"))) {
+            self.list(&name, stamp, Some(Summary::of(session)));
         }
     }
 
@@ -208,19 +212,19 @@ impl Kept {
     }
 
     fn summary(&self, name: &str) -> Option<Summary> {
-        let length = self.root.size(&format!("{FOLDER}/{name}")).ok()?;
-        if let Some((_, _, known)) = held(&self.listed).iter().find(|(n, l, _)| n == name && *l == length) {
+        let stamp = self.root.stamp(&format!("{FOLDER}/{name}")).ok()?;
+        if let Some((_, _, known)) = held(&self.listed).iter().find(|(n, s, _)| n == name && *s == stamp) {
             return known.clone();
         }
         let read = self.read(name).as_ref().map(Summary::of);
-        self.list(name, length, read.clone());
+        self.list(name, stamp, read.clone());
         read
     }
 
-    fn list(&self, name: &str, length: u64, what: Option<Summary>) {
+    fn list(&self, name: &str, stamp: Stamp, what: Option<Summary>) {
         let mut listed = held(&self.listed);
         listed.retain(|(n, _, _)| n != name);
-        listed.push((name.to_string(), length, what));
+        listed.push((name.to_string(), stamp, what));
     }
 
     fn picture(&self, file: &str) -> Option<String> {

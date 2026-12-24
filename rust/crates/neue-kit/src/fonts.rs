@@ -5,7 +5,8 @@
 //! Each face is made by Skia's `FreeType` font manager with no system font in it (`FontMgr::custom_empty`), or by the
 //! system's own where Skia has no such manager (Windows, the Mac), and kept in a
 //! provider under its file's name, which is the family a style asks for; the collection has that provider and no
-//! fallback, so nothing is ever drawn from a system font by accident.
+//! fallback, so nothing a test compares is ever drawn from a system font by accident. The app's own windows ask the system
+//! for what the family has no letter for, as Compose does ([`Fonts::for_a_person`]): a name in Greek, Japanese or Arabic.
 
 use std::collections::BTreeMap;
 
@@ -26,6 +27,20 @@ pub const FILES: [(&str, &[u8]); 2] = [
     (
         MEDIUM,
         include_bytes!("../../../../app/table/src/commonMain/composeResources/font/guide_instrumentsans_medium.ttf"),
+    ),
+];
+
+/// `JetBrains` Mono, regular: code, an address, a combo's text, and Chessy's line.
+pub const MONO: &str = "jetbrainsmono_regular.ttf";
+/// `JetBrains` Mono, medium: Chessy's line at a reply.
+pub const MONO_MEDIUM: &str = "jetbrainsmono_medium.ttf";
+
+/// The code cuts' files, with their bytes. They are content's (`NuType.code`): the tokens name chrome's one family alone.
+pub const FOR_CODE: [(&str, &[u8]); 2] = [
+    (MONO, include_bytes!("../../../../app/table/src/commonMain/composeResources/font/jetbrainsmono_regular.ttf")),
+    (
+        MONO_MEDIUM,
+        include_bytes!("../../../../app/table/src/commonMain/composeResources/font/jetbrainsmono_medium.ttf"),
     ),
 ];
 
@@ -52,7 +67,7 @@ impl Fonts {
         let manager = FontMgr::custom_empty().unwrap_or_default();
         let mut provider = TypefaceFontProvider::new();
         let mut faces = BTreeMap::new();
-        for (file, bytes) in FILES {
+        for (file, bytes) in FILES.into_iter().chain(FOR_CODE) {
             let face = manager.new_from_data(bytes, None).ok_or_else(|| format!("{file}: not a font"))?;
             provider.register_typeface(face.clone(), file);
             faces.insert(file, face);
@@ -61,6 +76,15 @@ impl Fonts {
         collection.set_asset_font_manager(FontMgr::from(provider));
         collection.disable_font_fallback();
         Ok(Fonts { faces, collection })
+    }
+
+    /// The same, with the system's fonts for a letter the family lacks, as Compose's `FontCache` falls back to them: what a
+    /// person reads names in. Whatever the family has is drawn from it, as [`Fonts::new`]'s is.
+    pub fn for_a_person() -> Result<Self, String> {
+        let mut fonts = Self::new()?;
+        fonts.collection.set_default_font_manager(FontMgr::new(), None);
+        fonts.collection.enable_font_fallback();
+        Ok(fonts)
     }
 
     /// The collection, for a paragraph to be built in.
@@ -97,7 +121,7 @@ mod tests {
     #[test]
     fn every_file_makes_a_face() {
         let fonts = Fonts::new().expect("the fonts");
-        for (file, _) in FILES {
+        for (file, _) in FILES.into_iter().chain(FOR_CODE) {
             assert!(fonts.face(file).is_some(), "{file}");
         }
         assert!(!fonts.collection().font_fallback_enabled(), "no system font by accident");

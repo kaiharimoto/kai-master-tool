@@ -372,7 +372,7 @@ fn state(w: &mut Window) -> BTreeMap<String, String> {
 fn window(all: &CardIndex, given: &Value, asked: &Arc<Mutex<Vec<String>>>) -> Window {
     let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
     let app = &mut w.hands.app;
-    app.builder.cards = CardIndex::build(all.cards().to_vec());
+    app.builder.cards = Arc::new(CardIndex::build(all.cards().to_vec()));
     app.builder.new_deck();
     app.builder.toast = None;
     app.builder.history = neue_pages::edits::History::default();

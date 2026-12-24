@@ -326,6 +326,14 @@ kotlinx_class! {
     }
 }
 
+impl Chance {
+    /// `heads`: a coin that reads heads.
+    #[must_use]
+    pub fn heads(&self) -> bool {
+        self.coin && self.value == 1
+    }
+}
+
 fn two_seats() -> Rc<Vec<Rc<SeatState>>> {
     Rc::new(vec![Rc::new(SeatState::default()), Rc::new(SeatState::default())])
 }

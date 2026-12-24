@@ -113,7 +113,7 @@ impl AnthropicBackend {
             } else {
                 anthropic_stream::broken_off("Request failed")
             })),
-            Got::Line(_) | Got::End | Got::Stopped => Err(Short::Stopped),
+            Got::Line(_) | Got::Bytes(_) | Got::End | Got::Stopped => Err(Short::Stopped),
         }
     }
 
@@ -188,7 +188,7 @@ impl AnthropicBackend {
                 Got::Failed(_) => {
                     return Some(self.failed(&anthropic_stream::broken_off("Stream failed"), model));
                 }
-                Got::Head(_) | Got::Stopped => return None,
+                Got::Head(_) | Got::Bytes(_) | Got::Stopped => return None,
             }
         }
     }

@@ -23,8 +23,24 @@ fn text(root: &DataRoot, name: &str) -> Option<String> {
     String::from_utf8(root.read(&format!("{FOLDER}/{name}")).ok()?).ok()
 }
 
+/// The cards the files of the folder are for, as many as a library holds.
+pub fn listed(names: &[String]) -> Vec<i32> {
+    let mut cards = Vec::new();
+    for name in names {
+        let card = source_of(name).or_else(|| compiled_of(name)).or_else(|| review_of(name));
+        cards.extend(card.filter(|card| !cards.contains(card)));
+    }
+    fx_library::capped(&cards).0
+}
+
 /// `readOne`: a card as the library holds it, checked against the pool.
-fn entry(root: &DataRoot, names: &[String], card: i32, pool: &CardIndex, canonical: &dyn Fn(i32) -> i32) -> FxEntry {
+pub fn entry(
+    root: &DataRoot,
+    names: &[String],
+    card: i32,
+    pool: &CardIndex,
+    canonical: &dyn Fn(i32) -> i32,
+) -> FxEntry {
     let there = |name: String| if names.contains(&name) { text(root, &name) } else { None };
     let mut entry = FxEntry::new(card);
     entry.source_hash = there(fx_library::js(card)).map(|source| FxCodec::short(&source));
@@ -50,12 +66,7 @@ pub fn trust(root: Option<&DataRoot>, pool: &Rc<CardIndex>) -> FxTrust {
     let index = pool.clone();
     let canonical = move |code: i32| index.by_id(CardId(code)).map_or(code, |c| c.id.0);
     let names = root.and_then(|root| root.list(FOLDER).ok()).unwrap_or_default();
-    let mut cards = Vec::new();
-    for name in &names {
-        let card = source_of(name).or_else(|| compiled_of(name)).or_else(|| review_of(name));
-        cards.extend(card.filter(|card| !cards.contains(card)));
-    }
-    let (kept, _) = fx_library::capped(&cards);
+    let kept = listed(&names);
     let entries = root.map(|root| kept.iter().map(|c| (*c, entry(root, &names, *c, pool, &canonical))).collect());
     let played = root.and_then(|root| text(root, PLAYED));
     FxTrust::new(entries.unwrap_or_default(), FxPlayed::decode(played.as_deref()), Rc::new(canonical))

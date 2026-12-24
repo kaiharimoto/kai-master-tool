@@ -1,0 +1,280 @@
+//! The caret and what is chosen in a field, by the hands and by the keys, on a page, in a dialog and in the palette (B309).
+
+mod common;
+
+use common::window::Window;
+use neue_pages::builder::Form;
+use neue_pages::desk::{Button, Input};
+use neue_pages::menus::Ask;
+use neue_pages::shell::{PageId, pasting};
+
+const NAME: &str = "format:name";
+
+/// Format, with a web and its name given the keys.
+fn format() -> Window {
+    let mut window = Window::desk(PageId::Format);
+    window.click(NAME);
+    while !said(&window).is_empty() {
+        window.key("backspace");
+    }
+    window.typed("Marsh choir twice");
+    window
+}
+
+fn said(window: &Window) -> String {
+    window.hands.shell.field(&window.hands.app).expect("a field").to_string()
+}
+
+fn chord(window: &mut Window, key: &'static str, ctrl: bool, shift: bool) {
+    window.hands.dispatch(Input::Key(key, ctrl, shift, false));
+}
+
+fn copied(window: &mut Window) -> Option<String> {
+    window.asked().into_iter().find_map(|ask| if let Ask::Copy { text, .. } = ask { Some(text) } else { None })
+}
+
+/// The point of the field where the caret is before its byte `at`.
+fn place(window: &Window, name: &str, at: usize) -> (f32, f32) {
+    let [left, top, right, foot] = window.hands.page.press_at(name).expect("the field");
+    let y = f32::midpoint(top, foot);
+    let mut x = left;
+    while x < right && window.hands.page.caret_at(name, x, y).is_some_and(|byte| byte < at) {
+        x += 1.0;
+    }
+    (x, y)
+}
+
+fn press(window: &mut Window, at: (f32, f32), shift: bool) {
+    window.point(at);
+    window.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, shift));
+}
+
+fn release(window: &mut Window, at: (f32, f32)) {
+    window.hands.dispatch(Input::Released(at.0, at.1, Button::Primary));
+}
+
+#[test]
+fn a_press_puts_the_caret_where_it_is_and_a_drag_chooses() {
+    let mut window = format();
+    let (sixth, twelfth) = (place(&window, NAME, 6), place(&window, NAME, 11));
+    press(&mut window, sixth, false);
+    release(&mut window, sixth);
+    window.typed("old ");
+    assert_eq!(said(&window), "Marsh old choir twice");
+    for _ in 0..4 {
+        window.key("backspace");
+    }
+    window.hands.clock += 1_000;
+    press(&mut window, sixth, false);
+    window.point(twelfth);
+    release(&mut window, twelfth);
+    // Let go of, the pointer goes on and chooses nothing more.
+    window.point(sixth);
+    chord(&mut window, "c", true, false);
+    assert_eq!(copied(&mut window).as_deref(), Some("choir"));
+    window.typed("lantern");
+    assert_eq!(said(&window), "Marsh lantern twice");
+    assert_eq!(window.web().name, "Marsh lantern twice", "and the page kept it");
+}
+
+#[test]
+fn a_double_click_chooses_a_word_a_third_all_of_it_and_shift_as_far_as_the_press() {
+    let mut window = format();
+    let at = place(&window, NAME, 8);
+    for (times, chosen) in [(2, "choir"), (3, "Marsh choir twice")] {
+        window.hands.clock += 1_000;
+        for _ in 0..times {
+            press(&mut window, at, false);
+            release(&mut window, at);
+            window.hands.clock += 80;
+        }
+        chord(&mut window, "c", true, false);
+        assert_eq!(copied(&mut window).as_deref(), Some(chosen));
+    }
+    window.hands.clock += 1_000;
+    let (start, end) = (place(&window, NAME, 0), place(&window, NAME, 5));
+    press(&mut window, start, false);
+    release(&mut window, start);
+    press(&mut window, end, true);
+    release(&mut window, end);
+    chord(&mut window, "x", true, false);
+    assert_eq!((copied(&mut window).as_deref(), said(&window).as_str()), (Some("Marsh"), " choir twice"));
+    assert_eq!(window.web().name, said(&window));
+}
+
+#[test]
+fn a_double_click_s_word_stays_as_the_hand_moves_and_two_slow_clicks_are_two() {
+    let mut window = format();
+    let (at, start) = (place(&window, NAME, 8), place(&window, NAME, 0));
+    window.hands.clock += 1_000;
+    press(&mut window, at, false);
+    release(&mut window, at);
+    window.hands.clock += 80;
+    press(&mut window, at, false);
+    window.point(start);
+    release(&mut window, start);
+    chord(&mut window, "c", true, false);
+    assert_eq!(copied(&mut window).as_deref(), Some("choir"));
+    for _ in 0..2 {
+        window.hands.clock += 1_000;
+        press(&mut window, at, false);
+        release(&mut window, at);
+    }
+    chord(&mut window, "c", true, false);
+    assert_eq!(copied(&mut window), None);
+}
+
+#[test]
+fn the_keys_choose_and_take_out_whole_words() {
+    // A Mac's words are Option's.
+    let word = |window: &mut Window, key, shift| {
+        let mac = cfg!(target_os = "macos");
+        window.hands.dispatch(Input::Key(key, !mac, shift, mac));
+    };
+    let mut window = format();
+    word(&mut window, "backspace", false);
+    assert_eq!(said(&window), "Marsh choir ");
+    word(&mut window, "left", false);
+    word(&mut window, "left", true);
+    chord(&mut window, "c", true, false);
+    assert_eq!(copied(&mut window).as_deref(), Some("Marsh "));
+    // Nothing chosen, nothing copied, and what is on the clipboard stays.
+    window.key("right");
+    chord(&mut window, "c", true, false);
+    assert_eq!(copied(&mut window), None);
+    chord(&mut window, "a", true, false);
+    window.key("delete");
+    assert_eq!(said(&window), "");
+    chord(&mut window, "v", true, false);
+    assert!(window.asked().contains(&Ask::PasteWords));
+    // The deck on the builder heard none of it.
+    assert!(window.hands.app.builder.selection.is_none());
+}
+
+#[test]
+fn the_palette_and_a_dialog_are_written_in_the_same_way() {
+    let mut window = Window::desk(PageId::Builder);
+    chord(&mut window, "k", true, false);
+    assert!(window.hands.app.palette.is_some());
+    window.typed("format");
+    chord(&mut window, "a", true, false);
+    window.typed("settings");
+    assert_eq!(said(&window), "settings");
+    chord(&mut window, "a", true, false);
+    chord(&mut window, "x", true, false);
+    assert_eq!((copied(&mut window).as_deref(), said(&window).as_str()), (Some("settings"), ""));
+}
+
+#[test]
+fn a_note_s_lines_are_gone_up_and_down_and_what_is_pasted_keeps_them() {
+    let mut window = Window::desk(PageId::Format);
+    window.click("format:notes");
+    chord(&mut window, "a", true, false);
+    window.key("delete");
+    for part in pasting("first line\r\nsecond line\nthird", true) {
+        window.hands.dispatch(part.input());
+    }
+    assert_eq!(said(&window), "first line\nsecond line\nthird");
+    window.key("up");
+    window.typed("|");
+    assert_eq!(said(&window), "first line\nseco|nd line\nthird");
+    window.key("up");
+    window.key("up");
+    window.typed("^");
+    assert_eq!(said(&window), "^first line\nseco|nd line\nthird", "past the first line is its start");
+    chord(&mut window, "down", false, true);
+    chord(&mut window, "down", false, true);
+    chord(&mut window, "down", false, true);
+    window.key("delete");
+    assert_eq!(said(&window), "^", "and past the last its end");
+}
+
+#[test]
+fn a_line_longer_than_its_field_shows_where_its_caret_is() {
+    let mut window = Window::over(Form::Desk, (1280, 800), 1.0, PageId::Builder);
+    window.go(PageId::Prep);
+    window.click("prep:new");
+    window.click("prep:in:players");
+    window.typed("12");
+    window.click("prep:in:check-in");
+    window.typed(&"Saturday from nine o\u{2019}clock ".repeat(20));
+    let inside = |window: &Window| {
+        let [left, _, right, _] = window.hands.page.press_at("prep:in:check-in").expect("the field");
+        let [x, ..] = window.hands.page.caret_place().expect("a caret");
+        assert!(x >= left - 1.0 && x <= right, "{x} in {left} to {right}");
+        x
+    };
+    assert!(inside(&window) > 400.0);
+    window.key("home");
+    inside(&window);
+    // A press is on the letter that is drawn there.
+    window.key("end");
+    let at = window.at("prep:in:check-in");
+    press(&mut window, at, false);
+    release(&mut window, at);
+    assert!((inside(&window) - at.0).abs() < 12.0 || inside(&window) >= at.0);
+}
+
+#[test]
+fn ctrl_z_goes_back_in_the_field_and_the_deck_never_hears_of_it() {
+    let mut window = format();
+    let deck = window.hands.app.builder.deck.clone();
+    window.typed(" over");
+    chord(&mut window, "z", true, false);
+    assert_eq!((said(&window).as_str(), window.web().name.as_str()), ("Marsh choir twice", "Marsh choir twice"));
+    window.hands.dispatch(Input::Again("z", true, false, false));
+    assert_eq!(said(&window), "", "held down it goes on");
+    chord(&mut window, "z", true, true);
+    if cfg!(target_os = "macos") {
+        chord(&mut window, "z", true, true);
+    } else {
+        chord(&mut window, "y", true, false);
+    }
+    assert_eq!(
+        (said(&window).as_str(), window.web().name.as_str()),
+        ("Marsh choir twice over", "Marsh choir twice over")
+    );
+
+    window.click("format:notes");
+    window.typed("ab");
+    window.key("enter");
+    window.typed("cd");
+    let note = said(&window);
+    for _ in 0..3 {
+        chord(&mut window, "z", true, false);
+    }
+    assert_eq!((note, window.web().notes), (format!("{}ab\ncd", said(&window)), said(&window)));
+
+    // The palette's rows are for what its field says again.
+    chord(&mut window, "k", true, false);
+    let rows = |window: &Window| window.hands.page.press_at("shell:command:3").is_some();
+    assert!(rows(&window));
+    window.typed("zzz");
+    assert!(!rows(&window));
+    chord(&mut window, "z", true, false);
+    assert!(rows(&window) && said(&window).is_empty());
+    assert_eq!(window.hands.app.builder.deck, deck);
+}
+
+#[test]
+fn a_finger_s_tap_puts_the_caret_where_it_is_and_two_choose_a_word() {
+    let mut window = Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Format);
+    window.click(NAME);
+    chord(&mut window, "a", true, false);
+    window.typed("Marsh choir twice");
+    let at = place(&window, NAME, 6);
+    window.hands.clock += 1_000;
+    window.hands.tap(at);
+    window.typed("old ");
+    assert_eq!(said(&window), "Marsh old choir twice");
+    let at = place(&window, NAME, 7);
+    window.hands.clock += 1_000;
+    window.hands.tap(at);
+    window.hands.tap(at);
+    window.typed("new");
+    assert_eq!(said(&window), "Marsh new choir twice");
+    // A finger is not held after it: a pointer that moves chooses nothing.
+    window.point(place(&window, NAME, 0));
+    window.typed("er");
+    assert_eq!(said(&window), "Marsh newer choir twice");
+}

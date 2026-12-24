@@ -418,7 +418,7 @@ fn choices(p: &Presentation) -> Value {
             c.title(),
             c.field().map(|e| &e.id),
             c.answer(),
-            c.empty(),
+            c.unanswered(),
             c.question(),
             c.label()
         ])

@@ -135,6 +135,10 @@ fn events(backend: &mut AnthropicBackend, request: &TurnRequest) -> (Vec<Backend
     (out, end)
 }
 
+fn events_of(at: &str, request: &TurnRequest) -> (Vec<BackendEvent>, ControlFlow<()>) {
+    events(&mut backend(at, &Stop::new()), request)
+}
+
 fn failure(at: &str) -> (String, bool, bool) {
     let (all, _) = events(&mut backend(at, &Stop::new()), &hi());
     let Some(BackendEvent::Failed { message, auth, retryable }) = all.last() else { panic!("no failure: {all:?}") };
@@ -196,7 +200,7 @@ fn an_answer_comes_over_http_and_the_key_goes_in_its_header_alone() {
 fn a_failure_says_what_it_is_and_never_the_key() {
     let wrong = r#"{"type":"error","error":{"message":"bad made-up\/key\u002b1"}}"#;
     let half = format!("HTTP/1.1 200 OK\r\nContent-Length: 9000\r\n\r\n{}", said(&[START, BLOCK, WORDS]));
-    let odd = r#"{"type":"content_block_start","index":0,"content_block":{"type":"made-up/key+1"}}"#;
+    let odd = r#"{"type":"made-up/key+1"}"#;
     let broke = format!("event: error\ndata: {wrong}\n\n");
     let away = "HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:9/\r\nContent-Length: 0\r\n\r\n";
     let (at, asked) = server(vec![
@@ -220,11 +224,108 @@ fn a_failure_says_what_it_is_and_never_the_key() {
     assert_eq!(failure(&at), (broken.to_string(), false, true));
     let early = "The app could not read Anthropic's answer: 'message_stop' event not yet received.";
     assert_eq!(failure(&at), (early.to_string(), false, false));
-    let unknown = "The app could not read Anthropic's answer: Unknown ContentBlock: {type=[your key]}";
+    let unknown = "The app could not read Anthropic's answer: Unknown RawMessageStreamEvent: {type=[your key]}";
     assert_eq!(failure(&at), (unknown.to_string(), false, false));
-    assert_eq!(failure(&at), (format!("Anthropic answered 200: 200: {refused}"), false, false));
+    assert_eq!(failure(&at), (format!("Anthropic answered 200: 200: {refused}"), false, false), "of no kind we know");
     assert_eq!(failure(&at), ("Anthropic answered 307: 307: Unknown".to_string(), false, false));
     assert_eq!(asked.try_iter().count(), 9, "each was asked once, and nobody was sent elsewhere");
+}
+
+/// An error in the middle of an answer is what it says it is, as the same one is at the start (B631).
+#[test]
+fn an_error_in_the_middle_is_what_it_says_it_is() {
+    for (kind, begins, auth, again) in [
+        ("overloaded_error", "Anthropic answered 529: 529: {", false, true),
+        ("api_error", "Anthropic answered 500: 500: {", false, true),
+        ("rate_limit_error", "Anthropic is rate-limiting this key;", false, true),
+        ("authentication_error", "Anthropic did not accept the key: 401: {", true, false),
+        ("invalid_request_error", "Anthropic answered 400: 400: {", false, false),
+    ] {
+        let error = format!(r#"{{"type":"error","error":{{"type":"{kind}","message":"Made-up."}}}}"#);
+        let body = format!("{}event: error\ndata: {error}\n\n", said(&[START, BLOCK, WORDS]));
+        let (at, _asked) = server(vec![answer("200 OK", &body)]);
+        let (message, about_key, retryable) = failure(&at);
+        assert!(message.starts_with(begins), "{message}");
+        assert_eq!((about_key, retryable), (auth, again), "{kind}");
+    }
+}
+
+/// An answer another model took over is read whole on either wire: no call of the one that declined is run, no thought of
+/// its sent back, and the mark keeps its place (B632).
+#[test]
+fn an_answer_another_model_took_over_is_read() {
+    let block = |n: usize, block: &str| -> [String; 2] {
+        [
+            format!(r#"{{"type":"content_block_start","index":{n},"content_block":{block}}}"#),
+            format!(r#"{{"type":"content_block_stop","index":{n}}}"#),
+        ]
+    };
+    let call = |id: &str| format!(r#"{{"type":"tool_use","id":"{id}","name":"t","input":{{}}}}"#);
+    let search = |id: &str| format!(r#"{{"type":"server_tool_use","id":"{id}","name":"web_search","input":{{}}}}"#);
+    let mark = |to: &str| format!(r#"{{"type":"fallback","from":{{"model":"m-asked"}},"to":{{"model":"{to}"}}}}"#);
+    let of = [
+        r#"{"type":"thinking","thinking":"Hm.","signature":"S1"}"#.to_string(),
+        r#"{"type":"text","text":"First words."}"#.to_string(),
+        search("st_1"),
+        r#"{"type":"web_search_tool_result","tool_use_id":"st_1","content":[]}"#.to_string(),
+        search("st_2"),
+        call("tu_1"),
+        call("mcp_1").replace("tool_use", "mcp_tool_result_made_up"),
+        r#"{"type":"web_search_tool_result","tool_use_id":"st_9","content":[]}"#.to_string(),
+        mark("m-second"),
+        r#"{"type":"redacted_thinking","data":"D"}"#.to_string(),
+        mark("m-third"),
+        r#"{"type":"thinking","thinking":"So.","signature":"S2"}"#.to_string(),
+        r#"{"type":"text","text":"The rest."}"#.to_string(),
+        r#"{"type":"made_up","text":"Of no known name."}"#.to_string(),
+        call("tu_2"),
+    ];
+    let mut events = vec![START.to_string()];
+    for (n, one) in of.iter().enumerate() {
+        let [begins, ends] = block(n, one);
+        events.push(begins);
+        if one.contains("tool_use\"") {
+            let input = r#"{"type":"input_json_delta","partial_json":""}"#;
+            events.push(format!(r#"{{"type":"content_block_delta","index":{n},"delta":{input}}}"#));
+        }
+        events.push(ends);
+    }
+    events.extend([WHY.replace("end_turn", "tool_use"), STOP.to_string()]);
+    let body = said(&events.iter().map(String::as_str).collect::<Vec<_>>());
+    for request in [hi(), request()] {
+        let (at, _asked) = server(vec![answer("200 OK", &body)]);
+        let (all, _) = events_of(&at, &request);
+        let Some(BackendEvent::Finished { turn: Some(turn), served, .. }) = all.last() else { panic!("{all:?}") };
+        assert_eq!((turn.text().as_str(), served.as_str()), ("First words.\n\nThe rest.", "m-third"));
+        assert_eq!(turn.tool_uses().iter().map(|u| u.id.as_str()).collect::<Vec<_>>(), ["tu_2"]);
+        let Some(Part::Opaque(kept)) = turn.parts.last() else { panic!("{turn:?}") };
+        let Ok(Element::Array(blocks)) = json::parse_strict(&kept.json) else { panic!("{}", kept.json) };
+        // Sent again to a model that is asked for no other, the mark is flagged all the same.
+        let mut next = request.clone();
+        next.model = "made-up".to_string();
+        next.history.push(turn.clone());
+        let sent = anthropic::request(&next, None).expect("a request");
+        assert!(sent.betas.contains(&"server-side-fallback-2026-07-01"), "{:?}", sent.betas);
+        assert!(!json::to_text(&Element::Object(sent.body)).contains("fallbacks"));
+        let kinds: Vec<&str> = blocks.iter().map(|b| word(b, "type")).collect();
+        let wanted = [
+            "text",
+            "server_tool_use",
+            "web_search_tool_result",
+            "fallback",
+            "fallback",
+            "thinking",
+            "text",
+            "tool_use",
+        ];
+        assert_eq!(kinds, wanted);
+        assert!(
+            !kept.json.contains("st_2")
+                && !kept.json.contains("st_9")
+                && !kept.json.contains("tu_1")
+                && !kept.json.contains("S1")
+        );
+    }
 }
 
 #[test]

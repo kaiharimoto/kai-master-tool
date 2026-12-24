@@ -501,7 +501,7 @@ fn play_out(
                 }
                 continue;
             }
-            match duels(app, |d, app| d.play_on(app, &mut playing.line)) {
+            match duels(app, |d, app| d.line_on(app, &mut playing.line)) {
                 Err(thrown) => return Poll::Ready(end(app, Err(thrown))),
                 Ok(Some(played)) => return Poll::Ready(end(app, Ok(played))),
                 Ok(None) if pace.is_zero() => {}
