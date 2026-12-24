@@ -40,6 +40,17 @@ class DuelToPrepTest {
             d.loggedDuel = null
             logFinishedDuel(h)
             assertEquals(listOf("W"), results())
+            // Looked at from the other chair, or by an app that knows nothing of it, it is the same deck's same game.
+            d.bottom = 1
+            logFinishedDuel(h)
+            d.loggedDuel = null
+            logFinishedDuel(h)
+            assertEquals(listOf("a" to "W"), h.prep.doc.games.map { it.deckId to it.result })
+            // Another end is still written in its place, for the deck whose game it was.
+            d.undo()
+            d.act(DuelAction.Lp(0, delta = -8000), 0)
+            logFinishedDuel(h)
+            assertEquals(listOf("a" to "L"), h.prep.doc.games.map { it.deckId to it.result })
             // One the person took out stays out.
             d.loggedDuel = "g-d1"
             h.prep.removeGame("g-d1")

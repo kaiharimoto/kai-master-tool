@@ -156,7 +156,8 @@ impl Duels {
         }
         let id = format!("g-{result}");
         let kept = app.with(|prep: &mut Prep, _| {
-            prep.doc().games.iter().find(|game| game.id == id).map(|game| game.result.clone())
+            let of = |game: &TestGame| (game.result.clone(), game.turn == prep_model::FIRST, game.deck_id.clone());
+            prep.doc().games.iter().find(|game| game.id == id).map(of)
         });
         if duel_results::ending(s).is_none() {
             if kept.is_some() {
@@ -167,8 +168,12 @@ impl Duels {
         }
         // The person's seat: the one Ai does not play, else the bottom.
         let ai_sat = self.searched_seat(app);
-        let me = ai_sat.map_or(self.bottom, |seat| 1 - seat);
+        // A game kept is its own seat's for good, whoever sits at the bottom when it is looked at again.
+        let first = duel_results::first_seat(&g.header, s);
+        let whose = kept.as_ref().map(|(_, went_first, deck)| (if *went_first { first } else { 1 - first }, deck));
         let seat = |i: i32| usize::try_from(i).ok().and_then(|i| g.header.seats.get(i));
+        let whose = whose.filter(|(at, deck)| seat(*at).is_some_and(|s| s.deck_id == **deck)).map(|(at, _)| at);
+        let me = whose.unwrap_or_else(|| ai_sat.map_or(self.bottom, |seat| 1 - seat));
         let (Some(mine), Some(theirs)) = (seat(me), seat(1 - me)) else { return };
         let Some(deck_id) = mine.deck_id.as_deref() else { return };
         let foe = theirs.deck_name.as_str();
@@ -191,7 +196,7 @@ impl Duels {
         let game = TestGame { opening, ..game };
         // The same end looked at again; or one the person took out of Prep themselves.
         let taken_out = kept.is_none() && self.records.logged.as_ref() == Some(&id);
-        if taken_out || kept.as_ref() == Some(&game.result) {
+        if taken_out || kept.as_ref().is_some_and(|(result, ..)| *result == game.result) {
             return;
         }
         self.records.logged = Some(id.clone());
