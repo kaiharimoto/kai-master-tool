@@ -50,6 +50,42 @@ six wait for both apps.
 What stops a newcomer at Ai's setup is in [the first connection](first-connection.md); [its second step on a phone](pictures/walk-phone-connect.png) reads the
 same as on the desk.
 
+## The four left out the first time
+
+Walked afterwards on the same `fe9810249`. For a phone's window the app was opened at that size with the mouse as its one finger, by a change to
+the window alone that is on no branch (it is `4967c571d` of `usability/first-deck`, its `main.rs`).
+
+| Job | Actions | What happened |
+| --- | ---: | --- |
+| First launch on a phone, 390 × 800, from nothing | 7 to the builder | Seven steps, each whole on the screen, Next at another height each time |
+| A search, three cards in, the deck named | 9 | A double-tap on the name takes a word of it. The name was there after a restart |
+| Siding for a match, on the desk: one opponent, 3 for 3 going second, 1 for 1 going first | 14 | The best page of the walk: the counts and "even" stand over each plan |
+| The same plans drilled, from memory | 4 | "Exactly the plan." |
+| Playing the match | not possible | See 11 |
+| A phone lying down, 800 × 390 | | Decks, Siding and Prep can be used. The Duel page cannot, see 10 |
+| First launch at the desk, the keyboard alone | Esc, or 36 presses of Tab | See 9. After Esc all of it goes by keys: `/`, a word, Enter for a card, Ctrl K for a page |
+
+| # | Where | How bad | The least that mends it |
+| --- | --- | --- | --- |
+| 9 | In the setup, Tab walks the Builder that lies unseen under it. Next is the 36th stop. **Enter presses what cannot be seen**: it opened the update's window and made the app full screen, with the mark standing beside "Later" | Stops | A fault of the rewrite's. The setup is not known to the keys as something that lies over the page |
+| 10 | On a phone lying down, the Duel page gives half its width to a card's words and a list headed "Keys", which speak of clicks. For two players the cards are about 25 dp wide, and hiding that half makes them no larger | Stops | On a phone the rail is a drawer, and one side of the table is shown |
+| 11 | A match has siding between its games, and the table has none: "New duel starts another", with the deck as it was. Only the Lounge asks to side | Stops a practice match | "Next game" where a duel ends, which offers the plan for that opponent |
+| 12 | The setup's step for Ai says "Not in this version yet", and it is | Puzzles | A fault of the rewrite's: the step is not told that its part has come |
+| 13 | A duel against oneself on one screen is logged in Prep as a loss "against my-deck". Undo is offered | Puzzles | Do not log a duel of a deck against itself |
+| 14 | New opponent opens with the keys in no field, and Enter after the name adds nobody | Slows | The keys in Name, and Enter adds |
+| 15 | On a phone the setup says "Present (Ctrl 6)" and "every click" | Puzzles | Leave the key out, and say "every tap" |
+
+9 and 12 are the rewrite's own. 10 comes from sums both apps share, and 11 from both; neither was tried in Kotlin. 13 to 15 were not looked up in Kotlin.
+The first fault, a hand not drawn, came on the phone lying down as well.
+
+| 9, the mark beside "Later" is on another button | 9, after Enter |
+| --- | --- |
+| ![The setup, with the keys' mark on something unseen](pictures/walk-keys-hidden.png) | ![The update's window over the setup](pictures/walk-keys-update.png) |
+
+| 10 | 12 |
+| --- | --- |
+| ![The Duel page on a phone lying down](pictures/walk-lying-duel.png) | ![The setup says Ai is not in this version](pictures/walk-phone-ai-absent.png) |
+
 ## Not walked
 
-The first launch at a phone's size, a phone lying down, a real phone, a duel across two devices, siding, and anything that needs a real key.
+A real phone, a duel across two devices, a phone lying down for a whole duel, and anything that needs a real key.
