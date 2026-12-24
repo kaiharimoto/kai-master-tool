@@ -966,3 +966,12 @@ decisions are at the top of each section, each with its date (UTC).
 - **The Apple silicon Mac's part of the switch's trial 51663019711 never got a machine** ("not acquired by Runner"). It is run again alone, as the rule for
   such jobs allows.
 - **The Lounge's page is walked in Firefox and in Safari's engine too**, since a friend comes with the phone they have.
+- **A file with no deck in it opens nothing** (B870), and **a `.ydk` written in UTF-16 is read** (B873), in both apps. That an unreadable file says
+  nothing (B874) is mended in Rust alone, where it already is.
+- **Bringing a deck in becomes one thing** (paste, drop, choose, a picture, a folder), as a redesign for after the switch ([IMPROVEMENTS](../IMPROVEMENTS.md)).
+- **A card shown full screen with another artwork chosen is drawn in both apps** (B880): on a desk its page was empty.
+- **CI's Linux draws with the families the reference pictures were made with, and no others.** The runner's own fonts gave one sign another family, and
+  a picture test failed there and nowhere else. No test was loosened.
+- **`cargo xtask guest` stands in CI's Linux job.** It asks the linker what the Lounge's page holds, since names in a law cannot promise it.
+- **A test that makes a web of decks waits until the stored ones are read** (`PlaybookSeriesTest`): it lost them two times in three on this machine.
+- **The preview is published as 0.4.0 from the first base that is green on every system**, for kai's check of a copy of their data.

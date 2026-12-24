@@ -1,9 +1,13 @@
-# The move of a person's data in a power cut (docs/rust/R8.md, "A power cut, and a full disk"), by hand only: every disk a cut could
-# leave in the first start of the Rust app on the Kotlin app's folder, and in the way back, is made and started on, and Kotlin reads
-# the same ones. One lost item fails it. Made-up data alone; it releases nothing and writes nothing to the repository.
+# The move of a person's data in a power cut (docs/rust/R8.md, "A power cut, and a full disk"), by hand, or by a push that changes the
+# check itself: every disk a cut could leave in the first start of the Rust app on the Kotlin app's folder, and in the way back, is
+# made and started on, and Kotlin reads the same ones. One lost item fails it. Made-up data alone; it releases nothing and writes
+# nothing to the repository.
 name: The move in a power cut
 
 on:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/workflows/rust-power-cut.yml', 'tools/rewrite/power-cut.sh', 'tools/rewrite/power_cut.py']
   workflow_dispatch:
 
 permissions:
