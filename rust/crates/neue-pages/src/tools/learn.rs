@@ -135,7 +135,7 @@ fn kept(app: &App, deck: &str) -> Option<Playbook> {
 }
 
 /// `AiState.playbook(deck)`: as it is read: a check on another version of the deck is none, and that is never written.
-pub(super) fn view(app: &App, deck: &str) -> Option<Playbook> {
+pub(crate) fn view(app: &App, deck: &str) -> Option<Playbook> {
     let book = kept(app, deck)?;
     let prints = brain::prints_now(app, deck);
     if prints.is_empty() || book.entries.iter().all(|e| e.check.is_none()) {

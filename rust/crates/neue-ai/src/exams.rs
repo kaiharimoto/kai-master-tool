@@ -36,13 +36,13 @@ pub const TOOLS: [&str; 7] =
     ["card_info", "search_cards", "rulings", "calculate", "hand_odds", "resolve_cards", "banlist"];
 
 /// The rounds a question, a deck to mend and a puzzle may take, the last beyond its budget of moves.
-const STEPS: usize = 8;
+pub(crate) const STEPS: usize = 8;
 const OPTIMIZE_STEPS: usize = 14;
 const PUZZLE_STEPS: usize = 8;
 
 /// How much of what a grade read and of an answer's end is kept, in UTF-16 units.
-const READ: usize = 200;
-const ANSWER: usize = 400;
+pub(crate) const READ: usize = 200;
+pub(crate) const ANSWER: usize = 400;
 
 /// A decklist drawn as a picture: its file and its size.
 pub type Draws = fn(&DecklistPicture) -> Result<(Vec<u8>, (i32, i32)), String>;
@@ -140,12 +140,12 @@ impl Drop for Exam {
 }
 
 /// The last `n` UTF-16 units of `text`.
-fn last(text: &str, n: usize) -> String {
+pub(crate) fn last(text: &str, n: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().collect();
     String::from_utf16_lossy(&units[units.len().saturating_sub(n)..])
 }
 
-fn first(text: &str, n: usize) -> String {
+pub(crate) fn first(text: &str, n: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().take(n).collect();
     String::from_utf16_lossy(&units)
 }
@@ -167,14 +167,43 @@ impl<F: FnMut(&str, &Object) -> Result<(String, bool), Thrown>> ToolRunner for T
 }
 
 /// What a question's run is asked with.
-struct Ask<'a> {
-    /// What it is told first; the rules of the game follow.
-    system: &'a str,
-    prompt: &'a str,
-    pictures: Vec<Image>,
-    tools: Vec<ToolSpec>,
-    steps: usize,
+pub(crate) struct Ask<'a> {
+    /// What it is told first.
+    pub system: String,
+    pub prompt: &'a str,
+    pub pictures: Vec<Image>,
+    pub tools: Vec<ToolSpec>,
+    pub steps: usize,
+    pub effort: &'a str,
+    /// What its trace says it is, and of what.
+    pub trace: (&'a str, &'a str),
 }
+
+/// What a run came to.
+#[derive(Default)]
+pub(crate) struct Heard {
+    /// The last words said.
+    pub said: String,
+    /// Why it failed, where it did.
+    pub failed: Option<String>,
+    /// What it cost: as its end counts it, and round by round, a failed run's rounds among them.
+    pub done: Usage,
+    pub rounds: Usage,
+}
+
+impl Heard {
+    /// An answer to be graded, and what it cost.
+    pub fn answer(self) -> (String, Usage) {
+        (self.failed.map_or(self.said, |why| format!("(failed: {why})")), self.done)
+    }
+}
+
+/// What a question is asked with: `about`, and the rules of the game after it.
+pub(crate) fn told(about: &str) -> String {
+    format!("{about}\n\n{}", rules_primer::TEXT)
+}
+
+const TRACE: (&str, &str) = ("test-scores", "test-scores");
 
 /// An answer graded, its words, and what it cost.
 type Answered = (Graded, String, Usage);
@@ -256,11 +285,13 @@ impl Sitting {
             Some((_, Err(why))) => return Some((wrong(&why), why, Usage::default())),
         };
         let ask = Ask {
-            system: eval_sets::INSTRUCTIONS,
+            system: told(eval_sets::INSTRUCTIONS),
             prompt: &item.prompt,
             pictures,
             tools: self.offered(&TOOLS),
             steps: STEPS,
+            effort: &self.prefs.effort,
+            trace: TRACE,
         };
         let refusal = |_: &str| "Only look-ups are used while being tested.".to_string();
         let mut runner = Looking {
@@ -269,8 +300,8 @@ impl Sitting {
             refusal: &refusal,
             heard: &mut |_, _| {},
         };
-        let on = On { connection: &self.connection, prefs: &self.prefs, traces: &self.traces, stop: &self.stop };
-        let (said, spent) = on.ask(&mut *self.model, ask, &mut runner)?;
+        let on = On { connection: &self.connection, traces: &self.traces, stop: &self.stop };
+        let (said, spent) = on.ask(&mut *self.model, ask, &mut runner)?.answer();
         Some((eval::grade(&item.grader, &said), said, spent))
     }
 
@@ -284,19 +315,21 @@ impl Sitting {
             Err(why) => return Some((wrong(format!("{why:?}")), String::new(), Usage::default())),
         };
         let ask = Ask {
-            system: puzzle_table::RULES,
+            system: told(puzzle_table::RULES),
             prompt: &item.prompt,
             pictures: Vec::new(),
             tools: self.offered(&puzzle_table::TOOLS),
             steps: PUZZLE_STEPS + usize::try_from(puzzle.budget).unwrap_or(0),
+            effort: &self.prefs.effort,
+            trace: TRACE,
         };
         let mut runner = Table(|name: &str, input: &Object| {
             table
                 .tool(bare(name), input)
                 .map_err(|why| Thrown { message: Some(why.to_string()), kind: "IllegalStateException".into() })
         });
-        let on = On { connection: &self.connection, prefs: &self.prefs, traces: &self.traces, stop: &self.stop };
-        let (said, spent) = on.ask(&mut *self.model, ask, &mut runner)?;
+        let on = On { connection: &self.connection, traces: &self.traces, stop: &self.stop };
+        let (said, spent) = on.ask(&mut *self.model, ask, &mut runner)?.answer();
         let moves = table.lines.join("; ");
         let moves = if kotlin::is_blank(&moves) { "no moves" } else { &moves };
         Some((table.grade(), format!("Played: {moves}\n{said}"), spent))
@@ -309,15 +342,17 @@ impl Sitting {
         };
         let mut table = OptimizeTable::new(case, self.traces.clock().now());
         let ask = Ask {
-            system: optimizations::RULES,
+            system: told(optimizations::RULES),
             prompt: &item.prompt,
             pictures: Vec::new(),
             tools: self.offered(&optimizations::TOOLS),
             steps: OPTIMIZE_STEPS,
+            effort: &self.prefs.effort,
+            trace: TRACE,
         };
         let mut runner = Table(|name: &str, input: &Object| Ok(table.tool(bare(name), input)));
-        let on = On { connection: &self.connection, prefs: &self.prefs, traces: &self.traces, stop: &self.stop };
-        let (said, spent) = on.ask(&mut *self.model, ask, &mut runner)?;
+        let on = On { connection: &self.connection, traces: &self.traces, stop: &self.stop };
+        let (said, spent) = on.ask(&mut *self.model, ask, &mut runner)?.answer();
         Some((table.grade(), said, spent))
     }
 
@@ -352,17 +387,17 @@ impl Sitting {
 }
 
 /// What every question's run stands on.
-struct On<'a> {
-    connection: &'a AiConnection,
-    prefs: &'a AiPrefs,
-    traces: &'a Traces,
-    stop: &'a Stop,
+#[derive(Clone, Copy)]
+pub(crate) struct On<'a> {
+    pub connection: &'a AiConnection,
+    pub traces: &'a Traces,
+    pub stop: &'a Stop,
 }
 
 impl On<'_> {
-    /// One question's run to its end: the last words said, or why it failed, and what it cost; none once it was stopped.
-    fn ask(&self, model: &mut dyn ModelBackend, ask: Ask<'_>, runner: &mut dyn ToolRunner) -> Option<(String, Usage)> {
-        let trace = self.traces.begin("test-scores", "test-scores", self.connection);
+    /// One question's run to its end; none once it was stopped.
+    pub fn ask(self, model: &mut dyn ModelBackend, ask: Ask<'_>, runner: &mut dyn ToolRunner) -> Option<Heard> {
+        let trace = self.traces.begin(ask.trace.0, ask.trace.1, self.connection);
         let (clock, waits) = (self.traces.clock(), self.stop.clone());
         let mut agent = AgentLoop {
             max_steps: ask.steps,
@@ -373,27 +408,27 @@ impl On<'_> {
             budget: window(self.connection),
             ..AgentLoop::default()
         };
-        let system = format!("{}\n\n{}", ask.system, rules_primer::TEXT);
         let history = vec![ChatTurn::user(ask.prompt, None, 0, ask.pictures)];
-        let mut request = TurnRequest::new(&system, history, ask.tools);
+        let mut request = TurnRequest::new(&ask.system, history, ask.tools);
         request.model.clone_from(&self.connection.model);
-        request.effort.clone_from(&self.prefs.effort);
+        request.effort = ask.effort.to_string();
         let mut model = Unstopped(model, self.stop);
-        let (mut said, mut spent) = (String::new(), Usage::default());
+        let mut heard = Heard::default();
         let end = agent.run(&mut model, runner, &request, &mut |event| {
             trace.event(&event);
             match event {
                 AgentEvent::Appended(turn) if turn.role == Role::Assistant && !kotlin::is_blank(&turn.text()) => {
-                    said = turn.text();
+                    heard.said = turn.text();
                 }
-                AgentEvent::Done { usage, .. } => spent = usage,
-                AgentEvent::Failed { message, .. } => said = format!("(failed: {message})"),
+                AgentEvent::Round { usage, .. } => heard.rounds = heard.rounds.plus(&usage),
+                AgentEvent::Done { usage, .. } => heard.done = usage,
+                AgentEvent::Failed { message, .. } => heard.failed = Some(message),
                 _ => {}
             }
             if self.stop.stopped() { std::ops::ControlFlow::Break(()) } else { std::ops::ControlFlow::Continue(()) }
         });
         let stopped = end.is_break() || self.stop.stopped();
         trace.end(stopped);
-        (!stopped).then_some((said, spent))
+        (!stopped).then_some(heard)
     }
 }

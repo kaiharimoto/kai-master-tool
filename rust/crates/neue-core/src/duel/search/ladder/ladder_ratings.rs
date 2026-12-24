@@ -4,7 +4,7 @@
 //! gate, `mapper/train/TrainGate.kt`: its sign test and its level (R7 has the rest of it).
 //!
 //! The fit and the sign test pass through `ln` and `exp`, so their numbers are held to a stated tolerance; what is
-//! decided from them (a verdict, an order) is held exactly. The words for Ai (`LadderWords`) are R6's.
+//! decided from them (a verdict, an order) is held exactly. The words for Ai (`LadderWords`) are [`super::ladder_words`]'s.
 //!
 //! Parity lane: `search-ratings`.
 

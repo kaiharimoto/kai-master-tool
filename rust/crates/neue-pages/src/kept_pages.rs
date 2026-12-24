@@ -4,6 +4,7 @@
 //! **A page that keeps files that travel joins [`read_again`].** What is read each time it is asked for needs no place here:
 //! a deck's versions, a playbook, the written effects.
 
+use crate::ai::ladder;
 use crate::pages::duel::duels::Duels;
 use crate::reader::shelf;
 use crate::shell::App;
@@ -26,6 +27,9 @@ pub(crate) fn read_again(app: &mut App, came: impl Fn(&str) -> bool, from: From)
             From::Sync => duels.read_again(app),
             From::Backup => duels.reload(app),
         });
+    }
+    if came("duel") {
+        ladder::read_again(app);
     }
     if came("world") && app.held::<Worlds>().is_some() {
         app.with(|worlds: &mut Worlds, app| worlds.reload(app));

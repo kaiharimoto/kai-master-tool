@@ -14,6 +14,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
+use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::ai::{brief, combos};
 use neue_core::duel::battle::DuelBattle;
@@ -26,6 +27,7 @@ use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelHeader, DuelRecor
 use neue_core::duel::opening::Opening;
 use neue_core::duel::record::duel_results;
 use neue_core::duel::search::deciders;
+use neue_core::duel::search::playbook_order::LineHint;
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
@@ -40,6 +42,7 @@ use neue_profile::DataRoot;
 
 use super::duels::{Acting, Duels};
 use super::reviews::{field_of, prior_of, version_in_use};
+use crate::ai::playbook_series;
 use crate::effects;
 use crate::shell::App;
 use crate::work::{Asked, Came, Tell, Work};
@@ -134,6 +137,8 @@ struct Input {
     /// The other seat's list, where it may see everything, or the one Ai named as theirs; else what the field plays.
     list: Option<Vec<i32>>,
     field: Vec<(i32, f64)>,
+    /// Its deck's playbook, where the person lets it read the checked lines; none where it plays as it always did.
+    book: Option<Playbook>,
     pace: Duration,
 }
 
@@ -148,7 +153,7 @@ fn written(game: &DuelGame) -> String {
 /// The cue answered, on its thread.
 fn answer(input: Input, asked: &Asked, tell: &Tell<Told>, answers: &Receiver<Answer>) {
     let game = read(&input.record).unwrap_or_else(|| panic!("the duel does not read"));
-    let (kit, _) = effects::kit(input.root.as_ref(), input.cards);
+    let (kit, pool) = effects::kit(input.root.as_ref(), input.cards);
     let Some(kind) = table_cue::of(&table(&game, &kit), input.seat) else { return };
     tell.say(Told::Thinking);
     let (list, field) = (input.list, input.field);
@@ -159,11 +164,16 @@ fn answer(input: Input, asked: &Asked, tell: &Tell<Told>, answers: &Receiver<Ans
     let stop = asked.clone();
     let cancelled = Rc::new(move || stop.stopped());
     let mut player = SearchPlayer::new(Rc::new(prior), input.strength, cancelled, input.version, Box::new(|_, _| {}));
+    if input.book.is_some() {
+        player = player.reading_lines();
+    }
+    let lines = input.book.as_ref().map(|book| playbook_series::read_by(book, &kit, &pool)).unwrap_or_default();
     let mut door = Door {
         game,
         seat: input.seat,
         kind,
         kit,
+        lines,
         knows: input.knows,
         pace: input.pace,
         over: false,
@@ -194,6 +204,8 @@ struct Door<'a> {
     seat: i32,
     kind: CueKind,
     kit: GoldfishKit,
+    /// Its own playbook's lines, handed to one that reads them.
+    lines: Vec<LineHint>,
     knows: &'static str,
     pace: Duration,
     /// Nothing more is made: it was stopped, or the seat is another's.
@@ -436,7 +448,7 @@ impl SeatDoor for Door<'_> {
     }
 
     fn seen(&mut self) -> Seen {
-        Seen::of(&self.game, self.seat, &self.kit, self.knows)
+        Seen::with_lines(&self.game, self.seat, &self.kit, self.knows, &self.lines)
     }
 
     fn engine(&mut self, m: &FxMove, choose: &mut dyn Choose) -> Option<String> {
@@ -574,6 +586,9 @@ impl Duels {
         let all = prefs.ai_knowledge == brief::FULL;
         let version = version_in_use(&self.store);
         let engine = version.name();
+        let deck = usize::try_from(seat).ok().and_then(|i| g.header.seats.get(i)?.deck_id.clone());
+        let (book, off) = deck.map(|deck| playbook_series::table_lines(app, &deck)).unwrap_or_default();
+        self.unsaid.extend(off);
         let input = Input {
             record: written(g),
             seat,
@@ -584,6 +599,7 @@ impl Duels {
             knows: if all { brief::FULL } else { brief::SELF },
             list: list_told(&g.header, seat, all).or_else(|| Some(self.named()?.main.clone())),
             field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
+            book,
             pace: Duration::from_millis(u64::try_from(prefs.ai_pace).unwrap_or(0)),
         };
         let (answers, heard) = channel();
@@ -845,6 +861,7 @@ mod tests {
                 seat: 1,
                 kind: CueKind::Play,
                 kit: bench::kit(),
+                lines: Vec::new(),
                 knows: brief::SELF,
                 pace: std::time::Duration::ZERO,
                 over: false,

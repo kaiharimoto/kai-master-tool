@@ -24,6 +24,8 @@ use neue_pages::ai::AiState;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
 use neue_pages::ai::exams::Exams;
+use neue_pages::ai::ladder::Ladders;
+use neue_pages::ai::playbook_series::PlaybookSeries;
 use neue_pages::library::{civil, fixed};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, Note};
@@ -114,7 +116,7 @@ const UNITS: &str = "Heavy Swarm: ";
 
 /// What of Kotlin's list (`restartBlockers`) is here, in its order and its words: `tests/waits.rs` holds it to that list, with
 /// what is not here yet named beside why. Something new that a restart would cut short is a line in both.
-const WORK: [Work; 18] = [
+const WORK: [Work; 20] = [
     ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running)),
     (SWARM, |app| !crews::at_work(app).is_empty()),
     (UNITS, |app| crews::units_at_work(app).is_some()),
@@ -126,7 +128,9 @@ const WORK: [Work; 18] = [
     ("a duel over the network", |app| app.held::<Duels>().is_some_and(|d| d.networked() && d.can_leave())),
     ("an Ai vs Ai match", |app| app.held::<Duels>().is_some_and(|d| d.matches.running())),
     ("a review of a duel", |app| app.held::<Duels>().is_some_and(Duels::reviewing)),
+    ("the playbook's series", |app| app.held::<PlaybookSeries>().is_some_and(PlaybookSeries::running)),
     ("a series with the brain and without", |app| app.held::<Duels>().is_some_and(|d| d.pairs.running())),
+    ("the ladder", |app| app.held::<Ladders>().is_some_and(Ladders::running)),
     ("a take recording or rendering", |app| present::takes::recording(app) || present::takes::renders(app)),
     ("a backup", |app| backups::working(app).is_some()),
     ("a sync", sync::running),

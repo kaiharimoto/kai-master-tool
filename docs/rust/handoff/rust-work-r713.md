@@ -138,4 +138,15 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   that fails), `neue-pages/tests/ai_trust.rs`, `neue-app`'s `scores` (over the wire to a server of its own) and the pins of
   `AiEval.kt`.
 - **Other than Kotlin**: why a connection could not be reached is said after Kotlin's words, since it is a key as often as not.
-- **Still to come**: the ladder's section and its Run, the playbook's series, and agents together against one.
+- **The ladder** (`ai/ladder.rs`): its book and the search's versions are Kotlin's own files, read and written both ways; the
+  games owed are played on a thread of its own, each kept as it ends, and a candidate is judged once its deals are played.
+  The core is `ladder_run`, `ladder_words` and `value_proposal`, held by the lane `ladder-book` with games played whole.
+  Everybody who plays with the search in use reads it from the files (`reviews::version_in_use`).
+- **`duel_ladder` and `value_propose`** (`tools/ladder.rs`), held by `fixtures/tools/ladder.json` (`LadderToolScenes.kt`).
+- **The playbook's series** (`ai/playbook_series.rs`): planned, played by both and judged; its record is Kotlin's file. "Use it at
+  the table" is real: the table's search is handed the checked lines (`duel/search_seat.rs`), and the switch comes off
+  when the deck changes. Not here: Heavy Swarm's declared run (`planFor`, `startDeclared`, `stopDeclared`), and a run on a
+  prior from a package of Ai's code, which no page of Kotlin's offers.
+- **Agents together against one** (`neue-ai/src/crew_trial.rs`): it ends with the dialog, as Kotlin's does, and is kept nowhere.
+- **Other than Kotlin**: a series' record that is there and does not read is left as it is and nothing is played over it; a
+  plan belongs to the deck it was made for.

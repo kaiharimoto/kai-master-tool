@@ -7,7 +7,7 @@
 //! Counted by engine moves, never by time, so the same table, seed and budget give the same move on any device.
 //!
 //! Parity lanes: `search-moves`, `search-value`, `search-battle`, `search-turn`, `search-worlds`, `search-versions`,
-//! `search-ladder`, `search-ratings`, `search-words`, `table-cue`.
+//! `search-ladder`, `search-ratings`, `search-words`, `table-cue`, `ladder-book`.
 
 pub mod battle_plan;
 pub mod carry;
@@ -26,4 +26,5 @@ pub mod turn_line;
 pub mod turn_search;
 pub mod turn_solve;
 pub mod turn_value;
+pub mod value_proposal;
 pub mod worlds;
