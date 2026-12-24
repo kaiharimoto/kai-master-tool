@@ -83,7 +83,6 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
-    ("neue-app/src/lounge/browser.rs", 1, "a test's own"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
     (
         "neue-core/src/duel/mapper/map_work.rs",
@@ -127,11 +126,6 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
     ("neue-pages/src/lounge/center.rs", 2, "for the first cards, and every five seconds while the Lounge is open"),
-    (
-        "neue-pages/src/lounge/center.rs",
-        2,
-        "a tick of the rooms' clock while the Lounge is open, and once for its cards",
-    ),
     (
         "neue-pages/src/pages/duel/matches.rs",
         2,
