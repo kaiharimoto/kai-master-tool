@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use neue_ai::crew_trial::{Arms, Trial, Trying};
-use neue_ai::exams::TOOLS;
+use neue_ai::scores::EVAL_TOOLS as TOOLS;
 use neue_ai::traces::Traces;
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::chat::{Part, SESSION_JSON, StopReason, ToolUse, Usage};
@@ -253,6 +253,24 @@ fn what_cannot_be_had_is_said_and_one_let_go_of_is_stopped() {
     waiting.recv_timeout(Duration::from_mins(1)).expect("asked");
     drop(trial);
     waiting.recv_timeout(Duration::from_mins(1)).expect("it was stopped");
+}
+
+/// Without its scouts it measures nothing: it says why, and asks nothing more.
+#[test]
+fn a_scout_that_cannot_be_sent_ends_it() {
+    let bench = Bench::new();
+    let mut trying = bench.trying(UNPRICED, || lead(2, used(1, 1)));
+    let (makes, made) = (trying.models, AtomicUsize::new(0));
+    trying.models =
+        Box::new(
+            move || {
+                if made.fetch_add(1, Ordering::SeqCst) < 2 { makes() } else { Err("No key saved for it.".into()) }
+            },
+        );
+    let trial = Trial::begin(trying).expect("begun");
+    assert_eq!(over(&trial).err().as_deref(), Some("No key saved for it."));
+    let asked = |of: &Mutex<Vec<TurnRequest>>| of.lock().expect("asked").len();
+    assert_eq!((asked(&bench.room.lead), asked(&bench.room.alone)), (1, 0));
 }
 
 #[test]

@@ -131,7 +131,7 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 
 # Test scores' own work
 
-- **The questions are asked** (`neue-ai/src/exams.rs`, a run on a thread of its own; `neue-app/src/scores.rs`, the connection's
+- **The questions are asked** (`neue-ai/src/exams.rs` over `scores.rs`, a run on a thread of its own; `neue-app/src/scores.rs`, the connection's
   model and the window's tools; `neue-pages/src/ai/exams.rs`, the run on show, kept and stopped; `ai/trust.rs`, its row). A run
   goes on with the dialog closed, and the memory guard waits for it.
 - **Held by** `neue-ai/tests/exams.rs` (`EvalOracleTest`'s two, and what a question is offered and refused, a stop, a provider
@@ -154,5 +154,8 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 - **Two ports met** when `claude/lucid-franklin-yc4auk` was merged (24 December): the playbook's series is this one alone, and
   the hunt's `neue-pages/src/playbook_series.rs` is gone, its test of the table's seat kept (`tests/playbook_series.rs`). The
   ladder's file is read by one codec, which tells a book that does not read (`read`) from an empty one (`decode`).
-- **Still twice in `neue-ai`**: the questions (`exams.rs`; the hunt's `scores.rs`) and agents together against one
-  (`crew_trial.rs`; the hunt's `trials.rs`, which has the advisor's trial too). Test scores' page runs the first of each.
+- **One of each in `neue-ai`** since: a question is asked and graded by `scores.rs` (`Asker`, the hunt's), a whole set by
+  `exams.rs` on it, and the two trials are `trials.rs`, the crew's begun and its scouts sent all at once by `crew_trial.rs`.
+  Kotlin's record (`fixtures/scores`) is played through what the app runs. The page keeps the runs, and why a set cannot be
+  asked is `eval::refusal` in the core. The decklists' pictures are `neue-pages/src/ai/eval_pictures.rs` alone, in the system's
+  own faces as Kotlin draws them. Nothing in the app begins the advisor's trial, as nothing in Kotlin's does.

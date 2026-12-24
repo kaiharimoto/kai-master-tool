@@ -7,7 +7,6 @@ use neue_core::ai::eval::{self, EvalRun, EvalSet};
 use neue_core::ai::memory::persona;
 use neue_core::ai::providers::providers;
 use neue_core::ai::tool_spec::ToolSpec;
-use neue_core::ai::vision::sight::{self, Sight};
 use neue_core::kotlin;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
@@ -209,19 +208,8 @@ fn begins(
     tries: i32,
 ) -> Result<(), String> {
     let by = exams.examines.as_mut().ok_or(NOBODY)?;
-    if by.own_loop(connection) {
-        return Err(
-            "Test scores run on API connections: a plan's command-line app runs its own loop and every tool, so its \
-                    answers cannot be held to the look-up tools."
-                .into(),
-        );
-    }
-    let pictures = set.items.iter().any(|item| item.picture.is_some());
-    if pictures && sight::of(&connection.provider, &connection.model) == Sight::No {
-        return Err(format!(
-            "{} are pictures, and {} does not see pictures: run them on a model that does.",
-            set.title, connection.model
-        ));
+    if let Some(why) = eval::refusal(set, connection, by.own_loop(connection)) {
+        return Err(why);
     }
     let (tools, calls) =
         app.with(|host: &mut Host, app| (host.tools(app).into_iter().cloned().collect(), host.calls()));

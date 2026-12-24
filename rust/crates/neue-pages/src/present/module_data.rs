@@ -13,7 +13,7 @@ use neue_core::prep::test_stats::{self, Prior};
 use neue_core::present::modules::{self, GroupOdds, MatchRow, ModuleInput, Refreshed, RoundRow, SideMatchup, SideTurn};
 use neue_core::present::present_model::{DeckSnapshot, ModuleRef, Presentation, Slide};
 use neue_core::siding::deck_siding::{self, DeckSiding, SidePlan};
-use neue_core::stored::generated::{DeckWeb, PrepDoc, TestGame};
+use neue_core::stored::generated::{DeckWeb, PrepDoc, PrepEvent, TestGame};
 use neue_core::ydk::deck_exports;
 
 use crate::groups::{DEFAULT_HAND, at_least_one, count_in, roles};
@@ -140,6 +140,13 @@ pub fn odds<'c>(s: &DeckSnapshot, card: impl Fn(CardId) -> Option<&'c Card>) -> 
         color: g.color,
     };
     groups.ordered().into_iter().map(one).collect()
+}
+
+/// `events(…)`: Prep's, the newest first, and two of one day as they stand.
+pub fn events(doc: &PrepDoc) -> Vec<&PrepEvent> {
+    let mut events: Vec<_> = doc.events.iter().collect();
+    events.sort_by(|a, b| b.date.cmp(&a.date));
+    events
 }
 
 /// `gather(…)`: what a module is made from now; one picked by hand keeps what it has.

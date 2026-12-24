@@ -33,6 +33,9 @@ pub trait Follows: Send + Sync {
 /// What a write may change, as it was before: a resource and its file's text.
 pub type Before = Vec<(String, Option<String>)>;
 
+/// What a write rests on when what its call read could not be written down.
+pub const UNREAD: &str = "what it read could not be written down";
+
 /// Who wrote: an agent of a crew's, or its root ([`neue_core::ai::crew::crew_log::ROOT`], as its task and its role).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Writer<'a> {
@@ -152,14 +155,43 @@ impl Reviews {
     pub fn wrote(
         &self,
         by: Writer<'_>,
-        (tool, words): (&str, &str),
+        said: (&str, &str),
         before: &Before,
         book: Option<&BookWrite>,
         now: i64,
     ) -> Result<(), String> {
+        self.put_in(by, said, (before, book), &self.outside.of(by.crew, by.task), now)
+    }
+
+    /// The same, of a write whose own reading could not be written down: that is a source of its own from outside, so it waits for
+    /// the person's Keep whatever else its task is known to have read.
+    ///
+    /// # Errors
+    ///
+    /// It was not written down.
+    pub fn wrote_unsure(
+        &self,
+        by: Writer<'_>,
+        said: (&str, &str),
+        before: &Before,
+        book: Option<&BookWrite>,
+        now: i64,
+    ) -> Result<(), String> {
+        let mut outside = self.outside.of(by.crew, by.task);
+        outside.push(UNREAD.to_string());
+        self.put_in(by, said, (before, book), &outside, now)
+    }
+
+    fn put_in(
+        &self,
+        by: Writer<'_>,
+        (tool, words): (&str, &str),
+        (before, book): (&Before, Option<&BookWrite>),
+        outside: &[String],
+        now: i64,
+    ) -> Result<(), String> {
         let _turn = self.turn();
         let mut all = self.known(by.crew)?;
-        let outside = self.outside.of(by.crew, by.task);
         for (resource, was) in before {
             let Some((file, kind)) = review_targets::target(tool, resource) else { continue };
             let base = CrewWrite {
@@ -172,7 +204,7 @@ impl Reviews {
                 at: now,
                 path: file.clone(),
                 kind: kind.to_string(),
-                outside: outside.clone(),
+                outside: outside.to_vec(),
                 added: Vec::new(),
                 removed: Vec::new(),
                 entries: Vec::new(),

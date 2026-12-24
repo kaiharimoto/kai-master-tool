@@ -26,6 +26,8 @@ use crate::present::paint::faces::SlideFaces;
 use crate::present::paint::words::Setting;
 use crate::present::service::{self, Live};
 use crate::present::type_check;
+use crate::reader::page;
+use crate::reader::shelf::Books;
 use crate::shell::{App, Held};
 use crate::sync;
 use crate::work::{Came, Work};
@@ -194,6 +196,18 @@ fn to_slide(app: &mut App, i: usize) {
     close(app);
 }
 
+/// `readChapter(id)`: the guide of `p`'s deck over the window at `id`, this put away first. A list never saved has none.
+fn reads(p: &Presentation, id: &str) -> impl Fn(&mut App) + 'static + use<> {
+    let (deck, id) = (p.deck.as_ref().and_then(|deck| deck.deck_id.clone()), id.to_string());
+    move |app| {
+        let Some(deck) = deck.clone() else { return };
+        let at = app.held::<Presentations>().map_or(0, Presentations::slide_index);
+        to_slide(app, at);
+        app.with(|books: &mut Books, _| books.landing.insert(deck.clone(), id.clone()));
+        page::open(app, Some(&deck));
+    }
+}
+
 /// The chapter `id` as a slide after the one in view.
 fn insert(app: &mut App, live: &Live, id: &str) {
     let made = app.with(|present: &mut Presentations, _| {
@@ -299,7 +313,7 @@ impl Review {
             let topic = chapter.sections.iter().find(|section| Some(section.id.as_str()) == topic);
             let label = std::iter::once(&chapter.title).chain(topic.map(|topic| &topic.title));
             let label: Vec<&str> = label.map(String::as_str).collect();
-            let reads = |app: &mut App| app.missing("The player\u{2019}s guide");
+            let reads = reads(p, topic.map_or(&chapter.id, |topic| &topic.id));
             lines.push(Hold::Flow(vec![form.word(&label.join("   /   "), reads).goes()]));
             let wrote = source.and_then(|source| stamped(&source.chapter_stamps.0, &chapter.id));
             let wrote = wrote.or_else(|| stamped(&p.profile.as_ref()?.chapter_stamps.0, &chapter.id));
@@ -332,7 +346,7 @@ impl Review {
         let (live, id) = (Arc::clone(&now.of), read.id.clone());
         let puts = form.word(&format!("Insert after slide {}", at + 1), move |app| insert(app, &live, &id));
         let puts = puts.unless((!alike).then_some("The builder and presentation have different lists."));
-        let opens = form.word("Open chapter", |app| app.missing("The player\u{2019}s guide")).goes();
+        let opens = form.word("Open chapter", reads(p, &read.id)).goes();
         lines.push(Hold::Flow(vec![opens, puts]));
         form.alone(lines);
     }

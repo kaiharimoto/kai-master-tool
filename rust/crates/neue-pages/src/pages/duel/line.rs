@@ -30,6 +30,8 @@ pub enum Ran {
         total: usize,
         /// The line still to make.
         rest: String,
+        /// The rest waits on Ai.
+        waiting: bool,
         /// Why it stopped.
         why: Option<String>,
     },
@@ -43,7 +45,10 @@ impl Ran {
 
     /// What a line stopped partway says.
     pub fn words(&self) -> Option<String> {
-        let Ran::Partial { made, total, why, .. } = self else { return None };
+        let Ran::Partial { made, total, why, waiting, .. } = self else { return None };
+        if *waiting {
+            return Some(format!("{made} of {total} made \u{2014} the rest waits on Ai"));
+        }
         let why = why.as_deref().unwrap_or("refused");
         Some(format!("{made} of {total} made \u{2014} move {}: {why}", made + 1))
     }
@@ -141,6 +146,7 @@ impl Duels {
             }
             UiKind::Close => self.close_strip(),
             UiKind::Read => self.inspected = ui.uid,
+            UiKind::Cue if self.line_cue(app, ui) => {}
             UiKind::Cue => {
                 // No Ai at the table: "pass" and "no response" with a chain open pass priority across it.
                 let passes = matches!(ui.cue, Some(AiCue::Pass | AiCue::NoResponse));
@@ -171,13 +177,23 @@ impl Duels {
                 return if self.insert_past(app, at, &flat, bottom) { Ran::Moved } else { self.refused() };
             }
         }
+        let stops = |made: usize, waiting: bool, why: Option<String>| {
+            let rest = lines[made.min(lines.len())..].join("; ");
+            Ran::Partial { made, total: parts.len(), rest, waiting, why }
+        };
         for (k, part) in parts.iter().enumerate() {
+            if k > 0 && self.waits_on_ai() {
+                return stops(k, true, None);
+            }
             if !self.act(app, &part.actions, bottom) {
                 if k == 0 {
                     return self.refused();
                 }
-                let rest = lines[k.min(lines.len())..].join("; ");
-                return Ran::Partial { made: k, total: parts.len(), rest, why: self.problem.clone() };
+                return stops(k, self.waits_on_ai(), self.problem.clone());
+            }
+            // A phase change held for Ai holds the steps after it too.
+            if self.ai.answer.held.is_some() && k + 1 < parts.len() {
+                return stops(k + 1, true, None);
             }
         }
         Ran::Moved

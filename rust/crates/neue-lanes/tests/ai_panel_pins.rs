@@ -139,7 +139,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "fun AiState.proposalBook(deckId: String): ProposalBook = ProposalCodec.decode(files.read(ProposalPaths.of(deckId)))",
             "files.write(ProposalPaths.of(p.deckId), ProposalCodec.encode(book.copy(deckId = p.deckId).put(p)))",
-            "fun AiState.proposalNow(p: Proposal): Proposal = proposalBook(p.deckId).byId(p.id) ?: p",
+            "val kept = proposalBook(p.deckId).byId(p.id) ?: p",
+            "return proposalsMade[p.id]?.takeIf { kept.state == Proposal.OPEN } ?: kept",
         ],
     ),
     (

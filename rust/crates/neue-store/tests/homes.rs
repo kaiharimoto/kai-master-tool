@@ -231,7 +231,14 @@ fn everything(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
             if entry.path().is_dir() {
                 left.push(entry.path());
             } else {
-                out.insert(entry.path(), fs::read(entry.path()).expect("read"));
+                match fs::read(entry.path()) {
+                    Ok(bytes) => drop(out.insert(entry.path(), bytes)),
+                    // Windows shows nobody the memory SQLite shares beside an open log. SQLite makes it anew where it is not there.
+                    Err(why) if cfg!(windows) && why.raw_os_error() == Some(33) => {
+                        assert!(entry.path().to_string_lossy().ends_with("-shm"), "{}: {why}", entry.path().display());
+                    }
+                    Err(why) => panic!("{}: {why}", entry.path().display()),
+                }
             }
         }
     }

@@ -328,6 +328,7 @@
 "siding":{"file":"siding.json","kotlin":"com.kaiharimoto.mastertool.core.siding: SidingCodec, SidingMath, SidingMarks","cases":23,"sha256":"21b105be0bf81963f3d1de5cb81142ac9b42b5f0454159ad46af9d4b6c09f788"},
 "siding-board":{"file":"siding-board.json","kotlin":"com.kaiharimoto.mastertool.core: siding.BoardFit, siding.SidingLayout, deck.DeckGroups (groupOf, projectedOnto)","cases":27,"sha256":"73f517ed61a41987636860bb01ca493f29ce1305a98dc0a3cb203e4aca54bca7"},
 "siding-edits":{"file":"siding-edits.json","kotlin":"com.kaiharimoto.mastertool.core: siding.SidePlan, Matchup, DeckSiding, Turn, SidingMath.legalAfter, duel.lounge.LoungeMatch.check","cases":16,"sha256":"e022863914f6982e25318536414b540b89532a97a884b43ce21cb8bb04397259"},
+"siding-guide":{"file":"siding-guide.json","kotlin":"com.kaiharimoto.mastertool.core.siding.SidingGuide","cases":10,"sha256":"eb64b37302df40d8db1fa8745ade3caa549b6ef83a8eaf5c652797cd07fe249c"},
 "site-publish":{"file":"site-publish.json","kotlin":"com.kaiharimoto.mastertool.core.site: SiteHead, SitePublish and SiteState","cases":125,"sha256":"41ee72778460f6b87cd38c04c9ebaba8d90e6e3e4a65d28f4d7c8781c2022960"},
 "sounds":{"file":"sounds.json","kotlin":"com.kaiharimoto.mastertool.core.audio: Synth, PetSounds, PetMix","cases":76,"sha256":"985c2cdc0bc7cf12984b3ea0114f92ce7b39bc84a420f463deedcc0f0bc0e2b9"},
 "soundtrack":{"file":"soundtrack.json","kotlin":"com.kaiharimoto.mastertool.core.audio.TakeoverSound","cases":4,"sha256":"9cae7e57142d8ecdc368c5685df2d4e3f70e8b581bafc294dc6a07ac1642280e"},

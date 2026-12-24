@@ -20,6 +20,10 @@ use neue_core::ai::proposals::proposals;
 use neue_core::ai::wire::unreachable::Fault;
 use neue_core::cards::banlist_store;
 use neue_core::deck::deck_groups::DeckGroups;
+use neue_core::duel::mapper::train::hardware_plan::HardwareProbe;
+use neue_core::duel::mapper::train::net_prior::PriorNet;
+use neue_core::duel::mapper::train::train_loop::TrainHelper;
+use neue_core::duel::mapper::train::trainer::{Found, Trainer};
 use neue_core::json::{self, Element};
 use neue_core::kotlinx::{self, Typed};
 use neue_core::model::card::Format;
@@ -30,6 +34,7 @@ use neue_pages::banlists::{Banlists, Fetch};
 use neue_pages::builder::Form;
 use neue_pages::library::{self, day};
 use neue_pages::prep::Prep;
+use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
@@ -87,6 +92,18 @@ impl Crews for Reviewed {
         self.outside.get(task).cloned().unwrap_or_default()
     }
     fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn wrote_unsure(
         &mut self,
         _: &App,
         _: Wrote<'_>,
@@ -161,6 +178,10 @@ fn state(w: &mut Window) -> BTreeMap<String, String> {
     // Which World is open is kept by its page in Kotlin, which is not there.
     for (key, value) in ai_settings::flatten(app.settings()).into_iter().filter(|(key, _)| key != "world") {
         out.insert(format!("setting {key}"), json::to_text(&value));
+    }
+    if let Some((present, open)) = app.held::<Presentations>().and_then(|p| Some((p, p.open()?))) {
+        let (slide, undo) = (present.slide().map_or("null", |s| &s.id), present.steps().0.unwrap_or("null"));
+        out.insert("present".into(), format!("{} | {slide} | {undo}", open.id));
     }
     out.insert("webs".into(), app.with(|webs: &mut Webs, _| encoded(webs.library())));
     out.insert("prep".into(), app.with(|prep: &mut Prep, _| encoded(prep.doc())));
@@ -388,7 +409,7 @@ fn applied(w: &mut Window, call: &Value, same: &mut Same, before: &mut BTreeMap<
     let kept = app.folder.as_ref().expect("a folder").read(&path).expect("proposals");
     let kept = proposals::decode(Some(&String::from_utf8(kept).expect("text")));
     let p = kept.proposals.iter().find(|p| p.id == id).expect("the proposal").clone();
-    let said = apply_proposal(app, &p).said;
+    let said = apply_proposal(app, &p);
     w.settled();
     let mut line = serde_json::Map::new();
     for key in ["tool", "input"] {
@@ -474,6 +495,11 @@ fn called(w: &mut Window, call: &Value, raw: &str, same: &mut Same, before: &mut
         std::thread::yield_now();
         w.settled();
     }
+    // A presentation is written a while after its last edit.
+    if text(call, "tool").starts_with("present_") {
+        w.hands.app.with(|present: &mut Presentations, _| present.flush_now());
+    }
+    same.knows(&state(w));
     let mut line = serde_json::Map::new();
     line.insert("tool".into(), call["tool"].clone());
     for key in ["by", "input", "says"] {
@@ -513,6 +539,28 @@ fn differs(theirs: &Value, ours: &Value) -> Vec<String> {
     keys.into_iter().flat_map(one).collect()
 }
 
+/// A desk that trains and has no Python: Kotlin's is told of one that is nowhere.
+struct NoPython;
+
+impl Trainer for NoPython {
+    fn python(&self, _: &str) -> Option<Found> {
+        None
+    }
+    fn missing(&self, _: &Found) -> Result<Vec<&'static str>, String> {
+        unreachable!("there is no Python")
+    }
+    fn probe(&self, _: &Found, _: &std::path::Path) -> Result<HardwareProbe, String> {
+        unreachable!("there is no Python")
+    }
+    fn helper(&self, _: &Found, _: &std::path::Path) -> Result<Box<dyn TrainHelper>, String> {
+        unreachable!("there is no Python")
+    }
+    fn load(&self, _: &std::path::Path, _: i32) -> Result<Rc<dyn PriorNet>, String> {
+        unreachable!("no network is in use")
+    }
+    fn close(&self) {}
+}
+
 fn held(name: &str) {
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../fixtures/tools/{name}.json"));
     let whole = std::fs::read_to_string(file).expect("the fixture");
@@ -530,9 +578,12 @@ fn held(name: &str) {
         let given: Value = serde_json::from_str(&if near_it { today(&given) } else { given }).expect("JSON");
         let mut w = window(&index, &given, &web);
         common::studies::given(&mut w);
-        let mut same =
-            Same { ids: Vec::new(), today: day(library::now()), near: if near_it { near() } else { Vec::new() } };
+        if name == "training" {
+            neue_pages::mapper::training::train_over(&mut w.hands.app, Arc::new(NoPython));
+        }
+        let mut same = Same::new(day(library::now()), if near_it { near() } else { Vec::new() });
         let mut before = state(&mut w);
+        same.knows(&before);
         for (n, call) in scene["calls"].as_array().expect("calls").iter().enumerate() {
             web.lock().expect("whole").clear();
             let raw = inputs.next().expect("a line a call");
@@ -691,6 +742,29 @@ fn what_the_others_let_by() {
 #[test]
 fn the_mapper() {
     held("mapper");
+}
+
+/// `AiDuel.kt`'s simulated matches: a comparison offered on the Mapper's page, and the ones kept read back.
+#[test]
+fn the_matches() {
+    held("matches");
+}
+
+/// `AiEffects.kt`: the library read, scripts written in a World and checked, cards offered and targets named.
+#[test]
+fn the_presentations() {
+    held("present");
+}
+
+#[test]
+fn the_effects() {
+    held("effects");
+}
+
+/// `AiTrain.kt`: a deck's rounds read, begun, paused and tuned, the gate and the held-out hands.
+#[test]
+fn the_training() {
+    held("training");
 }
 
 #[test]
