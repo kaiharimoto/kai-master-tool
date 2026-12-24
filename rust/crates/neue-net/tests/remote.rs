@@ -630,10 +630,13 @@ fn a_revoked_phones_every_line_is_cut_off() {
     let one = Open::new();
     let phone = Phone::new(&one.print());
     let gone = one.pair(&phone);
-    let mut lines: Vec<Raw> = (0..3).map(|_| Raw::new(&one, &phone)).collect();
-    for line in &mut lines {
+    // Each is known before the next comes: of those the desk does not know yet, one address may hold two.
+    let known = |_| {
+        let mut line = Raw::new(&one, &phone);
         line.nonce();
-    }
+        line
+    };
+    let mut lines: Vec<Raw> = (0..3).map(known).collect();
     drop(lines.remove(1));
     thread::sleep(Duration::from_millis(200));
     one.server.revoke(&gone.fingerprint).expect("let go");
