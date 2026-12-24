@@ -68,7 +68,7 @@ fn stage(form: &str) -> Stage {
 }
 
 /// What the studio's tree of a shot says, each reading once for a box.
-fn theirs(form: &str, name: &str) -> BTreeSet<Read> {
+fn theirs_of(form: &str, name: &str) -> BTreeSet<Read> {
     common::semantics_at(&folder().join(form).join(format!("{name}.semantics.jsonl")))
 }
 
@@ -81,7 +81,7 @@ fn every_word_stands_where_the_studio_put_it() {
         stage(form)
             .play(&script, |name, placed, _| {
                 shots += 1;
-                let theirs = theirs(form, name);
+                let theirs = theirs_of(form, name);
                 assert!(theirs.len() >= 5, "{form}/{name} holds {} readings", theirs.len());
                 let ours: Vec<Read> = common::ours(placed);
                 let said: BTreeSet<Read> = ours.iter().cloned().collect();
@@ -102,6 +102,8 @@ fn every_word_stands_where_the_studio_put_it() {
             })
             .unwrap_or_else(|why| panic!("{form}: {why}\n{}", report.join("\n")));
     }
+    // Written with its picture, below.
+    let report = if common::answers::writing() { Vec::new() } else { report };
     assert!(report.is_empty(), "{} readings differ:\n{}", report.len(), report.join("\n"));
     assert_eq!(shots, 28, "every shot of the studio's was compared");
     assert_eq!(Property::Text.name(), "Text");
@@ -123,7 +125,8 @@ fn every_pixel_is_the_studios_within_a_rounding() {
         stage(form)
             .play(&script, |name, placed, kit| {
                 shots += 1;
-                let png = fs::read(folder().join(form).join(format!("{name}.png"))).expect("the studio's picture");
+                let png = fs::read(common::answers::kept(&folder().join(form).join(format!("{name}.png"))))
+                    .expect("the studio's picture");
                 let theirs = Picture::decode(&png).expect("the studio's picture");
                 let info = ImageInfo::new(size, ColorType::RGBA8888, AlphaType::Premul, None);
                 let mut surface = surfaces::raster(&info, None, None).expect("a surface");
@@ -133,7 +136,11 @@ fn every_pixel_is_the_studios_within_a_rounding() {
                 let ours = Picture::new(size.0 as u32, size.1 as u32, bytes).expect("a picture");
                 let near = page::compare(&theirs, &ours).expect("compared");
                 assert!(near.ink > 1_000, "{form}/{name} shows something");
-                let most = near.max;
+                let (most, reads) = (near.max, common::ours(placed));
+                let differs = most > MOST || theirs_of(form, name) != reads.iter().cloned().collect();
+                if common::answers::picture(&folder().join(form).join(name), differs, || ours, &reads) {
+                    return;
+                }
                 if most > MOST {
                     report.push(format!("{form}/{name}: {most} levels"));
                 }

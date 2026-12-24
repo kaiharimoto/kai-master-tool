@@ -186,6 +186,11 @@ fn outside_of(
     (out, worst)
 }
 
+/// Whether a page says anything else, or elsewhere, than `theirs`.
+fn reworded(theirs: &std::collections::BTreeSet<common::Read>, ours: &[common::Read]) -> bool {
+    *theirs != ours.iter().cloned().collect()
+}
+
 #[test]
 fn every_page_element_and_outline_is_within_the_bound() {
     let listed_now = NOT_YET.len() + NOT_IN_PAGE.len();
@@ -194,6 +199,7 @@ fn every_page_element_and_outline_is_within_the_bound() {
     for shot in Shot::ALL {
         let app = common::shot(shot);
         let (studio, ours) = (studio(shot), drawn_in(shot.look(), &app));
+        let before = failed.len();
         for b in listed(NOT_YET, shot) {
             let raster = page::compare_within(&studio, &ours, within(b)).expect("compared");
             if raster.element_within_bound() {
@@ -229,6 +235,12 @@ fn every_page_element_and_outline_is_within_the_bound() {
             failed.push(format!("{}: the page is outside the bound: {whole:?}", shot.name()));
         }
         failed.extend(out.into_iter().map(|o| format!("{}: {o}", shot.name())));
+        let reads = common::ours(&common::laid_out_in(shot.look(), &app));
+        let differs = failed.len() > before || reworded(&common::reference(shot.name()), &reads);
+        let stem = common::folder().join("shots").join(shot.name());
+        if common::answers::picture(&stem, differs, || ours, &reads) {
+            failed.truncate(before);
+        }
     }
     assert!(failed.is_empty(), "outside their bound:\n  {}", failed.join("\n  "));
 }
@@ -400,6 +412,7 @@ fn every_gesture_script_ends_within_the_bound() {
             let png = ours.encode().expect("a PNG");
             std::fs::write(std::path::Path::new(&out).join(format!("{}.png", script.name)), png).expect("written");
         }
+        let before = failed.len();
         let waiting: Vec<[i32; 4]> =
             GESTURES_NOT_YET.iter().filter(|(s, _)| *s == script.name).map(|(_, b)| *b).collect();
         for b in &waiting {
@@ -434,6 +447,12 @@ fn every_gesture_script_ends_within_the_bound() {
             println!("{}: the worst region is {name}: mean {:.2}", script.name, raster.mean());
         }
         failed.extend(out.into_iter().map(|o| format!("{}: {o}", script.name)));
+        let reads = common::ours(&driver.laid_out());
+        let differs = failed.len() > before || reworded(&common::gesture_reference(&script.name), &reads);
+        let stem = common::folder().join("gestures").join(&script.name);
+        if common::answers::picture(&stem, differs, || ours, &reads) {
+            failed.truncate(before);
+        }
     }
     assert!(failed.is_empty(), "outside their bound:\n  {}", failed.join("\n  "));
 }

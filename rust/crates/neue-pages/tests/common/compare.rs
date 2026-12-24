@@ -6,7 +6,7 @@ use neue_specimen::page;
 use neue_specimen::picture::Picture;
 
 use super::decks::{Part, Scene, Shot, folder_of};
-use super::{Read, covering, frame, milli, ours, pixels, semantics_at, semantics_in_order};
+use super::{Read, answers, covering, frame, milli, ours, pixels, semantics_at, semantics_in_order};
 
 /// Whether a word is a time or a day, which the studio's say of the moment they are shot.
 fn dated(words: &str) -> bool {
@@ -24,11 +24,52 @@ pub fn past(theirs: &Picture, ours: &Picture, area: [i32; 4], whole: bool) -> Op
 /// What the studio's picture of `shot` and ours do not share, and where ours is drawn past the bound; nothing while it has not
 /// drawn it.
 pub fn window(shot: &Shot) -> Vec<String> {
-    if shot.studio(&shot.name).is_some() { scene(shot, &shot.scene()) } else { Vec::new() }
+    // A shot the list has and nobody has drawn is drawn here, where answers are written.
+    let there = shot.studio(&shot.name).is_some() || answers::writing();
+    if there { scene(shot, &shot.scene()) } else { Vec::new() }
 }
 
 /// The same of `scene`, the shot's own.
 pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
+    or_written(shot, scene, judged)
+}
+
+/// What `judge` finds wrong, or nothing where the picture is written anew for it. One the Rust app wrote is held to it whole.
+fn or_written(shot: &Shot, scene: &Scene, judge: fn(&Shot, &Scene) -> Vec<String>) -> Vec<String> {
+    let stem = folder_of(&shot.page).join(&shot.name);
+    let wrong = if answers::own(&stem) { own(shot, scene) } else { judge(shot, scene) };
+    let differs = !wrong.is_empty() || shot.studio(&shot.name).is_none();
+    let written = answers::picture(&stem, differs, || scene.drawn(), &ours(&scene.framed.lay_out()));
+    if written { Vec::new() } else { wrong }
+}
+
+/// The same against a picture the Rust app wrote: everything on it, but for what says the time and what a shot sets aside.
+fn own(shot: &Shot, scene: &Scene) -> Vec<String> {
+    let theirs = shot.studio(&shot.name).expect("a picture");
+    let (size, asides) = (scene.framed.size, shot.aside());
+    let edge = milli([size.0, size.1, size.0, size.1]);
+    let read = |all: Vec<Read>| -> BTreeSet<Read> {
+        let within = |(what, words, b): Read| (what, words, [0, 1, 2, 3].map(|i| b[i].clamp(0, edge[i])));
+        let judged = |r: &Read| {
+            let shows = r.2[0] < r.2[2] && r.2[1] < r.2[3] && !dated(&r.1);
+            shows && !asides.iter().any(|a| holds(milli(*a), r.2))
+        };
+        all.into_iter().map(within).filter(judged).collect()
+    };
+    let kept = read(semantics_in_order(&folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name))));
+    let now = read(ours(&scene.framed.lay_out()));
+    let said = |who: &str, r: &Read| format!("{}: {who} {} {:?} at {}", shot.name, r.0, r.1, pixels(r.2));
+    let mut wrong: Vec<String> = kept.difference(&now).map(|r| said("the picture has", r)).collect();
+    wrong.extend(now.difference(&kept).map(|r| said("we have", r)));
+    let drawn = with_aside(&theirs, &scene.drawn(), &asides);
+    let words = kept.iter().filter(|r| r.0 == "Text").map(|r| (covering(r.2), false));
+    let areas = std::iter::once(([0, 0, size.0, size.1], true)).chain(words);
+    let past = areas.filter_map(|(area, whole)| past(&theirs, &drawn, area, whole));
+    wrong.extend(past.map(|why| format!("{}: {why}", shot.name)));
+    wrong
+}
+
+fn judged(shot: &Shot, scene: &Scene) -> Vec<String> {
     let Some(theirs) = shot.studio(&shot.name) else { return Vec::new() };
     let size = scene.framed.size;
     let drawn = scene.drawn();
@@ -128,8 +169,12 @@ const STALE: &str = "What is topping in the TCG right now?";
 /// The same of Ai's panel alone, for a window whose page is not the studio's yet: a phone's is under the panel's own paper,
 /// and a tablet's beside it (R7.11). The panel's words are those from its head on, which both trees end with.
 pub fn panel(shot: &Shot) -> Vec<String> {
+    let there = shot.studio(&shot.name).is_some() || answers::writing();
+    if there { or_written(shot, &shot.scene(), panel_judged) } else { Vec::new() }
+}
+
+fn panel_judged(shot: &Shot, scene: &Scene) -> Vec<String> {
     let Some(theirs) = shot.studio(&shot.name) else { return Vec::new() };
-    let scene = shot.scene();
     let size = scene.framed.size;
     let drawn = scene.drawn();
     if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {

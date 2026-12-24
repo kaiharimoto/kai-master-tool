@@ -5,6 +5,7 @@
 
 pub mod afloat;
 pub mod ai;
+pub mod answers;
 pub mod bench;
 pub mod compare;
 pub mod crews;
@@ -173,7 +174,8 @@ pub fn semantics_at(file: &std::path::Path) -> BTreeSet<Read> {
 /// The same in the tree's own order, a word as often as it is read.
 pub fn semantics_in_order(file: &std::path::Path) -> Vec<Read> {
     let mut out = Vec::new();
-    for line in fs::read_to_string(file).expect("the semantics").lines() {
+    let said = fs::read_to_string(answers::kept(file)).expect("the semantics");
+    for line in said.lines().filter(|line| !answers::heads(line)) {
         let node: serde_json::Value = serde_json::from_str(line).expect("a node");
         let bounds: Vec<f64> =
             node["bounds"].as_array().expect("bounds").iter().map(|v| v.as_f64().expect("a number")).collect();
@@ -192,10 +194,10 @@ pub fn semantics_in_order(file: &std::path::Path) -> Vec<Read> {
 
 /// The studio's picture.
 pub fn picture(name: &str) -> Vec<u8> {
-    fs::read(folder().join(format!("shots/{name}.png"))).expect("the studio's picture")
+    fs::read(answers::kept(&folder().join(format!("shots/{name}.png")))).expect("the studio's picture")
 }
 
 /// The studio's picture of the page a gesture script ended on.
 pub fn gesture_picture(name: &str) -> Vec<u8> {
-    fs::read(folder().join(format!("gestures/{name}.png"))).expect("the studio's picture")
+    fs::read(answers::kept(&folder().join(format!("gestures/{name}.png")))).expect("the studio's picture")
 }
