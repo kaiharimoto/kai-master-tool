@@ -257,11 +257,12 @@ impl Asks {
 
     /// A file larger than its kind may be. Whoever handed it over, the person chose it, and is told.
     fn too_large(&mut self, host: &mut Host, from: i32) {
-        let picture = from == what::SCAN_PICTURE;
-        if picture {
+        let picture = matches!(from, what::SCAN_PICTURE | what::PICTURE | what::PASTE);
+        if from == what::SCAN_PICTURE {
             self.reading = None;
         }
-        if from != what::HANDED {
+        // A card's picture was asked for by no deck's import, so what one waits for stays.
+        if !matches!(from, what::HANDED | what::PICTURE | what::PASTE) {
             self.whose.taken(host.app.folder.as_ref());
         }
         say(ASK, &format!("{}: too large", source(from)));

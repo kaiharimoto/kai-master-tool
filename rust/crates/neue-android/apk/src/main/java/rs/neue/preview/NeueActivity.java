@@ -538,15 +538,18 @@ public final class NeueActivity extends GameActivity {
         name = name != null ? name : "file";
         byte[] bytes;
         try {
-            bytes = bytes(uri);
-        } catch (OutOfMemoryError e) {
-            Rust.answered(what, FAILED, name, "it is larger than this device can hold");
+            // A backup is as large as what it holds: it has no limit but the device's.
+            bytes = bytes(uri, what == PICTURE ? Rust.most(true) : Integer.MAX_VALUE);
+        } catch (IOException e) {
+            Rust.answered(what, FAILED, name, "the file could not be read");
             return;
         }
-        if (bytes == null) {
-            Rust.answered(what, FAILED, name, "the file could not be read");
-        } else {
+        if (bytes != null) {
             Rust.picked(what, name, bytes);
+        } else if (what == PICTURE) {
+            Rust.answered(what, TOO_LARGE, "", "");
+        } else {
+            Rust.answered(what, FAILED, name, "it is larger than this device can hold");
         }
     }
 
@@ -560,11 +563,20 @@ public final class NeueActivity extends GameActivity {
             } catch (RuntimeException e) {
                 Say.line(ASK, "the clipboard's type was not read: " + e);
             }
-            byte[] bytes = uri == null || type != null && !type.startsWith("image/") ? null : bytes(uri);
-            if (bytes != null) {
+            if (uri == null || type != null && !type.startsWith("image/")) {
+                continue;
+            }
+            try {
+                byte[] bytes = bytes(uri, Rust.most(true));
+                if (bytes == null) {
+                    Rust.answered(PASTE, TOO_LARGE, "", "");
+                    return;
+                }
                 String name = displayName(uri);
                 Rust.picked(PASTE, name != null ? name : "pasted.png", bytes);
                 return;
+            } catch (IOException e) {
+                Say.line(ASK, "the clipboard's picture was not read: " + e.getClass().getSimpleName());
             }
         }
         Rust.answered(PASTE, NOT_FOUND, "", "");
