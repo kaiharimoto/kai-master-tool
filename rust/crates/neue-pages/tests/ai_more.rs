@@ -738,8 +738,6 @@ fn what_is_not_here_yet_says_so_by_its_name() {
     for (press, what) in [
         ("ai:crew", "A swarm"),
         ("ai:seminar", "Recording a seminar"),
-        ("ai:teach", "Fine Tuning"),
-        ("ai:about", "Learn About You"),
         ("ai:picture", "Showing Ai a picture"),
         ("ai:speak", "Speaking to Ai"),
         ("ai:talk", "Talk mode"),

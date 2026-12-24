@@ -15,6 +15,7 @@ use super::rows::Entry;
 use super::run::{Answer, Asked};
 use super::state::{AiState, Place, Writing};
 use super::talk;
+use super::tune;
 use crate::shell::{App, Drawn, Field};
 
 /// What everything of the panel's to press begins with.
@@ -100,6 +101,22 @@ pub fn open_more(app: &mut App) {
         ai.writing = (!app.builder.form.touch()).then_some(Writing::Find);
         look(ai, app);
     });
+}
+
+/// Fine Tuning's ways in beside the panel, from anywhere, on `mode` when one is asked for.
+pub fn teach(app: &mut App, mode: Option<&'static str>) {
+    set_open(app, true);
+    if open(app) {
+        tune::ask(app, mode);
+    }
+}
+
+/// Learn About You's, the same.
+pub fn learn_about(app: &mut App) {
+    set_open(app, true);
+    if open(app) {
+        tune::ask_about(app);
+    }
 }
 
 /// Ai's quick settings, opened.
@@ -418,6 +435,8 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
             });
         }
         panel::SEND | panel::QUEUE => AiState::submit(app),
+        panel::TEACH => tune::ask(app, None),
+        panel::ABOUT => tune::ask_about(app),
         panel::MODEL => open_settings(app),
         panel::CONTEXT => open_context(app),
         panel::STOP => app.with(|ai: &mut AiState, _| ai.stop()),
@@ -470,9 +489,8 @@ fn elsewhere(name: &str) -> Option<&'static str> {
     Some(match name {
         panel::CREW => "A swarm",
         panel::SEMINAR => "Recording a seminar",
-        panel::FINISH | panel::TEACH => "Fine Tuning",
+        panel::FINISH => "Fine Tuning",
         panel::READ => "Reading a guide as it is written",
-        panel::ABOUT => "Learn About You",
         panel::PICTURE | panel::PHOTO => "Showing Ai a picture",
         panel::SPEAK => "Speaking to Ai",
         panel::TALK => "Talk mode",
@@ -506,6 +524,8 @@ fn choose_row(app: &mut App, at: usize) {
             }
             "Model settings" => open_settings(app),
             "Context" => open_context(app),
+            "Teach this deck" => tune::ask(app, None),
+            "About you" => tune::ask_about(app),
             _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),
         },
         _ => {}

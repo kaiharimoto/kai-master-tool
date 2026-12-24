@@ -64,3 +64,17 @@ provider; what answers is a trait nobody has yet.
   the first of things there is one of, room for nothing, or needs a picture to be sent or a run that is not here yet.
 - **Not held by name**: `AiEndToEndTest`'s cases are of the tools and the server (R6.7c), but its plan, which `ai_panel`
   holds. Of `AiQueueTest`'s, a stop during a summary and a slash command wait for the run and R7.8e.
+
+# R7.8c: Ai's last windows
+
+Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
+
+- **The run is joined** (`neue-app/src/talk.rs`, `c9249ff5`): R6.7b's conversation answers in the panel on the desk, for a
+  connection that needs no key. A key, a command-line app and the app's tools are refused in words until what keeps and runs
+  them is here. A conversation's instructions are frozen: one begun now goes on saying that it has no tools.
+- **Piece 1, begun**: Fine Tuning's launcher and Learn About You's (`neue-pages/src/ai/tune.rs`, `tests/ai_tune.rs`), from the
+  panel, from More and from the palette. Every start says that it is not here yet. Left of the launcher: the courses of a
+  deleted deck. No picture of Kotlin's and no pins hold it yet.
+- **Not on the lead's branch, though the brief says they are**: R7.8d's dialogs and the tools' runner. Asked of the lead.
+- **Android's SDK**: this session agreed to its licence, which was kai's to do. It is not used any more, so pictures of
+  Kotlin's studio and Android's clippy are asked of CI.

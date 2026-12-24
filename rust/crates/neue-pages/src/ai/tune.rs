@@ -1,0 +1,535 @@
+//! Fine Tuning's ways in, and Learn About You's (`TuneLauncher.kt`): how Ai is to learn the open deck, or the person, how long
+//! it may take, and a start. Only the person's press on Start starts one. What a lesson then does is its run's, whose tools
+//! are not here yet, so Start says so and nothing is begun.
+
+use neue_core::ai::chat::{
+    MODE_COURSE, MODE_PRINCIPLES, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE, MODE_WRITE,
+};
+use neue_core::ai::memory::ai_memory::{self, MemoryKind};
+use neue_core::ai::memory::memory_budget;
+use neue_core::ai::seminar::seminar_codec;
+use neue_core::ai::tune_intensity::TuneIntensity;
+use neue_core::kotlin;
+use neue_core::prep::prep_plan;
+use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::press::Press;
+use neue_store::decks;
+
+use super::context::{form, labelled};
+use crate::desk::Input;
+use crate::parts::{self, Writing, Wrote};
+use crate::shell::{After, App, Dialog, Drawn, Menu, Row};
+
+const CANCEL: &str = "ai:tune:cancel";
+const START: &str = "ai:tune:start";
+const REPLAYS: &str = "ai:tune:replays";
+const ADDRESS: &str = "ai:tune:address";
+const AGAINST: &str = "ai:tune:against";
+const SEMINAR: &str = "ai:tune:seminar";
+/// What a way begins with, then its mode.
+const WAY: &str = "ai:tune:way:";
+/// What an intensity begins with, then its place.
+const INTENSITY: &str = "ai:tune:intensity:";
+const PROFILE: &str = "ai:profile:open";
+/// Where the seminars are kept, a folder a deck.
+const SEMINARS: &str = "ai/seminars";
+
+/// The launcher.
+pub(super) struct Tune {
+    mode: &'static str,
+    intensity: TuneIntensity,
+    /// Whether the deck has a guide to refactor.
+    guided: bool,
+    /// The seminars kept for the deck, the newest first: each one's id and what it is called.
+    seminars: Vec<(String, String)>,
+    /// The library's other decks, by their names.
+    others: Vec<(String, String)>,
+    /// The course's address.
+    address: String,
+    writing: Option<Writing>,
+}
+
+/// What was chosen from the launcher's menus.
+#[derive(Default)]
+struct Picked {
+    seminar: Option<String>,
+    against: Option<String>,
+}
+
+impl crate::shell::Held for Picked {
+    fn make(_: &App) -> Self {
+        Picked::default()
+    }
+}
+
+/// The launcher opened (`askTune`), on `mode` when one is asked for.
+pub fn ask(app: &mut App, mode: Option<&'static str>) {
+    let tune = Tune::new(app, mode.unwrap_or(MODE_TUNE));
+    app.with(|picked: &mut Picked, _| *picked = Picked::default());
+    app.open_dialog(tune);
+}
+
+/// Learn About You's opened.
+pub fn ask_about(app: &mut App) {
+    let intensity = TuneIntensity::of(Some(&app.settings().ai.tune_intensity));
+    app.open_dialog(Profile { intensity });
+}
+
+/// The seminars kept for `deck`, as they are chosen among.
+fn seminars(app: &App, deck: &str) -> Vec<(String, String)> {
+    let Some(root) = &app.folder else { return Vec::new() };
+    let read = |path: String| seminar_codec::read(Some(&String::from_utf8(root.read(&path).ok()?).ok()?));
+    let files = root.files(&format!("{SEMINARS}/{deck}")).unwrap_or_default();
+    let own = files.into_iter().filter(|path| {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        !name.starts_with('.') && name.strip_suffix(".json").is_some()
+    });
+    let mut all: Vec<_> = own.filter_map(read).filter(|seminar| seminar.deck == deck).collect();
+    all.sort_by_key(|seminar| std::cmp::Reverse(seminar.started_at));
+    let called = |at: i64, long: i64| {
+        let day = if at <= 0 { String::new() } else { prep_plan::iso_of((at + (app.zone)(at)).div_euclid(86_400_000)) };
+        format!("{day} \u{b7} {}", clock(long))
+    };
+    all.iter().map(|seminar| (seminar.id.clone(), called(seminar.started_at, seminar.duration_ms))).collect()
+}
+
+/// `Seminars.clock(ms)`.
+fn clock(ms: i64) -> String {
+    let s = ms / 1000;
+    let (hours, minutes, seconds) = (s / 3600, s / 60, s % 60);
+    if hours > 0 { format!("{hours}:{:02}:{seconds:02}", minutes % 60) } else { format!("{minutes}:{seconds:02}") }
+}
+
+/// A big choice (`Option`): in medium ink when it is the one, and what it does under it.
+fn option(kit: &Kit, name: String, (title, line): (&str, &str), selected: bool) -> Node {
+    Node::column(0, Bias::START, vec![kit.words(title, selected, !selected), kit.words(line, false, true)])
+        .outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::new(name))])
+}
+
+/// The intensities in a row, the first flush with what is over it.
+fn intensities(kit: &Kit, now: TuneIntensity) -> Node {
+    let words = TuneIntensity::ENTRIES.iter().enumerate().map(|(i, of)| {
+        let chosen = *of == now;
+        kit.chosen_word(of.label(), chosen, chosen).pressing(Press::new(format!("{INTENSITY}{i}")))
+    });
+    Node::row(0, Bias::CENTER, words.collect()).outside(vec![kit.flush_start()])
+}
+
+fn chosen_intensity(name: &str) -> Option<TuneIntensity> {
+    TuneIntensity::ENTRIES.get(name.strip_prefix(INTENSITY)?.parse::<usize>().ok()?).copied()
+}
+
+/// Cancel, and the start, which waits while there is `why` it cannot be.
+fn footer(kit: &Kit, start: &str, why: Option<&str>) -> Vec<Node> {
+    let style = ActionStyle { primary: true, disabled: why.is_some(), ..ActionStyle::default() };
+    vec![
+        kit.action("Cancel", ActionStyle::default()).pressing(Press::new(CANCEL)),
+        kit.action(start, style).pressing(Press::new(START).unless(why.is_some(), why)),
+    ]
+}
+
+impl Tune {
+    fn new(app: &App, mode: &'static str) -> Self {
+        let deck = app.builder.deck_id.clone();
+        let guide = deck.as_ref().and_then(|id| {
+            let path = format!("ai/{}", ai_memory::path(MemoryKind::Guide, Some(id)));
+            String::from_utf8(app.folder.as_ref()?.read(&path).ok()?).ok()
+        });
+        let kept = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+        let mut others: Vec<(String, String)> = kept
+            .into_iter()
+            .filter(|of| Some(&of.entry.id) != deck.as_ref())
+            .map(|of| {
+                let name = if kotlin::is_blank(&of.entry.name) { "Untitled".to_string() } else { of.entry.name };
+                (of.entry.id, name)
+            })
+            .collect();
+        others.sort_by_key(|(_, name)| kotlin::lowercase(name));
+        Tune {
+            mode,
+            intensity: TuneIntensity::of(Some(&app.settings().ai.tune_intensity)),
+            guided: ai_memory::has_entries(guide.as_deref()),
+            seminars: deck.as_deref().map(|deck| seminars(app, deck)).unwrap_or_default(),
+            others,
+            address: String::new(),
+            writing: None,
+        }
+    }
+
+    fn course(&self) -> bool {
+        self.mode == MODE_COURSE
+    }
+
+    /// Whether a matchup may be learned with the deck.
+    fn matchup(&self) -> bool {
+        [MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES].contains(&self.mode)
+    }
+
+    /// Why it cannot start; none when it can.
+    fn why_not(&self, app: &App) -> Option<String> {
+        let ai = &app.settings().ai;
+        if app.builder.deck_id.is_none() {
+            Some("Save the deck first".into())
+        } else if ai.connection().is_none() {
+            Some(format!("Set up {} first", ai.name))
+        } else if self.course() {
+            kotlin::is_blank(&self.address).then(|| "Paste the course's address".into())
+        } else {
+            let empty = self.mode == MODE_REFACTOR && !self.guided;
+            empty.then(|| "The guide is empty: teach or study the deck first".into())
+        }
+    }
+
+    /// The ways there are, each by its mode.
+    fn ways(&self, name: &str) -> Vec<(&'static str, &'static str, String)> {
+        let mut out = vec![
+            (
+                MODE_TUNE,
+                "I'll teach you",
+                format!(
+                    "{name} asks about the deck one question at a time \u{2014} the plan, the lines, what each card is for, \
+                     what you fear \u{2014} and writes down what you say. You know things no list online does."
+                ),
+            ),
+            (
+                MODE_STUDY,
+                "Study it yourself",
+                format!(
+                    "{name} reads every card, the archetype's page and how recent tournament lists build it, works out the \
+                     lines and thinks out loud as it goes, so you learn with it. Then it asks what it could not settle."
+                ),
+            ),
+            (
+                MODE_PRINCIPLES,
+                "Learn it from first principles",
+                format!(
+                    "{name} reads only the cards and the rules \u{2014} no guides, no lists, nothing online \u{2014} and works \
+                     out what the deck is trying to do and how its cards pair, interact and connect, thinking out loud as it goes."
+                ),
+            ),
+            (
+                MODE_WRITE,
+                "Write the player's guide",
+                format!(
+                    "{name} writes a book about the deck for you to read \u{2014} the lessons, every line with the board after \
+                     each play, where it breaks, each matchup, hands to solve \u{2014} a chapter at a time, from its notes and \
+                     the cards. Read it in the app or as a PDF."
+                ),
+            ),
+        ];
+        if self.guided {
+            let line = format!(
+                "{name} rereads the whole guide against the cards and the list as it stands, drops what does not help \u{2014} \
+                 wrong, stale, generic, repeated, vague \u{2014} sharpens the rest and puts it in order. You see every change \
+                 before it is kept."
+            );
+            out.push((MODE_REFACTOR, "Refactor the guide", line));
+        }
+        if !self.seminars.is_empty() {
+            let line = format!(
+                "{name} reads a seminar you recorded \u{2014} what you said about your card choices and the hands you played \
+                 \u{2014} part by part, and writes it into the guide and the playbook, each entry citing its moment. You see \
+                 every change before it is kept."
+            );
+            out.push((MODE_SEMINAR, "Learn from a seminar", line));
+        }
+        let line = format!(
+            "Paste the address of a guide you own \u{2014} a Metafy course, say. It opens in your browser for you to log in once; \
+             then {name} reads it chapter by chapter at a person's pace, takes notes, and writes what it learned into the guide, \
+             citing it. You review every change when you come back."
+        );
+        out.push((MODE_COURSE, "Study a course someone wrote", line));
+        out
+    }
+
+    fn course_form(&self, kit: &Kit) -> Vec<Node> {
+        let (said, caret) = parts::written(self.writing.as_ref(), ADDRESS, &self.address);
+        let field = kit.field_typed(said, Some("The course's address"), "https://metafy.gg/\u{2026}", caret, None);
+        let about = "It only reads and follows the guide's own links: it never types, buys, posts, follows or signs out, and loads \
+                     no more pages than a person would. A video chapter is played silently and read from its captions, or heard \
+                     through the voice model on this computer (download it in Settings \u{203a} Voice), with a picture kept at \
+                     each new scene. The DuelingBook replays it links to are opened in the same browser and read move by move. \
+                     Every page, picture and replay is kept on this computer, so nothing is opened twice.";
+        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+        vec![
+            Node::column(
+                0,
+                Bias::START,
+                vec![
+                    field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(ADDRESS))]),
+                    kit.words(about, false, true),
+                ],
+            ),
+            kit.action("Replays", opens).pressing(Press::new(REPLAYS)).outside(vec![kit.flush_start()]),
+        ]
+    }
+
+    /// `A matchup, too`: the deck they expect to face.
+    fn against(&self, kit: &Kit, name: &str, picked: Option<&str>) -> Node {
+        let against = self.others.iter().find(|(id, _)| Some(id.as_str()) == picked).map(|(_, name)| name);
+        let value = against.map_or_else(|| "No \u{2014} the deck alone".to_string(), |name| format!("Against {name}"));
+        let about = match against {
+            _ if self.others.is_empty() => {
+                "Save the opponent's list as a deck of your library (import it, paste a ydke:// code \
+                                            or send a picture) to study a matchup."
+                    .to_string()
+            }
+            None => format!(
+                "Pick the deck you expect to face, and {name} learns that matchup with this deck: their plan from their cards, \
+                 where each interruption lands both ways, the rulings it rests on, going first and second, and siding."
+            ),
+            Some(_) if self.mode == MODE_TUNE => {
+                format!("You teach the matchup too: {name} asks how you play it, step by step.")
+            }
+            Some(against) => format!(
+                "After the deck, {name} reads every card of \u{201c}{against}\u{201d} and maps the matchup both ways, then \
+                 reads its key decisions back for you to correct."
+            ),
+        };
+        let choice = kit.choice_menu(&value).pressing(Press::labelled(AGAINST, "matchup"));
+        labelled(kit, "A matchup, too", vec![choice, kit.words(&about, false, true)])
+    }
+
+    /// How long it takes, and what it does with it.
+    fn takes_long(&self, kit: &Kit) -> Node {
+        let of = self.intensity;
+        let quick = |quick: &str, standard: &str, deep: &str| {
+            match of {
+                TuneIntensity::Quick => quick,
+                TuneIntensity::Standard => standard,
+                TuneIntensity::Deep => deep,
+            }
+            .to_string()
+        };
+        let mut about = match self.mode {
+            MODE_STUDY => of.studies().to_string(),
+            MODE_PRINCIPLES => {
+                format!("About {} rounds of reading and reasoning, from the card text alone.", of.steps())
+            }
+            MODE_SEMINAR => format!(
+                "About {} rounds: the seminar read a part at a time, each written up as it goes.",
+                of.steps() * 2
+            ),
+            MODE_REFACTOR => quick(
+                "A quick pass: drops and merges, checking only what looks wrong.",
+                "Checks the claims that matter against the cards.",
+                "Checks every line and claim against the card text, step by step.",
+            ),
+            MODE_WRITE => quick(
+                "The essentials: the deck on one page, the lessons, how it works, the main lines and the matchups.",
+                "Every chapter but the card-by-card, building and rulings ones; the lines and matchups that matter.",
+                "Every chapter, every line and every matchup, each step checked against the card text.",
+            ),
+            _ => format!("About {} questions, one at a time; stop whenever you like.", of.questions()),
+        };
+        if self.mode == MODE_WRITE && !self.guided {
+            about.push_str(" With no notes on the deck yet, it studies the cards as it writes.");
+        }
+        if ![MODE_REFACTOR, MODE_WRITE].contains(&self.mode) {
+            let room = memory_budget::grouped(of.guide_budget());
+            about.push_str(&format!(" It may add up to {room} characters to the guide."));
+        }
+        let time = if self.mode == MODE_TUNE { of.teach_time() } else { of.study_time() };
+        let holds = vec![intensities(kit, of), kit.words(time, false, false), kit.words(&about, false, true)];
+        labelled(kit, "Intensity", holds)
+    }
+
+    fn takes(&mut self, input: &Input<'_>) -> bool {
+        let Some(writing) = &mut self.writing else { return false };
+        match writing.takes(input) {
+            Wrote::Nothing => return false,
+            Wrote::Moved => {}
+            Wrote::Done => self.writing = None,
+            Wrote::Changed => self.address = writing.field.text().to_string(),
+        }
+        true
+    }
+}
+
+/// The seminar chosen, else the newest.
+fn seminar<'a>(all: &'a [(String, String)], picked: Option<&str>) -> Option<&'a (String, String)> {
+    all.iter().find(|(id, _)| Some(id.as_str()) == picked).or_else(|| all.first())
+}
+
+impl Dialog for Tune {
+    fn title(&self, app: &App) -> String {
+        format!("Fine Tuning \u{b7} {}", app.builder.name)
+    }
+
+    fn describes(&self, app: &App) -> Option<String> {
+        Some(format!(
+            "Three ways for {} to learn how this deck plays, one to write it up for you to read, and one to tidy what it knows. \
+             What it learns goes into the deck's guide \u{2014} a document it keeps across sessions \u{2014} and each session \
+             ends with a report and its confidence, as a PDF.",
+            app.settings().ai.name
+        ))
+    }
+
+    fn width(&self) -> f32 {
+        560.0
+    }
+
+    fn body(&self, kit: &Kit, app: &App, _: i32) -> Option<Node> {
+        let name = &app.settings().ai.name;
+        let picked = app.held::<Picked>();
+        let mut parts = Vec::new();
+        for (mode, title, line) in self.ways(name) {
+            parts.push(option(kit, format!("{WAY}{mode}"), (title, &line), mode == self.mode));
+            if mode == MODE_SEMINAR && self.mode == mode && self.seminars.len() > 1 {
+                let now = seminar(&self.seminars, picked.and_then(|p| p.seminar.as_deref()));
+                let choice = kit.choice_menu(now.map_or("", |(_, words)| words));
+                let choice = choice.pressing(Press::labelled(SEMINAR, "seminar"));
+                parts.push(labelled(kit, "The seminar", vec![choice]));
+            }
+        }
+        if self.course() {
+            parts.extend(self.course_form(kit));
+        }
+        if self.matchup() {
+            parts.push(self.against(kit, name, picked.and_then(|p| p.against.as_deref())));
+        }
+        if !self.course() {
+            parts.push(self.takes_long(kit));
+        }
+        if app.builder.deck_id.is_none() {
+            let words = format!("Save \u{201c}{}\u{201d} first: the guide belongs to a saved deck.", app.builder.name);
+            parts.push(kit.words(&words, false, false));
+        }
+        Some(form(kit, parts))
+    }
+
+    fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        let start = match self.mode {
+            MODE_STUDY => "Start studying",
+            MODE_PRINCIPLES | MODE_SEMINAR => "Start learning",
+            MODE_REFACTOR => "Start refactoring",
+            MODE_WRITE => "Start writing",
+            MODE_COURSE => "Open the course",
+            _ => "Start teaching",
+        };
+        footer(kit, start, self.why_not(app).as_deref())
+    }
+
+    fn chose_at(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> After {
+        match name {
+            AGAINST => {
+                let none = [(None, "No \u{2014} the deck alone".to_string())];
+                let others = self.others.iter().map(|(id, name)| (Some(id.clone()), format!("Against {name}")));
+                let now = app.held::<Picked>().and_then(|picked| picked.against.clone());
+                let rows = none.into_iter().chain(others).map(|(id, words)| {
+                    let chosen = id == now;
+                    let key = id.clone().unwrap_or_default();
+                    Row::new(key, words, move |app: &mut App| {
+                        app.with(|picked: &mut Picked, _| picked.against.clone_from(&id));
+                    })
+                    .chosen(chosen)
+                });
+                app.menu = Some(Menu::new("ai-tune-against", drawn.under_choice(AGAINST), rows.collect()));
+            }
+            SEMINAR => {
+                let picked = app.held::<Picked>().and_then(|picked| picked.seminar.clone());
+                let now = seminar(&self.seminars, picked.as_deref()).map(|(id, _)| id.clone());
+                let rows = self.seminars.iter().map(|(id, words)| {
+                    let own = id.clone();
+                    Row::new(id.clone(), words.clone(), move |app: &mut App| {
+                        app.with(|picked: &mut Picked, _| picked.seminar = Some(own.clone()));
+                    })
+                    .chosen(Some(id) == now.as_ref())
+                });
+                app.menu = Some(Menu::new("ai-tune-seminar", drawn.under_choice(SEMINAR), rows.collect()));
+            }
+            _ => return self.chose(app, name),
+        }
+        After::Stays
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        self.writing = None;
+        match name {
+            CANCEL => return After::Closes,
+            ADDRESS => self.writing = Some(Writing::new(ADDRESS, &self.address, false)),
+            REPLAYS => app.missing("The replays a course is learned from"),
+            START if self.course() => app.missing("Studying a course"),
+            START => app.missing("A lesson of Fine Tuning"),
+            _ => {
+                if let Some(intensity) = chosen_intensity(name) {
+                    self.intensity = intensity;
+                } else if let Some(mode) = name.strip_prefix(WAY) {
+                    let ways =
+                        [MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES, MODE_WRITE, MODE_REFACTOR, MODE_SEMINAR, MODE_COURSE];
+                    self.mode = ways.into_iter().find(|way| *way == mode).unwrap_or(self.mode);
+                }
+            }
+        }
+        After::Stays
+    }
+
+    fn typed(&mut self, _: &mut App, words: &str) -> bool {
+        self.takes(&Input::Typed(words))
+    }
+
+    fn key(&mut self, _: &mut App, key: &str) -> bool {
+        self.takes(&Input::Key(key, false, false, false))
+    }
+
+    fn said(&mut self, _: &mut App, words: &str) -> bool {
+        self.takes(&Input::Query(words))
+    }
+
+    fn field(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.field.text())
+    }
+}
+
+/// `ProfileLauncher`: an interview about the person, which needs no deck.
+struct Profile {
+    intensity: TuneIntensity,
+}
+
+impl Dialog for Profile {
+    fn title(&self, _: &App) -> String {
+        "Learn About You".into()
+    }
+
+    fn describes(&self, app: &App) -> Option<String> {
+        Some(format!(
+            "{} interviews you \u{2014} your goals, your preferences, how you work \u{2014} and keeps what it learns as your \
+             profile, which it reads in every conversation. It builds on it each time, and you can read or edit it whenever you \
+             like.",
+            app.settings().ai.name
+        ))
+    }
+
+    fn width(&self) -> f32 {
+        520.0
+    }
+
+    fn body(&self, kit: &Kit, _: &App, _: i32) -> Option<Node> {
+        let about = format!("About {} questions, one at a time; stop whenever you like.", self.intensity.questions());
+        let holds = vec![
+            intensities(kit, self.intensity),
+            kit.words(self.intensity.teach_time(), false, false),
+            kit.words(&about, false, true),
+        ];
+        Some(labelled(kit, "Intensity", holds))
+    }
+
+    fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        let ai = &app.settings().ai;
+        let why = ai.connection().is_none().then(|| format!("Set up {} first", ai.name));
+        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+        let profile = kit.action("Your profile", opens).pressing(Press::new(PROFILE));
+        std::iter::once(profile).chain(footer(kit, "Start the interview", why.as_deref())).collect()
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        match name {
+            CANCEL => return After::Closes,
+            PROFILE => app.missing("Your profile"),
+            START => app.missing("An interview about you"),
+            _ => self.intensity = chosen_intensity(name).unwrap_or(self.intensity),
+        }
+        After::Stays
+    }
+}
