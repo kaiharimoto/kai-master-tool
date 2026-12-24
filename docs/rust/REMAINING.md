@@ -121,13 +121,13 @@ Then the pages.
 | ☑ | [R7.8j](R7.md#r78j-the-lab-from-its-window-and-a-stale-number-worked-out-again) The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
 
 **What the app still says it has not got.** Counted from the app's own words ("is not in this version yet"), again on 24 December 2026 as
-the last buttons joined: 30 places, down from 38 two hours before. Nothing is left at the end that nobody was building. A slice that
+the last buttons joined: six places, down from 38 four hours before. Nothing is left at the end that nobody was building. A slice that
 brings one takes its words away.
 
 | What says so | With |
 | --- | --- |
 | The first setup's step for the Lounge | `usability/practice` |
-| *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. `rust-work/r64b-studying` takes the two rows away |
+| Nothing else. What is left in the list says it only where the window was given nothing at all: a scene, a test, a folder that could not be used | |
 
 `neue-pages/tests/not_here_yet.rs` holds every one of them, by its file and its words. A slice that brings one takes its line out
 there; one said anew needs a line there and an owner here. Empty, the app says it nowhere (R8's second step).
