@@ -244,7 +244,7 @@ fn four_at_a_time_each_begun_a_while_after_the_last() {
     assert_eq!(kept.most, 4);
     let (first, last) = (kept.asked[0].1, kept.asked[11].1);
     // Each waits for its own turn, so the last begins no sooner than eleven of them after the first.
-    assert!(last - first >= pace * 11 - Duration::from_millis(5), "{:?}", last - first);
+    assert!(last - first + Duration::from_millis(5) >= pace * 11, "{:?}", last - first);
 }
 
 #[test]
@@ -300,7 +300,7 @@ fn with_no_network_it_says_so_and_goes_on_by_itself_when_there_is_one() {
 
 #[test]
 fn download_all_waits_no_longer_for_the_network() {
-    let shelf = Shelf::with(Manners { again: Duration::from_secs(600), ..QUICK }, |_| {});
+    let shelf = Shelf::with(Manners { again: Duration::from_mins(10), ..QUICK }, |_| {});
     let all = cards(8);
     for card in &all {
         shelf.server.answers(card.id.0, Answer::Refuses);
@@ -483,9 +483,9 @@ fn every_card_is_drawn_from_its_original_once_it_is_here() {
     let mut one = Drawn::over(DESK, |_, server| server.shut(true));
     let slot = one.w.hands.middle("card:main:5");
     let blue = |one: &mut Drawn| {
-        let shot = picture(one);
+        let painted = picture(one);
         let (x, y) = (slot.0 as i32, slot.1 as i32);
-        let color = shot.peek_pixels().expect("pixels").get_color((x, y));
+        let color = painted.peek_pixels().expect("pixels").get_color((x, y));
         color.b() > 200 && color.r() < 60 && color.g() < 60
     };
     assert!(!blue(&mut one), "the small picture while there is no other");
