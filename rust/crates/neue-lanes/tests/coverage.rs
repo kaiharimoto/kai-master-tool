@@ -2337,6 +2337,21 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("data/card_mapper.rs", "to_row", "cards::replace_all writes every card's row of the pool through it"),
     (
         "store/lib.rs",
+        "again",
+        "Rust's own: `Host` opens a library whose drive came back by it, and neue-host's tests/drive.rs takes the drive away",
+    ),
+    (
+        "store/lib.rs",
+        "print",
+        "Rust's own: `Host` knows by it whether another computer wrote while the drive was away, in tests/drive.rs too",
+    ),
+    (
+        "store/lib.rs",
+        "others",
+        "Rust's own: `Host` reads by it whether anybody else wrote to the open library, in tests/drive.rs too",
+    ),
+    (
+        "store/lib.rs",
         "changes",
         "the sync centre watches the library by it, and neue-pages' tests/sync.rs presses that",
     ),
