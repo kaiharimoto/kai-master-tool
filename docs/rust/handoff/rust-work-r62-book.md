@@ -6,7 +6,7 @@
   the mends taken out it finds 3,515 lost disks; with them none.
 - **Mended**: `adopt::settled` (many files at once, every folder on the way), `names_settled` in `neue-profile` behind every write, name and
   removal, `put_in_place` waits for the bytes it names, and a kept copy with no sums is not taken for a whole one.
-- **No workflow runs it.** It needs root and `strace`; the lead decides.
+- **`rust-power-cut.yml` runs it, by hand only.** It has not run yet: the lead turns it on.
 
 For `BUGS.md`:
 
@@ -18,7 +18,7 @@ For `BUGS.md`:
 | B803 | On the way back, what was agreed with sync since could stand beside the older library, or a removed journal be played into it, on a disk that keeps names in no order | `adopt.rs` | Mended |
 | B804 | A kept copy whose `sums.txt` was gone was taken for whole by a later start, and never goes back | `adopt.rs`, `move_attacks.rs` | Mended |
 | B805 | On a Mac, SQLite's own waiting stops at the drive's memory. `fullfsync` is on now; read, not tried | `neue-store/src/lib.rs` | Mended |
-| B806 | The Mac update script gives the new app its name with nothing waited for, and between its two `mv`s there is no app under that name. Kotlin's, ported as it is | `MacInstall.kt` | Open, the lead's |
+| B806 | The Mac update script gave the new app its name with nothing waited for, and between its two `mv`s there is no app under that name | `mac_install.rs`, `MacInstall.kt` | Mended in Rust (`sync` before and after, held by `neue-operator/tests/mac_script.rs`; the lane takes our lines out, `as_kotlin_writes`). The moment between the `mv`s stays, both apps beside it. Open in Kotlin, by the lead's word |
 
 # rust-work/r62-book: Ai in the Lounge's rooms (L5)
 
