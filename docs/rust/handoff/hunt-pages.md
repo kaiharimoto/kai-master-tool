@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B346.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B349.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -96,4 +96,7 @@
   off and on, its deck deleted. B342 (both apps) and B343 are mended. Test scores' ladder, series and lab, and Runs in Settings: 240 runs of
   50 steps, nothing found (a phone's Settings was not reached by them). The operator's section is read, not run.
 - **Seminars** (`seminars/`, the engine; the window does not begin one yet) and the duel's voice are read: B344 and B345, each made to fail, open in both.
-- **Waits**: speaking to Ai and a seminar's own window, for the lead's next base; `hunt/duel`'s next hash, to compile and read.
+- **Hearing, talk mode, the table's microphone and a seminar in one window** (the base `275df182c`): 1,100 random runs of 80 steps at five sizes, Ai turned
+  off, the deck deleted and the microphone gone in the middle. There was never more than one listener, none with Ai off, none over a seminar, and every
+  seminar begun was kept. B346 to B348 came of reading and are made to fail, open in both. A real microphone was not heard.
+- `hunt/duel`'s `4e7ba9642`: its Kotlin half is read, compiled and tested here, and passes.
