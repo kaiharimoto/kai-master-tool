@@ -77,3 +77,9 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 **R7.8g, this branch's half: done.** Three pieces, each recorded in `R7.md`: what needs no run (`ea9d563d9`, `7a69883b2`), Fine Tuning's lessons (`547f1a818`, critic A: yes), and the writing pass over a chapter
 (`a17621d04`, critic A: yes). Shootout's part is `r76b`'s and built, a course is `r76b`'s, the seminar `r712`'s. A new start of a lesson goes through `lessons::begins`, which sets its room in the guide.
 Not here: Kotlin refuses a reader's edit while a Heavy Swarm campaign writes the same guide on the desk; no edit in Rust asks that yet.
+- `hunt/pages`' B344 to B348 in Kotlin: **yes**, at `62a0bdf3a`. Seven planted mistakes got through their tests; `hunt/pages` has the list. The whole suite, Android and a real microphone were not tried.
+- r713's pages for a new session (`docs/rust/start/`): **yes**, at `09970c0b8`, with five small mends sent to its builder. A setting was added from the pages alone and compiled first time; "Add a key" and a real `--write` were not tried.
+
+**Built, for reviewer C:** where a waiting entry came from is said when it is read, a commit in each language. The lead has the rest by message. `sound_pins` is red on this branch alone, by its own seminar warning
+(21) not yet taken; `guest_law` is red on the base too, by five functions of Ai's face and the setup.
+**Next:** `rust-work/r72a-decks`' parts, from `e01661192`; then Ai's seat (`at_table.rs`, a cue that fails) and the four of Kotlin's crews' operator tests that are not in Rust by name.
