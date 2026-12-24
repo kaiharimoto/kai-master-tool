@@ -215,3 +215,5 @@ security session's.
   caught, no odd path or number got through. Two things to mend before the yes; they are in a message to its session and to the lead,
   and not here until they ship. Read only the mend when it comes. Not run by me: its lanes, clippy, the whole gate.
 - **Waiting on others**: r67c's six mends (still `911f334d8`), reviewer B's run for hunt/ai's Rust halves, R6.8b's mend.
+- **03:25 UTC. R6.8b's first four pieces hold** at `6342a1450`, and Kotlin's half of the same mends at `4fb99b8fb`
+  (`release-prep/security`). Told to the lead, both sessions too.
