@@ -31,7 +31,7 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   at the end of each input. A cue under way is waited for; one more is queued. Seats of Ai against Ai have keys and their guides.
 - **The panel's run with the app's tools** is `neue-pages/src/tools/` and `neue-app/src/talk.rs`; Stop closes a run's calls at the
   press (`Calls::ends`), so a tool or a "yes" that lands after it does nothing. Its proof is `neue-app`'s `tools_tests` and
-  `table_tests`, a real host over a made-up server on 127.0.0.1, and `neue-lanes`' `table_ai_pins` (125 lines held to Kotlin).
+  `table_tests`, a real host over a made-up server on 127.0.0.1, and `neue-lanes`' `table_ai_pins` (137 lines held to Kotlin).
 - **Another duel ends what was Ai's of the last** (B447 to B450, Kotlin's in `hunt/ai` cb88eb380, merged here): `Duels::other_duel`
   for a new duel, a "what if" and a backup; a line of Ai's stops with its duel; across the table neither a cue nor words typed there
   name the builder's deck, the list dealt to them is never guessed from, and `duel_combo` is its own seat's deck's.
@@ -42,6 +42,8 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   stand over the window, and `tests/common/decks.rs` allows for it.
 - **Not Kotlin's:** a replay opened over the table redacts Ai's words by the live table here, by the replay's in Kotlin
   (`DuelLog.kt`), where a held card's name could show.
-- **Next:** the fact-check after an answer of the panel's, and at the table after one to the person's own words, with its one turn
-  of correction: `neue_ai::helper` has the check itself.
+- **An answer is looked at once it landed** (`AiState::checks_the_last`, `Run::check` in `neue-app/src/talk.rs`, the check itself
+  `neue_ai::helper`): in a chat, and at the table for the person's own words alone. A wrong claim has the model say so once, in a run
+  of `Work::Correction`; that is not checked, and at the table it moves nothing. Proof: `neue-app/src/checks_tests.rs`.
+- **Next:** Ai's live face in the bar and in the log's head, where an empty badge stands.
 - **Decided:** a match begun in the millisecond of the last takes the next id, so no record is written over (Kotlin's would be).

@@ -218,7 +218,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-app/src/crews.rs", 1, "a question is taken back, for whoever asked it has ended"),
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
     ("wake(", "neue-app/src/scores.rs", 1, "a question of Test scores was graded, or the last of them"),
-    ("wake(", "neue-app/src/talk.rs", 1, "the run said something"),
+    ("wake(", "neue-app/src/talk.rs", 2, "the run said something, or an answer was looked at"),
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
     ("wake(", "neue-operator/src/window.rs", 1, "the window is asked something"),

@@ -188,6 +188,32 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "neue_pages::ai::state::checks_the_last, neue_ai::helper and neue-app's talk (an answer looked at, and put right once)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiHelpers.kt",
+        &[
+            "if (correcting) {",
+            "val table = s.mode == AiSession.MODE_DUEL && duelAsked",
+            "if (s.mode != AiSession.MODE_CHAT && !table) return",
+            "if (at < 0 || s.checks.any { it.turn == at }) return",
+            "if (model.runsOwnLoop) return",
+            "if (claims.isEmpty()) return@launch",
+            "val now = session?.takeIf { it.id == s.id } ?: return@launch",
+            "val next = now.copy(checks = now.checks + check, usage = now.usage + spent)",
+            "if (check.wrong.isNotEmpty() && !running) {",
+            "respond(corrected, connection, correction = true)",
+        ],
+    ),
+    (
+        "neue_pages::ai::state (when an answer is looked at)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiRun.kt",
+        &["} else if (problem == null && !wasStopped && pendingCompact == null) {"],
+    ),
+    (
+        "neue_pages::ai::panel (what it says while it looks)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiChat.kt",
+        &["ai.checking && !ai.running -> \"Checking its answer against the card text\""],
+    ),
+    (
         "neue_core::duel::turn_start::FOR_AI (what every cue tells Ai while the table draws)",
         "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/TurnStart.kt",
         &[
@@ -214,5 +240,5 @@ fn the_kotlin_lines_ai_at_the_table_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 125, "pinned lines were lost: {held}");
+    assert!(held >= 137, "pinned lines were lost: {held}");
 }
