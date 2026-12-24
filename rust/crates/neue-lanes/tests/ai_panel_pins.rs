@@ -27,8 +27,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "ai::playbook_series",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/PlaybookSeries.kt",
         &[
-            "if (field.isEmpty()) return \"The deck is in no web with other decks: the series plays against the web's field.\"",
-            "if (lines == 0) return \"No line of this deck's playbook is checked yet: there is nothing to order the search by.\"",
+            "if (field.isEmpty()) return no(\"The deck is in no web with other decks: the series plays against the web's field.\")",
+            "if (lines == 0) return no(\"No line of this deck's playbook is checked yet: there is nothing to order the search by.\")",
             "val attempt = PlaybookSeriesRecord.next(record(deck), printNow(deck))",
             "if (v == null) problem = \"Stopped before every deal was played: no verdict, and none is ever made from part of a run.\"",
             "h.ai.files.write(path(deck), \"${v.words}\\n${p.words}\\n\")",
