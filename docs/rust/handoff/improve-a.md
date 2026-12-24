@@ -53,9 +53,12 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - R7.12, R7.7b and R7.7d: **yes**, at `72f6ce462`, in the lead's base `39a44602d`; the record is in `R7.md`.
 - R7.3f, Ai against Ai (`rust-work/r78a`): **yes**, at `365228975`. The whole workspace's tests last ran at `784629d20`; after it, the tests of what changed, and clippy.
 - `hunt/ai`'s site mends: **yes**, at `99949e40a`. `hunt/platform`'s list of what the memory guard waits for: **yes**, at `e94f53243`.
-- The panel's run and Ai at the person's table (`rust-work/r78a`): **yes**, at `eba5ef056`. It owes tests: eight planted mistakes got through, five of them in `tools/told.rs`. The builder has the list.
+- The panel's run and Ai at the person's table (`rust-work/r78a`): **yes**, at `eba5ef056`. Joined. Its builder wrote `told.rs`'s missing tests (`told_tests.rs`), and the last two of the eight are here, in `tools_tests.rs`. Of the 37 planted mistakes the last 9 were not run.
 - The foil's drawing (`rust-work/r710a-sync`, B703's second half): **not yet**, at `b90293811`. A faded card vanishes from its second painting on, and it must take in `cce3cab5e`. For its next hash, plant mistakes in what
   decides that a kept picture still holds. `kept_probe.rs`, the test that found it, paints a pool card with all its copies in the deck twice and compares.
+- R7.8j, the lab from its window (`rust-work/r710a-sync`): **no**, at `d3e168fbf`, for two faults: *Keep* can change the guide with no Undo when the line that remembers it cannot be written (B731), and *Open both* opens
+  the first pair's books when the next pair is asked for while they are made. Its next hash is on `7e897b30b`, the same work on a newer base: read what changed there, and look for tests of both. Of 27 planted mistakes 19 were caught; the 8 that got through are missing tests.
+- B731 in Kotlin: `b5c793ebf`, with critic A. `tools_pins` is red for `Labs.kt` until the Rust half is joined; the pin moves with it. `LabFixtureTest` failed once while the machine was busy (a stopped run's cost) and passed 3 of 3 alone.
 - Done and passed by critic A: `key_scrub`'s dashes (`23206fefd`; its backslashes were not slow) and B715 in Kotlin (`4a54d21da`; `8eea6bb48` on it is the one line the critic asked for, not read again).
 - No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
@@ -68,5 +71,5 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 **Kotlin builds here** need the lead's `tools/rewrite/maven.sh` first. The parity run took 16 minutes. `:neue`'s desktop build needs no Android SDK: `./gradlew -Pmastertool.android=true -Pmastertool.web=false :neue:jvmTest`.
 
 **R7.8g, this branch's half: done.** Three pieces, each recorded in `R7.md`: what needs no run (`ea9d563d9`, `7a69883b2`), Fine Tuning's lessons (`547f1a818`, critic A: yes), and the writing pass over a chapter
-(`a17621d04`, critic A has it). Shootout's part is `r76b`'s and built, a course is `r76b`'s, the seminar `r712`'s. A new start of a lesson goes through `lessons::begins`, which sets its room in the guide.
+(`a17621d04`, critic A: yes). Shootout's part is `r76b`'s and built, a course is `r76b`'s, the seminar `r712`'s. A new start of a lesson goes through `lessons::begins`, which sets its room in the guide.
 Not here: Kotlin refuses a reader's edit while a Heavy Swarm campaign writes the same guide on the desk; no edit in Rust asks that yet.
