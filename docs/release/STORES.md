@@ -10,9 +10,9 @@ another thing's own id.
 
 | | Stores |
 | --- | ---: |
-| The Rust app cannot read these yet | 11 |
+| The Rust app cannot read these yet | 7 |
 | The format is ported, and nothing in the app opens the file yet | 6 |
-| The Rust app opens these | 65 |
+| The Rust app opens these | 69 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 3 |
 
@@ -21,14 +21,10 @@ another thing's own id.
 | Path | What it holds |
 | --- | --- |
 | `neue.lock` | Held while the app is open |
-| `ai/courses/pace.txt` | How fast the study reads pages |
-| `ai/swarm/desk.lock` | Held by the one app that runs campaigns |
 | `ai/credentials.*, ai/run/ (before 1.0.99)` | The keys' and the command-line apps' old places |
 | `browser/` | The course study's browser, with its logins |
-| `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left |
 | `recovered/*.ydkx` | A deck saved in a hurry when memory ran out |
 | `updates/neue-master-tool-*` | The installers kept to go back with, and their scripts |
-| `operator/log.jsonl, inbox.jsonl, channel.json, ...` | What Claude did at this desk, and what was said |
 | `operator/alive.json, update.log, quit` | What the old app's update script waits for ([R8](../rust/R8.md)) |
 | `operator/keep-running.*, the Startup folder's .vbs, LaunchAgents/*.plist` | Keep Neue running, and start it at log-in |
 
@@ -71,11 +67,13 @@ another thing's own id.
 | `ai/brain/*/admitted.json` | Which of Ai's code this device let in | `neue-pages/src/tools/code/library.rs` |
 | `ai/code/*/` | Ai's own code, by package, and what it read | `neue-pages/src/tools/code/library.rs` |
 | `ai/courses/*/` | A course studied: its plan, pages, notes, replays and pictures | `neue-pages/src/ai/course/studies.rs` |
+| `ai/courses/pace.txt` | How fast the study reads pages | `neue-pages/src/study/engine.rs` |
 | `ai/replays/` | The person's own DuelingBook replays | `neue-pages/src/ai/course/replays.rs` |
-| `ai/seminars/*/*.json` | A deck taught aloud, on one clock | `neue-pages/src/tools/seminars.rs` |
+| `ai/seminars/*/*.json` | A deck taught aloud, on one clock | `neue-pages/src/seminars/files.rs` |
 | `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote | `neue-ai/src/crews/reviews.rs` |
 | `ai/crewhistory/*/*.json` | Crews that ended, for the other devices | `neue-ai/src/crews/running.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-ai/src/swarm/mod.rs` |
+| `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
 | `ai/run/` | This device's own answers: schedules confirmed, routes seen, minutes a phone may use | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
@@ -107,11 +105,13 @@ another thing's own id.
 | `backups/unread/` | Stored documents that did not read, kept whole | `neue-pages/src/library.rs` |
 | `sync/state.json, seen.json, place.txt` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
 | `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |
+| `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left | `neue-pages/src/lounge/host.rs` |
 | `banlists/*.json` | Banlists by date, and where cards were printed | `neue-pages/src/banlists.rs` |
 | `field/latest.json, archive/` | Tournament lists last read | `neue-pages/src/field.rs` |
 | `logs/neue.log` | What the app did, a line at a time | `neue-host/src/log.rs` |
 | `crash.txt, last-crash.txt` | The last crash | `neue-host/src/crash.rs` |
 | `crashes/` | Every crash kept | `neue-host/src/crash.rs` |
+| `operator/log.jsonl, inbox.jsonl, channel.json, ...` | What Claude did at this desk, and what was said | `neue-operator/src/inbox.rs` |
 
 ## Made again when missing
 

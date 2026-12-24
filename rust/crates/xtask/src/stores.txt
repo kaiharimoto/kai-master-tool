@@ -110,7 +110,7 @@ ai/courses/pace.txt | How fast the study reads pages | opened | neue-pages/src/s
   neue/ai/course/CourseStudies.kt : courses/pace.txt
 ai/replays/ | The person's own DuelingBook replays | opened | neue-pages/src/ai/course/replays.rs :: replay_library::index
   core/ai/course/ReplayLibrary.kt : */*.json */*.md */library.json
-ai/seminars/*/*.json | A deck taught aloud, on one clock | opened | neue-pages/src/tools/seminars.rs :: seminar::FOLDER
+ai/seminars/*/*.json | A deck taught aloud, on one clock | opened | neue-pages/src/seminars/files.rs :: seminar::FOLDER
   core/ai/seminar/Seminar.kt : */*.json
 ai/crews/*/ | A crew's log, its agents' conversations and what they wrote | opened | neue-ai/src/crews/reviews.rs :: core::path
   core/ai/crew/CrewLog.kt : log-*.jsonl
@@ -324,7 +324,7 @@ operator/log.jsonl, inbox.jsonl, channel.json, ... | What Claude did at this des
   core/operator/DecisionLog.kt : settings.json
   core/operator/RunHours.kt : hours.json
   neue/operator/OperatorCenter.kt : @OperatorLog.FOLDER log.1.jsonl refused.jsonl
-  neue/operator/OperatorDecisions.kt : @OperatorLog.FOLDER log.1.jsonl
+  neue/operator/OperatorDecisions.kt : @at log.1.jsonl
   neue/operator/OperatorOperate.kt : @OperatorLog.FOLDER
   neue/operator/OperatorUnattended.kt : @OperatorLog.FOLDER
   neue/operator/OperatorHost.kt : log.1.jsonl log.jsonl refused.jsonl
