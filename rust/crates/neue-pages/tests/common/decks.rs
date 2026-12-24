@@ -254,7 +254,64 @@ impl Shot {
             "cover-material" => vec![[1700, 990, 1920, 1080]],
             _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
             _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
-            _ if self.page == "world" => self.taskbar_clock(),
+            _ if self.page == "world" => {
+                self.taskbar_clock().into_iter().chain(self.mixed_lines()).chain(self.pages()).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Lines of a document, or of what was found, with a medium word in them, and a combo's line on a board: they are set as an
+    /// answer of Ai's sets them, which is not here yet (R7.8b).
+    fn mixed_lines(&self) -> Vec<[i32; 4]> {
+        // The taskbar's clock and the face beside it, which is Ai's: with Ai on they stand further in.
+        const CLOCK: [i32; 4] = [1636, 1046, 1676, 1070];
+        const FACE: [i32; 4] = [1690, 1040, 1730, 1076];
+        let across = |top: i32, foot: i32| [0, top, self.number("width", 1920.0) as i32, foot];
+        match self.name.as_str() {
+            "app-lines" => vec![across(328, 360)],
+            "app-lines-phone" => vec![across(990, 1090)],
+            "library" | "library-dark" | "library-material" | "library-window" => vec![across(414, 480)],
+            // Ai's still mark by its name and by the line under them, and an answer with medium and slanted words in it.
+            "thoughts" | "thoughts-dark" => {
+                vec![
+                    [714, 234, 736, 253],
+                    [714, 494, 736, 513],
+                    [716, 520, 1210, 562],
+                    [726, 998, 750, 1021],
+                    CLOCK,
+                    FACE,
+                ]
+            }
+            "thoughts-window" => {
+                vec![
+                    [254, 258, 276, 277],
+                    [254, 518, 276, 537],
+                    [255, 544, 750, 586],
+                    [266, 884, 288, 906],
+                    CLOCK,
+                    FACE,
+                ]
+            }
+            "thoughts-tablet" => {
+                vec![
+                    [780, 540, 816, 572],
+                    [780, 1140, 816, 1172],
+                    [782, 1190, 1900, 1284],
+                    [804, 1404, 844, 1450],
+                    [1986, 1530, 2068, 1574],
+                    [2108, 1520, 2172, 1584],
+                ]
+            }
+            "thoughts-phone" => {
+                vec![[38, 654, 82, 696], [38, 1380, 82, 1420], [38, 1440, 1050, 1604], [780, 25, 880, 124]]
+            }
+            // When the last run was, and how many milliseconds it took.
+            "study" | "study-dark" => vec![[272, 826, 1690, 848]],
+            "library-tablet" => vec![across(940, 1050)],
+            "library-phone" => vec![across(1360, 1420)],
+            "library-search" => vec![across(204, 420)],
+            "library-search-phone" => vec![across(480, 1300)],
             _ => Vec::new(),
         }
     }
@@ -275,9 +332,7 @@ impl Shot {
         let (width, height) = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
         let d = self.number("density", 1.0) as i32;
         if self.arg("form") == Some("phone") {
-            // What the last of Ai's thoughts was is R7.6c's.
-            let thoughts = (self.name == "apps-switcher-phone").then_some([42, 432, 880, 485]);
-            return self.face().into_iter().chain(thoughts).collect();
+            return self.face().into_iter().collect();
         }
         // While Ai is at work it says the turn's time too.
         let clock = if self.arg("world-desk") == Some("working") { 100 } else { 60 };
@@ -488,6 +543,7 @@ impl Shot {
             framed.dispatch(Input::Tick);
         }
         self.on_the_desk(&mut framed);
+        self.in_the_app(&mut framed);
         self.set(&mut framed);
         self.read_by(&mut framed);
         self.offered(&mut framed);

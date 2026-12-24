@@ -229,7 +229,9 @@ impl Settings {
             return self.typed(app, input);
         }
         let typing = self.writing.is_some();
-        let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !typing));
+        // In a field of the topic's own a stroke is a stroke (`typing.any`).
+        let strokes = typing || self.forms.field().is_some();
+        let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !strokes));
         if find {
             if !typing {
                 self.write(app);
@@ -355,10 +357,8 @@ impl Page for Settings {
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => self.keys(app, &input),
             // A press on the page itself lets go of the field with the keys.
             Input::Pressed(_, _, Button::Primary, _) => {
-                let was = self.writing.take().is_some()
-                    | self.forms.let_go(app)
-                    | lab::lets_go(app)
-                    | lounge::lets_go(app);
+                let was =
+                    self.writing.take().is_some() | self.forms.let_go(app) | lab::lets_go(app) | lounge::lets_go(app);
                 Outcome { redraw: was, ..Outcome::default() }
             }
             _ => Outcome::default(),
@@ -406,7 +406,10 @@ impl Page for Settings {
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         match what {
             Unwind::SettingsNavigation => self.back(app),
-            Unwind::Focus => self.writing = None,
+            Unwind::Focus => {
+                self.writing = None;
+                self.forms.let_go(app);
+            }
             _ => {}
         }
     }

@@ -409,7 +409,7 @@ impl Shell {
             // A field takes the keys as it is pressed, and the caret goes where the press is.
             let name = press.name.clone();
             let before = if shift { self.caret_of(app, drawn, &name) } else { None };
-            outcome.with(self.choose(app, drawn, &name));
+            outcome.with(self.give_keys(app, drawn, &name));
             self.press_field(app, drawn, (&name, at, time), before);
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
@@ -872,12 +872,14 @@ impl Shell {
                 if down.name != crate::builder::SEARCH {
                     app.builder.let_go_of_search();
                 }
-                outcome.with(self.choose(app, drawn, &down.name));
-                // In a field the caret goes where the finger was.
                 let at = (finger.x, finger.y);
                 if drawn.placed.pressed(at.0, at.1).is_some_and(|(press, _)| press.text && press.name == down.name) {
+                    // In a field the caret goes where the finger was.
+                    outcome.with(self.give_keys(app, drawn, &down.name));
                     self.press_field(app, drawn, (&down.name, at, time), None);
                     self.release_field();
+                } else {
+                    outcome.with(self.choose(app, drawn, &down.name));
                 }
             }
         }

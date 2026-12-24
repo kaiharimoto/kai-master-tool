@@ -814,16 +814,24 @@ fn lineage(path: &Lexical) -> Vec<(u64, u64)> {
 /// one. `roots` are the Kotlin folders that are there, each with its identity and the identities above it.
 fn identified(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
     let Some(mine) = identity(Path::new(&path.text())) else { return Ok(()) };
-    let above_me = lineage(path);
-    for (root, id, above_root) in roots {
-        if above_me.contains(id) {
-            return Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Within });
+    within_none(path, roots)?;
+    match roots.iter().find(|(_, _, above_root)| above_root.contains(&mine)) {
+        Some((root, _, _)) => {
+            Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Holds })
         }
-        if above_root.contains(&mine) {
-            return Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Holds });
-        }
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// The first half of [`identified`]: `path` is not one of the Kotlin app's folders, nor inside any of them.
+fn within_none(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
+    let above_me = lineage(path);
+    match roots.iter().find(|(_, id, _)| above_me.contains(id)) {
+        Some((root, _, _)) => {
+            Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Within })
+        }
+        None => Ok(()),
+    }
 }
 
 /// The Kotlin folders of `roots` that are there, with their identities.
@@ -1028,7 +1036,7 @@ impl DataRoot {
         }
         inspect(&real_path)?;
         inspect_deep(&real_path)?;
-        identified_or_above(&real, &known)?;
+        identified_or_beside(&real, &known)?;
 
         // The first write, a folder at a time. Everything is then checked once more on what is really there, since
         // the checks above and the making are not one step.
@@ -1191,6 +1199,28 @@ impl DataRoot {
         io::Write::write_all(&mut file, bytes).map_err(|error| io(&target, &error))
     }
 
+    /// [`DataRoot::append`] for a journal: a last line that a crash cut off is ended first, so that it alone is lost, and what
+    /// is added is on the disk before this returns.
+    pub fn append_line(&self, relative: &str, line: &[u8]) -> Result<(), Refusal> {
+        let target = self.inside(relative)?;
+        let opened = fs::OpenOptions::new().read(true).append(true).create(true).open(&target);
+        let mut file = opened.map_err(|error| io(&target, &error))?;
+        if self.inside(relative)? != target || !is_the_file_at(&file, &target) {
+            return Err(Refusal::Outside { path: relative.to_string() });
+        }
+        let mut add = || {
+            let mut last = *b"\n";
+            if file.metadata()?.len() > 0 {
+                io::Seek::seek(&mut file, io::SeekFrom::End(-1))?;
+                io::Read::read_exact(&mut file, &mut last)?;
+            }
+            let whole = if last == *b"\n" { line.to_vec() } else { [b"\n", line].concat() };
+            io::Write::write_all(&mut file, &whole)?;
+            file.sync_all()
+        };
+        add().map_err(|error| io(&target, &error))
+    }
+
     /// How many bytes a file inside the folder holds.
     pub fn size(&self, relative: &str) -> Result<u64, Refusal> {
         let path = self.inside(relative)?;
@@ -1309,6 +1339,23 @@ fn identified_or_above(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
             return identified(&folder, roots);
         }
         current = folder.parent();
+    }
+    Ok(())
+}
+
+/// [`identified`] on a data folder that is there. One that is still to be made is judged by the nearest folder above it
+/// that is: that one may hold the Kotlin app's folder, as the folder of every app's data does where the two apps lie side
+/// by side, but may not be inside one. What is then made is checked by itself ([`make`], and [`identified`] after it).
+fn identified_or_beside(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
+    if identity(Path::new(&path.text())).is_some() {
+        return identified(path, roots);
+    }
+    let mut above = path.parent();
+    while let Some(folder) = above {
+        if identity(Path::new(&folder.text())).is_some() {
+            return within_none(&folder, roots);
+        }
+        above = folder.parent();
     }
     Ok(())
 }

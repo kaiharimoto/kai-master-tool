@@ -777,6 +777,8 @@ struct Preview {
     #[cfg(target_os = "macos")]
     bar: Option<menu::MenuBar>,
     failed: bool,
+    /// The system asked the app to stop.
+    stopped: bool,
 }
 
 impl Preview {
@@ -847,6 +849,7 @@ impl ApplicationHandler<AppEvent> for Preview {
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: AppEvent) {
         if matches!(event, AppEvent::Stopped) {
+            self.stopped = true;
             event_loop.exit();
             return;
         }
@@ -856,6 +859,11 @@ impl ApplicationHandler<AppEvent> for Preview {
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
+        let again = self.app.as_ref().is_some_and(|app| app.again);
+        if !(again || self.stopped || self.failed) {
+            crashes::quitting();
+        }
         if let Some(app) = &mut self.app {
             app.closing();
         }
@@ -924,6 +932,7 @@ fn main() -> std::process::ExitCode {
         #[cfg(target_os = "macos")]
         bar: None,
         failed: false,
+        stopped: false,
     };
     match event_loop.run_app(&mut preview) {
         Ok(()) if preview.failed => std::process::ExitCode::FAILURE,
@@ -1020,6 +1029,15 @@ mod tests {
         ] {
             assert_eq!(own().matches(line).count(), 1, "{line}");
         }
+    }
+
+    #[test]
+    fn only_the_persons_quit_is_written_down() {
+        let exiting = own().split("    fn exiting(").nth(1).expect("it ends");
+        let (before, after) = exiting.split_once("crashes::quitting();").expect("it says so");
+        assert!(before.contains("if !(again || self.stopped || self.failed) {") && after.contains("app.closing();"));
+        assert!(own().contains("self.stopped = true;\n            event_loop.exit();"));
+        assert_eq!(own().matches("crashes::quitting()").count(), 1);
     }
 
     #[test]

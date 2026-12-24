@@ -185,6 +185,8 @@ fn a_result_has_the_pools_menu_and_nothing_under_the_pop_out_hears_it() {
 fn what_the_card_is_filed_under_narrows_the_results_here_and_not_the_pool() {
     let mut w = open(DESK);
     w.click(studio::QUERY);
+    w.hands.chooses("the pop-out's search");
+    (0..2).for_each(|_| w.key("backspace"));
     w.typed("ledger");
     w.key("enter");
     w.click("studio:by:race");
@@ -343,6 +345,8 @@ fn a_range_typed_narrows_the_results_and_the_search_is_kept_with_it() {
     let every = w.said().iter().filter(|s| s.as_str() == "60").count();
     assert!(every > 0, "all sixty: {:?}", w.said());
     w.click("studio:filter:atk:low");
+    w.hands.chooses("a filter's field");
+    (0..2).for_each(|_| w.key("backspace"));
     w.typed("2000");
     w.settled();
     let few = rows(&w);

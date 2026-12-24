@@ -45,7 +45,7 @@ impl Group for Edits {
             "open_deck" => must("deck_id").and_then(|id| open_deck(desk.app, id)),
             "new_deck" => must("name")
                 .and_then(|name| new_deck(desk.app, name, &strings("main"), &strings("extra"), &strings("side"))),
-            "edit_deck" => Ok(edit_deck(desk, &tool_spec::objects(i, "ops"))),
+            "edit_deck" => edit_deck(desk, &tool_spec::objects(i, "ops")),
             "set_groups" => {
                 let replace = tool_spec::bool(i, "replace").unwrap_or(false);
                 let show = tool_spec::bool(i, "show").unwrap_or(true);
@@ -110,7 +110,9 @@ fn show_in_pool(app: &mut App, i: &Object) -> Answer {
         return Answer::ok("The pool shows every card.", "Cleared the pool's search");
     }
     let query = tool_spec::string(i, "query");
-    let filter = CardFilter { sort: neue_core::search::card_filter::CardSort::Relevance, ..filter_of(&app.builder, i) };
+    // The list on show and the order it is in are the person's; the rules in force are asked for as the pool is searched.
+    let now = app.builder.filter.clone();
+    let filter = CardFilter { only_ids: now.only_ids.clone(), sort: now.sort, ..filter_of(&app.builder, i) };
     app.builder.query = query.unwrap_or_default().to_string();
     app.builder.set_filter(filter);
     let of = query.map(|q| format!(" for \u{201c}{q}\u{201d}")).unwrap_or_default();
@@ -234,21 +236,29 @@ fn copies(deck: &Deck, section: DeckSection, id: CardId) -> usize {
 }
 
 /// `applyOps`: ops as `edit_deck` reads them, in order.
-fn apply_ops(state: &BuilderState, base: &Deck, ops: &[&Object]) -> Applied {
+///
+/// Broken down, as Kotlin's is, on a move of a card that stands nowhere to be moved from.
+fn apply_ops(state: &BuilderState, base: &Deck, ops: &[&Object]) -> Result<Applied, String> {
     let mut out = Applied { deck: base.clone(), done: Vec::new(), problems: Vec::new() };
     for op in ops {
-        apply(state, &mut out, op);
+        apply(state, &mut out, op)?;
     }
-    out
+    Ok(out)
 }
 
-fn apply(state: &BuilderState, out: &mut Applied, op: &Object) {
+fn apply(state: &BuilderState, out: &mut Applied, op: &Object) -> Result<(), String> {
     let string = |key: &str| tool_spec::string(op, key);
     let Some((kind, word)) = string("op").zip(string("card")) else {
-        return out.problems.push("An op needs op and card.".into());
+        {
+            out.problems.push("An op needs op and card.".into());
+            return Ok(());
+        };
     };
     let (card, written) = match card_words::resolve(word, &state.cards) {
-        Resolved::Unknown { text, suggestions } => return out.problems.push(unknown(&text, &suggestions)),
+        Resolved::Unknown { text, suggestions } => {
+            out.problems.push(unknown(&text, &suggestions));
+            return Ok(());
+        }
         Resolved::Found { card, count, guessed, explicit } => {
             if guessed {
                 out.problems.push(format!("Read \u{201c}{word}\u{201d} as {}.", card.name));
@@ -308,13 +318,16 @@ fn apply(state: &BuilderState, out: &mut Applied, op: &Object) {
         }
         "move" => {
             let Some(to) = string("to_section").map(|to| section_of(Some(to), card)) else {
-                return out.problems.push(format!("A move of {name} needs to_section."));
+                {
+                    out.problems.push(format!("A move of {name} needs to_section."));
+                    return Ok(());
+                };
             };
             let held = |s: &DeckSection| *s != to && out.deck.section(*s).contains(&card.id);
             let from = string("section").map(|from| section_of(Some(from), card));
             // Kotlin's `first`, which throws when the card is nowhere else.
             let from = from.or_else(|| DeckSection::ENTRIES.into_iter().find(held));
-            let Some(from) = from else { panic!("Collection contains no element matching the predicate.") };
+            let from = from.ok_or("Collection contains no element matching the predicate.")?;
             let mut moved = 0;
             for _ in 0..count.unwrap_or(1).clamp(1, 3) {
                 match deck_editor::move_copy(&out.deck, card, from, to) {
@@ -333,22 +346,23 @@ fn apply(state: &BuilderState, out: &mut Applied, op: &Object) {
         }
         kind => out.problems.push(format!("Unknown op {kind}.")),
     }
+    Ok(())
 }
 
 fn first_three(done: &[String]) -> String {
     done.iter().take(3).map(String::as_str).collect::<Vec<_>>().join(", ")
 }
 
-fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Answer {
+fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Said {
     if ops.is_empty() {
-        return Answer::fail("No ops given.");
+        return Ok(Answer::fail("No ops given."));
     }
     let before = desk.app.builder.deck.clone();
-    let a = apply_ops(&desk.app.builder, &before, ops);
+    let a = apply_ops(&desk.app.builder, &before, ops)?;
     // Claude at the desk: a change that takes back or does again what the person decided is theirs.
     let id = desk.app.builder.deck_id.clone();
     if let Some(why) = desk.law().and_then(|law| law.change(desk.app, id.as_deref(), (&before, &a.deck))) {
-        return Answer::fail(why);
+        return Ok(Answer::fail(why));
     }
     let (done, now) = (a.done, a.deck);
     if !done.is_empty() {
@@ -368,7 +382,7 @@ fn edit_deck(desk: &mut Desk<'_>, ops: &[&Object]) -> Answer {
         content += &format!("\nWhat the cut breaks \u{2014} check these lines:\n{}", deck_dependents::report(&broke));
     }
     let summary = if done.is_empty() { "Changed nothing".into() } else { units(&done.join(", "), 140) };
-    Answer { is_error: done.is_empty() && !a.problems.is_empty(), ..Answer::ok(content, summary) }
+    Ok(Answer { is_error: done.is_empty() && !a.problems.is_empty(), ..Answer::ok(content, summary) })
 }
 
 /// `cutBreaks`: what a change breaks of a deck's lines: the combos and the playbook's lines that used a card whose last copy
@@ -474,7 +488,7 @@ fn deck_propose(desk: &mut Desk<'_>, i: &Object) -> Said {
     if raw.is_empty() {
         return no("A proposal needs its ops.".into());
     }
-    let tried = apply_ops(state, &base, &raw);
+    let tried = apply_ops(state, &base, &raw)?;
     if tried.done.is_empty() {
         let problems = tried.problems.join(" ");
         let problems = if kotlin::is_blank(&problems) { "check the cards and sections." } else { &problems };
@@ -558,7 +572,9 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
     }
     let before = app.builder.deck.clone();
     let ops: Vec<Object> = p.ops.iter().map(op_of).collect();
-    let a = apply_ops(&app.builder, &before, &ops.iter().collect::<Vec<_>>());
+    let Ok(a) = apply_ops(&app.builder, &before, &ops.iter().collect::<Vec<_>>()) else {
+        return "It could not be applied.".into();
+    };
     if a.done.is_empty() {
         return format!("Nothing changed: {}", a.problems.join(" "));
     }
@@ -572,7 +588,8 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
         to_print: Some(print(cards, &a.deck)),
         ..p.clone()
     };
-    if let Err(why) = keep_proposal(app, &applied) {
+    let kept = keep_proposal(app, &applied);
+    if let Err(why) = files::or_say(app, &proposals::path(&p.deck_id), kept) {
         return format!("Applied, but the proposal could not be kept: {why}");
     }
     let problems = if a.problems.is_empty() { String::new() } else { format!(" ({})", a.problems.join(" ")) };

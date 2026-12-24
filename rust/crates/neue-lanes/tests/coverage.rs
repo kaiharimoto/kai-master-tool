@@ -2345,7 +2345,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
     ),
     ("ai/report/book/guide_book.rs", "blocks", "what every part of a guide is found by, from hero to its review"),
-    ("ydk/deck_exports.rs", "base64", "ydke_encode writes a deck through it, which the lane ydke asks"),
     ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
@@ -2955,6 +2954,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/calc/calc.rs", "LARGEST", "choose, at_least and at_most refuse a count past it"),
     ("ai/chat.rs", "of_context", "ChatTurn::user puts the page and AiSession::sent the summary through it"),
     ("ai/tool_tiers.rs", "lang", "runs_python reads a path's language through it, which ai-tiers' calls ask"),
+    (
+        "ai/tool_tiers.rs",
+        "runs_in",
+        "runs_python and the operator's tool_refusal read a path through it, which ai-tiers and operator-reach ask",
+    ),
     ("ai/trace/run_trace.rs", "feed", "Traced::event feeds every event of a traced run through it"),
     ("ai/trace/run_trace.rs", "served", "feed and Traced::turn_event keep the model said to answer through it"),
     ("ai/trace/run_trace.rs", "retry", "feed counts every retry through it"),

@@ -116,6 +116,14 @@ fn step(does: &str, with: &str, beside: &Path, me: &Path, at: usize) {
                 process::exit(1);
             }
         }
+        // One that carries a conversation on begins to answer, and hears what was queued.
+        "queued" => {
+            if env::args().any(|a| a == "--resume") {
+                let _ = heard();
+                say(&format!("{with}\n"));
+                note(beside, "queued", &heard());
+            }
+        }
         "tool" => note(beside, with, &tool(at)),
         "exit" => process::exit(with.parse().expect("a code")),
         other => panic!("no step {other}"),

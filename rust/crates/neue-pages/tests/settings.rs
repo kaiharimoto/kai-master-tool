@@ -282,11 +282,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let mut window = desk();
     let absent = "Not in this version yet. The app you have now has it.";
     let said = |window: &Window| window.said().iter().filter(|said| *said == absent).count();
-    let whole = [
-        (SettingsTopic::Connections, 4),
-        (SettingsTopic::Permissions, 3),
-        (SettingsTopic::Operator, 11),
-    ];
+    let whole = [(SettingsTopic::Connections, 4), (SettingsTopic::Permissions, 3), (SettingsTopic::Operator, 11)];
     for (topic, many) in whole {
         turn(&mut window, topic);
         assert_eq!((said(&window), pressable(&window)), (many, Vec::new()), "{}", topic.title());
@@ -706,7 +702,7 @@ fn the_diagnostics_file_is_gathered_said_and_handed_over() {
         let mut one = zip.by_index(at).expect("an entry");
         let mut text = String::new();
         std::io::Read::read_to_string(&mut one, &mut text).expect("words");
-        texts.push((one.name().to_string(), text));
+        texts.push((one.name().expect("a name").into_owned(), text));
     }
     let names: Vec<&str> = texts.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["about.txt", "logs/neue.log", "traces/2026-12-21.jsonl"]);

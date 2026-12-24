@@ -128,14 +128,14 @@ internal object TestHolders {
         /** The pool, when it is another than the seeded one (the tools' fixture: made-up cards alone). */
         cards: List<Card>? = null,
         clock: () -> Long = System::currentTimeMillis,
+        /** What is stored before the app opens on it. */
+        fill: suspend (DeckRepository, PreferencesRepository) -> Unit = { _, _ -> },
         picked: ImportedFile? = null,
         opened: (JdbcSqliteDriver) -> Unit = {},
         library: CoroutineDispatcher = Dispatchers.IO,
         stored: Map<String, String> = emptyMap(),
         unread: Unread = Unread.NOWHERE,
         under: (MasterToolDatabase) -> Unit = {},
-        /** What is saved before the app opens on it, through the app's own repositories. */
-        saved: suspend (DeckRepository, PreferencesRepository) -> Unit = { _, _ -> },
     ): NeueHolders {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
         opened(driver)
@@ -158,7 +158,7 @@ internal object TestHolders {
                     atk = 0L, def = 0L, level = if (s.frame == "link") null else 4L,
                     linkValue = if (s.frame == "link") 4L else null, linkMarkers = "", pendulumScale = null, archetype = null,
                     imageUrl = null, imageUrlSmall = null, tcgBanStatus = s.tcg, ocgBanStatus = "UNLIMITED", alternateIds = (listOf(s.id) + s.alts).joinToString(","),
-                                                                                                             konamiId = null, tcgDate = null, ocgDate = null, formats = "", genesysPoints = null,
+                    konamiId = null, tcgDate = null, ocgDate = null, formats = "", genesysPoints = null,
                 )
             }
         }
@@ -166,7 +166,7 @@ internal object TestHolders {
         val offline = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
         val decks = DeckRepository(database = database, clock = clock, ioDispatcher = library, unread = unread)
         val preferences = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO, unread = unread)
-        runBlocking { saved(decks, preferences) }
+        runBlocking { fill(decks, preferences) }
         val deps = AppDependencies(
             cardRepository = CardRepository(database = database, api = YgoProDeckApi(offline), clock = clock, ioDispatcher = Dispatchers.IO),
             deckRepository = decks,

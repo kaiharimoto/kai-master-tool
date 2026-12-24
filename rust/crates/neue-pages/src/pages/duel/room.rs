@@ -163,7 +163,7 @@ impl Duels {
     }
 
     /// Another choice of them.
-    pub(crate) fn watches(&mut self, sight: usize) {
+    pub(crate) fn sees_as(&mut self, sight: usize) {
         if let Some(room) = self.net.room.as_mut().filter(|_| sight < SIGHTS.len()) {
             room.sight = sight;
             self.turned();

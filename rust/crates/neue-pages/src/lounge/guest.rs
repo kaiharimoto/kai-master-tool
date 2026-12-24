@@ -414,7 +414,7 @@ pub(crate) fn follow(app: &mut App) -> bool {
         }
         app.with(|duels: &mut Duels, _| {
             if duels.watching() && duels.watch_sight() != guest.sight {
-                duels.watches(guest.sight);
+                duels.sees_as(guest.sight);
             }
         });
         if guest.prefs.as_ref() != Some(&app.settings().duel) {
