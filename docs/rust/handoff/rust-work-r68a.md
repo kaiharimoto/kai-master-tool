@@ -17,6 +17,8 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - **The sight of the window** (`sight.rs`, `window.rs`): the picture, a part of it, what moved, and its tree. The window
     answers between two events, hidden or not, and owes the screen no frame for it.
   - **Settings' section and the bar's Claude** (`neue-pages/src/operator.rs`, `pages/settings/operator.rs`).
+- **One store of keys**: the phone's door (R6.7b) and Claude's each made one of their own over the same file, and two that write
+  could lose a key. `neue-app/src/main.rs` makes the one and a test there counts it. R6.7c takes the same.
 - **The preview never takes the shipping app's place**: Kotlin's port, 47617, becomes 47619 (`port_here`); a client keeps it as
   `neue-desk-preview`; its folder, lock and keys are the preview's own. Two apps can be on at once.
 - **Next, once R6.7c and R6.7d are in**, and where each joins:
@@ -86,6 +88,10 @@ Brief: `docs/harness/briefs/r714.md`.
   wait, wake and frame asked for, however it is written; `main.rs` is held to what it passes on. An empty deck that was
   never saved holds nothing up.
 - **Reviewed**: improve-a said yes at `0b936bc1e`.
+- **To merge without the operator**: `934bf6c4e`, which this branch holds too. It has the lead's branch of 24 December in it.
+- **Joins with `hunt/platform`'s `key_scrub.rs`** (Kotlin's `KeyScrub`, on the lead's branch since; pinned here as it stands):
+  `Log::event` is to scrub keys, then what stands in quotes, then folders; and `diagnostics::zip` keys kept here
+  (`withheld::keys`), then what reads as one, then folders. Neither leaves a key out by its look until then.
 - **The soak** draws every page there is on a desk, a tablet and a phone, at rest and with everything moving, and fails a
   page that grows by more than 8 MB three times over. CI runs it short on every system, as a test of `neue-app`. By hand:
   `NEUE_SOAK_FRAMES=100000 NEUE_SOAK_WINDOW=desk cargo test --release -p neue-app soak -- --nocapture --test-threads=1`.

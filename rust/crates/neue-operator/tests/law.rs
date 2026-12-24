@@ -140,7 +140,10 @@ fn no_action_palette_or_command_turns_it_on() {
 fn it_is_started_from_the_apps_lifetime() {
     // As the app is read, before any window or page, and made to match its switches between two events.
     let main = shipped().into_iter().find(|(name, _)| name == "neue-app/src/main.rs").expect("the app").1;
-    assert!(main.contains("operator::begin(&mut host.app, proxy)") && main.contains("operator.follow(&mut self.host)"));
+    assert!(
+        main.contains("operator::begin(&mut host.app, proxy, secrets)")
+            && main.contains("operator.follow(&mut self.host)")
+    );
     assert_eq!(holding(&["neue-app/src/"], &["operator::begin("]), Vec::<String>::new());
 }
 
