@@ -347,15 +347,16 @@ impl PhoneRemote {
             })
         })();
         match opened {
-            Ok(_) if over.load(Ordering::SeqCst) && self.state().turn == turn => {
-                let why = unreachable(ENDED);
-                self.change(|s| s.seen.note = Some(why.clone()));
-                Err(why)
-            }
             Ok(link) => {
+                let mut ended = false;
                 let late = self.change(|s| {
                     // Let go of while it was being opened.
                     if s.turn != turn {
+                        return Some(link);
+                    }
+                    // Ended already. It says so before it looks here, so one of the two always sees the other.
+                    if over.load(Ordering::SeqCst) {
+                        (ended, s.lost, s.seen.note) = (true, true, Some(unreachable(ENDED)));
                         return Some(link);
                     }
                     s.closes = Some(link.closes());
@@ -364,7 +365,7 @@ impl PhoneRemote {
                     None
                 });
                 drop(late);
-                Ok(())
+                if ended { Err(unreachable(ENDED)) } else { Ok(()) }
             }
             Err(why) => {
                 let why = unreachable(&why);
