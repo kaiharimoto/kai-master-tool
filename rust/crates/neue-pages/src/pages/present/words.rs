@@ -4,7 +4,7 @@
 use neue_core::kotlin;
 use neue_core::present::edit::rich_text;
 use neue_core::present::present_codec::geometry;
-use neue_core::present::present_model::Element;
+use neue_core::present::present_model::{Element, Presentation};
 use neue_core::present::stage::webcam_layout::Box;
 use neue_core::present::themes;
 use neue_kit::text::Raster;
@@ -15,7 +15,7 @@ use crate::present::marks::Written;
 use crate::present::paint::words::{self, Laid, Setting};
 
 /// What a stretch of typing is called in Undo.
-pub(super) const TYPING: &str = "Type";
+const TYPING: &str = "Type";
 
 /// The words being written: whose, and from where to where of them is picked, in UTF-16 units.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,6 +90,14 @@ impl Words {
 
     fn text(&self, present: &Presentations) -> Option<Vec<u16>> {
         Some(plain(present.slide()?.element(&self.id)?).encode_utf16().collect())
+    }
+
+    /// Whether the last step, or with `on` the one undone last, is typing in these words and in no others.
+    pub(super) fn typed(&self, present: &Presentations, on: bool) -> bool {
+        let ((undoes, redoes), (undone, redone)) = (present.steps(), present.beside());
+        let (label, then) = if on { (redoes, redone) } else { (undoes, undone) };
+        let says = |p: &Presentation| p.slides.iter().find_map(|slide| slide.element(&self.id)).map(plain);
+        label == Some(TYPING) && then.and_then(says) != present.open().and_then(|p| says(p))
     }
 
     /// The words picked.

@@ -516,6 +516,12 @@ impl Presentations {
         (self.history.undo_label(), self.history.redo_label())
     }
 
+    /// The talk as Undo would leave it, and as Redo would.
+    pub fn beside(&self) -> (Option<&Presentation>, Option<&Presentation>) {
+        let (undone, redone) = self.history.beside();
+        (undone.map(|p| &**p), redone.map(|p| &**p))
+    }
+
     /// `rename(name)`.
     pub fn rename(&mut self, name: &str) {
         if !neue_core::kotlin::is_blank(name) {

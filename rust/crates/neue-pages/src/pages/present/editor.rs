@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use super::canvas::{self, Canvas};
 use super::sorter::{self, Carry};
-use super::words::{TYPING, Words};
+use super::words::Words;
 use super::{Start, bar, form, menus, props};
 use crate::desk::{Button, Input};
 use crate::fingers::FingerPhase;
@@ -336,8 +336,7 @@ impl Editor {
                 if ctrl && ["y", "z"].contains(&key) {
                     // The words' own Undo, as any field's: what was typed, and nothing done before it.
                     let on = key == "y" || shift;
-                    let (undoes, redoes) = present.steps();
-                    if if on { redoes } else { undoes } == Some(TYPING) {
+                    if words.typed(present, on) {
                         _ = if on { present.redo() } else { present.undo() };
                     }
                     return true;

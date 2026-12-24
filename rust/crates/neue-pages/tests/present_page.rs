@@ -513,6 +513,32 @@ fn a_stretch_of_typing_is_one_step_and_the_caret_stays_in_the_words_when_it_is_u
 }
 
 #[test]
+fn undo_in_words_just_opened_leaves_what_was_typed_in_others() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    writing(&mut window);
+    window.typed("Typed here");
+    window.hands.app.with(|present: &mut Presentations, _| {
+        present.selection = vec!["s".into()];
+        present.writing = Some("s".into());
+    });
+    window.settled();
+    let undo = |window: &mut Window| {
+        window.hands.dispatch(Input::Key("z", true, false, false));
+    };
+    undo(&mut window);
+    assert_eq!(element(&window, "t").plain_text(), "Typed here");
+    window.typed("And there");
+    undo(&mut window);
+    undo(&mut window);
+    assert_eq!(
+        (element(&window, "t").plain_text(), element(&window, "s").plain_text()),
+        ("Typed here".into(), String::new())
+    );
+    window.hands.dispatch(Input::Key("y", true, false, false));
+    assert_eq!(element(&window, "s").plain_text(), "And there");
+}
+
+#[test]
 fn a_press_on_words_that_are_turned_puts_the_caret_where_they_are_seen() {
     let mut window = blank(Form::Desk, (1920, 1080), 1.0);
     window.hands.app.with(|present: &mut Presentations, _| {
