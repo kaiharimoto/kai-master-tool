@@ -313,3 +313,21 @@ fn a_folder_that_comes_back_without_a_file_is_kept_as_it_is_then() {
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(kept)) if kept.place == "backups/before-1.3.3"));
     assert_eq!(start::kept(&root), ["backups/before-1.3.3"]);
 }
+
+/// The data folder is itself the place a drive is mounted on, and that place is empty while the drive is away: this cannot be told
+/// from somebody new (`docs/rust/handoff/release-prep-installs.md`), so the app opens. The data is as it was once it is back.
+#[test]
+fn an_empty_place_opens_as_new_and_the_data_that_comes_back_is_kept_whole() {
+    let drive = tempfile::tempdir().expect("a folder");
+    let (own, away, under) = (drive.path().join("data"), drive.path().join("away"), drive.path().join("under"));
+    fs::create_dir(&own).expect("made");
+    drop(home(&own, "1.3.3", 2));
+    fs::rename(&own, &away).expect("away");
+    fs::create_dir(&own).expect("the place");
+    let root = DataRoot::open_taken_at(&own).expect("its place");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+    // The mount covers what was made there.
+    fs::rename(&own, &under).expect("covered");
+    fs::rename(&away, &own).expect("back");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(kept)) if kept.files == 2));
+}
