@@ -201,8 +201,7 @@ fn the_studys_browser_reads_a_guide_and_presses_what_reveals_it() {
     // A window a press opens is closed, and the study's own page stays as it was.
     assert_eq!(b.press(named("Another window").handle, &yes), Ok(None));
     assert_eq!(b.here().expect("here").title, "Going first");
-    // One that comes later stands in front and stays there, for whoever sits at the computer may be typing; a picture is of the
-    // study's page all the same.
+    // One that comes later is closed before a picture, and every picture after it is of the study's page.
     assert_eq!(b.press(named("A late window").handle, &yes), Ok(None));
     thread::sleep(Duration::from_secs(3));
     assert!(b.screenshot().is_ok_and(|png| png.starts_with(b"\x89PNG")));
