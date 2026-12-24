@@ -27,7 +27,7 @@ use crate::webs::Webs;
 use crate::world::Worlds;
 
 /// `Persona`'s key now: Ai, Chessy, or Chessy with cat mode.
-fn voice(app: &App) -> &'static str {
+pub(crate) fn voice(app: &App) -> &'static str {
     let prefs = &app.settings().ai;
     chessy_voice::key(&prefs.persona, prefs.cat_mode)
 }
@@ -113,7 +113,7 @@ pub(crate) fn message(
 }
 
 /// `host.situation()`: the date, the device, the page and what is open on it.
-fn situation(app: &mut App, session: &AiSession) -> Vec<String> {
+pub(crate) fn situation(app: &mut App, session: &AiSession) -> Vec<String> {
     let at = now();
     let days = (at + (app.zone)(at)).div_euclid(86_400_000);
     // The first of January 1970 was a Thursday.
@@ -205,7 +205,7 @@ fn on_the_page(app: &mut App, page: PageId) -> Option<String> {
 
 /// `guideEntries(deck)`: each entry with a number wears what its proof says now; one worked out on another deck than the
 /// builder's is marked so, and kept so.
-fn entries(app: &App, deck: &str) -> Vec<String> {
+pub(crate) fn entries(app: &App, deck: &str) -> Vec<String> {
     let doc = files::read(app, &ai_memory::path(MemoryKind::Guide, Some(deck))).map(|text| ai_memory::parse(&text));
     let Some(doc) = doc.filter(|doc| !doc.entries.is_empty()) else { return Vec::new() };
     let mut proofs = ledger::read(files::read(app, &ledger::path(deck)).as_deref());

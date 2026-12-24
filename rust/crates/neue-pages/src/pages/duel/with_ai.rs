@@ -12,6 +12,8 @@ use neue_core::duel::net::duel_host;
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::worlds::Prior;
 
+use super::answering::Answering;
+use super::at_table::{Cue, Keys, Want};
 use super::duels::{Acting, Duels};
 use super::reviews::{field_of, prior_of, version_in_use};
 use super::store::Kept;
@@ -22,6 +24,8 @@ use crate::shell::App;
 pub(crate) struct Opponent {
     pub duel: String,
     pub name: String,
+    /// The deck's id, by which the playbook's notes on it are found.
+    pub deck_id: Option<String>,
     pub main: Vec<i32>,
 }
 
@@ -29,10 +33,26 @@ pub(crate) struct Opponent {
 #[derive(Default)]
 pub struct WithAi {
     /// Its private plan for what it would answer: never in the log, the record or the network.
-    watches: Vec<Watch>,
+    pub(super) watches: Vec<Watch>,
     /// The last watch's id.
     left: i32,
     pub(crate) opponent: Option<Opponent>,
+    /// What waits on its answer.
+    pub answer: Answering,
+    /// The duel's own conversation with it, by its id: the log always talks into it.
+    pub(super) session: Option<String>,
+    /// Its next cue begins a new one.
+    pub(super) fresh: bool,
+    /// The person responds on the table, and Ai waits until they say they are done.
+    pub(super) responding: bool,
+    /// The turn it was last asked to play.
+    pub(super) asked_turn: Option<i32>,
+    /// A cue given while it answered.
+    pub(super) queued: Option<(Cue, String)>,
+    /// What was asked of it with the table in hand.
+    pub(super) wants: Vec<Want>,
+    /// What the page's effect last went by.
+    pub(super) looked: Option<Keys>,
     /// A line is being played out, a step at a time.
     playing: Weak<()>,
     /// The person asked that to stop.
@@ -50,11 +70,6 @@ impl WithAi {
     /// Whether a line is being played out.
     pub fn playing(&self) -> bool {
         self.playing.strong_count() > 0
-    }
-
-    /// A new duel: its watches go with the last one (`forgetTriggers`).
-    pub(super) fn forget(&mut self) {
-        self.watches = Vec::new();
     }
 }
 

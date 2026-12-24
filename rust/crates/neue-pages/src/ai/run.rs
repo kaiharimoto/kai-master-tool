@@ -131,6 +131,11 @@ pub trait Run {
     /// Whether the connection it runs on reads the queue at its next step; one that does not is sent it at the end.
     fn reads_queue(&self) -> bool;
 
+    /// A conversation as it was last kept, one on its way to the disk before the file; none where whoever runs keeps none.
+    fn stored(&self, _id: &str) -> Option<AiSession> {
+        None
+    }
+
     /// Whether a connection's model runs its own loop (a plan's command-line app), so that what the tools did is told by them and not by
     /// the run.
     fn own_loop(&self, _: &AiConnection) -> bool {

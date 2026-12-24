@@ -26,7 +26,8 @@ use neue_core::ai::providers::prices::{self, Price};
 use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::tool_spec::ToolSpec;
-use neue_core::duel::ai::strength;
+use neue_core::duel::ai::combos::{self, ComboBook};
+use neue_core::duel::ai::{duel_guide, strength};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelRecord, DuelSetup};
 use neue_core::duel::matches::ai_match::{self, AgentPlayer, AiMatch, Asking, CueResult, Cut, MatchPlayer, Player};
 use neue_core::duel::matches::match_prompt::{self, Playing};
@@ -43,8 +44,10 @@ use neue_profile::DataRoot;
 
 use super::duels::Duels;
 use super::reviews::{field_of, prior_of, version_in_use};
+use super::store::{Kept, Store};
 use crate::effects;
 use crate::shell::{App, Held, PageId};
+use crate::tools::Host;
 use crate::work::{Asked, Came, Tell, Work};
 
 /// `LiveMatch.ON_THE_TABLE`: what the person is told when they reach for a table Ai against Ai is played at.
@@ -166,7 +169,26 @@ pub trait Connect {
     /// Where a seat's runs are written down.
     fn traces(&self, session: &str, connection: &AiConnection) -> Option<Box<dyn Traces>>;
     /// What Ai has learned of a deck.
-    fn learned(&self, app: &App, deck: &str, name: &str) -> Learned;
+    fn learned(&self, app: &App, deck: &str, name: &str) -> Learned {
+        learned(app, deck, name)
+    }
+}
+
+/// What Ai has learned of its seat's own deck: its guide and combos, its playbook, and what its tools read of it, which the
+/// window answers.
+fn learned(app: &App, deck: &str, name: &str) -> Learned {
+    let guide = super::at_table::table_guide(app, deck);
+    // A file of combos that does not read tells nothing here; the dialog that keeps them says so.
+    let combos = match Store::new(app.folder.clone()).read(&combos::path(deck), ComboBook::read) {
+        Kept::Read(book) => book.combos,
+        Kept::None | Kept::Unread => Vec::new(),
+    };
+    let guide = duel_guide::block(name, &guide, &combos, false, duel_guide::GUIDE_BUDGET, duel_guide::COMBO_BUDGET);
+    let calls = app.held::<Host>().map(Host::calls);
+    let its = deck.to_string();
+    let studied = calls
+        .map(|calls| -> Studied { Box::new(move |tool, input| calls.studied(&its, tool, input, |_| Box::new(()))) });
+    Learned { guide, playbook: crate::tools::learn::view(app, deck), studied }
 }
 
 /// Who reaches the models of this window; nobody until the app says.
@@ -562,6 +584,8 @@ pub fn problems(app: &App, duels: Option<&Duels>, choice: &MatchChoice) -> Vec<S
 /// not.
 pub fn start(app: &mut App, choice: &MatchChoice) -> Option<String> {
     app.with(|_: &mut Connections, _| ());
+    // What a seat studied is asked of the tools, so they are there.
+    app.with(|_: &mut Host, _| ());
     let why = app.with(|duels: &mut Duels, app| {
         let duels = &mut *duels;
         if let Some(why) = problems(app, Some(duels), choice).into_iter().next() {

@@ -456,7 +456,7 @@ fn opponent(app: &mut App, i: &Object) -> Said {
     let count = main.len();
     duels(app, |d, _| {
         let duel = d.game.as_ref().map(|g| g.header.id.clone()).unwrap_or_default();
-        d.ai.opponent = Some(Opponent { duel, name: name.clone(), main });
+        d.ai.opponent = Some(Opponent { duel, deck_id: Some(id.clone()), name: name.clone(), main });
     });
     Ok(Answer::ok(
         format!(

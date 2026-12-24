@@ -9,9 +9,10 @@ use std::sync::Arc;
 use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::ai_modes;
 use neue_core::ai::chat::{
-    Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_MATCH, MODE_PROFILE, MODE_REFACTOR, MODE_RUBRIC,
-    MODE_WRITE, Role, ToolUse,
+    Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_DUEL, MODE_MATCH, MODE_PROFILE, MODE_REFACTOR,
+    MODE_RUBRIC, MODE_WRITE, Role, ToolUse,
 };
+use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::proposals::proposals::Proposal;
 use neue_core::ai::providers::providers;
 use neue_core::ai::text::chat_follow::ChatFollow;
@@ -26,7 +27,7 @@ use neue_store::secrets::Secrets;
 use super::cards::Names;
 use super::context;
 use super::demo::Demo;
-use super::directory::{Directory, Listed};
+use super::directory::{self, Directory, Listed};
 use super::joined;
 use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
@@ -50,6 +51,29 @@ pub(super) enum Place {
     End,
     /// Its beginning, as it is come back to, until something is added to it.
     Top,
+}
+
+/// A cue at the duel's table, as it is sent ([`AiState::at_the_table`]).
+pub(crate) struct Cued<'a> {
+    /// What the person said, or its button did.
+    pub words: &'a str,
+    /// What the table tells with it, a line each.
+    pub context: Vec<String>,
+    /// The duel's own conversation, by its id.
+    pub session: Option<&'a str>,
+    /// A new one is begun, whatever is open.
+    pub fresh: bool,
+    /// How its decks play, told once a conversation.
+    pub guide: Option<Guide>,
+}
+
+/// What Ai knows of the decks at the table, made only where the conversation has not been given it.
+pub(crate) struct Guide {
+    /// The decks it is of.
+    pub key: String,
+    /// It, in words.
+    #[allow(clippy::type_complexity)]
+    pub block: Box<dyn FnOnce(&mut App) -> String>,
 }
 
 /// Something the run waits on the person for, with what they have said to it so far.
@@ -479,6 +503,74 @@ impl AiState {
         self.show(Some(session.clone()));
         self.begin(app, session, connection, Work::Answer);
         true
+    }
+
+    /// `sendDuel`: a cue sent in the duel's own conversation, begun where there is none, with what Ai is told of the table in
+    /// front of it. The conversation's id; none when nothing went: no connection, or an answer is on its way already. What the
+    /// person was writing in the panel stays theirs.
+    pub(crate) fn at_the_table(app: &mut App, cued: Cued<'_>) -> Option<String> {
+        if app.settings().ai.connection().is_none() {
+            super::hands::set_up(app, false);
+            return None;
+        }
+        app.with(|ai: &mut AiState, app| ai.cued(app, cued))
+    }
+
+    fn cued(&mut self, app: &mut App, cued: Cued<'_>) -> Option<String> {
+        let words = kotlin::trim(cued.words).to_string();
+        let connection = app.settings().ai.connection().cloned().filter(|_| !words.is_empty() && !self.running())?;
+        let at = now();
+        (self.problem, self.live.status, self.notice) = (None, None, None);
+        let own = |s: &AiSession| s.connection.as_deref() == Some(&connection.id) && s.mode == MODE_DUEL;
+        let wanted = cued.session.filter(|_| !cued.fresh);
+        let here = self.session.clone().filter(|s| !cued.fresh && own(s) && wanted.is_none_or(|id| s.id == id));
+        let kept = || {
+            let kept = wanted
+                .and_then(|id| self.run.as_ref()?.stored(id).or_else(|| directory::load(app.folder.as_ref()?, id)));
+            kept.filter(|s| own(s))
+        };
+        let mut session = here
+            .or_else(kept)
+            .unwrap_or_else(|| AiSession { mode: MODE_DUEL.to_string(), ..begun(&connection.id, at) });
+        let guide = cued.guide.filter(|guide| session.guide_shown.as_ref() != Some(&guide.key));
+        let mut lines = Vec::new();
+        if let Some(guide) = guide {
+            session.guide_shown = Some(guide.key);
+            lines.extend(Some((guide.block)(app)).filter(|block| !kotlin::is_blank(block)));
+        }
+        lines.extend(cued.context);
+        lines.extend(told::situation(app, &session));
+        if session.system.is_empty() {
+            session.voice_shown = Some(told::voice(app).to_string());
+        }
+        let context = prompt_builder::context(&lines, None, None, false);
+        session.turns.push(ChatTurn::user(&words, Some(&context), at, Vec::new()));
+        session.updated_at = at;
+        let session = session.titled();
+        let id = session.id.clone();
+        self.show(Some(session.clone()));
+        self.begin(app, session, connection, Work::Answer);
+        self.running().then_some(id)
+    }
+
+    /// Whether the question it waits on has an answer there.
+    pub(crate) fn offers(&self, at: usize) -> bool {
+        matches!(&self.asks, Some(Ask { what: Asked::Question { options, .. }, .. }) if at < options.len())
+    }
+
+    /// Whether some of several answers are picked.
+    pub(crate) fn picked_some(&self) -> bool {
+        self.asks.as_ref().is_some_and(|ask| !ask.picked.is_empty())
+    }
+
+    /// Whether it waits on an answer to a question.
+    pub(crate) fn questioned(&self) -> bool {
+        self.asks.as_ref().is_some_and(|ask| matches!(ask.what, Asked::Question { .. }))
+    }
+
+    /// Which of its changes the conversation is as.
+    pub(crate) fn version(&self) -> u64 {
+        self.told_at
     }
 
     fn begin(&mut self, app: &mut App, session: AiSession, connection: AiConnection, work: Work) {

@@ -32,6 +32,8 @@ mod shown;
 #[cfg(test)]
 mod soak;
 mod system;
+#[cfg(test)]
+mod table_tests;
 mod talk;
 #[cfg(test)]
 mod tools_tests;
@@ -740,8 +742,8 @@ fn reaching_out(
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
     // The models of two seats that play each other, their conversations kept in the preview's folder.
-    if let Some(root) = app.folder.clone() {
-        seats::sit(app, root);
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
+        seats::sit(app, root, secrets.clone());
     }
     // Ai, in the panel, and its crews; and the door for the person's paired phones, which reaches them: it is here, and
     // listens to nothing until they open it.

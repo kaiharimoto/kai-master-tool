@@ -13,6 +13,9 @@ use crate::board::board_card::DuelPhase;
 pub struct TurnStart;
 
 impl TurnStart {
+    /// `FOR_AI`: what every cue tells Ai while the table draws, so that it never draws twice for its own seat.
+    pub const FOR_AI: &'static str = "The table draws for each turn's player at this table: after End Turn it draws one card for the player whose turn begins (never on turn 1) and leaves the turn in the Draw Phase. On your turn your draw is done for you \u{2014} never `draw` for it \u{2014} and you move on through the Standby Phase to Main Phase 1 yourself, as a player does.";
+
     /// `next(g)`: the step to make now, or none.
     ///
     /// # Errors

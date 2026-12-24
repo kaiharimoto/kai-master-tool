@@ -36,7 +36,7 @@ pub struct Reply {
 }
 
 impl Reply {
-    fn new(text: String, check: Option<Check>) -> Self {
+    pub(super) fn new(text: String, check: Option<Check>) -> Self {
         Reply { text, check, blocks: OnceCell::new(), named: OnceCell::new() }
     }
 

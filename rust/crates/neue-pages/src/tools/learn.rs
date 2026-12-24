@@ -79,6 +79,18 @@ impl Group for Learn {
     }
 }
 
+/// What a seat of a match reads of its own deck: nothing that writes, and no other deck's.
+pub(super) fn of_a_seat(app: &App, deck: &str, tool: &str, i: &Object) -> Option<String> {
+    let said = match tool {
+        "playbook_search" => search(app, deck, i),
+        "playbook_read" => read(app, deck, &tool_spec::strings(i, "ids")),
+        "course_search" => course_search(app, deck, i),
+        "course_open" => course_open(app, deck, i),
+        _ => return None,
+    };
+    Some(said.content)
+}
+
 fn trimmed<'a>(i: &'a Object, key: &str) -> Option<&'a str> {
     tool_spec::string(i, key).map(kotlin::trim).filter(|s| !s.is_empty())
 }
@@ -135,7 +147,7 @@ fn kept(app: &App, deck: &str) -> Option<Playbook> {
 }
 
 /// `AiState.playbook(deck)`: as it is read: a check on another version of the deck is none, and that is never written.
-pub(super) fn view(app: &App, deck: &str) -> Option<Playbook> {
+pub(crate) fn view(app: &App, deck: &str) -> Option<Playbook> {
     let book = kept(app, deck)?;
     let prints = brain::prints_now(app, deck);
     if prints.is_empty() || book.entries.iter().all(|e| e.check.is_none()) {

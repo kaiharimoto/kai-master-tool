@@ -212,6 +212,10 @@ impl Run for Desktop {
         self.talk.as_ref().is_some_and(Talk::reads_queue)
     }
 
+    fn stored(&self, id: &str) -> Option<AiSession> {
+        self.talker.talks().stored(id)
+    }
+
     fn own_loop(&self, connection: &AiConnection) -> bool {
         runs_as_cli(connection)
     }

@@ -161,10 +161,12 @@ fn the_dialog_sets_how_it_plays() {
     let mut t = bench::desk(7);
     t.click("duel:bar:table");
     t.choose("Ai and combos\u{2026}");
-    assert!(t.window.mentions("is not in this version yet"), "Ai itself comes later");
+    // Ai itself is asked, and there is no connection to ask on: the search does not play in its place, and it is set up.
     t.click("duel:ai:turn");
-    assert!(t.note().contains("Ai at the table"), "{}", t.note());
     assert!(idle(&t));
+    assert!(neue_pages::ai::hands::setting_up(&t.window.hands.app));
+    t.key("escape");
+    assert!(!neue_pages::ai::hands::setting_up(&t.window.hands.app));
     t.click("duel:bar:table");
     t.choose("Ai and combos\u{2026}");
     for press in ["seat:0", "player:1", "knows:2", "strength:2", "pace:3", "itself:on"] {

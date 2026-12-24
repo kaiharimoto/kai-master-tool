@@ -18,7 +18,7 @@ mod decks;
 mod duel;
 mod duel_words;
 mod edits;
-mod files;
+pub(crate) mod files;
 mod guide;
 pub mod held;
 pub(crate) mod learn;
@@ -413,7 +413,7 @@ impl Drop for Waiting {
     }
 }
 
-/// Where what outlives a summary goes. Let go of unanswered, whoever waits is told that there is none.
+/// Where what the window makes of an ask goes. Let go of unanswered, whoever waits is told that there is nothing.
 struct Standing(Sender<String>);
 
 impl Standing {
@@ -464,17 +464,41 @@ impl Calls {
         connection: &AiConnection,
         until: impl FnOnce(Ends) -> Box<dyn std::any::Any>,
     ) -> String {
+        let (session, connection) = (session.clone(), connection.clone());
+        self.window(move |app| told::standing(app, &session, Some(&connection)), until)
+    }
+
+    /// What the window makes of `does`, asked from another thread and waited for; nothing where it lets go of the ask unanswered,
+    /// or the wait is ended by what `until` keeps.
+    fn window(
+        &self,
+        does: impl FnOnce(&mut App) -> String + Send + 'static,
+        until: impl FnOnce(Ends) -> Box<dyn std::any::Any>,
+    ) -> String {
         let (to, from) = channel();
-        let (ends, session, connection) = (to.clone(), session.clone(), connection.clone());
-        // What the window makes of it, or nothing where it lets go of the ask unanswered: the wait is over either way.
+        let ends = to.clone();
         let answer = Standing(to);
-        let does: Does = Box::new(move |app| answer.is(told::standing(app, &session, Some(&connection))));
+        let does: Does = Box::new(move |app| answer.is(does(app)));
         self.does.lock().unwrap_or_else(PoisonError::into_inner).push_back(does);
         self.waker.wake();
         let kept = until(Box::new(move || drop(ends.send(String::new()))));
         let said = from.recv().unwrap_or_default();
         drop(kept);
         said
+    }
+
+    /// `AiLearn.run(tool, input, deck)` for a seat of a match: what it studied of its own deck, whatever deck it names. `until`
+    /// ends the wait.
+    pub(crate) fn studied(
+        &self,
+        deck: &str,
+        tool: &str,
+        input: &Object,
+        until: impl FnOnce(Ends) -> Box<dyn std::any::Any>,
+    ) -> Option<String> {
+        let (deck, tool, input) = (deck.to_string(), tool.to_string(), input.clone());
+        let said = self.window(move |app| learn::of_a_seat(app, &deck, &tool, &input).unwrap_or_default(), until);
+        (!said.is_empty()).then_some(said)
     }
 
     fn does(&self) -> Option<Does> {

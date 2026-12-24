@@ -285,6 +285,7 @@ impl Duels {
         self.close_spotlight();
         self.close_choice();
         self.replay = Some(replay);
+        self.forget_answers(false);
         self.turned();
         self.clear_selection();
         self.strip = None;
@@ -472,6 +473,7 @@ impl Duels {
                 self.attacking = None;
                 self.origin = Some((id, at));
                 self.replay = None;
+                self.forget_answers(true);
                 self.changed(game);
                 self.dealt();
                 self.clear_selection();

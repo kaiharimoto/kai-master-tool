@@ -404,6 +404,7 @@ impl Shell {
             None => self.hears(app, drawn, input, time),
         };
         self.follow(app, drawn, time, &mut outcome);
+        outcome.redraw |= crate::pages::duel::at_table::mind(app, self.on == PageId::Duel);
         // What stands over the page is between the pointer and its cards.
         let lit = match input {
             Input::Finger(finger) if finger.phase == FingerPhase::Moved => Some((finger.x, finger.y)),

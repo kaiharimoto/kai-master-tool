@@ -1,0 +1,379 @@
+//! Ai in its seat at the person's own table, the window whole over a model of the test's own on this machine: what a cue
+//! tells it and what it never does, its watches and the person's moves that wait on them, a phase held, its own turns, and
+//! that the person can always go on.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use neue_core::board::board_card::{CardPosition, DuelPhase};
+use neue_core::duel::action::{self, DuelAction, Place, Zone};
+use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::provenance::Provenance;
+use neue_core::duel::state::ZoneKind;
+use neue_core::model::card::{Card, CardId};
+use neue_core::search::card_index::CardIndex;
+use neue_pages::ai::AiState;
+use neue_pages::desk::Input;
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::shell::PageId;
+
+use crate::crews::tests::{Room, Says};
+use crate::tools_tests::{heard, press, results, waits};
+
+const MINE: &str = "Paper Lantern";
+const ITS: &str = "Tin Whistle";
+
+fn code(seat: i32, i: i32) -> i32 {
+    900_000_100 + 100 * seat + i
+}
+
+fn cards() -> Vec<Card> {
+    let of = |(seat, name): (i32, &'static str)| {
+        (1..=8).map(move |i| Card {
+            id: CardId(code(seat, i)),
+            name: format!("{name} {i}"),
+            type_name: "Normal Monster".into(),
+            frame_type: "normal".into(),
+            description: "A made-up card.".into(),
+            atk: Some(1_500),
+            def: Some(1_000),
+            level: Some(4),
+            ..Card::default()
+        })
+    };
+    [(0, MINE), (1, ITS)].into_iter().flat_map(of).collect()
+}
+
+/// The window on the Duel page, a duel dealt, Ai in the seat across and none of its turns its own to take.
+fn table(mind: impl Fn(&str) -> Says + Send + Sync + 'static) -> (Room, Arc<Mutex<Vec<String>>>) {
+    let (mut room, asked) = Room::new(mind);
+    let app = &mut room.host.app;
+    app.builder.renew_pool(CardIndex::build(cards()));
+    app.update_settings(|s| {
+        s.ai.panel_open = false;
+        (s.duel.ai_seat, s.duel.ai_plays, s.duel.ai_pace) = (1, false, 0);
+        (s.duel.ai_knowledge, s.duel.ai_triggers, s.duel.log_shown) = ("self".into(), true, true);
+        s.duel.knowledge = "seat".into();
+    });
+    app.go(PageId::Duel, None);
+    room.host.dispatch(Input::Tick);
+    let seat = |seat: i32, name: &str| SeatSetup {
+        name: name.into(),
+        deck_name: format!("Deck {seat}"),
+        main: (1..=8).flat_map(|i| [code(seat, i); 5]).collect(),
+        ..SeatSetup::default()
+    };
+    let header = DuelHeader {
+        id: "made-up".into(),
+        seed: 21,
+        seats: vec![seat(0, "Person"), seat(1, "Lamp")],
+        opening_roll: false,
+        ..DuelHeader::default()
+    };
+    room.host.app.with(|d: &mut Duels, app| d.start(app, &header));
+    room.host.dispatch(Input::Tick);
+    (room, asked)
+}
+
+fn duels(room: &Room) -> &Duels {
+    room.host.app.held::<Duels>().expect("the table")
+}
+
+/// The person's own move, as their hands make it. Whether the table took it.
+fn moves(room: &mut Room, actions: &[DuelAction]) -> bool {
+    let did = room.host.app.with(|d: &mut Duels, app| d.act(app, actions, Some(0)));
+    room.host.dispatch(Input::Tick);
+    did
+}
+
+fn phase(to: DuelPhase) -> DuelAction {
+    DuelAction::Phase(action::Phase { phase: to })
+}
+
+/// The first card of a hand, and it Summoned to the middle.
+fn summons(room: &Room, seat: i32) -> DuelAction {
+    let uid = duels(room).state().expect("a duel").seat(seat).expect("a seat").hand[0];
+    DuelAction::Move(action::Move {
+        uid,
+        to: Place::Zone(Zone { seat, kind: ZoneKind::Monster, index: 2 }),
+        pos: Some(CardPosition::FaceUpAtk),
+        how: Some("ns".into()),
+        over: false,
+    })
+}
+
+fn key(room: &mut Room, name: &str, shift: bool) {
+    room.host.dispatch(Input::Key(name, false, shift, false));
+}
+
+fn idle(room: &mut Room) {
+    room.until("Ai to be done", |room| (!running(room)).then_some(()));
+    room.host.dispatch(Input::Tick);
+}
+
+fn running(room: &Room) -> bool {
+    room.host.app.held::<AiState>().is_some_and(AiState::running)
+}
+
+/// The names of the cards in the person's hand.
+fn hidden(room: &Room) -> Vec<String> {
+    let s = duels(room).state().expect("a duel");
+    let named = |uid: &i32| format!("{MINE} {}", s.card(*uid).expect("a card").code - code(0, 0));
+    s.seat(0).expect("a seat").hand.iter().map(named).collect()
+}
+
+/// Only the last thing said in `body`, where a cue is told apart from those before it.
+fn last(body: &str) -> &str {
+    let at = body.rfind("<app_context>").expect("a context");
+    &body[at..]
+}
+
+/// Y hands Ai its move: it is told the table as its seat sees it, it plays through the table's own tools, every move of its
+/// says who made it, and no card of the person's that nobody showed it is in anything sent.
+#[test]
+fn a_cue_by_key_has_ai_play_its_seat_and_never_see_the_persons_hand() {
+    let (mut room, asked) = table(|body| match heard(body) {
+        0 => Says::Calls("duel_act", r#"{"ops":["summon h1 to m3"]}"#),
+        _ => Says::Words("Summoned."),
+    });
+    let shown = summons(&room, 0);
+    assert!(moves(&mut room, &[phase(DuelPhase::Main1), shown]));
+    let seen = room.host.app.held::<Duels>().and_then(|d| d.state().cloned()).expect("a duel");
+    let shown = seen.on_field().first().map(|uid| format!("{MINE} {}", seen.card(*uid).expect("it").code - code(0, 0)));
+    let shown = shown.expect("on the table");
+    let unseen: Vec<String> = hidden(&room).into_iter().filter(|name| *name != shown).collect();
+    assert!(moves(&mut room, &[DuelAction::EndTurn]));
+    key(&mut room, "y", false);
+    room.until("a request", |_| (!asked.lock().expect("held").is_empty()).then_some(()));
+    idle(&mut room);
+    let bodies = asked.lock().expect("held").clone();
+    assert_eq!(bodies.len(), 2, "one cue, one tool, one answer");
+    let told = last(&bodies[0]);
+    for words in [
+        "At the duel table: you are",
+        "your seat's knowledge only",
+        "The table now, as your seat sees it",
+        &shown,
+        "Your watches: none",
+    ] {
+        assert!(told.contains(words), "{words} in {told}");
+    }
+    for name in &unseen {
+        assert!(bodies.iter().all(|body| !body.contains(name.as_str())), "{name} was sent");
+    }
+    assert!(!bodies[0].contains("\"name\":\"memory\""), "only the table's tools are offered here");
+    let g = duels(&room).game.clone().expect("a duel");
+    let its: Vec<_> = g.played().iter().filter(|e| e.by.as_ref().is_some_and(|by| by.by == Provenance::AI)).collect();
+    assert_eq!(its.len(), 1, "{:?}", g.played().iter().map(|e| &e.action).collect::<Vec<_>>());
+    let by = its[0].by.as_ref().expect("stamped");
+    assert!(its[0].seat == Some(1) && by.ai_seat == Some(1) && by.ai_knows.as_deref() == Some("self"), "{by:?}");
+    assert!(room.talk().is_some_and(|talk| talk.mode == "duel" && !results(&talk)[0].is_error));
+
+    // The next cue goes on in the same conversation, and tells only what is new.
+    key(&mut room, "y", false);
+    idle(&mut room);
+    let bodies = asked.lock().expect("held").clone();
+    let told = last(bodies.last().expect("asked"));
+    assert!(told.contains("Nothing new on the table since you last read."), "{told}");
+    // Moves taken back are said, and once.
+    room.host.app.with(|d: &mut Duels, app| d.undo(app));
+    key(&mut room, "y", false);
+    idle(&mut room);
+    let bodies = asked.lock().expect("held").clone();
+    assert!(last(bodies.last().expect("asked")).contains("Moves were taken back since you last read"));
+}
+
+/// A model that watches when it is first cued, and does `then` once its watch fires.
+fn watches(
+    input: &'static str,
+    then: impl Fn(&str) -> Says + Send + Sync + 'static,
+) -> impl Fn(&str) -> Says + Send + Sync {
+    move |body| {
+        if last(body).contains("Your watches fired:") {
+            return then(last(body));
+        }
+        if heard(body) == 0 { Says::Calls("duel_watch", input) } else { Says::Words("Watching.") }
+    }
+}
+
+const SUMMON: &str = r#"{"action":"set","on":["summon"],"note":"stop it"}"#;
+const LEAVES: &str = r#"{"action":"set","on":["phase_leave"],"phase":"m1"}"#;
+
+/// The person's move sets a watch off: Ai is woken on that alone, their next move waits, and goes on once it has answered.
+#[test]
+fn a_watch_wakes_ai_and_the_persons_next_move_waits_on_it() {
+    let let_go = Arc::new(AtomicBool::new(false));
+    let held = let_go.clone();
+    let (mut room, asked) = table(watches(SUMMON, move |_| {
+        let since = Instant::now();
+        while !held.load(Ordering::Acquire) && since.elapsed() < Duration::from_secs(20) {
+            thread::sleep(Duration::from_millis(5));
+        }
+        Says::Words("")
+    }));
+    key(&mut room, "y", false);
+    idle(&mut room);
+    let before = asked.lock().expect("held").len();
+    assert!(moves(&mut room, &[phase(DuelPhase::Main1)]), "what it watches for is not this");
+    assert!(!running(&room) && asked.lock().expect("held").len() == before, "and it was not woken");
+    let summon = summons(&room, 0);
+    assert!(moves(&mut room, &[summon]));
+    room.until("it to be woken", |room| running(room).then_some(()));
+    let cursor = duels(&room).game.as_ref().expect("a duel").cursor;
+    assert!(!moves(&mut room, &[phase(DuelPhase::Battle)]), "the next move waits");
+    room.host.app.with(|d: &mut Duels, app| d.undo(app));
+    assert_eq!(
+        duels(&room).game.as_ref().expect("a duel").cursor,
+        cursor,
+        "and nothing is taken back under its answer"
+    );
+    let_go.store(true, Ordering::Release);
+    idle(&mut room);
+    assert!(!duels(&room).waits_on_ai());
+    assert!(moves(&mut room, &[phase(DuelPhase::Battle)]));
+    let bodies = asked.lock().expect("held").clone();
+    let woken = bodies.iter().find(|body| body.contains("Your watches fired:")).expect("woken");
+    assert!(last(woken).contains("stop it"), "{}", last(woken));
+}
+
+/// Don't wait: the person goes on at once whatever Ai is at, and what it answers late never lands.
+#[test]
+fn the_person_goes_on_without_a_silent_ai() {
+    let (mut room, _) = table(watches(SUMMON, |_| {
+        thread::sleep(Duration::from_millis(900));
+        Says::Calls("duel_act", r#"{"ops":["summon h1 to m1"]}"#)
+    }));
+    key(&mut room, "y", false);
+    idle(&mut room);
+    assert!(moves(&mut room, &[phase(DuelPhase::Main1)]));
+    let summon = summons(&room, 0);
+    assert!(moves(&mut room, &[summon]));
+    room.until("it to be woken", |room| running(room).then_some(()));
+    press(&mut room, "duel:log:cue");
+    assert!(!running(&room) && !duels(&room).waits_on_ai(), "it is stopped by the press itself");
+    assert!(moves(&mut room, &[phase(DuelPhase::Battle)]));
+    let cursor = duels(&room).game.as_ref().expect("a duel").cursor;
+    let since = Instant::now();
+    while since.elapsed() < Duration::from_millis(1_300) {
+        room.host.dispatch(Input::Tick);
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(duels(&room).game.as_ref().expect("a duel").cursor, cursor, "nothing of its landed late");
+}
+
+/// A phase Ai would answer in is not left until it has: made then, or, where it responded, left to the person to make again.
+#[test]
+fn a_phase_is_held_until_ai_has_answered() {
+    for responds in [false, true] {
+        let (mut room, _) = table(watches(LEAVES, move |told| {
+            if responds && !told.contains("\"role\":\"tool\"") {
+                Says::Calls("duel_act", r#"{"ops":["summon h1 to m1"]}"#)
+            } else {
+                Says::Words("")
+            }
+        }));
+        key(&mut room, "y", false);
+        idle(&mut room);
+        assert!(moves(&mut room, &[phase(DuelPhase::Main1)]));
+        assert!(moves(&mut room, &[phase(DuelPhase::Battle)]), "it is taken, and held");
+        let now = |room: &Room| duels(room).state().expect("a duel").phase;
+        assert_eq!(now(&room), DuelPhase::Main1, "not on the table yet");
+        room.until("its answer", |room| (!duels(room).waits_on_ai() && !running(room)).then_some(()));
+        assert_eq!(now(&room), if responds { DuelPhase::Main1 } else { DuelPhase::Battle }, "responds: {responds}");
+        assert!(moves(&mut room, &[phase(DuelPhase::Battle)]) || !responds);
+    }
+}
+
+/// Told to, Ai takes its seat's turn by itself, once a turn; a cue given while it answers waits for it.
+#[test]
+fn its_own_turn_begins_by_itself_and_once() {
+    let (mut room, asked) = table(|body| {
+        thread::sleep(Duration::from_millis(150));
+        if heard(body) == 0 { Says::Calls("duel_act", r#"{"ops":["sp","m1"]}"#) } else { Says::Words("So.") }
+    });
+    room.host.app.update_settings(|s| s.duel.ai_plays = true);
+    assert!(moves(&mut room, &[DuelAction::EndTurn]));
+    room.until("its turn", |room| running(room).then_some(()));
+    room.host.app.with(|d: &mut Duels, _| d.chat = String::new());
+    let cues = |bodies: &[String]| bodies.iter().filter(|b| last(b).contains("play your turn with duel_act")).count();
+    idle(&mut room);
+    for _ in 0..30 {
+        room.host.dispatch(Input::Tick);
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!running(&room), "once a turn");
+    let bodies = asked.lock().expect("held").clone();
+    assert_eq!((bodies.len(), cues(&bodies)), (2, 2), "one turn: its call and its answer");
+    assert_eq!(duels(&room).state().expect("a duel").phase, DuelPhase::Main1);
+    // Nobody sits there where the person has turned Ai off.
+    room.host.app.update_settings(|s| s.ai.enabled = false);
+    key(&mut room, "y", false);
+    room.host.dispatch(Input::Tick);
+    assert!(!running(&room));
+}
+
+/// Its question stands in the log's foot and a digit answers it, whether the panel is open or not.
+#[test]
+fn a_question_at_the_table_is_answered_by_a_digit() {
+    let (mut room, _) = table(|body| match heard(body) {
+        0 => Says::Calls("ask_user", r#"{"question":"Was that its effect?","options":["Yes, it was","No"]}"#),
+        _ => Says::Words("So."),
+    });
+    room.host.app.update_settings(|s| s.ai.panel_open = false);
+    key(&mut room, "y", true);
+    room.until("a question", waits);
+    room.host.dispatch(Input::Tick);
+    assert!(!room.host.app.settings().ai.panel_open, "it does not cover the table for it");
+    key(&mut room, "1", false);
+    idle(&mut room);
+    let said = results(&room.talk().expect("a talk"));
+    assert!(said[0].content.contains("Yes, it was"), "{said:?}");
+}
+
+/// What Ai says stands in the log, but the name of a card it holds and has shown nobody is not in it; with its thinking shown
+/// the words are there as it wrote them, and a replay opened over the table gives nothing away.
+#[test]
+fn the_log_never_names_a_card_ai_holds() {
+    let said: Arc<Mutex<&'static str>> = Arc::default();
+    let its = said.clone();
+    let (mut room, _) = table(move |_| Says::Words(*its.lock().expect("held")));
+    let s = duels(&room).state().cloned().expect("a duel");
+    let held = s.card(s.seat(1).expect("a seat").hand[0]).expect("a card").code - code(1, 0);
+    let name = format!("{ITS} {held}");
+    *said.lock().expect("held") = Box::leak(format!("I keep {name} for later.").into_boxed_str());
+    key(&mut room, "y", false);
+    room.until("its words", |room| (!running(room) && results(&room.talk()?).is_empty()).then_some(()));
+    let reads = |room: &mut Room| {
+        room.host.dispatch(Input::Tick);
+        room.host.invalidate();
+        room.host.lay_out();
+        format!("{:?}", room.host.tell())
+    };
+    room.until("the log to say it", |room| reads(room).contains("for later.").then_some(()));
+    let shown = reads(&mut room);
+    let around =
+        |at: usize| shown[shown.floor_char_boundary(at.saturating_sub(300))..].chars().take(420).collect::<String>();
+    assert!(shown.find(&name).is_none(), "it names the card: {:?}", shown.find(&name).map(around));
+    room.host.app.update_settings(|s| s.duel.ai_thinking = true);
+    assert!(reads(&mut room).contains(&name), "behind Thinking it is as it was written");
+}
+
+/// `TableRedTeamTest.aiNeverSearchesFromThePersonsSeatWithoutFullKnowledge`: asked of the person's seat it is refused, in words
+/// that name nothing of their hand; its own seat is never refused for being another's.
+#[test]
+fn ai_never_searches_from_the_persons_seat_without_full_knowledge() {
+    for (seat, input) in [(0, r#"{"seat":0,"strength":"fast"}"#), (1, r#"{"seat":1,"strength":"fast"}"#)] {
+        let (mut room, _) =
+            table(move |body| if heard(body) == 0 { Says::Calls("duel_search", input) } else { Says::Words("So.") });
+        key(&mut room, "y", false);
+        idle(&mut room);
+        let said = results(&room.talk().expect("a talk"));
+        assert_eq!(said[0].content.contains("your own seat only"), seat == 0, "{said:?}");
+        assert!(seat == 1 || said[0].is_error, "{said:?}");
+        for name in hidden(&room) {
+            assert!(!said[0].content.contains(&name), "it names {name}");
+        }
+    }
+}

@@ -25,7 +25,7 @@ const NOTE: Says = Says::Calls("memory", r#"{"action":"add","scope":"agent","tex
 const PAGE: Says = Says::Calls("web_fetch", r#"{"url":"https://lanterns.example.com/three"}"#);
 
 /// How many tools the conversation in `body` has heard from.
-fn heard(body: &str) -> usize {
+pub fn heard(body: &str) -> usize {
     body.matches("\"role\":\"tool\"").count()
 }
 
@@ -35,7 +35,7 @@ fn once(call: impl Fn() -> Says + Send + Sync + 'static) -> impl Fn(&str) -> Say
 }
 
 /// What the tools of `talk` said, in order.
-fn results(talk: &AiSession) -> Vec<ToolResult> {
+pub fn results(talk: &AiSession) -> Vec<ToolResult> {
     let parts = talk.turns.iter().flat_map(|turn| &turn.parts);
     parts.filter_map(|part| if let Part::ToolResult(said) = part { Some(said.clone()) } else { None }).collect()
 }
@@ -61,12 +61,12 @@ fn web(room: &mut Room) -> Arc<Mutex<Vec<String>>> {
 }
 
 /// What waits under the conversation, and whether it is the tools' own.
-fn waits(room: &mut Room) -> Option<u64> {
+pub fn waits(room: &mut Room) -> Option<u64> {
     room.host.app.with(|tools: &mut Tools, _| tools.asking().map(|(id, _)| id))
 }
 
 /// The person's own press on `name`, where the window drew it.
-fn press(room: &mut Room, name: &str) {
+pub fn press(room: &mut Room, name: &str) {
     let at = room.until(name, |room| {
         let at = room.host.lay_out()?.placed.press_at(name)?;
         Some((f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3])))
