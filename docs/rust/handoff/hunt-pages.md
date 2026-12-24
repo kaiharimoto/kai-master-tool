@@ -50,6 +50,8 @@
   the watcher's in a match (looked for in 240 of them). By eye at 360, 411 and 914 dp and on the desk: B334 to B338, open in both. On a small phone the setup's *Next*
   is under the fold of its step and scrolls into sight.
 - `editing`'s Ctrl Z test was red on that base: the merge had taken half of each side. Mended here.
+- **B702** (B2, the lead's ask): Kotlin's desktop keeps the deck Auto save owes as it closes. With critic A. Android saves it in `onStop` already.
+- Every test file of `neue-pages` but the pictures' has run once on this base: all pass, `editing` after its mend.
 - **Next**: each test file twenty times under load on this base; then a last pass.
 - **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
   beside it, and passed alone and in the whole file after. It leans on real time somewhere.
