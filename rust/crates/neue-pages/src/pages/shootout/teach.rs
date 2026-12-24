@@ -216,13 +216,22 @@ impl Sheet<'_> {
             Some(exam) => {
                 if let Some(problem) = &exam.problem {
                     page.push(self.medium(problem, None));
+                } else if exam.running {
+                    let so_far = [
+                        Some(format!("{} of {} answered", exam.done, exam.of)),
+                        exam.left_ms.map(time_left),
+                        (exam.failed > 0).then(|| format!("{} not judged", exam.failed)),
+                    ];
+                    page.push(kit.working(&so_far.into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} "), None));
                 } else {
                     if exam.of == 0 {
-                        page.push(self.medium("No hand was judged.", None));
+                        page.push(self.medium(s.teach.trouble.as_deref().unwrap_or("No hand was judged."), None));
                     } else {
                         let share = prep::pct(exam.agreed as f64 / exam.of as f64);
                         page.push(self.title(&format!("{} of {} · {share}", exam.agreed, exam.of), 1));
-                        page.push(self.words("hands agreed with you, within one step"));
+                        let failed =
+                            if exam.failed > 0 { format!(" \u{b7} {} not judged", exam.failed) } else { String::new() };
+                        page.push(self.words(&format!("hands agreed with you, within one step{failed}")));
                     }
                     let wide = self.px(if self.phone { 220.0 } else { 360.0 });
                     let kinds = exam.by_kind.iter().map(|(kind, agreed, n)| {
@@ -239,13 +248,29 @@ impl Sheet<'_> {
                 }
             }
         }
+        let sitting = s.teach.exam_running().then(|| format!("{} is sitting its exam", self.name));
         let does = vec![
             self.act("Back", PLAIN, BACK),
-            self.act("Trust panel", OPENS, TRUST),
-            self.act_unless("Begin an apprentice session", PRIMARY, APPRENTICE, s.thinking, None),
+            self.act_unless("Trust panel", OPENS, TRUST, sitting.is_some(), sitting.as_deref()),
+            self.act_unless(
+                "Begin an apprentice session",
+                PRIMARY,
+                APPRENTICE,
+                sitting.is_some() || s.thinking,
+                sitting.as_deref(),
+            ),
         ];
         page.push(self.flush(self.row(12.0, does)));
         self.scrolls(16.0, page)
+    }
+}
+
+/// `timeLeft`.
+fn time_left(ms: i64) -> String {
+    match (ms + 30_000) / 60_000 {
+        _ if ms < 45_000 => "under a minute left".to_string(),
+        ..=1 => "about a minute left".to_string(),
+        minutes => format!("about {minutes} minutes left"),
     }
 }
 

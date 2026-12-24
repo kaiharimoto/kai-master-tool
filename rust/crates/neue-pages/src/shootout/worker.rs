@@ -128,6 +128,18 @@ impl<'b, 'c> Table<'b, 'c> {
         (self.run, self.versus) = (None, None);
     }
 
+    /// An answer of Ai's put with the hands kept, and written: it is read with them the next time they are.
+    pub fn keep(&mut self, trial: StoredTrial) -> Option<String> {
+        match &mut self.run {
+            Some(run) => run.amend(|mut log| {
+                log.trials.push(trial);
+                log
+            }),
+            None => self.log.trials.push(trial),
+        }
+        self.save()
+    }
+
     /// The log written whole: why it could not be, in words.
     pub fn save(&self) -> Option<String> {
         let text = match shootout_log::encode(self.kept()) {

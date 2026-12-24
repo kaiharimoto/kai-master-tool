@@ -15,7 +15,7 @@ use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::{self, CodePackage};
 use neue_core::ai::code::{code_reading, code_tools};
 use neue_core::ai::crew::agent_role;
-use neue_core::ai::helping::{Asker, Ending, Models, Watched};
+use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
 use neue_core::json::{Element, Object, parse};
 use neue_core::kotlinx::{self, Config};
 use neue_core::stored::generated::AiConnection;
@@ -98,6 +98,10 @@ impl Models for Made {
         let words = if vetoed { "vetoed: made up" } else { "" };
         let gate = Gate { name: code_critic::GATE.into(), ok: !vetoed, words: words.into() };
         Some(Verdict { gate, model: "made-up".into() })
+    }
+
+    fn question(&self, _: &Asker, _: &Question, _: Takes, _: &Ending) -> Option<Result<(), String>> {
+        unreachable!("no tool asks one")
     }
 
     fn watch(&self, by: &Asker, id: &str, focus: Option<&str>, _: &Ending) -> Option<Watched> {

@@ -40,8 +40,8 @@ impl std::fmt::Debug for Helpers {
     }
 }
 
-/// Ends a helper as the call it answers is let go of.
-struct Ends(Ending);
+/// Ends what a model was asked as whoever asked lets go of it.
+pub(crate) struct Ends(pub Ending);
 
 impl Drop for Ends {
     fn drop(&mut self) {

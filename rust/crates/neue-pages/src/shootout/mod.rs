@@ -5,9 +5,10 @@
 //! writes the log as each answer is given, so stopping at any moment loses nothing. What the page shows changes only here,
 //! as the thread's answers are taken in ([`follow`]).
 //!
-//! Ai is not here yet: what of it is kept with the hands (its answers, the rubric, its reading of the deck, how far it is
-//! trusted) is read and shown, and may be changed; nothing is asked of it.
+//! What Ai is asked is [`asks`]': to read the deck, and to sit its exam on a calibration set. Its judging beside the person and
+//! by itself is not here yet; what of that is kept with the hands is read and shown, and may be changed.
 
+mod asks;
 mod reading;
 mod teach;
 mod told;
@@ -360,6 +361,8 @@ pub struct Shootouts {
     /// Each matchup's win rates as last read, by the deck and the opponent.
     rates: HashMap<(String, String), Rates>,
     session: Option<Session>,
+    /// What Ai was asked and has not answered.
+    asks: asks::Asks,
     line: Option<Line>,
     /// The deck's other matchups: their hands, and whether any of them has a rubric.
     elsewhere: (Tally, bool),
@@ -407,6 +410,7 @@ impl Held for Shootouts {
             partners: false,
             rates: HashMap::new(),
             session: None,
+            asks: asks::Asks::default(),
             line: None,
             elsewhere: (Tally::default(), false),
             siding_target: None,
@@ -579,6 +583,7 @@ impl Shootouts {
             || self.compares()
             || self.thinking
             || self.versus.thinking
+            || self.is_sitting()
         {
             return false;
         }
@@ -609,6 +614,7 @@ impl Shootouts {
             self.end();
         }
         self.follows.clone_from(&app.builder.deck_id);
+        self.leave_exam();
         self.line = None;
         self.thinking = false;
         (self.deck_id, self.opponent_id) = (deck, opponent);
@@ -1356,7 +1362,8 @@ pub(crate) fn follow(app: &mut App) -> bool {
     }
     let took = app.with(|s: &mut Shootouts, app| {
         let took = s.take(app);
-        s.read_what_came(app) || took
+        let heard = s.hear(app);
+        s.read_what_came(app) || took || heard
     });
     beside(app) || took
 }

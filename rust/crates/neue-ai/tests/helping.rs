@@ -12,7 +12,8 @@ use neue_core::ai::chat::{Part, SESSION_JSON, StopReason, ToolResult, ToolUse};
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::{self, CodePackage};
-use neue_core::ai::helping::{Asker, Ending, Models, Watched};
+use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
+use neue_core::ai::providers::providers;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
 use neue_core::json::{Element, Object, parse};
 use neue_core::kotlinx;
@@ -254,5 +255,89 @@ fn a_command_line_app_reaches_the_critic_s_one_tool_through_a_server_of_its_own(
         let said = reaching.critic(&by, (&package("m"), &gates), &Ending::default()).expect("not ended");
         assert!(!said.gate.ok);
         assert_eq!(*served.lock().expect("served"), Some(own), "{provider}");
+    }
+}
+
+/// A question that takes the answer called `right` alone, and what each answer said to it was.
+fn asked(by: &Asker, rounds: Vec<Round>, light: bool) -> (Option<Result<(), String>>, usize) {
+    let room = Room::new();
+    let tool = ToolSpec::new("shootout_judge", "", Object::default(), ToolGroup::App);
+    let asks = Question {
+        traced: ("shootout-judge", "shootout"),
+        system: "Judge.".into(),
+        words: "A hand.".into(),
+        tool,
+        steps: 3,
+        light,
+        silent: "It said nothing.",
+    };
+    let tried = Arc::new(Mutex::new(0));
+    let tries = Arc::clone(&tried);
+    let takes: Takes = Box::new(move |input, model| {
+        assert_eq!(model, "scripted");
+        *tries.lock().expect("tries") += 1;
+        if input.get("verdict").and_then(Element::content) == Some("pass") { Ok(()) } else { Err("Not that.".into()) }
+    });
+    let said = room.reaching(rounds, "", &[]).question(by, &asks, takes, &Ending::default());
+    let tried = *tried.lock().expect("tried");
+    (said, tried)
+}
+
+#[test]
+fn a_question_is_over_with_the_first_answer_that_is_taken() {
+    let by = asker(Some("c-1"));
+    let right = r#"{"verdict":"pass"}"#;
+    let never = || -> Round { Box::new(|_, _, _| panic!("it was asked again")) };
+    let (said, tried) = asked(&by, vec![verdict("shootout_judge", right), never()], true);
+    assert_eq!((said, tried), (Some(Ok(())), 1));
+    // What is wrong with one is told to the model, which tries again.
+    let hears: Round = Box::new(|request, _, emit| {
+        let told = request
+            .history
+            .iter()
+            .flat_map(|t| &t.parts)
+            .any(|p| matches!(p, Part::ToolResult(r) if r.is_error && r.content == "Not that."));
+        assert!(told, "it was told what was wrong");
+        let input = match parse(r#"{"verdict":"pass"}"#).expect("JSON") {
+            Element::Object(o) => o,
+            other => panic!("{other:?}"),
+        };
+        let name = "shootout_judge".into();
+        let call = ToolUse { id: "v2".into(), name, input, extra: None, extra_from: String::new() };
+        emit(scripted::finished(StopReason::ToolUse, vec![Part::ToolUse(call)]))
+    });
+    let (said, tried) = asked(&by, vec![verdict("shootout_judge", r#"{"verdict":"no"}"#), hears, never()], true);
+    assert_eq!((said, tried), (Some(Ok(())), 2));
+}
+
+#[test]
+fn a_question_with_no_answer_says_why() {
+    let by = asker(Some("c-1"));
+    let (said, tried) = asked(&by, vec![says("Words.")], true);
+    assert_eq!((said, tried), (Some(Err("It said nothing.".into())), 0));
+    // Another tool is never run, nor offered.
+    let (said, tried) = asked(&by, vec![verdict("get_deck", r#"{"verdict":"pass"}"#), says("Words.")], true);
+    assert_eq!((said, tried), (Some(Err("It said nothing.".into())), 0));
+    assert_eq!(asked(&asker(None), Vec::new(), true).0, Some(Err("No connection.".into())));
+    assert_eq!(asked(&asker(Some("gone")), Vec::new(), true).0, Some(Err("That connection is gone.".into())));
+}
+
+#[test]
+fn a_question_offers_its_one_tool_and_asks_as_hard_as_the_person_chose() {
+    for (provider, chosen, light, effort) in
+        [("anthropic", "", true, "low"), ("anthropic", "high", true, "high"), ("anthropic", "", false, "")]
+    {
+        let mut by = asker(Some("c-1"));
+        by.connection.as_mut().expect("one").provider = provider.into();
+        by.prefs.effort = chosen.into();
+        let default = providers::by_id(Some(provider)).expect("known").default_effort;
+        let wanted = if effort.is_empty() { default } else { effort };
+        let looks: Round = Box::new(move |request, _, emit| {
+            let offered: Vec<&str> = request.tools.iter().map(|t| t.name.as_str()).collect();
+            assert_eq!((offered.as_slice(), request.effort.as_str()), (["shootout_judge"].as_slice(), wanted));
+            assert!(!request.server_web && request.history.len() == 1);
+            emit(scripted::finished(StopReason::End, vec![Part::of_text("Words.")]))
+        });
+        assert!(asked(&by, vec![looks], light).0.expect("not ended").is_err());
     }
 }

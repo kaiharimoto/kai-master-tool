@@ -1,7 +1,7 @@
 //! What Ai's tools ask of a model ([`Models`]), answered where no crew runs: a helper and an advisor ([`crate::helper`]), and a
 //! video watched by Gemini (`AiVideo.kt`).
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use neue_core::ai::agent_loop::{ModelBackend, Thrown, ToolRunner};
@@ -10,8 +10,9 @@ use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::CodePackage;
 use neue_core::ai::crew::agent_role;
-use neue_core::ai::helping::{Asker, Ending, Models, Watched};
+use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
 use neue_core::ai::providers::providers::{self, Wire};
+use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::ai::video::{gemini_video, you_tube};
 use neue_core::ai::wire::unreachable;
 use neue_core::json::Object;
@@ -167,23 +168,127 @@ impl Reaching {
     }
 }
 
-/// One tool's first call kept for the app to read; another, or any other tool's, refused.
+/// The first answer given through the one tool there is, read as it comes; another tool's call, and one after it, refused.
 #[derive(Clone)]
-struct Once {
-    tool: &'static str,
-    alone: &'static str,
-    got: Arc<Mutex<Option<Object>>>,
+struct Alone {
+    tool: String,
+    refusal: String,
+    said: &'static str,
+    model: String,
+    held: Arc<Mutex<(bool, Takes)>>,
 }
 
-impl ToolRunner for Once {
-    fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
-        let mut got = self.got.lock().unwrap_or_else(PoisonError::into_inner);
-        if bare(&call.name) != self.tool || got.is_some() {
-            return Ok(answer(call, &format!("{}, with {} alone.", self.alone, self.tool), true));
-        }
-        *got = Some(call.input.clone());
-        Ok(answer(call, "Noted.", false))
+impl Alone {
+    fn held(&self) -> MutexGuard<'_, (bool, Takes)> {
+        self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn answered(&self) -> bool {
+        self.held().0
+    }
+}
+
+impl ToolRunner for Alone {
+    fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
+        let mut held = self.held();
+        if bare(&call.name) != self.tool || held.0 {
+            return Ok(answer(call, &self.refusal, true));
+        }
+        Ok(match (held.1)(&call.input, &self.model) {
+            Ok(()) => {
+                held.0 = true;
+                answer(call, self.said, false)
+            }
+            Err(why) => answer(call, &why, true),
+        })
+    }
+}
+
+/// What came of a question: whether it was answered, and how it failed.
+struct Put {
+    answered: bool,
+    failed: Option<String>,
+}
+
+/// How a question is put.
+struct How<'a> {
+    traced: (&'a str, &'a str),
+    steps: usize,
+    effort: &'a str,
+    refusal: String,
+    said: &'static str,
+    /// What is said when a command-line app's tool server could not be opened.
+    unserved: &'static str,
+    /// Whether it is over as soon as it is answered.
+    ends: bool,
+}
+
+impl Reaching {
+    /// `system` and `words` put to `connection`, answered through `tool` alone: nothing else is offered or run. None once ended.
+    fn put(
+        &self,
+        (by, connection): (&Asker, &AiConnection),
+        (system, words, tool): (&str, &str, &ToolSpec),
+        takes: Takes,
+        how: How<'_>,
+        ending: &Ending,
+    ) -> Option<Put> {
+        let failed = |why: String| Some(Put { answered: false, failed: Some(why) });
+        let stop = stopping(ending);
+        let mut alone = Alone {
+            tool: tool.name.clone(),
+            refusal: how.refusal,
+            said: how.said,
+            model: connection.model.clone(),
+            held: Arc::new(Mutex::new((false, takes))),
+        };
+        // A command-line app reaches the one tool through a server of the question's own, open for as long as it is asked.
+        let served = if runs_as_cli(connection) {
+            let own = alone.clone();
+            let runners = Box::new(move || Box::new(own.clone()) as Box<dyn ToolRunner>);
+            match mcp_desk::own(&self.version, vec![tool.clone()], runners) {
+                Ok(served) => Some(served),
+                Err(_) => return failed(how.unserved.to_string()),
+            }
+        } else {
+            None
+        };
+        let mut backend = match (self.backend)(connection, served.as_ref(), &stop) {
+            Ok(backend) => backend,
+            Err(why) => return failed(why),
+        };
+        let (refusal, seen) = (alone.refusal.clone(), alone.clone());
+        let (mode, session) = how.traced;
+        let asked = Helper {
+            session,
+            connection,
+            prefs: &by.prefs,
+            model: &mut *backend,
+            tools: &[],
+            runner: &mut alone,
+            traces: &self.traces,
+            stop: &stop,
+        }
+        .asks(
+            (mode, how.steps, how.effort),
+            (system, words),
+            vec![tool.clone()],
+            (&refusal, &|| how.ends && seen.answered()),
+        )?;
+        Some(Put { answered: seen.answered(), failed: asked.err() })
+    }
+}
+
+/// What a judged hand is asked with where the person chose nothing: low, where the provider has it.
+fn effort(by: &Asker, connection: &AiConnection, light: bool) -> String {
+    if !kotlin::is_blank(&by.prefs.effort) {
+        return by.prefs.effort.clone();
+    }
+    let provider = providers::by_id(Some(&connection.provider));
+    provider
+        .map(|p| if light && p.efforts.contains(&"low") { "low" } else { p.default_effort })
+        .unwrap_or_default()
+        .to_string()
 }
 
 impl Models for Reaching {
@@ -219,46 +324,45 @@ impl Models for Reaching {
         if let Some(why) = code_critic::too_long(p) {
             return Some(closed(&why, ""));
         }
-        let stop = stopping(ending);
-        let role = agent_role::critic();
-        let verdict = Once { tool: code_critic::TOOL, alone: "One verdict", got: Arc::default() };
-        let model = connection.model.as_str();
-        // A command-line app reaches the one tool through a server of the critic's own, open for as long as it is asked.
-        let served = if runs_as_cli(connection) {
-            let own = verdict.clone();
-            let runners = Box::new(move || Box::new(own.clone()) as Box<dyn ToolRunner>);
-            match mcp_desk::own(&self.version, vec![code_critic::spec()], runners) {
-                Ok(served) => Some(served),
-                Err(_) => return Some(closed("the critic's tool could not be opened", "")),
-            }
-        } else {
-            None
+        let (role, model) = (agent_role::critic(), connection.model.as_str());
+        let got: Arc<Mutex<Option<Object>>> = Arc::default();
+        let keeps = Arc::clone(&got);
+        let takes: Takes = Box::new(move |input, _| {
+            *keeps.lock().unwrap_or_else(PoisonError::into_inner) = Some(input.clone());
+            Ok(())
+        });
+        let how = How {
+            traced: (&role.name, &format!("critic-{}@{}", p.name, p.version)),
+            steps: usize::try_from(role.steps).unwrap_or(1),
+            effort: &role.effort,
+            refusal: format!("One verdict, with {} alone.", code_critic::TOOL),
+            said: "Noted.",
+            unserved: "the critic's tool could not be opened",
+            ends: false,
         };
-        let mut backend = match (self.backend)(connection, served.as_ref(), &stop) {
-            Ok(backend) => backend,
-            Err(why) => return Some(closed(&why, model)),
-        };
-        let steps = usize::try_from(role.steps).unwrap_or(1);
-        let asked = Helper {
-            session: &format!("critic-{}@{}", p.name, p.version),
-            connection,
-            prefs: &by.prefs,
-            model: &mut *backend,
-            tools: &[],
-            runner: &mut verdict.clone(),
-            traces: &self.traces,
-            stop: &stop,
-        }
-        .asks(
-            (&role.name, steps, &role.effort),
-            (code_critic::SYSTEM, &code_critic::brief(p, a)),
-            vec![code_critic::spec()],
-        )?;
-        if let Err(why) = asked {
+        let asks = (code_critic::SYSTEM, code_critic::brief(p, a), code_critic::spec());
+        let put = self.put((by, connection), (asks.0, &asks.1, &asks.2), takes, how, ending)?;
+        if let Some(why) = put.failed {
             return Some(closed(&why, model));
         }
-        let got = verdict.got.lock().unwrap_or_else(PoisonError::into_inner);
+        let got = got.lock().unwrap_or_else(PoisonError::into_inner);
         Some(Verdict { gate: code_critic::read(got.as_ref()), model: model.to_string() })
+    }
+
+    fn question(&self, by: &Asker, asks: &Question, takes: Takes, ending: &Ending) -> Option<Result<(), String>> {
+        let Some(connection) = &by.connection else { return Some(Err("No connection.".to_string())) };
+        let how = How {
+            traced: asks.traced,
+            steps: asks.steps,
+            effort: &effort(by, connection, asks.light),
+            refusal: format!("Only {} answers here.", asks.tool.name),
+            said: "Kept.",
+            unserved: "The app could not open the tools to the command-line app.",
+            ends: true,
+        };
+        let put = self.put((by, connection), (&asks.system, &asks.words, &asks.tool), takes, how, ending)?;
+        // An answer kept stands, whatever became of the model after it.
+        Some(if put.answered { Ok(()) } else { Err(put.failed.unwrap_or_else(|| asks.silent.to_string())) })
     }
 
     fn watch(&self, by: &Asker, id: &str, focus: Option<&str>, ending: &Ending) -> Option<Watched> {

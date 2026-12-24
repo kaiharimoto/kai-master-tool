@@ -154,7 +154,7 @@ on the panel's composer, and the cards an answer names are words.
 
 ## R6.7g, the tools of Ai's that run a model
 
-It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6c is `74b61816f`**, and not this branch's end.
+It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6c is `a02fbf3f1`**, and not this branch's end.
 
 - **The seam.** `neue_core::ai::helping`: `Models` is whoever can reach a model, `Asker` the conversation as it stood, `Ending`
   the end of a helper's work. The pages reach no network, so `neue_pages::tools::helpers::Helpers` holds an `Arc<dyn Models>`
@@ -169,8 +169,15 @@ It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6
   the package is too long to read whole, when the model or its tool server fails, and when it gives no verdict of its own.
 - **A package runs only as this device admitted it**, by its file's hash, and reads cards, decks and lists: no file of a world's.
 - **`code_apply` puts a classifier's reading only.** A target is refused in words until the goldfish and the Mapper are here.
+- **Shootout** (`shootout/asks.rs`): the deck read before any hand, and Ai's exam on a calibration set, each a question by
+  itself (`Models::question`): one tool, nothing of a conversation, over with the first answer that reads. A page asks through
+  `App::models`; while it is none, the page says so as before. **To join it**: `app.models = Some(Arc::new(reaching))`.
+- **The exam is blind.** With a hand goes only what was known before it was answered: earlier hands, the model as it stood before
+  the set, and the rubric only if its file is older. It is refused on Codex. Another deck or target ends it, where Kotlin goes
+  on; begun again, it asks what is left. The kept answers name no session, where Kotlin gives them the page's.
+- **Left to R7.8**: Ai judging beside the person (apprentice, supervised) and alone, "Is it better?" and the interview.
 - **Not done**: on the desk a crew answers `delegate` and `consult` (`Crews::delegate`, `Crews::consult` in `neue-ai`): to be put
-  into `Reaching` with the crews (R6.7d). A hand judged and a deck read (Shootout); the pins of
+  into `Reaching` with the crews (R6.7d). The pins of
   `AiHelpers.kt`, `AiVideo.kt` and `AiCodeTools.kt`.
 - **Apart from Kotlin**: a helper runs on the connection its answer began on, and the person's limits are read of that one too.
   Kotlin runs it on the one chosen now, and reads the limits of the first.

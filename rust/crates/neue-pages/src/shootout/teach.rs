@@ -1,6 +1,7 @@
 //! Teaching Ai on Shootout, as far as it needs no model (`shootout/ShootoutTeaching.kt`): the calibration set a person judges
 //! blind, the notes on a hand, the four steps read off the hands kept, how far Ai is trusted by the answers of its that are
-//! kept, and the rubric. What would ask Ai something says that it is not here yet.
+//! kept, and the rubric. Its exam is asked by [`super::asks`];
+//! what would have it judge beside the person says that it is not here yet.
 
 use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::kotlin::random::Random;
@@ -17,7 +18,7 @@ use neue_core::shootout::teach::teach_steps::{self, TeachAction, TeachProgress};
 use neue_core::shootout::teach::trust;
 
 use super::{Shootouts, View};
-use crate::shell::{App, not_here};
+use crate::shell::App;
 
 /// `ShootoutTeach.Mode`, but for the two in which Ai answers beside the person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -58,6 +59,14 @@ pub struct Exam {
     pub by_kind: Vec<(String, usize, usize)>,
     /// Why there is none.
     pub problem: Option<String>,
+    /// Ai is sitting it now: `done` of the `of` hands are answered, and `failed` could not be judged.
+    pub running: bool,
+    /// Hands asked about.
+    pub done: usize,
+    /// Those it gave no answer to.
+    pub failed: usize,
+    /// About how long the rest will take, in milliseconds, by the pace so far.
+    pub left_ms: Option<i64>,
 }
 
 /// `ShootoutTeach`.
@@ -75,6 +84,8 @@ pub struct Teach {
     pub progress: Option<TeachProgress>,
     /// The exam on show.
     pub exam: Option<Exam>,
+    /// Why Ai could not judge the last hand, in words.
+    pub trouble: Option<String>,
     /// How far Ai is trusted, once read.
     pub trust: Option<TrustReport>,
     /// The rubric, as its file has it.
@@ -99,7 +110,7 @@ pub(super) fn set(run: &ShootoutRun<'_, '_>, now: i64) -> Result<Vec<Proposal>, 
 }
 
 /// What Ai's exam on the set answered in `session` came to (`examResult`).
-fn exam(bench: &Bench<'_>, trials: &[StoredTrial], session: &str) -> Exam {
+pub(super) fn exam(bench: &Bench<'_>, trials: &[StoredTrial], session: &str) -> Exam {
     let kind = |t: &StoredTrial| bench.kind_of_trial(t).map(HandKind::key);
     let of_set = |p: &JudgedPair| p.person.session.as_deref() == Some(session) && p.person.judge == PERSON;
     let sat = |p: &JudgedPair| p.ai_trial.as_ref().is_some_and(|ai| ai.mode.as_deref() == Some(EXAM));
@@ -115,7 +126,7 @@ fn exam(bench: &Bench<'_>, trials: &[StoredTrial], session: &str) -> Exam {
         by_kind[at].2 += 1;
     }
     by_kind.sort_by_key(|(.., n)| std::cmp::Reverse(*n));
-    Exam { of: pairs.len(), agreed: pairs.iter().filter(|p| p.agrees).count(), by_kind, problem: None }
+    Exam { of: pairs.len(), agreed: pairs.iter().filter(|p| p.agrees).count(), by_kind, ..Exam::default() }
 }
 
 /// What comes after a hand.
@@ -129,10 +140,14 @@ pub(super) enum After {
 }
 
 impl Teach {
-    /// Whether Ai is sitting its exam, when nothing else begins: never here.
-    #[allow(clippy::unused_self)] // Asked where Kotlin asks it; Ai's answers come with R7.8.
+    /// Whether Ai is sitting its exam, when nothing else begins.
     pub fn exam_running(&self) -> bool {
-        false
+        self.exam.as_ref().is_some_and(|exam| exam.running)
+    }
+
+    /// The calibration set put away: it is judged, or its exam begins.
+    pub(super) fn let_go_of_set(&mut self) {
+        self.set = None;
     }
 
     /// The set's hand on screen, from 1, and how many it has.
@@ -216,30 +231,22 @@ impl Shootouts {
     pub fn act(&mut self, app: &mut App, action: TeachAction) {
         match action {
             TeachAction::Calibration => self.begin(app, Mode::Calibration),
-            TeachAction::Exam => self.sit_exam(app),
+            TeachAction::Exam => self.sit_exam(app, None),
             TeachAction::Apprentice => app.missing("An apprentice session with Ai"),
             TeachAction::Supervised => app.missing("A supervised session with Ai"),
             TeachAction::Trust => self.read_trust(),
         }
     }
 
-    /// A calibration set done: every answer is kept, and Ai's exam on it waits for Ai.
+    /// A calibration set done: every answer is kept, and Ai sits its exam on it.
     pub(super) fn set_done(&mut self, app: &mut App) {
         self.ask(Box::new(|t| {
             t.end();
             super::then(|_, _| ())
         }));
-        self.sit_exam(app);
+        let session = self.session.as_ref().map(|session| session.id.clone());
+        self.sit_exam(app, session);
         self.read_progress(app);
-    }
-
-    fn sit_exam(&mut self, app: &App) {
-        let what = format!("{}'s exam", app.settings().ai.name);
-        self.end();
-        self.teach.set = None;
-        let why = judge_problem(app).unwrap_or_else(|| not_here(&what));
-        self.teach.exam = Some(Exam { problem: Some(why), ..Exam::default() });
-        self.view = View::Exam;
     }
 
     /// The exam Ai sat on the set answered in `session`, shown from its kept answers.

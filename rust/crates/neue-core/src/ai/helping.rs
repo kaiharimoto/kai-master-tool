@@ -8,6 +8,7 @@ use super::code::admission::Admission;
 use super::code::code_critic::Verdict;
 use super::code::code_package::CodePackage;
 use super::tool_spec::ToolSpec;
+use crate::json::Object;
 use crate::stored::generated::{AiConnection, AiPrefs};
 
 /// The end of a helper's work, from any thread: whoever asked for it no longer waits.
@@ -98,6 +99,29 @@ pub enum Watched {
     },
 }
 
+/// A question outside any conversation, which a model answers through one tool alone: nothing of a conversation reaches it.
+#[derive(Debug, Clone)]
+pub struct Question {
+    /// What it is, and of what, for the traces.
+    pub traced: (&'static str, &'static str),
+    /// What the model is told it is.
+    pub system: String,
+    /// The question itself.
+    pub words: String,
+    /// The tool it answers with.
+    pub tool: ToolSpec,
+    /// How many times it may try.
+    pub steps: usize,
+    /// Whether it is a small one, asked with low effort where the person chose none and the provider has one.
+    pub light: bool,
+    /// What is said when it ended with no answer and no failure.
+    pub silent: &'static str,
+}
+
+/// An answer read as it is given, beside the model that gave it: kept, or what is wrong with it, which the model is told to
+/// try again by.
+pub type Takes = Box<dyn FnMut(&Object, &str) -> Result<(), String> + Send>;
+
 /// Whoever can reach a model. Each waits for its answer on the thread it is called on, and gives none once `ending` is over.
 pub trait Models: Send + Sync {
     /// A big reading job done by a helper with a fresh mind and the tools that look, in `steps` at the most.
@@ -131,6 +155,13 @@ pub trait Models: Send + Sync {
     /// A package of code that passed its gates, read by a critic who may only veto it. Whatever keeps it from being read is a
     /// veto, said in words.
     fn critic(&self, by: &Asker, package: (&CodePackage, &Admission), ending: &Ending) -> Option<Verdict>;
+
+    /// A question put by itself, over as soon as an answer of its was kept by `takes`.
+    ///
+    /// # Errors
+    ///
+    /// Why none was, in words.
+    fn question(&self, by: &Asker, asks: &Question, takes: Takes, ending: &Ending) -> Option<Result<(), String>>;
 
     /// The video called `id` watched, with a word on what to look for.
     fn watch(&self, by: &Asker, id: &str, focus: Option<&str>, ending: &Ending) -> Option<Watched>;
