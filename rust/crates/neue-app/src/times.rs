@@ -24,17 +24,20 @@ struct Under {
 pub struct Times {
     file: File,
     under: Option<Under>,
+    /// Whether a frame was asked for since it began.
+    asked: bool,
 }
 
 impl Times {
     /// None where nobody asked.
     pub fn asked() -> Option<Self> {
         let file = File::options().create(true).append(true).open(std::env::var_os(FILE)?).ok()?;
-        Some(Times { file, under: None })
+        Some(Times { file, under: None, asked: false })
     }
 
     /// `event` begins, on `page`. A pointer that only moves is not a press.
     pub fn begins(&mut self, event: &WindowEvent, page: &'static str) {
+        self.asked = false;
         let what = match event {
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 format!("key {:?}", event.physical_key)
@@ -46,12 +49,17 @@ impl Times {
         self.under = Some(Under { began: Instant::now(), page, what, done: Duration::ZERO });
     }
 
-    /// The event is done; `asked` whether a frame is owed. One that changed nothing is not counted.
-    pub fn done(&mut self, asked: bool) {
+    /// A frame was asked for.
+    pub fn asks(&mut self) {
+        self.asked = true;
+    }
+
+    /// The event is done. One that asked for no frame changed nothing, and is not counted.
+    pub fn done(&mut self) {
         let first = |under: &Under| under.done.is_zero();
         if let Some(under) = self.under.as_mut().filter(|under| first(under)) {
             under.done = under.began.elapsed().max(Duration::from_nanos(1));
-            if !asked {
+            if !self.asked {
                 self.under = None;
             }
         }

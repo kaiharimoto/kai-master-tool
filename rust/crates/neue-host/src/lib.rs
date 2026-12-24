@@ -163,6 +163,9 @@ struct Other {
     ground: WindowGround,
     /// Whether a screen reader listens to it, and was told of its page as it stands.
     heard: (bool, bool),
+    /// What a method is making in it, and what its field said as its page was last told.
+    making: Option<compose::Making>,
+    written: Option<(String, (usize, usize))>,
     redraw: bool,
     /// Whether nobody can see it: one may be covered while the other is looked at.
     hidden: bool,
@@ -203,7 +206,7 @@ pub struct Host {
     read: bool,
     heard_whole: bool,
     /// What an input method is making at the caret.
-    making: Option<String>,
+    making: Option<compose::Making>,
     /// What the field with the keys said as the page was last told, and what was chosen of it, the caret last.
     written: Option<(String, (usize, usize))>,
     /// Whether nothing is to move ([`Host::keep_still`]).
@@ -356,6 +359,8 @@ impl Host {
         std::mem::swap(&mut self.ground, &mut other.ground);
         std::mem::swap(&mut self.read, &mut other.heard.0);
         std::mem::swap(&mut self.heard_whole, &mut other.heard.1);
+        std::mem::swap(&mut self.making, &mut other.making);
+        std::mem::swap(&mut self.written, &mut other.written);
         std::mem::swap(&mut self.redraw, &mut other.redraw);
         std::mem::swap(&mut self.hidden, &mut other.hidden);
         std::mem::swap(&mut self.companion, &mut other.companion);
@@ -390,6 +395,8 @@ impl Host {
                     laid: None,
                     ground,
                     heard: (false, false),
+                    making: None,
+                    written: None,
                     redraw: true,
                     hidden: false,
                     companion: None,
@@ -871,7 +878,7 @@ impl Host {
             let (look, high) = self.app.look();
             let look = self.companion.as_ref().map_or(look, |open| open.look(look));
             let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), density);
-            let kit = Kit { making: self.making.clone(), ..kit };
+            let kit = Kit { making: self.making.as_ref().map(|making| making.words.clone()), ..kit };
             let (width, height) = (window.width as i32, window.height as i32);
             let mut placed = self.placed(&kit, width, height);
             // A card with no address to ask is a failed picture at once; drawn again, it shows its name.

@@ -149,10 +149,8 @@ struct App {
     worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
     /// How long each press takes to be answered, where that is measured.
     times: Option<times::Times>,
-    /// A frame was asked for since this was last put away.
-    owed: bool,
-    /// Where the caret stood as the system's input method was last told of it; none while it is kept out.
-    writes: Option<[i32; 4]>,
+    /// Which field the system's input method was last let into, and where the caret stood; none while it is kept out.
+    writes: Option<(Option<String>, [i32; 4])>,
     /// Where the builder's cards come from.
     source: builder::Source,
     /// The builder, hosted.
@@ -185,7 +183,7 @@ struct App {
 struct Beside {
     shown: Option<Shown>,
     worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
-    writes: Option<[i32; 4]>,
+    writes: Option<(Option<String>, [i32; 4])>,
     modifiers: ModifiersState,
     full: FullScreen,
     covered: bool,
@@ -216,7 +214,9 @@ impl App {
             && !self.full.waits(size_of(shown), Instant::now())
             && self.host.take_redraw()
         {
-            self.owed = true;
+            if let Some(times) = &mut self.times {
+                times.asks();
+            }
             shown.window.request_redraw();
         }
     }
@@ -549,11 +549,10 @@ impl App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if let Some(times) = &mut self.times {
             times.begins(&event, self.host.shell.on().title());
-            self.owed = false;
         }
         self.hears(event_loop, id, event);
         if let Some(times) = &mut self.times {
-            times.done(self.owed);
+            times.done();
         }
     }
 
@@ -662,21 +661,27 @@ impl App {
     }
 
     /// The system's input method let in while a field has the keys, its window by the caret, and kept out while none has: then a key
-    /// is an action.
+    /// is an action. For another field it is put out and let in again, so it forgets the half word it had in the last.
     fn follow_writing(&mut self) {
-        let caret = self.host.writes().map(|at| at.map(|v| v.round() as i32));
+        let writes = self.host.writes().map(|at| (at.field, at.caret.map(|v| v.round() as i32)));
         let Some(shown) = &self.shown else { return };
-        if self.writes == caret {
+        if self.writes == writes {
             return;
         }
-        if self.writes.is_some() != caret.is_some() {
-            shown.window.set_ime_allowed(caret.is_some());
+        let field = |of: &Option<(Option<String>, [i32; 4])>| of.as_ref().map(|(field, _)| field.clone());
+        if field(&self.writes) != field(&writes) {
+            if self.writes.is_some() {
+                shown.window.set_ime_allowed(false);
+            }
+            if writes.is_some() {
+                shown.window.set_ime_allowed(true);
+            }
         }
-        if let Some([x, y, _, high]) = caret {
+        if let Some((_, [x, y, _, high])) = writes {
             let size = winit::dpi::PhysicalSize::new(1, high.max(1));
             shown.window.set_ime_cursor_area(winit::dpi::PhysicalPosition::new(x, y), size);
         }
-        self.writes = caret;
+        self.writes = writes;
     }
 
     /// Every event there was has been heard.
@@ -720,6 +725,9 @@ impl App {
             phone.follow_hidden();
             phone.follow_full_screen();
             phone.wear_triangle(event_loop);
+            if phone.measure() {
+                phone.follow_writing();
+            }
             phone.ask_frame();
         });
         crashes::at(self.host.shell.page().title());
@@ -883,7 +891,6 @@ fn hosted(
         proxy: proxy.clone(),
         worn: None,
         times: times::Times::asked(),
-        owed: false,
         writes: None,
         source,
         host,
@@ -1359,7 +1366,8 @@ mod tests {
             "self.again |= self.host.start_again(guard, memory::read);",
             "operator.follow(&mut self.host);",
             // An input method: let in where a field has the keys, its words drawn and then typed, and its keys its own.
-            "shown.window.set_ime_allowed(caret.is_some());",
+            "if self.writes.is_some() {\n                shown.window.set_ime_allowed(false);\n            }\n            if writes.is_some() {\n                shown.window.set_ime_allowed(true);",
+            "if phone.measure() {\n                phone.follow_writing();",
             "WindowEvent::Ime(Ime::Preedit(words, _)) => self.made(|host| host.composes(&words)),",
             "WindowEvent::Ime(Ime::Commit(words)) => self.made(|host| host.composed(&words)),",
             "if event.state == ElementState::Pressed && self.host.is_making() => {}",

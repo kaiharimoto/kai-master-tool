@@ -106,7 +106,9 @@ class Walk:
 
     def start(self, folder=None, words=(), more=None):
         env = dict(os.environ, NEUE_RS_DATA_DIR=str(folder or self.data)) | (more or {})
-        self.app = subprocess.Popen([PROGRAM, *words], env=env, stdout=self.log, stderr=self.log)
+        # No network at all: a room of its own with none in it, so nobody is asked for a made-up card's picture.
+        alone = ["unshare", "--net"] if os.geteuid() == 0 else ["unshare", "--map-root-user", "--net"]
+        self.app = subprocess.Popen([*alone, PROGRAM, *words], env=env, stdout=self.log, stderr=self.log)
         wait("the window", self.window, 60)
         wait("the page", lambda: len(self.things()) > 3, 30)
         self.front()
@@ -564,7 +566,15 @@ def input_method(w):
         w.reads("Search 60 cards", "ab")
         w.key("r", "m", "f", "space")
         wait("\ud55c\uae00 made", lambda: "\ud55c\uae00 " in (w.shown("Search 60 cards", "entry").text() or ""))
-        w.key("ctrl+a", "BackSpace", "Escape")
+        w.key("ctrl+a", "BackSpace")
+        # Half a word begun in the search and another field pressed: it goes with neither, and the next is made there alone.
+        w.key("r", "k")
+        w.press(w.shown("Deck name", "entry"))
+        w.key("g", "k", "space")
+        wait("\ud558 made in the name", lambda: "\ud558" in (w.shown("Deck name", "entry").text() or ""))
+        for field in ["Deck name", "Search 60 cards"]:
+            assert "\uac00" not in (w.shown(field, "entry").text() or ""), f"half a word went to {field}"
+        w.key("Escape")
         was = w.cards()
         w.key("Escape", "ctrl+7")
         w.shown("Duel", "frame")

@@ -23,7 +23,7 @@ fn says(host: &Host) -> String {
 
 /// The field's words, and where its caret is drawn.
 fn stands(host: &mut Host) -> (String, i32) {
-    let left = host.writes().expect("a caret")[0];
+    let left = host.writes().expect("a caret").caret[0];
     (says(host), left.round() as i32)
 }
 
@@ -75,4 +75,34 @@ fn it_stands_in_place_of_what_is_chosen_and_nothing_is_made_where_no_field_has_t
     host.composes("\u{3131}");
     host.composed("\u{ae30}");
     assert!(!host.is_making() && host.app.builder.query == "\u{d558}");
+}
+
+/// The palette opened over a word half made in the search: the word is the search's, and nobody's now.
+#[test]
+fn half_a_word_does_not_follow_to_another_field() {
+    let palette = |host: &mut Host| {
+        *host = scene();
+        host.dispatch(Input::Key("slash", false, false, false));
+        host.composes("\u{3131}");
+        let search = host.writes().expect("a caret").field;
+        assert!(search.is_some() && host.is_making());
+        host.dispatch(Input::Key("k", true, false, false));
+        assert!(host.app.palette.is_some());
+        search
+    };
+    let mut host = scene();
+    palette(&mut host);
+    host.composed("\u{ae30}");
+    assert_eq!((says(&host), host.is_making()), (String::new(), false), "not the palette's");
+    host.composed("\u{ae30}");
+    assert_eq!(says(&host), "\u{ae30}", "what is made there is");
+
+    palette(&mut host);
+    host.composes("\u{ae30}");
+    assert!(!host.is_making());
+
+    let search = palette(&mut host);
+    let now = host.writes().expect("the palette's caret").field;
+    assert!(now.is_some() && now != search && !host.is_making(), "the window puts the method out and in by this");
+    assert_eq!((says(&host), host.app.builder.query.as_str()), (String::new(), ""));
 }

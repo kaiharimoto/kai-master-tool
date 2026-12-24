@@ -278,3 +278,26 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   lead. No Mac walk.
 - **Android's composing region today**: `GameTextInput` hands the whole text, half-made words in it, and the field takes all of it as
   Kotlin's does, so a search runs on half a word there. Only the builder's search and the companion underline it.
+- **Ten minutes at the window** (`tools/rewrite/ten-minutes.py`): 360 presses over 14,000 cards with pictures and 300 decks, drawn on
+  the processor, four cores of a cloud machine, a release build *without* link-time optimisation (the shipping one needs more memory
+  than there is here). Milliseconds from the press until its frame is handed over, the middle and the one 19 in 20 are under; one run
+  each, so take a tenth either way.
+
+  | | 1920 by 1080, before | after | 3840 by 2160, before | after |
+  | --- | --- | --- | --- | --- |
+  | Builder | 16 / 50 | 13 / 49 | 39 / 149 | 28 / 136 |
+  | Decks | 27 / 36 | 14 / 22 | 45 / 53 | 21 / 38 |
+  | Duel | 12 / 17 | 9 / 15 | 29 / 50 | 17 / 41 |
+  | Settings | 7 / 18 | 4 / 7 | 21 / 31 | 8 / 16 |
+  | All | 15 / 37 | 12 / 34 | 35 / 107 | 21 / 91 |
+  | The worst | 76 | 61 | 188 | 180 |
+
+  Mended: B784, B785, B786. **Still slow**, by where the time goes:
+  - *Whatever makes the deck's cards another size* (K, Shift K, a pane hidden, F11, a card added, and the first look at the Builder after
+    a long while elsewhere): 40 to 55 ms, 115 to 165 at 4K, nearly all of it the foil of every card shaded anew, on one core.
+    `neue-foil` is arithmetic alone, so the cards could be shaded on every core at once with the same pixels.
+  - *Opening Decks*, 40 ms, before anything is drawn: the tags of three hundred decks the first time, and a guide's file looked for
+    beside each, every time. The guides' could be kept until one is written.
+  - *Filters opened* (F), *a card let go of* and *a letter in the search*, 15 to 35 ms before drawing: the page laid out and its words shaped.
+  - *The wheel over the pool*, up to 100 ms at 4K when a row of new pictures comes in: opened and shaded in that frame.
+  - Not in the numbers: how long a press waits for the window, and what a screen reader is told after each frame (one was on).

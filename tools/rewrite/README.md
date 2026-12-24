@@ -41,3 +41,14 @@ cd rust && cargo build -p neue-app -p neue-host --bin neue-preview --example see
 `window-walk.ps1` is part of the same on Windows. `window-walk.yml` runs both on CI once it is moved to `.github/workflows/`.
 **Not there:** a Mac and a second monitor; and the scale changed while the window is open, which was tried through the desktop's
 settings (`xsettingsd`) and never reached the window under Xvfb. The Windows walk has not been run yet: there was no Windows here.
+
+`ten-minutes.py` holds the same window over an account with something in it (14,000 made-up cards with their pictures, 300 decks, a
+guide, a playbook, a duel played), does what a person does in ten minutes, and says how long each press took until the frame that
+answers it was handed to the window: by page, the middle, the one 19 in 20 are under and the worst, then the twenty slowest with where
+the time went (*done* the press, *laid* the page, *painted* it). `NEUE_PREVIEW_TIMES=<file>` is what writes them, a line a press; how
+long a press waited for the window before it is not in them. Both programs are started with no network at all.
+
+```
+cd rust && cargo build --release -p neue-app -p neue-host --bin neue-preview --example seeded && cd ..
+PROFILE=release /usr/bin/python3 tools/rewrite/ten-minutes.py --out /tmp/ten [--screen 3840x2160] [--rounds 3]
+```
