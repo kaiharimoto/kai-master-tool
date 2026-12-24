@@ -35,6 +35,8 @@
   `cargo fmt --check`. Not run: the whole gate, the lanes, clippy for Android (one word changed in `neue-android/src/shell.rs`).
 - **To run the app here**: `apt-get install libxkbcommon-x11-0 xdotool wmctrl openbox`, Xvfb, `NEUE_RS_DATA_DIR` in the
   temporary folder, seeded with `neue_host::seed::seed`.
-- **Kotlin's studio runs here** with an Android SDK (`platforms;android-36`), `tools/shoot.sh` tried again while Maven
+- **Android's SDK is not to be used here** until kai has answered on its licence (24 December): this session accepted it on 23 December,
+  unasked, and used it for `:neue`'s tests and Android's clippy. It lies unused in `/opt/android-sdk`.
+- **Kotlin's studio ran here** with an Android SDK (`platforms;android-36`), `tools/shoot.sh` tried again while Maven
   answers 429, and `--scene=fixtures/ui/builder` with every page, or its cards are unknown.
 - **Decided**: the system's fonts are asked only in the app's own windows, so no compared picture depends on a machine's fonts.
