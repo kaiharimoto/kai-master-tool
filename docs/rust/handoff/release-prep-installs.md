@@ -61,3 +61,22 @@ The slice of `docs/harness/briefs/r710b.md`, built on this branch as the lead as
   copies. `sync::changed` is for anything written outside the database.
 - A guide with a home page of its own is refused in words: `GuideHomePage` has no Rust twin.
 - A guide's art packs (`guide-art/`) and Present's part of the status wait for those slices.
+
+# The Kotlin mends of sync (B198, B199, B643)
+
+| Commit | For | What |
+| --- | --- | --- |
+| `db930691` | the second patch | A sync agrees only what this device placed. A web, a Prep, settings or a deck that does not read replaces nothing |
+| `dceea999` | the second patch, if it is still open | The same commit's tests, which could fail by chance, and two holes in them closed |
+| `c94041bb` | the patch after | A stored document that does not read is kept in `backups/unread`, said in a note, never sent, and taken back from the other devices |
+
+Each old behaviour was put back alone: 17 of 17 fail a test now. All 5,951 tests of `:core` and `:neue` pass on `c94041bb`.
+**No device has run any of them**, and Android's Kotlin was only compiled.
+
+**What stays open.** A deck or a web that 1.3.2 agreed without reading, one sync before the update, still goes out as deleted: closing
+that costs a download at every deletion (reviewer B agrees). A deck saved again after its groups could not be kept (a full disk)
+is written over; the other documents are not. While an item waits, the older device says nothing of it.
+
+**In Rust** what waits is on the shelf. An edit made here meanwhile stays, and Settings says how many wait. Once the app is brought
+up to date a deck is kept beside what came, settings and Prep are merged, and of anything else the later edit stands. Settings the app
+cannot save stop the sync, and so do a deck's groups or a format that do not read here.
