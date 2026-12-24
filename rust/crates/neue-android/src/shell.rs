@@ -442,10 +442,11 @@ fn keep_match(host: &mut Host, root: &Arc<DataRoot>) {
     host.keep_matches(matches, clocks, handed::PINNABLE.load(Ordering::SeqCst), platform::zone_ahead);
 }
 
-/// The made-up scene put into the preview's own store, when the Java activity left it in the app's files.
+/// The made-up scene put into the preview's own store, when the Java activity left it in the app's files. Never into somebody's
+/// library: a folder taken over is no place for made-up cards, whatever lies in it.
 fn seed_if_asked(files: &std::path::Path, root: &DataRoot) {
     let folder: PathBuf = files.join(SEED);
-    if !folder.is_dir() {
+    if root.taken() || !folder.is_dir() {
         return;
     }
     match seed::seed(root, &folder, now()) {

@@ -1048,6 +1048,13 @@ impl ApplicationHandler<AppEvent> for Preview {
     }
 }
 
+/// A start that ends before a window: why, in a window of the system's too, since nobody who came from a menu reads the terminal.
+fn stopped(why: &str) -> std::process::ExitCode {
+    eprintln!("{TITLE}: {why}");
+    system::say(TITLE, why);
+    std::process::ExitCode::FAILURE
+}
+
 fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
@@ -1076,13 +1083,17 @@ fn main() -> std::process::ExitCode {
     };
     // What the last run left and this one's log, before anything that could crash. A scene writes nothing anywhere.
     let before = match &source {
-        builder::Source::Own => neue_profile::DataRoot::open().ok(),
+        builder::Source::Own => match neue_profile::DataRoot::open() {
+            Ok(root) => Some(root),
+            // An app with nothing in it, over data that could not be opened, would look like every deck lost. The preview opens and
+            // says that it keeps nothing.
+            Err(why) if neue_core::edition::SWITCHED => return stopped(&why.to_string()),
+            Err(_) => None,
+        },
         builder::Source::Scene(_) => None,
     };
     if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
-        eprintln!("{TITLE}: {why}");
-        system::say(TITLE, &why.to_string());
-        return std::process::ExitCode::FAILURE;
+        return stopped(&why.to_string());
     }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
@@ -1101,11 +1112,7 @@ fn main() -> std::process::ExitCode {
         neue_store::start::begin(root, VERSION)
     }) {
         Ok(began) => began,
-        Err(why) => {
-            eprintln!("{TITLE}: {why}");
-            system::say(TITLE, &why.to_string());
-            return std::process::ExitCode::FAILURE;
-        }
+        Err(why) => return stopped(&why.to_string()),
     };
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     let mut building = EventLoop::<AppEvent>::with_user_event();
