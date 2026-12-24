@@ -27,6 +27,7 @@ mod predict;
 mod prep;
 mod rulings;
 mod settings;
+mod shootout;
 mod webs;
 mod wrote;
 
@@ -462,6 +463,7 @@ impl Held for Host {
             Box::<meta::Meta>::default(),
             Box::new(prep::PrepTools),
             Box::new(predict::Predict),
+            Box::new(shootout::ShootoutTools),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();

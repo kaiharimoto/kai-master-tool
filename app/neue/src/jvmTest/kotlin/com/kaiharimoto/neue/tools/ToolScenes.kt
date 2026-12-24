@@ -115,6 +115,8 @@ class Scene(
     val web: Map<String, Pair<Int, String>>? = null,
     /** Its days are counted from today ([inDays]), and written so: `<today+14>`. */
     val near: Boolean = false,
+    /** The deck and the opponent that Shootout is open on. */
+    val shootout: Pair<String, String?>? = null,
     val calls: List<Call>,
 )
 
@@ -240,6 +242,14 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 settle { h.duel.replays.size == replays }
             }
             settle { h.builder.deckId == scene.open && h.webs.library == scene.webs && h.prep.doc == scene.prep }
+            scene.shootout?.let { (deck, opponent) ->
+                suspend fun read(choose: () -> Unit) {
+                    withContext(Dispatchers.Main) { choose() }
+                    settle { !h.shootout.loading && (h.shootout.bench != null || h.shootout.problem != null) }
+                }
+                read { h.shootout.chooseDeck(deck) }
+                opponent?.let { read { h.shootout.chooseOpponent(it) } }
+            }
             // At rest before the first call: the deck's groups come a moment after the deck.
             var before = settled(h, emptyMap())
             val calls = scene.calls.map { call ->
@@ -429,6 +439,7 @@ private fun given(s: Scene): JsonObject = buildJsonObject {
     s.web?.let { put("web", JsonObject(it.entries.associate { (url, page) -> plainly(url) to element(page.toList()) })) }
     s.served?.let { put("served", element(it.toList())) }
     if (s.near) put("near", true)
+    s.shootout?.let { put("shootout", element(it.toList())) }
 }
 
 private fun by(by: By): JsonObject = buildJsonObject {

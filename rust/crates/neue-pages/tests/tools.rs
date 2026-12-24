@@ -30,6 +30,7 @@ use neue_pages::builder::Form;
 use neue_pages::library::{self, day};
 use neue_pages::prep::Prep;
 use neue_pages::shell::{App, PageId};
+use neue_pages::shootout::Shootouts;
 use neue_pages::tools::crews::{Agent, Before, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Caller, Host, Law, Operator, Study, read_by};
 use neue_pages::webs::Webs;
@@ -402,7 +403,27 @@ fn window(all: &CardIndex, given: &Value, asked: &Arc<Mutex<Vec<String>>>) -> Wi
     neue_pages::field::paced_by(&mut w.hands.app, web.clone(), Duration::ZERO);
     read_by(&mut w.hands.app, web);
     w.go(page_of(text(given, "page")));
+    if let Some(on) = given["shootout"].as_array() {
+        let app = &mut w.hands.app;
+        app.with(|s: &mut Shootouts, app| {
+            s.choose_deck(app, on[0].as_str().map(String::from));
+            if let Some(opponent) = on[1].as_str() {
+                s.choose_opponent(app, Some(opponent.into()));
+            }
+        });
+        let begun = Instant::now();
+        while app_reads(&mut w) {
+            assert!(begun.elapsed() < Duration::from_mins(1), "Shootout never read its deck");
+            std::thread::yield_now();
+        }
+    }
     w
+}
+
+/// Whether Shootout's deck is still being read.
+fn app_reads(w: &mut Window) -> bool {
+    w.settled();
+    w.hands.app.held::<Shootouts>().is_some_and(|s| s.stand.is_none() && s.problem.is_none())
 }
 
 /// An address without its escapes, as the exporter writes it.
@@ -705,4 +726,10 @@ fn the_meta() {
 #[test]
 fn preparation_and_predictions() {
     held("prep");
+}
+
+/// The Shootout page in words, what a change does to its results, and the rubric Ai judges by.
+#[test]
+fn the_shootout() {
+    held("shootout");
 }

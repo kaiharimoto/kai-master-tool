@@ -30,9 +30,10 @@
 | Numbers, plans and faces, the web, rulings, banlists (`AiHarness`, `AiBanlist`) | done, but `delegate`, `consult` and `watch_video`, which run a model |
 | The meta (`AiMeta`), with `PlayerPages` in the core (lane `player-pages`) | done |
 | Prep and predictions (`AiPrep`, `AiPredict`), and a deck's brain read (`tools/brain.rs`) | done |
-| Shootout, the Mapper | next |
-| Effects, the goldfish, training | |
-| The duel | |
+| Shootout's five tools (`AiShootoutTools`) | done, but a hand judged and a deck read by Ai, which run a model, and the interview |
+| The Mapper | needs its page (R7.5): not a holder of it is here |
+| Effects, the goldfish, training | need the Effects app and the Mapper's page |
+| The duel | next |
 | Present | needs `core/present` merged |
 | The World and its apps | needs R7.6b |
 | The brain, code, sleep, learning, courses, seminars, usage, crews, schedules, a word to Claude, videos | |
@@ -57,6 +58,8 @@
 - `drill` with `kind: mistake` reads the replays a moment before they are read from the disk (`loadReplays()` is not waited for),
   so the first one after the app opens may say there are no mistakes to drill.
 - `BanlistPlan.stale` says a region's empty list is always due, so an app with none asks Yugipedia again at every check.
+- `shootout_rubric` reaches the rubric by `ai/../shootout/…`, which Linux and macOS cannot follow until there is an `ai` folder:
+  before Ai has kept anything the rubric reads as empty and writing it fails.
 
 **Left for others**: Chessy's copies beside a tool (R7.8e), the site's guide coming down with its deck (R7.10b), the mapped boards
 a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
@@ -64,4 +67,4 @@ a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
 **CI must watch** `app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/**`, `app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/**`
 and `fixtures/tools/**` for the Rust jobs.
 
-**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (987 calls) and `tools_law` (12); clippy on `neue-pages`.
+**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (1,053 calls) and `tools_law` (12); clippy on `neue-pages`.
