@@ -187,8 +187,8 @@ jobs:
           - { name: macos-x64, os: macos-15-intel, uname: x86_64 }
     runs-on: ${{ matrix.os }}
     # The Intel Mac runs these steps about three times slower than the other three. On 2026-12-23 its tests alone, with
-    # their build, took 73 minutes, and what stands after them had no time left in 90.
-    timeout-minutes: ${{ matrix.name == 'macos-x64' && 150 || 90 }}
+    # their build, took 73 minutes, and what stands after them had no time left in 90. A day later Windows took 44 to build them.
+    timeout-minutes: ${{ (matrix.name == 'macos-x64' || matrix.name == 'windows') && 150 || 120 }}
     defaults:
       run:
         shell: bash

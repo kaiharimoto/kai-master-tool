@@ -975,3 +975,9 @@ decisions are at the top of each section, each with its date (UTC).
 - **`cargo xtask guest` stands in CI's Linux job.** It asks the linker what the Lounge's page holds, since names in a law cannot promise it.
 - **A test that makes a web of decks waits until the stored ones are read** (`PlaybookSeriesTest`): it lost them two times in three on this machine.
 - **The preview is published as 0.4.0 from the first base that is green on every system**, for kai's check of a copy of their data.
+- **The switch passes on every system** (51663019711 on b44d8b3ed: Linux, Windows, both Macs and Android's emulator).
+- **Windows' share of the tests gets 150 minutes, Linux and the Apple Mac 120.** Building them alone took 44 minutes on Windows, and the job was cut
+  off with the pages' tests under way. No test's own bound was touched.
+- **What the first whole run on Windows and an Apple Mac found was in the tests** (a path's own separator, a temporary folder's other name, the Mac's
+  signs for its keys, the size a Mac hands out for one large block, a thread quicker than the press), but for one line of the app: a test
+  program was not known as one cargo built, so on Windows it could have been offered *Keep Neue running*.
