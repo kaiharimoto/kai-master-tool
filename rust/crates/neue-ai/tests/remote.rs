@@ -456,6 +456,8 @@ fn a_desk_paired_before_the_door_reads() {
 
 #[derive(Default)]
 struct Mailed {
+    /// The files, for a desk that looks whether what it saw is written before it does anything.
+    files: Option<Kept>,
     applied: Vec<(String, RemoteMessage)>,
     shown: Vec<(String, String)>,
     fails: bool,
@@ -467,6 +469,10 @@ impl mail_desk::Desk for Mailed {
     }
 
     fn apply(&mut self, device: &RemoteDevice, message: &RemoteMessage) -> Result<String, String> {
+        if let Some(files) = &self.files {
+            let seen = files.get(remote_mail::SEEN).expect("written first");
+            assert!(seen.contains(&device.fingerprint), "{seen}");
+        }
         self.applied.push((device.name.clone(), message.clone()));
         if self.fails { Err("That question is no longer waiting.".into()) } else { Ok("Started.".into()) }
     }
@@ -566,6 +572,17 @@ fn a_letter_goes_through_sync_and_its_answer_comes_back() {
 
 fn print(mail: &Mail) -> String {
     identity::fingerprint(mail.one.keys.tls().expect("paired").certificate())
+}
+
+/// The desk stopped between doing a letter and answering it: it is not done again.
+#[test]
+fn a_letter_is_seen_before_it_is_done() {
+    let mail = Mail::new();
+    assert!(mail.one.phone.send_by_sync(&start(), now(), ""));
+    let mut desk = Mailed { files: Some(mail.folder.clone()), ..Mailed::default() };
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 1));
+    mail.folder.write(&remote_mail::replies(&print(&mail)), None);
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(false), 1));
 }
 
 /// Letters nobody should do: changed, another's, old, in another phone's folder, too long; and a phone that is let go.

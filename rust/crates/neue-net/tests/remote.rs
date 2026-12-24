@@ -434,6 +434,12 @@ fn a_phone_pairs_over_its_own_certificate_and_then_talks_signed() {
     assert!(logged.contains("Remote: A made-up phone: paired") && logged.contains("Remote: A made-up phone: accepted"));
     assert!(!logged.contains(&paired.approval_key) && !logged.contains(&paired.fingerprint), "never a key: {logged}");
     assert!(one.devices()[0].last_seen > 0);
+    // Each refusal is in the desk's log, in its own words; and only the phone that came is one that was seen.
+    assert_eq!(logged.matches("Remote: A made-up phone: refused (").count(), 3, "{logged}");
+    let stranger = Phone::new(&one.print());
+    let other = one.pair(&stranger);
+    Raw::new(&one, &phone).nonce();
+    assert_eq!(one.devices().iter().find(|d| d.fingerprint == other.fingerprint).expect("paired").last_seen, 0);
 }
 
 /// `aSignatureOverANonceTheDeskNeverIssuedIsRefused`, and one of another connection's, another key's, or an old time's.

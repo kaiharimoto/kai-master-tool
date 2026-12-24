@@ -216,6 +216,7 @@ impl Swarm for Campaigns {
     }
 
     fn reverse_batch(&self, rows: (&str, &[i32]), keep: bool, sampled: &[i32], by: Reversed<'_>) -> String {
+        assert!(!by.sampled, "a batch says which apart");
         self.does(("batch", rows, keep, sampled, by.device, by.why, by.print))
     }
 
@@ -620,6 +621,7 @@ fn the_desks_mail_holds_the_feed_and_the_journals_pages() {
 
 struct Room {
     who: Arc<Identity>,
+    logged: Mutex<Vec<String>>,
     at: Mutex<Vec<(String, IpAddr)>>,
 }
 
@@ -632,7 +634,9 @@ impl Around for Room {
         Ok(self.who.clone())
     }
 
-    fn log(&self, _: &str) {}
+    fn log(&self, line: &str) {
+        held(&self.logged).push(line.to_string());
+    }
 
     fn now(&self) -> i64 {
         now()
@@ -655,7 +659,7 @@ struct Switch {
 fn a_switch() -> Switch {
     let who = Arc::new(Identity::make("made up", now()).expect("made"));
     let (app, files) = (Arc::<Desk>::default(), Arc::<Kept>::default());
-    let room = Arc::new(Room { who, at: Mutex::new(vec![("Made-up".into(), HERE)]) });
+    let room = Arc::new(Room { who, logged: Mutex::default(), at: Mutex::new(vec![("Made-up".into(), HERE)]) });
     let door = RemoteDoor::new(app.clone(), files.clone(), room.clone());
     Switch { app, files, room, door }
 }
@@ -676,6 +680,7 @@ fn goes(what: &str, so: impl Fn() -> bool) {
 fn the_desk_listens_where_the_person_says_and_not_at_all_while_shut() {
     let Switch { app, files, room, door } = a_switch();
     assert!(!door.is_open() && door.door_end().is_none() && door.window_left() == 0 && door.devices().is_empty());
+    assert!(!door.through_door(), "at home alone until the person says otherwise");
     assert_eq!(door.pairing_code(), Err("Open the door first.".into()));
     // Turned on while the door is shut, it opens nothing.
     assert_eq!(door.set_through_door(true), Ok(()));
@@ -757,6 +762,8 @@ fn a_phone_is_let_go_of_whether_the_door_is_open_or_shut() {
     let reply = link.send(&stop, now(), &mut never).expect("answered");
     assert_eq!((reply.ok.as_deref(), reply.refused), (Some("Stopping."), None));
     assert_eq!(app.done(), [r#"("stop", "s1")"#]);
+    let logged = held(&room.logged).join("\n");
+    assert!(logged.contains("Remote: A made-up phone: paired") && logged.contains("Remote: A made-up phone: accepted"));
     door.revoke(&print);
     assert!(door.devices().is_empty() && link.send(&stop, now(), &mut never).is_err());
 
