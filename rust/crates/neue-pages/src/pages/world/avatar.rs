@@ -1,10 +1,9 @@
 //! Ai on the desktop (`DeskAvatar.kt`, `docs/world/DESKTOP.md` §5): where it stands, the plate that says what it is doing, and
 //! the ring that breathes while it waits on the person. **The one thing on the desktop that moves by itself**: its place is
 //! [`crate::world::desk::Avatar`]'s, whose loop runs only while a hop, a follow or a dwell is unsettled; the ring breathes only
-//! while somebody is there. Its face is drawn once Ai is brought over (R7.8): until then its room is kept, and nothing of the
-//! kind happens by itself, since nothing here is Ai yet.
+//! while somebody is there. Its face is drawn with the names (R7.8e): until then its room is kept.
 
-use neue_core::world::desk::avatar_status::{self, AiNow, AvatarStatus, CAPTION_DESK, CAPTION_PHONE, Plate, Standing};
+use neue_core::world::desk::avatar_status::{self, AvatarStatus, CAPTION_DESK, CAPTION_PHONE, Plate, Standing};
 use neue_core::world::desk::world_icons;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Role;
@@ -29,7 +28,7 @@ pub(super) fn status(worlds: &Worlds) -> Option<AvatarStatus> {
     let a = &worlds.desk.avatar;
     let doing = a.doing.as_ref().map(|d| (d, a.doing_since));
     let outcome = a.outcome.as_ref().map(|o| (o, a.outcome_at));
-    avatar_status::resolve(doing, outcome, &AiNow::default(), worlds.now())
+    avatar_status::resolve(doing, outcome, &worlds.talk.now, worlds.now())
 }
 
 /// How the plate stands beside it.

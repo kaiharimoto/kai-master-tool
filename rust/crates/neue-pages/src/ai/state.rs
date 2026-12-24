@@ -28,6 +28,7 @@ use super::cards::Names;
 use super::context;
 use super::demo::Demo;
 use super::directory::{Directory, Listed};
+use super::in_world::InWorld;
 use super::joined;
 use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
@@ -195,6 +196,8 @@ pub struct AiState {
     counted: Cell<Option<(usize, i64)>>,
     run: Option<Box<dyn Run>>,
     /// The lesson under way, when the conversation on screen is one.
+    /// Ai's own computer, which asks here and shows what is said.
+    pub(super) in_world: InWorld,
     pub(super) lesson: Option<Lesson>,
     /// The box for the key a video needed, under the answer (`videoKeyAsked`).
     pub(super) video: Option<Card>,
@@ -512,10 +515,28 @@ impl AiState {
         // It is begun with the name it has now.
         self.renamed = None;
         self.show(Some(session));
+        self.goes_on_with(app, words).then_some(id)
+    }
+
+    /// `words` of the person's said elsewhere than in the box, which keeps what is written there. Whether they were sent.
+    pub(super) fn goes_on_with(&mut self, app: &mut App, words: &str) -> bool {
         let box_of = (std::mem::take(&mut self.draft), std::mem::take(&mut self.attached));
         let said = self.says(app, words, "");
         (self.draft, self.attached) = box_of;
-        said.then_some(id)
+        said
+    }
+
+    /// Whether there is anything that answers.
+    pub(super) fn answers(&self) -> bool {
+        self.run.is_some()
+    }
+
+    /// A fresh conversation of `mode` with nothing said in it yet (`newChat(mode)`).
+    pub(super) fn new_topic(&mut self, app: &App, mode: &str) {
+        self.new_chat();
+        if let Some(connection) = app.settings().ai.connection() {
+            self.show(Some(AiSession { mode: mode.to_string(), ..begun(&connection.id, now()) }));
+        }
     }
 
     fn begin(&mut self, app: &mut App, session: AiSession, connection: AiConnection, work: Work) {

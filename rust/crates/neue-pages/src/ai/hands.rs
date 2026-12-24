@@ -14,6 +14,7 @@ use super::crew;
 use super::crews;
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
+use super::in_world;
 use super::joined;
 use super::living::{self, Living};
 use super::memory::{Forgetting, Memory};
@@ -379,8 +380,9 @@ pub fn hear(app: &mut App) -> bool {
     let pictures = pictures::hear(app);
     let crews = crews::hear(app);
     let video = video_key::hear(app);
+    let world = in_world::hear(app);
     let listed = super::crew::listed::hear(app);
-    listed || campaigns || lab || run || courses || pictures || crews || video
+    listed || campaigns || lab || run || courses || pictures || crews || video || world
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.

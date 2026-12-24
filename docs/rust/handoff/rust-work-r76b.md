@@ -88,8 +88,8 @@ error, and look-behind and named groups are read.
 - Thoughts: `thoughts.rs` draws what `world/talk.rs` holds (`Talk`).
 - The Browser: `world/browser.rs`, `pages/world/{browser,pages,tabs}.rs`.
 
-**Where Ai comes in** (R7.8): it fills `Worlds::talk` as it works and gives `Worlds::ai` something that answers `WorldAi` (`ask`,
-`new_topic`). Until then a question says Ai is not here, and its words stay in the line. Words are drawn as an answer's are
+**Where Ai comes in**: `ai/in_world.rs` fills `Worlds::talk` as the panel's run works and answers `WorldAi`. With nobody to answer,
+a question says Ai is not here, and its words stay in the line. Words are drawn as an answer's are
 (`Sheet::blocks`, through `pages/world/words.rs`), in Thoughts, an app's Markdown, the Library's documents and a board's words.
 Of what Ai wrote and what came from outside, a card's name opens the card by a press; links and code are words alone.
 
@@ -178,8 +178,8 @@ It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6
 - **`world_app`** (`tools/world_app.rs`): every action, and `world_state` tells the live apps and what they threw. Held to 39 new
   calls of Kotlin's in `fixtures/tools/world.json`. The exporter now starts an app whose window is open, as the page does, and
   leaves out `state.json`, whose moment is the clock's.
-- **The World's conversation is R7.8's**: whoever runs the assistant fills `world::Talk` and answers `WorldAi`; nothing runs a
-  conversation in a window yet.
+- **The World's conversation** (`ai/in_world.rs`): what is asked on its page is the panel's run's to answer, in a conversation of
+  the World's, and Thoughts and the avatar's plate say what comes. The avatar's face itself is R7.8e's.
 - **Judging** (`shootout/judging.rs`): beside the person (apprentice, supervised), Ai is asked as the hand is shown, from what was
   known then; an answer that comes after theirs is still put beside it. Alone, it takes at most twelve hands of the kinds it
   earned between two of theirs, and gives a share back blind. Each answer is a trial of Ai's own kind, never the person's.
