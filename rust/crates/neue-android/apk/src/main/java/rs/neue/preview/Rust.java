@@ -117,8 +117,14 @@ final class Rust {
     /** Whether anything that reads the screen is on ({@code AccessibilityManager.isEnabled}): TalkBack, a switch. */
     static native void reading(boolean on);
 
+    /** The device is on a network, another than before or the first. */
+    static native void network();
+
+    /** How large the display is, in pixels: the most a window may have, and its panel as it is held; and its dots an inch. */
+    static native void size(int wide, int tall, int panelWide, int panelTall, int dpi);
+
     /** How the screen may turn before the settings are read ({@code applyOrientation(null)}): the device's own way. */
-    static native String firstWay(float smallestWidthDp);
+    static native String firstWay();
 
     /** The sensors listen anew ({@link Tilt}). */
     static native void tiltBegins();

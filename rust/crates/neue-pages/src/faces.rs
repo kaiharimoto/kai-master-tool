@@ -142,6 +142,10 @@ pub struct Faces {
     /// requests a composition starts at once do.
     frame: Cell<u64>,
     failed: HashSet<i32>,
+    /// Those of them that failed on the way, with no network to say, which may be had once it is back (B792); and those of these
+    /// asked for once more, whose names stand until they are here.
+    missed: HashSet<i32>,
+    again: HashSet<i32>,
     /// The one card shown alone, its whole original by its passcode (`ArtLibrary`'s file), as its file decodes.
     whole: Option<(i32, Image)>,
     drawn: RefCell<(Vec<i32>, HashSet<i32>)>,
@@ -249,6 +253,8 @@ impl Faces {
     /// The picture for `passcode`, decoded ([`decode`]).
     pub fn put(&mut self, passcode: i32, image: Image) {
         self.failed.remove(&passcode);
+        self.missed.remove(&passcode);
+        self.again.remove(&passcode);
         self.decodes.get_mut().remove(&passcode);
         self.lights.forget(passcode);
         Self::forget_shown(self.reach.get_mut(), |p| p == passcode);
@@ -259,9 +265,39 @@ impl Faces {
     /// The picture for `passcode` failed (`AsyncImagePainter.State.Error`): its face is its name, until it is drawn
     /// again after it was not.
     pub fn fail(&mut self, passcode: i32) {
+        self.missed.remove(&passcode);
+        self.again.remove(&passcode);
         if !self.originals.contains_key(&passcode) {
             self.failed.insert(passcode);
         }
+    }
+
+    /// The same, where nobody answered: another time it may be had.
+    pub fn miss(&mut self, passcode: i32) {
+        self.fail(passcode);
+        if self.failed.contains(&passcode) {
+            self.missed.insert(passcode);
+        }
+    }
+
+    /// Whether a card on screen is its name for want of a network, and is not being asked for once more.
+    pub fn missing(&self) -> bool {
+        self.missed.iter().any(|p| self.to_ask_again(*p))
+    }
+
+    fn to_ask_again(&self, passcode: i32) -> bool {
+        !self.again.contains(&passcode) && (self.on.contains(&passcode) || self.beside.contains(&passcode))
+    }
+
+    /// Those are to be asked for once more as the page is next laid out, their names standing meanwhile.
+    pub fn ask_again(&mut self) {
+        let again: Vec<i32> = self.missed.iter().copied().filter(|p| self.to_ask_again(*p)).collect();
+        self.again.extend(again);
+    }
+
+    /// Whether the picture for `passcode` failed and is not to be asked for.
+    pub fn given_up(&self, passcode: i32) -> bool {
+        self.failed(passcode) && !self.again.contains(&passcode)
     }
 
     /// The whole original for the card shown alone: only the last one asked for is held, a picture of over a megabyte.
@@ -578,6 +614,8 @@ impl Faces {
                 || (*p < 0 && on_screen.contains(&whole(*p)))
                 || wanted.contains(&Some(*p))
         });
+        self.missed.retain(|p| self.failed.contains(p));
+        self.again.retain(|p| self.missed.contains(p));
         self.keep_small(KEPT);
         order
     }

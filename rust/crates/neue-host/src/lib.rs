@@ -85,6 +85,9 @@ pub const KEEP_SETTINGS: Duration = Duration::from_millis(400);
 /// free by then, and a person who has stopped typing never makes the edit that would try it.
 pub const TRY_AGAIN: Duration = Duration::from_secs(10);
 
+/// How long a picture that no network could bring is its card's name before it is asked for once more, while somebody is there.
+const MISSED_FOR_MS: i64 = 60_000;
+
 /// How often at most the library's file is looked at for what the app's own threads wrote to it.
 const LOOKS_AGAIN: Duration = Duration::from_secs(30);
 
@@ -256,6 +259,10 @@ pub struct Host {
     /// How long the screen shows a frame, for the frame meter, and when the meter next wants one.
     frame: Duration,
     metered: Option<Instant>,
+    /// When the first picture failed for want of a network since they were last asked for, on the hands' clock.
+    missed_at: Option<i64>,
+    /// What the device is by its own size, where the system says it: its window may be narrower (B794).
+    device: Option<FormFactor>,
     /// The pictures this window's cards wait for.
     wanted: Vec<(i32, String)>,
     /// The other window, while the phone's preview is open.
@@ -332,6 +339,8 @@ impl Host {
             shown: None,
             frame: Duration::from_secs_f64(1.0 / 60.0),
             metered: None,
+            missed_at: None,
+            device: None,
             wanted: Vec::new(),
             other: None,
         };
@@ -685,9 +694,15 @@ impl Host {
         self.way(self.lies_down())
     }
 
-    /// What asks the screen to turn: the stored choice, and whether what is on it lies down whatever was chosen.
-    pub fn turn_asked(&self) -> (Option<String>, bool) {
-        (self.app.builder.prefs.orientation.clone(), self.lies_down())
+    /// What asks the screen to turn: the stored choice, whether what is on it lies down whatever was chosen, and what the device
+    /// is, where that is known.
+    pub fn turn_asked(&self) -> (Option<String>, bool, Option<FormFactor>) {
+        (self.app.builder.prefs.orientation.clone(), self.lies_down(), self.device)
+    }
+
+    /// What the device is by its own size, whatever its window's is.
+    pub fn set_device(&mut self, device: FormFactor) {
+        self.device = Some(device);
     }
 
     fn lies_down(&self) -> bool {
@@ -701,7 +716,8 @@ impl Host {
     }
 
     fn way(&self, lying: bool) -> ScreenOrientation {
-        let form = if self.app.builder.form.phone() { FormFactor::Phone } else { FormFactor::Tablet };
+        let window = if self.app.builder.form.phone() { FormFactor::Phone } else { FormFactor::Tablet };
+        let form = self.device.unwrap_or(window);
         ScreenOrientation::resolve(self.app.builder.prefs.orientation.as_deref(), form, lying)
     }
 
@@ -925,7 +941,7 @@ impl Host {
         let mut failed = false;
         // What something being made waits for comes after what is on screen.
         for passcode in drawn.into_iter().chain(self.app.faces.owed()) {
-            if self.app.faces.has(passcode) || self.app.faces.failed(passcode) || self.app.faces.has_sharp(passcode) {
+            if self.app.faces.has(passcode) || self.app.faces.given_up(passcode) || self.app.faces.has_sharp(passcode) {
                 continue;
             }
             // `card.imageUrlSmall ?: card.imageUrl` (`NeueCard.kt:399`); none, or one the preview may not ask, fails.
@@ -990,6 +1006,45 @@ impl Host {
             None => self.app.faces.fail(passcode),
         }
         self.invalidate();
+    }
+
+    /// A card's picture could not be asked for: there is no network. It is asked for once more in a while (B792).
+    pub fn picture_missed(&mut self, passcode: i32) {
+        self.app.faces.miss(passcode);
+        self.missed_at = self.missed_at.or(Some(self.now()));
+        self.invalidate();
+    }
+
+    /// The device is on a network again: what could not be had for want of one is asked for as soon as somebody is there.
+    pub fn network_back(&mut self) {
+        if self.app.faces.missing() {
+            self.missed_at = Some(self.now() - MISSED_FOR_MS);
+        }
+    }
+
+    /// Whether a card on screen is its name for want of a network, and somebody is there to see it.
+    pub fn misses_pictures(&self) -> bool {
+        self.app.faces.missing() && self.app.ambient.awake(self.now())
+    }
+
+    /// The pictures on screen that failed for want of a network asked for once more, when it is time and somebody is there; else
+    /// when that is. None while nothing on screen failed so, or nobody will be there then: whoever comes back asks for them.
+    fn asks_again(&mut self) -> Option<Instant> {
+        if !self.app.faces.missing() {
+            self.missed_at = None;
+            return None;
+        }
+        let (now, at) = (self.now(), self.missed_at? + MISSED_FOR_MS);
+        if !self.app.ambient.awake(now.max(at)) {
+            return None;
+        }
+        if now < at {
+            return Some(Instant::now() + Duration::from_millis((at - now).unsigned_abs()));
+        }
+        self.missed_at = None;
+        self.app.faces.ask_again();
+        self.invalidate();
+        None
     }
 
     /// The page painted on `canvas`, as last laid out: its paper, the page, and the cursor's caption over everything.
@@ -1477,6 +1532,7 @@ impl Host {
             self.sees();
         }
         let companion = self.companion_tick();
+        let again = self.asks_again();
         // Asleep until something happens, but for a tick the page or a note asked for, a save that is owed or the round clock.
         let now = self.now();
         let tick = self
@@ -1500,6 +1556,7 @@ impl Host {
             .chain(self.keep_at)
             .chain(beside)
             .chain(companion)
+            .chain(again)
             .chain(meter)
             .min()
     }

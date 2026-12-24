@@ -498,6 +498,12 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
 
 /// The system's text size and the device's name, and whether its animations were removed, once Java said them.
 fn named(host: &mut Host) {
+    if let Some(form) = handed::form() {
+        host.set_device(form);
+    }
+    if handed::take_network() {
+        host.network_back();
+    }
     if let Some(still) = handed::take_still() {
         host.keep_still(still);
     }
@@ -565,6 +571,7 @@ impl Shell {
     /// How long the loop may sleep: until a hold or a save is owed, else a while.
     fn next_look(&mut self) -> Duration {
         let wake = self.host.tick();
+        handed::MISSES.store(self.host.misses_pictures(), Ordering::SeqCst);
         if self.host.take_redraw() {
             self.owed = true;
         }
@@ -1220,6 +1227,7 @@ impl Shell {
         for found in fetch::take() {
             match found {
                 Found::Picture(passcode, image) => self.host.picture(passcode, image),
+                Found::Missed(passcode) => self.host.picture_missed(passcode),
                 Found::Step(step) => self.host.pool_step(&step),
                 Found::Checked(check) => self.host.pool_checked(check),
                 Found::Asked(job) => {

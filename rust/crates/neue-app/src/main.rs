@@ -705,6 +705,7 @@ impl App {
                 match picture {
                     pictures::PictureEvent::Arrived(passcode, image) => self.host.picture(passcode, Some(image)),
                     pictures::PictureEvent::Failed(passcode) => self.host.picture(passcode, None),
+                    pictures::PictureEvent::Missed(passcode) => self.host.picture_missed(passcode),
                 }
                 self.ask_frame();
                 return;

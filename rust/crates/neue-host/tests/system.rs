@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use neue_core::ai::course::course;
 use neue_host::system::{Answer, Opens, Pasted, Saves, System, is_page};
-use neue_host::{Host, builder};
+use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::text::Caret;
 use neue_pages::art_crop::ArtCrop;
@@ -634,4 +634,56 @@ fn a_whole_original_is_fetched_over_a_paid_network_for_the_persons_own_art_alone
     assert!(asked(&mut host), "over one that costs nothing");
     host.dispatch(Input::Key("escape", false, false, false));
     assert!(!asked(&mut host), "nothing shows it now");
+}
+
+/// A card whose picture no network could bring is its name, and is asked for once more as the network is back or a minute after,
+/// while somebody is there and not before (B792).
+#[test]
+fn a_picture_missed_for_want_of_a_network_is_asked_for_again_while_somebody_is_there() {
+    let wanted = Rc::new(RefCell::new(Vec::new()));
+    let pictures: Box<dyn neue_host::Pictures> = Box::new(Wants(Rc::clone(&wanted), Rc::default()));
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let made_up = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    seed::seed(&root, &made_up, 1_797_893_759_000).expect("the made-up scene");
+    let mut host =
+        Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), Some(pictures), Box::new(|_| {}));
+    neue_pages::ai::face::hold_still(&mut host.app, true);
+    // Whether anything is asked for once what is owed has been done, and when the window wakes next.
+    let looks = |host: &mut Host| {
+        let next = host.tick();
+        host.lay_out();
+        (wanted.borrow().clone(), next.map(|at| at.saturating_duration_since(std::time::Instant::now()).as_secs()))
+    };
+    host.set_window(1600, 900, 1.0);
+    let (all, _) = looks(&mut host);
+    let [card, gone, ..] = all[..] else { panic!("two cards with pictures: {all:?}") };
+    for one in &all {
+        if *one == gone { host.picture(gone, None) } else { host.picture_missed(*one) }
+    }
+    assert!(looks(&mut host).0.is_empty(), "each its name");
+    // Nobody has done anything since: nothing wakes the window for them.
+    assert!(host.tick().is_none_or(|at| at > std::time::Instant::now() + std::time::Duration::from_secs(65)));
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    host.set_focused(true);
+    assert!(host.misses_pictures());
+    let (asked, wakes) = looks(&mut host);
+    assert!(asked.is_empty() && wakes.is_some_and(|s| (55..=60).contains(&s)), "in a minute: {asked:?}, {wakes:?}");
+    // The network is back while the window is not looked at: they are asked for as somebody is.
+    host.set_focused(false);
+    host.network_back();
+    assert!(!host.misses_pictures() && looks(&mut host).0.is_empty(), "nobody is there");
+    host.set_focused(true);
+    let (asked, _) = looks(&mut host);
+    assert_eq!(asked, all.iter().copied().filter(|p| *p != gone).collect::<Vec<i32>>(), "but the one there is not");
+    assert!(host.app.faces.failed(card), "its name stands until it is here");
+    // Drawn again meanwhile, they are asked for still; away again, once more after another minute.
+    host.set_window(1601, 900, 1.0);
+    assert_eq!(looks(&mut host).0.len(), all.len() - 1);
+    host.picture_missed(card);
+    assert!(!looks(&mut host).0.contains(&card) && host.misses_pictures());
+    let mut surface = skia_safe::surfaces::raster_n32_premul((2, 2)).expect("a canvas");
+    host.picture(card, Some(surface.image_snapshot()));
+    looks(&mut host);
+    assert!(!host.app.faces.failed(card) && !host.misses_pictures());
 }
