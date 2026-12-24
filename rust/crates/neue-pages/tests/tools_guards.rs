@@ -1,0 +1,171 @@
+//! What stands between a tool of Ai's and what is not its own: the person's seat, a table of two people's, a file that is there
+//! and does not read, a number nothing worked out. Each was a small mistake planted in the tools that nothing noticed.
+
+mod common;
+
+use std::fs;
+use std::path::PathBuf;
+
+use common::mapper::{asked, asking, came, until};
+use common::table::{Table, header};
+use common::window::Window;
+use neue_core::ai::asked::Said;
+use neue_core::duel::state::{PileKind, ZoneKind};
+use neue_pages::builder::Form;
+use neue_pages::shell::PageId;
+use neue_pages::tools::Host;
+
+const MINE: &str = "deck-of-ai";
+const THEIRS: &str = "deck-of-the-person";
+
+/// The table with a duel between two saved decks, Ai at seat 1.
+fn table() -> Table {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let mut dealt = header(&t.window);
+    (dealt.seats[0].deck_id, dealt.seats[1].deck_id) = (Some(THEIRS.into()), Some(MINE.into()));
+    t.window.hands.app.update_settings(|s| (s.duel.ai_seat, s.duel.auto_draw) = (1, false));
+    t.duels(|d, app| d.start(app, &dealt));
+    t
+}
+
+fn data(w: &Window, path: &str) -> PathBuf {
+    w.dir.path().join("data").join(path)
+}
+
+fn put(w: &Window, path: &str, text: &str) {
+    let file = data(w, path);
+    fs::create_dir_all(file.parent().expect("a folder")).expect("made");
+    fs::write(file, text).expect("written");
+}
+
+#[test]
+fn ai_runs_and_records_combos_with_its_own_seat_and_its_own_eyes() {
+    let mut t = table();
+    let saved = r#"{"action":"save","name":"Line","steps":["d"],"combo_id":"c1"}"#;
+    assert!(!asked(&mut t.window, "duel_combo", saved).0);
+    assert!(data(&t.window, &format!("duel/combos/{MINE}.json")).exists(), "kept with its own seat's deck");
+    let hands = |t: &Table| [t.hand(0), t.hand(1)];
+    let before = hands(&t);
+    let (refused, said) = asked(&mut t.window, "duel_combo", r#"{"action":"run","combo_id":"c1","pace_ms":0}"#);
+    assert!(!refused, "{said}");
+    let after = hands(&t);
+    assert_eq!((&after[0], after[1].len()), (&before[0], before[1].len() + 1), "the draw is Ai's own");
+    // The person draws and plays between Ai's moves: what Ai records names none of it.
+    let theirs = t.held(0, true, 0);
+    let name = t.name(theirs);
+    t.put(theirs, common::table::zone(0, ZoneKind::Monster, 0));
+    let ours = t.held(1, true, 0);
+    let own = t.name(ours);
+    t.put(ours, common::table::zone(1, ZoneKind::Monster, 0));
+    let (refused, said) = asked(&mut t.window, "duel_combo", r#"{"action":"record","name":"All of it"}"#);
+    assert!(!refused && said.contains(&own), "{said}");
+    assert!(name == own || !said.contains(&name), "{said}");
+}
+
+#[test]
+fn ai_moves_nothing_while_a_replay_is_open_over_the_table() {
+    let mut t = table();
+    assert!(t.duels(|d, app| d.save_replay(app, "Kept")));
+    t.duels(|d, _| d.load_replays());
+    let id = t.duel().library.replays[0].id.clone();
+    assert!(t.duels(|d, _| d.open_replay(&id, None)));
+    let (deck, entries) = (t.pile(1, PileKind::Deck).len(), t.entries());
+    let (refused, said) = asked(&mut t.window, "duel_act", r#"{"ops":["d"],"pace_ms":0}"#);
+    assert!(refused && said.contains("A replay is open on the table"), "{said}");
+    assert_eq!((t.pile(1, PileKind::Deck).len(), t.entries()), (deck, entries));
+}
+
+#[test]
+fn a_change_is_proposed_on_a_number_or_on_a_judgment_said_to_be_one() {
+    let mut w = Window::desk(PageId::Builder);
+    let deck = w.kept()[0].clone();
+    let card = w.hands.app.builder.cards.by_id(deck.entry.deck.main[0]).expect("a card").name.clone();
+    let id = &deck.entry.id;
+    let ops = format!(r#"[{{"op":"remove","card":"{card}","count":1}}]"#);
+    let ask = |w: &mut Window, why: &str, rest: &str| {
+        let i = format!(r#"{{"deck_id":"{id}","title":"One fewer","ops":{ops},"why":"{why}"{rest}}}"#);
+        asked(w, "deck_propose", &i)
+    };
+    let (refused, said) = ask(&mut w, "It is slow.", "");
+    assert!(refused && said.contains("mark why (judgment)"), "{said}");
+    let (refused, said) = ask(&mut w, "It opens 81.3% of hands.", "");
+    assert!(refused && said.starts_with("Not proposed: "), "{said}");
+    let nothing = format!(r#"{{"deck_id":"{id}","title":"x","ops":[],"why":"(judgment)"}}"#);
+    let (refused, said) = asked(&mut w, "deck_propose", &nothing);
+    assert!(refused && said.contains("A proposal needs its ops"), "{said}");
+    assert!(!data(&w, &format!("ai/proposals/{id}.json")).exists(), "nothing of these is kept");
+    let (refused, said) = ask(&mut w, "It is slow (judgment).", "");
+    assert!(!refused, "{said}");
+    let kept = fs::read_to_string(data(&w, &format!("ai/proposals/{id}.json"))).expect("kept");
+    assert!(kept.contains("One fewer") && kept.contains(&card), "{kept}");
+}
+
+#[test]
+fn a_deck_deleted_by_ai_takes_with_it_what_is_kept_of_it_and_no_other_decks() {
+    let mut w = Window::desk(PageId::Decks);
+    let kept = w.kept();
+    let (gone, stays) = (kept[0].entry.id.clone(), kept[1].entry.id.clone());
+    let files = |id: &str| {
+        [
+            format!("ai/decks/{id}.md"),
+            format!("ai/guides/{id}.md"),
+            format!("ai/playbooks/{id}.json"),
+            format!("ai/evidence/{id}.json"),
+            format!("effects/goldfish/{id}.json"),
+            format!("effects/mapper/{id}/first.json"),
+            format!("effects/mapper/{id}/train/loop.json"),
+            format!("seminar-audio/{id}/one.wav"),
+            format!("duel/combos/{id}.json"),
+        ]
+    };
+    for path in files(&gone).iter().chain(&files(&stays)) {
+        put(&w, path, "{}");
+    }
+    let waiting = asking(&mut w, "delete_deck", &format!(r#"{{"deck_id":"{gone}"}}"#));
+    until(&mut w, "the question", |w| w.hands.app.held::<Host>().is_some_and(|h| h.asking().is_some()));
+    assert!(w.kept().iter().any(|d| d.entry.id == gone), "nothing goes before the person has said so");
+    w.hands.app.with(|h: &mut Host, app| {
+        let id = h.asking().expect("a question").0;
+        h.say(app, id, Said::Confirmed(true));
+    });
+    let (refused, said) = came(&mut w, "delete_deck", &waiting);
+    assert!(!refused, "{said}");
+    let there = |id: &str| files(id).into_iter().filter(|path| data(&w, path).exists()).collect::<Vec<_>>();
+    assert_eq!(there(&gone), Vec::<String>::new());
+    assert_eq!(there(&stays), files(&stays));
+    assert!(w.hands.app.library.is_some() && !w.kept().iter().any(|d| d.entry.id == gone));
+}
+
+#[test]
+fn a_guide_or_its_suggestions_that_do_not_read_are_never_written_over() {
+    let mut w = Window::desk(PageId::Builder);
+    let id = w.kept()[0].entry.id.clone();
+    assert!(!asked(&mut w, "open_deck", &format!(r#"{{"deck_id":"{id}"}}"#)).0);
+    // A folder in the file's place is there and cannot be read, whoever runs the test.
+    let (book, notes) = (format!("ai/guides/{id}.book.json"), format!("ai/guides/{id}.suggestions.json"));
+    fs::create_dir_all(data(&w, &book)).expect("made");
+    let front = r#"{"action":"set_front","title":"Another"}"#;
+    let (refused, said) = asked(&mut w, "reader_guide", front);
+    assert!(refused && said.contains("could not be read from the disk just now"), "{said}");
+    assert!(data(&w, &book).is_dir());
+    fs::remove_dir(data(&w, &book)).expect("removed");
+    assert!(!asked(&mut w, "reader_guide", front).0, "and once it is gone the book is begun");
+    fs::create_dir_all(data(&w, &notes)).expect("made");
+    let (refused, said) = asked(&mut w, "reader_guide", r#"{"action":"suggestions"}"#);
+    assert!(refused && said.contains("could not be read"), "{said}");
+}
+
+#[test]
+fn groups_sorted_anew_keep_the_order_the_person_gave_the_fitted_deck() {
+    let mut w = Window::desk(PageId::Builder);
+    let state = &mut w.hands.app.builder;
+    let first = state.deck.main[0];
+    let name = state.cards.by_id(first).expect("a card").name.clone();
+    state.groups.groups.fitted = vec![first];
+    w.settled();
+    let i = format!(r#"{{"groups":[{{"name":"Lamps","cards":["{name}"]}}],"replace":true,"show":false}}"#);
+    let (refused, said) = asked(&mut w, "set_groups", &i);
+    assert!(!refused, "{said}");
+    let groups = &w.hands.app.builder.groups.groups;
+    assert_eq!((groups.groups.len(), groups.fitted.as_slice()), (1, &[first][..]));
+}
