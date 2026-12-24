@@ -3,6 +3,8 @@
 //! exam.** A rating is kept a campaign (`ratings.json`, the desk's own), so that the next is held to "rises only on a newer
 //! reading".
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use neue_core::ai::brain::brain_items::BrainState;
 use neue_core::ai::brain::sleep::sleep::BrainView;
 use neue_core::ai::chat::MODE_PLANNER;
@@ -57,6 +59,11 @@ pub const CHECK: &str = "check";
 pub const SEMINAR_READ: &str = seminar_cite::SEMINAR_READ;
 /// `runnable`: the unit kinds this desk runs in this version: what the allocation may choose.
 pub const RUNNABLE: [&str; 4] = [STUDY_LINE, OPPONENT_READ, MATCHUP_STUDY, CHECK];
+
+/// How many units a seminar's part is given to, when each breaks off.
+const SEMINAR_TRIES: usize = 3;
+/// How a unit's end begins that failed: its task's state, or why the unit itself could not go on.
+const BROKE_OFF: &str = "failed";
 
 const Z80: f64 = 1.2816;
 /// How many of each a part's coverage counts toward: the deck's openers, its decisions, its rulings, its plan.
@@ -477,9 +484,7 @@ impl Swarms {
     /// `nextSeminarPart(c)`: the next part of the deck's seminars no unit has read, its target and the brief that reads it. One
     /// still being transcribed is read once it is done.
     pub(super) fn next_seminar_part(&self, c: &Campaign) -> Option<(String, String)> {
-        let log = self.log(&c.id);
-        let queued = log.iter().filter(|e| e.kind == kinds::UNIT_QUEUED && e.unit_kind == SEMINAR_READ);
-        let taken: Vec<&str> = queued.map(|e| e.target.as_str()).collect();
+        let taken = self.seminar_parts_taken(c);
         // Written out part-way it has words already, and its parts are not yet what they will be: one taken then is never read
         // again (B445).
         let ready = |s: &Seminar| match s.transcription.state.as_str() {
@@ -490,12 +495,26 @@ impl Swarms {
         for s in self.seminars(&c.deck).iter().filter(|s| ready(s)) {
             for (k, chunk) in seminar_timeline::chunks(s, seminar_timeline::CHUNK).iter().enumerate() {
                 let target = format!("{}#{k}", s.id);
-                if !taken.contains(&target.as_str()) {
+                if !taken.contains(&target) {
                     return Some((target, seminar_brief(s, &chunk.text)));
                 }
             }
         }
         None
+    }
+
+    /// `seminarPartsTaken(c)`: the parts no unit is to be given: each that is queued, being read or read. One whose unit broke off
+    /// with nothing drafted was not read (B446), and is given again, [`SEMINAR_TRIES`] times in all.
+    fn seminar_parts_taken(&self, c: &Campaign) -> BTreeSet<String> {
+        let log = self.log(&c.id);
+        let of = |kind: &'static str| log.iter().filter(move |e| e.kind == kind && e.unit_kind == SEMINAR_READ);
+        let empty = |id: &String| self.draft(&c.id, id).is_none_or(|d| d.ops.is_empty());
+        let broke_off = of(kinds::UNIT_ENDED).filter(|e| e.why.starts_with(BROKE_OFF) && e.drafts.iter().all(empty));
+        let broke_off: BTreeSet<&str> = broke_off.map(|e| e.unit.as_str()).collect();
+        let mut units: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        of(kinds::UNIT_QUEUED).for_each(|e| units.entry(&e.target).or_default().push(&e.unit));
+        units.retain(|_, given| given.len() >= SEMINAR_TRIES || given.iter().any(|unit| !broke_off.contains(unit)));
+        units.into_keys().map(str::to_string).collect()
     }
 
     /// `seminarPart(c, target)`: a seminar-read unit's brief for `<id>#<part>`, as the timeline renders it now.
