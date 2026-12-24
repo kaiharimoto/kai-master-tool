@@ -57,7 +57,8 @@ mod table;
 mod wiring;
 
 pub(crate) use chrome::{can_concede, over};
-use duels::{Drawer, Duels};
+use duels::Drawer;
+pub(crate) use duels::Duels;
 use glide::Glides;
 use hands::{Hands, Who};
 use scene::Scene;
@@ -824,3 +825,36 @@ impl Page for Duel {
         self.glides.get_mut().forget();
     }
 }
+
+/// What the pool says of a duel's cards, and of no other.
+struct Named(std::collections::HashMap<i32, Option<neue_core::duel::verbs::DuelCardInfo>>);
+
+impl neue_core::duel::verbs::DuelCatalog for Named {
+    fn info(&self, code: i32) -> Option<neue_core::duel::verbs::DuelCardInfo> {
+        self.0.get(&code).cloned().flatten()
+    }
+}
+
+/// The deck Ai plays at the table: its seat's, or the one seat's of a duel played alone.
+pub(crate) fn ais_deck(app: &App) -> Option<String> {
+    let game = app.held::<Duels>()?.game.as_ref()?;
+    let seat = if game.state.solo { 0 } else { usize::try_from(app.settings().duel.ai_seat).ok()? };
+    game.header.seats.get(seat)?.deck_id.clone()
+}
+
+/// The table as it stands with what its cards are called, when Ai's words are read across it: a duel for two on this device
+/// alone.
+pub(crate) fn seen_by_both(app: &mut App) -> Option<SeenByBoth> {
+    use neue_core::duel::verbs::DuelCatalog as _;
+    app.with(|duels: &mut Duels, app| {
+        let state =
+            duels.game.as_ref().filter(|g| duels.net.role.is_none() && !g.state.solo).map(|g| g.state.clone())?;
+        let pool = duels.pool(app);
+        let known = state.cards.values().map(|c| (c.code, pool.info(c.code))).collect();
+        Some((state, std::rc::Rc::new(Named(known)) as _))
+    })
+}
+
+/// A table, and what its cards are called.
+pub(crate) type SeenByBoth =
+    (std::rc::Rc<neue_core::duel::state::DuelState>, std::rc::Rc<dyn neue_core::duel::verbs::DuelCatalog>);

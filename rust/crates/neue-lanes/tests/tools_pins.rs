@@ -1,0 +1,120 @@
+//! The Kotlin files Ai's tools are read from (R6.7c), held whole: they are in `:neue`, where no lane can call them. What they
+//! answer is held by `fixtures/tools/`, which Kotlin writes (`ToolsFixtureTest`) and `neue-pages/tests/tools.rs` asks of the
+//! port; this says when one of them changed at all, so that a new branch of a tool is read, given a call in the fixture and
+//! ported before its sum here is changed.
+//!
+//! A sum is of the file's lines without their margins, its imports, blank lines and lines that are comments alone.
+
+use std::fs;
+use std::path::PathBuf;
+
+use neue_parity::sha256_hex;
+
+const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
+
+/// What was ported from it, a Kotlin file, and its sum.
+///
+/// `BookWrite` in the last two, a guide's text before and after for the review of a crew's write, comes with the crews (R6.7d).
+const PINS: &[(&str, &str, &str)] = &[
+    (
+        "tools::brained (state, search, read)",
+        "AiBrainTools.kt",
+        "d3d72501c0b8c5d5dd4cbdf87770de0135424f22d98ac106628e04d63057fb9e",
+    ),
+    ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
+    ("tools (policy, mod)", "AiHost.kt", "c9fb596ed9641aeb26638028d979b05e4ef91b39204727cefda5dbca258639c4"),
+    (
+        "tools (decks, edits, settings)",
+        "AiDeckTools.kt",
+        "b5722280dd42b6dd28de7e41c5e186194c0cb0bcdfc65273301920011e5133a0",
+    ),
+    ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
+    (
+        "tools::learn, but playbook_check",
+        "AiLearn.kt",
+        "0e0230f39c9acd35b133a470000be1587bb413f103db7d25fac8c4f5f1dd7565",
+    ),
+    (
+        "tools::learn (Shelf)",
+        "course/ReplayShelf.kt",
+        "22eb509f6fe99590204f0049c86da1dc2a09eeeb9b134f37057833618e883d50",
+    ),
+    ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
+    ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
+    (
+        "tools::memory, tools::guide",
+        "AiMemoryTools.kt",
+        "1feeb1f2c562f250f5703a7c2934670a825d99ad47dc7f353c56a7a53776e9a7",
+    ),
+    ("tools::files", "AiFiles.kt", "bc2052ec638fb2a5a8f986088540d6367ae34084f35cfd4614610b72908f8d03"),
+    (
+        "tools::memory (what is in reach)",
+        "AiMemoryRoom.kt",
+        "5341a54fc51da7d7d546fb9acea5a8f24cb104098ee74da8dc87edf1f50599d7",
+    ),
+    (
+        "tools::memory (how full it is)",
+        "AiContext.kt",
+        "59d38bef980259f7d60dbda902353c924726af5c6d18ed688fe4bd539edd5ebb",
+    ),
+    (
+        "tools::numbers, tools::rulings, tools::outside",
+        "AiHarness.kt",
+        "89cfd32602fa005641d33e1b846e0c94080c39102b215134c5976a9acc7d6192",
+    ),
+    (
+        "tools::banlist, tools::decks (list_on)",
+        "AiBanlist.kt",
+        "25b52f1a2d502c3fd45f775a03c22e11a05905a10c7a964d2527482988726f56",
+    ),
+    ("tools::prep", "AiPrep.kt", "d252e94fb9cd521df96a61751c6d42117a63880bf40ba8e0b48a630f6f70511c"),
+    ("tools::predict", "AiPredict.kt", "0d7e10ecc55ec15dfbf340b7e0a72cc7cf213030a214230f89405ec0bbf545bc"),
+    ("tools::shootout", "AiShootout.kt", "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd"),
+    ("tools::meta", "AiMeta.kt", "5ccf03572864e3d2b59b4766784f9405f1df3e536b452e34ec971545eba800d3"),
+    (
+        "tools::past",
+        "core/ai/meta/FieldLegality.kt",
+        "0df6775fe8d49156a31774ffcd7c4f868ba29708cfec250b0b616013e6f7e7a5",
+    ),
+    (
+        "tournaments",
+        "core/remote/YgoProDeckDecks.kt",
+        "0c96b981d9d52ef61096076ff6b7806cebce8d6e139b1e694bfa608866a8a44b",
+    ),
+    ("tools::odds", "core/hand/CardSetOdds.kt", "125cf5deecae332d8f777361c86806d66ea5ff0e331274a363b04c6d41fd6c9d"),
+    ("tools::Desk::proof", "ProofTurns.kt", "d98868f7644d380e8ac493935cc4f512489033123970dbf78b93b0a084473a6d"),
+    (
+        "tools::edits (steps_refused) and tools::Law",
+        "OperatorDeckLaw.kt",
+        "2dcc2824dff298cad05be1ea48e490075c2e04e2432476962ad8dd855c4a1c6f",
+    ),
+];
+
+/// `:core`'s, where a tool reads one that no lane asks.
+const CORE: &str = "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core";
+
+fn sum(file: &str) -> String {
+    let (folder, file) = file.strip_prefix("core/").map_or((AI, file), |file| (CORE, file));
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").join(folder).join(file);
+    let source = fs::read_to_string(&path).unwrap_or_else(|why| panic!("{file} cannot be read ({why})"));
+    let code = |line: &&str| {
+        !(line.is_empty()
+            || line.starts_with("import ")
+            || line.starts_with("//")
+            || line.starts_with("/*")
+            || line.starts_with('*'))
+    };
+    let lines: Vec<&str> = source.lines().map(neue_core::kotlin::trim).filter(code).collect();
+    sha256_hex(lines.join("\n").as_bytes())
+}
+
+#[test]
+fn the_kotlin_files_the_tools_are_read_from_are_as_they_were() {
+    let moved: Vec<String> = PINS
+        .iter()
+        .map(|(port, file, was)| (port, file, was, sum(file)))
+        .filter(|(_, _, was, now)| *was != now)
+        .map(|(port, file, _, now)| format!("{file} (port: {port}) is now {now}"))
+        .collect();
+    assert!(moved.is_empty(), "read what changed, ask it in the fixture, port it, then pin it:\n{}", moved.join("\n"));
+}

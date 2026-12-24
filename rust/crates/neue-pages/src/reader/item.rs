@@ -13,7 +13,7 @@ use neue_core::ai::report::book::guide_book::{Block, Hands, LineBlock, Odds, Ste
 use neue_core::ai::report::book::ink::Drawing;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
@@ -434,7 +434,7 @@ impl Page<'_, '_> {
             row.push(open.outside(vec![kit.flush_start()]));
         }
         row.extend([act("Guide design", DESIGN, opens), act("Edit key tagline", TAGLINE, opens)]);
-        Node::flow(self.px(16.0), Along::At(Bias::START), 0, row)
+        Node::flow_plain(self.px(16.0), 0, row)
     }
 
     /// The deck in the builder's own grid, as wide as the words' column has room.
@@ -473,7 +473,7 @@ impl Page<'_, '_> {
         });
         let links: Vec<Node> = links.collect();
         (!links.is_empty()).then(|| {
-            let line = Node::flow(self.px(16.0), Along::At(Bias::START), 0, links);
+            let line = Node::flow_plain(self.px(16.0), 0, links);
             self.inset(line, 8.0)
         })
     }

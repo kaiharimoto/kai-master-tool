@@ -6,6 +6,7 @@
 //! A deck's siding is in its own payload. An edit to the plan of the deck on the builder is written into the builder's copy
 //! as well, or its next save would write the old plan back.
 
+use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::deck::deck_groups_codec;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
@@ -221,7 +222,12 @@ impl Webs {
 
     /// `share`: a deck's share of the field, the person's own number.
     pub fn share(&mut self, app: &mut App, web: &str, deck: &str, share: Option<i32>) {
-        self.edit(app, web, |w| w.shared(deck, share, Some(deck_web::SOURCE_HAND)));
+        self.share_from(app, web, deck, share, Some(deck_web::SOURCE_HAND));
+    }
+
+    /// The same with where the number came from, when that was said.
+    pub(crate) fn share_from(&mut self, app: &mut App, web: &str, deck: &str, share: Option<i32>, from: Option<&str>) {
+        self.edit(app, web, |w| w.shared(deck, share, from));
     }
 
     /// `move`.
@@ -292,6 +298,8 @@ impl Webs {
         self.commit(app, next);
         self.selected = self.selected.take().filter(|s| s != id);
         let gone = web.entries.iter().try_for_each(|e| forget(app, &e.deck_id));
+        // Its notes go with it (`onDeleted`); each deck of it keeps nothing of its own but the deck.
+        crate::tools::delete(app, &ai_memory::path(MemoryKind::Web, Some(id)));
         self.reread(app);
         gone
     }

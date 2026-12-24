@@ -10,6 +10,7 @@
 
 mod reading;
 mod teach;
+mod told;
 pub mod versus;
 mod worker;
 
@@ -45,6 +46,7 @@ use crate::shell::{App, Held, Note};
 use crate::webs::{self, Webs};
 
 pub use teach::{Exam, Mode, NoteOn, Teach, judge_problem, read_problem};
+pub(crate) use told::Told;
 pub use versus::Versus;
 pub use worker::Input;
 
@@ -1081,6 +1083,14 @@ impl Shootouts {
             worker::write(root, &shootout_paths::rubric(&deck, opponent.as_deref()), &text);
         }
         self.teach.rubric = Some(text);
+    }
+
+    /// The rubric at `path` made `text`, and the page's with it.
+    pub(crate) fn keep_rubric(&mut self, app: &mut App, path: &str, text: String) -> Result<(), String> {
+        let Some(root) = &app.folder else { return Err("there is no folder to keep it in".into()) };
+        worker::write(root, path, &text).map_or(Ok(()), Err)?;
+        self.teach.rubric = Some(text);
+        Ok(())
     }
 
     // ---- from a card to the builder and Siding ---------------------------------------------------------------------

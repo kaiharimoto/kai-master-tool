@@ -304,7 +304,11 @@ impl BuilderState {
     /// `updateGroups`: the groups in use changed, as one step of undo; the same groups are no step. A question asks nothing
     /// of a group that is gone.
     pub(crate) fn update_groups(&mut self, groups: DeckGroups) {
-        if groups == self.groups.groups {
+        // The same cards in the same groups, in whatever order they were put there.
+        let now = &self.groups.groups;
+        let as_was = now.assignments.len() == groups.assignments.len()
+            && now.assignments.iter().all(|assigned| groups.assignments.contains(assigned));
+        if as_was && (&now.groups, &now.fitted) == (&groups.groups, &groups.fitted) {
             return;
         }
         self.push_groups_undo();

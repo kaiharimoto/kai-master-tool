@@ -9,7 +9,7 @@ use neue_core::ai::report::book::book_suggestions::{
 use neue_core::ai::report::book::guide_book::GuideBook;
 use neue_core::kotlin;
 use neue_kit::kit::{Kit, Role};
-use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
@@ -92,9 +92,7 @@ impl Marks<'_> {
         let (own, kit) = (self.own, self.kit);
         let pass = own.doc.pass(&own.pass);
         let renaming = own.asked("pass");
-        let flow = |row: Vec<Node>| {
-            Node::flow(self.px(16.0), Along::At(Bias::START), self.px(4.0), row).with(Modifier::FillMaxWidth)
-        };
+        let flow = |row: Vec<Node>| Node::flow_plain(self.px(16.0), self.px(4.0), row).with(Modifier::FillMaxWidth);
         let mut head = vec![kit.label("Editor Suggestions", false)];
         if let Some(pass) = pass.filter(|_| renaming.is_none()) {
             let done = if pass.done { " \u{b7} done" } else { "" };
@@ -231,7 +229,11 @@ impl Marks<'_> {
         let over = if target.section.is_empty() { "" } else { &target.chapter };
         let grip = Press::new(format!("{MOVES}{over}|{}", target.id())).caption("Drag to move");
         let number = kit.label(&format!("{number}{}", if moved { " \u{b7}" } else { "" }), false);
-        let number = number.outside(vec![Modifier::Press(grip), Modifier::Padding(0, self.px(4.0), 0, self.px(8.0))]);
+        let number = number.outside(vec![
+            Modifier::Press(grip),
+            Modifier::WordsOver,
+            Modifier::Padding(0, self.px(4.0), 0, self.px(8.0)),
+        ]);
         let mut row = vec![number];
         if let Some(asking) = renaming {
             row.push(self.field(asking, title).weighted(1.0, true));
@@ -326,7 +328,16 @@ impl Marks<'_> {
             let name = format!("{CHOOSE}{}", named(target));
             let field = Press { text: true, ..Press::new(&name) };
             let typed = kit.typed(&words, None, asking.quote);
-            column.push(typed.outside(vec![Modifier::FillMaxWidth, Modifier::Press(field)]).named(name));
+            column.push(
+                typed
+                    .outside(vec![
+                        Modifier::FillMaxWidth,
+                        Modifier::Press(field),
+                        Modifier::Editable(words.clone()),
+                        Modifier::Silent,
+                    ])
+                    .named(name),
+            );
             let quote = asking.quote.and_then(|(from, to)| words.get(from..to)).unwrap_or_default();
             if !kotlin::is_blank(quote) {
                 let short = super::cut(quote, 140);

@@ -319,7 +319,7 @@ pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
 }
 
 /// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version, and takes its
-/// Shootout's hands and its guide with what Ai learned. The goldfish's runs, the Mapper's library and the combos go too in
+/// Shootout's hands and, while Ai is on, what Ai learned of it. The goldfish's runs, the Mapper's library and the combos go too in
 /// Kotlin; each joins here with its page.
 pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
@@ -335,8 +335,10 @@ pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let print = source.map(|s| neue_core::ai::evidence::ledger::fingerprint(&s.entry.deck, cards));
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
     record(root, &saved, cards);
-    shelf::carry(app, from, to);
     crate::shootout::carry(app, from, to);
+    if app.settings().ai.enabled {
+        crate::tools::carry_learning(app, from, to);
+    }
 }
 
 /// The cards chosen for a deck's cover (`prefs.covers`).
@@ -388,12 +390,12 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Everything kept for a deck deleted with it: its versions, its Shootout's hands, and what Ai learned about it by the one
-/// list (`DeckLearning`), its guide with it. The goldfish's, the Mapper's and its guide on the site join with their pages.
+/// Everything kept for a deck deleted with it: its Shootout's hands, its versions, and all that Ai learned of it, from the one
+/// list ([`crate::tools::forget_deck`]). Its guide on the person's site comes down with R7.10b.
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
-    shelf::forget(app, id);
     let Some(root) = &app.folder else { return };
+    crate::tools::forget_deck(root, id);
     for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);

@@ -14,8 +14,11 @@ const KNOCK: &str = "knock.rs";
 /// The study's own browser, run by the app and spoken to on this computer.
 const BROWSER: [&str; 2] = ["browser.rs", "devtools.rs"];
 
+/// Requests whose answer comes a line at a time: a model where the person said it is, and the pages Ai asks for.
+const LIVE: &str = "live.rs";
+
 fn source() -> String {
-    read(|name| name != TABLE && name != KNOCK && !DOOR.contains(&name) && !BROWSER.contains(&name))
+    read(|name| ![TABLE, LIVE, KNOCK].contains(&name) && !DOOR.contains(&name) && !BROWSER.contains(&name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -132,4 +135,23 @@ fn the_studys_browser_is_spoken_to_on_this_computer_and_asks_the_site_for_itself
         assert!(!browser.contains(word), "{word}");
     }
     assert_eq!(browser.matches("Command::new").count(), 1, "one program, in one place");
+}
+
+/// A model and a page are asked by one function, after where they are is judged; nothing is followed, nobody stands between,
+/// and what goes wrong is never said with what was sent.
+#[test]
+fn a_live_request_is_judged_before_it_is_made_and_follows_nothing() {
+    let live = read(|name| name == LIVE);
+    let code = live.split("#[cfg(test)]").next().expect("the code");
+    assert_eq!(code.matches("agent.run(").count(), 2, "one request, with words to send or without");
+    let asked = &code[code.find("\nfn asked(").expect("asked")..];
+    assert!(asked.find("refused(ask)").expect("judged") < asked.find("agent.run(").expect("made"));
+    for word in ["ureq::get", "ureq::post", "Agent::new", "TcpStream", "println", "eprintln", "to_socket_addrs"] {
+        assert!(!code.contains(word), "{word}");
+    }
+    for kept in
+        [".max_redirects(0)", ".proxy(None)", "Agent::with_parts(config(ask), DefaultConnector::default(), judge)"]
+    {
+        assert_eq!(code.matches(kept).count(), 1, "{kept}");
+    }
 }

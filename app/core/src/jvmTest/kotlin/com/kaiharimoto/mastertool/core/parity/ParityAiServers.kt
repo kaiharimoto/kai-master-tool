@@ -116,11 +116,12 @@ internal object ParityAiServers {
             val know = LibraryKnowledge(files) { cat }
             val shelves = Shelf.entries.flatMap { s -> listOf(null, "d1", "d-2", "gone").map { d -> "${s.title}: ${cat.shelf(s, d).map { it.path }}" } }
             val scopes = listOf(null, "", " ", "all", "ai", "deck:d1", "web:w1", "deck:").map { s -> "${cat.scoped(s).size} ${know.list(s).size} ${know.search("words second", s, 3).map { "${it.doc.path} ${it.offset}" }}" }
+            val known = know.list(null).take(6).map { "${it.path} ${it.kind} ${it.scope} ${it.title} ${it.bytes} ${it.updated}" }
             val read = listOf("ai/SOUL.md" to 0, "ai/SOUL.md" to 9, "ai/SOUL.md" to 900, "ai/credentials.json" to 0, "../SOUL.md" to 0).map { (at, from) -> know.read(at, from)?.let { (d, page) -> "${d.title} ${page.from} ${page.next} ${page.total} ${page.text}" } }
             val first = cat.shelf(Shelf.WEBS) + cat.docs.take(2)
             val searched = listOf("words" to 0, "words" to -4, "words" to 5, "words" to 900, "!" to 5, "second line of" to 200).map { (q, n) -> know.search(q, null, n).map { "${it.doc.title} ${it.offset} ${it.line}" }.let { "${it.size} ${sha(it.joinToString("\n"))}" } }
             add(case("a folder, $name", "catalog", "files" to words(folder), "decks" to steps(ds.map { it.toList() }), "webs" to steps(ws.map { it.toList() }),
-                expect = words(cat.docs.map { "$it" } + shelves + scopes + read + searched + cat.ordered(first).map { it.path } + listOf("${cat.doc("ai/USER.md")?.kind?.title}", "${cat.doc("ai/x")}") + LibraryCatalog.deckPaths("d/2"))))
+                expect = words(cat.docs.map { "$it" } + shelves + scopes + known + read + searched + cat.ordered(first).map { it.path } + listOf("${cat.doc("ai/USER.md")?.kind?.title}", "${cat.doc("ai/x")}") + LibraryCatalog.deckPaths("d/2"))))
         }
         fun kindOf(k: LibraryKind) = LibraryDoc("x", k, "ai", "t", 1, 1)
         val counted = listOf("", "one", "one two  three-four", "caf\u00e9 \uff11\uff12 \u0661 \ud835\udd52b x\ud835\udd52y", "a'b_c", "word ".repeat(999), "word ".repeat(1000), "w ".repeat(12_345), "w ".repeat(1_234_567)).map { t -> t to 1 }
@@ -135,7 +136,7 @@ internal object ParityAiServers {
         add(case("its own words", "own", expect = words(listOf(cat.AI, cat.DECK, cat.WEB, cat.MEMORY, LibrarySearch.WINDOW, LibrarySearch.MAX_HITS, LibrarySearch.SHOWN, LibraryQuery.MIN_LENGTH, LibrarySections.BLOCK))))
 
         // Searches as typed.
-        val typed = listOf("", "x", "ok", "  !! ", "pond newt", "pond newt ", "\"pond newt\"", "\"pond newt\" rite", "rite \"pond newt", "\"\"", "\"!\" a", "a b", "a a", "pond pond", "\"pond\" pond", "pond \"pond\" ", "Pond-Newt's", "\u0130stanbul", "caf\u00e9", "\uff21\uff22", "\u00bd cup", "\u2167 x", "\ud835\udd52b", "ab\ud835\udd52", "x\"y\"z", "\"a\"\"b\"", "a\u0301b", "\u01c5x", "12 34", "a\"", "\"a\" \u00a0", "\u216b", "\u00b2x", "a\u05b0bc", "x\u24d0y")
+        val typed = listOf("", "x", "ok", "  !! ", "pond newt", "pond newt ", "\"pond newt\"", "\"pond newt\" rite", "rite \"pond newt", "\"\"", "\"!\" a", "a b", "a a", "pond pond", "\"pond\" pond", "pond \"pond\" ", "Pond-Newt's", "\u0130stanbul", "caf\u00e9", "\uff21\uff22", "\u00bd cup", "\u2167 x", "\ud835\udd52b", "ab\ud835\udd52", "x\"y\"z", "\"a\"\"b\"", "\"\" pond \"reed otter\"", "\"\" pond \"reed", "a\u0301b", "\u01c5x", "12 34", "a\"", "\"a\" \u00a0", "\u216b", "\u00b2x", "a\u05b0bc", "x\u24d0y")
         val pieces = listOf("pond", "newt", "rite", "\"", " ", "-", "\u00e9", "\u0130", "\ud835\udd52", "\u00bd", "\uff21", "!", "1", "x")
         val queries = typed + ParityStir.texts("a search", typed, pieces)
         for ((i, some) in queries.chunked(120).withIndex()) add(case("searches as typed $i", "query", "of" to words(some), expect = words(some.map { q -> LibraryQuery.parse(q)?.let { "${it.terms} ${it.longest}" } })))
@@ -148,6 +149,7 @@ internal object ParityAiServers {
         val page = listOf("- Open with Newt.\n- Pond Bell & Joyous Heron stops it.\n- Marsh and Light.\n\nnewt\n Newts, NEWT newt-pond\r\npond  newt\npond\nnewt \u0130x \u01c5x caf\u00e9 \uff21\uff22\ud835\udd52b \u216b12\n", 1)
         val asked = listOf("pond bell", "joyous", "joy", "joy ", "and newt", "marsh light", "\"light and\"", "\"marsh and light\"", "\"bell joyous\"", "newt", "newt ", "\"pond newt\"", "\"newt pond\"", "newt pond", "pond newt", "\u0130x", "\u01c5x", "caf\u00e9", "\uff41\uff42", "\ud835\udd52b", "b", "xb", "12 ", "\"stops it\"", "open wit", "\"open wit\"", "it", "light")
         search("a page", listOf(page), asked)
+        search("words run together", listOf(listOf("pondnewt\npond\u00e9newt pond newts\npond.newt\npondnewt pond", 1)), listOf("\"pond newt\"", "\"pond newt\" pond", "\"pond new", "pond newt"))
         for (cut in listOf(1, 2, 3, 7, 50)) search("a page, $cut at a time", listOf(page), asked, listOf(cut))
         search("several pages", listOf(page, listOf("no such thing", 1), page, listOf("", 1), listOf("a newt with no end", 1)), listOf("newt", "end", "pond newt"), listOf(5, 1, 11))
         for (limit in listOf(0, 1, 2, 3, 4)) search("at most $limit", listOf(page, page), listOf("newt", "pond"), limit = limit)
@@ -252,6 +254,8 @@ internal object ParityAiServers {
                 listOf(call("8", "swap", """{"n":0}"""), "@1", 3), listOf(look, "@1", "-"), listOf(ask("4", "ping"), "@1", "-"), listOf(call("8", "nope"), "0123456789abcdef-2", "-"), listOf(look, "0123456789abcdef-2", "-"),
             ))
         }
+        // A call with no id is a notification: it is not answered, and the one word a session is given stays for the call that is.
+        talk("a call nobody waits for", "s", listOf(listOf(begin, "-", 0), listOf("""{"method":"tools/call","params":{"name":"look"}}""", "@0", 1), listOf(look, "@0", "-"), listOf(look, "@0", "-")))
         // More sessions than are remembered: the oldest is told in words again, and its list forgotten.
         val many = McpServerCore.SESSIONS
         val crowd = listOf(listOf(look, "a-1", 0), listOf(list, "a-1", "-"), listOf(look, "a-1", "-")) + (0 until many).flatMap { listOf(listOf(ask("1", "tools/list"), "b$it-1", "-"), listOf(call("1", "look"), "c$it-1", "-")) }
@@ -306,6 +310,10 @@ internal object ParityAiServers {
         "words that never streamed" to listOf(init("[]"), """{"type":"assistant","message":{"content":[{"type":"text","text":"Whole."},{"type":"text","text":"  "},{"type":"text","text":"And more."},{"type":"image"},5]}}""", """{"type":"assistant","message":{"content":[{"type":"text","text":"Last."}]}}""", """{"type":"result","result":"Last."}"""),
         "words lost on the way" to listOf(START, delta("Pond Ne"), """{"type":"assistant","message":{"content":[{"type":"text","text":"Pond Newt is a starter."}]}}""", """{"type":"result","subtype":"success","result":"x"}"""),
         "only streamed" to listOf(START, delta(" Pond "), delta(""), delta(" Newt "), """{"type":"result","subtype":"success"}"""),
+        "streamed twice and never whole" to listOf(START, delta("One."), """{"type":"assistant","message":{"model":" ","content":[{"type":"tool_use","name":"Task"}]}}""", START, delta("Two."), """{"type":"result","subtype":"success"}"""),
+        "one that broke off, then one whole" to listOf(START, delta("Lost"), START, """{"type":"assistant","message":{"model":"m-two","content":[{"type":"text","text":"Whole."}]}}""", """{"type":"assistant","message":{"model":"","content":[]}}""", """{"type":"result","subtype":"erroneous","result":"x"}"""),
+        "failed with a blank" to listOf("""{"type":"result","is_error":true,"result":" "}"""),
+        "failed with a kind and a blank" to listOf("""{"type":"result","subtype":"error_during_execution","result":"\n"}"""),
         "only its end" to listOf("""{"type":"result","subtype":"success","result":"From the end."}"""),
         "nothing said" to listOf("""{"type":"result"}"""),
         "two turns" to listOf("""{"type":"result","result":"a","total_cost_usd":0.1,"usage":{"input_tokens":1,"output_tokens":2}}""", """{"type":"result","result":"b","usage":{"input_tokens":"10","output_tokens":20.5,"cache_read_input_tokens":3e2}}""", """{"type":"result","result":"c"}""", """{"type":"result","result":"d","total_cost_usd":"0.75","usage":{"input_tokens":100,"cache_creation_input_tokens":9223372036854775807}}""", """{"type":"result","result":"e","total_cost_usd":null,"usage":{"cache_creation_input_tokens":5}}"""),
@@ -325,6 +333,8 @@ internal object ParityAiServers {
         "failed" to listOf("""{"type":"error","message":"Reconnecting... 1/5 (stream lost)"}""", """{"type":"error","message":"Reconnecting"}""", """{"type":"error","message":"it broke (badly)"}""", """{"type":"error"}""", """{"type":"turn.failed"}"""),
         "failed with why" to listOf("""{"type":"turn.failed","error":{"message":"HTTP 401"}}"""),
         "failed with no words" to listOf("""{"type":"turn.failed","error":{"code":1}}"""),
+        "refused, not for the login" to listOf("""{"type":"error","message":"Reconnectin (x)"}""", """{"type":"error","message":"Reconnecting  2/5  (x) (y)"}""", """{"type":"turn.failed","error":{"message":"HTTP 403"}}"""),
+        "a tool of another's, done" to listOf(item("completed", """"type":"mcp_tool_call","server":"other","tool":"x""""), item("completed", """"type":"mcp_tool_call","server":"neue","tool":"x"""")),
         "failed for the login" to listOf("""{"type":"error","message":"x"}""", """{"type":"turn.failed","error":{"message":"Please log in"}}"""),
         "only an error" to listOf("""{"type":"error","message":"Unauthorized"}"""),
         "an error and then an end" to listOf("""{"type":"error","message":"x"}""", """{"type":"turn.completed","usage":{"input_tokens":-9223372036854775808,"cached_input_tokens":1}}"""),
@@ -362,11 +372,11 @@ internal object ParityAiServers {
             val seeds = all.flatMap { it.second }.filter { runCatching { Json.parseToJsonElement(it) is JsonObject }.getOrDefault(false) }
             ParityStir.documents("a line of $who", seeds).chunked(12).forEachIndexed { i, some -> stream("$who, shaken $i", claude, some) }
         }
-        val statuses = listOf("", "{}", "{\"loggedIn\":true}", "warning\n{\"loggedIn\": false, \"x\": 1}\n", "{\"loggedIn\":\"TRUE\"}", "{\"loggedIn\":null}", "{\"loggedIn\":1}", "{\"loggedIn\":[]}", "{\"loggedIn\":true} x", "no { here", "[{\"loggedIn\":true}]", "logged in") + ParityStir.documents("a login's status", listOf("{\"loggedIn\": true, \"method\": \"oauth\"}"))
+        val statuses = listOf("", "{}", "{\"loggedIn\":true}", "warning\n{\"loggedIn\": false, \"x\": 1}\n", "{\"loggedIn\":\"TRUE\"}", "{\"loggedIn\":null}", "{\"loggedIn\":1}", "{\"loggedIn\":[]}", "{\"loggedIn\":true} x", "no { here", "[{\"loggedIn\":true}]", "logged in", "{\"x\":{\"y\":1},\"loggedIn\":true}") + ParityStir.documents("a login's status", listOf("{\"loggedIn\": true, \"method\": \"oauth\"}"))
         add(case("logged in to claude", "claude-login", "of" to words(statuses), expect = words(statuses.map { ClaudeCli.loggedIn(it) })))
-        val codexSays = listOf("Logged in using x", "Not logged in", "NOT LOGGED IN", "").flatMap { t -> listOf(0, 1).map { listOf(it, t) } }
+        val codexSays = listOf("Logged in using x", "Not logged in", "Not logged i~", "NOT LOGGED IN", "").flatMap { t -> listOf(0, 1).map { listOf(it, t) } }
         add(case("logged in to codex", "codex-login", "of" to steps(codexSays), expect = words(codexSays.map { (c, t) -> CodexCli.loggedIn(c as Int, "$t") })))
-        val failures = listOf("Please run /login", "log in first", "You are not Logged In", "INVALID API KEY", "authentication_error", "Unauthorized", "OAuth token expired", "network lost", "the author left", "", "login", "No conversation found with session ID: 1", "no CONVERSATION found", "conversation found")
+        val failures = listOf("Please run /login", "log in first", "You are not Logged In", "INVALID API KEY", "authentication_error", "Unauthorized", "OAuth token expired", "network lost", "the author left", "", "login", "No conversation found with session ID: 1", "no CONVERSATION found", "conversation found") + listOf("/login", "log in", "logged in", "invalid api key", "authentication", "unauthorized", "oauth", "no conversation found").map { it.dropLast(1) + "~" }
         add(case("what went wrong", "failures", "of" to words(failures), expect = words(failures.map { "${ClaudeStream.looksLikeAuth(it)} ${CliCarry.lostSession(it)}" } + CliCarry.lostSession(null))))
         val offers = listOf("", "web_search", "web_fetch", "web_search web_fetch", "look Web_Search", "web_searches")
         add(case("its own web", "web", "of" to words(offers), expect = words(offers.flatMap { o -> val names = o.split(' '); listOf(false, true).map { on -> CliWeb.forTurn(TurnRequest("s", emptyList(), names.map(::spec), serverWeb = on)) } + CliWeb.offered(names) } + CliWeb.NONE)))

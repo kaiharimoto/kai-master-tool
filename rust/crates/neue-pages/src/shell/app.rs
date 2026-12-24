@@ -138,6 +138,8 @@ pub struct App {
     going: Option<(PageId, Option<String>)>,
     /// The desk's actions asked for from a menu, a dialog or the palette, in order.
     doing: Vec<DeskAction>,
+    /// The page on show, as the window last turned to it.
+    pub(super) on: PageId,
 }
 
 /// What of the app is one window's own: the hands, and everything open over its page.
@@ -225,6 +227,7 @@ impl App {
             out: HashSet::new(),
             going: None,
             doing: Vec::new(),
+            on: PageId::Builder,
         }
     }
 
@@ -359,6 +362,21 @@ impl App {
     /// Turn to `page` once what is being done is done, `about` what it should open (`neue.go`).
     pub fn go(&mut self, page: PageId, about: Option<String>) {
         self.going = Some((page, about));
+    }
+
+    /// The page on show, or the one asked for that the window is about to turn to (`neue.page`).
+    pub fn page(&self) -> PageId {
+        self.going.as_ref().map_or(self.on, |(page, _)| *page)
+    }
+
+    /// Whether something was asked for that the window has not done yet: a page to turn to, or one of the desk's actions.
+    pub(crate) fn owes(&self) -> bool {
+        self.going.is_some() || !self.doing.is_empty()
+    }
+
+    /// What was being changed when it broke down is let go of, and made again from what is kept when it is next asked for.
+    pub(crate) fn mend(&mut self) {
+        self.out = HashSet::new();
     }
 
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).

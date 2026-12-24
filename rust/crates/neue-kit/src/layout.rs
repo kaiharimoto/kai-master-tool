@@ -522,6 +522,12 @@ impl Node {
         Node { children, ..Node::of(Kind::Flow { space, along, lines, across: Bias::CENTER }) }
     }
 
+    /// A `FlowRow` left as it comes: from the start of its line, its children at the line's top.
+    pub fn flow_plain(space: i32, lines: i32, children: Vec<Node>) -> Self {
+        let along = Along::At(Bias::START);
+        Node { children, ..Node::of(Kind::Flow { space, along, lines, across: Bias::START }) }
+    }
+
     /// A `BoxWithConstraints`: `build` makes its child from what the box may be.
     pub fn build(align: (Bias, Bias), build: impl Fn(Constraints) -> Node + 'static) -> Self {
         Node::of(Kind::Build { align, build: Rc::new(build) })
