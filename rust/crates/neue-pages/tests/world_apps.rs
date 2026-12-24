@@ -11,6 +11,7 @@ use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::apps::app_runner::Failed;
 use neue_core::world::apps::ui_node::{CHANGE, PRESS, Ui};
 use neue_core::world::desk::app_ref::AppRef;
+use neue_core::world::desk::desk_model::DeskOp;
 use neue_core::world::desk::world_address::WorldAddress;
 use neue_core::world::world::{AI, EventKind, YOU};
 use neue_pages::builder::Form;
@@ -388,4 +389,216 @@ fn too_many_events_are_dropped_and_said_and_a_deleted_app_leaves_nothing() {
     let said = on(&mut w, |x, app| x.app_screen_now(app, "counter"));
     assert_eq!(said.as_deref(), Some("There is no app \u{201c}counter\u{201d}."));
     assert!(on(&mut w, |x, _| x.activity.iter().any(|e| e.by == AI)));
+}
+
+// ---- What Ai reads of its apps, and what it is refused ----
+
+/// An app whose beginning throws when it is opened, though it ran as it was tried.
+const LATE: &str = r"function init() { return { n: 0 }; }
+function view(s) {
+  if (s.n > 0) throw new Error('no more');
+  return ui.col([ui.stat({ value: String(s.n), label: 'Left' }), ui.button({ id: 'add', label: 'Add', kind: 'primary' })]);
+}
+function on(s, e) { s.n = s.n + 1; return s; }";
+
+fn put(w: &mut Window, at: &str, text: &str) {
+    let id = on(w, |x, _| x.open.as_ref().expect("a world").id.clone());
+    w.hands
+        .app
+        .folder
+        .as_ref()
+        .expect("a folder")
+        .write(&format!("world/{id}/{at}"), text.as_bytes())
+        .expect("written");
+}
+
+fn asked(w: &mut Window, slug: &str, id: &str) -> Result<String, String> {
+    on(w, |x, app| x.press_app(app, slug, id, PRESS, Element::literal("true")))?;
+    until(w, "the press", |x| x.apps.pressed.is_some());
+    on(w, |x, _| x.apps.pressed.take()).expect("it came")
+}
+
+#[test]
+fn ai_reads_the_desktop_in_words_and_what_threw_once() {
+    let mut w = window();
+    let none = on(&mut w, |x, _| x.describe_desk());
+    assert!(
+        none.starts_with("\nApps: none yet. world_app make builds one when the person will use it again.\n"),
+        "{none}"
+    );
+    assert!(!none.contains("Apps that threw"), "{none}");
+
+    let told = AppManifest {
+        name: "Tally".into(),
+        kind: "tracker".into(),
+        description: "Counts things".into(),
+        ..AppManifest::new("tally")
+    };
+    on(&mut w, |x, app| x.make_app(app, &told, COUNTER)).expect("begun");
+    until(&mut w, "the app tried", |x| x.apps.made.is_some());
+    on(&mut w, |x, _| x.apps.made.take()).expect("tried").expect("it runs");
+    made(&mut w, "counter", COUNTER);
+    on(&mut w, |x, _| x.desk.open(&AppRef::Made("counter".into())));
+    press(&mut w, "counter", "boom");
+    let why = fails(&mut w, "counter");
+
+    let words = on(&mut w, |x, _| x.describe_desk());
+    let lines: Vec<&str> = words.lines().collect();
+    assert_eq!(lines[..2], ["", "Apps (world://apps/<slug> opens one):"]);
+    assert!(lines.contains(&"- tally | Tally | tracker | v1 \u{2014} Counts things"), "{words}");
+    assert!(lines.contains(&"- counter | Counter | tracker | v1 | open"), "{words}");
+    let open = lines.iter().find(|l| l.starts_with("Windows open: ")).expect("the windows");
+    assert!(open.ends_with("app:counter") && !open.contains("app:tally"), "{open}");
+    let at = lines.iter().position(|l| l.starts_with("Apps that threw since you last looked")).expect("what threw");
+    assert_eq!(lines[at + 1..], [format!("- Counter (counter): {why}")]);
+    assert!(!on(&mut w, |x, _| x.describe_desk()).contains("Apps that threw"), "said once");
+}
+
+#[test]
+fn ai_is_told_why_an_app_is_not_made_or_changed() {
+    let mut w = window();
+    let bad = make(&mut w, "Not A Slug", COUNTER);
+    let slug = "an app's slug is a-z, 0-9 and -, at most 32: \u{201c}Not A Slug\u{201d}";
+    assert_eq!(bad, Err(slug.into()));
+    assert_eq!(make(&mut w, "counter", "  "), Err("an app's code is empty".into()));
+    let none = on(&mut w, |x, app| x.change_app(app, "counter", COUNTER, None));
+    assert_eq!(none, Err("There is no app \u{201c}counter\u{201d}. world_state lists the apps.".into()));
+    let back = on(&mut w, |x, app| x.app_back(app, "counter", 1, AI));
+    assert_eq!(back, Err("There is no app \u{201c}counter\u{201d}.".into()));
+
+    made(&mut w, "counter", COUNTER);
+    let m = AppManifest::new("second");
+    on(&mut w, |x, app| x.make_app(app, &m, COUNTER)).expect("begun");
+    let two = on(&mut w, |x, app| x.change_app(app, "counter", COUNTER, None));
+    assert_eq!(two, Err("Another app is being tried: wait for it.".into()));
+    until(&mut w, "the second", |x| x.apps.made.is_some());
+    assert!(matches!(on(&mut w, |x, _| x.apps.made.take()), Some(Ok(m)) if m.by == AI));
+
+    on(&mut w, |x, app| x.change_app(app, "counter", "function init() { return nothing; }", None)).expect("begun");
+    until(&mut w, "the change tried", |x| x.apps.made.is_some());
+    let why = on(&mut w, |x, _| x.apps.made.take()).expect("tried").expect_err("it does not run");
+    assert!(why.starts_with("The new code did not run: ") && why.ends_with(". The app is unchanged."), "{why}");
+    assert_eq!(on(&mut w, |x, _| x.app_versions("counter")), Vec::<i32>::new(), "nothing was written");
+    let next = COUNTER.replace("Add one", "Add 1");
+    on(&mut w, |x, app| x.change_app(app, "counter", &next, None)).expect("begun");
+    until(&mut w, "the change made", |x| x.apps.made.is_some());
+    let made = on(&mut w, |x, _| x.apps.made.take()).expect("tried").expect("it runs");
+    assert_eq!((made.version, on(&mut w, |x, _| x.app_versions("counter"))), (2, vec![1]));
+}
+
+#[test]
+fn nothing_is_made_with_no_world_open() {
+    let mut w = Window::bare(Form::Desk, (1366, 768), 1.0);
+    let m = AppManifest::new("counter");
+    assert!(on(&mut w, |x, app| x.make_app(app, &m, COUNTER)).is_err());
+    assert_eq!(on(&mut w, |x, app| x.change_app(app, "counter", COUNTER, None)), Err("No world is open.".into()));
+    assert_eq!(on(&mut w, |x, app| x.app_back(app, "counter", 1, AI)), Err("No world is open.".into()));
+    assert_eq!(on(&mut w, |x, app| x.delete_app(app, "counter", AI)), Err("No world is open.".into()));
+}
+
+#[test]
+fn a_press_on_an_app_that_cannot_start_says_so_and_so_does_its_screen() {
+    let mut w = window();
+    make(&mut w, "late", LATE).expect("it ran as it was tried");
+    put(&mut w, "apps/late/state.json", "{\"n\": 3}");
+    let why = asked(&mut w, "late", "add").expect_err("it cannot start");
+    assert!(why.starts_with("The app could not start: ") && why.contains("no more"), "{why}");
+    let screen = on(&mut w, |x, app| x.app_screen_now(app, "late")).expect("said");
+    assert_eq!(screen, why.replace("The app could not start: ", "It did not start: "));
+
+    made(&mut w, "counter", COUNTER);
+    let good = on(&mut w, |x, app| x.app_screen_now(app, "counter")).expect("said");
+    assert!(good.starts_with("Its screen:\nstat: 0 \u{2014} Count"), "{good}");
+    press(&mut w, "counter", "boom");
+    let why = fails(&mut w, "counter");
+    let bad = on(&mut w, |x, app| x.app_screen_now(app, "counter")).expect("said");
+    assert_eq!(bad, format!("The last call failed: {why}\n{good}"));
+    // One press later the fault is over.
+    assert!(asked(&mut w, "counter", "add").expect("pressed").starts_with("Pressed. The screen now:\nstat: 1"));
+    assert!(on(&mut w, |x, app| x.app_screen_now(app, "counter")).expect("said").starts_with("Its screen:"));
+}
+
+#[test]
+fn a_press_on_an_app_not_open_yet_waits_for_its_first_screen() {
+    let mut w = window();
+    make(&mut w, "counter", COUNTER).expect("it runs");
+    assert!(on(&mut w, |x, _| x.apps.live("counter").is_none()));
+    assert_eq!(on(&mut w, |x, app| x.app_screen_now(app, "counter")), None, "still to come");
+    let said = asked(&mut w, "counter", "add").expect("pressed");
+    assert!(said.starts_with("Pressed. The screen now:\nstat: 1 \u{2014} Count"), "{said}");
+}
+
+#[test]
+fn a_state_too_big_to_keep_is_refused_and_the_one_before_stays() {
+    let mut w = window();
+    let big = COUNTER.replace("else if (e.id === 'show')", "else if (e.id === 'big') { var t = 'x'; while (t.length < 4000000) t = t + t; s.label = t; }\n  else if (e.id === 'show')");
+    made(&mut w, "counter", &big);
+    press(&mut w, "counter", "big");
+    let why = fails(&mut w, "counter");
+    assert!(why.starts_with("on(press big) failed") && why.contains("an app keeps at most"), "{why}");
+    assert_eq!(stat(&mut w, "counter"), said("0", "Count"));
+    let kept = on(&mut w, |x, _| x.app_state_for_ai("counter")).expect("its state");
+    assert!(kept.len() < 1_000, "{}", kept.len());
+}
+
+#[test]
+fn starting_afresh_reaches_the_disk_and_a_closed_app_has_nothing_to_start() {
+    let mut w = window();
+    made(&mut w, "counter", COUNTER);
+    press(&mut w, "counter", "add");
+    answered(&mut w, "counter", 1);
+    on(&mut w, |x, app| x.start_app_fresh(app, "counter"));
+    until(&mut w, "a fresh start", |x| x.apps.live("counter").is_some_and(AppHost::idle));
+    assert_eq!(stat(&mut w, "counter"), said("0", "Count"));
+    on(&mut w, |x, _| x.close_app("counter"));
+    let kept = file(&mut w, "apps/counter/state.json").expect("written");
+    assert!(kept.replace(' ', "").contains("\"n\":0"), "{kept}");
+    on(&mut w, |x, app| x.start_app_fresh(app, "counter"));
+    assert!(on(&mut w, |x, _| x.apps.live("counter").is_none()), "it is not opened by it");
+}
+
+#[test]
+fn only_the_last_twenty_faults_are_told() {
+    let mut w = window();
+    made(&mut w, "counter", COUNTER);
+    for _ in 0..22 {
+        assert!(asked(&mut w, "counter", "boom").expect("pressed").starts_with("It went wrong: "));
+    }
+    assert_eq!(on(&mut w, |x, _| x.apps.take_unheard()).len(), 20);
+    assert!(on(&mut w, |x, _| x.apps.take_unheard()).is_empty());
+}
+
+#[test]
+fn what_changes_an_app_is_in_the_log_with_who_did_it() {
+    let mut w = window();
+    made(&mut w, "counter", COUNTER);
+    let had = on(&mut w, |x, _| x.activity.len());
+    on(&mut w, |x, app| x.put_app(app, "counter", &COUNTER.replace("Add one", "Add 1"), None, YOU)).expect("written");
+    let back = on(&mut w, |x, app| x.app_back(app, "counter", 1, YOU)).expect("gone back");
+    assert_eq!(back.version, 3);
+    on(&mut w, |x, app| x.delete_app(app, "counter", YOU)).expect("deleted");
+    let by: Vec<String> = on(&mut w, |x, _| x.activity[had..].iter().map(|e| e.by.clone()).collect());
+    assert_eq!(by, [YOU, YOU, YOU]);
+    assert!(on(&mut w, |x, _| x.desk.apps.is_empty()));
+    let again = on(&mut w, |x, app| x.delete_app(app, "counter", YOU));
+    assert!(again.is_err(), "{again:?}");
+}
+
+#[test]
+fn a_minimised_app_is_not_started_and_its_window_shown_starts_it() {
+    let mut w = window();
+    make(&mut w, "counter", COUNTER).expect("it runs");
+    w.go(neue_pages::shell::PageId::World);
+    let key = AppRef::Made("counter".into()).key();
+    on(&mut w, |x, _| {
+        x.desk.open(&AppRef::Made("counter".into()));
+        x.desk.apply(&DeskOp::Minimise(key.clone()));
+    });
+    w.settled();
+    w.hands.wait(20);
+    assert!(on(&mut w, |x, _| x.apps.live("counter").is_none()));
+    on(&mut w, |x, _| x.desk.open(&AppRef::Made("counter".into())));
+    w.settled();
+    w.hands.wait(20);
+    assert!(on(&mut w, |x, _| x.apps.live("counter").is_some()));
 }
