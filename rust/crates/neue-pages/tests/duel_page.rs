@@ -85,6 +85,34 @@ fn the_old_you_and_opponent_are_never_a_seat_s_names() {
     }
 }
 
+/// Another duel dealt over one for two stands where it was dealt at once, with nobody's hand on the mouse to have it drawn.
+#[test]
+fn a_duel_dealt_over_another_is_drawn_where_it_lies() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.window.keep("a", "Made-up One", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], None);
+    let mut hands = Vec::new();
+    for deal in 0..4 {
+        t.click("duel:bar:new");
+        for seat in ["duel:setup:mine", "duel:setup:theirs"] {
+            t.click(seat);
+            t.choose("Made-up One");
+        }
+        // Pressed with a finger: no pointer is left over the table for it to be drawn again under.
+        t.window.tap("duel:setup:deal");
+        let hand = t.duel().game.as_ref().expect("a duel").state.seats[0].hand.clone();
+        assert!(!hands.contains(&hand), "another hand each time");
+        hands.push(hand.clone());
+        let places = |t: &Table| -> Vec<[f32; 4]> {
+            let of = |uid: &i32| t.window.hands.page.whole(&format!("duel:card:{uid}")).expect("the card");
+            hand.iter().map(of).collect()
+        };
+        let drawn = places(&t);
+        t.pass(1_000);
+        t.window.hands.lay_out();
+        assert_eq!(drawn, places(&t), "deal {deal}: it was not where it lies");
+    }
+}
+
 #[test]
 fn cancel_and_esc_leave_the_table_as_it_was() {
     let mut t = Table::desk();

@@ -262,7 +262,9 @@ impl Duel {
         let dealt = duels.shown().map(|g| (g.header.id.clone(), g.header.seed));
         if self.dealt != dealt {
             self.dealt = dealt;
+            let rolls = self.dice.get_mut().moving();
             self.glides.get_mut().forget();
+            self.glides.get_mut().jumped |= rolls;
             self.dice.get_mut().forget();
             self.battle_let_go = None;
             self.read = None;
@@ -271,6 +273,7 @@ impl Duel {
         let watched = duels.replay.as_ref().map(|r| r.id.clone());
         if self.watched != watched {
             self.watched = watched;
+            self.glides.get_mut().jumped |= self.dice.get_mut().moving();
             self.dice.get_mut().forget();
         }
         if self.pad != duels.lp_pad {
@@ -906,7 +909,7 @@ impl Page for Duel {
             }
             moved
         });
-        changed | self.point(app, drawn)
+        changed | std::mem::take(&mut self.glides.get_mut().jumped) | self.point(app, drawn)
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
