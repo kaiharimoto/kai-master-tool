@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::ai::brain::brain_checks;
+use neue_core::ai::playbook::playbook;
 use neue_core::duel::mapper::board_query::BoardPreset;
 use neue_core::duel::mapper::mapper_files::MapperPresets;
 use neue_core::model::card::CardId;
@@ -27,6 +29,7 @@ use neue_pages::mapper::Mappers;
 use neue_pages::mapper::puzzles::Puzzles;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
+use neue_pages::prep::Prep;
 use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
@@ -893,6 +896,45 @@ fn pressed(window: &Window, label: &str) -> String {
 fn made_up_show(name: &str, at: i64) -> Presentation {
     let text = format!(r#"{{"id":"p1","name":"{name}","updatedAt":{at},"cardMedia":{{"900000001":"one.png"}}}}"#);
     neue_core::present::present_codec::decode(Some(&text)).expect("one")
+}
+
+/// Games played on another device move what the open deck's playbook says of a matchup, so it is measured again as they come
+/// (`recheckMatchups`, B351), while Ai is on.
+#[test]
+fn a_matchup_is_measured_again_once_games_come_from_another_device() {
+    for on in [true, false] {
+        let made = Made::default();
+        let place = tempfile::tempdir().expect("a folder");
+        let (mut here, mut phone) = (Device::new("Desk", &made), Device::new("Phone", &made));
+        let app = here.app();
+        app.update_settings(|s| s.ai.enabled = on);
+        library::save_builder(app).expect("kept");
+        let deck = app.builder.deck_id.clone().expect("a deck");
+        let entry = r#"{"id":"m1","kind":"MATCHUP","title":"Against Kite Ladder: 90 %","against":"Kite Ladder"}"#;
+        let book = format!(r#"{{"deckId":"{deck}","entries":[{entry}]}}"#);
+        let root = app.folder.clone().expect("a folder");
+        root.create_dir("ai/playbooks").expect("made");
+        root.write(&format!("ai/{}", playbook::path(&deck)), book.as_bytes()).expect("written");
+        here.folder(place.path());
+        phone.folder(place.path());
+        phone.app().with(|prep: &mut Prep, app| {
+            for i in 0..10 {
+                let result = if i < 2 { "win" } else { "loss" };
+                let game = format!(
+                    r#"{{"id":"g{i}","at":{i},"deckId":"{deck}","opponent":"Kite Ladder","opponentName":"Kite Ladder","turn":"first","result":"{result}"}}"#
+                );
+                prep.log(app, neue_core::kotlinx::constant(&game));
+            }
+        });
+        for device in [&mut phone, &mut here] {
+            sync::sync_now(device.app());
+            device.rest();
+        }
+        let checks = root.read(&format!("ai/{}", brain_checks::path(&deck))).ok();
+        let checks = brain_checks::read(checks.map(|c| String::from_utf8(c).expect("text")).as_deref());
+        let said: Vec<(&str, &str)> = checks.iter().map(|c| (c.item.as_str(), c.state.as_str())).collect();
+        assert_eq!(said, if on { vec![("p:m1", "contradicted")] } else { Vec::new() });
+    }
 }
 
 #[test]
