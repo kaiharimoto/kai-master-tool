@@ -139,7 +139,9 @@ val cargoNdk by tasks.registering(Exec::class) {
     commandLine(
         listOf("cargo", "ndk", "--platform", "26", "--output-dir", rustLibs.get().asFile.absolutePath) +
             abis.flatMap { listOf("--target", it) } +
-            listOf("build", "--release", "--locked", "-p", "neue-android", "--lib"),
+            listOf("build", "--release", "--locked", "-p", "neue-android", "--lib") +
+            // The app itself, by its own name and its own releases (neue_core::edition).
+            (if (takesOver != null) listOf("--features", "switched") else emptyList()),
     )
     // Cargo decides what is fresh: the library depends on half the workspace.
     outputs.upToDateWhen { false }

@@ -163,29 +163,35 @@ mod tests {
         assert_eq!(version("neue-v1"), "neue-v1");
     }
 
+    /// `words`, written with the preview's tags, with this build's own in their place: the same is asked of both builds.
+    fn here(words: &str) -> String {
+        words.replace(Track::PREVIEW.prefix, TRACK.prefix)
+    }
+
+    /// The tags of the tracks this build has nothing to do with.
+    fn others() -> Vec<&'static str> {
+        [Track::NEUE, Track::PHONE, Track::PREVIEW].iter().filter(|track| **track != TRACK).map(|t| t.prefix).collect()
+    }
+
     #[test]
     fn the_newest_of_the_previews_tags_is_the_one_asked_for() {
         let tags = |names: &[&str]| {
             let refs: Vec<String> =
-                names.iter().map(|name| format!(r#"{{"ref":"refs/tags/{name}","url":"u"}}"#)).collect();
+                names.iter().map(|name| format!(r#"{{"ref":"refs/tags/{}","url":"u"}}"#, here(name))).collect();
             newest_tag(&format!("[{}]", refs.join(","))).unwrap()
         };
         assert_eq!(tags(&[]), None);
-        assert_eq!(tags(&["neue-rs-v0.3.0", "neue-rs-v0.10.0", "neue-rs-v0.9.0"]).as_deref(), Some("neue-rs-v0.10.0"));
-        assert_eq!(
-            tags(&["neue-rs-vnext", "neue-rs-v99999999999", "neue-rs-v0.3.0"]).as_deref(),
-            Some("neue-rs-v0.3.0")
-        );
-        assert_eq!(tags(&["neue-v9.9.9", "v9.9.9"]), None, "another track's is never the preview's");
+        assert_eq!(tags(&["neue-rs-v0.3.0", "neue-rs-v0.10.0", "neue-rs-v0.9.0"]), Some(here("neue-rs-v0.10.0")));
+        assert_eq!(tags(&["neue-rs-vnext", "neue-rs-v99999999999", "neue-rs-v0.3.0"]), Some(here("neue-rs-v0.3.0")));
+        assert_eq!(tags(&["another-v9.9.9", "3ds-v9.9.9"]), None, "another track's is never the preview's");
         assert!(newest_tag("{}").is_err());
     }
 
     #[test]
     fn only_a_file_of_the_previews_own_and_only_from_where_github_keeps_files() {
         let ours = "https://github.com/kaiharimoto/kai-master-tool/releases/download";
-        assert!(a_file(&format!("{ours}/neue-rs-v0.3.0/neue-rs-preview-0.3.0.msi")));
+        assert!(a_file(&here(&format!("{ours}/neue-rs-v0.3.0/an-installer-0.3.0.msi"))));
         for other in [
-            format!("{ours}/neue-v1.3.0/neue-master-tool-1.3.0.msi"),
             format!("{ours}/neue-rs-v0.3.0/"),
             format!("{ours}/neue-rs-v0.3.0/a/b.msi"),
             format!("{ours}/neue-rs-v0.3.0/..%2fb.msi"),
@@ -193,9 +199,13 @@ mod tests {
             "https://github.com/else/kai-master-tool/releases/download/neue-rs-v0.3.0/a.msi".to_string(),
             "http://github.com/kaiharimoto/kai-master-tool/releases/download/neue-rs-v0.3.0/a.msi".to_string(),
         ] {
+            let other = here(&other);
             assert!(!a_file(&other), "{other}");
             let asked = installer(&other, 0, &mut |_, _| panic!("nothing is asked"));
             assert!(matches!(asked, Err(NetError::Refused(_))), "{other}");
+        }
+        for other in others() {
+            assert!(!a_file(&format!("{ours}/{other}1.3.0/a.msi")), "{other}");
         }
         assert!(kept_at("https://release-assets.githubusercontent.com/a?b=c"));
         for other in [
@@ -216,15 +226,13 @@ mod tests {
             "/releases/tags/neue-rs-v0.3.0",
             "/releases/tags/neue-rs-v1.0.0-beta.1",
         ] {
-            let url = format!("{REPOSITORY}{own}");
+            let url = here(&format!("{REPOSITORY}{own}"));
             assert!(allowed(&url) && crate::allowed(&url), "{url}");
         }
         for other in [
             "/releases",
             "/releases/latest",
             "/releases?per_page=30",
-            "/releases/tags/neue-v1.2.24",
-            "/releases/tags/v1.4.98",
             "/git/matching-refs/tags/neue-",
             "/git/matching-refs/tags/",
             "/releases/tags/neue-rs-v1/../../latest",
@@ -232,16 +240,20 @@ mod tests {
             "/releases/assets/1",
             "",
         ] {
-            let url = format!("{REPOSITORY}{other}");
+            let url = here(&format!("{REPOSITORY}{other}"));
             assert!(!allowed(&url) && !crate::allowed(&url), "{url}");
         }
-        assert!(!crate::allowed("https://api.github.com/repos/someone/else/releases/tags/neue-rs-v0.3.0"));
-        assert!(!crate::allowed(
+        for other in others() {
+            let url = format!("{REPOSITORY}/releases/tags/{other}1.2.24");
+            assert!(!allowed(&url) && !crate::allowed(&url), "{url}");
+        }
+        assert!(!crate::allowed(&here("https://api.github.com/repos/someone/else/releases/tags/neue-rs-v0.3.0")));
+        assert!(!crate::allowed(&here(
             "https://github.com/kaiharimoto/kai-master-tool/releases/download/neue-rs-v0.3.0/a.msi"
-        ));
-        assert!(!crate::allowed(
+        )));
+        assert!(!crate::allowed(&here(
             "http://api.github.com/repos/kaiharimoto/kai-master-tool/releases/tags/neue-rs-v0.3.0"
-        ));
+        )));
     }
 
     /// `cargo test -p neue-net -- --ignored` asks GitHub: the newest preview's Linux installer whole, in two halves.

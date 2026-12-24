@@ -234,7 +234,7 @@ public final class StartActivity extends Activity {
         int pad = dp(this, 24);
         page.setPadding(pad, pad, pad, pad);
 
-        page.addView(words("Neue (Rust preview) crashed last time it ran", 22, Color.BLACK));
+        page.addView(words(PreviewApplication.called + " crashed last time it ran", 22, Color.BLACK));
         TextView line = words("This is all the report holds. Share it so it can be fixed, or continue.", 14, Color.argb(178, 0, 0, 0));
         line.setPadding(0, dp(this, 6), 0, dp(this, 16));
         page.addView(line);
