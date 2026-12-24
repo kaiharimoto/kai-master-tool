@@ -14,11 +14,12 @@ use common::window::Window;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, ToolRunner, TurnRequest};
 use neue_core::ai::chat::{ChatTurn, Part, Role, StopReason, Text, ToolResult, ToolUse, Usage};
 use neue_core::ai::course::browse_guard::PageElement;
-use neue_core::ai::course::course::CourseState;
+use neue_core::ai::course::course::{self, CourseState};
+use neue_core::ai::course::course_reading;
 use neue_core::ai::course::page_snapshot::PageImage;
 use neue_core::ai::course::transcript::Line;
 use neue_core::ai::course::web_surface::{Fault, Judge, Loaded, Received, Video, WebSurface};
-use neue_core::ai::exam::author_exam;
+use neue_core::ai::exam::author_exam::{self, ExamRun};
 use neue_core::ai::queued::Queued;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
@@ -338,7 +339,10 @@ impl Made {
 
     fn visit(&self, what: &str, url: &str, referrer: Option<&str>) -> Result<(), Fault> {
         self.scene.note(what, vec![one("url", url), one("from", referrer)]);
-        if self.scene.cut_here() {
+        // A page that never comes, until the study is stopped.
+        let waits = self.scene.given["never"] == url;
+        self.scene.seen.lock().unwrap().reached |= waits;
+        if self.scene.cut_here() || waits {
             while !self.halt.stopped() {
                 std::thread::yield_now();
             }
@@ -981,7 +985,7 @@ fn short(also: &[(&str, Value)]) -> (CardIndex, Value, Value) {
     (cards, given, theirs)
 }
 
-fn course(w: &mut Window) -> neue_core::ai::course::course::Course {
+fn course(w: &mut Window) -> course::Course {
     studies(w, |s, _| s.courses().remove(0))
 }
 
@@ -1175,7 +1179,7 @@ fn a_video_is_heard_where_its_captions_do_not_say_enough() {
         settle(&mut w, &played, "the end", |w| !runs(w));
         let c = course(&mut w);
         let root = w.hands.app.folder.clone().unwrap();
-        let kept = root.read(&format!("ai/{}", neue_core::ai::course::course::page_path(&c.id, 2))).unwrap();
+        let kept = root.read(&format!("ai/{}", course::page_path(&c.id, 2))).unwrap();
         let kept = String::from_utf8(kept).unwrap();
         assert!(kept.contains(holds) && !kept.contains(lacks), "{n}: {kept}");
         let chapter = c.chapter(2).unwrap();
@@ -1208,7 +1212,7 @@ fn a_video_whose_page_leaves_is_kept_as_far_as_it_was_heard() {
         settle(&mut w, &played, "the end", |w| !runs(w));
         let c = course(&mut w);
         let root = w.hands.app.folder.clone().unwrap();
-        let kept = root.read(&format!("ai/{}", neue_core::ai::course::course::page_path(&c.id, 2))).unwrap();
+        let kept = root.read(&format!("ai/{}", course::page_path(&c.id, 2))).unwrap();
         let kept = String::from_utf8(kept).unwrap();
         assert!(kept.contains("spoken") && kept.contains("(Only the first "), "{next}: {kept}");
         let heard = played.0.seen.lock().unwrap().heard.clone();
@@ -1378,6 +1382,145 @@ fn the_exams_replay_is_never_told() {
     assert!(seen.told.iter().any(|t| t.contains("held out")), "nothing was asked of it");
     let told: Vec<&String> = seen.told.iter().filter(|t| t.contains("Cleo") && !t.contains("\u{201c}Cleo")).collect();
     assert!(told.is_empty(), "{told:#?}");
+    drop(seen);
+
+    // Nor in the copy a person makes of the course, which names it alone.
+    let its = course(&mut w);
+    let of = |n: i32| {
+        let kept = root_of(&w).read(&format!("ai/{}", course::replay_text_path(&its.id, n))).unwrap();
+        String::from_utf8(kept).unwrap()
+    };
+    let (first, exam) = (of(1), of(2));
+    let plain = |l: &&str| l.len() > 12 && !l.contains(['&', '<', '>', '"', '\'', '#', '*']);
+    let own: Vec<&str> = exam.lines().filter(plain).filter(|l| !first.contains(l)).collect();
+    assert!(!own.is_empty(), "{exam}");
+    studies(&mut w, |s, app| s.save_copy(app, &its));
+    settle(&mut w, &played, "the copy", |w| studies(w, |s, _| s.copied.is_some()));
+    let (_, copy) = studies(&mut w, |s, _| s.copied.take()).unwrap();
+    let told: Vec<&&str> = own.iter().filter(|l| copy.contains(l.trim_matches(' '))).collect();
+    assert!(told.is_empty() && copy.contains("Cleo"), "{told:?}");
+}
+
+fn root_of(w: &Window) -> DataRoot {
+    w.hands.app.folder.clone().expect("a folder")
+}
+
+const REPLAY: &str = "https://www.duelingbook.com/replay?id=";
+
+/// The exam's duel is read as any other is, and is not shown to whoever watches the study.
+#[test]
+fn the_exams_replay_is_not_on_the_monitor() {
+    let (cards, mut given, _) = short(&[]);
+    let next = format!("{REPLAY}41002-70037074");
+    given["site"]["https://guides.example/ben/short/one"]["links"].as_array_mut().unwrap().push(json!(["c", next]));
+    given["never"] = next.into();
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the third replay", |_| played.0.seen.lock().unwrap().reached);
+    let its = course(&mut w);
+    let kept = root_of(&w).read(&format!("ai/{}", course::replay_text_path(&its.id, 2))).unwrap();
+    assert!(String::from_utf8(kept).unwrap().contains("Cleo") && its.replay(2).unwrap().exam);
+    let reading = studies(&mut w, |s, _| s.monitor()).reading.expect("something was read");
+    assert!(!reading.text.contains("Cleo") && !reading.title.contains("Cleo"), "{} {}", reading.title, reading.text);
+    study::shut(&mut w.hands.app);
+    settle(&mut w, &played, "its end", |w| !runs(w));
+}
+
+/// A replay whose address leads to another is not read: that one may be an exam's.
+#[test]
+fn a_replay_that_leads_to_another_is_not_read() {
+    let (cards, mut given, _) = short(&[]);
+    given["site"][format!("{REPLAY}41001-70037037")]["lands"] = format!("{REPLAY}41003-70037111").into();
+    let (played, mut w) = begun(&cards, &given, None);
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    let its = course(&mut w);
+    let first = its.replay(1).unwrap();
+    assert_eq!(first.error, "Its address led to another replay.");
+    assert!(root_of(&w).size(&format!("ai/{}", course::replay_text_path(&its.id, 1))).is_err());
+}
+
+/// Another course of the same deck, with one replay in it.
+fn beside(url: &str, exam: bool) -> Value {
+    let state = if exam { "READ" } else { "NOTED" };
+    let of = json!({ "id": "beside", "start": "https://guides.example/kim/other", "title": "Another", "deckId": "lantern-deck",
+        "deckName": "Lanterns", "state": "DONE", "createdAt": 1, "updatedAt": 1, "examDrawn": true,
+        "replays": [{ "n": 1, "url": url, "chapter": 1, "state": state, "exam": exam, "games": 1 }] });
+    json!({ "ai/courses/beside/course.json": of.to_string() })
+}
+
+/// A replay held out by any course of the deck is held out from every study of it: asked for, and led to.
+#[test]
+fn a_replay_another_course_holds_out_is_not_opened() {
+    let no = "That replay is held out for the exam";
+    let free = |n: &i32| !course_reading::replay_held(&format!("{REPLAY}{n}-1"));
+    let url = format!("{REPLAY}{}-1", (51_000..52_000).find(free).unwrap());
+    let read = [call("browser_elements", &json!({}))];
+    let (said, log, _) =
+        read_two(&json!({ "files": beside(&url, true) }), &[call("browser_open", &json!({ "url": url }))]);
+    assert!(said[1].contains(no) && !log.iter().any(|l| l["url"] == url.as_str()), "{said:?}");
+    let (said, ..) = read_two(&json!({ "files": beside(&url, true), "flees": { "elements": url } }), &read);
+    assert!(said[1].contains(no), "{said:?}");
+    // One that no course holds out is not refused for that.
+    let (said, ..) =
+        read_two(&json!({ "files": beside(&url, false) }), &[call("browser_open", &json!({ "url": url }))]);
+    assert!(!said[1].contains(no), "{said:?}");
+}
+
+/// The exam asks no duel the deck was taught through another course; and its control is told nothing that was learned, and says
+/// so.
+#[test]
+fn an_exam_asks_what_was_not_studied_and_its_control_knows_nothing() {
+    let (cards, all) = scenes();
+    let mut given = all.iter().find(|(s, _)| s["sits"][0]["stop"].is_u64()).expect("an exam").0.clone();
+    let book = r#"{"deckId":"lantern-deck","entries":[{"id":"l1","kind":"LINE","title":"Open on the lamp"}]}"#;
+    given["files"]["ai/playbooks/lantern-deck.json"] = book.into();
+    let sat = |given: &Value, control: bool| {
+        let (played, mut w) = begun(&cards, given, None);
+        let its = studies(&mut w, |s, _| s.courses().into_iter().find(|c| c.id == "short-old")).unwrap();
+        studies(&mut w, |s, app| s.sit(app, &its, control));
+        settle(&mut w, &played, "its end", |w| !studies(w, |s, _| s.exam()).running);
+        let told = played.0.seen.lock().unwrap().told.concat();
+        (studies(&mut w, |s, _| s.last_exam(&its, control)).expect("a sitting"), told)
+    };
+    let asked = |run: &ExamRun| {
+        let mut all: Vec<i32> = run.answers.iter().map(|a| a.replay).collect();
+        all.dedup();
+        all
+    };
+    let guide = "Game plan";
+    assert!(given["files"]["ai/guides/lantern-deck.md"].as_str().unwrap().contains(guide));
+    let (exam, told) = sat(&given, false);
+    assert!(exam.playbook == 1 && exam.guide > 0 && told.contains(guide), "{exam:?}");
+    assert_eq!(asked(&exam), [2, 3]);
+    let (control, told) = sat(&given, true);
+    assert!(control.playbook == 0 && control.guide == 0 && !told.contains(guide), "{control:?}");
+    let studied = beside(&format!("{REPLAY}41002-70037074"), false);
+    given["files"].as_object_mut().unwrap().extend(studied.as_object().unwrap().clone());
+    assert_eq!(asked(&sat(&given, false).0), [3]);
+}
+
+/// A video's player that leads to another site is not played there.
+#[test]
+fn a_player_that_leads_to_another_site_is_not_played() {
+    let (cards, scenes) = scenes();
+    let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
+    let framed = "https://player.example/v/1";
+    for (lands, plays) in [("https://www.player.example/v/1", true), ("https://elsewhere.example/v/1", false)] {
+        let mut given = given.clone();
+        given["hears"] = heard_words(0, 200, "spoken").into();
+        let page = format!("{}/two", text(&given, "start"));
+        given["site"][page.as_str()]["video"] = film(&json!({ "frame": framed }));
+        given["site"][framed] = json!({ "title": "A player", "lands": lands, "video": film(&json!({})) });
+        let (played, mut w) = begun(&cards, &given, None);
+        begins(&mut w, &played, text(&given, "start"));
+        settle(&mut w, &played, "the end", |w| !runs(w));
+        let c = course(&mut w);
+        let two = c.chapter(2).unwrap();
+        let kept = root_of(&w).read(&format!("ai/{}", course::page_path(&c.id, 2))).unwrap();
+        assert_eq!(String::from_utf8(kept).unwrap().contains("spoken"), plays, "{two:?}");
+        assert_eq!(two.video_note.contains("led to another site"), !plays, "{two:?}");
+    }
 }
 
 /// Whatever a model asks for, each tool of each step answers, and the study goes on to its end.
@@ -1448,6 +1591,7 @@ fn read_two(with: &Value, calls: &[Value]) -> (Vec<String>, Vec<Value>, Window) 
         given["site"][TWO][key] = value.clone();
     }
     given["site"][ELSEWHERE] = json!({ "title": "A shop", "html": "<p>Buy the whole guide here.</p>" });
+    given["files"] = with["files"].clone();
     let rule = given["model"].as_array_mut().unwrap().iter_mut().find(|m| m["when"][0] == "Step: chapter 2");
     let open = json!([{ "name": "browser_open", "input": { "url": TWO } }]);
     let rounds = std::iter::once(open).chain(calls.iter().map(|call| json!([call]))).collect();
@@ -1512,7 +1656,7 @@ fn a_page_that_leaves_as_it_is_kept_takes_the_place_of_nothing() {
     let (played, mut w) = begun(&cards, &given, None);
     let made = studies(&mut w, |s, app| s.prepare(app, text(&given, "start"))).expect("prepared");
     let root = w.hands.app.folder.clone().unwrap();
-    let before = format!("ai/{}", neue_core::ai::course::course::pictures_path(&made.id, 2));
+    let before = format!("ai/{}", course::pictures_path(&made.id, 2));
     root.create_dir(&before).unwrap();
     root.write(&format!("{before}/7.png"), b"kept before").unwrap();
     settle(&mut w, &played, "the login", |w| studies(w, |s, _| s.shown().awaiting_login));

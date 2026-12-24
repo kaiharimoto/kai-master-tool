@@ -592,11 +592,17 @@ fn a_copy_that_cannot_be_read_is_never_removed() {
     // And one that was read, and is no seminar.
     let none = seminar::working("odd-deck", "s43");
     puts(&root, &none, b"nothing");
+    // The sound of the one stays with it, though its words are nowhere else; that of what is no seminar goes.
+    let sounds = ["s42", "s43"].map(|id| seminar::audio("odd-deck", id));
+    for path in &sounds {
+        puts(&root, path, b"a sound");
+    }
     files.recover();
     files.sweep();
     assert_eq!(files.read("odd-deck", "s41").expect("kept").deck_name, "Lanterns\u{fffd}");
     assert_eq!(files.all().len(), 1);
     assert!(!has(&root, &copy) && !has(&root, &none) && root.size(&format!("{held}/in-the-way")).is_ok());
+    assert_eq!(sounds.map(|path| has(&root, &path)), [true, false]);
     let events = desk.events.lock().unwrap();
     assert!(events.iter().any(|e| e.starts_with("A seminar could not be recovered (s42): ")), "{events:?}");
 }

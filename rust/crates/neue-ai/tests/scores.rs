@@ -584,3 +584,81 @@ fn a_question_that_could_not_be_asked_is_never_a_pass() {
         assert!(heard.lock().unwrap().is_empty());
     }
 }
+
+/// Whoever is tested looks things up and does nothing else, whatever it calls; and the runs kept, there and not to be read just
+/// now, are never written over.
+#[test]
+fn a_run_changes_nothing_and_is_never_written_over_those_that_cannot_be_read() {
+    let folder = DataRoot::scratch().expect("a folder");
+    let traces = Traces::new(folder.root().clone(), Arc::new(Ticking(Mutex::new(1_000))));
+    let item = eval_sets::by_id(eval_sets::HAND_ODDS).expect("a set").items.first().expect("one").clone();
+    let set = EvalSet {
+        id: "made".into(),
+        title: "Made".into(),
+        about: String::new(),
+        items: vec![item],
+        checker: false,
+        regression: false,
+    };
+    let ran = Arc::new(Mutex::new(Vec::new()));
+    let begins = || {
+        let halt = Stop::new();
+        let named = |name: &str| match scripted::call(name) {
+            Part::ToolUse(call) => Part::ToolUse(ToolUse { name: name.into(), ..call }),
+            _ => panic!("a call"),
+        };
+        let asks: Vec<Part> = ["calculate", "delete_deck", "mcp__neue__edit_deck"].map(named).into();
+        let model = scripted::Model {
+            rounds: [
+                scripted::says(move || scripted::finished(StopReason::ToolUse, asks.clone())),
+                scripted::answer("ANSWER: 1%"),
+            ]
+            .into(),
+            asked: Arc::default(),
+            stop: halt.clone(),
+            own_loop: false,
+        };
+        let heard = Arc::clone(&model.asked);
+        let runs = Arc::clone(&ran);
+        let runner = scripted::Tools(Box::new(move |call| {
+            runs.lock().unwrap().push(call.name.clone());
+            Ok(ToolResult::new(&call.id, &call.name, "2"))
+        }));
+        let scoring = scores::begin(Begin {
+            set: set.clone(),
+            tries: 1,
+            connection: Room::connection(&Object::default()),
+            prefs: Room::prefs(),
+            model: Box::new(model),
+            tools: ai_tools::all().to_vec(),
+            runner: Box::new(runner),
+            index: Arc::new(CardIndex::build(Vec::new())),
+            draws: Arc::new(drawn),
+            root: folder.root().clone(),
+            traces: traces.clone(),
+            stop: halt,
+            wake: Arc::new(|| {}),
+        })
+        .expect("begun");
+        let from = Instant::now();
+        while !scoring.is_over() {
+            assert!(from.elapsed() < Duration::from_mins(1), "it never ended");
+            std::thread::yield_now();
+        }
+        let answered = heard.lock().unwrap()[1].history.last().expect("a turn").clone();
+        let said: Vec<(String, bool)> =
+            answered.tool_results().into_iter().map(|r| (r.content.clone(), r.is_error)).collect();
+        (scoring.problem(), said)
+    };
+    // A folder stands where the file is looked for: it is there, and says nothing.
+    let path = "ai/evals/made-up.json";
+    folder.root().create_dir(path).expect("made");
+    let (problem, said) = begins();
+    assert_eq!(*ran.lock().unwrap(), ["calculate"]);
+    let refused = ("Only look-ups are used while being tested.".to_string(), true);
+    assert_eq!(said, [("2".to_string(), false), refused.clone(), refused]);
+    assert!(problem.as_deref().is_some_and(|why| why.contains("could not be read just now")), "{problem:?}");
+    std::fs::remove_dir(folder.root().file_path(path).unwrap()).expect("it is as it was");
+    assert_eq!(begins().0, None);
+    assert_eq!(scores::runs(folder.root(), "made-up").len(), 1);
+}
