@@ -38,7 +38,6 @@ const NOT_YET: &[&str] = &[
     "value_propose",
     "match_request",
     "match_results",
-    "world_app",
     "fx_state",
     "fx_check",
     "fx_request",

@@ -41,6 +41,7 @@ mod shootout;
 mod usage;
 mod webs;
 mod world;
+mod world_app;
 mod wrote;
 
 pub use edits::apply_proposal;

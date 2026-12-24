@@ -175,10 +175,14 @@ It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6
 - **The exam is blind.** With a hand goes only what was known before it was answered: earlier hands, the model as it stood before
   the set, and the rubric only if its file is older. It is refused on Codex. Another deck or target ends it, where Kotlin goes
   on; begun again, it asks what is left. The kept answers name no session, where Kotlin gives them the page's.
+- **`world_app`** (`tools/world_app.rs`): every action, and `world_state` tells the live apps and what they threw. Held to 39 new
+  calls of Kotlin's in `fixtures/tools/world.json`. The exporter now starts an app whose window is open, as the page does, and
+  leaves out `state.json`, whose moment is the clock's.
+- **The World's conversation is R7.8's**: whoever runs the assistant fills `world::Talk` and answers `WorldAi`; nothing runs a
+  conversation in a window yet.
 - **Left to R7.8**: Ai judging beside the person (apprentice, supervised) and alone, "Is it better?" and the interview.
 - **Not done**: on the desk a crew answers `delegate` and `consult` (`Crews::delegate`, `Crews::consult` in `neue-ai`): to be put
-  into `Reaching` with the crews (R6.7d). The pins of
-  `AiHelpers.kt`, `AiVideo.kt` and `AiCodeTools.kt`.
+  into `Reaching` with the crews (R6.7d).
 - **Apart from Kotlin**: a helper runs on the connection its answer began on, and the person's limits are read of that one too.
   Kotlin runs it on the one chosen now, and reads the limits of the first.
 

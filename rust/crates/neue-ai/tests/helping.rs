@@ -272,10 +272,10 @@ fn asked(by: &Asker, rounds: Vec<Round>, light: bool) -> (Option<Result<(), Stri
         silent: "It said nothing.",
     };
     let tried = Arc::new(Mutex::new(0));
-    let tries = Arc::clone(&tried);
+    let counts = Arc::clone(&tried);
     let takes: Takes = Box::new(move |input, model| {
         assert_eq!(model, "scripted");
-        *tries.lock().expect("tries") += 1;
+        *counts.lock().expect("counts") += 1;
         if input.get("verdict").and_then(Element::content) == Some("pass") { Ok(()) } else { Err("Not that.".into()) }
     });
     let said = room.reaching(rounds, "", &[]).question(by, &asks, takes, &Ending::default());
