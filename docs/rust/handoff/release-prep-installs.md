@@ -11,6 +11,7 @@ Nothing here is released, and no workflow was started.
 | Installers | `docs/release/INSTALLERS.md`, `SIGNING.md`, `rust/packaging/app/`, `.github/workflows/rust-switch-trial.yml` | Run 51529833857 passed on all five systems at `64c7eeb4`, both ways, the unattended update kept and put back. `8e220a7c` gives the Linux trial's app a limit; that has not run on CI |
 | Updates | `docs/release/UPDATES.md` | Done and tested, once against GitHub itself |
 | Slower devices | `docs/release/SLOW.md`, `rust/budgets.json`, `tools/rewrite/slow.sh` | See the page |
+| The release | `docs/release/rust-release.md`, its draft `rust-release.yml`, `tools/release/start.sh` | A plan and a draft. Never run; what has to be joined first is listed there |
 | Crash reports | `docs/release/CRASHES.md`, `neue-host`'s `crash_report` | Done. Where a report goes is kai's to choose |
 
 **To run:** `gh workflow run rust-switch-trial.yml --ref <branch> -f version=1.90.0`.
