@@ -12,6 +12,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use neue_core::ai::chessy::chessy_crew::{GROUPS as GROUPS_SPOT, INSPECTOR};
 use neue_core::ai::meta::strategy_ratios::StrategyRatios;
 use neue_core::data::pool_sync;
 use neue_core::deck::deck_groups_codec::StoredGroups;
@@ -42,6 +43,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use crate::carry::Carry;
+use crate::chessy::crew;
 use crate::edits::History;
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::filters::{Filling, Panel};
@@ -1116,16 +1118,19 @@ fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node 
                 Bias::START,
                 vec![
                     Node::stack((Bias::START, Bias::START), vec![panel::groups(kit, state, true)])
+                        .named(crew::spot(GROUPS_SPOT))
                         .with(Modifier::FillMaxWidth)
                         .with(Modifier::Height(kit.px(GROUPS_PART))),
                     inspector::card_part(kit, state, faces, px(budget.column), false)
-                        .outside(vec![Modifier::FillMaxWidth])
+                        .outside(vec![Modifier::Named(crew::spot(INSPECTOR)), Modifier::FillMaxWidth])
                         .weighted(1.0, true),
                 ],
             )
             .with(Modifier::FillMaxSize),
-            Holds::Groups => panel::groups(kit, state, true),
-            Holds::Card => inspector::card_part(kit, state, faces, px(budget.column), true),
+            Holds::Groups => panel::groups(kit, state, true).named(crew::spot(GROUPS_SPOT)),
+            Holds::Card => {
+                inspector::card_part(kit, state, faces, px(budget.column), true).named(crew::spot(INSPECTOR))
+            }
             Holds::Ai | Holds::None => Node::space(),
         };
         row.push(column.with(Modifier::FillMaxHeight).outside(vec![Modifier::Width(px(budget.column))]));

@@ -23,17 +23,22 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
     (`neue-ai/src/crews/`), and the person's taps.
   - `neue-android/src/remote.rs` is the phone's side: `PhoneRemote` over the app's files and `PhoneKeys.java`, its scan of a
     desk's code asked through `asks.rs` as a deck's is, and read for no deck.
+  - On `rust-work/r67b-apps` alone, 39e4e8371, to be joined after `hunt/duel`: `neue-app/src/lounge.rs`, the Lounge's door
+    carrying a paired phone to the desk's own while the person has "Also through your door" on and both doors are open.
+  - `neue-pages/src/remote/panel.rs` and `swarm.rs`: the phone's page (`RemotePanel`, `SwarmPanel`), opened from Settings. Every
+    press is called by what it is on, and a print is worked out from the feed the page drew. R7.8c leaves both to this branch.
+  - `DeskFollow.java`: with the page closed, a foreground service keeps the line while something goes on the desk, and a
+    notification says when it asks or a run ends, naming nothing (`AiWorkService.kt`'s part for the remote; Ai's own answers
+    out of sight are not in it). It brings four permissions, which the Android check now counts. Written by reading: no
+    compiler here has seen the Java, nor `remote_keys.rs` and `shell.rs`.
 - **Waits for others.**
   - R6.7d (`rust-work/r64b-studying`), which owns `neue-ai/src/crews/` from here on: `standing::Runs`, in place of `NoneRuns`: the crews on show, their questions, start, stop, cancel and Heavy Swarm.
     Until then a phone that starts one is told that it does not run in this version yet. `desk::remember` is called as the
     person starts a crew. Undoing a book's write takes the book's lock in Kotlin, and there is none here yet.
-  - R7.10b: after a sync, `mail_desk::take(files, &mut RemoteDesk::new(…), …)`; when it says that something was answered, sync
-    again.
-  - The Lounge's door, on `hunt/duel`: it hands a phone's upgrade at `/remote` to `door_relay::carry` once `Doorman` in
-    `neue-app/src/lounge.rs` tells it the port (`Behind::remote`), which is `RemoteDoor::door_end` while the person has it on.
-    A few lines, for whoever joins the two branches. Until then the switch is kept, and nobody comes that way.
-  - The phone's page that follows the desk (`RemotePage.kt`): nothing calls `connect`, `send` or `send_by_sync` yet, no notice is
-    shown and nothing is kept awake, and Settings has no "Open the desk".
+  - R7.10b (`release-prep/installs`), two calls from its sync centre: `neue_pages::remote::synced(app)` as a sync ends (a desk
+    takes in its phones' letters on a thread; a phone's open page reads what came), and, as the window ticks,
+    `neue_pages::remote::owes_a_sync(app)`: true once after a letter or an answer was written, to be synced quietly where the
+    person lets it by itself (`prefs.auto`).
   - R7.8d: the switch that turns Ai off.
 - **Kotlin and Rust talk both ways**: `tools/rewrite/remote-talk.sh`, every kind of message.
   `fixtures/remote/kotlin.json` is what `RemoteExchangeTest` writes; every key in it is made up.
@@ -50,6 +55,8 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
   - A line opened anew while the owner still thinks is not closed by the old one's end, which Kotlin's may be.
   - On Android an activity that goes while its prompt waits answers no; in Kotlin the wait goes with the screen.
   - When a phone was last here is written `yyyy-MM-dd HH:MM`, where Java writes it as the computer's language does.
+  - A line that ends by itself (the network lost, the desk gone) is said to be gone at once, and nothing is followed over it;
+    Kotlin finds out at its next message.
   - A handshake that fails is logged, at most once a minute; Kotlin says nothing of it.
   - What cannot be written is said, and nothing is done on it: a letter is not done before it is written down as seen, and a phone
     whose certificate could not be kept is not paired. A file that is there and does not read is not taken for none, nor

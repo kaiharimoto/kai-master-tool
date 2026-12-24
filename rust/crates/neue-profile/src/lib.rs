@@ -1242,9 +1242,14 @@ impl DataRoot {
     /// Every file below a folder inside the folder, by its path from the data folder with `/` between names, in
     /// order: a name beginning with `.`, a file ending `.tmp` and a file half written by [`DataRoot::write`] are left
     /// out, as a backup leaves them, and a link is never followed. Nothing when the folder is not there.
-    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As the Kotlin app's backup reads names: case for case.
     pub fn files(&self, relative: &str) -> Result<Vec<String>, Refusal> {
-        let mut out = Vec::new();
+        self.files_and_links(relative).map(|(files, _)| files)
+    }
+
+    /// The same, with the links that were passed by: what lies behind one is not here, and is not gone either.
+    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As the Kotlin app's backup reads names: case for case.
+    pub fn files_and_links(&self, relative: &str) -> Result<(Vec<String>, Vec<String>), Refusal> {
+        let (mut out, mut links) = (Vec::new(), Vec::new());
         let mut folders = vec![relative.to_string()];
         while let Some(folder) = folders.pop() {
             let path = self.inside(&folder)?;
@@ -1262,10 +1267,11 @@ impl DataRoot {
                 // it points.
                 let seen = path.join(&name);
                 let meta = fs::symlink_metadata(&seen).map_err(|error| io(&seen, &error))?;
+                let child = format!("{folder}/{name}");
                 if meta.file_type().is_symlink() {
+                    links.push(child);
                     continue;
                 }
-                let child = format!("{folder}/{name}");
                 self.inside(&child)?;
                 if meta.is_dir() {
                     folders.push(child);
@@ -1275,7 +1281,8 @@ impl DataRoot {
             }
         }
         out.sort();
-        Ok(out)
+        links.sort();
+        Ok((out, links))
     }
 
     /// Gives a file inside the folder another name in it, one nothing has yet: never written over.

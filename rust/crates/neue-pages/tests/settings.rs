@@ -288,10 +288,8 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::Teaching, 7),
         (SettingsTopic::Memory, 7),
         (SettingsTopic::Runs, 11),
-        (SettingsTopic::Sync, 1),
         (SettingsTopic::Lounge, 9),
         (SettingsTopic::Operator, 11),
-        (SettingsTopic::Site, 4),
     ];
     for (topic, many) in whole {
         turn(&mut window, topic);

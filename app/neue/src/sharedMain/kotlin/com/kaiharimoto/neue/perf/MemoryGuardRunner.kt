@@ -91,6 +91,7 @@ private fun NeueHolders.restartForMemory(data: File, gb: String, recover: Boolea
     neue.flush()
     prep.flush()
     flushDuel()
+    flushWorld()
     flushPresent()
     flushSeminar()
     val at = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))

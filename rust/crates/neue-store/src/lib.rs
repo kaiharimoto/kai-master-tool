@@ -22,11 +22,13 @@ pub mod check;
 pub mod decks;
 pub mod diagnostics;
 pub mod files;
+pub mod folder_place;
 pub mod guide_art;
 pub mod pool;
 pub mod prefs;
 pub mod schema;
 pub mod secrets;
+pub mod tree_place;
 
 /// The database's name inside the preview's data folder.
 pub const FILE: &str = "neue-rs-store.db";
@@ -80,6 +82,12 @@ impl From<rusqlite::Error> for OpenError {
 
 /// The database [`open`] gives, for a caller to keep between its reads and writes.
 pub type Database = Connection;
+
+/// How many rows were written through this connection since it was opened: it moves whenever something is.
+#[must_use]
+pub fn changes(library: &Database) -> u64 {
+    library.total_changes()
+}
 
 /// Opens the preview's database in `root`, made or brought up to [`schema::VERSION`].
 ///

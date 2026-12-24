@@ -127,7 +127,7 @@ fn quoted(t: Text<'_>, at: usize) -> Option<Match> {
     Some(Match::Out { keeps: from, ends: frame.unwrap_or_else(|| run(t, from, |c| c != '\n')) })
 }
 
-/// What a reader was given, quoted after its error: to its closing quote, or to its line's end where a cut took that.
+/// The number or word a reader quotes after its error, to its closing quote, or its line's end where a cut took that.
 fn literal(t: Text<'_>, at: usize) -> Option<Match> {
     let said = ["for input", "parse literal", "input string:"].iter().find_map(|w| any_case(t, at, w))?;
     let from = optional(t, said, ' ');
@@ -339,8 +339,8 @@ fn shapes(t: Text<'_>, at: usize) -> Option<Match> {
 }
 
 /// The first name and password in an address, or in several run together, that stand before a host: to the last `@`, since the
-/// password may hold a `/` or an `@` of its own; `https://host:8443/@name` has a port and a path and is left (`login`). The run
-/// goes to the first space, quote or bracket, and is read once.
+/// password may hold a `/` or an `@` of its own; `https://host:8443/@name` has a port and a path, and one
+/// after it may have a login. The run goes to the first space, quote or bracket, and is read once.
 fn login(t: Text<'_>, at: usize) -> Option<Match> {
     let first = word(t, at, "://")?;
     let ends = least(t, first, 1, |c| !is_space(c) && !matches!(c, '"' | '\'' | '<' | '>'))?;

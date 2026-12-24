@@ -6,7 +6,8 @@
 //! What is asked of it here waits for the network and for the owner: it is asked off the frame's thread. What the page reads
 //! ([`PhoneRemote::seen`]) waits for nothing.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use neue_core::ai::remote::approval_key_plan::{self, ApprovalKeyPlan};
 use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
@@ -56,7 +57,8 @@ pub trait Phone: Send + Sync {
     /// `Platform.notice(…)`: a notification; a later one of the same key takes its place.
     fn notice(&self, notice: &Notice);
 
-    /// `Platform.keepAwake(…)`: held awake while a closed remote follows a run, with what is said meanwhile; or let go.
+    /// `Platform.keepAwake(…)`: held awake while a closed remote follows a run, with what is said meanwhile, asked again as each
+    /// feed comes; or let go.
     fn keep_awake(&self, following: Option<(&str, &str)>);
 
     /// What is shown changed: the page is to be drawn again.
@@ -88,6 +90,8 @@ pub const PATH: &str = "remote/desk.json";
 pub const NOT_SEALED: &str = "This feed isn't signed by your desk, so nothing in it is shown. Open the desk's Remote on your \
                               computer and sync again.";
 const NOT_PAIRED: &str = "This phone is not paired with a desk.";
+/// Why a line that was there is not.
+const ENDED: &str = "the line ended";
 const NO_KEYS: &str = "This phone could not make its keys.";
 
 /// What the page shows of the remote.
@@ -117,6 +121,8 @@ struct State {
     turn: u64,
     /// The line was kept by a remote closed while the desk had something going.
     following: bool,
+    /// The line ended by itself, and none was opened or let go of since.
+    lost: bool,
 }
 
 struct Its {
@@ -126,11 +132,34 @@ struct Its {
     /// `name()`: what Ai is called here, for the prompt.
     name: Box<dyn Fn() -> String + Send + Sync>,
     state: Mutex<State>,
+    /// Held while the phone is asked to stay awake, or no longer.
+    awake: Mutex<()>,
 }
 
 /// `PhoneRemote`. Every copy is the same one.
 #[derive(Clone)]
 pub struct PhoneRemote(Arc<Its>);
+
+/// A line's end, however it came: one that ended by itself (the network lost, the desk gone) is no longer said to be there, and
+/// nothing is followed over it. Kotlin finds out at its next message.
+struct Ends {
+    own: Weak<Its>,
+    turn: u64,
+    over: Arc<AtomicBool>,
+}
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        self.over.store(true, Ordering::SeqCst);
+        if let Some(its) = self.own.upgrade() {
+            let remote = PhoneRemote(its);
+            let stands = |s: &State| s.turn == self.turn && s.seen.connected;
+            if stands(&remote.state()) {
+                remote.let_go(Some(self.turn));
+            }
+        }
+    }
+}
 
 impl std::fmt::Debug for PhoneRemote {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -155,7 +184,7 @@ impl PhoneRemote {
     ) -> Self {
         let desk = files.read(PATH).and_then(|text| kotlinx::decode(&text, &JSON).ok());
         let state = State { seen: Seen { desk, ..Seen::default() }, ..State::default() };
-        Self(Arc::new(Its { keys, files, phone, name, state: Mutex::new(state) }))
+        Self(Arc::new(Its { keys, files, phone, name, state: Mutex::new(state), awake: Mutex::default() }))
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -221,27 +250,30 @@ impl PhoneRemote {
 
     /// `follow()`: held awake while a closed remote follows a run; the line let go of once nothing goes.
     fn follow(&self) {
-        let going = {
-            let state = self.state();
-            if !state.following {
-                return;
-            }
-            state.seen.connected && remote_notices::going(state.seen.feed.as_ref())
-        };
-        if going {
-            self.0.phone.keep_awake(Some((
-                "Following your desk",
-                "A run is going on your computer: you are told when it asks or finishes.",
-            )));
-        } else {
+        if self.state().following && !self.stay() {
             self.disconnect();
         }
+    }
+
+    /// The phone held awake while a closed remote follows a run, or let go: decided and asked for one at a time, so what is
+    /// asked last is what is so, whichever thread came first. Whether it is held.
+    fn stay(&self) -> bool {
+        let _one = self.0.awake.lock().unwrap_or_else(PoisonError::into_inner);
+        let goes = {
+            let state = self.state();
+            state.following && state.seen.connected && remote_notices::going(state.seen.feed.as_ref())
+        };
+        self.0.phone.keep_awake(goes.then_some((
+            "Following your desk",
+            "A run is going on your computer: you are told when it asks or finishes.",
+        )));
+        goes
     }
 
     /// `watched()`: the remote is on the screen: what comes is seen there, and nothing is notified.
     pub fn watched(&self) {
         self.change(|s| (s.seen.watching, s.following) = (true, false));
-        self.0.phone.keep_awake(None);
+        self.stay();
     }
 
     /// `closed()`: the remote left the screen: its line stays, followed, only while the desk has something going.
@@ -289,10 +321,15 @@ impl PhoneRemote {
     pub fn connect(&self) -> Result<(), String> {
         let desk = self.seen().desk.ok_or(NOT_PAIRED)?;
         // The turn is this call's own: of two at once, only the later keeps its line.
-        let turn = self.let_go();
+        let turn = self.let_go(None);
+        let over = Arc::new(AtomicBool::new(false));
         let shown = || -> Shown {
             let own = Arc::downgrade(&self.0);
+            // Let go of with the line it listens to, or as it does not open.
+            over.store(false, Ordering::SeqCst);
+            let ends = Ends { own: own.clone(), turn, over: Arc::clone(&over) };
             Box::new(move |feed| {
+                let _ = &ends;
                 if let Some(its) = own.upgrade() {
                     PhoneRemote(its).heard(turn, feed);
                 }
@@ -311,9 +348,15 @@ impl PhoneRemote {
         })();
         match opened {
             Ok(link) => {
+                let mut ended = false;
                 let late = self.change(|s| {
                     // Let go of while it was being opened.
                     if s.turn != turn {
+                        return Some(link);
+                    }
+                    // Ended already. It says so before it looks here, so one of the two always sees the other.
+                    if over.load(Ordering::SeqCst) {
+                        (ended, s.lost, s.seen.note) = (true, true, Some(unreachable(ENDED)));
                         return Some(link);
                     }
                     s.closes = Some(link.closes());
@@ -322,7 +365,7 @@ impl PhoneRemote {
                     None
                 });
                 drop(late);
-                Ok(())
+                if ended { Err(unreachable(ENDED)) } else { Ok(()) }
             }
             Err(why) => {
                 let why = unreachable(&why);
@@ -338,21 +381,28 @@ impl PhoneRemote {
 
     /// `disconnect()`: at once, though a message is on the line.
     pub fn disconnect(&self) {
-        self.let_go();
+        self.let_go(None);
     }
 
-    /// The line let go of, and the turn that begins with it. It is closed outside the state's lock, which the page waits for.
-    fn let_go(&self) -> u64 {
+    /// The line let go of, and the turn that begins with it; `ended` is the turn of one that ended by itself. It is closed outside the state's lock, which the page waits for.
+    fn let_go(&self, ended: Option<u64>) -> u64 {
         let (turn, link, closes) = self.change(|s| {
+            // Another stands by now: that one ended long since.
+            if ended.is_some_and(|turn| s.turn != turn) {
+                return (s.turn, None, None);
+            }
             s.turn += 1;
-            (s.seen.connected, s.following) = (false, false);
+            (s.seen.connected, s.following, s.lost) = (false, false, ended.is_some());
+            if s.lost {
+                s.seen.note = Some(unreachable(ENDED));
+            }
             (s.turn, s.link.take(), s.closes.take())
         });
         if let Some(closes) = closes {
             closes.close();
         }
         drop(link);
-        self.0.phone.keep_awake(None);
+        self.stay();
         turn
     }
 
@@ -363,7 +413,8 @@ impl PhoneRemote {
         let (turn, link) = self.change(|s| {
             let link = s.link.take();
             if link.is_none() && !s.seen.busy {
-                s.seen.note = Some("Not connected to the desk.".to_string());
+                let why = if s.lost { unreachable(ENDED) } else { "Not connected to the desk.".to_string() };
+                s.seen.note = Some(why);
             }
             s.seen.busy |= link.is_some();
             (s.turn, link)

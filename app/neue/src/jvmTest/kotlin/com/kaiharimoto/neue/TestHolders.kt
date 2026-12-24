@@ -117,8 +117,8 @@ internal object TestHolders {
     /**
      * [webClient]: Ai's web tools' client, offline unless a test hands one of its own (a recording engine). [picked]: the file
      * its Import finds. [opened] is handed the database, for a test that has it refuse a write; [library] is what the decks are
-     * read and written on, for a test that holds one up. [stored]: what the preference rows hold as the app is opened, by key,
-     * and [unread] where one that does not read is kept. [under]: the database, to be written to beneath the app.
+     * read and written on, for a test that holds one up. [stored] is what the preference rows hold as the app is opened, by
+     * key, and [unread] where one that does not read is kept; [under] is the database, to be written to beneath the app.
      */
     fun make(
         scope: CoroutineScope,
