@@ -32,6 +32,7 @@ use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
+use crate::ai::interview;
 use crate::desk::{Input, Outcome};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
 use crate::parts::{self, Writing, Wrote};
@@ -135,7 +136,7 @@ impl Page for Shootout {
             rows.push(act(&trust, DeskAction::ShootoutTrust));
             rows.push(Command::new("Shootout", "Interview: write how you judge this matchup", |app: &mut App| {
                 app.go(PageId::Shootout, None);
-                teach::interview(app);
+                interview::start(app);
             }));
         }
         if here && app.held::<Shootouts>().is_some_and(Shootouts::running) {
@@ -373,6 +374,7 @@ fn keyed(s: &mut Shootouts, app: &mut App, action: DeskAction, answer: Option<An
         DeskAction::ShootoutDrawMine => s.draw(false),
         DeskAction::ShootoutDrawTheirs => s.draw(true),
         DeskAction::ShootoutDeciding => s.cycle_deciding(),
+        DeskAction::ShootoutAccept if app.settings().ai.enabled => s.accept(),
         DeskAction::ShootoutLeft => s.prefer(true),
         DeskAction::ShootoutRight => s.prefer(false),
         _ => {

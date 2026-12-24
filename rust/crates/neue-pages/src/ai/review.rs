@@ -18,6 +18,7 @@ use super::context::form;
 use super::memory::{self, on_disk, to_disk};
 use super::state::AiState;
 use crate::shell::{After, App, Dialog};
+use crate::shootout::Shootouts;
 use crate::tools;
 
 const KEEP: &str = "ai:review:keep";
@@ -82,6 +83,8 @@ fn stands(app: &mut App) -> Stood {
     paths.extend(tools::scope(app).map(|scope| scope.path()));
     let session = app.held::<AiState>().and_then(AiState::session).and_then(|s| s.deck_id.as_deref());
     paths.extend(app.builder.deck_id.as_deref().into_iter().chain(session).map(guide_book::path));
+    // The rubric an interview writes is reviewed as a guide is.
+    paths.extend(app.held::<Shootouts>().and_then(Shootouts::interviewed));
     let mut stood = Stood::default();
     for path in paths {
         match on_disk(&root, &path) {
@@ -141,7 +144,7 @@ fn changed(before: &Stood, after: &Stood) -> Vec<MemoryChange> {
 
 /// What the person wrote themselves in a file while a lesson runs, made on what it was before too (`saveByHand`): the review
 /// lists Ai's changes alone, and Undo never takes the person's back.
-pub(super) fn by_hand(app: &mut App, path: &str, loaded: Option<&str>, text: &str) {
+pub(crate) fn by_hand(app: &mut App, path: &str, loaded: Option<&str>, text: &str) {
     app.with(|ai: &mut AiState, _| {
         let Some(lesson) = &mut ai.lesson else { return };
         let was = lesson.before.of(path);
@@ -169,10 +172,12 @@ impl Review {
         match text {
             Some(text) => to_disk(&root, path, text)?,
             None if on_disk(&root, path)?.is_none() => {}
-            None => root.remove_file(&format!("ai/{path}")).map_err(|why| why.to_string())?,
+            None => root.remove_file(&memory::place(path)).map_err(|why| why.to_string())?,
         }
         if is_book(path) {
             crate::reader::shelf::changed(app);
+        } else if path.starts_with(memory::OUT) {
+            app.with(|s: &mut Shootouts, app| s.rubric_changed(app));
         }
         Ok(())
     }

@@ -50,11 +50,15 @@ const PINS: &[(&str, &str, &str)] = &[
     ),
     ("tools::prep", "AiPrep.kt", "d252e94fb9cd521df96a61751c6d42117a63880bf40ba8e0b48a630f6f70511c"),
     ("tools::predict", "AiPredict.kt", "2ce44a1b1056b9662214c65dccd9b94653b1ebb371ebc961e4505c5f90f275b4"),
-    ("tools::shootout", "AiShootout.kt", "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd"),
+    (
+        "tools::shootout, shootout::asks",
+        "AiShootout.kt",
+        "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd",
+    ),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::world", "AiWorld.kt", "9a2ef014e640da8e5924d56399e46c3fb1f1651f212c93a1a35718b04f285c8c"),
     (
-        "tools::world (world_open, world_read; world_app is R7.6c's)",
+        "tools::world (world_open, world_read), tools::world_app",
         "AiWorldApps.kt",
         "c2a6226fd8472103d214d85dccb645e99d28904ae6ac24143943c3a9db7013e7",
     ),
@@ -63,13 +67,27 @@ const PINS: &[(&str, &str, &str)] = &[
         "../world/apps/DeskWords.kt",
         "a3d6d7ceb902c7aaa7fe8ed5e7616d0e2e436d3a9c2c2a45bec0d07ac102906d",
     ),
+    (
+        "tools::helpers, neue-ai's helper",
+        "AiHelpers.kt",
+        "0104a2cbdc0ff6d2d6bd4123c5b71830eb9ab185f40f17b0c88e67500b30f08e",
+    ),
+    (
+        "tools::helpers, neue-ai's helping",
+        "AiVideo.kt",
+        "dac3d9e1c174e25f1ade2c187676ef59659586fcfee509576c9b619e02427cd6",
+    ),
     ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
     (
         "tools::courses, tools::learn (courses)",
         "course/CourseStudies.kt",
         "bacac2cfbb394d68ab3dc459c46753def57f1b72cccd4c7d61a1e8b2b4ec1ba4",
     ),
-    ("tools::roles", "AiCodeTools.kt", "0f76cd30b254bd99fb3d923bea38ba187b5b37a8b02130c272aec279186a7083"),
+    (
+        "tools::roles, tools::code, neue-ai's helping (the critic)",
+        "AiCodeTools.kt",
+        "0f76cd30b254bd99fb3d923bea38ba187b5b37a8b02130c272aec279186a7083",
+    ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
     ("tools::duel", "AiDuel.kt", "6ff7530caac027fbfa1b0570b12aa5ac71c973daf779149d1eb97ef7e67c87ec"),
     (

@@ -369,7 +369,9 @@ impl Dialog for Quick {
             }
         }
         parts.extend(voice(kit, app));
-        parts.push(labelled(kit, "Videos", self.video.draw(kit, app, self.writing.as_ref())));
+        let caret = self.writing.as_ref().filter(|writing| writing.name == video_key::FIELD);
+        let caret = caret.map(|writing| writing.field.caret());
+        parts.push(labelled(kit, "Videos", self.video.draw(kit, app, caret, true)));
         let about = "Its claims about cards, rulings and numbers, against the card text.";
         let check = vec![row(kit, Asks::Check, ai, None), kit.words(about, false, true)];
         parts.push(labelled(kit, "Check its answers", check));

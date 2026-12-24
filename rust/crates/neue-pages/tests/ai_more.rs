@@ -758,6 +758,7 @@ fn what_is_not_here_yet_says_so_by_its_name() {
     w.click("ai:finish");
     w.settled();
     assert!(!w.has("ai:finish") && w.says("Assess this deck"), "{:?}", w.said());
+    // A deck's ends with a report, which is not here.
     show(&mut w, moded(MODE_TUNE));
     w.click("ai:finish");
     assert!(w.mentions("Fine Tuning is not in this version yet"), "{:?}", w.said());
