@@ -43,7 +43,7 @@
     (`Told::Session`); `stop` gives it back as the stop left it, at once; `Told::Over` ends a run that was not stopped;
     `Begin` takes the settings of that moment. The queue is taken between steps and never after a stop.
   - Done: **Anthropic's wire** (`neue-core/src/ai/wire/anthropic*.rs`, `jackson.rs`; `neue-ai/src/anthropic.rs`), with the
-    advisor's. Lanes `anthropic-request` (336 cases) and `anthropic-stream` (1,135). `:core`'s tests compile Neue's own
+    advisor's. Lanes `anthropic-request` (470 cases) and `anthropic-stream` (1,375). `:core`'s tests compile Neue's own
     `AnthropicBackend.kt` and `AnthropicAdvisor.kt` as they stand (a task in `app/core/build.gradle.kts`), with the official
     library as a test's dependency; the library's own request and reading are what is recorded, its client replaced by one
     that reads and writes memory (`MadeUpAnthropic.kt`). So nothing here needs Google's Maven or a network.
@@ -88,9 +88,13 @@
     is given one no other day's is. **For that merge**: give the `[DONE]` line to the stream first and end on its `done()`.
   - Not transcribed: `AiEndToEndTest`'s tests that need the tools (R6.7c) and `ProviderMixTest` (crews, R6.7d).
   - **Checked**: wrong ports, all caught: 40 in `anthropic-request`, 71 in `anthropic-stream`, 32 in `fact-check`, 5 in
-    `ai-strength`. Random inputs 0 to 399 of each kind on the first three. Another maths library: 7 lanes, 0 differing. About
-    85 mistakes planted by hand in `neue-ai` and `live.rs`: one got through that no test can hold for sure (whether a
-    request is let go of before or after its end is told).
+    `ai-strength`. Random inputs 0 to 399 of each kind on the first three: 3,592 cases, 0 differing. Another maths library:
+    7 lanes, 0 differing. The mistakes tool over the wire's and the check's files, 1,480 tried: 1,276 caught, and about
+    twenty of the rest asked for cases, now there. In `neue-ai` and `live.rs` about 85 planted by hand, and 22 more by
+    critic A, who passed the slice at `9da225331`: each that can be told is caught.
+  - **Android**: clippy was run here with the NDK on the crates `neue-net` and `neue-ai` on 23 December, before the lead's
+    word on the SDK's licence; nothing of Android's has been used since. `neue-android` with `Keys.java` waits for CI.
+- **Next**: R6.7d (`docs/harness/briefs/r67d.md`), on this branch, over `rust-work/r67b-apps`' `neue-ai/src/crews/`.
   - The command-line apps and the MCP server are the session's on `rust-work/r67b-apps`, which kept one of the two versions:
     take its files for `program.rs`, `programs.rs` and `cli.rs` when it is merged.
   - Found in Kotlin, in Anthropic's wire (the second and third not followed, see above): with an advisor the request says `fallbacks`
