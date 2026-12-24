@@ -17,6 +17,8 @@ use neue_pages::lounge::center::{Ended, House, Line, Opened, Says, TUNNEL, Ways}
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
+use crate::remote;
+
 mod page {
     include!(concat!(env!("OUT_DIR"), "/lounge_page.rs"));
 }
@@ -29,20 +31,23 @@ static PAGE: LazyLock<HashMap<&str, Arc<Vec<u8>>>> =
 pub struct Desk {
     root: DataRoot,
     tunnel: Tunnel,
+    /// The door for the person's paired phones, which a phone away from home reaches through this one.
+    phones: Arc<remote::Door>,
 }
 
 impl Desk {
-    /// With the pictures kept in the app's folder and the tunnel's token among its keys.
-    pub fn new(root: DataRoot, secrets: Secrets) -> Self {
+    /// With the pictures kept in the app's folder and the tunnel's token among its keys; `phones` is the door a paired phone
+    /// is carried to.
+    pub fn new(root: DataRoot, secrets: Secrets, phones: Arc<remote::Door>) -> Self {
         let token = Box::new(move || secrets.get(TUNNEL));
-        Desk { root, tunnel: Tunnel::new(tunnel::running(tunnel::cloudflared), token) }
+        Desk { root, phones, tunnel: Tunnel::new(tunnel::running(tunnel::cloudflared), token) }
     }
 }
 
 impl Ways for Desk {
     fn open(&self, house: Arc<House>, port: u16, lan: bool) -> Result<Opened, String> {
         let id = format!("{:016x}{:016x}", door::chance(), door::chance());
-        let behind = Doorman { house, root: self.root.clone(), fetching: Mutex::new(()) };
+        let behind = Doorman { house, root: self.root.clone(), phones: self.phones.clone(), fetching: Mutex::new(()) };
         let holds = door::open(Box::new(behind), &id, port, lan)?;
         Ok(Opened { holds: Box::new(holds), id })
     }
@@ -80,6 +85,7 @@ impl Ways for Desk {
 struct Doorman {
     house: Arc<House>,
     root: DataRoot,
+    phones: Arc<remote::Door>,
     /// One picture is asked for at a time, whoever wants it.
     fetching: Mutex<()>,
 }
@@ -138,6 +144,11 @@ impl Behind for Doorman {
         self.house.gone(guest);
     }
 
+    /// Asked as each phone comes: the person opens and shuts their own door, and lets phones through this one, while it is open.
+    fn remote(&self) -> Option<u16> {
+        self.phones.end()
+    }
+
     fn now(&self) -> i64 {
         neue_pages::library::now()
     }
@@ -145,3 +156,5 @@ impl Behind for Doorman {
 
 #[cfg(test)]
 mod browser;
+#[cfg(test)]
+mod phones;

@@ -1,36 +1,14 @@
-//! `core/duel/mapper/MapperLines.kt`: a board the Mapper found, taught to Ai as a line. The draft is here in the shape
-//! the playbook's `PlaybookEdits.Draft` takes it; the playbook itself, and the proof a taught line carries (`check`,
-//! which reads the playbook's `LinePrint`), are Ai's, R6.
+//! `core/duel/mapper/MapperLines.kt`: a board the Mapper found, taught to Ai as a line of the deck's playbook, with the proof
+//! it carries.
 //!
 //! Parity lane: `mapper-view`.
+
+use crate::ai::playbook::playbook::{Check, Confidence, Going, Kind, MAPPER, Play, Source, Step, line_print};
+use crate::ai::playbook::playbook_edits::Draft;
 
 use super::board_library::BoardEntry;
 use super::map_line::{MapLine, MapStep};
 use super::mapper_words;
-
-/// `PlaybookEdits.Draft`, as the Mapper fills it: a line's title, body, needs, steps by card and action, the board it
-/// ends on, the side of the turn, its source and its confidence.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Draft {
-    /// `kind`: always a line.
-    pub kind: String,
-    /// `title`.
-    pub title: String,
-    /// `body`.
-    pub body: String,
-    /// `needs`.
-    pub needs: Vec<String>,
-    /// `steps`: each card's name and what it does.
-    pub steps: Vec<(String, String)>,
-    /// `endBoard`.
-    pub end_board: String,
-    /// `going`: first or second.
-    pub going: String,
-    /// `sources`: each source's reference and label.
-    pub sources: Vec<(String, String)>,
-    /// `confidence`.
-    pub confidence: String,
-}
 
 /// `ref(key, first)`: what a taught board is known by.
 #[must_use]
@@ -68,26 +46,48 @@ pub fn draft(entry: &BoardEntry, line: &MapLine, name: &dyn Fn(i32) -> String) -
     let capital = chars.next().map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect());
     let first = line.deal.first;
     Some(Draft {
-        kind: "LINE".to_string(),
-        title: format!("From {}: {}", needs.join(" + "), take_units(field, 80)),
-        body: format!(
+        kind: Some(Kind::Line),
+        title: Some(format!("From {}: {}", needs.join(" + "), take_units(field, 80))),
+        body: Some(format!(
             "Found by the Gameplay Mapper on the written effects, going {}. {capital}.",
             if first { "first" } else { "second" }
-        ),
-        needs,
-        steps: moves
-            .iter()
-            .map(|s| {
-                let said = mapper_words::step(s, name);
-                let verb = said.split(' ').next().unwrap_or("").to_string();
-                (name(s.card.expect("a card")), action_of(s, &verb))
-            })
-            .collect(),
-        end_board: board.clone(),
-        going: if first { "FIRST" } else { "SECOND" }.to_string(),
-        sources: vec![(reference(&entry.key, first), format!("Gameplay Mapper, run {}", entry.run))],
-        confidence: "VERIFIED".to_string(),
+        )),
+        needs: Some(needs),
+        steps: Some(moves.iter().map(|s| taught(s, name)).collect()),
+        end_board: Some(board.clone()),
+        going: Some(if first { Going::First } else { Going::Second }),
+        sources: Some(vec![Source {
+            ref_: reference(&entry.key, first),
+            note: format!("Gameplay Mapper, run {}", entry.run),
+        }]),
+        confidence: Some(Confidence::Verified),
+        ..Draft::default()
     })
+}
+
+/// A move as a step of the playbook's.
+fn taught(s: &MapStep, name: &dyn Fn(i32) -> String) -> Step {
+    let said = mapper_words::step(s, name);
+    let verb = said.split(' ').next().unwrap_or("");
+    Step { card: s.card.map(name).unwrap_or_default(), action: action_of(s, verb), result: String::new() }
+}
+
+/// `check(play, line, library, at, deck)`: the proof a taught line carries: the engine made it from the line's deal, on the
+/// scripts of `library`, when `at`, on `deck`'s print as the deck was when the line was played again.
+#[must_use]
+pub fn check(play: &Play, line: &MapLine, library: &str, at: i64, deck: &str) -> Check {
+    Check {
+        tool: MAPPER.to_string(),
+        at,
+        seed: Some(line.deal.seed),
+        note: "made by the engine from this hand on the written effects (untested scripts count as written)"
+            .to_string(),
+        entry: line_print(play),
+        deck: deck.to_string(),
+        library: library.to_string(),
+        first: Some(line.deal.first),
+        cards: Vec::new(),
+    }
 }
 
 fn action_of(s: &MapStep, verb: &str) -> String {

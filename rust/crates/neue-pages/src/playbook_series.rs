@@ -4,6 +4,7 @@
 //! that reads the lines plays at the table only after a pass, and then only on the person's own switch.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::ai::playbook::line_hints;
 use neue_core::ai::playbook::playbook::Playbook;
@@ -41,7 +42,7 @@ struct Input {
     field: Vec<Opponent>,
     book: Option<Playbook>,
     print: String,
-    cards: Vec<Card>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
     version: SearchVersion,
 }
@@ -183,7 +184,7 @@ fn inputs(app: &mut App, deck: &str) -> Result<Input, String> {
             field,
             book: tools::learn::view(app, deck),
             print: tools::print(&app.builder.cards, &own),
-            cards: app.builder.cards.cards().to_vec(),
+            cards: app.builder.cards.clone(),
             root: app.folder.clone(),
             version,
         })
@@ -198,8 +199,8 @@ fn hints(input: &Input, kit: &GoldfishKit, pool: &CardIndex) -> Vec<LineHint> {
 
 /// What a run of `input` would play, on its thread.
 fn planned(input: &Input, attempt: i32) -> Result<Plan, String> {
-    let (kit, pool) = effects::kit(input.root.as_ref(), input.cards.clone());
-    let lines = hints(input, &kit, &pool).len();
+    let (kit, pool) = (effects::kit(input.root.as_ref(), &input.cards), &input.cards);
+    let lines = hints(input, &kit, pool).len();
     if lines == 0 {
         return Err("No line of this deck's playbook is checked yet: there is nothing to order the search by.".into());
     }
@@ -214,8 +215,8 @@ fn plays(
     stopped: &Rc<dyn Fn() -> bool>,
     dealt: &dyn Fn(),
 ) -> Result<Option<Verdict>, String> {
-    let (kit, pool) = effects::kit(input.root.as_ref(), input.cards.clone());
-    let lines = hints(input, &kit, &pool);
+    let (kit, pool) = (effects::kit(input.root.as_ref(), &input.cards), &input.cards);
+    let lines = hints(input, &kit, pool);
     let seat = |reads: bool| {
         move |against: &Deck| -> Box<dyn DoorPlayer> {
             let main: Vec<i32> = against.main.iter().map(|c| c.0).collect();

@@ -81,6 +81,7 @@ pub fn hand(main: &[i32], seed: i64, k: i32, first: bool, deal: i32, key_as: Opt
 /// # Errors
 ///
 /// A deal the table refuses, where Kotlin's `check` throws.
+#[allow(clippy::too_many_arguments)] // A deal, each of its parts its own.
 pub fn game(
     main: &[i32],
     extra: &[i32],
@@ -89,6 +90,7 @@ pub fn game(
     first: bool,
     name: &str,
     deal: i32,
+    key_as: Option<&[i32]>,
 ) -> Result<DuelGame, String> {
     let header = DuelHeader {
         id: format!("goldfish-{seed}-{k}"),
@@ -96,7 +98,7 @@ pub fn game(
         seats: vec![
             SeatSetup {
                 name: name.to_string(),
-                main: order(main, seed, k, deal, None),
+                main: order(main, seed, k, deal, key_as),
                 extra: extra.to_vec(),
                 ..SeatSetup::default()
             },

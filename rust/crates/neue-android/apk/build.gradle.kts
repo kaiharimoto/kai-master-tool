@@ -40,6 +40,8 @@ android {
         versionCode = 60001
         versionName = "0.0.0-r5"
         ndk { abiFilters += abis }
+        // Where the browser hands back to the app (neue_core::edition).
+        manifestPlaceholders["backTo"] = if (takesOver != null) "neuemastertool" else "neue-rust-preview"
         if (takesOver != null) {
             applicationId = "com.kaiharimoto.mastertool"
             val (major, minor, patch) = takesOver.split('.').map(String::toInt)

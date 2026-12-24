@@ -17,15 +17,27 @@ pub struct Edition {
     pub phone: Track,
     /// What it calls itself to a server: a name and nothing of the person's.
     pub agent: &'static str,
+    /// Where a phone's browser hands back to it once somebody signed in, which its APK's manifest answers.
+    pub back: &'static str,
 }
 
 /// The preview.
-pub const PREVIEW: Edition =
-    Edition { name: "Neue (Rust preview)", desk: Track::PREVIEW, phone: Track::PREVIEW, agent: "neue-preview" };
+pub const PREVIEW: Edition = Edition {
+    name: "Neue (Rust preview)",
+    desk: Track::PREVIEW,
+    phone: Track::PREVIEW,
+    agent: "neue-preview",
+    back: "neue-rust-preview://signed-in",
+};
 
 /// The app itself, by the Kotlin app's own names.
-pub const NEUE: Edition =
-    Edition { name: "Neue Master Tool", desk: Track::NEUE, phone: Track::PHONE, agent: "NeueMasterTool" };
+pub const NEUE: Edition = Edition {
+    name: "Neue Master Tool",
+    desk: Track::NEUE,
+    phone: Track::PHONE,
+    agent: "NeueMasterTool",
+    back: "neuemastertool://signed-in",
+};
 
 /// Whether this program is the app itself.
 pub const SWITCHED: bool = cfg!(feature = "switched");

@@ -61,9 +61,13 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
      * else the deck Ai named for this duel, else the field's hand traps as last read.
      */
     fun prior(g: DuelGame, seat: Int, knows: String): Prior {
-        val other = g.header.seats.getOrNull(1 - seat)?.main.orEmpty()
+        val across = g.header.seats.getOrNull(1 - seat)
+        val other = across?.main.orEmpty()
         if (knows == DuelBrief.FULL && other.isNotEmpty()) return Prior.Decklist(other)
-        opponent?.takeIf { it.duel == g.header.id && it.main.isNotEmpty() }?.let { return Prior.Decklist(it.main) }
+        // The very list dealt to them is a secret kept from this seat, whoever named it: its name brings the matchup's notes,
+        // never its cards (B449). A copy of it under another id is the same list, and so is the deck dealt, edited since.
+        opponent?.takeIf { it.duel == g.header.id && it.main.isNotEmpty() && it.deckId != across?.deckId && it.main.sorted() != other.sorted() }
+            ?.let { return Prior.Decklist(it.main) }
         return searchPrior(h)
     }
 

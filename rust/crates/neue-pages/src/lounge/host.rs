@@ -190,7 +190,7 @@ fn plain(id: &str) -> bool {
 impl LoungeHost {
     /// A Lounge nobody is in, with the members and decks kept in the app's folder.
     pub fn new(root: Option<DataRoot>, chance: fn() -> u64) -> Self {
-        let files = Store::of(root, "lounge");
+        let files = Store::under(root, "lounge");
         let (known, unread) = match files.read(MEMBERS, read_known) {
             Kept::None => (Vec::new(), false),
             Kept::Read(known) => (known, false),
@@ -657,7 +657,8 @@ impl LoungeHost {
     fn check(&mut self, session: u64, text: &str, around: &Around<'_>) {
         let issues = match lounge_decks::read(text) {
             None => vec!["This is not a deck yet".to_string()],
-            Some(deck) => lounge_decks::too_large(&deck).into_iter().chain(around.issues(&deck)).collect(),
+            // One too large for the table is told that alone: its thousands of cards are not gone through on the window's thread.
+            Some(deck) => lounge_decks::too_large(&deck).map_or_else(|| around.issues(&deck), |large| vec![large]),
         };
         self.send(session, LoungeWire::Checked(Checked { issues, rules: around.words() }));
     }

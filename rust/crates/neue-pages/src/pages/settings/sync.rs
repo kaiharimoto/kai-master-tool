@@ -117,7 +117,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, name: &str) -> Option<Outc
             }
             RENAME => rename(app, forms),
             NOW => sync::sync_now(app),
-            SIGN_IN => sync::sign_in(app, None),
+            SIGN_IN => sync::sign_in(app),
             SIGN_OUT => sync::sign_out(app),
             FINISH => finish(app, forms),
             _ => return None,
