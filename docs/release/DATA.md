@@ -78,7 +78,7 @@ scribbled on, and none is then taken for a file that was read.
 `tools/rewrite/stores.sh <folder>` goes the whole way round, with made-up data and no Android SDK. The Kotlin app writes a folder
 with one of every store on [the list](STORES.md), every field of each filled, and some with a key no version knows. The Rust
 app opens it with its own holders, changes one thing in each store its pages reach, and closes. The Kotlin app reads the
-folder again. `--home` makes the first folder alone. The code is `neue/stores/EveryStoreTest.kt` and `neue-host/tests/every_store.rs`.
+folder again. `--home` makes the first folder alone. The code is `neue/stores/EveryStoreTest.kt` and `neue-app/tests/every_store.rs`.
 
 **On 24 December 2026 nothing was lost.** Of 145 files and database rows, 95 were left as they were, byte for byte, and 50
 were changed. No file was renamed, and Kotlin read every one again.

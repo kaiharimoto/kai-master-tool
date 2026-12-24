@@ -24,8 +24,6 @@ rustc-demangle = "0.1"
 skia-safe = { workspace = true }
 
 [dev-dependencies]
-# The conversations as the app keeps them, for the round trip of every store.
-neue-ai = { workspace = true }
 # A take under way, for what the memory guard does then.
 neue-takes = { workspace = true }
 # A library that takes no more decks, for what the memory guard does then.
