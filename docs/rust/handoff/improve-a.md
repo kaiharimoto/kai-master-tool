@@ -62,7 +62,7 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - Whole crews played by both apps, and what `ai/run/` keeps over a launch (`review/c`): **yes**, at `bfb1a07ce`. For the release's words: a schedule whose desk id was already thrown away does not come back, and has to be made again.
 - `bc739cacc` on `rust-work/r710a-sync`, a test alone: **yes**.
 - B342 in Kotlin, a deck deleted ends its course's study (`hunt/pages`): **yes**, at `2496f8b4c`. Its merge `16f6e5582` was read for `PlaybookSeries.kt` alone.
-- `what_acts_waits_until_it_reads` (`neue-operator`) fails now and then by its own doing: the launch's thread reads the inbox while the test has its file moved away. The lead has it.
+- `what_acts_waits_until_it_reads` (`neue-operator`) failed now and then by its own doing. Mended in `d109e6d59`, with reviewer C to read.
 - Done and passed by critic A: `key_scrub`'s dashes (`23206fefd`; its backslashes were not slow) and B715 in Kotlin (`4a54d21da`; `8eea6bb48` on it is the one line the critic asked for, not read again).
 - No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
