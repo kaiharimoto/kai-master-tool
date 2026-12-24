@@ -37,7 +37,7 @@ use neue_store::secrets::Secrets;
 
 use super::crews::{self, Runs};
 use super::model::Models;
-use super::{crashes, machine};
+use super::{crashes, machine, scores};
 
 /// How what an earlier version said in front of each message began: it had no tools, and a conversation keeps it for good.
 const HAD_NONE: &str = "In this version of the app you have no tools,";
@@ -59,6 +59,7 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) -> Arc<Runs> {
     let (talks, traces) = (Talks::new(root.clone()), Traces::new(root.clone(), clock));
     let models = Models::new(root.clone(), secrets.clone());
     let runs = crews::runs(app, &root, (&talks, &traces), &models);
+    scores::asked(app, models.clone(), traces.clone());
     let talker = Talker::new(talks, traces).with_crews(runs.crews().clone());
     app.with(|ai: &mut AiState, _| {
         ai.reaches(Arc::new(machine::Here), Some(secrets));
@@ -88,7 +89,7 @@ pub fn now() -> i64 {
 }
 
 /// The window's tools as the panel's conversation calls them, each wait ended with `stop`.
-fn runner(calls: &Calls, stop: &Stop) -> Runner {
+pub fn runner(calls: &Calls, stop: &Stop) -> Runner {
     let stop = stop.clone();
     let until = move |end: Ends| Box::new(stop.also(end)) as Box<dyn std::any::Any>;
     Runner { calls: calls.clone(), caller: Arc::new(Caller::default), until: Box::new(until) }

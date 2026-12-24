@@ -27,6 +27,7 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
+mod scores;
 mod seats;
 mod shown;
 #[cfg(test)]

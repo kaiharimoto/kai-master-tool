@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
+use neue_core::ai::eval::eval_sets;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::matches::match_referee::MatchRules;
@@ -24,6 +25,7 @@ use neue_host::log::Log;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::course::Studies;
+use neue_pages::ai::exams::{self, Examines, Exams, Sitting};
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::{Button, Input};
@@ -286,14 +288,41 @@ fn updates_itself(desk: &mut Desk) {
     desk.press("update:install");
 }
 
+/// A model that is asked a set of questions and has not answered one yet.
+struct Sits;
+
+impl Examines for Sits {
+    fn own_loop(&self, _: &AiConnection) -> bool {
+        false
+    }
+
+    fn begin(&mut self, _: Sitting) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn next(&mut self) -> Option<exams::Told> {
+        None
+    }
+
+    fn stop(&mut self) {}
+}
+
+fn asks_the_questions(desk: &mut Desk) {
+    desk.app().with(|exams: &mut Exams, _| exams.asked_by(Box::new(Sits)));
+    let connection = kotlinx::decode(r#"{"id":"one","provider":"custom","model":"made-up"}"#, &SESSION_JSON);
+    let set = eval_sets::by_id(eval_sets::RULINGS).expect("a set");
+    exams::start(desk.app(), &set, &connection.expect("a connection"), 1);
+}
+
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 15] = [
+const BEGUN: [(&str, Begins); 16] = [
     ("Ai is answering in the panel", answers),
     // The study and its exam are not here yet, and the panel shows these two already.
     ("a course study", |desk| desk.app().with(|s: &mut Studies, _| s.running = true)),
     ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
+    ("Ai's test scores", asks_the_questions),
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.thinking = true)),
     // Card against card is Shootout's too.
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.versus.thinking = true)),
@@ -364,14 +393,13 @@ fn kotlin_sources() -> BTreeMap<PathBuf, String> {
 
 /// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
 /// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 19] = [
+const NOT_HERE: [(&str, Not); 18] = [
     ("swarm ", Not::Said("ai/crew/start.rs", r#"app.missing("A swarm")"#)),
     ("Heavy Swarm: ", Not::Said("ai/swarm/start.rs", r#"app.missing("A campaign of Heavy Swarm")"#)),
     ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
     ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
     ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
     ("the speech model is downloading", Not::Said("ai/voice.rs", r#".unless(true, Some("Not in this version yet"))"#)),
-    ("Ai's test scores", Not::Said("ai/trust.rs", r#"app.missing("Asking a model the questions")"#)),
     ("a trial of the lab", Not::Named("Labs.kt")),
     ("a Gameplay Mapper run", Not::Said("pages/mod.rs", "Unported(PageId::Mapper)")),
     ("the Mapper's training", Not::Named("MapperTraining.kt")),
