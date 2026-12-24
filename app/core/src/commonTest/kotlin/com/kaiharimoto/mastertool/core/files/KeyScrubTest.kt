@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.measureTime
 
 /** What a log leaves out ([KeyScrub]). Every key here is made up. */
 class KeyScrubTest {
@@ -17,7 +18,7 @@ class KeyScrubTest {
     fun keysAndLoginsAreLeftOut() {
         listOf(
             "sk-$made", "sk-ant-api03-$made", "xai-$made", "gsk_$made", "ghp_$made", "github_pat_$made", "AIza$made", "ya29.$made",
-            "GOCSPX-$made", "eyJ$made.$made.$made", "1//0$made", "Authorization: Bearer $made", "authorization=Basic $made",
+            "GOCSPX-$made", "eyJ$made.$made.$made", "eyJ$made.$made.$made.$made.$made", "eyJmadeup" + ".a".repeat(20) + made, "1//0$made", "Authorization: Bearer $made", "authorization=Basic $made",
             "x-goog-api-key: $made", "https://page.example/a?key=$made&x=1", "https://some:$made@page.example/dav", "client_secret=$made",
             """{"access_token":"$made","expires_in":3600}""", """{"refresh_token" : "$made"}""", """{\"password\":\"$made\"}""",
             """{"connection:c1":"$made"}""", """{"operator:token":"$made","sync:webdav":"$made"}""", "Failed to parse literal '$made' as an int",
@@ -81,6 +82,8 @@ class KeyScrubTest {
             "Cookie: session=$made; b=2\nnext" to "Cookie: $p\nnext", "set-cookie: s=$made; Path=/" to "set-cookie: $p", """{"cookie":"s=$made"}""" to """{"cookie":"$p"}""",
             "tunnel run --token $made --url x" to "tunnel run --token $p --url x", """["--token","$made","x"]""" to """["--token","$p","x"]""",
             "--api-key '$made'" to "--api-key '$p'", "GET /?state=$made&code=4/$made&x=1" to "GET /?state=$p&code=$p&x=1",
+            "authorization=Token $made x" to "authorization=$p x", "grant=a&code_verifier=$made&x=1" to "grant=a&code_verifier=$p&x=1",
+            "/a?X-Amz-Date=1&X-Amz-Signature=$made" to "/a?X-Amz-Date=1&X-Amz-Signature=$p", "--${"my-".repeat(12)}token $made" to "--${"my-".repeat(12)}token $p",
             "Incorrect API key provided: abcd****wxyz." to "Incorrect API key provided: $p",
         )) {
             assertEquals(left, KeyScrub.scrub(text))
@@ -93,6 +96,22 @@ class KeyScrubTest {
         val long = "a\\\\b\\n ".repeat(40_000)
         for (text in listOf("{\"password\":\"$long", "{\\\"token\\\":\\\"$long", "password=$long", "https://$long", "JSON input: $long", long))
             assertTrue(KeyScrub.scrub(text).isNotEmpty())
+        // A line that begins the same thing over and over is not read again from each beginning.
+        for (piece in listOf("-", "--a", "--key", "://", "://a:", "://a:b", "https://a:b/c?d=", "Bearer ", "authorization=a ", "key ", "token:", "JSON input:", "for input '", "\"a:", "\\\"", "eyJ", "eyJaaaaaa.", "sk-", "1//", "?code=", "cookie:", " ")) {
+            val line = piece.repeat(100_000 / piece.length)
+            val took = measureTime { KeyScrub.scrub(line) }
+            assertTrue(took.inWholeMilliseconds < 3_000, "$piece took $took")
+        }
+        // A long name or password is left out whole, whatever it holds.
+        for (long in listOf("p/", "@p", "p:")) for (text in listOf("https://me:${long.repeat(1_500)}$made@page.example/a", "https://${"n".repeat(3_000)}:$made@page.example", "x://b/https://me:$made/${long.repeat(1_500)}@page.example"))
+            gone(text)
+        assertEquals("https://${KeyScrub.PLACE}@page.example/a", KeyScrub.scrub("https://me:${"p/@".repeat(1_500)}@page.example/a"))
+        // A log's line is cut before it is gone over, and says no more than it may.
+        assertEquals(600, KeyScrub.line("word ".repeat(100_000), 600).length)
+        gone(KeyScrub.line("password=$made\nnext ".repeat(10_000), 600))
+        assertEquals("said ", KeyScrub.line("said https://me:$made${"p".repeat(5_000)}@page.example", 600))
+        assertEquals(KeyScrub.PLACE, KeyScrub.line("https://me:$made${"p".repeat(5_000)}@page.example", 600))
+        assertEquals("a b", KeyScrub.line("a\nb", 9))
     }
 
     @Test
