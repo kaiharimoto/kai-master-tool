@@ -487,6 +487,7 @@ These need odd input, or are only words.
 | B716 | A data folder on a drive that was at another computer meanwhile comes back while a duel is on the table: the duel here is written over the one there. Decks, settings and events are met (B550). | `neue-host/src/lib.rs`; Kotlin was not looked at | Fixed in Rust: what the other computer left in play is kept among the replays. Kotlin was not looked at |
 | B718 | What a classifier of Ai's says of a hand is kept under the name written inside its file, not the one it is in use by. A file whose two names differ, as one that came by sync may, writes over another classifier's reading. Found by reading. | `neue/ai/AiCodeTools.kt` (`keep`, near line 188), and the Rust port of it | Open in both |
 | B719 | Ai edits a presentation with several changes at once and one of them names no action: the changes before it are dropped, though Ai is told they were made. | `neue/ai/AiPresent.kt` (`present_edit`) | Mended in Kotlin, for the release after 1.3.4 and 1.5.10; Rust has never had it |
+| B720 | When Shootout asks which of two hands Ai would rather open with, and the model gives a rating beside its side, the page shows the rating, and *Accept* and Space do nothing. A test of the rewrite's failed now and then by it, as its clock dealt two hands first. | `neue/ai/AiShootout.kt` (`judgeHand`), and the Rust port of it | Mended in both: of two hands only the side is read, with a test in each |
 
 ## In tests, CI and tools
 

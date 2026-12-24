@@ -116,7 +116,8 @@ fn verdict(brief: &JudgeBrief, i: &Object, model: &str) -> Said<AiVerdict> {
         Some("right") => Some(false),
         _ => return Err("prefer must be left or right.".to_string()),
     };
-    let answer = judge_brief::parse_answer(of("answer"));
+    // Of two hands only the side is asked: a rating given beside it would be shown, and taken, in its place (B720).
+    let answer = if brief.compare { None } else { judge_brief::parse_answer(of("answer")) };
     if !brief.compare && answer.is_none() {
         return Err("answer must be 1 to 5, or its words.".to_string());
     }
@@ -556,5 +557,37 @@ impl Shootouts {
         let sat = self.hear_exam(app);
         let compared = self.hear_comparing(app);
         self.hear_judging(app) || read || sat || compared
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::json::{self, Element};
+    use neue_core::shootout::teach::hand_kinds::HandKind;
+
+    use super::*;
+
+    /// B720: of two hands only the side counts, whatever else the model says; and a rated hand takes no side.
+    #[test]
+    fn a_rating_given_beside_a_side_is_no_answer() {
+        let brief = |compare| JudgeBrief {
+            text: "A hand.".into(),
+            examples: Vec::new(),
+            rubric: None,
+            predicted: None,
+            kind: HandKind { first: true, starter: true, interaction: None },
+            print: "print".into(),
+            asked: 0,
+            alone: true,
+            compare,
+            rubric_at: None,
+        };
+        let Ok(Element::Object(both)) = json::parse(r#"{"answer":"3","prefer":"left","sure":0.7}"#) else {
+            unreachable!("an object")
+        };
+        let side = verdict(&brief(true), &both, "made-up").expect("read");
+        assert_eq!((side.answer, side.prefer.as_deref()), (None, Some("left")));
+        let rated = verdict(&brief(false), &both, "made-up").expect("read");
+        assert!(rated.answer.is_some() && rated.prefer.is_none(), "{rated:?}");
     }
 }

@@ -61,4 +61,35 @@ class ShootoutJudgeTaskTest {
         assertEquals("judge", tasks.last().role)
         assertEquals(TaskState.DONE, tasks.last().state)
     }
+
+    /** B720: of two hands only the side counts, whatever else the model says; and a rated hand takes no side. */
+    @Test
+    fun aRatingGivenBesideASideIsNoAnswer(): Unit = runBlocking {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val conn = AiConnection("c-both", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val both = object : ModelBackend {
+            override val runsOwnLoop = false
+            override fun turn(request: TurnRequest) = flow {
+                emit(
+                    BackendEvent.Finished(
+                        StopReason.TOOL_USE,
+                        ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("j1", "shootout_judge", buildJsonObject {
+                            put("answer", JsonPrimitive("3")); put("prefer", JsonPrimitive("left")); put("sure", JsonPrimitive(0.7))
+                        }))),
+                        usage = Usage(input = 500, output = 40),
+                    ),
+                )
+            }
+        }
+        h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to both
+        suspend fun asked(compare: Boolean) =
+            h.ai.judgeHand(JudgeBrief("…", emptyList(), null, null, HandKind(first = true, starter = true, interaction = null), "print", 0, alone = true, compare = compare)) as Judged.Verdict
+        val side = asked(compare = true)
+        assertEquals(listOf(null, true, null, "left"), listOf(side.answer, side.prefersLeft, side.verdict.answer, side.verdict.prefer))
+        val rated = asked(compare = false)
+        assertEquals(listOf(null, null), listOf(rated.prefersLeft, rated.verdict.prefer))
+        assertEquals(rated.verdict.answer, rated.answer?.name)
+        assertTrue(rated.answer != null)
+    }
 }

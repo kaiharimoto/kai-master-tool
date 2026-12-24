@@ -53,7 +53,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::shootout, shootout::asks",
         "AiShootout.kt",
-        "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd",
+        "deed696afe9da8d6111d322524e0b681529213454fd4c0668320759e4f89e06c",
     ),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::world", "AiWorld.kt", "9a2ef014e640da8e5924d56399e46c3fb1f1651f212c93a1a35718b04f285c8c"),
