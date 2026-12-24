@@ -1,6 +1,9 @@
 //! Made-up homes: a data folder holding every shape an older build wrote, whole, damaged, half copied and from a newer build
 //! (`docs/rust/R8.md`, step 3). The shapes are `OldDataTest`'s own, read out of the Kotlin test as it stands: each document it
-//! hands one of Kotlin's codecs is put where the app keeps that codec's files. A shape added there is in these homes at once.
+//! hands one of Kotlin's codecs is put where the app keeps that codec's files (`old_data`). A shape added there is in these homes
+//! at once, and `old_shapes.rs` holds that each of its tests is read here at all.
+
+mod old_data;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -14,101 +17,12 @@ use neue_store::adopt::{self, Stops};
 use neue_store::files::{self, Reading};
 use neue_store::start::{self, Began};
 use neue_store::{check, decks, prefs, schema};
+use old_data::Shape;
 use rusqlite::Connection;
 
-/// Kotlin's codecs by the call that reads a document, and where the app keeps such a file.
-const CODECS: &[(&str, &str)] = &[
-    ("GuideBook.read(", "ai/guides/*.book.json"),
-    ("BookNotes.read(", "ai/guides/*.notes.json"),
-    ("BookSuggestions.read(", "ai/guides/*.suggestions.json"),
-    ("ReportLog.read(", "ai/reports/*.json"),
-    ("Ledger.read(", "ai/evidence/*.json"),
-    ("PlaybookCodec.read(", "ai/playbooks/*.json"),
-    ("ExamLog.read(", "ai/exams/*.json"),
-    ("ExamLog.readSitting(", "ai/exams/*.sitting.json"),
-    ("ProposalCodec.decode(", "ai/proposals/*.json"),
-    ("CourseCodec.read(", "ai/courses/*/course.json"),
-    ("CrewLog.read(", "ai/crews/*/log-1.jsonl"),
-    ("TraceBook.read(", "ai/traces/*.jsonl"),
-    ("DuelCodec.decode(", "duel/replays/*.json"),
-    ("DuelResultCodec.decode(", "duel/records/*.json"),
-    ("ReviewCodec.decode(", "duel/coach/*.json"),
-    ("SeriesCodec.decode(", "duel/series/*.json"),
-    ("SearchVersions.decode(", "duel/search/value-*.json"),
-    ("FxCodec.decode(", "effects/*.json"),
-    ("FxReviews.decode(", "effects/*.review.json"),
-    ("GoldfishCodec.decode(", "effects/goldfish/*.json"),
-    ("MapperPresets.decode(", "effects/mapper/*/presets.json"),
-    ("ShootoutCodec.decode(", "shootout/d/*.json"),
-    ("ShootoutPriorsCodec.decode(", "shootout/d/*.priors.json"),
-    ("JudgeAblation.decode(", "shootout/d/*.ablation.json"),
-    ("DeckVersionCodec.decode(", "deckversions/d/*.json"),
-    ("PresentCodec.decode(", "present/*.json"),
-    ("TakeCodec.decode(", "present/p/takes/*/take.json"),
-    ("WorldCodec.decode(", "world/*/world.json"),
-    ("DeskCodec.decode(", "world/*/desk.json"),
-];
-
-/// A document of `OldDataTest`'s.
-struct Shape {
-    /// The test that holds it.
-    test: String,
-    /// Where the app would keep it.
-    path: String,
-    text: String,
-    /// Whether the test says it reads as nothing.
-    refused: bool,
-}
-
-fn kotlin_test() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/compat/OldDataTest.kt");
-    fs::read_to_string(&path).unwrap_or_else(|why| panic!("{}: {why}", path.display())).replace("\r\n", "\n")
-}
-
-/// The raw string `text` begins with, and what follows it: none for a string with a template in it.
-fn raw(text: &str) -> Option<&str> {
-    let inside = text.strip_prefix("\"\"\"")?;
-    let words = &inside[..inside.find("\"\"\"")?];
-    // A string joined to another is half a document.
-    let after = inside[words.len() + 3..].trim_ascii_start();
-    (!words.contains('$') && !after.starts_with('+')).then_some(words)
-}
-
-/// Every document of the Kotlin test handed to a codec, as a raw string there or as a value of the same test.
+/// The shapes that are files of their own.
 fn shapes() -> Vec<Shape> {
-    let source = kotlin_test();
-    let mut out = Vec::new();
-    for body in source.split("\n    fun ").skip(1) {
-        let function = body[..body.find('(').expect("a function")].to_string();
-        let named: BTreeMap<&str, &str> = body
-            .match_indices("val ")
-            .filter_map(|(at, _)| {
-                let (name, value) = body[at + 4..].split_once('=')?;
-                let name = name.split(':').next()?.trim_ascii();
-                Some((name, raw(value.trim_ascii_start())?))
-            })
-            .collect();
-        for (codec, place) in CODECS {
-            for (at, _) in body.match_indices(codec) {
-                // `DuelCodec` is not the end of another codec's name.
-                if body[..at].ends_with(|c: char| c.is_ascii_alphanumeric()) {
-                    continue;
-                }
-                let given = body[at + codec.len()..].trim_ascii_start();
-                let document = raw(given).or_else(|| {
-                    let name = given.split([')', ',', '.']).next()?;
-                    named.get(name).copied()
-                });
-                let Some(document) = document else { continue };
-                let line = &body[body[..at].rfind('\n').map_or(0, |i| i + 1)..at];
-                let refused = line.contains("assertNull(") || line.contains("assertEquals(null");
-                let path = place.replace('*', &format!("s{}", out.len()));
-                out.push(Shape { test: function.clone(), path, text: document.to_string(), refused });
-            }
-        }
-    }
-    out
+    old_data::shapes().into_iter().filter(|shape| shape.part.is_none()).collect()
 }
 
 /// Whether `shape` is a log, a document a line.

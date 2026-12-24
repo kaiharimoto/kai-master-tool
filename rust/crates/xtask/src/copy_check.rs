@@ -29,10 +29,17 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
+/// A campaign's record as `BackupRoundTripTest.aBackupTheRustPreviewMade` looks for it.
+const CAMPAIGN: [(&str, &str); 3] = [
+    ("campaign.json", r#"{"id":"desk-made-up","deck":"rs-d1"}"#),
+    ("log.jsonl", "{\"n\":4,\"at\":5,\"kind\":\"resumed\"}\n"),
+    ("journal.jsonl", "{\"n\":1,\"at\":5,\"campaign\":\"desk-made-up\",\"draft\":\"u1\",\"outcome\":\"KEPT\"}\n"),
+];
+
 /// `cargo xtask backup-out <folder>`: the backup the Kotlin app made (`fixtures/backups/kotlin-2026-12-15.nmtbackup`)
 /// restored into a scratch store of the preview's own and backed up again by the preview, written as
 /// `<folder>/rust-wrote.nmtbackup`, for the Kotlin app to restore (`BackupRoundTripTest.aBackupTheRustPreviewMade`)
-/// and hold to the same expectations.
+/// and hold to the same expectations. A made-up Heavy Swarm campaign at work goes with it, for Kotlin to put back paused.
 ///
 /// # Errors
 ///
@@ -47,6 +54,11 @@ pub fn backup_out(args: &[String]) -> Result<(), String> {
     let scratch = DataRoot::scratch().map_err(|e| format!("a scratch folder: {e:?}"))?;
     let store = neue_store::open(scratch.root()).map_err(|e| format!("a scratch store: {e:?}"))?;
     let done = backup::restore(&store, scratch.root(), &read, 0).map_err(|e| format!("restored: {e:?}"))?;
+    let campaign = "ai/swarm/desk-made-up";
+    scratch.root().create_dir(campaign).map_err(|e| format!("{campaign}: {e:?}"))?;
+    for (name, text) in CAMPAIGN {
+        scratch.root().write(&format!("{campaign}/{name}"), text.as_bytes()).map_err(|e| format!("{name}: {e:?}"))?;
+    }
     let made = backup::Made { version: "rust-preview", reason: "By hand", device: "vm", at: read.manifest.at };
     let out = backup::write(&store, scratch.root(), &made).map_err(|e| format!("written: {e:?}"))?;
     std::fs::create_dir_all(folder).map_err(|e| format!("{folder}: {e}"))?;

@@ -11,19 +11,16 @@ code or its test is there, not that I saw it work. Faults have [their own list](
 
 ## Open: nobody has it, or nobody has said so
 
-Most serious first. No branch I looked at holds any of these.
+Most serious first, by the numbers they were first given: 1, 5 and 6 are closed since. On 24 December the lead gave 2 and 4 to
+`rust-work/r62-book`, 3 to `rust-work/r67b-apps`, and 7 and 8 to `hunt/duel`.
 
 | | What | Said in | What it would take | Week? |
 | --- | --- | --- | --- | --- |
-| 1 | **A backup leaves a Heavy Swarm campaign out as it is restored**, "put back once R6 pauses a restored campaign". R6 has that since: `neue-ai/src/swarm/files.rs` `pause_restored`. Nobody joined the two: `neue-store/src/backup.rs:331` still sets it aside, on every branch. | R2, "Restored as Kotlin restores" | Small: write the record, call `pause_restored`, a test that nothing runs before *Go on* | No. The way back in the week is a backup |
 | 2 | **Ai in a room of the Lounge**: its seat, its talk and the host's switch. R7.10c left it to R7.3f, and R7.3f joined without it. `neue-pages/src/lounge/lobby.rs` says it is not here, and so does *Ai at the tables* in Settings. Kotlin's `LoungeAiPlayers.kt` and `LoungeTableAi.kt` are named by no Rust file. | R7.10c, "Left for later" | Middling. The turn (`RoomAiTurn`) and Ai's player are ported; the join and its red team are not | Yes, said |
 | 3 | **Nothing taps back on a phone or tablet.** Kotlin gives a small tap as a card is lifted, lands or snaps (`DeskFeel`, `Haptics`, `Feel.android.kt`). In Rust only the code scanner does. The notes own up to zen's alone. | `handoff/rust-work-r710a-sync.md`; the rest found here | Small: the table of events, one number to Java, a test. How it feels is kai's to say | Yes |
 | 4 | **Reading a player's conversation** after a match of Ai against Ai. `neue-pages/src/pages/duel/match_bar.rs:158` says it is not here. REMAINING gives it to R7.10d and R7.3f, and both are done. | REMAINING, the table of words | Small: a page that shows a kept conversation, which the panel already draws | Yes, said |
-| 5 | **A backup made by Rust, restored by Kotlin**, is tried by hand only. Nothing in `.github/` or `tools/` starts `BackupRoundTripTest` with one. CI's trial has Kotlin open Rust's folder, which is another thing. | R2, "What R2 leaves" | Small: `cargo xtask backup-out` in the trial, then that test | Run it once by hand first |
-| 6 | **On a phone, a guide edited while the desk's campaign writes it.** Kotlin asks the desk's feed and refuses (`swarmWritesOnDesk`: five places of the reader, and Ai's `reader_guide`). Rust has the feed and never asks. On the desk itself both apps use the book's lock. | R7.8g, `handoff/improve-a.md` | Small: one question asked of the feed, by each edit and by the tool, and a test of each | Yes, if no campaign runs on day 5 |
 | 7 | **Duels save on the window's own thread**, the whole log at each move: 11 ms at 1,000 entries (`neue-pages/src/pages/duel/duels.rs` `save`; B203's second half). R7.3c wanted it measured before R8. | R7.3c, "Differences" | Small to middling: written on a thread, the newest last, and owed as the app closes | Yes |
 | 8 | **Searching the pool holds the window** for 45 to 58 ms (B515's second half), more on a phone. | `handoff/hunt-platform.md` | Middling: the search on a thread of its own | Yes |
-| 9 | **The allocator**: mimalloc saved about a fifth of the engine's time. No decision is written. | R4, "For R8" | A decision. Mine would be to leave it out until after the switch: it is one more dependency under every byte, and the speed pass has already been made | Yes |
 | 10 | **Whole crews played by both languages with equal logs.** `:neue`'s tests need no Android SDK any more, which was the reason given. | R6.7d; `handoff/rust-work-r64b-studying.md` | Middling: a fixture written by Kotlin, as `fixtures/study/` was | Yes |
 | 11 | **The phone walk's own failure in Kotlin** (`aPhoneHeldUpright`, the switch to English text), never explained. The last Kotlin release needs that walk green. | R1; IMPROVEMENTS 87 | Unknown. Its next failing log says what the window held | Yes |
 | 12 | *Drawing* and *Memory at rest* in Settings say they are not here, and have nothing to choose. R8 is to take the two rows away. | R7.1b; REMAINING | Minutes: `neue-pages/src/pages/settings/rows.rs:659-668` and its list | Yes |
@@ -37,10 +34,8 @@ Most serious first. No branch I looked at holds any of these.
 | 20 | An amount in Present is not changed by dragging its number. | `handoff/rust-work-r712.md` | Small | Yes |
 | 21 | Fast rejoining at a table of two devices: a friend who joins again while still seated is turned away once. | The newcomers' notes | Small: the seat's own token takes the old line's place | Yes |
 
-**Tests that are owed**, none of which stops the week but perhaps the first:
+**Tests that are owed**, none of which stops the week:
 
-- **Every shape an older version stored.** R2 shares out the 123 tests of `OldDataTest` among the stages, and some of their pages say that
-  theirs are held. No list ticks them off one by one. Since kai's folder holds such files, this one is worth an hour before the week.
 - A stop during a summary and a slash command, by the names Kotlin's `AiQueueTest` has (`handoff/rust-work-r713.md`).
 - The full disk that ends the four threads which fetch pictures (R7.2c). Tickets, kept sessions, a let-go phone's nonces, a pairing's
   place and a closed server, in the phone's remote (R6.7f).
@@ -82,6 +77,7 @@ fallbacks of a window with no model, which the app itself never shows.
 | The search seat that reads the playbook stays off until a paired series passes it | R6.6b; CLAUDE.md, wave 1 |
 | The classic app's settings are not tidied as they are read (`sanitised()`): only the format and the search of the text are written there | R2, "What R2 leaves" |
 | Three-way drafting, the weekly exam and the brain's insights are off in Kotlin's release, so they are not here | R6.7d; `handoff/rust-work-r710a-sync.md` |
+| mimalloc, which would save about a fifth of the engine's time: not before the switch | The lead, 24 December |
 | The desk draws by the processor. Zen on a 4K screen without a graphics card stays slow for now | `docs/harness/DECISIONS.md` (B703) |
 | 32-bit phones and Macs before 11 stay on Kotlin; 2.0.0 on both tracks; 30 days of way back | R8, D1 to D5 |
 | Google Drive stands among the choices with no registration, and says so. The release's workflow stops without one | R7.10d; `.github/workflows/rust-release.yml:189` |
@@ -102,6 +98,10 @@ fallbacks of a window with no model, which the app itself never shows.
 | R4: `replay/`, `record/`, `text/`, `ai/`, `net/`, `lounge/`, `match/`, `coach/`, `voice/`, the dice's stage, `train/`, `TrainingExport` | their folders in `neue-core/src/duel/`, `neue-core/src/duel/dice/stage.rs`, `neue-core/src/duel/mapper/training_export.rs` |
 | R4: `PlaybookOrder`, `LineHints`, `FieldProfile`, the library of effects | `neue-core/src/duel/search/playbook_order.rs`, `neue-core/src/ai/playbook/line_hints.rs`, `neue-core/src/ai/meta/field_profile.rs`, `neue-pages/src/effects/` |
 | R4, R8's 2a: the ladder's, puzzles', Mapper's and suites' files read | puzzles, boards and suites: `neue-pages/src/mapper/`; the ladder's with `rust-work/r713` |
+| R2: a Heavy Swarm campaign left out of a restored backup | `neue-store/src/backup.rs` `put_logs`, with its test |
+| R2: a backup made by Rust, restored by Kotlin, by hand only | `tools/rewrite/backup.sh` |
+| R2: that every shape `OldDataTest` holds is read | `neue-store/tests/old_shapes.rs` |
+| R7.8g: on a phone, a guide edited while the desk's campaign writes it | `neue-pages/src/remote.rs` `desk_writes`, `neue-pages/tests/desk_writes.rs` |
 | R6.1b: `LatestWrites` | `neue-core/src/ai/latest_writes.rs` |
 | R6.2: who may write a suggestion, held as a law | `neue-pages/tests/reader.rs:1512` |
 | R6.7b, R6.7d: `delegate`, `consult`, the crew's and schedules' tools. `NOT_YET` in `tools_law.rs` names them because a bare window has no model | `neue-app/src/crew_tools.rs`, `neue-app/src/crews_tests.rs` |

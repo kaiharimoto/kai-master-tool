@@ -301,9 +301,6 @@ pub struct Talk {
     pub consults: i32,
     /// `videoKeyAsked`: a video needed a key, and its box is to stand under the answer.
     pub video_key_asked: Arc<AtomicBool>,
-    /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
-    /// (`swarmWritesOnDesk`).
-    pub desk_writes: Vec<String>,
     /// `review`: what a run or a course study changed of what Ai knows, waiting for the person's Keep or Undo.
     pub review: crate::study::Reviews,
 }
