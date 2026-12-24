@@ -269,3 +269,5 @@ security session's.
   Macs, `hunt/ai`'s next hash (six pins, Rust's combos and rulings), R6.7d's mends, r67c's six.
 - **06:49 UTC.** `rust-work/r67c` at `44c45c796`: **yes**, sent. The six are mended; tools 17, tools_crews 25, tools_learn 20 and the hook's own test pass.
   One small fault its mend brought: an answer after a stop leaves the panel saying a tool is at work (`tools/improve/attack-late-answer.patch`).
+- **06:54 UTC.** R6.7c's record is `docs/improve/record-r67c.md`. Writing it showed that the yes of 06:49 went out with the World's tools
+  (`world.rs`) not read. They are now, and asked about 40 odd calls (`tools/improve/attack-world.patch`): no fault, the yes stands.

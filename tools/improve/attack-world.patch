@@ -1,0 +1,53 @@
+diff --git a/rust/crates/neue-pages/tests/tools_crews.rs b/rust/crates/neue-pages/tests/tools_crews.rs
+index 994dc9fd6..3484af46a 100644
+--- a/rust/crates/neue-pages/tests/tools_crews.rs
++++ b/rust/crates/neue-pages/tests/tools_crews.rs
+@@ -1007,3 +1007,48 @@ fn a_yes_after_a_stop_begins_nothing() {
+     u.w.settled();
+     assert_eq!(u.ran(), Vec::<String>::new());
+ }
++
++/// Attack: odd calls of the World's tools, and two at once.
++#[test]
++fn attack_the_world() {
++    let mut u = real(Double::default()).free();
++    let odd = |u: &mut Under, name: &str, input: &str| {
++        let said = u.panel(name, input);
++        let c: String = said.content.chars().take(230).collect();
++        eprintln!("{name} {} -> {} {c:?}", &input.chars().take(110).collect::<String>(), if said.is_error { "ERR" } else { "ok" });
++    };
++    for (n, i) in [
++        ("world_run", r#"{"code":"1+1"}"#), ("world_write", r#"{"path":"a.js","text":"x"}"#), ("world_read", r#"{"path":"a.js"}"#),
++        ("world_open", r#"{"address":"world://home"}"#), ("world_tool", r#"{"name":"nope","args":"[1]"}"#), ("run_instrument", r#"{"name":"nope"}"#),
++        ("world_show", r#"{"kind":"nope","body":3}"#), ("world_new", r#"{"title":"","scope":"DECK:x"}"#), ("world_new", r#"{"title":"Pond"}"#),
++        ("world_write", r#"{"path":"../../up.js","text":"x"}"#), ("world_write", r#"{"path":"/etc/x","text":"x"}"#), ("world_write", r#"{"path":"..\\x","text":"x"}"#),
++        ("world_write", r#"{"path":"a.js","text":""}"#), ("world_write", r#"{"path":"a.js","text":"aaa\uD83D b"}"#), ("world_write", r#"{"path":"a.js","edits":[{"find":"aa","replace":"b"}]}"#),
++        ("world_write", r#"{"path":"a.js","edits":[{"find":"","replace":"b"}]}"#), ("world_write", r#"{"path":"world.json","text":"{}"}"#), ("world_write", r#"{"path":"desk.json","text":"{}"}"#), ("world_write", r#"{"path":"a.js","delete":true}"#),
++        ("world_read", r#"{"path":"a.js","from":-5}"#), ("world_read", r#"{"path":"../world.json"}"#),
++        ("world_run", r#"{"code":"print('\u00e9'.repeat(200000))"}"#), ("world_run", r#"{"code":"while(true){}","seconds":1}"#), ("world_run", r#"{"code":"while(true){}","seconds":-4}"#),
++        ("world_run", r#"{"code":"let a=[];while(true)a.push(new Array(1000000).fill(1))","seconds":20}"#),
++        ("world_run", r#"{"code":"function f(){return f()};f()"}"#), ("world_run", r#"{"path":"nope.js"}"#), ("world_run", r#"{"code":"print(1)","lang":"python"}"#), ("world_run", r#"{}"#),
++        ("world_show", r#"{"kind":"markdown","title":"T","body":"hi"}"#), ("world_show", r#"{"kind":"chart","body":{"a":1}}"#), ("world_show", r#"{"action":"remove","id":"nope"}"#),
++        ("world_open", r#"{"address":"world://boards/nope"}"#), ("world_open", r#"{"address":"wor\u00e9d://x"}"#), ("world_open", r#"{"address":"https://example.com"}"#), ("world_state", r#"{"world_id":"nope"}"#), ("world_state", "{}"),
++    ] {
++        odd(&mut u, n, i);
++    }
++    let made = |id: &str, name: &str, input: &str| ToolUse { id: id.into(), name: name.into(), input: object(input), extra: None, extra_from: String::new() };
++    for (x, y) in [
++        (("world_write", r#"{"path":"one.js","text":"print(1)"}"#), ("world_write", r#"{"path":"two.js","text":"print(2)"}"#)),
++        (("world_run", r#"{"code":"print('first')"}"#), ("world_run", r#"{"code":"print('second')"}"#)),
++        (("world_run", r#"{"code":"print('first')"}"#), ("world_write", r#"{"path":"three.js","text":"print(2)"}"#)),
++    ] {
++        let a = u.host(|h| h.calls()).ask(made("a", x.0, x.1), Caller::default);
++        let b = u.host(|h| h.calls()).ask(made("b", y.0, y.1), Caller::default);
++        let (mut sa, mut sb) = (None, None);
++        for _ in 0..600 {
++            u.w.settled();
++            sa = sa.or_else(|| a.now().map(|r| format!("{r:?}")));
++            sb = sb.or_else(|| b.now().map(|r| format!("{r:?}")));
++            if sa.is_some() && sb.is_some() { break; }
++            std::thread::sleep(std::time::Duration::from_millis(5));
++        }
++        eprintln!("two at once:\n   {sa:?}\n   {sb:?}");
++    }
++}
