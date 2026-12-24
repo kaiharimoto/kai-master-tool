@@ -19,8 +19,16 @@ version() { dpkg-query -W -f '${Version}' neue-master-tool; }
 entries() { find /usr/share/applications /usr/local/share/applications -name '*[Nn]eue*aster*ool*.desktop' 2>/dev/null | wc -l; }
 # The Kotlin app is a Java runtime and a folder of jars; the Rust one is a single program.
 is_kotlin() { [ -d /opt/neue-master-tool/lib/runtime ]; }
-# The files a person made, but not the library: the app that is running writes that one.
-sums() { (cd "$data" && find . -type f -name 'made-up*' -print0 | sort -z | xargs -0 sha256sum); }
+# The files a person made: their sums, sizes and names. Not the library, which the app that is running writes, nor the copies in
+# backups/, which the Rust app's first start is to make.
+sums() { (cd "$data" && find . -path ./backups -prune -o -type f -name 'made-up*' -print | sort | while read -r file; do echo "$(sha256sum < "$file" | cut -d' ' -f1) $(wc -c < "$file" | tr -d ' ') $file"; done); }
+# Whether they are as they were. Each that is not is said as it was (<) and as it is (>): all of it is made up.
+as_before() {
+  [ "$(sums)" = "$before" ] && return
+  echo "$before" > "$1/before.txt"; sums > "$1/after.txt"
+  diff "$1/before.txt" "$1/after.txt" | grep '^[<>]' | while read -r line; do say "$line"; done
+  return 1
+}
 # The data in the home of its own. Java takes the password entry's home and not HOME, so the folder is named by the one variable both apps ask.
 opens() { env XDG_DATA_HOME="$home/.local/share" HOME="$home" "$@" timeout -k 5 300 xvfb-run -a "$exe" > "$home/said.txt" 2>&1 & }
 reads() { python3 "$here/switch-read.py" "$1" "$data" "$wrote" "$2"; }
@@ -46,7 +54,7 @@ apt-get install -y -q "$rust" > /dev/null
 is_kotlin && fail "the Kotlin app's runtime is still there"
 [ -x "$exe" ] || fail "no program at $exe"
 [ "$(entries)" = 1 ] || fail "$(entries) menu entries"
-[ "$(sums)" = "$before" ] || fail "the data changed"
+as_before "$home" || fail "the data changed"
 say "Rust $new over it: the same program path, one menu entry, nothing of the old app left, the data as it was"
 missing=$(ldd "$exe" | grep 'not found' || true)
 [ -z "$missing" ] || fail "libraries missing: $missing"
@@ -62,13 +70,13 @@ wait || true
 [ "$took" = 0 ] || { cat "$home/read.txt" "$home/said.txt"; fail "the Rust app did not take the Kotlin app's data over"; }
 [ -n "$open" ] || { cat "$home/said.txt"; fail "the Rust app took the data over and then closed by itself"; }
 [ ! -e "$home/.local/share/neue-rs-preview" ] || fail "the Rust app made the preview's folder"
-[ "$(sums)" = "$before" ] || fail "opening the Rust app changed a person's files"
+as_before "$home" || fail "opening the Rust app changed a person's files"
 say "$(cat "$home/read.txt")"
 
 apt-get install -y -q --allow-downgrades "$kotlin" > /dev/null
 [ "$(version)" = "$old" ] && is_kotlin || fail "the Kotlin app did not come back"
 [ "$(entries)" = 1 ] || fail "$(entries) menu entries after going back"
-[ "$(sums)" = "$before" ] || fail "the data changed on the way back"
+as_before "$home" || fail "the data changed on the way back"
 say "Kotlin $old back over it: one menu entry, the data as it was"
 
 # And it opens the folder as the Rust app left it. No graphics card here, so Skia draws by itself.
@@ -83,6 +91,6 @@ say "$(cat "$home/read.txt")"
 apt-get install -y -q "$rust" > /dev/null
 apt-get remove -y -q neue-master-tool > /dev/null
 [ ! -e "$exe" ] && [ "$(entries)" = 0 ] || fail "something is left once it is removed"
-[ "$(sums)" = "$before" ] || fail "removing the app changed the data"
+as_before "$home" || fail "removing the app changed the data"
 say "removed: nothing of the program left, the data as it was"
 rm -r "$home"

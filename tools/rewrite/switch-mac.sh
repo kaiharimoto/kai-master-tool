@@ -14,7 +14,16 @@ fail() { say "**FAILED: $***"; exit 1; }
 plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$2/Contents/Info.plist"; }
 reads() { python3 "$(dirname "$0")/switch-read.py" "$1" "$data" "$wrote" "$2"; }
 is_kotlin() { [ -d "$app/Contents/runtime" ]; }
-sums() { (cd "$data" && find . -type f -name 'made-up*' -print0 | sort -z | xargs -0 shasum -a 256); }
+# The files a person made: their sums, sizes and names. Not the library, which the app that is running writes, nor the copies in
+# backups/, which the Rust app's first start is to make.
+sums() { (cd "$data" && find . -path ./backups -prune -o -type f -name 'made-up*' -print | sort | while read -r file; do echo "$(shasum -a 256 < "$file" | cut -d' ' -f1) $(wc -c < "$file" | tr -d ' ') $file"; done); }
+# Whether they are as they were. Each that is not is said as it was (<) and as it is (>): all of it is made up.
+as_before() {
+  [ "$(sums)" = "$before" ] && return
+  echo "$before" > "$1/before.txt"; sums > "$1/after.txt"
+  diff "$1/before.txt" "$1/after.txt" | grep '^[<>]' | while read -r line; do say "$line"; done
+  return 1
+}
 close() { pkill -f "$app/Contents/MacOS/" || true; sleep 3; }
 version_in() {
   local at; at=$(mktemp -d)
@@ -32,7 +41,7 @@ check() { # <version> <kotlin|rust> <what>
   if is_kotlin; then [ "$2" = kotlin ] || fail "$3: the Kotlin app is still there"; else [ "$2" = rust ] || fail "$3: not the Kotlin app"; fi
   [ "$(ls -d /Applications/NeueMasterTool*.app* | wc -l | tr -d ' ')" = 1 ] || fail "$3: $(ls -d /Applications/NeueMasterTool*)"
   codesign --verify --strict "$app" 2> /dev/null || fail "$3: the bundle's seal is broken"
-  [ "$(sums)" = "$before" ] || fail "$3: a person's files changed"
+  as_before "$work" || fail "$3: a person's files changed"
   say "$3: version $1, one app, its seal whole, a person's files as they were"
 }
 
