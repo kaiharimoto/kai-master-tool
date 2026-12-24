@@ -78,6 +78,8 @@ internal object ParityKeyScrub {
         // A key said back.
         "Incorrect API key provided: abcd****wxyz.", "key provided abcdef", "key provided: abcde", "token provided:\tabcdef", "token provided :abcdef", "key provided:abcdef", "key  provided: abcdef", "secret provided: abcdef", "KEY PROVIDED: \"abcdef\"", "key provided: <left out>", "key provided: a,b&c<d", "monkey provided: bananas", "the token was not kept",
         "Authorization: --token $MADE", "--key key=$MADE", "?code=sk-$MADE", "key provided: sk-$MADE x", "--token Bearer $MADE",
+        // One pattern's match inside another's, which their order settles.
+        "Bearer authorization: a b", """"password":"a:b":"c"""", """"password":passcode=a,b""", "Bearer$MADE", "Cookie: <leftover> x", "authorization=$MADE",
         // Two at once, the order of the patterns, and what is left alone.
         "Authorization: Bearer sk-$MADE", "key=sk-$MADE", """{"connection:c1":"Bearer $MADE"}""", "parse literal 'key=$MADE'", "JSON input: key=$MADE\nkey=$MADE",
         "started \u00b7 Linux 6.1 \u00b7 memory 200 MB of 4096 MB", "failed in the background \u00b7 the art library \u00b7 IOException: no space left \u00b7 at a.b.C.d(C.kt:12)",

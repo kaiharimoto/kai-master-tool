@@ -345,13 +345,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "key-scrub",
         file: FILE,
-        from: "\"passcode\", \"authorization\", \"cookie\"];",
-        to: "\"passcode\", \"cookie\"];",
-        what: "authorization no name of a quoted value",
-    },
-    Mutant {
-        lane: "key-scrub",
-        file: FILE,
         from: "const KEYS: [&str; 3] = [\"key\", \"token\", \"authorization\"];",
         to: "const KEYS: [&str; 2] = [\"key\", \"token\"];",
         what: "authorization no name of a key",
@@ -390,13 +383,6 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        (header, \" \", \"\"),\n        (flag, \"\", \"\"),\n        (answer, \"\", \"\"),\n        (provided, \"\", \"\"),\n        (bare_password, \"\", \"\"),\n        (bare_key, \"\", \"\"),\n        (password, \"\", \"\"),\n        (key, \"\", \"\"),",
         to: "        (flag, \"\", \"\"),\n        (answer, \"\", \"\"),\n        (provided, \"\", \"\"),\n        (bare_password, \"\", \"\"),\n        (bare_key, \"\", \"\"),\n        (password, \"\", \"\"),\n        (key, \"\", \"\"),\n        (header, \" \", \"\"),",
         what: "a header read after the names that say a key",
-    },
-    Mutant {
-        lane: "key-scrub",
-        file: FILE,
-        from: "\"authorization\", \"cookie\"];\n",
-        to: "\"authorization\"];\n",
-        what: "cookie no name of a quoted value",
     },
     Mutant {
         lane: "key-scrub",
@@ -523,5 +509,19 @@ pub const MUTANTS: &[Mutant] = &[
         from: "least(t, keeps, 6, |c| !is_space(c)",
         to: "least(t, keeps, 5, |c| !is_space(c)",
         what: "five characters said back left out",
+    },
+    Mutant {
+        lane: "key-scrub",
+        file: FILE,
+        from: "const NAMES: [&str; 7] = [\"key\", \"token\", \"secret\", \"password\", \"passcode\", \"authorization\", \"cookie\"];",
+        to: "const NAMES: [&str; 6] = [\"key\", \"token\", \"secret\", \"password\", \"passcode\", \"cookie\"];",
+        what: "authorization no name of a quoted value",
+    },
+    Mutant {
+        lane: "key-scrub",
+        file: FILE,
+        from: "const NAMES: [&str; 7] = [\"key\", \"token\", \"secret\", \"password\", \"passcode\", \"authorization\", \"cookie\"];",
+        to: "const NAMES: [&str; 6] = [\"key\", \"token\", \"secret\", \"password\", \"passcode\", \"authorization\"];",
+        what: "cookie no name of a quoted value",
     },
 ];
