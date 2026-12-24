@@ -503,15 +503,15 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case PASTE:
                         // Read while the window has the keys, which is when Android lets it be.
-                        ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
+                        ClipData clip = clipboard().getPrimaryClip();
                         off(() -> pasted(clip));
                         break;
                     case CHOOSE_FOLDER:
                         openTree.launch(null);
                         break;
                     case COPY:
-                        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Neue Master Tool", first));
-                        Rust.answered(COPY, DONE, "", "");
+                        clipboard().setPrimaryClip(ClipData.newPlainText("Neue Master Tool", first));
+                        Rust.answered(COPY, DONE, second, "");
                         break;
                     case WORDS:
                         ClipData kept = clipboard().getPrimaryClip();
