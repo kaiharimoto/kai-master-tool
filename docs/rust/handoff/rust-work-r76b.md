@@ -223,6 +223,15 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
 - **Not here**: a video without captions is not heard (no voice model that listens yet), and a lesson of Fine Tuning is another
   slice's.
 
+## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
+
+Both were read in the code and not run.
+
+- A deck deleted while a package of its is judged gets its files back: `keep`, then the manifest, do not ask whether it is there
+  still, as the reading of a deck does.
+- `restale` runs on every device and the ledger syncs, so a device that has not admitted a package marks its numbers stale for the
+  one that has, and only a new run checks them again. Kotlin has it in `recheckGuide` alone. It belongs with R7.8j's part of that.
+
 ## Rows for BUGS.md
 
 | No. | What happens | Where | Fixed? |
