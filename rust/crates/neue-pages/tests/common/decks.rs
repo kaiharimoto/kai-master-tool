@@ -194,8 +194,8 @@ impl Shot {
             // played on is judged, the keys and the moves in the log. The card just drawn has the last half of a pixel to go in
             // Kotlin's picture, and each hand closes round it: they are other shots'.
             "search" if self.page == "duel" => {
-                let table = [[0, 48, 505, 1080], [574, 190, 1366, 938], [1300, 335, 1540, 938]].map(still);
-                Some(table.into_iter().chain([Part { at: [1540, 108, 1920, 280], moved: (0, -4) }]).collect())
+                let table = [[0, 48, 505, 1080], [574, 190, 1366, 938], [1300, 335, 1540, 938], [1540, 108, 1920, 280]];
+                Some(table.map(still).into())
             }
             "search-phone" if self.page == "duel" => Some(vec![still([0, 130, 1080, 2400])]),
             // Over a show: the bar of a take, and the camera in its zone but for its edge. The slide is other shots'. The studio is too slow

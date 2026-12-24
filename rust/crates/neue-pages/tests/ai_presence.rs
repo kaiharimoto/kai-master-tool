@@ -9,7 +9,7 @@ use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::avatar::expression::Expression;
 use neue_core::ai::chat::{ToolResult, ToolUse};
 use neue_core::json::Object;
-use neue_pages::ai::face::worn;
+use neue_pages::ai::face::{hold_still, worn};
 use neue_pages::ai::hands;
 use neue_pages::ai::run::{Asked, Problem, Told};
 use neue_pages::builder::Form;
@@ -18,6 +18,7 @@ use neue_pages::chessy::takeover::Takeovers;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::shell::PageId;
+use neue_pages::tools::{Host, Worked};
 
 const PHONE: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (1080, 2400), 2.625);
 const OVER: Told = Told::Over { problem: None, out_of_steps: false };
@@ -38,9 +39,16 @@ fn notes(w: &mut Window, words: &str) -> bool {
     w.says(words)
 }
 
+/// The faces let go: every other test holds them still.
+fn alive(mut w: Window) -> Window {
+    hold_still(&mut w.hands.app, false);
+    w
+}
+
 /// An empty conversation's wink over.
 fn greeted(at: (Form, (i32, i32), f32)) -> (Window, Made) {
-    let (mut w, made) = open(at);
+    let (w, made) = open(at);
+    let mut w = alive(w);
     w.settled();
     w.hands.wait(3_200);
     assert_eq!(face(&w), Expression::Idle);
@@ -49,7 +57,8 @@ fn greeted(at: (Form, (i32, i32), f32)) -> (Window, Made) {
 
 #[test]
 fn it_winks_as_an_empty_conversation_opens_and_only_once() {
-    let (mut w, _) = open(DESK);
+    let (w, _) = open(DESK);
+    let mut w = alive(w);
     w.settled();
     assert!(face(&w) == Expression::Wink && w.says("Ai, wink") && w.says("(\u{ff3e}_\u{2212})\u{2606}"));
     w.hands.wait(3_200);
@@ -123,10 +132,11 @@ fn a_minute_with_nobody_there_it_falls_asleep_and_asks_for_nothing_until_somebod
         w.hands.wait(50_000);
         assert_eq!(face(&w), Expression::Idle);
         w.hands.wait(20_000);
-        assert!(face(&w) == Expression::Sleeping && w.says("Ai, asleep") && w.mentions("  asleep"), "{:?}", w.said());
+        assert!(face(&w) == Expression::Sleeping && w.says("Ai, sleeping") && w.mentions("  asleep"), "{:?}", w.said());
         let asks = |w: &Window| w.hands.shell.wakes(&w.hands.app, w.hands.clock);
         assert_eq!(asks(&w), None, "not a frame more");
         assert!(w.hands.clock > from + 60_000);
+        w.hands.app.ambient.input(w.hands.clock);
         w.point((400.0, 500.0));
         assert_eq!(face(&w), Expression::Waking);
         assert!(asks(&w).is_some());
@@ -139,7 +149,7 @@ fn a_minute_with_nobody_there_it_falls_asleep_and_asks_for_nothing_until_somebod
 
 #[test]
 fn at_most_thirty_frames_a_second_are_asked_for_and_far_fewer_while_only_a_breath_moves() {
-    let mut w = Window::bare(Form::Desk, (1600, 900), 1.0);
+    let mut w = alive(Window::bare(Form::Desk, (1600, 900), 1.0));
     w.settled();
     let (until, mut ticks, mut drawn_again) = (w.hands.clock + 10_000, 0, 0);
     while let Some(at) = w.hands.shell.wakes(&w.hands.app, w.hands.clock).filter(|at| *at < until) {
@@ -153,7 +163,7 @@ fn at_most_thirty_frames_a_second_are_asked_for_and_far_fewer_while_only_a_breat
 
 #[test]
 fn a_page_with_no_face_on_it_asks_for_nothing() {
-    let mut w = Window::bare(Form::Desk, (1600, 900), 1.0);
+    let mut w = alive(Window::bare(Form::Desk, (1600, 900), 1.0));
     w.settled();
     assert!(w.hands.shell.wakes(&w.hands.app, w.hands.clock).is_some());
     w.go(PageId::Duel);
@@ -189,6 +199,7 @@ fn a_hand_on_it_is_answered() {
     w.hands.clock += 100;
     tapped(&mut w);
     assert_eq!(face(&w), Expression::Love);
+    w.point((400.0, 500.0));
     w.hands.wait(3_000);
     assert_eq!(face(&w), Expression::Idle, "and no tap comes after");
     // Held, and held on.
@@ -207,10 +218,16 @@ fn a_hand_on_it_is_answered() {
         w.point((at.0 + if step % 2 == 0 { 14.0 } else { -14.0 }, at.1));
     }
     assert!(face(&w) == Expression::Shy && w.mentions("hello."), "{:?} {:?}", face(&w), w.said());
-    // Rested on, it says so once.
-    w.hands.wait(2_500);
+    // Rested on, it says so once a visit.
+    w.point((400.0, 500.0));
     w.hands.wait(3_000);
-    assert!(w.mentions("staring") || face(&w) == Expression::Idle);
+    w.point(at);
+    w.hands.wait(3_900);
+    assert_eq!(face(&w), Expression::Idle);
+    w.hands.wait(200);
+    assert!(face(&w) == Expression::Shy && w.mentions("staring"));
+    w.hands.wait(9_000);
+    assert_eq!(face(&w), Expression::Idle);
     assert!(w.hands.shell.caption(&w.hands.app).is_some_and(|caption| format!("{caption:?}").contains("Pet")));
 }
 
@@ -356,4 +373,26 @@ fn the_badge_opens_the_panel_and_a_right_click_its_brain() {
     assert!(!hands::open(&w.hands.app));
     w.right_click("ai:badge");
     assert!(w.mentions("Ai's brain"), "{:?}", w.said());
+}
+
+#[test]
+fn a_copy_of_chessy_stands_beside_what_a_tool_works_on_and_leaves() {
+    let mut w = alive(Window::bare(Form::Desk, (1600, 900), 1.0));
+    w.settled();
+    let works = |w: &mut Window, failed: bool| {
+        w.hands.app.with(|host: &mut Host, _| {
+            let (tool, input) = ("edit_deck".to_string(), Object::default());
+            host.talk.worked.push(Worked::Began { tool, input, line: "Editing the deck".into() });
+        });
+        w.settled();
+        let said = w.mentions("Editing the deck");
+        w.hands.app.with(|host: &mut Host, _| host.talk.worked.push(Worked::Ended { summary: "2 in".into(), failed }));
+        w.settled();
+        said
+    };
+    assert!(!works(&mut w, false), "Ai has no copies");
+    chessy(&mut w);
+    assert!(works(&mut w, false) && w.mentions("2 in"), "{:?}", w.said());
+    w.hands.wait(6_000);
+    assert!(!w.mentions("2 in"));
 }

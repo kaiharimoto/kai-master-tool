@@ -9,12 +9,14 @@ use common::takes::MadeUp;
 use common::window::Window;
 use neue_core::start::start_steps::StartStep;
 use neue_core::stored::generated::NeueTheme;
+use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
 use neue_pages::present::takes::recorded_with;
 use neue_pages::shell::PageId;
 use neue_pages::start;
+use neue_takes::capture::Capture;
 
 const PHONE: Form = Form::Phone { tall: true };
 const BODY: &str = "scroll:dialog:start";
@@ -483,6 +485,84 @@ fn a_phone_of_360_dp_holds_every_step_and_scrolls_a_row_too_long_for_it() {
     }
     window.tap("start:next");
     assert!(!start::open(&window.hands.app) && seen(&window) == "0.4.0");
+}
+
+#[test]
+fn ai_is_set_up_from_its_step_and_the_next_waits_under_it() {
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Ai, StartStep::Play], 0);
+    window.settled();
+    assert!(window.says("Off hides every trace of it. Settings \u{203a} Assistant turns it back on."));
+    window.click("start:ai:on");
+    window.settled();
+    assert_eq!(done(&window), ["ai"]);
+    assert!(hands::setting_up(&window.hands.app) && start::open(&window.hands.app));
+    assert!(window.says("Meet Ai.") && !window.has("start:next"), "{:?}", window.said());
+    // Its keys are Ai's own until it is over, and then the setup goes on.
+    window.key("escape");
+    window.settled();
+    assert!(!hands::setting_up(&window.hands.app));
+    window.is_set(&[("lq", "2 of 2"), ("T", "What do you play?")]);
+    window.click("start:next");
+    assert!(!start::open(&window.hands.app) && seen(&window) == "0.4.0");
+    // The last step has nothing to wait for.
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Ai], 0);
+    window.settled();
+    window.click("start:ai:on");
+    window.settled();
+    assert!(hands::setting_up(&window.hands.app) && !start::open(&window.hands.app) && seen(&window) == "0.4.0");
+    // Turned off there, nothing of it is left, and the World's step has no more to ask.
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Ai, StartStep::Play], 0);
+    window.settled();
+    window.click("start:ai:off");
+    window.settled();
+    assert!(!window.hands.app.settings().ai.enabled && window.says("What do you play?") && !window.has("ai:badge"));
+}
+
+#[test]
+fn python_is_allowed_by_its_own_press_and_no_other() {
+    for (press, allowed) in
+        [("start:python", true), ("start:enough", false), ("start:next", false), ("start:skip", false)]
+    {
+        let mut window = desk();
+        start::show(&mut window.hands.app, vec![StartStep::World, StartStep::Play], 0);
+        window.settled();
+        assert!(window.mentions("Python runs as you, with your permissions"));
+        window.click(press);
+        assert_eq!(window.hands.app.settings().world.python, allowed, "{press}");
+        assert!(done(&window) == ["world"] && window.says("What do you play?"));
+    }
+}
+
+#[test]
+fn the_camera_is_chosen_by_name_and_never_opened() {
+    let mut window = Window::bare(Form::Desk, (1920, 1400), 1.0);
+    let devices = Arc::new(MadeUp::default());
+    recorded_with(&mut window.hands.app, Arc::clone(&devices) as Arc<dyn Capture>);
+    start::show(&mut window.hands.app, vec![StartStep::Record, StartStep::Play], 0);
+    for _ in 0..2_000 {
+        window.settled();
+        if window.mentions("Made-up eye") && window.mentions("Made-up ear") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let chosen = |window: &Window| window.hands.app.settings().record.clone();
+    assert!(window.mentions("Made-up eye") && window.mentions("Made-up ear"), "{:?}", window.said());
+    let menu = window.does("present:asked:0:");
+    let first = menu.first().expect("the camera's").split(" | ").next().expect("its name").to_string();
+    window.click(&format!("present:asked:0:{first}"));
+    let row = window.hands.app.menu.as_ref().expect("the cameras").rows[1].clone();
+    (row.does.expect("a row that does"))(&mut window.hands.app);
+    window.hands.app.menu = None;
+    window.settled();
+    assert!(chosen(&window).camera.as_deref() == Some("Second eye") && !chosen(&window).chosen);
+    assert!(devices.asked.lock().expect("free").is_empty(), "no camera is opened to choose one");
+    assert!(devices.heard.lock().expect("free").is_empty(), "nor a microphone");
+    window.click("start:record");
+    assert!(chosen(&window).chosen && done(&window) == ["record"]);
 }
 
 #[test]

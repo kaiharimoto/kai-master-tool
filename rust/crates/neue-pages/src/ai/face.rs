@@ -95,6 +95,8 @@ pub struct Faces {
     rested: bool,
     /// When what it wears or says next changes by itself.
     next: Option<i64>,
+    /// Held as they stand, for a picture and for a test of what else moves ([`hold_still`]).
+    held: bool,
     /// Whether an empty conversation has had its wink (`greeted`).
     greeted: bool,
     hand: Hand,
@@ -121,6 +123,12 @@ impl App {
     pub fn assistant(&self) -> &str {
         if chessy(self) { CHESSY_NAME } else { &self.settings().ai.name }
     }
+}
+
+/// The faces held as they stand, or let go: held they still wear what Ai is doing, and nothing of them moves by itself or
+/// asks for a tick. For a picture of the window, and for a test of what else in it moves.
+pub fn hold_still(app: &mut App, held: bool) {
+    app.with(|faces: &mut Faces, _| faces.held = held);
 }
 
 /// The face it wears now.
@@ -512,11 +520,11 @@ impl Faces {
             // Another look is said to a screen reader, and written where it is a line.
             let another = !face.wears(worn);
             outcome.redraw |= another;
-            if awake || settles || another {
+            if another || !self.held && (awake || settles) {
                 outcome.repaint |= face.tick(time, &app.ambient, worn, pointer);
             }
         }
-        if chessy(app) && self.shown[At::Greeting as usize] {
+        if chessy(app) && self.shown[At::Greeting as usize] && !self.held {
             outcome.repaint |= self.name.tick(time, awake);
         }
         outcome
@@ -525,7 +533,10 @@ impl Faces {
 
 /// When the next of the faces' ticks is due: none while none of them is laid out, or at rest once each has settled.
 pub(crate) fn wakes(app: &App, time: i64) -> Option<i64> {
-    let faces = app.held::<Faces>().filter(|faces| faces.shown.contains(&true) && super::hands::enabled(app))?;
+    let faces = app.held::<Faces>().filter(|faces| !faces.held && faces.shown.contains(&true))?;
+    if !super::hands::enabled(app) {
+        return None;
+    }
     let alive = At::ALL.into_iter().filter(|at| faces.shown[*at as usize]);
     let alive = alive.filter_map(|at| {
         let face = faces.at[at as usize].borrow();
