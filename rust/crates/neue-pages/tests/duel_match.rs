@@ -578,6 +578,12 @@ fn whoever_watches_presses_nothing_of_the_players() {
         assert!(t.duel().spot.open.is_none(), "{key} opened the line");
     }
     assert_eq!(t.note(), ON_THE_TABLE);
+    // Nor does Ai, in the panel, play into it, nor on the person's own duel under it (`Duels.act`).
+    let own = |t: &Table| t.duel().game.as_ref().expect("the person's own").cursor;
+    let mine = own(&t);
+    let (refused, said) = common::mapper::asked(&mut t.window, "duel_act", r#"{"ops":["d"]}"#);
+    assert!(refused && said.contains(ON_THE_TABLE), "{said}");
+    assert_eq!(own(&t), mine);
     t.click("duel:bar:table");
     let menu = t.window.menu();
     assert!(!menu.iter().any(|row| row.starts_with("Ai vs Ai") || row.starts_with("Concede")), "{menu:?}");

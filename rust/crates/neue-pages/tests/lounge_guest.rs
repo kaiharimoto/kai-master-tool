@@ -103,7 +103,7 @@ impl Browser {
             Asks::Open => self.told(Answer::Closed),
             Asks::Send(text) => {
                 if let Some((id, _)) = &self.socket {
-                    self.door.house().heard(*id, text);
+                    self.door.house().heard(*id, &text);
                 }
             }
             Asks::Shut => self.socket = None,

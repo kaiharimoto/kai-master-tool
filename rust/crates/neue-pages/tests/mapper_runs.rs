@@ -114,6 +114,7 @@ fn a_run_stopped_half_way_keeps_what_it_mapped_and_says_how_far_it_got() {
     opened(&mut w);
     assert!(on(&mut w, |m, app, deck| m.start_starters(app, deck, true)), "{}", said(&w));
     assert_eq!(mapper(&w).running().map(|r| r.kind), Some(Kind::Starters));
+    assert!(neue_pages::mapper::runs_now(app(&mut w)), "a Keep that needs the engine waits");
     // Another cannot begin meanwhile, and says why.
     assert!(!on(&mut w, |m, app, deck| m.start_hands(app, deck, 5, true)));
     assert_eq!(said(&w), "Mapping the starters already.");
@@ -749,4 +750,11 @@ fn no_line_is_checked_while_the_mapper_runs() {
     on(&mut w, |m, _, _| m.stop());
     came(&mut w, "mapper_map", &waiting);
     assert_ne!(asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#).1, busy);
+}
+
+/// `mapper.running != null`, as a campaign of Heavy Swarm's asks it before it keeps what a check must prove.
+#[test]
+fn nothing_runs_the_engine_until_the_mapper_does() {
+    let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Builder, &WRITTEN);
+    assert!(!neue_pages::mapper::runs_now(app(&mut w)));
 }

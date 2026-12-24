@@ -107,7 +107,8 @@ pub trait Ways {
 /// Something told by a thread of the door's.
 enum Told {
     Opened(u64, Says),
-    Heard(u64, String),
+    /// What a browser said, read where it arrived and not on the window's thread.
+    Heard(u64, Box<LoungeWire>),
     Gone(u64),
     Line(String),
     Ended(i32),
@@ -182,8 +183,11 @@ impl House {
     }
 
     /// It said something.
-    pub fn heard(&self, guest: u64, message: String) {
-        self.tell(Told::Heard(guest, message));
+    pub fn heard(&self, guest: u64, message: &str) {
+        // What is no message says nothing.
+        if let Some(wire) = lounge_wire::decode(message) {
+            self.tell(Told::Heard(guest, Box::new(wire)));
+        }
     }
 
     /// It is gone.
@@ -562,11 +566,7 @@ impl Center {
             let Some(open) = self.open.as_mut().filter(|open| open.number == number) else { continue };
             match told {
                 Told::Opened(guest, says) => drop(open.says.insert(guest, says)),
-                Told::Heard(guest, message) => {
-                    if let Some(wire) = lounge_wire::decode(&message) {
-                        around(app, |around| open.host.hear(guest, wire, around));
-                    }
-                }
+                Told::Heard(guest, wire) => around(app, |around| open.host.hear(guest, *wire, around)),
                 Told::Gone(guest) => {
                     open.says.remove(&guest);
                     around(app, |around| open.host.gone(guest, around));

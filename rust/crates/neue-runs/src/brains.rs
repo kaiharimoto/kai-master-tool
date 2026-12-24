@@ -23,6 +23,7 @@ use neue_pages::ai::crews::{Beat, Campaigns, Sleeps, Wish, Wishes};
 use neue_pages::ai::playbook_series;
 use neue_pages::ai::setup::secret_name;
 use neue_pages::brain_work;
+use neue_pages::mapper;
 use neue_pages::reader::shelf;
 use neue_pages::shell::BookLock;
 use neue_profile::DataRoot;
@@ -153,9 +154,9 @@ impl swarm::Home for Brains {
         Checked { refused: brain_work::check(&self.wishes, deck, lines) }
     }
 
-    /// Nothing else runs the engine for long in this version yet.
     fn engine_busy(&self) -> bool {
-        false
+        // A window that has closed runs nothing, and is asked for nothing more.
+        self.wishes.does(mapper::runs_now).unwrap_or(false)
     }
 
     fn sitting(&self, deck: &str) -> bool {
