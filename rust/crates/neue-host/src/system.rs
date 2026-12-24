@@ -6,6 +6,8 @@
 //! asked for between two events ([`Host::answer_asks`]) and what it ended with arrives as an event of its own
 //! ([`Host::answered`]).
 
+use std::path::{Path, PathBuf};
+
 use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
@@ -25,6 +27,8 @@ pub enum Opens {
     Web(Option<String>),
     /// A picture, for a card.
     Picture,
+    /// A talk: its outline, or a travel copy.
+    Talk,
     /// A backup, to restore from.
     Backup,
     /// Artwork for a guide's home.
@@ -39,6 +43,7 @@ impl Opens {
         match self {
             Opens::Deck | Opens::Web(_) => "Import deck",
             Opens::Picture => "Choose a picture for this card",
+            Opens::Talk => "Open a profile or travel copy",
             Opens::Backup => "Choose a backup to restore",
             Opens::Findings => "Import review findings",
             Opens::Art => "Choose artwork, HTML or an art pack",
@@ -50,6 +55,7 @@ impl Opens {
         match self {
             Opens::Deck | Opens::Web(_) => &["ydk", "ydkx", "ydkw"],
             Opens::Picture => &neue_pages::own_art::EXTENSIONS,
+            Opens::Talk => &["json", "zip", neue_pages::present::archive::EXT],
             Opens::Backup => &[neue_core::backup::EXTENSION, "zip"],
             Opens::Findings => &["json"],
             Opens::Art => &["png", "webp", "jpg", "jpeg", "html", "zip"],
@@ -62,6 +68,7 @@ impl Opens {
         const MEGABYTE: u64 = 1024 * 1024;
         match self {
             Opens::Deck | Opens::Web(_) | Opens::Picture | Opens::Findings => 64 * MEGABYTE,
+            Opens::Talk => 96 * MEGABYTE,
             Opens::Art => 128 * MEGABYTE,
             Opens::Backup => 4 * 1024 * MEGABYTE,
         }
@@ -135,6 +142,12 @@ pub trait System {
     /// Where to keep `bytes`, offered as `name`, asked for, and they written there.
     fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>);
 
+    /// The same of a copy of the file at `from`, as a document's; it is copied as it is and never held whole.
+    fn keep(&mut self, name: &str, from: PathBuf);
+
+    /// The file or the folder at `path`, one of the app's own, opened by the system, or why it could not be.
+    fn open_own(&mut self, path: &Path) -> Result<(), String>;
+
     /// Words put on the clipboard, or why they could not be.
     fn copy(&mut self, words: &str) -> Result<(), String>;
 
@@ -186,6 +199,7 @@ impl Host {
             // One dialog at a time, as Kotlin's hold the window while they stand.
             Ask::ImportFile
             | Ask::ChoosePicture
+            | Ask::ChooseTalk
             | Ask::ChooseBackup
             | Ask::ChooseFolder
             | Ask::ChooseArt
@@ -193,11 +207,13 @@ impl Host {
             | Ask::Keep { .. }
             | Ask::KeepPicture { .. }
             | Ask::KeepDocument { .. }
+            | Ask::KeepFile { .. }
             | Ask::Web { from: From::File, .. }
                 if self.dialog => {}
             Ask::ImportFile => self.opening(system, Opens::Deck),
             Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
+            Ask::ChooseTalk => self.opening(system, Opens::Talk),
             Ask::ChooseBackup => self.opening(system, Opens::Backup),
             Ask::ChooseFolder => {
                 self.dialog = true;
@@ -242,6 +258,15 @@ impl Host {
                 self.dialog = true;
                 system.save(Saves::Document, &name, bytes);
             }
+            Ask::KeepFile { name, from } => {
+                self.dialog = true;
+                system.keep(&name, from);
+            }
+            Ask::Show(path) => {
+                if let Err(why) = system.open_own(&path) {
+                    self.app.note(format!("It could not be opened: {why}"));
+                }
+            }
             Ask::Copy { text, said } => match system.copy(&text) {
                 Ok(()) if said.is_empty() => {}
                 Ok(()) => self.app.note(said),
@@ -279,9 +304,12 @@ impl Host {
                 self.export(&name, &bytes);
             }
             Ask::OpenGuide { html, .. } => self.export("guide.html", html.as_bytes()),
+            Ask::KeepFile { .. } => self.app.missing("Saving a copy"),
+            Ask::Show(_) => self.app.missing("Opening a file"),
             Ask::ChooseFolder => self.app.missing("Choosing a folder"),
             Ask::ImportFile
             | Ask::ChoosePicture
+            | Ask::ChooseTalk
             | Ask::ChooseBackup
             | Ask::ChooseArt
             | Ask::ChooseFindings
@@ -361,7 +389,7 @@ impl Host {
             Answer::Opened(Opens::Web(into), name, Ok(bytes)) => {
                 webs::file(&mut self.app, into.as_deref(), &name, &String::from_utf8_lossy(&bytes));
             }
-            Answer::Opened(Opens::Picture, name, Ok(bytes)) => self.app.given(&name, &bytes),
+            Answer::Opened(Opens::Picture | Opens::Talk, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),
             Answer::Folder(folder) => match folder.to_str() {
                 Some(folder) => sync::folder_chosen(&mut self.app, folder),

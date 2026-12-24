@@ -39,6 +39,7 @@ use super::{Who, memory, run_once};
 use crate::kept_pages;
 use crate::library;
 use crate::prep::Prep;
+use crate::present;
 use crate::remote;
 use crate::shell::{App, Held, Waker};
 use crate::webs::{self, Webs};
@@ -466,6 +467,16 @@ impl SyncCenter {
                 continue;
             };
             settle_open_deck(app);
+            let (kept, problem) = present::holder::settled(app);
+            self.presents += i32::from(kept);
+            if let Some(problem) = problem {
+                self.checks.failed(now);
+                if request == Request::Manual {
+                    app.note(problem.clone());
+                }
+                self.problem = Some(problem);
+                continue;
+            }
             // Artwork that waits is tried again, though no device wrote anything.
             let cheap = request == Request::Check && self.art.failed == 0;
             let stamps = self.checks.known(now).filter(|_| cheap).cloned();

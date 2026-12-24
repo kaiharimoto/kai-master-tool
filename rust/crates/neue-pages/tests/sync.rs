@@ -26,6 +26,7 @@ use neue_pages::mapper::Mappers;
 use neue_pages::mapper::puzzles::Puzzles;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
+use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::sync::{self, Drive, Ways};
@@ -830,6 +831,62 @@ fn a_presentation_is_said_to_be_elsewhere_once_all_its_files_are() {
     drop(folder);
     sync_now(&mut desk);
     assert!(said(&mut desk).starts_with("The sync folder is not there any more."), "{}", said(&mut desk));
+}
+
+/// An edit still on its way to its file goes with the sync that begins before it is there, the page on the other device shows it
+/// without being opened again, and one that cannot be written stops the sync, which says why.
+#[test]
+fn a_presentation_changed_a_moment_ago_goes_with_the_sync_and_is_read_where_it_came() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    let with = |device: &mut Device, does: &mut dyn FnMut(&mut Presentations)| {
+        device.app().with(|present: &mut Presentations, _| does(present));
+    };
+    let show = neue_core::present::present_codec::decode(Some(r#"{"id":"p1","name":"First"}"#)).expect("one");
+    with(&mut phone, &mut |present| present.ensure_loaded());
+    with(&mut desk, &mut |present| present.create(show.clone()));
+    desk.folder(folder.path());
+    assert!(!desk.app().held::<Presentations>().expect("held").saving());
+    phone.folder(folder.path());
+    let shown = |device: &mut Device| {
+        let until = Instant::now() + Duration::from_secs(20);
+        loop {
+            neue_pages::present::holder::follow(device.app());
+            let names: Vec<String> =
+                device.app().held::<Presentations>().expect("held").library.iter().map(|p| p.name.clone()).collect();
+            if !names.is_empty() || Instant::now() > until {
+                return names;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    assert_eq!(shown(&mut phone), ["First"]);
+    let status = |device: &mut Device| {
+        let show = device.app().held::<Presentations>().and_then(|present| present.library.first().cloned());
+        sync::presentation_status(device.app(), &show.expect("one"), None)
+    };
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert_eq!(status(&mut desk), "Matched Phone at 22:55.");
+    // Another edit: what was matched is no longer all there is.
+    with(&mut desk, &mut |present| {
+        present.rename("Second");
+        present.flush();
+    });
+    let until = Instant::now() + Duration::from_secs(20);
+    while desk.app().held::<Presentations>().expect("held").saving() {
+        assert!(Instant::now() < until, "it is never written");
+        neue_pages::present::holder::follow(desk.app());
+    }
+    assert_eq!(status(&mut desk), "Waiting for sync.");
+    // One that cannot be written.
+    let there = desk.window.dir.path().join("data/present");
+    std::fs::remove_dir_all(&there).expect("gone");
+    std::fs::write(&there, "in the way").expect("written");
+    with(&mut desk, &mut |present| present.rename("Third"));
+    sync::sync_now(desk.app());
+    assert!(!sync::running(desk.app()));
+    assert!(status(&mut desk).starts_with("Presentation could not be saved."), "{}", status(&mut desk));
 }
 
 fn desk_reads(device: &mut Device, kept: &[String]) {

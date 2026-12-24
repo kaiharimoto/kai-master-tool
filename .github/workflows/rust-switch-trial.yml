@@ -98,9 +98,15 @@ jobs:
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
           rustup toolchain install "$channel" --profile minimal --no-self-update
 
-      - name: Skia's Linux link libraries
+      - name: Skia's Linux link libraries, and what sound is built with
         if: matrix.name == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
+
+      - name: Where Windows keeps libclang
+        if: matrix.name == 'windows'
+        run: |
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
       - name: The program's icon and version
         if: matrix.name == 'windows'

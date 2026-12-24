@@ -501,16 +501,22 @@ fn an_opponent_made_here_is_renamed_linked_to_a_deck_and_removed() {
     says(&window, "Decklist: A clock of mine");
     window.click("siding:unlink");
     assert_eq!(kept(&window).by_id(Some("m-river")).and_then(|m| m.deck_id.clone()), None);
+    let place = kept(&window).matchups.iter().position(|m| m.id == "m-river").expect("the matchup");
     window.click("siding:remove");
     window.settled();
     assert!(kept(&window).by_id(Some("m-river")).is_none());
     silent(&window, "vs River Clock");
-    // And back, off the note that said so.
-    if window.has("shell:note") {
-        window.click("shell:note");
-        window.settled();
-        assert_eq!(kept(&window).by_id(Some("m-river")), Some(&now));
-    }
+    // And back, off the note that said so, among the plans that came from another device since (B333).
+    let me = window.ids()[0].clone();
+    let mut came = kept(&window);
+    came.matchups.push(Matchup { id: "m-elsewhere".into(), name: "Elsewhere".into(), ..Matchup::default() });
+    let kept_so = window.hands.app.with(|webs: &mut Webs, app| webs.save_siding(app, &me, &came));
+    kept_so.expect("kept");
+    window.settled();
+    window.click("shell:note");
+    window.settled();
+    came.matchups.insert(place, now);
+    assert_eq!(kept(&window), came);
 }
 
 #[test]
