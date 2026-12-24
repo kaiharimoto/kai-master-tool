@@ -12,8 +12,27 @@ import subprocess
 import threading
 from pathlib import Path
 
+import walk_systems as systems
+
 SAID = "Three lanterns hang there."
-INSTALLER = b"no installer at all"
+INSTALLER = b"no installer at all\n" * 60_000
+AT = "https://github.com/kaiharimoto/kai-master-tool/releases"
+HOSTS = ("api.github.com", "github.com", "release-assets.githubusercontent.com")
+# A tunnel that says it is connected and goes nowhere. Each one writes its process, what it was asked and its token's length.
+TUNNEL = """use std::io::Write;
+fn main() {
+    let asked: Vec<String> = std::env::args().skip(1).collect();
+    let token = std::env::var("TUNNEL_TOKEN").unwrap_or_default().len();
+    let mut runs = std::fs::File::options().append(true).create(true).open(env!("WALK_RUNS")).unwrap();
+    writeln!(runs, "{} {} {token}", std::process::id(), asked.join(" ")).unwrap();
+    for i in 0..4 {
+        eprintln!("2026-01-01T00:00:00Z INF Registered tunnel connection connIndex={i} location=made01");
+    }
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(1000));
+    }
+}
+"""
 
 
 def run(*words):
@@ -23,20 +42,25 @@ def run(*words):
 class GitHub:
     """A way out that leads to a made-up GitHub, and nowhere else: a proxy both apps are given."""
 
-    def __init__(self, folder, versions):
+    def __init__(self, folder, versions, java):
         folder.mkdir(parents=True, exist_ok=True)
         self.trust, self.java, self.asked = folder / "trust.pem", folder / "trust.p12", []
         key, sign, cert = folder / "key.pem", folder / "ca-key.pem", folder / "cert.pem"
-        run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=A made-up authority",
-            "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign",
+        # In a file of its own: what a system's openssl adds by itself is not the same everywhere.
+        about = folder / "about"
+        about.write_text("[req]\ndistinguished_name=name\nprompt=no\nx509_extensions=ca\n[name]\nCN=A made-up authority\n"
+                         "[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n")
+        run("openssl", "req", "-config", str(about), "-x509", "-newkey", "rsa:2048", "-sha256", "-nodes", "-days", "2",
             "-keyout", str(sign), "-out", str(self.trust))
-        run("openssl", "req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=api.github.com", "-keyout", str(key), "-out", str(folder / "asks.pem"))
-        (folder / "names").write_text("subjectAltName=DNS:api.github.com\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n")
+        run("openssl", "req", "-config", str(about), "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(folder / "asks.pem"))
+        names = ",".join(f"DNS:{host}" for host in HOSTS)
+        (folder / "names").write_text(f"subjectAltName={names}\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n")
         run("openssl", "x509", "-req", "-in", str(folder / "asks.pem"), "-CA", str(self.trust), "-CAkey", str(sign), "-CAcreateserial",
-            "-days", "2", "-extfile", str(folder / "names"), "-out", str(cert))
-        self.java.unlink(missing_ok=True)
-        run("keytool", "-importcert", "-noprompt", "-alias", "made-up", "-file", str(self.trust), "-keystore", str(self.java),
-            "-storetype", "PKCS12", "-storepass", "made-up")
+            "-sha256", "-days", "2", "-extfile", str(folder / "names"), "-out", str(cert))
+        if java:
+            self.java.unlink(missing_ok=True)
+            run("keytool", "-importcert", "-noprompt", "-alias", "made-up", "-file", str(self.trust), "-keystore", str(self.java),
+                "-storetype", "PKCS12", "-storepass", "made-up")
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.load_cert_chain(cert, key)
         self.releases = [release(tag, version) for tag, version in versions.items()]
@@ -48,14 +72,15 @@ class GitHub:
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_CONNECT(self):
-                if self.path != "api.github.com:443":
+                host = self.path.removesuffix(":443")
+                if host not in HOSTS:
                     self.send_error(502)
                     return
                 self.send_response(200)
                 self.end_headers()
                 try:
                     with github.context.wrap_socket(self.connection, server_side=True) as inside:
-                        github.answers(inside)
+                        github.answers(inside, host)
                 except OSError:
                     pass
                 self.close_connection = True
@@ -70,13 +95,19 @@ class GitHub:
 
         return Handler
 
-    def answers(self, inside):
+    def answers(self, inside, host):
         asked = inside.makefile("rb")
         while line := asked.readline().decode():
             while asked.readline().strip():
                 pass
             path = line.split(" ")[1].removeprefix("/repos/kaiharimoto/kai-master-tool")
             self.asked.append(path)
+            if host != HOSTS[0]:
+                # A release's file: sent on to where the files are, and there.
+                there = host == HOSTS[2]
+                head = f"200 OK\r\nContent-Length: {len(INSTALLER)}" if there else f"302 Found\r\nLocation: https://{HOSTS[2]}/a-file\r\nContent-Length: 0"
+                inside.sendall(f"HTTP/1.1 {head}\r\n\r\n".encode() + (INSTALLER if there else b""))
+                continue
             answer = self.answer(path)
             body = json.dumps(answer if answer is not None else {"message": "Not Found"}).encode()
             head = f"HTTP/1.1 {'200 OK' if answer is not None else '404 Not Found'}\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n"
@@ -94,12 +125,11 @@ class GitHub:
 
 
 def release(tag, version):
-    name = f"nothing-{version}-x64.deb"
-    at = "https://github.com/kaiharimoto/kai-master-tool/releases"
-    asset = {"name": name, "browser_download_url": f"{at}/download/{tag}/{name}", "size": 5_000_000,
+    name = f"nothing-{version}-{systems.ARCH}.{systems.THIS.ends}"
+    asset = {"name": name, "browser_download_url": f"{AT}/download/{tag}/{name}", "size": len(INSTALLER),
              "digest": "sha256:" + hashlib.sha256(INSTALLER).hexdigest()}
     return {"tag_name": tag, "name": tag, "body": "A made-up release.", "draft": False, "prerelease": True,
-            "html_url": f"{at}/tag/{tag}", "assets": [asset]}
+            "html_url": f"{AT}/tag/{tag}", "assets": [asset]}
 
 
 def serve(handler):
@@ -146,21 +176,12 @@ class Model:
 
 
 def cloudflared(folder):
-    """A tunnel that says it is connected and goes nowhere. Each one writes its process and its token's length beside itself."""
+    """The pretend tunnel's program, where the app finds it, and the file its runs are written in."""
     folder.mkdir(parents=True, exist_ok=True)
-    program = folder / "cloudflared"
-    program.write_text(f"""#!/bin/sh
-echo "$$ $* ${{#TUNNEL_TOKEN}}" >> "{folder}/runs"
-for i in 0 1 2 3; do echo "2026-01-01T00:00:00Z INF Registered tunnel connection connIndex=$i location=made01"; done
-exec sleep 100000
-""")
-    program.chmod(0o755)
-    return folder / "runs"
-
-
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
-    except (OSError, IndexError):
-        return False
+    source, runs = folder / "cloudflared.rs", folder / "runs"
+    source.write_text(TUNNEL)
+    program = folder / ("cloudflared.exe" if os.name == "nt" else "cloudflared")
+    # Where the workspace pins its compiler.
+    subprocess.run(["rustc", "--edition", "2024", "-o", str(program), str(source)], check=True, cwd=systems.HERE / "rust",
+                   env=os.environ | {"WALK_RUNS": str(runs)})
+    return runs
