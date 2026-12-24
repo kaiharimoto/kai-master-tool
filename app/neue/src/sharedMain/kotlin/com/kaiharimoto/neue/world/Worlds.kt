@@ -112,8 +112,8 @@ class Worlds(val dir: File) {
      */
     var comeForward: () -> Unit = {}
 
-    /** Something the person is told in a quiet note, whatever window is in front. */
-    var say: (String) -> Unit = {}
+    /** Something the person is told in a quiet note, whatever window is in front, and what the note may offer to do about it. */
+    var say: (words: String, action: String?, does: () -> Unit) -> Unit = { _, _, _ -> }
 
     /** The desktop (1.1.x, `docs/world/DESKTOP.md`): windows, the avatar, notices — the shell's own part of this holder. */
     val desk = WorldDeskState(this)
@@ -142,6 +142,17 @@ class Worlds(val dir: File) {
 
     /** The editor's text differs from the file: the person's own edit, not yet saved. */
     var edited by mutableStateOf(false)
+
+    /** The person's edit would not be saved: it stays, with a way to let it go ([letGo]). */
+    var refused by mutableStateOf(false)
+        private set
+
+    /** Why the file in the editor is one the person only reads, as the app's own are; null when they may write in it. */
+    val readOnly: String?
+        get() {
+            val (m, rel) = editorPath?.let(WorldPaths::safe)?.let(::mountOf) ?: return null
+            return if (m.writable(rel)) m.refuse(rel, WorldEvent.YOU) else "The app's own file: it is only read here"
+        }
 
     /** Ai is typing into the editor: it is read-only until it finishes. */
     var typing by mutableStateOf(false)
@@ -287,6 +298,7 @@ class Worlds(val dir: File) {
 
     /** Puts [path] in the editor at once, whatever is there: [openHere] and [keepEditor] are the ways that lose nothing. */
     fun showFile(path: String?) {
+        refused = false
         editorPath = path
         editorText = path?.let { readRaw(it) }.orEmpty()
         edited = false
@@ -355,7 +367,7 @@ class Worlds(val dir: File) {
         withContext(Dispatchers.IO) { put(mounted?.let { (m, rel) -> File(m.dir, rel) } ?: File(filesDir(w), safe), text) }
         refreshFiles()
         // What was typed while the file was written is not in it, and is still owed.
-        val since = by != WorldEvent.AI && edited && editorText != text
+        val since = edited && editorText != text
         if ((editorPath == safe || by == WorldEvent.AI && theirs == null) && !since) {
             editorPath = safe
             editorText = text
@@ -377,7 +389,7 @@ class Worlds(val dir: File) {
     suspend fun newFile(path: String): Result<String> {
         val safe = WorldPaths.safe(path.trim())
         if (safe != null && sizeOf(safe) != null) {
-            say("$safe is there already, so it is opened as it is.")
+            say("$safe is there already, so it is opened as it is.", null) {}
             return Result.success(safe)
         }
         return write(path, "", WorldEvent.YOU).map { path.trim() }
@@ -453,7 +465,7 @@ class Worlds(val dir: File) {
 
     /** The person typed in the editor: the file is theirs until Ai reads it again. */
     fun personEdited(text: String) {
-        if (typing) return
+        if (typing || readOnly != null) return
         editorText = text
         edited = true
         editorPath?.let { yours += it }
@@ -502,17 +514,24 @@ class Worlds(val dir: File) {
         while (edited && !typing) {
             val path = editorPath ?: break
             val text = editorText
-            val refused = write(path, text, WorldEvent.YOU).exceptionOrNull()
-            if (refused is CancellationException) throw refused
-            if (refused != null) {
-                val why = refused.message ?: "it could not be written"
+            val failed = write(path, text, WorldEvent.YOU).exceptionOrNull()
+            if (failed is CancellationException) throw failed
+            if (failed != null) {
+                val why = failed.message ?: "it could not be written"
                 line(TermLine.Kind.ERR, why)
-                say("$path was not saved: $why")
+                refused = true
+                say("$path was not saved: $why", LET_GO, ::letGo)
                 return@withLock false
             }
+            refused = false
             if (editorPath == path && editorText == text) edited = false
         }
         true
+    }
+
+    /** The person's own word that an edit which would not be saved may go: the file is read again as it is. */
+    fun letGo() {
+        if (refused) showFile(editorPath)
     }
 
     /** What is typed and not saved written now, without waiting: the app is closing, or going out of sight. */
@@ -885,6 +904,9 @@ class Worlds(val dir: File) {
     }
 
     companion object {
+        /** What a note and the Editor's bar call [letGo]. */
+        const val LET_GO = "Let it go"
+
         /** What Ai is told when the person's own words in the editor could not be saved, so nothing took their place. */
         const val NOT_KEPT = "The person is writing in the Editor and what they typed could not be saved, so nothing was put in its place. Tell the person."
 

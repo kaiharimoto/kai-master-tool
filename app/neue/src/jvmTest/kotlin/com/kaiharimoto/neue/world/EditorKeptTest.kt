@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.world.WorldEvent
 import com.kaiharimoto.mastertool.core.world.WorldPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -31,7 +32,7 @@ class EditorKeptTest {
         val said = mutableListOf<String>()
         val w = Worlds(dir).also {
             it.prefs = { WorldPrefs(typing = pace, follow = false) }
-            it.say = { words -> said += words }
+            it.say = { words, _, _ -> said += words }
         }
         val (one, two) = main {
             val two = w.create("Two", null, WorldEvent.YOU)
@@ -119,6 +120,71 @@ class EditorKeptTest {
                 assertTrue(s.w.keepEditor())
                 s.w.write("ai.js", "var c = 3", WorldEvent.AI).getOrThrow()
                 assertEquals("ai.js", s.w.editorPath)
+            }
+        }
+    }
+
+    /** A folder of the app's that a world only reads. */
+    private class Own(override val dir: File) : WorldMount {
+        override val prefix = "lib/own/"
+        override fun readable(rel: String) = true
+        override fun writable(rel: String) = false
+        override fun listed() = listOf("own.js")
+    }
+
+    @Test
+    fun aFileThatIsOnlyReadIsNeverTypedIn() {
+        val s = scene()
+        val own = Files.createTempDirectory("own").toFile()
+        File(own, "own.js").writeText("theirs")
+        main {
+            assertTrue(s.w.keepEditor())
+            assertEquals(null, s.w.readOnly)
+            s.w.mounts += Own(own)
+            s.w.showFile("lib/own/own.js")
+            assertTrue(s.w.readOnly != null)
+            s.w.personEdited("mine")
+            assertEquals("theirs" to false, s.w.editorText to s.w.edited)
+            assertEquals("Two", s.w.openWorld(s.two)?.title)
+        }
+    }
+
+    @Test
+    fun anEditThatCannotBeSavedMayBeLetGo() {
+        val s = scene()
+        s.file("a.js").delete()
+        assertTrue(File(s.file("a.js"), "in").mkdirs())
+        main {
+            s.w.letGo()
+            assertEquals(MINE, s.w.editorText, "nothing was refused yet")
+            assertFalse(s.w.keepEditor())
+            assertTrue(s.w.refused)
+            assertEquals(null, s.w.openWorld(s.two))
+            s.w.letGo()
+            assertEquals(listOf<Any?>("a.js", "", false, false), listOf(s.w.editorPath, s.w.editorText, s.w.edited, s.w.refused))
+            assertEquals("Two", s.w.openWorld(s.two)?.title)
+        }
+    }
+
+    /** Ai's file is written, and the person types in it as it is. */
+    @Test
+    fun whatIsTypedInAisFileAsItIsWrittenStays() {
+        val s = scene()
+        repeat(20) { n ->
+            main {
+                assertTrue(s.w.keepEditor())
+                val text = "$n".repeat(400_000)
+                val writing = kotlinx.coroutines.coroutineScope {
+                    val job = launch { s.w.write("ai.js", text, WorldEvent.AI).getOrThrow() }
+                    while (s.w.editorText != text) kotlinx.coroutines.yield()
+                    s.w.personEdited("$text$MINE")
+                    job
+                }
+                writing.join()
+                assertEquals("$text$MINE", s.w.editorText)
+                assertTrue(s.w.keepEditor())
+                assertEquals("$text$MINE", s.w.peek("ai.js"))
+                s.w.read("ai.js")
             }
         }
     }

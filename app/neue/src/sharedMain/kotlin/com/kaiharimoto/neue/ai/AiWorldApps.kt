@@ -72,7 +72,8 @@ internal class AiWorldApps(private val h: NeueHolders) {
         }
         val path = WorldPaths.safe(word) ?: return fail("“$word” is not an address (world://…), a file of the world, or an app's name.")
         if (world.read(path) == null) return fail("There is no $path. world_state lists the files.")
-        if (!world.keepEditor()) return fail(Worlds.NOT_KEPT)
+        // Another file under the person's keys would take their next letters.
+        if (world.edited) return ok("The Editor stays on ${world.editorPath}, which the person is writing; $path was not opened over it.", "Left the Editor to you")
         world.showFile(path)
         world.arrive(BuiltInApp.EDITOR.ref, AiDoes.Read(BuiltInApp.EDITOR.ref, path))
         return ok("Opened $path in the Editor.", "Opened $path")

@@ -214,7 +214,7 @@ class NeueHolders(
         Worlds(java.io.File(Platform.dataDir, "world")).also { w ->
             w.host = { WorldSnapshot.of(this) }
             w.prefs = { neue.prefs.world }
-            w.say = { neue.note = Note(it) }
+            w.say = { words, action, does -> neue.note = Note(words, action = action, onAction = does) }
             w.comeForward = { if (neue.page != Page.WORLD) neue.go(Page.WORLD) }
             // What the person is doing as Ai arrives (DESKTOP.md §6.1): typing, or a menu, a dialog or the palette open.
             w.desk.person = {
