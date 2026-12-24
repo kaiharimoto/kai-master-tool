@@ -9,10 +9,14 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.site.SitePublish
 import com.kaiharimoto.mastertool.core.site.SiteState
+import com.kaiharimoto.mastertool.core.sync.SyncedDeck
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.ydk.YdkDocument
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.site.SitePublisher
+import com.kaiharimoto.neue.sync.NeueSyncLocal
+import com.kaiharimoto.neue.sync.SeenTimes
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -20,6 +24,7 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import java.io.File
+import java.nio.file.Files
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
@@ -163,6 +168,37 @@ class DeckGoneTest {
             assertEquals(b, h.site.state.deck)
             assertEquals("The guide to B", h.site.state.title)
         }
+    }
+
+    /** B678: a deletion that a sync brings never changes the public page, and the person is told that the guide is still up. */
+    @Test
+    fun aDeckDeletedOnAnotherDeviceLeavesItsGuideUpAndThePersonIsTold() = runBlocking {
+        val h = TestHolders.make(scope)
+        h.deps.deckRepository.save("b", "Deck B", Deck(cards, emptyList(), emptyList()))
+        h.deps.deckRepository.save("c", "Deck C", Deck(cards, emptyList(), emptyList()))
+        up("b")
+        val there = Repository()
+        h.site.client = there::client
+        val sync = NeueSyncLocal(h, SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { 0L })
+        h.site.refresh()
+        assertFalse(h.site.orphan)
+        // Another deck's deletion says nothing of the site.
+        assertTrue(sync.apply(SyncedDeck.path("c"), null))
+        assertNull(h.neue.note)
+        assertTrue(sync.apply(SyncedDeck.path("b"), null))
+        assertNull(h.deps.deckRepository.byId("b"))
+        assertTrue("still up on your site" in h.neue.note?.message.orEmpty(), h.neue.note?.message)
+        assertTrue("Settings › Your site" in h.neue.note?.message.orEmpty())
+        delay(300)
+        assertTrue(there.pages.isEmpty(), "a sync changed the public page")
+        assertEquals("b", h.site.state.deck)
+        // Settings says so from then on, a new start of the app too; the person's own Take down still works.
+        val later = SitePublisher(h).also { it.client = there::client }
+        later.refresh()
+        assertTrue(later.orphan)
+        later.takeDown()
+        until("taken down") { later.state.deck == "" && later.working == null }
+        assertEquals(1, there.pages.size)
     }
 
     @Test

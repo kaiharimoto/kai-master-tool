@@ -178,6 +178,7 @@ class SitePublisher(private val h: NeueHolders) {
     /** Reads again whether the guide that is up has changed since: Settings calls it as it opens. */
     suspend fun refresh() {
         val s = state
+        orphan = s.deck.isNotBlank() && h.deps.deckRepository.byId(s.deck) == null
         behind = s.deck.isNotBlank() && SitePublish.behind(s, book(s.deck)?.updatedAt ?: 0)
     }
 
@@ -186,6 +187,7 @@ class SitePublisher(private val h: NeueHolders) {
         if (working != null) return
         // A deck that came back (from a backup, or another device) goes up as any other: this click is the later word.
         gone -= deckId
+        goneElsewhere -= deckId
         run("Publishing…") { publishNow(deckId) }
     }
 
@@ -201,6 +203,32 @@ class SitePublisher(private val h: NeueHolders) {
         if (asking == id) asking = null
         // Whatever is under way is let finish: it may be this very guide going up.
         if (working == null) downIfGone()
+    }
+
+    /** Whether the guide that is up is of a deck this device no longer has. Read by [refresh]. */
+    var orphan by mutableStateOf(false)
+        private set
+
+    /** The decks another device deleted, as sync brought it: said once, since [orphan] says it in Settings from then on. */
+    private val goneElsewhere = mutableSetOf<String>()
+
+    /**
+     * The deck [id] was deleted on another device, and that arrived here (B678). What is up stays up: nobody at this device
+     * asked for it to come down. The person is told, with where to take it down.
+     */
+    fun deletedElsewhere(id: String) {
+        goneElsewhere += id
+        if (asking == id) asking = null
+        if (working == null) tellOrphan()
+    }
+
+    private fun tellOrphan() {
+        val id = state.deck
+        if (id.isBlank() || !goneElsewhere.remove(id)) return
+        orphan = true
+        val words = "“${state.title}” is still up on your site, though its deck was deleted on another device. Take it down in Settings › Your site if you want it gone."
+        said = words
+        h.neue.note = Note(words, lastsMs = 12_000)
     }
 
     /**
@@ -240,6 +268,7 @@ class SitePublisher(private val h: NeueHolders) {
             refresh()
             // Deleted while its guide went up; one that would not come down is not tried again by itself.
             if (failed == null) downIfGone()
+            if (working == null) tellOrphan()
         }
     }
 
