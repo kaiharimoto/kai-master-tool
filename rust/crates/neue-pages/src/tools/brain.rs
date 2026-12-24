@@ -2,6 +2,7 @@
 //! guide, the ledger of numbers and this device's own checks.
 
 use std::cell::OnceCell;
+use std::sync::Arc;
 
 use neue_core::ai::brain::brain_checks::{self, BrainCheck};
 use neue_core::ai::brain::brain_items::{self, BrainItem, Known};

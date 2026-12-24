@@ -149,7 +149,7 @@ pub fn save(window: &Wishes, root: &DataRoot, book: &Playbook) -> Result<(), Str
 pub fn correct(window: &Wishes, deck: &str, draft: &Draft) -> String {
     let (of, draft) = (deck.to_string(), draft.clone());
     window
-        .does(move |app| crate::playbooks::keep(app, &of, &[draft]))
+        .does(move |app| crate::playbooks::keep(app, &of, &[draft], None))
         .unwrap_or_else(|| "Not kept: the window closed.".to_string())
 }
 

@@ -34,4 +34,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **R6.7c** (`rust-work/r67c`): `tools/policy.rs` read at `e761fd917` beside `AiHost.kt` and `ToolTiers.kt`, nothing to send. What
   is left of it for whoever joins next: `3f2e8a86f` (the training's tools), `ce56d1117` and `9f7e2b18b` (the effects'), `8ba59af47`
   and `aafb79a15`. A preset not written is mended here already, as `9f7e2b18b` does it.
+- **Joined on the lead's base of 11:20 UTC** (`fe032db40`), with sound, takes, Present and the crews. Present is in sync now: its
+  last edit is written before a sync or a backup begins, what came is read again, and *On another device* says what sync knows.
 - **Next**: one whole gate over all of it, then what the lead gives.
