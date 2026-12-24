@@ -603,6 +603,12 @@ impl Dialog for Library {
 
     fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
         let mut heard = false;
+        // Opened before the courses were read.
+        let courses = app.held::<Studies>().map(Studies::courses).filter(|now| now.len() != self.courses.len());
+        if let Some(now) = courses {
+            self.courses = now.to_vec();
+            self.look(app);
+        }
         if let Some(Came::Found((all, shown))) = self.looking.as_ref().and_then(Work::next) {
             (self.all, self.shown) = (Rc::new(all), Rc::new(shown));
             heard = true;

@@ -3,11 +3,11 @@
 
 mod common;
 
-use common::ai::{DESK, Made, connection, courses, open, put};
+use common::ai::{DESK, Made, connection, courses, open, put, window};
 use common::window::Window;
 use neue_core::ai::chat::{ToolResult, ToolUse};
 use neue_core::json;
-use neue_pages::ai::course::{Monitor, Studies};
+use neue_pages::ai::course::{Monitor, Studies, replays};
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
@@ -443,4 +443,25 @@ fn a_course_whose_deck_is_gone_is_pointed_at_the_open_one_by_a_press() {
     assert!(!w.has("ai:tune:point:lanterns"), "it has a deck again");
     w.click("ai:tune:replays");
     assert!(w.says("Replays") && w.has("ai:replays:close"));
+}
+
+/// Neither the panel's first frame nor the library waits for the files: both show the courses once they are read.
+#[test]
+fn the_courses_come_in_once_they_are_read() {
+    let (mut w, _) = window((Form::Desk, (1920, 1080), 1.0));
+    let course = file("course")["files"]["ai/courses/lanterns/course.json"].as_str().expect("a course").to_string();
+    write(&w, "ai/courses/lanterns/course.json", &course);
+    hands::set_open(&mut w.hands.app, true);
+    replays::open(&mut w.hands.app);
+    let known = |w: &Window| w.hands.app.held::<Studies>().map(|s| (s.being_read(), s.courses().len()));
+    assert_eq!(known(&w), Some((true, 0)), "nothing is read in the frame that asks");
+    for _ in 0..2000 {
+        if known(&w) == Some((false, 1)) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        w.settled();
+    }
+    assert_eq!(known(&w), Some((false, 1)));
+    assert!(w.hands.app.held::<Studies>().is_some_and(|s| s.current.is_some()), "the one to go on with is on screen");
 }

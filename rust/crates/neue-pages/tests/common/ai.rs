@@ -327,6 +327,11 @@ fn opens(talk: &Value, app: &mut App) {
 /// The courses read again as the files have them, as they are when the app opens.
 pub fn courses(app: &mut App) {
     app.with(|studies: &mut Studies, app| *studies = Studies::make(app));
+    // They are read on a thread of their own.
+    while app.held::<Studies>().is_some_and(Studies::being_read) {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        Studies::hear(app);
+    }
 }
 
 pub const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);

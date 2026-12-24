@@ -1002,6 +1002,8 @@ mod tests {
             "self.again |= self.host.guard(guard, &memory);",
             "self.again |= self.host.start_again(guard, memory::read);",
             "operator.follow(&mut self.host);",
+            // A key held to speak ends as it comes up, whether the hand or the system let go of it.
+            "if event.state == ElementState::Released => {\n                if let Some(name) = keys::name(event.physical_key) {\n                    self.dispatch(Input::LetGo(Some(name)));",
             // The phone's preview is covered or not by itself.
             "std::mem::swap(&mut self.covered, &mut beside.covered);",
             "self.in_preview(|phone| {\n            phone.follow_hidden();",

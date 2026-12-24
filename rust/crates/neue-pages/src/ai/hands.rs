@@ -326,14 +326,16 @@ fn loud(name: Option<&str>) -> bool {
 
 /// After the window is laid out: a reader who let go at the conversation's end is followed on from it.
 ///
-/// The courses kept are read when the panel is first on show. Whether that changes what is drawn.
+/// The courses kept begin to be read when the panel is first on show. Whether that changes what is drawn.
 pub fn settle(app: &mut App) -> bool {
     setup::settle(app);
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.settled());
     }
-    let first = open(app) && app.held::<Studies>().is_none();
-    first && app.with(|studies: &mut Studies, _| studies.current.is_some())
+    if open(app) && app.held::<Studies>().is_none() {
+        app.with(|_: &mut Studies, _| ());
+    }
+    false
 }
 
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
@@ -341,7 +343,8 @@ pub fn hear(app: &mut App) -> bool {
     let campaigns = super::swarm::campaigns::hear(app);
     let lab = super::lab::hear(app);
     let run = app.held::<AiState>().is_some() && AiState::hear(app);
-    campaigns || lab || run
+    let courses = Studies::hear(app);
+    campaigns || lab || run || courses
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.

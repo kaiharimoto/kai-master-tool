@@ -633,7 +633,8 @@ fn nothing_of_a_key_is_copied_or_cut_and_a_press_among_its_dots_is_at_that_lette
         s.w.settled();
         (s, "ai:video:key", "ai:video:show")
     };
-    for (mut s, field, show) in [setup(), videos()] {
+    for first in [true, false] {
+        let (mut s, field, show) = if first { setup() } else { videos() };
         s.w.asked();
         s.w.click(field);
         s.w.typed("lantern");
@@ -641,7 +642,7 @@ fn nothing_of_a_key_is_copied_or_cut_and_a_press_among_its_dots_is_at_that_lette
         // Seven dots: a press at the left of the field is before the first, and one far past them after the last.
         let [left, top, right, foot] = s.w.hands.page.press_at(field).expect("the field");
         let middle = f32::midpoint(top, foot);
-        let mut at = |s: &mut Setup, x: f32| {
+        let at = |s: &mut Setup, x: f32| {
             s.w.click_at((x, middle), neue_pages::desk::Button::Primary);
             s.w.settled();
             s.w.hands.shell.caret(&mut s.w.hands.app).expect("a caret").at
