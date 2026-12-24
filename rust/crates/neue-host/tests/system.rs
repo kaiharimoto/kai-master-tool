@@ -590,3 +590,45 @@ fn an_input_method_and_the_field_agree_on_the_caret() {
     host.written("ab", at(9));
     assert_eq!(host.caret(), Some(at(2)), "never past its end");
 }
+
+/// Over a network that costs, a card shown alone is drawn from what is here (`library?.want(card)` waits); the one whose frame the
+/// person puts their own art in is fetched all the same (`ArtCropDialog.kt`, `library.ensure`).
+#[test]
+fn a_whole_original_is_fetched_over_a_paid_network_for_the_persons_own_art_alone() {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    let mut loaded =
+        builder::load(&builder::Source::Scene(folder.display().to_string())).unwrap_or_else(|why| panic!("{why}"));
+    let address = || Some("https://pictures.invalid/a.jpg".to_string());
+    let mut cards = loaded.app.builder.cards.cards().to_vec();
+    for card in &mut cards {
+        card.image_url = address();
+    }
+    let card = cards[0].clone();
+    let whole = neue_pages::faces::whole(card.id.0);
+    loaded.app.builder.cards = Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    let wanted = Rc::new(RefCell::new(Vec::new()));
+    let pictures: Box<dyn neue_host::Pictures> = Box::new(Wants(Rc::clone(&wanted), Rc::default()));
+    let mut host = Host::new(Fonts::new().expect("the fonts"), loaded, Some(pictures), Box::new(|_| {}));
+    host.app.unmetered = || false;
+    let mut width = 1600;
+    let mut asked = |host: &mut Host| {
+        width = 3201 - width;
+        host.set_window(width, 900, 1.0);
+        host.lay_out();
+        wanted.borrow().contains(&whole)
+    };
+    // Full screen, and as the one a picture is put in. One opened large is the library's to fetch (`Library::want`).
+    assert!(!asked(&mut host), "nothing shows it");
+    neue_pages::showcase::open(&mut host.app, &card);
+    assert!(!asked(&mut host), "full screen");
+    assert!(!host.app.faces.failed(whole), "it waits, and is not taken for none");
+    host.app.faces.want_whole(Some(card.id.0));
+    assert!(asked(&mut host), "the person's own art");
+    host.app.faces.show_whole(Some(card.id.0));
+    assert!(!asked(&mut host));
+    host.app.unmetered = || true;
+    host.app.time += 30_000;
+    assert!(asked(&mut host), "over one that costs nothing");
+    host.dispatch(Input::Key("escape", false, false, false));
+    assert!(!asked(&mut host), "nothing shows it now");
+}

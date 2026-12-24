@@ -80,3 +80,17 @@ fn android_neither_turns_nor_restarts_the_app_as_the_camera_opens() {
         assert_eq!(head.matches(&line).count(), 1, "{what}");
     }
 }
+
+/// Both of a guide's pages are answered with the app's own policy: the one the page carries, and no more.
+#[test]
+fn a_guides_window_says_what_its_pages_may_do() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/GuideActivity.java");
+    let said = java.split("String POLICY =").nth(1).expect("it has one");
+    let said = said.split("\n\n").next().expect("its lines");
+    let policy: String = said.split('"').skip(1).step_by(2).collect();
+    let home = include_str!("../../../../app/neue/src/commonMain/composeResources/files/guide/home.html");
+    let own = home.split("Content-Security-Policy\" content=\"").nth(1).and_then(|rest| rest.split('"').next());
+    assert_eq!(policy, format!("{}; webrtc 'block'", own.expect("the page has one")));
+    assert_eq!(java.matches("singletonMap(\"Content-Security-Policy\", POLICY)").count(), 1);
+    assert_eq!(java.matches("new WebResourceResponse(\"text/html\"").count(), 1, "one way for a page to be answered");
+}
