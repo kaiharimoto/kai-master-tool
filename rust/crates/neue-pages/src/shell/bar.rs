@@ -128,7 +128,7 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
 const BADGE: f32 = 32.0;
 const BADGE_PHONE: f32 = 40.0;
 
-fn badge(kit: &Kit, app: &App, size: f32) -> Node {
+pub(crate) fn badge(kit: &Kit, app: &App, size: f32) -> Node {
     let (name, open) = (&app.settings().ai.name, hands::open(app));
     let tip = if open {
         format!("Close {name}")

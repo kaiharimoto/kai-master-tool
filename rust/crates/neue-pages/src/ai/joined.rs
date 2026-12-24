@@ -60,7 +60,7 @@ fn gives(app: &mut App) {
     });
     // Nobody works in Ai World now: its "Ai is here" comes off, and what it opened is put away.
     if over && app.held::<Worlds>().is_some() {
-        app.with(|worlds: &mut Worlds, _| worlds.desk.turn_end());
+        app.with(|worlds: &mut Worlds, _| worlds.leave());
     }
 }
 
@@ -117,6 +117,8 @@ pub(super) fn answers(app: &mut App, answer: Answer) {
         Answer::Said(words) => Said::Words(words),
     };
     app.with(|host: &mut Host, app| host.say(app, ask, said));
+    // The next of those waiting, if one is.
+    takes(app, false);
 }
 
 /// Whether what waits is a question, which is answered in words.

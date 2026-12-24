@@ -102,8 +102,10 @@ fn does_it(action: DeskAction) -> bool {
             t.key("enter");
             t.window.mentions("good luck") && t.entries() == had + 1
         }
-        // No assistant sits at this table: Y is No response, and Shift Y nothing yet.
+        // With no assistant at this table Y is No response, and Shift Y nothing. What they are where one sits is a test of its
+        // own, over a model.
         DeskAction::DuelAiAnswer | DeskAction::DuelPass => {
+            t.window.hands.app.update_settings(|s| s.ai.enabled = false);
             press(&mut t, action);
             let nothing = t.note().contains("no chain stands");
             t.played("activate m3");
@@ -111,6 +113,7 @@ fn does_it(action: DeskAction) -> bool {
             nothing && t.window.mentions("Robin passes") && t.state().chain.len() == 1
         }
         DeskAction::DuelAiCatchUp => {
+            t.window.hands.app.update_settings(|s| s.ai.enabled = false);
             press(&mut t, action);
             t.entries() == had
         }

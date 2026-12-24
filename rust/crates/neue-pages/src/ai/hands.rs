@@ -312,10 +312,12 @@ pub fn field(app: &App) -> Option<&str> {
     if crate::GUESTS_ALONE {
         return None;
     }
-    if !(open(app) || setting_up(app)) {
+    let ai = app.held::<AiState>()?;
+    // A question of the duel's stands in its log, whether the panel is open or not.
+    let at_the_table = ai.writing == Some(Writing::Own) && app.page() == crate::shell::PageId::Duel;
+    if !(open(app) || setting_up(app) || at_the_table) {
         return None;
     }
-    let ai = app.held::<AiState>()?;
     Some(ai.field()?.text())
 }
 
@@ -589,7 +591,7 @@ pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> 
 }
 
 /// What was chosen and typed in answer to a question, given (`Answer`).
-fn answer(app: &mut App) {
+pub(crate) fn answer(app: &mut App) {
     let Some(ask) = app.held::<AiState>().and_then(|ai| ai.asks.as_ref()) else { return };
     let own = neue_core::kotlin::trim(ask.own.text());
     let all: Vec<&str> = ask.picked.iter().map(String::as_str).chain([own]).filter(|w| !w.is_empty()).collect();
@@ -599,7 +601,7 @@ fn answer(app: &mut App) {
     }
 }
 
-fn choose_option(app: &mut App, at: usize) {
+pub(crate) fn choose_option(app: &mut App, at: usize) {
     let only = app.with(|ai: &mut AiState, _| {
         let ask = ai.asks.as_mut()?;
         let Asked::Question { options, multiple, .. } = &ask.what else { return None };
@@ -691,6 +693,14 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
 
 /// A thought opened or folded, and left so by how it begins.
 fn fold(app: &mut App, at: &str) {
+    if let Some(text) = at.strip_prefix(super::at_table::LOG) {
+        app.with(|ai: &mut AiState, app| {
+            let live = talk::thought_key(&ai.live.reasoning) == text;
+            let open = talk::unfolded(ai, app, text, live);
+            ai.thoughts.insert(text.to_string(), !open);
+        });
+        return;
+    }
     app.with(|ai: &mut AiState, app| {
         let live = at == "live";
         let text = match at.parse::<usize>().ok().and_then(|at| ai.rows().get(at)) {

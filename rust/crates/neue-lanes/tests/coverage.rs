@@ -2833,6 +2833,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/effects/fx_walk.rs", "unread_cond", "fx_walk::unread_effect walks every condition through it"),
     ("duel/effects/fx_walk.rs", "unread_pick", "fx_walk::unread_effect walks every pick through it"),
     ("duel/effects/fx_walk.rs", "unread_op", "fx_walk::unread_effect walks every step through it"),
+    (
+        "duel/turn_start.rs",
+        "FOR_AI",
+        "a cue at the duel's table tells Ai it, which neue-app's table_tests read and table_ai_pins hold",
+    ),
     ("duel/turn_start.rs", "next_for", "TurnStart::next answers through it"),
     ("duel/verbs.rs", "NEVER_SHOWN", "name_of names a card a converted replay never showed with it"),
     ("duel/verbs.rs", "name_of", "DuelTally::of and DuelBattle::words name cards through it"),
@@ -3634,7 +3639,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
     // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
-    // keeps, and a guide's artwork.
+    // keeps, a guide's artwork, and what Ai is told at the duel's table.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
@@ -3646,6 +3651,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "reader/page.rs"),
         ("neue-pages/src", "sync/art.rs"),
         ("neue-pages/src", "tools/training.rs"),
+        ("neue-pages/src", "pages/duel/at_table.rs"),
     ]
     .iter()
     .map(|(folder, file)| {
