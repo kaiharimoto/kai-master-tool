@@ -46,6 +46,8 @@ RISE, IDLE = 30, 10
 # And while it is used: through the last minute of each round's rest alone, before the crew and again after it, this many MB an hour
 # where that has come to more than USED_LEAST in all. The still last hour would flatten what only use lets go.
 USED, USED_LEAST = 12, 10
+# The most MB the crews' part may leave behind, from the last rest before it to the first after.
+CREWS = 60
 # The fewest frames in the busiest minute of a round, and the most seconds the model may be left unasked, by the average, while a
 # crew is at work.
 DRAWN, ASKED = 100, 10
@@ -414,6 +416,9 @@ def read(out):
     if len(quiet) < 3 or not behind:
         wrong.append(f"only {len(quiet)} minutes were at rest: too few to say")
     wrong += of_memory(used, second, behind)
+    left = ends(after)[0][1] - ends(before)[-1][1] if ends(before) and ends(after) else None
+    if left is not None and left > CREWS:
+        wrong.append(f"the crews left {left} MB behind, past {CREWS}")
 
     text = [f"### A night of the Rust app: {did['minutes']} minutes on {sys.platform}", "",
             "**Passed.**" if not wrong else "**Failed.** " + "; ".join(wrong) + ".", ""]
@@ -425,8 +430,7 @@ def read(out):
         tops = max(rows, key=lambda row: row[1])
         text.append(f"| Private memory, first minute, most, last | {rows[0][1]}, {tops[1]} (at {int(tops[0]) // 60} min), {rows[-1][1]} MB |")
     text += [f"| Climb while used, {name} the crew (at most {USED} an hour) | {said(points)} |" for name, points in used]
-    if ends(before) and ends(after):
-        text.append(f"| What the crew's part left | {ends(after)[0][1] - ends(before)[-1][1]:+} MB |")
+    text.append(f"| What the crews' part left (at most {CREWS} MB) | {'not known' if left is None else f'{left:+} MB'} |")
     text += [f"| Climb over the second half (at most {RISE} MB) | {said(second)} |",
              f"| Climb in the last part alone, behind (at most {IDLE} MB) | {said(behind)} |",
              f"| Minutes at rest, and frames drawn in them | {len(quiet)}, {sum(row[2] or 0 for row, _ in quiet)} |",

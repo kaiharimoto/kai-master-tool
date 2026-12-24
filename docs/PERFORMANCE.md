@@ -1068,20 +1068,29 @@ A night is 300 minutes, and a shorter one is the same made smaller. Everything i
 
 | When | Why so |
 | --- | --- |
-| Private memory rises more than 30 MB over the second half, by a line through the minutes at rest | On Linux it rose by nothing there once a crew had run, and a crew brings about 10 MB once. Kotlin's leak at rest was 6 MB a second: 54,000 MB. One of 12 MB an hour is found |
-| It rises more than 10 MB in the last part | Nothing is done then, so nothing should be kept |
+| Private memory rises more than 30 MB over the second half, by a line through the minutes at rest | On Linux it rose by 4 there. Kotlin's leak at rest was 6 MB a second: 54,000 MB. One of 12 MB an hour is found |
+| It rises more than 10 MB in the last part | Nothing is done then, so nothing should be kept. On Linux it rose by nothing |
+| It climbs more than 12 MB an hour while the app is used: a line through the last minute of each round's rest, before the crew and again after it, that comes to more than 10 MB | A leak only of what is used is flattened by the still last hour. On Linux the last six rounds before the crew all ended on 173 MB |
+| The crews leave more than 60 MB behind | Five on Linux left 24: 14 came with the first, and 1 with the last. Twelve in an hour should come to less than twice that |
 | A frame is drawn at rest | From 130 seconds after the last touch: the app is awake for a minute, and a line counts the minute before it. While a crew works its words are drawn, so those minutes are not counted. World is never left on show, for its clock is drawn as each minute begins |
 | The log does not end in "closed", or the app ended by itself | |
-| No page was turned, no crew worked, or nothing stood in front of it | A night in which nothing happened proves nothing |
+| The log misses a minute, or a minute does not say its frames | A hang writes nothing, and what is not said is not nought |
+| A round showed another page than was turned to or drew nothing, the crews asked the model less than once in ten seconds, something was refused, or nothing stood in front of it | A night in which nothing happened proves nothing |
 
 `tools/soak/night-linux.sh` runs it here, and `rust-soak.yml` on Windows or Linux, started by hand. `tools/soak/test_night.py` has what the
 reading passes and refuses.
 
 **Linux, 24 December 2026** (four processors, 1600 by 900, drawn by the processor):
 
-| Minutes | Private MB: first, most, last | Rise in the second half, and in the last part | Frames at rest | Frames in the busiest minute |
-| --- | --- | --- | --- | --- |
-| 30 | 180, 192, 192 | 0 and 0 MB | 0 in 5 minutes | 3,722 |
+| Minutes | Private MB: first, most, last | Rise in the second half, and in the last part | Crews, and what they left | Frames at rest | Frames in the busiest minute |
+| --- | --- | --- | --- | --- | --- |
+| 30 | 165, 179, 179 | 10 and 0 MB | 2, 12 MB | 0 in 3 minutes | 3,822 |
+| 120 | 171, 198, 198 | 4 and 0 MB | 5, 24 MB | 0 in 30 minutes | 3,999 |
+
+The longer one was made before the lines through its use, the pages of each round and the model's answers were read: by hand, it
+showed the right page in each round and gained 1 MB in use beside its crews.
+With no leak and 15 MB of chance in each round, the line through its use fails about one night in eight (the review's count). If Windows
+shows such a spread, compare like rounds with like.
 
 Windows has not run it yet, and a runner has no graphics card. The Rust app draws by the processor on every desk, so that is how it draws
 on kai's too.
