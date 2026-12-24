@@ -5,6 +5,7 @@ mod common;
 
 use std::sync::Arc;
 
+use common::lounge::Door;
 use common::mouth::{Mouth, until};
 use common::takes::MadeUp;
 use common::window::Window;
@@ -14,14 +15,18 @@ use neue_core::stored::generated::NeueTheme;
 use neue_pages::ai::{hands, hearing};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::lounge::center::{self, Center, PASSCODE};
 use neue_pages::menus::Ask;
 use neue_pages::present::takes::recorded_with;
 use neue_pages::shell::PageId;
 use neue_pages::start;
+use neue_store::secrets::Secrets;
 use neue_takes::capture::Capture;
 
 const PHONE: Form = Form::Phone { tall: true };
 const BODY: &str = "scroll:dialog:start";
+const PASS: &str = "start:lounge:passcode";
+const KEEPS: &str = "start:lounge:keep";
 const WELCOME: &str = "Welcome to Neue Master Tool";
 
 /// A window of version 0.4.0 with nothing seen and no decks, as someone new opens it.
@@ -33,8 +38,16 @@ fn sized(form: Form, size: (i32, i32), density: f32) -> Window {
     window
 }
 
+/// The same at a desk, which has a way to a door.
 fn desk() -> Window {
-    sized(Form::Desk, (1920, 1080), 1.0)
+    let mut window = sized(Form::Desk, (1920, 1080), 1.0);
+    with_a_door(&mut window);
+    window
+}
+
+fn with_a_door(window: &mut Window) {
+    let secrets = Secrets::new(window.hands.app.folder.clone().expect("a folder"), None);
+    center::opened_by(&mut window.hands.app, Box::new(Door::default()), secrets);
 }
 
 fn offered(window: &mut Window, again: bool) {
@@ -77,7 +90,7 @@ const ALL: [&str; 11] = [
 ];
 
 #[test]
-fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
+fn someone_new_hears_of_everything_in_order_and_marks_each() {
     let mut window = desk();
     offered(&mut window, false);
     assert!(start::open(&window.hands.app));
@@ -86,7 +99,7 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
     window.is_set(&[("l", "01"), ("tm", "Paper or ink"), ("lq", "02"), ("tq", "What you play")]);
     assert!(!window.has("start:back") && !window.has("start:skip") && window.has("start:next"));
     assert_eq!(seen(&window), "", "it is seen once it is over, and no sooner");
-    // Each in turn: what it is called over it, and what it says where its part is not here.
+    // Each in turn, and what it is called over it.
     let titles = [
         "What do you play?",
         "Bring your decks",
@@ -103,8 +116,6 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
         window.click("start:next");
         window.is_set(&[("lq", &format!("{at} of 11")), ("T", title)]);
         assert!(!window.says("Welcome.") && window.has("start:back") && window.has("start:skip"));
-        let absent = window.says("Not in this version yet. The app you have now has it.");
-        assert_eq!(absent, title == "Duel friends from their browsers", "{title}");
         window.is_set(&[
             ("l", &format!("{:02}", at - 1)),
             ("t", ALL[at - 2]),
@@ -113,18 +124,14 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
         ]);
     }
     assert!(window.says("Done") && !window.says("Next"));
-    assert_eq!(
-        done(&window),
-        ["look", "play", "decks", "sync", "ai", "art", "voice", "world", "record"],
-        "one that is not here is offered when it comes"
-    );
+    assert_eq!(done(&window), ["look", "play", "decks", "sync", "ai", "art", "voice", "world", "record", "lounge"]);
     let wakes = window.hands.shell.wakes(&window.hands.app, window.hands.clock + 60_000);
     assert_eq!(wakes, None, "nothing of it asks for a frame");
     window.click("start:next");
     assert!(!start::open(&window.hands.app) && window.hands.shell.page() == PageId::Builder);
     assert_eq!(seen(&window), "0.4.0");
     assert!(window.hands.app.take_unsaved(), "and that is kept");
-    // Opened again there is nothing to say, though what is not here was never done.
+    // Opened again there is nothing to say.
     offered(&mut window, false);
     assert!(!start::open(&window.hands.app) && !window.hands.app.unsaved());
 }
@@ -134,18 +141,18 @@ fn someone_updating_hears_only_of_what_came_since() {
     let mut window = desk();
     window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
     offered(&mut window, false);
-    let since = ["Every device", "Ai", "Keys and voice", "Ai World", "Camera", "Seminars"];
+    let since = ["Every device", "Ai", "Keys and voice", "Ai World", "Camera", "The Lounge", "Seminars"];
     assert_eq!(listed(&window), since, "all came with 0.4.0");
     for _ in since {
         window.click("start:skip");
     }
-    let six = ["sync", "ai", "voice", "world", "record", "seminar"].map(str::to_string);
-    assert_eq!((done(&window), seen(&window).as_str()), (six.to_vec(), "0.4.0"));
+    let seven = ["sync", "ai", "voice", "world", "record", "lounge", "seminar"].map(str::to_string);
+    assert_eq!((done(&window), seen(&window).as_str()), (seven.to_vec(), "0.4.0"));
     // With nothing new since, the version is simply seen.
     let mut window = desk();
     window.hands.app.update_settings(|s| {
         s.start.seen = "0.3.9".into();
-        s.start.done = ["sync", "ai", "voice", "world", "record", "seminar"].map(String::from).to_vec();
+        s.start.done = ["sync", "ai", "voice", "world", "record", "lounge", "seminar"].map(String::from).to_vec();
     });
     window.hands.app.take_unsaved();
     offered(&mut window, false);
@@ -191,10 +198,17 @@ fn someone_new_on_a_phone_hears_nothing_of_what_a_phone_never_has() {
         said.extend(window.said().into_iter().filter(|said| {
             ["Duel by keys and voice", "Record deck profiles with your camera"].contains(&said.as_str())
         }));
+        if !said.is_empty() {
+            // What is there to record with is found on a thread, and makes the step taller than the window.
+            until(&mut window, "the camera", |window| window.mentions("Made-up eye"));
+            let (_, most) = window.hands.page.scroll(BODY).expect("the step");
+            window.hands.app.scrolls.insert(BODY.into(), most as f32);
+            window.settled();
+        }
         window.tap("start:next");
     }
     assert_eq!(said, ["Record deck profiles with your camera"]);
-    assert!(!start::open(&window.hands.app));
+    assert!(!start::open(&window.hands.app), "{:?}", window.said());
 }
 
 #[test]
@@ -471,6 +485,7 @@ fn a_finger_runs_a_step_up_and_a_row_across_whichever_way_it_goes() {
 #[test]
 fn a_phone_of_360_dp_holds_every_step_and_scrolls_a_row_too_long_for_it() {
     let mut window = sized(PHONE, (360, 640), 1.0);
+    with_a_door(&mut window);
     offered(&mut window, false);
     for at in 1..=11 {
         assert!(window.says(&format!("{at} of 11")), "{at}: {:?}", window.said());
@@ -526,6 +541,55 @@ fn ai_is_set_up_from_its_step_and_the_next_waits_under_it() {
     window.click("start:ai:off");
     window.settled();
     assert!(!window.hands.app.settings().ai.enabled && window.says("What do you play?") && !window.has("ai:badge"));
+}
+
+#[test]
+fn the_lounges_passcode_is_kept_from_its_step_and_no_other_way() {
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Lounge, StartStep::Seminar], 0);
+    window.settled();
+    window.is_set(&[("T", "Duel friends from their browsers"), ("l", "Passcode")]);
+    assert!(window.mentions("sit down at your tables") && window.mentions("At least eight characters"));
+    let kept = |window: &Window| window.hands.app.held::<Center>().is_some_and(|center| center.has_passcode);
+    window.click(KEEPS);
+    assert!(window.says("1 of 2") && !kept(&window), "with nothing typed it does nothing");
+    window.click(PASS);
+    window.typed("lantern");
+    assert!(!window.mentions("lantern"), "it is never drawn: {:?}", window.said());
+    window.click(KEEPS);
+    let short = "At least 8 characters: it stands between the internet and this computer";
+    assert!(window.says(short) && window.says("1 of 2") && !kept(&window), "{:?}", window.said());
+    window.click(PASS);
+    window.typed("s");
+    assert!(!window.says(short), "what was wrong with it is not said of another");
+    window.click(KEEPS);
+    assert!(window.says("2 of 2") && window.says("Teach Ai in a seminar"));
+    until(&mut window, "the passcode", |window| kept(window));
+    let secrets = Secrets::new(window.hands.app.folder.clone().expect("a folder"), None);
+    assert!(secrets.get(PASSCODE).is_some_and(|hash| !hash.contains("lantern")), "its hash alone");
+    assert_eq!(done(&window), ["lounge"]);
+    // Back at it nothing of what was typed is there; and once a passcode is kept the step is not offered.
+    window.click("start:back");
+    assert!(window.mentions("At least eight characters"));
+    window.click("start:later");
+    offered(&mut window, true);
+    assert!(!listed(&window).contains(&"The Lounge".to_string()));
+}
+
+#[test]
+fn the_lounge_is_put_off_with_nothing_kept() {
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Lounge, StartStep::Seminar], 0);
+    window.settled();
+    window.click(PASS);
+    window.typed("a passcode never kept");
+    window.click("start:enough");
+    assert!(window.says("2 of 2"));
+    assert!(!center::has_passcode(&window.hands.app));
+    // Without a way to a door it is not offered at all.
+    let mut window = sized(Form::Desk, (1920, 1080), 1.0);
+    offered(&mut window, false);
+    assert!(!listed(&window).contains(&"The Lounge".to_string()));
 }
 
 #[test]
@@ -624,7 +688,11 @@ fn the_speech_model_is_fetched_from_its_step_or_typing_is_enough() {
     Mouth::given(&mut window.hands.app);
     window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
     offered(&mut window, false);
-    assert_eq!(listed(&window), ["Every device", "Ai", "Ai World", "Camera"], "what else came with 0.4.0");
+    assert_eq!(
+        listed(&window),
+        ["Every device", "Ai", "Ai World", "Camera", "The Lounge"],
+        "what else came with 0.4.0"
+    );
     // A seminar's step is the same choice in its own words.
     let mut window = desk();
     let mouth = Mouth::given(&mut window.hands.app);

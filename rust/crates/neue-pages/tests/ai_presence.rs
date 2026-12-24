@@ -9,6 +9,7 @@ use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::avatar::expression::Expression;
 use neue_core::ai::chat::{ToolResult, ToolUse};
 use neue_core::json::Object;
+use neue_core::start::start_steps::StartStep;
 use neue_pages::ai::face::{hold_still, worn};
 use neue_pages::ai::hands;
 use neue_pages::ai::run::{Asked, Problem, Told};
@@ -18,6 +19,7 @@ use neue_pages::chessy::takeover::Takeovers;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::shell::PageId;
+use neue_pages::start;
 use neue_pages::tools::{Host, Worked};
 
 const PHONE: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (1080, 2400), 2.625);
@@ -175,6 +177,20 @@ fn the_faces_of_an_open_panel_step_together_and_never_more_than_sixty_times_a_se
         ticks += 1;
     }
     assert!((60..=630).contains(&ticks), "{ticks} in ten seconds");
+}
+
+#[test]
+fn under_the_first_setup_no_face_moves_and_it_does_again_once_that_is_over() {
+    let mut w = alive(Window::bare(Form::Desk, (1600, 900), 1.0));
+    w.settled();
+    let asks = |w: &Window| w.hands.shell.wakes(&w.hands.app, w.hands.clock);
+    assert!(asks(&w).is_some());
+    start::show(&mut w.hands.app, vec![StartStep::Look], 0);
+    w.settled();
+    assert_eq!(asks(&w), None);
+    w.click("start:later");
+    w.settled();
+    assert!(asks(&w).is_some());
 }
 
 #[test]

@@ -3,16 +3,14 @@
 //! made there and then. Skip never asks again; Later, and Esc and Back, puts the whole of it away until Settings shows it
 //! again.
 //!
-//! The preview's versions are its own, so its steps arrive in versions of its own ([`arrived`]). A step whose part is not
-//! here yet is told to someone new, in its place among the others, with nothing to choose; it is never marked done, so it is
-//! offered once its part arrives.
+//! The preview's versions are its own, so its steps arrive in versions of its own ([`arrived`]).
 
 use neue_core::deck::play_choice::PlayChoice;
 use neue_core::kotlin;
 use neue_core::start::start_steps::{self as steps, StartState, StartStep};
 use neue_core::stored::generated::{NeueTheme, StartPrefs};
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
@@ -21,8 +19,9 @@ use crate::ai::{hands, hearing, voice};
 use crate::art_library;
 use crate::desk::Input;
 use crate::legality;
+use crate::lounge::center;
 use crate::menus::Ask;
-use crate::pages::{SyncStep, devices};
+use crate::pages::{LoungeStep, SyncStep, devices};
 use crate::parts::{self, Writing, Wrote};
 use crate::rules;
 use crate::shell::{After, App, Dialog, Drawn, Field, Held, PageId, Stands};
@@ -53,37 +52,31 @@ const RECORDS: &str = "start:record";
 const NEXT_TOO: &str = "start:enough";
 const ART_ALL: &str = "start:art:all";
 const ART_NONE: &str = "start:art:none";
+/// The Lounge's passcode kept as it is typed.
+const KEEPS: &str = "start:lounge:keep";
 
 /// How wide a window is that lists the steps beside the one in hand, in dp.
 const WIDE: f32 = 840.0;
 /// A card's foils (`Foils.all`), as each is kept and as it is called.
 const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"), ("off", "Off")];
-/// Said in the place of the choice of a step whose part is not here.
-const ABSENT: &str = "Not in this version yet. The app you have now has it.";
 
-/// The version of the preview that brought a step, and none for one whose part it has not got.
-fn arrived(step: StartStep) -> Option<&'static str> {
+/// The version of the preview that brought a step.
+fn arrived(step: StartStep) -> &'static str {
     match step {
-        StartStep::Look | StartStep::Play | StartStep::Decks => Some("0.0.0"),
+        StartStep::Look | StartStep::Play | StartStep::Decks => "0.0.0",
         StartStep::Sync
         | StartStep::Ai
         | StartStep::Voice
         | StartStep::World
         | StartStep::Record
-        | StartStep::Seminar => Some("0.4.0"),
-        StartStep::Art => Some("0.5.0"),
-        StartStep::Lounge => None,
+        | StartStep::Lounge
+        | StartStep::Seminar => "0.4.0",
+        StartStep::Art => "0.5.0",
     }
 }
 
-/// Whether a step's part is here.
-fn here(step: StartStep) -> bool {
-    arrived(step).is_some()
-}
-
 /// What is set up here already (`startState`). A step whose part this kind of device never has is ready there, as Kotlin
-/// says it: only a desk downloads a speech model, runs Python, opens a Lounge or records a seminar. One whose part this
-/// version has not got yet is not said to be ready: someone new hears of it.
+/// says it: only a desk downloads a speech model, runs Python, opens a Lounge or records a seminar.
 fn state(app: &App) -> StartState {
     let (settings, hand_held) = (app.settings(), app.android);
     let writes_out = hand_held || app.held::<Sound>().is_some_and(|sound| sound.writes_out(hearing::model(app)));
@@ -97,7 +90,7 @@ fn state(app: &App) -> StartState {
         world_ready: hand_held || settings.world.python,
         rules_chosen: settings.genesys || !kotlin::is_blank(&settings.legal_as_of),
         record_ready: !devices::can(app) || settings.record.chosen,
-        lounge_ready: hand_held,
+        lounge_ready: !center::available(app) || center::has_passcode(app),
         seminar_ready: writes_out,
     }
 }
@@ -112,7 +105,7 @@ fn nothing_seen() -> StartPrefs {
 pub fn offer(app: &mut App, again: bool) {
     let (state, kept) = (state(app), if again { nothing_seen() } else { app.settings().start.clone() });
     // A version nobody could have written is no reason not to open.
-    let due = steps::pending_in(&app.version, &kept, &state, arrived).unwrap_or_default();
+    let due = steps::pending_in(&app.version, &kept, &state, |step| Some(arrived(step))).unwrap_or_default();
     if due.is_empty() {
         seen(app);
     } else {
@@ -129,8 +122,17 @@ pub fn show(app: &mut App, steps: Vec<StartStep>, at: usize) {
     app.scrolls.remove(BODY);
     let cap = app.settings().genesys_cap.to_string();
     let at = at.min(steps.len() - 1);
-    let mut setup =
-        Setup { steps, at, fresh, past: false, cap, writing: None, sync: SyncStep::default(), camera: None };
+    let mut setup = Setup {
+        steps,
+        at,
+        fresh,
+        past: false,
+        cap,
+        writing: None,
+        sync: SyncStep::default(),
+        lounge: LoungeStep::default(),
+        camera: None,
+    };
     setup.meets(app);
     app.open_dialog(setup);
 }
@@ -187,6 +189,8 @@ struct Setup {
     writing: Option<Writing>,
     /// What is written in Device sync's settings.
     sync: SyncStep,
+    /// What is written in the Lounge's step.
+    lounge: LoungeStep,
     /// The camera's step, while it is in hand.
     camera: Option<devices::Step>,
 }
@@ -212,26 +216,35 @@ fn said(step: StartStep, name: &str) -> (String, String) {
 impl Setup {
     /// What is left of it where it was.
     fn nothing() -> Self {
-        let (writing, sync, cap) = (None, SyncStep::default(), String::new());
-        Setup { steps: vec![StartStep::Look], at: 0, fresh: false, past: false, cap, writing, sync, camera: None }
+        Setup {
+            steps: vec![StartStep::Look],
+            at: 0,
+            fresh: false,
+            past: false,
+            cap: String::new(),
+            writing: None,
+            sync: SyncStep::default(),
+            lounge: LoungeStep::default(),
+            camera: None,
+        }
     }
 
     fn step(&self) -> StartStep {
         self.steps[self.at]
     }
 
-    /// The step in hand met: only the camera's has anything to look for.
+    /// The step in hand met, with nothing written in it yet: only the camera's has anything to look for.
     fn meets(&mut self, app: &mut App) {
-        self.camera = (self.step() == StartStep::Record && here(StartStep::Record)).then(|| devices::Step::new(app));
+        (self.sync, self.lounge) = (SyncStep::default(), LoungeStep::default());
+        self.camera = (self.step() == StartStep::Record).then(|| devices::Step::new(app));
     }
 
-    /// `next(done)`: the step marked done, where its part is here to be done, and the next taken up; after the last, the
+    /// `next(done)`: the step marked done and the next taken up; after the last, the
     /// setup is over.
     fn next(&mut self, app: &mut App) -> After {
         self.writing = None;
-        self.sync = SyncStep::default();
         let step = self.step();
-        if here(step) && !app.settings().start.done.iter().any(|done| done == step.id()) {
+        if !app.settings().start.done.iter().any(|done| done == step.id()) {
             app.update_settings(|s| s.start.done.push(step.id().to_string()));
         }
         if self.at + 1 < self.steps.len() {
@@ -254,7 +267,11 @@ impl Setup {
     /// The cap's field, once the keys did something to it.
     fn took(&mut self, app: &mut App, input: &Input<'_>) -> bool {
         let Some(writing) = &mut self.writing else {
-            return self.step() == StartStep::Sync && self.sync.takes(app, input);
+            return match self.step() {
+                StartStep::Sync => self.sync.takes(app, input),
+                StartStep::Lounge => self.lounge.takes(app, input),
+                _ => false,
+            };
         };
         match writing.takes(input) {
             Wrote::Nothing => return false,
@@ -435,12 +452,7 @@ impl Sheet<'_> {
                 ]));
                 self.column(16.0, said)
             }
-            StartStep::Lounge => {
-                let mut said = self.told(step);
-                // As tall as the choice it stands for.
-                said.push(self.quiet(ABSENT).with(Modifier::HeightIn(self.kit.line(), INFINITY)));
-                self.column(16.0, said)
-            }
+            StartStep::Lounge => self.lounge(),
         }
     }
 
@@ -588,7 +600,26 @@ impl Sheet<'_> {
         )
     }
 
-    /// What Kotlin says of a step whose part is not here yet.
+    /// The Lounge: a passcode is all it needs to open; the address and the tunnel are Settings'.
+    fn lounge(&self) -> Node {
+        let step = &self.setup.lounge;
+        let mut parts = self.told(StartStep::Lounge);
+        parts.extend(step.draw(self.kit, self.app));
+        let empty = !step.typed(self.app);
+        let keep = ActionStyle { disabled: empty, ..ActionStyle::default() };
+        let press = Press::new(KEEPS).unless(empty, Some("Type a passcode first"));
+        parts.push(self.actions(vec![
+            self.kit.action("Keep this passcode", keep).pressing(press),
+            self.action(NEXT_TOO, "Later", false),
+        ]));
+        parts.push(self.quiet(
+            "The address friends open and Cloudflare's tunnel are in Settings \u{203a} The Lounge; docs/LOUNGE.md walks \
+             through them. Open it from Duel \u{203a} New duel \u{203a} The Lounge.",
+        ));
+        self.column(16.0, parts)
+    }
+
+    /// What some of the steps begin with.
     fn told(&self, step: StartStep) -> Vec<Node> {
         let name = &self.app.settings().ai.name;
         let words: Vec<String> = match step {
@@ -659,6 +690,9 @@ impl Dialog for Setup {
         if self.step() == StartStep::Sync && self.sync.chose(app, name) {
             return After::Stays;
         }
+        if self.step() == StartStep::Lounge && self.lounge.chose(app, name) {
+            return After::Stays;
+        }
         if let Some(theme) = at(name, THEME) {
             let theme = if theme == 0 { NeueTheme::Paper } else { NeueTheme::Ink };
             if app.settings().theme != theme {
@@ -679,7 +713,6 @@ impl Dialog for Setup {
                     return After::Closes;
                 }
                 BACK => {
-                    self.sync = SyncStep::default();
                     self.at = self.at.saturating_sub(1);
                     self.meets(app);
                 }
@@ -716,6 +749,11 @@ impl Dialog for Setup {
                     hearing::fetch(app, true);
                     return self.next(app);
                 }
+                KEEPS => {
+                    if self.lounge.keeps(app) {
+                        return self.next(app);
+                    }
+                }
                 ART_ALL => {
                     art_library::download_all(app);
                     return self.next(app);
@@ -749,10 +787,14 @@ impl Dialog for Setup {
     }
 
     fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
-        parts::edits(&mut self.writing, change) || self.sync.edits(change)
+        parts::edits(&mut self.writing, change) || self.sync.edits(change) || self.lounge.edits(change)
     }
 
     fn field(&self) -> Option<&str> {
-        self.writing.as_ref().map(|writing| writing.field.text()).or_else(|| self.sync.field())
+        self.writing
+            .as_ref()
+            .map(|writing| writing.field.text())
+            .or_else(|| self.sync.field())
+            .or_else(|| self.lounge.field())
     }
 }
