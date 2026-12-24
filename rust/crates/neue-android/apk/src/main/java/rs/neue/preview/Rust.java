@@ -24,6 +24,9 @@ final class Rust {
     /** The app's version and the device in a line, for every crash after. */
     static native void started(String version, String system);
 
+    /** Who shuts the person's keys away ({@link Keys}), for Rust to ask on any thread. */
+    static native void keys(Class<?> keys);
+
     /** Android's certificate verifier made ready for the preview's one way out; whether it is. */
     static native boolean initNet(Context context);
 

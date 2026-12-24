@@ -14,7 +14,7 @@ use std::num::NonZeroU32;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use android_activity::{AndroidApp, AndroidAppWaker, ndk_sys};
 use glutin::config::{Config, ConfigTemplate};
@@ -22,7 +22,7 @@ use glutin::context::{ContextAttributes, NotCurrentContext};
 use glutin::display::{Display, DisplayApiPreference, GlDisplay};
 use glutin::surface::{Surface, SurfaceAttributesBuilder, WindowSurface};
 use jni::errors::LogErrorAndDefault;
-use jni::objects::{JClass, JFloatArray, JObject, JObjectArray, JString, JValue};
+use jni::objects::{Global, JByteArray, JClass, JFloatArray, JObject, JObjectArray, JString, JValue};
 use jni::{EnvUnowned, JavaVM, jni_sig, jni_str};
 use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
 
@@ -192,6 +192,41 @@ pub extern "system" fn Java_rs_neue_preview_Rust_started<'local>(
         Ok(())
     })
     .resolve::<LogErrorAndDefault>();
+}
+
+/// `Keys.java`'s class, held from when the library was loaded: a thread of Rust's own finds only the system's classes.
+static KEYS: OnceLock<Global<JClass<'static>>> = OnceLock::new();
+
+/// `Rust.keys(Keys.class)`: who shuts the person's keys away.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_keys<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    keys: JClass<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let _ = KEYS.set(env.new_global_ref(keys)?);
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `Keys.shut(bytes)`, or `Keys.open(bytes)`: what the Android Keystore makes of them; none when it would not, with nothing
+/// said of why, since a word of it could be a word of theirs.
+#[allow(dead_code)] // The store of keys asks it (`neue-store`'s `Seal`), and comes with the branch it is on.
+pub fn keystore(open: bool, bytes: &[u8]) -> Option<Vec<u8>> {
+    let (vm, keys) = (JavaVM::singleton().ok()?, KEYS.get()?);
+    let how = if open { jni_str!("open") } else { jni_str!("shut") };
+    let made = vm.attach_current_thread(|env| -> jni::errors::Result<Option<Vec<u8>>> {
+        let bytes = env.byte_array_from_slice(bytes)?;
+        let made = env.call_static_method(keys, how, jni_sig!("([B)[B"), &[JValue::Object(&bytes)])?.l()?;
+        if made.is_null() {
+            return Ok(None);
+        }
+        let made = JByteArray::cast_local(env, made)?;
+        env.convert_byte_array(&made).map(Some)
+    });
+    made.ok().flatten()
 }
 
 /// `Rust.initNet(context)`: Android's certificate verifier made ready for the preview's one way out, before a request.

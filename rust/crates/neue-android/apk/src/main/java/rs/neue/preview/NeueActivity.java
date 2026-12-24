@@ -70,6 +70,7 @@ public final class NeueActivity extends GameActivity {
         // Loaded before GameActivity loads it, so the natives below answer from the first key and inset.
         System.loadLibrary("neue_android");
         Rust.loadedNow();
+        Rust.keys(Keys.class);
     }
 
     /** What Rust asks ({@code src/asks.rs}'s {@code what}). */

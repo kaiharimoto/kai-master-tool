@@ -37,14 +37,13 @@
     is made small (a Turkish capital I with a dot) shifts every place after it: a title loses a letter, and near the page's
     end it throws. Rust does the same but never throws.
   - Reviewed: critic A read the first part (up to `8a6e94ae9`); its five points are mended at `f9cb7ca13`, and it is asked to
-    look again, and at what came after. Android's clippy is clean on both crates. No small mistakes are planted by this
-    session over R6.7b's files yet: `tools/mistakes` before the slice is handed over.
+    look again, and at what came after. Android's clippy is clean on both crates.
   - **The seam with Ai's panel** (R7.8b, `rust-work/r713`, `neue-pages/src/ai/run.rs`), proposed by it and answered with four
-    changes, not yet agreed: the run holds and saves the conversation and gives it whole at each change
+    changes, all agreed: the run holds and saves the conversation and gives it whole at each change
     (`Told::Session`); `stop` gives it back as the stop left it, at once; `Told::Over` ends a run that was not stopped;
     `Begin` takes the settings of that moment. The queue is taken between steps and never after a stop.
   - Done: **Anthropic's wire** (`neue-core/src/ai/wire/anthropic*.rs`, `jackson.rs`; `neue-ai/src/anthropic.rs`), with the
-    advisor's. Lanes `anthropic-request` (114 cases) and `anthropic-stream` (935). `:core`'s tests compile Neue's own
+    advisor's. Lanes `anthropic-request` (336 cases) and `anthropic-stream` (1,135). `:core`'s tests compile Neue's own
     `AnthropicBackend.kt` and `AnthropicAdvisor.kt` as they stand (a task in `app/core/build.gradle.kts`), with the official
     library as a test's dependency; the library's own request and reading are what is recorded, its client replaced by one
     that reads and writes memory (`MadeUpAnthropic.kt`). So nothing here needs Google's Maven or a network.
@@ -65,11 +64,36 @@
       person, for a page) should wait on that same `Stop` (`Stop::also`, `Stop::wait`), though a stop never waits for it.
     - Its `Told` is `neue-pages/src/ai/run.rs`'s without the asks, which are the tools' and R6.7c's to add. An empty
       `Status` says the last one is over. A failure is told once, in `Over`.
-    - Left: the helpers' own requests (the fact-check, `delegate`, `consult`), a fresh start that carries a summary,
-      keeping a new picture, what a crew's profile lets its root reach, `tell_claude`.
+    - `Talk::change` changes the conversation under way, which nobody else may: the run writes its own over any other. Whoever
+      holds the queue keeps a batch it gave until an `Appended` turn with queued words comes.
+    - `Work::Correction` answers a fact-check's correction: at the duel table it is offered the tools that look and talk alone,
+      and any other is refused though it be called (a safety rule, the red team's R11). `Work::Fresh` sums a conversation up
+      for a new one.
+  - Done: **the helpers** (`neue-ai/src/helper.rs`): the check of an answer (`check`, `due`, `kept`; the logic is
+    `neue-core/src/ai/check/fact_check.rs`, lane `fact-check`), `delegate` and `consult` as they run where no crew does.
+    What a helper was not offered is refused before the tools hear of it.
+  - Done: a picture shown in a conversation (`Talks::put_picture`).
+  - Done: Android's half of the keys: `Keys.java` (AES-GCM under a key of the Android Keystore, the file laid out as Kotlin
+    lays it out) and its door, `platform::keystore`. Tried on a desk against a stand-in Keystore; **not yet built or run on
+    Android**. Where `neue-store`'s `secrets.rs` comes in, `Seal` is those two calls. When the Keystore has lost its key the
+    file can never be opened, and the store refuses to write over it: somebody has to say so to the person and offer to
+    start anew.
+  - **Three safety rules this slice does not hold yet, R6.7d's**: what a crew's profile lets its root reach (its tools and the
+    provider's own web: `profile.offersOutward`, `profile.serverWeb`); the mark on a root whose provider read the web itself
+    (`crews.reviews.taint`); and that a fresh start takes over what the old conversation had read from outside
+    (`crews.reviews.carry`). `tell_claude` is offered to nobody until the operator's line is built.
+  - **Rust is apart from Kotlin on purpose**, each until Kotlin's mend comes from `hunt/ai`: an error in the middle of an
+    answer says what it is, and an answer another model took over is read by the table on Anthropic's page
+    (`AnthropicStream::as_kotlin` is what the lane asks for; take it out then); an answer ends at `[DONE]`; a call with no id
+    is given one no other day's is. **For that merge**: give the `[DONE]` line to the stream first and end on its `done()`.
+  - Not transcribed: `AiEndToEndTest`'s tests that need the tools (R6.7c) and `ProviderMixTest` (crews, R6.7d).
+  - **Checked**: wrong ports, all caught: 40 in `anthropic-request`, 71 in `anthropic-stream`, 32 in `fact-check`, 5 in
+    `ai-strength`. Random inputs 0 to 399 of each kind on the first three. Another maths library: 7 lanes, 0 differing. About
+    85 mistakes planted by hand in `neue-ai` and `live.rs`: one got through that no test can hold for sure (whether a
+    request is let go of before or after its end is told).
   - The command-line apps and the MCP server are the session's on `rust-work/r67b-apps`, which kept one of the two versions:
     take its files for `program.rs`, `programs.rs` and `cli.rs` when it is merged.
-  - Found in Kotlin, in Anthropic's wire (ported as they are, but the first): with an advisor the request says `fallbacks`
+  - Found in Kotlin, in Anthropic's wire (the second and third not followed, see above): with an advisor the request says `fallbacks`
     twice; an error in the middle of a stream ("Overloaded") reads as "Anthropic answered 200" and is not tried again;
     a `fallback` block, or any block the library has no name for, fails the whole answer at its end on the plain wire,
     though the plain request asks for fallbacks; and the network's failures name `api.anthropic.com` whatever the address.
