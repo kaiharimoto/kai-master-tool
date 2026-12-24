@@ -911,3 +911,46 @@ fn what_is_typed_in_the_panel_is_its_own_on_every_page_whatever_its_letters_do_t
     w.typed("a lamp, for 2");
     assert!(w.says("a lamp, for 2"), "{:?}", w.said());
 }
+
+/// The message box stands over a soft keyboard wherever the panel does, and so does the first setup (`AiPanel.kt` and
+/// `SetupScreen.kt`, `imePadding`).
+#[test]
+fn what_is_written_to_ai_stands_over_a_soft_keyboard() {
+    let phone = |tall| Form::Phone { tall };
+    for (form, size, density, page, keyboard) in [
+        (phone(true), (1080, 2400), 2.625, PageId::Builder, 950),
+        (phone(true), (1080, 2400), 2.625, PageId::Decks, 950),
+        (phone(false), (2400, 1080), 2.625, PageId::Builder, 560),
+        (Form::Tablet, (2560, 1600), 2.0, PageId::Builder, 836),
+        (Form::Tablet, (2560, 1600), 2.0, PageId::Decks, 836),
+    ] {
+        let (mut w, made) = open((form, size, density));
+        w.go(page);
+        hands::set_open(&mut w.hands.app, true);
+        w.settled();
+        w.click("ai:box");
+        w.hands.app.ime = keyboard;
+        w.settled();
+        let clear = (size.1 - keyboard) as f32;
+        let [_, top, _, foot] = w.hands.page.whole("ai:box").unwrap_or_else(|| panic!("no box: {form:?} {page:?}"));
+        assert!(top > 0.0 && foot > top && foot <= clear, "{form:?} {page:?}: {top} to {foot}, over {clear}");
+        send(&mut w, "Good luck");
+        assert_eq!(made.0.borrow().begun.len(), 1, "{form:?} {page:?}");
+        w.hands.app.ime = 0;
+        w.settled();
+        let back = w.hands.page.whole("ai:box").expect("the box")[3];
+        assert!(back > clear, "{form:?} {page:?}: down again, {back}");
+        w.hands.app.update_settings(|s| s.ai.connections = Vec::new());
+        hands::set_open(&mut w.hands.app, false);
+        hands::toggle(&mut w.hands.app);
+        w.settled();
+        assert!(hands::setting_up(&w.hands.app));
+        // Its steps scroll by as much more as the keyboard takes, so the last of them comes out from under it.
+        let most = |w: &Window| w.hands.page.scroll("scroll:setup").expect("its box").1;
+        let under = |w: &Window| w.hands.page.whole("scroll:setup").expect("its box")[3];
+        let was = (most(&w), under(&w));
+        w.hands.app.ime = keyboard;
+        w.settled();
+        assert!(most(&w) > was.0 && under(&w) <= clear, "{form:?}: {was:?}, now {} and {}", most(&w), under(&w));
+    }
+}

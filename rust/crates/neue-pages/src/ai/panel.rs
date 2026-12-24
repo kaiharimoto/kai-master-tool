@@ -75,7 +75,10 @@ const FACE_SPOT: &str = "spot:chessy.chat";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
     /// Beside a page, with its edge to drag.
-    Beside,
+    Beside {
+        /// How far its foot stands above the window's.
+        under: i32,
+    },
     /// In the builder's side column, whose width is the page's.
     Column,
     /// Over a phone's page.
@@ -117,9 +120,14 @@ pub fn draw(kit: &Kit, app: &App, (width, height): (i32, i32), place: Place) -> 
     let kit = &kit.clone().for_words();
     let empty = AiState::default();
     let ai = app.held::<AiState>().unwrap_or(&empty);
-    let edge = if place == Place::Beside { kit.px(EDGE_DP) } else { 0 };
+    let (edge, under) = match place {
+        Place::Beside { under } => (kit.px(EDGE_DP), under),
+        Place::Column | Place::Phone { .. } => (0, 0),
+    };
+    // It ends where the soft keyboard begins, or nobody would see what they write (`imePadding`).
+    let covered = (app.ime - under).clamp(0, (height - kit.px(crate::shell::CLEAR)).max(0));
     let panel = Panel { kit, app, ai, place, width: width - edge };
-    let whole = panel.whole(height).outside(vec![
+    let whole = panel.whole(height - covered).outside(vec![
         Modifier::Named(SPOT.into()),
         Modifier::Width(width - edge),
         Modifier::Height(height),
