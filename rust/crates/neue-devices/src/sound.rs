@@ -6,12 +6,16 @@ use std::thread;
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{BufferSize, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize};
+use cpal::{
+    BufferSize, ErrorKind, FromSample, SampleFormat, SizedSample, StreamConfig, SupportedBufferSize,
+    SupportedStreamConfig, SupportedStreamConfigRange,
+};
 use neue_core::ai::seminar::resample_16k::Resample16k;
 
 use neue_sound::source::{Microphones, Sound, Source};
 use neue_sound::speaker::{Feed, Speaker};
 use neue_sound::waits::{LOOK_UP, Once};
+use neue_takes::microphone::{Ear, Ears, Heard};
 
 /// How many pieces of sound wait to be read: some seconds of them. The device's thread never waits for the reader.
 const WAITING: usize = 1024;
@@ -56,20 +60,8 @@ impl Microphones for SystemMicrophones {
 fn listen(tells: &SyncSender<Sound>, held: &Receiver<()>) -> Result<(), String> {
     let device = cpal::default_host().default_input_device().ok_or("there is no microphone")?;
     let config = device.default_input_config().map_err(|why| why.to_string())?;
-    let format = config.sample_format();
-    let to = tells.clone();
-    let stream = match format {
-        SampleFormat::I8 => heard::<i8>(&device, config.config(), to),
-        SampleFormat::I16 => heard::<i16>(&device, config.config(), to),
-        SampleFormat::I24 => heard::<cpal::I24>(&device, config.config(), to),
-        SampleFormat::I32 => heard::<i32>(&device, config.config(), to),
-        SampleFormat::U8 => heard::<u8>(&device, config.config(), to),
-        SampleFormat::U16 => heard::<u16>(&device, config.config(), to),
-        SampleFormat::U32 => heard::<u32>(&device, config.config(), to),
-        SampleFormat::F32 => heard::<f32>(&device, config.config(), to),
-        SampleFormat::F64 => heard::<f64>(&device, config.config(), to),
-        other => return Err(format!("the microphone gives {other}, which is not read")),
-    }?;
+    let mixed = Mixed::new(config.channels(), config.sample_rate())?;
+    let stream = built(&device, &config, mixed, tells.clone())?;
     // Let go of while it opened: it is never started.
     if held.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected) {
         return Ok(());
@@ -81,12 +73,121 @@ fn listen(tells: &SyncSender<Sound>, held: &Receiver<()>) -> Result<(), String> 
     Ok(())
 }
 
-fn heard<T>(device: &cpal::Device, config: StreamConfig, tells: SyncSender<Sound>) -> Result<cpal::Stream, String>
+/// A name for each device, as the system has it.
+fn called(device: &cpal::Device) -> Option<String> {
+    device.description().ok().map(|said| said.name().to_string())
+}
+
+/// What a take listens at: the video's own rate where the microphone has it, then a disc's (`DeskMic.FORMATS`), then its own.
+fn for_a_take(device: &cpal::Device) -> Result<SupportedStreamConfig, String> {
+    let own = device.default_input_config().map_err(|why| why.to_string())?;
+    let same = |range: &SupportedStreamConfigRange| {
+        range.channels() == own.channels() && range.sample_format() == own.sample_format()
+    };
+    let all: Vec<_> = device.supported_input_configs().into_iter().flatten().filter(same).collect();
+    let at = |rate: u32| all.iter().find_map(|range| range.try_with_sample_rate(rate));
+    Ok([48_000, 44_100].into_iter().find_map(at).unwrap_or(own))
+}
+
+impl Ears for SystemMicrophones {
+    fn names(&self) -> Vec<String> {
+        let host = cpal::default_host();
+        let own = host.default_input_device().as_ref().and_then(called);
+        let all = host.input_devices().into_iter().flatten().filter_map(|device| called(&device));
+        let mut names: Vec<String> = Vec::new();
+        for name in own.into_iter().chain(all) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
+    fn listen(&self, name: Option<&str>) -> Ear {
+        let (tells, sound) = sync_channel(WAITING);
+        let (rates, rate) = sync_channel(1);
+        let (holds, held) = channel::<()>();
+        let name = name.map(str::to_string);
+        let gone = tells.clone();
+        let begun = thread::Builder::new().name("a take's microphone".to_string()).spawn(move || {
+            if let Err(why) = recorded(name.as_deref(), &tells, &rates, &held) {
+                let _ = tells.try_send(Sound::Gone(why));
+            }
+        });
+        if let Err(why) = begun {
+            let _ = gone.try_send(Sound::Gone(why.to_string()));
+        }
+        drop(gone);
+        Box::new(move || {
+            // Kept for as long as it is asked: let go of, the device is shut.
+            let _ = &holds;
+            match sound.recv_timeout(LOOK_UP) {
+                Ok(Sound::Open) => rate.try_recv().map_or(Heard::Waiting, Heard::Open),
+                Ok(Sound::Samples(samples)) => Heard::Samples(samples),
+                Ok(Sound::Gone(why)) => Heard::Gone(why),
+                Err(RecvTimeoutError::Timeout) => Heard::Waiting,
+                Err(RecvTimeoutError::Disconnected) => Heard::Gone("its thread ended".to_string()),
+            }
+        })
+    }
+}
+
+/// The microphone called `name`, else the system's own, opened for a take, and held as [`listen`] holds it.
+fn recorded(
+    name: Option<&str>,
+    tells: &SyncSender<Sound>,
+    rates: &SyncSender<u32>,
+    held: &Receiver<()>,
+) -> Result<(), String> {
+    let host = cpal::default_host();
+    let named = |name: &str| host.input_devices().ok()?.find(|device| called(device).as_deref() == Some(name));
+    let device = name.and_then(named).or_else(|| host.default_input_device()).ok_or("there is no microphone")?;
+    let config = for_a_take(&device)?;
+    let stream = built(&device, &config, Mixed::whole(config.channels())?, tells.clone())?;
+    if held.try_recv() == Err(std::sync::mpsc::TryRecvError::Disconnected) {
+        return Ok(());
+    }
+    // Said before any of its sound can come.
+    let _ = rates.try_send(config.sample_rate());
+    let _ = tells.try_send(Sound::Open);
+    stream.play().map_err(|why| why.to_string())?;
+    let _ = held.recv();
+    Ok(())
+}
+
+/// `device`'s stream, whatever its samples are, each piece `mixed` and told.
+fn built(
+    device: &cpal::Device,
+    config: &SupportedStreamConfig,
+    mixed: Mixed,
+    to: SyncSender<Sound>,
+) -> Result<cpal::Stream, String> {
+    let format = config.sample_format();
+    let config = config.config();
+    match format {
+        SampleFormat::I8 => heard::<i8>(device, config, mixed, to),
+        SampleFormat::I16 => heard::<i16>(device, config, mixed, to),
+        SampleFormat::I24 => heard::<cpal::I24>(device, config, mixed, to),
+        SampleFormat::I32 => heard::<i32>(device, config, mixed, to),
+        SampleFormat::U8 => heard::<u8>(device, config, mixed, to),
+        SampleFormat::U16 => heard::<u16>(device, config, mixed, to),
+        SampleFormat::U32 => heard::<u32>(device, config, mixed, to),
+        SampleFormat::F32 => heard::<f32>(device, config, mixed, to),
+        SampleFormat::F64 => heard::<f64>(device, config, mixed, to),
+        other => Err(format!("the microphone gives {other}, which is not read")),
+    }
+}
+
+fn heard<T>(
+    device: &cpal::Device,
+    config: StreamConfig,
+    mut mixed: Mixed,
+    tells: SyncSender<Sound>,
+) -> Result<cpal::Stream, String>
 where
     T: SizedSample,
     i32: FromSample<T>,
 {
-    let mut mixed = Mixed::new(config.channels, config.sample_rate)?;
     let gone = tells.clone();
     let data = move |data: &[T], _: &cpal::InputCallbackInfo| {
         let whole = data.iter().map(|s| (i32::from_sample_(*s) >> 16) as i16);
@@ -105,14 +206,14 @@ where
     device.build_input_stream(config, data, error, None).map_err(|why| why.to_string())
 }
 
-/// Sound of any number of channels at any rate, as one channel at 16 kHz.
+/// Sound of any number of channels at any rate, as one channel: at 16 kHz, or at its own rate for a take.
 pub struct Mixed {
     channels: usize,
     /// The channels of a frame that is not whole yet, summed, and how many.
     frame: (i32, usize),
     /// Each sample twice or more, for a device slower than 16 kHz (a headset's telephone line, at 8 kHz).
     times: usize,
-    down: Resample16k,
+    down: Option<Resample16k>,
 }
 
 impl Mixed {
@@ -129,7 +230,19 @@ impl Mixed {
         let times = 16_000_u32.div_ceil(rate).max(1);
         let raised = rate.checked_mul(times).and_then(|rate| i32::try_from(rate).ok()).ok_or_else(refused)?;
         let down = Resample16k::new(raised).ok_or_else(refused)?;
-        Ok(Mixed { channels: usize::from(channels), frame: (0, 0), times: times as usize, down })
+        Ok(Mixed { channels: usize::from(channels), frame: (0, 0), times: times as usize, down: Some(down) })
+    }
+
+    /// From `channels`, at whatever rate they come.
+    ///
+    /// # Errors
+    ///
+    /// When there are none.
+    pub fn whole(channels: u16) -> Result<Self, String> {
+        if channels == 0 {
+            return Err("the microphone gives no channels".to_string());
+        }
+        Ok(Mixed { channels: usize::from(channels), frame: (0, 0), times: 1, down: None })
     }
 
     /// Some more of it.
@@ -144,7 +257,10 @@ impl Mixed {
                 self.frame = (0, 0);
             }
         }
-        self.down.push(&mono)
+        match &mut self.down {
+            Some(down) => down.push(&mono),
+            None => mono,
+        }
     }
 }
 
@@ -274,6 +390,11 @@ mod tests {
         for rate in [8_000, 11_025, 16_000, 22_050, 44_100, 48_000, 96_000, 192_000] {
             assert!((15_990..=16_000).contains(&second(rate)), "{rate}: {}", second(rate));
         }
+        // For a take, at its own rate.
+        let mut whole = Mixed::whole(2).expect("a sound");
+        assert_eq!(whole.push([10, 20, -10].into_iter()), [15]);
+        assert_eq!(whole.push([-20, 7, 9].into_iter()), [-15, 8]);
+        assert!(Mixed::whole(0).is_err());
         assert!(Mixed::new(0, 48_000).is_err() && Mixed::new(2, 0).is_err() && Mixed::new(1, u32::MAX).is_err());
     }
 }

@@ -12,6 +12,7 @@ repository.workspace = true
 [dependencies]
 neue-core = { workspace = true }
 neue-sound = { workspace = true }
+neue-takes = { workspace = true }
 # The system's sound: WASAPI, CoreAudio, ALSA and AAudio. Apache 2.0. On Linux it links the system's libasound (LGPL, the
 # distribution's own copy).
 cpal = "0.18.2"

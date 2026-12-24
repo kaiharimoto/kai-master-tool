@@ -236,6 +236,19 @@ mod made_up {
     }
 
     #[test]
+    fn only_the_apps_own_is_run_never_one_found_by_its_name() {
+        for folder in ["", ".", "ffmpeg", "../"] {
+            assert!(Program::at(std::path::Path::new(folder)).is_none(), "{folder:?}");
+        }
+        // One there by a path that is not whole is not taken either.
+        let (dir, _) = program("exit 0");
+        let here = std::env::current_dir().expect("here");
+        let up: std::path::PathBuf = here.components().skip(1).map(|_| "..").collect();
+        let round = up.join(dir.path().strip_prefix("/").expect("a whole path"));
+        assert!(round.join("ffmpeg").is_file() && Program::at(&round).is_none());
+    }
+
+    #[test]
     fn one_no_longer_wanted_is_not_waited_for() {
         let (_dir, program) = program("exec sleep 30");
         let began = Instant::now();

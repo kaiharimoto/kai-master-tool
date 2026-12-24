@@ -35,11 +35,11 @@ pub struct Program {
 }
 
 impl Program {
-    /// The one in `folder`, if it is there.
+    /// The one in `folder`, a whole path inside the app's own, if it is there: never one found by its name alone.
     #[must_use]
     pub fn at(folder: &Path) -> Option<Self> {
         let path = folder.join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX));
-        path.is_file().then_some(Self { path })
+        (path.is_absolute() && path.is_file()).then_some(Self { path })
     }
 
     fn command(&self) -> Command {

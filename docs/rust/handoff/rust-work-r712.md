@@ -131,8 +131,26 @@ the SHA-1 it gives beside them, but nothing in the repository vouched for them b
 **Decided.** The desk writes `camera.frames`, not `camera.mkv`: FFmpeg hands each picture over as a JPEG with its length
 (`-f mpjpeg`), and Kotlin's desk reads that file already. Kotlin's `camera.mkv` still has to be read.
 
-**Done**: `neue-takes`: the camera's file and the sound's (`frames.rs`, `sound.rs`), a camera that is open (`camera.rs`), and
-FFmpeg found, run, and asked for a system's cameras and their pictures (`program.rs`). `tests/by_hand.rs` asks the real FFmpeg:
+**What the installers fetch, and where it goes** (the workflow is the lead's; agreed 24 December). One jar a system, from Maven
+Central: `org/bytedeco/ffmpeg/8.1.2-1.5.14/ffmpeg-8.1.2-1.5.14-<system>.jar`, held to the sums above and thrown away when it is
+another. Out of it, of `org/bytedeco/ffmpeg/<system>/`: the files that stand in that folder itself, but for the bridges to Java
+(`*jni*`), all in one folder, since each finds the rest beside itself. `ffmpeg` and `ffprobe` are to be allowed to run (`chmod
+755`: a jar does not say). The folder is named `ffmpeg`:
+- Windows: `ffmpeg\` in the install folder, beside `neue-preview.exe`;
+- macOS: `Contents/Resources/ffmpeg/`; the files ask for nothing the system has not;
+- Linux: `/opt/neue-rs-preview/ffmpeg/`; it wants `libpulse0`, `libudev1` and `libxcb-shm0`, which `packaging/linux/control` does not
+  name yet, beside what it does.
+With it goes `rust/packaging/licenses/`: Kotlin's two licences, and its notice made this app's.
+
+**Android's SDK.** Its licence was accepted on this machine on 23 December, before kai was asked. It was used for R7.7b: Kotlin's 26
+pictures of Present, `SlideKindsPicturesTest` and `VoiceDownloadTest`. It has not been used since the lead's word of 24 December,
+and is left where it is. Wanted from CI: the shots of `fixtures/ui/takes/shots.json`.
+
+**Done**: `neue-takes`: the camera's file and the sound's (`frames.rs`, `sound.rs`), a camera that is open (`camera.rs`), FFmpeg
+found, run, and asked for a system's cameras and their pictures (`program.rs`), and the microphone (`microphone.rs`; the machine's
+own by `cpal` in `neue-devices/src/sound.rs`). `tests/by_hand.rs` asks the real FFmpeg:
 `NEUE_FFMPEG=<its folder> cargo test -p neue-takes --test by_hand -- --ignored`.
-**Next**: the microphone, through `neue-sound` (it opens the system's own at 16 kHz; a take wants a named one at 48); then the
-bar, the render (Kotlin's `camera.mkv` read too) and Android, as the brief has them. The program's folder is the app's to say.
+**The sound keeps the take's clock**, which Kotlin's does not: `DeskMic` writes what the card gives, and a card's clock a hundred
+parts in a million off is a third of a second in an hour. Here a sample is given twice or left out now and then, and what a card
+loses is silence (`InStep`). A made-up hour stays within 16 ms after its first seconds. The WAV is at the microphone's own rate.
+**Next**: the bar, the dialogs and the takes' list; the render (Kotlin's `camera.mkv` read too); Android.

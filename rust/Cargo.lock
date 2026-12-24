@@ -1283,6 +1283,7 @@ dependencies = [
  "cpal",
  "neue-core",
  "neue-sound",
+ "neue-takes",
  "whisper-rs",
 ]
 

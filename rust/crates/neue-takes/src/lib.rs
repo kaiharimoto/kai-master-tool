@@ -3,6 +3,7 @@
 //!
 //! - [`camera`] is the camera open, its newest picture and its file while a take records;
 //! - [`program`] is `FFmpeg`, run beside the app and spoken to over pipes: it opens the cameras;
+//! - [`microphone`] is the microphone open, its level, and its sound in step with the take's clock;
 //! - [`frames`] is the camera's pictures, each at its moment on the take's clock;
 //! - [`sound`] is what the microphone heard, written and read back by the video's frames.
 //!
@@ -10,5 +11,6 @@
 
 pub mod camera;
 pub mod frames;
+pub mod microphone;
 pub mod program;
 pub mod sound;
