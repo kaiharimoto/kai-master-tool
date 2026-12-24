@@ -23,7 +23,7 @@ use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
 use neue_pages::library::{civil, fixed};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, Note};
-use neue_pages::{backups, deck_files, lounge, updates};
+use neue_pages::{backups, deck_files, lounge, sync, updates};
 use neue_profile::DataRoot;
 
 use crate::crash;
@@ -110,6 +110,9 @@ pub fn blockers(app: &App) -> Vec<String> {
     }
     if backups::working(app).is_some() {
         out.push("a backup");
+    }
+    if sync::running(app) {
+        out.push("a sync");
     }
     if updates::coming(app).is_some() {
         out.push("an update downloading");

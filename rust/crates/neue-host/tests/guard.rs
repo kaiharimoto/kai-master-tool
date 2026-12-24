@@ -2,12 +2,14 @@
 //! down, what it says to the person, when the app ends and starts again, and what the next run finds. What it decides is held to
 //! Kotlin by `operator-updates`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use neue_core::crash::CrashEntry;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::model::deck::DeckSection;
+use neue_core::sync::http::Http;
+use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_core::update::release_track::{Release, ReleaseAsset, Update};
 use neue_host::guard::{Guard, blockers};
 use neue_host::health::Memory;
@@ -21,8 +23,10 @@ use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::net::Role;
 use neue_pages::shell::PageId;
+use neue_pages::sync;
 use neue_pages::updates;
 use neue_profile::DataRoot;
+use neue_store::folder_place::FolderPlace;
 use neue_store::secrets::Secrets;
 
 const MINUTE: i64 = 60_000;
@@ -383,6 +387,49 @@ fn friends_at_the_lounge_are_not_cut_off() {
     assert!(!desk.minute(9_000));
     desk.host.app.with::<Center, _>(Center::close);
     assert!(desk.minute(9_000));
+}
+
+/// A folder on this computer, and no other way to sync.
+struct Folder;
+
+impl sync::Ways for Folder {
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(Path::new(folder))))
+    }
+    fn folder_label(&self, folder: &str) -> String {
+        folder.to_string()
+    }
+    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
+        Err("nowhere".to_string())
+    }
+    fn drive(&self) -> Option<sync::Drive> {
+        None
+    }
+    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        Err(SyncError::Said("nowhere".to_string()))
+    }
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        Ok("a".repeat(length))
+    }
+}
+
+#[test]
+fn a_sync_is_not_cut_short() {
+    let mut desk = desk();
+    let place = tempfile::tempdir().expect("a folder");
+    let secrets = Secrets::new(DataRoot::clone(&desk.root), None);
+    sync::reached_by(&mut desk.host.app, Arc::new(Folder), secrets);
+    sync::folder_chosen(&mut desk.host.app, &place.path().to_string_lossy());
+    sync::sync_now(&mut desk.host.app);
+    assert_eq!(blockers(&desk.host.app), ["a sync"], "until the window hears that it ended");
+    for _ in 0..2_000 {
+        sync::follow(&mut desk.host.app);
+        if blockers(&desk.host.app).is_empty() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("it never ended");
 }
 
 #[test]

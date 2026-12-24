@@ -372,8 +372,14 @@ class RemoteServerTest {
             fun seconds() = (System.nanoTime() - began) / 1e9
             // Nothing is said by the phone and nothing changes at the desk for more than twice the silence allowed.
             while (seconds() < 8) assertTrue(r.readLine() != null, "closed after ${seconds()} s with a run going")
+            // Words cut off half way are no silence: that line ends, though the run goes on.
+            val cut = p.ctx.socketFactory.createSocket(InetAddress.getLoopbackAddress(), quick.port) as SSLSocket
+            cut.soTimeout = 20_000
+            cut.outputStream.apply { write("{\"type\":".toByteArray()); flush() }
+            val words = cut.inputStream.bufferedReader()
+            while (words.readLine() != null) assertTrue(seconds() < 20, "a line cut off half way stays")
             now = crew(over = true)
-            while (r.readLine() != null) assertTrue(seconds() < 25, "a silent line with nothing going stays")
+            while (r.readLine() != null) assertTrue(seconds() < 40, "a silent line with nothing going stays")
         } finally {
             quick.close()
         }

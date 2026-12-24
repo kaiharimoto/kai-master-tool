@@ -679,7 +679,7 @@ fn typed(kit: &Kit, t: f32) -> Node {
         fonts: kit.fonts.clone(),
         role: neue_kit::tokens::tokens().types.text.clone(),
         colour: kit.colors.ink,
-        density: kit.sp(neue_kit::kit::Role::Text),
+        density: kit.sp(Role::Text),
         raster: kit.raster,
         text: whole.clone(),
         align: TextAlign::Left,

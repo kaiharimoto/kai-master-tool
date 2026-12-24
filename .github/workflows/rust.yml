@@ -60,7 +60,8 @@ jobs:
   kotlin:
     name: Kotlin reference
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 19 minutes on most machines, and past 30 on a slow one (24 December).
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
