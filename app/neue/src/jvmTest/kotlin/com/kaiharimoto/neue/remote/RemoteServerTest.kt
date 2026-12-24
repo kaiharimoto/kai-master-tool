@@ -353,4 +353,22 @@ class RemoteServerTest {
         assertTrue(held <= RemoteServer.UNPROVED_PER_ADDRESS, "at most a few from one address, window or not: $held")
         strangers.forEach { runCatching { it?.close() } }
     }
+
+    /** Whoever knocks and says no handshake is said once a minute, however often it knocks. */
+    @Test
+    fun strangersCannotFillTheLog() {
+        repeat(12) {
+            Socket(InetAddress.getLoopbackAddress(), server.port).use { s ->
+                s.soTimeout = 5_000
+                runCatching {
+                    s.getOutputStream().apply { write("no handshake at all\n".toByteArray()); flush() }
+                    while (s.getInputStream().read() >= 0) Unit
+                }
+            }
+        }
+        val until = System.currentTimeMillis() + 5_000
+        while (logged.isEmpty() && System.currentTimeMillis() < until) Thread.sleep(20)
+        Thread.sleep(300)
+        assertEquals(1, logged.size, logged.toString())
+    }
 }
