@@ -308,7 +308,6 @@ pub fn ai_trials(input: &Value) -> Value {
                 pair(r.range.1),
                 r.only.0.to_string(),
                 r.only.1.to_string(),
-                String::new(),
                 or_null(r.per_pass.0.map(dec)),
                 or_null(r.per_pass.1.map(dec)),
                 r.asked.to_string(),
@@ -318,10 +317,7 @@ pub fn ai_trials(input: &Value) -> Value {
                 format!("{} {}", r.over.0, r.over.1),
             ];
             let said = head.into_iter().chain(r.advised_words("The advised", "the other")).chain(r.crew_words());
-            let mut said: Vec<Value> = said.map(Value::from).collect();
-            // A sign test's is a logarithm's.
-            said[7] = near(r.p, NEAR);
-            json!(said)
+            said.map(Value::String).chain([near(r.p, NEAR)]).collect()
         }
         "held" => {
             let o = ItemOutcome {

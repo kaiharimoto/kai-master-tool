@@ -21,7 +21,7 @@ pub fn reads_outside(tool: &str) -> bool {
 
 /// `Taint.KNOWLEDGE_READS`: reads of a deck's knowledge, which take on the sources of a tainted write that waits there.
 pub const KNOWLEDGE_READS: &[&str] =
-    &["playbook_read", "playbook_search", "memory_read", "brain_read", "brain_search", "recall"];
+    &["playbook_read", "playbook_search", "memory_read", "brain_read", "brain_search", "recall", "reader_guide"];
 
 /// `Taint.PROVIDER_WEB`.
 pub const PROVIDER_WEB: &str = "the provider's own web search";

@@ -846,7 +846,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
  */
 fun playsBoth(h: TableHost): Boolean {
     val aiSeated = h.ai != null && (h.duelPrefs.aiPlays || h.duel.aiSession != null)
-    return DuelSeats.playsBoth(h.duelPrefs, networked = h.duel.role != null, aiSeated = aiSeated)
+    return DuelSeats.playsBoth(h.duelPrefs, networked = h.duel.networked, aiSeated = aiSeated)
 }
 
 /** A click on [uid] while [attacker] waits to attack: its words when the click would declare it, else null. */

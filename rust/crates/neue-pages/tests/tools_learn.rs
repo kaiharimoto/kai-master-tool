@@ -14,7 +14,7 @@ use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook};
 use neue_core::json::{Element, parse};
 use neue_pages::builder::Form;
 use neue_pages::shell::App;
-use neue_pages::tools::crews::{Agent, Before, Crews, NoCrews, Read, Waits, Wrote};
+use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Caller, Host, Study};
 
 const HOUR: i64 = 3_600_000;
@@ -436,7 +436,10 @@ impl Crews for Claimed {
         NoCrews.snapshot(app, tool, needs)
     }
     fn read(&mut self, _: &str, _: &str, _: &Read) {}
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before) {}
+    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
+    fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 fn claimed(said: &str) -> Window {

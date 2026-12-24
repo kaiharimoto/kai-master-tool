@@ -22,7 +22,7 @@ use neue_core::json::{Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::stored::generated::AiConnection;
 use neue_pages::shell::{App, PageId};
-use neue_pages::tools::crews::{Agent, Before, Crews, NoCrews, Read, Waits, Wrote};
+use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner, Study};
 
 /// Tools whose group is not here yet, each to go from this list with the slice that brings it.
@@ -288,8 +288,11 @@ impl Crews for OneClaim {
     fn snapshot(&self, _: &App, _: &str, _: &[String]) -> Before {
         Vec::new()
     }
+    fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
     fn read(&mut self, _: &str, _: &str, _: &Read) {}
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before) {}
+    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
 }
 
 /// What a file of Ai's says.

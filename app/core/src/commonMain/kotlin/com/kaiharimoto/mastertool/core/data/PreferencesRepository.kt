@@ -27,6 +27,7 @@ class PreferencesRepository(
     private val database: MasterToolDatabase,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    private val patience = Patience()
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -34,7 +35,7 @@ class PreferencesRepository(
     }
 
     suspend fun load(): UiPreferences = withContext(ioDispatcher) {
-        val stored = database.preferenceQueries.selectByKey(KEY).executeAsOneOrNull()
+        val stored = patience.read { database.preferenceQueries.selectByKey(KEY).executeAsOneOrNull() }
             ?: return@withContext UiPreferences.DEFAULT
 
         runCatching { json.decodeFromString(UiPreferences.serializer(), stored) }
@@ -44,10 +45,12 @@ class PreferencesRepository(
 
     suspend fun save(preferences: UiPreferences) {
         withContext(ioDispatcher) {
-            database.preferenceQueries.upsert(
-                prefKey = KEY,
-                prefValue = json.encodeToString(UiPreferences.serializer(), preferences.sanitised()),
-            )
+            patience.write {
+                database.preferenceQueries.upsert(
+                    prefKey = KEY,
+                    prefValue = json.encodeToString(UiPreferences.serializer(), preferences.sanitised()),
+                )
+            }
         }
     }
 
@@ -56,7 +59,7 @@ class PreferencesRepository(
      * a new row, not a new schema. Unreadable reads as the defaults, as above.
      */
     suspend fun loadNeue(): NeuePreferences = withContext(ioDispatcher) {
-        val stored = database.preferenceQueries.selectByKey(NeuePreferences.KEY).executeAsOneOrNull()
+        val stored = patience.read { database.preferenceQueries.selectByKey(NeuePreferences.KEY).executeAsOneOrNull() }
             ?: return@withContext NeuePreferences.DEFAULT
 
         runCatching { json.decodeFromString(NeuePreferences.serializer(), stored) }
@@ -66,10 +69,12 @@ class PreferencesRepository(
 
     suspend fun saveNeue(preferences: NeuePreferences) {
         withContext(ioDispatcher) {
-            database.preferenceQueries.upsert(
-                prefKey = NeuePreferences.KEY,
-                prefValue = json.encodeToString(NeuePreferences.serializer(), preferences.sanitised()),
-            )
+            patience.write {
+                database.preferenceQueries.upsert(
+                    prefKey = NeuePreferences.KEY,
+                    prefValue = json.encodeToString(NeuePreferences.serializer(), preferences.sanitised()),
+                )
+            }
         }
     }
 
@@ -79,17 +84,19 @@ class PreferencesRepository(
      * the decks themselves are safe in the deck table, and show in the library.
      */
     suspend fun loadWebs(): WebLibrary = withContext(ioDispatcher) {
-        val stored = database.preferenceQueries.selectByKey(WebLibrary.KEY).executeAsOneOrNull()
+        val stored = patience.read { database.preferenceQueries.selectByKey(WebLibrary.KEY).executeAsOneOrNull() }
             ?: return@withContext WebLibrary.EMPTY
         runCatching { json.decodeFromString(WebLibrary.serializer(), stored) }.getOrElse { WebLibrary.EMPTY }
     }
 
     suspend fun saveWebs(library: WebLibrary) {
         withContext(ioDispatcher) {
-            database.preferenceQueries.upsert(
-                prefKey = WebLibrary.KEY,
-                prefValue = json.encodeToString(WebLibrary.serializer(), library),
-            )
+            patience.write {
+                database.preferenceQueries.upsert(
+                    prefKey = WebLibrary.KEY,
+                    prefValue = json.encodeToString(WebLibrary.serializer(), library),
+                )
+            }
         }
     }
 
@@ -99,16 +106,18 @@ class PreferencesRepository(
      * forgivingly ([PrepCodec]): a broken row opens an empty page, not a crash.
      */
     suspend fun loadPrep(): PrepDoc = withContext(ioDispatcher) {
-        val stored = database.preferenceQueries.selectByKey(PrepDoc.KEY).executeAsOneOrNull()
+        val stored = patience.read { database.preferenceQueries.selectByKey(PrepDoc.KEY).executeAsOneOrNull() }
         PrepCodec.decode(stored)
     }
 
     suspend fun savePrep(doc: PrepDoc) {
         withContext(ioDispatcher) {
-            database.preferenceQueries.upsert(
-                prefKey = PrepDoc.KEY,
-                prefValue = PrepCodec.encode(doc),
-            )
+            patience.write {
+                database.preferenceQueries.upsert(
+                    prefKey = PrepDoc.KEY,
+                    prefValue = PrepCodec.encode(doc),
+                )
+            }
         }
     }
 

@@ -9,6 +9,7 @@ use neue_core::ai::chat::{Activity, MODE_AGENT, MODE_COURSE, MODE_DUEL, ToolUse}
 use neue_core::ai::code::agent_recipe;
 use neue_core::ai::crew::claim_scope;
 use neue_core::ai::crew::crew_log;
+use neue_core::ai::crew::review_targets;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::scope_targets;
 use neue_core::ai::crew::taint;
@@ -22,7 +23,7 @@ use neue_core::kotlin;
 use neue_core::stored::generated::AiConnection;
 use neue_store::decks;
 
-use super::crews::{Agent, Before, Read, Waits, Wrote};
+use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
 use super::{Answer, Caller, Host, Step};
 use crate::prep::Prep;
 use crate::shell::{App, PageId};
@@ -70,12 +71,26 @@ pub(super) struct Judged {
     before: Before,
     /// The conversation whose crew's root it is a write of.
     root: Option<String>,
+    /// Whether it runs under a crew's profile.
+    profiled: bool,
+    /// The guide's book as `reader_guide` read and left it, when that is reviewed.
+    pub book: Option<BookWrite>,
 }
 
 impl Judged {
     pub fn new(call: ToolUse, caller: Caller) -> Self {
         let input = call.input.clone();
-        Judged { call, caller, input, shown: false, needs: None, before: Vec::new(), root: None }
+        Judged {
+            call,
+            caller,
+            input,
+            shown: false,
+            needs: None,
+            before: Vec::new(),
+            root: None,
+            profiled: false,
+            book: None,
+        }
     }
 
     /// An agent of a crew that is no study.
@@ -115,8 +130,17 @@ impl Host {
                 self.permit(app, j, spec)
             }
             At::Allowed => {
+                // Asked again as the tool is about to run: what was read meanwhile counts.
+                if let Some(why) = self.after_outside(app, j) {
+                    return no(why);
+                }
                 if let Some(needs) = &j.needs {
                     j.before = self.crews.snapshot(app, &spec.name, needs);
+                    let deck = match &needs[..] {
+                        [only] if name == "reader_guide" => only.strip_prefix("deck:"),
+                        _ => None,
+                    };
+                    j.book = deck.map(|deck| BookWrite { deck: deck.into(), before: None, after: None });
                 }
                 Next::Step(self.dispatched(app, j))
             }
@@ -189,7 +213,8 @@ impl Host {
             && self.crews.profile_of(&id).is_some()
             && writes(spec, &j.input)
         {
-            j.needs = self.claim_needs(app, &spec.name, &j.input).filter(|needs| !needs.is_empty());
+            let claimed = self.claim_needs(app, &spec.name, &j.input);
+            j.needs = Some(review_targets::resources(&spec.name, &j.input, claimed)).filter(|needs| !needs.is_empty());
         }
         j.root = Some(id);
     }
@@ -259,7 +284,7 @@ impl Host {
     }
 
     /// `dispatch`: what the person allowed of it, by tier, under the profile of the crew it runs in.
-    fn permit(&mut self, app: &mut App, j: &Judged, spec: &ToolSpec) -> Next {
+    fn permit(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) -> Next {
         let (name, input) = (spec.name.as_str(), &j.input);
         let studying = j.caller.study.is_some();
         let prefs = app.settings().ai.clone();
@@ -291,6 +316,11 @@ impl Host {
         if let Some(why) = profile.as_ref().and_then(|p| self.outside_profile(app, j, spec, p)) {
             return no(why);
         }
+        // What can neither wait for a Keep nor be taken back is refused once this task has read outside the app.
+        j.profiled = profile.is_some();
+        if let Some(why) = self.after_outside(app, j) {
+            return no(why);
+        }
         if policy == OFF {
             return no(tool_tiers::off_words(spec, Some(&prefs), on, Some(input)));
         }
@@ -314,6 +344,20 @@ impl Host {
             }));
         }
         Next::Ask(Asked::Confirm { title, detail, action: name.to_string() })
+    }
+
+    /// `outsideRefusal`: why a task of a crew under a profile that read from outside the app may not do this at all.
+    fn after_outside(&self, app: &App, j: &Judged) -> Option<String> {
+        let name = j.call.name.as_str();
+        if !j.profiled || !review_targets::NOT_AFTER_OUTSIDE.contains(&name) {
+            return None;
+        }
+        let outside = match (&j.caller.agent, &self.talk.session) {
+            (Some(agent), _) => self.crews.outside_of(app, &agent.crew, &agent.task),
+            (None, Some(session)) => self.crews.outside_of(app, &session.id, crew_log::ROOT),
+            (None, None) => return None,
+        };
+        review_targets::outside_refusal(name, &outside)
     }
 
     /// What a crew's profile refuses whatever its tiers say.
@@ -363,7 +407,7 @@ impl Host {
         if let Some(agent) = j.agent() {
             read.iter().chain(&knowledge).for_each(|read| self.crews.read(&agent.crew, &agent.task, read));
             if !j.before.is_empty() {
-                self.crews.wrote(app, Wrote::Agent(agent), name, &answer.summary, &j.before);
+                self.crews.wrote(app, Wrote::Agent(agent), name, &answer.summary, &j.before, j.book.as_ref());
             }
         } else if let Some(root) = &j.root {
             // What Claude's own call reads goes to Claude, never into the panel's conversation.
@@ -371,7 +415,7 @@ impl Host {
                 read.iter().chain(&knowledge).for_each(|read| self.crews.read(root, crew_log::ROOT, read));
             }
             if !j.before.is_empty() {
-                self.crews.wrote(app, Wrote::Root(root), name, &answer.summary, &j.before);
+                self.crews.wrote(app, Wrote::Root(root), name, &answer.summary, &j.before, j.book.as_ref());
             }
         }
     }

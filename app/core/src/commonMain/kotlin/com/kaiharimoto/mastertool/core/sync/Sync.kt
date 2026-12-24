@@ -87,6 +87,13 @@ interface SyncStore {
      */
     suspend fun stamps(folder: String): Map<String, String>? = null
 
+    /**
+     * How long each file directly in [folder] was as [list] last found it, or null when the store does not say; a file missing
+     * from the map is not known. It asks nothing of the store. A write that was cut off can leave a file short, under the name
+     * of a whole one: a content is sent again where this says so.
+     */
+    suspend fun lengths(folder: String): Map<String, Long>? = null
+
     suspend fun read(name: String): ByteArray?
     suspend fun write(name: String, bytes: ByteArray)
     suspend fun delete(name: String)
@@ -151,13 +158,19 @@ interface SyncLocal {
     /** Every item this device holds, by path. */
     suspend fun snapshot(): Map<String, LocalItem>
 
-    /** Writes [bytes] as the item at [path], or deletes it when null. */
-    suspend fun apply(path: String, bytes: ByteArray?)
+    /**
+     * Whether this build has a place for [path], and can read [bytes] when they are given. It answers for exactly what
+     * [snapshot] can show: anything else, once agreed, would look like the person's own deletion at the next sync (B198, B199).
+     */
+    fun takes(path: String, bytes: ByteArray? = null): Boolean = true
+
+    /** Writes [bytes] as the item at [path], or deletes it when null. False when it was not placed, and so is not agreed. */
+    suspend fun apply(path: String, bytes: ByteArray?): Boolean
 
     /** A guide may have changed while its remote blob was downloading. File owners check under their write lock. */
-    suspend fun applyGuide(path: String, bytes: ByteArray?, expectedHash: String?) {
+    suspend fun applyGuide(path: String, bytes: ByteArray?, expectedHash: String?): Boolean {
         if (snapshot()[path]?.hash != expectedHash) throw SyncException("The guide changed during sync. Sync again to include the edit.")
-        apply(path, bytes)
+        return apply(path, bytes)
     }
 
     /** Make the artwork for the agreed books available before publishing this manifest. */

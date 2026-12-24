@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelRecord
 import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.DuelView
+import com.kaiharimoto.mastertool.core.duel.Provenance
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
@@ -175,7 +176,7 @@ internal object ParityDuelNet {
 
     private fun wire(): ParityLane = ParityLane(
         "duel-wire",
-        "WireCodec.encode, decode; Wire.PROTO; HelloGate.judge; NetReplay.keepRefusal, reviewRefusal; PairCode.encode, decode, qr, fromQr",
+        "WireCodec.encode, decode; Wire.PROTO; HelloGate.judge; NetReplay.keepRefusal, reviewRefusal, networked, id; PairCode.encode, decode, qr, fromQr",
         buildList {
             val written = messages.map(WireCodec::encode)
             for ((k, text) in written.withIndex()) add(ParityCase("a message $k: ${messages[k]::class.simpleName}", buildJsonObject { put("op", "message"); put("text", text) }, buildJsonObject { put("again", decoded(text)); put("same", WireCodec.decode(text) == messages[k]) }))
@@ -196,6 +197,13 @@ internal object ParityDuelNet {
             for ((name, g) in ParityDuelMatch.refereed) add(ParityCase("kept or reviewed while it goes on: $name", buildJsonObject { put("op", "kept"); put("game", ParityDuelMatch.stateOf(g)) }, T.words(listOf(true, false).flatMap { net ->
                 listOf(NetReplay.keepRefusal(net, g.state), NetReplay.keepRefusal(net, null), NetReplay.reviewRefusal(net, g, g.header), NetReplay.reviewRefusal(net, g, g.header.copy(id = "another")), NetReplay.reviewRefusal(net, null, g.header)).map { "${it == NetReplay.REFUSED}" }
             })))
+            val ids = listOf("n1790000000000", "n1234567890", "n123456789", "n12345678901x", "N1790000000000", "d1790000000000", "n", "", "n\u0661234567890", "remote")
+            for ((name, g) in ParityDuelMatch.refereed.take(4)) for (net in listOf(null, false, true)) {
+                val was = g.record()
+                val entries = was.entries.mapIndexed { k, e -> if (k == was.entries.size / 2) e.copy(by = net?.let { Provenance(by = Provenance.PERSON, net = it) }) else e.copy(by = e.by?.copy(net = false)) }
+                val made = ids.map { DuelCodec.encode(was.copy(header = was.header.copy(id = it), entries = entries)) }
+                add(ParityCase("played over a network, a move's word $net: $name", buildJsonObject { put("op", "networked"); put("records", T.words(made)) }, T.words(made.map { "${NetReplay.networked(DuelGame.of(DuelCodec.decode(it)!!))}" } + listOf(NetReplay.LEFT, NetReplay.id(1_790_000_000_000L)))))
+            }
             val tables = listOf(PairCode.Table("192.0.2.7", 47_380, 4_660), PairCode.Table("0.0.0.0", 1, 0), PairCode.Table("255.255.255.255", 65_535, 65_535), PairCode.Table("192.0.2.7", 0, 1), PairCode.Table("192.0.2.7", 65_536, 1), PairCode.Table("192.0.2", 1, 1), PairCode.Table("192.0.2.256", 1, 1), PairCode.Table("192.0.x.2.7", 80, -1), PairCode.Table("+1.02.3.4", 80, 65_536 + 5), PairCode.Table("", 80, 1), PairCode.Table("1.2.3.4.5", 80, 1)) +
                 (1..30).map { PairCode.Table("${r.below(256)}.${r.below(256)}.${r.below(256)}.${r.below(256)}", 1 + r.below(65_535), r.below(65_536)) }
             add(ParityCase("codes made", buildJsonObject { put("op", "paired"); put("tables", JsonArray(tables.map { T.words(listOf(it.host, "${it.port}", "${it.secret}")) })) }, T.words(tables.map { t -> "${PairCode.encode(t)?.let { "$it ${PairCode.decode(it)} ${PairCode.fromQr(PairCode.qr(it))} ${PairCode.qr(it)}" }}" })))
