@@ -384,11 +384,16 @@ internal class AiDuel(private val h: NeueHolders) {
             val found = if (q.isBlank() || s == null) null
             else (DuelCommand.lookup(q, s, aiSeat(), duels.catalog, everywhere = true) as? DuelCommand.Lookup.One)?.uid?.let { s.cards[it] }
             val r = duels.keepRuling(found?.code?.takeIf { it != 0 }, found?.let { duels.catalog.nameOf(it) } ?: q.ifBlank { null }, text)
+            duels.rulingsSettled()
+            if (duels.rulings.rulings.none { it.id == r.id }) return fail(duels.problem ?: "The ruling could not be kept.")
             ok("Kept house ruling ${r.id}: ${r.card?.let { "$it: " } ?: ""}${r.text}", "Kept a house ruling")
         }
         "delete" -> {
             val id = ToolArgs.string(i, "id") ?: return fail("Which ruling? Give its id (list shows them).")
-            if (duels.forgetRuling(id)) ok("Forgot house ruling $id.", "Forgot a house ruling") else fail("No house ruling $id.")
+            if (!duels.forgetRuling(id)) return fail("No house ruling $id.")
+            duels.rulingsSettled()
+            if (duels.rulings.rulings.any { it.id == id }) return fail(duels.problem ?: "The ruling could not be forgotten.")
+            ok("Forgot house ruling $id.", "Forgot a house ruling")
         }
         else -> fail("action is list, save or delete.")
     }
