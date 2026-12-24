@@ -77,6 +77,22 @@ class PlayerSeriesTest {
         assertNull(passed.withdrawn("print-b"), "nothing on, nothing to withdraw")
     }
 
+    /** B219: Stop pressed while the last deal plays cuts its searches short, so neither it nor a verdict is counted. */
+    @Test
+    fun aRunStoppedInItsLastDealIsNeverJudged() = kotlinx.coroutines.test.runTest {
+        val field = listOf(opp("Branded", 1.0))
+        val plan = PlayerSeries.plan(field, seeds = 1)
+        var deals = 0
+        var made = 0
+        val player = { _: com.kaiharimoto.mastertool.core.model.Deck -> made++; com.kaiharimoto.mastertool.core.duel.search.ladder.GreedyPlayer() }
+        val (paired, verdict) = PlayerSeries.run(
+            plan, field[0].deck, field, com.kaiharimoto.mastertool.core.duel.search.ladder.Bench.kit, player, player, player, { false },
+            onDeal = { deals++; made = 0 }, cancelled = { deals == plan.deals.size - 1 && made > 0 },
+        )
+        assertEquals(plan.deals.size - 1, paired.size)
+        assertNull(verdict)
+    }
+
     /** The review of 46658159: every run on a print counted, each candidate's, and the next one's bar split among them. */
     @Test
     fun eachRunOnAPrintIsCountedAndTheNextBarSplitAmongThem() {

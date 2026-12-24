@@ -50,14 +50,30 @@ fn say(words: &[&str], allowed: &[&str]) -> Vec<String> {
 
 #[test]
 fn the_shipped_way_never_names_the_lab() {
-    let names = ["ai::lab", "HarnessVariant", "lab_prompt", "lab_book", "lab_history", "lab_verify", "lab_facts", "::lab::", "Labs"];
+    let names = [
+        "ai::lab",
+        "HarnessVariant",
+        "lab_prompt",
+        "lab_book",
+        "lab_history",
+        "lab_verify",
+        "lab_facts",
+        "::lab::",
+        "Labs",
+    ];
     // Its module, its tick, the app that opens and shuts it, and the policy its reads go by.
-    let allowed = ["neue-core/src/ai/mod.rs", "neue-pages/src/shell/mod.rs", "neue-app/src/main.rs", "neue-pages/src/tools/policy.rs"];
+    let allowed = [
+        "neue-core/src/ai/mod.rs",
+        "neue-pages/src/shell/mod.rs",
+        "neue-app/src/main.rs",
+        "neue-pages/src/tools/policy.rs",
+    ];
     let found = say(&names, &allowed);
     let words_alone = |name: &String| {
         // What only says where it came from, and names it in a comment.
         let text = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(name)).expect("read");
-        let code = text.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
+        let code =
+            text.lines().filter(|l| !neue_core::kotlin::trim_start(l).starts_with("//")).collect::<Vec<_>>().join("\n");
         names.iter().any(|n| code.contains(n))
     };
     let found: Vec<String> = found.into_iter().filter(words_alone).collect();

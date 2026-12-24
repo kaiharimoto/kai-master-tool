@@ -91,13 +91,8 @@ impl Bench {
 
     /// `log(kind, trial, run, words)`.
     pub fn log(&self, kind: &str, trial: &str, run: &str, words: &str) {
-        let event = LabEvent {
-            at: self.now(),
-            kind: kind.into(),
-            trial: trial.into(),
-            run: run.into(),
-            words: words.into(),
-        };
+        let event =
+            LabEvent { at: self.now(), kind: kind.into(), trial: trial.into(), run: run.into(), words: words.into() };
         if let Ok(line) = lab_log::line(&event) {
             // One that cannot be written is said all the same.
             let _ = self.files.append(LabPaths::LOG, &line);

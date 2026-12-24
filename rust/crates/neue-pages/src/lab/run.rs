@@ -16,7 +16,9 @@ use neue_core::ai::lab::harness_variant::{self, HarnessVariant};
 use neue_core::ai::lab::lab_book::{self, Beside};
 use neue_core::ai::lab::lab_judge::{self, API, Judged};
 use neue_core::ai::lab::lab_snapshot::LabSnapshot;
-use neue_core::ai::lab::lab_trial::{BUDGET, DONE, FAILED, LabPaths, OUT_OF_STEPS, RunRecord, STOPPED, TrialPlan, VOID};
+use neue_core::ai::lab::lab_trial::{
+    BUDGET, DONE, FAILED, LabPaths, OUT_OF_STEPS, RunRecord, STOPPED, TrialPlan, VOID,
+};
 use neue_core::ai::lab::{
     lab_briefs, lab_budget, lab_facts, lab_history, lab_prompt, lab_start, lab_tools, lab_verify, lab_wire,
 };
@@ -344,7 +346,12 @@ impl Run<'_> {
             }
         };
         if let Err(why) = self.finish(&own.borrow(), &record) {
-            walk.bench.log("error", &plan.id, &format!("{}-{}", self.seq, self.variant.id), &format!("not written: {why}"));
+            walk.bench.log(
+                "error",
+                &plan.id,
+                &format!("{}-{}", self.seq, self.variant.id),
+                &format!("not written: {why}"),
+            );
         }
         if stopped { Err(Halted) } else { Ok(record) }
     }
@@ -420,7 +427,8 @@ impl Run<'_> {
                 agent.shorten = Some(Box::new(move |turns| {
                     let left = steps - step;
                     step += 1;
-                    let cleared = if clear { lab_history::clear_written(&turns, harness_variant::CLEAR_AFTER) } else { turns };
+                    let cleared =
+                        if clear { lab_history::clear_written(&turns, harness_variant::CLEAR_AFTER) } else { turns };
                     if left <= last { lab_history::steps_left(&cleared, left) } else { cleared }
                 }));
             }
@@ -523,12 +531,7 @@ impl Run<'_> {
 }
 
 fn shipped_skill(s: &neue_core::ai::lab::lab_snapshot::SkillCopy) -> Skill {
-    Skill {
-        name: s.name.clone(),
-        description: s.description.clone(),
-        body: s.body.clone(),
-        built_in: s.built_in,
-    }
+    Skill { name: s.name.clone(), description: s.description.clone(), body: s.body.clone(), built_in: s.built_in }
 }
 
 /// `RunRecord(trial, arm, pair, seq)`.

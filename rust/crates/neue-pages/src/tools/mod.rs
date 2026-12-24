@@ -32,17 +32,18 @@ mod seminars;
 mod settings;
 mod shootout;
 mod usage;
+pub mod video;
 mod webs;
 pub(crate) mod wrote;
 
+pub(crate) use decks::{follow, print, stored};
 pub use edits::apply_proposal;
 pub use files::carry_learning;
 pub(crate) use files::{delete, forget_deck};
-pub use outside::read_by;
-pub(crate) use decks::{follow, stored};
 pub(crate) use files::{read as read_file, soul, soul_of, write as write_file};
 pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
+pub use outside::read_by;
 pub(crate) use policy::scope;
 
 use std::collections::VecDeque;
@@ -206,6 +207,7 @@ pub struct Caller {
 
 /// The conversation on the panel, as the tools read it and what they tell it (`AiState`).
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // Each is its own fact, as in Kotlin's `AiState`.
 pub struct Talk {
     /// It, as it stands.
     pub session: Option<AiSession>,
@@ -221,6 +223,10 @@ pub struct Talk {
     pub tool: Option<String>,
     /// Whether something was found just now, which lights up the face.
     pub found: bool,
+    /// `videoKeyAsked`: the box for a Gemini key stands in the chat, since a video was to be watched and there is none.
+    pub video_key_asked: bool,
+    /// Whether Test scores run: no trial of the lab begins beside them.
+    pub scoring: bool,
     /// What the tools did, for a model that runs its own loop.
     pub activity: Vec<Activity>,
     /// `compactNow`: that the start is to be summed up once the answer is done, and what the summary must keep.
@@ -496,6 +502,7 @@ impl Held for Host {
             Box::new(learn::Learn),
             Box::new(brained::BrainTools),
             Box::new(usage::Usage),
+            Box::new(video::Video),
             Box::new(seminars::Seminars),
             Box::new(memory::Memory),
             Box::new(guide::Guide),

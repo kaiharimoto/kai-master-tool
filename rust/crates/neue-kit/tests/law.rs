@@ -84,6 +84,12 @@ const NAMED: &[(&str, &[&str])] = &[
     // The decklist handed in at an event (`DecklistPdf.kt`, content): a document in Inter and JetBrains Mono, its own two
     // families, which are embedded in it and never drawn with here.
     ("../neue-pages/src/decklist_pdf.rs", &["one family"]),
+    // The decklists of Test scores (`EvalPictures.kt`, content): a picture a model is asked to read, black and white in faces
+    // of its own, as lists come to people. It is never shown in the app.
+    (
+        "../neue-pages/src/eval_pictures.rs",
+        &["no boxes or lines", "no colour but the tokens", "one family", "two weights", "three sizes"],
+    ),
     // The back of a card (`CardBackArt.kt`, content): the app's own artwork, read from the folder Kotlin keeps it in.
     ("../neue-pages/src/card_back.rs", &["one family"]),
     // What stands on the cards of the duel's table (`CardMarks.kt`, content): the plate of a monster's numbers, a token's

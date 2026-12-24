@@ -225,9 +225,8 @@ impl Labs {
     pub fn decide(&self, d: &VariantDecision) -> Result<(), String> {
         let bench = self.bench()?;
         let reading = self.reading(&d.trial);
-        let picked = reading.as_ref().is_some_and(|r| {
-            if d.variant == r.arm_b { r.kai_b > r.kai_a } else { r.kai_a > r.kai_b }
-        });
+        let picked =
+            reading.as_ref().is_some_and(|r| if d.variant == r.arm_b { r.kai_b > r.kai_a } else { r.kai_a > r.kai_b });
         let made = VariantDecision { at: bench.now(), kai_picked: picked, ..d.clone() };
         let trial = bench.files.trial(&d.trial).map(|t| t.created);
         if let Some(why) = lab_log::refusal(&made, &bench.files.decisions(), reading.as_ref(), trial) {

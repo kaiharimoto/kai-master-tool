@@ -271,6 +271,15 @@ kotlinx_class! {
     }
 }
 
+impl ItemOutcome {
+    /// An item tried `tries` times and passed `passes`: what its first answer was read as, that answer's end, and the time.
+    #[must_use]
+    pub fn new(id: &str, (passes, tries): (i32, i32), first: &Graded, answer: &str, ms: i64) -> Self {
+        let (read, answer) = (take(&first.read, 200), super::take_last(answer, 400));
+        Self { id: id.to_string(), passes, tries, first_pass: first.pass, read, answer, ms }
+    }
+}
+
 kotlinx_class! {
     /// `EvalRun`: one set run against one connection.
     #[derive(Debug, Clone, PartialEq, Eq)]

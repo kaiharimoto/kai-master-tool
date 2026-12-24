@@ -30,7 +30,6 @@ const NOT_YET: &[&str] = &[
     "run_instrument",
     "delegate",
     "consult",
-    "watch_video",
     "present_state",
     "present_edit",
     "present_view",

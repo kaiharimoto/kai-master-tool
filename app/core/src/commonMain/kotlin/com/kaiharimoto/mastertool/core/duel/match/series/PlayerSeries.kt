@@ -108,6 +108,8 @@ object PlayerSeries {
                 mine, them, deal.seed, deal.opener, kit, { seat, against -> if (seat == 0) candidate(against) else field(against) }, isExtra,
                 lines = { seat -> if (seat == 0) lines else emptyList() },
             )
+            // Stopped while it played, its searches were cut short: that deal is no deal, the last one's least of all.
+            if (cancelled()) return out to null
             val p = Paired(deal, a.winner, b.winner)
             out += p
             onDeal(p)

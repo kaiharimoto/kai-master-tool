@@ -319,6 +319,7 @@ fn caller(by: &Value) -> Caller {
         let (course, deck_name) = ("course-1".into(), "The study's deck".into());
         let study = Study { course, deck: text(by, "study").into(), deck_name, room, ..Study::default() };
         return Caller {
+            lab: false,
             study: Some(study),
             agent: by["crew"].is_object().then(|| agent(&by["crew"])),
             operator: None,

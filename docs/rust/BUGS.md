@@ -267,6 +267,7 @@ These need odd input, or are only words.
 | B644 | A Mapper run whose file is damaged ends the app when its page is opened. | `core/duel/mapper/Mapper.kt:101` (`MapperRun.reaching`) | Open in both; found by reviewer A in R7.5 |
 | B217 | A round of tool answers with a picture among them was not known for one. What was read in that round proved nothing, so a number Ai had just read was refused; the chat showed the picture as one the person had sent; and a long conversation could be cut between the calls and their answers. | `core/ai/Chat.kt` (`isToolResults`), Rust's `chat.rs` | Mended in both on `hunt/duel` |
 | B218 | A trial of the harness lab could run while a course's exam was sat, two of Ai's runs at once, though its own words say it waits for one. | `neue/ai/lab/Labs.kt` (`busyNow`) | Mended in both on `hunt/duel` |
+| B219 | A playbook's series stopped while its last deal played was judged all the same, on a deal whose searches had been cut short, though the app says no verdict is made from part of a run. | `core/duel/match/series/PlayerSeries.kt` (`run`), Rust's `player_series.rs` | Mended in both on `hunt/duel` |
 
 ## In tests, CI and tools
 

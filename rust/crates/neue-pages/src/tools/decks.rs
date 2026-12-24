@@ -676,7 +676,7 @@ impl Versions<'_> {
 }
 
 /// `DeckVersions.print`: by card once the pool is read.
-pub(super) fn print(cards: &CardIndex, deck: &Deck) -> String {
+pub(crate) fn print(cards: &CardIndex, deck: &Deck) -> String {
     let by_id = |id: CardId| cards.by_id(id);
     let known: Option<deck_versions::Cards<'_, '_>> = if cards.size() > 0 { Some(&by_id) } else { None };
     neue_core::ai::evidence::ledger::fingerprint(deck, known)

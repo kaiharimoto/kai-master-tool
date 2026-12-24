@@ -118,6 +118,11 @@ pub(super) fn version_in_use(store: &Store) -> SearchVersion {
     search_version::in_use(&search_version::all(&read.collect::<Vec<_>>()))
 }
 
+/// The same, of the app's own folder.
+pub(crate) fn version_of(app: &App) -> SearchVersion {
+    version_in_use(&Store::new(app.folder.clone()))
+}
+
 /// The review made, a decision at a time, until it is done or asked to stop; it is written here, so a window gone since loses
 /// none of it.
 fn review(input: Input, asked: &Asked, tell: &Tell<Told>) {

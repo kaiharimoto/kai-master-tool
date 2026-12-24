@@ -984,7 +984,8 @@ fn a_limit_is_waited_out_and_try_now_goes_on() {
         // Pressed again while the wait still ends, it is begun once.
         studies(&mut w, Studies::try_now);
     }
-    settle(&mut w, &played, "the end", |w| !runs(w));
+    // Between the wait's end and the job begun again none runs, though the study is not over.
+    settle(&mut w, &played, "the end", |w| !runs(w) && course(w).state != CourseState::Studying);
     assert_eq!(course(&mut w).state, CourseState::Done);
     let ours = files_of(&w.hands.app.folder.clone().unwrap());
     let notes = "ai/courses/<course>/notes/1.md";

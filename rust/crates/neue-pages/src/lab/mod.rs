@@ -137,7 +137,13 @@ fn names(cards: &CardIndex, ids: &[CardId]) -> Vec<String> {
 fn busy(app: &mut App) -> Option<String> {
     let crews = app.with(|host: &mut Host, _| {
         let answers = host.talk.run_connection.is_some();
-        if answers { Some("Ai is answering in the panel") } else { host.crews.at_work() }
+        if answers {
+            Some("Ai is answering in the panel")
+        } else if host.talk.scoring {
+            Some("Test scores are running")
+        } else {
+            host.crews.at_work()
+        }
     });
     let sits = || app.held::<Studies>().is_some_and(Studies::sits);
     crews
@@ -147,9 +153,8 @@ fn busy(app: &mut App) -> Option<String> {
 
 /// `busyAtStart()`: the same, and what is asked only before a run.
 fn busy_at_start(app: &mut App) -> Option<String> {
-    busy(app).or_else(|| {
-        app.held::<Studies>().is_some_and(Studies::runs).then(|| "a course study is running".to_string())
-    })
+    busy(app)
+        .or_else(|| app.held::<Studies>().is_some_and(Studies::runs).then(|| "a course study is running".to_string()))
 }
 
 /// What a run is told as it is about to begin, and the table as it is now for it.
@@ -190,12 +195,8 @@ fn shipped_tools(app: &mut App, connection: Option<&AiConnection>) -> Vec<String
 }
 
 fn copies(app: &App) -> Vec<SkillCopy> {
-    let copy = |s: skills::Skill| SkillCopy {
-        name: s.name,
-        description: s.description,
-        body: s.body,
-        built_in: s.built_in,
-    };
+    let copy =
+        |s: skills::Skill| SkillCopy { name: s.name, description: s.description, body: s.body, built_in: s.built_in };
     tools::all_skills(app).into_iter().map(copy).collect()
 }
 

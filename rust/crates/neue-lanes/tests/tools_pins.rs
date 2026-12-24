@@ -2,7 +2,7 @@
 //! answer is held by `fixtures/tools/`, which Kotlin writes (`ToolsFixtureTest`) and `neue-pages/tests/tools.rs` asks of the
 //! port; this says when one of them changed at all, so that a new branch of a tool is read, given a call in the fixture and
 //! ported before its sum here is changed. A course's study is held so by `fixtures/study/` (`StudyFixtureTest`,
-//! `neue-pages/tests/study.rs`), and the harness lab's trials by `fixtures/lab/` (`LabFixtureTest`, `neue-pages/tests/lab.rs`).
+//! `neue-pages/tests/study.rs`), and the harness lab's trials by `fixtures/lab/` (`LabFixtureTest`, `neue-pages/tests/lab.rs`), and Test scores by `fixtures/scores/` (`ScoreFixtureTest`, `neue-ai/tests/scores.rs`).
 //!
 //! A sum is of the file's lines without their margins, its imports, blank lines and lines that are comments alone.
 
@@ -14,6 +14,9 @@ use neue_parity::sha256_hex;
 const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
+///
+/// The prior a playbook's series may be played with comes with Ai's code (`PlaybookSeries`' `priorOf`, R6.7d), and the table's
+/// "What the search scores on the puzzles" (`AiEval`) with the window that shows it.
 ///
 /// `openPair` of the lab's comes with the dialog it is opened from (R7).
 ///
@@ -52,10 +55,24 @@ const PINS: &[(&str, &str, &str)] = &[
     ("study::monitor", "course/StudyMonitor.kt", "3f67a10c2d4205233349b711bd33eff9bc2468f23a3012ad12e2d0f3ab0ae52d"),
     ("study::exams", "course/CourseExams.kt", "46dbac0d571ea5339a13ebd47069e5e68adcb3e786f48f1d81f3a744e77e64e7"),
     ("study::shelf (play)", "course/ReplayPlay.kt", "249d54ea2a7b9252d4d285655ca460762f7be0d292e0fb9ecb0eb148dfbf0714"),
-    ("lab (mod, bench, files, judged, guide), run::Walk", "lab/Labs.kt", "e67227d581b015859580f6237503dda98d57770721a6f27bea9da8784fc18a6b"),
+    (
+        "lab (mod, bench, files, judged, guide), run::Walk",
+        "lab/Labs.kt",
+        "e67227d581b015859580f6237503dda98d57770721a6f27bea9da8784fc18a6b",
+    ),
     ("lab::run", "lab/LabRun.kt", "2e13870522c4eb6b371d88ce73fefd03d7a7a0e956c6534d09c51b5e4dc31fed"),
     ("lab::host", "lab/LabHost.kt", "c8aa8d61c95e1f9b173395c0ff14c8c6faa2d0eeafc2ef65268d73460dc9a9e4"),
-    ("neue-core ai::chessy_voice", "../../../../../../../../core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/chessy/ChessyVoice.kt", "63a3e4ef51a0513f9733797e7776bd3d75f246563cf3d2589769762e3895bd9e"),
+    (
+        "neue-core ai::chessy_voice",
+        "../../../../../../../../core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/chessy/ChessyVoice.kt",
+        "63a3e4ef51a0513f9733797e7776bd3d75f246563cf3d2589769762e3895bd9e",
+    ),
+    ("neue-ai scores", "AiEval.kt", "0c44303637a06d74eec5b112cfedfd7f3e472782bb1c07f11039eab9babc0333"),
+    ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
+    ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
+    ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
+    ("tools::video", "AiVideo.kt", "dac3d9e1c174e25f1ade2c187676ef59659586fcfee509576c9b619e02427cd6"),
+    ("playbook_series", "PlaybookSeries.kt", "9b6e9e763a44761394900ff9241ffe1d7ab664c4fb93fe59d6467557c984013a"),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
     (

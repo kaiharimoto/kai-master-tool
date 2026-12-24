@@ -328,6 +328,7 @@ impl Shell {
                 outcome.redraw |= crate::tools::hear(app);
                 outcome.redraw |= crate::study::hear(app);
                 outcome.redraw |= crate::lab::hear(app);
+                outcome.redraw |= crate::playbook_series::hear(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }

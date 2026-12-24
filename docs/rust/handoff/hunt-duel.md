@@ -1,6 +1,6 @@
 # hunt/duel: bugs in the duel engine and the table
 
-Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B219**.
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B220**.
 
 - **Found.** B200, B205 to B211 (in both, or in Kotlin alone), B202 and B204 (Rust's, mended with their
   tests), B203 (Rust's, open). B201 and B212 went to the lead by message, as
@@ -47,6 +47,16 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
     what the lab answers and every file left are Kotlin's. `lab_law.rs` holds that nothing of Ai's reaches it. Its threads ask the
     window only through one queue, so a trial never waits on a window that closed. Mended in both: B218. Left for their windows
     (R7): the settings' section and the pick's dialog, with the two pages it opens side by side. Left for Claude's door: `desk_lab`.
+  - *Test scores' runs* (`neue-ai/src/scores.rs`, `trials.rs`): `fixtures/scores/` holds six scenes of sets, puzzles, the planted
+    mistakes and the two trials (`ScoreFixtureTest`, `neue-ai/tests/scores.rs`), what is about real cards by its sum alone;
+    every set passes an oracle and fails a guesser. The checker is `Helper::check`, the chat's own. A question's scouts are asked
+    one after another, where Kotlin asks them at once: only an item's time differs. The pictures (`neue-pages/src/eval_pictures.rs`)
+    are drawn in the app's own faces, where Kotlin takes the system's.
+  - *A video* (`neue-pages/src/tools/video.rs`, `neue-app/src/videos.rs`) and *the playbook's series*
+    (`neue-pages/src/playbook_series.rs`), which the table's search seat now asks before it reads a deck's lines. Mended in both:
+    B219. Whoever wires Test scores to a window begins them with `scores::begin` and sets `Talk::scoring` while they run, which
+    the lab waits for; the key's box is asked for by `Talk::video_key_asked`. Not here: a series with a prior of Ai's own code
+    (R6.7d), and the puzzles' score by search, which the window works out.
   - Not here yet: the claims on the crews' board and `studyAsCrew` (R6.7d); a voice model that listens to a video, so one without
     captions waits as it does in Kotlin without the model; a study going on by itself as the app opens, until a panel can show and
     stop it (R7.8b, `Studies::reopen`); the review and the saved copy wait in the app for the panel.

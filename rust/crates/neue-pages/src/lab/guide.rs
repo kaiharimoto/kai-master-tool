@@ -100,8 +100,7 @@ impl Labs {
         let written = files.book(trial, run).ok_or("This run's book is missing.")?;
         let start = guide_book::read(snap.book.as_deref());
         let added = lab_start::added(start.as_ref(), &written);
-        let chapter =
-            added.into_iter().find(|c| c.id == chapter).ok_or("That chapter is not one this run wrote.")?;
+        let chapter = added.into_iter().find(|c| c.id == chapter).ok_or("That chapter is not one this run wrote.")?;
         let title = &chapter.title;
         if self.adopted(trial, run, title) {
             return Err(format!("\u{201c}{title}\u{201d} from this run is in your guide already."));

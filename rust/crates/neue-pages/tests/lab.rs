@@ -189,7 +189,8 @@ impl ModelBackend for Scripted {
         let calls = its["rounds"][round].as_array().cloned().unwrap_or_default();
         // What a rewrite is written with is what its reading was told.
         let told = history.join("\n");
-        let base = told.rsplit_once(r#","base":""#).and_then(|(_, t)| t.split('"').next()).unwrap_or_default().to_string();
+        let base =
+            told.rsplit_once(r#","base":""#).and_then(|(_, t)| t.split('"').next()).unwrap_or_default().to_string();
         let used = |(i, c): (usize, &Value)| {
             let (id, name) = (format!("call_{round}_{i}"), text(c, "name").into());
             let input = object(&c["input"].to_string().replace("<base>", &base));
