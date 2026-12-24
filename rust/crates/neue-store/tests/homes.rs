@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use neue_core::json;
+use neue_core::model::deck::Deck;
 use neue_profile::DataRoot;
 use neue_store::adopt::{self, Stops};
 use neue_store::files::{self, Reading};
@@ -363,6 +364,14 @@ fn a_deck_whose_payload_does_not_read_is_named() {
         let named = neue_store::decks::unread(&library).expect("read");
         assert_eq!(named.len(), names, "{text}");
         assert!(named.iter().all(|name| name == "Made up"), "{named:?}");
+        // Nor is it written over: the text is still there for whoever can read it.
+        let id: String = library.query_row("SELECT id FROM deckEntity", [], |row| row.get(0)).expect("a deck");
+        let saved = neue_store::decks::save(&library, &id, "Later", &Deck::default(), None, "", 9);
+        assert_eq!(saved.is_err(), names == 1, "{text}: {saved:?}");
+        let there: Option<String> =
+            library.query_row("SELECT extendedJson FROM deckEntity", [], |row| row.get(0)).expect("it");
+        assert_eq!(there.as_deref(), (names == 1).then_some(text));
+        library.execute("UPDATE deckEntity SET name = 'Made up'", []).expect("written");
     }
 }
 

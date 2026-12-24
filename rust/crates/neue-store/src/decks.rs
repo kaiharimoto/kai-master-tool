@@ -60,10 +60,12 @@ pub fn unread(connection: &Connection) -> rusqlite::Result<Vec<String>> {
     let mut statement =
         connection.prepare("SELECT name, extendedJson FROM deckEntity WHERE extendedJson IS NOT NULL")?;
     let rows = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
-    let broken = |(name, text): (String, String)| {
-        (!neue_core::kotlin::is_blank(&text) && payload_of(Some(text)).is_none()).then_some(name)
-    };
-    rows.map(|row| row.map(broken)).filter_map(Result::transpose).collect()
+    rows.map(|row| row.map(|(name, text)| broken(&text).then_some(name))).filter_map(Result::transpose).collect()
+}
+
+/// Whether a payload is there and does not read.
+fn broken(text: &str) -> bool {
+    !neue_core::kotlin::is_blank(text) && payload_of(Some(text.to_string())).is_none()
 }
 
 /// Why a deck was not saved.
@@ -73,6 +75,21 @@ pub enum SaveError {
     Sqlite(rusqlite::Error),
     /// The payload holds a number that is not finite.
     Payload(json::EncodingError),
+    /// What the row holds beside the deck's cards does not read, and saving would lose it.
+    Unreadable,
+}
+
+impl std::fmt::Display for SaveError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Sqlite(why) => write!(f, "{why}"),
+            Self::Payload(why) => write!(f, "{why}"),
+            Self::Unreadable => write!(
+                f,
+                "its groups and siding on this device cannot be read, and saving would lose them. Duplicate it, and save the copy"
+            ),
+        }
+    }
 }
 
 impl From<rusqlite::Error> for SaveError {
@@ -113,7 +130,8 @@ pub fn by_id(connection: &Connection, id: &str) -> rusqlite::Result<Option<Store
 ///
 /// # Errors
 ///
-/// SQLite fails, or the payload holds a number that is not finite.
+/// SQLite fails, the payload holds a number that is not finite, or the row's own payload does not read: Kotlin keeps that one
+/// in a file and writes over it, and here nothing is written over it.
 pub fn save(
     connection: &Connection,
     id: &str,
@@ -123,10 +141,15 @@ pub fn save(
     notes: &str,
     now: i64,
 ) -> Result<StoredDeck, SaveError> {
-    let created = connection
-        .query_row("SELECT createdAtEpochMs FROM deckEntity WHERE id = ?", [id], |row| row.get::<_, i64>(0))
-        .optional()?
-        .unwrap_or(now);
+    let there = connection
+        .query_row("SELECT createdAtEpochMs, extendedJson FROM deckEntity WHERE id = ?", [id], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?))
+        })
+        .optional()?;
+    if there.as_ref().is_some_and(|(_, payload)| payload.as_deref().is_some_and(broken)) {
+        return Err(SaveError::Unreadable);
+    }
+    let created = there.map_or(now, |(created, _)| created);
     let payload = payload_text(extended).map_err(SaveError::Payload)?;
     connection.execute(
         "INSERT OR REPLACE INTO deckEntity(id, name, main, extra, side, notes, extendedJson, createdAtEpochMs, updatedAtEpochMs)
