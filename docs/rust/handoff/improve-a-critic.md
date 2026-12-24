@@ -393,4 +393,9 @@ whole in the law test but for `setting_up`.
 
 **release-prep/security `72b1e98d6` and `c58cfef92`** (Android's keys file): yes, once CI compiles the Android half. The second was read, not run.
 
-Expected: hunt/duel's next hash, then r62-book's move of the data.
+**hunt/duel `4fd81f53a`** (a player's own Deck, the Lounge's seat after three minutes) and `66e2c9842` (the duel's save on a thread): yes,
+once Reveal and Attach are refused again on the other player's Deck, one line in each app and a test. No other round is asked. Run here:
+28 Kotlin tests, `duel_net`, `duel_saves`, `lounge_host`, two lanes, one test of the window. Of two planted mistakes the save's was caught;
+that a refusal says nothing of what the card is has no test.
+
+Expected: r62-book's move of the data.
