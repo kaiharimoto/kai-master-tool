@@ -128,6 +128,34 @@ impl Gates {
     }
 }
 
+/// `Admit.EXAMPLE`: the gate that a package's own example is answered.
+pub const EXAMPLE: &str = "its example runs";
+const SECOND_WAY: &str = "checked a second way";
+const NO_NUMBER: &str = "its answer is not a number";
+const HELD: &str = "its number is held to the app's own";
+/// `Admit.ALONE`: said with what a package answers when it does not vouch ([`vouches`]), in the person's words.
+pub const ALONE: &str = "Not checked a second way: Ai's code worked this out, and nothing else confirmed it.";
+/// `SHAPED`: the kinds whose answer has a shape of its own to be read as ([`decodes`]).
+const SHAPED: [&str; 4] = ["agent", "target", "classifier", "prior"];
+
+/// `Admit.onNothing(a, kind)`: whether `a` let a package in on nothing: admitted before [`EXAMPLE`] was a gate, when an example
+/// that failed and an answer that is no number read the same. Of a kind whose shape is checked, a failed run was refused as
+/// answering nothing; of the others such an admission is no longer one, and the package is judged again.
+#[must_use]
+pub fn on_nothing(a: &Admission, kind: Option<&str>) -> bool {
+    !a.gates.iter().any(|g| g.name == EXAMPLE)
+        && a.gates.iter().any(|g| g.name == SECOND_WAY && g.ok && g.words == NO_NUMBER)
+        && !kind.is_some_and(|kind| SHAPED.contains(&kind))
+}
+
+/// `Admit.vouches(a)`: whether a number of the package `a` let in may prove anything: only where its own example answered a
+/// number a test holds to the app's maths. One that answers nothing for its example and a number for other arguments, or its
+/// numbers inside an object or in its lines alone, passed the gates with no number ever checked.
+#[must_use]
+pub fn vouches(a: &Admission) -> bool {
+    a.passed() && a.gates.iter().any(|g| g.name == SECOND_WAY && g.words == HELD)
+}
+
 /// `Admit.admit(p, run, phone, now, clock)`.
 pub fn admit(
     p: &CodePackage,
@@ -190,23 +218,40 @@ pub fn admit(
     if !catch_mutants(&mut g, p, &mut run, phone, clock) {
         return g.kept;
     }
-    // 4. A number it answers is checked a second way.
-    let answer = run(&package_harness::run(&p.main, &p.example, package_harness::SEED));
+    // 4. It answers its own example: the two gates after this read that answer, and a run that failed gave them nothing to
+    // refuse.
+    let answer = if package_harness::is_json(&p.example) {
+        run(&package_harness::run(&p.main, &p.example, package_harness::SEED))
+    } else {
+        Ran { err: "they are not JSON".to_string(), ..Ran::default() }
+    };
+    let broke = if answer.timed_out {
+        Some("it ran out of time on its example arguments".to_string())
+    } else if answer.err.is_empty() {
+        None
+    } else {
+        Some(format!("it failed on its example arguments: {}", take(&answer.err, 200)))
+    };
+    let ran = broke.is_none();
+    if !g.pass(EXAMPLE, ran, broke.unwrap_or_else(|| "main answered its example arguments".to_string())) {
+        return g.kept;
+    }
+    // 5. A number it answers is checked a second way.
     let numeric = answered(answer.data.as_ref())
         .is_some_and(|a| a.content().is_some_and(|c| kotlin::to_double_or_null(c).is_some()));
     let referred = |a: &String| a.contains("main(") && REFERENCES.iter().any(|r| a.contains(r));
     let second_way = !numeric || assertions(&p.tests).iter().any(referred);
     let words = if !numeric {
-        "its answer is not a number"
+        NO_NUMBER
     } else if second_way {
-        "its number is held to the app's own"
+        HELD
     } else {
         "it answers a number no test works out a second way with the app's maths or instruments"
     };
-    if !g.pass("checked a second way", second_way, words.to_string()) {
+    if !g.pass(SECOND_WAY, second_way, words.to_string()) {
         return g.kept;
     }
-    // 5. Typed outputs decode.
+    // 6. Typed outputs decode.
     let wrong = decodes(&p.kind, answer.data.as_ref());
     let ok = wrong.is_none();
     g.pass("its output decodes", ok, wrong.unwrap_or_else(|| format!("its answer has the shape a {} gives", p.kind)));

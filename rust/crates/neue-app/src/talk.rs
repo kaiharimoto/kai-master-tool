@@ -66,6 +66,9 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) -> Arc<Runs> {
     app.models = Some(Arc::new(Judged::new(reaching, runs.crews().clone(), now())));
     scores::asked(app, models.clone(), traces.clone());
     let talker = Talker::new(talks, traces).with_crews(runs.crews().clone());
+    // What Ai's tools read of the web: an address that is not a public page's is refused, and so is a way to one.
+    let page = |url: &str| neue_ai::web::page(&mut neue_ai::web::network(&Stop::new()), url);
+    neue_pages::tools::read_by(app, Arc::new(page));
     app.with(|ai: &mut AiState, _| {
         ai.reaches(Arc::new(machine::Here), Some(secrets));
         ai.runs_on(Box::new(Desktop { root, talker, models, runs: Some(runs.clone()), talk: None, served: None }));
@@ -135,7 +138,7 @@ struct Desktop {
 
 impl Run for Desktop {
     fn begin(&mut self, begin: Begin) -> Result<(), String> {
-        let Begin { mut session, connection, prefs, work, tools, calls, inbox, waker } = begin;
+        let Begin { mut session, connection, prefs, strength, names, work, tools, calls, inbox, waker } = begin;
         let stop = Stop::new();
         let cli = runs_as_cli(&connection);
         self.served = if cli {
@@ -152,13 +155,14 @@ impl Run for Desktop {
         let model = self.models.backend(&connection, self.served.as_ref(), &stop)?;
         if session.system.is_empty() {
             // Written once, and never again for this conversation.
-            session.system = self.instructions(&prefs, &session, cli);
+            session.system = self.instructions(&prefs, &session, names, cli);
             if let Some(runs) = &self.runs {
                 runs.begun_here(&session.id);
             }
         }
         told_of_tools(&mut session);
         let tools_of = runner(&calls, &stop);
+        let standing = Standing { calls, connection: connection.clone(), stop: stop.clone() };
         let work = match work {
             Work::Answer => talk::Work::Answer,
             Work::Summary(focus) => talk::Work::Summary { focus },
@@ -172,10 +176,10 @@ impl Run for Desktop {
             stop,
             tools,
             runner: Box::new(tools_of),
-            desk: Box::new(NothingStands),
+            desk: Box::new(standing),
             inbox: Arc::new(Queue(inbox)),
             wake: Arc::new(move || waker.wake()),
-            strength: String::new(),
+            strength,
             rounds: None,
             work,
         })?;
@@ -234,6 +238,10 @@ impl Run for Desktop {
         self.talk.as_ref().is_some_and(Talk::reads_queue)
     }
 
+    fn stored(&self, id: &str) -> Option<AiSession> {
+        self.talker.talks().stored(id)
+    }
+
     fn own_loop(&self, connection: &AiConnection) -> bool {
         runs_as_cli(connection)
     }
@@ -252,7 +260,7 @@ impl Desktop {
 
     /// `systemPrompt`: what a conversation begins with, from who Ai is, what it knows of the person, its own notes within their
     /// room, and what it can do.
-    fn instructions(&self, prefs: &AiPrefs, session: &AiSession, cli: bool) -> String {
+    fn instructions(&self, prefs: &AiPrefs, session: &AiSession, names: Vec<String>, cli: bool) -> String {
         let entries = |kind: MemoryKind| {
             let doc = self.read(&ai_memory::path(kind, None)).map(|text| ai_memory::parse(&text));
             doc.map(|doc| doc.entries).unwrap_or_default()
@@ -265,7 +273,7 @@ impl Desktop {
         let query = session.turns.last().map(ChatTurn::person_text).unwrap_or_default();
         let on = prefs.connections.iter().find(|c| Some(&c.id) == session.connection.as_ref());
         let room = memory_budget::chars(MemoryKind::Agent, on.map_or(0, talk::window));
-        let focus = Focus { query, names: Vec::new() };
+        let focus = Focus { query, names };
         let notes = memory_budget::pick(&entries(MemoryKind::Agent), room, &focus, MemoryKind::Agent, "agent");
         let own = self.root.list("ai/skills").unwrap_or_default();
         let own: Vec<Skill> = own
@@ -308,12 +316,16 @@ impl talk::Inbox for Queue {
     }
 }
 
-/// `standingContext(s)`: the open deck's guide and its notes are not given with a message here yet, so a summary leaves out none.
-struct NothingStands;
+/// What must not leave with the turns a summary stands for, asked of the window; a run that is stopped waits for it no more.
+struct Standing {
+    calls: Calls,
+    connection: AiConnection,
+    stop: Stop,
+}
 
-impl Desk for NothingStands {
-    fn standing(&self, _: &AiSession) -> String {
-        String::new()
+impl Desk for Standing {
+    fn standing(&self, session: &AiSession) -> String {
+        self.calls.standing(session, &self.connection, |end| Box::new(self.stop.also(end)))
     }
 }
 

@@ -714,6 +714,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
      * and the proposal kept as applied with the print it made — what its results are read at later.
      */
     suspend fun applyProposal(p: Proposal): String {
+        // A second press, before the card has read that the first one was made (B715).
+        if (ai.proposalsMade.containsKey(p.id)) return "Applied already: nothing more was changed."
         if (state.deckId != p.deckId) {
             val target = stored(p.deckId) ?: return "That deck is no longer kept: nothing changed."
             // Another deck open with unsaved changes is never thrown away for a proposal.
@@ -721,6 +723,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             state.load(p.deckId)
             withTimeoutOrNull(5_000) { snapshotFlow { state.deckId }.first { it == p.deckId } }
                 ?: return "“${target.entry.name}” did not open: nothing changed."
+            // Asked again: a second press may have waited for the same deck beside the first.
+            if (ai.proposalsMade.containsKey(p.id)) return "Applied already: nothing more was changed."
         }
         // Asked before the deck is touched: an Apply nothing remembers would be offered again.
         if (ai.files.unreadable(ProposalPaths.of(p.deckId))) return UnreadableFile(ProposalPaths.of(p.deckId)).message.orEmpty()
@@ -740,7 +744,15 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         state.setCards(a.deck, "${p.title}: ${a.done.take(3).joinToString(", ")}. Save to keep it.")
         neue.go(Page.BUILDER)
         val byId = index::byId.takeIf { index.cards.isNotEmpty() }
-        ai.orSaid { ai.keepProposal(p.copy(state = Proposal.APPLIED, decidedAt = System.currentTimeMillis(), fromPrint = DeckVersions.print(before, byId), toPrint = DeckVersions.print(a.deck, byId))) }
+        val applied = p.copy(state = Proposal.APPLIED, decidedAt = System.currentTimeMillis(), fromPrint = DeckVersions.print(before, byId), toPrint = DeckVersions.print(a.deck, byId))
+        // The deck is changed whatever becomes of the book (a full disk, a drive that went): told to the card either way.
+        ai.proposalsMade[p.id] = applied
+        try {
+            ai.keepProposal(applied)
+        } catch (e: java.io.IOException) {
+            ai.proposalsRevision++
+            return "Applied, but the proposal could not be kept: ${e.message ?: "it could not be written."}"
+        }
         return "Applied: ${a.done.joinToString("; ")}" + if (a.problems.isNotEmpty()) " (${a.problems.joinToString(" ")})" else ""
     }
 

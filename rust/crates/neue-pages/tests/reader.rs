@@ -1747,3 +1747,14 @@ fn the_reader_s_fields_are_chosen_in() {
     reading.key("delete");
     assert_eq!(field(&reading), was, "nothing is written while it asks");
 }
+
+#[test]
+fn a_deck_profile_is_made_on_present_of_the_guides_own_deck() {
+    let mut reading = Reading::desk();
+    reading.click(page::TOOLS);
+    reading.click("tools:profile");
+    reading.settle();
+    assert_eq!(reading.hands.shell.page(), PageId::Present);
+    assert!(reading.says("Make the profile"), "{:?}", reading.said());
+    assert!(reading.says("4 of 4 chapters"), "{:?}", reading.said());
+}

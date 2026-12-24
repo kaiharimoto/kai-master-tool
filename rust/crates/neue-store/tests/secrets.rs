@@ -100,6 +100,19 @@ fn a_folder_that_cannot_be_looked_into_is_not_taken_for_an_empty_one() {
     assert!(secrets.look("a").is_err(), "not known, which is not none");
 }
 
+/// The data folder went with its drive: its keys are not known, and are not taken for none.
+#[test]
+fn keys_that_are_away_with_the_folder_are_not_taken_for_none() {
+    let (dir, root) = root();
+    let secrets = Secrets::new(root, None);
+    secrets.put("a", "one").expect("kept");
+    std::fs::rename(dir.path().join("data"), dir.path().join("away")).expect("away");
+    assert!(secrets.look("a").is_err() && secrets.look("b").is_err());
+    assert!(secrets.put("b", "two").expect_err("refused").starts_with("The keys file could not be read."));
+    std::fs::rename(dir.path().join("away"), dir.path().join("data")).expect("back");
+    assert_eq!((secrets.get("a").as_deref(), secrets.get("b")), (Some("one"), None));
+}
+
 /// Not asked where the tests are root's, whom the system refuses nothing.
 #[cfg(unix)]
 #[test]
