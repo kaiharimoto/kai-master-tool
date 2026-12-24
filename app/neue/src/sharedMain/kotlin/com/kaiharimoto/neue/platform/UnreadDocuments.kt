@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.platform
 
+import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.data.Unread
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
@@ -31,8 +32,8 @@ object UnreadDocuments : Unread {
     override fun keep(name: String, text: String): Boolean {
         val safe = name.map { if (it.isLetterOrDigit() || it == '.' || it == '-') it else '_' }.joinToString("").take(80)
         val bytes = text.encodeToByteArray()
-        val file = File(folder(), "$safe-${Sha256.hex(bytes).take(12)}.json")
         val kept = runCatching {
+            val file = File(folder(), "$safe-${Sha256.hex(bytes).take(12)}.json")
             if (!file.isFile || !file.readBytes().contentEquals(bytes)) AiFiles(folder()).write(file.name, text)
             file.readBytes().contentEquals(bytes)
         }.getOrDefault(false)
@@ -43,28 +44,35 @@ object UnreadDocuments : Unread {
     /** Every one ever kept and still there, by its file's name. */
     fun names(): List<String> = folder().listFiles { f -> f.isFile && f.extension == "json" }.orEmpty().map { it.name }.sorted()
 
-    /** One the person was not told of; null when there is none. */
-    fun untold(): File? {
+    /** Those the person was not told of. */
+    fun untold(): List<File> {
         val told = runCatching { File(folder(), TOLD).readLines() }.getOrDefault(emptyList())
-        return names().firstOrNull { it !in told }?.let { File(folder(), it) }
+        return names().filter { it !in told }.map { File(folder(), it) }
     }
 
-    /** The person was told, of every one there is. */
-    fun told() {
-        runCatching { File(folder(), TOLD).writeText(names().joinToString("\n")) }
+    /** The person was told of [files]. */
+    fun told(files: List<File>) {
+        runCatching { File(folder(), TOLD).appendText(files.joinToString("") { it.name + "\n" }) }
     }
 
-    /** What is said of [file]. */
-    fun words(file: File): String {
-        val what = when (file.name.substringBeforeLast('-')) {
-            WebLibrary.KEY -> "Your webs"
-            PrepDoc.KEY -> "Your tournament prep"
-            NeuePreferences.KEY, "deckbuilder.ui" -> "Your settings"
-            else -> "A deck's groups and siding"
+    /** What is said of [files]: what they are, that nothing is lost, where they lie, and how what is missing comes back. */
+    fun words(files: List<File>): String {
+        val kinds = files.map {
+            when (it.name.substringBeforeLast('-')) {
+                WebLibrary.KEY -> "your webs"
+                PrepDoc.KEY -> "your tournament prep"
+                NeuePreferences.KEY, PreferencesRepository.KEY -> SETTINGS
+                else -> "a deck's groups and siding"
+            }
         }
-        return "$what could not be read, so the app started again without them. Nothing was deleted: what was stored is kept in " +
-            "${file.path}. If this device syncs, the next sync brings back what your other devices hold."
+        val each = kinds.groupingBy { it }.eachCount().map { (kind, n) -> if (n > 1 && kind.startsWith("a deck")) "$n decks' groups and siding" else kind }
+        // Where this device syncs is one of its settings.
+        val back = if (SETTINGS in kinds) "Sync was set up in your settings: set it up again in Settings › Sync, and it brings back what your other devices hold."
+            else "If this device syncs, the next sync brings back what your other devices hold."
+        return "The app could not read ${each.joinToString(", ")}, and goes on without them. Nothing was deleted: what was stored is kept in ${folder().path}. $back"
     }
+
+    private const val SETTINGS = "your settings"
 
     /** As the app is opened again, for a test. */
     internal fun reset() {

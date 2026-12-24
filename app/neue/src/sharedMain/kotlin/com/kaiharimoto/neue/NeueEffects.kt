@@ -78,9 +78,14 @@ fun NeueEffects(h: NeueHolders) {
     // A document of the person's that did not read was set aside, whole (B643): said once, with where it is.
     LaunchedEffect(Unit) {
         snapshotFlow { neue.ready && h.webs.loaded && h.prep.loaded }.first { it }
-        withContext(Dispatchers.IO) { UnreadDocuments.untold() }?.let { file ->
-            neue.note = Note(UnreadDocuments.words(file), lastsMs = 30_000)
-            withContext(Dispatchers.IO) { UnreadDocuments.told() }
+        val files = withContext(Dispatchers.IO) {
+            // Every deck read once, so that one whose groups do not read is among them.
+            runCatching { h.deps.deckRepository.all() }
+            UnreadDocuments.untold()
+        }
+        if (files.isNotEmpty()) {
+            neue.note = Note(UnreadDocuments.words(files), lastsMs = 30_000)
+            withContext(Dispatchers.IO) { UnreadDocuments.told(files) }
         }
     }
     // What the window shows, in the minute line beside its frames and memory (docs/PERFORMANCE.md §1).
