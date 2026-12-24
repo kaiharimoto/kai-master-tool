@@ -402,7 +402,7 @@ pub fn settle(app: &mut App) -> bool {
     }
     setup::settle(app);
     // A lesson left by anything but Finish hands over what it learned all the same.
-    let learned = review::settle(app);
+    let learned = review::settle(app) | review::offered(app);
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.settled());
     }

@@ -37,7 +37,7 @@ mod scores;
 pub mod seminar;
 pub mod setup;
 mod state;
-mod stored;
+pub(crate) mod stored;
 pub mod swarm;
 mod talk;
 mod trust;

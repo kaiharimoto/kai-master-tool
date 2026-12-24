@@ -655,7 +655,7 @@ const BEGUN: [(&str, Begins); 29] = [
     ("Ai is answering in the panel", answers),
     ("swarm ", |desk| works(desk, 1, 0)),
     ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
-    // The study and its exam are not here yet, and the panel shows these two already.
+    // As the panel shows a study and its exam.
     ("a course study", |desk| desk.app().with(|s: &mut Studies, _| s.running = true)),
     ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
     ("Ai's test scores", asks_the_questions),

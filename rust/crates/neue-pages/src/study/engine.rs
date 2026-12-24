@@ -25,7 +25,9 @@ use super::halt::{Also, Halt, held};
 use super::monitor::Monitor;
 use super::tools::page_at;
 use super::ways::Ways;
+use crate::ai::crews::learns::Spends;
 use crate::shell::Waker;
+use crate::tools::crews::Agent;
 use crate::tools::{Calls, soul_of, unread};
 
 /// `CourseStudies.PACE`: the day's pages of the study's browser, whichever course loaded them: "day count".
@@ -171,6 +173,10 @@ pub struct Engine {
     pub(super) parsed: Mutex<HashMap<String, Arc<DbReplay>>>,
     monitor: Mutex<Monitor>,
     pub(super) reviews: Reviews,
+    /// How often what the person sees of it changed.
+    told: AtomicU64,
+    /// Whose task of a crew the study is that runs now, and where its rounds' use is told; none for one that is no crew's.
+    pub(super) task: Mutex<Option<(Agent, Spends)>>,
 }
 
 impl std::fmt::Debug for Engine {
@@ -198,6 +204,8 @@ impl Engine {
             parsed: Mutex::default(),
             monitor: Mutex::default(),
             reviews,
+            told: AtomicU64::new(0),
+            task: Mutex::default(),
         }
     }
 
@@ -210,13 +218,19 @@ impl Engine {
 
     pub(super) fn show<T>(&self, does: impl FnOnce(&mut Shown) -> T) -> T {
         let out = does(&mut held(&self.shown));
-        self.waker.wake();
+        self.wake();
         out
     }
 
     /// The window looks again.
     pub(super) fn wake(&self) {
+        self.told.fetch_add(1, Ordering::SeqCst);
         self.waker.wake();
+    }
+
+    /// How often what the person sees of it changed.
+    pub(super) fn told(&self) -> u64 {
+        self.told.load(Ordering::SeqCst)
     }
 
     /// `line = …`
@@ -225,10 +239,15 @@ impl Engine {
         self.show(|s| s.line = line);
     }
 
-    /// The monitor, read or told something.
-    pub fn monitored<T>(&self, does: impl FnOnce(&mut Monitor) -> T) -> T {
+    /// The monitor as it stands.
+    pub(super) fn monitor(&self) -> Monitor {
+        held(&self.monitor).clone()
+    }
+
+    /// The monitor told something.
+    pub(super) fn monitored<T>(&self, does: impl FnOnce(&mut Monitor) -> T) -> T {
         let out = does(&mut held(&self.monitor));
-        self.waker.wake();
+        self.wake();
         out
     }
 
@@ -240,6 +259,11 @@ impl Engine {
 
     pub(super) fn given(&self) -> Given {
         held(&self.given).clone()
+    }
+
+    /// The voice model the person has set.
+    pub(super) fn voice(&self) -> String {
+        held(&self.given).prefs.voice_model.clone()
     }
 
     pub(super) fn give(&self, given: Given) {
