@@ -113,4 +113,25 @@ class DuelNetTest {
         assertTrue(Windows.opens(summon, Windows.SUMMONS))
         assertFalse(Windows.opens(listOf(DuelAction.Chat(0, "hi")), Windows.ALWAYS))
     }
+
+    /** Over a slow line a Pass answers only a window its player saw, and a link goes once when both resolve it. */
+    @Test
+    fun aMoveMadeForATableThatMovedOnIsNotMadeAtThisOne() {
+        val windows = mapOf(0 to Windows.ACTIVATIONS, 1 to Windows.ACTIVATIONS)
+        fun DuelGame.does(seat: Int, a: DuelAction, force: Boolean = false) = DuelHost.act(this, seat, listOf(a), windows, force).also { assertTrue(it.ok, it.problem) }.game
+        val one = DuelGame.start(header()).let { g -> g.does(0, DuelAction.ChainAdd(0, g.state.seats[0].hand[0])) }
+        val pass = listOf(DuelAction.Answer(1, false))
+        assertNull(DuelHost.late(one, 1, pass, one.cursor))
+        val two = one.does(0, DuelAction.ChainAdd(0, one.state.seats[0].hand[1]), force = true)
+        assertEquals(DuelHost.MOVED_ON, DuelHost.late(two, 1, pass, one.cursor))
+        assertNull(DuelHost.late(two, 1, pass, two.cursor))
+        // An app that does not say is asked nothing more than before.
+        assertNull(DuelHost.late(two, 1, pass, null))
+        val resolved = two.does(0, DuelAction.ChainResolve, force = true)
+        assertEquals(DuelHost.MOVED_ON, DuelHost.late(resolved, 1, listOf(DuelAction.ChainResolve), two.cursor))
+        // Words between change no chain.
+        val said = resolved.does(0, DuelAction.Chat(0, "a word"))
+        assertNull(DuelHost.late(said, 1, listOf(DuelAction.ChainResolve), resolved.cursor))
+        assertNull(DuelHost.late(said, 1, listOf(DuelAction.Draw(1)), one.cursor), "a draw is a draw whenever it comes")
+    }
 }

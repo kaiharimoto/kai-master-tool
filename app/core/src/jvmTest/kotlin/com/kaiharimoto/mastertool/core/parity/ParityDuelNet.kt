@@ -20,6 +20,7 @@ import com.kaiharimoto.mastertool.core.duel.dice.DieStart
 import com.kaiharimoto.mastertool.core.duel.dice.Quat
 import com.kaiharimoto.mastertool.core.duel.dice.Toss
 import com.kaiharimoto.mastertool.core.duel.dice.V3
+import com.kaiharimoto.mastertool.core.duel.net.Asked
 import com.kaiharimoto.mastertool.core.duel.net.DuelHost
 import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 import com.kaiharimoto.mastertool.core.duel.net.HelloGate
@@ -270,9 +271,55 @@ internal object ParityDuelNet {
         }))
     }
 
+    /** Moves made at the table as it stood at each entry, the last ones, one past it and one before any. */
+    private fun late(name: String, g: DuelGame, seat: Int): ParityCase {
+        val asks = listOf(
+            listOf(DuelAction.Answer(seat, false)), listOf(DuelAction.ChainResolve), listOf(DuelAction.ChainClear), listOf(DuelAction.Negate(seat, 0)), listOf(DuelAction.Draw(seat)),
+            listOf(DuelAction.Chat(seat, "a word"), DuelAction.ChainResolve), listOf(DuelAction.Answer(seat, true), DuelAction.Draw(seat)), emptyList(),
+        )
+        val seen = (listOf(null, -1, 0, 1, g.cursor + 1) + (maxOf(0, g.cursor - 6)..g.cursor)).distinct()
+        return ParityCase(name, buildJsonObject {
+            put("op", "late"); put("game", ParityDuelMatch.stateOf(g)); put("seat", seat); put("asks", W.packed(asks.map { strings(it) })); put("seen", JsonArray(seen.map { JsonPrimitive(it) }))
+        }, JsonArray(asks.flatMap { a -> seen.map { at -> W.text(DuelHost.late(g, seat, a, at)) } }))
+    }
+
+    /** Cards Set, activated and put somewhere, out of each Deck and hand: what a guest sends of a card it does not know. */
+    private fun settled(name: String, g: DuelGame, seat: Int): ParityCase {
+        val s = g.state
+        val cards = (s.seats[seat].deck.distinctBy { s.cards.getValue(it).code }.take(12) + s.seats[1 - seat].deck.take(3) + s.seats[seat].hand.take(3)).distinct()
+        val asks = cards.flatMap { u ->
+            listOf(
+                listOf(DuelAction.Move(u, T.zone(seat, ZoneKind.MONSTER, 2), CardPosition.FACE_DOWN_DEF, "set")), listOf(DuelAction.ChainAdd(seat, u)),
+                listOf(DuelAction.Move(u, T.zone(seat, ZoneKind.MONSTER, 2), CardPosition.FACE_UP_ATK, "special")), listOf(DuelAction.Move(u, T.zone(seat, ZoneKind.SPELL, 0), CardPosition.FACE_DOWN_ATK, "set")),
+                listOf(DuelAction.ChainAdd(seat, u), DuelAction.Draw(seat)),
+            )
+        } + listOf(listOf(DuelAction.ChainAdd(seat, null)), emptyList())
+        return ParityCase(name, buildJsonObject {
+            put("op", "settle"); put("game", ParityDuelMatch.stateOf(g)); put("seat", seat); put("asks", W.packed(asks.map { strings(it) })); put("catalog", T.catalogJson(A.rich))
+        }, W.packed(asks.map { a -> T.or { JsonPrimitive(DuelHost.settle(s, seat, a, A.catalog).joinToString("\n", transform = W::actionText)) } }))
+    }
+
+    /** What a guest asks, each step a word: its moves by number, an update (its cursor, what was heard), a refusal, another link. */
+    private fun asked(name: String, steps: List<String>): ParityCase {
+        val moves = listOf(listOf(DuelAction.Draw(1)), listOf(DuelAction.Chat(1, "a word")), listOf(DuelAction.EndTurn), listOf(DuelAction.Chat(1, "a word"), DuelAction.Draw(1)), emptyList())
+        val view = DuelView.of(DuelState(), null, 0L)
+        val a = Asked()
+        return ParityCase(name, buildJsonObject { put("op", "asked"); put("moves", W.packed(moves.map { strings(it) })); put("steps", T.words(steps)) }, JsonArray(steps.map { step ->
+            val p = step.split(" ")
+            when (p[0]) {
+                "ask" -> W.text(a.intent(moves[p[1].toInt()], force = p.size > 2)?.let(WireCodec::encode))
+                "update" -> { a.hears(Wire.Update(p[1].toInt(), view, heard = p.getOrNull(2)?.toInt())); JsonNull }
+                "refused" -> { a.hears(Wire.Refused(p[1].toInt(), "No")); JsonNull }
+                "again" -> { a.again(); JsonNull }
+                "waiting" -> JsonPrimitive("${a.waiting}")
+                else -> { a.hears(Wire.Bye); JsonNull }
+            }
+        }))
+    }
+
     private fun host(): ParityLane = ParityLane(
         "duel-host",
-        "DuelHost.resolve, update, guestSeat, knows, tooLarge, clip; DuelMirror.deckRef, deckOf, state, game",
+        "DuelHost.resolve, late, settle, update, guestSeat, knows, tooLarge, clip; Asked; DuelMirror.deckRef, deckOf, state, game",
         buildList {
             val tables = listOf("laid to leak" to A.game(T.leak), "the other seat's turn" to A.game(T.leakTheirs), "a full side" to A.game(T.crowd), "a chain of three" to A.game(T.chain), "one player's" to A.game(T.solo), "a die and a coin thrown" to A.game(T.main, DuelAction.Dice(0, 3, toss), DuelAction.Coin(1, true, toss))) + ParityDuelMatch.refereed.filter { "window" in it.first || "an ask" in it.first || "roll" in it.first }
             for ((name, g) in tables) for (seat in 0..1) {
@@ -282,6 +329,12 @@ internal object ParityDuelNet {
                 val few = some(all, 16).flatMap { r -> naming(seat, r, mine) }
                 add(resolved("a guest's moves: $name, seat $seat", g, seat, (if ("leak" in name || "other" in name) every else emptyList()) + few + plain(seat, g.state.cards.size)))
             }
+            for ((name, g) in tables) for (seat in 0..1) {
+                add(late("a move that comes late: $name, seat $seat", g, seat))
+                add(settled("a card its player does not know: $name, seat $seat", g, seat))
+            }
+            add(asked("asked twice over a slow line", listOf("waiting", "ask 0", "waiting", "ask 0", "update 5 0", "waiting", "ask 0", "ask 0", "ask 1", "ask 1", "update 6 1", "ask 0", "ask 2 force", "ask 2", "refused 0", "ask 2", "refused 7", "waiting", "ask 2", "waiting", "again", "waiting", "ask 2", "ask 2", "update 9 0", "ask 2", "bye", "ask 3", "ask 3", "ask 4", "ask 4")))
+            add(asked("a host that does not say", listOf("update 5", "ask 0", "ask 0", "refused 1", "ask 0", "update 6 1", "ask 0", "ask 0")))
             val odd = A.game(T.main)
             add(resolved("a seat the table has not", odd, 2, listOf(listOf(DuelAction.Draw(0)), listOf(DuelAction.Reveal(0, listOf(1))), listOf(DuelAction.EndTurn))))
             for ((name, g) in (tables + ParityDuelMatch.refereed.take(4)).distinctBy { it.first } + A.logs.map { (n, t) -> n to A.read(t) }) add(updates("what each seat is sent: $name", g))
