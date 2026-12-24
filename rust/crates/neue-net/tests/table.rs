@@ -99,6 +99,14 @@ fn a_link_let_go_of_closes_and_hears_no_more() {
     assert!(host_hears.recv_timeout(SOON).is_err(), "not what came after it, nor its own end");
 }
 
+/// The other side says nothing and never goes: a link let go of ends here all the same, and leaves nobody waiting.
+#[test]
+fn a_link_let_go_of_ends_though_the_other_side_says_nothing() {
+    let (_silent, (host, heard), _table) = stranger();
+    drop(host);
+    assert_eq!(heard.recv_timeout(SOON), Err(std::sync::mpsc::RecvTimeoutError::Disconnected));
+}
+
 #[test]
 fn a_message_longer_than_the_wire_allows_ends_the_link() {
     let lengths = [i32::try_from(MAX).expect("a length") + 1, i32::MAX, 0, -1, i32::MIN];

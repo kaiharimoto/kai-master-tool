@@ -5,7 +5,8 @@
 
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use neue_core::kotlin;
@@ -39,6 +40,68 @@ impl Carries for TcpStream {
 
     fn shut(&self) {
         let _ = self.shutdown(Shutdown::Both);
+    }
+}
+
+/// How often what waits on a socket looks whether it was ended.
+pub(crate) const LOOK: Duration = Duration::from_millis(250);
+
+/// A socket whose reading ends once it is ended from here, whatever the other end does. A shut socket wakes whoever reads it on
+/// Linux and a Mac; on Windows it wakes nobody, so what waits looks for itself. All that are cloned from one end together.
+#[derive(Clone)]
+pub(crate) struct Ends {
+    socket: Arc<TcpStream>,
+    over: Arc<AtomicBool>,
+    /// What ends it besides: whoever let it in is no more.
+    house: Option<Arc<AtomicBool>>,
+}
+
+impl Ends {
+    pub(crate) fn of(socket: TcpStream, house: Option<Arc<AtomicBool>>) -> Self {
+        Self { socket: Arc::new(socket), over: Arc::default(), house }
+    }
+
+    fn is_over(&self) -> bool {
+        self.over.load(Ordering::SeqCst) || self.house.as_ref().is_some_and(|house| house.load(Ordering::SeqCst))
+    }
+
+    /// Some bytes, waited for until `until` or for as long as it takes.
+    fn read_until(&self, into: &mut [u8], until: Option<Instant>) -> io::Result<usize> {
+        loop {
+            let left = until.map_or(LOOK, |until| until.saturating_duration_since(Instant::now()));
+            if left.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            if self.is_over() {
+                return Ok(0);
+            }
+            self.socket.set_read_timeout(Some(left.min(LOOK)))?;
+            match Read::read(&mut &*self.socket, into) {
+                Err(why) if late(&why) => {}
+                read => return read,
+            }
+        }
+    }
+}
+
+impl Read for Ends {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        self.read_until(into, None)
+    }
+}
+
+impl Carries for Ends {
+    fn read(&self, into: &mut [u8], within: Duration) -> io::Result<usize> {
+        self.read_until(into, Some(Instant::now() + within))
+    }
+
+    fn write(&self, from: &[u8], within: Duration) -> io::Result<usize> {
+        Carries::write(&*self.socket, from, within)
+    }
+
+    fn shut(&self) {
+        self.over.store(true, Ordering::SeqCst);
+        let _ = self.socket.shutdown(Shutdown::Both);
     }
 }
 

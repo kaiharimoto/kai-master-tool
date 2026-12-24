@@ -13,6 +13,7 @@
 
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, TcpStream, ToSocketAddrs};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -22,7 +23,7 @@ use rustls::{ClientConfig, ClientConnection};
 use rustls_platform_verifier::BuilderVerifierExt;
 
 use crate::identity;
-use crate::line::{Carries, Until, shake};
+use crate::line::{Carries, Ends, Until, shake};
 
 /// The most of the door's answer that is read before its frames begin.
 const HEAD: usize = 16 * 1024;
@@ -339,28 +340,31 @@ const IDLE: Duration = Duration::from_mins(31);
 
 /// The desk's end (`LoungeServer`'s `/remote`): `phone`, whose asking for a WebSocket was answered with [`proof`], carried to
 /// the remote's door end on this device's `port` and back, until either goes. `begun` is what came after its asking. Who may
-/// come so is the door's to say, before: a page never (`Origin`), and nobody while the person has not let phones through.
+/// come so is the door's to say, before: a page never (`Origin`), and nobody while the person has not let phones through. Once
+/// the door is `shut` nobody is carried on.
 ///
 /// # Errors
 ///
 /// The door end was not there.
-pub fn carry(phone: TcpStream, begun: Vec<u8>, port: u16) -> io::Result<()> {
+pub fn carry(phone: TcpStream, begun: Vec<u8>, port: u16, shut: &Arc<AtomicBool>) -> io::Result<()> {
     let _ = phone.set_nodelay(true);
-    let desk = Arc::new(TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))?);
+    let desk = TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))?;
     let _ = desk.set_nodelay(true);
+    let ends = |socket| Ends::of(socket, Some(Arc::clone(shut)));
+    let (desk, phone) = (ends(desk), ends(phone));
     let came = Mutex::new(Came { raw: begun, ..Came::default() });
     let phone = Arc::new(Frames { phone: false, under: Box::new(phone), came, writes: Mutex::new(()) });
-    let (to, from) = (Arc::clone(&phone), Arc::clone(&desk));
+    let (to, from) = (Arc::clone(&phone), desk.clone());
     let back = move || {
-        copy(&*from, &*to);
+        copy(&from, &*to);
         // Whichever goes first ends the other.
         to.shut();
         from.shut();
     };
     let named = std::thread::Builder::new().name("the remote through the door".to_string()).spawn(back)?;
-    copy(&*phone, &*desk);
+    copy(&*phone, &desk);
     phone.shut();
-    Carries::shut(&*desk);
+    desk.shut();
     let _ = named.join();
     Ok(())
 }
@@ -665,7 +669,7 @@ mod tests {
         let door = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
         let mut stranger = TcpStream::connect(door.local_addr().expect("its address")).expect("there");
         let (phone, _) = door.accept().expect("one");
-        let carrying = std::thread::spawn(move || carry(phone, Vec::new(), port));
+        let carrying = std::thread::spawn(move || carry(phone, Vec::new(), port, &Arc::default()));
         let (its_end, _) = desk.accept().expect("carried");
         stranger.set_write_timeout(Some(Duration::from_millis(500))).expect("a time");
         let pings = frame(true, PING, &[7; 125]).expect("made").repeat(500);
@@ -678,5 +682,36 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(carrying.join().expect("carried").is_ok());
+    }
+
+    /// A phone and a desk that say nothing: carried until one goes or the door is shut, and not a moment longer.
+    #[test]
+    fn those_who_say_nothing_are_let_go_of_with_the_other_and_with_the_door() {
+        for door_shuts in [false, true] {
+            let desk = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+            let port = desk.local_addr().expect("its address").port();
+            let door = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+            let _silent = TcpStream::connect(door.local_addr().expect("its address")).expect("there");
+            let (phone, _) = door.accept().expect("one");
+            let shut = Arc::new(AtomicBool::new(false));
+            let its = Arc::clone(&shut);
+            let carrying = std::thread::spawn(move || carry(phone, Vec::new(), port, &its));
+            let its_end = desk.accept().expect("carried");
+            std::thread::sleep(Duration::from_millis(50));
+            assert!(!carrying.is_finished());
+            let _stays = if door_shuts {
+                shut.store(true, std::sync::atomic::Ordering::SeqCst);
+                Some(its_end)
+            } else {
+                drop(its_end);
+                None
+            };
+            let began = Instant::now();
+            while !carrying.is_finished() {
+                assert!(began.elapsed() < Duration::from_secs(4), "it is still carried (the door shut: {door_shuts})");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert!(carrying.join().expect("carried").is_ok());
+        }
     }
 }

@@ -1121,7 +1121,7 @@ fn a_door(end: u16, how: Answers) -> (String, Arc<Mutex<Vec<String>>>) {
                             door_relay::proof(key)
                         );
                         phone.write_all(said.as_bytes()).expect("answered");
-                        let _ = door_relay::carry(phone, Vec::new(), end);
+                        let _ = door_relay::carry(phone, Vec::new(), end, &Arc::default());
                     }
                 }
             });
