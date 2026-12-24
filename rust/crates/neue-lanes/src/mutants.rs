@@ -1072,10 +1072,10 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "kotlin-chars",
-        file: TABLES,
-        from: "(0x0041, 0x0061)",
-        to: "(0x0041, 0x0041)",
-        what: "A lowered to itself",
+        file: KOTLIN,
+        from: "return u16::from(ascii.to_ascii_lowercase());",
+        to: "return u16::from(ascii);",
+        what: "an ASCII capital lowered to itself",
     },
     Mutant {
         lane: "kotlin-chars",
