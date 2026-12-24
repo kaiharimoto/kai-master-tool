@@ -32,6 +32,7 @@ use super::items::{Changed, Window};
 use super::queue::{Checks, Queue, Request};
 use super::window::{self, Came, Here, Put};
 use super::{Who, memory, run_once};
+use crate::kept_pages;
 use crate::library;
 use crate::prep::Prep;
 use crate::shell::{App, Held, Waker};
@@ -584,6 +585,7 @@ fn reload(app: &mut App, changed: &Changed) {
     if changed.contains("art") {
         own_art::reread(app);
     }
+    kept_pages::read_again(app, |folder| changed.contains(folder), kept_pages::From::Sync);
     if !changed.is_empty() {
         // The practice a duel or a hand judged somewhere else counts for.
         app.with(|prep: &mut Prep, _| prep.look_again());

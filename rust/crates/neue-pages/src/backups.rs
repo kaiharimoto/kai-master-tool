@@ -25,6 +25,7 @@ use neue_profile::DataRoot;
 use neue_store::backup::{self as store, Backup, Made, Restored};
 use neue_store::prefs;
 
+use crate::kept_pages;
 use crate::library::{self, civil};
 use crate::menus::Ask;
 use crate::own_art;
@@ -460,6 +461,7 @@ fn read_back(app: &mut App) {
     app.with(|prep: &mut prep::Prep, app| *prep = prep::Prep::make(app));
     webs::reread(app);
     own_art::reread(app);
+    kept_pages::read_again(app, |_| true, kept_pages::From::Backup);
     if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
         library::load(app, &id);
     }

@@ -63,6 +63,7 @@ pub mod guide_page;
 pub mod imports;
 pub mod inspector;
 pub mod installers;
+mod kept_pages;
 pub mod legality;
 pub mod library;
 pub mod markers;

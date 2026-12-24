@@ -18,8 +18,11 @@ use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::library;
 use neue_pages::menus::Ask;
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, PageId};
+use neue_pages::shootout::Shootouts;
 use neue_pages::sync::{self, Drive, Ways};
+use neue_pages::world::Worlds;
 use neue_store::folder_place::FolderPlace;
 use neue_store::secrets::Secrets;
 
@@ -693,6 +696,62 @@ fn what_came_is_on_the_page_and_in_the_builder_unless_it_was_being_edited() {
     phone.app().builder.dirty = true;
     send(&mut desk, &mut phone, &[0, 1, 2, 1]);
     assert_eq!((count(&mut phone), phone.app().builder.dirty), (1, true));
+}
+
+/// The table's rulings, a world's file in the editor and the hands judged for a deck are read again when a sync puts others in
+/// their place, so what is done here next is not written over them.
+#[test]
+fn a_page_that_is_open_goes_on_from_what_came() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    desk.window.keep("d1", "Lantern Parade", &[0, 1, 2], None);
+    desk.app().with(|w: &mut Worlds, app| w.create(app, "Lanterns", None, "you"));
+    let world = desk.app().held::<Worlds>().and_then(|w| w.open.clone()).expect("a world").id;
+    desk.folder(folder.path());
+    phone.folder(folder.path());
+    let ruled = |device: &mut Device, text: &str| {
+        later(1_000);
+        device.app().with(|duels: &mut Duels, _| {
+            duels.clock = now;
+            duels.keep_ruling(None, None, text);
+        });
+    };
+    let at = |device: &Device, file: &str| device.window.dir.path().join("data").join(file);
+    phone.app().with(|_: &mut Duels, _| ());
+    let readme = format!("world/{world}/files/README.md");
+    phone.app().with(|w: &mut Worlds, app| {
+        w.open_world(app, &world);
+        w.show_file(Some("README.md".into()));
+    });
+    assert!(phone.app().held::<Worlds>().is_some_and(|w| w.editor_text.contains("Lanterns")));
+    phone.app().with(|s: &mut Shootouts, app| s.prepare(app, Some("d1".into()), None));
+
+    ruled(&mut desk, "The desk's");
+    std::fs::write(at(&desk, &readme), "The desk's words").expect("written");
+    let hands = neue_core::shootout::store::shootout_paths::file("d1", None);
+    std::fs::create_dir_all(at(&desk, &hands).parent().expect("its folder")).expect("made");
+    std::fs::write(at(&desk, &hands), r#"{"deck":"d1","trials":[{"id":"desk-1","stratum":"GAME1_FIRST"}]}"#)
+        .expect("written");
+    for device in [&mut desk, &mut phone] {
+        sync::sync_now(device.app());
+        device.rest();
+    }
+    let kept = |file: &str| std::fs::read_to_string(at(&phone, file)).expect("there");
+    assert_eq!((kept(&readme).as_str(), kept(&hands).contains("desk-1")), ("The desk's words", true));
+    assert_eq!(phone.app().held::<Worlds>().expect("open").editor_text, "The desk's words");
+    let log = phone.app().held::<Shootouts>().and_then(|s| s.log.clone()).expect("a log");
+    assert_eq!(log.trials.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["desk-1"]);
+    ruled(&mut phone, "The phone's");
+    let rulings = std::fs::read_to_string(at(&phone, "duel/rulings.json")).expect("there");
+    assert!(rulings.contains("The desk's") && rulings.contains("The phone's"), "{rulings}");
+    // Words being typed are the person's, and stay.
+    phone.app().with(|w: &mut Worlds, _| w.person_edited("Half a line".into()));
+    std::fs::write(at(&desk, &readme), "Later words").expect("written");
+    for device in [&mut desk, &mut phone] {
+        sync::sync_now(device.app());
+        device.rest();
+    }
+    assert_eq!(phone.app().held::<Worlds>().expect("open").editor_text, "Half a line");
 }
 
 /// A place that ends the thread that looks at it.

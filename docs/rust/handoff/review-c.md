@@ -14,6 +14,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **R7.10b** (`release-prep/installs` to `8f74f7993`): read, its six findings mended, merged. Mended here: a link in a synced
   folder was told as deleted. The record is in [R7](../R7.md). The Kotlin mends of B643 come with it, `c94041bb` and `d99f557d`
   on top of it: reviewer B read the second, and I passed the first wrongly. CI has still to run `:neue` and compile `Places.java`.
+- **Whoever joins the Mapper, the effects and the goldfish (R7.5) to sync**: `neue-pages/src/kept_pages.rs` has to tell their
+  holders what a sync or a restore brought, as `SyncCenter.kt:321-329` does. Present's page and the ladder the same.
 - **No Android SDK here**: its licence waits for kai, so my gates say that Android's clippy did not run.
 - **The Android key**: `07a8340e7` on `release-prep/security` agreed to, for `release-yml.patch` and `sign-rotated.sh` alone.
 - **R7.6b** (`rust-work/r76b` to `be42bf4d`, and its builder's mends picked out of `869c36c55`, `c50ddbb9a` and `76e206b52`,

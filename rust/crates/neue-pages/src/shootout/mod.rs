@@ -281,6 +281,16 @@ impl Reasons {
 /// Each situation's win rate, as the results read it.
 pub type Rates = Vec<(Stratum, Estimate)>;
 
+/// What a sync or a restore put in the place of what the page read, and is not read yet.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Came {
+    Nothing,
+    /// The deck's files.
+    Files,
+    /// The deck was, with its results on the page: those are next.
+    Results,
+}
+
 /// `Shootouts`.
 pub struct Shootouts {
     /// The time, in epoch milliseconds: what a session's seed, its id and every answer's stamp are.
@@ -355,6 +365,8 @@ pub struct Shootouts {
     siding_target: Option<String>,
     /// The builder's deck the page was last read for.
     follows: Option<String>,
+    /// What of a sync or a restore is still to be read.
+    came: Came,
 }
 
 impl Held for Shootouts {
@@ -397,6 +409,7 @@ impl Held for Shootouts {
             elsewhere: (Tally::default(), false),
             siding_target: None,
             follows: None,
+            came: Came::Nothing,
         }
     }
 }
@@ -531,6 +544,33 @@ impl Shootouts {
         self.follows.clone_from(&app.builder.deck_id);
         self.look(app);
         true
+    }
+
+    /// What came by a sync or a restore read (`reload`), never under a session's feet: Kotlin lets it be then, and here it is
+    /// read as soon as the session is over. Whether it was.
+    fn read_what_came(&mut self, app: &mut App) -> bool {
+        if self.came == Came::Results && self.stand.is_some() && !self.thinking {
+            self.came = Came::Nothing;
+            self.show_results();
+            return true;
+        }
+        if self.came != Came::Files
+            || self.session.is_some()
+            || self.compares()
+            || self.thinking
+            || self.versus.thinking
+        {
+            return false;
+        }
+        self.came = Came::Nothing;
+        let was_read = self.stand.is_some() || self.input.is_some() || self.problem.is_some();
+        if was_read {
+            if self.view == View::Results {
+                self.came = Came::Results;
+            }
+            self.prepare(app, self.deck_id.clone(), self.opponent_id.clone());
+        }
+        was_read
     }
 
     /// Another deck: its own hands, the deck alone first.
@@ -1282,7 +1322,10 @@ pub(crate) fn follow(app: &mut App) -> bool {
     if app.held::<Shootouts>().is_none() {
         return false;
     }
-    let took = app.with(|s: &mut Shootouts, app| s.take(app));
+    let took = app.with(|s: &mut Shootouts, app| {
+        let took = s.take(app);
+        s.read_what_came(app) || took
+    });
     beside(app) || took
 }
 
@@ -1332,6 +1375,14 @@ pub(crate) fn carry(app: &App, from: &str, to: &str) {
         if let Ok(text) = shootout_log::encode(&ShootoutLog { deck: to.to_string(), ..log }) {
             worker::write(root, &format!("{into}/{name}"), &text);
         }
+    }
+}
+
+/// Other files may be in the place of those the page read: they are read again.
+pub fn read_again(app: &mut App) {
+    if app.held::<Shootouts>().is_some() {
+        app.with(|s: &mut Shootouts, _| s.came = Came::Files);
+        follow(app);
     }
 }
 

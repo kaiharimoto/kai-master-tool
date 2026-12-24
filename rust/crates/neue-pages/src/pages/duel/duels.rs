@@ -275,6 +275,23 @@ impl Held for Duels {
 }
 
 impl Duels {
+    /// The library, the results, the reviews and the rulings read again, and with `table` the duel in play, unless it is
+    /// another person's too: other files may be in their place.
+    pub(crate) fn read_again(&mut self, app: &App, table: bool) {
+        let fresh = Duels::make(app);
+        self.rulings = fresh.rulings;
+        self.unread.retain(|file| *file != house_rulings::PATH);
+        self.unread.extend(fresh.unread.iter().filter(|file| **file == house_rulings::PATH));
+        if table && !self.networked() {
+            (self.game, self.origin, self.unread) = (fresh.game, fresh.origin, fresh.unread);
+            self.turn.set(self.turn.get() + 1);
+            self.read_back();
+        }
+        self.load_replays();
+        self.read_results_again();
+        self.read_reviews_again();
+    }
+
     /// A table with nothing on it.
     pub fn new(store: Store) -> Self {
         Duels {
