@@ -225,6 +225,17 @@ jobs:
           sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
           dpkg -s libfreetype6 | grep '^Version'
 
+      # A letter the app's family lacks is the system's (`neue-kit/src/fonts.rs`), so Kotlin's reference pictures hold letters of
+      # the machine they were drawn on. These are its families; without them a face of Ai's or a word in Japanese is another's.
+      - name: The families the reference pictures were drawn with
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get install -y -q --no-install-recommends fonts-crosextra-caladea fonts-crosextra-carlito \
+            fonts-dejavu-core fonts-dejavu-mono fonts-freefont-ttf fonts-inter fonts-ipafont-gothic fonts-jetbrains-mono \
+            fonts-liberation fonts-liberation2 fonts-noto-color-emoji fonts-opensymbol fonts-tlwg-loma-otf fonts-unifont \
+            fonts-wqy-zenhei
+          fc-match "sans:charset=30fb" | tee /dev/stderr | grep -q "WenQuanYi Zen Hei"
+
       - name: Where Windows keeps libclang
         if: matrix.name == 'windows'
         run: |
