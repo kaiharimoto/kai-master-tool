@@ -250,5 +250,6 @@ security session's.
     `attack_swarm.rs` (the end of `swarm.rs`) fail there. Of 24 mistakes planted over `crews/`, about ten got through; the list is with its
     builder (session_01Sk61mPrgGJ64LtPkd3Pfbu). Round 2 reads the mends alone.
   - `rust-work/r67c` at `69bacb48d`: six points, sent again; the app's panic hook ends the process before `guarded` can catch a tool.
-  - `release-prep/installs`: run 51520575117 on `1799dd7ee` is to be read, and `4b37a07bf` beside it.
+  - `release-prep/installs` at `4b37a07bf`: read, a yes once run 51520575117 is green on Windows and both Macs.
+- **`570314bee` on `hunt/ai`**: yes, the offline Publish is mended. Its nine commits before that (B430's stores, B678) are not read.
 - **The disk**: all of neue-pages' tests fit only with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`; they take about 20 minutes.
