@@ -453,6 +453,9 @@ impl Swarms {
         // restart does not ask it again.
         let planned = self.log_known(&c.id)?.iter().any(|e| e.kind == kinds::PLANNED && e.cycle == cycle);
         if let Some(on) = self.decider(c).filter(|_| !planned) {
+            // In the log before it is asked: on a disk that takes nothing no model is paid for an answer nobody could keep.
+            let why = "the planner is asked".to_string();
+            self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
             let board = GapBoard { parts: gap_board::rows(&parts, &ratings), ..GapBoard::default() };
             let estimates = self.plan(c, (&parts, &ratings), &board, &on, stop)?;
             if !estimates.is_empty() {
