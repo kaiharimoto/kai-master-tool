@@ -241,6 +241,8 @@ impl Sheet<'_> {
         if s.teach.mode != Mode::Supervised || !self.ai {
             return None;
         }
+        let whole =
+            |words: Node| Node::row(0, Bias::CENTER, vec![words.weighted(1.0, true)]).with(Modifier::FillMaxWidth);
         let inside = if let Some(verdict) = &s.teach.verdict {
             let answer = answer_of(verdict).map(|answer| {
                 let key = if self.phone { String::new() } else { format!("{} \u{b7} ", words::key_of(answer)) };
@@ -262,10 +264,10 @@ impl Sheet<'_> {
             self.column(4.0, page)
         } else if s.teach.judging {
             let waits = "is judging this hand. Answer whenever you like: an answer before it lands is blind.";
-            self.lines(&format!("{} {waits}", self.name), false, 3)
+            whole(self.lines(&format!("{} {waits}", self.name), false, 3))
         } else {
             let none = format!("{} has no answer for this hand.", self.name);
-            self.lines(s.teach.trouble.as_deref().unwrap_or(&none), true, 3)
+            whole(self.lines(s.teach.trouble.as_deref().unwrap_or(&none), true, 3))
         };
         let (tall, down) = (self.px(if self.phone { 92.0 } else { 76.0 }), self.px(8.0));
         let across = if s.teach.verdict.is_some() { Bias::START } else { Bias::CENTER };

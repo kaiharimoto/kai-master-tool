@@ -8,6 +8,7 @@ pub mod crews;
 pub mod gemini;
 pub mod helper;
 pub mod helping;
+pub mod judged;
 pub mod mcp_desk;
 pub mod memory_room;
 pub mod offers;

@@ -6,12 +6,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use neue_ai::helping::{Places, Reaching, VIDEO_KEY};
+use neue_ai::judged::Judged;
 use neue_ai::traces::Traces;
 use neue_core::ai::agent_loop::BackendEvent;
 use neue_core::ai::chat::{Part, SESSION_JSON, StopReason, ToolResult, ToolUse};
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::{self, CodePackage};
+use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
 use neue_core::ai::providers::providers;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
@@ -22,6 +24,7 @@ use neue_profile::{DataRoot, Scratch};
 use scripted::{Model, Round, Ticking, Tools, answer as says};
 use server::{answer, server};
 
+mod crew_room;
 mod scripted;
 mod server;
 
@@ -258,19 +261,59 @@ fn a_command_line_app_reaches_the_critic_s_one_tool_through_a_server_of_its_own(
     }
 }
 
-/// A question that takes the answer called `right` alone, and what each answer said to it was.
-fn asked(by: &Asker, rounds: Vec<Round>, light: bool) -> (Option<Result<(), String>>, usize) {
-    let room = Room::new();
-    let tool = ToolSpec::new("shootout_judge", "", Object::default(), ToolGroup::App);
-    let asks = Question {
+fn a_hand(light: bool) -> Question {
+    Question {
         traced: ("shootout-judge", "shootout"),
         system: "Judge.".into(),
         words: "A hand.".into(),
-        tool,
+        tool: ToolSpec::new("shootout_judge", "", Object::default(), ToolGroup::App),
         steps: 3,
         light,
         silent: "It said nothing.",
-    };
+    }
+}
+
+/// On the desk each of Shootout's questions is a task of a crew of its own: seen there, one at a time, and ended by its Stop as
+/// by whoever asked.
+#[test]
+fn a_question_of_shootout_s_is_a_task_of_its_own_crew() {
+    let (room, desk) = (Room::new(), crew_room::Room::new());
+    let by = asker(Some("c-1"));
+    let judged = |rounds: Vec<Round>| Judged::new(Arc::new(room.reaching(rounds, "", &[])), (*desk.crews).clone(), 7);
+    let takes = || -> Takes { Box::new(|_, _| Ok(())) };
+    let tasks = || desk.crews.of("shootout-7-0").snapshot().tasks;
+    let right = verdict("shootout_judge", r#"{"verdict":"pass"}"#);
+    let said = judged(vec![right]).question(&by, &a_hand(true), takes(), &Ending::default());
+    assert_eq!(said, Some(Ok(())));
+    let seen = tasks();
+    assert_eq!((seen.len(), seen[0].state, seen[0].role.as_str()), (1, TaskState::Done, "judge"));
+    // Why there was no answer is said as it is where no crew runs.
+    let said = judged(vec![says("A lantern.")]).question(&by, &a_hand(true), takes(), &Ending::default());
+    assert_eq!(said, Some(Err("It said nothing.".to_string())));
+    // Its Stop ends the request under way, and says so.
+    let stops = std::thread::scope(|scope| {
+        let asking = scope.spawn(|| judged(vec![hangs()]).question(&by, &a_hand(true), takes(), &Ending::default()));
+        crew_room::until("under way", || tasks().iter().any(|t| t.state == TaskState::Running));
+        desk.crews.stop("shootout-7-0");
+        asking.join().expect("over")
+    });
+    assert_eq!(stops, Some(Err("The check was stopped.".to_string())));
+    // Whoever asked let go of it: it says nothing, and the task is no longer at work.
+    let ending = Ending::default();
+    let let_go = std::thread::scope(|scope| {
+        let asking = scope.spawn(|| judged(vec![hangs()]).question(&by, &a_hand(true), takes(), &ending));
+        crew_room::until("under way again", || tasks().iter().any(|t| t.state == TaskState::Running));
+        ending.end();
+        asking.join().expect("over")
+    });
+    assert_eq!(let_go, None);
+    crew_room::until("its end", || !tasks().iter().any(|t| matches!(t.state, TaskState::Running | TaskState::Queued)));
+}
+
+/// A question that takes the answer called `right` alone, and what each answer said to it was.
+fn asked(by: &Asker, rounds: Vec<Round>, light: bool) -> (Option<Result<(), String>>, usize) {
+    let room = Room::new();
+    let asks = a_hand(light);
     let tried = Arc::new(Mutex::new(0));
     let counts = Arc::clone(&tried);
     let takes: Takes = Box::new(move |input, model| {

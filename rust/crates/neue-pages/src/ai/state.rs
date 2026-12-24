@@ -195,9 +195,9 @@ pub struct AiState {
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
     run: Option<Box<dyn Run>>,
-    /// The lesson under way, when the conversation on screen is one.
     /// Ai's own computer, which asks here and shows what is said.
     pub(super) in_world: InWorld,
+    /// The lesson under way, when the conversation on screen is one.
     pub(super) lesson: Option<Lesson>,
     /// The box for the key a video needed, under the answer (`videoKeyAsked`).
     pub(super) video: Option<Card>,

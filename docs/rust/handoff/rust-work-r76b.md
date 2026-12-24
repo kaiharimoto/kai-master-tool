@@ -172,6 +172,8 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
 - **Shootout** (`shootout/asks.rs`): the deck read before any hand, and Ai's exam on a calibration set, each a question by
   itself (`Models::question`): one tool, nothing of a conversation, over with the first answer that reads. A page asks through
   `App::models`; while it is none, the page says so as before.
+- **On the desk each of Shootout's questions is a task of a crew of Shootout's own** (`neue-ai/src/judged.rs`), as in Kotlin: seen
+  among the crews, one at a time, stopped by the crew's Stop.
 - **The exam is blind.** With a hand goes only what was known before it was answered: earlier hands, the model as it stood before
   the set, and the rubric only if its file is older. It is refused on Codex. Another deck or target ends it, where Kotlin goes
   on; begun again, it asks what is left. The kept answers name no session, where Kotlin gives them the page's.

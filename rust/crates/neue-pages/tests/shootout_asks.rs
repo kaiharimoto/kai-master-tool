@@ -229,13 +229,20 @@ fn a_deck_is_read_once_its_reading_reads() {
     let mut window = room(&made, "anthropic");
     let role = s(&window).stand.as_ref().expect("read").roles[0].clone();
     let right = format!(r#"{{"leans":[{{"role":"{role}","step":2,"why":"Opens it."}}],"summary":"It wins."}}"#);
+    let go = Arc::new(AtomicBool::new(false));
+    let goes = go.clone();
     let made = Made::new(move |_, _| {
+        // It answers once the page was seen to wait for it.
+        while !goes.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         Ok(vec![r#"{"leans":[{"role":"No such role","step":1,"why":"x"}],"summary":"s"}"#.into(), right.clone()])
     });
     let models: Arc<dyn Models> = Arc::<Made>::clone(&made);
     window.hands.app.models = Some(models);
     window.click("shootout:read");
     says(&window, "Ai is reading the deck");
+    go.store(true, Ordering::SeqCst);
     until(&mut window, "the reading", |w| s(w).priors.is_some() && s(w).stand.is_some());
     assert!(made.told.lock().unwrap()[0].contains("is not a role"), "what was wrong is told");
     let read = reading(&window).expect("kept");
