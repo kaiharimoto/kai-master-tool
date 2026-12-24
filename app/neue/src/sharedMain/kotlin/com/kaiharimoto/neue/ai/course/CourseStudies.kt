@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.ai.course.KeyFrames
 import com.kaiharimoto.mastertool.core.ai.course.Transcript
 import com.kaiharimoto.mastertool.core.ai.vision.Vision
 import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
+import com.kaiharimoto.neue.ai.PictureFiles
 import com.kaiharimoto.neue.browser.VideoListening
 import com.kaiharimoto.mastertool.core.ai.course.Chapter
 import com.kaiharimoto.mastertool.core.ai.course.CourseDepth
@@ -292,7 +293,7 @@ class CourseStudies(private val ai: AiState) {
             val text = files.read(CoursePaths.page(course.id, ch.n)) ?: return@mapNotNull null
             val dir = files.file(CoursePaths.pictures(course.id, ch.n))
             val pictures = PageSnapshots.read(files.read(CoursePaths.snapshot(course.id, ch.n)))?.pictures.orEmpty().mapNotNull { p ->
-                File(dir, p.file).takeIf { it.isFile }?.let { f -> p.n to "data:${PageSnapshots.mediaType(p.file)};base64,${b64.encodeToString(f.readBytes())}" }
+                PictureFiles.inside(dir, p.file)?.let { f -> p.n to "data:${PageSnapshots.mediaType(p.file)};base64,${b64.encodeToString(f.readBytes())}" }
             }.toMap()
             CourseExport.ChapterDoc(ch.n, ch.title, ch.url, text, pictures)
         }
@@ -1233,7 +1234,7 @@ class CourseStudies(private val ai: AiState) {
         if (page.isEmpty()) return fail("Chapter $n kept pictures " + all.joinToString { it.n.toString() } + ".")
         val dir = files.file(CoursePaths.pictures(course.id, n))
         val pictures = page.mapNotNull { p ->
-            val f = File(dir, p.file).takeIf { it.isFile } ?: return@mapNotNull null
+            val f = PictureFiles.inside(dir, p.file) ?: return@mapNotNull null
             val bytes = f.readBytes()
             val picture = com.kaiharimoto.neue.platform.decodePicture(bytes)
             files.putImage("course-" + run.courseId, bytes, PageSnapshots.mediaType(p.file), picture?.width ?: 0, picture?.height ?: 0)

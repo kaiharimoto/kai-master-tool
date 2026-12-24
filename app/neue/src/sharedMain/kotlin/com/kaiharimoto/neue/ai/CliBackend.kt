@@ -85,7 +85,7 @@ class CliBackend(
                 // conversation carries the instructions, and the CLI's session keeps them.
                 val prompt = if (resume.isNullOrBlank()) "<instructions>\n${request.system}\n</instructions>\n\n$words" else words
                 // Pictures are files under Ai's folder; Codex reads them itself. Its token goes by its environment, never a file.
-                val pictures = last?.images.orEmpty().map { File(aiRoot, it.file) }.filter { it.isFile }.map { it.absolutePath }
+                val pictures = last?.images.orEmpty().mapNotNull { PictureFiles.ofConversation(aiRoot, it.file) }.map { it.absolutePath }
                 CodexCli.launch(program, prompt, workDir.absolutePath, mcp.url, mcp.token, request.model, request.effort, resume, pictures, web)
             }
         }

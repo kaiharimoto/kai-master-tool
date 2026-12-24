@@ -2,6 +2,7 @@ package com.kaiharimoto.neue
 
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Queued
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
@@ -95,6 +96,20 @@ class CliQueueTest {
         assertEquals(1, events.count { it is BackendEvent.Delivered })
         val heard = File(fake.parentFile, "run/again.txt").readText()
         assertTrue("Read the field" in heard && "Keep three Ash Blossom" in heard, heard)
+    }
+
+    /** Codex reads a picture's file by itself, so only one of Ai's own pictures is named to it. */
+    @Test
+    fun aPictureIsNamedToCodexOnlyWhereAiKeepsThem() = runBlocking {
+        val fake = program("plain")
+        val home = fake.parentFile
+        listOf("ai/images/s/a.png", "ai/sessions/s.json", "kept.txt").forEach { File(home, it).apply { parentFile.mkdirs(); writeText("made up") } }
+        val names = listOf("images/s/a.png", "sessions/s.json", "../kept.txt", "images/../../kept.txt", File(home, "kept.txt").absolutePath)
+        val asked = TurnRequest("system", listOf(ChatTurn.user("Read").let { t -> t.copy(parts = t.parts + names.map { Part.Image(it, "image/png") }) }), emptyList())
+        withTimeout(20_000) { CliBackend(Wire.CODEX_CLI, fake.absolutePath, File(home, "run"), File(home, "ai"), mcp).turn(asked).toList() }
+        val args = File(home, "run/args.txt").readText()
+        assertTrue(File(home, "ai/images/s/a.png").absolutePath in args, args)
+        assertTrue("kept.txt" !in args && "s.json" !in args, args)
     }
 
     @Test
