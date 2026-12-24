@@ -567,7 +567,7 @@ class Worlds(val dir: File) {
         val python = withContext(Dispatchers.IO) { WorldPython.find(p.pythonPath) }
             ?: error("No Python 3 was found${if (p.pythonPath.isNotBlank()) " at ${p.pythonPath}" else " on the PATH"}.")
         val base = filesDir(w)
-        val support = File(root(w), ".py")
+        val support = File(root(w), SUPPORT)
         val script = withContext(Dispatchers.IO) {
             support.mkdirs()
             File(support, WorldPrelude.PY_MODULE).writeText(WorldPrelude.PYTHON)
@@ -771,6 +771,16 @@ class Worlds(val dir: File) {
         }
     }
 
+    /**
+     * Whether a program (Python) ever ran in [w]: it can reach the network and write any of its files, so whatever is read
+     * of the world from then on may hold words from outside. Its folder is there from the moment one begins; the log says so
+     * on the person's other devices too.
+     */
+    suspend fun ranProgram(w: World): Boolean = withContext(Dispatchers.IO) {
+        File(root(w), SUPPORT).isDirectory ||
+            WorldCodec.events(File(root(w), "log.jsonl").takeIf { it.isFile }?.readText()).any { it.run?.lang == WorldPaths.LANG_PY }
+    }
+
     /** The world as Ai reads it (`world_state`): its files, boards and last runs. */
     fun describe(w: World? = open): String {
         if (w == null) {
@@ -800,6 +810,9 @@ class Worlds(val dir: File) {
         // 16 MB from 1.1.x (`docs/world/DESKTOP.md` §11): the number lives in core, beside the World's other limits.
         const val MAX_FILE = WorldLimits.MAX_FILE
         const val MAX_OUTPUT = 64_000
+
+        /** What a world keeps for the programs that ran in it. */
+        private const val SUPPORT = ".py"
         const val MAX_TERMINAL = 2_000
         const val MAX_ACTIVITY = 500
         const val MAX_TYPING_MS = 6_000L

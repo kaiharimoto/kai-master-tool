@@ -29,7 +29,22 @@ internal class AiWorld(private val h: NeueHolders) {
     private fun ok(content: String, summary: String) = MetaAnswer(content, summary)
     private fun fail(message: String) = MetaAnswer(message, message, isError = true)
 
-    suspend fun run(name: String, i: JsonObject): MetaAnswer? = when (name) {
+    /** A call's answer, marked as outside words where it reads a world a program ran in ([Worlds.ranProgram]). */
+    suspend fun run(name: String, i: JsonObject): MetaAnswer? {
+        val answer = answer(name, i) ?: return null
+        return if (answer.outside || !readsAProgram(name, i)) answer else MetaAnswer(answer.content, answer.summary, answer.isError, answer.pictures, outside = true)
+    }
+
+    /** Whether [name] called with [i] reads of a world a program ran in: the one it names, else the one open. */
+    suspend fun readsAProgram(name: String, i: JsonObject): Boolean {
+        if (name !in READS) return false
+        val id = ToolArgs.string(i, "world_id")
+        // A new world holds nothing yet.
+        val w = (if (id != null) world.list.firstOrNull { it.id == id } else world.open.takeIf { name != "world_new" }) ?: return false
+        return world.ranProgram(w)
+    }
+
+    private suspend fun answer(name: String, i: JsonObject): MetaAnswer? = when (name) {
         "world_state" -> state(ToolArgs.string(i, "world_id"))
         "world_new" -> new(ToolArgs.string(i, "title"), ToolArgs.string(i, "scope"), ToolArgs.string(i, "world_id"))
         "world_write" -> write(i)
@@ -140,5 +155,10 @@ internal class AiWorld(private val h: NeueHolders) {
                 { fail(it.message.orEmpty()) },
             )
         }
+    }
+
+    companion object {
+        /** The tools that tell of a world: its files, what its runs printed, its apps. */
+        val READS = setOf("world_state", "world_new", "world_read", "world_run", "world_app", "world_open")
     }
 }
