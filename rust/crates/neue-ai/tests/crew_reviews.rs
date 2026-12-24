@@ -7,6 +7,7 @@ use crew_room::Room;
 use neue_ai::crews::reviews::{BookWrite, Follows, Writer};
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
+use neue_core::ai::crew::knowledge_reach::{KnowledgeReach, UNREADABLE_WAITING};
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
 const BOOK: &str = "../guides/d-1.book.json";
@@ -90,11 +91,12 @@ fn what_rests_on_the_outside_waits_when_the_next_crew_begins() {
     assert_eq!(states[0].0, KEPT);
     assert!(states[1].1, "never kept by a next run: {states:?}");
     assert_eq!(reviews.of("s")[1].outside, ["a made-up page"]);
+    let nothing = KnowledgeReach::default();
     // Whoever reads the deck's knowledge while it waits has read it too; the one that wrote it already had.
-    reviews.launder("s", "t3").expect("written");
+    reviews.launder("s", "t3", &nothing).expect("written");
     assert_eq!(reviews.outside().of("s", "t3"), ["a made-up page"]);
     assert_eq!(reviews.keep("s", 2, ""), Ok(()));
-    reviews.launder("s", "t4").expect("written");
+    reviews.launder("s", "t4", &nothing).expect("written");
     assert!(reviews.outside().of("s", "t4").is_empty(), "kept, it is the person's");
 }
 
@@ -127,4 +129,49 @@ fn a_books_write_is_undone_over_the_book_as_it_is_once_held() {
     assert_eq!(reviews.undo("s", 1, &Saves(&room), 9), Ok(()));
     let left = room.read(BOOK).expect("there");
     assert!(left.contains("Person's") && left.contains("Openings") && !left.contains("Agent's"), "{left}");
+}
+
+/// It waits for whoever reads it in whichever conversation, and what that one writes waits as it does.
+#[test]
+fn what_waits_is_read_as_its_writer_read_it_in_any_conversation() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    let page = ["a made-up page".to_string()];
+    reviews.outside().taint("s", "t1", &page).expect("written");
+    writes(&room, WORKER, "guide:d-1", "- The lanterns go last.\n");
+    let guide = |deck: &str| KnowledgeReach::named([format!("guide:{deck}")]);
+    let of = |conversation: &str| reviews.outside().of(conversation, ROOT);
+    let told = reviews.launder("next", ROOT, &guide("d-1")).expect("written");
+    assert!(told.contains("waits for the person's Keep") && told.contains(&page[0]), "{told}");
+    assert!(told.contains("guide \u{201c}The lanterns go last.\u{201d}"), "{told}");
+    assert_eq!(of("next"), page);
+    // Another deck's guide, or this deck's notes, is not it.
+    assert_eq!(reviews.launder("other", ROOT, &guide("d-2")), Ok(String::new()));
+    assert_eq!(reviews.launder("other", ROOT, &KnowledgeReach::named(["notes:d-1".into()])), Ok(String::new()));
+    assert!(of("other").is_empty());
+    // What the reader writes waits too, and is read so in its turn.
+    let next = Writer { crew: "next", task: ROOT, role: ROOT };
+    writes(&room, next, "web:w-1", "- Lanterns last.\n");
+    reviews.settle("next").expect("written");
+    assert!(reviews.of("next")[0].pending());
+    assert_eq!(reviews.keep("s", 1, ""), Ok(()));
+    reviews.launder("third", ROOT, &KnowledgeReach::named(["web:w-1".into()])).expect("written");
+    assert_eq!(of("third"), page);
+    // Decided, each is read as any other.
+    assert_eq!(reviews.launder("late", ROOT, &guide("d-1")), Ok(String::new()));
+    assert_eq!(reviews.undo("next", 1, &Saves(&room), 9), Ok(()));
+    assert_eq!(reviews.launder("late", ROOT, &KnowledgeReach::named(["web:w-1".into()])), Ok(String::new()));
+    assert!(of("late").is_empty());
+}
+
+/// A record that says nothing that can be read is not one of nothing waiting.
+#[test]
+fn a_torn_record_is_a_source_of_its_own() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    writes(&room, WORKER, "guide:d-1", "- Mine.\n");
+    room.put("s/wrote.json", "[{\"n\":1,");
+    let told = reviews.launder("next", ROOT, &KnowledgeReach::named(["guide:d-1".into()])).expect("written");
+    assert!(told.contains(UNREADABLE_WAITING), "{told}");
+    assert_eq!(reviews.outside().of("next", ROOT), [UNREADABLE_WAITING]);
 }

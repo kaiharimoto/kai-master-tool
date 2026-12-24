@@ -12,6 +12,7 @@ use neue_core::ai::avatar::expression::Expression;
 use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::json::{self, Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
@@ -96,9 +97,9 @@ impl Crews for Double {
         }
         self.outside.lock().unwrap().clone()
     }
-    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<(), String> {
+    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<String, String> {
         self.note(format!("{crew}/{task} read {read:?}"));
-        self.kept("read")
+        self.kept("read").map(|()| String::new())
     }
     fn wrote(
         &mut self,
@@ -309,11 +310,12 @@ fn a_profiled_crews_root_is_reviewed() {
     u.panel("memory", r#"{"action":"add","scope":"user","text":"x"}"#);
     assert_eq!(u.told()[0], "snapshot of memory: user");
     u.panel("reader_guide", r#"{"action":"set_front","title":"x"}"#);
+    let reach = KnowledgeReach { decks: ["deck-open".to_string()].into(), ..KnowledgeReach::default() };
     assert_eq!(
         u.told(),
         [
             "snapshot of reader_guide: deck:deck-open",
-            "conv/root read Knowledge",
+            &format!("conv/root read {:?}", Read::Knowledge(reach)),
             "the root of conv wrote with reader_guide (Did reader_guide): 1 files, the book of deck-open"
         ]
     );
@@ -350,14 +352,17 @@ fn what_was_read_is_written_down() {
         assert_eq!(u.told(), ["conv/root read Reports"], "{name}");
     }
     u.panel("playbook_search", "{}");
-    assert_eq!(u.told(), ["conv/root read Knowledge"]);
+    let read = |who: &str, deck: &str| {
+        let reach = KnowledgeReach::named([format!("playbook:{deck}")]);
+        format!("conv/{who} read {:?}", Read::Knowledge(reach))
+    };
+    assert_eq!(u.told(), [read("root", "deck-open")]);
+    u.panel("playbook_search", r#"{"deck_id":"deck-other"}"#);
+    assert_eq!(u.told(), [read("root", "deck-other")]);
     u.call("web_search", r#"{"query":"x"}"#, by(agent(role("scout"), "conv")));
     u.call("playbook_search", "{}", by(agent(role("scout"), "conv")));
     let told = u.told();
-    assert!(
-        told[0].starts_with("conv/t1 read Outside(\"web_search") && told[1] == "conv/t1 read Knowledge",
-        "{told:?}"
-    );
+    assert!(told[0].starts_with("conv/t1 read Outside(\"web_search") && told[1] == read("t1", "deck-open"), "{told:?}");
     u.call("web_search", r#"{"query":"x"}"#, || claude(false));
     u.call("web_search", r#"{"query":"x"}"#, || claude(true));
     assert_eq!(u.told(), Vec::<String>::new(), "Claude's own reading goes to Claude");

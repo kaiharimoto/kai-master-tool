@@ -436,8 +436,8 @@ impl Crews for Claimed {
     fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
         NoCrews.snapshot(app, tool, needs)
     }
-    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<(), String> {
-        Ok(())
+    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<String, String> {
+        Ok(String::new())
     }
     fn wrote(
         &mut self,

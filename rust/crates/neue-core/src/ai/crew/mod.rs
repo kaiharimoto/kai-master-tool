@@ -5,7 +5,7 @@
 //!
 //! What a task may write is claimed ([`claim_board`], [`claims`], [`study_claims`]) within the crew's scope
 //! ([`claim_scope`], [`scope_targets`]) and waits in a review ([`crew_review`]); what read outside the app is tainted
-//! ([`taint`], [`unwatched`]). The rest is who an agent is ([`agent_role`]) and on what model ([`routes`]), what it is told
+//! ([`taint`], [`unwatched`]), and so is who reads what it wrote while that waits ([`knowledge_reach`]). The rest is who an agent is ([`agent_role`]) and on what model ([`routes`]), what it is told
 //! ([`consult_brief`], [`crew_carry_on`]), what is said of how it ended ([`crew_ends`], [`crew_failure`],
 //! [`assumptions`]), what is kept of it ([`crew_history`]), and the crews that start by themselves ([`schedules`]).
 //!
@@ -29,6 +29,7 @@ pub mod crew_history;
 pub mod crew_log;
 pub mod crew_review;
 pub mod crew_rules;
+pub mod knowledge_reach;
 pub mod review_targets;
 pub mod routes;
 pub mod run_profile;

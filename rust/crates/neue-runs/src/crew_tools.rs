@@ -146,18 +146,19 @@ impl Crews for Policy {
         self.0.crews().reviews().outside().of(crew, task)
     }
 
-    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<(), String> {
+    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<String, String> {
         let crews = self.0.crews();
         let reviews = crews.reviews();
         match read {
-            Read::Outside(source) => reviews.outside().taint(crew, task, std::slice::from_ref(source)),
+            Read::Outside(source) => reviews.outside().taint(crew, task, std::slice::from_ref(source))?,
             Read::Reports => {
                 let crew_now = crews.of(crew).snapshot();
                 let started: Vec<String> = crew_now.children(task).map(|t| t.id.clone()).collect();
-                reviews.outside().inherit(crew, task, &started)
+                reviews.outside().inherit(crew, task, &started)?;
             }
-            Read::Knowledge => reviews.launder(crew, task),
+            Read::Knowledge(reach) => return reviews.launder(crew, task, reach),
         }
+        Ok(String::new())
     }
 
     fn wrote(

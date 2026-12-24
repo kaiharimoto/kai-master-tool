@@ -3,12 +3,15 @@
 //!
 //! Kotlin suspends where this waits: [`Host::judge`] is asked again from where it stood ([`At`]).
 
+use std::collections::BTreeSet;
+
 use neue_core::ai::ai_tools;
 use neue_core::ai::asked::Asked;
 use neue_core::ai::chat::{Activity, MODE_AGENT, MODE_COURSE, MODE_DUEL, ToolUse};
 use neue_core::ai::code::agent_recipe;
 use neue_core::ai::crew::claim_scope;
 use neue_core::ai::crew::crew_log;
+use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::review_targets;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::crew::scope_targets;
@@ -584,12 +587,14 @@ impl Host {
     /// What is written down once a tool has answered, and what is said in its answer's place when that could not be.
     pub(super) fn finish(&mut self, app: &mut App, j: &Judged, answer: Answer) -> Answer {
         match self.written_down(app, j, &answer) {
-            Ok(()) => answer,
+            Ok(waits) if waits.is_empty() => answer,
+            Ok(waits) => Answer { content: answer.content.clone() + &waits, ..answer },
             Err(why) => Answer::fail(why),
         }
     }
 
-    fn written_down(&mut self, app: &mut App, j: &Judged, answer: &Answer) -> Result<(), String> {
+    /// What the answer is to say of a write it gave that waits for the person, or nothing; the failure is said in its place.
+    fn written_down(&mut self, app: &mut App, j: &Judged, answer: &Answer) -> Result<String, String> {
         let name = j.call.name.as_str();
         if j.shown {
             self.talk.working = None;
@@ -608,7 +613,7 @@ impl Host {
             world::made(app, &j.input);
         }
         if answer.is_error && !outside {
-            return Ok(());
+            return Ok(String::new());
         }
         // What was read is not handed on when that it was cannot be kept.
         let unkept = |why: String| format!("{name} failed: what it read could not be written down. {why}");
@@ -627,30 +632,41 @@ impl Host {
         } else {
             None
         };
-        let knowledge = taint::KNOWLEDGE_READS.contains(&name).then_some(Read::Knowledge);
         let (by, crew, task) = match (j.agent(), &j.root) {
             (Some(agent), _) => (Wrote::Agent(agent), agent.crew.as_str(), agent.task.as_str()),
             (None, Some(root)) => (Wrote::Root(root), root.as_str(), crew_log::ROOT),
-            (None, None) => return Ok(()),
+            (None, None) => return Ok(String::new()),
         };
+        let knowledge = if answer.is_error { None } else { self.reach(app, name, &j.input, crew).map(Read::Knowledge) };
         // What Claude's own call reads goes to Claude, never into the panel's conversation.
         let into = j.agent().is_some() || j.caller.operator.is_none();
-        let mut reads = read.iter().chain(&knowledge).filter(|_| into);
-        let unread = reads.find_map(|read| self.crews.read(crew, task, read).err());
+        let reads = read.iter().chain(&knowledge).filter(|_| into);
+        let read: Result<String, String> = reads.map(|read| self.crews.read(crew, task, read)).collect();
         if answer.is_error || j.before.is_empty() {
-            return unread.map_or(Ok(()), |why| Err(unkept(why)));
+            return read.map_err(unkept);
         }
         // What was written is put in the review all the same, or nobody could take it back.
         let (summary, before, book) = (&answer.summary, &j.before, j.book.as_ref());
-        match unread {
-            None => self.crews.wrote(app, by, name, summary, before, book).map_err(undone),
-            Some(why) => {
+        match read {
+            Ok(waits) => self.crews.wrote(app, by, name, summary, before, book).map(|()| waits).map_err(undone),
+            Err(why) => {
                 self.crews.wrote_unsure(app, by, name, summary, before, book).map_err(undone)?;
                 Err(format!(
                     "{name} was done, and waits in the swarm's review for the person, but what it read could not be written down, so it is not given here: {why} Say so in your report."
                 ))
             }
         }
+    }
+
+    /// What of Ai's knowledge a tool gave, or none: a deck not named may be the conversation's or the builder's, a swarm unit's any.
+    fn reach(&self, app: &mut App, name: &str, input: &Object, conversation: &str) -> Option<KnowledgeReach> {
+        let pinned = self.talk.session.as_ref().filter(|s| s.pins_guide()).and_then(|s| s.deck_id.clone());
+        let mut decks: BTreeSet<String> = pinned.into_iter().chain(app.builder.deck_id.clone()).collect();
+        if conversation.starts_with(SWARM) {
+            decks.clear();
+        }
+        let web = scope(app).filter(|s| s.kind == MemoryKind::Web).map(|s| s.id);
+        KnowledgeReach::of(name, input, &decks, web.as_deref())
     }
 
     // ---- what a call touches ---------------------------------------------------------------------------------------

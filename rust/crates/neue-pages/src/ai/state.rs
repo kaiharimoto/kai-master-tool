@@ -15,6 +15,7 @@ use neue_core::ai::chat::{
     MODE_RUBRIC, MODE_WRITE, Role, ToolUse,
 };
 use neue_core::ai::chessy::chessy::SlashCommand;
+use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::operator_words;
 use neue_core::ai::prompt::prompt_builder;
 use neue_core::ai::proposals::proposals::Proposal;
@@ -269,6 +270,8 @@ pub struct AiState {
     /// The name it was given since the conversation on screen began (`renamedTo`): what it was begun with is never written
     /// again, so the next message says so, once.
     pub(super) renamed: Option<String>,
+    /// What of Ai's knowledge was put in front of a conversation and is not yet weighed for writes that wait there.
+    given: Vec<KnowledgeReach>,
     /// The conversation being answered, while one is.
     answering: Option<String>,
     /// The conversation whose answer was stopped, until the library of effects has heard of it.
@@ -601,7 +604,7 @@ impl AiState {
         }
         self.passed.push(Passed::Asked { thanks: own_words && is_thanks(&words) });
         let renamed = self.renamed.take();
-        let context = told::message(app, &mut session, &connection, &words, renamed.as_deref());
+        let context = told::message(app, &mut session, &connection, &words, renamed.as_deref(), &mut self.given);
         // Claude's are led by Claude's lead, so that the model sees who spoke; any other's come led by whoever says them.
         let words = if by == operator_words::BY { operator_words::led(&words) } else { words };
         let mut turn = ChatTurn::user(&words, Some(&context), at, images);
@@ -817,12 +820,17 @@ impl AiState {
         let (prefs, waker) = (app.settings().ai.clone(), app.waker.clone());
         let device = app.builder.form.word();
         let (strength, names) = (app.settings().duel.ai_strength.clone(), told::names(app));
+        // What it was told of Ai's knowledge, weighed before it can write: a write of another conversation's may wait there.
+        let mut given = std::mem::take(&mut self.given);
+        given.extend(session.system.is_empty().then(KnowledgeReach::beginning));
+        let weighed = app.with(|host: &mut Host, _| host.weigh(&id, given));
         let its_calls = calls.clone();
         let with = Begin { session, connection, prefs, device, strength, names, work, tools, calls, inbox, waker };
         self.waker = Some(app.waker.clone());
-        let begun = match &mut self.run {
-            Some(run) => run.begin(with),
-            None => Err("Answering is not in this version yet. The app you have now has it.".to_string()),
+        let begun = match (&mut self.run, weighed) {
+            (Some(_), Err(why)) => Err(format!("What Ai was told could not be written down: {why}")),
+            (Some(run), Ok(())) => run.begin(with),
+            (None, _) => Err("Answering is not in this version yet. The app you have now has it.".to_string()),
         };
         match begun {
             Ok(()) => {

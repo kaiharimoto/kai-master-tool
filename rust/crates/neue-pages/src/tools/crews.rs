@@ -7,6 +7,7 @@ use std::task::Poll;
 use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::crew::agent_role::AgentRole;
 use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::stored::generated::AiConnection;
 
@@ -64,12 +65,13 @@ pub trait Crews {
     fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String>;
     /// `reviews.outsideOf`: what a task read from outside the app, and what it was handed by those that did.
     fn outside_of(&self, app: &App, crew: &str, task: &str) -> Vec<String>;
-    /// `reviews.taint`, `inherit` and `launder`, as a tool that answered calls for ([`Read`]).
+    /// `reviews.taint`, `inherit` and `launder`, as a tool that answered calls for ([`Read`]): what its answer is to say of a
+    /// write it read that waits for the person, or nothing.
     ///
     /// # Errors
     ///
     /// It could not be kept, in words: the answer is not given, since what is written after it would pass for untainted.
-    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<(), String>;
+    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<String, String>;
     /// `reviews.wrote` and `wroteRoot`: a write with its undo, for the review; by an agent, or by the crew's root.
     ///
     /// # Errors
@@ -130,7 +132,7 @@ pub enum Read {
     /// The reports of the agents it started.
     Reports,
     /// What Ai knows, which a tainted write may be waiting in.
-    Knowledge,
+    Knowledge(KnowledgeReach),
 }
 
 /// No crews: nothing runs under a profile, and no agent is here to ask.
@@ -164,8 +166,8 @@ impl Crews for NoCrews {
         Vec::new()
     }
 
-    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<(), String> {
-        Ok(())
+    fn read(&mut self, _: &str, _: &str, _: &Read) -> Result<String, String> {
+        Ok(String::new())
     }
 
     fn wrote(
