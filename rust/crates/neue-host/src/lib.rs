@@ -317,6 +317,9 @@ impl Host {
                     phone.shell.go(&mut phone.app, PageId::Builder, None);
                 });
                 self.other = None;
+                if self.hidden {
+                    self.app.ambient.gone();
+                }
                 self.app.faces.alone();
                 self.invalidate();
             }
@@ -367,7 +370,10 @@ impl Host {
             return;
         }
         if hidden {
-            self.app.ambient.gone();
+            // What moves by itself keeps one clock for both windows: it stops when neither can be seen.
+            if self.other.as_ref().is_none_or(|other| other.hidden) {
+                self.app.ambient.gone();
+            }
         } else {
             self.app.ambient.input(self.now());
             self.redraw = true;
