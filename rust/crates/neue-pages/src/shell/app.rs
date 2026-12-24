@@ -498,8 +498,10 @@ impl App {
         let read = field::follow(self);
         let judged = shootout::follow(self);
         let written = effects::follow(self);
-        let presented =
-            present::holder::follow(self) | present::takes::follow(self) | crate::pages::present::show_takes(self);
+        let presented = present::holder::follow(self)
+            | present::takes::follow(self)
+            | crate::pages::present::show_takes(self)
+            | crate::pages::present::with_ai::watch(self);
         let taken = shot::follow(self);
         let listed = lists::follow(self);
         remote::follow(self);

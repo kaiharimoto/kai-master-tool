@@ -34,6 +34,7 @@ pub mod run;
 mod scores;
 pub mod seminar;
 pub mod setup;
+pub mod slides;
 mod state;
 mod stored;
 pub mod swarm;

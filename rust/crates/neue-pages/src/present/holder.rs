@@ -102,6 +102,17 @@ struct Busy {
     keeps: bool,
 }
 
+/// What the page is to ask the person next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Asks {
+    /// What a new deck profile is to be.
+    New,
+    /// How Ai is to build the slides.
+    Build,
+    /// What Ai is to make them look like.
+    Restyle,
+}
+
 /// `Presentations`.
 #[allow(clippy::struct_excessive_bools)] // What the editor's hands are at, each read alone.
 pub struct Presentations {
@@ -160,6 +171,12 @@ pub struct Presentations {
     pub notes_size: f32,
     /// As it looked before a restyle.
     pub restyle_before: Option<Arc<Presentation>>,
+    /// Whether an answer goes on while there is a look to go back to.
+    pub(crate) restyling: bool,
+    /// What the page is to ask next (`creating`, `briefing`, `restyling`).
+    pub(crate) asks: Option<Asks>,
+    /// Whether the profile being made is to be filled in by Ai: asked once it is open.
+    pub(crate) then_built: bool,
     /// What the job under way is called.
     pub job: Option<&'static str>,
     /// What came of the last one, for the page to take.
@@ -227,6 +244,9 @@ impl Presentations {
             slides_window: false,
             notes_size: 26.0,
             restyle_before: None,
+            restyling: false,
+            asks: None,
+            then_built: false,
             job: None,
             made: None,
             save_problem: None,
@@ -329,6 +349,7 @@ impl Presentations {
     /// The job is given up: what comes of it is let go of.
     pub fn give_up(&mut self) {
         self.job = None;
+        self.then_built = false;
     }
 
     // ---- the library

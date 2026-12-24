@@ -510,6 +510,12 @@ impl AiState {
         deck: Option<(String, String)>,
         words: &str,
     ) -> Option<String> {
+        let id = self.opens(app, mode, deck)?;
+        self.goes_on_with(app, words).then_some(id)
+    }
+
+    /// A conversation of `mode` begun and on screen, nothing said in it yet. Its id; none with no connection.
+    fn opens(&mut self, app: &mut App, mode: &str, deck: Option<(String, String)>) -> Option<String> {
         let connection = app.settings().ai.connection()?.id.clone();
         self.stop();
         self.demo = None;
@@ -521,7 +527,16 @@ impl AiState {
         // It is begun with the name it has now.
         self.renamed = None;
         self.show(Some(session));
-        self.goes_on_with(app, words).then_some(id)
+        Some(id)
+    }
+
+    /// The same, with the pictures that wait in the box: they were chosen for it.
+    pub(super) fn opens_showing(&mut self, app: &mut App, mode: &str, words: &str) -> Option<String> {
+        let id = self.opens(app, mode, None)?;
+        let written = std::mem::take(&mut self.draft);
+        let said = self.says(app, words, "");
+        self.draft = written;
+        said.then_some(id)
     }
 
     /// `words` of the person's said elsewhere than in the box, which keeps what is written there. Whether they were sent.

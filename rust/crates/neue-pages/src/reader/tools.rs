@@ -143,11 +143,12 @@ impl Dialog for Tools {
         }
         if name == PROFILE {
             // The talk open there is written first: the page may be left for good.
-            let kept = app.with(|present: &mut Presentations, _| {
+            let problem = app.with(|present: &mut Presentations, _| {
                 present.flush_now();
-                present.save_problem.is_none()
+                present.save_problem.clone()
             });
-            if !kept {
+            if let Some(why) = problem {
+                app.note(format!("No profile was begun. {why}"));
                 return After::Closes;
             }
             app.shut::<Reader>();

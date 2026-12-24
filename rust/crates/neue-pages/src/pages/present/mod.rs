@@ -26,6 +26,7 @@ mod review;
 mod show;
 mod sorter;
 mod taken;
+pub(crate) mod with_ai;
 mod words;
 
 use std::sync::Arc;
@@ -42,10 +43,10 @@ use crate::fingers::FingerPhase;
 use crate::menus::Ask;
 use crate::own_art;
 use crate::parts::{self, Writing, Wrote};
-use crate::present::holder::Presentations;
+use crate::present::holder::{Asks, Presentations};
 use crate::present::service::Made;
 use crate::present::{actions, archive, service};
-use crate::shell::{App, Beside, Drawn, Field, Held, Page, PageId, Pointer, Room};
+use crate::shell::{App, Beside, Command, Drawn, Field, Held, Page, PageId, Pointer, Room};
 use editor::Editor;
 pub(crate) use export::under_way as exporting;
 pub(crate) use taken::follow as show_takes;
@@ -180,10 +181,18 @@ fn made(app: &mut App) -> bool {
     }
     match made {
         None => return false,
-        Some(Err(why)) => app.open_dialog(ask::Wrong(why)),
+        Some(Err(why)) => {
+            app.with(|present: &mut Presentations, _| present.then_built = false);
+            app.open_dialog(ask::Wrong(why));
+        }
         Some(Ok(Made::New(p))) => {
             let (id, lacks) = (p.id.clone(), service::missing(&p));
-            app.with(|present: &mut Presentations, _| present.create(*p));
+            app.with(|present: &mut Presentations, _| {
+                present.create(*p);
+                if std::mem::take(&mut present.then_built) {
+                    present.asks = Some(Asks::Build);
+                }
+            });
             app.shut::<new::New>();
             app.update_settings(|s| s.present.open = Some(id));
             if lacks > 0 {
@@ -304,6 +313,39 @@ impl Page for Present {
         show::closed(app);
     }
 
+    fn commands(&self, app: &App, _here: bool) -> Vec<Command> {
+        let act = |label: &str, action| Command::action("Present", label, action);
+        let does = |label: &str, does: fn(&mut App)| Command::new("Present", label, does);
+        // Turned to first: a dialog opened now would be put away with the page it was opened over.
+        let mut rows = vec![does("New deck profile", |app| {
+            app.with(|present: &mut Presentations, _| present.asks = Some(Asks::New));
+            app.go(PageId::Present, None);
+        })];
+        if !editing(app) {
+            return rows;
+        }
+        rows.extend([
+            act("Present from the start", DeskAction::PresentStart),
+            act("Present from this slide", DeskAction::PresentFromHere),
+            does("Rehearse timings", |app| present(app, Start { at: 0, rehearse: true, recorder: false })),
+            act("New slide", DeskAction::SlideNew),
+        ]);
+        let ai = &app.settings().ai;
+        if ai.enabled {
+            let there = |asks| {
+                move |app: &mut App| {
+                    app.with(|present: &mut Presentations, _| present.asks = Some(asks));
+                    app.go(PageId::Present, None);
+                }
+            };
+            let words = format!("Build these slides with {}", ai.name);
+            rows.push(Command::new("Present", words, there(Asks::Build)));
+            let words = format!("Restyle these slides with {}", ai.name);
+            rows.push(Command::new("Present", words, there(Asks::Restyle)));
+        }
+        rows
+    }
+
     fn open(&mut self, app: &mut App, about: Option<&str>) {
         self.shown = true;
         app.taking = Some(take);
@@ -395,7 +437,7 @@ impl Page for Present {
         let begun = naming && self.writing.is_none() && self.write(app, sorter::NAMING);
         let settled = editing(app) && self.editor.settle(app, drawn);
         let written = export::follow(app) | review::follow(app);
-        made(app) || begun || settled || written
+        made(app) | with_ai::asked(app) || begun || settled || written
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {

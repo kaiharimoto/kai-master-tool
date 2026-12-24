@@ -22,7 +22,7 @@ use super::ask::Busy;
 use crate::desk::Input;
 use crate::library::now;
 use crate::parts::{self, Writing, Wrote};
-use crate::present::holder::Presentations;
+use crate::present::holder::{Asks, Presentations};
 use crate::present::paint::looks;
 use crate::present::service::{self, Profile, Source};
 use crate::present::stand;
@@ -340,8 +340,9 @@ impl New {
         Menu::new(name, at, rows)
     }
 
-    /// Makes it: a job for a guide profile, which the page opens when it is done, else at once.
-    fn make(&self, app: &mut App, blank: bool) -> After {
+    /// Makes it: a job for a guide profile, which the page opens when it is done, else at once. `built`: then Ai is asked to
+    /// fill it in.
+    fn make(&self, app: &mut App, blank: bool, built: bool) -> After {
         let form = self.form.borrow();
         let snapshot = if blank { None } else { form.source().map(|source| source.snapshot(app)) };
         let choices = form.choices.clone();
@@ -372,6 +373,7 @@ impl New {
                         individual: choices.card_details,
                         chapters,
                     };
+                    present.then_built = built;
                     service::profile(app, present, deck, form.book.clone(), asked);
                     return None;
                 }
@@ -406,6 +408,7 @@ impl New {
             };
             let id = p.id.clone();
             present.create(p);
+            present.asks = built.then_some(Asks::Build);
             Some(id)
         });
         app.update_settings(|s| {
@@ -510,13 +513,9 @@ impl Dialog for New {
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         self.writing = None;
         match name {
-            BLANK => return self.make(app, true),
-            MAKE => return self.make(app, false),
-            WITH_AI => {
-                let ai = app.settings().ai.name.clone();
-                app.missing(&format!("Building a presentation with {ai}"));
-                return After::Stays;
-            }
+            BLANK => return self.make(app, true, false),
+            MAKE => return self.make(app, false, false),
+            WITH_AI => return self.make(app, false, true),
             _ => {}
         }
         let mut form = self.form.borrow_mut();
