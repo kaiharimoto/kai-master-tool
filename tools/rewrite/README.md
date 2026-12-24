@@ -12,6 +12,7 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
   no network and no Android SDK.
 - **`operator-walk.sh`**: Claude at your desk, walked as a client walks it in both apps as they really run, and their answers side by
   side: every tool, the door through a pretend tunnel, a turn with Ai, a crew and a restart. A minute and a half once both are built. Run it after a change to the operator, to a tool of Ai's or to what a page can press.
+  On Windows and the Macs it is `rust-operator-walk.yml`, the Rust app alone, which nothing starts but a dispatch.
 - **`gate.sh`**: every check at the commit checked out here, Kotlin's answers included. Forty to sixty minutes.
 - **`ulp.sh [lanes]`**: the parity lanes on another system's maths library. A lane that differs holds the last digit of `ln`,
   `exp`, `pow` or their kind, which is each system's own. Five minutes for all, seconds for one.
