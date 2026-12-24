@@ -512,7 +512,7 @@ fn renders(desk: &mut Desk) {
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 20] = [
+const BEGUN: [(&str, Begins); 21] = [
     ("Ai is answering in the panel", answers),
     ("swarm ", |desk| works(desk, 1, 0)),
     ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
@@ -594,7 +594,7 @@ fn kotlin_sources() -> BTreeMap<PathBuf, String> {
 
 /// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
 /// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 15] = [
+const NOT_HERE: [(&str, Not); 14] = [
     ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
     ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
     ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
