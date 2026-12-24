@@ -884,7 +884,7 @@ public final class NeueActivity extends GameActivity {
                 return;
             }
             String name = displayName(uri);
-            Rust.answered(what, DONE, name != null ? name : "deck.ydk", new String(bytes, StandardCharsets.UTF_8));
+            Rust.answered(what, DONE, name != null ? name : "deck.ydk", Rust.words(bytes));
         } catch (IOException e) {
             Rust.answered(what, FAILED, "", "the file could not be read");
         } catch (OutOfMemoryError e) {

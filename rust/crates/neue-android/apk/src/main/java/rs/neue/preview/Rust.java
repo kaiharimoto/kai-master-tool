@@ -66,6 +66,9 @@ final class Rust {
      */
     static native String scanOffer(String text);
 
+    /** The words of a deck file, whichever encoding it was saved in ({@code DeckFile.text}). */
+    static native String words(byte[] bytes);
+
     /** How an ask of Rust's ended ({@code NeueActivity.ask}'s numbers), with a document's name and words. */
     static native void answered(int ask, int outcome, String name, String text);
 

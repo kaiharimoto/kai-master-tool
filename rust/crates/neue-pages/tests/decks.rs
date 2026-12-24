@@ -1388,6 +1388,24 @@ fn a_deck_file_dropped_is_the_builders_next_deck_and_anything_else_says_why_not(
     shelf.hands.app.given("Clay Pot.ydk", b"#created by Jos\xe9\n#main\n900000003\n");
     assert_eq!((shelf.hands.app.builder.name.as_str(), shelf.hands.app.builder.deck.main.len()), ("Clay Pot", 1));
     shelf.hands.app.builder.undo();
+    // One with no deck in it takes nobody's place and says why (B870).
+    for (file, why) in [
+        (&b""[..], "\u{201c}page.ydk\u{201d} holds no cards. Your deck is as it was."),
+        (b"<!DOCTYPE html>\n<html>\n", "\u{201c}page.ydk\u{201d} holds no cards: 2 lines in it could not be read."),
+    ] {
+        shelf.hands.app.given("page.ydk", file);
+        shelf.hands.lay_out();
+        assert!(shelf.noted(why), "{:?}", shelf.said());
+        assert_eq!(shelf.hands.app.builder.name, "Reed Boat");
+    }
+    // One Notepad saved as "Unicode" is read (B873), with its mark and without.
+    let words = "#main\r\n900000003\r\n900000004\r\n";
+    let unicode: Vec<u8> = words.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    for file in [[&[0xff, 0xfe][..], &unicode].concat(), unicode] {
+        shelf.hands.app.given("Notepad.ydk", &file);
+        assert_eq!((shelf.hands.app.builder.name.as_str(), shelf.hands.app.builder.deck.main.len()), ("Notepad", 2));
+        shelf.hands.app.builder.undo();
+    }
     shelf.hands.app.given("notes.txt", b"#main\n900000003\n");
     shelf.hands.lay_out();
     assert!(shelf.noted("That is not a deck file or a picture Neue can read."));

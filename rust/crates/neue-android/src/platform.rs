@@ -28,6 +28,7 @@ use jni::errors::LogErrorAndDefault;
 use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JObjectArray, JShortArray, JString, JValue};
 use jni::refs::Global;
 use jni::{Env, EnvUnowned, JavaVM, jni_sig, jni_str};
+use neue_core::ydk::deck_file;
 use neue_takes::phone::{Piece, Told};
 use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
 
@@ -437,6 +438,20 @@ pub extern "system" fn Java_rs_neue_preview_Rust_codesRead<'local>(
     })
     .resolve::<LogErrorAndDefault>();
     wake();
+}
+
+/// `Rust.words(bytes)`: a deck file's words, whichever encoding it was saved in (`DeckFile.text`).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_words<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    bytes: JByteArray<'local>,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        let words = deck_file::text(&env.convert_byte_array(&bytes)?);
+        JString::from_str(env, words)
+    })
+    .resolve::<LogErrorAndDefault>()
 }
 
 /// `Rust.picked(ask, name, bytes)`: a file the person chose, or the picture on the clipboard.
