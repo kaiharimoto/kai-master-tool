@@ -225,7 +225,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             return result(call, answer)
         }
         // At the duel table only the table's tools answer — over a CLI too, whose MCP list is the whole catalogue (1.0.85).
-        if (ai.session?.mode == AiSession.MODE_DUEL && spec.name !in AiTools.DUEL) {
+        // A course study's calls are not the panel's: one at work while the person duels keeps its own (B454).
+        if (ai.session?.mode == AiSession.MODE_DUEL && spec.name !in AiTools.DUEL && currentCoroutineContext()[StudyRun] == null) {
             return result(call, fail("${spec.name} is not used at the duel table."))
         }
         if (OpenAiStream.BROKEN_ARGS in call.input) {

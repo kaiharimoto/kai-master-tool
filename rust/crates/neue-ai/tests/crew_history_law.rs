@@ -73,7 +73,7 @@ fn no_prompt_brief_recall_or_tool_reads_history() {
         "neue-ai/src/crews/asked.rs",
         "neue-ai/src/crews/running.rs",
         // What the panel shows of another device's, and who reads it for that.
-        "neue-app/src/crews.rs",
+        "neue-runs/src/crews.rs",
         "neue-pages/src/ai/crews/block.rs",
         "neue-pages/src/ai/crews/mod.rs",
         "neue-core/src/ai/crew/crew_history.rs",
@@ -86,10 +86,10 @@ fn no_prompt_brief_recall_or_tool_reads_history() {
     ];
     // What the panel holds of it is taken from the crews in one place, for the block that draws it and nothing else.
     const HANDED: [&str; 4] = [
-        "neue-app/src/crews.rs",
         "neue-pages/src/ai/crews/block.rs",
         "neue-pages/src/ai/crews/hears.rs",
         "neue-pages/src/ai/talk.rs",
+        "neue-runs/src/crews.rs",
     ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut files = Vec::new();
@@ -111,7 +111,7 @@ fn no_prompt_brief_recall_or_tool_reads_history() {
     let takes = |path: &PathBuf| {
         let name = path.strip_prefix(&crates).expect("inside").to_string_lossy().replace('\\', "/");
         let of_ai = name.starts_with("neue-pages/src/ai/") || name.starts_with("neue-pages/src/tools/");
-        let of_ai = of_ai || name.starts_with("neue-app/src/");
+        let of_ai = of_ai || name.starts_with("neue-app/src/") || name.starts_with("neue-runs/src/");
         (of_ai && fs::read_to_string(path).expect("read").contains(".elsewhere")).then_some(name)
     };
     let mut handed: Vec<String> = files.iter().filter_map(takes).collect();

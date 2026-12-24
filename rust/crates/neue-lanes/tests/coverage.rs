@@ -829,6 +829,9 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/search/ladder/ladder.rs", "ladder_of"),
     ("duel/search/ladder/ladder.rs", "LadderRoster"),
     ("duel/search/ladder/ladder_ratings.rs", "ratings"),
+    ("duel/search/ladder/ladder_run.rs", "ladder_run"),
+    ("duel/search/ladder/ladder_words.rs", "ladder_words"),
+    ("duel/search/value_proposal.rs", "value_proposal"),
     ("duel/search/play_around.rs", "play_around"),
     ("duel/search/play_around.rs", "Position"),
     ("duel/search/regret.rs", "regret"),
@@ -1547,6 +1550,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "new",
         "Scores keeps an item's outcome by it, which neue-ai's scores tests hold to Kotlin's record",
     ),
+    ("ai/eval/mod.rs", "refusal", "Kotlin's startEval says it, whose words neue-ai's scores tests hold to its record"),
     ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     // R6.7b, an answer another model took over.
     (
@@ -2047,6 +2051,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_review.rs", "FILE", "a write's word, which crew-review's documents hold"),
     ("ai/crew/crew_review.rs", "PENDING", "a write's word, which crew-review's documents hold"),
     ("ai/crew/crew_review.rs", "KEPT", "a write's word, which crew-review's documents hold"),
+    (
+        "ai/crew/crew_rules.rs",
+        "left_behind",
+        "the crews and their rows in the panel ask it, whose Kotlin ai_panel_pins holds",
+    ),
     ("ai/crew/crew_rules.rs", "refusal", "spawn refuses by it, which crew-engine plays"),
     ("ai/crew/routes.rs", "SAME", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "BALANCED", "resolve, route_for, budgetable and the routes kept read it"),
@@ -3030,15 +3039,19 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/search/ladder/ladder.rs", "fast", "LadderRoster names each version's player through it"),
     ("duel/search/ladder/ladder.rs", "in_use_version", "LadderRoster::in_use reads it"),
     ("duel/search/ladder/ladder.rs", "candidates", "LadderRoster::questions and pairs read it"),
-    ("duel/search/ladder/ladder.rs", "PAIRING", "LadderBook::on keeps the games named by place by it"),
     ("duel/search/ladder/ladder.rs", "owed", "ratings::reading counts the games owed through it"),
+    (
+        "duel/search/ladder/ladder.rs",
+        "make_until",
+        "LadderRoster::make and ladder_run::play seat every player through it",
+    ),
+    ("duel/search/ladder/ladder.rs", "owed_of", "ladder_words::judge asks it of each candidate's pair"),
     ("duel/search/ladder/ladder_ratings.rs", "BASE", "ratings::fit anchors every rating at it"),
     ("duel/search/ladder/ladder_ratings.rs", "ALPHA", "ratings::judge's bar is it shared"),
     ("duel/search/ladder/ladder_ratings.rs", "MIN_SEEDS", "ratings::judge and a verdict's words read it"),
     ("duel/search/ladder/ladder_ratings.rs", "judge", "ratings::reading answers each question through it"),
     ("duel/search/play_around.rs", "bait", "play_around::all holds it"),
     ("duel/search/search_player.rs", "MOVES_A_CUE", "the search player's turn stops at it, which search-ladder holds"),
-    ("duel/search/search_version.rs", "FOLDER", "the folder a version's file is kept in, which no lane may name"),
     ("duel/search/search_version.rs", "BUILT_IN", "a version's default source is it, which search-versions writes"),
     ("duel/search/search_version.rs", "TUNED", "search_version::apply writes a tuned version's source as it"),
     ("duel/search/search_version.rs", "COORDINATES", "search_version::steps reads them"),
@@ -3469,6 +3482,7 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
+    ("ai/code/code_mounts.rs", "code_mounts", "../neue-core/tests/code_mounts.rs"),
     ("ai/helping.rs", "helping", "../neue-core/tests/helping.rs"),
     ("ai/helping.rs", "Ending", "../neue-core/tests/helping.rs"),
     ("update/download.rs", "download", "../neue-core/tests/download.rs"),
@@ -3662,6 +3676,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
         ("neue-pages/src", "sync/art.rs"),
+        ("neue-pages/src", "ai/crews/block.rs"),
         ("neue-pages/src", "tools/training.rs"),
         ("neue-pages/src", "pages/duel/at_table.rs"),
     ]

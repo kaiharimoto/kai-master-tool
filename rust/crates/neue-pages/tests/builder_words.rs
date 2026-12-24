@@ -38,12 +38,11 @@ const RUST: &[&str] = &[
 ];
 
 /// What is said here and not there: a value stands where Kotlin's words have a dot in them, a search on a thread of its own
-/// can stop, the two actions with no page here yet are named in the note that says so, and a menu's caption is the kit's.
+/// can stop, an action with no page here yet is named in the note that says so, and a menu's caption is the kit's.
 const OURS: &[&str] = &[
     "Choose the group",
     "The rules in force \u{b7}",
     "The search for cards like it stopped:",
-    "\u{201c}One more copy, on the same hands\u{201d}",
     "\u{201c}Full screen\u{201d}",
 ];
 

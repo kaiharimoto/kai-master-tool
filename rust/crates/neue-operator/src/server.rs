@@ -10,7 +10,7 @@
 //! two would be believed is a guess; and how many are open at once is counted from when a request has been read whole, as the
 //! door itself bounds the ones that have not ([`Bounds`]).
 //!
-//! Settings' Test knocks at an address of its own (`/probe-neue-desk`), which comes with the tunnel.
+//! Settings' Test knocks at an address of its own (`/probe-neue-desk`), which answers its number and nothing else.
 
 use neue_core::edition::SWITCHED;
 use std::io::ErrorKind;
@@ -29,6 +29,7 @@ use neue_core::json::{self, Element};
 use neue_core::kotlin;
 use neue_core::operator::operator_door::{self, Knock, TokenLockout, Way};
 use neue_core::operator::operator_log::{self, OperatorCall, RefusalTally};
+use neue_core::operator::operator_probe;
 use neue_core::operator::{operator_codes, operator_lock, operator_tools};
 use neue_net::door::{self, Answer, Bounds, Door, Head, Plain, Serves};
 
@@ -53,10 +54,11 @@ const TUNNEL: Limits = Limits { per_address: 240, total: 600, open: 16, open_per
 const CLOSING: usize = 5;
 const MOMENT: Duration = Duration::from_millis(20);
 
-/// What the preview says of itself before Kotlin's own instructions, which are written for a server that also operates.
+/// What the preview says of itself before Kotlin's own instructions, which are written for a server that does all of it.
 pub const PREVIEW: &str = "This is the Rust preview of Neue Master Tool, a separate app with a data folder of its own, not the \
-                           one kai uses every day. It reads and nothing more: the tools that operate are not in it yet, so \
-                           whatever is said of them below is not true of this server.\n\n";
+                           one kai uses every day. Of the tools that operate it has desk_action, desk_ai_tool, desk_set_prefs, \
+                           desk_note and desk_crew's keep and undo; crews, Heavy Swarm, the lab, updating and restarting are \
+                           not in it yet, so what is said of those below is not true of this server.\n\n";
 
 struct Counts {
     here: DoorThrottle,
@@ -164,6 +166,7 @@ impl Server {
 impl Drop for Server {
     fn drop(&mut self) {
         self.inner.over.store(true, Ordering::SeqCst);
+        self.inner.desk.closing();
         self.door.shut();
         if let Some(inbox) = self.inner.desk.inbox() {
             inbox.nudge();
@@ -229,6 +232,21 @@ impl Inner {
         Err(Answer { headers, ..Answer::only(u16::try_from(v.status).unwrap_or(403)) })
     }
 
+    /// `probe(ex)`: Settings' Test, its own number alone, through the tunnel only and only while the door is open.
+    fn probed(&self, head: &Head) -> Answer {
+        let through = head.header(lounge_gate::HEADER).is_some_and(|h| !kotlin::is_blank(h));
+        let asked = head.query.as_deref().unwrap_or_default().split('&').find_map(|part| part.strip_prefix("n="));
+        let pending = self.desk.probe_nonce();
+        let mine = pending.zip(asked).filter(|(mine, asked)| operator_door::same(asked, mine));
+        let Some((nonce, _)) = mine.filter(|_| through && head.method == "GET") else { return Answer::only(404) };
+        let (status, words) = if self.desk.prefs().door {
+            (200, operator_probe::answer(&nonce))
+        } else {
+            (403, operator_probe::CLOSED.to_string())
+        };
+        Answer { status, headers: vec![header("Content-Type", "text/plain")], body: words.into_bytes() }
+    }
+
     /// `called(use)`: a tool run, and written down with what came of it.
     fn called(&self, call: &ToolUse, who: &Who, client: &str) -> ToolResult {
         let began = self.desk.now();
@@ -251,6 +269,9 @@ impl Inner {
         } else {
             let said = |key| tool_spec::string(&call.input, key);
             line.reads = operator_lock::read_targets(&call.name, said("id"), said("path"));
+        }
+        if operator_tools::operate().iter().any(|t| t.name == call.name) {
+            line.reach = kotlin::lowercase(operator_lock::reach_of(&call.name, &call.input).name());
         }
         self.desk.called(line);
         result
@@ -305,6 +326,9 @@ impl Drop for Open<'_> {
 impl Serves for Serving {
     fn judge(&self, head: &Head) -> Option<Answer> {
         let inner = &self.0;
+        if head.path == operator_probe::PATH {
+            return Some(inner.probed(head));
+        }
         if head.path != WHERE {
             return Some(Answer::only(404));
         }

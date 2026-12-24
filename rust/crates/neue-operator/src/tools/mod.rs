@@ -2,7 +2,7 @@
 //! every key the app keeps is withheld from every answer: from a file's whole words before anything looks in them, so that
 //! neither `grep`, `tail`, an offset nor a page's edge can tell one, and once more from what is sent.
 //!
-//! The tools that operate are not served by this version, and are answered as a tool that is not there.
+//! What acts is [`crate::operate`]'s; a tool that this version does not serve is answered as one that is not there.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -31,6 +31,7 @@ mod runs;
 use crate::desk::Desk;
 use crate::files::{Files, Found, Kid, size};
 use crate::keys::Keys;
+use crate::operate;
 use crate::sight::{self, Shot};
 use crate::words::{Glob, cut, take};
 
@@ -43,10 +44,10 @@ const PICTURES: [&str; 6] = ["png", "jpg", "jpeg", "gif", "webp", "bmp"];
 const SEEN_WRITE_MS: i64 = 60_000;
 const DAY_MS: i64 = 24 * HOUR_MS;
 
-/// The tools this version serves: those that read.
+/// The tools this version serves: those that read, then those that act ([`operate::served`]).
 #[must_use]
 pub fn served() -> Vec<ToolSpec> {
-    names::all()
+    [names::all(), operate::served()].concat()
 }
 
 /// Who a call came from.
@@ -181,6 +182,10 @@ impl Tools {
             names::INBOX => self.inbox(input, None).map(Said::from),
             names::WAIT => self.inbox(input, Some(who.way)).map(Said::from),
             names::HELLO => Ok(self.hello(input, who).into()),
+            _ if operate::served().iter().any(|t| t.name == name) => {
+                let none = || Err("This desk has nothing to act on".to_string());
+                self.desk.operate(name, input).unwrap_or_else(none).map(Said::from)
+            }
             _ => Err(format!("No tool named {name}")),
         }
     }
@@ -338,11 +343,11 @@ impl Tools {
 
     // ---- the window --------------------------------------------------------------------------------------------------
 
-    /// The one window there is to see.
-    fn window(input: &Object) -> Result<(), String> {
+    /// Which window is to be seen: whether it is the phone's preview.
+    fn phone(input: &Object) -> Result<bool, String> {
         match said(input, "window") {
-            None | Some("desktop") => Ok(()),
-            Some("phone") => Err("This version has no phone preview to see.".to_string()),
+            None | Some("desktop") => Ok(false),
+            Some("phone") => Ok(true),
             Some(_) => Err("Choose desktop or phone.".to_string()),
         }
     }
@@ -362,8 +367,8 @@ impl Tools {
             }
             _ => None,
         };
-        Self::window(input)?;
-        let shot = self.desk.shot(crop).map_err(|why| format!("No picture: {why}"))?;
+        let phone = Self::phone(input)?;
+        let shot = self.desk.shot(phone, crop).map_err(|why| format!("No picture: {why}"))?;
         let (window, sent) = (shot.window, shot.size);
         let id = {
             let mut kept = self.kept();
@@ -419,8 +424,7 @@ impl Tools {
     }
 
     fn tree(&self, input: &Object) -> Answer {
-        Self::window(input)?;
-        let root = self.desk.tree().map_err(|why| format!("No tree: {why}"))?;
+        let root = self.desk.tree(Self::phone(input)?).map_err(|why| format!("No tree: {why}"))?;
         // Before a name is cut short, as a line has it.
         let root = clean(root, &Keys::new(&self.desk.secrets()));
         let lines = desk_sight::lines(&root, trimmed(input, "under"));
@@ -477,6 +481,9 @@ impl Tools {
     /// `inbox(input, wait, who)`: `wait` is the door a wait came through.
     fn inbox(&self, input: &Object, wait: Option<Way>) -> Result<String, String> {
         let Some(inbox) = self.desk.inbox() else { return Ok("This desk has no inbox.".to_string()) };
+        if let Some(why) = inbox.unread() {
+            return Err(format!("The inbox cannot be read now: {why}."));
+        }
         let name = self.reader(input);
         let cursor = tool_spec::int(input, "after").map_or_else(|| self.mine(&name).cursor, i64::from);
         let limit = tool_spec::int(input, "limit").unwrap_or(50).clamp(1, 200) as usize;
@@ -541,9 +548,12 @@ impl Tools {
         };
         let last = self.files().map_or(0, |files| Self::last_digest(&files, now));
         let inbox = self.desk.inbox().map_or("Inbox: none on this desk".to_string(), |inbox| {
+            if let Some(why) = inbox.unread() {
+                return format!("Inbox: {why}");
+            }
             format!("Inbox: newest #{} \u{b7} reader \"{name}\" read to #{}", inbox.last(), mine.cursor)
         });
-        let tools = served().iter().map(|t| t.name.clone()).collect::<Vec<_>>().join(", ");
+        let named = |tools: Vec<ToolSpec>| tools.iter().map(|t| t.name.clone()).collect::<Vec<_>>().join(", ");
         [
             format!(
                 "{} {} \u{b7} the operator's contract v{}",
@@ -556,8 +566,8 @@ impl Tools {
                 if who.way == Way::Tunnel { "through the tunnel" } else { "on this computer" },
                 if prefs.door { "open" } else { "shut" }
             ),
-            format!("Read: {tools}"),
-            "Operate, as kai: nothing in this version yet".to_string(),
+            format!("Read: {}", named(names::all())),
+            format!("Operate, as kai (each asks first): {}", named(operate::served())),
             format!(
                 "Limits: pages of {} characters \u{b7} desk_wait at most {} s here, {} s through the tunnel \u{b7} {WAITS} \
                  waits at once",

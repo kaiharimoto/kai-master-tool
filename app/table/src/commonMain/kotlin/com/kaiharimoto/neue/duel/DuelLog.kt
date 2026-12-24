@@ -76,8 +76,10 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
     // Ai's hidden cards never named to the person in what it says (1.0.81): the original behind Thinking. The names are
     // read once a table, and the patterns made once a list of names, each line redacted once and kept (1.0.92) — the same
     // words as before, no longer read again on every move.
-    val aiSeat = if (game.state.solo) 0 else h.duelPrefs.aiSeat
-    val secret = remember(game.state, aiSeat, duels.catalog) { Secrets.names(game.state, 1 - aiSeat, aiSeat, duels.catalog) }
+    // Of the duel in play, which is what it speaks of, and never of a replay opened over it, where they may be seen (B728).
+    val spokenOf = (duels.game ?: game).state
+    val aiSeat = if (spokenOf.solo) 0 else h.duelPrefs.aiSeat
+    val secret = remember(spokenOf, aiSeat, duels.catalog) { Secrets.names(spokenOf, 1 - aiSeat, aiSeat, duels.catalog) }
     val redactor = remember(secret) { Secrets.Redactor(secret) }
     val own = ai?.ownWords == true
     val said = remember(talk?.turns, talk?.checks, thinking, redactor, own) { talk?.let { aiLines(it, thinking, redactor::redact, own) }.orEmpty() }

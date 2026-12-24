@@ -155,6 +155,7 @@ impl Forms {
         } else {
             kit.field_typed(shown, None, placeholder, caret, None)
         };
+        let node = if line.secret { node.outside(vec![Modifier::HoldsKey(said.to_string())]) } else { node };
         node.outside(vec![Modifier::Press(Press::field(line.name))]).named(line.name)
     }
 }

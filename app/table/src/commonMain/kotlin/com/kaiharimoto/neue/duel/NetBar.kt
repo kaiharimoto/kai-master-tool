@@ -14,6 +14,7 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.holdOver
+import com.kaiharimoto.neue.kit.holdsKey
 import com.kaiharimoto.neue.lounge.LoungeTableNet
 import kotlinx.coroutines.delay
 
@@ -51,7 +52,7 @@ fun NetBar(h: TableHost, duels: Duels, overlay: Boolean = false) {
     ) {
         if (duels.network.linked) Label("Online", quiet = waiting != me)
         Words(duels.netStatus ?: "", Modifier.weight(1f), maxLines = 1)
-        duels.netCode?.takeIf { duels.role == Duels.NetRole.HOST && duels.peer == null }?.let { Words(it, medium = true) }
+        duels.netCode?.takeIf { duels.role == Duels.NetRole.HOST && duels.peer == null }?.let { Words(it, Modifier.holdsKey(it), medium = true) }
         when {
             duels.takeBackAsked != null && duels.takeBackAsked != me -> {
                 Words("$peer asks to take back their last move", medium = true)

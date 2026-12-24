@@ -50,12 +50,13 @@ use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
 use crate::handed::{self, Screen};
 use crate::log::{
-    self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
+    self, AI, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
     say_walk,
 };
 use crate::panics::Provoked;
 use crate::reader::{self, Reader};
 use crate::remote::Follows;
+use crate::work::{System, Work};
 use crate::{crashes, keys, platform, remote_keys, spoken, takes, text, voice, ways};
 
 /// The version it was packaged as (`build.gradle.kts`), which an update is held against; the workspace's own where it was not.
@@ -137,6 +138,8 @@ impl Keys {
 
 #[allow(clippy::struct_excessive_bools)] // Four facts of the loop, each read alone.
 struct Shell {
+    /// Ai at work, as the system is told of it.
+    work: Work,
     app: AndroidApp,
     host: Host,
     /// The preview's own folder.
@@ -257,6 +260,7 @@ pub fn run(app: &AndroidApp) {
         buttons: Buttons::default(),
         dirty: false,
         gone: false,
+        work: Work::over(TELLS),
     };
     // `GameActivity` hands on a pointer's place alone unless it is asked for more.
     app.enable_motion_axis(Axis::Vscroll);
@@ -266,8 +270,7 @@ pub fn run(app: &AndroidApp) {
         app.poll_events(Some(timeout), |event| shell.event(event));
         shell.after_events();
     }
-    neue_pages::present::holder::closing(&mut shell.host.app);
-    neue_pages::sound::closing(&mut shell.host.app);
+    shell.ends();
     say(LIFE, "android_main ends");
 }
 
@@ -373,8 +376,25 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Option<
     }
 }
 
+/// The system told of Ai at work.
+const TELLS: System = System {
+    holds: |words| {
+        say(AI, if words.is_some() { "at work" } else { "at rest" });
+        ways::AWAKE.hold("ai", words);
+    },
+    answered: |title, line| {
+        say(AI, "answered out of sight");
+        remote_keys::told(title, line);
+    },
+    seen: remote_keys::seen,
+    // A Sleep's own thread lets go of its hold as it ends, which it may be long about.
+    over: || ways::AWAKE.hold("sleep", None),
+};
+
 /// What the app is given to work with, and what it does as it opens (`NeueEffects`).
 fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
+    host.app.unmetered = platform::unmetered;
+    neue_runs::logs_to(|words| say(AI, words));
     // The banlists and where cards were printed, on threads of their own.
     neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
     // The field, when somebody asks for it.
@@ -403,8 +423,17 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone());
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets.clone());
-        // Setting Ai up, its keys shut away as the others are.
-        host.app.with(|ai: &mut neue_pages::ai::AiState, _| ai.reaches(Arc::new(ways::Setup), Some(secrets)));
+        // The models of two seats that play each other, their conversations kept in the preview's folder.
+        neue_runs::seats::sit(&mut host.app, (**root).clone(), secrets.clone());
+        // Ai, in the panel and wherever else a page asks it, over the connections that need no program; its keys are shut away
+        // as the others are.
+        let awake: neue_runs::HoldsAwake = |name, words| ways::AWAKE.hold(name, words);
+        let place = neue_runs::Place { ways: Arc::new(ways::Setup), awake: Some(awake), login: None };
+        neue_runs::talk::answers(&mut host.app, (**root).clone(), secrets, &place);
+        // The courses studied on the desk: read, copied and pointed at a deck here, and studied there.
+        let says = |words: &str| crate::log::say(crate::log::ASK, words);
+        neue_pages::study::opened_by(&mut host.app, Arc::new(neue_pages::study::ways::Phone(says)));
+        neue_pages::study::goes_with_ai(&mut host.app);
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.
@@ -484,6 +513,13 @@ fn seed_if_asked(files: &std::path::Path, root: &DataRoot) {
 }
 
 impl Shell {
+    /// What outlives a page is put away with the window.
+    fn ends(&mut self) {
+        self.work.ends();
+        neue_pages::present::holder::closing(&mut self.host.app);
+        neue_pages::sound::closing(&mut self.host.app);
+    }
+
     /// How long the loop may sleep: until a hold or a save is owed, else a while.
     fn next_look(&mut self) -> Duration {
         let wake = self.host.tick();
@@ -522,6 +558,7 @@ impl Shell {
             }
             MainEvent::Start => {
                 neue_pages::present::takes::in_sight(&mut self.host.app);
+                self.work.sight(true);
                 say(LIFE, "started");
             }
             MainEvent::Resume { .. } => say(LIFE, "resumed"),
@@ -534,6 +571,7 @@ impl Shell {
                 // killed in the background, and nothing warns.
                 self.save("the activity stopped");
                 self.host.out_of_sight();
+                self.work.sight(false);
                 say(LIFE, &format!("stopped; deck main {}", self.host.app.builder.deck.main.len()));
             }
             MainEvent::Destroy => {
@@ -1075,6 +1113,7 @@ impl Shell {
             self.keyboard = keyboard;
         }
         self.follow_companion();
+        self.work.follow(&mut self.host.app);
         self.follow_keys();
         self.follow_reader();
         if self.asks.after_events(&self.app, &mut self.host) {
@@ -1245,6 +1284,7 @@ impl Shell {
             "field:",
             "dock:",
             "action:",
+            "ai:",
             "menu:",
             "pool",
             "wheel:",

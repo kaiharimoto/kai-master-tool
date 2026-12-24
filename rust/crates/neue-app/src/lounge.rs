@@ -36,12 +36,17 @@ pub struct Desk {
 }
 
 impl Desk {
-    /// With the pictures kept in the app's folder and the tunnel's token among its keys; `phones` is the door a paired phone
-    /// is carried to.
-    pub fn new(root: DataRoot, secrets: Secrets, phones: Arc<remote::Door>) -> Self {
-        let token = Box::new(move || secrets.get(TUNNEL));
-        Desk { root, phones, tunnel: Tunnel::new(tunnel::running(tunnel::cloudflared), token) }
+    /// With the pictures kept in the app's folder, over the app's one `tunnel`; `phones` is the door a paired phone is carried
+    /// to.
+    pub fn new(root: DataRoot, tunnel: Tunnel, phones: Arc<remote::Door>) -> Self {
+        Desk { root, tunnel, phones }
     }
+}
+
+/// This computer's one tunnel, for the Lounge's door and the operator's (`NeueHolders.tunnel`): its token is read among the
+/// app's keys each time it starts.
+pub fn tunnel(secrets: Secrets) -> Tunnel {
+    Tunnel::new(tunnel::running(tunnel::cloudflared), Box::new(move || secrets.get(TUNNEL)))
 }
 
 impl Ways for Desk {
