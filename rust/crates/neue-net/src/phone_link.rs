@@ -5,7 +5,6 @@
 
 #![allow(clippy::disallowed_types)] // The phone's one connection, to the desk it is paired with.
 
-use std::io;
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -20,8 +19,8 @@ use neue_core::json::{self, Element, Object};
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, Connection};
 
-use crate::identity;
-use crate::line::{Heard, Line, Next};
+use crate::line::{Carries, Heard, Line, Next};
+use crate::{door_relay, identity};
 
 /// `TIMEOUT_MS`: how long a desk is looked for, and each of its answers waited for.
 pub const TIMEOUT: Duration = Duration::from_secs(10);
@@ -57,18 +56,40 @@ impl std::fmt::Debug for PhoneLink {
     }
 }
 
+/// Closes a line from any thread, though another waits on it.
+#[derive(Clone)]
+pub struct Closes(Arc<Line>);
+
+impl std::fmt::Debug for Closes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Closes")
+    }
+}
+
+impl Closes {
+    /// Closed: whoever waits for the desk is told so at once.
+    pub fn close(&self) {
+        self.0.close();
+    }
+}
+
 const CLOSED: &str = "The desk closed the connection.";
+
+/// A handshake with the desk over what carries it.
+fn shaken(under: Box<dyn Carries>, tls: &Arc<ClientConfig>, until: Instant) -> Result<Line, String> {
+    // Its name is never looked at: the pin is the whole judgement, and none is sent.
+    let nobody = ServerName::from(IpAddr::from([127, 0, 0, 1]));
+    let client = ClientConnection::new(Arc::clone(tls), nobody).map_err(|why| why.to_string())?;
+    Line::begin(under, Connection::Client(client), until).map_err(|why| why.to_string())
+}
 
 /// Connects to `address`, which a person's code named.
 fn connect(address: &str, port: u16, tls: &Arc<ClientConfig>) -> Result<Line, String> {
     let ip: IpAddr = address.parse().map_err(|_| format!("{address} is no address"))?;
     let until = Instant::now() + TIMEOUT;
-    let begin = || {
-        let socket = TcpStream::connect_timeout(&SocketAddr::new(ip, port), TIMEOUT)?;
-        let client = ClientConnection::new(Arc::clone(tls), ServerName::from(ip)).map_err(io::Error::other)?;
-        Line::begin(socket, Connection::Client(client), until)
-    };
-    begin().map_err(|why| why.to_string())
+    let socket = TcpStream::connect_timeout(&SocketAddr::new(ip, port), TIMEOUT).map_err(|why| why.to_string())?;
+    let _ = socket.set_nodelay(true);
+    shaken(Box::new(socket), tls, until)
 }
 
 fn object(line: &str) -> Option<Object> {
@@ -89,8 +110,25 @@ impl PhoneLink {
     /// # Errors
     ///
     /// Why there is none.
-    pub fn open(address: &str, port: u16, tls: &Arc<ClientConfig>, mut shown: Shown) -> Result<Self, String> {
-        let line = Arc::new(connect(address, port, tls)?);
+    pub fn open(address: &str, port: u16, tls: &Arc<ClientConfig>, shown: Shown) -> Result<Self, String> {
+        Self::over(connect(address, port, tls)?, shown)
+    }
+
+    /// `openThroughDoor(url, tls, onFeed)`: a line to the same desk through the Lounge's door at `url`, which the desk's feed
+    /// named (`DoorThrottle.url`): the same handshake inside, so that the door and what is before it carry what they cannot read.
+    ///
+    /// # Errors
+    ///
+    /// Why there is none.
+    pub fn open_through_door(url: &str, tls: &Arc<ClientConfig>, shown: Shown) -> Result<Self, String> {
+        let until = Instant::now() + TIMEOUT;
+        let under = door_relay::open(url, until)?;
+        // The handshake inside has a time of its own.
+        Self::over(shaken(under, tls, Instant::now() + TIMEOUT)?, shown)
+    }
+
+    fn over(line: Line, mut shown: Shown) -> Result<Self, String> {
+        let line = Arc::new(line);
         let (to, inbox) = channel();
         let desk = Arc::clone(&line);
         let listening = move || {
@@ -115,6 +153,12 @@ impl PhoneLink {
         let name = thread::Builder::new().name("the remote's line".to_string());
         name.spawn(listening).map_err(|why| why.to_string())?;
         Ok(Self { line, inbox, nonce: None })
+    }
+
+    /// What closes it while it is in use.
+    #[must_use]
+    pub fn closes(&self) -> Closes {
+        Closes(Arc::clone(&self.line))
     }
 
     fn receive(&self) -> Result<Object, String> {

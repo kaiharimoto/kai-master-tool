@@ -80,6 +80,26 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        REMOTE,
+        "DoorRelay.kt",
+        &["if (!opened.await(PhoneLink.TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)) {", "const val CHUNK = 16 * 1024"],
+    ),
+    (
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge",
+        "LoungeServer.kt",
+        &["val socket = withContext(Dispatchers.IO) { Socket(InetAddress.getLoopbackAddress(), end) }"],
+    ),
+    (
+        TESTS,
+        "RemoteThroughDoorTest.kt",
+        &[
+            "fun aPairedPhoneTalksSignedThroughTheDoorWithoutThePasscode() {",
+            "fun noPhonePairsThroughTheDoor() {",
+            "fun anotherCertificateIsRefusedBothWaysThroughTheDoor() {",
+            "fun aRevokedPhoneIsCutOffLiveThroughTheDoor() {",
+        ],
+    ),
+    (
         TESTS,
         "RemoteServerTest.kt",
         &[

@@ -389,9 +389,10 @@ impl Drop for Place {
 fn serve(place: &Place, config: &Arc<ServerConfig>, socket: TcpStream) {
     let its = &place.its;
     let until = Instant::now() + HANDSHAKE;
+    let _ = socket.set_nodelay(true);
     let begun = ServerConnection::new(Arc::clone(config))
         .map_err(io::Error::other)
-        .and_then(|tls| Line::begin(socket, Connection::Server(tls), until));
+        .and_then(|tls| Line::begin(Box::new(socket), Connection::Server(tls), until));
     let line = match begun {
         Ok(line) => line,
         Err(why) => {

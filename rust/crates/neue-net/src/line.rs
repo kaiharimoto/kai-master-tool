@@ -14,9 +14,63 @@ use rustls::{Connection, ConnectionCommon, SideData};
 /// How long the other end may take to let something be written.
 const WRITE: Duration = Duration::from_secs(10);
 
+/// What a line is carried by: a socket, or the Lounge's door ([`crate::door_relay`]). One thread reads and any may write.
+pub(crate) trait Carries: Send + Sync {
+    /// Some bytes, waited for no longer than `within`; none at the end.
+    fn read(&self, into: &mut [u8], within: Duration) -> io::Result<usize>;
+
+    /// Some of `from` written, waited for no longer than `within`.
+    fn write(&self, from: &[u8], within: Duration) -> io::Result<usize>;
+
+    /// Ended, for whoever reads too.
+    fn shut(&self);
+}
+
+impl Carries for TcpStream {
+    fn read(&self, into: &mut [u8], within: Duration) -> io::Result<usize> {
+        self.set_read_timeout(Some(within))?;
+        Read::read(&mut &*self, into)
+    }
+
+    fn write(&self, from: &[u8], within: Duration) -> io::Result<usize> {
+        self.set_write_timeout(Some(within))?;
+        Write::write(&mut &*self, from)
+    }
+
+    fn shut(&self) {
+        let _ = self.shutdown(Shutdown::Both);
+    }
+}
+
+/// A carrier read or written until a moment, as rustls reads and writes.
+pub(crate) struct Until<'a>(pub(crate) &'a dyn Carries, pub(crate) Instant);
+
+impl Until<'_> {
+    fn left(&self) -> io::Result<Duration> {
+        let left = self.1.saturating_duration_since(Instant::now());
+        if left.is_zero() { Err(io::ErrorKind::TimedOut.into()) } else { Ok(left) }
+    }
+}
+
+impl Read for Until<'_> {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        self.0.read(into, self.left()?)
+    }
+}
+
+impl Write for Until<'_> {
+    fn write(&mut self, from: &[u8]) -> io::Result<usize> {
+        self.0.write(from, self.left()?)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 /// A connection, once its handshake is over.
 pub(crate) struct Line {
-    socket: TcpStream,
+    under: Box<dyn Carries>,
     tls: Mutex<Connection>,
 }
 
@@ -58,26 +112,21 @@ pub(crate) enum Next {
 }
 
 /// Whether a socket's error is only its time run out, by whichever name its system gives it.
-fn late(why: &io::Error) -> bool {
+pub(crate) fn late(why: &io::Error) -> bool {
     matches!(why.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock)
 }
 
 /// The whole of a handshake before `until`, whatever the other end does.
-fn shake<S: SideData>(tls: &mut ConnectionCommon<S>, mut socket: &TcpStream, until: Instant) -> io::Result<()> {
-    let time = || {
-        let left = until.saturating_duration_since(Instant::now());
-        if left.is_zero() { Err(io::Error::from(io::ErrorKind::TimedOut)) } else { Ok(left) }
-    };
+pub(crate) fn shake<S: SideData>(tls: &mut ConnectionCommon<S>, under: &dyn Carries, until: Instant) -> io::Result<()> {
+    let mut under = Until(under, until);
     loop {
         while tls.wants_write() {
-            socket.set_write_timeout(Some(time()?))?;
-            tls.write_tls(&mut socket)?;
+            tls.write_tls(&mut under)?;
         }
         if !tls.is_handshaking() {
             return Ok(());
         }
-        socket.set_read_timeout(Some(time()?))?;
-        match tls.read_tls(&mut socket) {
+        match tls.read_tls(&mut under) {
             Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
             Ok(_) => {}
             Err(why) if why.kind() == io::ErrorKind::Interrupted => {}
@@ -86,28 +135,26 @@ fn shake<S: SideData>(tls: &mut ConnectionCommon<S>, mut socket: &TcpStream, unt
         }
         if let Err(why) = tls.process_new_packets() {
             // Whoever is refused is told so, as far as TLS says it.
-            let _ = tls.write_tls(&mut socket);
+            let _ = tls.write_tls(&mut under);
             return Err(io::Error::new(io::ErrorKind::InvalidData, why));
         }
     }
 }
 
 impl Line {
-    /// `socket` with its handshake done before `until`.
+    /// `under` with a handshake done over it before `until`.
     ///
     /// # Errors
     ///
     /// It was not: it ran out of time, was refused, or broke off.
-    pub(crate) fn begin(socket: TcpStream, mut tls: Connection, until: Instant) -> io::Result<Self> {
-        let _ = socket.set_nodelay(true);
+    pub(crate) fn begin(under: Box<dyn Carries>, mut tls: Connection, until: Instant) -> io::Result<Self> {
         // A feed is longer than what rustls holds back by itself.
         tls.set_buffer_limit(None);
         match &mut tls {
-            Connection::Client(tls) => shake(tls, &socket, until)?,
-            Connection::Server(tls) => shake(tls, &socket, until)?,
+            Connection::Client(tls) => shake(tls, &*under, until)?,
+            Connection::Server(tls) => shake(tls, &*under, until)?,
         }
-        socket.set_write_timeout(Some(WRITE))?;
-        Ok(Self { socket, tls: Mutex::new(tls) })
+        Ok(Self { under, tls: Mutex::new(tls) })
     }
 
     fn tls(&self) -> MutexGuard<'_, Connection> {
@@ -132,8 +179,9 @@ impl Line {
     }
 
     fn flush(&self, tls: &mut Connection) -> io::Result<()> {
+        let mut under = Until(&*self.under, Instant::now() + WRITE);
         while tls.wants_write() {
-            tls.write_tls(&mut &self.socket)?;
+            tls.write_tls(&mut under)?;
         }
         Ok(())
     }
@@ -159,8 +207,7 @@ impl Line {
             }
             // Read without holding it, so that others may say something meanwhile.
             let mut chunk = [0; 16 * 1024];
-            let read = self.socket.set_read_timeout(Some(left)).and_then(|()| (&self.socket).read(&mut chunk));
-            let came = match read {
+            let came = match self.under.read(&mut chunk, left) {
                 Ok(n) => n,
                 Err(why) if late(&why) || why.kind() == io::ErrorKind::Interrupted => continue,
                 Err(_) => 0,
@@ -200,7 +247,7 @@ impl Line {
 
     /// Ends it, for whoever listens too.
     pub(crate) fn shut(&self) {
-        let _ = self.socket.shutdown(Shutdown::Both);
+        self.under.shut();
     }
 
     /// Its end said as TLS says it, and then ended.

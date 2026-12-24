@@ -10,6 +10,7 @@
 //! the app answers whoever it let in at a door of its own ([`door`]).
 
 pub mod door;
+pub mod door_relay;
 pub mod identity;
 mod line;
 pub mod live;

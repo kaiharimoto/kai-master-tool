@@ -17,6 +17,7 @@ use neue_core::ai::remote::remote_mail;
 use neue_core::ai::remote::remote_messages::{self, Answer, RemoteMessage, Start, Stop};
 use neue_core::ai::remote::remote_pairing::{self, Code, Request};
 use neue_core::sync::sha256;
+use neue_net::door_relay;
 use neue_net::identity::{self, Identity, Signs};
 use neue_net::phone_link::{self, PhoneLink};
 use neue_net::remote_server::{self, Desk, RemoteServer};
@@ -865,6 +866,147 @@ fn closed_it_listens_no_more() {
     assert_eq!(line.read(), None);
     for port in [port, end] {
         eventually("shut", || TcpStream::connect((HERE, port)).is_err());
+    }
+}
+
+// ---- `RemoteThroughDoorTest`, past a small door of the test's own: the Lounge's is its own crate's to hold ----
+
+/// How the test's door answers.
+#[derive(Clone, Copy, PartialEq)]
+enum Answers {
+    /// As it should, and hands the phone on.
+    Well,
+    /// It lets nobody through.
+    Closed,
+    /// With the proof of another key.
+    Falsely,
+    /// Not at all.
+    Never,
+}
+
+/// A door on this device: its address, and what was asked of it.
+fn a_door(end: u16, how: Answers) -> (String, Arc<Mutex<Vec<String>>>) {
+    let door = std::net::TcpListener::bind((HERE, 0)).expect("a port");
+    let url = format!("ws://{}/remote", door.local_addr().expect("its address"));
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let hears = asked.clone();
+    thread::spawn(move || {
+        for phone in door.incoming().flatten() {
+            let hears = hears.clone();
+            thread::spawn(move || {
+                let mut phone = phone;
+                let (mut came, mut one) = (Vec::new(), [0]);
+                while !came.ends_with(b"\r\n\r\n") && phone.read(&mut one).is_ok_and(|n| n == 1) {
+                    came.push(one[0]);
+                }
+                let head = String::from_utf8(came).expect("words");
+                hears.lock().expect("mine").push(head.clone());
+                let key = head.split("Sec-WebSocket-Key: ").nth(1).and_then(|k| k.split("\r\n").next()).expect("a key");
+                let key = if how == Answers::Falsely { "another" } else { key };
+                match how {
+                    Answers::Never => thread::sleep(Duration::from_secs(30)),
+                    Answers::Closed => drop(phone.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")),
+                    Answers::Well | Answers::Falsely => {
+                        let said = format!(
+                            "HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nsec-websocket-accept: {}\r\n\r\n",
+                            door_relay::proof(key)
+                        );
+                        phone.write_all(said.as_bytes()).expect("answered");
+                        let _ = door_relay::carry(phone, Vec::new(), end);
+                    }
+                }
+            });
+        }
+    });
+    (url, asked)
+}
+
+fn through(url: &str, tls: &Arc<ClientConfig>) -> Result<PhoneLink, String> {
+    PhoneLink::open_through_door(url, tls, Box::new(|_| {}))
+}
+
+/// `aPairedPhoneTalksSignedThroughTheDoorWithoutThePasscode`.
+#[test]
+fn a_paired_phone_talks_signed_through_the_door_without_the_passcode() {
+    let one = Open::new();
+    let phone = Phone::new(&one.print());
+    one.pair(&phone);
+    let (url, asked) = a_door(one.server.start_door_end().expect("open"), Answers::Well);
+    let feeds = Arc::new(Mutex::new(Vec::new()));
+    let hears = feeds.clone();
+    // More than one frame holds, and more than one record.
+    let long = "x".repeat(60_000);
+    *one.desk.feed.lock().expect("mine") = feed(&[&long]);
+    let shown = Box::new(move |feed: RemoteFeed| hears.lock().expect("mine").push(feed));
+    let mut link = PhoneLink::open_through_door(&url, &phone.tls, shown).expect("a line");
+    let mut sign = |data: &[u8]| phone.approval.sign(data);
+    let mut send = |m: &RemoteMessage, at: i64| link.send(m, at, &mut sign).expect("answered");
+    assert_eq!(send(&stop(), now()).ok.as_deref(), Some("done"));
+    assert_eq!(send(&start("read the field", 45, None), now()).ok.as_deref(), Some("done"));
+    assert!(send(&start("late", 45, None), now() - 600_000).refused.is_some());
+    let everything = Start { profile: "everything".into(), brief: "x".into(), minutes: 4, ..plain_start() };
+    assert!(send(&RemoteMessage::Start(everything), now()).refused.is_some());
+    assert_eq!(one.applied(), 2);
+    eventually("shown", || feeds.lock().expect("mine").iter().any(|f| f.profiles[0].name.len() == long.len()));
+    // What the door is told is a way through and nothing of the phone's.
+    let asked = asked.lock().expect("mine").join("");
+    assert!(asked.starts_with("GET /remote HTTP/1.1\r\nHost: 127.0.0.1\r\n") && !asked.contains("Origin"), "{asked}");
+    assert!(
+        !asked.contains(&print(&phone.who))
+            && !asked.contains(&one.print())
+            && !asked.to_lowercase().contains("cookie")
+    );
+}
+
+fn plain_start() -> Start {
+    match start("x", 1, None) {
+        RemoteMessage::Start(start) => start,
+        _ => unreachable!(),
+    }
+}
+
+/// `noPhonePairsThroughTheDoor`, `anotherCertificateIsRefusedBothWaysThroughTheDoor`,
+/// `aRevokedPhoneIsCutOffLiveThroughTheDoor`.
+#[test]
+fn the_door_changes_nothing_of_who_may_come_in() {
+    let one = Open::new();
+    let (url, _) = a_door(one.server.start_door_end().expect("open"), Answers::Well);
+    let (phone, stranger) = (Phone::new(&one.print()), Phone::new(&one.print()));
+    one.window();
+    let mut sign = |data: &[u8]| phone.approval.sign(data);
+    let refused = |phone: &Phone| {
+        through(&url, &phone.tls).and_then(|mut l| l.send(&stop(), now(), &mut |d| phone.approval.sign(d))).is_err()
+    };
+    assert!(refused(&stranger) && one.devices().is_empty() && one.server.window_left() > 0);
+    let gone = one.pair(&phone);
+    assert!(refused(&stranger));
+    // Pinned to another desk: the phone refuses this one.
+    let elsewhere = identity::phone_end(phone.who.clone(), &print(&made("x"))).expect("a phone");
+    assert!(through(&url, &Arc::new(elsewhere)).is_err());
+    let mut link = through(&url, &phone.tls).expect("a line");
+    assert_eq!(link.send(&stop(), now(), &mut sign).expect("answered").ok.as_deref(), Some("done"));
+    one.server.revoke(&gone.fingerprint);
+    let began = Instant::now();
+    assert!(link.send(&stop(), now(), &mut sign).is_err() && began.elapsed() < Duration::from_secs(3), "cut off live");
+    assert!(refused(&phone));
+    assert_eq!(one.applied(), 1);
+}
+
+/// A door that is closed, lies, or says nothing.
+#[test]
+fn a_door_that_does_not_open_is_said_so() {
+    let one = Open::new();
+    let phone = Phone::new(&one.print());
+    let why = |how| through(&a_door(1, how).0, &phone.tls).expect_err("no way through");
+    assert_eq!(why(Answers::Closed), "The door refused the remote (403).");
+    assert_eq!(why(Answers::Falsely), "What answered is no door of Neue's.");
+    let began = Instant::now();
+    assert_eq!(why(Answers::Never), "The door did not answer.");
+    assert!(began.elapsed() < phone_link::TIMEOUT + Duration::from_secs(2));
+    // Its desk's end is not there.
+    assert!(through(&a_door(1, Answers::Well).0, &phone.tls).is_err());
+    for not in ["ws://192.0.2.1/remote", "https://made-up.example/remote", "x"] {
+        assert_eq!(through(not, &phone.tls).expect_err("none"), "That is no address of a door.");
     }
 }
 

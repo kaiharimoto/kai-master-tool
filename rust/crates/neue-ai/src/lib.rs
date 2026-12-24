@@ -7,6 +7,7 @@ pub mod mcp_desk;
 pub mod open_ai;
 pub mod private_folders;
 pub mod programs;
+pub mod remote;
 pub mod secrets;
 pub mod talk;
 pub mod talks;

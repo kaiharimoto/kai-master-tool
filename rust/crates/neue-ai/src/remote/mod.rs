@@ -1,0 +1,28 @@
+//! The phone remote's state at both ends (`neue/remote`): the phone's ([`phone_remote`]), and the desk's mail for a phone
+//! that has no line to it ([`mail_desk`]). Their line is `neue-net`'s, and what each may do the core's.
+
+pub mod mail_desk;
+pub mod phone_remote;
+
+/// The files under Ai's folder the remote keeps, by their path there (`AiFiles`).
+pub trait Files: Send + Sync {
+    /// `read(path)`: none when there is none.
+    fn read(&self, path: &str) -> Option<String>;
+
+    /// `write(path, text)`: whole, or deleted when there is nothing to write.
+    fn write(&self, path: &str, text: Option<&str>);
+
+    /// How long a file is, asked before it is read.
+    fn size(&self, path: &str) -> Option<u64>;
+
+    /// The names in a folder.
+    fn list(&self, folder: &str) -> Vec<String>;
+}
+
+/// `PhoneRemote.SYNCED_MOST`: the most a synced file may hold before it is read: a sealed feed at its largest, with room.
+pub const SYNCED_MOST: u64 = 4 * neue_core::ai::remote::remote_feed::BYTES_MOST as u64;
+
+/// A synced file, when it is no longer than any of ours.
+fn synced(files: &dyn Files, path: &str) -> Result<Option<String>, ()> {
+    if files.size(path).is_some_and(|n| n > SYNCED_MOST) { Err(()) } else { Ok(files.read(path)) }
+}

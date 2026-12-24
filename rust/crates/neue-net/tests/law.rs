@@ -17,8 +17,11 @@ const DOOR: &str = "door.rs";
 /// The phone remote: the desk's server, the phone's link, and what both speak over.
 const REMOTE: [&str; 3] = ["remote_server.rs", "phone_link.rs", "line.rs"];
 
+/// The remote's way through the Lounge's door, the phone's end and the desk's.
+const RELAY: &str = "door_relay.rs";
+
 fn source() -> String {
-    read(|name| ![TABLE, LIVE, DOOR].contains(&name) && !REMOTE.contains(&name))
+    read(|name| ![TABLE, LIVE, DOOR, RELAY].contains(&name) && !REMOTE.contains(&name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -133,4 +136,17 @@ fn the_remote_listens_at_home_and_reaches_only_its_desk() {
             assert!(!code.contains(word), "{word}");
         }
     }
+}
+
+/// The way through the door goes to the address the desk named, by the system's own trust, and to this device's own port.
+#[test]
+fn the_way_through_the_door_is_trusted_by_the_system_alone() {
+    let all = read(|name| name == RELAY);
+    let code = all.split("#[cfg(test)]").next().expect("the code");
+    for word in ["dangerous()", "ureq", "TcpListener", "println", "http://", "Origin:", "Cookie"] {
+        assert!(!code.contains(word), "{word}");
+    }
+    assert_eq!(code.matches("TcpStream::connect").count(), 2);
+    assert_eq!(code.matches("TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))").count(), 1);
+    assert_eq!(code.matches("BuilderVerifierExt::with_platform_verifier").count(), 1);
 }
