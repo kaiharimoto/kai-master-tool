@@ -581,6 +581,17 @@ fn the_desk_is_followed_from_the_phone() {
         assert!(says(&window, words), "{words}");
     }
     assert!(!there(&window, &question(&pocket, "yes", "q2")), "what is not shown whole is not signed");
+    // The one that signs in medium ink, and what is only said in quiet.
+    window.is_set(&[
+        ("tm", "Read a made-up page?"),
+        ("t", "made-up.example"),
+        ("t", "No"),
+        ("tm", "Yes"),
+        ("tm", "Keep"),
+        ("t", "Undo"),
+        ("tq", "worker \u{b7} it read outside the app"),
+        ("tq", "Too long for the phone: open it on the desk."),
+    ]);
     assert!(!there(&window, "desk:stop:s1/t1") && !there(&window, "desk:stop:s0") && !says(&window, "Pause"));
 
     // The print of a yes is worked out from what is on show, never the desk's word for it.
@@ -650,8 +661,9 @@ fn a_swarm_is_started_from_the_phone() {
     window.hands.dispatch(Input::Typed(" Read the field "));
     assert!(!says(&window, "Say what to do."));
     window.click("desk:minutes");
-    window.hands.dispatch(Input::Query("9x9999"));
+    window.hands.dispatch(Input::Query("9x99998"));
     assert!(says(&window, "Between 1 and 1440 minutes.") && says(&window, "9999"));
+    assert!(!says(&window, "99998"));
     window.hands.dispatch(Input::Query("0"));
     assert!(says(&window, "Between 1 and 1440 minutes."));
     // Another profile brings its own minutes.
@@ -850,6 +862,26 @@ fn heavy_swarm_is_steered_from_the_phone() {
     assert!(
         says(&window, "Second: paused") && there(&window, "swarm:do:c2/start") && !there(&window, "swarm:do:c2/pause")
     );
+}
+
+#[test]
+fn each_of_several_is_answered_by_its_own_press() {
+    let two = r#"{"questions":[
+        {"conversation":"s1","id":"q1","who":"w","title":"First?","detail":""},
+        {"conversation":"s1","id":"q3","who":"w","title":"Third?","detail":""}]}"#;
+    let (mut window, pocket) = with_feed(two);
+    opened(&mut window);
+    let press = question(&pocket, "yes", "q3");
+    assert_eq!(sent(&mut window, &pocket, &press).1, "Third?");
+    let press = question(&pocket, "yes", "q1");
+    assert_eq!(sent(&mut window, &pocket, &press).1, "First?");
+    // Asked for twice, the desk is called once at a time.
+    held(&pocket.did).clear();
+    held(&pocket.live).connected = false;
+    settled(&mut window);
+    window.click("desk:again");
+    settled(&mut window);
+    assert_eq!(*held(&pocket.did), ["connect"]);
 }
 
 /// A press begun on one campaign, or on a batch, never ends on another that came in its place.

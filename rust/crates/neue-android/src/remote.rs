@@ -237,13 +237,16 @@ mod tests {
         notice: |key, title, line| lock(&SAID).push(format!("{key}: {title}. {line}")),
     };
 
-    fn here(again: Duration) -> Here {
-        Here { waker: Waker::default(), follows: SAYS, held: Mutex::default(), again }
+    /// Says nothing, for a test that listens to nothing: the other's list is its own.
+    const SILENT: Follows = Follows { follow: |_| {}, notice: |_, _, _| {} };
+
+    fn here(follows: Follows, again: Duration) -> Here {
+        Here { waker: Waker::default(), follows, held: Mutex::default(), again }
     }
 
     #[test]
     fn a_desk_is_followed_once_and_a_notice_names_nothing() {
-        let here = here(AGAIN);
+        let here = here(SAYS, AGAIN);
         let phone: &dyn phone_remote::Phone = &here;
         phone.keep_awake(None);
         for _ in 0..2 {
@@ -269,7 +272,7 @@ mod tests {
         // A run that lasts is asked for again, before its wake lock has run out.
         lock(&SAID).clear();
         assert!(AGAIN < Duration::from_mins(30));
-        let here = self::here(Duration::ZERO);
+        let here = self::here(SAYS, Duration::ZERO);
         for _ in 0..3 {
             phone_remote::Phone::keep_awake(&here, Some(("Following", "a line")));
         }
@@ -285,7 +288,7 @@ mod tests {
         let remote = PhoneRemote::new(
             Box::new(NoKeys),
             Box::new(AiFiles::new(folder.root().clone())),
-            Box::new(here(AGAIN)),
+            Box::new(here(SILENT, AGAIN)),
             Box::new(String::new),
         );
         let pocket = Pocket { remote, name: Arc::default() };
