@@ -94,7 +94,7 @@ fn dealt() -> (Table, Door, Friend, Friend) {
     for friend in [&mira, &kim] {
         friend.says(&LoungeWire::Enter(Enter { room: Some(room.clone()) }));
     }
-    mira.says(&LoungeWire::Sit(Sit { seat: 1 }));
+    mira.says(&LoungeWire::Sit(Sit { seat: 1, room: None }));
     mira.deck(&monsters(&t));
     tick(&mut t);
     let deck = |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None };
@@ -166,7 +166,7 @@ fn a_room_is_made_sat_at_and_dueled_in_from_the_window() {
     tick(&mut t);
     assert!(t.window.says("Kim: nice opening"), "{:?}", t.window.said());
     // Leaving is going back to the lobby; the seat is given up, and what was on the page before is back. It is asked first.
-    let asks = "Leave? It cannot be undone: once you have seen both hands, you may not sit down in this duel again.";
+    let asks = "Leave? Once you have seen both hands it cannot be undone: you may not sit down in this duel again.";
     t.duels(|d, _| d.leave_table());
     tick(&mut t);
     assert!(t.duel().in_room() && t.window.says(asks), "{:?}", t.window.said());
@@ -190,7 +190,7 @@ fn a_room_is_watched_with_the_eyes_that_are_chosen() {
     let room = client(&t).lounge.rooms[0].id.clone();
     mira.says(&LoungeWire::Enter(Enter { room: Some(room) }));
     for (seat, friend) in [(0, &ash), (1, &mira)] {
-        friend.says(&LoungeWire::Sit(Sit { seat }));
+        friend.says(&LoungeWire::Sit(Sit { seat, room: None }));
         friend.deck(&monsters(&t));
     }
     tick(&mut t);

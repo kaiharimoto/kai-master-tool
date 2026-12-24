@@ -559,6 +559,50 @@ pub fn default_with(
     }
 }
 
+/// `DuelVerbs.UNSEEN`: what a verb that has to know a card says of one whose face the person is not shown.
+pub const UNSEEN: &str = "You cannot see that card: point at it, or send it somewhere";
+
+/// `DuelVerbs.fieldZone(kind)`: why a card does not go in the Field Zone, or none when it does; no kind for one whoever moves it
+/// cannot see, whose words must not say what it is. kai (2026-12-24): "Monster can never be in the field zone (for now)". This is
+/// the one place that says so. It is asked where a move is asked for, never as one is folded: a duel played before the rule
+/// opens as it was.
+#[must_use]
+pub const fn field_zone(kind: Option<CardKind>) -> Option<&'static str> {
+    match kind {
+        Some(CardKind::Monster | CardKind::ExtraMonster | CardKind::Token) => {
+            Some("A monster can't go in the Field Zone")
+        }
+        None => Some("A card you cannot see can't go in the Field Zone"),
+        Some(_) => None,
+    }
+}
+
+/// `DuelVerbs.defaultTo(s, seat, uid, catalog, shown)`: [`default_verb`] for whoever is shown the card's face; else what needs
+/// not know it: it is pointed at.
+#[must_use]
+pub fn default_to(s: &DuelState, seat: i32, uid: i32, catalog: &dyn DuelCatalog, shown: bool) -> DuelVerb {
+    if shown { default_verb(s, seat, uid, catalog) } else { DuelVerb::Target }
+}
+
+/// `DuelVerbs.offeredTo(s, seat, uid, catalog, shortcuts, shown)`: [`offered`] for whoever is shown the card's face; else the
+/// verbs that need not know what it is, by where it lies alone: the same list for a monster, a Spell and a Trap.
+#[must_use]
+pub fn offered_to(
+    s: &DuelState,
+    seat: i32,
+    uid: i32,
+    catalog: &dyn DuelCatalog,
+    shortcuts: Option<&Shortcuts>,
+    shown: bool,
+) -> Vec<DuelVerb> {
+    if shown {
+        return offered(s, seat, uid, catalog, shortcuts);
+    }
+    let blind = super::selection::blind_verbs(s, uid);
+    let all = DuelVerb::ENTRIES.iter().filter(|v| **v != DuelVerb::Target);
+    std::iter::once(&DuelVerb::Target).chain(all).filter(|v| blind.contains(v)).copied().collect()
+}
+
 /// `DuelVerbs.offered(s, seat, uid, catalog, shortcuts)`: the verbs that make sense for `uid` where it is, the default
 /// first, then Shortcut when `shortcuts` holds a written effect for the card.
 #[must_use]
@@ -761,6 +805,9 @@ pub fn actions(
         if !fits {
             if from == Place::Zone(named) {
                 return Ok(VerbResult::no("It is already there"));
+            }
+            if let Some(why) = field_zone(Some(kind)).filter(|_| named.kind == ZoneKind::Field) {
+                return Ok(VerbResult::no(why));
             }
             let face = match v {
                 DuelVerb::Set if monster_zone(named.kind) => Some(CardPosition::FaceDownDef),

@@ -185,6 +185,35 @@ enum class DuelVerb(val label: String) {
 
 object DuelVerbs {
 
+    /** What a verb that has to know a card says of one whose face the person is not shown. */
+    const val UNSEEN = "You cannot see that card: point at it, or send it somewhere"
+
+    /**
+     * Why a card of [kind] does not go in the Field Zone, or null when it does; [kind] null for one whoever moves it cannot
+     * see, whose words must not say what it is. kai (2026-12-24): "Monster can never be in the field zone (for now)" — the
+     * one place that says so. It is asked where a move is asked for, never as one is folded: a duel played before the rule
+     * opens as it was ([DuelRules]).
+     */
+    fun fieldZone(kind: CardKind?): String? = when (kind) {
+        CardKind.MONSTER, CardKind.EXTRA_MONSTER, CardKind.TOKEN -> "A monster can't go in the Field Zone"
+        null -> "A card you cannot see can't go in the Field Zone"
+        else -> null
+    }
+
+    /** [default] for whoever is shown the card's face ([shown]); else what needs not know it: it is pointed at. */
+    fun defaultTo(s: DuelState, seat: Int, uid: Int, catalog: DuelCatalog, shown: Boolean): DuelVerb =
+        if (shown) default(s, seat, uid, catalog) else DuelVerb.TARGET
+
+    /**
+     * [offered] for whoever is shown the card's face ([shown]); else the verbs that need not know what it is, by where it lies
+     * alone ([DuelSelection.blindVerbs]): the same list for a monster, a Spell and a Trap.
+     */
+    fun offeredTo(s: DuelState, seat: Int, uid: Int, catalog: DuelCatalog, shortcuts: Shortcuts?, shown: Boolean): List<DuelVerb> {
+        if (shown) return offered(s, seat, uid, catalog, shortcuts)
+        val blind = DuelSelection.blindVerbs(s, uid)
+        return (listOf(DuelVerb.TARGET) + DuelVerb.entries).distinct().filter { it in blind }
+    }
+
     /** The verb a right-click, a double-tap or Space runs on [uid], for the seat acting. */
     fun default(s: DuelState, seat: Int, uid: Int, catalog: DuelCatalog): DuelVerb {
         val card = s.cards[uid] ?: return DuelVerb.TARGET
@@ -343,6 +372,7 @@ object DuelVerbs {
             }
             if (!fits) {
                 if (from is Place.Zone && from == named) return VerbResult.no("It is already there")
+                if (named.kind == ZoneKind.FIELD) fieldZone(kind)?.let { return VerbResult.no(it) }
                 val face = when (v) {
                     DuelVerb.SET -> if (named.kind == ZoneKind.MONSTER || named.kind == ZoneKind.EMZ) CardPosition.FACE_DOWN_DEF else CardPosition.FACE_DOWN_ATK
                     DuelVerb.MOVE -> null

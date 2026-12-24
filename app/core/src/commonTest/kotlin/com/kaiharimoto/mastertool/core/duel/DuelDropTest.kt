@@ -50,8 +50,11 @@ class DuelDropTest {
         assertEquals("Summon to M3", over(mirror, m3).label)
         val inGy = CommandFixtures.ok(s, DuelAction.Move(mirror, Place.Pile(0, PileKind.GY)))
         assertEquals("Activate in S/T 3", over(mirror, s3, on = inGy).label)
-        // A Spell and a monster are as they were.
-        s.seats[0].hand.filter { it != mirror }.forEach { assertEquals("Activate in S/T 3", over(it, s3).label, "$it") }
+        // A Spell is as it was, and a monster only placed.
+        s.seats[0].hand.filter { it != mirror }.forEach { u ->
+            val monster = DuelVerbs.kindOf(s.cards.getValue(u), CommandFixtures.catalog) == CardKind.MONSTER
+            assertEquals(if (monster) "Place in S/T 3" else "Activate in S/T 3", over(u, s3).label, "$u")
+        }
     }
 
     /** Whoever carries a card they cannot see reads the same of a Trap, a Spell and a monster, wherever it is over. */

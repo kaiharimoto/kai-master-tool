@@ -1394,6 +1394,9 @@ impl Reader<'_> {
             let ask = ShortcutAsk::Use { uid, effect: None, answers: ShortcutAnswers::default() };
             return Ok(Parsed::Shortcut { ask, said: format!("Shortcut: {name}") });
         }
+        if let Some(why) = place_zone.filter(|z| z.kind == ZoneKind::Field).and_then(|_| verbs::field_zone(kind)) {
+            return problem(why);
+        }
         let how = With { zone: place_zone, host, ..With::default() };
         let r = verbs::actions(s, seat, uid, verb, self.catalog, &how, &mut Cancels)?;
         if r.needs_host {

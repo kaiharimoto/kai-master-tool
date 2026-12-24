@@ -158,7 +158,10 @@ object DuelComplete {
             verb != null && before.size >= 2 || before.lastOrNull() in setOf("to", "in", "into", "on") -> {
                 val v = verb
                 val card = before.getOrNull(1)?.let { DuelCommand.lookup(it, s, seat, catalog, secret = secret) as? DuelCommand.Lookup.One }?.uid
-                val kind = card?.takeIf { DuelSight.sees(s, it, seat) }?.let { u -> v?.let { DuelVerbs.zoneKind(s, seat, u, it, catalog) } ?: DuelVerbs.zoneKind(s, seat, u, DuelVerb.DEFAULT, catalog) }
+                val seen = card?.takeIf { DuelSight.sees(s, it, seat) }
+                // The Field Zone is no way to go for a card it does not take; where the card is not known yet, it may be.
+                val field = card == null || DuelVerbs.fieldZone(seen?.let { u -> s.cards[u]?.let { DuelVerbs.kindOf(it, catalog) } }) == null
+                val kind = seen?.let { u -> v?.let { DuelVerbs.zoneKind(s, seat, u, it, catalog) } ?: DuelVerbs.zoneKind(s, seat, u, DuelVerb.DEFAULT, catalog) }
                 when {
                     v == DuelVerb.ATTACH -> zones(80, setOf(ZoneKind.MONSTER, ZoneKind.EMZ), free = false)
                     v == DuelVerb.TARGET -> cards(70)
@@ -166,7 +169,7 @@ object DuelComplete {
                     kind == ZoneKind.SPELL -> zones(80, setOf(ZoneKind.SPELL), free = true)
                     kind == ZoneKind.FIELD -> zones(80, setOf(ZoneKind.FIELD), free = true)
                     else -> {
-                        zones(60, setOf(ZoneKind.MONSTER, ZoneKind.SPELL, ZoneKind.FIELD, ZoneKind.EMZ), free = true)
+                        zones(60, setOf(ZoneKind.MONSTER, ZoneKind.SPELL, ZoneKind.EMZ) + (if (field) setOf(ZoneKind.FIELD) else emptySet()), free = true)
                         listOf("gy" to "The GY", "ban" to "Banished", "hand" to "The hand", "deck" to "The top of the Deck", "ex" to "The Extra Deck")
                             .forEach { (p, label) -> if (starts(p)) add(Suggestion(p, label, Kind.ZONE, from), 55) }
                     }

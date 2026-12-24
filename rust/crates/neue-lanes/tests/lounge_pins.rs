@@ -11,6 +11,13 @@ use std::path::PathBuf;
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
     (
+        "neue_core::duel::lounge::rooms (what the lobby says of a seat left empty in a duel)",
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/Lounge.kt",
+        &[
+            "const val EMPTY = \"A seat is empty: take it from here, since whoever goes in to watch sees both hands and may not sit down\"",
+        ],
+    ),
+    (
         "neue_net::tunnel",
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDoor.jvm.kt",
         &[
@@ -262,13 +269,16 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt",
         &[
             "Label(\"The Lounge\")",
+            "if (me != null && r.open(me.id) != null) Words(Room.EMPTY, quiet = true)",
+            "me?.let { r.open(it.id) }?.let { seat -> Action(\"Take the seat\", { client.ask(LoungeWire.Sit(seat, r.id)) }) }",
+            "Action(if (r.seats.any { it.empty } && !r.playing) \"Go in\" else \"Watch\", { client.ask(LoungeWire.Enter(r.id)) }, goes = true)",
+            "if (seat.empty && mine == null && room.barred(me.id)) Words(Room.SEEN, quiet = true)",
             "Label(\"${lounge.members.count { it.online }} here\", quiet = true)",
             "if (onDecks != null) Action(\"Your decks\", onDecks, goes = true)",
             "if (room != null && me != null) RoomPanel(client, lounge, room, me, onTable, cardOf)",
             "if (lounge.rooms.isEmpty()) Words(\"No rooms yet. Make one, and the others can sit down or watch.\", quiet = true)",
             "if (r.bestOf > 1) Label(\"Best of ${r.bestOf}\", quiet = true)",
             "if (r.legalOnly) Label(\"Legal decks\", quiet = true)",
-            "Action(if (r.seats.any { it.empty }) \"Go in\" else \"Watch\", { client.ask(LoungeWire.Enter(r.id)) }, goes = true)",
             "Field(name, { name = it.take(30) }, Modifier.widthIn(max = 280.dp).weight(1f, fill = false), placeholder = \"A room's name\", dense = true, onSubmit = {",
             "if (name.isNotBlank()) { client.ask(LoungeWire.Create(name)); name = \"\" }",
             "Glyph(\"←\", { if (leaving != null) client.leaving = true else client.ask(LoungeWire.Enter(null)) }, label = \"Back to the lobby\")",

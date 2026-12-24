@@ -179,8 +179,8 @@ impl Lounge {
         for who in [MIRA, KIM, LEE] {
             self.say(who, &LoungeWire::Enter(Enter { room: Some(room.clone()) }));
         }
-        self.say(ASH, &LoungeWire::Sit(Sit { seat: 0 }));
-        self.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
+        self.say(ASH, &LoungeWire::Sit(Sit { seat: 0, room: None }));
+        self.say(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: None }));
         [self.deck(ASH, &deck(1)), self.deck(MIRA, &deck(2))]
     }
 
@@ -520,12 +520,17 @@ fn a_match_sides_between_its_games_and_the_loser_chooses() {
 fn a_dropped_player_comes_back_to_their_seat_by_their_token() {
     let mut l = Lounge::new();
     let decks = l.table();
+    // Where watchers see only what is face-up, for whoever has seen both hands takes no seat.
+    let room = l.room();
+    l.with(|host, around| {
+        host.host_joins(HOST_WINDOW, "Host", around);
+        host.hear(HOST_WINDOW, LoungeWire::RoomSet(RoomSet { public_only: Some(true), ..set(&room) }), around);
+    });
     let (_, token) = l.back(11, "Pat", None);
     l.deals(&decks);
     l.opens();
-    let room = l.room();
     l.with(|host, around| host.gone(ASH, around));
-    assert!(l.refusal(KIM, &LoungeWire::Sit(Sit { seat: 0 })).contains("waits for Ash"));
+    assert!(l.refusal(KIM, &LoungeWire::Sit(Sit { seat: 0, room: None })).contains("waits for Ash"));
     assert!(l.refusal(12, &hi("Ash", None)).contains("already called Ash"));
     // Another's token is another's place.
     let (pat, _) = l.back(12, "", Some(&token));
@@ -534,7 +539,7 @@ fn a_dropped_player_comes_back_to_their_seat_by_their_token() {
     assert!(l.host.lounge.rooms[0].seats[0].held_until.is_some());
     l.wait(200);
     assert!(l.host.lounge.rooms[0].seats[0].empty() && l.host.duel(&room).is_some());
-    l.say(KIM, &LoungeWire::Sit(Sit { seat: 0 }));
+    l.say(KIM, &LoungeWire::Sit(Sit { seat: 0, room: None }));
     l.took(KIM);
     l.does(KIM, vec![DuelAction::Chat(Chats { seat: 0, text: "mine now".into() })]);
     assert!(l.last(KIM, update).view.seats[0].hand.iter().all(|c| c.code.is_some()), "with the hand it holds");
@@ -577,8 +582,8 @@ impl Lounge {
         self.joins(MIRA, "Mira");
         self.say(ASH, &LoungeWire::Create(Create { name: "Locals".into() }));
         self.say(MIRA, &LoungeWire::Enter(Enter { room: Some(self.room()) }));
-        self.say(ASH, &LoungeWire::Sit(Sit { seat: 0 }));
-        self.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
+        self.say(ASH, &LoungeWire::Sit(Sit { seat: 0, room: None }));
+        self.say(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: None }));
         [self.deck(ASH, &deck(1)), self.deck(MIRA, &deck(2))]
     }
 }
@@ -710,8 +715,8 @@ fn a_room_of_legal_decks_takes_no_other_and_the_hosts_deck_keeps_its_name_in_the
     let room = l.room();
     l.say(9, &LoungeWire::RoomSet(RoomSet { legal_only: Some(true), ..set(&room) }));
     l.say(MIRA, &LoungeWire::Enter(Enter { room: Some(room) }));
-    l.say(9, &LoungeWire::Sit(Sit { seat: 0 }));
-    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
+    l.say(9, &LoungeWire::Sit(Sit { seat: 0, room: None }));
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: None }));
     let bad = l.deck(MIRA, &format!("13\n{}", deck(1)).replace("13\n#main\n", "#main\n13\n"));
     assert_eq!(
         l.refusal(MIRA, &LoungeWire::Ready(Ready { deck: bad })),
@@ -976,10 +981,10 @@ fn a_watcher_ends_no_duel_somebody_still_sits_at() {
     assert!(l.host.duel(&room).is_some());
 }
 
-/// Whoever leaves their seat in a duel and has watched it since with both hands in view does not sit down in it again: held
-/// here, whatever the friend's page asks. Anyone else watching may take the seat, and the next duel is everyone's.
+/// Whoever has watched a duel with both hands in view takes no seat in it, a player who left it among them: held here, whatever
+/// the friend's page asks. The next duel is everyone's.
 #[test]
-fn a_player_who_left_and_saw_both_hands_does_not_sit_down_again() {
+fn whoever_saw_both_hands_of_a_duel_takes_no_seat_in_it() {
     for by_the_lobby in [false, true] {
         let mut l = Lounge::new();
         let decks = l.table();
@@ -995,16 +1000,21 @@ fn a_player_who_left_and_saw_both_hands_does_not_sit_down_again() {
         }
         let seen = l.took(MIRA).into_iter().filter_map(update).next_back().expect("she watches");
         assert!(seen.view.seats[0].hand.iter().all(|c| c.code.is_some()), "with both hands in view");
-        assert_eq!(l.refusal(MIRA, &LoungeWire::Sit(Sit { seat: 1 })), SEEN);
+        assert_eq!(l.refusal(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: None })), SEEN);
         // Nor by going out and in, nor once her connection was away.
         l.say(MIRA, &LoungeWire::Enter(Enter { room: None }));
         l.say(MIRA, &LoungeWire::Enter(Enter { room: Some(room.clone()) }));
-        assert_eq!(l.refusal(MIRA, &LoungeWire::Sit(Sit { seat: 1 })), SEEN);
-        l.say(KIM, &LoungeWire::Sit(Sit { seat: 1 }));
-        assert_eq!(l.host.lounge.rooms[0].seats[1].member.as_ref(), Some(&l.host.lounge.members[2].id));
+        assert_eq!(l.refusal(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: None })), SEEN);
+        // Nor whoever watched from the start. A newcomer who has seen nothing sits down from the lobby.
+        assert_eq!(l.refusal(KIM, &LoungeWire::Sit(Sit { seat: 1, room: None })), SEEN);
+        let (rin, _) = l.joins(8, "Rin");
+        l.say(8, &LoungeWire::Sit(Sit { seat: 1, room: Some(room.clone()) }));
+        assert_eq!(l.host.lounge.rooms[0].seats[1].member.as_ref(), Some(&rin));
+        let shown: Vec<_> = l.took(8).into_iter().filter_map(update).collect();
+        assert!(!shown.is_empty() && shown.iter().all(|u| u.view.seats[0].hand.iter().all(|c| c.code.is_none())));
         l.say(ASH, &LoungeWire::End);
-        l.say(KIM, &LoungeWire::Stand);
-        l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
+        l.say(8, &LoungeWire::Stand);
+        l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: None }));
         assert_eq!(l.host.lounge.rooms[0].seats[1].member.as_ref(), Some(&l.host.lounge.members[1].id));
     }
 }
@@ -1027,6 +1037,12 @@ fn whoever_did_not_see_the_other_hand_sits_down_again() {
     assert!(sits(&l) && !l.host.lounge.rooms[0].barred(&mira(&l)));
     l.wait(400);
     assert!(sits(&l), "and it waits no more: it is theirs");
+    // Cut for longer than that is having left: back in the room, they watch.
+    l.with(|host, around| host.gone(7, around));
+    l.wait(200);
+    l.back(7, "", Some(&token));
+    l.say(7, &LoungeWire::Enter(Enter { room: Some(l.room()) }));
+    assert_eq!(l.refusal(7, &LoungeWire::Sit(Sit { seat: 1, room: None })), SEEN);
 
     // Watchers see only what is face-up.
     let mut l = Lounge::new();
@@ -1039,27 +1055,27 @@ fn whoever_did_not_see_the_other_hand_sits_down_again() {
     l.deals(&decks);
     l.opens();
     l.say(MIRA, &LoungeWire::Stand);
-    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: None }));
     assert!(sits(&l));
     // Out to the lobby, and the room shows both hands before she is back: now she has seen them.
     l.say(MIRA, &LoungeWire::Stand);
     let room = l.room();
     l.say(HOST_WINDOW, &LoungeWire::RoomSet(RoomSet { public_only: Some(false), ..set(&room) }));
-    assert_eq!(l.refusal(MIRA, &LoungeWire::Sit(Sit { seat: 1 })), SEEN);
+    assert_eq!(l.refusal(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: None })), SEEN);
 
     // Before a hand is dealt: it is as the duel begins, and there is nothing to have seen till then.
     let mut l = Lounge::new();
     let decks = l.table();
     l.say(ASH, &LoungeWire::Ready(Ready { deck: decks[0].clone() }));
     l.say(MIRA, &LoungeWire::Stand);
-    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1, room: None }));
     l.say(MIRA, &LoungeWire::Ready(Ready { deck: decks[1].clone() }));
     assert!(sits(&l) && l.game().state.seats.iter().all(|s| !s.hand.is_empty()));
 }
 
 /// Nor by a way round: through another room, at the other seat when it falls empty, or by Ai sat down with their deck.
 #[test]
-fn there_is_no_way_round_to_a_seat_in_a_duel_that_was_left() {
+fn there_is_no_way_round_to_a_seat_in_a_duel_that_was_watched() {
     let mut l = Lounge::new();
     let decks = l.table();
     l.deals(&decks);
@@ -1069,11 +1085,11 @@ fn there_is_no_way_round_to_a_seat_in_a_duel_that_was_left() {
     l.say(LEE, &LoungeWire::Create(Create { name: "Elsewhere".into() }));
     let other = l.host.lounge.rooms[1].id.clone();
     l.say(MIRA, &LoungeWire::Enter(Enter { room: Some(other) }));
-    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 0 }));
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 0, room: None }));
     l.say(MIRA, &LoungeWire::Enter(Enter { room: Some(room) }));
     l.say(ASH, &LoungeWire::Stand);
     for seat in [0, 1] {
-        assert_eq!(l.refusal(MIRA, &LoungeWire::Sit(Sit { seat })), SEEN);
+        assert_eq!(l.refusal(MIRA, &LoungeWire::Sit(Sit { seat, room: None })), SEEN);
         let ai = AiSeat { seat, on: true, deck: Some(decks[1].clone()) };
         l.refusal(MIRA, &LoungeWire::AiSeat(ai));
     }

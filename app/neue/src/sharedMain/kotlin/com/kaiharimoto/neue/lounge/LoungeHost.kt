@@ -165,7 +165,7 @@ class LoungeHost(
         when (w) {
             is LoungeWire.Create -> act(s, LoungeAsk.Create(me, "r${++roomCount}-${(random.nextInt() ushr 8).toString(36)}", w.name))
             is LoungeWire.Enter -> act(s, LoungeAsk.Enter(me, w.room))
-            is LoungeWire.Sit -> act(s, LoungeAsk.Sit(me, w.seat, now()))
+            is LoungeWire.Sit -> act(s, LoungeAsk.Sit(me, w.seat, now(), w.room))
             LoungeWire.Stand -> act(s, LoungeAsk.Stand(me))
             is LoungeWire.Ready -> ready(s, me, w.deck)
             is LoungeWire.Swap -> act(s, w.yes?.let { LoungeAsk.AnswerSwap(me, it) } ?: LoungeAsk.AskSwap(me))
@@ -199,6 +199,8 @@ class LoungeHost(
         val id = known?.id ?: "m" + (random.nextLong() ushr 1).toString(36)
         val token = w.token?.takeIf { known != null } ?: ((random.nextLong() ushr 1).toString(36) + (random.nextLong() ushr 1).toString(36))
         val nick = w.nick.ifBlank { known?.nick.orEmpty() }
+        // A seat whose time ran out this moment is let go before anyone is back in it.
+        change(LoungeAsk.Tick(now()))
         when (val r = LoungeRules.apply(lounge, LoungeAsk.Join(id, nick))) {
             is LoungeResult.No -> { s.send(LoungeWire.Refused(r.why)); return }
             is LoungeResult.Ok -> lounge = r.lounge

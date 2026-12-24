@@ -105,8 +105,11 @@ private fun Rooms(client: LoungeClient, lounge: Lounge, me: Member?) {
                         if (r.ai && lounge.aiOff == null) Label("Ai", quiet = true)
                     }
                     Words(r.seats.joinToString("  v  ") { seatName(lounge, it) } + watchersLine(lounge, r), quiet = true, maxLines = 1)
+                    // Said before anyone goes in: going in is seeing both hands.
+                    if (me != null && r.open(me.id) != null) Words(Room.EMPTY, quiet = true)
                 }
-                Action(if (r.seats.any { it.empty }) "Go in" else "Watch", { client.ask(LoungeWire.Enter(r.id)) }, goes = true)
+                me?.let { r.open(it.id) }?.let { seat -> Action("Take the seat", { client.ask(LoungeWire.Sit(seat, r.id)) }) }
+                Action(if (r.seats.any { it.empty } && !r.playing) "Go in" else "Watch", { client.ask(LoungeWire.Enter(r.id)) }, goes = true)
             }
         }
         if (me != null) {
@@ -201,6 +204,8 @@ private fun SeatRow(client: LoungeClient, lounge: Lounge, room: Room, i: Int, se
                 else -> null
             }
             state?.let { Words(it, quiet = true) }
+            // The seat says why it is not theirs, before it is pressed and after.
+            if (seat.empty && mine == null && room.barred(me.id)) Words(Room.SEEN, quiet = true)
         }
         when {
             i == mine && !room.playing && !room.siding -> Action("Stand", { client.ask(LoungeWire.Stand) })

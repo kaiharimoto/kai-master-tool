@@ -75,6 +75,8 @@ object DuelDrop {
                 val there = s.at(z)
                 when {
                     there == uid -> NONE
+                    // Nothing lights under a card the Field Zone does not take ([DuelVerbs.fieldZone]).
+                    z.kind == ZoneKind.FIELD && DuelVerbs.fieldZone(kind) != null -> NONE
                     // In the Battle Phase, a monster dropped on one the other player controls attacks it (1.0.83).
                     there != null && attacks(s, uid, seat) && s.cards[there]?.controller != seat &&
                         (z.kind == ZoneKind.MONSTER || z.kind == ZoneKind.EMZ) -> {
@@ -111,6 +113,9 @@ object DuelDrop {
                             monsterZone && from is Place.Pile && from.kind == PileKind.HAND -> null
                             monsterZone -> "special"
                             z.kind == ZoneKind.SPELL && pendulum && (z.index == 0 || z.index == 4) -> "pendulum"
+                            // A monster is only put there (kai, 2026-12-24: "Dropped monster doesn't necessarily activate or start
+                            // a chain"): Activate is a step of its own. A Pendulum Monster is as it was.
+                            (kind == CardKind.MONSTER || kind == CardKind.EXTRA_MONSTER) && !pendulum -> "place"
                             else -> "activate"
                         }
                         val name = zoneWords(z)
@@ -119,7 +124,7 @@ object DuelDrop {
                             set -> "Set in $name"
                             monsterZone && how == "special" -> "Special Summon to $name"
                             monsterZone -> "Summon to $name"
-                            how == "pendulum" -> "Place in $name"
+                            how == "pendulum" || how == "place" -> "Place in $name"
                             else -> "Activate in $name"
                         }
                         // A spell played face-up from the hand onto its zone is activated: a chain link too.

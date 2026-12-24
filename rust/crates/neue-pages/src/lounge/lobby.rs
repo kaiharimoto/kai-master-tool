@@ -9,7 +9,7 @@ use neue_core::duel::lounge::lounge_match;
 use neue_core::duel::lounge::lounge_wire::{
     Close, Create, DeckInfo, Enter, Kick, LoungeWire, Ready, RoomSet, Say, Side, Siding, Sit, Swap,
 };
-use neue_core::duel::lounge::rooms::{Lounge, Member, Room, SEEN, Seat};
+use neue_core::duel::lounge::rooms::{EMPTY, Lounge, Member, Room, SEEN, Seat};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -28,6 +28,7 @@ const PUT_AWAY: &str = "lounge:ok";
 const DECKS: &str = "lounge:decks";
 const TABLE: &str = "lounge:table";
 const GO: &str = "lounge:go:";
+const TAKE: &str = "lounge:take:";
 const NAME: &str = "lounge:name";
 const MAKE: &str = "lounge:make";
 const BACK: &str = "lounge:back";
@@ -245,10 +246,16 @@ impl Lobby {
             };
             let line = quiet(kit, &format!("{}{watching}", seats.join("  v  ")));
             let gap = kit.px(8.0);
-            let said = Node::column(0, Bias::START, vec![Node::flow(gap, Along::Start, 0, named), line]);
-            let words = if r.seats.iter().any(Seat::empty) { "Go in" } else { "Watch" };
+            let mut said = vec![Node::flow(gap, Along::Start, 0, named), line];
+            // Said before anyone goes in: going in is seeing both hands.
+            let open = me.is_some_and(|me| r.open(&me.id).is_some());
+            said.extend(open.then(|| quiet(kit, EMPTY)));
+            let words = if r.seats.iter().any(Seat::empty) && !r.playing { "Go in" } else { "Watch" };
             let goes = ActionStyle { goes: true, ..plain() };
-            parts.push(row(kit, 6.0, vec![said.weighted(1.0, true), does(kit, format!("{GO}{i}"), words, goes, None)]));
+            let mut one = vec![Node::column(0, Bias::START, said).weighted(1.0, true)];
+            one.extend(open.then(|| does(kit, format!("{TAKE}{i}"), "Take the seat", plain(), None)));
+            one.push(does(kit, format!("{GO}{i}"), words, goes, None));
+            parts.push(row(kit, 6.0, one));
         }
         if me.is_some() {
             let none = kotlin::is_blank(&self.name);
@@ -447,6 +454,8 @@ fn seat_row(
     };
     let mut said = vec![kit.words(seat_name(lounge, seat), mine == Some(i), false)];
     said.extend(state.map(|state| quiet(kit, &state)));
+    // The seat says why it is not theirs, before it is pressed and after.
+    said.extend(off.filter(|_| seat.empty() && mine.is_none()).map(|why| quiet(kit, why)));
     let mut parts = vec![
         wide(kit, kit.label(&format!("Seat {}", i + 1), true)),
         Node::column(0, Bias::START, said).weighted(1.0, true),
@@ -602,8 +611,14 @@ impl Lobby {
             _ => {
                 if let Some(i) = at(GO) {
                     client.lounge.rooms.get(i).map(|r| LoungeWire::Enter(Enter { room: Some(r.id.clone()) }))
+                } else if let Some(i) = at(TAKE) {
+                    let me = client.me.as_deref().unwrap_or_default();
+                    let open = client.lounge.rooms.get(i).and_then(|r| Some((r.open(me)?, r.id.clone())));
+                    open.map(|(seat, room)| {
+                        LoungeWire::Sit(Sit { seat: i32::try_from(seat).unwrap_or(-1), room: Some(room) })
+                    })
                 } else if let Some(i) = at(SIT) {
-                    Some(LoungeWire::Sit(Sit { seat: i32::try_from(i).unwrap_or(-1) }))
+                    Some(LoungeWire::Sit(Sit { seat: i32::try_from(i).unwrap_or(-1), room: None }))
                 } else if let Some(i) = at(READY) {
                     client.decks.get(i).map(|d| LoungeWire::Ready(Ready { deck: d.id.clone() }))
                 } else if let Some(i) = at(KICK) {

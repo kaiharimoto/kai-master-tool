@@ -93,9 +93,9 @@ class LoungeRulesTest {
         assertNull(yes.room("r1")!!.swapAsk)
     }
 
-    /** kai, 2026-12-24: who leaves a duel and has watched it since with both hands in view does not sit down in it again. */
+    /** kai, 2026-12-24: who leaves a duel and has watched it since with both hands in view does not sit down in it; nor does any other watcher. */
     @Test
-    fun whoLeftADuelAndSawBothHandsDoesNotSitDownInItAgain() {
+    fun whoSawBothHandsOfADuelTakesNoSeatInIt() {
         val on = three().then(LoungeAsk.Sit("ash", 0, 0)).then(LoungeAsk.Sit("mira", 1, 0)).then(LoungeAsk.Playing("r1", true))
         assertTrue("cannot be undone" in on.room("r1")!!.leaving("mira")!!)
         assertNull(on.room("r1")!!.leaving("kai"))
@@ -105,43 +105,65 @@ class LoungeRulesTest {
         val lobby = on.then(LoungeAsk.Enter("mira", null))
         assertFalse(lobby.room("r1")!!.barred("mira"))
         assertEquals(Room.SEEN, lobby.then(LoungeAsk.Enter("mira", "r1")).refuses(LoungeAsk.Sit("mira", 1, 0)))
-        // Nor by another room, nor at the other seat, nor by Ai sat down in their place.
+        // Whoever watched from the start alike; and by no way round: another room, the other seat, Ai sat down in their place.
+        assertEquals(Room.SEEN, stood.refuses(LoungeAsk.Sit("kai", 1, 0)))
         val round = on.then(LoungeAsk.SetRoom("kai", "r1", ai = true)).then(LoungeAsk.Enter("kai", null)).then(LoungeAsk.Create("kai", "r2", "Elsewhere"))
             .then(LoungeAsk.Enter("mira", "r2")).then(LoungeAsk.Enter("mira", "r1")).then(LoungeAsk.Stand("ash"))
         listOf(0, 1).forEach { seat ->
             assertEquals(Room.SEEN, round.refuses(LoungeAsk.Sit("mira", seat, 0)))
+            assertEquals(Room.SEEN, round.then(LoungeAsk.Enter("mira", null)).refuses(LoungeAsk.Sit("mira", seat, 0, "r1")))
             assertTrue("before it starts" in round.refuses(LoungeAsk.SeatAi("mira", seat, true, "d1")))
         }
         // Not for having gone out of the Lounge and come back as themselves.
         val again = stood.then(LoungeAsk.Leave("mira")).then(LoungeAsk.Join("mira", "Mira")).then(LoungeAsk.Enter("mira", "r1"))
         assertEquals(Room.SEEN, again.refuses(LoungeAsk.Sit("mira", 1, 0)))
-        // Only them: another watcher takes the seat. And only this duel.
-        assertEquals("kai", stood.then(LoungeAsk.Sit("kai", 1, 0)).room("r1")!!.seats[1].member)
+        // It ends with the duel.
         assertEquals("mira", stood.then(LoungeAsk.Playing("r1", false)).then(LoungeAsk.Sit("mira", 1, 0)).room("r1")!!.seats[1].member)
     }
 
+    /** Cut off for longer than the seat is held is having left; back within it, the seat is theirs. */
     @Test
-    fun whoSawNothingOfTheOtherHandSitsDownAgain() {
-        val seated = three().then(LoungeAsk.Sit("ash", 0, 0)).then(LoungeAsk.Sit("mira", 1, 0))
-        val playing = seated.then(LoungeAsk.Playing("r1", true))
-        fun back(l: Lounge) = l.then(LoungeAsk.Sit("mira", 1, 0)).room("r1")!!.seats[1].member
-        // Before a hand is dealt; in a room whose watchers see only what is face-up; and cut off, back in the held seat.
-        assertEquals("mira", back(seated.then(LoungeAsk.Stand("mira")).then(LoungeAsk.Playing("r1", true))))
-        assertNull(seated.room("r1")!!.leaving("mira"))
-        val faceUp = playing.then(LoungeAsk.SetRoom("kai", "r1", publicOnly = true))
+    fun aPlayerCutOffPastTheirTimeHasLeft() {
+        val cut = three().then(LoungeAsk.Sit("ash", 0, 0)).then(LoungeAsk.Sit("mira", 1, 0)).then(LoungeAsk.Playing("r1", true)).then(LoungeAsk.Drop("mira", 1_000))
+        val inTime = cut.then(LoungeAsk.Tick(LoungeRules.HOLD_MS)).then(LoungeAsk.Join("mira", "Mira"))
+        assertEquals("mira", inTime.room("r1")!!.seats[1].member)
+        assertFalse(inTime.room("r1")!!.barred("mira"))
+        val late = cut.then(LoungeAsk.Tick(1_000 + LoungeRules.HOLD_MS)).then(LoungeAsk.Join("mira", "Mira"))
+        assertEquals(Room.SEEN, late.refuses(LoungeAsk.Sit("mira", 1, 0)))
+    }
+
+    /** A newcomer takes the empty seat from the lobby, in and down at once: going in to watch would be seeing both hands. */
+    @Test
+    fun aNewcomerSitsDownFromTheLobby() {
+        val on = three().then(LoungeAsk.Sit("ash", 0, 0)).then(LoungeAsk.Sit("mira", 1, 0)).then(LoungeAsk.Playing("r1", true)).then(LoungeAsk.Join("rin", "Rin"))
+        assertNull(on.room("r1")!!.open("rin"))
+        val empty = on.then(LoungeAsk.Enter("mira", null))
+        assertEquals(1, empty.room("r1")!!.open("rin"))
+        assertNull(empty.room("r1")!!.open("kai"))
+        val sat = empty.then(LoungeAsk.Sit("rin", 1, 0, "r1"))
+        assertEquals("rin", sat.room("r1")!!.seats[1].member)
+        assertEquals("r1", sat.member("rin")!!.room)
+        // Refused, they stay where they were and have seen nothing.
+        val refused = sat.then(LoungeAsk.Join("lee", "Lee"))
+        assertTrue("sits there" in refused.refuses(LoungeAsk.Sit("lee", 1, 0, "r1")))
+        assertFalse(refused.room("r1")!!.barred("lee"))
+    }
+
+    @Test
+    fun whereWatchersSeeOnlyWhatIsFaceUpAnybodySitsDown() {
+        val faceUp = three().then(LoungeAsk.SetRoom("kai", "r1", publicOnly = true)).then(LoungeAsk.Sit("ash", 0, 0)).then(LoungeAsk.Sit("mira", 1, 0)).then(LoungeAsk.Playing("r1", true))
         assertFalse("undone" in faceUp.room("r1")!!.leaving("mira")!!)
-        assertEquals("mira", back(faceUp.then(LoungeAsk.Stand("mira"))))
-        val cut = playing.then(LoungeAsk.Drop("mira", 1_000)).then(LoungeAsk.Join("mira", "Mira"))
-        assertEquals("mira", cut.room("r1")!!.seats[1].member)
-        assertFalse(cut.room("r1")!!.barred("mira"))
+        val stood = faceUp.then(LoungeAsk.Stand("mira"))
+        listOf("mira", "kai").forEach { assertEquals(it, stood.then(LoungeAsk.Sit(it, 1, 0)).room("r1")!!.seats[1].member) }
         // The room opened to both hands while they watch: now they have seen them.
-        val opened = faceUp.then(LoungeAsk.Stand("mira")).then(LoungeAsk.SetRoom("kai", "r1", publicOnly = false))
-        assertEquals(Room.SEEN, opened.refuses(LoungeAsk.Sit("mira", 1, 0)))
+        val opened = stood.then(LoungeAsk.SetRoom("kai", "r1", publicOnly = false))
+        listOf("mira", "kai").forEach { assertEquals(Room.SEEN, opened.refuses(LoungeAsk.Sit(it, 1, 0))) }
     }
 
     @Test
     fun aDroppedPlayersSeatWaitsThenIsAnyonesWithItsHand() {
-        var l = three().then(LoungeAsk.Sit("ash", 0, 0)).then(LoungeAsk.Sit("mira", 1, 0)).then(LoungeAsk.Playing("r1", true))
+        // Where watchers see only what is face-up: whoever has seen both hands takes no seat.
+        var l = three().then(LoungeAsk.SetRoom("kai", "r1", publicOnly = true)).then(LoungeAsk.Sit("ash", 0, 0)).then(LoungeAsk.Sit("mira", 1, 0)).then(LoungeAsk.Playing("r1", true))
         l = l.then(LoungeAsk.Drop("mira", now = 1_000))
         assertEquals(false, l.member("mira")?.online)
         assertTrue("waits for Mira" in l.refuses(LoungeAsk.Sit("kai", 1, 2_000)))

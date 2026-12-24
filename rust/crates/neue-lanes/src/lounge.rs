@@ -60,7 +60,7 @@ fn ask_of(a: &Value) -> LoungeAsk {
         "leave" => LoungeAsk::Leave { id: w(1) },
         "create" => LoungeAsk::Create { by: w(1), room_id: w(2), name: w(3) },
         "enter" => LoungeAsk::Enter { by: w(1), room: maybe(&a[2]) },
-        "sit" => LoungeAsk::Sit { by: w(1), seat: small(&a[2]), now: whole(&a[3]) },
+        "sit" => LoungeAsk::Sit { by: w(1), seat: small(&a[2]), now: whole(&a[3]), room: maybe(&a[4]) },
         "stand" => LoungeAsk::Stand { by: w(1) },
         "ready" => LoungeAsk::Ready { by: w(1), deck: w(2), deck_name: w(3) },
         "ask-swap" => LoungeAsk::AskSwap { by: w(1) },
@@ -100,8 +100,10 @@ fn asks(input: &Value) -> Value {
                 json!(if all { t } else { short(&t) })
             }
         };
-        let room =
-            |r: &Room| format!("{}:{}:{}:{}:{}", r.id, r.can_start(), r.siding(), said(r.seated("m1")), r.barred("m1"));
+        let room = |r: &Room| {
+            let open = said(r.open("m1"));
+            format!("{}:{}:{}:{}:{}:{open}", r.id, r.can_start(), r.siding(), said(r.seated("m1")), r.barred("m1"))
+        };
         let rooms: Vec<String> = l.rooms.iter().map(room).collect();
         let seat = |m: &str| said(l.seat_of(m).map(|(r, i)| format!("{}/{i}", r.id)));
         let seats = ["host", "m1", "m2", "m3"].map(seat);

@@ -1511,7 +1511,9 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
     // The Lounge's seats.
-    ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has a player who left a duel refused with it"),
+    ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),
+    ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
+    ("duel/verbs.rs", "UNSEEN", "the page refuses a verb with it; duel_pins holds Kotlin's words"),
     // R6.7c, the numbers a round of training is asked for with.
     ("ai/train_tools.rs", "tuned", "`train_run` reads what Ai asks for by it, in the tools' fixture `training.json`"),
     // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
@@ -3638,7 +3640,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
     // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
-    // keeps, a guide's artwork, and what Ai is told at the duel's table.
+    // keeps, a guide's artwork, what Ai is told at the duel's table, and what the table says of a card nobody was shown.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
@@ -3651,6 +3653,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "sync/art.rs"),
         ("neue-pages/src", "tools/training.rs"),
         ("neue-pages/src", "pages/duel/at_table.rs"),
+        ("neue-pages/src", "pages/duel/duels.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

@@ -43,6 +43,8 @@ pub(super) struct Carry {
     /// It came out of an open pile, and the pointer has left that pile's ground since.
     from_strip: bool,
     pub left: bool,
+    /// The person was shown its face as it was picked up: an open Deck steps aside and shuts as its card is carried out.
+    shown: bool,
 }
 
 impl Carry {
@@ -410,6 +412,7 @@ impl Hands {
             spot: None,
             intent: Intent::default(),
             from_strip: f.in_strip,
+            shown: duels.shows(app, f.uid),
             left: false,
         });
         self.carry_to(app, duels, scene, at, held);
@@ -422,8 +425,8 @@ impl Hands {
         (c.x, c.y) = (x, y);
         c.left |= c.from_strip && duels.strip.is_some() && !scene.on_ground(x, y);
         c.spot = scene.drop_at(duels, c.uid, c.left, x, y);
-        c.intent = drop::intent(&scene.state, c.uid, c.spot, &duels.pool(app), keys(app, duels, c.uid, held))
-            .unwrap_or_default();
+        c.intent =
+            drop::intent(&scene.state, c.uid, c.spot, &duels.pool(app), keys(duels, c.shown, held)).unwrap_or_default();
     }
 
     /// What pressed comes up.
@@ -566,8 +569,8 @@ fn hold_ms(who: Who) -> i64 {
     if who == Who::Mouse { desk_mouse::HOLD_MS } else { desk_touch::hold_ms(LONG_PRESS_MS) }
 }
 
-fn keys(app: &App, duels: &Duels, uid: i32, held: Holding) -> Held {
-    Held { alt: held.alt, shift: held.shift, actor: duels.drag_actor(), unseen: !duels.sees(app, uid) }
+fn keys(duels: &Duels, shown: bool, held: Holding) -> Held {
+    Held { alt: held.alt, shift: held.shift, actor: duels.drag_actor(), unseen: !shown }
 }
 
 fn box_of(a: (f32, f32), b: (f32, f32)) -> Slot {
@@ -686,8 +689,8 @@ fn put_down(app: &App, duels: &mut Duels, scene: &Scene, c: &Carry, held: Holdin
             _ => {
                 let mut actions = Vec::new();
                 for uid in &targets {
-                    let intent =
-                        drop::intent(&scene.state, *uid, c.spot, &duels.pool(app), keys(app, duels, *uid, held));
+                    let shown = if *uid == c.uid { c.shown } else { duels.shows(app, *uid) };
+                    let intent = drop::intent(&scene.state, *uid, c.spot, &duels.pool(app), keys(duels, shown, held));
                     actions.extend(intent.unwrap_or_default().actions);
                 }
                 let acted = duels.act(app, &actions, Some(duels.seat_for(c.uid)));

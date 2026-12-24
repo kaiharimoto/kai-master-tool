@@ -65,25 +65,77 @@ pub struct SeatAi {
 #[derive(Debug, Clone, PartialEq)]
 #[allow(missing_docs)]
 pub enum LoungeAsk {
-    Join { id: String, nick: String, host: bool },
-    Drop { id: String, now: i64 },
-    Leave { id: String },
-    Create { by: String, room_id: String, name: String },
-    Enter { by: String, room: Option<String> },
-    Sit { by: String, seat: i32, now: i64 },
-    Stand { by: String },
-    Ready { by: String, deck: String, deck_name: String },
-    AskSwap { by: String },
-    AnswerSwap { by: String, yes: bool },
+    Join {
+        id: String,
+        nick: String,
+        host: bool,
+    },
+    Drop {
+        id: String,
+        now: i64,
+    },
+    Leave {
+        id: String,
+    },
+    Create {
+        by: String,
+        room_id: String,
+        name: String,
+    },
+    Enter {
+        by: String,
+        room: Option<String>,
+    },
+    /// Down at a seat of the room they are in, or, from the lobby, of `room`: in and at the seat at once, no hand shown between.
+    Sit {
+        by: String,
+        seat: i32,
+        now: i64,
+        room: Option<String>,
+    },
+    Stand {
+        by: String,
+    },
+    Ready {
+        by: String,
+        deck: String,
+        deck_name: String,
+    },
+    AskSwap {
+        by: String,
+    },
+    AnswerSwap {
+        by: String,
+        yes: bool,
+    },
     SeatAi(SeatAi),
     SetRoom(SetRoom),
-    Match { room: String, score: Option<MatchScore> },
-    Sided { by: String, first: Option<bool> },
-    AiSided { room: String },
-    Close { by: String, room: String },
-    Kick { by: String, who: String },
-    Playing { room: String, on: bool },
-    Tick { now: i64 },
+    Match {
+        room: String,
+        score: Option<MatchScore>,
+    },
+    Sided {
+        by: String,
+        first: Option<bool>,
+    },
+    AiSided {
+        room: String,
+    },
+    Close {
+        by: String,
+        room: String,
+    },
+    Kick {
+        by: String,
+        who: String,
+    },
+    Playing {
+        room: String,
+        on: bool,
+    },
+    Tick {
+        now: i64,
+    },
 }
 
 type Answer = Result<Lounge, String>;
@@ -119,24 +171,15 @@ pub fn apply(l: &Lounge, ask: &LoungeAsk) -> Answer {
     Ok(after)
 }
 
-/// Who left the duel on and is here, in the room and at no seat: they see it as a watcher does, and where that is both hands
-/// (they are dealt as it begins) they sit down in it no more.
+/// Whoever is in the room of a duel and at no seat of it sees it as a watcher does: where that is both hands, it is kept.
 fn watches(members: &[Member], r: &mut Room) {
     if !r.playing || r.public_only {
         return;
     }
-    for id in &r.left {
-        let here = members.iter().any(|m| m.id == *id && m.online && m.room.as_ref() == Some(&r.id));
-        if here && r.seated(id).is_none() && !r.barred(id) {
-            r.watched.push(id.clone());
+    for m in members.iter().filter(|m| m.online && m.room.as_ref() == Some(&r.id)) {
+        if r.seated(&m.id).is_none() && !r.barred(&m.id) {
+            r.watched.push(m.id.clone());
         }
-    }
-}
-
-/// A player of the duel on gives up their seat by a press of their own; whose connection went does not.
-fn gives_up(r: &mut Room, member: &str) {
-    if r.playing && r.seated(member).is_some() && !r.left.iter().any(|m| m == member) {
-        r.left.push(member.to_string());
     }
 }
 
@@ -176,7 +219,11 @@ fn step(l: &Lounge, ask: &LoungeAsk) -> Answer {
         LoungeAsk::Leave { id } => Ok(without(l, id)),
         LoungeAsk::Create { by, room_id, name } => create(l, by, room_id, name),
         LoungeAsk::Enter { by, room } => enter(l, by, room.as_deref()),
-        LoungeAsk::Sit { by, seat, now } => sit(l, by, usize::try_from(*seat).ok(), *now),
+        LoungeAsk::Sit { by, seat, now, room } => {
+            let there = l.member(by).ok_or(JOIN_FIRST)?.room == *room;
+            let went = if room.is_none() || there { l } else { &enter(l, by, room.as_deref())? };
+            sit(went, by, usize::try_from(*seat).ok(), *now)
+        }
         LoungeAsk::Stand { by } => stand(l, by),
         LoungeAsk::Ready { by, deck, deck_name } => ready(l, by, deck, deck_name),
         LoungeAsk::AskSwap { by } => ask_swap(l, by),
@@ -210,8 +257,7 @@ fn playing(l: &Lounge, room: &str, on: bool) -> Answer {
         }
         r.playing = on;
         r.swap_ask = None;
-        // Another duel, or none: whoever left the last one sits down as anyone does.
-        r.left.clear();
+        // Another duel, or none: whoever watched the last one sits down as anyone does.
         r.watched.clear();
         if !on {
             r.seats.iter_mut().for_each(|s| s.ready = false);
@@ -286,9 +332,7 @@ fn enter(l: &Lounge, by: &str, room: Option<&str>) -> Answer {
         return Ok(l.clone());
     }
     // Walking out of a room gives up its seat; a duel there goes on, and the seat waits for anyone to take it.
-    let mut given = l.clone();
-    given.rooms.iter_mut().for_each(|r| gives_up(r, by));
-    let mut next = free(&given, by);
+    let mut next = free(l, by);
     let theirs = next.members.iter_mut().filter(|m| m.id == by);
     theirs.for_each(|m| m.room = room.map(str::to_string));
     Ok(next)
@@ -334,14 +378,12 @@ fn sit(l: &Lounge, by: &str, seat: Option<usize>, now: i64) -> Answer {
         }
         r.seats[at] = Seat { member: Some(by.to_string()), ..Seat::default() };
         r.swap_ask = None;
-        r.left.retain(|m| m != by);
     })
 }
 
 fn stand(l: &Lounge, by: &str) -> Answer {
     let Some((r, i)) = l.seat_of(by) else { return Ok(l.clone()) };
     in_room(l, &r.id, |r| {
-        gives_up(r, by);
         r.seats[i] = Seat::default();
         forget_swap(r, by);
     })

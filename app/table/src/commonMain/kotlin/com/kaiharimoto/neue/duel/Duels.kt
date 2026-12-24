@@ -19,6 +19,8 @@ import com.kaiharimoto.mastertool.core.duel.DuelRecord
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.DuelTally
 import com.kaiharimoto.mastertool.core.duel.DuelVerb
+import com.kaiharimoto.mastertool.core.duel.DuelSeats
+import com.kaiharimoto.mastertool.core.duel.DuelSelection
 import com.kaiharimoto.mastertool.core.duel.DuelVerbs
 import com.kaiharimoto.mastertool.core.duel.HouseRuling
 import com.kaiharimoto.mastertool.core.duel.HouseRulingBook
@@ -159,6 +161,9 @@ class Duels(val store: DuelStore) {
     val focus: DuelFocus.Slot? get() = focusPart.focus
     var lastInput by focusPart::lastInput
     var picked by focusPart::picked
+    var pickedShown by focusPart::pickedShown
+    /** Whether the person is shown [uid]'s face now ([DuelSeats.shown]): what a verb, a menu and a carried card's words go by. */
+    fun shows(uid: Int): Boolean = shown?.state?.let { DuelSeats.shown(it, uid, eyes.viewers, strip) } ?: true
     var verbCursor by focusPart::verbCursor
     var tableLayout by focusPart::tableLayout
     var eyes by focusPart::eyes
@@ -202,6 +207,7 @@ class Duels(val store: DuelStore) {
     /** The verb a default gesture runs on [uid] for [seat]: its Shortcut where the card plays itself, else its default. */
     fun defaultVerb(uid: Int, seat: Int = seatFor(uid)): DuelVerb {
         val s = shown?.state ?: return DuelVerb.TARGET
+        if (!shows(uid)) return DuelVerbs.defaultTo(s, seat, uid, catalog, shown = false)
         val plays = autoPlays() ?: return DuelVerbs.default(s, seat, uid, catalog)
         return DuelVerbs.defaultWith(s, seat, uid, catalog, shortcuts(), plays)
     }
@@ -603,6 +609,12 @@ class Duels(val store: DuelStore) {
         val g = shown ?: return false
         // Any verb puts a waiting attack away (1.0.86); an attack verb arms it again below.
         attacking = null
+        // A card whose face the person is not shown takes the verbs that need not know it, and any other says the same whatever
+        // it is; its default is to point at it. A seat named by whoever asks plays what it sees itself.
+        if (seat == null && !shows(uid) && (uid !in selection || selection.size < 2)) {
+            if (verb == DuelVerb.DEFAULT && zone == null) return verb(uid, DuelVerb.TARGET, seat = bottom)
+            if (verb !in DuelSelection.blindVerbs(g.state, uid)) { problem = DuelVerbs.UNSEEN; return false }
+        }
         val actor = seat ?: seatFor(uid)
         // Shortcut (Phase D §5½): the card's written effect, its choices asked in the Shortcut window — never a manual verb.
         if (verb == DuelVerb.SHORTCUT) return shortcutPart.use(uid)
@@ -734,6 +746,7 @@ class Duels(val store: DuelStore) {
         // Only the placement itself (Phase C stage 3, the red team): with Ai's move logged since, the number key undid Ai's
         // group and wrote it again under its provenance — the person's key recorded as Ai's move.
         if (last.by?.byAi == true || group.none { it is DuelAction.Move && it.uid == p.uid && it.to is Place.Zone }) return false
+        if (kind == ZoneKind.FIELD) g.state.cards[p.uid]?.let { DuelVerbs.fieldZone(DuelVerbs.kindOf(it, catalog)) }?.let { problem = it; return false }
         val zone = Place.Zone(p.seat, kind, index)
         val moved = group.map { a -> if (a is DuelAction.Move && a.uid == p.uid && a.to is Place.Zone) a.copy(to = zone) else a }
         val undone = g.undo()

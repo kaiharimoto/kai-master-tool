@@ -25,7 +25,8 @@ use neue_core::duel::verbs::DuelVerb;
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_core::world::world::YOU;
 use neue_pages::builder::Form;
-use neue_pages::desk::Input;
+use neue_pages::desk::{Button, Input};
+use neue_pages::fingers::FingerPhase;
 use neue_pages::lounge::center::{self, Center, PASSCODE};
 use neue_pages::lounge::client::Client;
 use neue_pages::pages::duel::duels::Aim;
@@ -1131,46 +1132,159 @@ fn a_world_s_script_forks_no_networked_table() {
     assert!(said.contains("forked") && !said.contains("no duel in play"), "one screen's own is forked: {said}");
 }
 
-/// What is said under a card in the air says nothing of one whoever carries it cannot see: the other player's Trap in the hand
-/// reads as their monster does, over every zone and pile.
+/// The host's table with the guest's hand on it: a monster of it, a Spell and a Trap, their faces shown to nobody here.
+fn their_three(host: &mut Table) -> [i32; 3] {
+    let kind = |host: &Table, uid: i32| {
+        let code = host.state().card(uid).expect("a card").code;
+        let cards = host.window.hands.app.builder.cards.cards();
+        cards.iter().find(|c| c.id.0 == code).expect("a card of the pool").type_name.clone()
+    };
+    ["Effect Monster", "Spell Card", "Trap Card"].map(|of| {
+        let theirs = [host.hand(1), host.pile(1, PileKind::Deck)].concat();
+        let uid = theirs.into_iter().find(|u| kind(host, *u) == of).unwrap_or_else(|| panic!("no {of} in their deck"));
+        if !host.hand(1).contains(&uid) {
+            host.put(uid, onto(1, PileKind::Hand));
+        }
+        assert!(!host.duel().shows(&host.window.hands.app, uid));
+        uid
+    })
+}
+
+/// What is said under a card in the air says nothing of one whoever carries it cannot see: the other player's Trap and Spell in
+/// the hand read as their monster does, over every zone and pile.
 #[test]
 fn a_card_in_the_air_says_nothing_of_what_its_carrier_cannot_see() {
     let (mut host, guest, _) = seated();
     let mine = host.held(0, true, 0);
     host.put(mine, zone(0, ZoneKind::Monster, 1));
-    let monster = host.held(1, true, 0);
-    let is_trap = |uid: &i32| {
-        let code = host.state().card(*uid).expect("a card").code;
-        host.window.hands.app.builder.cards.cards().iter().any(|c| c.id.0 == code && c.type_name == "Trap Card")
-    };
-    let theirs = [host.hand(1), host.pile(1, PileKind::Deck)].concat();
-    let trap = theirs.into_iter().find(is_trap).expect("a Trap in their deck");
-    if !host.hand(1).contains(&trap) {
-        host.put(trap, onto(1, PileKind::Hand));
-    }
+    let three = their_three(&mut host);
     let mut over = vec![host.spot(DuelSpot::Chain)];
     for kind in [ZoneKind::Monster, ZoneKind::Spell] {
         over.extend((0..10).map(|i| host.at_zone(i / 5, kind, i % 5)));
     }
+    over.extend((0..2).map(|seat| host.at_zone(seat, ZoneKind::Field, 0)));
     over.extend([PileKind::Gy, PileKind::Banished, PileKind::Extra, PileKind::Deck].map(|kind| host.at_pile(1, kind)));
-    let mut differ = Vec::new();
     for at in over {
-        let mut said = [trap, monster].map(|uid| {
+        let said = three.map(|uid| {
             host.lift(host.card(uid), at);
             host.window.hands.lay_out();
-            let said = host.everything();
+            let mut said = host.everything();
             host.window.hands.dispatch(Input::Lost);
             host.still();
+            said.sort();
             said
         });
-        for words in &mut said {
-            words.sort();
-        }
         let only = |a: &[String], b: &[String]| a.iter().filter(|w| !b.contains(w)).cloned().collect::<Vec<_>>();
-        if said[0] != said[1] {
-            differ.push((at, only(&said[0], &said[1]), only(&said[1], &said[0])));
+        for other in &said[1..] {
+            assert!(said[0] == *other, "over {at:?}: {:?} / {:?}", only(&said[0], other), only(other, &said[0]));
         }
     }
-    assert!(differ.is_empty(), "{differ:#?}");
+    drop(guest);
+}
+
+/// Every way of asking what may be done with a card whose face is not shown answers the same of a monster, a Spell and a Trap: a
+/// click, a right click, a held finger, every verb's key, Enter on it, the inspector, and the Spotlight.
+#[test]
+fn every_way_of_asking_answers_the_same_of_a_card_not_shown() {
+    let (mut host, guest, _) = seated();
+    let three = their_three(&mut host);
+    // What is said with a card's own place in the hand taken out of it: that is no secret, and each lies at another.
+    let same = |what: &str, mut said: [Vec<String>; 3]| {
+        for words in &mut said {
+            words.retain(|w| !w.starts_with("oh"));
+            words.sort();
+        }
+        assert!(said[0] == said[1] && said[0] == said[2], "{what}: {said:#?}");
+    };
+    let verbs = |host: &Table| -> Vec<String> {
+        let presses = host.window.hands.page.presses();
+        let of = presses.iter().filter(|(p, _)| p.name.starts_with("duel:verb:"));
+        of.map(|(p, _)| format!("{:?} {:?}", p.label, p.caption)).collect()
+    };
+    let quiet = |host: &mut Table| {
+        host.duels(|d, _| {
+            d.selection = Vec::new();
+            d.inspected = None;
+            d.selecting = false;
+            d.problem = None;
+        });
+    };
+    let clicked = three.map(|uid| {
+        host.click_at(host.card(uid), Button::Primary);
+        let said = verbs(&host);
+        assert!(said.len() > 3 && !said.iter().any(|w| w.contains("Summon")), "{said:?}");
+        quiet(&mut host);
+        said
+    });
+    same("a click", clicked);
+    let entries = host.entries();
+    let right = three.map(|uid| {
+        let at = host.card(uid);
+        host.window.hands.dispatch(Input::Moved(at.0, at.1));
+        host.still();
+        let caption = host.caption();
+        host.click_at(at, Button::Secondary);
+        let arrows = host.state().arrows.len();
+        host.click_at(host.card(uid), Button::Secondary);
+        quiet(&mut host);
+        vec![caption, arrows.to_string()]
+    });
+    same("a right click", right);
+    let _ = entries;
+    let held = three.map(|uid| {
+        let at = host.card(uid);
+        host.rest(0, at);
+        let said = verbs(&host);
+        host.window.hands.finger(0, FingerPhase::Up, at);
+        host.still();
+        quiet(&mut host);
+        said
+    });
+    same("a held finger", held);
+    // Each verb by itself, as its key asks for it: refused in the same words, whatever the card is.
+    let every = [
+        DuelVerb::Activate,
+        DuelVerb::Summon,
+        DuelVerb::Special,
+        DuelVerb::Set,
+        DuelVerb::Position,
+        DuelVerb::Flip,
+        DuelVerb::Extra,
+        DuelVerb::Reveal,
+        DuelVerb::Attack,
+        DuelVerb::Place,
+        DuelVerb::Shortcut,
+    ];
+    for verb in every {
+        let said = three.map(|uid| {
+            assert!(!host.duels(|d, app| d.verb(app, uid, verb, Aim::default())), "{verb:?}");
+            let said = host.duel().problem.clone().unwrap_or_default();
+            quiet(&mut host);
+            vec![said]
+        });
+        same(&format!("{verb:?}"), said);
+    }
+    let read = three.map(|uid| {
+        host.duels(|d, _| d.inspected = Some(uid));
+        let said = host.everything();
+        quiet(&mut host);
+        said
+    });
+    same("the inspector", read);
+    let hand = |host: &Table, uid: i32| {
+        let order = neue_core::duel::text::notation::hand_order(&host.state(), 1, 0, host.duel().secret());
+        order.iter().position(|u| *u == uid).expect("in the hand") + 1
+    };
+    for line in ["oh% to fz", "move oh% to ofz", "place oh% s4", "ss oh%", "a oh%", "e oh%", "x oh%"] {
+        let said = three.map(|uid| {
+            let line = line.replace('%', &hand(&host, uid).to_string());
+            let ran = host.duels(|d, app| d.run_line(app, &line));
+            assert!(!ran.ok(), "{line}");
+            let words = ran.words().unwrap_or_default();
+            quiet(&mut host);
+            vec![words]
+        });
+        same(line, said);
+    }
     drop(guest);
 }

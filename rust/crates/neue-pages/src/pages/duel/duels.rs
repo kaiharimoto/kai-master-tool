@@ -29,7 +29,8 @@ use neue_core::duel::provenance::Provenance;
 use neue_core::duel::replay::replays::ReplayUnit;
 use neue_core::duel::replay::{past, replays};
 use neue_core::duel::rules;
-use neue_core::duel::seats::KNOW_SEAT;
+use neue_core::duel::seats::{DuelSeats, KNOW_SEAT};
+use neue_core::duel::selection;
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::tally::{DuelTally, Tally};
 use neue_core::duel::verbs::{self, Cancels, DuelCardInfo, DuelCatalog, DuelVerb, With};
@@ -231,6 +232,8 @@ pub struct Duels {
     pub keys_last: bool,
     /// A card picked up by the keys, put down where Enter is pressed next.
     pub picked: Option<i32>,
+    /// The person was shown its face as they picked it up: a card of their own open Deck, which may be shut since.
+    pub(super) picked_shown: bool,
     /// Lines of the log picked, by their entries.
     pub log_pick: Vec<i32>,
     /// The next move goes into the log after this entry, not at its end.
@@ -405,6 +408,7 @@ impl Duels {
             focus_card: None,
             keys_last: false,
             picked: None,
+            picked_shown: false,
             log_pick: Vec::new(),
             insert_after: None,
             playing: None,
@@ -776,6 +780,18 @@ impl Duels {
         let Some(before) = self.state().cloned() else { return false };
         // Any verb puts a waiting attack away; an attack arms it again below.
         self.attacking = None;
+        // A card whose face the person is not shown takes the verbs that need not know it, and any other says the same whatever it
+        // is; its default is to point at it. A seat named by whoever asks plays what it sees itself.
+        if aim.seat.is_none() && !self.shows(app, uid) && !(self.selection.len() > 1 && self.selection.contains(&uid)) {
+            if verb == DuelVerb::Default && aim.zone.is_none() {
+                let seat = Some(self.bottom);
+                return self.verb(app, uid, DuelVerb::Target, Aim { seat, ..Aim::default() });
+            }
+            if !selection::blind_verbs(&before, uid).contains(&verb) {
+                self.refuse(verbs::UNSEEN);
+                return false;
+            }
+        }
         let actor = aim.seat.unwrap_or_else(|| self.seat_for(uid));
         // The card's written effect, its choices asked in the window: never a verb made by hand.
         if verb == DuelVerb::Shortcut {
@@ -908,7 +924,7 @@ impl Duels {
 
     /// `replace(kind, index)`: a number just after a card was placed: the same placement, in the zone meant instead, undone
     /// and done again, so the log keeps one entry.
-    pub fn replace(&mut self, kind: ZoneKind, index: i32) -> bool {
+    pub fn replace(&mut self, app: &App, kind: ZoneKind, index: i32) -> bool {
         if self.replay.is_some() || self.networked() || self.spectating() {
             return false;
         }
@@ -920,6 +936,11 @@ impl Duels {
             |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == p.uid && matches!(m.to, Place::Zone(_)));
         // Only the placement itself.
         if last.by.as_ref().is_some_and(Provenance::by_ai) || !group.iter().any(|a| places(a)) {
+            return false;
+        }
+        let of = g.state.card(p.uid).map(|c| verbs::kind_of(c, &self.pool(app)));
+        if let Some(why) = verbs::field_zone(of).filter(|_| kind == ZoneKind::Field) {
+            self.refuse(why);
             return false;
         }
         let zone = Place::zone(p.seat, kind, index);
@@ -1316,6 +1337,12 @@ impl Duels {
         use neue_core::duel::view::DuelSight;
         let viewers = self.viewers(app);
         self.state().is_some_and(|s| viewers.iter().any(|v| DuelSight::sees(s, uid, Some(*v))))
+    }
+
+    /// Whether the person is shown a card's face now ([`DuelSeats::shown`]): what a verb, a menu and a carried card's words go
+    /// by.
+    pub fn shows(&self, app: &App, uid: i32) -> bool {
+        self.state().is_none_or(|s| DuelSeats::shown(s, uid, &self.viewers(app), self.strip))
     }
 }
 

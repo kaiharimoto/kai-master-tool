@@ -460,6 +460,20 @@ pub const MUTANTS: &[Mutant] = &[
         "self.card.extra_deck",
         "a hidden card told to be the Extra Deck's by the pile lighting up",
     ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "z.kind == ZoneKind::Field && verbs::field_zone(Some(self.kind)).is_some()",
+        "false",
+        "a monster carried into the Field Zone",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "matches!(self.kind, CardKind::Monster | CardKind::ExtraMonster) && !self.pendulum()",
+        "false",
+        "a monster activated by carrying it to the Spell & Trap row",
+    ),
     // ---- duel-past
     wrong(
         "duel-past",

@@ -311,7 +311,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
                 val uid = hit.frame.uid
                 if (!plays(hit.frame)) duels.verb(uid, DuelVerb.TARGET, seat = duels.bottom)
                 else {
-                    val v = DuelVerbs.default(stateNow, duels.seatFor(uid), uid, duels.catalog)
+                    val v = DuelVerbs.defaultTo(stateNow, duels.seatFor(uid), uid, duels.catalog, duels.shows(uid))
                     duels.verb(uid, DuelVerb.DEFAULT, zone = zoneNear(uid, v, x))
                 }
             }
@@ -657,6 +657,8 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
                         } else if (cardHit != null) {
                             // Carry it: the card follows the pointer, and what letting go will do is drawn under it.
                             val uid = cardHit.uid
+                            // Read as it was when it was picked up: an open Deck steps aside and shuts as its card is carried out.
+                            val faced = duels.shows(uid)
                             val gx = (x0 - cardHit.x).coerceIn(0f, layoutNow.card)
                             val gy = (y0 - cardHit.y).coerceIn(0f, layoutNow.cardHeight)
                             var p = moved!!
@@ -669,7 +671,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
                             val update = {
                                 if (fromStrip && open != null && !stripLeft && !stripGround(stateNow, layoutNow, open).contains(p.x, p.y)) stripLeft = true
                                 val spot = dropAt(uid, p.x, p.y)
-                                carry.value = Carry(uid, gx, gy, p.x, p.y, spot, DuelDrop.intent(stateNow, uid, spot, duels.catalog, mods.isAltPressed, mods.isShiftPressed, duels.dragActor(), unseen = !seenBy(stateNow, uid, duels.eyes.viewers)))
+                                carry.value = Carry(uid, gx, gy, p.x, p.y, spot, DuelDrop.intent(stateNow, uid, spot, duels.catalog, mods.isAltPressed, mods.isShiftPressed, duels.dragActor(), unseen = !faced))
                             }
                             carried = uid
                             update()
@@ -704,7 +706,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
                                     // Several onto the Deck's top or bottom (1.0.90): their order first, in the ordering strip.
                                     duels.ordering = Duels.Ordering(targets.filter { it in stateNow.cards }, bottom = deck.part == DeckPart.BOTTOM || mods.isShiftPressed)
                                 } else {
-                                    val actions = targets.flatMap { t -> DuelDrop.intent(stateNow, t, done.spot, duels.catalog, mods.isAltPressed, mods.isShiftPressed, duels.dragActor(), unseen = !seenBy(stateNow, t, duels.eyes.viewers)).actions }
+                                    val actions = targets.flatMap { t -> DuelDrop.intent(stateNow, t, done.spot, duels.catalog, mods.isAltPressed, mods.isShiftPressed, duels.dragActor(), unseen = if (t == uid) !faced else !duels.shows(t)).actions }
                                     // A finger's select mode ends with the move, as a verb's does (2026-10, the red team).
                                     if (duels.act(actions, duels.seatFor(uid)) && (targets.size > 1 || duels.selecting)) duels.clearSelection()
                                 }
@@ -767,9 +769,10 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
         val attacker = duels.attacking
         // Cards that play themselves (§5½ 4): their caption is their Shortcut while the switch is on.
         val auto = duels.autoPlays() != null
-        val words = remember(s, attacker, duels.bottom, playsBoth, duels.catalog, index, auto) {
+        val open = duels.strip
+        val words = remember(s, attacker, duels.bottom, playsBoth, duels.catalog, index, auto, viewers, open) {
             val defaultOf: ((Int, Int) -> DuelVerb)? = if (auto) ({ uid, seat -> duels.defaultVerb(uid, seat) }) else null
-            CardWords(s, attacker, duels.bottom, playsBoth, duels.catalog, index, defaultOf)
+            CardWords(s, attacker, duels.bottom, playsBoth, duels.catalog, index, defaultOf) { DuelSeats.shown(s, it, viewers, open) }
         }
         val leaving = carried != null && stripLeft
         frames.filter { it.uid in s.cards }.forEach { f ->
@@ -913,6 +916,8 @@ private class CardWords(
     private val index: CardIndex,
     /** A card's default where cards may play themselves (`Duels.defaultVerb`); null: the plain default. */
     private val defaultOf: ((uid: Int, seat: Int) -> DuelVerb)? = null,
+    /** Whether the person is shown a card's face ([DuelSeats.shown]). */
+    private val shows: (uid: Int) -> Boolean,
 ) {
     private val captions = HashMap<Long, String?>()
     private val cards = HashMap<Int, Card?>()
@@ -938,7 +943,7 @@ private class CardWords(
         attacker != null && attacker != uid && !inStrip -> attackCaption(s, attacker, uid, catalog)
         inStrip || s.placeOf(uid).let { it is Place.Zone || (it is Place.Pile && it.kind == PileKind.HAND) } ->
             if (!(if (inStrip) DuelSeats.stripPlays(s, seatFor(uid), bottom, playsBoth) else s.solo || seatFor(uid) == bottom)) DuelVerb.TARGET.label
-            else (defaultOf?.invoke(uid, seatFor(uid)) ?: DuelVerbs.default(s, seatFor(uid), uid, catalog)).label
+            else (defaultOf?.invoke(uid, seatFor(uid)) ?: DuelVerbs.defaultTo(s, seatFor(uid), uid, catalog, shows(uid))).label
         s.placeOf(uid).let { it is Place.Pile && it.kind == PileKind.DECK } -> "Draw"
         else -> "Open"
     }
@@ -1202,7 +1207,7 @@ private fun FocusRing(duels: Duels, s: DuelState, l: DuelLayout, frames: List<Ca
             is DuelFocus.Slot.PileCard -> DropSpot.Pile(focus.seat, focus.kind)
             is DuelFocus.Slot.Link -> DropSpot.Chain
         }
-        DuelDrop.intent(s, w, spot, duels.catalog, unseen = !seenBy(s, w, duels.eyes.viewers)).let { i -> if (i.none) "nothing to do here" else "Enter: ${i.label}" }
+        DuelDrop.intent(s, w, spot, duels.catalog, unseen = !(w == duels.picked && duels.pickedShown) && !duels.shows(w)).let { i -> if (i.none) "nothing to do here" else "Enter: ${i.label}" }
     }
     // On a link, what Enter offers (1.0.90).
     val linkHint = (focus as? DuelFocus.Slot.Link)?.takeIf { duels.chainMenu == null }?.let { if (s.chain.getOrNull(it.index)?.negated == true) "negated · Enter" else "Enter: resolve, negate, target" }

@@ -217,7 +217,8 @@ impl Carried<'_> {
 
     fn on_zone(&self, z: Zone) -> Result<Intent, Thrown> {
         let Some(there) = self.s.at(&z)? else { return Ok(self.on_empty(z)) };
-        if there == self.uid {
+        // Nothing lights under a card the Field Zone does not take.
+        if there == self.uid || self.barred(z) {
             return Ok(Intent::default());
         }
         let host = self.s.card(there);
@@ -248,7 +249,15 @@ impl Carried<'_> {
         Ok(Intent::of(vec![self.moved(under, None, Some("attach"), false)], format!("Attach to {host_name}")))
     }
 
+    /// Whether the zone is the Field Zone, and takes no such card.
+    fn barred(&self, z: Zone) -> bool {
+        z.kind == ZoneKind::Field && verbs::field_zone(Some(self.kind)).is_some()
+    }
+
     fn on_empty(&self, z: Zone) -> Intent {
+        if self.barred(z) {
+            return Intent::default();
+        }
         let alt = self.held.alt;
         let monsters = monster_zone(z.kind);
         let on_field = matches!(self.from, Place::Zone(_));
@@ -270,6 +279,9 @@ impl Carried<'_> {
             (!summoned).then_some("special")
         } else if z.kind == ZoneKind::Spell && self.pendulum() && (z.index == 0 || z.index == 4) {
             Some("pendulum")
+        } else if matches!(self.kind, CardKind::Monster | CardKind::ExtraMonster) && !self.pendulum() {
+            // A monster is only put there: Activate is a step of its own. A Pendulum Monster is as it was.
+            Some("place")
         } else {
             Some("activate")
         };
@@ -282,7 +294,7 @@ impl Carried<'_> {
             format!("Special Summon to {name}")
         } else if monsters {
             format!("Summon to {name}")
-        } else if how == Some("pendulum") {
+        } else if matches!(how, Some("pendulum" | "place")) {
             format!("Place in {name}")
         } else {
             format!("Activate in {name}")

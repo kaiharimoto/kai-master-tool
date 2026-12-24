@@ -733,7 +733,7 @@ fn the_persons_duel_waits_untouched_behind_a_match_whatever_is_asked_of_it() {
         d.redo();
         d.swap(app);
         d.placed = Some(Placed { uid: hand, kind: ZoneKind::Monster, seat: 0, until: i64::MAX });
-        assert!(!d.replace(ZoneKind::Monster, 1));
+        assert!(!d.replace(app, ZoneKind::Monster, 1));
         d.placed = None;
         assert!(!d.may_roll(app, 0, true) && !d.may_roll(app, 1, true), "a match's dice are its players'");
         // Nor is a match under way put away.

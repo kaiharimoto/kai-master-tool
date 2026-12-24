@@ -86,23 +86,25 @@ data class Room(
     val legalOnly: Boolean = false,
     /** How hard Ai thinks at this table and in its log (kai's call): `DuelPrefs.FAST`, `STRONG` or `MAX`. */
     val aiStrength: String = DuelPrefs.STRONG,
-    /** Who gave up a seat in the duel on, and has not sat down since. */
-    val left: List<String> = emptyList(),
     /**
-     * Who of them has watched it since with both hands in view: they may not sit down in it again (kai, 2026-12-24),
-     * though any other watcher may take the empty seat.
+     * Who has watched the duel on with both hands in view: they may not take a seat in it (kai, 2026-12-24, of a player who
+     * leaves; every other watcher alike, the same day). It ends with the duel.
      */
     val watched: List<String> = emptyList(),
 ) {
-    /** Whether [memberId] left the duel on and has watched it since with both hands in view. */
+    /** Whether [memberId] has watched the duel on with both hands in view, and so may take no seat in it. */
     fun barred(memberId: String): Boolean = memberId in watched
 
     /** What a player in a duel is asked before they leave it, or null where nothing is lost by leaving. */
     fun leaving(memberId: String): String? = when {
         !playing || seated(memberId) == null -> null
-        !publicOnly -> "Leave? It cannot be undone: once you have seen both hands, you may not sit down in this duel again."
+        !publicOnly -> "Leave? Once you have seen both hands it cannot be undone: you may not sit down in this duel again."
         else -> "Leave? Anyone may take your seat, and once you have seen both hands, you may not sit down in this duel again."
     }
+
+    /** The seat that may be taken in the duel on from the lobby, before its hands are seen; null when there is none to say so of. */
+    fun open(memberId: String): Int? =
+        if (playing && !publicOnly && !barred(memberId)) seats.indexOfFirst { it.empty }.takeIf { it >= 0 } else null
 
     fun seated(memberId: String): Int? = seats.indexOfFirst { it.member == memberId }.takeIf { it >= 0 }
 
@@ -113,8 +115,10 @@ data class Room(
     val siding: Boolean get() = match?.siding == true
 
     companion object {
-        /** Why somebody who left a duel and watched it since does not sit down in it. */
-        const val SEEN = "You left this duel and have seen both hands since: you may sit down again when it is over"
+        /** Why whoever has watched a duel with both hands in view does not sit down in it. */
+        const val SEEN = "You have seen both hands, so you may not sit down until this duel is over"
+        /** What is said in the lobby of a room whose duel has a seat empty, before anyone goes in: going in shows both hands. */
+        const val EMPTY = "A seat is empty: take it from here, since whoever goes in to watch sees both hands and may not sit down"
     }
 }
 
@@ -126,7 +130,8 @@ sealed class LoungeAsk {
     data class Leave(val id: String) : LoungeAsk()
     data class Create(val by: String, val roomId: String, val name: String) : LoungeAsk()
     data class Enter(val by: String, val room: String?) : LoungeAsk()
-    data class Sit(val by: String, val seat: Int, val now: Long) : LoungeAsk()
+    /** Down at [seat] of the room they are in, or, from the lobby, of [room]: in and at the seat at once, no hand shown between. */
+    data class Sit(val by: String, val seat: Int, val now: Long, val room: String? = null) : LoungeAsk()
     data class Stand(val by: String) : LoungeAsk()
     data class Ready(val by: String, val deck: String, val deckName: String) : LoungeAsk()
     data class AskSwap(val by: String) : LoungeAsk()
@@ -190,19 +195,12 @@ object LoungeRules {
         if (r.match != null && was != null && who(was) != who(r)) r.copy(match = null) else r
     })
 
-    /**
-     * Who left the duel on and is here, in the room and at no seat: they see it as a watcher does, and where that is both
-     * hands (they are dealt as it begins) they sit down in it no more.
-     */
+    /** Whoever is in the room of a duel and at no seat of it sees it as a watcher does: where that is both hands, it is kept. */
     private fun watching(l: Lounge): Lounge = l.copy(rooms = l.rooms.map { r ->
         if (!r.playing || r.publicOnly) return@map r
-        val now = r.left.filter { id -> !r.barred(id) && r.seated(id) == null && l.member(id)?.let { it.online && it.room == r.id } == true }
+        val now = l.members.filter { it.online && it.room == r.id && r.seated(it.id) == null && !r.barred(it.id) }.map { it.id }
         if (now.isEmpty()) r else r.copy(watched = r.watched + now)
     })
-
-    /** A player of the duel on gives up their seat by a press of their own; whose connection went does not. */
-    private fun Room.givenUpBy(memberId: String): Room =
-        if (playing && seated(memberId) != null && memberId !in left) copy(left = left + memberId) else this
 
     private fun step(l: Lounge, ask: LoungeAsk): LoungeResult = when (ask) {
         is LoungeAsk.Join -> join(l, ask)
@@ -222,9 +220,9 @@ object LoungeRules {
         is LoungeAsk.Playing -> l.room(ask.room)?.let { r ->
             // A deal starts a match unless one is under way; a game's end leaves the score to the host's Match.
             val match = if (ask.on && (r.match == null || r.match.over)) LoungeMatch.start(r.bestOf) else r.match
-            // Another duel, or none: whoever left the last one sits down as anyone does.
+            // Another duel, or none: whoever watched the last one sits down as anyone does.
             val seats = if (ask.on) r.seats else r.seats.map { it.copy(ready = false) }
-            ok(l.withRoom(r.copy(playing = ask.on, swapAsk = null, match = match, seats = seats, left = emptyList(), watched = emptyList())))
+            ok(l.withRoom(r.copy(playing = ask.on, swapAsk = null, match = match, seats = seats, watched = emptyList())))
         } ?: no("There is no such room")
         is LoungeAsk.Match -> l.room(ask.room)?.let { r -> ok(l.withRoom(r.copy(match = ask.match))) } ?: no("There is no such room")
         is LoungeAsk.Sided -> sided(l, ask)
@@ -293,12 +291,15 @@ object LoungeRules {
         if (a.room != null && l.room(a.room) == null) return no("There is no such room")
         if (m.room == a.room) return ok(l)
         // Walking out of a room gives up its seat; a duel there goes on, and the seat waits for anyone to take it.
-        val given = l.copy(rooms = l.rooms.map { it.givenUpBy(m.id) })
-        return ok(free(given, m.id).withMember(m.copy(room = a.room)))
+        return ok(free(l, m.id).withMember(m.copy(room = a.room)))
     }
 
     private fun sit(l: Lounge, a: LoungeAsk.Sit): LoungeResult {
         val m = l.member(a.by) ?: return no("Join the Lounge first")
+        if (a.room != null && a.room != m.room) return when (val went = enter(l, LoungeAsk.Enter(a.by, a.room))) {
+            is LoungeResult.Ok -> sit(went.lounge, a.copy(room = null))
+            is LoungeResult.No -> went
+        }
         val r = l.room(m.room) ?: return no("Go into a room first")
         if (a.seat !in r.seats.indices) return no("There is no such seat")
         val s = r.seats[a.seat]
@@ -321,12 +322,12 @@ object LoungeRules {
                 else -> x
             }
         }
-        return ok(l.withRoom(r.copy(seats = seats, swapAsk = null, left = r.left - m.id)))
+        return ok(l.withRoom(r.copy(seats = seats, swapAsk = null)))
     }
 
     private fun stand(l: Lounge, a: LoungeAsk.Stand): LoungeResult {
         val (r, i) = l.seatOf(a.by) ?: return ok(l)
-        return ok(l.withRoom(r.givenUpBy(a.by).copy(seats = r.seats.mapIndexed { k, s -> if (k == i) Seat() else s }, swapAsk = r.swapAsk.takeIf { it != a.by })))
+        return ok(l.withRoom(r.copy(seats = r.seats.mapIndexed { k, s -> if (k == i) Seat() else s }, swapAsk = r.swapAsk.takeIf { it != a.by })))
     }
 
     private fun ready(l: Lounge, a: LoungeAsk.Ready): LoungeResult {

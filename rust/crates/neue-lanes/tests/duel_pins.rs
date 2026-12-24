@@ -14,6 +14,22 @@ use std::path::PathBuf;
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
     (
+        "neue_core::duel::verbs and neue_pages::pages::duel::duels (a card whose face the person is not shown)",
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/DuelVerbs.kt",
+        &["const val UNSEEN = \"You cannot see that card: point at it, or send it somewhere\""],
+    ),
+    (
+        "neue_pages::pages::duel::duels (what is asked of a card whose face the person is not shown)",
+        "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/Duels.kt",
+        &[
+            "fun shows(uid: Int): Boolean = shown?.state?.let { DuelSeats.shown(it, uid, eyes.viewers, strip) } ?: true",
+            "if (!shows(uid)) return DuelVerbs.defaultTo(s, seat, uid, catalog, shown = false)",
+            "if (seat == null && !shows(uid) && (uid !in selection || selection.size < 2)) {",
+            "if (verb == DuelVerb.DEFAULT && zone == null) return verb(uid, DuelVerb.TARGET, seat = bottom)",
+            "if (verb !in DuelSelection.blindVerbs(g.state, uid)) { problem = DuelVerbs.UNSEEN; return false }",
+        ],
+    ),
+    (
         "neue_pages::pages::duel::spotlight (the command line's box: its state and the lines kept)",
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelSpotlightState.kt",
         &[
@@ -555,7 +571,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "s.placeOf(u).let { it is Place.Pile && it.kind == PileKind.HAND } -> \"in hand\"",
             "s.placeOf(u) is Place.Zone -> \"set\"",
             "val intent = waiting?.takeIf { it in s.cards && it != uid }?.let { w ->",
-            "DuelDrop.intent(s, w, spot, duels.catalog, unseen = !seenBy(s, w, duels.eyes.viewers)).let { i -> if (i.none) \"nothing to do here\" else \"Enter: ${i.label}\" }",
+            "DuelDrop.intent(s, w, spot, duels.catalog, unseen = !(w == duels.picked && duels.pickedShown) && !duels.shows(w)).let { i -> if (i.none) \"nothing to do here\" else \"Enter: ${i.label}\" }",
             "val text = listOfNotNull(coord, count?.let { \"$it\" }, what, intent ?: linkHint).joinToString(\" · \")",
             "val tagTop = if (above) box.top - 4 - TAG_H else box.bottom + 4",
             "val z = if (slot is DuelFocus.Slot.PileCard) DuelFrames.Z_STRIP + 1f else COORDS_Z",
