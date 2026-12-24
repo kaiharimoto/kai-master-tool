@@ -11,6 +11,7 @@
 
 mod banlist;
 mod brain;
+mod brains;
 pub mod crews;
 mod decks;
 mod duel;
@@ -19,6 +20,7 @@ mod edits;
 mod files;
 mod guide;
 pub(crate) mod learn;
+mod measure;
 mod memory;
 mod meta;
 mod numbers;
@@ -471,6 +473,7 @@ impl Held for Host {
             Box::new(shootout::ShootoutTools),
             Box::new(duel::DuelTools),
             Box::new(learn::Learn),
+            Box::new(brains::Brains),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();

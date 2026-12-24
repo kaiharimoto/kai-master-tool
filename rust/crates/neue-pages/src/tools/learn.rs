@@ -20,10 +20,12 @@ use neue_core::ai::playbook::playbook_search::{self, Asked};
 use neue_core::ai::tool_spec;
 use neue_core::ai::web::untrusted;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
+use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 use neue_store::decks;
 
@@ -205,7 +207,7 @@ fn read(app: &App, deck: &str, ids: &[String]) -> Answer {
 // ---- writing ---------------------------------------------------------------------------------------------------------
 
 /// `deckOf(deck)`: the builder's while it is open there, its unsaved changes too, else the library's.
-fn deck_of(app: &App, deck: &str) -> Result<Option<Deck>, String> {
+pub(super) fn deck_of(app: &App, deck: &str) -> Result<Option<Deck>, String> {
     if app.builder.deck_id.as_deref() == Some(deck) {
         return Ok(Some(app.builder.deck.clone()));
     }
@@ -428,21 +430,52 @@ fn write(desk: &mut Desk<'_>, of: &str, i: &Object) -> Said {
 /// A line followed: the entry as it was, what came of it, in words, and the check it earned.
 type Ran = (Play, Verdict, String, Option<Check>);
 
+/// The entries asked for, and what came of each that there is.
+pub(super) type Followed = Vec<(String, Option<Ran>)>;
+
 /// What lines are followed with, on a thread of its own.
-struct Lines {
-    cards: Vec<Card>,
-    root: Option<DataRoot>,
-    deck: GoldfishDeck,
-    plays: Vec<(String, Option<Play>)>,
+pub(super) struct Lines {
+    pub cards: Vec<Card>,
+    pub root: Option<DataRoot>,
+    pub deck: GoldfishDeck,
+    pub plays: Vec<(String, Option<Play>)>,
 }
 
-fn follow(lines: Lines, stop: &Stop) -> Vec<(String, Option<Ran>)> {
-    let (kit, pool) = effects::kit(lines.root.as_ref(), lines.cards);
+/// A deck as the goldfish takes it, under its print as it stands.
+pub(super) fn goldfish(app: &App, id: &str, d: &Deck) -> GoldfishDeck {
+    let codes = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
+    GoldfishDeck {
+        main: codes(&d.main),
+        extra: codes(&d.extra),
+        id: Some(id.to_string()),
+        fingerprint: super::decks::print(&app.builder.cards, d),
+        name: String::new(),
+        also: Vec::new(),
+        key_as: None,
+    }
+}
+
+/// The lines of `asked` made ready to be followed; or why they cannot be, in words.
+pub(super) fn lines(app: &App, deck: &str, asked: Vec<String>) -> Result<Result<Lines, String>, String> {
+    let Some(book) = kept(app, deck) else { return Ok(Err(UNREADABLE.into())) };
+    let Some(d) = deck_of(app, deck)? else {
+        return Ok(Err(format!("No saved deck {deck}: a line is checked on the deck it is about.")));
+    };
+    Ok(Ok(Lines {
+        cards: app.builder.cards.cards().to_vec(),
+        root: app.folder.clone(),
+        deck: goldfish(app, deck, &d),
+        plays: asked.into_iter().map(|id| (id.clone(), book.entry(&id).cloned())).collect(),
+    }))
+}
+
+/// Each line followed on the written effects.
+pub(super) fn follow(lines: Lines, (kit, pool): (&GoldfishKit, &CardIndex), stop: &Stop) -> Followed {
     let (name, by_name) = (|code: i32| kit.name(code), |name: &str| pool.by_name(name).map(|c| c.id.0));
     let until = Instant::now() + Duration::from_secs(u64::try_from(line_check::SECONDS).unwrap_or(0));
     let cancelled = || stop.stopped() || Instant::now() > until;
     let one = |play: Play| {
-        let v = line_check::run(&play, &lines.deck, &kit, &by_name, 1, line_check::BUDGET, &cancelled);
+        let v = line_check::run(&play, &lines.deck, kit, &by_name, 1, line_check::BUDGET, &cancelled);
         let check = match &v {
             Verdict::Verified(v) => Some(line_check::check(&play, v, &lines.deck.fingerprint, now(), &name)),
             _ => None,
@@ -468,38 +501,38 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
     if asked.len() > most {
         return no(format!("At most {most} lines a call: check {} first.", asked[..most].join(", ")));
     }
-    let Some(book) = kept(app, deck) else { return no(UNREADABLE.into()) };
-    let d = match deck_of(app, deck) {
-        Ok(Some(d)) => d,
-        Ok(None) => return no(format!("No saved deck {deck}: a line is checked on the deck it is about.")),
+    let mut lines = match lines(app, deck, asked) {
+        Ok(Ok(lines)) => lines,
+        Ok(Err(why)) => return no(why),
         Err(why) => return Reply::Threw(why),
     };
-    let codes = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
-    let print = super::decks::print(&app.builder.cards, &d);
-    let lines = Lines {
-        cards: app.builder.cards.cards().to_vec(),
-        root: app.folder.clone(),
-        deck: GoldfishDeck {
-            main: codes(&d.main),
-            extra: codes(&d.extra),
-            id: Some(deck.to_string()),
-            fingerprint: print.clone(),
-            name: String::new(),
-            also: Vec::new(),
-            key_as: None,
-        },
-        plays: asked.into_iter().map(|id| (id.clone(), book.entry(&id).cloned())).collect(),
+    let (deck, print) = (deck.to_string(), lines.deck.fingerprint.clone());
+    let run = move |stop: &Stop| {
+        let (kit, pool) = effects::kit(lines.root.as_ref(), std::mem::take(&mut lines.cards));
+        follow(lines, (&kit, &pool), stop)
     };
-    let begun = Work::begin("lines checked", app.waker.clone(), move |stop, tell| tell.say(follow(lines, stop)));
-    let work = match begun {
+    away(app, "lines checked", run, move |app, ran| proved(app, &deck, &print, &ran).into())
+}
+
+/// `does` on a thread of its own, which stops as the call is let go of; then what it found, on the window's.
+pub(super) fn away<T: Send + 'static>(
+    app: &App,
+    name: &'static str,
+    does: impl FnOnce(&Stop) -> T + Send + 'static,
+    then: impl FnOnce(&mut App, T) -> Reply + 'static,
+) -> Reply {
+    let work = match Work::begin(name, app.waker.clone(), move |stop, tell| tell.say(does(stop))) {
         Ok(work) => work,
         Err(why) => return Reply::Threw(why),
     };
-    let deck = deck.to_string();
+    let mut then = Some(then);
     Reply::Waits(Box::new(move |app| {
         Poll::Ready(match work.next() {
             None => return Poll::Pending,
-            Some(Came::Found(ran)) => proved(app, &deck, &print, &ran).into(),
+            Some(Came::Found(found)) => match then.take() {
+                Some(then) => then(app, found),
+                None => Reply::Threw("it was answered already".into()),
+            },
             Some(Came::Died(why)) => Reply::Threw(why),
             Some(Came::Over) => Reply::Threw("it ended without a word".into()),
         })
@@ -508,7 +541,7 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
 
 /// What each run proved kept on its entry: the playbook and the deck read again first, so what changed while it ran is never
 /// written over.
-fn proved(app: &App, deck: &str, print: &str, ran: &[(String, Option<Ran>)]) -> Said {
+pub(super) fn proved(app: &App, deck: &str, print: &str, ran: &[(String, Option<Ran>)]) -> Said {
     let Some(before) = kept(app, deck) else { return Ok(Answer::fail(UNREADABLE)) };
     let moved = deck_of(app, deck)?.map(|d| super::decks::print(&app.builder.cards, &d)).as_deref() != Some(print);
     let (mut said, mut after, mut verified) = (Vec::new(), before.clone(), 0);

@@ -37,7 +37,8 @@
 | Present | needs `core/present` merged |
 | The World and its apps | needs R7.6b |
 | What Ai learned (`AiLearn`): the playbook, its lines followed on the engine, courses as a reference, replays | done; a Heavy Swarm unit's drafts wait for campaigns |
-| The brain, code, sleep, courses' own study, seminars, usage, crews, schedules, a word to Claude, videos | |
+| The brain (`tools/brains.rs`, `tools/measure.rs`) | done; on the desk `brain_check` is a task of the conversation's crew, and here it runs by itself until the crews come (R6.7d) |
+| Code, sleep, courses' own study, seminars, usage, crews, schedules, a word to Claude, videos | |
 
 **Decided**
 - `Law` is what Claude at the desk is held to (`OperatorDeckLaw`, `DecisionLaw`): given with the operator (R6.8b), so an
@@ -63,11 +64,16 @@
 - `BanlistPlan.stale` says a region's empty list is always due, so an app with none asks Yugipedia again at every check.
 - `shootout_rubric` reaches the rubric by `ai/../shootout/…`, which Linux and macOS cannot follow until there is an `ai` folder:
   before Ai has kept anything the rubric reads as empty and writing it fails.
+- A ruling's position is never played: `AiBrainTools.measure` gives it to `LineReach.run`, which refuses whatever is not a line, so
+  no ruling can be checked by the engine as W.2b means it to be (`LineReach.kt`, its first `if`).
+- `brain_check` on a decision reads the replays with the Duel page's catalogue, which has no names until that page or a tool of the
+  table has given it the pool: before then an entry that names a card finds "0 moments".
+- A claimed rate is cut to a whole number, not rounded: "29%" is said back as "claims 28 %" (`AiBrainTools.measure`).
 
-**Left for others**: waking Ai for what a watch saw, and the person's moves waiting on its answer (R7.8); Chessy's copies beside a tool (R7.8e), the site's guide coming down with its deck (R7.10b), the mapped boards
+**Left for others**: the Mapper's whole library file (R7.5; `tools/measure.rs` reads the few fields a line is looked up by), Shootout's called patterns among what counting finds, which no scene reaches; waking Ai for what a watch saw, and the person's moves waiting on its answer (R7.8); Chessy's copies beside a tool (R7.8e), the site's guide coming down with its deck (R7.10b), the mapped boards
 a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
 
 **CI must watch** `app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/**`, `app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/**`
 and `fixtures/tools/**` for the Rust jobs.
 
-**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (1,505 calls) and `tools_law` (12); clippy on `neue-pages`.
+**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (1,598 calls) and `tools_law` (12); clippy on `neue-pages`.

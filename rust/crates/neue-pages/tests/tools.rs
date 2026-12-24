@@ -760,3 +760,9 @@ fn the_duel() {
 fn what_ai_learned() {
     held("learn");
 }
+
+/// A deck's brain: how each thing in it is known, checked by running it, its measures, and what counting finds.
+#[test]
+fn the_brain() {
+    held("brain");
+}
