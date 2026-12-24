@@ -819,6 +819,13 @@ fn with_real(os: Os, roots: Vec<Lexical>) -> Result<Vec<Lexical>, Refusal> {
     Ok(all)
 }
 
+/// The same for a folder taken over, whose own real path is known: another folder that cannot be looked at now, as one on a share
+/// that is away, stands by its written path alone, and keeps nobody from the data on this disk.
+fn with_real_where_there(os: Os, roots: Vec<Lexical>) -> Vec<Lexical> {
+    let real: Vec<Lexical> = roots.iter().filter_map(|root| resolved(os, Path::new(&root.text())).ok()).collect();
+    roots.into_iter().chain(real).collect()
+}
+
 /// How deep below its top [`inspect_deep`] reads a folder, and how many entries at most.
 const DEEP_LEVELS: usize = 8;
 const DEEP_ENTRIES: usize = 50_000;
@@ -1038,13 +1045,13 @@ impl DataRoot {
         }
         make_for_somebody_new(env, &folder)?;
         let real = resolved(env.os, &path)?;
-        let mut others = with_real(env.os, production_roots(env)?)?;
+        let mut others = with_real_where_there(env.os, production_roots(env)?);
         let mine = identity(&path);
         others.retain(|root| {
             *root != folder && *root != real && (mine.is_none() || identity(Path::new(&root.text())) != mine)
         });
         let homes = env.other_homes.iter().filter_map(|home| Lexical::read(env.os, home).ok()).chain([env.home()?]);
-        Self::taken_over(real, others, &with_real(env.os, homes.collect())?)
+        Self::taken_over(real, others, &with_real_where_there(env.os, homes.collect()))
     }
 
     /// The folder `real`, taken over, beside the Kotlin app's `others`. All of it is the app's to copy and write, so it holds neither one of

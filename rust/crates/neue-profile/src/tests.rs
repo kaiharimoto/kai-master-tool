@@ -1343,6 +1343,21 @@ fn a_link_to_more_than_the_app_s_own_files_is_refused() {
     assert!(DataRoot::taken_over(Lexical::read(real.os(), "/").expect("a root"), Vec::new(), &[]).is_err());
 }
 
+/// Another home the system names may be one that cannot be looked at now: a share that is away on Windows, here a loop of links.
+#[cfg(unix)]
+#[test]
+fn another_home_that_cannot_be_looked_at_keeps_nobody_from_their_data() {
+    let (_keep, base) = scratch();
+    let env = here(&base, &base.join("unused"));
+    let looped = base.join("looped");
+    std::os::unix::fs::symlink(&looped, &looped).expect("linked");
+    // Java's home on Linux is the first of them, so the one that cannot be read comes after it.
+    let homes = [base.join("home"), looped].map(|home| home.to_str().expect("text").to_string());
+    let env = Env { other_homes: homes.to_vec(), ..env };
+    fs::create_dir_all(planned(&env)).expect("made");
+    assert!(DataRoot::open_kotlins_in(&env).expect("opened").taken());
+}
+
 /// Where a start's variables lead somewhere new while data lies where another start would find it, no empty app is opened.
 #[cfg(unix)]
 #[test]

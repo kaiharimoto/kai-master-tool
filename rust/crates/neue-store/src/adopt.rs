@@ -75,6 +75,26 @@ const LEFT: &[&str] = &[
     "voice",
 ];
 
+/// What the app keeps that nothing makes again. The Kotlin app follows a link one of these is, to another drive as it may be; this one
+/// opens only what lies in the data folder itself, so what is behind it would look like nothing at all.
+const NOT_MADE_AGAIN: [&str; 12] = [
+    "ai",
+    "backups",
+    "companion",
+    "custom-art",
+    "deckversions",
+    "duel",
+    "effects",
+    "guide-art",
+    "present",
+    "secrets",
+    "shootout",
+    "world",
+];
+
+/// How deep in one of [`NOT_MADE_AGAIN`] a link is looked for: `ai/decks` and what is in it. A deeper one is counted as the copy is made.
+const LINK_LEVELS: usize = 3;
+
 /// Why the data was not taken over. In every case it is as it was.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stops {
@@ -82,6 +102,8 @@ pub enum Stops {
     NotYet,
     /// The data folder is not there: which.
     Away(String),
+    /// Something of the person's is a link to another place, which this app does not follow: where, inside the data folder.
+    Linked(String),
     /// There is no database: a new install, with nothing to take over.
     Nothing,
     /// Another app has it open.
@@ -106,6 +128,11 @@ impl std::fmt::Display for Stops {
                 f,
                 "Your data folder is not there: {folder}. If it is on a drive or in a synced folder that is away, bring it back \
                  and open Neue again. Nothing was made in its place."
+            ),
+            Self::Linked(place) => write!(
+                f,
+                "In your data folder, {place} is a link to another place, and Neue opens only what is in the folder itself. Put \
+                 what it leads to where the link is, then open Neue again. Nothing was changed."
             ),
             Self::Nothing => write!(f, "there is no data here to take over"),
             Self::Open => write!(f, "Neue is already open. Close it, then try again."),
@@ -271,6 +298,32 @@ fn left_out(path: &Path) -> bool {
 fn is_login(name: &std::ffi::OsStr) -> bool {
     let name = name.to_string_lossy();
     name.starts_with("credentials.") || name.starts_with(".credentials")
+}
+
+/// Whether nothing of the person's in `folder` is a link that leads out of it ([`NOT_MADE_AGAIN`]). One that leads nowhere is one too: its
+/// drive is away.
+pub(crate) fn no_link_leads_out(folder: &Path) -> Result<(), Stops> {
+    let own = fs::canonicalize(folder).map_err(|error| refused(folder, folder, &error))?;
+    let mut left: Vec<(PathBuf, usize)> = NOT_MADE_AGAIN.iter().map(|name| (PathBuf::from(name), 1)).collect();
+    while let Some((path, level)) = left.pop() {
+        let here = folder.join(&path);
+        let said = |error: io::Error| refused(folder, &here, &error);
+        let kind = match fs::symlink_metadata(&here) {
+            Ok(there) => there.file_type(),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(said(error)),
+        };
+        if kind.is_symlink() {
+            if !fs::canonicalize(&here).is_ok_and(|real| real.starts_with(&own)) {
+                return Err(Stops::Linked(path.to_string_lossy().replace('\\', "/")));
+            }
+        } else if kind.is_dir() && level < LINK_LEVELS {
+            for entry in fs::read_dir(&here).map_err(said)? {
+                left.push((path.join(entry.map_err(said)?.file_name()), level + 1));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Every file under `folder` that is kept, by its path inside it, in order. The database, what lies beside it and the lock

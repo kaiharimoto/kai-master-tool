@@ -91,6 +91,10 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
         return Ok(Began::AsEver);
     }
     is_there(root)?;
+    // The library lies in this folder on every desk, and Android gives an app's own no links.
+    if let Some(folder) = root.file_path(DATABASE).map_err(refused)?.parent() {
+        adopt::no_link_leads_out(folder)?;
+    }
     let asking = said(root, ASKED);
     let mut asked = asking.lines();
     if let Some(place) = asked.next()
