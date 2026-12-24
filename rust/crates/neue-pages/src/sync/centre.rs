@@ -36,6 +36,7 @@ use super::{Who, memory, run_once};
 use crate::kept_pages;
 use crate::library;
 use crate::prep::Prep;
+use crate::remote;
 use crate::shell::{App, Held, Waker};
 use crate::webs::{self, Webs};
 use crate::{menus::Ask as PageAsk, own_art};
@@ -51,7 +52,7 @@ const PASSWORD: &str = "sync:webdav";
 
 /// A change settles this long before it is sent.
 const SETTLES_MS: i64 = 1_500;
-/// How often the others are looked at: with a guide open, on Google Drive, and otherwise.
+/// How often the others are looked at: with a guide or a phone's desk open, on Google Drive, and otherwise.
 const READING_MS: i64 = 10_000;
 const DRIVE_MS: i64 = 20_000;
 const LOOKS_MS: i64 = 180_000;
@@ -495,6 +496,7 @@ impl SyncCenter {
                     self.queue.offer(Request::Save);
                 }
                 (self.last, self.waits, self.problem) = (Some(report), ended.waiting, None);
+                remote::synced(app);
             }
             Some(Err(why)) => {
                 self.checks.failed(now);
@@ -534,7 +536,7 @@ impl SyncCenter {
     }
 
     fn looks_every(&self, app: &App) -> i64 {
-        if self.guide.is_some() {
+        if self.guide.is_some() || remote::is_open(app) {
             READING_MS
         } else if Self::prefs(app).service == DRIVE.id {
             DRIVE_MS
@@ -637,6 +639,15 @@ pub fn follow(app: &mut App) -> bool {
                 centre.request(app, Request::Save);
                 any = true;
             }
+        }
+        // A letter to or from a phone: asked for whatever the settings say, and carried by the next sync there is.
+        if remote::owes_a_sync(app) && auto {
+            centre.request(app, Request::Save);
+            any = true;
+        }
+        if remote::is_open(app) {
+            // Opened a moment ago, its page does not wait for what was due before it.
+            centre.look_at = centre.look_at.map(|at| at.min(now + READING_MS));
         }
         if centre.look_at.is_none_or(|at| now >= at) {
             centre.look_at = Some(now + centre.looks_every(app));

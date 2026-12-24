@@ -14,10 +14,15 @@ use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
 use neue_core::ai::swarm::swarm_feed;
 use neue_core::kotlinx::{self, Config};
 use neue_core::settings::settings_catalog::SettingsTopic;
+use neue_core::sync::http::Http;
+use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::remote::{self, Desk, Letters, Live, Now, Paired, Phone};
 use neue_pages::shell::PageId;
+use neue_pages::sync;
+use neue_store::folder_place::FolderPlace;
+use neue_store::secrets::Secrets;
 
 const CODE: &str = "NMTR1:192.168.1.20:41000:00112233445566778899aabbccddeeff:ab";
 
@@ -915,4 +920,92 @@ fn what_to_do_is_no_longer_than_the_desk_reads() {
     let (start, _) = sent(&mut window, &pocket, "desk:start");
     assert_eq!(start.matches('a').count(), 4_000 + start.replace(&"a".repeat(4_000), "").matches('a').count());
     assert!(!start.contains(&"a".repeat(4_001)));
+}
+
+// ---- With the sync that carries the letters ---------------------------------------------------------------------------
+
+/// A folder to sync through, and nothing else.
+struct Folder;
+
+impl sync::Ways for Folder {
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(std::path::Path::new(folder))))
+    }
+    fn folder_label(&self, folder: &str) -> String {
+        folder.to_string()
+    }
+    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
+        Err("None here.".into())
+    }
+    fn drive(&self) -> Option<sync::Drive> {
+        None
+    }
+    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        Err(SyncError::said("Nobody came back."))
+    }
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        Ok("a".repeat(length))
+    }
+}
+
+/// The window syncs through `place`, and what that began has ended.
+fn syncs(window: &mut Window, place: &tempfile::TempDir) {
+    let app = &mut window.hands.app;
+    let secrets = Secrets::new(app.folder.clone().expect("a folder"), None);
+    sync::reached_by(app, Arc::new(Folder), secrets);
+    sync::folder_chosen(app, place.path().to_str().expect("its name"));
+    rests(window);
+}
+
+/// The window looks until sync has nothing under way, and what it left to the remote is done.
+fn rests(window: &mut Window) {
+    let until = Instant::now() + Duration::from_secs(30);
+    let mut still = 0;
+    while still < 20 {
+        assert!(Instant::now() < until, "it never ends");
+        sync::follow(&mut window.hands.app);
+        still = if sync::running(&window.hands.app) { 0 } else { still + 1 };
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_desk_takes_its_phones_letters_in_after_a_sync_and_sends_its_answers_with_the_next() {
+    let (mut window, door) = a_desk();
+    let place = tempfile::tempdir().expect("a folder");
+    syncs(&mut window, &place);
+    assert!(sync::status(&window.hands.app).starts_with("Synced at"), "{}", sync::status(&window.hands.app));
+    held(&door.did).clear();
+    // Nothing to answer: one sync, and no more.
+    sync::sync_now(&mut window.hands.app);
+    rests(&mut window);
+    assert_eq!(door.done(), ["letters"]);
+    // It answers once: the answers go with a sync of their own, after which there is nothing more to say.
+    door.answers.store(true, Ordering::SeqCst);
+    sync::sync_now(&mut window.hands.app);
+    while door.done().is_empty() {
+        sync::follow(&mut window.hands.app);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    door.answers.store(false, Ordering::SeqCst);
+    rests(&mut window);
+    assert_eq!(door.done(), ["letters"]);
+    // By itself turned off, the answers wait for the person's own sync.
+    window.hands.app.update_settings(|s| s.sync.auto = false);
+    door.answers.store(true, Ordering::SeqCst);
+    sync::sync_now(&mut window.hands.app);
+    rests(&mut window);
+    assert_eq!(door.done(), ["letters"]);
+}
+
+#[test]
+fn a_phone_with_its_desk_open_looks_for_what_came_every_ten_seconds() {
+    let (mut window, _pocket) = with_feed(FEED);
+    let place = tempfile::tempdir().expect("a folder");
+    syncs(&mut window, &place);
+    let ten = Duration::from_secs(10);
+    assert!(sync::wait(&window.hands.app).is_some_and(|wait| wait > ten * 2));
+    opened(&mut window);
+    sync::follow(&mut window.hands.app);
+    assert!(sync::wait(&window.hands.app).is_some_and(|wait| wait <= ten));
 }

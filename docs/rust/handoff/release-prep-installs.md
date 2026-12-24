@@ -92,13 +92,9 @@ Android and the Apple silicon Mac, from Kotlin 1.3.2 to the Rust app and back, w
 and had not ended in the third when this was written. The operator's unattended update is put back after 120 seconds on Windows and the Mac, since the
 Rust app does not say it is alive yet: that has to come before the switch. The trial holds a runner's clean machine and not a person's.
 
-This branch has reviewer C's `81454f90`, which joins it to the lead's base `f0505c47`. `rust/` and `app/` are C's to the letter, and C's whole gate was
-running on it.
+This branch has the lead's batch `bab2efbe`, which holds reviewer C's joining of R7.10b. That commit does not compile (Chessy's words met the
+large letters' `sp`): `a98a4d67` mends it. The phone remote is joined to sync: a desk takes its phones' letters in after each, a letter or an answer
+asks for one where sync goes by itself, and an open desk on the phone looks every ten seconds.
 
 The whole Rust check without Android passes with `b0b8dc42`: format, clippy, dependencies, stores, every lane, 1,489 tests, and 13 of 13 wrong
-ports of `store-rows`. Nothing in `rust/` has changed since.
-
-**To join when this branch and `rust-work/r67b-apps` meet**, in `neue-pages/src/sync/centre.rs` (Kotlin's `SyncCenter.kt`): where a sync has
-ended well (`synced`, the `Some(Ok(report))` arm, after the note of what waits), `remote::synced(app)`; in `follow`, while `prefs.auto` is on,
-`remote::owes_a_sync(app)` offers `Request::Save`; and the ten seconds of an open guide (`READING_MS`) hold for the remote's open page too,
-by the `is_open` that branch adds.
+ports of `store-rows`. What came after is being checked whole.
