@@ -927,7 +927,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val book = d.io.withLock { d.store.read(HouseRulingCodec.PATH) }?.let(HouseRulingCodec::read) ?: return@launch",
             "val r = HouseRuling(\"r${Duels.now()}\", text, code, card, Duels.now())",
             "if (rulings.rulings.none { it.id == id }) return false",
-            "val text = d.store.read(HouseRulingCodec.PATH)",
+            "rulings = changes.known(book)",
             "change { it.add(r) }",
             "change { it.remove(id) }",
             "d.io.withLock { d.store.change(HouseRulingCodec.PATH, HouseRulingCodec::read, HouseRulingBook(), HouseRulingCodec::encode, to) }",

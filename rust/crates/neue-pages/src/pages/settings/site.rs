@@ -11,7 +11,7 @@ use super::rows::Sheet;
 use crate::desk::Outcome;
 use crate::menus::Ask;
 use crate::shell::App;
-use crate::site;
+use crate::site::{self, Stands};
 
 const SAVE: &str = "settings:site:save";
 const REMOVE: &str = "settings:site:remove";
@@ -89,7 +89,7 @@ impl Sheet<'_> {
         let state = site.state;
         let at = site_publish::shown_at(state);
         let up = match () {
-            () if !kotlin::is_blank(&state.deck) && site.orphan => {
+            () if !kotlin::is_blank(&state.deck) && site.stands == Stands::Orphan => {
                 format!("\u{201c}{}\u{201d} is up at {at}, though its deck is deleted.", state.title)
             }
             () if !kotlin::is_blank(&state.deck) => format!("\u{201c}{}\u{201d} is up at {at}.", state.title),
@@ -155,19 +155,31 @@ impl Sheet<'_> {
             (Some(busy), _) => busy,
             (None, Some(problem)) if !kotlin::is_blank(&state.repo) => problem,
             _ if kotlin::is_blank(&state.deck) => "Open a deck's guide in the reader and press Publish to put it up.",
-            _ if site.orphan => {
+            _ if site.stands == Stands::Orphan => {
                 "Its deck is deleted, so it can no longer be updated. Take down puts the placeholder back."
             }
-            _ if site.behind => "The guide has changed since it went up. Update puts it up as it is now.",
+            _ if site.stands == Stands::Behind => {
+                "The guide has changed since it went up. Update puts it up as it is now."
+            }
             _ => site.said.unwrap_or("Up as it is in the reader."),
         };
         let mut does = Vec::new();
         if !kotlin::is_blank(&state.deck) {
             // Update is the one to press while the guide has changed since it went up.
-            if !site.orphan {
-                does.push(self.action(UPDATE, "Update", ActionStyle { primary: site.behind, ..PLAIN }, off));
+            if site.stands != Stands::Orphan {
+                does.push(self.action(
+                    UPDATE,
+                    "Update",
+                    ActionStyle { primary: site.stands == Stands::Behind, ..PLAIN },
+                    off,
+                ));
             }
-            does.push(self.action(DOWN, "Take down", ActionStyle { primary: site.orphan, ..PLAIN }, off));
+            does.push(self.action(
+                DOWN,
+                "Take down",
+                ActionStyle { primary: site.stands == Stands::Orphan, ..PLAIN },
+                off,
+            ));
         }
         if !kotlin::is_blank(&state.address) {
             does.push(self.action(OPEN, "Open", goes, None));

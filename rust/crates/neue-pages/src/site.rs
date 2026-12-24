@@ -78,6 +78,17 @@ struct Asking {
     foreign_problem: Option<String>,
 }
 
+/// How the guide that is up stands to the one that is kept.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stands {
+    /// As it went up, or nothing is up.
+    Same,
+    /// It was changed since.
+    Behind,
+    /// Its deck is no longer on this device.
+    Orphan,
+}
+
 /// `SitePublisher`.
 pub struct Site {
     state: SiteState,
@@ -92,13 +103,10 @@ pub struct Site {
     working: Option<&'static str>,
     /// The last outcome, in words.
     said: Option<String>,
-    /// Whether the guide that is up was changed since.
-    behind: bool,
-    /// Whether the guide that is up is of a deck this device no longer has.
-    orphan: bool,
+    stands: Stands,
     /// The decks deleted since the app opened: a guide of one never stays up, nor one on its way up when it was deleted.
     gone: Vec<String>,
-    /// The decks another device deleted, as sync brought it: each said once, since `orphan` says it from then on.
+    /// The decks another device deleted, as sync brought it: each said once, since `stands` says it from then on.
     gone_elsewhere: Vec<String>,
     /// What is said first if the guide of a deck that is gone, now coming down, is still up once that is over.
     still_up: Option<String>,
@@ -118,8 +126,7 @@ impl Held for Site {
             turns: 0,
             working: None,
             said: None,
-            behind: false,
-            orphan: false,
+            stands: Stands::Same,
             gone: Vec::new(),
             gone_elsewhere: Vec::new(),
             still_up: None,
@@ -183,8 +190,12 @@ impl Site {
     fn refresh(&mut self, app: &App) {
         let deck = &self.state.deck;
         let changed = || site_publish::behind(&self.state, book(app, deck).map_or(0, |book| book.updated_at));
-        self.behind = !kotlin::is_blank(deck) && changed();
-        self.orphan = !kotlin::is_blank(deck) && app.library.is_some() && stored(app, deck).is_none();
+        self.stands = match () {
+            () if kotlin::is_blank(deck) => Stands::Same,
+            () if app.library.is_some() && stored(app, deck).is_none() => Stands::Orphan,
+            () if changed() => Stands::Behind,
+            () => Stands::Same,
+        };
     }
 
     /// `does` on a thread of its own, if nothing else is under way.
@@ -294,7 +305,7 @@ impl Site {
         let elsewhere = self.gone_elsewhere.iter().position(|gone| *gone == self.state.deck);
         let Some(at) = elsewhere.filter(|_| !kotlin::is_blank(&self.state.deck)) else { return };
         self.gone_elsewhere.swap_remove(at);
-        self.orphan = true;
+        self.stands = Stands::Orphan;
         let words = format!(
             "\u{201c}{}\u{201d} is still up on your site, though its deck was deleted on another device. Take it down in \
              Settings \u{203a} Your site if you want it gone.",
@@ -669,10 +680,8 @@ pub(crate) struct Shown<'a> {
     pub working: Option<&'static str>,
     /// The last outcome.
     pub said: Option<&'a str>,
-    /// Whether the guide that is up was changed since.
-    pub behind: bool,
-    /// Whether the guide that is up is of a deck this device no longer has.
-    pub orphan: bool,
+    /// How the guide that is up stands to the one that is kept.
+    pub stands: Stands,
     /// Whether what is kept of it could not be read yet.
     pub unread: bool,
 }
@@ -690,8 +699,7 @@ pub(crate) fn shown(app: &App) -> Option<Shown<'_>> {
         problem: site.problem(),
         working: site.working,
         said: site.said.as_deref(),
-        behind: site.behind,
-        orphan: site.orphan,
+        stands: site.stands,
         unread: site.unread,
     })
 }
