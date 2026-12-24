@@ -502,8 +502,12 @@
             {
               "type": "lookup",
               "id": "against/lookup",
-              "of": "cannons",
-              "title": "Totals"
+              "of": "small-world",
+              "title": "Ways to them",
+              "cards": [
+                "Made-up Lantern",
+                "Made-up Heron"
+              ]
             },
             {
               "type": "neverheard",

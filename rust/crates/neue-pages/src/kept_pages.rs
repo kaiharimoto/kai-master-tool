@@ -6,6 +6,7 @@
 
 use crate::mapper::puzzles;
 use crate::pages::duel::duels::Duels;
+use crate::present::holder;
 use crate::reader::shelf;
 use crate::shell::App;
 use crate::world::Worlds;
@@ -37,7 +38,7 @@ pub(crate) fn read_again(app: &mut App, came: impl Fn(&str) -> bool, from: From)
         mapper::read_again(app);
     }
     if came("present") {
-        present::holder::read_again(app);
+        present::holder::came(app);
     }
     if came("world") && app.held::<Worlds>().is_some() {
         app.with(|worlds: &mut Worlds, app| worlds.reload(app));
@@ -47,5 +48,8 @@ pub(crate) fn read_again(app: &mut App, came: impl Fn(&str) -> bool, from: From)
     }
     if came("shootout") {
         shootout::read_again(app);
+    }
+    if came("present") {
+        holder::came(app);
     }
 }

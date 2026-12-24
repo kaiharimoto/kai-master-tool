@@ -60,7 +60,7 @@ pub(super) struct Hands {
     /// Whether a press is the page's: everything is, until it comes up.
     pub(super) page: bool,
     /// The mouse's button whose press is under way: it alone ends what it began, and no other is heard until then.
-    button: Option<Button>,
+    pub(super) button: Option<Button>,
     /// What the middle button went down on, until it comes up.
     middle: Option<String>,
     /// What opens a menu under a finger that is the page's, held still: its name, where the finger is and when it does.

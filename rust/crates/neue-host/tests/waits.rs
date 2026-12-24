@@ -221,7 +221,7 @@ impl Ways for Gate {
     fn drive(&self) -> Option<Drive> {
         None
     }
-    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
         Err(SyncError::said("Nobody."))
     }
     fn random(&self, length: usize) -> Result<String, SyncError> {

@@ -462,6 +462,11 @@ impl App {
         self.going = Some((page, about));
     }
 
+    /// The page it is about to turn to.
+    pub fn going(&self) -> Option<PageId> {
+        self.going.as_ref().map(|(page, _)| *page)
+    }
+
     /// The page on show, or the one asked for that the window is about to turn to (`neue.page`).
     pub fn page(&self) -> PageId {
         self.going.as_ref().map_or(self.on, |(page, _)| *page)
@@ -475,11 +480,6 @@ impl App {
     /// What was being changed when it broke down is let go of, and made again from what is kept when it is next asked for.
     pub(crate) fn mend(&mut self) {
         self.out = HashSet::new();
-    }
-
-    /// The page it is about to turn to.
-    pub fn going(&self) -> Option<PageId> {
-        self.going.as_ref().map(|(page, _)| *page)
     }
 
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
@@ -501,8 +501,8 @@ impl App {
         let presented =
             present::holder::follow(self) | present::takes::follow(self) | crate::pages::present::show_takes(self);
         let taken = shot::follow(self);
-        let listed = lists::follow(self);
         remote::follow(self);
+        let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
         field::beside(self) || ruled || read || judged || written || presented || taken || found
     }
