@@ -646,6 +646,25 @@ fn a_profile_slide_is_seen_before_it_is_added() {
     assert!(made.elements.iter().any(|e| e.plain_text().contains('%')), "the chance is on it");
 }
 
+#[test]
+fn an_opening_pair_asks_for_five_cards_and_two_of_them_unlike() {
+    for (main, offered) in [(vec![0; 5], false), (vec![0, 0, 0, 1], false), (vec![0, 0, 0, 0, 1], true)] {
+        let mut window = edited(Form::Desk, (1920, 1400), 1.0);
+        window.hands.app.with(|present: &mut Presentations, _| {
+            present.edit("Test", None, |mut p, _| {
+                let deck = p.deck.as_mut().expect("its list");
+                let own = [deck.main[0], *deck.main.iter().find(|id| **id != deck.main[0]).expect("another")];
+                deck.main = main.iter().map(|i: &usize| own[*i]).collect();
+                p
+            });
+        });
+        window.settled();
+        insert(&mut window, 2, Some("layouts:profile"));
+        window.click(&asked(&window, "Card choice\u{2026}"));
+        assert_eq!(window.menu().iter().any(|row| row == "Opening pair"), offered, "{main:?}: {:?}", window.menu());
+    }
+}
+
 /// A made-up picture, a PNG.
 fn picture(wide: i32, high: i32) -> Vec<u8> {
     let mut surface = skia_safe::surfaces::raster_n32_premul((wide, high)).expect("a surface");
