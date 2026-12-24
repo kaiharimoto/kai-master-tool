@@ -399,8 +399,9 @@ fn what_is_asked_twice_is_done_once() {
     app(&mut w).with(|g: &mut GoldfishRuns, _| {
         g.seed_text = "none".into();
         assert_eq!(g.seed(), 1);
-        g.reroll(1_700_000_000_123);
-        assert_eq!(g.seed_text, ((1_700_000_000_123_i64 ^ (1_700_000_000_123_i64 >> 29)) & 0x7fff_ffff).to_string());
+        let clock = 0x018b_cfe5_687b_i64;
+        g.reroll(clock);
+        assert_eq!(g.seed_text, ((clock ^ (clock >> 29)) & 0x7fff_ffff).to_string());
     });
 }
 

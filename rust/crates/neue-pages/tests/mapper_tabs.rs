@@ -21,6 +21,7 @@ use neue_core::model::card::CardId;
 use neue_pages::builder::Form;
 use neue_pages::field::Field;
 use neue_pages::mapper::puzzles::Puzzles;
+use neue_pages::mapper::runs::Ask;
 use neue_pages::mapper::series::Series;
 use neue_pages::mapper::{Mappers, Tab};
 use neue_pages::pages::duel::duels::Duels;
@@ -451,6 +452,9 @@ fn a_change_is_chosen_compared_and_its_hands_opened() {
     // The Lamp has no effect written: nothing is compared until it has.
     says(&w, "Example Lamp");
     assert_eq!(w.why_not("compare:run").as_deref(), Some("The two versions cannot be compared fairly yet"));
+    w.click("compare:write");
+    assert!(w.hands.app.dialog_open(), "it says writing is not here, and stays");
+    // Asked for all the same, as a key would, the answer is the refusal.
     w.click("compare:not-into");
     says(&w, "Cut 2 Example Scout. Going first, from seed 1.");
     assert!(w.why_not("compare:run").is_none());
@@ -490,6 +494,18 @@ fn a_change_is_chosen_compared_and_its_hands_opened() {
     let state = &replay.game().state;
     let hand: Vec<i32> = state.seats[0].hand.iter().filter_map(|uid| state.card(*uid)).map(|c| c.code).collect();
     assert_eq!(hand, r.changed[0].hand_b);
+    // And as the deck is, the Scout is in it.
+    w.go(PageId::Mapper);
+    w.key("c");
+    if r.changed.len() > 10 {
+        w.click("compare:all");
+    }
+    w.click(&format!("compare:as-is:{}", r.changed[0].k));
+    assert!(!w.hands.app.dialog_open());
+    let replay = w.hands.app.held::<Duels>().expect("held").replay.as_ref().expect("a replay");
+    let state = &replay.game().state;
+    let hand: Vec<i32> = state.seats[0].hand.iter().filter_map(|uid| state.card(*uid)).map(|c| c.code).collect();
+    assert_eq!(hand, r.changed[0].hand_a);
     // Opened again it stands on its answer.
     w.go(PageId::Mapper);
     w.key("c");
@@ -764,4 +780,28 @@ fn a_set_is_tested_by_the_keys_and_back_puts_its_line_away() {
     w.key("escape");
     assert!(mapper(&w).stress_starter.is_none());
     assert_eq!(mapper(&w).tab, Tab::Stress);
+}
+
+/// Two versions that cannot be compared answer with why, and with the way to have what is missing written.
+#[test]
+fn a_comparison_that_is_refused_says_which_cards_are_missing() {
+    let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Mapper, &[SCOUT, CALL]);
+    opened(&mut w);
+    let lamp = 900_000_002;
+    let began = on(&mut w, |m, app, deck| {
+        let mut b = deck.clone();
+        let at = b.main.iter().position(|c| *c == SCOUT).expect("a Scout");
+        b.main[at] = lamp;
+        m.start_compare(app, deck, &b, "Cut 1 Example Scout", &Ask::Any)
+    });
+    assert!(!began && !mapper(&w).busy());
+    let r = mapper(&w).compared().expect("on show").result.clone().expect("an answer");
+    assert!(r.guard.is_some_and(|guard| !guard.ok() && guard.unwritten == [lamp]));
+    w.key("c");
+    says(&w, "Asked: ");
+    says(&w, &w.hands.app.builder.cards.by_id(CardId(lamp)).expect("one").name);
+    never(&w, "With the change");
+    assert!(w.has("compare:write") && !w.has("compare:run"));
+    w.click("compare:again");
+    assert!(w.has("compare:run"), "it can be changed");
 }

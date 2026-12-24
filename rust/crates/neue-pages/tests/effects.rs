@@ -362,7 +362,9 @@ fn the_card_read_beside_the_deck_says_what_is_written_of_it() {
         says(&w, status);
         let words = lines(&w, card);
         assert!(!words.is_empty());
-        words.iter().for_each(|line| says(&w, line));
+        for line in &words {
+            says(&w, line);
+        }
         assert_eq!(w.mentions("unverified until it has been tested"), unverified, "{card}");
         assert_eq!(w.mentions("Repair its effect"), card != HERON, "{card}");
     }

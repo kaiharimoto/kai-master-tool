@@ -402,7 +402,8 @@ fn whatever_is_asked_during_a_run_says_which_goes_on() {
     let progress = mapper(&w).progress().expect("a run");
     assert!(progress.done == 0 && progress.total > 1, "how much there is to map is known at once");
     let set = StressSet::new(vec![WARD]);
-    let asks: [(&str, &dyn Fn(&mut Window) -> bool); 4] = [
+    type Asked<'a> = (&'a str, &'a dyn Fn(&mut Window) -> bool);
+    let asks: [Asked<'_>; 4] = [
         ("hands", &|w| on(w, |m, app, deck| m.start_hands(app, deck, 5, true))),
         ("stress", &|w| on(w, |m, app, deck| m.start_stress(app, deck, &set, &[]))),
         ("compare", &|w| on(w, |m, app, deck| m.start_compare(app, deck, deck, "Nothing", &Ask::Any))),

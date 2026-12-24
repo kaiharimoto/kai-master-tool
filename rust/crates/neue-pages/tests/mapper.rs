@@ -5,14 +5,18 @@
 mod common;
 
 use common::mapper::{
-    DECK, SCOUT, WRITTEN, app, desk, folder, mapper, never, on, over, over_with, phone, said, says, until,
+    DECK, KNIGHT, LAMP, SCOUT, WARD, WRITTEN, app, desk, folder, mapper, never, on, over, over_with, page, phone, said,
+    says, until,
 };
 use common::window::Window;
 use neue_core::ai::playbook::playbook;
 use neue_core::duel::mapper::board_library::BoardEntry;
+use neue_core::duel::mapper::board_query::{BoardFilter, BoardPreset};
+use neue_core::duel::mapper::board_read::BoardCards;
 use neue_core::duel::mapper::mapper_lines;
 use neue_core::duel::mapper::mapper_view::Order;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::model::card::CardId;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::effects::goldfish_deck;
@@ -482,4 +486,114 @@ fn a_line_is_taught_only_when_it_still_plays_and_carries_its_proof() {
     until(&mut w, "the refusal", |w| mapper(w).opening().is_none());
     says(&w, "Not taught: the line no longer plays on the deck as it is (");
     assert_eq!(read(), kept);
+}
+
+/// Whatever narrows the library stands over it in words, and is taken off by itself.
+#[test]
+fn each_thing_that_narrows_the_library_is_taken_off_alone() {
+    let mut w = desk();
+    on(&mut w, |m, _, _| {
+        let head = |h: &str, min: Option<f64>, max: Option<f64>| BoardFilter { head: h.into(), min, max };
+        m.set_query(BoardPreset {
+            filters: vec![
+                head("interruptions", Some(0.0), Some(4.0)),
+                head("hand", None, Some(5.0)),
+                head("bodies", Some(1.0), None),
+            ],
+            uses: vec![SCOUT, LAMP],
+            avoids: vec![KNIGHT, WARD],
+            stale: true,
+            ..BoardPreset::default_preset()
+        });
+    });
+    w.settled();
+    let name = |w: &Window, card: i32| w.hands.app.builder.cards.by_id(CardId(card)).expect("one").name.clone();
+    says(&w, ", at most 4");
+    says(&w, "At most 5 ");
+    for words in [
+        "Stale shown".to_string(),
+        format!("Without {}", name(&w, KNIGHT)),
+        format!("Without {}", name(&w, WARD)),
+        format!("With {}", name(&w, SCOUT)),
+    ] {
+        says(&w, &words);
+    }
+    let left = |w: &Window| {
+        let q = mapper(w).query();
+        let heads: Vec<&str> = q.filters.iter().map(|f| f.head.as_str()).collect();
+        (heads.join(" "), q.uses.clone(), q.avoids.clone(), q.stale)
+    };
+    let all = "interruptions hand bodies".to_string();
+    w.click("mapper:off:7");
+    assert_eq!(left(&w), (all.clone(), vec![SCOUT, LAMP], vec![KNIGHT, WARD], false));
+    w.click("mapper:off:6");
+    assert_eq!(left(&w), (all.clone(), vec![SCOUT, LAMP], vec![KNIGHT], false));
+    w.click("mapper:off:3");
+    assert_eq!(left(&w), (all, vec![LAMP], vec![KNIGHT], false));
+    w.click("mapper:off:1");
+    assert_eq!(left(&w), ("interruptions bodies".into(), vec![LAMP], vec![KNIGHT], false));
+    w.click("mapper:off:3");
+    w.click("mapper:off:2");
+    assert_eq!(left(&w), ("interruptions bodies".into(), vec![], vec![], false));
+    // Ai's own question says why it is asked, in the weights, until the person asks another.
+    on(&mut w, |m, _, _| {
+        let by = "ai".to_string();
+        m.set_query(BoardPreset { by, why: "It asks for bodies first.".into(), ..BoardPreset::default_preset() });
+    });
+    w.settled();
+    w.click("mapper:tune");
+    says(&w, "It asks for bodies first.");
+    w.click("mapper:ask:0");
+    never(&w, "It asks for bodies first.");
+}
+
+/// A board of before the deck changed says so, and what stands on it is read whole: its zones, what is under a card, its life.
+#[test]
+fn a_stale_board_says_what_it_is_and_every_zone_is_read() {
+    let mut w = page(Form::Desk, (1920, 3000), 1.0, |_| ());
+    let mut side = mapper(&w).side().clone();
+    let best = mapper(&w).ordered()[0].entry.key.clone();
+    let entry = side.library.boards.iter_mut().find(|b| b.key == best).expect("one");
+    entry.stale = true;
+    entry.lines.clear();
+    entry.starters = (0..9).map(|k| vec![SCOUT, k]).collect();
+    entry.cards = BoardCards {
+        monsters: vec![SCOUT, 0],
+        set_monsters: vec![KNIGHT],
+        spells: vec![LAMP],
+        set: vec![WARD, WARD],
+        hand: vec![LAMP],
+        gy: vec![SCOUT, SCOUT, SCOUT],
+        banished: vec![KNIGHT],
+        under: vec![format!("{SCOUT}:{LAMP}+{WARD}"), "none:1".into(), format!("{KNIGHT}:")],
+        lp: 7_500,
+        tokens: vec!["Example Token".into()],
+    };
+    on(&mut w, |m, _, deck| m.give(deck, side));
+    w.settled();
+    assert!(!order(&w).contains(&best), "one of before is not listed");
+    w.click("mapper:tune");
+    w.click("mapper:stale");
+    let deck = goldfish_deck(&w.hands.app).main;
+    assert!(w.has("mapper:check") && !deck.is_empty(), "and every line can be played again");
+    on(&mut w, |m, _, _| m.selected = Some(best.clone()));
+    w.settled();
+    says(&w, "The deck or its effects changed since a run reached this board.");
+    says(&w, "No line found on the deck as it is: it was found on another version of the deck.");
+    assert!(!w.has("mapper:play:0") && !w.has("mapper:teach:0"));
+    let name = |card: i32| w.hands.app.builder.cards.by_id(CardId(card)).expect("one").name.clone();
+    for words in [
+        "Monsters \u{b7} 3".to_string(),
+        "Spells and Traps \u{b7} 3".into(),
+        "Hand \u{b7} 1".into(),
+        "GY \u{b7} 3".into(),
+        "Banished \u{b7} 1".into(),
+        format!("Under {}: {}, {}", name(SCOUT), name(LAMP), name(WARD)),
+        "7500 LP left".into(),
+        "Starters that reach it".into(),
+    ] {
+        says(&w, &words);
+    }
+    never(&w, &format!("Under {}: ", name(KNIGHT)));
+    assert!(w.said().iter().any(|s| s.starts_with("and ") && s.ends_with(" more")), "{:?}", w.said());
 }
