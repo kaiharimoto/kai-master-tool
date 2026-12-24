@@ -292,7 +292,7 @@ impl Host {
             },
             // A finger's: a desk offers none of them.
             Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
-                self.app.missing("Reading a deck's code");
+                self.app.note("That is a phone's to do");
             }
             Ask::Companion | Ask::Rotate | Ask::TakePhoto => {}
         }
@@ -306,9 +306,6 @@ impl Host {
                 self.export(&name, &bytes);
             }
             Ask::OpenGuide { html, .. } => self.export("guide.html", html.as_bytes()),
-            Ask::KeepFile { .. } => self.app.missing("Saving a copy"),
-            Ask::Show(_) => self.app.missing("Opening a file"),
-            Ask::ChooseFolder => self.app.missing("Choosing a folder"),
             Ask::ImportFile
             | Ask::ChoosePicture
             | Ask::ChooseTalk
@@ -318,13 +315,8 @@ impl Host {
             | Ask::Web { from: From::File, .. } => {
                 self.app.note("Drop the file on the window: there is no file dialog here");
             }
-            Ask::Copy { .. } => self.app.missing("Copying a deck"),
-            Ask::PastePicture => self.app.missing("Pasting a picture"),
-            Ask::PasteWords | Ask::PasteForAi => self.app.missing("Pasting words"),
-            Ask::DataFolder => self.app.missing("Opening the data folder"),
             Ask::Browse(url) => self.app.note(url),
-            Ask::OpenInstaller(_) => self.app.missing("Opening an installer"),
-            _ => self.app.missing("Reading a deck's code"),
+            _ => self.app.note("There is no system here to do that"),
         }
     }
 

@@ -21,7 +21,7 @@ use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::mapper::board_library::{self, BoardEntry, BoardLibrary};
 use neue_core::duel::mapper::board_query::{self, BoardFilter, BoardPreset, Ranked};
 use neue_core::duel::mapper::board_read::{BoardTraits, MORE_IS_BETTER};
-use neue_core::duel::mapper::compare::version_compare::MapCache;
+use neue_core::duel::mapper::compare::version_compare::{DeckChange, MapCache};
 use neue_core::duel::mapper::map_line::MapLine;
 use neue_core::duel::mapper::mapper::{self, MapperRun};
 use neue_core::duel::mapper::mapper_files::{self, MapperPresets, StarterRun};
@@ -244,6 +244,8 @@ pub struct Mappers {
     pub stress_starter: Option<Vec<i32>>,
     /// "Compare with…" is to open once its page is on show, read once.
     pub comparing: bool,
+    /// The change it is filled in with then (`preset`), read once.
+    pub change: Option<DeckChange>,
     compared: Option<Compared>,
     without: Option<Without>,
     ratios: Option<Ratios>,
@@ -308,6 +310,7 @@ impl Held for Mappers {
             stressed: HashMap::new(),
             stress_starter: None,
             comparing: false,
+            change: None,
             compared: None,
             without: None,
             ratios: None,

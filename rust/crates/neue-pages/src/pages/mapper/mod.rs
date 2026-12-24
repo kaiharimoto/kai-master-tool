@@ -18,6 +18,7 @@ use neue_core::duel::effects::goldfish::words::count;
 use neue_core::duel::mapper::board_query::BoardPreset;
 use neue_core::duel::mapper::board_read::HEADS;
 use neue_core::duel::mapper::compare::deck_coverage::DeckCoverage;
+use neue_core::duel::mapper::compare::version_compare::DeckChange;
 use neue_core::duel::mapper::mapper_view::{self, Moment, Order};
 use neue_core::duel::mapper::mapper_words;
 use neue_core::duel::mapper::starter_table::Row as StarterRow;
@@ -47,6 +48,12 @@ pub fn show_compare(app: &mut App, run: Option<&str>) {
         Some(run) => compare::show(app, None, true, Some(run.to_string())),
         None => compare::open(app, None, false),
     }
+}
+
+/// `compareChange(change)`: "Compare with…" opened on `change`, ready to run, once the page is on show.
+pub fn compare_change(app: &mut App, change: DeckChange) {
+    app.with(|m: &mut Mappers, _| (m.comparing, m.change) = (true, Some(change)));
+    app.go(PageId::Mapper, None);
 }
 
 /// "Search the ratios" as a scene opens it, with `swaps` of them searched here and now when there are any to.
@@ -728,8 +735,9 @@ impl Page for Mapper {
             crate::field::load(app);
             changed |= read(app) != was;
         }
-        if app.with(|m: &mut Mappers, _| std::mem::take(&mut m.comparing)) {
-            compare::open(app, None, false);
+        let asked = |m: &mut Mappers| (std::mem::take(&mut m.comparing), m.change.take());
+        if let (true, change) = app.with(|m: &mut Mappers, _| asked(m)) {
+            compare::open(app, change, false);
             changed = true;
         }
         if holder(app).is_some_and(|m| m.tab == Tab::Training) {

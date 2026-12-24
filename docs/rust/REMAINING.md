@@ -122,6 +122,7 @@ Then the pages.
 | ☑ | [R7.12](R7.md#r712-hearing-and-sounding) Hearing and sounding: the microphone, Whisper on the desk, Android's recogniser, reading aloud and the speaker | `neue/platform` | |
 | ☑ | R7.13 The builder's search pop-out, card lists, sets of groups, the groups in numbers, the deck that leans, and the phone's preview on the desk | `neue/builder` | R7.1a |
 | ☑ | [R7.14](R7.md#r714-the-apps-own-health) The app's own health: the minute line, the report, frame times, resting, keeping awake and memory | `neue/platform`, `perf` | R7.1a |
+| ☐ | R7.15 The last doors: what was shut between two pages until both were here, and a test of what is still said to be missing | `neue/builder`, `world`, `ai/reader` | R7.5, R7.6c, R7.7b, R7.9a |
 | ☐ | R7.2c The library of every card's full-size picture, its download and its row in Settings, and a card shown full screen, turning with the hand | `neue/art/ArtLibrary`, `builder/Showcase` | R7.2a |
 | ☐ | R7.8f Ai's face on the window: the bar, the panel, the box and each place Kotlin puts its mark; Chessy's ways in and her settings; the first setup's steps for Ai, the pictures, the World and the camera | `neue/ai/avatar`, `chessy`, `start` | R7.8e, R7.12 |
 | ☐ | R7.8g Every button that begins a conversation of its own kind, and a change Ai proposes, applied | `neue/ai`, `reader`, `present`, `shootout` | R7.8b, the panel's run |
@@ -129,7 +130,7 @@ Then the pages.
 | ☐ | R7.8i A course studied from its window: begun, paused, stopped, its exam, its review, its copy and its replays ([brief](../harness/briefs/r78i.md)) | `neue/ai/course` | R6.7e, R7.8b |
 | ☐ | R7.8j The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
 
-**What the app still says it has not got.** Counted on 24 December 2026 on `39a44602d` from the app's own words ("is not in this
+**What the app still says it has not got.** Counted on 24 December 2026 on `39a44602d`, and again on `2f3e2c70f`, from the app's own words ("is not in this
 version yet"), so that nothing is left at the end that nobody was building. A slice that brings one takes its words away.
 
 | What says so | With |
@@ -138,8 +139,7 @@ version yet"), so that nothing is left at the end that nobody was building. A sl
 | High-resolution art, and a card's *Full screen* | R7.2c, `rust-work/r72a-decks` |
 | Fine Tuning's lessons, writing the guide and a pass over it from the reader, updating it from a review, Shootout's interview, supervised and apprentice sessions, Ai's reading of the deck, judging the hands again, learning from a seminar | R7.8g, `improve/a`; applying a proposal, a drill's position and "what can you do?" are joined |
 | The player's guide and the siding guide; Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c` |
-| The Mapper's page, the Effects app, saving a puzzle, one more copy on the same hands | R7.5 |
-| The reader's own page in the Library, a player's conversation in a match, a tool of a connected app | R7.10d and R7.3f |
+| A player's conversation in a match, a key for a seat's connection, a tool of a connected app | R7.3f |
 | A course studied, its exam and its copy; a replay added | R7.8i, `rust-work/r76b` |
 | Seminars recorded, learnt from and written out | `rust-work/r712` |
 | The lab: two books side by side, a trial's chapter kept | R7.8j, `rust-work/r710a-sync` |
@@ -149,7 +149,11 @@ version yet"), so that nothing is left at the end that nobody was building. A sl
 | The Lounge from the duel's menu and its setup; the setup's step for it | R7.10c |
 | Speaking, talk mode, Speaking a command; the setup's steps for voice and seminars | `rust-work/r712` |
 | The operator's door: its hostname, its test, its address | R6.8b |
+| *Data folder* on Android, which wants the folder lent to the Files app | nobody yet |
 | *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. R8 takes the two rows away |
+
+`neue-pages/tests/not_here_yet.rs` holds every one of them, by its file and its words. A slice that brings one takes its line out
+there; one said anew needs a line there and an owner here. Empty, the app says it nowhere (R8's second step).
 
 **R7's proof** is each page's tests and shots, as R3 proved the builder.
 
