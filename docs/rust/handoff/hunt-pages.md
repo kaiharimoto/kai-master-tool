@@ -39,7 +39,12 @@
   session. Left of it: what is not a deck (the rest of B144).
 - **B699** (the lead's number and row): the pool's search is a `Field` like the rest. `BuilderState::search` keeps it in step with
   `query`, which scenes still set by itself; the shell's hands and keys do the rest, and `field_composing` is gone from the kit.
-- **Next**: the twenty runs of each test file under load, still going; the lead's next base; a last pass.
+- **B332** (what is typed to Ai reached the page) and **B333** (Kotlin's Siding kept a copy of the plans) are mended and with their readers.
+- **Red on the lead's 6bb918979, not from here**: `grouping`, `naming`, `duel_link` (a guest's take-back), `tools` (the world), `sync_pins`,
+  `tools_pins`. The lead is told.
+- **Next**: the lead's next base; then every test that writes in a field through `Hands::typed` (`window_ways`, `two_at_once`, `gestures`,
+  `webs` and `works_with` still hand whole words over); then each test file twenty times under load again (five rounds of the last
+  such run found nothing more); then a last pass.
 - **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
   beside it, and passed alone and in the whole file after. It leans on real time somewhere.
 - **Android's Java** (`NeueActivity`, the clipboard) was compiled against `android.jar` alone here; the APK's own build has not been run.
