@@ -9,12 +9,6 @@ use neue_core::kotlin::trim;
 
 /// The file under `rust/crates`, and what is said there: the words, or what is handed over in their place.
 const SAID: &[(&str, &str)] = &[
-    ("neue-android/src/asks.rs", "Choosing a presentation's file"),
-    ("neue-app/src/brains.rs", "Starting at login is not in this version yet"),
-    ("neue-pages/src/ai/course/replays.rs", "Adding a replay"),
-    ("neue-pages/src/ai/course/strip.rs", "Saving a copy of a course"),
-    ("neue-pages/src/ai/course/strip.rs", "Studying a course"),
-    ("neue-pages/src/ai/course/strip.rs", "The exam of a course"),
     ("neue-pages/src/ai/hands.rs", "Writing a card's effect"),
     ("neue-pages/src/ai/hands.rs", "\\u{201c}{}\\u{201d}"),
     ("neue-pages/src/ai/hands.rs", "what"),
@@ -27,7 +21,6 @@ const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/ai/state.rs", "Answering is not in this version yet"),
     ("neue-pages/src/ai/trust.rs", "Not in this version yet"),
     ("neue-pages/src/ai/tune.rs", "Learning from a seminar"),
-    ("neue-pages/src/ai/tune.rs", "Studying a course"),
     ("neue-pages/src/ai/voice.rs", "Not in this version yet"),
     ("neue-pages/src/ai/voice.rs", "Speaking is not in this version yet"),
     ("neue-pages/src/effects/coverage.rs", "Having an effect written"),
@@ -44,10 +37,6 @@ const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/pages/present/new.rs", "Building a presentation with {ai}"),
     ("neue-pages/src/pages/present/props/theme.rs", "&what"),
     ("neue-pages/src/pages/settings/lounge.rs", "Ai at the tables"),
-    (
-        "neue-pages/src/pages/settings/operator.rs",
-        "It reads and changes nothing: what it may do is not in this version yet",
-    ),
     ("neue-pages/src/pages/settings/operator.rs", "Keep Neue running"),
     ("neue-pages/src/pages/settings/operator.rs", "label, help"),
     ("neue-pages/src/pages/settings/rows.rs", ""),
@@ -63,7 +52,6 @@ const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/pages/settings/rows/assistant.rs", "Takeover"),
     ("neue-pages/src/pages/settings/rows/assistant.rs", "Who answers"),
     ("neue-pages/src/pages/settings/rows/assistant.rs", "label, &about(label, &name)"),
-    ("neue-pages/src/pages/settings/swarm.rs", "Start when you log in"),
     ("neue-pages/src/pages/world/mod.rs", "crate::pages::duel::ai_name(app).to_string().as_str()"),
     ("neue-pages/src/reader/pass.rs", "A writing pass"),
     ("neue-pages/src/reader/tools.rs", "what"),
@@ -77,14 +65,11 @@ const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/shootout/teach.rs", "An apprentice session with Ai"),
     ("neue-pages/src/start.rs", "Not in this version yet"),
     ("neue-pages/src/study/tools.rs", "{name} is not in this version of the app yet"),
-    (
-        "neue-pages/src/tools/code.rs",
-        "is a target: the goldfish's targets and the Mapper's presets are not in this version of the app yet",
-    ),
+    ("neue-pages/src/study/ways.rs", "An exam on a phone"),
     ("neue-pages/src/tools/mod.rs", "{name} is not in this version of the app yet"),
 ];
 
-const CRATES: [&str; 5] = ["neue-ai", "neue-android", "neue-app", "neue-host", "neue-pages"];
+const CRATES: [&str; 6] = ["neue-ai", "neue-android", "neue-app", "neue-host", "neue-pages", "neue-runs"];
 
 /// What says it: the app's own way of saying so, called with what is missing.
 const CALLS: [&str; 5] = ["app.missing(", " not_here(", "(not_here(", "tools::not_here(", "self.not_here("];

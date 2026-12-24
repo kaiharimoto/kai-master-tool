@@ -47,13 +47,16 @@ pub struct Brains {
     awake: Mutex<KeepAwake>,
 }
 
+/// What only where the app runs can say: its clock's zone, how a phone stays alive, how a computer starts the app at login.
+pub type Kept = (fn(i64) -> i64, Option<HoldsAwake>, Option<StartsAtLogin>);
+
 impl Brains {
     pub fn new(
         (wishes, beat): (Wishes, Beat),
         root: DataRoot,
         secrets: Secrets,
         books: BookLock,
-        (zone, phone, login): (fn(i64) -> i64, Option<HoldsAwake>, Option<StartsAtLogin>),
+        (zone, phone, login): Kept,
         learns: super::learning::Learning,
     ) -> Self {
         Self { wishes, beat, root, secrets, books, zone, phone, login, learns, awake: Mutex::default() }
