@@ -100,7 +100,9 @@ jobs:
           echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
       - name: Build the preview
-        run: NEUE_VERSION="$VERSION" cargo build --locked --release --package neue-app
+        env:
+          NEUE_VERSION: ${{ env.VERSION }}
+        run: cargo build --locked --release --package neue-app
 
       - name: FFmpeg, which films and draws a take
         run: packaging/ffmpeg.sh ${{ matrix.ffmpeg }} "$RUNNER_TEMP/ffmpeg"
@@ -192,7 +194,9 @@ jobs:
           cp target/release/neue-preview "$app/Contents/MacOS/"
           mkdir -p "$RUNNER_TEMP/out"
           arch=${{ matrix.name == 'macos-arm64' && 'arm64' || 'x64' }}
-          hdiutil create -volname "Neue (Rust preview)" -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO "$RUNNER_TEMP/out/neue-rs-preview-$VERSION-$arch.dmg"
+          # Its own guess of the room can be too small ("No space left on device"); what is left empty takes none in the file.
+          room=$(( $(du -sm "$RUNNER_TEMP/dmg" | cut -f1) + 100 ))
+          hdiutil create -size "${room}m" -volname "Neue (Rust preview)" -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO "$RUNNER_TEMP/out/neue-rs-preview-$VERSION-$arch.dmg"
 
       - name: One installer, and nothing else
         run: |

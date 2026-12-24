@@ -1,9 +1,8 @@
-# A DRAFT (docs/release/rust-release.md). It is not in .github/, so nothing can start it. The lead puts it there when R8 begins.
-#
 # Neue Master Tool, the Rust app, on both tracks at once: neue-v<version> (a pre-release, always) and v<version> (the APK's, and
-# so /releases/latest). Without `publish` it builds, packages and starts everything and keeps the files: a dry run.
+# so /releases/latest). What each step is for: docs/release/rust-release.md.
 #
-# A line marked R8 or JOIN waits for something that is not in the tree yet; the page lists them.
+# Without `publish` it builds, packages and starts everything, keeps the files as artifacts and ends there: the one job that may
+# write to the repository does not begin. A version tried so is not spent.
 name: Release Neue Master Tool (Rust)
 
 on:
@@ -14,7 +13,7 @@ on:
         required: true
         type: string
       publish:
-        description: 'Publish both releases (otherwise a dry run)'
+        description: 'Publish both releases. Off: a trial that ends before anything is released'
         type: boolean
         default: false
 
@@ -58,9 +57,11 @@ jobs:
           test -s "docs/releases/$VERSION.md" || { echo "::error::docs/releases/$VERSION.md is missing"; exit 1; }
           # The preview never goes out under the app's name: these two are what R8 changes last.
           if grep -q 'const TITLE: &str = "Neue (Rust preview)"' rust/crates/neue-app/src/main.rs; then echo "::error::the app still calls itself the preview"; exit 1; fi
+          test -x tools/lounge/page.sh || { echo "::error::the Lounge's page cannot be built"; exit 1; }
+          grep -rqs 'option_env!("GOOGLE_OAUTH_CLIENT_ID")' rust/crates || { echo "::error::Google's registration is not read: Drive would not sync"; exit 1; }
           if grep -q 'Track::PREVIEW' rust/crates/neue-pages/src/updates.rs rust/crates/neue-net/src/releases.rs; then echo "::error::the app still looks for the preview's updates"; exit 1; fi
 
-  # JOIN: tools/lounge/page.sh comes with the Lounge (docs/rust/LOUNGE-PAGE.md).
+  # docs/rust/LOUNGE-PAGE.md. A trial goes on without it until the Lounge is in the tree; `version` publishes nothing so.
   page:
     name: The Lounge's page
     needs: version
@@ -71,6 +72,7 @@ jobs:
       - name: Install the pinned toolchain and Emscripten
         run: |
           set -euo pipefail
+          test -x tools/lounge/page.sh || exit 0
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
           rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-emscripten --no-self-update
           git clone --quiet --depth 1 --branch 4.0.23 https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
@@ -78,6 +80,8 @@ jobs:
           "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.23
       - name: Build it
         run: |
+          mkdir -p rust/target/lounge-page
+          if [ ! -x tools/lounge/page.sh ]; then echo none > rust/target/lounge-page/none.txt; exit 0; fi
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           tools/lounge/page.sh
           test -s rust/target/lounge-page/index.html
@@ -145,7 +149,7 @@ jobs:
           name: lounge-page
           path: ${{ runner.temp }}/lounge-page
 
-      # JOIN: the registration is read with Google Drive's piece (rust-work/r67b-apps). Given to this step and no other.
+      # Google's registration is given to this step and no other.
       - name: Build the app
         working-directory: rust
         env:
@@ -154,10 +158,11 @@ jobs:
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
         run: |
           set -euo pipefail
-          test -n "$GOOGLE_OAUTH_CLIENT_ID" && test -n "$GOOGLE_OAUTH_CLIENT_SECRET" || { echo "::error::no Google registration: Drive would not sync"; exit 1; }
+          [ -n "$GOOGLE_OAUTH_CLIENT_ID" ] && [ -n "$GOOGLE_OAUTH_CLIENT_SECRET" ] || { echo "::error::no Google registration: Drive would not sync"; exit 1; }
           page="$RUNNER_TEMP/lounge-page"
           if [ "${{ matrix.name }}" = windows ]; then page=$(cygpath -w "$page"); fi
-          NEUE_LOUNGE_PAGE="$page" cargo build --locked --release --package neue-app
+          if [ -s "$RUNNER_TEMP/lounge-page/index.html" ]; then export NEUE_LOUNGE_PAGE="$page"; fi
+          cargo build --locked --release --package neue-app
 
       - name: FFmpeg, as Kotlin ships it
         run: rust/packaging/ffmpeg.sh ${{ matrix.ffmpeg }} "$RUNNER_TEMP/ffmpeg"
@@ -212,7 +217,7 @@ jobs:
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
         run: |
           set -euo pipefail
-          test -n "$GOOGLE_OAUTH_CLIENT_ID" && test -n "$GOOGLE_OAUTH_CLIENT_SECRET" || { echo "::error::no Google registration: Drive would not sync"; exit 1; }
+          [ -n "$GOOGLE_OAUTH_CLIENT_ID" ] && [ -n "$GOOGLE_OAUTH_CLIENT_SECRET" ] || { echo "::error::no Google registration: Drive would not sync"; exit 1; }
           gradle -p apk assembleTakesOver -PneueTakesOver="$VERSION" --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
           grep -q 'BUILD SUCCESSFUL' "$RUNNER_TEMP/build.log"
           mkdir -p "$RUNNER_TEMP/out"
@@ -306,10 +311,39 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash tools/release/start.sh android "$VERSION" out/*.apk
 
-  # On a dry run it collects and adds up, and publishes nothing.
+  # A trial ends here.
+  collect:
+    name: The five files and their sums
+    needs: [version, start-desk, start-apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: out
+          merge-multiple: true
+      - name: Five files by name, and their sums
+        working-directory: out
+        run: |
+          set -euo pipefail
+          for name in "neue-master-tool-$VERSION.msi" "neue-master-tool-$VERSION-arm64.dmg" "neue-master-tool-$VERSION-x64.dmg" "neue-master-tool-$VERSION.deb" "kai-master-tool-$VERSION.apk"; do test -s "$name"; done
+          test "$(ls | wc -l)" -eq 5
+          sha256sum -- * | tee "$RUNNER_TEMP/sums.txt"
+          { echo '```'; cat "$RUNNER_TEMP/sums.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sums
+          path: ${{ runner.temp }}/sums.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  # The one job that may write.
   publish:
     name: Both releases
-    needs: [version, start-desk, start-apk]
+    if: ${{ inputs.publish }}
+    needs: collect
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -326,18 +360,16 @@ jobs:
           pattern: package-*
           path: out
           merge-multiple: true
-      - name: Five files by name, and their sums
+      - uses: actions/download-artifact@v4
+        with:
+          name: sums
+          path: sums
+      - name: They are the files that were started
         working-directory: out
-        run: |
-          set -euo pipefail
-          for name in "neue-master-tool-$VERSION.msi" "neue-master-tool-$VERSION-arm64.dmg" "neue-master-tool-$VERSION-x64.dmg" "neue-master-tool-$VERSION.deb" "kai-master-tool-$VERSION.apk"; do test -s "$name"; done
-          test "$(ls | wc -l)" -eq 5
-          sha256sum -- * | tee "$RUNNER_TEMP/sums.txt"
-          { echo '```'; cat "$RUNNER_TEMP/sums.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        run: test "$(ls | wc -l)" -eq 5 && sha256sum --check ../sums/sums.txt
 
       # Nobody's app sees a draft. Both stand whole before either is shown.
       - name: Both as drafts
-        if: inputs.publish
         run: |
           set -euo pipefail
           notes="docs/releases/$VERSION.md"
@@ -346,24 +378,21 @@ jobs:
 
       # The app takes no installer whose sum it cannot check, and GitHub's own `digest` is the sum it checks it by.
       - name: GitHub holds what was built
-        if: inputs.publish
         run: |
           set -euo pipefail
           for tag in "neue-v$VERSION" "v$VERSION"; do
             gh release view "$tag" --json assets --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"'
           done | sort > "$RUNNER_TEMP/held.txt"
-          sort "$RUNNER_TEMP/sums.txt" | diff - "$RUNNER_TEMP/held.txt"
+          sort sums/sums.txt | diff - "$RUNNER_TEMP/held.txt"
 
       # The desk first. If the second fails, phones and tablets are merely not offered it yet.
       - name: Published
-        if: inputs.publish
         run: |
           set -euo pipefail
           gh release edit "neue-v$VERSION" --draft=false --prerelease --latest=false
           gh release edit "v$VERSION" --draft=false --latest
 
       - name: What the installed apps will read
-        if: inputs.publish
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "v$VERSION"

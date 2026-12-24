@@ -24,15 +24,23 @@ sync should not get theirs days apart.
 | 11 | **Published**: the desk's first, then the APK's | If the second fails, tablets are only not offered it yet |
 | 12 | **Read back** as the installed apps read them | The latest is the APK's, and the desk's is a pre-release with four files |
 
-Without `publish`, steps 3 to 9 run and nothing leaves the run: a dry run. Only the last job may write to the repository, and only the step that
-builds the program is given Google's registration.
+**Without `publish`, which is off unless it is ticked, steps 3 to 9 run and it ends there.** Steps 10 to 12 are a job of their own, the only one that may write
+to the repository, and it does not begin. A version tried so is not spent. Only the step that builds the program is given Google's registration.
+
+## Trying it
+
+    gh workflow run rust-release.yml --ref <branch> -f version=1.90.0
+
+Once it is in `.github/workflows/` on `main`, which GitHub asks of a workflow started by hand. The version has to be above both tracks' newest. The
+five files are the run's artifacts for seven days, the APK among them signed as the app is: it goes over an installed Neue, so nobody should install it from
+there.
 
 ## What has to be joined first
 
-Each of these is on another branch or not written. The draft marks the places with JOIN or R8.
+Each of these is on another branch or not written. A trial runs without the first three. With `publish`, the first job refuses while any of them is missing.
 
 - [ ] **The Lounge** (`tools/lounge/page.sh`, `neue-guest`; on `hunt/duel` today).
-- [ ] **Google's registration read by the build**: `neue_net::sign_in::registration`, on `rust-work/r67b-apps`.
+- [ ] **Google's registration read by the build**: `neue_net::sign_in::registration`, on `rust-work/r67b-apps`. A trial needs the two secrets all the same.
 - [ ] **R8's own changes**: the name in the window's title and the log, the update track (`Track::NEUE`), the data folder, the signed-in address
       (`neuemastertool`), and the APK's updater ([updates](UPDATES.md)).
 - [ ] **The new Android key**, if kai takes it. The `sign` job of [release-yml.patch](release-yml.patch) then stands between building the APK and starting it,
@@ -40,7 +48,7 @@ Each of these is on another branch or not written. The draft marks the places wi
 - [ ] **Signing on the Mac**, if kai pays for it ([signing](SIGNING.md)): `release-neue.yml`'s three steps, before the package is made.
 - [ ] **The licences** of what is inside. `THIRD-PARTY.txt` is in the packages now. `cargo xtask notices --check` has to pass on the joined tree.
 
-`release-rust-preview.yml` needs one line now: `NEUE_VERSION="$VERSION"` before its `cargo build`, or the preview calls itself 0.0.0.
+For the licences, `rust.yml` wants one line in its Linux job, after the tests: `cargo xtask notices --check` (in `rust/`).
 
 ## What was tried, and what was not
 
@@ -51,7 +59,7 @@ Each of these is on another branch or not written. The draft marks the places wi
 - FFmpeg inside the Windows and Mac packages has not been tried. **The switch trial's next run tries both.**
 - `start.sh linux`, here, with a real package: it passes, and refuses the same package under another version. Its Windows, Mac and Android halves have not run.
 - Steps 4, 6 and 7 are the switch trial's own, which passed on all five systems on 24 December.
-- Nothing else of the draft has run. **Make a dry run of it first.** It needs the file on `main`, since GitHub starts by hand only what is there.
+- Nothing else of the draft has run. **Try it first**, as above.
 
 ## Going back
 

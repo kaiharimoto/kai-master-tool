@@ -2,6 +2,7 @@
 //! (`crews/<conversation>/wrote.json`, this device's), offered for the person's Keep or Undo by task, and kept as it stands when
 //! the conversation's next crew begins, unless it rests on something from outside. What a task read there is [`Outside`]'s.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PENDING, PLAYBOOK, UNDONE};
@@ -57,6 +58,7 @@ pub struct Reviews {
     files: Arc<dyn Files>,
     turn: Mutex<()>,
     outside: Outside,
+    revision: AtomicU64,
 }
 
 impl std::fmt::Debug for Reviews {
@@ -69,11 +71,24 @@ impl Reviews {
     /// Those kept in `files`.
     #[must_use]
     pub fn new(files: Arc<dyn Files>) -> Self {
-        Self { outside: Outside::new(files.clone()), files, turn: Mutex::new(()) }
+        Self { outside: Outside::new(files.clone()), files, turn: Mutex::new(()), revision: AtomicU64::new(0) }
     }
 
     fn turn(&self) -> MutexGuard<'_, ()> {
         self.turn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `revision`: another whenever something was written or decided.
+    #[must_use]
+    pub fn revision(&self) -> u64 {
+        self.revision.load(Ordering::Acquire)
+    }
+
+    /// The writes of `of` written down as `text`.
+    fn put(&self, of: &str, text: &str) -> Result<(), String> {
+        self.files.write(&core::path(of), Some(text))?;
+        self.revision.fetch_add(1, Ordering::AcqRel);
+        Ok(())
     }
 
     /// What each task read from outside the app.
@@ -92,7 +107,7 @@ impl Reviews {
         let all = self.known(conversation)?;
         if all.iter().any(CrewWrite::pending) {
             let text = core::write(&core::settle(&all)).map_err(|why| why.what)?;
-            self.files.write(&core::path(conversation), Some(&text))?;
+            self.put(conversation, &text)?;
         }
         Ok(())
     }
@@ -185,7 +200,7 @@ impl Reviews {
             all.extend(written);
         }
         let text = core::write(&all).map_err(|why| why.what)?;
-        self.files.write(&core::path(by.crew), Some(&text))
+        self.put(by.crew, &text)
     }
 
     /// `launder(conversation, task)`: it read a deck's knowledge: the sources of every tainted write still waiting there are
@@ -216,7 +231,7 @@ impl Reviews {
 
     fn decide(&self, of: &str, all: &[CrewWrite], n: i32, (to, why): (&str, &str)) -> Result<(), String> {
         let text = core::write(&core::decide(all, n, to, why)).map_err(|why| why.what)?;
-        self.files.write(&core::path(of), Some(&text))
+        self.put(of, &text)
     }
 
     /// `undo(conversation, n)`: a write's own change taken back.
