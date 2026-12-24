@@ -45,6 +45,7 @@ fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: Stri
                 state.deck.isNotBlank() && site.orphan -> "“${state.title}” is up at ${SitePublish.shownAt(state)}, though its deck is deleted."
                 state.deck.isNotBlank() -> "“${state.title}” is up at ${SitePublish.shownAt(state)}."
                 state.repo.isNotBlank() -> "Nothing of yours is up at ${SitePublish.shownAt(state)}."
+                site.unread -> site.problem.orEmpty()
                 else -> "Not set up."
             },
         )

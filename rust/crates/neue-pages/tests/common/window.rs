@@ -127,6 +127,8 @@ impl Window {
         self.hands.clock += 1_000;
     }
 
+    /// Words typed a letter at a time as the window hands them over: each its key first, and the letter only where nothing took
+    /// the key.
     pub fn typed(&mut self, words: &str) {
         self.hands.typed(words);
     }

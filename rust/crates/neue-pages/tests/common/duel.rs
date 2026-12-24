@@ -212,6 +212,9 @@ impl Shot {
 
     /// The duel the shot is of, on the page.
     pub fn duelled(&self, framed: &mut Framed) {
+        if let Some(how) = self.arg("duel-match") {
+            super::matched::stand_at(framed, how);
+        }
         let Some(mode) = self.arg("duel") else { return };
         framed.app.update_settings(|s| {
             s.ai.enabled = self.arg("ai-off") == Some("false");

@@ -244,6 +244,48 @@ class MappersTest {
         assertEquals(listOf("{ not this version's", "{ not this version's"), files.map { it.readText() })
     }
 
+    /** Critic A's: two changes on their way when the file cannot be read: neither is shown as kept afterwards. */
+    @Test
+    fun twoChangesNeitherKeptAreNotShown() = runBlocking {
+        val nobodys = File("/proc/self/mem")
+        if (!nobodys.exists()) return@runBlocking
+        val effects = dir()
+        val m = opened(effects)
+        withContext(Dispatchers.Main) { m.savePreset("Negates")?.join() }
+        val f = File(effects, MapperPaths.presets("pond"))
+        f.renameTo(File(f.path + ".aside"))
+        Files.createSymbolicLink(f.toPath(), nobodys.toPath())
+        withContext(Dispatchers.Main) {
+            val a = m.savePreset("One")
+            val b = m.savePreset("Two")
+            a?.join()
+            b?.join()
+            assertEquals(listOf("Negates"), m.presets.presets.map { it.name })
+        }
+    }
+
+    /** Critic A's: a change that cannot be written (a full disk) is not shown as kept, and is said. */
+    @Test
+    fun aPresetThatCannotBeWrittenIsNotShownAsKept() = runBlocking {
+        val effects = dir()
+        val m = opened(effects)
+        withContext(Dispatchers.Main) { m.savePreset("Negates")?.join() }
+        val f = File(effects, MapperPaths.presets("pond"))
+        // What it is written through cannot be written: a folder stands in its place.
+        val inTheWay = File(f.parentFile, ".${f.name}.tmp")
+        assertTrue(inTheWay.mkdirs())
+        withContext(Dispatchers.Main) {
+            m.said = null
+            m.savePreset("One")?.join()
+            assertEquals(listOf("Negates"), m.presets.presets.map { it.name })
+            assertTrue("could not be written" in m.said.orEmpty(), m.said)
+            assertTrue(inTheWay.delete())
+            m.savePreset("Two")?.join()
+            assertEquals(listOf("Negates", "Two"), m.presets.presets.map { it.name })
+        }
+        assertEquals(listOf("Negates", "Two"), opened(effects).presets.presets.map { it.name })
+    }
+
     @Test
     fun aLinePlayedAgainOpensOnTheDuelPageAndADeletedDecksFolderGoes() = runBlocking {
         val effects = dir()

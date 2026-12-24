@@ -17,7 +17,9 @@ use neue_core::search::card_index::CardIndex;
 use super::decks::{before, lists_of, stale, unread};
 use super::numbers::region;
 use super::{Answer, Desk, Group, Reply};
+use crate::banlists::Banlists;
 use crate::library::{day, now};
+use crate::shell::App;
 
 /// The tool for banlists.
 pub(super) struct Banlist;
@@ -26,6 +28,16 @@ impl Group for Banlist {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
         (name == "banlist").then(|| banlist(desk, i))
     }
+}
+
+/// `wouldRead`: whether a call of `tool` would read the lists again first: one asked as of a day, when the ones kept are old.
+pub(super) fn would_read(app: &mut App, tool: &str, i: &Object) -> bool {
+    let day = tool_spec::string(i, "as_of").is_some_and(|day| !kotlin::is_blank(day));
+    if !matches!(tool, "validate_deck" | "hand_odds") || !day {
+        return false;
+    }
+    let region = region(app, tool_spec::string(i, "format")).unwrap_or(app.builder.format);
+    app.with(|lists: &mut Banlists, _| lists.due(region))
 }
 
 /// `cite(list)`: its source, as Yugipedia's licence asks.

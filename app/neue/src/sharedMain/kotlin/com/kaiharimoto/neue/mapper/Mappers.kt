@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishWords
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardEntry
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardFilter
+import com.kaiharimoto.mastertool.core.data.Changes
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardLibrary
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardPreset
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardQuery
@@ -255,34 +256,34 @@ class Mappers(private val effectsDir: File) {
         return setSuite(id) { it.remove(key) }
     }
 
-    private fun setSuite(id: String, change: (StressSuite) -> StressSuite): Job {
-        val before = suite
-        suite = change(before)
-        return changed(File(effectsDir, MapperPaths.suite(id)), "effects/" + MapperPaths.suite(id), StressSuite::decode, StressSuite(), change, StressSuite::encode) { kept ->
-            if (deckId == id) suite = kept ?: before
+    private fun setSuite(id: String, change: (StressSuite) -> StressSuite): Job =
+        changed(suiteMade, change, File(effectsDir, MapperPaths.suite(id)), "effects/" + MapperPaths.suite(id), StressSuite::decode, StressSuite(), StressSuite::encode) { of ->
+            if (of === suiteMade) suite = of.shown
         }
-    }
 
-    /** Changes made and not yet kept: what is on screen is ahead of the files while there are any. */
-    private var pending = 0
+    /** The open deck's suite and its presets as they were last known kept, with what was done to them since. */
+    private var suiteMade = Changes(StressSuite())
+    private var presetsMade = Changes(MapperPresets())
 
     /**
-     * [change] made to what [f] holds now, never to what was read of it when the deck was opened: one that could not be read
-     * then showed as empty, and would be written over with this change alone (B430). [then] is given what is kept, or null when
-     * the file cannot be read, which [said] says; not while a later change is on its way, which has its own.
+     * [change] made on screen at once, and to what [f] holds now, never to what was read of it when the deck was opened: one that
+     * could not be read then showed as empty, and would be written over with this change alone (B430). Refused, it is taken off
+     * the screen again, and [said] says why. [show] is told each time what [of] shows is another; [of] is one deck's alone.
      */
-    private fun <T : Any> changed(f: File, name: String, decode: (String) -> T?, none: T, change: (T) -> T, encode: (T) -> String, then: (T?) -> Unit): Job {
-        pending++
+    private fun <T : Any> changed(of: Changes<T>, change: (T) -> T, f: File, name: String, decode: (String) -> T?, none: T, encode: (T) -> String, show: (Changes<T>) -> Unit): Job {
+        of.make(change)
+        show(of)
         return scope.launch {
-            val kept = try {
-                work.withLock { withContext(Dispatchers.IO) { change(FileToChange.read(f, name, decode) ?: none).also { atomic(f, encode(it)) } } }
-            } catch (e: UnreadableFile) {
-                said = e.message
-                null
-            } finally {
-                pending--
+            try {
+                of.known(work.withLock { withContext(Dispatchers.IO) { change(FileToChange.read(f, name, decode) ?: none).also { atomic(f, encode(it)) } } }, listOf(change))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // One that could not be read, or written (a full disk): not kept, so not shown as kept.
+                said = if (e is UnreadableFile) e.message else "That could not be written just now (is the disk full?), so it was not kept. Try again in a moment."
+                of.dropped(listOf(change))
             }
-            if (kept == null || pending == 0) then(kept)
+            show(of)
         }
     }
 
@@ -599,8 +600,13 @@ class Mappers(private val effectsDir: File) {
             }
             if (deckId != id) return@launch
             sides = s
-            presets = p
-            suite = kept
+            // Another deck's changes on their way end with that deck's; this one's stay on the screen.
+            if (!loaded) {
+                presetsMade = Changes(p)
+                suiteMade = Changes(kept)
+            }
+            presets = presetsMade.known(p)
+            suite = suiteMade.known(kept)
             if (!loaded) query = p.byId(p.chosen) ?: BoardPreset.DEFAULT
             loaded = true
             revision++
@@ -840,13 +846,10 @@ class Mappers(private val effectsDir: File) {
         if (presets.chosen != pid) setPresets(id) { it.copy(chosen = pid) }
     }
 
-    private fun setPresets(id: String, change: (MapperPresets) -> MapperPresets): Job {
-        val before = presets
-        presets = change(before)
-        return changed(File(effectsDir, MapperPaths.presets(id)), "effects/" + MapperPaths.presets(id), MapperPresets::decode, MapperPresets(), change, MapperPresets::encode) { kept ->
-            if (deckId == id) presets = kept ?: before
+    private fun setPresets(id: String, change: (MapperPresets) -> MapperPresets): Job =
+        changed(presetsMade, change, File(effectsDir, MapperPaths.presets(id)), "effects/" + MapperPaths.presets(id), MapperPresets::decode, MapperPresets(), MapperPresets::encode) { of ->
+            if (of === presetsMade) presets = of.shown
         }
-    }
 
     /** [text] written to [f] through a file beside it, so a reader never sees half a file. */
     private fun atomic(f: File, text: String) {

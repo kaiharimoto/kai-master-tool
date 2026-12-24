@@ -1,0 +1,15 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "files": {
+  "ai/USER.md": "# About you\n\n- Goals: Win a local in spring\n- Goals: Learn to go second\n- Preferences: Short answers, and the reason after\n- How you play: Slowly, and out loud\n- Something else worth knowing\n",
+  "ai/MEMORY.md": "# Notes\n\n- Asks before long work\n- Likes tables\n",
+  "ai/skills/tune-siding/SKILL.md": "---\nname: tune-siding\ndescription: Tunes a side deck\n---\nLook at the field first.\n"
+ },
+ "open": "notes"
+}
