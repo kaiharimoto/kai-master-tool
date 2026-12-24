@@ -388,8 +388,8 @@ impl App {
     /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
-        neue_pages::lounge::center::shut(&mut self.host.app);
         self.host.closing();
+        neue_pages::lounge::center::shut(&mut self.host.app);
         if let Some(operator) = &self.operator {
             operator.close();
         }
@@ -958,7 +958,7 @@ mod tests {
     #[test]
     fn the_window_tells_the_host_what_it_hears() {
         for line in [
-            "WindowEvent::Focused(focused) => self.host.set_focused(focused),",
+            "                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",

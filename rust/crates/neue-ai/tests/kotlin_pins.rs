@@ -134,7 +134,7 @@ const PINS: &[(&str, &[&str])] = &[
         &[
             "desk?.takeIf { it.door != f.door }?.let",
             "if (following) RemoteNotices.between(before, f).forEach(notify)",
-            "val going = connected && RemoteNotices.going(feed)",
+            "val going = following && connected && RemoteNotices.going(feed)",
             "val code = RemotePairing.read(text) ?: return@withContext \"That is not a code from Neue's Remote on a computer.\"",
             "val got = if (home.isSuccess || d.door.isBlank()) home else",
             "val words = RemoteMessages.words(m, name(), asked)",

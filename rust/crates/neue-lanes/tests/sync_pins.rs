@@ -10,6 +10,23 @@ use std::path::PathBuf;
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
     (
+        "neue_android::awake",
+        "app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Platform.android.kt",
+        &[
+            "if (on) { holds.remove(key); holds[key] = title to line } else holds.remove(key)",
+            "val shown = holds.values.lastOrNull()",
+        ],
+    ),
+    (
+        "neue_net::sign_in::registration",
+        "app/core/build.gradle.kts",
+        &[
+            "val clean = { raw: String -> raw.filter { it.isLetterOrDigit() || it in \"._-\" } }",
+            "val id = providers.environmentVariable(\"GOOGLE_OAUTH_CLIENT_ID\").orElse(\"\").map(clean)",
+            "val secret = providers.environmentVariable(\"GOOGLE_OAUTH_CLIENT_SECRET\").orElse(\"\").map(clean)",
+        ],
+    ),
+    (
         "neue_pages::pages::settings::sync",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncSettings.kt",
         &[
@@ -77,6 +94,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::sync::centre",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncCenter.kt",
         &[
+            "guideArt = GuideArtTransfers(guideArt.sent + files.guideArt.sent, guideArt.received + files.guideArt.received, files.guideArt.failed)",
             "private val dir = File(Platform.dataDir, \"sync\")",
             "private val memory = SyncMemory(dir) { DamagedDatabase.names() + UnreadDocuments.names() }",
             "private val seen = SeenTimes(File(dir, \"seen.json\")) { h.deps.now() }",
@@ -221,6 +239,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::sync::{items, seen, memory, window}",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt",
         &[
+            "if (guideArt.received > 0) {",
             "private val art = File(Platform.dataDir, \"custom-art\")",
             "private val present = File(Platform.dataDir, \"present\")",
             "private val duel = File(Platform.dataDir, \"duel\")",
@@ -310,6 +329,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::sync::items (a guide's files)",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/GuideSyncFiles.kt",
         &[
+            "} else if (!art.installed(id)) {",
+            "val installed = optional { store.read(blob)?.let { art.installSynced(id, it) } }",
             "data class GuideArtTransfers(val sent: Int = 0, val received: Int = 0, val failed: Int = 0)",
             "private fun <T> locked(path: String, block: (Path) -> T): T {",
             "val file = files.file(path.removePrefix(\"ai/\")).toPath()",
