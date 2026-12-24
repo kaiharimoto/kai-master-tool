@@ -372,5 +372,6 @@ security session's.
 - **release-prep/installs `2dd9e93f8`** (a link inside the folder is named, and stops the start): yes once `seminar-audio` is in its
   list. Need not return. A Windows junction is still to be tried.
 - **improve/a `b5c793ebf`** (B731): yes. Should, for Rust too: Undo clears a Keep whose guide already stands as it was before.
+- **release-prep/security `e5908bf4b`, `df8f4fc29`**: yes; the should on `00be10f30` is done.
 
 Nothing is waiting to be read.
