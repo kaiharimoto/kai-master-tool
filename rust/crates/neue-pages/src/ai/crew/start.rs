@@ -1,9 +1,10 @@
 //! A crew started by the person (`CrewStart.kt`): what to do, a preset to start from, the budget, who orchestrates and what
 //! each agent runs on, read by core's `CrewForm`. What a crew may do and spend is set here and nowhere else, and only the
-//! person's press on Start begins one. The crew is not here yet, so Start says so and nothing is begun.
+//! person's press on Start begins one. What each route comes to is read by whoever runs the crews, away from the window; the
+//! dialog stays, with its brief, until the crew has begun.
 
 use neue_core::ai::crew::crew_form::{self, Fields, OFFERED};
-use neue_core::ai::crew::routes::{self, CUSTOM, PRESETS, ROLES, Resolved};
+use neue_core::ai::crew::routes::{self, CUSTOM, ROLES, Resolved};
 use neue_core::ai::crew::run_profile::{CLOCK, DOLLARS, FREE_HAND, LOOK_ONLY, OVERNIGHT, PLAN, RunProfile, STUDY};
 use neue_core::ai::providers::model_names;
 use neue_core::ai::providers::prices;
@@ -11,7 +12,7 @@ use neue_core::ai::providers::providers;
 use neue_core::ai::tool_tiers::{ALLOW, ASK, OFF};
 use neue_core::duel::effects::fx_asks;
 use neue_core::kotlin;
-use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::{AiConnection, RoutePrefs};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
@@ -19,12 +20,15 @@ use neue_kit::press::Press;
 use super::route;
 use crate::ai::AiState;
 use crate::ai::context::{form, labelled};
+use crate::ai::crews::{self, Routed};
+use crate::ai::hands;
 use crate::ai::offered::Offered;
 use crate::ai::quick;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
+use crate::shell::{After, App, Dialog, Drawn, Field};
 use crate::webs::Webs;
+use crate::work::{Came, Work};
 
 const CANCEL: &str = "ai:start:cancel";
 const START: &str = "ai:start:start";
@@ -74,6 +78,21 @@ struct Start {
     writing: Option<Writing>,
     /// What each kind of agent came to when a crew was last begun, by the preset.
     seen: routes::Seen,
+    /// The routes as whoever runs the crews resolved them, for the settings they were read under; none until they have come.
+    routed: Option<Routed>,
+    read_for: Option<Under>,
+    reading: Option<Work<Option<Routed>>>,
+    /// The start under way, and why the last one began nothing.
+    starting: Option<Work<Result<(), String>>>,
+    refused: Option<String>,
+}
+
+/// The settings a route is resolved by.
+type Under = (Option<AiConnection>, RoutePrefs, Vec<(String, String)>);
+
+fn under(app: &App) -> Under {
+    let ai = &app.settings().ai;
+    (ai.connection().cloned(), ai.routes.clone(), ai.route_connections.0.clone())
 }
 
 /// The dialog opened, on what Ai proposed where it did.
@@ -98,6 +117,11 @@ pub fn open(app: &mut App, proposal: Option<Proposal>) {
         offered: Offered::default(),
         writing: None,
         seen: routes::read_seen(seen.and_then(|text| String::from_utf8(text).ok()).as_deref()),
+        routed: None,
+        read_for: None,
+        reading: None,
+        starting: None,
+        refused: None,
     });
 }
 
@@ -158,12 +182,13 @@ struct Read {
     profile: Result<RunProfile, String>,
     /// Why it cannot start.
     why: Option<String>,
+    fields: Fields,
 }
 
 impl Start {
-    /// Each kind of agent's connection and model as they come to now. The connections' own lists of models are not asked for
-    /// here yet, so a family is known only where none is needed.
-    fn routes(app: &App) -> Vec<(&'static str, Resolved)> {
+    /// Each kind of agent's connection and model by the settings alone, where nobody runs crews: a family is known only where
+    /// no provider's list is needed.
+    fn by_settings(app: &App) -> Vec<(&'static str, Resolved)> {
         let ai = &app.settings().ai;
         let Some(panel) = ai.connection() else { return Vec::new() };
         let of = |role: &'static str| {
@@ -174,10 +199,15 @@ impl Start {
     }
 
     fn read(&self, app: &App) -> Read {
-        let routes = Self::routes(app);
         let connection = app.settings().ai.connection();
-        let all: Vec<Resolved> = routes.iter().map(|(_, to)| to.clone()).collect();
-        let (priced, plan) = connection.map_or((false, false), |panel| routes::budgetable(panel, &all));
+        let (routes, priced, plan) = if crews::here(app) {
+            self.routed.clone().map(|of| (of.roles, of.priced, of.plan)).unwrap_or_default()
+        } else {
+            let routes = Self::by_settings(app);
+            let all: Vec<Resolved> = routes.iter().map(|(_, to)| to.clone()).collect();
+            let (priced, plan) = connection.map_or((false, false), |panel| routes::budgetable(panel, &all));
+            (routes, priced, plan)
+        };
         let deck = app.builder.deck_id.clone();
         let web = app.held::<Webs>().and_then(|webs| webs.library().web_of(deck.as_deref())).map(|web| web.id.clone());
         let fields = Fields {
@@ -193,6 +223,7 @@ impl Start {
             inside_only: self.inside,
         };
         let profile = crew_form::read(&fields, priced, plan);
+        let reads = crews::here(app) && self.routed.is_none();
         let unrouted = routes.iter().find_map(|(role, to)| match to {
             Resolved::Not(why) => Some(format!("The {role}s' model: {why}")),
             Resolved::To(_) => None,
@@ -203,10 +234,64 @@ impl Start {
             Some("Set up a connection first.".to_string())
         } else if app.held::<AiState>().is_some_and(AiState::running) {
             Some("Wait for the answer under way.".to_string())
+        } else if self.starting.is_some() {
+            Some("Starting\u{2026}".to_string())
+        } else if reads {
+            Some("Reading what each resolves to\u{2026}".to_string())
         } else {
             unrouted.or_else(|| profile.as_ref().err().cloned())
         };
-        Read { routes, profile, why }
+        Read { routes, profile, why, fields }
+    }
+
+    /// Start, once: whoever runs the crews resolves the routes again and reads the form by them, away from the window.
+    fn start(&mut self, app: &mut App, fields: Fields) {
+        let Some(engine) = crews::engine(app) else {
+            app.missing("A swarm");
+            return;
+        };
+        self.refused = None;
+        match Work::begin("ai-crew-start", app.waker.clone(), move |_, tell| tell.say(engine.start(&fields))) {
+            Ok(work) => self.starting = Some(work),
+            Err(why) => self.refused = Some(why),
+        }
+    }
+
+    /// What was read of the routes and what came of the start, taken in. Whether any was.
+    fn hears(&mut self, app: &mut App) -> bool {
+        let mut any = false;
+        if let Some(came) = self.starting.as_ref().and_then(Work::next) {
+            any = true;
+            self.starting = None;
+            match came {
+                Came::Found(Ok(())) => {
+                    hands::set_open(app, true);
+                    app.finish_dialog();
+                }
+                Came::Found(Err(why)) | Came::Died(why) => self.refused = Some(why),
+                Came::Over => {}
+            }
+        }
+        if let Some(came) = self.reading.as_ref().and_then(Work::next) {
+            any = true;
+            self.reading = None;
+            // One that broke down is said by the routes, which come to nothing: never by a wait without end.
+            self.routed = Some(if let Came::Found(Some(routed)) = came { routed } else { Routed::default() });
+        }
+        let now = under(app);
+        if self.read_for.as_ref() != Some(&now)
+            && let Some(engine) = crews::engine(app)
+        {
+            self.read_for = Some(now);
+            self.routed = None;
+            any = true;
+            let read = Work::begin("ai-crew-routes", app.waker.clone(), move |_, tell| tell.say(engine.routed()));
+            self.reading = read.ok();
+            if self.reading.is_none() {
+                self.routed = Some(Routed::default());
+            }
+        }
+        any
     }
 
     fn chosen(kit: &Kit, of: &str, words: &[&'static str], now: Option<usize>) -> Node {
@@ -238,7 +323,7 @@ impl Start {
             _ => {}
         }
         // Why Start waits, under the budget it is about.
-        let why = read.profile.as_ref().err().filter(|_| !kotlin::is_blank(&self.brief));
+        let why = self.refused.as_ref().or(read.profile.as_ref().err()).filter(|_| !kotlin::is_blank(&self.brief));
         holds.extend(why.map(|why| kit.words(why, false, false)));
         let about = "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. \
                      What a run used is never refunded: Undo takes back what it wrote, not what it spent.";
@@ -272,7 +357,7 @@ impl Start {
         let all = format!("{} \u{b7} Settings \u{203a} Ai \u{203a} Agents' models", routes::words(preset));
         let mut holds = vec![
             kit.words(&all, false, true),
-            kit.choice_menu(short(preset)).pressing(Press::labelled(AGENTS, "agents' models")),
+            kit.choice_menu(route::short(preset)).pressing(Press::labelled(AGENTS, "agents' models")),
         ];
         if preset == CUSTOM {
             let above = kit.px(6.0);
@@ -390,11 +475,6 @@ impl Start {
 }
 
 /// A preset of the agents' models, by the words before what it means.
-fn short(preset: &str) -> &str {
-    let words = routes::words(preset);
-    words.split_once(':').map_or(words, |(name, _)| name)
-}
-
 /// What so many cards' effects would cost on the connection in use, as the Effects app says it.
 fn effects_cost(app: &App, cards: usize) -> String {
     let asked = app.held::<AiState>().map(|ai| &ai.asked);
@@ -464,22 +544,7 @@ impl Dialog for Start {
             }
             AGENTS => {
                 self.writing = None;
-                let now = app.settings().ai.routes.preset.clone();
-                let rows = PRESETS.iter().map(|preset| {
-                    let to = (*preset).to_string();
-                    Row::new(*preset, short(preset), move |app: &mut App| {
-                        app.update_settings(|s| {
-                            // One's own start from what was chosen before.
-                            if to == CUSTOM {
-                                s.ai.routes = s.ai.routes.custom();
-                            } else {
-                                s.ai.routes.preset.clone_from(&to);
-                            }
-                        });
-                    })
-                    .chosen(*preset == now)
-                });
-                app.menu = Some(Menu::new("ai-agents", drawn.under_choice(name), rows.collect()));
+                app.menu = Some(route::presets(app, drawn.under_choice(name)));
             }
             _ if route::chose(app, drawn, name, &mut self.writing) => {}
             _ => return self.chose(app, name),
@@ -508,8 +573,11 @@ impl Dialog for Start {
                     self.inside = way == 0;
                 } else if name == quick::USE {
                     self.use_typed(app);
-                } else if name == START && self.read(app).why.is_none() {
-                    app.missing("A swarm");
+                } else if name == START {
+                    let read = self.read(app);
+                    if read.why.is_none() {
+                        self.start(app, read.fields);
+                    }
                 }
                 return After::Stays;
             }
@@ -545,6 +613,7 @@ impl Dialog for Start {
         if changed && self.writing.is_none() {
             self.typed = model;
         }
-        self.offered.lives(app) || changed
+        let heard = self.hears(app);
+        self.offered.lives(app) || changed || heard
     }
 }

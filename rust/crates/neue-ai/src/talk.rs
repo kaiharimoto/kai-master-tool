@@ -748,7 +748,7 @@ impl Running {
             None
         } else {
             let from = usize::try_from(session.summarized).unwrap_or(0);
-            self.summary(&session, &connection, &mut *model, (from, session.turns.len()), None)?
+            self.summary(&session, &connection, &mut *model, (from, session.turns.len()), None, false)?
         };
         self.shared.on(|_, heard| heard.told.push_back(Told::Summed(summary)))
     }
@@ -808,7 +808,7 @@ impl Running {
         let Some(cut) = compaction::cut_at(&session.turns, keep, from).filter(|cut| *cut > from) else {
             return ControlFlow::Continue(());
         };
-        let Some(summary) = self.summary(&session, connection, model, (from, cut), forced)? else {
+        let Some(summary) = self.summary(&session, connection, model, (from, cut), forced, forced.is_none())? else {
             return ControlFlow::Continue(());
         };
         let standing = desk.standing(&session);
@@ -821,7 +821,8 @@ impl Running {
     }
 
     /// `summarise(…)`: the turns `from..to` with what was summarised before, in the model's own words, a piece at a time with
-    /// the summary carried along; none when a piece could not be, rather than one with a hole in it.
+    /// the summary carried along; none when a piece could not be, rather than one with a hole in it. As `root`, made inside the
+    /// conversation's own answer, its crew's budget is spent by it as by a round (B443).
     fn summary(
         &self,
         session: &AiSession,
@@ -829,6 +830,7 @@ impl Running {
         model: &mut dyn ModelBackend,
         (from, to): (usize, usize),
         focus: Option<&str>,
+        root: bool,
     ) -> ControlFlow<(), Option<String>> {
         const DOING: &str = "Summarising the start of this conversation to fit";
         let status = |words: String| self.shared.tell(AgentEvent::Status(words));
@@ -851,7 +853,7 @@ impl Running {
             request.effort = "low".to_string();
             // A run of its own in the traces: a summary costs time and tokens too.
             self.traced("compact", &session.id, connection)?;
-            let mut said = String::new();
+            let (mut said, mut spent) = (String::new(), None);
             model.turn(&request, None, &mut |event| {
                 self.shared.on(|shared, heard| {
                     if let Some(trace) = &heard.trace {
@@ -860,6 +862,7 @@ impl Running {
                     let BackendEvent::Finished { turn, usage, text, .. } = event else { return };
                     said = turn.map(|t| t.text()).filter(|t| !kotlin::is_blank(t)).unwrap_or(text);
                     if let Some(usage) = usage {
+                        spent = Some(usage.clone());
                         heard.session.usage = heard.session.usage.plus(&priced(usage, &heard.session, connection));
                         shared.commit(heard);
                     }
@@ -870,6 +873,12 @@ impl Running {
                     trace.end(false);
                 }
             })?;
+            let spent = spent.filter(|_| root).zip(self.shared.crews.as_ref());
+            if let Some(Err(_)) =
+                spent.map(|(spent, crews)| crews.root_spent(&session.id, &spent, connection, &self.stop))
+            {
+                return ControlFlow::Break(());
+            }
             if kotlin::is_blank(&said) {
                 status(String::new())?;
                 return ControlFlow::Continue(None);

@@ -7,10 +7,13 @@ use std::sync::Arc;
 use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::chat::AiSession;
 use neue_core::ai::queued::Queued;
-use neue_core::model::card::CardId;
+use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
+pub use neue_core::ai::asked::Asked;
+
 use crate::shell::Waker;
+use crate::tools::Calls;
 
 /// What a run is begun with.
 pub struct Begin {
@@ -20,10 +23,28 @@ pub struct Begin {
     pub connection: AiConnection,
     /// The settings as they stand now: how hard it thinks, what it may do, whether it may read the web.
     pub prefs: AiPrefs,
+    /// What it is to do.
+    pub work: Work,
+    /// Every tool there is here; which are offered is the run's to work out.
+    pub tools: Vec<ToolSpec>,
+    /// The way to them, which are answered on the window's thread.
+    pub calls: Calls,
     /// The messages waiting for its next step.
     pub inbox: Arc<dyn Inbox>,
     /// Called, from any thread, when [`Run::next`] has something.
     pub waker: Waker,
+}
+
+/// What a run is to do.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Work {
+    /// The conversation's last message answered.
+    #[default]
+    Answer,
+    /// `compactNow(focus)`: its start summed up, all but the last few exchanges, keeping what the person named.
+    Summary(Option<String>),
+    /// `startFresh()`: all of it summed up for a new conversation, told as [`Told::Summed`].
+    Fresh,
 }
 
 /// The messages the person sent while the run works (`AgentLoop`'s inbox).
@@ -31,33 +52,6 @@ pub trait Inbox: Send + Sync {
     /// Those that may be read at this step, taken off the queue: from the front, up to the first with pictures. Called from
     /// the run's own thread, between its steps, and never after [`Run::stop`] has returned.
     fn take(&self) -> Vec<Queued>;
-}
-
-/// Something the run waits on the person for.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Asked {
-    /// Whether to do it (`Confirm`).
-    Confirm {
-        /// What, in a line.
-        title: String,
-        /// What it would do.
-        detail: String,
-        /// The word for doing it.
-        action: String,
-    },
-    /// A question of Ai's (`ask_user`).
-    Question {
-        /// The question.
-        question: String,
-        /// Its answers to choose from.
-        options: Vec<String>,
-        /// Whether more than one may be chosen.
-        multiple: bool,
-        /// The cards it is about.
-        cards: Vec<CardId>,
-        /// What Ai understood so far.
-        heard: Vec<String>,
-    },
 }
 
 /// The person's answer to an [`Asked`].
@@ -93,6 +87,8 @@ pub enum Told {
         /// What.
         what: Asked,
     },
+    /// What a conversation asked for [`Work::Fresh`] comes to; none when it could not be summed up.
+    Summed(Option<String>),
     /// The last of a run that was not stopped, after its last [`Told::Session`].
     Over {
         /// What went wrong, when it did.
@@ -130,4 +126,14 @@ pub trait Run {
 
     /// Whether the connection it runs on reads the queue at its next step; one that does not is sent it at the end.
     fn reads_queue(&self) -> bool;
+
+    /// Whether a connection's model runs its own loop (a plan's command-line app), so that what the tools did is told by them and not by
+    /// the run.
+    fn own_loop(&self, _: &AiConnection) -> bool {
+        false
+    }
+
+    /// `from`'s summary begins `to`: what the one read from outside the app is the other's too (`CrewReviews.carry`). Called
+    /// before `to` is answered.
+    fn carries(&mut self, _from: &str, _to: &str) {}
 }

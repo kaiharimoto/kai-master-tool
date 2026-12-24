@@ -938,6 +938,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/Concede.kt",
         &[
             "if (!duels.canConcede) return",
+            "Words(duelOverWords(s, end), medium = true)",
+            "h.afterDuel?.let { Words(it, quiet = true) }",
             "Action(\"Concede\", { sure = true }, Modifier.flushStart(), opens = true)",
             "Words(\"Concede the duel?\", Modifier.padding(start = 8.dp, end = 8.dp), maxLines = 1)",
             "Action(\"Keep playing\", { sure = false })",
@@ -1109,7 +1111,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "override val keysHere: Boolean get() = h.neue.page == Page.DUEL && !h.neue.hasTop && !h.overlays.isOpen",
             "override val foil: String get() = h.neue.prefs.foil",
             "override fun updateDuelPrefs(change: (DuelPrefs) -> DuelPrefs) = h.neue.update { it.copy(duel = change(it.duel)) }",
-            "if (h.duel.role == null) \"New duel starts another; Undo takes it back.\" else null",
+            "if (h.duel.role == null && !h.duel.spectating) \"New duel starts another; Undo takes it back.\" else null",
         ],
     ),
     (
