@@ -3,6 +3,7 @@
 //! person's press on Start begins one. What each route comes to is read by whoever runs the crews, away from the window; the
 //! dialog stays, with its brief, until the crew has begun.
 
+use crate::effects;
 use neue_core::ai::crew::crew_form::{self, Fields, OFFERED};
 use neue_core::ai::crew::routes::{self, CUSTOM, ROLES, Resolved};
 use neue_core::ai::crew::run_profile::{CLOCK, DOLLARS, FREE_HAND, LOOK_ONLY, OVERNIGHT, PLAN, RunProfile, STUDY};
@@ -477,7 +478,7 @@ impl Start {
 /// A preset of the agents' models, by the words before what it means.
 /// What so many cards' effects would cost on the connection in use, as the Effects app says it.
 fn effects_cost(app: &App, cards: usize) -> String {
-    let asked = app.held::<AiState>().map(|ai| &ai.asked);
+    let asked = effects::asked(app).or_else(|| app.held::<AiState>().map(|ai| &ai.asked));
     let connection = app.settings().ai.connection();
     let model = connection.map(|c| c.model.as_str());
     let per = fx_asks::per_card(asked.unwrap_or(&fx_asks::FxAsked::default()), model);

@@ -445,12 +445,11 @@ fn what_is_ais_in_it_says_so_and_is_gone_with_ai() {
     open_from_the_menu(&mut t, &format!("{name} and combos…"));
     assert!(t.window.says(&format!("{name} at the table")));
     assert!(t.window.mentions("is not in this version yet"));
-    t.click("duel:combo:write");
-    assert!(t.note().contains("is not in this version yet"), "{}", t.note());
+    assert_eq!(t.window.why_not("duel:combo:write:0").as_deref(), Some("No card of the deck is named in it"));
     t.key("escape");
     t.window.hands.app.update_settings(|s| s.ai.enabled = false);
     open_from_the_menu(&mut t, "Combos…");
-    assert!(!t.window.mentions("not in this version") && !t.window.has("duel:combo:write"));
+    assert!(!t.window.mentions("not in this version") && !t.window.has("duel:combo:write:0"));
     assert!(t.window.has(RUN));
 }
 

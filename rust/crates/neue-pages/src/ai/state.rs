@@ -1,6 +1,7 @@
 //! What Ai's panel knows (`AiState.kt`, `AiRun.kt`): the conversation on screen, the message being written, what the run is
 //! doing, what it waits on the person for, and what is open. It is the app's, whatever page is on show.
 
+use crate::effects::Effects;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -219,6 +220,8 @@ pub struct AiState {
     pub(super) renamed: Option<String>,
     /// The conversation being answered, while one is.
     answering: Option<String>,
+    /// The conversation whose answer was stopped, until the library of effects has heard of it.
+    pub(crate) stopped: Option<String>,
     /// What the run under way is to do, and how many messages were summed up as it began.
     does: (Work, i32),
     /// A summary asked for while it answered (`pendingCompact`), and what it must keep: made once the answer is done.
@@ -515,7 +518,7 @@ impl AiState {
     }
 
     /// A conversation of `mode` begun and on screen, nothing said in it yet. Its id; none with no connection.
-    fn opens(&mut self, app: &mut App, mode: &str, deck: Option<(String, String)>) -> Option<String> {
+    pub(crate) fn opens(&mut self, app: &mut App, mode: &str, deck: Option<(String, String)>) -> Option<String> {
         let connection = app.settings().ai.connection()?.id.clone();
         self.stop();
         self.demo = None;
@@ -540,7 +543,7 @@ impl AiState {
     }
 
     /// `words` of the person's said elsewhere than in the box, which keeps what is written there. Whether they were sent.
-    pub(super) fn goes_on_with(&mut self, app: &mut App, words: &str) -> bool {
+    pub(crate) fn goes_on_with(&mut self, app: &mut App, words: &str) -> bool {
         let box_of = (std::mem::take(&mut self.draft), std::mem::take(&mut self.attached));
         let said = self.says(app, words, "");
         (self.draft, self.attached) = box_of;
@@ -605,6 +608,7 @@ impl AiState {
         }
         self.over();
         self.queue_to_box();
+        self.stopped = Some(id);
     }
 
     /// Everything of a run that is only the run's, gone.
@@ -695,7 +699,9 @@ impl AiState {
                 self.asks = Some(Ask { id, what, of_tool: false, picked: Vec::new(), own: Field::default() });
             }
             Told::Over { problem, .. } => {
-                self.answering = None;
+                if let Some(id) = self.answering.take().filter(|_| app.held::<Effects>().is_some()) {
+                    app.with(|e: &mut Effects, app| e.ended(app, &id));
+                }
                 let failed = problem.is_some();
                 self.problem = problem;
                 self.over();
@@ -719,7 +725,13 @@ impl AiState {
                 }
             }
             Told::Summed(summary) => self.fresh(app, summary),
-            Told::Event(event) => self.happened(app, event),
+            Told::Event(event) => {
+                // Every round's tokens, all told: what a written effect cost is read off this.
+                if let AgentEvent::Round { usage, .. } = &event {
+                    app.with(|host: &mut Host, _| host.talk.spent = host.talk.spent.plus(usage));
+                }
+                self.happened(app, event);
+            }
         }
     }
 

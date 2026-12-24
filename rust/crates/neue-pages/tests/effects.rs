@@ -6,6 +6,7 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 
+use common::ai::called;
 use common::effects::{connection, open, stock};
 use common::mapper::{app, never, says, until};
 use common::window::Window;
@@ -133,25 +134,18 @@ fn the_cards_to_write_are_chosen_by_what_they_are() {
 }
 
 #[test]
-fn asking_for_an_effect_says_it_is_not_here_and_changes_nothing() {
+fn with_ai_off_nothing_can_be_asked_for() {
     let mut w = desk();
-    let before = fs::read(files(&w).join("asked.json")).expect("the asks");
-    for press in ["effects:write".to_string(), format!("effects:repair:{LANTERN}")] {
-        w.click(&press);
-        says(&w, "Having an effect written is not in this version yet");
-        assert_eq!(fs::read(files(&w).join("asked.json")).expect("the asks"), before);
-    }
-    w.click(&format!("effects:about:{LANTERN}"));
-    says(&w, "Asking Ai about an effect is not in this version yet");
+    assert!(called(&w, "fx:write:").len() > 1);
     // Ai off, nothing can be asked for, and it is said why.
     app(&mut w).update_settings(|s| s.ai.enabled = false);
     w.settled();
     says(&w, "Ai is off: the library below is read, and nothing new can be asked for.");
     assert_eq!(
-        w.why_not("effects:write").as_deref(),
+        w.why_not(&called(&w, "fx:write:")[0]).as_deref(),
         Some("Ai is off: turn it on in Settings to have effects written")
     );
-    assert!(!w.has(&format!("effects:about:{LANTERN}")) && !w.has(&format!("effects:repair:{LANTERN}")));
+    assert!(!w.has(&format!("effects:about:{LANTERN}")) && called(&w, "fx:write:").len() == 1);
 }
 
 // ---- the library ----------------------------------------------------------------------------------------------------
@@ -179,7 +173,7 @@ fn a_warning_is_accepted_with_why_and_taken_back() {
     says(&w, "2 written, not yet tested \u{b7} 1 broken");
     says(&w, &format!("Accepted {}: The text says so", &of[10..]));
     says(&w, "2 of 33 cards play in the goldfish \u{b7} 1 to repair");
-    assert!(!w.has(&format!("effects:accept:{of}")) && !w.has(&format!("effects:repair:{LANTERN}")));
+    assert!(!w.has(&format!("effects:accept:{of}")) && called(&w, &format!("fx:write:pane:{LANTERN}:")).is_empty());
     w.click(&format!("effects:withdraw:{of}"));
     assert_eq!(review(&w, LANTERN).expect("still there").accepted.len(), 0);
     says(&w, "1 written, with warnings open");
@@ -344,15 +338,13 @@ fn the_card_read_beside_the_deck_says_what_is_written_of_it() {
     says(&w, "Effect as code");
     says(&w, "Effect \u{b7} written, not yet tested");
     says(&w, "unverified until it has been tested against your duels.");
-    assert!(!w.has("coverage:write"));
+    assert!(called(&w, "fx:write:").is_empty());
     read(&mut w, LANTERN);
     says(&w, "Repair its effect");
     says(&w, "Asked from the card viewer");
     read(&mut w, 900_000_005);
     says(&w, "Write its effect");
     says(&w, "1 card to write, about 30,000 tokens (assumed");
-    w.click("coverage:write");
-    says(&w, "Having an effect written is not in this version yet");
     // What it takes is said again as the connection changes, and Ai turned off and on takes it away and brings it back.
     app(&mut w).update_settings(|s| s.ai.connections = vec![connection()]);
     w.settled();
@@ -390,7 +382,7 @@ fn the_card_read_beside_the_deck_says_what_is_written_of_it() {
     app(&mut w).with(|e: &mut Effects, app| assert!(e.accept(app, LANTERN, &of, "The text says so")));
     w.settled();
     says(&w, "Effect \u{b7} written, not yet tested");
-    assert!(!w.has("coverage:write"));
+    assert!(called(&w, "fx:write:").is_empty());
 }
 
 // ---- what the engine can play -------------------------------------------------------------------------------------------
@@ -418,7 +410,7 @@ fn the_cards_that_do_nothing_are_named_and_shown_and_folded_away() {
     let mut w = covered(Form::Desk, &[HERON, KETTLE, KETTLE]);
     says(&w, "1 of 2 cards play: 1 is played as inert, so every share is at least what it says.");
     says(&w, "Which");
-    assert!(!w.has(&format!("coverage:card:{KETTLE}")) && !w.has("coverage:write"));
+    assert!(!w.has(&format!("coverage:card:{KETTLE}")) && called(&w, "fx:write:").is_empty());
     w.click("coverage:which");
     says(&w, "Fold");
     says(&w, "The deck, the inert cards dimmed");
@@ -430,11 +422,10 @@ fn the_cards_that_do_nothing_are_named_and_shown_and_folded_away() {
     assert_eq!(w.hands.app.desk.viewing, Some(CardId(HERON)));
     app(&mut w).desk.viewing = None;
     w.settled();
-    w.click("coverage:write");
-    says(&w, "Having an effect written is not in this version yet");
-    assert!(w.has("coverage:write"), "it stays unfolded");
+    assert_eq!(called(&w, "fx:write:").len(), 1);
+    says(&w, "1 card to write, about ");
     w.click("coverage:which");
-    assert!(!w.has("coverage:write"));
+    assert!(called(&w, "fx:write:").is_empty());
     // Six are named, and a seventh is more.
     let six: Vec<i32> = (900_000_011..900_000_017).collect();
     let mut w = covered(Form::Desk, &six);

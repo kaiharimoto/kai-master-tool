@@ -364,14 +364,12 @@ fn a_thought_a_check_and_a_summary_open_and_stay_so() {
 
 #[test]
 fn effects_offered_are_written_by_the_person_s_own_press_or_not_now() {
-    let (mut w, made) = open(DESK);
+    let (mut w, _) = open(DESK);
     put_on(&mut w, "offered");
     assert!(w.says("The starters of this deck") && w.says("Write these 4"), "{:?}", w.said());
     assert!(w.says("1 Normal Monster has no effect to write."));
     let (write, not_now) = (called(&w, "ai:write:")[0].clone(), called(&w, "ai:notnow:")[0].clone());
-    w.click(&write);
-    assert!(w.mentions("Writing a card's effect is not in this version yet"), "{:?}", w.said());
-    assert!(made.0.borrow().begun.is_empty() && w.has(&write), "nothing is asked that cannot be written");
+    // Written, it is `effects_asks.rs`'s.
     w.click(&not_now);
     assert!(w.says("Not now: nothing was asked.") && !w.has(&write) && !w.has(&not_now));
     // Put off, it stays so when the conversation is come back to.

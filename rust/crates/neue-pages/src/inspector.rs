@@ -4,6 +4,7 @@
 //! (`Copies`, `CardWorth`) and its artwork (`ArtSwitch`). With no card read, what the part is for, in words.
 
 use neue_core::ai::meta::strategy_ratios;
+use neue_core::duel::effects::fx_asks::INSPECTOR;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::kotlin;
@@ -286,7 +287,9 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
         fold(kit, state, ("In the deck", "deck"), || in_the_deck(kit, state, card)),
     ];
     let written = state.effect.as_ref();
-    folds.extend(written.map(|w| fold(kit, state, ("Effect as code", "effects"), || w.node(kit, &state.cards, card))));
+    folds.extend(
+        written.map(|w| fold(kit, state, ("Effect as code", "effects"), || w.node(kit, &state.cards, card, INSPECTOR))),
+    );
     folds.push(fold(kit, state, ("Artwork", "art"), || art));
     // In zen the card stays a moment longer than what is written about it.
     let quiet = |node: Node| node.outside(vec![state.zen.quiet()]);

@@ -114,7 +114,7 @@ pub(super) fn settle(app: &mut App) -> bool {
 }
 
 /// The lesson over, and what it learned offered. Whether there was anything.
-pub(super) fn over(app: &mut App) -> bool {
+pub(crate) fn over(app: &mut App) -> bool {
     let Some(lesson) = app.with(|ai: &mut AiState, _| ai.lesson.take()) else { return false };
     let (before, after) = (lesson.before, stands(app));
     let changes = changed(&before, &after);

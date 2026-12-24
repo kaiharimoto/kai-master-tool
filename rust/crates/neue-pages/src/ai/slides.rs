@@ -5,8 +5,8 @@ use neue_core::ai::chat::{MODE_PRESENT, MODE_RESTYLE};
 use neue_core::present::ai::present_brief::PresentBrief;
 use neue_core::present::ai::restyle_brief::RestyleBrief;
 
-use super::review;
 use super::state::AiState;
+use super::{hands, review};
 use crate::shell::App;
 
 /// The slides built as `brief` says.
@@ -21,7 +21,7 @@ pub fn restyle(app: &mut App, brief: &RestyleBrief) {
 
 /// The panel open, and in it the conversation; with no connection only the panel, which says how one is made.
 fn opens(app: &mut App, mode: &str, words: &str, pictures: bool) {
-    app.update_settings(|s| s.ai.panel_open = true);
+    hands::set_open(app, true);
     if app.settings().ai.connection().is_none() {
         return;
     }
