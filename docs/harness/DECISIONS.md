@@ -764,3 +764,7 @@ decisions are at the top of each section, each with its date (UTC).
 - **`bab2efbeb` did not compile, by the lead's fault** (04:55 to 05:05 UTC): Chessy's slice and the large letters had both changed
   how a text's size is asked, and the merge had no clash to show it. The four calls are as Chessy's builder has them. From now on
   the lead pushes no base before clippy has built every target of it.
+- **The Kotlin job of `rust.yml` may take an hour** (24 December, 05:25 UTC). The patch's run 51511103324 was cut off at that job's own
+  limit of 30 minutes, on a machine 1.6 times slower than the one before: 19 minutes at `b555d87a5`, the same steps not done after
+  30 at `ee28050cb`, and no test had failed. It was started again, which the rule on re-runs did not foresee: nothing had been
+  judged yet, so no answer was thrown away. The longer limit changes no test.
