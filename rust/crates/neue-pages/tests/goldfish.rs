@@ -10,12 +10,14 @@ use std::time::{Duration, Instant};
 use common::mapper::{DECK, KNIGHT, SCOUT, WRITTEN, app, never, over, says, until};
 use common::window::Window;
 use neue_core::duel::effects::goldfish::end_board::EndBoard;
+use neue_core::duel::effects::goldfish::goldfish::GoldfishSetup;
 use neue_core::duel::effects::goldfish::goldfish_browse::{self as browse, HandPick};
 use neue_core::duel::effects::goldfish::goldfish_result::{GoldfishDoc, HandEnd};
 use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
 use neue_core::model::card::CardId;
 use neue_pages::builder::Form;
 use neue_pages::effects::goldfish::GoldfishRuns;
+use neue_pages::effects::goldfish_deck;
 use neue_pages::library;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
@@ -311,6 +313,111 @@ fn a_deck_that_was_not_saved_and_one_deleted_have_no_boards() {
     // Its file goes with the deck.
     library::delete(app(&mut w), DECK).expect("deleted");
     assert!(!file(&w).exists());
+}
+
+/// A deck deleted while its file is being written has none in the end, and another opened meanwhile shows its own.
+#[test]
+fn a_deck_s_file_is_its_own_whatever_is_being_written() {
+    let mut w = tall(Some(&with(&scout())));
+    assert_eq!((runs(&w).seed_text.as_str(), runs(&w).first), ("1", true));
+    let more: Vec<EndBoard> = (0..30)
+        .map(|k| {
+            TargetDraft::default().add(BoardPlace::Field, &Needed::Card(KNIGHT)).board(
+                &format!("k{k}"),
+                DECK,
+                "person",
+                k,
+                &|_| "Knight".into(),
+            )
+        })
+        .collect();
+    app(&mut w).with(|g: &mut GoldfishRuns, app| more.iter().for_each(|board| g.put_target(app, board.clone())));
+    until(&mut w, "every board kept", |w| doc(w).targets.len() == 31);
+    app(&mut w).with(|g: &mut GoldfishRuns, app| more.iter().for_each(|board| g.drop_target(app, &board.id)));
+    w.keep("other", "Another deck", &[0, 1], None);
+    app(&mut w).builder.deck_id = Some("other".into());
+    w.settled();
+    until(&mut w, "the other's", |w| runs(w).read());
+    assert_eq!(runs(&w).doc().map_or(0, |doc| doc.targets.len()), 0, "none of the first deck's boards is shown");
+    library::delete(app(&mut w), DECK).expect("deleted");
+    until(&mut w, "nothing being written", |w| !runs(w).filing());
+    assert!(!file(&w).exists(), "nothing written after it was deleted is left");
+}
+
+/// What a press asks for twice is done once, and a board deleted is no longer the one a run uses.
+#[test]
+fn what_is_asked_twice_is_done_once() {
+    let knight = TargetDraft::default().add(BoardPlace::Field, &Needed::Card(KNIGHT));
+    let knight = knight.board("t2", DECK, "person", 6, &|_| "Example Knight".into());
+    let both = GoldfishDoc::decode(Some(&with(&scout()))).put_target(&knight).encode();
+    let mut w = tall(Some(&both));
+    let chosen = |w: &Window| runs(w).chosen().map(|t| t.id.clone());
+    assert_eq!(chosen(&w).as_deref(), Some("t1"), "the first");
+    app(&mut w).with(|g: &mut GoldfishRuns, app| {
+        g.target_id = Some("t2".into());
+        g.drop_target(app, "t1");
+        assert_eq!(g.target_id.as_deref(), Some("t2"), "another's going changes nothing");
+        g.drop_target(app, "t2");
+        assert!(g.target_id.is_none());
+        g.put_target(app, scout());
+        assert_eq!(g.target_id.as_deref(), Some("t1"), "one kept is the one chosen");
+    });
+    until(&mut w, "the boards", |w| doc(w).targets.len() == 1 && !runs(w).filing());
+    // A run is one at a time, and as long as is asked, from the first moment.
+    let deck = goldfish_deck(&w.hands.app);
+    let setup = GoldfishSetup { hands: 400, ..GoldfishSetup::new(deck, scout()) };
+    app(&mut w).with(|g: &mut GoldfishRuns, app| {
+        assert!(g.start(app, setup.clone()));
+        assert_eq!(g.progress().map(|p| (p.done, p.total)), Some((0, 400)));
+        assert!(!g.start(app, GoldfishSetup { hands: 7, ..setup.clone() }));
+    });
+    ran(&mut w);
+    let r = runs(&w).shown.clone().expect("a result").result;
+    assert_eq!(r.hands, 400);
+    assert!(r.ms > 0, "how long it took is said");
+    app(&mut w).with(|g: &mut GoldfishRuns, app| (0..3).for_each(|_| g.keep(app)));
+    until(&mut w, "it kept", |w| runs(w).shown.as_ref().is_some_and(|s| s.kept) && !runs(w).filing());
+    app(&mut w).with(|g: &mut GoldfishRuns, app| g.keep(app));
+    assert!(!runs(&w).filing(), "it is kept already");
+    assert_eq!(doc(&w).results.len(), 1);
+    // The next is kept as well.
+    dealt(&mut w, 12);
+    w.click("goldfish:keep");
+    until(&mut w, "it kept", |w| runs(w).shown.as_ref().is_some_and(|s| s.kept));
+    assert_eq!(doc(&w).results.len(), 2);
+    // Hands are listed from the first again, whichever number is pressed; one is opened at a time.
+    app(&mut w).with(|g: &mut GoldfishRuns, app| {
+        g.listed = 96;
+        g.pick(Some(HandPick::End(HandEnd::Reached)));
+        assert_eq!(g.listed, 24);
+        g.open(app, 0);
+        g.open(app, 1);
+        assert_eq!(g.opening(), Some(0));
+    });
+    until(&mut w, "the replay", |w| w.hands.shell.page() == PageId::Duel);
+    // A seed that is no number is the first, and another is any but the last.
+    app(&mut w).with(|g: &mut GoldfishRuns, _| {
+        g.seed_text = "none".into();
+        assert_eq!(g.seed(), 1);
+        g.reroll(1_700_000_000_123);
+        assert_eq!(g.seed_text, ((1_700_000_000_123_i64 ^ (1_700_000_000_123_i64 >> 29)) & 0x7fff_ffff).to_string());
+    });
+}
+
+/// Where its folder cannot be made nothing is kept, and that is said.
+#[test]
+fn a_file_that_cannot_be_written_is_said() {
+    let mut w = over(Form::Desk, (1920, 3000), 1.0, PageId::Builder, &WRITTEN);
+    fs::write(w.dir.path().join("data/effects/goldfish"), "no folder").expect("written");
+    w.go(PageId::World);
+    w.click("effects:tab:1");
+    until(&mut w, "the deck's file", |w| runs(w).read());
+    app(&mut w).with(|g: &mut GoldfishRuns, app| g.put_target(app, scout()));
+    until(&mut w, "a word of it", |w| runs(w).said.is_some());
+    let said = runs(&w).said.clone().expect("a word");
+    assert!(said.contains("could not be"), "{said}");
+    says(&w, &said);
+    assert_eq!(fs::read(w.dir.path().join("data/effects/goldfish")).expect("there"), b"no folder");
 }
 
 #[test]

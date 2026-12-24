@@ -10,11 +10,11 @@ use common::effects::{connection, stock};
 use common::mapper::{app, never, says, until};
 use common::window::Window;
 use neue_core::deck::deck_groups::DeckGroup;
-use neue_core::duel::effects::fx_library::FxReview;
+use neue_core::duel::effects::fx_library::{self, FxReview, FxStatus};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::CardId;
 use neue_pages::builder::{Form, Selection};
-use neue_pages::effects::Effects;
+use neue_pages::effects::{Effects, Shelf};
 use neue_pages::shell::PageId;
 
 const LANTERN: i32 = 900_000_001;
@@ -249,6 +249,71 @@ fn the_app_opens_from_the_palette_s_rows() {
     assert!(w.has("effects:tab:0"));
 }
 
+/// Each file of a card's stands for itself: a source nobody compiled, a script of an older source, one that is no script, and a
+/// review with nothing beside it. Only so many cards are read, and the rest are said.
+#[test]
+fn a_card_is_what_its_files_say_it_is() {
+    let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    stock(app(&mut w), "library");
+    let folder = files(&w);
+    let read = |w: &Window| Shelf::read(w.hands.app.folder.as_ref(), &w.hands.app.builder.cards);
+    let status = |w: &Window, card: i32| read(w).status(&w.hands.app.builder.cards, card);
+    let pool = w.hands.app.builder.cards.clone();
+    assert_eq!(status(&w, HERON), FxStatus::Untested);
+    let source = fs::read_to_string(folder.join("900000002.js")).expect("a source");
+    fs::write(folder.join("900000002.js"), format!("{source}\n")).expect("written");
+    let entry = read(&w).entry(&pool, HERON).cloned().expect("one");
+    assert_eq!(status(&w, HERON), FxStatus::Broken, "its source has changed since");
+    assert!(entry.compile_error.as_deref().is_some_and(|why| why.contains("source has changed")), "{entry:?}");
+    fs::remove_file(folder.join("900000002.js")).expect("gone");
+    assert_eq!(status(&w, HERON), FxStatus::Untested, "a script stands without its source");
+    fs::write(folder.join("900000002.json"), [0xff, 0xfe]).expect("written");
+    assert_eq!(status(&w, HERON), FxStatus::Broken);
+    fs::write(folder.join("900000005.js"), "a source alone").expect("written");
+    assert_eq!(status(&w, 900_000_005), FxStatus::Broken);
+    let review = FxReview::new(900_000_006).accept("k", "why", "person", 5).expect("a review");
+    fs::write(folder.join("900000006.review.json"), review.encode()).expect("written");
+    let shelf = read(&w);
+    assert_eq!(shelf.entry(&pool, 900_000_006).and_then(|e| e.review.clone()), Some(review));
+    assert_eq!(shelf.status(&pool, 900_000_006), FxStatus::Missing, "a review is no script");
+    let cards: Vec<i32> = shelf.entries().iter().map(|(card, _)| *card).collect();
+    assert_eq!(cards, [LANTERN, HERON, KETTLE, 900_000_005, 900_000_006]);
+    assert!(shelf.over.is_empty() && shelf.unread.is_empty(), "{:?}", shelf.unread);
+    let most = i32::try_from(fx_library::MOST_SCRIPTS).expect("a number");
+    for k in 0..most {
+        fs::write(folder.join(format!("{}.js", 910_000_000 + k)), "").expect("written");
+    }
+    let shelf = read(&w);
+    assert_eq!((shelf.entries().len(), shelf.over.len()), (fx_library::MOST_SCRIPTS, 5));
+    app(&mut w).with(|e: &mut Effects, _| e.give(shelf));
+    w.go(PageId::World);
+    says(&w, "5 more are past the most the library holds, and are not read.");
+}
+
+/// The library is checked against the pool there is: another pool, and it is read again, once.
+#[test]
+fn another_pool_has_the_library_read_again() {
+    let mut w = desk();
+    let revision = |w: &Window| w.hands.app.held::<Effects>().expect("read").revision;
+    let was = revision(&w);
+    w.settled();
+    assert_eq!(revision(&w), was);
+    let kit = |w: &Window| w.hands.app.held::<Effects>().expect("read").kit(&w.hands.app);
+    let first = kit(&w);
+    assert!(std::rc::Rc::ptr_eq(&first, &kit(&w)), "one library and one pool have one kit");
+    let mut cards = w.hands.app.builder.cards.cards().to_vec();
+    cards.iter_mut().find(|card| card.id.0 == HERON).expect("one").alternate_ids.push(CardId(900_009_999));
+    app(&mut w).builder.cards = std::sync::Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    until(&mut w, "the library again", |w| revision(w) == was + 1);
+    assert_eq!(kit(&w).canonical(900_009_999), HERON);
+    assert_eq!(first.canonical(900_009_999), 900_009_999);
+    let e = w.hands.app.held::<Effects>().expect("read");
+    assert_eq!(e.status(&w.hands.app, 900_009_999), FxStatus::Untested, "by any of its printings");
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    w.settled();
+    assert_eq!(revision(&w), was + 1);
+}
+
 // ---- beside a card --------------------------------------------------------------------------------------------------
 
 #[test]
@@ -272,7 +337,98 @@ fn the_card_read_beside_the_deck_says_what_is_written_of_it() {
     says(&w, "1 card to write, about 30,000 tokens (assumed");
     w.click("coverage:write");
     says(&w, "Having an effect written is not in this version yet");
+    // What it takes is said again as the connection changes, and Ai turned off and on takes it away and brings it back.
+    app(&mut w).update_settings(|s| s.ai.connections = vec![connection()]);
+    w.settled();
+    says(&w, "1 card to write, about 35,100 tokens (measured");
     app(&mut w).update_settings(|s| s.ai.enabled = false);
     w.settled();
     never(&w, "Effect as code");
+    app(&mut w).update_settings(|s| s.ai.enabled = true);
+    w.settled();
+    says(&w, "Effect as code");
+    // A script's own words, a line each, for one that plays and one that does not.
+    let lines = |w: &Window, card: i32| {
+        let e = w.hands.app.held::<Effects>().expect("read");
+        let words = e.shelf().words(&w.hands.app.builder.cards, card);
+        words.iter().map(|line| format!("{} \u{2014} {}", line.head, line.text)).collect::<Vec<_>>()
+    };
+    for (card, status, unverified) in [
+        (HERON, "Effect \u{b7} written, not yet tested", true),
+        (LANTERN, "Effect \u{b7} written, with warnings open", true),
+        (KETTLE, "Effect \u{b7} broken: it does not compile or check", false),
+    ] {
+        read(&mut w, card);
+        says(&w, status);
+        let words = lines(&w, card);
+        assert!(!words.is_empty());
+        words.iter().for_each(|line| says(&w, line));
+        assert_eq!(w.mentions("unverified until it has been tested"), unverified, "{card}");
+        assert_eq!(w.mentions("Repair its effect"), card != HERON, "{card}");
+    }
+    // One whose warning is accepted is read so at once.
+    let of = warning(&w);
+    read(&mut w, LANTERN);
+    app(&mut w).with(|e: &mut Effects, app| assert!(e.accept(app, LANTERN, &of, "The text says so")));
+    w.settled();
+    says(&w, "Effect \u{b7} written, not yet tested");
+    assert!(!w.has("coverage:write"));
+}
+
+// ---- what the engine can play -------------------------------------------------------------------------------------------
+
+/// The line above the goldfish over a deck of `main`.
+fn covered(form: Form, main: &[i32]) -> Window {
+    let size = if form.phone() { (1080, 2400) } else { (1920, 1600) };
+    let mut w = over(form, size, if form.phone() { 2.625 } else { 1.0 }, |w| {
+        let deck = main.iter().map(|card| CardId(*card)).collect();
+        app(w).builder.deck = neue_core::model::deck::Deck { main: deck, ..Default::default() };
+    });
+    w.click("effects:tab:1");
+    until(&mut w, "the deck's file", |w| w.says("The goldfish"));
+    w.settled();
+    w
+}
+
+#[test]
+fn the_cards_that_do_nothing_are_named_and_shown_and_folded_away() {
+    let name = |w: &Window, card: i32| w.hands.app.builder.cards.by_id(CardId(card)).expect("one").name.clone();
+    let w = covered(Form::Desk, &[HERON, HERON, LANTERN]);
+    says(&w, "Every card of the deck plays.");
+    assert!(!w.has("coverage:which"));
+    // One: its copies, and "it".
+    let mut w = covered(Form::Desk, &[HERON, KETTLE, KETTLE]);
+    says(&w, "1 of 2 cards play: 1 is played as inert, so every share is at least what it says.");
+    says(&w, "Which");
+    assert!(!w.has(&format!("coverage:card:{KETTLE}")) && !w.has("coverage:write"));
+    w.click("coverage:which");
+    says(&w, "Fold");
+    says(&w, "The deck, the inert cards dimmed");
+    assert!(w.says(&format!("Most copies first: {} \u{d7}2", name(&w, KETTLE))), "{:?}", w.said());
+    says(&w, "Write it");
+    let at = |w: &Window, card: i32| w.at(&format!("coverage:card:{card}"));
+    assert!((at(&w, KETTLE).0 - at(&w, HERON).0 - 40.0).abs() < 1.0, "36 wide and 4 between");
+    w.click(&format!("coverage:card:{HERON}"));
+    assert_eq!(w.hands.app.desk.viewing, Some(CardId(HERON)));
+    app(&mut w).desk.viewing = None;
+    w.settled();
+    w.click("coverage:write");
+    says(&w, "Having an effect written is not in this version yet");
+    assert!(w.has("coverage:write"), "it stays unfolded");
+    w.click("coverage:which");
+    assert!(!w.has("coverage:write"));
+    // Six are named, and a seventh is more.
+    let six: Vec<i32> = (900_000_011..900_000_017).collect();
+    let mut w = covered(Form::Desk, &six);
+    w.click("coverage:which");
+    says(&w, "0 of 6 cards play: 6 are played as inert");
+    let named: Vec<String> = six.iter().map(|card| format!("{} \u{d7}1", name(&w, *card))).collect();
+    assert!(w.says(&format!("Most copies first: {}", named.join(", "))), "{:?}", w.said());
+    says(&w, "Write these 6");
+    let mut w = covered(Form::Phone { tall: true }, &[&six[..], &[900_000_005]].concat());
+    w.tap("coverage:which");
+    let named = [&[format!("{} \u{d7}1", name(&w, 900_000_005))], &named[..5]].concat();
+    assert!(w.says(&format!("Most copies first: {}, \u{2026}", named.join(", "))), "{:?}", w.said());
+    let apart = w.at("coverage:card:900000012").0 - w.at("coverage:card:900000011").0;
+    assert!((apart - 34.0 * 2.625).abs() < 2.0, "30 wide and 4 between: {apart}");
 }

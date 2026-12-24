@@ -218,6 +218,11 @@ impl GoldfishRuns {
         self.doc.as_ref().is_some_and(Kept::unread)
     }
 
+    /// A deck's file is being read or written.
+    pub fn filing(&self) -> bool {
+        self.filing.is_some()
+    }
+
     /// The deck's file was looked for.
     pub fn read(&self) -> bool {
         self.doc.is_some()
