@@ -80,3 +80,6 @@
 - **Decided**: the system's fonts are asked only in the app's own windows, so no compared picture depends on a machine's fonts.
 - **The sound pages**: `sound.rs`, Chessy's sounds and the duel's voice are read beside Kotlin's. B340 (she was never heard) is mended.
   Speaking to Ai and the duel's microphone in the app are `rust-work/r712`'s, not yet in the base, and so not looked at.
+- **Crews, Sleep, Heavy Swarm and the seminars**: 500 random runs of 90 steps at eight sizes, over a made-up engine whose crews, questions,
+  writes and schedules change under the window. Nothing stopped the app, and nothing was kept, undone or started but by a press.
+- `present_takes` wavered once in thirteen under load: a note was read before the take was written. The test waits for it now.
