@@ -195,7 +195,7 @@ class StudyPageTest {
             assertTrue(s.here().title != "Bought")
         }
         page.open(on("swaps"))
-        // A tab opened some time after a press stands in front, and the page is still seen.
+        // A tab opened some time after a press does not keep the page from being seen.
         page.press(named("Later"))
         delay(6_000)
         assertEquals(2, s.pages().size, "the tab came, and stayed")

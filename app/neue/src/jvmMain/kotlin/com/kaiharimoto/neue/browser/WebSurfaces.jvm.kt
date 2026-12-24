@@ -395,14 +395,9 @@ class ChromeSurface private constructor(
         delay(700)
     }
 
-    /** A picture of the page, which has to be in front for one: a tab it opened later than a press's look for them stands over it. */
-    private suspend fun picture(how: JsonObject): JsonObject {
-        runCatching { send("Page.bringToFront") }
-        return send("Page.captureScreenshot", how)
-    }
-
+    // Never brought to the front for a picture: the study's window would take the keyboard from whatever the person is doing.
     override suspend fun screenshot(): ByteArray {
-        val data = picture(buildJsonObject { put("format", "png") })["data"]?.jsonPrimitive?.content ?: error("No picture.")
+        val data = send("Page.captureScreenshot", buildJsonObject { put("format", "png") })["data"]?.jsonPrimitive?.content ?: error("No picture.")
         return Base64.getDecoder().decode(data)
     }
 
@@ -442,7 +437,7 @@ class ChromeSurface private constructor(
 
     override suspend fun videoFrame(scale: Double): ByteArray? {
         val v = video()?.takeIf { it.frame.isEmpty() && it.w >= 8 && it.h >= 8 } ?: return null
-        val data = picture(buildJsonObject {
+        val data = send("Page.captureScreenshot", buildJsonObject {
             put("format", "jpeg")
             put("quality", 75)
             put("clip", buildJsonObject {
