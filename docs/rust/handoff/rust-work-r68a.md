@@ -70,7 +70,7 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - Settings' words are Kotlin's again, but for claude.ai, which needs the tunnel.
   - A deck, a folder or a picture is read by its real place each time; nothing the operator reads is kept but the last six
     pictures' pixels, in memory.
-- **Where it stands, 24 December, 16:30 UTC**:
+- **Where it stood, 24 December, 16:30 UTC**:
   - The lead's base `2f3e2c70f` and `678944574` of r64b's builder are merged in: `desk_crew` whole, and the 30-day law's half that asks each file's
     own reader whether it reads.
   - Three tests of pins fail on the base too, none of them the operator's: `duel_pins` (`SearchSeat.kt`), `tools_pins` (`AiHost.kt`,
@@ -122,7 +122,9 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - Tests: `neue-runs/src/claude_tests.rs`, on the real window, crews and operator with a model of the test's own; the laws in
     `neue-operator/tests/law.rs`. `OperatorTurnsTest`, `OperatorTurnHoldTest`, `OperatorChannelTest`, `OperatorChannelLawTest` and
     `OperatorUnreadInboxTest` are whole, by name.
-- **Next**: what reviewer B finds; then the seams above, as what each waits for comes in.
+- **Settings' rows are all here**: Keep Neue running where the app can be kept running, as Kotlin has it, and the door's five where there is a
+  tunnel. Neither says any more that it is not in this version.
+- **Next**: what reviewer A and security find in the channel; then `live()` telling what runs, and the harness lab with its own slice.
 - **Reviewed**: critic A said yes at `6342a1450`, at `704bef4bf` for the pieces of a cut key and at `7f987c712` for the quit file.
 - **Mended since**, from critic A's first round at `5357868ad`:
   - A token inside a document kept with the keys is withheld too, by `ai/withheld.rs`'s own rule (`held`).

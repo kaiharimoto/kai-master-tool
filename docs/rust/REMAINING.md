@@ -59,16 +59,12 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | ☑ | [R6.7d](R6.md#r67d-crews-schedules-sleep-and-heavy-swarm-running) Crews, schedules, Sleep and Heavy Swarm, running | `neue/ai/crew`, `swarm` | R6.7c |
 | ☑ | [R6.7e](R6.md#r67e-courses-exams-the-lab-and-seminars-running) Courses, exams, the lab, Test scores' runs and seminars, running, with the browser a course is read in | `neue/ai/course`, `lab`, `neue/seminar`, `browser` | R6.7c |
 | ☑ | [R6.7f](R6.md#r67f-the-phone-remote) The phone remote: its keys, its server and the mail | `neue/remote` | R6.7d |
-| ☐ | R6.8b The operator: its server, its reach, its records, unattended updates | `neue/operator` | R6.7d, R6.8a |
+| ☑ | [R6.8b](R6.md#r68b-the-operator) The operator: its server, its reach, its records, unattended updates | `neue/operator` | R6.7d, R6.8a |
 
 **R6's proof** is `AiToolsTest`'s catalogue (R6.1b) and the operator's tests (R6.8b).
 
-**Ai's tools still unanswered**, by who has each. `NOT_YET` in `neue-pages/tests/tools_law.rs` lists more: a bare window does not
-answer the ones that run a model or a crew, and the app does (`neue-runs/src/crew_tools.rs`, `neue-pages/src/tools/helpers.rs`).
-
-| Tools | With |
-| --- | --- |
-| `tell_claude` | `rust-work/r68a`, with the operator |
+**Every one of Ai's tools is answered.** `NOT_YET` in `neue-pages/tests/tools_law.rs` lists those a bare window does not answer: they
+run a model or a crew, and the app has both (`neue-runs/src/crew_tools.rs`, `neue-pages/src/tools/helpers.rs`).
 
 ## R7, the pages
 
@@ -137,7 +133,6 @@ one takes its words away.
 | Seminars recorded, learnt from and written out; their language and speech model; speaking, talk mode, speaking a command; the setup's steps for voice and seminars; *Data folder* on Android | `rust-work/r712`, built, being read |
 | The lab: two books side by side, a trial's chapter kept | R7.8j, `rust-work/r710a-sync` |
 | An exam on a phone | `rust-work/r76b` |
-| The operator's door: its hostname, its test, its address | `rust-work/r68a` |
 | *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. R8 takes the two rows away |
 | What is said where nothing was given to the window at all (a scene, a test) | Last of all: said in other words, for it is no longer a matter of a version |
 
