@@ -35,19 +35,20 @@ For comparison, the Kotlin app's builder takes 263 ms to draw once on CI's machi
 ## Large screens
 
 The window is drawn on the processor on every desk, so a larger screen costs more. Four cores of the same machine, though one
-does nearly all of the work; the middle frame, and the one that 19 in 20 are under, in milliseconds. The better of two runs
-before, and the one run after: the machine's own speed moves these by a quarter from one run to the next.
+does nearly all of the work; the middle frame, and the one that 19 in 20 are under, in milliseconds. The least of
+three runs before and three after, taken in turn: the machine's own speed moves these by a third from one run to the next.
 
 | | 2560 by 1440, before | after | 3840 by 2160 at 150 %, before | after |
 | --- | --- | --- | --- | --- |
 | The builder drawn again at rest | 9 / 12 | 5 / 9 | 18 / 22 | 12 / 14 |
-| A turn of the wheel over the pool | 328 / 442 | 30 / 44 | 609 / 807 | 58 / 77 |
-| The pointer moving over the deck | 81 / 109 | 33 / 41 | 183 / 236 | 69 / 98 |
-| Deep zen, the whole deck afloat | 130 / 143 | 70 / 105 | 278 / 294 | 207 / 213 |
+| A turn of the wheel over the pool | 328 / 442 | 30 / 44 | 553 / 807 | 58 / 77 |
+| The pointer moving over the deck | 81 / 109 | 33 / 41 | 145 / 211 | 69 / 86 |
+| Deep zen, the whole deck afloat | 99 / 122 | 70 / 104 | 215 / 273 | 156 / 199 |
 
 The builder at rest draws nothing at all: that row is what one frame costs when something asks for it. **Deep zen on a
-3840 by 2160 screen is about five frames a second**, which is not smooth. Most of it is seventy pictures turned in perspective
-and the shadows under them, and no longer the foil. The most memory held was 238 MB on the smaller screen and 343 on the larger, 22 and 33 more than before.
+3840 by 2160 screen is five or six frames a second**, which is not smooth. Most of it is seventy pictures turned in
+perspective and the shadows under them, and no longer the foil. The most memory held was 238 MB on the smaller screen and 343
+on the larger, 22 and 33 more than before.
 
 `cargo build --release --locked -p neue-host --example large`, then `target/release/examples/large`.
 
