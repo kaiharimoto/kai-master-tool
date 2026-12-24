@@ -88,6 +88,9 @@ class ToolsFixtureTest {
     fun theTraining() = held("training") { play(DeckToolScenes.cards, TrainToolScenes.scenes, whole) }
 
     @Test
+    fun theMatches() = held("matches") { play(DeckToolScenes.cards, MatchToolScenes.scenes, whole) }
+
+    @Test
     fun theEffects() = held("effects") { play(DeckToolScenes.cards, EffectsToolScenes.scenes, whole) }
 
     private companion object {

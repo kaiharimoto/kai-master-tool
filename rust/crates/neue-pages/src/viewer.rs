@@ -114,7 +114,7 @@ fn art(kit: &Kit, app: &App, card: &Card) -> Node {
 fn effects(kit: &Kit, app: &App, card: &Card) -> Option<Node> {
     let written = app.builder.effect.as_ref()?;
     let paper = Node::space().with(Modifier::Height(kit.px(tokens().grid.unit as f32 * 3.0)));
-    let said = vec![paper, kit.label("Effect as code", false), written.node(kit, &app.builder.cards, card)];
+    let said = vec![paper, kit.section("Effect as code"), written.node(kit, &app.builder.cards, card)];
     Some(Node::column(kit.px(12.0), Bias::START, said))
 }
 
@@ -134,12 +134,9 @@ fn wide(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
         inspector::tags(kit, OWN, card, inner),
         Node::space(),
         inspector::copies(kit, &app.builder, OWN, card),
-        Node::space(),
-        kit.section("Do"),
-        does(kit, &entries(app, card)),
     ];
     said.extend(effects(kit, app, card));
-    said.extend([Node::space(), kit.label("Do", false), does(kit, &entries(app, card))]);
+    said.extend([Node::space(), kit.section("Do"), does(kit, &entries(app, card))]);
     let said = Node::column(kit.px(20.0), Bias::START, said).outside(vec![
         Modifier::Named(SCROLL.into()),
         Modifier::Width(kit.px(details)),

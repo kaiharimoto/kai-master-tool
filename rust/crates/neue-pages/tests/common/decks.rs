@@ -429,11 +429,6 @@ impl Shot {
         }
     }
 
-    /// Whether Ai's face is all that is set aside, which ours does not say yet (R7.8).
-    pub fn faced_alone(&self) -> bool {
-        self.page == "effects" && self.says("form", "phone")
-    }
-
     /// Where Ai's face and the marks beside its name stand, which are another's to draw (R7.8e).
     fn faces(&self) -> Vec<[i32; 4]> {
         let file = folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name));

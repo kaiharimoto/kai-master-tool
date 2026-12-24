@@ -976,6 +976,12 @@ fn the_mapper() {
     held("mapper");
 }
 
+/// `AiDuel.kt`'s simulated matches: a comparison offered on the Mapper's page, and the ones kept read back.
+#[test]
+fn the_matches() {
+    held("matches");
+}
+
 /// `AiEffects.kt`: the library read, scripts written in a World and checked, cards offered and targets named.
 #[test]
 fn the_effects() {

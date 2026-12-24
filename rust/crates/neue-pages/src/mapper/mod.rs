@@ -228,6 +228,8 @@ pub struct Mappers {
     pub stress_starter: Option<Vec<i32>>,
     /// "Compare with…" is to open once its page is on show, read once.
     pub comparing: bool,
+    /// What of it, by simulated matches: Ai's offer (`preset`, `presetDeck`, `presetMatches`).
+    pub(crate) matches: Option<series::Asked>,
     compared: Option<Compared>,
     without: Option<Without>,
     ratios: Option<Ratios>,
@@ -279,6 +281,7 @@ impl Held for Mappers {
             stressed: HashMap::new(),
             stress_starter: None,
             comparing: false,
+            matches: None,
             compared: None,
             without: None,
             ratios: None,

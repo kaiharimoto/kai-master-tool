@@ -32,10 +32,11 @@
 | The meta (`AiMeta`), with `PlayerPages` in the core (lane `player-pages`) | done |
 | Prep and predictions (`AiPrep`, `AiPredict`), and a deck's brain read (`tools/brain.rs`) | done |
 | Shootout's five tools (`AiShootoutTools`) | done, but a hand judged and a deck read by Ai, which run a model, and the interview |
-| The Mapper (`tools/mapper.rs`), its puzzles, two versions compared, the ratios | done, on R7.5's holder (`Mappers::asked_as`); simulated matches (`match_request`, `match_results`) next |
+| The Mapper (`tools/mapper.rs`), its puzzles, two versions compared, the ratios | done, on R7.5's holder (`Mappers::asked_as`) |
+| Simulated matches (`tools/matches.rs`): offered on the Mapper's page, where the person alone presses Play, and read back | done |
 | Training (`tools/training.rs`), on `Training`, with `TrainTools.tuned` in the core | done |
 | Effects and the goldfish's targets (`tools/effects.rs`), over `effects/compile.rs` and `effects/writing.rs`: scripts compiled again when they change, the library in every World at `lib/effects/` | done, but the session that writes (`Effects::begin`, `ended`): whoever joins the run calls them, and keeps `Talk::spent` |
-| The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (Test scores') and simulated matches (the Mapper's) |
+| The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (`duel_ladder`, `value_propose`: Test scores', on rust-work/r713) |
 | Present | needs its page: no holder of it is here |
 | The World (`tools/world.rs`): its state, files, windows, a script written and run, its tools, `run_instrument` | done, but `world_app`, and the live apps and what they threw in `world_state` (R7.6c) |
 | What Ai learned (`AiLearn`): the playbook, its lines followed on the engine, courses as a reference, replays | done; a Heavy Swarm unit's drafts wait for campaigns |
@@ -104,6 +105,16 @@
   table has given it the pool: before then an entry that names a card finds "0 moments".
 - A claimed rate is cut to a whole number, not rounded: "29%" is said back as "claims 28 %" (`AiBrainTools.measure`).
 
+**The merge of fe9810249** (27 conflicts), settled by hand in R7.5's files or where they meet the lead's, for reviewer C:
+- `inspector.rs`, `viewer.rs`, `builder.rs`, `effects/card.rs`, `pages/duel/rails.rs`: the card's effect as code is `BuilderState::effect`, since the
+  lead's `written` is the name being typed; "Do" stands once, under the effect.
+- `shell/mod.rs`: `mapper::follow` is ticked in `hears`; the viewer is drawn over every page but the builder with Ai's panel shut too.
+- `shell/app.rs`, `shell/pointer.rs`, `pages/builder.rs`, `pages/duel/{bar,mod}.rs`, `pages/world/{apps,mod}.rs`, `world/{mod,snapshot}.rs`: both kept.
+- `ai/memory/brain.rs`, `pages/duel/matches.rs` (no conflict, but did not build): `effects::kit` takes the one shared pool.
+- `pages/duel/search_seat.rs`: the lead's mend of B331 and its test; R7.5's own of the same (`Cue::gone`) is gone.
+- `pages/mapper/{puzzles,compare,dialogs}.rs`: four dialogs with a field hand it to the window (`edits`).
+- `tests/common/{decks,worlds,compare,mod}.rs`: the parts and asides of both; Ai's face is drawn now, so `faced_alone` is gone.
+
 **Still owed here**: the ends the crews (R6.7d, `Crews`, `sleep::Home`, `swarm::Home`) ask of this host.
 
 **Left for others**: the Mapper's whole library file (R7.5; `tools/measure.rs` reads the few fields a line is looked up by); waking Ai for what a watch saw, and the person's moves waiting on its answer (R7.8); Chessy's copies beside a tool (R7.8e), the site's guide coming down with its deck (R7.10b), the mapped boards
@@ -118,7 +129,7 @@ and `fixtures/tools/**` for the Rust jobs.
 compile. 7,248 of 8,494 are caught; 865 change nothing any scene sees and 381 are never reached. What is left is mostly words
 for an error of the disk's, limits one off, defaults the schema fills, and places that answer the same. Over the World's file: 343 of 400.
 
-**Ran**: `ToolsFixtureTest` (20 groups, 2,955 calls) and the port over it; `tools_law` (12), `tools_crews` (41), `tools_pins`;
+**Ran**: `ToolsFixtureTest` (21 groups, 2,984 calls) and the port over it; `tools_law` (12), `tools_crews` (41), `tools_pins`;
 `player-pages`' 12 wrong ports, all caught; every parity fixture written again and the same but that lane.
 The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on them for the desk and for Android; `xtask deps`; `ulp.sh player-pages`.
 `neue-core`'s `a_very_long_line_is_gone_over_once` (the lead's) misses its three seconds here, built with no optimising: 4.8.

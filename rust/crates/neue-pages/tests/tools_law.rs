@@ -35,8 +35,6 @@ const NOT_YET: &[&str] = &[
     "present_view",
     "duel_ladder",
     "value_propose",
-    "match_request",
-    "match_results",
     "world_app",
     "course_frames",
     "course_pictures",

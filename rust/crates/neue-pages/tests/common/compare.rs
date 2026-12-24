@@ -91,10 +91,7 @@ pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
         };
         all.iter().map(|r| if loose(r) { said(r) } else { r.clone() }).collect()
     };
-    let (mut theirs_read, ours_read) = (anywhere(&kotlin), anywhere(&rust));
-    if shot.faced_alone() {
-        theirs_read.remove(&("Text".to_string(), String::new(), [0; 4]));
-    }
+    let (theirs_read, ours_read) = (anywhere(&kotlin), anywhere(&rust));
     let mut wrong: Vec<String> = theirs_read.difference(&ours_read).map(|r| said("the studio has", r)).collect();
     wrong.extend(ours_read.difference(&theirs_read).map(|r| said("we have", r)));
     // A code's modules are not the studio's ([`Shot::parts`]): only the words round it are held to them.
