@@ -22,9 +22,10 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **Known and left.** A table that holds one card twice, which only a damaged file or message makes, never stops drawing.
 - **Read, with nothing more found.** The Lounge's rules and server (Kotlin's; no server in Rust yet), Ai at a room's table, the
   match's score, the records and the ledger, the simulated series and their reading.
-- **Mended since, a commit each, Kotlin and Rust:** B205, B207, B200, B208, and the host's own Deck laid open at a table of two,
-  which the log now says and which is shuffled after. A table that was left, and lines of several moves, are with reviewer B.
-- **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is on this branch: the door, the tunnel, the desk's side and the page.
+- **Mended since, a commit each, Kotlin and Rust:** B205, B207, B200 and B208. A Deck laid open at a table of two is mended in Rust alone
+  (`pages/duel/look.rs`, `net.rs` `keep_look`): what is owed is read off the log, however the Deck was shut, and a take-back refuses
+  to go behind it.
+- **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is whole at `b4773017a`, on the base `fe9810249`: the door, the tunnel, the desk's side and the page.
   `docs/rust/LOUNGE-PAGE.md` has how the page is built, what CI has to do, what is left out and what was decided.
   B209 and B210 are mended in both; B211 in Rust alone; B213 to B216 and B220 to B223 are Kotlin's.
 - **R6.7e, courses, exams, the lab, Test scores' runs and seminars, running** (`docs/harness/briefs/r67e.md`), is here,
@@ -73,6 +74,10 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
     dialog that begins one, the bar, the list and the viewer; `Ctrl Shift .` and `Ctrl Shift B` stop and mark one already.
     Left for R7.8: a microphone and a voice model (`seminars::ways`), without which the app records what is done and says that
     it has no voice; whoever listens there asks `Seminars::holds_the_microphone` first.
+  - *On the base with the panel, the World and the crews* (`fe9810249`): a course's tools have one answerer, the study
+    (`study/tools.rs`), asked by the base's own fixture too (`tests/common/studies.rs`). The panel's windows for a study, an exam,
+    a seminar and the lab are the base's and still say "Not in this version yet" where they begin one; whoever wires them gives
+    each its line in `neue-host/src/guard.rs`, so that the memory guard waits for it (`tests/waits.rs` asks for it then).
   - Not here yet: the claims on the crews' board and `studyAsCrew` (R6.7d); a voice model that listens to a video, so one without
     captions waits as it does in Kotlin without the model; a study going on by itself as the app opens, until a panel can show and
     stop it (R7.8b, `Studies::reopen`); the review and the saved copy wait in the app for the panel.
