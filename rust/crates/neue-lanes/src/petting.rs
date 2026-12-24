@@ -651,6 +651,23 @@ impl Visit {
             "unsnuggle" => t.her.unsnuggle(),
             "silly" => t.her.silly = v(1),
             "touched" => t.her.touched(),
+            "away" => match w[1] {
+                "yarn" => t.yarn.out = false,
+                _ => t.mouse.out = false,
+            },
+            "spin" => {
+                let by = V3 { x: 0.0, y: 0.0, z: w[2].parse().expect("a turn") };
+                match w[1] {
+                    "yarn" => (t.yarn.vx, t.yarn.vy, t.yarn.w) = (0.0, 0.0, by),
+                    "mouse" => (t.mouse.vx, t.mouse.vy, t.mouse.w) = (0.0, 0.0, by),
+                    _ => {
+                        for at in 0..t.gifts.out().len() {
+                            let g = t.gifts.out_mut(at).expect("a gift");
+                            (g.vx, g.vy, g.w) = (0.0, 0.0, by);
+                        }
+                    }
+                }
+            }
             _ => return events(&t.step(v(1))),
         }
         String::new()

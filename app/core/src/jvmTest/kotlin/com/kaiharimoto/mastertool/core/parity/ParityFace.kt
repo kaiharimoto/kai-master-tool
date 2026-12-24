@@ -201,6 +201,8 @@ internal object ParityFace {
         // a pointer left alone until it is stale, then moved straight across, and straight up
         val moves = listOf(listOf("120.0", "40.0"), listOf("120.0", "-90.0"), listOf("-60.0", "-90.0"), listOf("-60.0", "-90.0"))
         add(rigRun("a pointer moved one way at a time", false, false, 41, moves.flatMap { (x, y) -> List(75) { listOf("step", "0.05", x, y, "48.0") } }))
+        // it leaves, and is back on the very same spot when that is stale: nothing moved, so nothing is looked at
+        add(rigRun("a pointer back where it was", false, false, 42, List(10) { listOf("step", "0.05", "120.0", "40.0", "48.0") } + List(70) { listOf("step", "0.05", "NaN", "NaN", "48.0") } + List(40) { listOf("step", "0.05", "120.0", "40.0", "48.0") }))
     }
 
     private fun rigRun(name: String, glyph: Boolean, still: Boolean, seed: Int, todo: List<List<String>>): ParityCase {
