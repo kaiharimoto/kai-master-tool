@@ -16,6 +16,7 @@ use neue_core::shootout::model::trial::Stratum;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -426,7 +427,7 @@ fn group_menu(app: &App, at: (f32, f32), card: &Card) -> Menu {
 pub(crate) fn heading(kit: &Kit, state: &BuilderState, card: &Card, large: bool) -> Node {
     let standing = state.rules().standing(card, &state.today);
     let mut said = vec![
-        kit.nu_text(&card.name, Role::Title, kit.colors.ink, Some(3), TextAlign::Left),
+        kit.nu_text(&card.name, Role::Title, kit.colors.ink, Some(3), TextAlign::Left).is(Is::a(What::Heading)),
         lines(kit, &card.type_name, Role::Label, true, 2),
         lines(kit, &standing.words, Role::Label, !standing.blocked, 2),
     ];

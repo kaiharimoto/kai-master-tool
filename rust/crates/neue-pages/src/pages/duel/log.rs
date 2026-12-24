@@ -194,7 +194,7 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
         kit.px(6.0),
         Bias::CENTER,
         vec![
-            kit.label("Log", false),
+            kit.section("Log"),
             kit.label(&played.to_string(), true).weighted(1.0, true),
             action(kit, COMBOS, "Combos", ActionStyle { opens: true, ..ActionStyle::default() }, None),
         ],

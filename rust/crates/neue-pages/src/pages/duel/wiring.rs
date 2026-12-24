@@ -370,6 +370,16 @@ fn enter(app: &mut App, d: &mut Duels) -> Asked {
     Asked::Nothing
 }
 
+/// A screen reader's press on a place of the table: the arrows are put there, and Enter does what it does there.
+pub(super) fn enter_at(app: &mut App, d: &mut Duels, slot: FocusSlot) {
+    // It asked for the card, not for the verb or the link a menu open now stands on.
+    d.show_verbs(false);
+    d.chain_menu = None;
+    d.sel_cursor = None;
+    d.focus_on(app, Some(slot));
+    enter(app, d);
+}
+
 /// The card picked up put down at the focus.
 fn put_down(app: &mut App, d: &mut Duels, card: i32, focus: FocusSlot) {
     let Some(s) = d.state().cloned() else { return };

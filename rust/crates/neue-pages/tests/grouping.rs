@@ -198,6 +198,7 @@ fn a_group_is_drawn_up_by_clicking_the_deck_s_cards() {
     let (deck, before) = (w.hands.app.builder.deck.clone(), groups(&w));
     w.click(drafting::NEW);
     assert!(w.says("New group") && w.says("0 cards"));
+    w.hands.app.builder.selection = None;
     assert!(w.says("Click cards in the deck \u{2014} main, extra or side \u{2014} to add or remove them"));
     // A click is a vote for every copy of the card, a second takes it back; nothing else edits the deck.
     let (one, other) = ("card:main:0", "card:side:0");

@@ -45,6 +45,7 @@ pub(crate) fn empty(kit: &Kit, title: &str, line: &str, action: Option<Node>) ->
     let px = |dp: i32| kit.px(dp as f32);
     let title = kit
         .nu_text(title, Role::Title, kit.colors.ink, Some(3), TextAlign::Left)
+        .is(Is::a(What::Heading))
         .outside(vec![Modifier::WidthIn(0, px(672))]);
     let line = kit.words(line, false, false).outside(vec![Modifier::WidthIn(0, px(448))]);
     let mut said = vec![title, line];

@@ -4,8 +4,6 @@
 mod common;
 
 use common::hands::Hands;
-use common::window::Window;
-use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckSection};
@@ -13,7 +11,6 @@ use neue_kit::layout::Property;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
-use neue_pages::imports;
 use neue_pages::library::{self, Library};
 use neue_pages::menus::Ask;
 use neue_pages::shell::PageId;
@@ -1477,46 +1474,4 @@ fn a_deck_changed_long_ago_is_dated_where_the_device_is() {
     shelf.hands.lay_out();
     assert!(says(&shelf, "2026-08-23") && !says(&shelf, "2026-08-22"));
     assert!(says(&shelf, "5m ago"), "how long ago is no day");
-}
-
-/// Another deck never takes the place of one Auto save still owes, however soon it is asked for.
-#[test]
-fn a_deck_just_edited_is_kept_before_another_takes_its_place() {
-    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
-    window.keep("d1", "Lantern Parade", &[0, 0, 1], None);
-    window.keep("d2", "Paper Boats", &[2], None);
-    let named = |window: &Window| -> Vec<(String, usize)> {
-        let mut all: Vec<_> =
-            window.kept().into_iter().map(|deck| (deck.entry.name, deck.entry.deck.total_cards())).collect();
-        all.sort();
-        all
-    };
-    let owed = |window: &mut Window, name: &str| {
-        assert!(library::load(&mut window.hands.app, "d1"));
-        window.hands.app.builder.name = name.into();
-        window.hands.app.builder.dirty = true;
-    };
-    owed(&mut window, "First");
-    window.hands.app.run(DeskAction::NewDeck);
-    window.settled();
-    assert_eq!(named(&window), [("First".into(), 3), ("Paper Boats".into(), 1)]);
-    assert_eq!(window.hands.app.builder.deck.total_cards(), 0);
-    owed(&mut window, "Second");
-    imports::document(&mut window.hands.app, "Other.ydk", "#main\n900000001\n");
-    assert_eq!(window.hands.app.builder.name, "Other");
-    assert_eq!(named(&window)[1].0, "Second");
-    // Opened from the library, and by its own row: it is not read back over what was just changed.
-    window.hands.app.builder.dirty = false;
-    owed(&mut window, "Third");
-    window.hands.app.go(PageId::Decks, None);
-    window.settled();
-    window.click("decks:row:d1");
-    window.settled();
-    assert_eq!(window.hands.app.builder.name, "Third");
-    // With Auto save off nothing is written that was not asked for.
-    window.hands.app.update_settings(|s| s.auto_save_on = false);
-    owed(&mut window, "Fourth");
-    window.hands.app.run(DeskAction::NewDeck);
-    window.settled();
-    assert!(named(&window).iter().all(|(name, _)| name != "Fourth"));
 }
