@@ -10,15 +10,12 @@ use neue_ai::crews::agent::CrewRun;
 use neue_ai::crews::reviews;
 use neue_ai::crews::tools::{Answer as Told, Asks, Call, Proposal};
 use neue_ai::helper;
-use neue_ai::swarm::unit::{RanCheck, Unit};
 use neue_core::ai::code::agent_recipe;
 use neue_core::ai::crew::agent_role::AgentRole;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::consult_brief;
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::run_profile::RunProfile;
-use neue_core::ai::evidence::evidence::Source;
-use neue_core::ai::playbook::playbook::{Check, Play, Playbook};
 use neue_core::ai::{crew_tools, schedule_tools, tool_spec};
 use neue_core::json::Object;
 use neue_core::kotlin;
@@ -27,7 +24,7 @@ use neue_pages::ai::crew::start;
 use neue_pages::ai::crews::Wish;
 use neue_pages::shell::{App, Waker};
 use neue_pages::sync;
-use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Drafting, Read, Waits, Wrote};
+use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Read, Waits, Wrote};
 use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Answer, Caller, Calls, Desk, Ends, Group, Reply, Runner};
 
@@ -110,49 +107,7 @@ impl Policy {
     }
 }
 
-/// A unit of a campaign, as its tools have it.
-struct AtWork(Arc<Unit>);
-
-impl Drafting for AtWork {
-    fn deck(&self) -> &str {
-        &self.0.deck
-    }
-
-    fn overlay(&self, stored: &Playbook) -> Playbook {
-        self.0.overlay(stored)
-    }
-
-    fn drafted(
-        &self,
-        stored: &Playbook,
-        after: &Playbook,
-        changed: &[String],
-        evidence: &[Source],
-    ) -> Result<(), String> {
-        self.0.drafted(stored, after, changed, evidence)
-    }
-
-    fn ran(
-        &self,
-        p: &Play,
-        (ok, verdict, words): (bool, &str, &str),
-        check: Option<Check>,
-        at: i64,
-    ) -> Result<(), String> {
-        self.0.ran(p, RanCheck { ok, verdict, words, check, at })
-    }
-
-    fn saw(&self, ids: &[String], stored: &Playbook) {
-        self.0.saw(ids, stored);
-    }
-}
-
 impl Crews for Policy {
-    fn unit(&self, app: &App, crew: &str) -> Option<Arc<dyn Drafting>> {
-        let on = app.settings().ai.heavy_swarm;
-        on.then(|| self.0.unit_of(crew)).flatten().map(|unit| Arc::new(AtWork(unit)) as Arc<dyn Drafting>)
-    }
-
     fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
         self.0.crews().profile_of(conversation)
     }
