@@ -308,7 +308,9 @@ fn one(p: &Plays, job: &Job, kit: &GoldfishKit, asked: &Asked) -> Result<Option<
             Box::new(|_, _| {}),
         )) as Box<dyn DoorPlayer>
     };
-    let played = match_series::play([&mine, &against.deck], (job.seed, job.opener), &rig, &mut players, None)
-        .map_err(|thrown| thrown.what.to_string())?;
-    Ok((!asked.stopped()).then_some(played))
+    let stop = asked.clone();
+    let stopped: match_series::Stopped = Rc::new(move || stop.stopped());
+    let decks = [&mine, &against.deck];
+    match_series::play_until(decks, (job.seed, job.opener), &rig, &mut players, None, &stopped)
+        .map_err(|thrown| thrown.what.to_string())
 }
