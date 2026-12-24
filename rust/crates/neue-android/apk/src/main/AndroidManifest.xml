@@ -3,6 +3,9 @@
 
     <!-- The card pool and its pictures from YGOPRODeck, through the preview's one way out (neue-net), and nothing else. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The remote: the phone's own prompt before it signs a yes for the desk, and reading whether a fingerprint is
+         enrolled. A normal permission, granted at install, as Kotlin's manifest has it. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- A deck's QR code read with the camera (ScanActivity), asked for the first time the scanner opens. The scanner's
          library declares it too; a device without a camera still imports from a file or a picture. -->
     <uses-permission android:name="android.permission.CAMERA" />

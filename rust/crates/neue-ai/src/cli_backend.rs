@@ -8,7 +8,7 @@
 //! which any program on the computer can read.
 
 use std::ops::ControlFlow;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
@@ -18,6 +18,7 @@ use neue_core::ai::cli::codex::{CodexRun, CodexStream};
 use neue_core::ai::cli::{self, CliLaunch, CliWeb};
 use neue_core::ai::queued::{self, Queued};
 use neue_core::ai::wire::open_ai_chat;
+use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_net::live::Stop;
 
@@ -181,7 +182,7 @@ impl CliBackend {
         } else {
             words.to_string()
         };
-        let files = images.iter().filter_map(|i| under(&self.ai_root, &i.file));
+        let files = images.iter().filter_map(|i| picture(&self.ai_root, &i.file));
         let launch = CodexRun {
             program: &self.program,
             work_dir: &whole(&self.work_dir).display().to_string(),
@@ -212,10 +213,11 @@ impl CliBackend {
             CliApp::Codex => Stream::Codex(Box::default()),
         };
         let mut spoke = false;
-        // Its queue is looked at from its first line, by which it has begun, its conversation found and somebody signed in:
-        // what is written to one that never began is told as delivered and heard by nobody, which Kotlin's is. And until its
-        // result: a message written in that very moment is a turn of its own, whose result
-        // is read too. What is taken and cannot be written is not said to be delivered, and the panel gives it back.
+        // Its queue is looked at once the model has begun to answer: its conversation is found then, and somebody is signed
+        // in. What is written to one that ends before that is heard by nobody. And until its result: a message written in
+        // that very moment is a turn of its own, whose result is read too. What is taken and cannot be written is not said
+        // to be delivered, and the panel gives it back.
+        let mut answers = false;
         let mut look = None;
         loop {
             if look.is_some_and(|at| at <= Instant::now()) {
@@ -232,6 +234,7 @@ impl CliBackend {
                 Next::Quiet => {}
                 Next::Stopped => return None,
                 Next::Line(line) => {
+                    answers |= fed && begins(&line);
                     for event in stream.line(&line) {
                         spoke |= matches!(
                             event,
@@ -249,7 +252,7 @@ impl CliBackend {
             if fed && stream.finished().is_some() {
                 look = None;
                 lines.close();
-            } else if fed && look.is_none() {
+            } else if answers && look.is_none() {
                 look = Some(Instant::now());
             }
         }
@@ -330,11 +333,32 @@ fn said(turn: &ChatTurn) -> String {
     parts.collect::<Vec<_>>().join("\n\n")
 }
 
-/// The file `name` under `root`, when it is one and stands there: never one that a name leads out to.
-fn under(root: &Path, name: &str) -> Option<PathBuf> {
-    let name = Path::new(name);
-    let inside = name.components().all(|part| matches!(part, std::path::Component::Normal(_)));
-    Some(root.join(name)).filter(|file| inside && file.is_file())
+/// `ClaudeStream.begun`: whether a line of Claude Code's is its model's answer: a word of one as it comes, or a whole message
+/// of the model's. Its `init` is not, which it may write before it finds that nobody is signed in; nor is a message of its own
+/// (`<synthetic>`), in which it says so, or that a plan's limit is reached.
+fn begins(line: &str) -> bool {
+    let Ok(Element::Object(said)) = json::parse_strict(line) else { return false };
+    let is = |o: &Object, key: &str, what: &str| matches!(o.get(key), Some(Element::Primitive { content, .. }) if content == what);
+    if is(&said, "type", "stream_event") {
+        return true;
+    }
+    let message = said.get("message").and_then(Element::as_object);
+    is(&said, "type", "assistant") && message.is_some_and(|m| !is(m, "model", "<synthetic>"))
+}
+
+/// The pictures of conversations, in Ai's folder.
+const IMAGES: &str = "images";
+
+/// The picture `name` of a conversation, `images/…` under Ai's folder `root`, when it is a file and really stands there,
+/// every link followed. Any other name is no picture.
+fn picture(root: &Path, name: &str) -> Option<PathBuf> {
+    let mut parts = Path::new(name).components();
+    if parts.next() != Some(Component::Normal(IMAGES.as_ref())) || !parts.all(|p| matches!(p, Component::Normal(_))) {
+        return None;
+    }
+    let file = root.join(name);
+    let (real, folder) = (file.canonicalize().ok()?, root.join(IMAGES).canonicalize().ok()?);
+    (real.starts_with(folder) && real.is_file()).then_some(file)
 }
 
 fn whole(path: &Path) -> PathBuf {
@@ -361,6 +385,39 @@ impl ModelBackend for CliBackend {
         match self.answer(request, inbox, emit) {
             Some(end) => emit(end),
             None => ControlFlow::Break(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::begins;
+
+    /// `claudeCodeHasBegunOnceItsModelAnswersAndNotByItsOwnWords`.
+    #[test]
+    fn claude_code_has_begun_once_its_model_answers_and_not_by_its_own_words() {
+        let says = |model: &str, content: &str| {
+            format!(r#"{{"type":"assistant","message":{{"model":"{model}","content":{content}}}}}"#)
+        };
+        assert!(begins(r#"{"type":"stream_event","event":{"type":"message_start"}}"#));
+        for answer in [
+            r#"[{"type":"text","text":"Noted."}]"#,
+            r#"[{"type":"tool_use","name":"made_up","input":{}}]"#,
+            r#"[{"type":"text","text":"You would log in there."}]"#,
+            "[]",
+            r#""words""#,
+        ] {
+            assert!(begins(&says("made-up-1", answer)), "{answer}");
+            assert!(!begins(&says("<synthetic>", answer)), "{answer}");
+        }
+        assert!(begins(r#"{"type":"assistant","message":{}}"#));
+        for not in [
+            r#"{"type":"assistant"}"#,
+            r#"{"type":"system","subtype":"init"}"#,
+            r#"{"type":"result","result":"Noted."}"#,
+            "no event",
+        ] {
+            assert!(!begins(not), "{not}");
         }
     }
 }

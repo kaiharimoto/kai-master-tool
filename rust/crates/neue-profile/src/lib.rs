@@ -1095,12 +1095,30 @@ impl DataRoot {
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
     /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        self.write_as(relative, bytes, false)
+    }
+
+    /// The same for what only the person may read (`OwnerOnly`): the file is its owner's alone before the first byte goes in,
+    /// where the system keeps such a thing by the file. On Windows it has the access of the person's own folder it is in.
+    pub fn write_private(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        self.write_as(relative, bytes, true)
+    }
+
+    fn write_as(&self, relative: &str, bytes: &[u8], private: bool) -> Result<(), Refusal> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let target = self.inside(relative)?;
         // A name no other write of this process has, so two threads never write into one.
         let beside = format!("{relative}.writing-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let temporary = self.inside(&beside)?;
-        let make = || fs::OpenOptions::new().write(true).create_new(true).open(&temporary);
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        if private {
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = private;
+        let make = || options.open(&temporary);
         let written = make()
             // One that is there already was left by a process that ended in a write and had this one's number.
             .or_else(|error| match error.kind() {

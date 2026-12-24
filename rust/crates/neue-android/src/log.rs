@@ -5,6 +5,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
+use neue_core::files::key_scrub;
+
 use crate::platform;
 
 /// The library loaded and `android_main` began, the data folder and the seed.
@@ -78,10 +80,10 @@ pub fn is_watched() -> bool {
     WATCHED.load(Ordering::SeqCst)
 }
 
-/// One line under `tag`.
+/// One line under `tag`, less what reads as a key: the device's log goes into every bug report.
 pub fn say(tag: &str, words: &str) {
     let sequence = SEQUENCE.fetch_add(1, Ordering::SeqCst) + 1;
     let ms = BEGAN.get_or_init(Instant::now).elapsed().as_millis();
-    let line = format!("#{sequence} +{ms}ms {words}").replace('\0', "\u{2400}");
+    let line = format!("#{sequence} +{ms}ms {}", key_scrub::scrub(words)).replace('\0', "\u{2400}");
     platform::log(tag, &line);
 }

@@ -1,11 +1,14 @@
 //! Whether motion that moves by itself may ask for frames (`kit/Ambient.kt`, `docs/PERFORMANCE.md` §1): one rule, the
 //! window's, so that no page keeps one of its own. It may for a minute after the last input, whether or not anyone's work is
 //! going on, and not while the window is not looked at; what was asked for (a held press, a die in the air) never waits on it.
+//! Ten minutes after the last input, or at once when nobody can see the window, nobody is taken to be there at all.
 //!
 //! Nothing here ticks: an input writes down its time, and the window asks when it next goes to sleep.
 
 /// No input for this long and what moves by itself holds still (`IDLE_AFTER_MS`).
 pub const IDLE_AFTER_MS: i64 = 60_000;
+/// No input for this long and nobody is taken to be there (`AWAY_AFTER_MS`).
+pub const AWAY_AFTER_MS: i64 = 10 * 60_000;
 
 /// When somebody was last there, on the clock the inputs are on.
 #[derive(Debug, Default)]
@@ -13,12 +16,14 @@ pub struct Ambient {
     last: i64,
     /// The window lost the focus, and nothing came in since.
     rested: bool,
+    /// Nobody could see it, and nothing came in since.
+    gone: bool,
 }
 
 impl Ambient {
     /// Input came in at `time`: a pointer, a finger, a key, speech heard, the window looked at again (`input`).
     pub fn input(&mut self, time: i64) {
-        (self.last, self.rested) = (time, false);
+        *self = Ambient { last: time, ..Ambient::default() };
     }
 
     /// At rest now: the window lost the focus (`rest`).
@@ -31,9 +36,24 @@ impl Ambient {
         !self.rested
     }
 
+    /// Nobody can see it: minimised, the session locked, the screen asleep (`gone`).
+    pub fn gone(&mut self) {
+        (self.rested, self.gone) = (true, true);
+    }
+
     /// Whether what moves by itself may move at `time` (`awake`).
     pub fn awake(&self, time: i64) -> bool {
-        !self.rested && time - self.last < IDLE_AFTER_MS
+        !self.rested && self.since(time) < IDLE_AFTER_MS
+    }
+
+    /// Whether nobody is there at `time` (`isAway`): what holds longer than a minute stops too.
+    pub fn away(&self, time: i64) -> bool {
+        self.gone || self.since(time) >= AWAY_AFTER_MS
+    }
+
+    /// How long since the last input, in milliseconds (`sinceInputMs`).
+    pub fn since(&self, time: i64) -> i64 {
+        time - self.last
     }
 }
 
@@ -51,5 +71,19 @@ mod tests {
         assert!(!ambient.awake(70_001), "at once");
         ambient.input(70_002);
         assert!(ambient.awake(70_002), "any input wakes it, whichever window it came to");
+    }
+
+    #[test]
+    fn nobody_is_there_ten_minutes_after_an_input_or_at_once_when_nobody_can_see_it() {
+        let mut ambient = Ambient::default();
+        ambient.input(1_000);
+        assert!(!ambient.away(600_999) && ambient.away(601_000));
+        assert_eq!(ambient.since(601_000), 600_000);
+        ambient.rest();
+        assert!(!ambient.away(2_000), "a glance at another window is not going away");
+        ambient.gone();
+        assert!(ambient.away(2_000) && !ambient.awake(2_000));
+        ambient.input(3_000);
+        assert!(!ambient.away(3_000) && ambient.awake(3_000));
     }
 }

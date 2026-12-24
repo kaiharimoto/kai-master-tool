@@ -509,6 +509,9 @@ fn judge_sources() -> Vec<(&'static str, Source)> {
         ("code", Source::new("code_run", "{}", "code odds@1 #1a2b3c4d5e6f\nanswer 30%")),
         ("codeBare", Source::new("code_run", "{}", "answer 31%")),
         ("person", Source::new("the person", "", "I think it is 80%")),
+        ("file", Source::new("world_read", "{\"path\":\"a.md\"}", "opens 96.4%")),
+        ("chapter", Source::new("reader_guide", "{\"action\":\"read_chapter\"}", "It wins 57% (estimate)")),
+        ("facts", Source::new("reader_guide", "{\"action\":\"facts\"}", "First hands: 58%")),
     ]
 }
 
@@ -516,10 +519,10 @@ fn judge_pool(name: &str) -> Vec<Source> {
     let wanted: &[&str] = match name {
         "all" => &[
             "odds", "calc", "web", "memory", "guide", "gold", "mapper", "script", "consult", "agent", "code",
-            "codeBare", "person",
+            "codeBare", "person", "file", "chapter", "facts",
         ],
         "ours" => &["odds", "calc", "person"],
-        "outside" => &["web", "memory", "guide", "script", "consult", "agent", "code", "codeBare"],
+        "outside" => &["web", "memory", "guide", "script", "consult", "agent", "code", "codeBare", "file", "chapter"],
         "none" => &[],
         other => panic!("no pool {other:?}"),
     };
@@ -620,7 +623,16 @@ pub fn ai_evidence(input: &Value) -> Value {
             json!({
                 "goldfish": evidence::goldfish(&s), "simulated": evidence::simulated(&s), "quoted": evidence::quoted(&s),
                 "reread": evidence::reread(&s), "scripted": evidence::scripted(&s),
+                "computed": evidence::computed(&s),
             })
+        }
+        "forBook" => {
+            let list = |k: &str| field(input, k).as_array().expect("a list").clone();
+            let sources: Vec<Source> = list("sources").iter().map(source_of).collect();
+            let notes: Vec<String> = list("notes").iter().map(|n| n.as_str().expect("text").to_string()).collect();
+            let admitted = field(input, "admitted").as_bool().expect("a flag");
+            let book = evidence::for_book(&sources, &notes, &|_| admitted);
+            json!([book.sources, book.calculated, book.heard])
         }
         "codeOf" => {
             let t = text(input, "text");
@@ -659,6 +671,7 @@ pub fn ai_evidence(input: &Value) -> Value {
             "quotedTools": strings(evidence::QUOTED_TOOLS),
             "scriptTools": strings(evidence::SCRIPT_TOOLS),
             "rereadTools": strings(evidence::REREAD_TOOLS),
+            "proofs": strings(evidence::PROOFS),
             "rerunnable": strings(evidence::RERUNNABLE),
             "bareTools": strings(numbers::BARE_TOOLS),
             "words": strings(&[

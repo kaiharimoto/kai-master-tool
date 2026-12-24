@@ -149,4 +149,25 @@ mod tests {
         }
         assert!(!fonts.collection().font_fallback_enabled(), "no system font by accident");
     }
+
+    /// B307. Linux alone, where it is known which letters the machine has fonts for: the other two have one for every letter.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_person_s_words_are_drawn_whole_and_the_family_s_letters_stay_its_own() {
+        use skia_safe::textlayout::{ParagraphBuilder, ParagraphStyle, TextStyle};
+        let laid = |fonts: &Fonts, words: &str| {
+            let mut style = TextStyle::new();
+            style.set_font_families(&[REGULAR]);
+            let mut builder = ParagraphBuilder::new(&ParagraphStyle::new(), fonts.collection());
+            builder.push_style(&style);
+            builder.add_text(words);
+            let mut paragraph = builder.build();
+            paragraph.layout(1_000.0);
+            (paragraph.unresolved_glyphs().unwrap_or(0), paragraph.max_intrinsic_width(), paragraph.height())
+        };
+        let (bare, person) = (Fonts::new().expect("the fonts"), Fonts::for_a_person().expect("the fonts"));
+        let katakana = "\u{30fb}";
+        assert_eq!((laid(&bare, katakana).0, laid(&person, katakana).0), (1, 0));
+        assert_eq!(laid(&bare, "Lantern, 40"), laid(&person, "Lantern, 40"));
+    }
 }

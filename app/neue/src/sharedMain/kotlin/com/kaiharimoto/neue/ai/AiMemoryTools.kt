@@ -124,7 +124,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
      * was, keeps that number's proof. A failure is the refusal, in words for Ai.
      */
     private suspend fun proveGuide(deckId: String, before: List<String>, after: List<String>, replaced: String?, study: StudyRun? = null, agent: List<ChatTurn>? = null): Result<List<Proven>> = runCatching {
-        val was = Ledger.read(ai.files.read(Ledger.path(deckId)))
+        val was = Ledger.read(ai.files.known(Ledger.path(deckId)))
         // The guide's own deck's print, open in the builder or not (the review of 7e31419e): a proof made off the builder's
         // deck — a pinned Fine Tuning run, a study — must still go stale when that deck changes.
         val deck = if (deckId == state.deckId) Ledger.fingerprint(state.deck, index::byId)
@@ -382,7 +382,12 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         )
         // One path for every call (ReaderGuideTool): a chapter's numbers held to the facts, the conversation's checks and the
         // notes on the deck, then the action; a scripted model in the tests takes the same one.
-        val evidence by lazy { Evidence.sources(said(null, agent)) }
+        // A number of Ai's own code vouches only while its package is admitted on this device, as in the guide (`proveGuide`).
+        val held by lazy {
+            Evidence.forBook(Evidence.sources(said(null, agent)), ai.files.memory(MemoryKind.GUIDE, deckId, aboutName).entries) { src ->
+                ai.prefs.codeProofs && AiCodeTools.admittedSource(ai.files::read, deckId, src.content)
+            }
+        }
         val reviewNotes = if (ToolArgs.string(i, "action") == ReaderGuideTool.REVIEW_QUEUE) {
             val notesPath = BookNotes.path(deckId)
             val saved = ai.files.read(notesPath)
@@ -391,8 +396,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         } else null
         val result = ReaderGuideTool.run(
             book, i, ctx, reviewNotes = reviewNotes,
-            sources = { evidence.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + ai.files.entries(MemoryKind.GUIDE, deckId) },
-            calculated = { evidence.filter { it.tool in Numbers.BARE_TOOLS }.map { it.content } },
+            sources = { held.sources }, calculated = { held.calculated }, heard = { held.heard },
         )
         if (!result.ok) return fail(result.message)
         if (result.book != book) {

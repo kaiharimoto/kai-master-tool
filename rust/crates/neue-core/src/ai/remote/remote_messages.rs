@@ -340,6 +340,17 @@ pub fn decode(text: &str) -> Option<RemoteMessage> {
     if kotlin::length(text) > MOST { None } else { kotlinx::decode(text, &JSON).ok() }
 }
 
+/// `RemoteMessages.FEEDBACK_WORDS`: a tap in words.
+#[must_use]
+pub fn feedback_words(kind: &str) -> Option<&'static str> {
+    match kind {
+        GOOD => Some("good"),
+        NOT_GOOD => Some("not good"),
+        NOT_NOW => Some("not now"),
+        _ => None,
+    }
+}
+
 /// What was asked, at the end of a prompt: a question mark alone when nothing was.
 fn about(before: &str, asked: &str, most: usize) -> String {
     let asked = take(kotlin::trim(asked), most);
@@ -375,12 +386,7 @@ pub fn words(m: &RemoteMessage, name: &str, asked: &str) -> Option<String> {
             format!("{} this change of {name}'s{}", if m.keep { "Keep" } else { "Undo" }, about(": ", asked, 160))
         }
         RemoteMessage::Feedback(m) => {
-            let tap = match m.kind.as_str() {
-                GOOD => "good",
-                NOT_GOOD => "not good",
-                NOT_NOW => "not now",
-                _ => "?",
-            };
+            let tap = feedback_words(&m.kind).unwrap_or("?");
             format!("Mark this change of {name}'s {tap}{}", about(": ", asked, 160))
         }
         RemoteMessage::Schedule(m) => match m.op.as_str() {

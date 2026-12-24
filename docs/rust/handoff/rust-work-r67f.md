@@ -1,0 +1,65 @@
+# R6.7f, the phone remote
+
+On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's pieces there. Brief:
+`docs/harness/briefs/r67f.md`.
+
+- **Done.**
+  - `rust/crates/neue-net/src/`: `identity.rs` (Kotlin's certificate byte for byte, keys, signatures, pinning over `rustls`,
+    sealed letters), `line.rs` (a line of JSON over a handshake), `remote_server.rs` (the desk's server, its door end, and
+    `addresses`), `phone_link.rs` (the phone's end), `door_relay.rs` (both ends of the way through the Lounge's door).
+  - `rust/crates/neue-ai/src/remote/`: `phone_remote.rs` (the phone's state, and its letters through sync), `mail_desk.rs`
+    (the desk's side of those), `desk.rs` (what a phone is shown and what each message does), `remote_door.rs` (the desk's
+    switch).
+  - `rust/crates/neue-android/`: `PhoneKeys.java` (the Keystore's two keys and the owner's prompt), `remote_keys.rs` (Rust's
+    way to it), `approvals.rs` (its answers in Kotlin's words).
+- **Joined to the app.**
+  - `neue-pages/src/remote.rs` holds what Settings shows, and `pages/settings/remote.rs` draws it as Kotlin's topic is drawn: on
+    a desk the switch, the network, the pairing code and the phones; on a phone the desk it is paired with. The network is in
+    neither: a `Desk` and a `Phone` are handed in.
+  - `neue-app/src/remote.rs` is the desk's door: `RemoteDoor` over `Standing`, its identity among the app's keys. A keys file
+    that does not read keeps the door shut, and is not written over.
+  - Ai turned off shuts the door at once, wherever it is turned off: `remote::follow` is called as any settings are taken on.
+  - `neue-ai/src/remote/standing.rs` is `desk::App` over the files: schedules and a crew's writes
+    (`neue-ai/src/crews/`), and the person's taps.
+  - `neue-android/src/remote.rs` is the phone's side: `PhoneRemote` over the app's files and `PhoneKeys.java`, its scan of a
+    desk's code asked through `asks.rs` as a deck's is, and read for no deck.
+- **Waits for others.**
+  - R6.7d (`rust-work/r64b-studying`), which owns `neue-ai/src/crews/` from here on: `standing::Runs`, in place of `NoneRuns`: the crews on show, their questions, start, stop, cancel and Heavy Swarm.
+    Until then a phone that starts one is told that it does not run in this version yet. `desk::remember` is called as the
+    person starts a crew. Undoing a book's write takes the book's lock in Kotlin, and there is none here yet.
+  - R7.10b: after a sync, `mail_desk::take(files, &mut RemoteDesk::new(…), …)`; when it says that something was answered, sync
+    again.
+  - The Lounge's door, on `hunt/duel`: it hands a phone's upgrade at `/remote` to `door_relay::carry` once `Doorman` in
+    `neue-app/src/lounge.rs` tells it the port (`Behind::remote`), which is `RemoteDoor::door_end` while the person has it on.
+    A few lines, for whoever joins the two branches. Until then the switch is kept, and nobody comes that way.
+  - The phone's page that follows the desk (`RemotePage.kt`): nothing calls `connect`, `send` or `send_by_sync` yet, no notice is
+    shown and nothing is kept awake, and Settings has no "Open the desk".
+  - R7.8d: the switch that turns Ai off.
+- **Kotlin and Rust talk both ways**: `tools/rewrite/remote-talk.sh`, every kind of message.
+  `fixtures/remote/kotlin.json` is what `RemoteExchangeTest` writes; every key in it is made up.
+- **Decided.**
+  - It has a listener of its own, not `door.rs`: it speaks lines over TLS, not HTTP.
+  - No session is carried on (no tickets): each connection shows its certificate again.
+  - A line that breaks off before its end is not done, where Kotlin does one that still reads. A phone that says nothing in
+    the pairing window is no failure of the window's, as in Kotlin.
+  - Dates are not judged, as in Kotlin: a pin is the whole judgement, so a certificate that has run out still opens.
+  - No thread watches the handshakes: each has its deadline on its own socket.
+  - Through the door, TLS goes inside the WebSocket's frames themselves, with no port on the phone as Kotlin's has.
+  - `if-addrs` lists the desk's networks, since the standard library lists none. On Windows it says "Wi-Fi", where Java says
+    the adapter's description.
+  - A line opened anew while the owner still thinks is not closed by the old one's end, which Kotlin's may be.
+  - On Android an activity that goes while its prompt waits answers no; in Kotlin the wait goes with the screen.
+  - When a phone was last here is written `yyyy-MM-dd HH:MM`, where Java writes it as the computer's language does.
+  - A handshake that fails is logged, at most once a minute; Kotlin says nothing of it.
+  - What cannot be written is said, and nothing is done on it: a letter is not done before it is written down as seen, and a phone
+    whose certificate could not be kept is not paired. A file that is there and does not read is not taken for none, nor
+    written over. One hole is left: a letter done whose answer could not be written is not done again, and its phone hears
+    nothing.
+- **Taken from other branches, as they stand**: `lock.rs` of neue-profile, and `secrets.rs` of neue-store with its test and its
+  place in the coverage law (r68a); `qr.rs` and its fixture (r712).
+- **Not tried**: Android's Keystore and its prompt on a device (the Java compiled against Android 36 and the Rust with the NDK,
+  before what came after c6d1d0b3e); Windows and the Macs, which CI has yet to run.
+- **Waits for kai**: Android's SDK licence was accepted on this session's machine by `tools/rewrite/studio-setup.sh`, and an NDK
+  was fetched, before the lead said that it is kai's to accept. What was checked with them until then stands. Neither is used
+  again here until kai answers. Kotlin's own tests of the remote, and `remote-talk.sh`, need neither since
+  `tools/rewrite/neue-tests.sh`: they were run again without them, and pass.

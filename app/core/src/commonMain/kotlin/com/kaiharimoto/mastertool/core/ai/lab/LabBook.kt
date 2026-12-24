@@ -49,7 +49,7 @@ object LabBook {
         val proven = proofs(book, ctx, transcript, notes, appFacts)
         // The shipped tool: its base check, its number check, its action. The lab's own part is only what it is handed: the
         // run's proofs, never the person's words.
-        val r = ReaderGuideTool.run(book, input, ctx, { proven.sources }, { proven.calculated })
+        val r = ReaderGuideTool.run(book, input, ctx, { proven.sources }, { proven.calculated }, { proven.heard })
         val numbers = !r.ok && r.message.startsWith(ReaderGuideTool.NUMBERS_REFUSAL)
         // H5: a chapter refused for its numbers keeps the sections that pass.
         if (action == "write_chapter" && partial && numbers) return partially(book, ToolArgs.element(input, "chapter") as? JsonObject, ctx, proven)
@@ -65,20 +65,21 @@ object LabBook {
     /** The actions that change the book. */
     val WRITES = ReaderGuideTool.WRITES
 
-    /** What a number in the book may be proven by in this run: tools' answers (never the lab's own first message), the facts, the notes. */
-    class Proofs(val sources: List<String>, val calculated: List<String>)
+    /**
+     * What a number in the book may be proven by in this run: tools' answers (never the lab's own first message), the facts, the
+     * notes; and what was only read, behind a line that says whose it is.
+     */
+    class Proofs(val sources: List<String>, val calculated: List<String>, val heard: List<String> = emptyList())
 
     fun proofs(book: GuideBook, ctx: BookWriter.Context, transcript: List<ChatTurn>, notes: List<String>, appFacts: List<String> = emptyList()): Proofs {
         val said = Evidence.sources(transcript).filter { it.tool != Evidence.PERSON }
-        return Proofs(
-            said.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + BookWriter.facts(book, ctx) + notes + appFacts,
-            said.filter { it.tool in Numbers.BARE_TOOLS }.map { it.content },
-        )
+        val held = Evidence.forBook(said, notes)
+        return Proofs(held.sources + BookWriter.facts(book, ctx) + appFacts, held.calculated, held.heard)
     }
 
     /** The numbers in [chapter] nothing computed, estimates left alone: the shipped check, a written chart's values included. */
     fun unsourced(chapter: JsonElement?, p: Proofs): List<Numbers.Claimed> =
-        BookWriter.numberTexts(chapter).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, p.sources, p.calculated) }
+        Evidence.unsourced(BookWriter.numberTexts(chapter), p.sources, p.calculated, p.heard)
 
     private fun refusal(written: List<String>) = ReaderGuideTool.numbersRefusal(written)
 

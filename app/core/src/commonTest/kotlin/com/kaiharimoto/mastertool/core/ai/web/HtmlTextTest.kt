@@ -5,6 +5,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTimedValue
 
 class HtmlTextTest {
     @Test
@@ -153,5 +155,16 @@ class HtmlTextTest {
         assertEquals("https://x.org/p", SearchResults.resolve("//duckduckgo.com/l/?uddg=https%3A%2F%2Fx.org%2Fp&amp;rut=1"))
         assertEquals("https://x.org/p", SearchResults.resolve("//x.org/p"))
         assertNull(SearchResults.resolve("/html/?q=next"))
+    }
+
+    /** Every sign was looked for to the page's end, so a long page of them held the app for minutes. */
+    @Test
+    fun aPageOfSignsWithNoEndIsReadAtOnce() {
+        val page = "&".repeat(1_000_000)
+        val (read, took) = measureTimedValue { HtmlText.decode(page) }
+        assertEquals(page, read)
+        assertTrue(took < 10.seconds, "$took")
+        assertEquals("&12345678901; —", HtmlText.decode("&12345678901; &#000008212;"))
+        assertEquals("&#00000008212;", HtmlText.decode("&#00000008212;"))
     }
 }
