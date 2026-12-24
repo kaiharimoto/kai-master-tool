@@ -169,15 +169,37 @@ impl Crews for Policy {
         before: &Before,
         book: Option<&BookWrite>,
     ) -> Result<(), String> {
-        let writer = match by {
-            Wrote::Agent(agent) => reviews::Writer { crew: &agent.crew, task: &agent.task, role: &agent.role.name },
-            Wrote::Root(crew) => reviews::Writer { crew, task: ROOT, role: ROOT },
-        };
-        let book = book.map(|b| reviews::BookWrite { before: b.before.clone(), after: b.after.clone() });
-        self.0.crews().reviews().wrote(writer, (tool, summary), before, book.as_ref(), now())?;
+        let book = whole(book);
+        self.0.crews().reviews().wrote(writer(by), (tool, summary), before, book.as_ref(), now())?;
         self.0.window().shows();
         Ok(())
     }
+
+    fn wrote_unsure(
+        &mut self,
+        _: &App,
+        by: Wrote<'_>,
+        tool: &str,
+        summary: &str,
+        before: &Before,
+        book: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        let book = whole(book);
+        self.0.crews().reviews().wrote_unsure(writer(by), (tool, summary), before, book.as_ref(), now())?;
+        self.0.window().shows();
+        Ok(())
+    }
+}
+
+fn writer(by: Wrote<'_>) -> reviews::Writer<'_> {
+    match by {
+        Wrote::Agent(agent) => reviews::Writer { crew: &agent.crew, task: &agent.task, role: &agent.role.name },
+        Wrote::Root(crew) => reviews::Writer { crew, task: ROOT, role: ROOT },
+    }
+}
+
+fn whole(book: Option<&BookWrite>) -> Option<reviews::BookWrite> {
+    book.map(|b| reviews::BookWrite { before: b.before.clone(), after: b.after.clone() })
 }
 
 /// The tools that are the crews' own.

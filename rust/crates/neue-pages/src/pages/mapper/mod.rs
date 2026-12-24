@@ -34,6 +34,7 @@ use crate::effects::{self, Effects, coverage};
 use crate::library::now;
 use crate::mapper::puzzles::Puzzles;
 use crate::mapper::runs::{Ask, DESK_HANDS, PHONE_HANDS};
+use crate::mapper::series::Asked;
 use crate::mapper::{Mappers, Only, Show, Tab};
 use crate::pages::sheet::{GOES, OPENS, PLAIN, PRIMARY, tall};
 use crate::parts::{self, Writing, Wrote};
@@ -735,9 +736,13 @@ impl Page for Mapper {
             crate::field::load(app);
             changed |= read(app) != was;
         }
-        let asked = |m: &mut Mappers| (std::mem::take(&mut m.comparing), m.change.take());
-        if let (true, change) = app.with(|m: &mut Mappers, _| asked(m)) {
-            compare::open(app, change, false);
+        if app.with(|m: &mut Mappers, _| std::mem::take(&mut m.comparing)) {
+            let (matches, change) = app.with(|m: &mut Mappers, _| (m.matches.take(), m.change.take()));
+            match matches {
+                None => compare::open(app, change, false),
+                Some(Asked::Change(change)) => compare::open(app, Some(change), true),
+                Some(Asked::Deck(id)) => compare::against(app, id),
+            }
             changed = true;
         }
         if holder(app).is_some_and(|m| m.tab == Tab::Training) {

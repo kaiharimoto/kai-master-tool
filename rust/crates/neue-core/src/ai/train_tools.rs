@@ -1,11 +1,13 @@
-//! `core/ai/TrainTools.kt`: the Gameplay Mapper's training, Ai's tools. `TrainTools.tuned` is the Mapper's page's, R7's,
-//! since it reads `TrainConfig`; `TrainConfig.LIMITS` is borrowed (`core/duel/mapper/train/TrainerLink.kt`).
+//! `core/ai/TrainTools.kt`: the Gameplay Mapper's training, Ai's tools, and what `train_tune` makes of the settings.
 //!
-//! Parity lane: `ai-catalogue`.
+//! Parity lane: `ai-catalogue`; [`tuned`] is held by the calls of `fixtures/tools/training.json`.
 
 use super::ai_tools::names_of;
 use super::tool_spec::{ToolGroup, ToolSpec, schema};
-use crate::duel::mapper::train::trainer_link as train_config;
+use crate::ai::double_to_int;
+use crate::duel::mapper::train::trainer_link::{self as train_config, TrainConfig};
+use crate::json::{Element, Object};
+use crate::kotlin;
 
 const DECK: &str = "A deck's id, or 'open' for the builder's deck (the default)";
 
@@ -91,6 +93,36 @@ fn held_out() -> ToolSpec {
     );
     spec.phase = 3;
     spec
+}
+
+/// `TrainTools.tuned(base, input)`: `base` with what `input` gives, inside its bounds, and what was given that is no number. The
+/// batch and the minutes stay `base`'s: they are the machine's plan.
+#[must_use]
+pub fn tuned(base: &TrainConfig, input: &Object) -> (TrainConfig, Vec<String>) {
+    let mut problems = Vec::new();
+    let mut number = |key: &str| {
+        let words = match input.get(key)? {
+            Element::Null => "null",
+            value => value.content()?,
+        };
+        let number = kotlin::to_double_or_null(words);
+        if number.is_none() {
+            problems.push(format!("{key} is not a number."));
+        }
+        number
+    };
+    let next = TrainConfig {
+        lr: number("lr").unwrap_or(base.lr),
+        epochs: number("epochs").map_or(base.epochs, double_to_int),
+        weight_decay: number("weight_decay").unwrap_or(base.weight_decay),
+        warmup_steps: number("warmup_steps").map_or(base.warmup_steps, double_to_int),
+        value_weight: number("value_weight").unwrap_or(base.value_weight),
+        policy_weight: number("policy_weight").unwrap_or(base.policy_weight),
+        val_fraction: number("val_fraction").unwrap_or(base.val_fraction),
+        seed: input.get("seed").and_then(Element::content).and_then(kotlin::to_long_or_null).unwrap_or(base.seed),
+        ..base.clone()
+    };
+    (next.bounded(), problems)
 }
 
 /// `TrainTools.all`.

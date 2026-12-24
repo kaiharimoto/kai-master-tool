@@ -106,6 +106,8 @@ fn begin(connection: AiConnection) -> Begin {
         session,
         connection,
         prefs,
+        strength: String::new(),
+        names: Vec::new(),
         work: Work::Answer,
         tools: Vec::new(),
         calls: Calls::default(),

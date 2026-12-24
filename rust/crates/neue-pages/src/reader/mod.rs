@@ -15,6 +15,7 @@ pub mod item;
 pub mod layout;
 pub mod list;
 pub mod page;
+pub mod pass;
 pub mod passages;
 pub mod recovered;
 pub mod reviewing;

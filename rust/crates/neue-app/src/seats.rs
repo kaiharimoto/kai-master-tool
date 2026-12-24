@@ -2,14 +2,14 @@
 //! seat's own, its conversation kept with Ai's and its runs traced ([`neue_ai`]). The page knows no provider, and a provider no
 //! page.
 //!
-//! A connection's key is the person's, read from where they keep it for each request and sent to that connection's provider
-//! alone ([`super::model`]). A plan's command-line app plays no seat. What a seat learned of its own deck comes with Ai's tools (R6.7c), so its instructions have no guide.
+//! A plan's command-line app plays no seat: it runs its own loop, and a match counts and bounds each of a seat's steps.
 
 use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use neue_ai::crews::running::runs_as_cli;
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces, Tracing};
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, TurnRequest};
@@ -18,7 +18,7 @@ use neue_core::ai::queued::Queued;
 use neue_core::prep::prep_plan;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
-use neue_pages::pages::duel::matches::{self, Connect, Connections, Ender, Learned, Model};
+use neue_pages::pages::duel::matches::{self, Connect, Connections, Ender, Model};
 use neue_pages::shell::App;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
@@ -61,13 +61,13 @@ struct Desk {
 
 impl Connect for Desk {
     fn model(&self, _: &App, connection: &AiConnection) -> Result<Box<dyn Model>, String> {
-        if let Some(why) = matches::unusable(connection) {
-            return Err(why);
+        if runs_as_cli(connection) {
+            return Err("it runs its own loop, and a match needs a connection the app asks itself".into());
         }
-        // Asked once now, so that one with no key or no address is said before the match begins.
+        // Whether it can be asked at all is said before anything is dealt.
         self.models.backend(connection, None, &Stop::new())?;
         let room = neue_ai::talk::window(connection);
-        Ok(Box::new(Seated { models: self.models.clone(), connection: connection.clone(), room }))
+        Ok(Box::new(Server { models: self.models.clone(), connection: connection.clone(), room }))
     }
 
     fn keeps(&self) -> Arc<dyn Fn(&AiSession) + Send + Sync> {
@@ -79,20 +79,16 @@ impl Connect for Desk {
         let (session, connection) = (session.to_string(), connection.clone());
         Some(Box::new(Cues { traces: self.traces.clone(), session, connection, run: None }))
     }
-
-    fn learned(&self, _: &App, _: &str, _: &str) -> Learned {
-        Learned::default()
-    }
 }
 
-/// A model of a seat's own, made anew for every request: one stopped stays so.
-struct Seated {
+/// A seat's model, asked anew for every cue: one stopped stays so.
+struct Server {
     models: Models,
     connection: AiConnection,
     room: i32,
 }
 
-impl Model for Seated {
+impl Model for Server {
     fn room(&self) -> i32 {
         self.room
     }
@@ -101,16 +97,16 @@ impl Model for Seated {
         let stop = Stop::new();
         let model: Box<dyn ModelBackend> = match self.models.backend(&self.connection, None, &stop) {
             Ok(model) => model,
-            Err(why) => Box::new(Gone(why)),
+            Err(why) => Box::new(Cannot(why)),
         };
         (model, Arc::new(move || stop.stop()))
     }
 }
 
-/// A connection that can no longer be asked, its key taken away in the middle of a match: every request says why.
-struct Gone(String);
+/// A model that was there as the match began and is not now: its key taken away, say. The seat is told why, and forfeits.
+struct Cannot(String);
 
-impl ModelBackend for Gone {
+impl ModelBackend for Cannot {
     fn runs_own_loop(&self) -> bool {
         false
     }
@@ -179,6 +175,7 @@ mod tests {
     use neue_pages::pages::duel::duels::Duels;
     use neue_pages::pages::duel::matches::{self, MatchChoice};
     use neue_profile::{DataRoot, Scratch};
+
     use neue_store::secrets::Secrets;
 
     use super::{BackendEvent, ControlFlow, TurnRequest, sit};
@@ -217,6 +214,8 @@ mod tests {
         Hangs,
         /// It refuses the key it was given, and says it back.
         Refuses,
+        /// It asks its playbook, and says a word.
+        Studies,
     }
 
     /// The whole of a request, its head and its body.
@@ -254,6 +253,10 @@ mod tests {
         }
     }
 
+    fn last_is_an_answer(asked: &str) -> bool {
+        asked.rfind("\"role\":\"").is_some_and(|at| asked[at..].starts_with("\"role\":\"tool\""))
+    }
+
     /// A made-up server and what it is sent, a request at a time.
     fn server(does: Does) -> (String, Receiver<String>) {
         let door = TcpListener::bind("127.0.0.1:0").expect("a port");
@@ -265,6 +268,7 @@ mod tests {
                 let Ok(mut who) = who else { return };
                 let said = heard(&mut who);
                 let ops = moves(&said);
+                let studies = does == Does::Studies && !last_is_an_answer(&said);
                 let _ = told.send(said);
                 if does == Does::Hangs {
                     open.push(who);
@@ -283,13 +287,15 @@ mod tests {
                     continue;
                 }
                 let (delta, why) = match ops {
-                    Some(ops) => {
-                        let input = format!(r#"{{"ops": {ops}}}"#).replace('"', "\\\"");
-                        let call = format!(r#"{{"name":"duel_act","arguments":"{input}"}}"#);
+                    ops if studies || ops.is_some() => {
+                        let input = ops.filter(|_| !studies).map(|ops| format!(r#"{{"ops": {ops}}}"#));
+                        let input = input.unwrap_or_else(|| "{}".into()).replace('"', "\\\"");
+                        let name = if studies { "playbook_search" } else { "duel_act" };
+                        let call = format!(r#"{{"name":"{name}","arguments":"{input}"}}"#);
                         let call = format!(r#"{{"index":0,"id":"c{n}","type":"function","function":{call}}}"#);
                         (format!(r#"{{"tool_calls":[{call}]}}"#), "tool_calls")
                     }
-                    None => (r#"{"content":"Done."}"#.to_string(), "stop"),
+                    _ => (r#"{"content":"Done."}"#.to_string(), "stop"),
                 };
                 let usage = r#"{"prompt_tokens":2000,"completion_tokens":100}"#;
                 let _ = write!(
@@ -305,9 +311,9 @@ mod tests {
         (at, asked)
     }
 
-    fn connection(id: &str, provider: &str, base: &str) -> AiConnection {
+    fn connection(provider: &str, base: &str) -> AiConnection {
         let text =
-            format!(r#"{{"id":"{id}","provider":"{provider}","label":"Lamp","model":"made-up","baseUrl":"{base}"}}"#);
+            format!(r#"{{"id":"c","provider":"{provider}","label":"Lamp","model":"made-up","baseUrl":"{base}"}}"#);
         kotlinx::decode(&text, &SESSION_JSON).expect("a connection")
     }
 
@@ -325,16 +331,22 @@ mod tests {
         (folder, root, host)
     }
 
-    fn begun(host: &mut Host, at: [&str; 2], rules: MatchRules) {
-        let seat = |seat: i32| MatchSeat {
+    fn seat(seat: i32) -> MatchSeat {
+        MatchSeat {
             name: ["Lamp", "Tin"][usize::from(seat == 1)].into(),
             deck_name: NAMES[usize::from(seat == 1)].into(),
             main: (1..=8).flat_map(|i| [code(seat, i); 5]).collect(),
             connection: "Lamp".into(),
             model: "made-up".into(),
             ..MatchSeat::default()
-        };
-        let connections = [connection("a", "custom", at[0]), connection("b", "custom", at[1])];
+        }
+    }
+
+    fn begun(host: &mut Host, at: [&str; 2], rules: MatchRules) {
+        seated(host, at.map(|at| connection("custom", at)), rules);
+    }
+
+    fn seated(host: &mut Host, connections: [AiConnection; 2], rules: MatchRules) {
         let choice = MatchChoice { seats: [seat(0), seat(1)], connections, seed: Some(21), rules, series: None };
         assert_eq!(matches::start(&mut host.app, &choice), None);
     }
@@ -405,6 +417,12 @@ mod tests {
         assert!(duels(&host).matches.ended.is_some());
     }
 
+    /// Each seat on a connection of its own, by its key's name.
+    fn keyed_at(at: [&str; 2]) -> [AiConnection; 2] {
+        let of = |id: &str, at: &str| AiConnection { id: id.into(), ..connection("custom", at) };
+        [of("a", at[0]), of("b", at[1])]
+    }
+
     /// Everything kept in Ai's folder, but the keys' own.
     fn written(root: &DataRoot) -> String {
         fn read(at: &std::path::Path, out: &mut String) {
@@ -432,7 +450,7 @@ mod tests {
         let (_folder, root, mut host) = window();
         keyed(&root);
         let ((a, to_a), (b, to_b)) = (server(Does::Plays), server(Does::Plays));
-        begun(&mut host, [&a, &b], MatchRules { turn_cap: 8, pace_ms: 0, ..MatchRules::default() });
+        seated(&mut host, keyed_at([&a, &b]), MatchRules { turn_cap: 8, pace_ms: 0, ..MatchRules::default() });
         over(&mut host);
         for (seat, to) in [to_a, to_b].into_iter().enumerate() {
             let sent: Vec<String> = to.try_iter().collect();
@@ -451,7 +469,7 @@ mod tests {
         let (_folder, root, mut host) = window();
         keyed(&root);
         let ((a, to_a), (b, to_b)) = (server(Does::Refuses), server(Does::Refuses));
-        begun(&mut host, [&a, &b], MatchRules { turn_cap: 2, pace_ms: 0, ..MatchRules::default() });
+        seated(&mut host, keyed_at([&a, &b]), MatchRules { turn_cap: 2, pace_ms: 0, ..MatchRules::default() });
         over(&mut host);
         assert!(to_a.try_iter().chain(to_b.try_iter()).count() > 0);
         let (said, kept) = (duels(&host).matches.ended.clone().expect("said"), written(&root));
@@ -460,31 +478,87 @@ mod tests {
     }
 
     #[test]
-    fn a_connection_that_cannot_be_asked_says_why() {
+    fn a_key_taken_away_in_the_middle_of_a_match_is_asked_for_and_nothing_is_sent() {
         let (_folder, root, host) = window();
-        let connect = host.app.held::<matches::Connections>().and_then(|c| c.0.clone()).expect("the desk");
-        let model = |c: &AiConnection| connect.model(&host.app, c).map(|_| ());
-        let refused = |provider: &str, base: &str| model(&connection("a", provider, base)).expect_err("refused");
-        assert_eq!(refused("nobody", ""), "Unknown provider nobody.");
-        assert_eq!(refused("openai", ""), "No key saved for OpenAI.");
-        assert!(refused("claude-code", "").contains("plan's command-line app"), "it runs its own loop");
-        let plain = |host: &str| format!("{host} is not encrypted; use https, or a server on this machine or network.");
-        assert_eq!(refused("custom", "http://example.com/v1"), plain("example.com"));
-        assert_eq!(model(&connection("a", "custom", "http://127.0.0.1:9/v1")), Ok(()), "one here needs none");
         keyed(&root);
-        assert_eq!(model(&connection("a", "openai", "")), Ok(()));
-        assert_eq!(refused("anthropic", "http://example.com"), plain("example.com"), "no key goes there in the open");
-        // A key taken away in the middle of a match: the next request is refused, and nothing is sent.
-        let mut seat = connect.model(&host.app, &connection("a", "openai", "")).expect("a seat");
+        let connect = host.app.held::<matches::Connections>().and_then(|c| c.0.clone()).expect("the desk");
+        let on = AiConnection { id: "a".into(), ..connection("openai", "") };
+        let mut seat = connect.model(&host.app, &on).expect("a seat");
         Secrets::new(root.clone(), None).remove(&secret_name("a")).expect("taken away");
         let mut said = Vec::new();
         let _ = seat.open().0.turn(&TurnRequest::new("", Vec::new(), Vec::new()), None, &mut |event| {
             said.push(event);
             ControlFlow::Continue(())
         });
-        assert_eq!(
-            said,
-            [BackendEvent::Failed { message: "No key saved for OpenAI.".into(), auth: true, retryable: false }]
-        );
+        let [BackendEvent::Failed { message, .. }] = said.as_slice() else { panic!("{said:?}") };
+        assert_eq!(message, "No key saved for OpenAI.");
+        let plain = AiConnection { id: "a".into(), ..connection("anthropic", "http://example.com") };
+        keyed(&root);
+        let why = connect.model(&host.app, &plain).map(|_| ()).expect_err("refused");
+        assert!(why.starts_with("example.com is not encrypted"), "no key goes there in the open: {why}");
+    }
+
+    /// A seat is told its own deck's guide and playbook, and reads what was studied of it through the window; the other hears of none.
+    #[test]
+    fn a_seat_knows_what_ai_learned_of_its_own_deck() {
+        let (_folder, root, mut host) = window();
+        root.create_dir("ai/guides").expect("a folder");
+        root.write("ai/guides/lamps.md", b"# Guide\n\n- Hang the brass one first.\n").expect("kept");
+        let ((a, to_a), (b, to_b)) = (server(Does::Plays), server(Does::Plays));
+        let connections = [&a, &b].map(|at| connection("custom", at));
+        let seats = [seat(0), MatchSeat { deck_id: Some("other".into()), ..seat(1) }];
+        let seats = seats.map(|s| MatchSeat { deck_id: s.deck_id.clone().or(Some("lamps".into())), ..s });
+        let rules = MatchRules { turn_cap: 3, pace_ms: 0, ..MatchRules::default() };
+        let choice = MatchChoice { seats, connections, seed: Some(21), rules, series: None };
+        assert_eq!(matches::start(&mut host.app, &choice), None);
+        over(&mut host);
+        let heard = [to_a, to_b].map(|to| to.try_iter().any(|said| said.contains("Hang the brass one first.")));
+        assert_eq!(heard, [true, false]);
+    }
+
+    /// A series "without its brain" compares two seats of one deck, and what Ai learned of it is the difference: its guide, and
+    /// what is studied of it, which the seat without cannot ask for either.
+    #[test]
+    fn a_seat_without_its_brain_is_told_nothing_ai_learned_of_its_deck() {
+        let (_folder, root, mut host) = window();
+        root.create_dir("ai/guides").expect("a folder");
+        root.write("ai/guides/lamps.md", b"# Guide\n\n- Hang the brass one first.\n").expect("kept");
+        let ((a, to_a), (b, to_b)) = (server(Does::Studies), server(Does::Studies));
+        let on = |seat: MatchSeat, no_brain| MatchSeat { deck_id: Some("lamps".into()), no_brain, ..seat };
+        let rules = MatchRules { turn_cap: 2, pace_ms: 0, ..MatchRules::default() };
+        let choice = MatchChoice {
+            seats: [on(seat(0), false), on(seat(1), true)],
+            connections: keyed_at([&a, &b]),
+            seed: Some(21),
+            rules,
+            series: None,
+        };
+        assert_eq!(matches::start(&mut host.app, &choice), None);
+        over(&mut host);
+        let [with, without] = [to_a, to_b].map(|to| to.try_iter().collect::<Vec<_>>().join("\n"));
+        assert!(!with.is_empty() && !without.is_empty());
+        let heard = [&with, &without].map(|said| said.contains("Hang the brass one first."));
+        assert_eq!(heard, [true, false]);
+        let none = "Nothing is kept on your deck for that.";
+        assert_eq!([with.contains(none), without.contains(none)], [false, true], "{without}");
+        assert!(with.contains("nothing has been learned into it yet"), "the window answered: {with}");
+        assert!(with.contains("nothing has been learned into it yet"), "the window answered: {with}");
+    }
+
+    #[test]
+    fn a_connection_that_cannot_be_asked_says_why_before_anything_is_dealt() {
+        let (_folder, _, mut host) = window();
+        let mut refused = |provider: &str, base: &str| {
+            let connections = [connection(provider, base), connection("custom", "http://127.0.0.1:9/v1")];
+            let rules = MatchRules { pace_ms: 0, ..MatchRules::default() };
+            let choice = MatchChoice { seats: [seat(0), seat(1)], connections, seed: Some(21), rules, series: None };
+            let why = matches::start(&mut host.app, &choice).expect("refused");
+            assert!(!host.app.held::<Duels>().is_some_and(|d| d.matches.running()));
+            why
+        };
+        assert!(refused("openai", "").ends_with("No key saved for OpenAI."), "a key is asked for, and none is said");
+        assert!(refused("custom", "http://example.com/v1").contains("example.com is not encrypted"));
+        let none = refused("custom", "  ");
+        assert!(none.contains("the address is not encrypted"), "one with none yet: {none}");
     }
 }

@@ -245,6 +245,8 @@ pub fn run(app: &AndroidApp) {
     host.app.zone = platform::zone_ahead;
     host.app.memory = Some(Arc::new(crashes::health));
     given(&mut host, root.as_ref());
+    // Every card's original, in the preview's own folder, over a network that costs nothing.
+    host.opens_art(Arc::new(ways::Originals));
     let asks = Asks::after(host.app.folder.as_ref());
     let mut shell = Shell {
         app: app.clone(),

@@ -194,6 +194,8 @@ pub struct Browser {
     says: Arc<Mutex<Says>>,
     inbox: Arc<Inbox>,
     session: String,
+    /// What the browser calls the page it holds.
+    target: String,
     ids: AtomicI64,
     /// How many of a screenshot's pixels are one of the page's.
     ratio: Mutex<f64>,
@@ -293,6 +295,7 @@ fn take_hold(child: &Arc<Mutex<Child>>, port: u16, path: &str, stop: Stop) -> As
         says,
         inbox,
         session: String::new(),
+        target: String::new(),
         ids: AtomicI64::new(0),
         ratio: Mutex::new(1.0),
         _also: stop.also(move || waits.stop()),
@@ -409,6 +412,7 @@ impl Browser {
         if self.session.is_empty() {
             return Err("The browser gave no hold of its page.".into());
         }
+        self.target = page;
         self.send("Page.enable", &json!({}))?;
         self.send("Runtime.enable", &json!({}))?;
         // Nothing is ever downloaded, whatever a link or a page asks.
@@ -638,14 +642,20 @@ impl Browser {
         pause(Duration::from_millis(700), &self.stop)
     }
 
-    /// The study's page in front: one that a press opened late stands over it, and a page behind another is never drawn.
-    fn in_front(&self) -> Asked<()> {
-        self.send("Page.bringToFront", &json!({})).map(drop)
+    /// What the study's own page opened late is closed, as what a press opens is: a page behind another is drawn once and
+    /// then no more. The page is never brought to the front, for whoever sits at the computer may be typing elsewhere.
+    fn uncovered(&self) -> Asked<()> {
+        let all = self.ask("Target.getTargets", &json!({}), None, ANSWER)?;
+        let pages = all["targetInfos"].as_array().into_iter().flatten().filter(|t| t["type"] == "page");
+        for late in pages.filter(|t| !self.target.is_empty() && text(t, "openerId") == self.target) {
+            let _ = self.ask("Target.closeTarget", &json!({ "targetId": text(late, "targetId") }), None, ANSWER);
+        }
+        Ok(())
     }
 
     /// `screenshot()`: the page as the browser shows it, a PNG.
     pub fn screenshot(&self) -> Asked<Vec<u8>> {
-        self.in_front()?;
+        self.uncovered()?;
         let shot = self.send("Page.captureScreenshot", &json!({ "format": "png" }))?;
         shot["data"].as_str().and_then(unbase64).ok_or_else(|| "No picture.".into())
     }
@@ -738,7 +748,7 @@ impl Browser {
         }
         let clip = json!({ "x": x.max(0.0), "y": y.max(0.0), "width": wide, "height": tall, "scale": scale });
         let asked = json!({ "format": "jpeg", "quality": 75, "clip": clip });
-        self.in_front()?;
+        self.uncovered()?;
         let shot = self.send("Page.captureScreenshot", &asked)?;
         Ok(shot["data"].as_str().and_then(unbase64))
     }

@@ -1,16 +1,17 @@
 //! What Ai's tools ask of a model ([`Models`]), answered where no crew runs: a helper and an advisor ([`crate::helper`]), and a
 //! video watched by Gemini (`AiVideo.kt`).
 
+use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use neue_core::ai::agent_loop::{ModelBackend, Thrown, ToolRunner};
-use neue_core::ai::chat::{ToolResult, ToolUse};
+use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
+use neue_core::ai::chat::{ChatTurn, StopReason, ToolResult, ToolUse};
 use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::CodePackage;
 use neue_core::ai::crew::agent_role;
-use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
+use neue_core::ai::helping::{Asker, Ending, Models, Plain, Question, Takes, Watched};
 use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::ai::tool_spec::ToolSpec;
 use neue_core::ai::video::{gemini_video, you_tube};
@@ -279,6 +280,19 @@ impl Reaching {
     }
 }
 
+const NO_SERVER: &str = "This connection needs the desktop app. Choose an available connection in Assistant.";
+
+/// What a request with no tools answers one that is called all the same.
+struct NoTools;
+
+impl ToolRunner for NoTools {
+    fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
+        let mut refused = ToolResult::new(&call.id, &call.name, "No tools in a writing pass.");
+        refused.is_error = true;
+        Ok(refused)
+    }
+}
+
 /// What a judged hand is asked with where the person chose nothing: low, where the provider has it.
 fn effort(by: &Asker, connection: &AiConnection, light: bool) -> String {
     if !kotlin::is_blank(&by.prefs.effort) {
@@ -363,6 +377,50 @@ impl Models for Reaching {
         let put = self.put((by, connection), (&asks.system, &asks.words, &asks.tool), takes, how, ending)?;
         // An answer kept stands, whatever became of the model after it.
         Some(if put.answered { Ok(()) } else { Err(put.failed.unwrap_or_else(|| asks.silent.to_string())) })
+    }
+
+    fn writes(&self, by: &Asker, asks: &Plain, ending: &Ending) -> Option<Result<String, String>> {
+        let Some(connection) = &by.connection else { return Some(Err("No connection is set up.".to_string())) };
+        let stop = stopping(ending);
+        // A command-line app has tools of its own app's to look for: it is given a server with none, or is not asked.
+        let served = if runs_as_cli(connection) {
+            match mcp_desk::own(&self.version, Vec::new(), Box::new(|| Box::new(NoTools) as Box<dyn ToolRunner>)) {
+                Ok(served) => Some(served),
+                Err(_) => return Some(Err(NO_SERVER.to_string())),
+            }
+        } else {
+            None
+        };
+        let mut model = match (self.backend)(connection, served.as_ref(), &stop) {
+            Ok(model) => model,
+            Err(why) => return Some(Err(why)),
+        };
+        let mut request =
+            TurnRequest::new(&asks.system, vec![ChatTurn::user(&asks.words, None, 0, Vec::new())], Vec::new());
+        request.model.clone_from(&connection.model);
+        (request.effort, request.max_turns) = ("low".to_string(), Some(1));
+        let trace = self.traces.begin(asks.traced.0, asks.traced.1, connection);
+        let mut came = Err("No draft was returned. Try again.".to_string());
+        let end = model.turn(&request, None, &mut |event| {
+            trace.turn_event(&event);
+            match event {
+                BackendEvent::Failed { message, .. } => came = Err(message),
+                BackendEvent::Finished { stop: StopReason::End, turn, text, .. } => {
+                    let said = turn.map(|turn| turn.text()).filter(|said| !kotlin::is_blank(said)).unwrap_or(text);
+                    if !kotlin::is_blank(&said) {
+                        came = Ok(said);
+                    }
+                }
+                BackendEvent::Finished { .. } => {
+                    came = Err("The assistant did not finish the draft. Try again.".to_string());
+                }
+                _ => {}
+            }
+            if stop.stopped() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+        });
+        let stopped = end.is_break() || stop.stopped();
+        trace.end(stopped);
+        (!stopped).then_some(came)
     }
 
     fn watch(&self, by: &Asker, id: &str, focus: Option<&str>, ending: &Ending) -> Option<Watched> {

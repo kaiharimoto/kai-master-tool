@@ -142,11 +142,14 @@ impl Dialog for Tools {
             return After::Stays;
         }
         if name == PROFILE {
-            // One that could not be written stays where it is, and why is said (Kotlin's Guide tools close and say nothing).
-            match holder::kept_now(app) {
-                Some(why) => app.note(why),
-                None => app.go(PageId::Present, Some(self.deck.clone())),
+            // The talk open there is written first: the page may be left for good. One that could not be stays where it is, and
+            // why is said (Kotlin's Guide tools close and say nothing).
+            if let Some(why) = holder::kept_now(app) {
+                app.note(why);
+                return After::Closes;
             }
+            app.shut::<Reader>();
+            app.go(PageId::Present, Some(self.deck.clone()));
         }
         if ASKS.contains(&name) || name == DESIGN || name == TAGLINE {
             app.with(|books: &mut Books, _| books.asked = Some(name.to_string()));

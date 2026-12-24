@@ -12,7 +12,10 @@ use neue_core::duel::net::duel_host;
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::worlds::Prior;
 
+use super::answering::Answering;
+use super::at_table::{Cue, Keys, Want};
 use super::duels::{Acting, Duels};
+use super::net::Role;
 use super::reviews::{field_of, prior_of, version_in_use};
 use super::store::Kept;
 use crate::shell::App;
@@ -22,6 +25,8 @@ use crate::shell::App;
 pub(crate) struct Opponent {
     pub duel: String,
     pub name: String,
+    /// The deck's id, by which the playbook's notes on it are found.
+    pub deck_id: Option<String>,
     pub main: Vec<i32>,
 }
 
@@ -29,10 +34,28 @@ pub(crate) struct Opponent {
 #[derive(Default)]
 pub struct WithAi {
     /// Its private plan for what it would answer: never in the log, the record or the network.
-    watches: Vec<Watch>,
+    pub(super) watches: Vec<Watch>,
     /// The last watch's id.
     left: i32,
     pub(crate) opponent: Option<Opponent>,
+    /// What waits on its answer.
+    pub answer: Answering,
+    /// The duel's own conversation with it, by its id: the log always talks into it.
+    pub(super) session: Option<String>,
+    /// Its next cue begins a new one.
+    pub(super) fresh: bool,
+    /// The person responds on the table, and Ai waits until they say they are done.
+    pub(super) responding: bool,
+    /// The turn it was last asked to play.
+    pub(super) asked_turn: Option<i32>,
+    /// A cue given while it answered.
+    pub(super) queued: Option<(Cue, String)>,
+    /// What was asked of it with the table in hand.
+    pub(super) wants: Vec<Want>,
+    /// Its conversation about a duel that is no longer on the table: an answer of it under way is to end.
+    pub(super) ends: Option<String>,
+    /// What the page's effect last went by.
+    pub(super) looked: Option<Keys>,
     /// A line is being played out, a step at a time.
     playing: Weak<()>,
     /// The person asked that to stop.
@@ -51,11 +74,6 @@ impl WithAi {
     pub fn playing(&self) -> bool {
         self.playing.strong_count() > 0
     }
-
-    /// A new duel: its watches go with the last one (`forgetTriggers`).
-    pub(super) fn forget(&mut self) {
-        self.watches = Vec::new();
-    }
 }
 
 /// A line on its way: checked whole, then played a step at a time.
@@ -64,6 +82,8 @@ pub(crate) struct Line {
     seat: i32,
     /// Whose eyes read back what each step did.
     viewer: Option<i32>,
+    /// The duel it was checked on, and who holds its table: it is played there alone (B434).
+    on: (String, Option<Role>),
     /// How many are played, and what each did.
     pub done: usize,
     said: Vec<String>,
@@ -114,10 +134,19 @@ impl Duels {
 
     // ---- what it guesses from -----------------------------------------------------------------------------------------
 
-    /// `SearchSeat.opponent`, while it is this duel's and has a list.
-    pub(super) fn named(&self) -> Option<&Opponent> {
-        let duel = &self.game.as_ref()?.header.id;
-        self.ai.opponent.as_ref().filter(|o| o.duel == *duel && !o.main.is_empty())
+    /// `SearchSeat.opponent`, while it is this duel's and has a list that `seat` may guess from. The very list dealt to the other
+    /// seat is a secret kept from this one, whoever named it: its name brings the matchup's notes, never its cards. A copy of it
+    /// under another id is the same list, and so is the deck dealt, edited since.
+    pub(super) fn named(&self, seat: i32) -> Option<&Opponent> {
+        let header = &self.game.as_ref()?.header;
+        let other = usize::try_from(1 - seat).ok().and_then(|i| header.seats.get(i));
+        let sorted = |main: &[i32]| {
+            let mut main = main.to_vec();
+            main.sort_unstable();
+            main
+        };
+        let dealt = |o: &Opponent| other.is_some_and(|s| s.deck_id == o.deck_id || sorted(&s.main) == sorted(&o.main));
+        self.ai.opponent.as_ref().filter(|o| o.duel == header.id && !o.main.is_empty() && !dealt(o))
     }
 
     /// `SearchSeat.prior(g, seat, knows)`: the other seat's list where the seat may see everything, else the deck Ai named for
@@ -129,7 +158,7 @@ impl Duels {
         if let Some(other) = other.filter(|s| full && !s.main.is_empty()) {
             return (decklist(other.main.clone()), None);
         }
-        if let Some(named) = self.named() {
+        if let Some(named) = self.named(seat) {
             return (decklist(named.main.clone()), Some(named.name.clone()));
         }
         (prior_of(field_of(app).map(|(cards, _)| cards).unwrap_or_default()), None)
@@ -186,7 +215,8 @@ impl Duels {
             let words = "a player does not do that to a card they cannot see.";
             return Ok(Err(format!("Nothing was played. {why}: {words}")));
         }
-        Ok(Ok(Line { steps: plan.steps, seat, viewer, done: 0, said: Vec::new() }))
+        let on = (g.header.id.clone(), self.net.role);
+        Ok(Ok(Line { steps: plan.steps, seat, viewer, on, done: 0, said: Vec::new() }))
     }
 
     /// The next step of a line, each its own step of undo; what came of the line when that was its last, or it stopped.
@@ -197,6 +227,12 @@ impl Duels {
         };
         if self.ai.stop {
             return Ok(Some(line.report(format!("Stopped by the person after {done} of {of} steps:"))));
+        }
+        let same = self.game.as_ref().is_some_and(|g| g.header.id == line.on.0);
+        if !same || self.replay.is_some() || self.net.role != line.on.1 {
+            return Ok(Some(line.report(format!(
+                "Stopped after {done} of {of} steps: another table was opened meanwhile, and the rest was not played there. What was played:"
+            ))));
         }
         let before = self.game.as_ref().map_or(0, |g| g.cursor);
         if !self.as_ai(false, |d| d.act(app, &actions, Some(line.seat))) {
@@ -219,5 +255,44 @@ impl Duels {
     /// The search in use (`Ladders.inUse`).
     pub(crate) fn version(&self) -> SearchVersion {
         version_in_use(&self.store)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_core::duel::log::{DuelHeader, SeatSetup};
+
+    use super::{App, Duels, Opponent};
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use crate::shell::Held;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+
+    /// `AiAcrossTheTableTest.theirVeryListIsNeverRead`: named by its id, by a copy of it in another order or edited since, the
+    /// list dealt to them is never what is guessed from; any other deck is, and only for the duel it was named in.
+    #[test]
+    fn their_very_list_is_never_read() {
+        let seat = |id: &str, main: &[i32]| SeatSetup {
+            deck_id: Some(id.into()),
+            main: main.to_vec(),
+            ..SeatSetup::default()
+        };
+        let builder = BuilderState::new(Vec::new(), Deck::default(), "abc", StoredGroups::default(), "2026-12-15");
+        let mut duels = Duels::make(&App::new(builder, Faces::new()));
+        let theirs: Vec<i32> = (900_000_001..900_000_009).collect();
+        let seats = vec![seat("lanterns", &theirs), seat("own", &[900_000_020; 8])];
+        let header = DuelHeader { id: "one".into(), seats, ..DuelHeader::default() };
+        duels.game = Some(neue_core::duel::log::DuelGame::start(&header, 0).expect("a duel"));
+        let mut read = |duel: &str, id: &str, main: Vec<i32>| {
+            let named = Opponent { duel: duel.into(), name: "Named".into(), deck_id: Some(id.into()), main };
+            duels.ai.opponent = Some(named);
+            duels.named(1).is_some()
+        };
+        assert!(!read("one", "lanterns", theirs.clone()));
+        assert!(!read("one", "lanterns", vec![900_000_030; 8]), "edited since");
+        assert!(!read("one", "copy", theirs.iter().rev().copied().collect()), "a copy of it");
+        assert!(read("one", "other", vec![900_000_030; 8]));
+        assert!(!read("two", "other", vec![900_000_030; 8]), "another duel's");
     }
 }
