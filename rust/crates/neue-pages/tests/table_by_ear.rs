@@ -329,7 +329,12 @@ fn a_phone_s_drawer_takes_the_reader_in_and_gives_them_back() {
     assert!(all.iter().all(|said| said.does == Does::Nothing || !said.name.is_empty()));
     assert!(all.iter().any(|said| said.what == What::Heading && said.name == t.name(uid)));
     assert!(!all.iter().any(|said| said.name == "Keys"), "a phone has none");
-    assert_eq!(on(&t.window), None);
+    let app = &t.window.hands.app;
+    assert_eq!(
+        t.window.hands.shell.reads_on(app, &t.window.hands.page),
+        None,
+        "the table under it has not got the keys"
+    );
     ask(&mut t.window, "Close", Ask::Press);
     assert!(on(&t.window).is_some_and(|on| on == "Read it" || on == name), "{:?}", on(&t.window));
 }
