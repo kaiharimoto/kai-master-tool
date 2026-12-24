@@ -14,7 +14,7 @@ use crate::ai::course::monitor::first;
 use crate::desk::Input;
 use crate::lab::Labs;
 use crate::parts::{self, Writing, Wrote};
-use crate::reader::exports::Exports;
+use crate::reader::exports::{self, Exports};
 use crate::shell::{After, App, Dialog, Field};
 
 const CLOSE: &str = "ai:lab:close";
@@ -78,6 +78,9 @@ impl Picking {
             return;
         }
         let now = self.now(app).map(|pick| pick.pair);
+        if now != self.pair {
+            exports::drop_pair(app);
+        }
         self.fresh(now);
     }
 

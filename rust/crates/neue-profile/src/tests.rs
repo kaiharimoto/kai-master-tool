@@ -1222,3 +1222,17 @@ fn what_a_write_cut_off_left_is_in_no_later_writes_way() {
     root.write("duel.json", b"whole").expect("written all the same");
     assert_eq!(root.read("duel.json").expect("read"), b"whole");
 }
+
+#[test]
+fn a_file_is_cut_back_and_never_made_longer() {
+    let scratch = DataRoot::scratch().expect("a folder");
+    let root = scratch.root();
+    root.append_line("log.jsonl", b"one\n").expect("written");
+    let whole = root.size("log.jsonl").expect("there");
+    root.append("log.jsonl", b"{\"half").expect("written");
+    root.cut("log.jsonl", whole).expect("cut");
+    assert_eq!(root.read("log.jsonl").expect("read"), b"one\n");
+    root.cut("log.jsonl", 400).expect("nothing to do");
+    assert_eq!(root.size("log.jsonl").expect("there"), whole);
+    assert!(root.cut("gone.jsonl", 0).is_err() && root.size("gone.jsonl").is_err(), "none is made");
+}

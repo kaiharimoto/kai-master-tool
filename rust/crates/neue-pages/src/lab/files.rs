@@ -54,6 +54,23 @@ impl Files {
         self.root.append(&path, format!("{line}\n").as_bytes()).map_err(|why| why.to_string())
     }
 
+    /// What was kept of the guide, and undone, gaining `line`, whole or not at all: half a line would spoil the next. How long
+    /// it was before, for [`Files::unkept`].
+    pub fn adds_kept(&self, line: &str) -> Result<u64, String> {
+        let path = self.made(LabPaths::KEPT)?;
+        let before = self.root.size(&path).unwrap_or(0);
+        self.root.append_line(&path, format!("{line}\n").as_bytes()).map_err(|why| {
+            self.unkept(before);
+            why.to_string()
+        })?;
+        Ok(before)
+    }
+
+    /// The same cut back to how long it was. What cannot be is left: there is nothing more to try.
+    pub fn unkept(&self, before: u64) {
+        let _ = self.root.cut(&Self::at(LabPaths::KEPT), before);
+    }
+
     fn made(&self, path: &str) -> Result<String, String> {
         let path = Self::at(path);
         let folder = path.rsplit_once('/').map_or(LabPaths::FOLDER, |(folder, _)| folder);

@@ -128,6 +128,16 @@ as Kotlin's does; that is a fault of both, left as it is.
 - **Next.** The builder's search and the deck's name taking `Field` through `Page::edits`, once the pages' hunter's work on it
   (`5bf9465f7`) is on the lead's branch. The rest of `usability/first-deck` is redesign and waits.
 
+## The lab after its review by improve-a (24 December)
+
+- **Keep never leaves a guide with no way back (B731).** What it said before is written down first, then the guide. A line half written is
+  cut off again (`DataRoot::cut`). Kotlin's mend, with the same words, is `b5c793ebf` on `improve/a`: once it is on the base, `Labs.kt`'s
+  pins want bringing up to date.
+- **The books that open are the pair asked about.** A pair asked for takes the place of one still being made, and a pick lets its pair's go.
+  Kotlin opens every pair asked for, one after the other.
+- **One `guideEntries`**: `recheck::read` and `said`; `told.rs` had one of its own, which never asked a number again.
+- **Not held by a test**: a guide changed between the read and the write, and the right book's pictures.
+
 ## B169: a guide's file without the person's marks (24 December)
 
 - **In both apps**: `BookNotes.onFile` says whether a file would have any, `forFile(asked)` what it carries. The switch is `ExportMarks` in

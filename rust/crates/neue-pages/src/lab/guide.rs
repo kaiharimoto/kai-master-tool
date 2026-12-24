@@ -61,12 +61,22 @@ pub(super) fn adoptable(files: &Files, trial: &str, run: &str) -> Vec<Chapter> {
 }
 
 impl Bench {
-    /// The guide written, only while it is still `text`; whether it was.
-    fn writes_guide(app: &mut App, path: &str, text: Option<&str>, book: &GuideBook) -> Result<bool, String> {
+    /// The guide written, only while it is still `text`; whether it was. `first` is done before it under the same lock, and
+    /// where that fails the guide is not touched; `failed` is told what `first` gave where the guide could not be written.
+    fn writes_guide<T>(
+        app: &mut App,
+        (path, text): (&str, Option<&str>),
+        book: &GuideBook,
+        first: impl FnOnce() -> Result<T, String>,
+        failed: impl FnOnce(T),
+    ) -> Result<bool, String> {
         let written = guide_book::write(book).map_err(|why| why.what)?;
         let kept = app.books.with(|| {
-            let same = tools::read_file(app, path).as_deref() == text;
-            if same { tools::write_file(app, path, &written).map(|()| true) } else { Ok(false) }
+            if tools::read_file(app, path).as_deref() != text {
+                return Ok(false);
+            }
+            let done = first()?;
+            tools::write_file(app, path, &written).inspect_err(|_| failed(done)).map(|()| true)
         })?;
         if kept {
             shelf::changed(app);
@@ -167,12 +177,19 @@ impl Labs {
             at: now,
             undone: 0,
         };
+        let undone = lab_log::line(&LabKept { undone: now, ..line.clone() }).map_err(|why| why.what)?;
         let line = lab_log::line(&line).map_err(|why| why.what)?;
         let book = GuideBook { notes_hash: hash, ..result.book };
-        if !Bench::writes_guide(app, &path, text.as_deref(), &book)? {
+        // What the guide said before is written down first (B731): it is never changed with no way back.
+        let failed = |before| {
+            if files.adds_kept(&undone).is_err() {
+                files.unkept(before);
+            }
+        };
+        let wrote = Bench::writes_guide(app, (&path, text.as_deref()), &book, || files.adds_kept(&line), failed);
+        if !wrote.map_err(|why| format!("It could not be written, and your guide is as it was: {why}"))? {
             return Err("Your guide changed just now: nothing was written. Try again.".into());
         }
-        files.append(LabPaths::KEPT, &line)?;
         bench.log(ADOPTED, trial, run, title);
         Ok(())
     }
@@ -209,10 +226,14 @@ impl Labs {
             }
         }
         let line = lab_log::line(&LabKept { undone: bench.now(), ..k.clone() }).map_err(|why| why.what)?;
-        if !Bench::writes_guide(app, &path, Some(&text), &book)? {
+        let wrote = Bench::writes_guide(app, (&path, Some(&text)), &book, || Ok(()), |()| ());
+        if !wrote.map_err(|why| format!("It could not be undone, and your guide is as it was: {why}"))? {
             return Err("Your guide changed just now: nothing was changed. Try again.".into());
         }
-        bench.files.append(LabPaths::KEPT, &line)?;
+        // After the guide: an Undo written down that did not happen would leave nothing to undo by.
+        bench.files.adds_kept(&line).map_err(|why| {
+            format!("Your guide is as it was before Keep, but that could not be written down here: {why}")
+        })?;
         bench.log(UNDONE, trial, run, title);
         Ok(())
     }

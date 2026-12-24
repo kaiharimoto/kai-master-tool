@@ -1256,6 +1256,19 @@ impl DataRoot {
         add().map_err(|error| io(&target, &error))
     }
 
+    /// A file inside the folder cut back to its first `length` bytes, never made longer: for a line that was only half
+    /// written, on a disk that is full.
+    pub fn cut(&self, relative: &str, length: u64) -> Result<(), Refusal> {
+        let target = self.inside(relative)?;
+        let opened = fs::OpenOptions::new().write(true).open(&target);
+        let file = opened.map_err(|error| io(&target, &error))?;
+        if self.inside(relative)? != target || !is_the_file_at(&file, &target) {
+            return Err(Refusal::Outside { path: relative.to_string() });
+        }
+        let cut = file.metadata().and_then(|now| if now.len() > length { file.set_len(length) } else { Ok(()) });
+        cut.map_err(|error| io(&target, &error))
+    }
+
     /// How many bytes a file inside the folder holds.
     pub fn size(&self, relative: &str) -> Result<u64, Refusal> {
         let path = self.inside(relative)?;

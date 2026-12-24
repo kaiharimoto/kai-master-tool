@@ -142,6 +142,26 @@ fn an_instruments_number_is_asked_again_of_the_instrument() {
     assert_eq!(of(&w, kept), all[1], "one that cannot be asked leaves it as it was");
 }
 
+/// Odds asked of another deck are that deck's, and never this one's.
+#[test]
+fn odds_of_another_deck_are_asked_of_it_again() {
+    let (asked, here) = odds(&window(AT).0);
+    let mut asked: serde_json::Value = serde_json::from_str(&asked).expect("json");
+    asked["deck_id"] = "other".into();
+    // Every card of the other deck is the one asked after.
+    let entry = "Odds: the other list opens it 100% of the time.";
+    assert_ne!(here, "100.0%");
+    let (mut w, _made) = with(&[proven(entry, Status::Stale, vec![proof("hand_odds", &asked.to_string(), "x")])]);
+    let mut deck = w.hands.app.builder.deck.clone();
+    let first = deck.main[0];
+    deck.main.fill(first);
+    let library = w.hands.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, "other", "Other", &deck, None, "", 1).expect("kept");
+    recheck::read(&mut w.hands.app, DECK);
+    settled(&mut w);
+    assert_eq!(of(&w, entry).status, Status::Checked, "{:?}", of(&w, entry));
+}
+
 #[test]
 fn what_was_worked_out_for_a_list_that_changed_meanwhile_is_not_written_down() {
     let (asked, there) = odds(&window(AT).0);

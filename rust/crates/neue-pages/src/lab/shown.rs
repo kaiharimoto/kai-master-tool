@@ -91,7 +91,7 @@ impl Labs {
         let right = own(&p.right).ok_or("The right book is missing.")?;
         let decks = Decks { main: Some(snap.main), extra: Some(snap.extra), side: Some(snap.side) };
         let (folder, pair) = (format!("pick/{trial}-{}", p.pair), p.pair);
-        exports::beside(app, [left, right], &decks, move |[left, right]| {
+        exports::beside(app, (&folder.clone(), [left, right]), &decks, move |[left, right]| {
             files.write(&format!("{folder}/left.html"), &left)?;
             files.write(&format!("{folder}/right.html"), &right)?;
             let page = format!("{folder}/index.html");

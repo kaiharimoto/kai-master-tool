@@ -493,6 +493,8 @@ enum Stage {
 #[derive(Default)]
 pub struct Exports {
     under_way: Vec<(Doing, Stage)>,
+    /// Which two books are being made to stand side by side, or were last.
+    pair: String,
     /// Why the last preview, or the last two books, could not be made, for whoever asked.
     pub refused: Option<String>,
 }
@@ -705,21 +707,31 @@ impl Making {
     }
 }
 
+/// The two books being made let go of: whoever asked has gone on to another pair, and a page of these would be read as theirs.
+pub(crate) fn drop_pair(app: &mut App) {
+    if under_way(app, |what| *what == Doing::Pair).is_some() {
+        app.with(|exports: &mut Exports, _| exports.under_way.retain(|(what, _)| *what != Doing::Pair));
+        need(app);
+    }
+}
+
 /// Two books, neither of them a deck's own, each made a page with the deck `decks` names, no marks and no groups; `keeps` puts
-/// both away and says where the page is that shows them, which is then opened. Asked for again while they are made, it is not
-/// heard; why they could not be is [`Exports::refused`].
+/// both away and says where the page is that shows them, which is then opened. `name` tells one pair from another: asked for
+/// again while it is made, a pair is not heard, and another asked for takes its place, so that no page opens but the one asked
+/// for last. Why they could not be is [`Exports::refused`].
 ///
 /// # Errors
 ///
 /// None is made while another page is.
 pub(crate) fn beside(
     app: &mut App,
-    [left, right]: [GuideBook; 2],
+    (name, [left, right]): (&str, [GuideBook; 2]),
     decks: &Decks,
     keeps: impl FnOnce([String; 2]) -> Result<PathBuf, String> + Send + 'static,
 ) -> Result<(), String> {
     match opening(app) {
-        Some(Doing::Pair) => return Ok(()),
+        Some(Doing::Pair) if app.held::<Exports>().is_some_and(|exports| exports.pair == name) => return Ok(()),
+        Some(Doing::Pair) => drop_pair(app),
         Some(_) => return Err("Another page is being made: try again in a moment.".into()),
         None => {}
     }
@@ -728,7 +740,7 @@ pub(crate) fn beside(
     let (mut left, mut right) = (of(left), of(right));
     let mut needed = left.drawn();
     needed.extend(right.drawn());
-    app.with(|exports: &mut Exports, _| exports.refused = None);
+    app.with(|exports: &mut Exports, _| (exports.refused, exports.pair) = (None, name.to_string()));
     fetch(app, Doing::Pair, needed, move |faces| {
         left.faces.clone_from(&faces);
         right.faces = faces;
@@ -742,8 +754,8 @@ pub(crate) fn beside(
     Ok(())
 }
 
-/// `openGuideHome`: the guide's own page opened in the browser for the person's own eyes, their marks on it, with `home` in the place of the one saved; or its artwork's
-/// tuner. Asked for again while something is made, it is not heard.
+/// `openGuideHome`: the guide's own page opened in the browser for the person's own eyes, their marks on it, with `home` in the
+/// place of the one saved; or its artwork's tuner. Asked for again while something is made, it is not heard.
 ///
 /// # Errors
 ///

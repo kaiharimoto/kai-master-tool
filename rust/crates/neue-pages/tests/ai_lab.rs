@@ -20,6 +20,7 @@ use neue_core::stored::generated::LabPrefs;
 use neue_pages::builder::Form;
 use neue_pages::lab::{self as harness, Labs};
 use neue_pages::menus::Ask;
+use neue_pages::reader::exports;
 use neue_pages::shell::PageId;
 use neue_store::decks;
 use serde_json::{Value, json};
@@ -299,6 +300,154 @@ fn a_chapter_is_put_in_the_guide_and_taken_out_by_the_persons_own_tap() {
     until(&mut w, |w| called(w, "ai:lab:undo:").is_empty());
     assert_eq!(chapters(&w), ["Mine"]);
     assert!(!w.mentions("since you kept it"), "what was said goes with it");
+}
+
+/// The first pair picked to the right, its two chapters offered; the first of them kept, by the person's tap.
+fn keeps_first(w: &mut Window) {
+    w.click(COMPARE);
+    w.click("ai:lab:right");
+    until(w, |w| called(w, "ai:lab:keep:").len() == 2);
+    let keep = called(w, "ai:lab:keep:")[0].clone();
+    w.click(&keep);
+}
+
+/// A guide of the made-up deck's with `chapters`.
+fn own(w: &Window, chapters: &Value) -> String {
+    let own = json!({"title": "Lanterns", "chapters": chapters}).to_string();
+    write(w, GUIDE, &own);
+    own
+}
+
+/// B731: the guide is never changed while what it said before cannot be written down.
+#[test]
+fn a_guide_is_as_it_was_where_the_keep_cannot_be_written_down() {
+    let mut w = asked("lab");
+    with_deck(&w);
+    let was = own(&w, &json!([{"id": "mine", "title": "Mine", "summary": "Kept."}]));
+    write(&w, "lab/kept.jsonl/x", "");
+    keeps_first(&mut w);
+    assert!(w.mentions("It could not be written, and your guide is as it was: "), "{:?}", w.said());
+    assert_eq!(kept(&w, GUIDE), Some(was));
+    assert!(called(&w, "ai:lab:undo:").is_empty());
+}
+
+/// The same of a chapter that would take the place of one the guide has; and once it can be written down, Undo gives it back.
+#[test]
+fn a_chapter_replaced_is_given_back_and_is_never_lost_to_a_full_disk() {
+    let mut w = asked("lab");
+    with_deck(&w);
+    // Both titles, for the sides are the seed's.
+    let theirs = |id: &str, title: &str| json!({"id": id, "title": title, "sections": [{"id": format!("{id}s"), "title": "First", "blocks": [{"type": "text", "id": format!("{id}b"), "text": "Mine from before."}]}]});
+    let had = json!([theirs("p", "Going second, short"), theirs("q", "Going second, baseline")]);
+    own(&w, &had);
+    let path = "lab/trials/paper/snapshot.json";
+    let mut snapshot: Value = serde_json::from_str(&kept(&w, path).expect("a snapshot")).expect("json");
+    let mut start: Value = serde_json::from_str(snapshot["book"].as_str().expect("a book")).expect("json");
+    start["chapters"].as_array_mut().expect("chapters").extend(had.as_array().expect("chapters").clone());
+    snapshot["book"] = json!(start.to_string());
+    write(&w, path, &snapshot.to_string());
+    let was = kept(&w, GUIDE);
+    write(&w, "lab/kept.jsonl/x", "");
+    keeps_first(&mut w);
+    assert!(w.mentions("your guide is as it was"), "{:?}", w.said());
+    assert_eq!(kept(&w, GUIDE), was);
+    let folder = w.hands.app.folder.as_ref().expect("a folder").file_path("lab/kept.jsonl").expect("a path");
+    std::fs::remove_dir_all(folder).expect("gone");
+    let keep = called(&w, "ai:lab:keep:")[0].clone();
+    w.click(&keep);
+    until(&mut w, |w| !called(w, "ai:lab:undo:").is_empty());
+    let mine = |w: &Window| kept(w, GUIDE).expect("a guide").matches("Mine from before.").count();
+    assert_eq!((mine(&w), chapters(&w).len()), (1, 2), "one of them replaced");
+    let undo = called(&w, "ai:lab:undo:")[0].clone();
+    w.click(&undo);
+    until(&mut w, |w| called(w, "ai:lab:undo:").is_empty());
+    assert_eq!((mine(&w), chapters(&w).len()), (2, 2));
+}
+
+/// The guide itself cannot be written: folders stand at the names it is first written under, beside it.
+#[test]
+fn a_chapter_that_never_reached_the_guide_is_not_said_to_be_kept() {
+    let mut w = asked("lab");
+    with_deck(&w);
+    let was = own(&w, &json!([{"id": "mine", "title": "Mine"}]));
+    let guide = w.hands.app.folder.as_ref().expect("a folder").file_path(GUIDE).expect("a path");
+    let beside = |n: usize| guide.with_file_name(format!("made-up.book.json.writing-{}-{n}", std::process::id()));
+    (0..5_000).for_each(|n| std::fs::create_dir(beside(n)).expect("a folder in its way"));
+    keeps_first(&mut w);
+    assert!(w.mentions("It could not be written, and your guide is as it was: "), "{:?}", w.said());
+    assert_eq!(kept(&w, GUIDE), Some(was));
+    w.settled();
+    assert_eq!((called(&w, "ai:lab:keep:").len(), called(&w, "ai:lab:undo:").len()), (2, 0));
+    let lines = kept(&w, "lab/kept.jsonl").expect("what was tried");
+    assert_eq!(lines.lines().count(), 2, "kept, and undone: {lines}");
+}
+
+#[test]
+fn nothing_is_written_over_a_guide_that_does_not_read() {
+    let mut w = asked("lab");
+    with_deck(&w);
+    write(&w, GUIDE, "{\"title\": \"Lant");
+    keeps_first(&mut w);
+    assert!(w.mentions("Your guide book cannot be read by this version"), "{:?}", w.said());
+    assert_eq!((kept(&w, GUIDE).as_deref(), kept(&w, "lab/kept.jsonl")), (Some("{\"title\": \"Lant"), None));
+}
+
+/// The guide's own checks hold for a chapter kept: a number nobody worked out is refused.
+#[test]
+fn a_chapter_the_guides_own_checks_refuse_is_not_kept() {
+    let mut w = asked("lab");
+    with_deck(&w);
+    let was = own(&w, &json!([{"id": "mine", "title": "Mine"}]));
+    for run in ["00-baseline", "01-short"] {
+        let path = format!("lab/trials/paper/runs/{run}/book.json");
+        // The chapters it wrote, and not the one it was handed.
+        let of = |id: &str, text: &str| format!("\"{id}\", \"text\": \"{text}\"");
+        let said =
+            |book: String, id| book.replace(&of(id, "Open on one lantern."), &of(id, "It opens 83.7% of the time."));
+        let book = said(said(kept(&w, &path).expect("a book"), "b1"), "b2");
+        write(&w, &path, &book);
+    }
+    keeps_first(&mut w);
+    assert!(w.mentions("83.7%"), "{:?}", w.said());
+    assert_eq!((kept(&w, GUIDE), kept(&w, "lab/kept.jsonl")), (Some(was), None));
+}
+
+/// The pages asked for since, once nothing more is on its way.
+fn pages(w: &mut Window) -> Vec<String> {
+    let mut shown = Vec::new();
+    for _ in 0..2_000 {
+        w.settled();
+        shown.extend(w.asked());
+        if exports::opening(&w.hands.app).is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    w.settled();
+    shown.extend(w.asked());
+    let page = |ask: Ask| if let Ask::Show(page) = ask { Some(page.display().to_string()) } else { None };
+    shown.into_iter().filter_map(page).collect()
+}
+
+#[test]
+fn the_books_that_open_are_the_pair_asked_about() {
+    let mut w = asked("lab");
+    w.click(COMPARE);
+    w.asked();
+    // A pair picked while its books are made: they would open over the next one's question.
+    w.click("ai:lab:read");
+    w.click("ai:lab:left");
+    assert!(w.says("Pair 2"));
+    w.click("ai:lab:read");
+    let shown = pages(&mut w);
+    assert!(shown.len() == 1 && shown[0].ends_with("lab/pick/paper-1/index.html"), "{shown:?}");
+    // Not now asks of the same pair again, whose books still come.
+    w.click("ai:lab:read");
+    w.click("ai:lab:later");
+    assert_eq!(pages(&mut w).len(), 1);
+    w.click("ai:lab:read");
+    w.click("ai:lab:right");
+    assert!(pages(&mut w).is_empty(), "nothing is left to ask of");
 }
 
 #[test]
