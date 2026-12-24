@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.lounge
 
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
+import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
@@ -13,6 +14,7 @@ import com.kaiharimoto.mastertool.core.duel.match.MatchRules
 import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -36,12 +38,19 @@ class LoungeAiTest {
     private val dir = Files.createTempDirectory("lounge-ai").toFile()
 
     /** Ai's cues, answered as a player who always passes, goes first, and ends its turn. */
-    private class Scripted : MatchPlayer {
+    private class Scripted(private val hangs: () -> Boolean) : MatchPlayer {
         val kinds = mutableListOf<String>()
+        override var spentInCue = Usage()
 
         override suspend fun cue(text: String, tools: ToolRunner): CueResult {
             val kind = text.lineSequence().first().substringAfterLast("· ").removeSuffix("]")
             kinds += kind
+            spentInCue = Usage()
+            if (hangs()) {
+                // One request answered, and the next one never.
+                spentInCue = Usage(input = 700, output = 70)
+                awaitCancellation()
+            }
             val ops = when (kind) {
                 "choose" -> listOf("go first")
                 "play" -> listOf("end")
@@ -54,9 +63,15 @@ class LoungeAiTest {
     }
 
     /** A room's conversation that answers with what it was handed: whose eyes, and the cue itself kept for the test. */
-    private class Talker(val cues: MutableList<String>) : LoungeTalker {
+    private class Talker(val cues: MutableList<String>, private val hangs: () -> Boolean) : LoungeTalker {
+        override var spentInAsk = 0L
+
         override suspend fun ask(cue: String, tools: ToolRunner, saying: (String) -> Unit): Pair<String?, CueResult> {
             cues += cue
+            if (hangs()) {
+                spentInAsk = 90
+                awaitCancellation()
+            }
             val eyes = if ("as everyone sees it" in cue) "everyone's eyes" else "one seat's eyes"
             // Written a word at a time, as a model streams it.
             saying("Answered")
@@ -74,16 +89,18 @@ class LoungeAiTest {
         var spent = 0L
         var released = 0
         override val name = "Ai"
-        override val rules = MatchRules(paceMs = 0, turnCap = Int.MAX_VALUE)
+        override var rules = MatchRules(paceMs = 0, turnCap = Int.MAX_VALUE)
+        /** Ai answers one request of a cue or a question, and nothing after it. */
+        var hangs = false
         override fun cardText(name: String): String? = null
         override fun unavailable(): String? = null
         val libraries = mutableListOf<String?>()
         val strengths = mutableListOf<String>()
         override fun player(seat: Int, seatName: String, deckName: String, against: String?, library: String?, strength: String): MatchPlayer =
-            Scripted().also { made += it; libraries += library; strengths += strength }
+            Scripted { hangs }.also { made += it; libraries += library; strengths += strength }
         override fun spent(tokens: Long) { spent += tokens }
         override fun release(player: MatchPlayer) { released++ }
-        override fun talker(roomName: String, seatName: String?, strength: String): LoungeTalker = Talker(cues).also { talkers += seatName }
+        override fun talker(roomName: String, seatName: String?, strength: String): LoungeTalker = Talker(cues) { hangs }.also { talkers += seatName }
         override fun release(talker: LoungeTalker) = Unit
     }
 
@@ -283,5 +300,60 @@ class LoungeAiTest {
         eventually { players.libraries.isNotEmpty() }
         assertEquals(listOf<String?>("lib-7"), players.libraries)
         assertEquals(listOf(DuelPrefs.STRONG), players.strengths)
+    }
+
+    /** A room with Ai at its second seat and Ash at the first, their duel dealt; Ai's first cue is under way. */
+    private fun aiCued(): Member {
+        val kai = Member()
+        main { host.hostJoin(kai.session, "kai") }
+        val ash = Member().also { it.say(LoungeWire.Hi(nick = "Ash")); it.next<LoungeWire.Welcome>() }
+        ash.say(LoungeWire.Create("Den"))
+        kai.say(LoungeWire.RoomSet(main { host.lounge.rooms.single().id }, ai = true))
+        ash.say(LoungeWire.DeckSave(null, "Ash's", deck(1001)))
+        val mine = ash.next<LoungeWire.Deck>().id
+        ash.say(LoungeWire.AiSeat(1, deck = mine))
+        ash.say(LoungeWire.Sit(0))
+        ash.say(LoungeWire.Ready(mine))
+        var seq = 0
+        var o = ash.table { it.opening?.dice?.get(1)?.isNotEmpty() == true }.opening
+        while (o != null && !o.decided) {
+            if (o.dice[0].isEmpty() || o.tied) ash.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.OpeningRoll(0)))))
+            if (o.winner == 0) ash.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.GoFirst(0, first = false)))))
+            // Ai's own win asks it, and it is cued by that.
+            if (o.winner == 1) break
+            o = ash.table { it.opening?.decided == true || it.opening?.winner != null || it.opening?.tied == true }.opening
+        }
+        eventually { players.made.singleOrNull()?.kinds?.isNotEmpty() == true }
+        return ash
+    }
+
+    @Test
+    fun aCueThatRunsOutOfTimeCountsWhatItSpent() {
+        players.hangs = true
+        players.rules = players.rules.copy(cueMillis = 200, failures = 1)
+        aiCued()
+        eventually { players.spent >= 770 }
+    }
+
+    @Test
+    fun aCueLetGoOfWithItsDuelCountsWhatItSpent() {
+        players.hangs = true
+        val ash = aiCued()
+        assertEquals(0, main { players.spent })
+        ash.say(LoungeWire.End)
+        eventually { players.spent == 770L }
+    }
+
+    @Test
+    fun aQuestionThatRunsOutOfTimeCountsWhatItSpent() {
+        players.hangs = true
+        players.rules = players.rules.copy(cueMillis = 200)
+        val kai = Member()
+        main { host.hostJoin(kai.session, "kai") }
+        kai.say(LoungeWire.Create("Den"))
+        kai.say(LoungeWire.RoomSet(main { host.lounge.rooms.single().id }, ai = true))
+        kai.say(LoungeWire.AskAi("Who goes first?"))
+        assertTrue(kai.talk(2).entries.last().text.contains("no answer in time"))
+        assertEquals(90, main { players.spent })
     }
 }
