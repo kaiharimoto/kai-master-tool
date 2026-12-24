@@ -144,6 +144,49 @@ pub fn line(e: &CampaignEntry) -> Result<String, Failure> {
     line_of(e)
 }
 
+/// `RESTORED`: why a campaign from a backup is paused.
+pub const RESTORED: &str = "restored from a backup: press Go on to run it again";
+
+/// `SwarmFiles.pauseRestored`, on the text of a log: it with the line that pauses its campaign at its end, at `now` and for `why`.
+/// The two are written at once, so there is no moment at which a restored campaign could be run. A last line cut off stays alone
+/// lost.
+///
+/// # Errors
+///
+/// The line could not be made.
+pub fn paused(log: &str, now: i64, why: &str) -> Result<String, Failure> {
+    let line = line(&entry(next(&read(Some(log))), now, kinds::PAUSED, why))?;
+    let cut = !log.is_empty() && !log.ends_with('\n');
+    Ok(format!("{log}{}{line}", if cut { "\n" } else { "" }))
+}
+
+/// `CampaignEntry(n, at, kind, why)`: a line with nothing else said.
+#[must_use]
+pub fn entry(n: i32, at: i64, kind: &str, why: &str) -> CampaignEntry {
+    CampaignEntry {
+        n,
+        at,
+        kind: kind.to_string(),
+        unit: String::new(),
+        unit_kind: String::new(),
+        part: String::new(),
+        target: String::new(),
+        connection: String::new(),
+        provider: String::new(),
+        model: String::new(),
+        why: why.to_string(),
+        dollars: None,
+        plan: false,
+        drafts: Vec::new(),
+        cycle: 0,
+        crew: String::new(),
+        task: String::new(),
+        draft: String::new(),
+        hours: None,
+        gain: None,
+    }
+}
+
 /// `CampaignLog.next(all)`.
 #[must_use]
 pub fn next(all: &[CampaignEntry]) -> i32 {

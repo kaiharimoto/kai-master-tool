@@ -56,7 +56,7 @@ pub(in crate::ai) fn panel(kit: &Kit, app: &App, ai: &AiState) -> Node {
 pub(crate) fn whole(kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
     let empty = AiState::default();
     let ai = app.held::<AiState>().unwrap_or(&empty);
-    let (w, own) = (&ai.wizard, &app.settings().ai.name);
+    let (w, own) = (&ai.wizard, app.assistant());
     let sheet = Sheet { kit, app, ai, w };
     let wide = width as f32 / kit.density >= WIDE;
     let typed = w.name.text();
@@ -229,7 +229,7 @@ impl Sheet<'_> {
         self.column(
             12.0,
             vec![
-                self.title(&format!("Meet {}.", self.app.settings().ai.name)),
+                self.title(&format!("Meet {}.", self.app.assistant())),
                 self.words(
                     "An assistant that lives in the app and can do everything you can: build and tune decks, sort them \
                      into groups, read the latest tournament results, make webs of the field and siding plans for each \
@@ -650,7 +650,7 @@ impl Sheet<'_> {
 
     fn permitted(&self) -> Vec<Node> {
         let always = self.w.always_allow;
-        let name = self.called(&self.app.settings().ai.name);
+        let name = self.called(self.app.assistant());
         vec![
             self.quiet(&format!(
                 "{name} changes decks, webs and settings when you ask, and every deck edit can be undone. Deleting cannot:"
@@ -676,7 +676,7 @@ impl Sheet<'_> {
 
     fn done(&self) -> Vec<Node> {
         let (w, Some(p)) = (self.w, self.w.provider) else { return Vec::new() };
-        let own = &self.app.settings().ai.name;
+        let own = self.app.assistant();
         let label = kotlin::trim(w.label.text());
         let through = if kotlin::is_blank(label) { p.label } else { label };
         let model = Some(w.model.text()).filter(|model| !kotlin::is_blank(model));

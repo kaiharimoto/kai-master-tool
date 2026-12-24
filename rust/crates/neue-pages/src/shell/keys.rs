@@ -347,6 +347,8 @@ impl Shell {
             DeskAction::ToggleTheme => app.toggle_theme(),
             DeskAction::Immersive => self.immerse(app),
             DeskAction::AiPanel => hands::toggle(app),
+            DeskAction::AiVoice => crate::ai::hearing::speak(app),
+            DeskAction::AiTalk => crate::ai::hearing::talk(app),
             // What is recording is stopped and marked from here; else the dialog that begins one.
             DeskAction::SeminarRecord if recording(app) => app.with(|s: &mut Seminars, app| s.stop(app)),
             DeskAction::SeminarRecord if !crate::GUESTS_ALONE => crate::ai::seminar::start::open(app),

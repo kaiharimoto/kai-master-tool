@@ -11,11 +11,14 @@ use neue_kit::press::Press;
 use super::rows::{Sheet, Switch};
 use crate::ai::lab::{self, Lab, cents, dollars, pick};
 use crate::desk::{Input, Outcome};
+use crate::lab::Labs;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Field, Held};
 
 /// Comparing a trial's books, by the trial's id.
 const COMPARE: &str = "settings:lab:compare:";
+/// Stopping the trial that runs.
+const STOP: &str = "settings:lab:stop";
 /// The budget's fields: a run's and a day's tokens, in millions, and dollars, then the dollars of them all.
 const FIELDS: [&str; 5] = [
     "settings:lab:run",
@@ -72,18 +75,12 @@ fn said(app: &App) -> [String; 5] {
     out
 }
 
-/// The lab's budget changed, no part of it below nothing (`Labs.setBudget`).
+/// The lab's budget changed.
 fn set_budget(app: &mut App, change: impl FnOnce(&mut LabPrefs)) {
     let mut lab = app.settings().lab.clone();
     change(&mut lab);
-    for tokens in [&mut lab.run_tokens, &mut lab.day_tokens] {
-        *tokens = (*tokens).max(0);
-    }
-    for cents in [&mut lab.run_cents, &mut lab.day_cents, &mut lab.total_cents] {
-        *cents = (*cents).max(0);
-    }
     if lab != app.settings().lab {
-        app.update_settings(|s| s.lab = lab);
+        Labs::set_budget(app, &lab);
     }
 }
 
@@ -165,6 +162,10 @@ pub(super) fn chose(app: &mut App, name: &str) -> Option<Outcome> {
         app.with(|typed: &mut Typed, _| typed.writing = Some(Writing::new(name, &text, false)));
         return Some(Outcome::done());
     }
+    if name == STOP {
+        app.with(|labs: &mut Labs, _| labs.stop());
+        return Some(Outcome::done());
+    }
     let id = name.strip_prefix(COMPARE)?;
     app.held::<Lab>()?.trial(id)?;
     pick::open(app, id);
@@ -183,10 +184,18 @@ impl Sheet<'_> {
                 let help = "Trials of how Ai works: the same task done two ways on copies of a deck's guide, read side by side. \
                             Claude starts them through Claude at your desk; Ai never starts, reads or grades one. Your deck's own \
                             guide, book and notes are never written.";
-                let mut parts = vec![self.kit.words("Nothing running", false, false)];
-                let said = self.app.held::<Lab>().map_or("", |lab| &lab.said);
-                if !kotlin::is_blank(said) {
-                    parts.push(self.kit.words(said, false, false));
+                let labs = self.app.held::<Labs>();
+                let running = labs.and_then(Labs::running);
+                let does =
+                    running.map_or("Nothing running".into(), |(trial, run)| format!("Running {trial}, run {run}"));
+                let mut parts = vec![self.kit.words(&does, false, false)];
+                let said = labs.map(Labs::said).unwrap_or_default();
+                if !kotlin::is_blank(&said) {
+                    parts.push(self.kit.words(&said, false, false));
+                }
+                if labs.is_some_and(Labs::runs) {
+                    let stop = self.action(STOP, "Stop", ActionStyle::default(), None);
+                    parts.push(stop.outside(vec![self.kit.flush_start()]));
                 }
                 self.row("The harness lab", help, None, Node::column(self.px(6.0), Bias::START, parts));
             }

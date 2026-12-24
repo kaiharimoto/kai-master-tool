@@ -17,7 +17,7 @@ use neue_kit::tokens::tokens;
 use neue_store::guide_art;
 use skia_safe::textlayout::TextAlign;
 
-use super::editing::{self, Draft, Edit};
+use super::editing::{self, Draft, Edit, free};
 use super::exports::{self, Doing, Exports};
 use super::shelf::{self, Books};
 use crate::desk::Input;
@@ -25,6 +25,7 @@ use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field};
 
+const DESK_UPDATES: &str = "Your desk is updating this guide. Pause the campaign or edit on the desk.";
 const CANCEL: &str = "editor:cancel";
 const SAVE: &str = "editor:save";
 const FIELD: &str = "editor:field:";
@@ -183,7 +184,8 @@ impl TextEditor {
         if !self.dirty() || self.problem().is_some() || self.confirm {
             return After::Stays;
         }
-        let saved = editing::save_text(app, &self.deck, &self.base, &self.draft);
+        let saved = free(app, &self.deck, DESK_UPDATES)
+            .and_then(|()| editing::save_text(app, &self.deck, &self.base, &self.draft));
         // Another hand may have reached the file before this one heard of it.
         shelf::changed(app);
         match saved {
@@ -482,7 +484,13 @@ impl Dialog for TaglineEditor {
         match name {
             FIGURE => self.writing = Some(Writing::new(name, &self.draft().value, false)),
             CAPTION => self.writing = Some(Writing::new(name, &self.draft().text, false)),
-            SAVE => match editing::save_tagline(app, &self.deck, &self.original, &self.draft()) {
+            SAVE => match free(
+                app,
+                &self.deck,
+                "Your desk is updating this guide. Edit its tagline on the desk or pause that campaign.",
+            )
+            .and_then(|()| editing::save_tagline(app, &self.deck, &self.original, &self.draft()))
+            {
                 Ok(()) => {
                     shelf::changed(app);
                     return After::Closes;
@@ -888,7 +896,10 @@ impl Dialog for HomeEditor {
             "home:preview" => self.preview(app, false),
             "home:tuner" => self.preview(app, true),
             SAVE => {
-                let saved = self.draft().and_then(|home| editing::save_home(app, &self.deck, &self.original, &home));
+                let saved = self.draft().and_then(|home| {
+                    free(app, &self.deck, DESK_UPDATES)?;
+                    editing::save_home(app, &self.deck, &self.original, &home)
+                });
                 match saved {
                     Ok(()) => {
                         shelf::changed(app);

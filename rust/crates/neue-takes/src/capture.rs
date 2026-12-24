@@ -5,7 +5,7 @@ use std::sync::Arc;
 use neue_core::present::record::camera_names;
 
 use crate::camera::{Camera, Woken};
-use crate::microphone::{Ears, Microphone};
+use crate::microphone::{Ear, Ears, Microphone};
 use crate::program::Program;
 use crate::video::{Cutting, Studio};
 
@@ -35,6 +35,12 @@ pub trait Capture: Send + Sync {
     ///
     /// Why it could not be begun.
     fn microphone(&self, name: Option<&str>, woken: Woken, wanted: &dyn Fn() -> bool) -> Result<Microphone, String>;
+
+    /// The same microphone's sound as it comes, for a seminar, which writes it by its own clock; none where it cannot be had so.
+    /// It is asked away from the window's thread.
+    fn ear(&self, _name: Option<&str>) -> Option<Ear> {
+        None
+    }
 
     /// What makes a take's video here, where something does (`TakeVideo.canRender`).
     fn studio(&self) -> Option<Arc<dyn Studio>> {
@@ -78,6 +84,10 @@ impl Capture for Desk {
 
     fn microphone(&self, name: Option<&str>, woken: Woken, _: &dyn Fn() -> bool) -> Result<Microphone, String> {
         Microphone::new(self.ears.listen(name), woken).map_err(|why| why.to_string())
+    }
+
+    fn ear(&self, name: Option<&str>) -> Option<Ear> {
+        Some(self.ears.listen(name))
     }
 
     fn studio(&self) -> Option<Arc<dyn Studio>> {

@@ -6,7 +6,7 @@ use neue_core::ai::check::fact_check::{self, Check, Claim};
 use neue_core::duel::ai::secrets::Redacted;
 use neue_core::kotlin;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Modifier, Node};
+use neue_kit::layout::Node;
 
 use super::answer::Sheet;
 use super::rows::Reply;
@@ -135,11 +135,9 @@ fn talk<T>(kit: &Kit, app: &App, ai: &AiState, width: i32, draws: impl FnOnce(&T
     draws(&Talk { sheet, ai, app, width })
 }
 
-/// The room its still mark stands in, which says who it is.
-pub(crate) fn mark(kit: &Kit, name: &str) -> Node {
-    let side = kit.px(18.0);
-    let room = Node::space().with(Modifier::Width(side)).with(Modifier::Height(side));
-    room.with(Modifier::Describes(name.to_string()))
+/// Its still mark, which says who it is.
+pub(crate) fn mark(kit: &Kit, app: &App) -> Node {
+    super::face::mark(kit, app, 18.0, app.assistant())
 }
 
 /// A line of Ai's drawn, `width` pixels wide.

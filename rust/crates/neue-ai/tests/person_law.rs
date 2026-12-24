@@ -24,7 +24,7 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 const APP: &str = "neue-runs/src/crews.rs";
 
 /// Claude at the desk, for the person (`neue_operator::desk::CrewRuns`): what may ask it is `neue-operator/tests/law.rs`'s.
-const AT_DESK: &str = "neue-app/src/desk_crews.rs";
+const AT_DESK: &str = "neue-runs/src/desk_crews.rs";
 
 /// What a call reads like once its white space is gone, and who may make it.
 const LAW: [(&str, &[&str]); 16] = [

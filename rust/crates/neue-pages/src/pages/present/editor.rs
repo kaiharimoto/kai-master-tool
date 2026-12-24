@@ -14,6 +14,7 @@ use neue_kit::text::Raster;
 use std::sync::Arc;
 
 use super::canvas::{self, Canvas};
+use super::scrub::{self, Scrub, Scrubbed};
 use super::sorter::{self, Carry};
 use super::words::Words;
 use super::{Start, bar, form, menus, props, recording, taken};
@@ -47,6 +48,8 @@ pub(super) struct Editor {
     followed: Option<(String, String)>,
     /// Where the pointer is, for the wheel.
     pointer: Option<(f32, f32)>,
+    /// An amount of the panel, dragged.
+    scrub: Option<Scrub>,
 }
 
 /// What the editor draws from.
@@ -222,6 +225,19 @@ impl Editor {
 
     /// An input nothing with a press of its own took. Whether anything changed.
     pub(super) fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> bool {
+        let slid = |name: &str| props::now(app, app.held::<Presentations>()?).slid(name);
+        let is = |name: &str| name.starts_with(form::PROP);
+        match scrub::follow(&mut self.scrub, drawn, input, is, |name| slid(name).map(|(now, span, _)| (now, span))) {
+            Scrubbed::Nothing => {}
+            Scrubbed::Held => return true,
+            Scrubbed::To(to) => {
+                let put = self.scrub.as_ref().and_then(|scrub| slid(&scrub.name));
+                if let Some((.., put)) = put {
+                    put(app, to);
+                }
+                return true;
+            }
+        }
         app.with(|present: &mut Presentations, app| {
             let done = self.hands(app, present, drawn, input, time);
             self.follow(present);

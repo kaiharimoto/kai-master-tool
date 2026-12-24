@@ -22,8 +22,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.net.URI
+import java.nio.file.FileSystemException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
@@ -390,7 +392,7 @@ class ArtLibrary(
                             tick.trySend(Unit)
                         }
                     } catch (e: IOException) {
-                        if (e.message.orEmpty().contains("space", ignoreCase = true)) {
+                        if (diskIsFull(e, dir)) {
                             fault = "The disk is full, so downloading stopped"
                             tick.trySend(Unit)
                             return@launch
@@ -467,6 +469,22 @@ class ArtLibrary(
             val uri = URI(url)
             uri.scheme?.lowercase() in setOf("https", "http") && !uri.host.isNullOrBlank()
         }.getOrDefault(false)
+
+        /**
+         * Whether [e] is a full disk: by the system's own words for it, without the path beside them, which may have "space" in it
+         * ("Workspace", a person's name), or by the room left where [dir] is, since those words are in the person's language (B750).
+         */
+        internal fun diskIsFull(e: IOException, dir: File): Boolean {
+            val words = when (e) {
+                is FileSystemException -> e.reason
+                is FileNotFoundException -> e.message?.substringAfterLast('(')
+                else -> e.message
+            }
+            return words.orEmpty().contains("space", ignoreCase = true) || (dir.totalSpace > 0 && dir.usableSpace < LEAST_ROOM)
+        }
+
+        /** Under this a picture has no room. */
+        private const val LEAST_ROOM = 1L shl 20
 
         private const val WORKERS = 4
 

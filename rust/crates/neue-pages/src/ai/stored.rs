@@ -18,7 +18,7 @@ pub(crate) fn to_change<T>(root: &DataRoot, path: &str, read: impl FnOnce(&str) 
 }
 
 /// Whether there is a file at `path`, one nothing can be said of included.
-pub(super) fn there(root: &DataRoot, path: &str) -> bool {
+pub(crate) fn there(root: &DataRoot, path: &str) -> bool {
     root.size(path).is_ok() || listed(root, path)
 }
 

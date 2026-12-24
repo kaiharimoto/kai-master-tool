@@ -251,7 +251,7 @@ private fun PlaybookSeriesSection(ai: AiState, n: Int) {
         when {
             deck == null -> Words("Open a saved deck in the builder.", quiet = true)
             s.running -> {
-                Words("Playing: ${s.played} of ${plan?.deals?.size ?: 0} deals.")
+                Words("Playing: ${s.played} of ${s.deals} deals.")
                 Action("Stop", { s.stop() })
             }
             plan == null -> {

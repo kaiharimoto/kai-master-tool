@@ -38,6 +38,49 @@ fn an_ask_has_the_number_java_knows_it_by() {
     assert!(held > 25, "{held}");
 }
 
+/// Kotlin's `DataFolderProvider`, whose folder is lent read only and only to the system: the manifest and the Java say no more than
+/// it does, and leave to `neue_host::lent` what may be seen.
+#[test]
+fn the_data_folder_is_lent_to_the_system_alone_and_only_to_be_read() {
+    let plain = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let kotlin = plain(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"));
+    let ours = plain(include_str!("../apk/src/main/AndroidManifest.xml"));
+    let lent = |manifest: &str| {
+        let at = manifest.find("android:name=\".DataFolderProvider\"").expect("it is there");
+        manifest[at..].split("</provider>").next().unwrap_or_default().to_string()
+    };
+    assert_eq!(lent(&ours), lent(&kotlin));
+    assert!(lent(&ours).contains("android:permission=\"android.permission.MANAGE_DOCUMENTS\""));
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/DataFolderProvider.java");
+    for none in [
+        "java.io.File;",
+        "new File(",
+        "FLAG_SUPPORTS_WRITE",
+        "FLAG_SUPPORTS_DELETE",
+        "FLAG_SUPPORTS_CREATE",
+        "listFiles",
+    ] {
+        assert!(!java.contains(none), "{none}");
+    }
+    for asks in ["Rust.lent(files(), id, inside)", "Rust.lentOpen(files(), documentId, mode)", "Rust.lentUnder("] {
+        assert_eq!(java.matches(asks).count(), 1, "{asks}");
+    }
+}
+
+/// Android's own turning of an app that opens the camera stops the app and starts it again, and a take ends with the app out of
+/// sight: twice on the emulator's tablet, two seconds after the camera opened. Neither word goes on an activity.
+#[test]
+fn android_neither_turns_nor_restarts_the_app_as_the_camera_opens() {
+    let manifest = include_str!("../apk/src/main/AndroidManifest.xml");
+    let head = manifest.split("<activity").next().expect("the application's own");
+    for what in ["ALLOW_FORCE_ROTATION", "ALLOW_REFRESH"] {
+        let line = format!(
+            "<property android:name=\"android.window.PROPERTY_CAMERA_COMPAT_{what}\" android:value=\"false\" />"
+        );
+        assert_eq!(head.matches(&line).count(), 1, "{what}");
+    }
+}
+
 /// Both of a guide's pages are answered with the app's own policy: the one the page carries, and no more.
 #[test]
 fn a_guides_window_says_what_its_pages_may_do() {

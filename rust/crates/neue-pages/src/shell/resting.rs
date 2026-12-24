@@ -104,9 +104,15 @@ impl Shell {
                 if pressing || (finger.phase == FingerPhase::Down && !app.zen.held() && on_corner(&app.zen, at)) {
                     return None;
                 }
+                self.hands.counts(finger);
                 let App { zen, faces, .. } = app;
-                let on = card_at(drawn, at);
-                Some(zen.finger(faces.lights(), (finger.id, at, on), finger.phase, SLOP_DP * drawn.density, time))
+                let (on, slop) = (card_at(drawn, at), SLOP_DP * drawn.density);
+                let mut outcome = zen.finger(faces.lights(), (finger.id, at, on), finger.phase, slop, time);
+                // Two fingers tapped undo here too, and three redo; zen is not woken by it.
+                if finger.phase == FingerPhase::Up {
+                    outcome.with(self.tapped_together(app, drawn, slop));
+                }
+                Some(outcome)
             }
         }
     }

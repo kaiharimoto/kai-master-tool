@@ -43,8 +43,18 @@ function Shortcuts {
   $places = [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')
   Get-ChildItem $places -Recurse -Filter 'Neue*.lnk' -ErrorAction SilentlyContinue
 }
-# The files a person made, but not the database: the app that is running writes that one.
-function Sums { Get-ChildItem $data -Recurse -File -Filter 'made-up*' | Sort-Object FullName | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" } }
+# The files a person made: their sums, sizes and names. Not the library, which the app that is running writes, nor the copies
+# the Rust app's first start is to make. What was in backups\ before is a person's too.
+function Sums {
+  Get-ChildItem $data -Recurse -File -Filter 'made-up*' | Where-Object { -not $_.FullName.StartsWith("$data\backups\before-") } |
+    Sort-Object FullName | ForEach-Object { "$((Get-FileHash $_.FullName).Hash) $($_.Length) $($_.FullName)" }
+}
+# Whether they are as they were. Each that is not is said as it was (<=) and as it is (=>): all of it is made up.
+function As-Before {
+  $changed = @(Compare-Object @($script:before -split "`n") @(Sums))
+  foreach ($one in $changed) { Say "$($one.SideIndicator) $($one.InputObject)" }
+  $changed.Count -eq 0
+}
 # An installer run by hand, its log kept: how it ended.
 function Install($msi, $how, $name) {
   $run = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", $how, '/norestart', '/l*v', "`"$work\$name.msi.log`"" -Wait -PassThru
@@ -75,7 +85,7 @@ function Check($version, $isKotlin, $what) {
   if ($links.Count -ne 2) { Fail "$what`: $($links.Count) shortcuts: $($links.FullName -join ', ')" }
   $shell = New-Object -ComObject WScript.Shell
   foreach ($link in $links) { if ($shell.CreateShortcut($link.FullName).TargetPath -ne $exe) { Fail "$what`: $($link.Name) opens $($shell.CreateShortcut($link.FullName).TargetPath)" } }
-  if ((@(Sums) -join "`n") -ne $script:before) { Fail "$what`: a person's files changed" }
+  if (-not (As-Before)) { Fail "$what`: a person's files changed" }
   Say "$what`: version $version, one entry, two shortcuts to the same program, a person's files as they were"
 }
 # One of the Kotlin app's own scripts, with the trial's paths in place of the runner's, run as the app runs it.
@@ -103,6 +113,7 @@ if ($LASTEXITCODE -ne 0) { Fail 'the made-up library could not be laid in its pl
 New-Item -ItemType Directory -Force "$data\duel\replays", "$data\ai\guides" | Out-Null
 '{"made":"up"}' | Set-Content "$data\duel\replays\made-up.json"
 '{"made":"up"}' | Set-Content "$data\ai\guides\made-up.book.json"
+'made up' | Set-Content "$data\backups\made-up.zip"
 $before = @(Sums) -join "`n"
 
 $ended = Install $Kotlin '/passive' 'kotlin'
@@ -190,9 +201,41 @@ Close-Neue
 if (-not $read.Well) { Write-Host $read.Said; Fail 'the Kotlin app did not read what the Rust app left' }
 Say $read.Said
 
+# Keep Neue running, switched on in the Kotlin app: its task and its file at sign-in are found by the Rust app and written anew, never a
+# second beside them, are the Kotlin app's again after the way back, and go when it is switched off.
+$task = 'Neue Master Tool keep running'
+$startup = [Environment]::GetFolderPath('Startup')
+$atSignIn = "$startup\$task.vbs"
+function Tasks { @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like '*Neue*' }) }
+# Closed as a person closes it, so that the task starts nothing meanwhile.
+function Quit-Neue { 'closed' | Set-Content "$data\operator\quit"; Close-Neue; 'closed' | Set-Content "$data\operator\quit" }
+function Kept-By($who, $since) {
+  function Fresh { (Test-Path $atSignIn) -and (Get-Item $atSignIn).LastWriteTime -gt $since }
+  for ($i = 0; $i -lt 90 -and -not ((Fresh) -and @(Tasks).Count -gt 0); $i++) { Start-Sleep 1 }
+  $names = @(Tasks | ForEach-Object { $_.TaskName }) + @(Get-ChildItem $startup -Filter '*Neue*' | ForEach-Object { $_.Name })
+  if (-not (Fresh) -or ($names -join '|') -ne "$task|$task.vbs") {
+    Get-Content "$data\logs\neue.log" -Tail 20 | ForEach-Object { Write-Host "  $_" }
+    Fail "Keep Neue running, registered by $who, is: $($names -join ', ')"
+  }
+  if (-not (Get-Content -Raw $atSignIn).Contains($exe)) { Fail 'the file at sign-in starts another program' }
+  Say "Keep Neue running, registered by $who`: one task and one file at sign-in, the Kotlin app's own"
+}
+Operator 'keep'
+$since = Get-Date; Start-Process $exe; Kept-By 'the Kotlin app' $since; Quit-Neue
+$since = Get-Date; Run-Script 'manual.cmd' $Rust $Kotlin $new $old; Kept-By 'the Rust app' $since; Quit-Neue
+$ended = Install $Kotlin '/passive' 'kept'
+if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended, Keep Neue running on" }
+$since = Get-Date; Start-Process $exe; Kept-By 'the Kotlin app again' $since; Quit-Neue
+Operator 'loose'
+Start-Process $exe
+for ($i = 0; $i -lt 60 -and ((Test-Path $atSignIn) -or @(Tasks).Count -gt 0); $i++) { Start-Sleep 1 }
+if ((Test-Path $atSignIn) -or @(Tasks).Count -gt 0) { Fail 'Keep Neue running was switched off and is still registered' }
+Say 'Switched off: no task and no file at sign-in left'
+Close-Neue
+
 foreach ($one in @(Products)) { Start-Process msiexec -ArgumentList '/x', $one.Code, '/quiet', '/norestart' -Wait }
 if (@(Products).Count + @(Installed).Count -ne 0) { Fail 'it is still among the installed apps once it is removed' }
 if (Test-Path $exe) { Fail 'the program is left once it is removed' }
 if (@(Shortcuts).Count -ne 0) { Fail 'a shortcut is left once it is removed' }
-if ((@(Sums) -join "`n") -ne $before) { Fail 'removing the app changed a person''s files' }
+if (-not (As-Before)) { Fail 'removing the app changed a person''s files' }
 Say 'Removed: nothing of the program left, a person''s files as they were'

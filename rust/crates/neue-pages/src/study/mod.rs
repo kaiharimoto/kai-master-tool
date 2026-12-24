@@ -45,6 +45,7 @@ use ways::Ways;
 
 use crate::ai::crews;
 use crate::ai::crews::learns::{Body, Learns, Studied, Works};
+use crate::ai::recheck;
 use crate::menus::Ask;
 use crate::shell::{App, Held};
 use crate::tools::{Host, Until, wrote};
@@ -183,6 +184,9 @@ pub(crate) fn hear(app: &mut App) -> bool {
         return false;
     }
     let any = app.held::<Studies>().is_some() && app.with(|studies: &mut Studies, app| studies.hear(app));
+    if let Some(deck) = app.held::<Studies>().and_then(|studies| studies.exams.given()) {
+        recheck::marked(app, &deck);
+    }
     shelf::hear(app) | any
 }
 

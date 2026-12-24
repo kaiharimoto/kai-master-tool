@@ -14,6 +14,7 @@ use super::hands::How;
 use super::setup::READ;
 use super::{GOES, OPENS, PLAIN, PRIMARY, Sheet, TRUST, trust};
 use crate::ai::interview;
+use crate::ai::marked;
 use crate::shell::App;
 use crate::shootout::{Mode, NoteOn, Shootouts, View, answer_of, judge_problem};
 
@@ -101,7 +102,7 @@ impl Sheet<'_> {
     /// `TeachSetup`: the four steps, in order, and what of the rubric there is.
     pub fn teach_steps(&self) -> Node {
         let (kit, s) = (self.kit, self.s);
-        let ai = kit.label(self.name, false);
+        let ai = marked(kit, self.app, 14.0, false);
         let about = format!(
             "Four steps, in order. {} learns from your answers and is measured against them; you stay the judge.",
             self.name
@@ -254,7 +255,7 @@ impl Sheet<'_> {
             let answer = answer.or(side).unwrap_or_else(|| "?".to_string());
             let mut said = vec![self.medium(&format!("says {answer}"), Some(1)).weighted(1.0, false)];
             said.extend(verdict.sure.map(|sure| self.lines(words::certainty(sure), true, 1)));
-            let mut row = vec![kit.label(self.name, false), self.row(8.0, said).weighted(1.0, true)];
+            let mut row = vec![marked(kit, self.app, 14.0, false), self.row(8.0, said).weighted(1.0, true)];
             row.push(self.act("Accept", PRIMARY, ACCEPT));
             if !self.phone {
                 row.extend(self.key(DeskAction::ShootoutAccept));
@@ -287,7 +288,7 @@ impl Sheet<'_> {
              answer.",
             self.name
         );
-        let head = self.row(8.0, vec![kit.label(self.name, false), self.title("The first exam", 1)]);
+        let head = self.row(8.0, vec![marked(kit, self.app, 14.0, false), self.title("The first exam", 1)]);
         let mut page = vec![self.held(READ, 8.0, vec![head, self.words(&about)])];
         match &s.teach.exam {
             None => page.push(self.words("No calibration set to answer.")),

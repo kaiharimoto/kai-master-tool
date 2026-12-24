@@ -8,8 +8,9 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use neue_core::ai::seminar::seminar_listening::Raw;
 use neue_core::ai::voice::voice_model::VoiceModel;
-use neue_sound::mic::{Hold, Mic, Owner};
+use neue_sound::mic::{Hold, Mic, Owner, Turn};
 use neue_sound::speaker::{self, NoSpeaker, Playing, Speaker};
 use neue_sound::{Ask, Heard, Voice};
 
@@ -17,7 +18,8 @@ use crate::chessy::sounds::{ByTheApp, Speakers};
 use crate::shell::{App, Held, Waker};
 use crate::work::{Came, Work};
 
-/// What this device hears and sounds with.
+/// What this device hears and sounds with. A copy is the same one: whoever listens by it is told of whoever listens by the other.
+#[derive(Clone)]
 pub struct Sound {
     voice: Option<Arc<dyn Voice>>,
     speaker: Arc<dyn Speaker>,
@@ -128,6 +130,16 @@ impl Sound {
         self.voice.as_ref().is_some_and(|voice| voice.needs_model(model))
     }
 
+    /// Whether what is said is written out here as things stand: by the system, or with `model`, which is here.
+    pub fn writes_out(&self, model: VoiceModel) -> bool {
+        self.voice.as_ref().is_some_and(|voice| !voice.uses_models() || !voice.needs_model(model))
+    }
+
+    /// Whether this device has a voice at all: a scene and most tests have none.
+    pub fn is_here(&self) -> bool {
+        self.voice.is_some()
+    }
+
     /// `Voice.canSpeak`.
     pub fn can_speak(&self) -> bool {
         self.voice.as_ref().is_some_and(|voice| voice.can_speak())
@@ -152,6 +164,37 @@ impl Sound {
         Ok(Listening { hold, work: work.map_err(Deaf::Failed)? })
     }
 
+    /// `owner`'s turn at the microphone for as long as the hold is kept, to open it by itself: a seminar's, which is recorded and
+    /// not listened to. Whoever listened before stops, and is told.
+    ///
+    /// # Errors
+    ///
+    /// Who keeps it.
+    pub fn keep(&self, owner: Owner) -> Result<(Hold, Turn), Owner> {
+        self.mic.take(owner)
+    }
+
+    /// Whether a seminar's sound can be written out here (`SeminarSpeech.canTranscribe`).
+    pub fn writes_seminars(&self) -> bool {
+        self.voice.as_ref().is_some_and(|voice| voice.writes_seminars())
+    }
+
+    /// A window of a seminar's sound written out: it takes as long as it takes, and is never called by the window.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not, in words.
+    pub fn segments(
+        &self,
+        model: VoiceModel,
+        samples: &[f32],
+        hints: &str,
+        language: &str,
+    ) -> Result<Vec<Raw>, String> {
+        let voice = self.voice.as_ref().ok_or("There is no speech model here")?;
+        voice.segments(model, samples, hints, language)
+    }
+
     /// Whoever listens stops, and what they heard is written out (`Voice.stopListening`).
     pub fn stop_listening(&self) {
         self.mic.stop();
@@ -164,7 +207,7 @@ impl Sound {
             let mut told = 0;
             let done = voice.download(model, &mut |bytes| {
                 // A bar of a hundredth's steps: not every piece wakes the window.
-                if bytes - told >= model.bytes() / 100 {
+                if bytes.saturating_sub(told) >= model.bytes() / 100 {
                     told = bytes;
                     tell.say(Ok(bytes));
                 }

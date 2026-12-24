@@ -834,7 +834,7 @@ impl Mappers {
         };
         let first = line.deal.first;
         if playbooks::refs(app, &id).contains(&mapper_lines::reference(&entry.key, first)) {
-            app.note(format!("{} already knows this line", app.settings().ai.name));
+            app.note(format!("{} already knows this line", app.assistant()));
             return;
         }
         let lesson = Lesson {
