@@ -13,8 +13,8 @@ import com.kaiharimoto.mastertool.core.duel.mapper.BoardLibrary
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardPreset
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardQuery
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardTraits
-import com.kaiharimoto.mastertool.core.duel.mapper.MapReplay
 import com.kaiharimoto.mastertool.core.duel.mapper.MapLine
+import com.kaiharimoto.mastertool.core.duel.mapper.MapReplay
 import com.kaiharimoto.mastertool.core.duel.mapper.MapSearch
 import com.kaiharimoto.mastertool.core.duel.mapper.MapWork
 import com.kaiharimoto.mastertool.core.duel.mapper.Mapper
@@ -43,6 +43,8 @@ import com.kaiharimoto.mastertool.core.duel.mapper.compare.VersionCompare
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressRun
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSet
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSuite
+import com.kaiharimoto.neue.ai.UnreadableFile
+import com.kaiharimoto.neue.platform.FileToChange
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -241,7 +243,7 @@ class Mappers(private val effectsDir: File) {
     fun putSet(set: StressSet): Job? {
         val id = deckId ?: return null
         stressSet = set.key
-        return setSuite(id, suite.put(set))
+        return setSuite(id) { it.put(set) }
     }
 
     /** A set Ai proposes: kept as Ai's with its reason, as its presets are; the person removes it like any other. */
@@ -250,15 +252,41 @@ class Mappers(private val effectsDir: File) {
     fun removeSet(key: String): Job? {
         val id = deckId ?: return null
         if (stressSet == key) stressSet = null
-        return setSuite(id, suite.remove(key))
+        return setSuite(id) { it.remove(key) }
     }
 
-    private fun setSuite(id: String, next: StressSuite): Job {
-        suite = next
-        return scope.launch { work.withLock { withContext(Dispatchers.IO) { atomic(File(effectsDir, MapperPaths.suite(id)), next.encode()) } } }
+    private fun setSuite(id: String, change: (StressSuite) -> StressSuite): Job {
+        val before = suite
+        suite = change(before)
+        return changed(File(effectsDir, MapperPaths.suite(id)), "effects/" + MapperPaths.suite(id), StressSuite::decode, StressSuite(), change, StressSuite::encode) { kept ->
+            if (deckId == id) suite = kept ?: before
+        }
     }
 
-    /** [id]'s suite, read on this thread; an unreadable file reads as none (and is never written over by reading). */
+    /** Changes made and not yet kept: what is on screen is ahead of the files while there are any. */
+    private var pending = 0
+
+    /**
+     * [change] made to what [f] holds now, never to what was read of it when the deck was opened: one that could not be read
+     * then showed as empty, and would be written over with this change alone (B430). [then] is given what is kept, or null when
+     * the file cannot be read, which [said] says; not while a later change is on its way, which has its own.
+     */
+    private fun <T : Any> changed(f: File, name: String, decode: (String) -> T?, none: T, change: (T) -> T, encode: (T) -> String, then: (T?) -> Unit): Job {
+        pending++
+        return scope.launch {
+            val kept = try {
+                work.withLock { withContext(Dispatchers.IO) { change(FileToChange.read(f, name, decode) ?: none).also { atomic(f, encode(it)) } } }
+            } catch (e: UnreadableFile) {
+                said = e.message
+                null
+            } finally {
+                pending--
+            }
+            if (kept == null || pending == 0) then(kept)
+        }
+    }
+
+    /** [id]'s suite, read on this thread; an unreadable file reads as none (and is never written over, by reading or by [setSuite]). */
     fun readSuite(id: String): StressSuite =
         File(effectsDir, MapperPaths.suite(id)).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }?.let(StressSuite::decode) ?: StressSuite()
 
@@ -787,7 +815,7 @@ class Mappers(private val effectsDir: File) {
         val n = name.trim().ifEmpty { return null }
         val old = presets.presets.firstOrNull { it.name.equals(n, ignoreCase = true) }
         val p = query.copy(id = old?.id ?: "p${System.currentTimeMillis()}", name = n, by = BoardPreset.PERSON, why = "")
-        return setPresets(id, presets.put(p).copy(chosen = p.id)).also { query = p }
+        return setPresets(id) { it.put(p).copy(chosen = p.id) }.also { query = p }
     }
 
     /** A preset Ai suggests, kept as Ai's with its reason, and put on screen. */
@@ -795,13 +823,13 @@ class Mappers(private val effectsDir: File) {
         val id = deckId ?: return null
         val kept = p.copy(by = BoardPreset.AI, id = p.id.ifEmpty { "ai${System.currentTimeMillis()}" })
         query = kept
-        return setPresets(id, presets.put(kept).copy(chosen = kept.id))
+        return setPresets(id) { it.put(kept).copy(chosen = kept.id) }
     }
 
     fun deletePreset(pid: String): Job? {
         val id = deckId ?: return null
         if (query.id == pid) query = BoardPreset.DEFAULT
-        return setPresets(id, presets.remove(pid))
+        return setPresets(id) { it.remove(pid) }
     }
 
     /** A preset put on screen, and remembered as the one last chosen. */
@@ -809,13 +837,14 @@ class Mappers(private val effectsDir: File) {
         val p = presets.byId(pid) ?: return
         query = p
         val id = deckId ?: return
-        if (presets.chosen != pid) setPresets(id, presets.copy(chosen = pid))
+        if (presets.chosen != pid) setPresets(id) { it.copy(chosen = pid) }
     }
 
-    private fun setPresets(id: String, next: MapperPresets): Job {
-        presets = next
-        return scope.launch {
-            work.withLock { withContext(Dispatchers.IO) { atomic(File(effectsDir, MapperPaths.presets(id)), next.encode()) } }
+    private fun setPresets(id: String, change: (MapperPresets) -> MapperPresets): Job {
+        val before = presets
+        presets = change(before)
+        return changed(File(effectsDir, MapperPaths.presets(id)), "effects/" + MapperPaths.presets(id), MapperPresets::decode, MapperPresets(), change, MapperPresets::encode) { kept ->
+            if (deckId == id) presets = kept ?: before
         }
     }
 

@@ -335,9 +335,13 @@ class AiFiles(val root: File) {
         .orEmpty()
 }
 
-/** A file of Ai's that is there and could not be read, so that nothing was written: in words, for Ai and for the person. */
-class UnreadableFile(path: String) : java.io.IOException(
-    "$path is there but could not be read just now, so nothing was written and it is as it was. Another program may be holding it: try again in a moment.",
+/**
+ * A file that is there and could not be read, so that nothing was written: in words, for Ai and for the person. [again] false
+ * for one that was read and says nothing this version knows, which asking again does not change.
+ */
+class UnreadableFile(path: String, again: Boolean = true) : java.io.IOException(
+    if (again) "$path is there but could not be read just now, so nothing was written and it is as it was. Another program may be holding it: try again in a moment."
+    else "$path is there but this version of Neue cannot read what it says, so nothing was written and it is as it was. A newer version may have written it.",
 )
 
 /** How often a file that is there is asked for before it counts as one that cannot be read, and how far apart. */
