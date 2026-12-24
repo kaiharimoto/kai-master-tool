@@ -1226,6 +1226,7 @@ dependencies = [
  "rfd",
  "skia-safe",
  "softbuffer",
+ "tempfile",
  "winit",
 ]
 
@@ -1238,6 +1239,17 @@ dependencies = [
  "pbkdf2",
  "sha2",
  "subtle",
+]
+
+[[package]]
+name = "neue-guest"
+version = "0.0.0"
+dependencies = [
+ "neue-core",
+ "neue-kit",
+ "neue-pages",
+ "serde_json",
+ "skia-safe",
 ]
 
 [[package]]
@@ -1286,11 +1298,13 @@ dependencies = [
  "httparse",
  "if-addrs",
  "jni",
+ "miniz_oxide 0.8.9",
  "neue-core",
  "rustix 1.1.6",
  "rustls",
  "rustls-platform-verifier",
  "serde_json",
+ "tempfile",
  "ureq",
 ]
 

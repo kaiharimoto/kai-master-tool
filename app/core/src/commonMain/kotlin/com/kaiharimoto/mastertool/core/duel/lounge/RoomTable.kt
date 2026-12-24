@@ -66,14 +66,13 @@ data class RoomTable(
     /** [seat] asks the other player to let it take back its last move. */
     fun askTakeBack(seat: Int): RoomTable = copy(takeBackFrom = seat)
 
-    /** The other player's answer to a take-back: yes undoes the asker's last move when it is still theirs. */
+    /** The other player's answer to a take-back: yes undoes the asker's last move when it is still theirs, words said since staying. */
     fun answerTakeBack(seat: Int, yes: Boolean): Made {
         val asker = takeBackFrom ?: return Made(this, "No one asked to take a move back")
         if (asker == seat) return Made(this, "The other player answers")
         if (!yes) return Made(copy(takeBackFrom = null), "They would rather you did not take it back")
-        val last = game.entries.getOrNull(game.cursor - 1)
-        if (last == null || last.seat != asker || !game.canUndo) return Made(copy(takeBackFrom = null), "The last move is not theirs to take back")
-        return Made(copy(game = game.undo(), takeBackFrom = null))
+        if (game.lastMove?.seat != asker) return Made(copy(takeBackFrom = null), "The last move is not theirs to take back")
+        return Made(copy(game = game.undoMove(), takeBackFrom = null))
     }
 
     /** The log from [from] as [viewer] reads it. */

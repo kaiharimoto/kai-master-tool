@@ -35,21 +35,34 @@ pub struct Found {
 }
 
 /// The page's files; nothing is kept for a scene, which has no folder.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Store {
     root: Option<DataRoot>,
+    folder: &'static str,
+}
+
+/// Nothing is kept.
+impl Default for Store {
+    fn default() -> Self {
+        Store::new(None)
+    }
 }
 
 impl Store {
     /// The files in the app's folder.
     pub fn new(root: Option<DataRoot>) -> Self {
-        Store { root }
+        Store::of(root, FOLDER)
+    }
+
+    /// The files in another folder of the app's.
+    pub(crate) fn of(root: Option<DataRoot>, folder: &'static str) -> Self {
+        Store { root, folder }
     }
 
     /// `read(name)`, made what it holds by `parse`.
     pub fn read<T>(&self, name: &str, parse: impl FnOnce(&str) -> Option<T>) -> Kept<T> {
         let Some(root) = &self.root else { return Kept::None };
-        let file = format!("{FOLDER}/{name}");
+        let file = format!("{}/{name}", self.folder);
         let there = root.file_path(&file).is_ok_and(|path| path.exists());
         if !there {
             return Kept::None;
@@ -61,8 +74,8 @@ impl Store {
     /// `write(name, text)`: why it could not be, when it could not.
     pub fn write(&self, name: &str, text: &str) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
-        let file = format!("{FOLDER}/{name}");
-        let folder = file.rsplit_once('/').map_or(FOLDER, |(folder, _)| folder);
+        let file = format!("{}/{name}", self.folder);
+        let folder = file.rsplit_once('/').map_or(self.folder, |(folder, _)| folder);
         root.create_dir(folder).map_err(|refusal| refusal.to_string())?;
         root.write(&file, text.as_bytes()).map_err(|refusal| refusal.to_string())
     }
@@ -70,7 +83,7 @@ impl Store {
     /// `list(folder, ends)`: the files of a folder under the page's own whose names end so, in no order.
     pub fn list(&self, folder: &str, ends: &str) -> Vec<Found> {
         let Some(root) = &self.root else { return Vec::new() };
-        let folder = format!("{FOLDER}/{folder}");
+        let folder = format!("{}/{folder}", self.folder);
         let names = root.list(&folder).unwrap_or_default().into_iter().filter(|name| name.ends_with(ends));
         let found = names.filter_map(|name| {
             let stat =
@@ -85,7 +98,7 @@ impl Store {
     /// `delete(name)`: a file taken away; why it could not be. One that is not there is.
     pub fn remove(&self, name: &str) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
-        let file = format!("{FOLDER}/{name}");
+        let file = format!("{}/{name}", self.folder);
         if !root.file_path(&file).is_ok_and(|path| path.exists()) {
             return Ok(());
         }

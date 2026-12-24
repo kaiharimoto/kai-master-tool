@@ -11,12 +11,12 @@ use crate::kotlinx_class;
 
 /// `KeyTagline.STARTER_FIRST`.
 pub(crate) const STARTER_FIRST: &str = "starter_first";
-/// `KeyTagline.DECK_SIZE`.
-pub(crate) const DECK_SIZE: &str = "deck_size";
+/// `KeyTagline.DECK_SIZE`: the template that says how many cards the Main Deck has.
+pub const DECK_SIZE: &str = "deck_size";
 /// `KeyTagline.CUSTOM`.
-pub(crate) const CUSTOM: &str = "custom";
+pub const CUSTOM: &str = "custom";
 /// `KeyTagline.NONE`.
-pub(crate) const NONE: &str = "none";
+pub const NONE: &str = "none";
 
 /// `KeyTagline.templates.keys.toList()`.
 pub(crate) const TEMPLATES: &[&str] = &["starter_first", "starter_second", "deck_size", "custom", "none"];

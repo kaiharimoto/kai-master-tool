@@ -169,6 +169,10 @@ internal object ParityDuelVerbs {
                     }
                 }
                 atTable(t.name, t, more)
+            } + ParityStir.made("duel-verbs", 8) { i, r ->
+                val t = ParityDuelTable.wandering(r, "random table $i")
+                val all = t.state.cards.keys.toList()
+                listOf(atTable(t.name, t, (0..1).flatMap { listOf(offers(it, all), every(it, all), free(it), chain(it)) }))
             },
         )
     }

@@ -602,11 +602,10 @@ fn the_practice_is_read_against_the_field() {
     says(&window, "Glass Heron \u{b7} second \u{b7} game 3 \u{b7} interrupted \u{b7} 12 min");
     says(&window, "too close to call (3 games)");
     says(&window, "Each rate with its games, and its 95% range under it; quiet under 5 games.");
-    // The newest first, twelve at most.
+    // The newest first.
     let said = window.said();
     let recent = said.iter().position(|s| s == "Recent games").expect("there");
     assert_eq!(said[recent + 1], "L");
-    assert_eq!(said[recent..].iter().filter(|s| *s == "Remove").count().max(12), 12);
 }
 
 #[test]
@@ -681,6 +680,8 @@ fn the_ledger_s_sources_versions_and_earlier_lists_are_each_a_press() {
         ("tq", "v1"),
         ("lq", "Opened"),
     ]);
+    let listed = window.hands.page.presses().iter().filter(|(p, _)| p.name.starts_with("prep:unlog:")).count();
+    assert_eq!(listed, 12, "the last twelve games, and no more");
     says(&window, "2 games from earlier lists counted: games against an older list of the same strategy");
     says(&window, "v2 \u{2192} v3: 33% (10\u{2013}70%) of 6 games \u{2192} 67% (21\u{2013}94%) of 3 games; +33 points");
     says(&window, "Ask the builder a question first (Opens: a starter in hand)");
@@ -932,7 +933,7 @@ fn reviewed(window: &Window) {
     for dir in ["duel", "duel/replays", "duel/coach"] {
         root.create_dir(dir).expect("made");
     }
-    // Two steps by a seat, and the table's own, which a review does not count.
+    // Two steps by a seat, and the table's own, which a review counts too.
     let step = |seat: &str| format!(r#"{{"i":0,"at":0,{seat}"group":1,"action":{{"t":"draw"}}}}"#);
     let entries = [step(r#""seat":0,"#), step(""), step(r#""seat":0,"#)].join(",");
     let replay = format!(r#"{{"name":" ","entries":[{entries}]}}"#);
@@ -949,10 +950,10 @@ fn reviewed(window: &Window) {
         format!(r#"{{"replay":"{replay}","steps":{steps},"played":{played},"decisions":[{decisions}]}}"#)
     };
     let books = [
-        ("r1", book("r1", 2, one(4, "BLUNDER") + "," + &one(6, "INACCURACY"), 9)),
+        ("r1", book("r1", 3, one(4, "BLUNDER") + "," + &one(6, "INACCURACY"), 9)),
         ("r2", book("r2", 0, one(2, "MISTAKE"), 5)),
         ("gone", book("gone", 0, one(2, "MISTAKE"), 1)),
-        ("longer", book("r2", 3, one(8, "MISTAKE"), 1)),
+        ("longer", book("r2", 2, one(8, "MISTAKE"), 1)),
     ];
     for (name, text) in books {
         root.write(&format!("duel/coach/{name}.json"), text.as_bytes()).expect("kept");
@@ -1120,6 +1121,7 @@ fn the_checklist_is_ticked_a_line_at_a_time() {
 #[test]
 fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
     let mut window = on(Tab::Day);
+    never(&window, "drawn and not counted");
     window.is_set(&[
         ("t", "2-1"),
         ("t", "3 of 7"),

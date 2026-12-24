@@ -4,12 +4,16 @@
 //! them, so undo puts each back. A refused edit says why in the builder's words and changes nothing.
 
 use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
+use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
 use neue_core::deck::deck_history;
 use neue_core::deck::deck_lens::Lens;
 use neue_core::deck::deck_validator;
+use neue_core::deck::group_sets::GroupSets;
+use neue_core::hand::hand_goal;
 use neue_core::json::Object;
 use neue_core::model::card::{Card, CardId};
+use neue_core::model::card_identity;
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_store::decks::StoredDeck;
 
@@ -289,6 +293,104 @@ impl BuilderState {
         let snapshot = self.stored_groups();
         self.push_undo(self.deck.clone(), None, Some(snapshot));
         self.groups.groups.fitted = order;
+    }
+
+    /// The groups, their sets and the deck's questions as they stand, kept to go back to.
+    pub(crate) fn push_groups_undo(&mut self) {
+        let snapshot = self.stored_groups();
+        self.push_undo(self.deck.clone(), None, Some(snapshot));
+    }
+
+    /// `updateGroups`: the groups in use changed, as one step of undo; the same groups are no step. A question asks nothing
+    /// of a group that is gone.
+    pub(crate) fn update_groups(&mut self, groups: DeckGroups) {
+        // The same cards in the same groups, in whatever order they were put there.
+        let now = &self.groups.groups;
+        let as_was = now.assignments.len() == groups.assignments.len()
+            && now.assignments.iter().all(|assigned| groups.assignments.contains(assigned));
+        if as_was && (&now.groups, &now.fitted) == (&groups.groups, &groups.fitted) {
+            return;
+        }
+        self.push_groups_undo();
+        self.groups.goals = hand_goal::pruned(&self.groups.goals, &groups);
+        self.groups.groups = groups;
+    }
+
+    /// `assignCardToGroup`: a card in a group, or in none, every printing of it together.
+    pub fn assign_card_to_group(&mut self, id: CardId, group: Option<&str>) {
+        let ids: Vec<CardId> =
+            [&self.deck.main, &self.deck.extra, &self.deck.side].into_iter().flatten().copied().collect();
+        let canonical = |id| card_identity::canonical(id, |id| self.cards.by_id(id));
+        self.update_groups(self.groups.groups.assign_card(id, group, &ids, canonical));
+    }
+
+    /// `setCount`: the card's copies in `section` made `count`.
+    pub fn set_count(&mut self, card: &Card, section: DeckSection, count: i32) {
+        let rules = self.rules();
+        let edit = deck_editor::set_count(&self.deck, card, section, count, self.format, Some(&*rules.ban_source()));
+        self.apply(edit);
+    }
+
+    /// `removeAllCopies`: every copy of this printing out of `section`.
+    pub fn remove_all_copies(&mut self, card: &Card, section: DeckSection) {
+        let ids = self.deck.section(section);
+        let left: Vec<CardId> = ids.iter().copied().filter(|id| *id != card.id).collect();
+        if left.len() == ids.len() {
+            return;
+        }
+        let next = self.deck.with(section, left);
+        let previous = std::mem::replace(&mut self.deck, next);
+        self.push_undo(previous, None, None);
+        self.say_undo(format!("Removed every copy of {} from {}.", card.name, section.display_name()));
+    }
+
+    /// `updateSets`: the sets and the groups in use changed together, as one step of undo. A set put in use brings the groups
+    /// out. Whether anything changed.
+    fn update_sets(&mut self, (sets, groups): (GroupSets, DeckGroups)) -> bool {
+        if (&sets, &groups) == (&self.groups.sets, &self.groups.groups) {
+            return false;
+        }
+        let snapshot = self.stored_groups();
+        self.push_undo(self.deck.clone(), None, Some(snapshot));
+        if sets.current().id != self.groups.sets.current().id {
+            self.groups_on = true;
+        }
+        self.groups.sets = sets;
+        self.groups.groups = groups;
+        true
+    }
+
+    /// `useGroupSet`: the set `id` in use, the groups as they stand kept in the one being left.
+    pub fn use_group_set(&mut self, id: &str) {
+        let sets = &self.groups.sets;
+        let Some(name) = sets.by_id(id).map(|set| set.name.clone()) else { return };
+        if id == sets.current().id {
+            self.groups_on = true;
+            return;
+        }
+        self.update_sets(sets.switch_to(id, &self.groups.groups));
+        self.say(format!("{name}."));
+    }
+
+    /// `addGroupSet`: a new set in use, empty or a copy of the groups as they stand.
+    pub fn add_group_set(&mut self, copy: bool) {
+        self.update_sets(self.groups.sets.add(&self.groups.groups, copy, None));
+        let what = if copy { "a copy to change" } else { "no groups yet" };
+        self.say(format!("{}: {what}.", self.groups.sets.current().name));
+    }
+
+    /// `renameGroupSet`: the set `id` called `name`.
+    pub fn rename_group_set(&mut self, id: &str, name: &str) {
+        self.update_sets((self.groups.sets.rename(id, name), self.groups.groups.clone()));
+    }
+
+    /// `deleteGroupSet`: the set `id` gone, never the last; the note's Undo brings it back.
+    pub fn delete_group_set(&mut self, id: &str) {
+        let sets = &self.groups.sets;
+        let Some(name) = sets.by_id(id).map(|set| set.name.clone()) else { return };
+        if self.update_sets(sets.remove(id, &self.groups.groups)) {
+            self.say_undo(format!("Deleted {name}."));
+        }
     }
 
     /// `canDrop`: whether a card carried from `from` (the pool when `None`) may be let go in `to`.

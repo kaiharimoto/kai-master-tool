@@ -53,7 +53,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** A saved replay, as the library lists it. */
-data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?)
+data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?, /** Every step of its log, the deal's own included: what a review counts. */ val steps: Int = entries)
 
 /**
  * A replay open on the table: its record, where it stands ([at] entries played), and whether it is
@@ -343,6 +343,7 @@ class Duels(val store: DuelStore) {
     /** A result made away from the duel in play (an Ai vs Ai match's), kept with the rest. */
     fun keepResult(r: DuelResult) = records.keep(r)
     /** The duel in play looked at again: its result written when it has ended, taken away when the end was undone. */
+    val resultId: String? get() = game?.let { records.idOf(it) }
     fun noteResult() = records.note(game)
 
     /** A log line picked or let go; two at most, for a span. */
@@ -821,11 +822,19 @@ class Duels(val store: DuelStore) {
         strip = null
     }
 
+    /**
+     * The host's own Deck laid open at a table of two devices: they see its order and the other player does not see them look,
+     * so the log says it, and shutting it shuffles.
+     */
+    private fun searches(open: Pair<Int, PileKind>?): Boolean =
+        open == network.mySeat to PileKind.DECK && network.role == NetRole.HOST && !network.left && replayer.replay == null
+
     fun openPile(seat: Int, kind: PileKind) {
-        if (strip == seat to kind) closeStrip() else {
-            strip = seat to kind
-            stripRow = 0
-        }
+        if (strip == seat to kind) { closeStrip(); return }
+        if (searches(strip)) closeStrip()
+        strip = seat to kind
+        stripRow = 0
+        if (searches(strip)) act(DuelAction.Note(DuelHost.LOOKS, seat), seat)
     }
 
     /**
@@ -838,7 +847,11 @@ class Duels(val store: DuelStore) {
         strip = null
         // A card focused in the pile: the focus goes back to the pile, shut (1.0.87).
         focusPart.pileShut()
-        if (open.second == PileKind.DECK) offerShuffle = open.first to now() + SHUFFLE_OFFER_MS
+        if (searches(open)) {
+            // Whatever the table waits on, what was seen is not left lying in its order.
+            network.forceNext = true
+            act(DuelAction.Shuffle(open.first, PileKind.DECK), open.first)
+        } else if (open.second == PileKind.DECK) offerShuffle = open.first to now() + SHUFFLE_OFFER_MS
     }
 
     private var saveJob: Job? = null
@@ -901,6 +914,16 @@ class Duels(val store: DuelStore) {
     fun dragActor(): Int? = network.dragActor()
     fun host(mine: SeatSetup) = network.host(mine)
     fun join(code: String, mine: SeatSetup) = network.join(code, mine)
+    /** Respond or Pass to a window at a networked table: to that table, whatever is on show over it (a replay). */
+    fun answerWindow(respond: Boolean) {
+        val answer = listOf(DuelAction.Answer(network.mySeat, respond))
+        when (network.role) {
+            NetRole.GUEST -> network.ask(answer)
+            NetRole.HOST -> network.hostAct(answer, network.mySeat)
+            null -> act(answer, network.mySeat)
+        }
+    }
+
     fun answerTakeBack(yes: Boolean) = network.answerTakeBack(yes)
     fun leave() = network.leave()
 

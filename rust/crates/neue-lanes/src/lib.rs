@@ -25,6 +25,7 @@ mod ai_reach;
 mod ai_servers;
 mod ai_tools;
 mod anthropic;
+mod builder_pieces;
 mod coach;
 mod course;
 mod crash;
@@ -172,6 +173,13 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "banlists", at_least: 134, answer: runners::banlists },
     LaneRunner { name: "backup-paths", at_least: 127, answer: stored::backup_paths },
     LaneRunner { name: "base45", at_least: 126, answer: runners::base45 },
+    LaneRunner { name: "card-lists", at_least: 6, answer: builder_pieces::card_lists },
+    LaneRunner { name: "desk-lean", at_least: 16, answer: builder_pieces::desk_lean },
+    LaneRunner { name: "group-cards", at_least: 15, answer: builder_pieces::group_cards },
+    LaneRunner { name: "group-sets", at_least: 47, answer: builder_pieces::group_sets },
+    LaneRunner { name: "group-stats", at_least: 24, answer: builder_pieces::group_stats },
+    LaneRunner { name: "hand-goals", at_least: 13, answer: builder_pieces::hand_goals },
+    LaneRunner { name: "text-first", at_least: 4, answer: builder_pieces::text_first },
     LaneRunner { name: "card-art", at_least: 7, answer: library::card_art },
     LaneRunner { name: "card-filter", at_least: 146, answer: search::card_filter },
     LaneRunner { name: "card-identity", at_least: 14, answer: runners::card_identity },
@@ -294,6 +302,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },
     LaneRunner { name: "duel-vocabulary", at_least: 5, answer: |i| effects::packed(duel_words::duel_vocabulary(i)) },
     LaneRunner { name: "duel-words", at_least: 32, answer: |i| effects::packed(duel_words::duel_log_words(i)) },
+    LaneRunner { name: "player-pages", at_least: 2, answer: field::player_pages },
     LaneRunner { name: "field-lists", at_least: 6, answer: field::field_lists },
     LaneRunner { name: "field-store", at_least: 6, answer: field::field_store },
     LaneRunner { name: "strategy-ratios", at_least: 68, answer: field::strategy_ratios },

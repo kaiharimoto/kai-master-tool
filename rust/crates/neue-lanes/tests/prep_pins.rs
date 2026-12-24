@@ -466,7 +466,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "val name: (String) -> String,",
             "val show: (MisplayDrills.Item) -> Unit,",
-            "MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.entries) } == true })",
+            "MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.steps) } == true })",
             "return MistakeSource(items, { id -> replays.firstOrNull { it.id == id }?.name ?: \"a replay\" }) { item ->",
             "val item = m.items.firstOrNull { it.key == current } ?: m.items.first()",
             "Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {",

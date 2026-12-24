@@ -348,6 +348,26 @@ internal object ParityDuelLog {
             }
             add(gameCase("a walked game $seed", header(100 + seed, solo = seed % 4 == 0L, opening = seed % 3 == 0L), ops + Op.Reopen))
         }
+        // Long ones by a stir: several actions to a gesture, and gone back and forward at random.
+        addAll(ParityStir.made("duel-log-walk", 4) { i, r ->
+            val h = header(20_000L + i, solo = i % 44 == 0, opening = i % 12 == 0, hand = i / 4 % 7)
+            val steps = ArrayDeque(ParityDuel.walk(DuelGame.start(h).state, 20_000L + i, 160))
+            val ops = ArrayList<Op>()
+            while (steps.isNotEmpty()) {
+                when (r.below(12)) {
+                    0 -> repeat(1 + r.below(3)) { ops += Op.Undo }
+                    1 -> repeat(1 + r.below(3)) { ops += Op.Redo }
+                    2 -> repeat(1 + r.below(2)) { ops += Op.UndoMove }
+                    3 -> ops += Op.RedoMove
+                    4 -> if (r.below(4) == 0) ops += Op.Reopen
+                    else -> {
+                        val some = List(minOf(steps.size, if (r.below(4) == 0) 1 + r.below(4) else 1)) { steps.removeFirst() }
+                        ops += Op.Act(some.map { it.first }, some.first().second, at = ops.size.toLong(), join = r.below(8) == 0, by = when (r.below(4)) { 0 -> ai; 1 -> Provenance(eyes = "all"); else -> null })
+                    }
+                }
+            }
+            listOf(gameCase("a long game by a stir $i", h, ops + Op.Reopen))
+        })
     }
 
     private fun idCases(): List<ParityCase> = buildList {
@@ -458,9 +478,9 @@ internal object ParityDuelLog {
         "duel-view",
         "DuelView.of, veil; DuelSight sees, onChain, knowers; DuelReach hidden, refusal, check, inHandOrDeck; DuelFork source, table; DuelSeats",
         buildList {
-            for (seed in 1L..16L) {
+            for (seed in (1L..16L) + ParityStir.made("duel-view-walk", 4) { i, _ -> listOf(30_000L + i) }) {
                 val start = DuelGame.start(header(300 + seed, solo = seed % 5 == 0L, opening = seed % 4 == 0L))
-                val steps = ParityDuel.walk(start.state, seed + 300, 30)
+                val steps = ParityDuel.walk(start.state, seed + 300, if (seed > 16) 120 else 30)
                 var s = start.state
                 val answers = buildJsonArray {
                     for ((a, by) in steps) {
@@ -488,9 +508,9 @@ internal object ParityDuelLog {
                 add(ParityCase("veils by $secret", buildJsonObject { put("op", "veil"); put("secret", secret) }, buildJsonArray { for (uid in listOf(0, 1, 7, 1001, 100_000, -5, Int.MAX_VALUE)) for (epoch in listOf(0, 1, 2, -1, Int.MAX_VALUE)) add(DuelView.veil(secret, uid, epoch)) }))
             }
             // Forks of games along a walk: the seat's view, its decklist, and the fork's own table.
-            for (seed in 1L..8L) {
+            for (seed in (1L..8L) + ParityStir.made("duel-fork-walk", 8) { i, _ -> listOf(40_000L + i) }) {
                 var g = DuelGame.start(header(400 + seed).let { it.copy(seats = it.seats.map { s -> s.copy(main = s.main + s.extra) }) })
-                for ((a, by) in ParityDuel.walk(g.state, seed + 400, 25)) g = runCatching { g.act(listOf(a), by).game }.getOrDefault(g)
+                for ((a, by) in ParityDuel.walk(g.state, seed + 400, if (seed > 8) 90 else 25)) g = runCatching { g.act(listOf(a), by).game }.getOrDefault(g)
                 for (knows in listOf("self", "full", "opponent", "auto")) for (seat in 0..1) {
                     val src = DuelFork.source(g, seat, knows)
                     val fork = DuelFork.table(src, seed * 13 + seat, "fork-$seed")

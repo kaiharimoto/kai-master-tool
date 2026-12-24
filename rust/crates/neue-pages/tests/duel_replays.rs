@@ -297,6 +297,19 @@ fn a_finger_scrubs_it_too_and_one_cut_off_lets_it_go() {
     assert_eq!(at(&t), (0.4 * n as f32) as usize);
 }
 
+#[test]
+fn the_replay_follows_a_finger_along_its_line_before_it_lifts() {
+    let mut t = watching(Table::phone(), "On the phone");
+    let n = steps(&t);
+    let [left, top, right, foot] = t.window.hands.page.whole(TIMELINE).expect("a timeline");
+    let (y, x) = (f32::midpoint(top, foot), |part: f32| left + (right - left) * part);
+    t.window.hands.finger(1, FingerPhase::Down, (x(0.2), y));
+    for part in [0.5, 0.8, 0.3] {
+        t.window.hands.finger(1, FingerPhase::Moved, (x(part), y));
+        assert_eq!(at(&t), (part * n as f32) as usize);
+    }
+}
+
 // ---- playing
 
 fn wakes(t: &Table) -> Option<i64> {
