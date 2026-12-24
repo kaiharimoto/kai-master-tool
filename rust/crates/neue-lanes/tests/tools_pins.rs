@@ -38,8 +38,27 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiContext.kt",
         "59d38bef980259f7d60dbda902353c924726af5c6d18ed688fe4bd539edd5ebb",
     ),
-    ("tools::numbers, tools::rulings, tools::outside", "AiHarness.kt", "89cfd32602fa005641d33e1b846e0c94080c39102b215134c5976a9acc7d6192"),
-    ("tools::banlist, tools::decks (list_on)", "AiBanlist.kt", "25b52f1a2d502c3fd45f775a03c22e11a05905a10c7a964d2527482988726f56"),
+    (
+        "tools::numbers, tools::rulings, tools::outside",
+        "AiHarness.kt",
+        "89cfd32602fa005641d33e1b846e0c94080c39102b215134c5976a9acc7d6192",
+    ),
+    (
+        "tools::banlist, tools::decks (list_on)",
+        "AiBanlist.kt",
+        "25b52f1a2d502c3fd45f775a03c22e11a05905a10c7a964d2527482988726f56",
+    ),
+    ("tools::meta", "AiMeta.kt", "5ccf03572864e3d2b59b4766784f9405f1df3e536b452e34ec971545eba800d3"),
+    (
+        "tools::past",
+        "core/ai/meta/FieldLegality.kt",
+        "0df6775fe8d49156a31774ffcd7c4f868ba29708cfec250b0b616013e6f7e7a5",
+    ),
+    (
+        "tournaments",
+        "core/remote/YgoProDeckDecks.kt",
+        "0c96b981d9d52ef61096076ff6b7806cebce8d6e139b1e694bfa608866a8a44b",
+    ),
     ("tools::odds", "core/hand/CardSetOdds.kt", "125cf5deecae332d8f777361c86806d66ea5ff0e331274a363b04c6d41fd6c9d"),
     ("tools::Desk::proof", "ProofTurns.kt", "d98868f7644d380e8ac493935cc4f512489033123970dbf78b93b0a084473a6d"),
     (

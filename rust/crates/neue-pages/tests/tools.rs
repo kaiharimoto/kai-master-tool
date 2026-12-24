@@ -45,7 +45,7 @@ const JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, 
 const NOT_YET: &[&str] = &[];
 
 /// The folders a tool may write in, as the exporter watches them.
-const WATCHED: [&str; 7] = ["ai", "duel", "effects", "shootout", "seminar-audio", "world", "present"];
+const WATCHED: [&str; 8] = ["ai", "duel", "effects", "shootout", "seminar-audio", "world", "present", "field"];
 
 fn stored<T: Typed>(text: &str) -> T {
     kotlinx::decode(text, &JSON).unwrap_or_else(|why| panic!("{why:?} in {text}"))
@@ -343,7 +343,9 @@ fn window(all: &CardIndex, given: &Value, asked: &Arc<Mutex<Vec<String>>>) -> Wi
         Err(answered(&format!("{host} answered 503 Service Unavailable")))
     };
     let web = given["web"].as_object().map(|pages| web(pages.clone(), asked.clone()));
-    read_by(&mut w.hands.app, web.unwrap_or_else(|| Arc::new(busy)));
+    let web = web.unwrap_or_else(|| Arc::new(busy));
+    neue_pages::field::paced_by(&mut w.hands.app, web.clone(), Duration::ZERO);
+    read_by(&mut w.hands.app, web);
     w.go(page_of(text(given, "page")));
     w
 }
@@ -630,4 +632,10 @@ fn memory_and_the_guide() {
 #[test]
 fn numbers_the_web_and_the_rules() {
     held("harness");
+}
+
+/// Tournament lists, players, the field and a past day's format.
+#[test]
+fn the_meta() {
+    held("meta");
 }

@@ -16,9 +16,11 @@ mod edits;
 mod files;
 mod guide;
 mod memory;
+mod meta;
 mod numbers;
 mod odds;
 mod outside;
+mod past;
 mod policy;
 mod rulings;
 mod settings;
@@ -454,6 +456,7 @@ impl Held for Host {
             Box::new(numbers::Numbers),
             Box::<rulings::Outside>::default(),
             Box::new(banlist::Banlist),
+            Box::<meta::Meta>::default(),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();

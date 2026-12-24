@@ -15,6 +15,7 @@ use std::path::Path;
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
     // R6.7b, reaching a model and the web.
+    ("remote/player_pages.rs", "player_pages"),
     ("ai/web/redirect.rs", "redirect"),
     ("ai/wire/anthropic.rs", "anthropic"),
     ("duel/ai/strength.rs", "strength"),
@@ -1299,6 +1300,8 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R6.7c, Ai's tools.
+    ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
     // R6.7b, reaching a model and the web.
     ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
     ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),

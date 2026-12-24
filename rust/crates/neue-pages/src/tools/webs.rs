@@ -248,7 +248,7 @@ fn create_web(app: &mut App, name: &str, notes: Option<&str>) -> Answer {
 }
 
 /// `shareSource`: what a share came from, as the web keeps it; none when it is not said.
-fn share_source(i: &Object) -> Option<&'static str> {
+pub(super) fn share_source(i: &Object) -> Option<&'static str> {
     let said = kotlin::lowercase(kotlin::trim(tool_spec::string(i, "share_source")?));
     [SOURCE_TOPS, SOURCE_ESTIMATE, SOURCE_HAND].into_iter().find(|s| *s == said)
 }

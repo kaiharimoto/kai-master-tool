@@ -28,8 +28,8 @@
 | Webs and siding (`AiWebs`) | done |
 | Memory, skills, sessions, recall, the guide (`AiMemoryTools`), `context_status`, `compact` | done |
 | Numbers, plans and faces, the web, rulings, banlists (`AiHarness`, `AiBanlist`) | done, but `delegate`, `consult` and `watch_video`, which run a model |
-| The meta (`AiMeta`) | next |
-| Prep, predictions, Shootout, the Mapper | |
+| The meta (`AiMeta`), with `PlayerPages` in the core (lane `player-pages`) | done |
+| Prep, predictions, Shootout, the Mapper | next |
 | Effects, the goldfish, training | |
 | The duel | |
 | Present | needs `core/present` merged |
@@ -42,6 +42,10 @@
 - `show_in_pool` keeps its facets with the search they came with (`BuilderState::pool_filter`): another search typed lets them go,
   until R7.13 brings the panel that shows and clears them.
 - A setting whose value does not fit is refused with Kotlin's own words; Kotlin passes on its JSON library's when they are short.
+- A page of the site's is given without the address it landed on, so a player whom the search sends straight to is found by the
+  name on their page, which is how the site writes that address.
+- What `:core` has and no lane asks is beside the tool that reads it, pinned whole (`tools/odds.rs`, `tools/past.rs`,
+  `tournaments.rs`), and held by the calls.
 - `library::delete` now takes everything Ai learned with a deck, by the button too, from `DeckLearning`'s one list.
 
 **Faults in Kotlin found on the way**
@@ -56,4 +60,4 @@ a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
 **CI must watch** `app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/**`, `app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/**`
 and `fixtures/tools/**` for the Rust jobs.
 
-**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (771 calls) and `tools_law` (12); clippy on `neue-pages`.
+**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (892 calls) and `tools_law` (12); clippy on `neue-pages`.

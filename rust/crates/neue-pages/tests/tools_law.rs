@@ -27,16 +27,7 @@ use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner, 
 
 /// Tools whose group is not here yet, each to go from this list with the slice that brings it.
 const NOT_YET: &[&str] = &[
-    "analyze_deck",
     "run_instrument",
-    "ygopro_tournament_decks",
-    "ygopro_deck",
-    "ygopro_player",
-    "import_ygopro_deck",
-    "ygopro_field_snapshot",
-    "field_profile",
-    "field_compare",
-    "past_format",
     "delegate",
     "consult",
     "prep_state",

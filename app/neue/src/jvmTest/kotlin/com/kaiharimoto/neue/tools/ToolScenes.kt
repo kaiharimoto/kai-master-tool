@@ -19,6 +19,7 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
+import com.kaiharimoto.mastertool.core.remote.YgoProDeckDecks
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
@@ -29,6 +30,7 @@ import com.kaiharimoto.neue.builder.legalityRules
 import com.kaiharimoto.neue.platform.Platform
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
 import java.io.File
 import java.security.MessageDigest
@@ -184,6 +186,7 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
             respond(body, HttpStatusCode.fromValue(status))
         })
     }
+    val busy = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
     val h = TestHolders.make(scope, webClient = web?.let { { it } }, cards = cards, clock = { at ?: System.currentTimeMillis() }) { decks, preferences ->
         scene.decks.forEach { at = it.at; decks.save(it.id, it.name, it.deck, it.extended) }
         at = null
@@ -207,6 +210,9 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 h.ai.session = scene.session
                 h.ai.runConnection = scene.runConnection
                 h.ai.guideStart = scene.guideStart
+                // A page a second is asked for: this clock is two on each time it is looked at, so that nobody waits.
+                var looks = 0L
+                h.ai.tournaments = YgoProDeckDecks(web ?: busy, clock = { System.currentTimeMillis() + 2_000 * looks++ })
                 scene.served?.let { (on, model) -> served(h, Triple(on, "", model)) }
             }
             scene.profile?.let { profile(h, scene.session!!.id, it) }
@@ -322,7 +328,7 @@ private suspend fun settled(h: NeueHolders, before: Map<String, String>): Map<St
 }
 
 /** The folders of the app's own that a tool may write in. A deck's versions are kept by the window, which is not here. */
-private val WATCHED = listOf("ai", "duel", "effects", "shootout", "seminar-audio", "world", "present")
+private val WATCHED = listOf("ai", "duel", "effects", "shootout", "seminar-audio", "world", "present", "field")
 
 /** Everything a tool may change, by what it is called. */
 private suspend fun state(h: NeueHolders): Map<String, String> {
