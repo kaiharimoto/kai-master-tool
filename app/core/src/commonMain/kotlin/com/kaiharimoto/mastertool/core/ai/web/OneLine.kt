@@ -57,7 +57,16 @@ object OneLine {
         return b.toString().take(max).trim()
     }
 
-    private fun dropped(c: Char, punctuation: Boolean): Boolean = (!punctuation && c in DROPPED) || c in '\uFE00'..'\uFE0F' ||
+    private fun dropped(c: Char, punctuation: Boolean): Boolean = (!punctuation && c in DROPPED) || hidden(c)
+
+    /** Characters that show as nothing though their category is a letter's, a mark's or a symbol's. */
+    private const val BLANK = "\u034F\u115F\u1160\u17B4\u17B5\u180B\u180C\u180D\u180F\u2800\u3164\uFFA0"
+
+    /**
+     * Whether [c] shows as nothing, or as no known character. The one table of them: a field drops these, and [Untrusted]
+     * reads past them when it looks for its tag. White space is not among them.
+     */
+    internal fun hidden(c: Char): Boolean = c in BLANK || c in '\uFE00'..'\uFE0F' ||
         c.category == CharCategory.FORMAT || c.category == CharCategory.PRIVATE_USE || c.category == CharCategory.UNASSIGNED ||
         c.category == CharCategory.SURROGATE
 }

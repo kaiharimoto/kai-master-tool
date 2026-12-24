@@ -12,16 +12,29 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import com.kaiharimoto.mastertool.core.ai.code.CodePaths
 import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
+import com.kaiharimoto.mastertool.core.ai.crew.ReviewTargets
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
-import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
-import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.neue.ai.AiCodeTools
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.BookLocks
+import com.kaiharimoto.neue.ai.bookChanged
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * What one call of `reader_guide` wrote, for the crew's review: the book as it read it and as it left it. In the call's own
+ * context, with the deck the call was judged on, so a deck opened meanwhile never becomes the one written.
+ */
+class BookWrite(val deck: String) : AbstractCoroutineContextElement(BookWrite) {
+    @Volatile var before: String? = null
+    @Volatile var after: String? = null
+
+    companion object Key : CoroutineContext.Key<BookWrite>
+}
 
 /**
  * The crew-wide review in the app (O.4c): each write an agent made to what it claimed, recorded with its undo as it was
@@ -37,45 +50,38 @@ class CrewReviews(private val ai: AiState) {
         private set
 
     /** What a write by [tool] on [resource] changes, as the review keeps it: the file and its kind, or null (not reviewed). */
-    fun target(tool: String, resource: String): Pair<String, String>? {
-        val kind = resource.substringBefore(':')
-        val id = resource.substringAfter(':', "")
-        return when {
-            kind == "guide" -> AiMemory.path(MemoryKind.GUIDE, id) to CrewWrite.MEMORY
-            kind == "notes" -> AiMemory.path(MemoryKind.DECK, id) to CrewWrite.MEMORY
-            kind == "web" -> AiMemory.path(MemoryKind.WEB, id) to CrewWrite.MEMORY
-            kind == "playbook" -> PlaybookPaths.of(id) to CrewWrite.PLAYBOOK
-            kind == "brain" && tool == "code_propose" -> CodePaths.manifest(id) to CrewWrite.FILE
-            else -> null
-        }
-    }
+    fun target(tool: String, resource: String): Pair<String, String>? = ReviewTargets.target(tool, resource)
 
     /** The texts of [resources]' files now: taken before a write, to compare after. */
     fun snapshot(tool: String, resources: List<String>): Map<String, String?> =
         resources.mapNotNull { r -> target(tool, r)?.first?.let { r to ai.files.known(it) } }.toMap()
 
     /** After [tool] by [agent] wrote: each of [before]'s files compared, and what changed kept for the review. */
-    fun wrote(agent: CrewRun, tool: String, words: String, before: Map<String, String?>) = wrote(agent.crew, agent.task, agent.role.name, tool, words, before)
+    fun wrote(agent: CrewRun, tool: String, words: String, before: Map<String, String?>, book: BookWrite? = null) =
+        wrote(agent.crew, agent.task, agent.role.name, tool, words, before, book)
 
     /**
      * After [tool] by the root of [crew] wrote (kai, 2026-12-08: "I want it all to be autonomous"): kept for the review as the
      * task [CrewEntry.ROOT], as an agent's write is — a Keep or Undo row, and a write after the root read outside waits for a
      * Keep ([CrewReview.settle] never keeps it).
      */
-    fun wroteRoot(crew: String, tool: String, words: String, before: Map<String, String?>) = wrote(crew, CrewEntry.ROOT, CrewEntry.ROOT, tool, words, before)
+    fun wroteRoot(crew: String, tool: String, words: String, before: Map<String, String?>, book: BookWrite? = null) =
+        wrote(crew, CrewEntry.ROOT, CrewEntry.ROOT, tool, words, before, book)
 
-    private fun wrote(crew: String, task: String, role: String, tool: String, words: String, before: Map<String, String?>) = synchronized(lock) {
+    /** [book] is what `reader_guide` itself read and wrote, under the book's lock: another's chapter written beside it is never put down to it. */
+    private fun wrote(crew: String, task: String, role: String, tool: String, words: String, before: Map<String, String?>, book: BookWrite?) = synchronized(lock) {
         val path = CrewReview.path(crew)
         var all = CrewReview.read(ai.files.read(path))
         before.forEach { (resource, was) ->
             val (file, kind) = target(tool, resource) ?: return@forEach
-            val now = ai.files.known(file)
+            val now = if (kind == CrewWrite.BOOK) book?.after ?: return@forEach else ai.files.known(file)
             val base = CrewWrite(
                 (all.maxOfOrNull { it.n } ?: 0) + 1, task, role, tool, resource, words.take(300), System.currentTimeMillis(), file, kind,
                 outside = outsideOf(crew, task),
             )
             val w = when (kind) {
                 CrewWrite.MEMORY -> CrewReview.memory(base, was, now)
+                CrewWrite.BOOK -> CrewReview.book(base, book?.before, now)
                 CrewWrite.PLAYBOOK -> {
                     val deck = resource.substringAfter(':')
                     CrewReview.playbook(base, PlaybookCodec.read(was, deck), PlaybookCodec.read(now, deck))
@@ -221,7 +227,7 @@ class CrewReviews(private val ai: AiState) {
         val all = CrewReview.read(ai.files.read(CrewReview.path(conversation)))
         val w = all.firstOrNull { it.n == n && it.pending } ?: return@synchronized "That write is decided already."
         // Later writes to the same file go first: an undo takes back one write, as it was made.
-        if (all.any { it.pending && it.path == w.path && it.n > n }) return@synchronized "A later write to the same place waits: decide it first."
+        if (all.any { CrewReview.after(w, it) }) return@synchronized "A later write to the same place waits: decide it first."
         val now = runCatching { ai.files.known(w.path) }.getOrElse { return@synchronized it.message }
         val refused: String? = when (w.kind) {
             CrewWrite.MEMORY -> {
@@ -234,6 +240,15 @@ class CrewReviews(private val ai: AiState) {
                 val book = PlaybookCodec.read(now, deck) ?: return@synchronized "The playbook could not be read; nothing was undone."
                 CrewReview.undoPlaybook(w, book).fold({ AiLearn(ai.h, ai).save(it); null }, { it.message })
             }
+            // The book is read again under its own lock: a chapter anyone wrote meanwhile stays. The reader's marks and the
+            // person's suggestions are kept by block id beside it, and are not touched.
+            CrewWrite.BOOK -> BookLocks.with(w.resource.substringAfter(':')) {
+                // One that could not be read is said and left as it is (B523).
+                runCatching { ai.files.known(w.path) }.mapCatching { CrewReview.undoBook(w, it, System.currentTimeMillis()).getOrThrow() }.fold({ t ->
+                    ai.files.putBack(w.path, t)
+                    null
+                }, { it.message })
+            }.also { if (it == null) ai.bookChanged() }
             else -> CrewReview.undoFile(w, now).fold({ t ->
                 ai.files.putBack(w.path, t)
                 // The code library's manifest put back: numbers of a package no longer in use go stale (W.4d; the red team).

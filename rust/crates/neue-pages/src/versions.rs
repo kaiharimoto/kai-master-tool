@@ -184,7 +184,8 @@ impl Dialog for Versions {
         else {
             return After::Stays;
         };
-        if app.builder.deck_id.as_deref() != Some(&self.id) && !library::load(app, &self.id) {
+        let elsewhere = app.builder.deck_id.as_deref() != Some(&self.id);
+        if elsewhere && !(library::keep_standing(app) && library::load(app, &self.id)) {
             return After::Stays;
         }
         app.builder.set_cards(deck, &format!("Put v{n} back. Save to keep it."));

@@ -5,8 +5,10 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
 - **`maven.sh`**: Kotlin's packages from Google's mirror of Maven Central, each held to the SHA-256 of Maven Central's own
   file (`maven-files.tsv`) before Gradle sees it. Maven Central limits how much one address may ask, and many sessions share
   one. Half a minute, once a machine. `--off` takes it away. kai allowed this mirror, and no other, on 23 December 2026.
-- **`studio-setup.sh`**: what Kotlin's studio needs of the Android SDK, each file held to its SHA-256. Once a machine. Then
-  `tools/rust/page_shots.py <page> --out <folder>` draws a page's reference pictures, with no network and made-up cards.
+- **`neue-tests.sh`**: Kotlin's own tests of `:neue` on the desktop, one class or `--all`, with no Android SDK. It refuses where
+  one would be picked up: its licence is kai's to accept, so only CI builds and lints for Android.
+- **`../rust/page_shots.py <page> --out <folder>`**: a page's reference pictures, drawn by Kotlin's studio with made-up cards,
+  no network and no Android SDK.
 - **`gate.sh`**: every check at the commit checked out here, Kotlin's answers included. Forty to sixty minutes.
 - **`ulp.sh [lanes]`**: the parity lanes on another system's maths library. A lane that differs holds the last digit of `ln`,
   `exp`, `pow` or their kind, which is each system's own. Five minutes for all, seconds for one.

@@ -23,6 +23,7 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -60,32 +61,45 @@ actual object Voice {
             val target = fileOf(model)
             target.parentFile?.mkdirs()
             val part = File(target.parentFile, target.name + ".part")
-            val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.ALWAYS).build()
+            val http = HttpClient.newBuilder().followRedirects(REDIRECTS).build()
             val response = http.send(HttpRequest.newBuilder(URI(model.url)).header("User-Agent", "NeueMasterTool").build(), HttpResponse.BodyHandlers.ofInputStream())
             if (response.statusCode() !in 200..299) error("The download was refused (${response.statusCode()}).")
-            val digest = MessageDigest.getInstance("SHA-256")
-            var done = 0L
-            response.body().use { input ->
-                part.outputStream().use { out ->
-                    val buffer = ByteArray(1 shl 16)
-                    while (true) {
-                        if (!currentCoroutineContext().isActive) error("Stopped.")
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                        digest.update(buffer, 0, n)
-                        done += n
-                        progress(done)
-                    }
-                }
-            }
-            val sha = digest.digest().joinToString("") { "%02x".format(it) }
-            if (sha != model.sha256) {
-                part.delete()
-                error("The download came out damaged; try again.")
-            }
+            val context = currentCoroutineContext()
+            keep(response.body(), part, model.bytes, model.sha256, { context.isActive }, progress)
             if (target.exists()) target.delete()
             if (!part.renameTo(target)) error("The model could not be put in place.")
+        }
+    }
+
+    /** The model's address is https, and what it leads to is asked for by https alone. */
+    internal val REDIRECTS = HttpClient.Redirect.NORMAL
+
+    /**
+     * What comes, in [part], which holds the model only if it is [bytes] long and has the sum [sha256]. As soon as more has come
+     * than the model's own size it is not the model: nothing more is written, and the part is deleted (B600).
+     */
+    internal fun keep(from: InputStream, part: File, bytes: Long, sha256: String, wanted: () -> Boolean, progress: (Long) -> Unit) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var done = 0L
+        from.use { input ->
+            part.outputStream().use { out ->
+                val buffer = ByteArray(1 shl 16)
+                while (true) {
+                    if (!wanted()) error("Stopped.")
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    done += n
+                    if (done > bytes) break
+                    out.write(buffer, 0, n)
+                    digest.update(buffer, 0, n)
+                    progress(done)
+                }
+            }
+        }
+        val sha = digest.digest().joinToString("") { "%02x".format(it) }
+        if (done > bytes || sha != sha256) {
+            part.delete()
+            error("The download came out damaged; try again.")
         }
     }
 
@@ -111,6 +125,42 @@ actual object Voice {
         transcribe(fileOf(model), model == VoiceModel.BASE, samples, hints, command)
 
     /**
+     * The language a model that knows many is given: [code], or blank for its own guess, which is "auto". Never `detectLanguage`:
+     * whisper.cpp then names the language and stops, with no words written (B195: "Any language" heard nobody).
+     */
+    private fun WhisperFullParams.speaks(anyLanguage: Boolean, code: String = "") {
+        if (anyLanguage) language = code.ifBlank { "auto" }
+    }
+
+    /** What [transcribe] asks of the model for a clip of [seconds]; apart, so a test reads it with no model. */
+    internal fun clipSettings(anyLanguage: Boolean, hints: String, command: Boolean, seconds: Double): WhisperFullParams =
+        WhisperFullParams(WhisperSamplingStrategy.GREEDY).apply {
+            nThreads = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
+            if (hints.isNotBlank()) initialPrompt = hints
+            speaks(anyLanguage)
+            suppressNonSpeechTokens = true
+            noTimestamps = true
+            if (command) {
+                singleSegment = true
+                noContext = true
+                audioCtx = CommandTuning.audioCtx(seconds)
+            }
+        }
+
+    /** What [segments] asks of the model for a seminar's window; apart, so a test reads it with no model. */
+    internal fun windowSettings(anyLanguage: Boolean, hints: String, language: String): WhisperFullParams =
+        WhisperFullParams(WhisperSamplingStrategy.GREEDY).apply {
+            // Half the cores: it runs by itself after every Stop while the person goes on using the app.
+            nThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
+            if (hints.isNotBlank()) initialPrompt = hints
+            speaks(anyLanguage, language)
+            suppressNonSpeechTokens = true
+            noTimestamps = false
+            // Each window stands alone: what the last one heard is not carried (a window can begin after a pause).
+            noContext = true
+        }
+
+    /**
      * [samples] (16 kHz mono) written out by the model in [file]; `internal` so a test can hand it any model.
      * A [command] (1.0.87) is a clip of a few seconds wanted at once: one segment, no carried context, and
      * the encoder told the clip's length (`CommandTuning`) rather than reading Whisper's whole 30 s window.
@@ -118,18 +168,7 @@ actual object Voice {
     @Synchronized
     internal fun transcribe(file: File, anyLanguage: Boolean, samples: FloatArray, hints: String, command: Boolean = false): String {
         val (w, ctx) = contextFor(file)
-        val params = WhisperFullParams(WhisperSamplingStrategy.GREEDY).apply {
-            nThreads = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
-            if (hints.isNotBlank()) initialPrompt = hints
-            if (anyLanguage) detectLanguage = true
-            suppressNonSpeechTokens = true
-            noTimestamps = true
-            if (command) {
-                singleSegment = true
-                noContext = true
-                audioCtx = CommandTuning.audioCtx(samples.size.toDouble() / Pcm.RATE)
-            }
-        }
+        val params = clipSettings(anyLanguage, hints, command, samples.size.toDouble() / Pcm.RATE)
         val result = w.full(ctx, params, samples, samples.size)
         if (result != 0) error("The speech model could not read it ($result).")
         return (0 until w.fullNSegments(ctx)).joinToString("") { w.fullGetSegmentText(ctx, it) }.trim()
@@ -143,18 +182,7 @@ actual object Voice {
     @Synchronized
     internal fun segments(file: File, anyLanguage: Boolean, samples: FloatArray, hints: String, language: String): List<SeminarListening.Raw> {
         val (w, ctx) = contextFor(file)
-        val params = WhisperFullParams(WhisperSamplingStrategy.GREEDY).apply {
-            // Half the cores: it runs by itself after every Stop while the person goes on using the app.
-            nThreads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
-            if (hints.isNotBlank()) initialPrompt = hints
-            if (anyLanguage) {
-                if (language.isBlank()) detectLanguage = true else this.language = language
-            }
-            suppressNonSpeechTokens = true
-            noTimestamps = false
-            // Each window stands alone: what the last one heard is not carried (a window can begin after a pause).
-            noContext = true
-        }
+        val params = windowSettings(anyLanguage, hints, language)
         val result = w.full(ctx, params, samples, samples.size)
         if (result != 0) error("The speech model could not read it ($result).")
         return (0 until w.fullNSegments(ctx)).map { i ->

@@ -12,7 +12,7 @@ use neue_core::duel::log::DuelCodec;
 use neue_core::duel::replay::db_convert;
 use neue_core::kotlin;
 use neue_core::sync::sha256::hex_text;
-use neue_parity::double_bits;
+use neue_parity::{Within, double_bits, near};
 use serde_json::{Value, json};
 
 use crate::course::{field, flag, int, list, maybe, size, text, words};
@@ -54,6 +54,9 @@ pub fn replay_convert(input: &Value) -> Value {
 }
 
 // ---- author-exam -------------------------------------------------------------------------------------------------
+
+/// How far a chance may be from Kotlin's: R4's tolerance.
+const NEAR: Within = Within { relative: 1e-9, absolute: 1e-12 };
 
 fn bits(x: Option<f64>) -> Value {
     x.map_or(Value::Null, double_bits)
@@ -186,7 +189,7 @@ fn kept_ops(input: &Value) -> Value {
                 "since": author_exam::compare(&b, Some(&a), None), "beside": author_exam::compare(&b, None, Some(&a)),
                 "alone": author_exam::compare(&b, None, None),
                 "pairs": [p.shared, p.both, p.only_a, p.only_b, p.neither, p.discordant()], "a": double_bits(p.a()),
-                "b": double_bits(p.b()), "p": double_bits(p.p()), "noise": p.within_noise(), "call": p.call(),
+                "b": double_bits(p.b()), "p": near(p.p(), NEAR), "noise": p.within_noise(), "call": p.call(),
             })
         }
         "version" => json!(author_exam::version_words(int(input, "version"))),

@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.neue.ai.crew.BookWrite
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import kotlinx.coroutines.currentCoroutineContext
 import com.kaiharimoto.mastertool.core.ai.crew.ClaimScope
@@ -350,6 +351,8 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
     /** The reader's guide (1.0.67): a book about the open deck, written a chapter at a time and checked as it goes. */
     private suspend fun readerGuide(i: JsonObject, agent: List<ChatTurn>? = null): MetaAnswer {
         val deckId = aboutId ?: return fail("Save the deck first: the guide belongs to a saved deck.")
+        val kept = currentCoroutineContext()[BookWrite]
+        if (kept != null && kept.deck != deckId) return fail("Another deck was opened meanwhile: nothing is written. Say which deck's guide this is for, and try again.")
         val path = GuideBook.path(deckId)
         val text = ai.files.read(path)
         if (text == null && ai.files.file(path).isFile) return fail("This deck's guide book could not be read from the disk just now: nothing is written. Try again.")
@@ -406,7 +409,10 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
                         writingStyle = book.writingStyle, updatedAt = book.updatedAt,
                     ) == book
                     val saved = if (metadataOnly) result.book else result.book.copy(notesHash = notesHash)
-                    ai.files.write(path, GuideBook.write(saved))
+                    val now = GuideBook.write(saved)
+                    ai.files.write(path, now)
+                    kept?.before = text
+                    kept?.after = now
                     true
                 }
             }

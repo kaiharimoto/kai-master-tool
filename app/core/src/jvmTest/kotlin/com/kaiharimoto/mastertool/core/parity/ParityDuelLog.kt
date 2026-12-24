@@ -532,6 +532,10 @@ internal object ParityDuelLog {
                 DuelAction.Move(1003, Place.Zone(0, ZoneKind.MONSTER, 4), CardPosition.FACE_DOWN_DEF), DuelAction.Move(1003, Place.Under(2)), DuelAction.Move(100_000, Place.Void),
                 DuelAction.Position(1003, CardPosition.FACE_UP_ATK), DuelAction.Position(1003, CardPosition.FACE_DOWN_ATK), DuelAction.ChainAdd(0, 1003), DuelAction.ChainAdd(0, 2, targets = listOf(1001)),
                 DuelAction.ChainAdd(0, 2, targets = listOf(1002)), DuelAction.Target(0, 2, listOf(1003)), DuelAction.Target(0, 2, listOf(1002)), DuelAction.Reveal(0, listOf(1, 2)), DuelAction.Reveal(0, listOf(1003)), DuelAction.Reveal(0, listOf(77)),
+                DuelAction.Move(1, Place.Zone(1, ZoneKind.MONSTER, 0), CardPosition.FACE_UP_ATK, over = true), DuelAction.Move(1, Place.Zone(1, ZoneKind.MONSTER, 0), CardPosition.FACE_UP_ATK),
+                DuelAction.Move(1001, Place.Zone(0, ZoneKind.MONSTER, 0), CardPosition.FACE_UP_ATK, over = true), DuelAction.Move(1003, Place.Zone(1, ZoneKind.MONSTER, 0), CardPosition.FACE_DOWN_ATK, over = true),
+                DuelAction.Move(1, Place.Zone(1, ZoneKind.MONSTER, 3), CardPosition.FACE_UP_ATK, over = true), DuelAction.Move(1, Place.Pile(1, PileKind.GY), over = true),
+                DuelAction.Move(1, Place.Zone(7, ZoneKind.MONSTER, 0), over = true), DuelAction.Move(1, Place.Zone(1, ZoneKind.MONSTER, 9), over = true), DuelAction.Move(1001, Place.Zone(0, ZoneKind.EMZ, 0), over = true),
             )
             add(
                 ParityCase(

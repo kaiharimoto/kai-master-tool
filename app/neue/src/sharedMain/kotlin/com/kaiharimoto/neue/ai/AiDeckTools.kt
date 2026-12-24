@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
@@ -859,7 +860,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         h.site.forgetDeck(id)
         if (state.deckId == id) {
             val next = StartingDeck.pick(h.deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId)
-            if (next != null) state.load(next) else state.newDeck()
+            if (next != null) state.load(next, KeepFirst.NEVER) else state.newDeck(KeepFirst.NEVER)
         }
         h.decksReload++
         return ok("Deleted “${s.entry.name}”.", "Deleted “${s.entry.name}”")

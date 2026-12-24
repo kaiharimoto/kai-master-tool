@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.DoorThrottle
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
+import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
@@ -68,6 +69,7 @@ class RemoteDesk(private val ai: AiState) {
     /** One waiting change as the phone is shown it, with its print ([RemoteMessages.print]). */
     internal fun change(conversation: String, w: CrewWrite): RemoteFeed.Change {
         val what = when {
+            w.kind == CrewWrite.BOOK -> CrewReview.chapters(w).joinToString().ifEmpty { "the guide's front" }
             w.entries.isNotEmpty() -> "${w.entries.size} playbook entries"
             w.added.isNotEmpty() || w.removed.isNotEmpty() -> "+${w.added.size} −${w.removed.size} entries"
             else -> "the file changed"

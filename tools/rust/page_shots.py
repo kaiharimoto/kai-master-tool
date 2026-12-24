@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """A page as the Kotlin app draws it, for the Rust rewrite: every shot of `fixtures/ui/<page>/shots.json`, by the studio.
 
-    tools/rewrite/studio-setup.sh                                  # once a machine
     tools/rust/page_shots.py world --out <folder>                  # all of them, about a minute each once it is built
     tools/rust/page_shots.py world --out <folder> --only desk phone
 
 Each is drawn from an empty data folder, on the made-up scene (`fixtures/ui/builder/`), with Ai off and **no network**: a
-picture drawn with one has carried a real set's name. What it writes is `<name>.png` and `<name>.semantics.jsonl`. **Look at
-every picture before it is committed**: the repository is public, and a real card's name, picture or set may not be in it.
-Then lay them beside the shots' list. A name that is drawn already in the folder is passed over, so a stopped run goes on.
+picture drawn with one has carried a real set's name. No Android SDK is needed, and none may be fetched for it. What it writes
+is `<name>.png` and `<name>.semantics.jsonl`. **Look at every picture before it is committed**: the repository is public, and a
+real card's name, picture or set may not be in it. Then lay them beside the shots' list. A name that is drawn already in the
+folder is passed over, so a stopped run goes on.
 """
 
 import argparse
