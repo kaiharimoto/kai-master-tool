@@ -1159,3 +1159,37 @@ fn a_service_set_up_again_keeps_the_limit_and_the_advisor_its_connection_had_and
     assert_eq!((&ai.connections[0].ceiling, ai.connections[0].advisor.as_str()), (&limit, "a-lamp"));
     assert!(!ai.always_allow, "it was not asked for");
 }
+
+#[test]
+fn the_models_of_the_connection_before_are_not_offered_for_the_one_chosen_after() {
+    let mut s = Setup::desk();
+    s.w.hands.app.update_settings(|set| {
+        let at = |id: &str| Some(format!("https://{id}.example.com/v1"));
+        set.ai.connections = vec![
+            saved("one", "compatible", "One", "lantern-1", at("one").as_deref()),
+            saved("two", "compatible", "Two", "kettle-1", at("two").as_deref()),
+        ];
+        set.ai.active = Some("one".into());
+    });
+    s.fake.has(|m| m.models = Some(Ok(vec!["lantern-1".into(), "lantern-2".into()])));
+    hands::open_settings(&mut s.w.hands.app);
+    s.until("2 offered");
+    s.w.click("ai:quick:model");
+    assert!(s.w.menu().iter().any(|row| row == "lantern-2"), "{:?}", s.w.menu());
+    s.w.key("escape");
+    // The other's own list is slow to come, and then does not.
+    s.fake.has(|m| (m.models, m.slow) = (Some(Err("nobody there".into())), SLOW));
+    s.w.hands.app.update_settings(|set| set.ai.active = Some("two".into()));
+    s.w.settled();
+    for _ in 0..2 {
+        assert!(!s.w.mentions("2 offered") && !s.w.mentions("lantern-2"), "{:?}", s.w.said());
+        if s.w.has("ai:quick:model") {
+            s.w.click("ai:quick:model");
+            assert!(!s.w.menu().iter().any(|row| row.starts_with("lantern")), "{:?}", s.w.menu());
+            s.w.key("escape");
+        }
+        s.after_all();
+    }
+    let asked = s.asked();
+    assert!(asked.last().is_some_and(|last| last.ends_with("https://two.example.com/v1")), "{asked:?}");
+}
