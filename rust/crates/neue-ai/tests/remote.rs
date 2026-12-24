@@ -45,7 +45,7 @@ fn made() -> Arc<Identity> {
 
 /// The phone's own files, or the desk's, or one synced folder both see.
 #[derive(Clone, Default)]
-struct Kept(Arc<Mutex<BTreeMap<String, String>>>);
+struct Kept(Arc<Mutex<BTreeMap<String, String>>>, Arc<AtomicBool>);
 
 impl Kept {
     fn get(&self, path: &str) -> Option<String> {
@@ -67,11 +67,15 @@ impl Files for Kept {
         self.get(path)
     }
 
-    fn write(&self, path: &str, text: Option<&str>) {
+    fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {
+        if self.1.load(Ordering::SeqCst) {
+            return Err("The disk is full.".into());
+        }
         match text {
             Some(text) => self.put(path, text),
             None => drop(held(&self.0).remove(path)),
         }
+        Ok(())
     }
 
     fn size(&self, path: &str) -> Option<u64> {
@@ -177,8 +181,9 @@ impl remote_server::Desk for TheDesk {
         held(&self.0.devices).clone()
     }
 
-    fn save(&self, devices: &[RemoteDevice]) {
+    fn save(&self, devices: &[RemoteDevice]) -> Result<(), String> {
         *held(&self.0.devices) = devices.to_vec();
+        Ok(())
     }
 
     fn profiles(&self) -> Vec<String> {
@@ -617,7 +622,7 @@ fn a_letter_goes_through_sync_and_its_answer_comes_back() {
     assert_eq!(desk.applied.len(), 2);
     // Even when what was seen is lost: what was answered is not done again to be answered twice.
     let answered = mail.folder.get(&remote_mail::replies(&print(&mail))).expect("answered");
-    mail.folder.write(remote_mail::SEEN, None);
+    mail.folder.write(remote_mail::SEEN, None).expect("written");
     assert_eq!(mail.take(&mut desk, now()), Ok(false));
     assert_eq!((desk.applied.len(), mail.folder.get(&remote_mail::replies(&print(&mail)))), (2, Some(answered)));
 
@@ -661,7 +666,7 @@ fn a_letter_is_seen_before_it_is_done() {
     assert!(mail.one.phone.send_by_sync(&start(), now(), ""));
     let mut desk = Mailed { files: Some(mail.folder.clone()), ..Mailed::default() };
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 1));
-    mail.folder.write(&remote_mail::replies(&print(&mail)), None);
+    mail.folder.write(&remote_mail::replies(&print(&mail)), None).expect("written");
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(false), 1));
 }
 
@@ -690,6 +695,26 @@ fn each_phone_has_its_own_letters_and_its_own_answers() {
     theirs.put(&replies, &mail.folder.get(&replies).expect("answered"));
     assert_eq!(second.synced_replies().iter().map(|r| r.seq).collect::<Vec<_>>(), [1]);
     assert_eq!(mail.one.phone.synced_replies().iter().map(|r| r.seq).collect::<Vec<_>>(), [1, 2, 3]);
+}
+
+/// A disk that takes nothing: no letter is done that was not first written down as seen, none is said to be sent, and no
+/// desk is said to be paired.
+#[test]
+fn nothing_is_done_that_could_not_be_written_down() {
+    let mail = Mail::new();
+    assert!(mail.one.phone.send_by_sync(&start(), now(), ""));
+    mail.folder.1.store(true, Ordering::SeqCst);
+    let mut desk = Mailed::default();
+    assert_eq!(mail.take(&mut desk, now()), Err("The disk is full.".into()));
+    assert!(desk.applied.is_empty());
+    assert!(!mail.one.phone.send_by_sync(&stop(), now(), "") && mail.one.note() == "The disk is full.");
+    mail.folder.1.store(false, Ordering::SeqCst);
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 1));
+
+    let one = One::new();
+    one.files.1.store(true, Ordering::SeqCst);
+    assert_eq!(one.phone.pair(&one.code(), "x", 1), Err("The disk is full.".into()));
+    assert!(one.phone.seen().desk.is_none() && held(&one.keys.0.keys).is_none());
 }
 
 /// Letters nobody should do: changed, another's, old, in another phone's folder, too long; and a phone that is let go.
@@ -727,7 +752,7 @@ fn a_letter_that_is_not_the_phones_is_not_done() {
     // Its phone let go of: nothing is even read, and nothing is written.
     let mail = Mail::new();
     assert!(mail.one.phone.send_by_sync(&start(), now(), ""));
-    mail.folder.write(remote_devices::PATH, None);
+    mail.folder.write(remote_devices::PATH, None).expect("written");
     let before = mail.folder.names();
     let asked = mail_desk::take(&mail.folder, &mut desk, || panic!("nobody is paired"), now());
     assert_eq!((asked, mail.folder.names()), (Ok(false), before));

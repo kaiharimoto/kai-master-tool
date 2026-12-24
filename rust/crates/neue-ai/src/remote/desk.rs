@@ -32,6 +32,9 @@ pub const START_MINUTES: i32 = 30;
 /// `RemoteDesk.LAST_MINUTES`: the minutes the person last gave each preset here. This desk's alone.
 pub const LAST_MINUTES: &str = "run/start-minutes.json";
 
+/// Said to a phone whose start comes while Ai answers something.
+pub const BUSY: &str = "The desk is answering something now; try again when it is done.";
+
 const SWARM_OFF: &str = "Heavy Swarm is off on the desk: turn it on there.";
 const CHANGE_MOVED: &str = "That change is not the one your phone showed: open the review again.";
 const CAMPAIGN_MOVED: &str = "That campaign is not as your phone showed it: open it again.";
@@ -91,7 +94,11 @@ pub trait App: Send + Sync {
     fn schedules(&self) -> Vec<(Schedule, bool)>;
 
     /// `CrewSchedules.pause(id, paused)`.
-    fn pause(&self, schedule: &str, paused: bool);
+    ///
+    /// # Errors
+    ///
+    /// It was not kept.
+    fn pause(&self, schedule: &str, paused: bool) -> Result<(), String>;
 
     /// `CrewSchedules.confirmFromRemote(id, print, device)`.
     ///
@@ -112,14 +119,22 @@ pub trait App: Send + Sync {
     /// `Crews.cancel(conversation, task)`.
     fn cancel(&self, conversation: &str, task: &str);
 
-    /// `AiState.startCrew(brief, profile)`; false, and nothing started, while Ai answers something.
-    fn start(&self, brief: &str, profile: &RunProfile) -> bool;
+    /// `AiState.startCrew(brief, profile)`.
+    ///
+    /// # Errors
+    ///
+    /// Nothing was started: [`BUSY`] while Ai answers something, or why it cannot be.
+    fn start(&self, brief: &str, profile: &RunProfile) -> Result<(), String>;
 
     /// `CrewReviews.of(conversation)`.
     fn reviews(&self, conversation: &str) -> Vec<CrewWrite>;
 
     /// `CrewReviews.keep(conversation, n)`.
-    fn keep(&self, conversation: &str, n: i32);
+    ///
+    /// # Errors
+    ///
+    /// It was not kept.
+    fn keep(&self, conversation: &str, n: i32) -> Result<(), String>;
 
     /// `CrewReviews.undo(conversation, n)`.
     ///
@@ -229,7 +244,8 @@ pub fn remember(files: &dyn Files, profile: &RunProfile) {
         None => all.0.push((profile.name.clone(), profile.budget.minutes)),
     }
     if let Ok(text) = kotlinx::encode(&all, &Config::DEFAULT) {
-        files.write(LAST_MINUTES, Some(&text));
+        // Only what the phone offers first next time.
+        let _ = files.write(LAST_MINUTES, Some(&text));
     }
 }
 
@@ -360,7 +376,7 @@ impl<'a> RemoteDesk<'a> {
             RemoteMessage::Review(m) => {
                 let w = self.shown(&m.conversation, &m.change, &m.print, true)?;
                 if m.keep {
-                    app.keep(&m.conversation, w.n);
+                    app.keep(&m.conversation, w.n)?;
                     return Ok("Kept.".to_string());
                 }
                 app.undo(&m.conversation, w.n).map(|()| "Undone.".to_string())
@@ -375,11 +391,11 @@ impl<'a> RemoteDesk<'a> {
             }
             RemoteMessage::Schedule(m) => match m.op.as_str() {
                 "pause" => {
-                    app.pause(&m.id, true);
+                    app.pause(&m.id, true)?;
                     Ok("Paused.".to_string())
                 }
                 "resume" => {
-                    app.pause(&m.id, false);
+                    app.pause(&m.id, false)?;
                     Ok("Resumed.".to_string())
                 }
                 _ => {
@@ -417,9 +433,7 @@ impl<'a> RemoteDesk<'a> {
             inside_only: m.inside_only,
         };
         let profile = crew_form::read(&fields, false, false)?;
-        if !self.app.start(&m.brief, &profile) {
-            return Err("The desk is answering something now; try again when it is done.".to_string());
-        }
+        self.app.start(&m.brief, &profile)?;
         let inside = if profile.inside_only { ", reading nothing from outside the app." } else { "." };
         Ok(format!("Started under '{}', for {} minutes{inside}", m.profile, m.minutes))
     }

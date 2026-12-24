@@ -12,7 +12,11 @@ pub trait Files: Send + Sync {
     fn read(&self, path: &str) -> Option<String>;
 
     /// `write(path, text)`: whole, or deleted when there is nothing to write.
-    fn write(&self, path: &str, text: Option<&str>);
+    ///
+    /// # Errors
+    ///
+    /// It is as it was: why.
+    fn write(&self, path: &str, text: Option<&str>) -> Result<(), String>;
 
     /// How long a file is, asked before it is read.
     fn size(&self, path: &str) -> Option<u64>;

@@ -186,10 +186,9 @@ impl PhoneRemote {
         (plan == ApprovalKeyPlan::Refuse).then(|| why.unwrap_or(approval_key_plan::NO_LOCK))
     }
 
-    fn keep(&self, desk: &Desk) {
-        if let Ok(words) = kotlinx::encode(desk, &JSON) {
-            self.0.files.write(PATH, Some(&words));
-        }
+    fn keep(&self, desk: &Desk) -> Result<(), String> {
+        let words = kotlinx::encode(desk, &JSON).map_err(|why| why.what)?;
+        self.0.files.write(PATH, Some(&words))
     }
 
     /// `heard(f)`: a feed of the line whose turn was `turn`: told of while nobody watches, and the line kept only while something goes.
@@ -210,7 +209,8 @@ impl PhoneRemote {
             (told, moved)
         };
         if let Some(desk) = moved {
-            self.keep(&desk);
+            // The desk says where its door is again at the next line.
+            let _ = self.keep(&desk);
         }
         for notice in &told {
             self.0.phone.notice(notice);
@@ -264,20 +264,18 @@ impl PhoneRemote {
             let public = self.0.keys.approval_public().ok_or(NO_KEYS)?;
             let print = identity::fingerprint(who.certificate());
             let tls = identity::phone_end(who, &code.desk_fingerprint).map_err(|_| NO_KEYS.to_string())?;
-            phone_link::pair(&code, &Arc::new(tls), name, &print, &public)
+            phone_link::pair(&code, &Arc::new(tls), name, &print, &public)?;
+            let (address, port, fingerprint) = (code.address.clone(), code.port, code.desk_fingerprint.clone());
+            let desk = Desk { address, port, fingerprint, paired_at: now, door: String::new() };
+            self.keep(&desk).map(|()| desk)
         })();
-        if let Err(why) = paired {
-            self.0.keys.forget();
-            return Err(why);
-        }
-        let desk = Desk {
-            address: code.address,
-            port: code.port,
-            fingerprint: code.desk_fingerprint,
-            paired_at: now,
-            door: String::new(),
+        let desk = match paired {
+            Ok(desk) => desk,
+            Err(why) => {
+                self.0.keys.forget();
+                return Err(why);
+            }
         };
-        self.keep(&desk);
         self.change(|s| s.seen.desk = Some(desk));
         Ok(())
     }
@@ -455,11 +453,11 @@ impl PhoneRemote {
         };
         let letter = remote_mail::write(&letter).map_err(|why| format!("{why:?}"))?;
         // Its number first: one spent on a letter that was never written is only a number.
-        files.write(remote_mail::SEQ, Some(&seq.to_string()));
-        files.write(&remote_mail::path(print, seq), Some(&letter));
+        files.write(remote_mail::SEQ, Some(&seq.to_string()))?;
+        files.write(&remote_mail::path(print, seq), Some(&letter))?;
         // What the desk answered is done with: its letters go.
         for reply in self.synced_replies().iter().filter(|r| r.seq < seq) {
-            files.write(&remote_mail::path(print, reply.seq), None);
+            let _ = files.write(&remote_mail::path(print, reply.seq), None);
         }
         Ok(())
     }
@@ -468,7 +466,8 @@ impl PhoneRemote {
     pub fn unpair(&self) {
         self.disconnect();
         self.0.keys.forget();
-        self.0.files.write(PATH, None);
+        // Without its keys a desk that stayed in its file opens nothing.
+        let _ = self.0.files.write(PATH, None);
         self.change(|s| (s.seen.desk, s.seen.feed) = (None, None));
     }
 }

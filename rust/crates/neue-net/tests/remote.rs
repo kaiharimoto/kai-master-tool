@@ -188,6 +188,7 @@ struct Told {
     logged: Mutex<Vec<String>>,
     feed: Mutex<String>,
     fails: AtomicBool,
+    full: AtomicBool,
     /// How far the desk's clock has gone on by itself.
     later: AtomicI64,
 }
@@ -199,8 +200,12 @@ impl Desk for TheDesk {
         self.0.devices.lock().expect("mine").clone()
     }
 
-    fn save(&self, devices: &[RemoteDevice]) {
+    fn save(&self, devices: &[RemoteDevice]) -> Result<(), String> {
+        if self.0.full.load(Ordering::SeqCst) {
+            return Err("The disk is full.".into());
+        }
         *self.0.devices.lock().expect("mine") = devices.to_vec();
+        Ok(())
     }
 
     fn profiles(&self) -> Vec<String> {
@@ -583,7 +588,7 @@ fn a_revoked_phone_is_cut_off_live() {
     let (mut line, mut other) = (Raw::new(&one, &phone), Raw::new(&one, &stays));
     line.nonce();
     other.nonce();
-    one.server.revoke(&gone.fingerprint.to_uppercase());
+    one.server.revoke(&gone.fingerprint.to_uppercase()).expect("let go");
     let began = Instant::now();
     assert_eq!(line.read(), None, "its socket closed");
     assert!(began.elapsed() < Duration::from_secs(1));
@@ -591,6 +596,25 @@ fn a_revoked_phone_is_cut_off_live() {
     other.send(&encode(&stop()));
     assert_eq!(other.read().as_deref(), Some(r#"{"ok":"done"}"#), "another's line stays");
     assert_eq!(one.devices().len(), 1);
+}
+
+/// What cannot be kept is never said to be: a phone is not paired, and one let go of is cut off though it may come back.
+#[test]
+fn a_desk_that_cannot_write_says_so() {
+    let one = Open::new();
+    let phone = Phone::new(&one.print());
+    one.desk.full.store(true, Ordering::SeqCst);
+    let why = phone_link::pair(&one.window(), &phone.tls, "x", &print(&phone.who), &phone.approval_public());
+    assert!(why.expect_err("not paired").contains("could not keep this phone"));
+    assert!(one.devices().is_empty() && !one.logged().contains("paired\n"));
+    one.desk.full.store(false, Ordering::SeqCst);
+    let paired = one.pair(&phone);
+    let mut line = Raw::new(&one, &phone);
+    line.nonce();
+    one.desk.full.store(true, Ordering::SeqCst);
+    assert_eq!(one.server.revoke(&paired.fingerprint), Err("The disk is full.".into()));
+    assert_eq!(line.read(), None, "cut off all the same");
+    assert!(one.logged().contains("it could not be unpaired"));
 }
 
 /// Let go of with two lines, after another of its own had closed: both end.
@@ -605,7 +629,7 @@ fn a_revoked_phones_every_line_is_cut_off() {
     }
     drop(lines.remove(1));
     thread::sleep(Duration::from_millis(200));
-    one.server.revoke(&gone.fingerprint);
+    one.server.revoke(&gone.fingerprint).expect("let go");
     let began = Instant::now();
     for line in &mut lines {
         assert_eq!(line.read(), None);
@@ -1079,7 +1103,7 @@ fn the_door_changes_nothing_of_who_may_come_in() {
     assert!(through(&url, &Arc::new(elsewhere)).is_err());
     let mut link = through(&url, &phone.tls).expect("a line");
     assert_eq!(link.send(&stop(), now(), &mut sign).expect("answered").ok.as_deref(), Some("done"));
-    one.server.revoke(&gone.fingerprint);
+    one.server.revoke(&gone.fingerprint).expect("let go");
     let began = Instant::now();
     assert!(link.send(&stop(), now(), &mut sign).is_err() && began.elapsed() < Duration::from_secs(3), "cut off live");
     assert!(refused(&phone));

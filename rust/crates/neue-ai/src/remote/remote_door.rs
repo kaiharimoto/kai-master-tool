@@ -56,10 +56,9 @@ impl remote_server::Desk for Its {
         remote_devices::read(self.files.read(remote_devices::PATH).as_deref())
     }
 
-    fn save(&self, devices: &[RemoteDevice]) {
-        if let Ok(text) = remote_devices::write(devices) {
-            self.files.write(remote_devices::PATH, Some(&text));
-        }
+    fn save(&self, devices: &[RemoteDevice]) -> Result<(), String> {
+        let text = remote_devices::write(devices).map_err(|why| why.what)?;
+        self.files.write(remote_devices::PATH, Some(&text))
     }
 
     fn profiles(&self) -> Vec<String> {
@@ -114,8 +113,12 @@ impl RemoteDoor {
     }
 
     /// `choose(ai, address)`.
-    pub fn choose(&self, address: &str) {
-        self.its.files.write(CHOSEN, Some(address));
+    ///
+    /// # Errors
+    ///
+    /// It was not kept.
+    pub fn choose(&self, address: &str) -> Result<(), String> {
+        self.its.files.write(CHOSEN, Some(address))
     }
 
     /// `open(ai)`: listens on the address chosen, or the only one there is.
@@ -168,9 +171,14 @@ impl RemoteDoor {
     ///
     /// # Errors
     ///
-    /// Why the door could not open so.
+    /// Why the door could not open so; or it was not kept, and a door that could not be told to stay at home is shut.
     pub fn set_through_door(&self, on: bool) -> Result<(), String> {
-        self.its.files.write(THROUGH_DOOR, Some(if on { "on" } else { "off" }));
+        if let Err(why) = self.its.files.write(THROUGH_DOOR, Some(if on { "on" } else { "off" })) {
+            if !on {
+                self.close();
+            }
+            return Err(why);
+        }
         {
             let open = self.held();
             let Some((server, _)) = &*open else { return Ok(()) };
@@ -217,11 +225,15 @@ impl RemoteDoor {
     }
 
     /// `revoke(ai, fingerprint)`: a phone let go, its connections with it.
-    pub fn revoke(&self, fingerprint: &str) {
+    ///
+    /// # Errors
+    ///
+    /// It could not be taken out of what is kept, and may come back.
+    pub fn revoke(&self, fingerprint: &str) -> Result<(), String> {
         if let Some((server, _)) = &*self.held() {
             return server.revoke(fingerprint);
         }
         let left = remote_devices::revoke(&self.devices(), fingerprint);
-        remote_server::Desk::save(&self.its, &left);
+        remote_server::Desk::save(&self.its, &left)
     }
 }

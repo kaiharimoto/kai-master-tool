@@ -31,7 +31,8 @@ pub trait Desk {
 ///
 /// # Errors
 ///
-/// The desk has no identity, or could not sign with it.
+/// The desk has no identity or could not sign with it, or could not write: nothing is done that was not first written down as
+/// seen.
 pub fn take(
     files: &dyn Files,
     desk: &mut dyn Desk,
@@ -49,7 +50,7 @@ pub fn take(
     let check = |key: &[u8], data: &[u8], signature: &[u8]| identity::signed_by(key, data, signature);
     let (judged, next) = remote_mail::judge(&letters, &devices, &seen, &desk.profiles(), now, &check);
     let not = |why| format!("{why:?}");
-    files.write(remote_mail::SEEN, Some(&remote_mail::write_seen(&next).map_err(not)?));
+    files.write(remote_mail::SEEN, Some(&remote_mail::write_seen(&next).map_err(not)?))?;
     let mut answered = false;
     for device in &devices {
         let mine: Vec<_> = judged.iter().filter(|j| j.letter.phone == device.fingerprint).collect();
@@ -78,12 +79,12 @@ pub fn take(
         }
         if replies.len() > had {
             let words = remote_mail::write_replies(&replies).map_err(not)?;
-            files.write(&path, Some(&identity::seal(&*who, &path, &words)?));
+            files.write(&path, Some(&identity::seal(&*who, &path, &words)?))?;
             answered = true;
         }
     }
     for (path, words) in desk.shown() {
-        files.write(&path, Some(&identity::seal(&*who, &path, &words)?));
+        files.write(&path, Some(&identity::seal(&*who, &path, &words)?))?;
     }
     Ok(answered)
 }
