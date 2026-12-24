@@ -47,7 +47,7 @@ const PINS: &[(&str, &str, &str)] = &[
     ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
     ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
     ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
-    ("ai::playbook_series", "PlaybookSeries.kt", "320a2b978d7a7b49714593483d6526ca0650accb2ee2668bfe32aadf71565604"),
+    ("ai::playbook_series", "PlaybookSeries.kt", "9345802175746a0b590523288a3e2e0cb284b749fe48a0fb45e2119d8579a826"),
     (
         "seminars (mod, record, listen, files)",
         "../seminar/Seminars.kt",

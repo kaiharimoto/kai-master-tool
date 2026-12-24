@@ -83,6 +83,8 @@ class PlaybookSeriesTest {
         assertNull(s.plan, "a plan is of one attempt")
         s.start(deck)
         assertTrue(!s.running, "nothing is played that was not prepared")
+        assertNull(s.prepare(deck))
+        assertNull(s.problem, "how the last run ended is not said of the plan just prepared")
     }
 
     /** B733: another run was judged since, so this one is attempt 2 and its bar another; or the deck on show is not the one prepared. */

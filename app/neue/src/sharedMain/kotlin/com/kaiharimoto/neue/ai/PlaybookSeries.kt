@@ -59,7 +59,10 @@ class PlaybookSeries internal constructor(private val h: NeueHolders) {
     var priorPackage by mutableStateOf<String?>(null)
 
     /** What a run would play for [deck] and its cost, or why it cannot: said before anything is started. */
-    suspend fun prepare(deck: String): String? = planned(deck).fold({ plan = it; null }, { it.message })
+    suspend fun prepare(deck: String): String? {
+        problem = null
+        return planned(deck).fold({ plan = it; null }, { it.message })
+    }
 
     /** The plan a run of [deck] would have as everything stands now; its deals, its bar and its words are the same until something changes. */
     private suspend fun planned(deck: String): Result<PlayerSeries.Plan> {
