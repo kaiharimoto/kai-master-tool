@@ -179,4 +179,8 @@ A cloud worker ported what was left of Ai's harness that needs no page, no socke
   joins its list**.
 - **Forgetting everything** while an agent was just beginning could leave its transcript behind, about one run in eight here
   (Kotlin reads the run's number at the same late moment): what a forgotten crew writes goes as its task ends.
+- **Small mistakes over `crews/`**: 126 planted, 78 got through the first tests; `crew_rest.rs`, `crew_tools.rs` and
+  `crew_outside.rs` hold them now. Eleven are left, each because nothing outside shows it: what is let go of twice over (a
+  forgotten crew's lines, a full transcript, a second `reopen`), the clock of a crew that was replaced, a wait nobody hears
+  any more, which words refuse a task that cannot be taken up, and a blank report, which an agent cannot end with.
 

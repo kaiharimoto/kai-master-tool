@@ -6,6 +6,7 @@ pub mod brains;
 
 use std::ops::ControlFlow;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -90,6 +91,10 @@ pub struct Desk {
     pub ran: Mutex<Vec<(String, String)>>,
     pub says_yes: Mutex<bool>,
     pub confirmed: Mutex<Vec<String>>,
+    /// How long the person takes to answer a question, and the most that stood before them at once.
+    pub asking: Mutex<Duration>,
+    asked_now: AtomicUsize,
+    pub asked_at_once: AtomicUsize,
     pub events: Mutex<Vec<String>>,
     pub notes: Mutex<Vec<String>>,
     pub told: Mutex<Vec<(String, String, Vec<String>)>>,
@@ -204,6 +209,10 @@ impl App for Desk {
     }
 
     fn confirm(&self, title: &str, detail: &str, action: &str, _: &Stop) -> bool {
+        self.asked_at_once.fetch_max(self.asked_now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+        let takes = *held(&self.asking);
+        thread::sleep(takes);
+        self.asked_now.fetch_sub(1, Ordering::SeqCst);
         held(&self.confirmed).push(format!("{title}|{detail}|{action}"));
         *held(&self.says_yes)
     }
@@ -279,6 +288,9 @@ impl Room {
             ran: Mutex::default(),
             says_yes: Mutex::new(true),
             confirmed: Mutex::default(),
+            asking: Mutex::default(),
+            asked_now: AtomicUsize::new(0),
+            asked_at_once: AtomicUsize::new(0),
             events: Mutex::default(),
             notes: Mutex::default(),
             told: Mutex::default(),
@@ -356,6 +368,9 @@ impl Desk {
             ran: Mutex::default(),
             says_yes: Mutex::new(*held(&other.says_yes)),
             confirmed: Mutex::default(),
+            asking: Mutex::default(),
+            asked_now: AtomicUsize::new(0),
+            asked_at_once: AtomicUsize::new(0),
             events: Mutex::default(),
             notes: Mutex::default(),
             told: Mutex::default(),
