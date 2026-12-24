@@ -690,6 +690,48 @@ fn a_path_inside_is_a_plain_name_by_windows_rules() {
     }
 }
 
+/// The first start on a computer that has the Kotlin app: its folder is there, and the preview's, beside it, is not yet.
+#[test]
+fn the_first_start_opens_beside_the_kotlin_apps_folder() {
+    let (_keep, base) = scratch();
+    let env = here(&base, &base.join("unused"));
+    let known = identities(&production_roots(&env).expect("Kotlin's folders"));
+    assert!(known.is_empty(), "nothing of Kotlin's is there yet");
+    let kotlin = production_roots(&env).expect("Kotlin's folders").first().expect("one").text();
+    fs::create_dir_all(&kotlin).expect("made");
+    fs::write(Path::new(&kotlin).join("kai_master_tool.db"), b"decks").expect("written");
+    let kept = Path::new(&kotlin).parent().expect("the folder both apps lie in");
+    for chosen in [kept.join("beside-it"), kept.join("not-there-yet").join("nor-this")] {
+        for _ in 0..2 {
+            let opened = DataRoot::open_in(&Env { chosen: text(chosen.to_str().expect("text")), ..env.clone() })
+                .expect("opened beside it, and again");
+            opened.write("a.json", b"{}").expect("written");
+        }
+    }
+    assert_eq!(fs::read_dir(&kotlin).expect("read").count(), 1, "Kotlin's folder is as it was");
+    assert_eq!(fs::read(Path::new(&kotlin).join("kai_master_tool.db")).expect("read"), b"decks");
+}
+
+/// A folder above that holds one of Kotlin's folders is let past, and that never hides that it lies in another.
+#[cfg(unix)]
+#[test]
+fn what_holds_one_of_kotlins_folders_is_still_refused_inside_another() {
+    let (_keep, base) = scratch();
+    let os = Os::host().expect("a desktop system");
+    let read = |path: &Path| Lexical::read(os, path.to_str().expect("text")).expect("a plain path");
+    let outer = base.join("outer");
+    let between = outer.join("between");
+    let inner = between.join("inner");
+    fs::create_dir_all(&inner).expect("made");
+    let missing = read(&between.join("new"));
+    identified_or_beside(&missing, &identities(&[read(&inner)])).expect("beside the one, in none");
+    identified(&read(&between), &identities(&[read(&inner)])).expect_err("a folder that is there may not hold one");
+    for roots in [[read(&inner), read(&outer)], [read(&outer), read(&inner)]] {
+        let refusal = identified_or_beside(&missing, &identities(&roots)).expect_err("inside the other");
+        assert!(matches!(refusal, Refusal::ProductionRoot { relation: Relation::Within, .. }), "{refusal}");
+    }
+}
+
 #[cfg(unix)]
 mod links {
     use super::*;
