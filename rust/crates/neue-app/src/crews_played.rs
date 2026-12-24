@@ -1,0 +1,580 @@
+//! Whole crews, as Kotlin's app ran them (`fixtures/crews/`, written by `CrewFixtureTest`): the same made-up briefs and the same
+//! made-up models, and each model sent the same, the crew's log and what it folds to the same, the person asked the same, and
+//! the same files left.
+//!
+//! What agents at work at once do between them has no order, so requests are told by who is asked and the log by whose line it
+//! is; its numbers and its moments are left out.
+#![allow(clippy::disallowed_types)] // The server is the test's own.
+
+use std::collections::{BTreeMap, HashSet};
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use neue_ai::talks::Talks;
+use neue_core::ai::asked::Asked;
+use neue_core::ai::chat::Usage;
+use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
+use neue_core::ai::crew::crew_log::{self, ALIVE, CrewEntry};
+use neue_core::ai::crew::crew_rules::CrewBounds;
+use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::{Deck, DeckEntry};
+use neue_core::search::card_index::CardIndex;
+use neue_core::stored::generated::AiConnection;
+use neue_host::{Host, builder};
+use neue_kit::fonts::Fonts;
+use neue_pages::ai::AiState;
+use neue_pages::ai::crews::Engine;
+use neue_pages::ai::setup::secret_name;
+use neue_pages::desk::{Button, Input};
+use neue_pages::library::{self, day};
+use neue_profile::{DataRoot, Scratch};
+use neue_store::decks::{self, StoredDeck};
+use neue_store::secrets::Secrets;
+use serde_json::{Value, json};
+
+use crate::crews::Runs;
+use crate::talk;
+
+#[allow(dead_code)] // The tools' own fixtures read more of it.
+#[path = "../../neue-pages/tests/common/said.rs"]
+mod said;
+
+use neue_ai::remote::on_desk::Begins;
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/crews");
+/// A model with a price of its own, for a budget in dollars.
+const PRICED: &str = "o3";
+
+fn word<'a>(of: &'a Value, key: &str) -> &'a str {
+    of[key].as_str().unwrap_or_default()
+}
+
+fn list<'a>(of: &'a Value, key: &str) -> &'a [Value] {
+    of[key].as_array().map(Vec::as_slice).unwrap_or_default()
+}
+
+/// `root:3`: a rule, and how often it was asked by then.
+fn counted(of: &Value) -> Option<(String, usize)> {
+    let (who, n) = of.as_str()?.split_once(':')?;
+    Some((who.to_string(), n.parse().expect("a number")))
+}
+
+/// What is known of a scene from any thread of it.
+struct Scene {
+    given: Value,
+    /// What each model was asked, by its rule's name.
+    asked: Mutex<BTreeMap<String, Vec<Value>>>,
+    crew: Mutex<String>,
+    cut: AtomicBool,
+    over: AtomicBool,
+}
+
+impl Scene {
+    fn text(&self, raw: &str) -> Value {
+        let crew = self.crew.lock().unwrap().clone();
+        let raw = if crew.is_empty() { raw.to_string() } else { raw.replace(&crew, "<crew>") };
+        said::plain(&mut said::Same::new(day(library::now()), Vec::new()), &Value::String(raw))
+    }
+
+    fn plain(&self, value: &Value) -> Value {
+        match value {
+            Value::String(s) => self.text(s),
+            Value::Array(all) => all.iter().map(|v| self.plain(v)).collect(),
+            Value::Object(all) => Value::Object(all.iter().map(|(k, v)| (k.clone(), self.plain(v))).collect()),
+            other => other.clone(),
+        }
+    }
+
+    fn times(&self, who: &str) -> usize {
+        self.asked.lock().unwrap().get(who).map_or(0, Vec::len)
+    }
+
+    fn waits(&self, until: impl Fn() -> bool) {
+        while !until() && !self.over.load(Ordering::Acquire) {
+            thread::sleep(Duration::from_millis(3));
+        }
+    }
+
+    /// What a request is answered, whole as a server sends it; none when it never is.
+    fn answer(&self, body: &str) -> Option<String> {
+        let body: Value = serde_json::from_str(body).expect("JSON");
+        let messages = list(&body, "messages");
+        let words = |m: &Value| match &m["content"] {
+            Value::String(s) => s.clone(),
+            Value::Array(all) => all.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n"),
+            _ => String::new(),
+        };
+        let brief = words(messages.iter().find(|m| m["role"] == "user").expect("a brief"));
+        let round = messages.iter().filter(|m| m["role"] == "assistant").count();
+        let rule = list(&self.given, "rules").iter().find(|r| brief.contains(word(r, "when")));
+        let who = rule.map_or("nobody", |r| word(r, "name"));
+        self.waits(|| !self.crew.lock().unwrap().is_empty());
+        let mut told = body.as_object().expect("an object").clone();
+        let described = told.remove("tools").unwrap_or(Value::Array(Vec::new()));
+        let named: Vec<&Value> = described.as_array().expect("tools").iter().map(|t| &t["function"]["name"]).collect();
+        told.insert("round".into(), json!(round));
+        // The first time all of it, and then what is new.
+        if round == 0 {
+            told.insert("tools".into(), json!(named));
+            told.insert("described".into(), json!(!named.is_empty()));
+        } else {
+            let last = messages.iter().rposition(|m| m["role"] == "assistant").expect("a round");
+            told.insert("messages".into(), json!(&messages[last..]));
+        }
+        let told = self.plain(&Value::Object(told));
+        let mine = {
+            let mut asked = self.asked.lock().unwrap();
+            let mine = asked.entry(who.to_string()).or_default();
+            mine.push(told);
+            mine.len()
+        };
+        if counted(&self.given["cut"]).is_some_and(|cut| cut == (who.to_string(), mine)) {
+            self.cut.store(true, Ordering::Release);
+            self.waits(|| false);
+            return None;
+        }
+        let nothing = json!({ "say": "Nothing to do." });
+        let says = rule.and_then(|r| list(r, "rounds").get(round)).unwrap_or(&nothing);
+        if let Some((who, n)) = counted(&says["after"]) {
+            self.waits(|| self.times(&who) >= n);
+        }
+        thread::sleep(Duration::from_millis(says["rests"].as_u64().unwrap_or(0)));
+        if says["holds"] == true {
+            self.waits(|| false);
+            return None;
+        }
+        if let Some(status) = says["status"].as_u64() {
+            let body = word(says, "body");
+            let head = "Content-Type: application/json\r\nConnection: close";
+            return Some(format!("HTTP/1.1 {status} No\r\n{head}\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
+        }
+        let calls = list(says, "calls");
+        let used = |i: usize, usual: i64| says["usage"][i].as_i64().unwrap_or(usual);
+        let mut out = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n".to_string();
+        let mut send = |delta: Value, end: Option<&str>, usage: Option<Value>| {
+            let mut said = json!({ "choices": [{ "index": 0, "delta": delta, "finish_reason": end }] });
+            if let Some(usage) = usage {
+                said["usage"] = usage;
+            }
+            out += &format!("data: {said}\n\n");
+        };
+        for (i, call) in calls.iter().enumerate() {
+            let function = json!({ "name": call["name"], "arguments": call["input"].to_string() });
+            let id = format!("call_{round}_{i}");
+            send(
+                json!({ "tool_calls": [{ "index": i, "id": id, "type": "function", "function": function }] }),
+                None,
+                None,
+            );
+        }
+        if calls.is_empty() {
+            send(json!({ "content": word(says, "say") }), None, None);
+        }
+        let usage = json!({ "prompt_tokens": used(0, 100), "completion_tokens": used(1, 10) });
+        send(json!({}), Some(if calls.is_empty() { "stop" } else { "tool_calls" }), Some(usage));
+        Some(out + "data: [DONE]\n\n")
+    }
+
+    /// Where its models are asked.
+    fn server(self: &Arc<Self>) -> String {
+        let door = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let at = format!("http://{}/v1", door.local_addr().expect("its address"));
+        let scene = Arc::clone(self);
+        begun(move || {
+            for who in door.incoming() {
+                let (Ok(mut who), scene) = (who, Arc::clone(&scene)) else { return };
+                begun(move || {
+                    if let Some(answer) = heard(&mut who).and_then(|body| scene.answer(&body)) {
+                        let _ = who.write_all(answer.as_bytes());
+                    }
+                });
+            }
+        });
+        at
+    }
+}
+
+/// A thread of the test's own.
+fn begun(does: impl FnOnce() + Send + 'static) {
+    thread::Builder::new().name("a test's".into()).spawn(does).expect("a thread");
+}
+
+/// The body of what is asked.
+fn heard(who: &mut TcpStream) -> Option<String> {
+    let (mut said, mut chunk) = (Vec::new(), [0; 65_536]);
+    loop {
+        if let Some(end) = said.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&said[..end]).to_ascii_lowercase();
+            let long: usize = head.split("content-length: ").nth(1)?.split("\r\n").next()?.parse().ok()?;
+            if said.len() >= end + 4 + long {
+                return String::from_utf8(said.split_off(end + 4)).ok();
+            }
+        }
+        match who.read(&mut chunk) {
+            Ok(n) if n > 0 => said.extend_from_slice(&chunk[..n]),
+            _ => return None,
+        }
+    }
+}
+
+/// The app over a folder of its own, with nothing shown.
+struct Room {
+    host: Host,
+    runs: Arc<Runs>,
+    root: DataRoot,
+    _folder: Option<Scratch>,
+    scene: Arc<Scene>,
+    questions: Vec<Value>,
+    rows: HashSet<String>,
+}
+
+impl Room {
+    fn opens(scene: &Arc<Scene>, at: &str, cards: &[neue_core::model::card::Card], again: Option<&DataRoot>) -> Self {
+        let folder = again.is_none().then(|| DataRoot::scratch().expect("a folder"));
+        let root = again.or(folder.as_ref().map(Scratch::root)).expect("a folder").clone();
+        let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, Box::new(|_| {}));
+        host.set_window(1400, 900, 1.0);
+        let priced = scene.given["priced"] == true;
+        let (provider, model) = if priced { ("openai", PRICED) } else { ("custom", "made-up") };
+        let connection =
+            json!({ "id": "made-up", "provider": provider, "label": "Paper Lamp", "model": model, "baseUrl": at });
+        let connection: AiConnection = said::stored(&connection.to_string());
+        let app = &mut host.app;
+        app.builder.renew_pool(CardIndex::build(cards.to_vec()));
+        app.update_settings(|s| {
+            s.ai.enabled = true;
+            s.ai.panel_open = true;
+            s.ai.fact_check = false;
+            s.ai.active = Some(connection.id.clone());
+            s.ai.connections = vec![connection];
+        });
+        let of = |ns: &[usize]| ns.iter().map(|n| cards[n - 1].id).collect::<Vec<CardId>>();
+        let deck = Deck { main: of(&[1, 1, 1, 2, 2, 13, 4, 6]), extra: of(&[8]), side: Vec::new() };
+        let now = library::now();
+        let (id, name) = ("lantern-deck".to_string(), "Lanterns".to_string());
+        let entry = DeckEntry { id: id.clone(), name, deck, created_at: now, updated_at: now, notes: String::new() };
+        decks::put(app.library.as_ref().expect("a library"), &StoredDeck { entry, extended: None }).expect("kept");
+        assert!(library::load(app, &id));
+        let secrets = Secrets::new(root.clone(), None);
+        if priced {
+            secrets.put(&secret_name("made-up"), "sk-planted-7f3a91c2").expect("kept");
+        }
+        let runs = talk::answers(&mut host.app, root.clone(), secrets);
+        if let Some(stall_ms) = scene.given["stall"].as_i64() {
+            runs.crews().bound(CrewBounds { stall_ms, ..CrewBounds::default() });
+        }
+        let scene = Arc::clone(scene);
+        Room { host, runs, root, _folder: folder, scene, questions: Vec::new(), rows: HashSet::new() }
+    }
+
+    /// Until `done`, what the person is asked meanwhile answered as the scene says, no when it says nothing.
+    fn settle(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
+        let over = Instant::now() + Duration::from_secs(90);
+        while Instant::now() < over {
+            self.host.dispatch(Input::Tick);
+            self.answers();
+            if done(self) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(3));
+        }
+        let asked: Vec<_> =
+            self.scene.asked.lock().unwrap().iter().map(|(who, all)| (who.clone(), all.len())).collect();
+        let said = self.ai(|ai| (ai.wrong().map(String::from), ai.session().map(|s| s.turns.clone())));
+        panic!("{}, {what}: never, after {asked:?} and {said:?}", self.scene.given["name"]);
+    }
+
+    fn ai<T>(&self, of: impl FnOnce(&AiState) -> T) -> T {
+        of(self.host.app.held::<AiState>().expect("the panel"))
+    }
+
+    fn crew(&self) -> String {
+        self.scene.crew.lock().unwrap().clone()
+    }
+
+    fn reply(&mut self, who: &str, title: &str, detail: &str) -> bool {
+        let yes = self.scene.given["person"][self.questions.len()] == true;
+        self.questions.push(json!([who, self.scene.text(title), self.scene.text(detail), yes]));
+        yes
+    }
+
+    fn answers(&mut self) {
+        let asked = self.ai(|ai| match ai.asked() {
+            Some(Asked::Confirm { title, detail, .. }) => Some((title.clone(), detail.clone())),
+            _ => None,
+        });
+        if let Some((title, detail)) = asked {
+            let name = if self.reply("", &title, &detail) { "ai:yes" } else { "ai:no" };
+            self.press(name);
+        }
+        for row in Engine::tray(&*self.runs) {
+            if self.rows.insert(row.id.clone()) {
+                let yes = self.reply(&row.who, &row.title, &row.detail);
+                Engine::reply(&*self.runs, &row.id, yes);
+            }
+        }
+    }
+
+    /// What is called `name` pressed, as the pointer presses it.
+    fn press(&mut self, name: &str) {
+        let r = self.host.lay_out().and_then(|laid| laid.placed.press_at(name)).unwrap_or_else(|| panic!("no {name}"));
+        let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+        self.host.dispatch(Input::Moved(x, y));
+        self.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
+        self.host.dispatch(Input::Released(x, y, Button::Primary));
+    }
+
+    /// The crew as its log folds, as the engine holds it.
+    fn stands(&self) -> CrewSnapshot {
+        self.runs.crews().settle();
+        self.runs.crews().of(&self.crew()).snapshot()
+    }
+
+    fn rests(&mut self) {
+        self.settle("at rest", |room| {
+            let id = room.crew();
+            !room.ai(AiState::running)
+                && room.runs.crews().budgeted(&id).is_none()
+                && room.stands().active().count() == 0
+        });
+        self.ticks(400);
+    }
+
+    fn ticks(&mut self, ms: u64) {
+        let over = Instant::now() + Duration::from_millis(ms);
+        while Instant::now() < over {
+            self.host.dispatch(Input::Tick);
+            thread::sleep(Duration::from_millis(3));
+        }
+    }
+
+    fn log(&self) -> BTreeMap<String, Vec<Value>> {
+        let folder = format!("ai/crews/{}", self.crew());
+        let mut files: Vec<String> = walked(&self.root, &folder);
+        files.retain(|f| f.rsplit('/').next().is_some_and(|name| name.starts_with("log-")));
+        let mut out = BTreeMap::<String, Vec<Value>>::new();
+        for file in files {
+            let text = String::from_utf8(self.root.read(&file).expect("its log")).expect("text");
+            for e in crew_log::read(&text).into_iter().filter(|e| e.kind != ALIVE) {
+                out.entry(whose(&e)).or_default().push(self.line(&e));
+            }
+        }
+        out
+    }
+
+    fn line(&self, e: &CrewEntry) -> Value {
+        let mut line: Value = serde_json::from_str(&crew_log::line(e).expect("a line")).expect("JSON");
+        let of = line.as_object_mut().expect("an object");
+        of.remove("seq");
+        of.remove("at");
+        self.scene.plain(&line)
+    }
+
+    fn writes(&self) -> Value {
+        let one = |w: neue_core::ai::crew::crew_review::CrewWrite| {
+            json!([w.n, w.task, w.tool, w.resource, w.words, w.path, w.kind, w.state, w.why, w.outside])
+        };
+        self.scene.plain(&Engine::writes(&*self.runs, &self.crew()).into_iter().map(one).collect())
+    }
+
+    /// Ai's files but the traces and the crew's own log, which are told above.
+    fn left(&self) -> Value {
+        let crew = self.crew();
+        let mut names = said::Same::new(day(library::now()), Vec::new());
+        let mut out = serde_json::Map::new();
+        for file in walked(&self.root, "ai") {
+            let name = file.rsplit('/').next().unwrap_or_default();
+            if file.starts_with("ai/traces/") || name.starts_with("log-") || name.ends_with(".tmp") {
+                continue;
+            }
+            let text = String::from_utf8(self.root.read(&file).expect("a file")).expect("text");
+            out.insert(names.text(&file.replace(&crew, "<crew>")), self.scene.text(&text));
+        }
+        Value::Object(out)
+    }
+}
+
+/// Every file under `folder` of `root`, by its path there, in their order.
+fn walked(root: &DataRoot, folder: &str) -> Vec<String> {
+    let whole = root.file_path(folder).expect("a path");
+    let (mut out, mut into) = (Vec::new(), vec![(whole, folder.to_string())]);
+    while let Some((at, name)) = into.pop() {
+        for entry in std::fs::read_dir(&at).into_iter().flatten().flatten() {
+            let name = format!("{name}/{}", entry.file_name().to_string_lossy());
+            if entry.path().is_dir() { into.push((entry.path(), name)) } else { out.push(name) }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Whose line it is: a task's that it is from or for, else who wrote it.
+fn whose(e: &CrewEntry) -> String {
+    [&e.from, &e.to].into_iter().find(|w| w.starts_with('t')).unwrap_or(&e.from).clone()
+}
+
+fn usage(u: &Usage) -> Value {
+    json!([u.input, u.output, u.cache_read, u.cache_write, u.cost_usd])
+}
+
+fn shown(scene: &Scene, s: &CrewSnapshot) -> Value {
+    let tasks: Vec<Value> = s
+        .tasks
+        .iter()
+        .map(|t| {
+            json!({
+                "id": t.id, "parent": t.parent, "role": t.role, "brief": t.brief, "steps": t.steps, "state": t.state.word(),
+                "progress": t.progress, "spent": usage(&t.spent), "report": t.report, "why": t.why,
+                "ended": t.ended_at.is_some(), "lane": t.lane, "model": t.model, "served": t.served, "part": t.part,
+                "resumable": t.resumable, "waitingOn": t.waiting_on, "claims": t.claims, "waitingFor": t.waiting_for,
+            })
+        })
+        .collect();
+    scene.plain(&json!({
+        "tasks": tasks, "spent": usage(&s.spent), "overrun": usage(&s.overrun), "limit": s.limit, "asking": s.asking,
+        "unpriced": s.unpriced, "over": s.over, "why": s.over_why,
+    }))
+}
+
+/// `ai/` of one folder put in another, as it stands.
+fn copied(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a folder");
+    for entry in std::fs::read_dir(from).expect("a folder").flatten() {
+        let (at, into) = (entry.path(), to.join(entry.file_name()));
+        if at.is_dir() {
+            copied(&at, &into);
+        } else {
+            std::fs::copy(&at, &into).expect("a copy");
+        }
+    }
+}
+
+fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> Value {
+    let scene = Arc::new(Scene {
+        given: given.clone(),
+        asked: Mutex::default(),
+        crew: Mutex::default(),
+        cut: AtomicBool::new(false),
+        over: AtomicBool::new(false),
+    });
+    let at = scene.server();
+    let mut room = Room::opens(&scene, &at, cards, None);
+    let profile: RunProfile = said::stored(&given["profile"].to_string());
+    let (window, brief) = (room.runs.window().clone(), word(given, "brief").to_string());
+    begun(move || window.begin(&brief, &profile).expect("begun"));
+    room.settle("begun", |room| {
+        let id = room.ai(|ai| ai.session().filter(|s| !s.turns.is_empty()).map(|s| s.id.clone()));
+        id.map(|id| *room.scene.crew.lock().unwrap() = id).is_some()
+    });
+    let mut closed = None;
+    if !given["cut"].is_null() {
+        room.settle("cut", |room| room.scene.cut.load(Ordering::Acquire));
+        room.ticks(1_500);
+        // The app is closed as it stands, and opened again over what it had written by then.
+        let mut again = DataRoot::scratch().expect("a folder");
+        copied(&room.root.file_path("ai").expect("a path"), &again.root().file_path("ai").expect("a path"));
+        let mut opened = Room::opens(&scene, &at, cards, Some(again.root()));
+        opened.questions = std::mem::take(&mut room.questions);
+        opened._folder = Some(std::mem::replace(&mut again, DataRoot::scratch().expect("a folder")));
+        closed = Some(std::mem::replace(&mut room, opened));
+        // Its conversation is opened by the person: at once, or once its agents have ended.
+        let first = given["opened"] == "at once";
+        if first {
+            opens_talk(&mut room);
+        }
+        room.runs.launch(false);
+        room.settle("taken up", |room| {
+            let id = room.crew();
+            Engine::shown(&*room.runs, &id)
+                .is_some_and(|s| !s.tasks.is_empty() && s.tasks.iter().all(|t| t.state == TaskState::Done))
+        });
+        if !first {
+            opens_talk(&mut room);
+        }
+        // Longer than the moment before a cue.
+        room.ticks(2_500);
+    }
+    room.rests();
+    let (plan, problem) = room.ai(|ai| (ai.plan().to_vec(), ai.wrong().map(String::from)));
+    let mut out = json!({
+        "name": given["name"], "asked": *scene.asked.lock().unwrap(), "log": room.log(), "crew": shown(&scene, &room.stands()),
+        "asks": room.questions, "plan": scene.plain(&json!(plan)), "problem": scene.plain(&json!(problem)),
+        "writes": room.writes(),
+    });
+    let mut then = Vec::new();
+    for t in list(given, "then") {
+        let n = i32::try_from(t[1].as_i64().expect("a number")).expect("a number");
+        let id = room.crew();
+        let said = if t[0] == "keep" { Engine::keep(&*room.runs, &id, n) } else { Engine::undo(&*room.runs, &id, n) };
+        then.push(json!([t[0], t[1], scene.plain(&json!(said.err())), room.writes()]));
+    }
+    if !then.is_empty() {
+        out["then"] = Value::Array(then);
+    }
+    room.ticks(400);
+    if given["again"] == true {
+        let mut again = Room::opens(&scene, &at, cards, Some(&room.root.clone()));
+        opens_talk(&mut again);
+        again.ticks(300);
+        out["again"] = shown(&scene, &again.stands());
+    }
+    out["left"] = room.left();
+    scene.over.store(true, Ordering::Release);
+    drop(closed);
+    out
+}
+
+/// The crew's conversation put in the panel, as the person opens it.
+fn opens_talk(room: &mut Room) {
+    let session = Talks::new(room.root.clone()).stored(&room.crew()).expect("its conversation");
+    room.host.app.with(|ai: &mut AiState, _| ai.show(Some(session)));
+    room.host.dispatch(Input::Tick);
+}
+
+/// Where `ours` is not `theirs`, each place once.
+fn differs(at: &str, theirs: &Value, ours: &Value, out: &mut Vec<String>) {
+    match (theirs, ours) {
+        (Value::Object(a), Value::Object(b)) => {
+            let keys: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+            for k in keys {
+                differs(&format!("{at}/{k}"), a.get(k).unwrap_or(&Value::Null), b.get(k).unwrap_or(&Value::Null), out);
+            }
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            for i in 0..a.len().max(b.len()) {
+                let one = |of: &[Value]| of.get(i).cloned().unwrap_or(json!("(nothing)"));
+                differs(&format!("{at}[{i}]"), &one(a), &one(b), out);
+            }
+        }
+        (Value::Number(a), Value::Number(b)) if a.as_f64() == b.as_f64() => {}
+        _ if theirs == ours => {}
+        _ => out.push(format!("{at}\n  Kotlin: {theirs}\n  here:   {ours}")),
+    }
+}
+
+#[test]
+fn whole_crews_run_as_kotlin_ran_them() {
+    let read = |name: &str| -> Value {
+        let text = std::fs::read_to_string(Path::new(FIXTURES).join(name)).expect("the fixture");
+        serde_json::from_str(&text).expect("JSON")
+    };
+    let (given, kept) = (read("scripts.json"), read("played.json"));
+    let cards: Vec<_> = list(&kept, "cards").iter().map(said::card).collect();
+    let only = std::env::var("NEUE_CREWS_ONLY").unwrap_or_default();
+    let mut wrong = Vec::new();
+    let mut seen = 0;
+    for scene in list(&given, "scenes").iter().filter(|s| word(s, "name").contains(&only)) {
+        let theirs = list(&kept, "scenes").iter().find(|s| s["name"] == scene["name"]).expect("played by Kotlin");
+        let ours = played(scene, &cards);
+        differs(word(scene, "name"), theirs, &ours, &mut wrong);
+        seen += 1;
+    }
+    assert!(seen > 0, "nothing was played");
+    assert!(wrong.is_empty(), "{} places are not what Kotlin does:\n{}", wrong.len(), wrong.join("\n"));
+}

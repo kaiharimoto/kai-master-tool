@@ -14,6 +14,8 @@ mod brains;
 mod crashes;
 mod crew_tools;
 mod crews;
+#[cfg(test)]
+mod crews_played;
 mod icon;
 mod keys;
 mod learning;

@@ -74,6 +74,9 @@ log = "0.4"
 # A data folder of a test's own, and the soak's scene seeded into one behind the same wall (`src/soak.rs`).
 neue-profile = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
+# What `fixtures/crews/` holds, read and compared (`src/crews_played.rs`).
+neue-specimen = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

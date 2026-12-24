@@ -52,8 +52,9 @@ pub(crate) mod wrote;
 
 pub(crate) use decks::{follow, print, stored};
 pub use edits::apply_proposal;
+pub use files::soul_of;
 pub(crate) use files::{carry_learning, delete, forget_deck};
-pub(crate) use files::{known as known_file, read as read_file, soul, soul_of, unread, write as write_file};
+pub(crate) use files::{known as known_file, read as read_file, soul, unread, write as write_file};
 pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;

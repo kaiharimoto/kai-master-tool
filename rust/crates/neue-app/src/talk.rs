@@ -13,6 +13,8 @@ use neue_ai::helping::{Places, Reaching};
 use neue_ai::judged::Judged;
 use neue_ai::mcp_desk::{self, McpHandle};
 use neue_ai::private_folders;
+use neue_ai::remote::Files;
+use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::talk::{self, Desk, Talk, Talker};
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
@@ -34,7 +36,7 @@ use neue_pages::ai::AiState;
 use neue_pages::ai::run::{Answer, Begin, Inbox, Problem, Run, Told, Work};
 use neue_pages::shell::App;
 use neue_pages::tools::helpers::Helpers;
-use neue_pages::tools::{Caller, Calls, Ends, Host, Runner};
+use neue_pages::tools::{Caller, Calls, Ends, Host, Runner, soul_of};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
@@ -96,6 +98,15 @@ fn helps(app: &mut App, models: &Models, traces: &Traces) -> Arc<Reaching> {
         host.join(Box::new(Helpers::new(reaching.clone(), calls)));
     });
     reaching
+}
+
+/// `files.soul(name)`: who Ai is, written the first time it is read and never over one that could not be.
+pub fn soul(files: &AiFiles, name: &str) -> String {
+    let (soul, writes) = soul_of(files.read(persona::FILE), name);
+    if writes && let Err(why) = files.write(persona::FILE, Some(&soul)) {
+        crashes::event(&format!("who Ai is could not be written down: {why}"));
+    }
+    soul
 }
 
 /// The desk's clock, and how far its day is ahead of UTC.
@@ -270,7 +281,7 @@ impl Desktop {
         let lines = |all: Vec<String>| all.iter().map(|entry| format!("- {entry}")).collect::<Vec<_>>().join("\n");
         let voice = chessy_voice::key(&prefs.persona, prefs.cat_mode);
         let name = if prefs.persona == "chessy" { "Chessy" } else { &prefs.name };
-        let soul = self.read(persona::FILE).unwrap_or_else(|| persona::default(name));
+        let soul = soul(&AiFiles::new(self.root.clone()), name);
         // The most relevant of its own notes to the person's first words, and a line for the rest.
         let query = session.turns.last().map(ChatTurn::person_text).unwrap_or_default();
         let on = prefs.connections.iter().find(|c| Some(&c.id) == session.connection.as_ref());

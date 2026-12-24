@@ -400,6 +400,21 @@ impl AiState {
         self.show(None);
     }
 
+    /// What it waits on the person for.
+    pub fn asked(&self) -> Option<&Asked> {
+        self.asks.as_ref().map(|ask| &ask.what)
+    }
+
+    /// Ai's plan for the job in hand, a line an item.
+    pub fn plan(&self) -> &[String] {
+        &self.todos
+    }
+
+    /// What went wrong, in the panel's words.
+    pub fn wrong(&self) -> Option<&str> {
+        self.problem.as_ref().map(|problem| problem.message.as_str())
+    }
+
     /// Whether an answer is on its way.
     pub fn running(&self) -> bool {
         self.answering.is_some()
