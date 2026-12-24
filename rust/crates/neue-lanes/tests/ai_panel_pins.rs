@@ -871,9 +871,11 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "taskOn(ai, t)?.let { append(\" · \").append(it) }",
             "if (!t.state.ended && t.progress.isNotBlank()) append(\" · \").append(t.progress)",
             "if (t.state.ended && t.why.isNotBlank()) append(\" · \").append(t.why)",
-            "Words(line, Modifier.weight(1f), quiet = t.state.ended, maxLines = 2)",
+            "val takesUp = t.state == TaskState.STOPPED && t.resumable && conversation != null",
+            "val left = if (takesUp) ai.crews.leftBehind(ai.session) else null",
+            "Words(line + left?.let { \" · $it\" }.orEmpty(), Modifier.weight(1f), quiet = t.state.ended, maxLines = if (left == null) 2 else 4)",
             "if (!t.state.ended) Action(\"Stop\", { ai.crews.cancel(conversation, t.id) })",
-            "if (t.state == TaskState.STOPPED && t.resumable && conversation != null) {",
+            "if (takesUp && left == null && conversation != null) {",
             "Action(\"Go on\", { ai.scope.launch { ai.crews.resume(conversation, t.id)?.let { ai.notice = it } } })",
             "if (used > 0) Words(\"%,d tokens\".format(used), quiet = true)",
             "Words(\"'${p.name}' · \" + AiUsageTools.budgetLine(p.budget, conversation?.let { ai.crews.budgeted(it)?.shownUsed() }))",
@@ -1211,6 +1213,15 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Command(ai.name, \"${ai.name}: what can you do?\") { ai.setOpen(true); ai.demoOpen = true },",
         ],
     ),
+    (
+        "neue_core::ai::crew::crew_rules::left_behind and neue-ai's crews (a stopped agent whose conversation's connection is gone)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/crew/Crews.kt",
+        &[
+            "leftBehind(held)?.let { return \"$task: $it\" }",
+            "if (held?.connection.isNullOrBlank() || ai.prefs.connections.any { it.id == held?.connection }) null",
+            "else \"it cannot go on, because the connection this conversation was on has been removed. Start a new swarm to do the work again.\"",
+        ],
+    ),
 ];
 
 fn repository() -> PathBuf {
@@ -1232,5 +1243,5 @@ fn the_kotlin_lines_ai_s_panel_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 947, "pinned lines were lost: {held}");
+    assert!(held >= 951, "pinned lines were lost: {held}");
 }

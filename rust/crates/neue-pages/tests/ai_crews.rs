@@ -107,6 +107,14 @@ fn each_agent_is_said_and_stopped_and_taken_up_by_the_persons_press() {
     acts.at(|kept| kept.refuses = Some("Its transcript is gone.".into()));
     w.click("ai:crew:on:t2");
     until(&mut w, "why not", |w| w.says("Its transcript is gone."));
+    // With the connection its conversation was on removed it cannot go on, and its row says so in place of the way.
+    let mut left = long(1);
+    left.connection = Some("removed".into());
+    show(&mut w, left);
+    until(&mut w, "why it cannot", |w| w.mentions("the connection this conversation was on has been removed."));
+    let mut ways = called(&w, "ai:crew:");
+    ways.sort();
+    assert_eq!(ways, ["ai:crew:stop", "ai:crew:stop:t1"]);
 }
 
 #[test]

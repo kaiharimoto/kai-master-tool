@@ -2035,6 +2035,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/crew_review.rs", "FILE", "a write's word, which crew-review's documents hold"),
     ("ai/crew/crew_review.rs", "PENDING", "a write's word, which crew-review's documents hold"),
     ("ai/crew/crew_review.rs", "KEPT", "a write's word, which crew-review's documents hold"),
+    (
+        "ai/crew/crew_rules.rs",
+        "left_behind",
+        "the crews and their rows in the panel ask it, whose Kotlin ai_panel_pins holds",
+    ),
     ("ai/crew/crew_rules.rs", "refusal", "spawn refuses by it, which crew-engine plays"),
     ("ai/crew/routes.rs", "SAME", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "BALANCED", "resolve, route_for, budgetable and the routes kept read it"),
@@ -3650,6 +3655,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
         ("neue-pages/src", "sync/art.rs"),
+        ("neue-pages/src", "ai/crews/block.rs"),
         ("neue-pages/src", "tools/training.rs"),
         ("neue-pages/src", "pages/duel/at_table.rs"),
     ]
