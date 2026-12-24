@@ -7,7 +7,7 @@ use std::sync::Arc;
 use neue_core::ai::code::admission::{Admission, Gate, Ran, SAME_MODEL};
 use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::{self, CodeManifest, CodePackage};
-use neue_core::ai::code::{code_reading, code_tools};
+use neue_core::ai::code::{code_mounts, code_reading, code_tools};
 use neue_core::ai::evidence::ledger::{self, Status};
 use neue_core::kotlinx::Map;
 use neue_core::model::card::Card;
@@ -271,7 +271,7 @@ fn who_wrote_it_and_who_judged_it_are_kept_and_the_same_model_is_said() {
 fn a_new_version_makes_the_old_ones_numbers_stale() {
     let b = Bench::new();
     b.propose("odds", "instrument", MAIN, TESTS, "");
-    let code = code_tools::mounted(DECK, &|path| b.shelf.read(path)).remove(0);
+    let code = code_mounts::mounted(DECK, &|path| b.shelf.read(path)).remove(0);
     let proven = format!(
         r#"[{{"entry":"One in three.","proofs":[{{"tool":"code_run","input":"{{}}","excerpt":"33%","at":1,"code":"{code}"}}],"status":"CHECKED"}}]"#
     );

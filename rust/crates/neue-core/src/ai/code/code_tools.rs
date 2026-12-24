@@ -3,7 +3,6 @@
 //!
 //! Parity lanes: `ai-catalogue` (the specs), `ai-code` (the admissions).
 
-use crate::ai::evidence::{evidence, ledger};
 use crate::ai::memory::ai_memory;
 use crate::ai::tool_spec::{ToolGroup, ToolSpec, schema};
 use crate::kotlin;
@@ -134,34 +133,4 @@ pub fn write_admitted(m: &Map<String, Admission>) -> String {
 pub fn admitted_here<'a>(records: &'a Map<String, Admission>, package_file: &str) -> Option<&'a Admission> {
     let key = hash(package_file);
     records.0.iter().find(|(k, _)| *k == key).map(|(_, a)| a).filter(|a| a.passed())
-}
-
-/// `CodeLibrary.mounted(deck)`: the packages in use and admitted here, as proofs name them; `read` is one of Ai's files.
-#[must_use]
-pub fn mounted(deck: &str, read: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
-    let Some(manifest) = code_package::read_manifest(read(&code_package::manifest(deck)).as_deref()) else {
-        return Vec::new();
-    };
-    let here = read_admitted(read(&admitted_path(deck)).as_deref());
-    let named = |(name, version): &(String, i32)| {
-        let text = read(&code_package::version(deck, name, *version))?;
-        admitted_here(&here, &text)?;
-        Some(format!("{name}@{version}#{}", short(&text)))
-    };
-    manifest.in_use.0.iter().filter_map(named).collect()
-}
-
-/// A package file's hash as its proofs carry it.
-#[must_use]
-pub fn short(package_file: &str) -> String {
-    hash(package_file).chars().take(12).collect()
-}
-
-/// `AiCodeTools.restale(deck)`: the deck's ledger with the numbers of packages no longer in use made stale; none where it
-/// stands as it was.
-#[must_use]
-pub fn restaled(deck: &str, read: &dyn Fn(&str) -> Option<String>) -> Option<String> {
-    let was = ledger::read(read(&ledger::path(deck)).as_deref());
-    let next = evidence::unmounted(&was, &mounted(deck, read));
-    if next == was { None } else { ledger::write(&next).ok() }
 }

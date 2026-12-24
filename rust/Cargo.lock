@@ -1998,6 +1998,7 @@ name = "neue-host"
 version = "0.0.0"
 dependencies = [
  "accesskit",
+ "neue-ai",
  "neue-core",
  "neue-kit",
  "neue-pages",

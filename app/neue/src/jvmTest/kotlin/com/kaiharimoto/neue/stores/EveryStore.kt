@@ -412,12 +412,13 @@ internal object EveryStore {
         doc("lounge/ai-spend.json", AiSpend.serializer())
         doc("lounge/decks/made-up/one.json", LoungeDecks.Kept.serializer())
         put("lounge/members.json", """[{"id":"made-up","nick":"Made up","token":"not-a-token"${if (later) ",\"$UNKNOWN\":\"kept\"" else ""}}]""", "by hand, in the app's own shape")
-        doc("site/site.json", SiteState.serializer())
+        // A repository as a person writes one, so that it can be put up again (a stand-in answers for GitHub).
+        doc("site/site.json", SiteState.serializer(), named = mapOf("repo" to s("rowan/reeds"), "branch" to s("main"), "address" to s("reeds.example")))
     }
 
     private fun Writer.device() {
         doc("sync/state.json", SyncState.serializer())
-        put("sync/seen.json", """{"made-up":"up"}""", "by hand, in the app's own shape")
+        put("sync/seen.json", """{"made-up":{"hash":"made-up","at":1797800000000,"size":-1,"modified":-1}}""", "by hand, in the app's own shape")
         doc("banlists/tcg.json", BanlistDoc.serializer())
         doc("banlists/regions.json", RegionDoc.serializer())
         doc("field/latest.json", FieldSnapshot.serializer())

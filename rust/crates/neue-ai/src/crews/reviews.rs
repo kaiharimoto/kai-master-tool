@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use neue_core::ai::code::code_tools;
+use neue_core::ai::code::code_mounts;
 use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PENDING, PLAYBOOK, UNDONE};
 use neue_core::ai::crew::review_targets;
 use neue_core::ai::evidence::ledger;
@@ -262,7 +262,7 @@ impl Reviews {
                 // whether or not they can be marked.
                 if let Some(deck) = w.resource.strip_prefix("brain:") {
                     let read = |path: &str| kept(&*self.files, path).ok().flatten();
-                    if let Some(next) = code_tools::restaled(deck, &read) {
+                    if let Some(next) = code_mounts::restaled(deck, &read) {
                         let _ = self.files.write(&ledger::path(deck), Some(&next));
                     }
                 }

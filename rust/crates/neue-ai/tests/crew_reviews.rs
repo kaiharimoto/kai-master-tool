@@ -5,7 +5,7 @@ mod crew_room;
 
 use crew_room::Room;
 use neue_ai::crews::reviews::{BookWrite, Follows, Writer};
-use neue_core::ai::code::{code_package, code_tools};
+use neue_core::ai::code::{code_mounts, code_package, code_tools};
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
 use neue_core::ai::evidence::ledger::{self, Status};
@@ -144,7 +144,7 @@ fn a_package_out_of_use_again_takes_its_numbers_with_it() {
     let at = |path: &str| format!("../{path}");
     room.put(&at(&code_package::version("d-1", "odds", 1)), package);
     room.put(&at(&code_tools::admitted_path("d-1")), &admitted);
-    let code = format!("odds@1#{}", code_tools::short(package));
+    let code = format!("odds@1#{}", code_mounts::short(package));
     let proven = format!(
         r#"[{{"entry":"One in three.","proofs":[{{"tool":"code_run","input":"{{}}","excerpt":"33%","at":1,"code":"{code}"}}],"status":"CHECKED"}}]"#
     );
@@ -156,8 +156,8 @@ fn a_package_out_of_use_again_takes_its_numbers_with_it() {
     room.put(&at(&code_package::manifest("d-1")), r#"{"inUse":{"odds":1}}"#);
     reviews.wrote(WORKER, ("code_propose", "Admitted odds@1"), &before, None, 7).expect("written down");
     let read = |path: &str| room.read(&at(path));
-    assert_eq!(code_tools::mounted("d-1", &read), [code]);
-    assert_eq!((code_tools::restaled("d-1", &read), status()), (None, Status::Checked));
+    assert_eq!(code_mounts::mounted("d-1", &read), [code]);
+    assert_eq!((code_mounts::restaled("d-1", &read), status()), (None, Status::Checked));
     assert_eq!(reviews.undo("s", 1, &Saves(&room), 9), Ok(()));
     assert_eq!(status(), Status::Stale);
 }

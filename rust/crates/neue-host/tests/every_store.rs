@@ -7,10 +7,12 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use neue_core::ai::chat::{AiSession, SESSION_JSON, ToolUse};
+use neue_ai::talks::Talks;
+use neue_ai::traces::{Clock, Traces};
+use neue_core::ai::chat::{AiSession, ChatTurn, Part, SESSION_JSON, ToolUse};
 use neue_core::companion::session::{LifeChange, Player};
 use neue_core::duel::effects::fx_trust::FxPlayedUse;
 use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
@@ -19,7 +21,9 @@ use neue_core::duel::mapper::stress::stress_suite::StressSet;
 use neue_core::json::{self, Element};
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
-use neue_core::shootout::model::trial::Answer;
+use neue_core::shootout::model::trial::Answer as Judged;
+use neue_core::site::site_publish;
+use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_host::companion::Matches;
 use neue_host::log::Log;
@@ -36,9 +40,10 @@ use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::takes::Takes;
-use neue_pages::reader::shelf;
+use neue_pages::reader::{page, shelf};
 use neue_pages::shell::PageId;
 use neue_pages::shootout::Shootouts;
+use neue_pages::site::{self, Reach};
 use neue_pages::tools::{self, Caller};
 use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
@@ -117,6 +122,15 @@ impl Round {
         said.content
     }
 
+    /// What can be pressed, for what is said when something cannot.
+    fn names(&mut self) -> Vec<String> {
+        self.host.lay_out().map(|page| page.placed.presses().into_iter().map(|(p, _)| p.name.clone()).collect()).unwrap_or_default()
+    }
+
+    fn has(&mut self, name: &str) -> bool {
+        self.host.lay_out().is_some_and(|page| page.placed.press_at(name).is_some())
+    }
+
     fn press(&mut self, name: &str) {
         let r = self
             .host
@@ -124,7 +138,7 @@ impl Round {
             .expect("a page")
             .placed
             .press_at(name)
-            .unwrap_or_else(|| panic!("nothing called {name}"));
+            .unwrap_or_else(|| panic!("nothing called {name}: {:?}", self.names()));
         let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
         self.host.dispatch(Input::Moved(x, y));
         self.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
@@ -142,6 +156,38 @@ impl Round {
 
     fn changes(&mut self, file: &str, at: &[&str]) {
         self.changed.extend(at.iter().map(|at| (file.to_string(), (*at).to_string())));
+    }
+}
+
+/// The day a run is written down on.
+struct ThatDay;
+
+impl Clock for ThatDay {
+    fn now(&self) -> i64 {
+        AT
+    }
+    fn today(&self) -> String {
+        "2026-12-01".into()
+    }
+}
+
+/// A GitHub with nothing in it that takes whatever it is sent, and what it was asked.
+#[derive(Clone, Default)]
+struct GitHub(Arc<Mutex<Vec<String>>>);
+
+impl Http for GitHub {
+    fn send(&self, request: &Request) -> Result<Answer, Unreached> {
+        self.0.lock().expect("asked").push(format!("{} {}", request.method, request.url));
+        Ok(Answer { status: if request.method == "GET" { 404 } else { 201 }, body: b"{}".to_vec() })
+    }
+}
+
+impl Reach for GitHub {
+    fn github(&self) -> Box<dyn Http + Send> {
+        Box::new(self.clone())
+    }
+    fn picture(&self, _: &str) -> Option<Vec<u8>> {
+        None
     }
 }
 
@@ -236,6 +282,67 @@ impl Round {
         self.press("ai:journal:close");
     }
 
+    /// Something said in the conversation there is, with a picture, and the run that answered it.
+    fn the_talk(&mut self, root: &DataRoot) {
+        let talks = Talks::new(root.clone());
+        let mut session = talks.stored("made-up").expect("the conversation");
+        session.title = "Another title".into();
+        session.updated_at = NOW;
+        let picture = talks.put_picture("made-up", b"made up", "image/png", (1, 1)).expect("kept");
+        let mut turn = ChatTurn::user("How many lanterns?", None, NOW, Vec::new());
+        turn.parts.push(Part::Image(picture));
+        session.turns.push(turn);
+        talks.save(&session);
+        talks.settle();
+        let kept = talks.stored("made-up").expect("the conversation");
+        assert_eq!((kept.title.as_str(), kept.turns.len()), ("Another title", 2));
+        self.changes("ai/sessions/made-up.json", &["/title", "/updatedAt"]);
+        let connection = r#"{"id":"c","provider":"custom","model":"lamp"}"#;
+        let connection = kotlinx::decode(connection, &SESSION_JSON).expect("a connection");
+        Traces::new(root.clone(), Arc::new(ThatDay)).begin("chat", "made-up", &connection).end(false);
+        self.changes("ai/traces/2026-12-01.jsonl", &["/9999"]);
+    }
+
+    /// The guide opened, marked up, and put up again.
+    fn the_guide(&mut self, root: &DataRoot) {
+        let app = &mut self.host.app;
+        library::open_kept(app, DECK);
+        app.go(PageId::Builder, None);
+        self.settled();
+        page::open(&mut self.host.app, None);
+        self.settled();
+        for (wanted, behind) in [("reader:suggest", page::TOOLS), ("suggest:new", page::INDEX)] {
+            if !self.has(wanted) {
+                self.press(behind);
+            }
+            self.press(wanted);
+        }
+        self.changes(&format!("ai/guides/{DECK}.suggestions.json"), &["/version"]);
+        self.host.app.close_dialog();
+        let github = GitHub::default();
+        let secrets = Secrets::new(root.clone(), None);
+        secrets.put(site_publish::TOKEN, "a-made-up-token").expect("kept");
+        site::reached_by(&mut self.host.app, Arc::new(github.clone()), secrets);
+        site::ask(&mut self.host.app, DECK);
+        self.until("the repository read", |host| {
+            site::follow(&mut host.app);
+            host.lay_out().is_some_and(|page| page.placed.press_at("site:publish").is_some())
+                && github.0.lock().expect("asked").iter().any(|asked| asked.starts_with("GET"))
+        });
+        self.settled();
+        self.press("site:publish");
+        self.until("the page up", |host| {
+            site::follow(&mut host.app);
+            !site::busy(&host.app)
+        });
+        let asked = github.0.lock().expect("asked").clone();
+        assert!(
+            asked.iter().any(|a| a.starts_with("PUT https://api.github.com/repos/rowan/reeds/contents/")),
+            "{asked:?}"
+        );
+        self.changes("site/site.json", &["/title", "/publishedAt", "/bookAt", "/pageHash", "/assetsHash", "/written"]);
+    }
+
     fn the_duel(&mut self) {
         self.host.app.go(PageId::Duel, None);
         self.settled();
@@ -308,7 +415,7 @@ impl Round {
         self.host.app.with(|s: &mut Shootouts, _| s.start());
         self.until("a hand", |host| host.app.with(|s: &mut Shootouts, _| s.running()));
         self.settled();
-        self.host.app.with(|s: &mut Shootouts, _| s.answer(Answer::LeanWin));
+        self.host.app.with(|s: &mut Shootouts, _| s.answer(Judged::LeanWin));
         self.changes(&format!("shootout/{DECK}/alone.json"), &["/version"]);
         self.settled();
         self.host.app.go(PageId::World, None);
@@ -398,6 +505,8 @@ fn round(home: &Path, back: &Path, later: bool) {
     round.settled();
     round.the_library();
     round.what_ai_keeps();
+    round.the_talk(&root);
+    round.the_guide(&root);
     round.the_duel();
     round.the_effects();
     round.the_pages();

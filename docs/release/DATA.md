@@ -66,7 +66,7 @@ with one of every store on [the list](STORES.md), every field of each filled, an
 app opens it with its own holders, changes one thing in each store its pages reach, and closes. The Kotlin app reads the
 folder again. `--home` makes the first folder alone. The code is `neue/stores/EveryStoreTest.kt` and `neue-host/tests/every_store.rs`.
 
-**On 24 December 2026 nothing was lost.** Of 145 files and database rows, 107 were left as they were, byte for byte, and 38
+**On 24 December 2026 nothing was lost.** Of 145 files and database rows, 105 were left as they were, byte for byte, and 40
 were changed. No file was renamed, and Kotlin read every one again.
 
 | Store | What was done to it | A later version's key |
@@ -114,7 +114,7 @@ not a byte there changed. What follows the refusal was run past it, inside the c
 
 ### What was only opened over
 
-The other 107 were found as they were, which shows that opening the app harms none of them. It does not show that the Rust app
+The others were found as they were, which shows that opening the app harms none of them. It does not show that the Rust app
 can change one and leave it whole. Below, each kind somebody would miss and what a test must do before that is shown. All of
 them go into the same round: Kotlin writes the file with every field filled, the Rust app changes it as its page does, and
 Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes the file, so there is nothing to test.
@@ -123,14 +123,14 @@ Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes
 
 | Store | What the test does |
 | --- | --- |
-| `ai/sessions/*.json` | Says one thing in a kept conversation to a scripted model, renames it, and finds every earlier turn, tool call and picture still in it |
-| `ai/images/*/` | Attaches a second picture; the first is still the one its turn names |
-| `ai/traces/*.jsonl` | The same run adds its lines after those there, and none is rewritten |
+| `ai/sessions/*.json` | **Done.** A turn said in it and its title changed: every earlier part is still there |
+| `ai/images/*/` | **Done.** A second picture shown: the first stays |
+| `ai/traces/*.jsonl` | **Done.** A run of the same day adds its line, and the others stay |
 | `ai/predictions.json`, by a duel's end | A duel ends and the chance given on it is scored, the others left |
 | `sync/state.json`, `place.txt`, the synced folder | **Done**, as above |
 | `sync/seen.json` | A file another version wrote is read as seen, and asked about once |
-| `site/site.json` | The guide's words change and the page is put up again on a stand-in for GitHub, to the same repository and file |
-| `ai/guides/*.suggestions.json` | A suggestion added, one withdrawn; the answers and comments under the others stay |
+| `site/site.json` | **Done.** The guide put up again on a stand-in for GitHub, to the repository Kotlin wrote down |
+| `ai/guides/*.suggestions.json` | **Done.** A pass begun beside Kotlin's: its suggestion, answers and comments stay |
 | `guide-art/*.zip` | Nothing: a pack is named by its content, so a new cover is a new file and none is written over |
 
 **Second: what a deck has been taught**

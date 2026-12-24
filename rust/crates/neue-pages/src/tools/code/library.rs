@@ -11,7 +11,7 @@ use std::sync::{Mutex, PoisonError};
 use neue_core::ai::code::admission::{self, Admission, Ran};
 use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::{self, CodeManifest, CodePackage};
-use neue_core::ai::code::{code_reading, code_tools, package_harness};
+use neue_core::ai::code::{code_mounts, code_reading, code_tools, package_harness};
 use neue_core::ai::evidence::{evidence, ledger};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
@@ -320,7 +320,7 @@ impl Library<'_> {
         }
         words += "\nAnswer: ";
         words += &answer.as_ref().map_or_else(|| "none".to_string(), show);
-        Ok(Played { code: format!("{named}#{}", code_tools::short(&text)), p, answer, words })
+        Ok(Played { code: format!("{named}#{}", code_mounts::short(&text)), p, answer, words })
     }
 
     /// `run(deck, name, args)`.
@@ -347,7 +347,7 @@ impl Library<'_> {
 
     /// `restale(deck)`: the numbers of packages no longer in use made stale in the deck's ledger.
     pub fn restale(&self, deck: &str) -> Result<(), String> {
-        let next = code_tools::restaled(deck, &|path| self.files.read(path));
+        let next = code_mounts::restaled(deck, &|path| self.files.read(path));
         next.map_or(Ok(()), |next| self.files.write(&ledger::path(deck), &next))
     }
 
