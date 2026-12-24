@@ -30,32 +30,9 @@ use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner, 
 const NOT_YET: &[&str] = &[
     "delegate",
     "consult",
-    "present_state",
-    "present_edit",
-    "present_view",
+    "watch_video",
     "duel_ladder",
     "value_propose",
-    "match_request",
-    "match_results",
-    "fx_state",
-    "fx_check",
-    "fx_request",
-    "fx_target",
-    "mapper_library",
-    "mapper_starters",
-    "mapper_map",
-    "mapper_preset",
-    "deck_compare",
-    "mapper_ablate",
-    "mapper_stress",
-    "deck_ratios",
-    "mapper_solve",
-    "train_status",
-    "train_start",
-    "train_pause",
-    "train_tune",
-    "train_gate",
-    "eval_heldout",
     "agent_spawn",
     "agent_wait",
     "agent_send",
@@ -248,6 +225,18 @@ impl Crews for OneClaim {
         Ok(())
     }
     fn wrote(
+        &mut self,
+        _: &App,
+        _: Wrote<'_>,
+        _: &str,
+        _: &str,
+        _: &Before,
+        _: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn wrote_unsure(
         &mut self,
         _: &App,
         _: Wrote<'_>,

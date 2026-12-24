@@ -62,4 +62,27 @@ class LoungeDeckListTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun aDeckTooLargeForTheTableIsToldThatAlone() {
+        val dir = Files.createTempDirectory("lounge-large").toFile()
+        val host = LoungeHost(dir, catalog = { catalog }, keep = { _, _ -> }, legality = {
+            LoungeLegality("TCG", mark) { d -> checked++; listOf("${d.main.size} cards") }
+        })
+        try {
+            val ash = main { host.open(out = { heard += it }) }
+            main { ash.hear(LoungeWire.Hi(nick = "Ash")) }
+            fun check(cards: Int): List<String> {
+                main { ash.hear(LoungeWire.Check("#main\n" + (1..cards).joinToString("\n"))) }
+                return heard.filterIsInstance<LoungeWire.Checked>().last().issues
+            }
+            assertEquals(listOf("40 cards"), check(40))
+            assertEquals(1, checked)
+            assertTrue(check(5_000).single().startsWith("That deck is too large"))
+            assertEquals(1, checked)
+        } finally {
+            main { host.shutdown() }
+            dir.deleteRecursively()
+        }
+    }
 }

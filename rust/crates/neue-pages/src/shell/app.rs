@@ -33,7 +33,7 @@ use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
 use crate::zen::Zen;
-use crate::{field, imports, offline, own_art, present, remote, rules, shootout, shot};
+use crate::{effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -72,6 +72,17 @@ impl Work {
 /// The words for something of the Kotlin app's that is not here yet.
 pub(crate) fn not_here(what: &str) -> String {
     format!("{what} is not in this version yet. The app you have now has it.")
+}
+
+/// A press from its going down to its coming up, on the clock the inputs are on.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Tapped {
+    /// When it went down.
+    pub down: i64,
+    /// When it came up.
+    pub up: i64,
+    /// Where it went down, in pixels.
+    pub at: (f32, f32),
 }
 
 /// The app as every page sees it. Drawing reads it; a page's hands change it.
@@ -131,6 +142,8 @@ pub struct App {
     pub scrolls: HashMap<String, f32>,
     /// What only the window can answer, for it to take.
     pub asked: Vec<Ask>,
+    /// The last press that chose something: when it went down and came up, and where.
+    pub tapped: Tapped,
     /// Whether what moves by itself may move now.
     pub ambient: Ambient,
     /// Whether a screen reader listens to the window.
@@ -278,6 +291,7 @@ impl App {
             ime: 0,
             scrolls: HashMap::new(),
             asked: Vec::new(),
+            tapped: Tapped::default(),
             ambient: Ambient::default(),
             preview: None,
             previewing: false,
@@ -448,6 +462,11 @@ impl App {
         self.going = Some((page, about));
     }
 
+    /// The page it is about to turn to.
+    pub fn going(&self) -> Option<PageId> {
+        self.going.as_ref().map(|(page, _)| *page)
+    }
+
     /// The page on show, or the one asked for that the window is about to turn to (`neue.page`).
     pub fn page(&self) -> PageId {
         self.going.as_ref().map_or(self.on, |(page, _)| *page)
@@ -461,11 +480,6 @@ impl App {
     /// What was being changed when it broke down is let go of, and made again from what is kept when it is next asked for.
     pub(crate) fn mend(&mut self) {
         self.out = HashSet::new();
-    }
-
-    /// The page it is about to turn to.
-    pub fn going(&self) -> Option<PageId> {
-        self.going.as_ref().map(|(page, _)| *page)
     }
 
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
@@ -483,13 +497,14 @@ impl App {
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
+        let written = effects::follow(self);
         let presented =
             present::holder::follow(self) | present::takes::follow(self) | crate::pages::present::show_takes(self);
         let taken = shot::follow(self);
-        let listed = lists::follow(self);
         remote::follow(self);
+        let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || ruled || read || judged || presented || taken || found
+        field::beside(self) || ruled || read || judged || written || presented || taken || found
     }
 
     /// Says `words` in a passing note (`neue.note`).
@@ -609,10 +624,17 @@ impl App {
 
     /// Every dialog told the window was laid out again, the first opened first. Whether that changes what is drawn.
     pub(super) fn settle_dialogs(&mut self, drawn: &Drawn<'_>) -> bool {
-        let mut open = std::mem::take(&mut self.dialogs);
+        let mut open = Vec::new();
         let mut changed = false;
-        for dialog in &mut open {
+        for mut dialog in std::mem::take(&mut self.dialogs) {
+            self.shut = None;
             changed |= dialog.settle(self, drawn);
+            if self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id()) {
+                self.scrolls.remove(&dialog::scroll(open.len()));
+                changed = true;
+            } else {
+                open.push(dialog);
+            }
         }
         open.append(&mut self.dialogs);
         self.dialogs = open;

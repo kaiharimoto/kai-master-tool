@@ -881,6 +881,24 @@ fn a_list_asked_for_again_checks_no_deck_again() {
     assert_eq!(list(&mut l).1, 2);
 }
 
+/// A deck too large for the table is told that alone: its cards are not gone through.
+#[test]
+fn a_deck_too_large_for_the_table_is_told_that_alone() {
+    let mut l = Lounge::new();
+    l.legal = true;
+    l.joins(ASH, "Ash");
+    let check = |l: &mut Lounge, cards: usize| {
+        l.checked.set(0);
+        l.say(ASH, &LoungeWire::Check(Check { text: format!("#main\n{}", "13\n".repeat(cards)) }));
+        let issues = l.last(ASH, |w| if let LoungeWire::Checked(c) = w { Some(c.issues) } else { None });
+        (issues, l.checked.get())
+    };
+    assert_eq!(check(&mut l, 1), (vec!["Unlucky is Forbidden".to_string()], 1));
+    let (issues, checks) = check(&mut l, 5_000);
+    assert!(issues.len() == 1 && issues[0].starts_with("That deck is too large"), "{issues:?}");
+    assert_eq!(checks, 0);
+}
+
 // ---- what the second planting came through
 
 /// Another's folder is not reached by a name that leads there, to read or to take away.

@@ -12,7 +12,7 @@ use neue_core::data::pool_sync::PoolCheck;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::touch_metrics::SETTING_ROW;
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
-use neue_core::offline::{ArtCount, pool_line, readiness};
+use neue_core::offline::{pool_line, readiness};
 use neue_core::settings::settings_catalog::{self as catalog, SettingsTopic};
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::stored::in_force::{SCALES, TEXT_SCALES};
@@ -29,7 +29,7 @@ use super::{ROW, lab, lounge, operator, remote, running, seminar, site, swarm, s
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
-use crate::{backups, diagnostics, offline, start, updates};
+use crate::{art_library, backups, diagnostics, offline, start, updates};
 
 /// Said in the place of a control whose part is not here yet.
 const ABSENT: &str = "Not in this version yet. The app you have now has it.";
@@ -49,6 +49,8 @@ const SCALE: &str = "settings:scale";
 const COLUMNS: &str = "settings:columns";
 const CHECK_POOL: &str = "settings:pool:check";
 const UPDATE_POOL: &str = "settings:pool:update";
+const ALL_ART: &str = "settings:art:all";
+const ART_FOLDER: &str = "settings:art:folder";
 const BACK_UP: &str = "settings:backup";
 const EXPORT: &str = "settings:backup:export";
 const BEFORE: &str = "settings:backup:before";
@@ -110,7 +112,14 @@ const MOTION: Switch = Switch {
     read: |app| app.settings().material_motion,
     write: |app, on| app.update_settings(|s| s.material_motion = on),
 };
-const SWITCHES: [Switch; 12] = [
+const ART: Switch = Switch {
+    name: "settings:art:on:",
+    read: |app| app.settings().hd_art,
+    write: |app, on| app.update_settings(|s| s.hd_art = on),
+};
+
+const SWITCHES: [Switch; 13] = [
+    ART,
     TILT,
     MARKS,
     EFFECTS,
@@ -554,15 +563,42 @@ impl Sheet<'_> {
         };
         let does = Node::flow(self.px(12.0), Along::Start, self.px(8.0), does);
         self.row("Card pool", &line, None, does);
-        self.not_here(
-            "High-resolution art",
-            "Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading \
+        let on = app.settings().hd_art;
+        let art = art_library::told(app).cloned().unwrap_or_default();
+        let (count, whole) = (art.count, art.count.complete());
+        let mut does = vec![self.toggle(&ART)];
+        if count.total > 0 && !whole {
+            let words = if art.running { "Downloading" } else { "Downloaded" };
+            does.push(kit.working(words, Some(&format!("{}%", count.percent()))));
+        }
+        let goes = on && art.running && art.problem.is_none();
+        if !whole && !goes {
+            does.push(self.action(ALL_ART, "Download all", ActionStyle::default(), None));
+        }
+        // A folder is a desk's to open: Android has nothing to hand one to.
+        if desk(app) {
+            does.push(self.action(ART_FOLDER, "Open folder", ActionStyle::default(), None));
+        }
+        let does = Node::flow(self.px(12.0), Along::Start, self.px(8.0), does);
+        let help = format!(
+            "{}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading \
              first.",
+            art_library::described(app)
         );
-        // Never ready yet: the library of every card's picture is not here.
-        let ready = readiness(check, cards, &ArtCount::default(), false);
-        let said = Node::row(self.px(8.0), Bias::CENTER, vec![kit.words("Not yet", false, true)]);
-        self.row("Ready for offline", &format!("{}.", ready.words), None, said);
+        self.row("High-resolution art", &help, Some(&ART), does);
+        let ready = readiness(check, cards, &count, on);
+        let words = if ready.ready {
+            let here = if app.android { "device" } else { "computer" };
+            format!(
+                "The card pool is current and every card's picture is on this {here}: nothing here needs the network."
+            )
+        } else {
+            format!("{}.", ready.words)
+        };
+        // The state in a word's weight: Ready in medium, Not yet quiet.
+        let said = if ready.ready { kit.words("Ready", true, false) } else { kit.words("Not yet", false, true) };
+        let said = Node::row(self.px(8.0), Bias::CENTER, vec![said]);
+        self.row("Ready for offline", &words, None, said);
     }
 
     fn updates(&mut self) {
@@ -747,6 +783,8 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             COLUMNS => app.menu = Some(columns_menu(app, drawn.under_choice(COLUMNS))),
             CHECK_POOL => offline::check(app),
             UPDATE_POOL => offline::update(app),
+            ALL_ART => art_library::download_all(app),
+            ART_FOLDER => art_library::shows_folder(app),
             BACK_UP => backups::back_up(app),
             EXPORT => backups::export(app),
             BEFORE => backups::ask_before(app),
@@ -801,6 +839,7 @@ pub(super) fn opened(app: &mut App) {
     crate::ai::swarm::campaigns::reread(app);
     lab::opened(app);
     crate::site::refresh(app);
+    lounge::opened(app);
     turned(app);
 }
 

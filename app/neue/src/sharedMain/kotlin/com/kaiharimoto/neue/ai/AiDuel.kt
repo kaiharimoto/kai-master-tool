@@ -308,6 +308,7 @@ internal class AiDuel(private val h: NeueHolders) {
                 created = System.currentTimeMillis(),
                 openingRoll = !solo && prefs.openingRoll,
             ),
+            byAi = true,
         )
         h.neue.go(Page.DUEL)
         return ok("A new duel: ${mine.second}${theirs?.let { " against ${it.second}" } ?: ", one player's table"}. Both shuffled, five drawn. duel_state to read it.", "Started a duel")
@@ -321,7 +322,14 @@ internal class AiDuel(private val h: NeueHolders) {
         val seat = if (prefs.aiKnowledge == DuelBrief.FULL) asked else aiSeat()
         val action = ToolArgs.string(i, "action")
         if (action == "run" && seat != aiSeat() && !prefs.aiBothSeats) return fail("You run combos for your own seat; ask the person to play theirs.")
-        val deckId = ToolArgs.string(i, "deck_id") ?: g?.header?.seats?.getOrNull(if (g.state.solo) 0 else seat)?.deckId ?: h.builder.deckId
+        val own = g?.header?.seats?.getOrNull(if (g.state.solo) 0 else seat)?.deckId
+        if (h.ai.host.playsAcross) {
+            // Across the table from the person, its own deck's alone (B450): another's could be the very deck it plays
+            // against, and every other id is answered alike, or the answer would tell which that is.
+            if (ToolArgs.string(i, "deck_id").let { it != null && it != own }) return fail("At this table the combos you read and keep are your own seat's deck's: omit deck_id.")
+            if (own == null) return fail("Your seat plays no saved deck, so it has no combos here.")
+        }
+        val deckId = ToolArgs.string(i, "deck_id") ?: own ?: h.builder.deckId
             ?: return fail("Which deck? Give deck_id — the deck must be saved in the library.")
         val book = duels.combos(deckId)
         return when (ToolArgs.string(i, "action")) {
@@ -430,6 +438,9 @@ internal class AiDuel(private val h: NeueHolders) {
         }
         val from = when {
             prior is Prior.Decklist && knows == DuelBrief.FULL -> "their list (you may see everything)"
+            // Said alike whether or not it is the deck dealt to them, or the answer would tell which it is (B449).
+            knows != DuelBrief.FULL && h.searchSeat.opponent?.duel == g.header.id ->
+                "the deck you named, ${h.searchSeat.opponent?.name} (from the field instead, if that is the very list dealt to them: it is not yours to read)"
             prior is Prior.Decklist -> "the deck you named, ${h.searchSeat.opponent?.name}"
             prior is Prior.Interaction -> "the field's hand traps as last read"
             else -> "nothing (no field read and no deck named): their hidden cards do nothing"
@@ -468,7 +479,8 @@ internal class AiDuel(private val h: NeueHolders) {
         return ok(
             "Named “${stored.entry.name}” as their deck for this duel: your playbook's notes on the matchup come with each cue now, and the " +
                 "search guesses their hidden cards from it (${main.size} cards) — in duel_search, and when Search plays your seat. With full " +
-                "knowledge it reads their real list instead.",
+                "knowledge it reads their real list instead." +
+                (if (prefs.aiKnowledge == DuelBrief.FULL) "" else " If it is the very list dealt to them, that list is not yours to read, and the search guesses from the field."),
             "Named “${stored.entry.name}” as their deck",
         )
     }

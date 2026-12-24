@@ -91,7 +91,7 @@ pub const NOT_SEALED: &str = "This feed isn't signed by your desk, so nothing in
                               computer and sync again.";
 const NOT_PAIRED: &str = "This phone is not paired with a desk.";
 /// Why a line that was there is not.
-const ENDED: &str = "the line ended";
+const ENDED: &str = "The line to your desk ended. Try again to reach it.";
 const NO_KEYS: &str = "This phone could not make its keys.";
 
 /// What the page shows of the remote.
@@ -356,7 +356,7 @@ impl PhoneRemote {
                     }
                     // Ended already. It says so before it looks here, so one of the two always sees the other.
                     if over.load(Ordering::SeqCst) {
-                        (ended, s.lost, s.seen.note) = (true, true, Some(unreachable(ENDED)));
+                        (ended, s.lost, s.seen.note) = (true, true, Some(ENDED.to_string()));
                         return Some(link);
                     }
                     s.closes = Some(link.closes());
@@ -365,7 +365,7 @@ impl PhoneRemote {
                     None
                 });
                 drop(late);
-                if ended { Err(unreachable(ENDED)) } else { Ok(()) }
+                if ended { Err(ENDED.to_string()) } else { Ok(()) }
             }
             Err(why) => {
                 let why = unreachable(&why);
@@ -394,7 +394,7 @@ impl PhoneRemote {
             s.turn += 1;
             (s.seen.connected, s.following, s.lost) = (false, false, ended.is_some());
             if s.lost {
-                s.seen.note = Some(unreachable(ENDED));
+                s.seen.note = Some(ENDED.to_string());
             }
             (s.turn, s.link.take(), s.closes.take())
         });
@@ -413,7 +413,7 @@ impl PhoneRemote {
         let (turn, link) = self.change(|s| {
             let link = s.link.take();
             if link.is_none() && !s.seen.busy {
-                let why = if s.lost { unreachable(ENDED) } else { "Not connected to the desk.".to_string() };
+                let why = if s.lost { ENDED.to_string() } else { "Not connected to the desk.".to_string() };
                 s.seen.note = Some(why);
             }
             s.seen.busy |= link.is_some();

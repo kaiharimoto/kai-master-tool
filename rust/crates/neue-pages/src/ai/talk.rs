@@ -56,6 +56,8 @@ const LINK: f32 = 32.0;
 const MARK: f32 = 14.0;
 /// The face an empty conversation opens on (`AvatarSizes.greeting`).
 const GREETING: f32 = 120.0;
+/// How many of a question's answers the digit keys choose at the duel's table.
+const DIGITS: usize = 6;
 /// A folded thought's lines.
 const FOLDED: usize = 2;
 
@@ -355,7 +357,7 @@ impl Talk<'_> {
                 let blocks = self.chooses("live", self.sheet.blocks(&ai.live.blocks(), self.room()));
                 Node::column(self.unit(2), Bias::START, vec![named(kit, self.name()), blocks])
             }
-            Item::Asks => ai.asks.as_ref().map_or_else(Node::space, |ask| self.asks(ask)),
+            Item::Asks => ai.asks.as_ref().map_or_else(Node::space, |ask| self.asks(ask, false)),
             Item::Problem => ai.problem.as_ref().map_or_else(Node::space, |problem| {
                 let mut parts = vec![kit.words(&problem.message, true, false)];
                 if problem.auth {
@@ -430,11 +432,14 @@ impl Talk<'_> {
 
     /// `ReplyView` and the check under it.
     fn reply(&self, i: usize, reply: &Reply) -> Node {
+        self.reply_in(&i.to_string(), i, reply)
+    }
+
+    /// The same, its words chosen by `at`: the log beside the duel's table shows it too.
+    pub(super) fn reply_in(&self, at: &str, i: usize, reply: &Reply) -> Node {
         let kit = self.kit();
-        let mut parts = vec![
-            named(kit, self.name()),
-            self.chooses(&i.to_string(), self.sheet.blocks(&reply.blocks(), self.room())),
-        ];
+        let mut parts =
+            vec![named(kit, self.name()), self.chooses(at, self.sheet.blocks(&reply.blocks(), self.room()))];
         let named_cards = reply.named();
         let cards = named_cards.iter().filter_map(|name| self.sheet.pool.by_name(name)).take(12).map(|card| {
             let over = self.ai.over.as_deref().and_then(|name| name.strip_prefix(CHIP));
@@ -451,17 +456,17 @@ impl Talk<'_> {
         }
         let answer = Node::column(self.unit(2), Bias::START, parts);
         match &reply.check {
-            Some(check) => Node::column(0, Bias::START, vec![answer, self.check(i, check)]),
+            Some(check) => Node::column(0, Bias::START, vec![answer, self.check(i, check, "the card text")]),
             None => answer,
         }
     }
 
     /// `CheckLine`: how an answer's claims stood up, and each of them once it is opened.
-    fn check(&self, i: usize, check: &Check) -> Node {
+    pub(super) fn check(&self, i: usize, check: &Check, against: &str) -> Node {
         let kit = self.kit();
         let open = self.ai.opened.contains(&i);
         let wrong = check.claims.iter().any(|c| c.verdict == Verdict::Wrong);
-        let words = check_line(check, "the card text") + if open { "" } else { "\u{2026}" };
+        let words = check_line(check, against) + if open { "" } else { "\u{2026}" };
         let line = self.line(label(kit, &words, !wrong), format!("{OPENS}{i}"), if open { "Hide" } else { "Show" });
         let mut parts = vec![line];
         if open {
@@ -503,7 +508,7 @@ impl Talk<'_> {
     }
 
     /// `ReasoningView`: what it thought, folded to its first lines unless it is opened.
-    fn thought(&self, text: &str, at: &str, live: bool) -> Node {
+    pub(super) fn thought(&self, text: &str, at: &str, live: bool) -> Node {
         if self.hides() {
             return Node::space();
         }
@@ -542,7 +547,8 @@ impl Talk<'_> {
         self.apart(kit.px(4.0), parts)
     }
 
-    fn asks(&self, ask: &Ask) -> Node {
+    /// `QuestionCard` and what is asked first; `numbered` where the digit keys choose the first answers.
+    pub(super) fn asks(&self, ask: &Ask, numbered: bool) -> Node {
         let kit = self.kit();
         match &ask.what {
             Asked::Confirm { title, detail, .. } => {
@@ -575,7 +581,10 @@ impl Talk<'_> {
                 let options = options.iter().enumerate().map(|(k, option)| {
                     let chosen = ask.picked.contains(option);
                     let does = if *multiple { "Choose" } else { "Answer" };
-                    kit.tag(option, chosen, None).pressing(Press::new(format!("{OPTION}{k}")).caption(does))
+                    let digit = (numbered && k < DIGITS).then(|| (k + 1).to_string());
+                    let does = digit.as_ref().map_or_else(|| does.to_string(), |n| format!("{does} \u{b7} {n}"));
+                    let press = Press::new(format!("{OPTION}{k}")).caption(does);
+                    kit.tag(option, chosen, digit.as_deref()).pressing(press)
                 });
                 let gap = kit.px(6.0);
                 parts.push(Node::flow(gap, Along::Start, gap, options.collect()));

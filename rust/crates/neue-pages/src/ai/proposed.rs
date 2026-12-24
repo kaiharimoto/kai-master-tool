@@ -71,11 +71,8 @@ pub(super) fn apply(app: &mut App, row: usize) {
     let Some(p) = p else { return };
     let kept = app.folder.as_ref().and_then(|root| book(root, &p.deck_id)).and_then(|book| book.by_id(&p.id).cloned());
     if kept.as_ref().is_none_or(|kept| kept.state == OPEN) {
-        let tools::Decided { made, said } = tools::apply_proposal(app, &p);
+        let said = tools::apply_proposal(app, &p);
         app.with(|ai: &mut AiState, _| {
-            if made {
-                ai.made.insert(p.id.clone());
-            }
             ai.applied.insert(p.id, said);
         });
     }

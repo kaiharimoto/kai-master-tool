@@ -14,14 +14,14 @@ use neue_core::ai::code::admission::Admission;
 use neue_core::ai::code::code_critic::Verdict;
 use neue_core::ai::code::code_package::{self, CodePackage};
 use neue_core::ai::crew::crew_fold::TaskState;
-use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
+use neue_core::ai::helping::{Asker, Ending, Models, Plain, Question, Takes, Watched};
 use neue_core::ai::providers::providers;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
 use neue_core::json::{Element, Object, parse};
 use neue_core::kotlinx;
 use neue_net::live::{Place, Stop};
 use neue_profile::{DataRoot, Scratch};
-use scripted::{Model, Round, Ticking, Tools, answer as says};
+use scripted::{Model, Round, Ticking, Tools, answer as says, finished};
 use server::{answer, server};
 
 mod crew_room;
@@ -259,6 +259,46 @@ fn a_command_line_app_reaches_the_critic_s_one_tool_through_a_server_of_its_own(
         assert!(!said.gate.ok);
         assert_eq!(*served.lock().expect("served"), Some(own), "{provider}");
     }
+}
+
+/// Words asked for by themselves have no tool and nothing of the conversation, and one cut short is no answer.
+#[test]
+fn words_are_written_in_one_request_with_no_tool_or_not_at_all() {
+    let room = Room::new();
+    let asks =
+        Plain { traced: ("chapter-pass", "writing-pass"), system: "Copyedit.".into(), words: "A passage.".into() };
+    let by = asker(Some("c-1"));
+    let writes = |round: Round| room.reaching(vec![round], "", &[]).writes(&by, &asks, &Ending::default());
+    let said: Round = Box::new(|request, _, emit| {
+        assert_eq!((request.system.as_str(), request.model.as_str()), ("Copyedit.", "scripted"));
+        assert_eq!((request.effort.as_str(), request.max_turns, request.server_web), ("low", Some(1), false));
+        assert!(request.tools.is_empty());
+        assert_eq!(request.history.iter().map(neue_core::ai::chat::ChatTurn::text).collect::<Vec<_>>(), ["A passage."]);
+        emit(finished(StopReason::End, vec![Part::of_text("{}")]))
+    });
+    assert_eq!(writes(said), Some(Ok("{}".to_string())));
+    let cut: Round = Box::new(|_, _, emit| emit(finished(StopReason::MaxTokens, vec![Part::of_text("{\"1\":")])));
+    assert_eq!(writes(cut), Some(Err("The assistant did not finish the draft. Try again.".to_string())));
+    let none: Round = Box::new(|_, _, emit| emit(finished(StopReason::End, Vec::new())));
+    assert_eq!(writes(none), Some(Err("No draft was returned. Try again.".to_string())));
+    let failed: Round =
+        Box::new(|_, _, emit| emit(BackendEvent::Failed { message: "Refused.".into(), auth: true, retryable: false }));
+    assert_eq!(writes(failed), Some(Err("Refused.".to_string())));
+    // Each is a run of its own in the traces.
+    let kept = room.traces.recent();
+    assert!(kept.iter().all(|run| run.mode == "chapter-pass" && run.session == "writing-pass"), "{kept:?}");
+    assert_eq!(kept.len(), 4);
+    let ending = Ending::default();
+    let ends = ending.clone();
+    let stopped = std::thread::scope(|scope| {
+        let asking = scope.spawn(|| room.reaching(vec![hangs()], "", &[]).writes(&by, &asks, &ending));
+        std::thread::sleep(Duration::from_millis(20));
+        ends.end();
+        asking.join().expect("over")
+    });
+    assert_eq!(stopped, None);
+    let nobody = room.reaching(Vec::new(), "", &[]).writes(&asker(None), &asks, &Ending::default());
+    assert_eq!(nobody, Some(Err("No connection is set up.".to_string())));
 }
 
 fn a_hand(light: bool) -> Question {
