@@ -119,7 +119,7 @@ object DiagnosticBundle {
     /** The zip: [about] as `about.txt`, then [files], each read as text with [scrub]'s folders and addresses and every key of
      * [secrets] taken out, and what [KeyScrub] leaves out. */
     fun zip(dataDir: File, about: String, scrub: PathScrub = scrubFor(dataDir), secrets: Collection<String> = SecretStore.values()): ByteArray {
-        fun clean(text: String) = scrub.scrub(KeyScrub.scrub(Withheld.keys(text, secrets)))
+        fun clean(text: String) = scrub.scrub(KeyScrub.whole(Withheld.keys(text, secrets)))
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { z ->
             z.putNextEntry(ZipEntry("about.txt"))
