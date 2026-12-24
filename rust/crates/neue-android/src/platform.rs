@@ -233,11 +233,12 @@ pub fn keystore(open: bool, bytes: &[u8]) -> Option<Vec<u8>> {
     made.ok().flatten()
 }
 
-/// `Keys.lost()`: whether the Keystore answered and holds no key of the app's. One that would not answer has lost nothing.
-pub fn keystore_lost() -> bool {
+/// `Keys.lost(kept)`: whether the Keystore answered and can never open `kept`. One that would not answer has lost nothing.
+pub fn keystore_lost(kept: &[u8]) -> bool {
     let (Ok(vm), Some(keys)) = (JavaVM::singleton(), KEYS.get()) else { return false };
     let lost = vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
-        env.call_static_method(keys, jni_str!("lost"), jni_sig!("()Z"), &[])?.z()
+        let kept = env.byte_array_from_slice(kept)?;
+        env.call_static_method(keys, jni_str!("lost"), jni_sig!("([B)Z"), &[JValue::Object(&kept)])?.z()
     });
     lost.unwrap_or(false)
 }

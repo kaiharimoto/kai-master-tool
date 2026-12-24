@@ -782,6 +782,9 @@ fn hosted(
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
+    if secrets.as_ref().is_some_and(|secrets| neue_pages::saved_keys::looked_at(&mut host.app, secrets)) {
+        crashes::event("the saved keys cannot be read: nothing is written over them");
+    }
     // One tunnel for both doors that friends and Claude may come in by: neither stops it while the other wants it.
     let tunnel = secrets.clone().filter(|_| own).map(lounge::tunnel);
     neue_runs::logs_to(crashes::event);

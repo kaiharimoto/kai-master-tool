@@ -550,7 +550,7 @@ pub fn follow(app: &mut App) -> bool {
             Told::Working(doing) => app.with(|backups: &mut Backups, _| backups.working = doing),
             Told::Changed => reread(app),
             Told::Note(words) => app.note(words),
-            Told::Lasting(words) => app.notes.say(Note::new(words).lasting(READ_IN)),
+            Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes }),
             Told::Restored(backup, said) => {
                 let settings = put_settings(app, &backup);
