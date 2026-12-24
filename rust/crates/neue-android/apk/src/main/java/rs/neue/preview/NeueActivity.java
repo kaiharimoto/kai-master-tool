@@ -270,7 +270,7 @@ public final class NeueActivity extends GameActivity {
             if (granted) {
                 photo();
             } else {
-                Rust.answered(PHOTO, CANCELLED, "", "");
+                Rust.answered(PHOTO, NO_CAMERA, "", "");
             }
         });
         takePicture = registerForActivityResult(new ActivityResultContracts.TakePicture(), taken -> off(() -> photographed(taken)));
