@@ -925,3 +925,13 @@ decisions are at the top of each section, each with its date (UTC).
   most. The bound of two stays for every other pixel: the difference is how that processor rounds inside Skia, and nothing drawn changes.
 - **What Kotlin waits for before it restarts is all here** (R7.12 and R7.8's last windows): `neue-host/tests/waits.rs` holds the list to Kotlin's whole,
   with no exception left.
+- **The nine pictures of the takes' windows are not compared on every push**: about ten more minutes on a job for a part of Kotlin's app that no longer
+  moves. `tools/rust/page_shots.py takes --check` is run by hand before a Kotlin release.
+- **The FFmpeg that is shipped is asked for a real video on every desk of the Rust release**, in its trial too, by the encoders the app itself asks for
+  there. A pretend camera stands in on Linux and the Mac alone.
+- **The format is checked on Linux alone.** There are now more source files than one command line of Windows's holds, and they read the same everywhere.
+- **`neue-runs` may name the operator, in one file** (`desk_crews.rs`) that is in no phone's build. The law that keeps Ai's code from reaching Claude's
+  door names that file, and not the crate.
+- **No chip for a card's other artworks is built in the Rust app**: Kotlin has shown none since 1.0.89, on kai's word. CLAUDE.md and NEUE.md said it did.
+- **A deck that is deleted stops the study of a course for it**, in both apps, before its files go (B342): the study had gone on, spent on the person's
+  connection, and written the deleted deck's guide again. The course can then be pointed at another deck.
