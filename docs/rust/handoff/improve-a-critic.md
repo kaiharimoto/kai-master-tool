@@ -271,3 +271,6 @@ security session's.
   One small fault its mend brought: an answer after a stop leaves the panel saying a tool is at work (`tools/improve/attack-late-answer.patch`).
 - **06:54 UTC.** R6.7c's record is `docs/improve/record-r67c.md`. Writing it showed that the yes of 06:49 went out with the World's tools
   (`world.rs`) not read. They are now, and asked about 40 odd calls (`tools/improve/attack-world.patch`): no fault, the yes stands.
+- **07:25 UTC. R6.7d, round 2** (`rust-work/r64b-studying`, `2f27f5653`): **yes, to join.** The mends are read whole, neue-ai's tests pass, and the
+  eleven mistakes that got through in round 1 are each caught. One must before the crews are wired to the window: sent to its builder and
+  the lead by message, and not written here until it is mended.
