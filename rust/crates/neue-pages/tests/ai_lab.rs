@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::ai::{Made, open};
+use common::ai::{Made, called, open};
 use common::window::Window;
 use neue_core::ai::lab::lab_judge::Pick;
 use neue_core::ai::lab::lab_log::{self, LabEvent};
@@ -171,7 +171,7 @@ fn picks(w: &Window) -> Vec<Pick> {
     kotlinx::decode(&text, &LabPaths::JSON).expect("picks")
 }
 
-const COMPARE: &str = "settings:lab:compare:0";
+const COMPARE: &str = "settings:lab:compare:paper";
 
 #[test]
 fn a_pair_is_picked_by_one_tap_and_its_ways_are_never_named() {
@@ -202,9 +202,10 @@ fn a_pair_is_picked_by_one_tap_and_its_ways_are_never_named() {
     let said: Vec<(&str, &str)> = log.iter().map(|e| (e.run.as_str(), e.words.as_str())).collect();
     assert_eq!(said, [("pair 0", "not now"), ("pair 0", "a book chosen"), ("pair 1", "a book chosen")]);
     // The books chosen offer the chapters their runs wrote, never the one they were handed.
-    until(&mut w, |w| w.has("ai:lab:keep:3"));
-    assert!(!w.says("The old start") && !w.has("ai:lab:keep:4"));
-    w.click("ai:lab:keep:0");
+    until(&mut w, |w| called(w, "ai:lab:keep:").len() == 4);
+    assert!(!w.says("The old start"));
+    let keep = called(&w, "ai:lab:keep:")[0].clone();
+    w.click(&keep);
     assert!(w.mentions("A trial's chapter in your guide"));
     assert_eq!(kept(&w, "lab/kept.jsonl"), None, "nothing reaches the guide yet");
     w.click("ai:lab:close");
@@ -212,11 +213,23 @@ fn a_pair_is_picked_by_one_tap_and_its_ways_are_never_named() {
 }
 
 #[test]
+fn picks_that_do_not_read_are_never_written_over() {
+    let mut w = asked("lab");
+    let path = "lab/trials/paper/picks.json";
+    write(&w, path, "[{\"pair\":0,\"le");
+    w.click(COMPARE);
+    w.click("ai:lab:left");
+    assert!(w.mentions("Your pick could not be kept") && w.says("Pair 1"));
+    assert_eq!(kept(&w, path).as_deref(), Some("[{\"pair\":0,\"le"));
+}
+
+#[test]
 fn a_chapter_kept_already_says_so() {
     let mut w = asked("lab-picked");
     w.click(COMPARE);
     assert!(w.says("Pair 2") && w.mentions("1 to compare."));
-    assert!(w.has("ai:lab:keep:0") && w.has("ai:lab:undo:1") && w.says("Kept"));
+    assert_eq!(called(&w, "ai:lab:keep:"), ["ai:lab:keep:01-short:Going second, short"]);
+    assert!(w.has("ai:lab:undo:01-short:What to side") && w.says("Kept"));
 }
 
 #[test]

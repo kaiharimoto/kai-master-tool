@@ -23,7 +23,7 @@ const CLOSE: &str = "ai:seminars:close";
 const RECORD: &str = "ai:seminars:record";
 const BACK: &str = "ai:seminars:back";
 const TEACH: &str = "ai:seminars:teach";
-/// What each action of a seminar begins with, then its place; and a duel's of the one read.
+/// What each action of a seminar begins with, then its deck and its id; and a duel's of the one read, then the duel's id.
 const READ: &str = "ai:seminars:read:";
 const WRITE: &str = "ai:seminars:write:";
 const SOUND: &str = "ai:seminars:sound:";
@@ -81,17 +81,19 @@ impl Seminars {
     }
 
     fn at(&self, name: &str, lead: &str) -> Option<&Entry> {
-        self.entries.get(name.strip_prefix(lead)?.parse::<usize>().ok()?)
+        let (deck, id) = name.strip_prefix(lead)?.rsplit_once('/')?;
+        self.entries.iter().find(|e| e.seminar.deck == deck && e.seminar.id == id)
     }
 
-    fn row(&self, kit: &Kit, app: &App, i: usize, e: &Entry) -> Node {
+    fn row(&self, kit: &Kit, app: &App, e: &Entry) -> Node {
         let (s, plain) = (&e.seminar, ActionStyle::default());
+        let name = |of: &str| format!("{of}{}/{}", s.deck, s.id);
         let head = vec![
             kit.words(called(s), true, false),
             kit.label(&clock(s.duration_ms), true),
             kit.label(&day(app, s.started_at), true),
         ];
-        let act = |says: &str, of: &str| kit.action(says, plain).pressing(Press::new(format!("{of}{i}")));
+        let act = |says: &str, of: &str| kit.action(says, plain).pressing(Press::new(name(of)));
         let mut ways = vec![act("Read", READ)];
         if e.sound > 0 {
             let (says, tip) = match s.transcription.state.as_str() {
@@ -99,13 +101,13 @@ impl Seminars {
                 PARTIAL => ("Go on writing out", "Write out what you said, on this computer"),
                 _ => ("Write out", "Write out what you said, on this computer"),
             };
-            ways.push(kit.action(says, plain).pressing(Press::new(format!("{WRITE}{i}")).tip(tip, None)));
+            ways.push(kit.action(says, plain).pressing(Press::new(name(WRITE)).tip(tip, None)));
             let tip = "Delete the sound from this computer; the text is kept";
-            ways.push(kit.action("Delete sound", plain).pressing(Press::new(format!("{SOUND}{i}")).tip(tip, None)));
+            ways.push(kit.action("Delete sound", plain).pressing(Press::new(name(SOUND)).tip(tip, None)));
         }
         if self.confirming.as_ref() == Some(&key(s)) {
             let primary = ActionStyle { primary: true, ..plain };
-            ways.push(kit.action("Delete it for good", primary).pressing(Press::new(format!("{REALLY}{i}"))));
+            ways.push(kit.action("Delete it for good", primary).pressing(Press::new(name(REALLY))));
             ways.push(act("Keep it", KEEP));
         } else {
             ways.push(act("Delete", DELETE));
@@ -127,9 +129,9 @@ impl Seminars {
             let label = kit.label("Its duels", false);
             let mut row = vec![label.outside(vec![Modifier::Padding(0, 0, kit.px((grid.unit * 2) as f32), 0)])];
             let goes = ActionStyle { goes: true, ..ActionStyle::default() };
-            row.extend((0..duels.len()).map(|i| {
+            row.extend(duels.iter().enumerate().map(|(i, id)| {
                 let tip = "Open it on the Duel page as a replay; Keep puts it in the library";
-                let press = Press::new(format!("{DUEL}{i}")).tip(tip, None);
+                let press = Press::new(format!("{DUEL}{id}")).tip(tip, None);
                 kit.action(&format!("Duel {}", i + 1), goes).pressing(press)
             }));
             let below = Modifier::Padding(0, 0, 0, kit.px(grid.line as f32));
@@ -161,7 +163,7 @@ impl Seminars {
     fn plays(&self, app: &mut App, name: &str) -> bool {
         let Some((s, _)) = &self.open else { return false };
         let duels = self.entries.iter().find(|e| key(&e.seminar) == key(s)).map(|e| &e.duels);
-        let id = name.strip_prefix(DUEL).and_then(|i| duels?.get(i.parse::<usize>().ok()?));
+        let id = name.strip_prefix(DUEL).and_then(|id| duels?.iter().find(|duel| *duel == id));
         let Some((id, root)) = id.zip(app.folder.as_ref()) else { return false };
         let text = root.read(&paths::duel(&s.deck, &s.id, id)).ok().and_then(|text| String::from_utf8(text).ok());
         let game = text.and_then(|text| DuelCodec::decode(&text)).and_then(|record| DuelGame::of(&record).ok());
@@ -228,7 +230,7 @@ impl Dialog for Seminars {
             let none = format!("None yet. Record one from here, the palette, or {name}'s panel.");
             parts.push(kit.words(&none, false, false));
         }
-        parts.extend(self.entries.iter().enumerate().map(|(i, e)| self.row(kit, app, i, e)));
+        parts.extend(self.entries.iter().map(|e| self.row(kit, app, e)));
         Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, parts).with(Modifier::FillMaxWidth))
     }
 

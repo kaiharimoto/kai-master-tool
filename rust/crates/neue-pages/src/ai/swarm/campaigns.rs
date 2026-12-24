@@ -12,6 +12,8 @@ use crate::work::{Came, Work};
 
 /// One campaign that goes on or waits.
 pub struct Standing {
+    /// Its folder's name.
+    pub id: String,
     /// The deck it studies.
     pub deck: String,
     /// Whether its log says it runs.
@@ -49,6 +51,7 @@ fn standing(root: &DataRoot, zone: fn(i64) -> i64, now: i64) -> Vec<Standing> {
         let spent = warn_words(&warn_read(&view, &day(now), campaign.warn_at));
         let (running, ended) = (view.running().count(), view.ended().count());
         (view.state != STOPPED).then(|| Standing {
+            id: id.clone(),
             line: format!(
                 "{}: {} \u{b7} {running} running \u{b7} {ended} ended \u{b7} {spent}",
                 campaign.name, view.state

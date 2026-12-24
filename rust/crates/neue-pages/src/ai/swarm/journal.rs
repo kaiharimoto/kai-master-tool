@@ -22,14 +22,15 @@ use crate::shell::{After, App, Dialog};
 use crate::work::{Came, Work};
 
 const CLOSE: &str = "ai:journal:close";
-/// What each action of an entry begins with, then its place.
+/// What each action of an entry begins with, then its number and its campaign: never its place, which another takes as the
+/// journal is read again.
 const UNDO: &str = "ai:journal:undo:";
 const KEEP: &str = "ai:journal:keep:";
 const AGREE: &str = "ai:journal:agree:";
 const TAP: &str = "ai:journal:good:";
 const NOT: &str = "ai:journal:bad:";
 
-/// The most entries shown.
+/// The most entries shown, but for those held for the person, which are shown whatever their age.
 const MOST: usize = 200;
 
 const OUTCOMES: [JournalOutcome; 5] = [
@@ -43,6 +44,8 @@ const OUTCOMES: [JournalOutcome; 5] = [
 struct Journal {
     /// Each draft's latest decision, the newest first.
     standing: Rc<Vec<JournalEntry>>,
+    /// Whether it has been read at all.
+    read: bool,
     said: String,
     reading: Option<Work<Vec<JournalEntry>>>,
 }
@@ -78,7 +81,7 @@ fn standing(root: &DataRoot) -> Vec<JournalEntry> {
 
 /// The journal opened.
 pub fn open(app: &mut App) {
-    let mut journal = Journal { standing: Rc::default(), said: String::new(), reading: None };
+    let mut journal = Journal { standing: Rc::default(), read: false, said: String::new(), reading: None };
     journal.read(app);
     app.open_dialog(journal);
 }
@@ -100,11 +103,14 @@ impl Journal {
         self.reading = Work::begin("ai-journal", app.waker.clone(), move |_, tell| tell.say(standing(&root))).ok();
     }
 
+    /// The entry an action named `lead` and the rest is of.
     fn at(&self, name: &str, lead: &str) -> Option<&JournalEntry> {
-        self.standing.get(name.strip_prefix(lead)?.parse::<usize>().ok()?)
+        let (n, campaign) = name.strip_prefix(lead)?.split_once(':')?;
+        let n: i32 = n.parse().ok()?;
+        self.standing.iter().find(|entry| entry.n == n && entry.campaign == campaign)
     }
 
-    fn entry(kit: &Kit, i: usize, e: &JournalEntry) -> Node {
+    fn entry(kit: &Kit, e: &JournalEntry) -> Node {
         let words = |said: &str| kit.words(said, false, false);
         let mut about = format!("{} by {}", routes::capital(e.outcome.word()), e.by.words());
         if e.same_model {
@@ -125,7 +131,9 @@ impl Journal {
         }
         let mut ways = Vec::new();
         let mut way = |says: &str, of: &str| {
-            ways.push(kit.action(says, ActionStyle::default()).pressing(Press::new(format!("{of}{i}"))));
+            ways.push(
+                kit.action(says, ActionStyle::default()).pressing(Press::new(format!("{of}{}:{}", e.n, e.campaign))),
+            );
         };
         // One held whose undo was kept may be undone here too.
         if e.outcome == JournalOutcome::Kept || (e.outcome == JournalOutcome::Held && !e.undo.is_empty()) {
@@ -165,13 +173,23 @@ impl Dialog for Journal {
         if !kotlin::is_blank(&self.said) {
             head.push(kit.words(&self.said, false, true));
         }
-        if self.standing.is_empty() {
+        if !self.read && self.reading.is_some() {
+            head.push(kit.words("Reading it\u{2026}", false, true));
+        } else if self.standing.is_empty() {
             let none = "Nothing decided yet. Start a unit from Settings \u{203a} Ai \u{203a} Heavy Swarm.";
             head.push(kit.words(none, false, true));
         }
-        let entries = self.standing.iter().take(MOST).enumerate().map(|(i, entry)| Self::entry(kit, i, entry));
+        let all = self.standing.iter().enumerate();
+        let shown = all.filter(|(i, entry)| *i < MOST || entry.outcome == JournalOutcome::Held);
+        let entries: Vec<Node> = shown.map(|(_, entry)| Self::entry(kit, entry)).collect();
+        // Kotlin stops there and says nothing, and one held behind them had no Keep anywhere.
+        let left = self.standing.len() - entries.len();
+        if left > 0 {
+            let s = if left == 1 { " is" } else { "s are" };
+            head.push(kit.words(&format!("{left} older decision{s} not shown."), false, true));
+        }
         let line = kit.px(tokens().grid.line as f32);
-        Some(form(kit, vec![Node::column(0, Bias::START, head), Node::column(line, Bias::START, entries.collect())]))
+        Some(form(kit, vec![Node::column(0, Bias::START, head), Node::column(line, Bias::START, entries)]))
     }
 
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
@@ -202,8 +220,12 @@ impl Dialog for Journal {
     }
 
     fn lives(&mut self, _: &mut App, _: bool, _: i64) -> bool {
-        let Some(Came::Found(standing)) = self.reading.as_ref().and_then(Work::next) else { return false };
-        self.standing = Rc::new(standing);
+        match self.reading.as_ref().and_then(Work::next) {
+            Some(Came::Found(standing)) => self.standing = Rc::new(standing),
+            Some(Came::Died(_)) => self.said = "The journal could not be read.".to_string(),
+            _ => return false,
+        }
+        self.read = true;
         true
     }
 }

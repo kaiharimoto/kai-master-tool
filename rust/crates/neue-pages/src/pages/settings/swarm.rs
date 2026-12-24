@@ -15,7 +15,7 @@ use crate::shell::App;
 const LINE: &str = "settings:swarm:line";
 const START: &str = "settings:swarm:start";
 const JOURNAL: &str = "settings:swarm:journal";
-/// What each action of a campaign begins with, then its place.
+/// What each action of a campaign begins with, then its id.
 const PAUSE: &str = "settings:swarm:pause:";
 const GO_ON: &str = "settings:swarm:go:";
 const STOP: &str = "settings:swarm:stop:";
@@ -82,10 +82,10 @@ impl Sheet<'_> {
         let standing = self.app.held::<Campaigns>().map_or(&[][..], |campaigns| &campaigns.standing);
         let mut parts = Vec::new();
         let plain = ActionStyle::default();
-        for (i, one) in standing.iter().enumerate() {
+        for one in standing {
             let (says, does) = if one.running { ("Pause", PAUSE) } else { ("Go on", GO_ON) };
             let ways = [(says, does), ("Stop", STOP)]
-                .map(|(says, does)| kit.action(says, plain).pressing(Press::new(format!("{does}{i}"))));
+                .map(|(says, does)| kit.action(says, plain).pressing(Press::new(format!("{does}{}", one.id))));
             parts.push(kit.words(&one.line, false, false));
             parts.push(Node::row(self.px(8.0), Bias::START, ways.into()));
         }

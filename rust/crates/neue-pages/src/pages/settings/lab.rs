@@ -14,7 +14,7 @@ use crate::desk::{Input, Outcome};
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Held};
 
-/// Comparing a trial's books, by the trial's place.
+/// Comparing a trial's books, by the trial's id.
 const COMPARE: &str = "settings:lab:compare:";
 /// The budget's fields: a run's and a day's tokens, in millions, and dollars, then the dollars of them all.
 const FIELDS: [&str; 5] = [
@@ -160,9 +160,9 @@ pub(super) fn chose(app: &mut App, name: &str) -> Option<Outcome> {
         app.with(|typed: &mut Typed, _| typed.writing = Some(Writing::new(name, &text, false)));
         return Some(Outcome::done());
     }
-    let at: usize = name.strip_prefix(COMPARE)?.parse().ok()?;
-    let id = app.held::<Lab>()?.trials.get(at)?.id.clone();
-    pick::open(app, &id);
+    let id = name.strip_prefix(COMPARE)?;
+    app.held::<Lab>()?.trial(id)?;
+    pick::open(app, id);
     Some(Outcome::done())
 }
 
@@ -227,11 +227,11 @@ impl Sheet<'_> {
     /// The trials whose books wait to be compared.
     pub(super) fn trials(&mut self) {
         let trials = self.app.held::<Lab>().map_or(&[][..], |lab| &lab.trials);
-        for (i, trial) in trials.iter().enumerate().filter(|(_, trial)| !trial.open.is_empty()) {
+        for trial in trials.iter().filter(|trial| !trial.open.is_empty()) {
             let (open, arms) = (trial.open.len(), trial.arms.join(" and "));
             let help = format!("{arms}: {open} pairs of books for you to compare. {}", trial.why);
             let opens = ActionStyle { opens: true, ..ActionStyle::default() };
-            let compare = self.action(&format!("{COMPARE}{i}"), "Compare", opens, None);
+            let compare = self.action(&format!("{COMPARE}{}", trial.id), "Compare", opens, None);
             self.row(&format!("Trial {}", trial.id), kotlin::trim(&help), None, compare);
         }
     }

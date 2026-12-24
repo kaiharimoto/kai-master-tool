@@ -16,6 +16,7 @@ use neue_core::kotlinx::{self, Typed};
 use neue_core::prep::prep_plan;
 use neue_profile::DataRoot;
 
+use crate::ai::stored;
 use crate::shell::{App, Held};
 use crate::work::{Came, Work};
 
@@ -174,11 +175,13 @@ impl Lab {
         self.trials.iter().find(|trial| trial.id == id)
     }
 
-    /// The person's choice on a pair (`pick`), kept: a run for the better, none for not now. Whether it could be.
+    /// The person's choice on a pair (`pick`), kept: a run for the better, none for not now. Whether it could be: picks that are
+    /// there and do not read are never written over.
     fn picks(&mut self, app: &App, trial: &str, pick: Pick) -> bool {
         let Some(root) = &app.folder else { return false };
         let (pair, chosen) = (pick.pair, pick.chosen.is_some());
-        let mut all = picks(root, trial);
+        let read = |text: &str| kotlinx::decode::<Vec<Pick>>(text, &LabPaths::JSON).unwrap_or_default();
+        let Some(mut all) = stored::to_change(root, &at(&LabPaths::picks(trial)), read) else { return false };
         all.retain(|p| p.pair != pair);
         all.push(Pick { at: crate::library::now(), ..pick });
         all.sort_by_key(|p| p.pair);

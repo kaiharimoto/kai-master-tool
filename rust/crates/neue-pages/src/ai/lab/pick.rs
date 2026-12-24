@@ -23,7 +23,7 @@ const READ: &str = "ai:lab:read";
 const READS_LEFT: &str = "ai:lab:reads:left";
 const READS_RIGHT: &str = "ai:lab:reads:right";
 const WHY: &str = "ai:lab:why";
-/// What keeping a chapter, and undoing one kept, begin with, then its place.
+/// What keeping a chapter, and undoing one kept, begin with, then the run and its title.
 const KEEP: &str = "ai:lab:keep:";
 const UNDO: &str = "ai:lab:undo:";
 
@@ -66,7 +66,7 @@ impl Picking {
     fn chooses(&mut self, app: &mut App, run: Option<String>, pick: Pick) {
         let pick = Pick { chosen: run, why: kotlin::trim(&self.why).to_string(), reads: self.reads.clone(), ..pick };
         if !app.with(|lab: &mut Lab, app| lab.picks(app, &self.trial, pick)) {
-            app.note("Your pick could not be kept");
+            app.note("Your pick could not be kept: what was picked before does not read, or cannot be written over");
         }
         let now = self.now(app).map(|pick| pick.pair);
         self.fresh(now);
@@ -76,17 +76,20 @@ impl Picking {
         let about = "Drafts from the books you chose, a chapter at a time: Keep puts it in your guide, checked as the guide \
                      checks every chapter (a chapter you have is replaced only if you have not changed it since); Undo puts back \
                      what was there. The other book's draft stays in the lab beside it.";
-        let row = |(i, offer): (usize, &super::Offer)| {
+        let row = |offer: &super::Offer| {
             let mut parts = vec![kit.words(&offer.title, false, false)];
             let (says, does) = if offer.kept { ("Undo", UNDO) } else { ("Keep in my guide", KEEP) };
             if offer.kept {
                 parts.push(kit.words("Kept", false, true));
             }
-            parts.push(kit.action(says, ActionStyle::default()).pressing(Press::new(format!("{does}{i}"))));
+            parts.push(
+                kit.action(says, ActionStyle::default())
+                    .pressing(Press::new(format!("{does}{}:{}", offer.run, offer.title))),
+            );
             Node::row(kit.px(12.0), Bias::CENTER, parts).with(Modifier::FillMaxWidth)
         };
         let mut parts = vec![kit.words(about, false, false)];
-        parts.extend(trial.offers.iter().enumerate().map(row));
+        parts.extend(trial.offers.iter().map(row));
         parts
     }
 }

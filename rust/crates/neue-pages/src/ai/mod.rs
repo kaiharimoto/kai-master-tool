@@ -23,6 +23,7 @@ pub mod rows;
 pub mod run;
 pub mod seminar;
 mod state;
+mod stored;
 pub mod swarm;
 mod talk;
 pub mod tune;

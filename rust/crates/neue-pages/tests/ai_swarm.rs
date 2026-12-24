@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::ai::{Made, connection, open};
+use common::ai::{Made, called, connection, open};
 use common::window::Window;
 use neue_core::ai::feedback;
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
@@ -110,9 +110,9 @@ fn a_campaign_says_what_its_log_says() {
         w.said()
     );
     assert!(w.mentions("Paused one: paused") && !w.mentions("Over:"));
-    assert!(w.has("settings:swarm:pause:0") && w.has("settings:swarm:go:1") && !w.has("settings:swarm:stop:2"));
+    assert!(w.has("settings:swarm:pause:a") && w.has("settings:swarm:go:b") && !w.has("settings:swarm:stop:c"));
     let before = kept(&w, &format!("ai/{}", swarm_paths::log("a")));
-    for press in ["settings:swarm:pause:0", "settings:swarm:go:1", "settings:swarm:stop:0"] {
+    for press in ["settings:swarm:pause:a", "settings:swarm:go:b", "settings:swarm:stop:a"] {
         w.click(press);
         assert!(w.mentions("A campaign of Heavy Swarm"));
     }
@@ -215,7 +215,7 @@ fn the_journal_opens_when_the_holder_is_built_after_the_dialog_first_drew() {
     memory(&mut w);
     w.click("settings:swarm:journal");
     assert!(w.has("ai:journal:close"));
-    assert!(w.mentions("Nothing decided yet."));
+    until(&mut w, |w| w.mentions("Nothing decided yet."));
     w.click("ai:journal:close");
     assert!(!w.has("ai:journal:close"));
 }
@@ -243,9 +243,8 @@ fn each_decision_says_who_made_it_and_what_may_be_done_with_it() {
     assert!(w.mentions("Reason 4") && !w.mentions("Reason 5"), "four reasons and no more");
     assert!(w.says("Your words: Too thin"));
     assert!(!w.mentions("Draft 4"), "what waits is no decision");
-    // Refused, undone, kept: down the page.
-    let has = |of: &str| (0..4).filter(|i| w.has(&format!("ai:journal:{of}:{i}"))).collect::<Vec<_>>();
-    assert_eq!((has("undo"), has("keep"), has("agree")), (vec![2], vec![1], vec![0, 1, 2]));
+    let has = |of: &str| (1..5).filter(|n| w.has(&format!("ai:journal:{of}:{n}:one"))).collect::<Vec<_>>();
+    assert_eq!((has("undo"), has("keep"), has("agree")), (vec![1], vec![3], vec![1, 2, 3]));
 }
 
 #[test]
@@ -255,22 +254,51 @@ fn agreeing_and_tapping_are_kept_and_nothing_else_is() {
     until(&mut w, |w| w.mentions("Draft 1"));
     let path = format!("ai/{}", swarm_paths::journal("one"));
     let before = self::kept(&w, &path);
-    w.click("ai:journal:undo:0");
+    w.click("ai:journal:undo:1:one");
     assert!(w.mentions("Undoing what the advisor kept"));
     assert_eq!(self::kept(&w, &path), before);
-    w.click("ai:journal:agree:0");
+    w.click("ai:journal:agree:1:one");
     assert!(w.says("Marked as looked at."));
     let all = keep_journal::read(Some(&self::kept(&w, &path)));
     assert_eq!((all.len(), all[1].agrees, all[1].n), (2, Some(1), 2));
-    w.click("ai:journal:good:0");
+    w.click("ai:journal:good:1:one");
     assert!(w.says("Marked good."));
-    w.click("ai:journal:bad:0");
+    w.click("ai:journal:bad:1:one");
     assert!(w.says("Marked not good."));
     let taps = self::kept(&w, &format!("ai/{}", feedback::FILE));
     let taps = feedback::read(Some(&taps));
     let said: Vec<(&str, &str)> = taps.iter().map(|tap| (tap.target.as_str(), tap.kind.as_str())).collect();
     let target = feedback::swarm("one", 1);
     assert_eq!(said, [(target.as_str(), feedback::GOOD), (target.as_str(), feedback::NOT_GOOD)]);
+}
+
+#[test]
+fn what_is_held_is_shown_whatever_its_age_and_what_is_not_is_counted() {
+    let (mut w, _) = window();
+    let of = |n: i32| decided(n, i64::from(n), if n == 1 { JournalOutcome::Held } else { JournalOutcome::Refused });
+    let entries: Vec<JournalEntry> = (1..=205).map(of).collect();
+    journal(&mut w, &entries);
+    until(&mut w, |w| w.mentions("Draft 205"));
+    assert!(w.says("4 older decisions are not shown."), "{:?}", w.said());
+    let at = |n: i32| called(&w, &format!("ai:journal:agree:{n}:one")).len();
+    assert_eq!((at(6), at(5), at(1)), (1, 0, 1));
+}
+
+#[test]
+fn a_press_is_of_the_decision_it_was_drawn_on() {
+    let (mut w, _) = window();
+    journal(&mut w, &[decided(1, 10, JournalOutcome::Kept)]);
+    until(&mut w, |w| w.mentions("Draft 1"));
+    // Another campaign's own first decision, newer than it.
+    let other =
+        JournalEntry { campaign: "two".into(), title: "Another's".into(), ..decided(1, 20, JournalOutcome::Kept) };
+    let path = format!("ai/{}", swarm_paths::journal("two"));
+    write(&w, &path, &format!("{}\n", keep_journal::line(&other).expect("a line")));
+    w.click("ai:journal:agree:1:one");
+    until(&mut w, |w| w.mentions("Another's"));
+    w.click("ai:journal:agree:1:one");
+    let mine = keep_journal::read(Some(&self::kept(&w, &format!("ai/{}", swarm_paths::journal("one")))));
+    assert_eq!((mine.len(), keep_journal::read(Some(&self::kept(&w, &path))).len()), (3, 1), "never the one above it");
 }
 
 #[test]
@@ -281,7 +309,7 @@ fn a_line_cut_short_costs_itself_alone() {
     write(&w, &path, &format!("{line}\n{{\"n\":2,\"at"));
     journal::open(&mut w.hands.app);
     until(&mut w, |w| w.mentions("Draft 1"));
-    w.click("ai:journal:agree:0");
+    w.click("ai:journal:agree:1:one");
     let all = keep_journal::read(Some(&self::kept(&w, &path)));
     assert_eq!(all.iter().filter(|e| e.agrees == Some(1)).count(), 1, "the agreement is on a line of its own");
 }
