@@ -493,7 +493,7 @@ impl Duels {
         }
     }
 
-    fn write_replay(&mut self, id: &str, record: &DuelRecord) -> bool {
+    pub(super) fn write_replay(&mut self, id: &str, record: &DuelRecord) -> bool {
         let text = DuelCodec::encode(record).map_err(|_| "its log does not write".to_string());
         let written = text.and_then(|text| self.store.write(&format!("{FOLDER}/{id}{ENDS}"), &text));
         if let Err(why) = &written {

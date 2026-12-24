@@ -23,6 +23,7 @@ use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
 use neue_pages::ai::AiState;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
+use neue_pages::ai::exams::Exams;
 use neue_pages::library::{civil, fixed};
 use neue_pages::lounge::center;
 use neue_pages::pages::duel::duels::Duels;
@@ -120,6 +121,7 @@ const WORK: [Work; 18] = [
     (UNITS, |app| crews::units_at_work(app).is_some()),
     ("a course study", |app| app.held::<Studies>().is_some_and(|s| s.running)),
     ("a course's exam", |app| app.held::<Studies>().is_some_and(|s| s.exam.running)),
+    ("Ai's test scores", |app| app.held::<Exams>().is_some_and(Exams::running)),
     ("a Shootout fit", |app| app.held::<Shootouts>().is_some_and(|s| s.thinking || s.versus.thinking)),
     ("a script of Ai World", |app| app.held::<Worlds>().is_some_and(|w| w.running().is_some())),
     ("a duel over the network", |app| app.held::<Duels>().is_some_and(|d| d.networked() && d.can_leave())),

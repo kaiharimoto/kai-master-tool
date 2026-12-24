@@ -64,6 +64,8 @@ const LEFT: &[&str] = &[
 pub enum Stops {
     /// The folder is the Kotlin app's own, and the switch has not come.
     NotYet,
+    /// The data folder is not there: which.
+    Away(String),
     /// There is no database: a new install, with nothing to take over.
     Nothing,
     /// Another app has it open.
@@ -84,6 +86,11 @@ impl std::fmt::Display for Stops {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotYet => write!(f, "this version does not open the app's own data yet"),
+            Self::Away(folder) => write!(
+                f,
+                "Your data folder is not there: {folder}. If it is on a drive or in a synced folder that is away, bring it back \
+                 and open Neue again. Nothing was made in its place."
+            ),
             Self::Nothing => write!(f, "there is no data here to take over"),
             Self::Open => write!(f, "Neue is already open. Close it, then try again."),
             Self::Newer(_) => {

@@ -29,13 +29,30 @@ sum=$( (sha256sum "$jar" 2> /dev/null || shasum -a 256 "$jar") | cut -d' ' -f1 |
 # The files of that one folder of the jar: none of a folder in it, and none of the bridges to Java.
 mkdir -p "$into"
 folder="org/bytedeco/ffmpeg/$system/"
-unzip -Z1 "$jar" | tr -d '\r' | while IFS= read -r name; do
+if command -v unzip > /dev/null; then
+  names() { unzip -Z1 "$jar"; }
+  bytes() { unzip -p "$jar" "$1"; }
+else
+  # Windows has no unzip, and a tar of its own that reads a zip; the tar of Git's bash does not.
+  tar=${SYSTEMROOT:-/c/Windows}/System32/tar.exe
+  names() { "$tar" -tf "$jar"; }
+  bytes() { "$tar" -xOf "$jar" "$1"; }
+fi
+names | tr -d '\r' | while IFS= read -r name; do
   own=${name#"$folder"}
   case $own in "$name" | '' | */* | *jni*) continue ;; esac
   printf '%s\n' "$name"
 done > "$work/names"
 [ -s "$work/names" ] || { echo "ffmpeg.sh: nothing for $system in the jar" >&2; exit 1; }
-while IFS= read -r name; do unzip -q -j "$jar" "$name" -d "$into"; done < "$work/names"
+while IFS= read -r name; do bytes "$name" < /dev/null > "$into/${name##*/}"; done < "$work/names"
+
+# bytedeco's Linux libraries lean on the system's, and do not look beside themselves for the ones that are there: the packages'
+# Depends name them all, and tools/rewrite/ffmpeg-linux.sh holds the packages to it.
+if [ "$system" = linux-x86_64 ]; then
+  chmod 755 "$into/ffmpeg"
+  missing=$(ldd "$into/ffmpeg" | awk '/not found/ { print $1 }' | sort -u | tr '\n' ' ')
+  [ -z "$missing" ] || { echo "ffmpeg.sh: this system has no $missing(the packages: rust/packaging/app/linux/control)" >&2; exit 1; }
+fi
 
 # A jar does not say what may be run.
 end=; [ "$system" != windows-x86_64 ] || end=.exe
