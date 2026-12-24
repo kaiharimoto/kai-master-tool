@@ -584,15 +584,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-sleep",
         file: UNTRUSTED,
-        from: "join(&format!(\"[{INVISIBLE}]*\"))",
-        to: "join(\"\")",
+        from: "            || one_line::hidden(unit)\n",
+        to: "",
         what: "a tag with an invisible letter let through",
     },
     Mutant {
         lane: "ai-sleep",
         file: UNTRUSTED,
-        from: "|&#0*60;",
-        to: "|&#60;",
+        from: "before(rest, \"0\")",
+        to: "before(rest, \"no nought\")",
         what: "a tag spelt with a padded entity let through",
     },
     Mutant {

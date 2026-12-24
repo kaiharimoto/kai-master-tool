@@ -317,7 +317,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "if (v != field && seat != null) send(LoungeWire.Table(Wire.SetWindows(v)))",
             "remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines",
-            "takeBackAsked = w.takeBackFrom?.takeIf { it != seat }",
+            "takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }",
             "if (seat == null) { d.problem = \"You are watching: sit down to play\"; return false }",
             "if (seat == null) return",
             "d.problem = \"Asked the other player to let you take it back\"",

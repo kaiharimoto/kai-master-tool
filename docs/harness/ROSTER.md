@@ -7,12 +7,12 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | The pages and the duel: R7.3, R7.5, R7.7, R7.9 to R7.11, R7.13 | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer A | The pages and the duel: R7.3, R7.5, R7.7, R7.9 to R7.11, R7.13, and R7.8b| `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
 | Reviewer C | The installs' branch (passed, `25abfb1d5`), the release workflow's patch for the new Android key (passed, `07a8340e7`), then R7.6b, then R7.10b | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
 | Reviewer B | The Kotlin app's next patches, then R7.8 | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
 | Builder | R7.9a the guide's reader, done with its 68 pictures; reads R7.8a's logic for reviewer B, then takes the tools' groups of R6.7c from the end of the table | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | R6.7a (merged), then R6.7b, reaching a model: the keys, the streamed requests and every provider of OpenAI's shape have held up (`f9cb7ca13`); Anthropic's wire and the conversation run (`916653fcf`); its hunter's findings and the helpers are next | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | R6.7b's command-line apps and the app's own MCP server | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | R6.7b, reaching a model: passed at `eb24e17c1`; the fact check and the advisor are its last pieces. Then R6.7d, crews, schedules, Sleep and Heavy Swarm, running | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | R6.7b's command-line apps and the app's own MCP server (passed but for the newest, `d673ca6cb`), then R6.7f, the phone remote | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
 | Builder | R6.7c every tool Ai has, answered: the policy and the first group at `11cd6dd61`; critic A reads it, and the security session its policy | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
 | Builder | R7.7c (merged) and R7.11 (`f4137606a`, being read); now a group edited on its row, and the questions over the groups | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
 | Builder | R7.3e (merged), then R7.5 the Mapper's page | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
@@ -34,7 +34,7 @@
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
 (session_01Sk61mQ3A3ivYMow31MKxuf) is closed: what it built stands below, and critic A reads its last mend, B624.
 
-Ready and waiting for a builder: nothing. R6.7d to R6.7f and R6.8b wait for R6.7c, and R7.8c and R7.8d for R7.8b.
+Ready and waiting for a builder: R7.7d once R7.7b has been read. R6.7e waits for R6.7c's groups, R7.3f for R6.7c, and R7.8c and R7.8d for R7.8b.
 
 **Finished and closed**: the usability of the first hour and the first deck (`usability/first-deck`, `06766ad5`). Seventeen strangers
 tried it; it holds on the desktop and the phone, its two guides are written, reviewer A found no fault, and it joins when the

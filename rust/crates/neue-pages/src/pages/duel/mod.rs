@@ -159,7 +159,10 @@ impl Duel {
     /// it.
     pub(crate) fn area(&self, kit: &Kit, app: &App, room: Room, none: impl FnOnce() -> Node) -> Node {
         let duels = app.held::<Duels>();
-        let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| online::bar(kit, d, None));
+        let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| {
+            // A friend's page has a way out of its own, so there the row stands only while something waits.
+            online::bar(kit, d, app.guest.then_some(room.width))
+        });
         let used = net.as_ref().map_or(0, |net| measure(net, Constraints::up_to(room.width, INFINITY)).bounds.height);
         let size = (room.width, (room.height - used).max(0));
         let table = duels.and_then(|d| self.play_area(kit, app, d, (room.left, room.top + used), size));

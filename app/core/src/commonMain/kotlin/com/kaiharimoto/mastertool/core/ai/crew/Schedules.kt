@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -106,7 +107,7 @@ object Schedules {
         val b = p.budget.sanitised()
         return listOf(
             "Schedule" to s.id,
-            "What" to s.brief,
+            BRIEF to s.brief,
             "How often" to "${rhythmWords(s.everyMinutes)} (${s.everyMinutes} minutes)",
             "Runs on the desk" to s.desk,
             "Profile" to "'${p.name}'",
@@ -170,8 +171,16 @@ object Schedules {
      * harmless one) — then how it runs.
      */
     fun card(s: Schedule): String = buildString {
-        fields(s).forEach { (k, v) -> appendLine(if (k == "Runs on the desk") "$k: ${s.deskName.ifBlank { "this desk" }} ($v)" else "$k: $v") }
+        fun line(k: String, v: String) = "$k: ${OneLine.flat(v, v.length)}"
+        val fields = fields(s)
+        fields.filter { it.first != BRIEF }.forEach { (k, v) ->
+            appendLine(line(k, if (k == "Runs on the desk") "${s.deskName.ifBlank { "this desk" }} ($v)" else v))
+        }
         appendLine("Each run is a new conversation, while the app is open on that computer.")
-        append("It never goes past Settings › Ai as they are at each run. Pause or delete it in Settings › Ai › Schedules.")
+        appendLine("It never goes past Settings › Ai as they are at each run. Pause or delete it in Settings › Ai › Schedules.")
+        append(line(BRIEF, s.brief))
     }
+
+    /** The brief's name on the card: whoever wrote it, it stands last and on one line, so none of it reads as a line above. */
+    private const val BRIEF = "What"
 }

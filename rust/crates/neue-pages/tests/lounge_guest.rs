@@ -478,6 +478,7 @@ fn a_phone_has_the_table_and_its_log() {
     let (mut t, _door, mut b, ash) = dealt(shape);
     roll(&mut t, &mut b, &ash);
     assert!(b.has("guest:log") && b.has("guest:concede") && b.has("guest:screen:0"), "{:?}", b.said());
+    assert!(!b.has("duel:net:leave"), "the page has a way out of its own");
     // What the other player asks has a row of its own, and is answered there.
     let drawn = |b: &Browser| b.duels().state().unwrap().seats[0].hand.len();
     let was = drawn(&b);
@@ -485,7 +486,7 @@ fn a_phone_has_the_table_and_its_log() {
     let ask = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: true, yes: false });
     ash.says(&LoungeWire::Table(lounge_wire::Table { wire: ask }));
     b.runs(&mut t);
-    assert!(drawn(&b) == was + 1 && b.says("asks to take back their last move"), "{:?}", b.said());
+    assert!(drawn(&b) == was + 1 && b.says("Ash asks to take back their last move"), "{:?}", b.said());
     b.click("duel:net:allow");
     b.runs(&mut t);
     assert_eq!(drawn(&b), was);
