@@ -132,7 +132,10 @@ fn command(kit: &Kit, short: bool) -> Node {
     }
     Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![
         Modifier::HeightIn(kit.line(), INFINITY),
-        Modifier::Press(Press::new(COMMAND).caption("Type a command")),
+        Modifier::Press(Press {
+            label: Some("Type a command".into()),
+            ..Press::new(COMMAND).caption("Type a command")
+        }),
     ])
 }
 

@@ -27,6 +27,8 @@ mod shown;
 #[cfg(test)]
 mod soak;
 mod system;
+mod talk;
+mod ways;
 mod zone;
 
 use std::sync::Arc;
@@ -94,13 +96,26 @@ enum AppEvent {
     Stopped,
     /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
     Woken,
+    /// The system's screen reader's: it began to listen, asked for something, or left.
+    Reader(accesskit_winit::WindowEvent),
+}
+
+impl From<accesskit_winit::Event> for AppEvent {
+    fn from(event: accesskit_winit::Event) -> Self {
+        // The crash report has no reader's tree of its own, so there is one window to say them of.
+        AppEvent::Reader(event.window_event)
+    }
 }
 
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
-    /// The look and the scale the triangle was last drawn in.
-    worn: Option<(Look, bool, f32)>,
+    /// The system's screen reader, once the window stands: it costs nothing until one listens.
+    reader: Option<accesskit_winit::Adapter>,
+    /// Where a reader's asks are sent from the thread they come on.
+    proxy: EventLoopProxy<AppEvent>,
+    /// The look and the scale the pointer was last drawn in, and whether it was Chessy's paw, pressed or not.
+    worn: Option<(Look, bool, f32, Option<bool>)>,
     /// Where the builder's cards come from.
     source: builder::Source,
     /// The builder, hosted.
@@ -130,9 +145,10 @@ struct App {
 /// The other window: what of [`App`] is one window's own.
 struct Beside {
     shown: Option<Shown>,
-    worn: Option<(Look, bool, f32)>,
+    worn: Option<(Look, bool, f32, Option<bool>)>,
     modifiers: ModifiersState,
     full: FullScreen,
+    covered: bool,
     stands_at: Option<Instant>,
     scale: f32,
     /// What the preview was last made for.
@@ -271,12 +287,17 @@ impl App {
         let Some(shown) = &self.shown else { return };
         let (look, high) = self.host.app.look();
         let scale = shown.window.scale_factor() as f32 * self.scale * self.host.app.settings().scale;
-        if self.worn == Some((look, high, scale)) {
+        let paw = self.host.shell.paw(&self.host.app);
+        if self.worn == Some((look, high, scale, paw)) {
             return;
         }
-        self.worn = Some((look, high, scale));
+        self.worn = Some((look, high, scale, paw));
         let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), scale);
-        if let Some(image) = cursor::triangle_image(&kit) {
+        let image = match paw {
+            Some(pressed) => cursor::paw_image(&kit, pressed),
+            None => cursor::triangle_image(&kit),
+        };
+        if let Some(image) = image {
             pointer::wear(&shown.window, event_loop, image);
         }
     }
@@ -302,6 +323,7 @@ impl App {
         std::mem::swap(&mut self.worn, &mut beside.worn);
         std::mem::swap(&mut self.modifiers, &mut beside.modifiers);
         std::mem::swap(&mut self.full, &mut beside.full);
+        std::mem::swap(&mut self.covered, &mut beside.covered);
         std::mem::swap(&mut self.stands_at, &mut beside.stands_at);
         std::mem::swap(&mut self.scale, &mut beside.scale);
         self.host.swap_windows()
@@ -350,6 +372,7 @@ impl App {
             worn: None,
             modifiers: ModifiersState::empty(),
             full: FullScreen::default(),
+            covered: false,
             stands_at: None,
             scale,
             view,
@@ -363,11 +386,15 @@ impl App {
         }
         let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon());
         let window = place::placed(window, self.host.app.settings().window.as_ref(), &place::screens(event_loop));
-        self.shown = Shown::open(event_loop, window);
+        // Out of sight until the system's accessibility is told of it, which has to come before it is first seen.
+        self.shown = Shown::open(event_loop, window.with_visible(false));
         let Some(shown) = &self.shown else {
             event_loop.exit();
             return;
         };
+        let proxy = self.proxy.clone();
+        self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &shown.window, proxy));
+        shown.window.set_visible(true);
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
         }
@@ -375,9 +402,9 @@ impl App {
     }
 
     /// The app is closing, by its window, the menu's Quit or the system. As Kotlin's desktop closes (`Main.kt:428-434`,
-    /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar, and not the
-    /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
-    /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
+    /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar. The deck too,
+    /// while Auto save owes it: Kotlin's desktop loses a change made within its second and a half of the close, and only the
+    /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
         neue_pages::lounge::center::shut(&mut self.host.app);
         self.host.closing();
@@ -388,6 +415,9 @@ impl App {
 
     /// One of the window's events.
     fn window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
+        if let (Some(reader), Some(shown)) = (&mut self.reader, &self.shown) {
+            reader.process_event(&shown.window, &event);
+        }
         match event {
             WindowEvent::CloseRequested if self.host.app.previewing() => self.host.app.preview = None,
             WindowEvent::CloseRequested => event_loop.exit(),
@@ -506,7 +536,7 @@ impl App {
             operator.follow(&mut self.host);
         }
         if let Some(guard) = &mut self.guard {
-            self.again |= self.host.start_again(guard, &memory::read());
+            self.again |= self.host.start_again(guard, memory::read);
         }
         if self.again {
             event_loop.exit();
@@ -514,8 +544,15 @@ impl App {
         }
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
+        if !waits
+            && let Some(reader) = &mut self.reader
+            && let Some(page) = self.host.telling()
+        {
+            reader.update_if_active(|| page);
+        }
         self.ask_frame();
         self.in_preview(|phone| {
+            phone.follow_hidden();
             phone.follow_full_screen();
             phone.wear_triangle(event_loop);
             phone.ask_frame();
@@ -541,6 +578,18 @@ impl App {
             }
             AppEvent::Chosen(action) => {
                 self.dispatch(Input::Chosen(action));
+                return;
+            }
+            AppEvent::Reader(said) => {
+                // The page itself is told once every event is heard (`about_to_wait`).
+                match said {
+                    accesskit_winit::WindowEvent::InitialTreeRequested => self.host.listens(true),
+                    accesskit_winit::WindowEvent::AccessibilityDeactivated => self.host.listens(false),
+                    accesskit_winit::WindowEvent::ActionRequested(asked) => {
+                        self.host.asked_by_reader(&asked);
+                    }
+                }
+                self.ask_frame();
                 return;
             }
             AppEvent::Answered(answer) => {
@@ -632,6 +681,8 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     Ok(App {
         fonts,
         shown: None,
+        reader: None,
+        proxy: proxy.clone(),
         worn: None,
         source,
         host,
@@ -667,6 +718,8 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
     neue_pages::field::fetched_by(app, Arc::new(neue_net::text));
+    // The printed sets, for the newest one's name on a picture of the deck.
+    neue_pages::shot::fetched_by(app, Arc::new(neue_net::text));
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
@@ -688,6 +741,10 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     );
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    // Ai, in the panel.
+    if let Some(root) = app.folder.clone() {
+        talk::answers(app, root);
+    }
     updates::installers_by(
         app,
         Arc::new(|url, from, on_piece| {
@@ -695,6 +752,12 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
         }),
     );
     backups::opened(app);
+    // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
+        neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
+        // Nothing goes to the person's site but by their own click.
+        neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets.clone());
+    }
     start::offer(app, false);
     updates::check(app, false);
 }
@@ -947,8 +1010,13 @@ mod tests {
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
-            "self.again |= self.host.start_again(guard, &memory::read());",
+            "self.again |= self.host.start_again(guard, memory::read);",
             "operator.follow(&mut self.host);",
+            // A key held to speak ends as it comes up, whether the hand or the system let go of it.
+            "if event.state == ElementState::Released => {\n                if let Some(name) = keys::name(event.physical_key) {\n                    self.dispatch(Input::LetGo(Some(name)));",
+            // The phone's preview is covered or not by itself.
+            "std::mem::swap(&mut self.covered, &mut beside.covered);",
+            "self.in_preview(|phone| {\n            phone.follow_hidden();",
         ] {
             assert_eq!(own().matches(line).count(), 1, "{line}");
         }

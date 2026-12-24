@@ -3,6 +3,8 @@
 //! written back for the phone, and the feed for a phone with no line to the desk. The numbers seen are written before
 //! anything is done, so that a crash in the middle never does a letter twice.
 
+use std::sync::Arc;
+
 use neue_core::ai::remote::remote_devices::{self, RemoteDevice};
 use neue_core::ai::remote::remote_mail::{self, Letter, Reply};
 use neue_core::ai::remote::remote_messages::RemoteMessage;
@@ -36,7 +38,7 @@ pub trait Desk {
 pub fn take(
     files: &dyn Files,
     desk: &mut dyn Desk,
-    who: impl FnOnce() -> Result<Box<dyn Signs>, String>,
+    who: impl FnOnce() -> Result<Arc<dyn Signs>, String>,
     now: i64,
 ) -> Result<bool, String> {
     let devices = remote_devices::read(files.read(remote_devices::PATH).as_deref());

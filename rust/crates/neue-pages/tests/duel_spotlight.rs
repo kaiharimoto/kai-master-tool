@@ -408,3 +408,59 @@ fn nothing_opens_it_over_a_replay() {
     t.key("slash");
     assert_eq!(mode(&t), Some(Mode::Typing), "and at the table again it does");
 }
+
+/// `B309`: its line is written in as any field is: chosen by the hands and the keys, copied, cut, pasted over and gone back in.
+#[test]
+fn its_line_is_a_field_like_any_other() {
+    let mut t = Table::desk();
+    let ctrl = |t: &mut Table, key: &'static str| {
+        t.window.hands.dispatch(Input::Key(key, true, false, false));
+    };
+    let copied = |t: &mut Table| {
+        let copy = |ask| if let neue_pages::menus::Ask::Copy { text, .. } = ask { Some(text) } else { None };
+        t.window.asked().into_iter().find_map(copy)
+    };
+    let entries = t.entries();
+    t.key("slash");
+    t.spot_types("draw two");
+    ctrl(&mut t, "a");
+    ctrl(&mut t, "c");
+    assert_eq!((copied(&mut t).as_deref(), line_of(&t).as_deref()), (Some("draw two"), Some("draw two")));
+    ctrl(&mut t, "x");
+    assert_eq!((copied(&mut t).as_deref(), line_of(&t).as_deref()), (Some("draw two"), Some("")));
+    ctrl(&mut t, "z");
+    assert_eq!(line_of(&t).as_deref(), Some("draw two"));
+    ctrl(&mut t, "v");
+    assert!(t.window.asked().contains(&neue_pages::menus::Ask::PasteWords));
+    // What was chosen is chosen still, and what is typed takes its place.
+    t.spot_types("d1");
+    assert_eq!(line_of(&t).as_deref(), Some("d1"));
+
+    // A double-click takes the word it is on, and a drag as far as it goes.
+    t.spot_types(" now");
+    let [left, top, _, foot] = t.window.hands.page.press_at("duel:spot:field").expect("the field");
+    let first = (left + 3.0, f32::midpoint(top, foot));
+    t.window.hands.clock += 1_000;
+    for _ in 0..2 {
+        t.window.hands.dispatch(Input::Pressed(first.0, first.1, Button::Primary, false));
+        t.window.hands.dispatch(Input::Released(first.0, first.1, Button::Primary));
+    }
+    ctrl(&mut t, "c");
+    assert_eq!(copied(&mut t).as_deref(), Some("d1"));
+    t.window.hands.clock += 1_000;
+    t.window.hands.dispatch(Input::Pressed(first.0 - 3.0, first.1, Button::Primary, false));
+    t.window.point((first.0 + 600.0, first.1));
+    t.window.hands.dispatch(Input::Released(first.0 + 600.0, first.1, Button::Primary));
+    t.key("backspace");
+    assert_eq!(line_of(&t).as_deref(), Some(""));
+
+    // Opened again it begins anew.
+    t.key("escape");
+    t.key("slash");
+    ctrl(&mut t, "z");
+    assert_eq!(
+        (line_of(&t).as_deref(), t.entries()),
+        (Some(""), entries),
+        "neither the line shut nor the duel goes back"
+    );
+}

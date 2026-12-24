@@ -31,6 +31,11 @@ impl Ambient {
         self.rested = true;
     }
 
+    /// Whether the window is the one in front.
+    pub fn looked_at(&self) -> bool {
+        !self.rested
+    }
+
     /// Nobody can see it: minimised, the session locked, the screen asleep (`gone`).
     pub fn gone(&mut self) {
         (self.rested, self.gone) = (true, true);
@@ -38,7 +43,12 @@ impl Ambient {
 
     /// Whether what moves by itself may move at `time` (`awake`).
     pub fn awake(&self, time: i64) -> bool {
-        !self.rested && self.since(time) < IDLE_AFTER_MS
+        self.within(time, IDLE_AFTER_MS)
+    }
+
+    /// Whether the window is looked at, and somebody was there in the last `ms` milliseconds.
+    pub fn within(&self, time: i64, ms: i64) -> bool {
+        !self.rested && self.since(time) < ms
     }
 
     /// Whether nobody is there at `time` (`isAway`): what holds longer than a minute stops too.

@@ -59,18 +59,38 @@ const NAMED: &[(&str, &[&str])] = &[
     // A card's face (`NeueCard.kt`, content): the faint ink behind its picture and the copy count's paper block and ink
     // edge.
     ("../neue-pages/src/faces.rs", &["no boxes or lines"]),
-    // A card's foil and its lean (`Holo.kt`, content): the border and the art frame shaded, colour that is the card's own.
-    ("../neue-pages/src/foil.rs", &["no boxes or lines"]),
+    // A card's foil and its lean (`Holo.kt`, `PrismaticFoil.kt`, content): the border and the art frame shaded, the classic
+    // band's two hues, the ink round a stamped name: colour that is the card's own.
+    ("../neue-pages/src/foil.rs", &["no boxes or lines", "no gradient", "no colour but the tokens"]),
     // Ai's face (`AiAvatar.kt`, content on kai's word): the reference's own five colours, its net, its eyes and its marks.
     ("../neue-pages/src/ai_face.rs", &["no boxes or lines", "no colour but the tokens"]),
     // Chessy's pictures (`ChessyAssets`), read from the folder Kotlin keeps them in, and her marks (`ChessyInk.kt`): content
     // on kai's word, her violet, her pink and the cards' foil.
     ("../neue-pages/src/chessy/pictures.rs", &["one family"]),
-    ("../neue-pages/src/chessy/ink.rs", &["no boxes or lines", "no colour but the tokens"]),
+    ("../neue-pages/src/chessy/ink.rs", &["no boxes or lines", "no radius", "no gradient", "no colour but the tokens"]),
+    // Her own box, round as she is, and the glow her aura is (`ChessyInk.kt`): kai's word, and hers alone. Her name in it is
+    // set as the takeover sets it.
+    ("../neue-pages/src/chessy/say.rs", &["no capitals for emphasis"]),
+    // What her toys, her room and her gifts are drawn with: every line and shape of them, in ink and paper.
+    ("../neue-pages/src/chessy/pen.rs", &["no boxes or lines"]),
+    ("../neue-pages/src/chessy/toys.rs", &["no boxes or lines"]),
+    // Her room (`ChessyAmieLayer.kt`): its floor, its rug, a slot's marks, a gift's New.
+    ("../neue-pages/src/chessy/room.rs", &["no boxes or lines"]),
+    // Her gifts, each a solid in its own colours (`GiftInk.kt`), the pictures on them, and the drawer they are kept in.
+    ("../neue-pages/src/chessy/gifts.rs", &["no colour but the tokens"]),
+    ("../neue-pages/src/chessy/prints.rs", &["no boxes or lines", "no colour but the tokens"]),
+    ("../neue-pages/src/chessy/drawer.rs", &["no boxes or lines"]),
+    // The takeover (`TakeoverInk.kt`, kai's word): the one moment the app breaks its look on purpose, so its red, its glow and
+    // its glitches are here and nowhere else; and Ai's bar and boxes over it, in the look's own ink.
+    ("../neue-pages/src/chessy/takeover_ink.rs", &["no boxes or lines", "no gradient", "no colour but the tokens"]),
+    // Her copies: the marks round what each works on, the line to it, and the box of her words (`ChessyCrew.kt`).
+    ("../neue-pages/src/chessy/crew.rs", &["no boxes or lines"]),
     ("../neue-pages/src/chessy/mesh.rs", &["no colour but the tokens"]),
     // The deck's own markers (`GroupMarkers.kt`, `Pieces.kt`, content on kai's word): the groups' palettes and the
     // lettering on a tab, black or white; the outlines round a group's pieces, its name tab and its square.
     ("../neue-pages/src/markers.rs", &["no boxes or lines", "no colour but the tokens"]),
+    // Deep zen's shadows and the light round its groups (`ZenShadows.kt`), kai's one exception to "no shadows".
+    ("../neue-pages/src/zen_shadows.rs", &["no boxes or lines", "no shadow or blur"]),
     // A QR code (`QrCode.kt`, content): black modules on white in every look, since a scanner reads black on white.
     ("../neue-pages/src/qr.rs", &["no boxes or lines", "no colour but the tokens"]),
     // The picture a deck is shared as (`ShotDesigns.kt`, `NeueMark.kt`, content): its paper, its rule, its groups' bars and
@@ -88,11 +108,29 @@ const NAMED: &[(&str, &[&str])] = &[
     // Shootout's charts (`ShootoutCharts.kt`, content): the rule at zero, an estimate's ranges and squares, and the agreement
     // bar, in the two inks words have.
     ("../neue-pages/src/pages/shootout/charts.rs", &["no boxes or lines"]),
+    // A chart Ai writes in an answer, and an empty zone of a board it draws (`ChartMarks.kt`, `EmptyZone`, content).
+    ("../neue-pages/src/ai/chart.rs", &["no boxes or lines"]),
+    // The decklists Test scores asks a model to read (`EvalPictures.kt`, content): pictures in the system's own faces, black
+    // and white in every look, as somebody's notes, post, phone or form would be.
+    (
+        "../neue-pages/src/ai/eval_pictures.rs",
+        &[
+            "no boxes or lines",
+            "no fills but the grounds",
+            "no colour but the tokens",
+            "one family",
+            "two weights",
+            "three sizes",
+        ],
+    ),
     // The decklist handed in at an event (`DecklistPdf.kt`, content): a document in Inter and JetBrains Mono, its own two
     // families, which are embedded in it and never drawn with here.
     ("../neue-pages/src/decklist_pdf.rs", &["one family"]),
     // The back of a card (`CardBackArt.kt`, content): the app's own artwork, read from the folder Kotlin keeps it in.
     ("../neue-pages/src/card_back.rs", &["one family"]),
+    // The guide's page embeds the family by its weights, and the site's own icons go up beside it.
+    ("../neue-pages/src/guide_page.rs", &["two weights"]),
+    ("../neue-pages/src/site.rs", &["one family"]),
     // What stands on the cards of the duel's table (`CardMarks.kt`, content): the plate of a monster's numbers, a token's
     // face and the word on a set card; the zones' outlines, the arrows between cards and the ring on what the keys are at.
     ("../neue-pages/src/pages/duel/marks.rs", &["no boxes or lines"]),

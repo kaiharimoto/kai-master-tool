@@ -73,14 +73,7 @@ fn marked(kit: &Kit, shown: bool, fill: skia_safe::Color, edge: Option<skia_safe
     if shown {
         let density = kit.density;
         mark = mark.with(Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: neue_kit::layout::Rect| {
-            let p = triangle_cursor::focus_mark();
-            let mut path = PathBuilder::new();
-            let place = |i: usize| (at.x as f32 + p[i] * density, at.y as f32 + p[i + 1] * density);
-            path.move_to(place(0));
-            path.line_to(place(2));
-            path.line_to(place(4));
-            path.close();
-            let path = path.detach();
+            let path = focus_path((at.x as f32, at.y as f32), density);
             let mut paint = Paint::default();
             paint.set_anti_alias(true);
             paint.set_color(fill);
@@ -142,6 +135,29 @@ pub fn caption(
     let at = last.filter(|l| foot.is_some() && l.foot.is_some()).map_or(at, |l| l.at);
     let over_art = target.is_some_and(|t| t.emphasis);
     Some(Caption { hook: hook.to_string(), words, at, quiet: mode == CursorMode::No, over_art, foot })
+}
+
+/// The focus mark in the gutter before the control the keys are on, `at` in pixels (`CursorLayer`'s mark, NEUE-UI §6.6).
+pub fn draw_focus(canvas: &Canvas, kit: &Kit, at: [f32; 4]) {
+    let s = kit.density;
+    let bounds = CursorBox { x: at[0] / s, y: at[1] / s, w: (at[2] - at[0]) / s, h: (at[3] - at[1]) / s };
+    let (x, y) = triangle_cursor::focus_at(&bounds);
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    paint.set_color(kit.colors.ink);
+    canvas.draw_path(&focus_path((x * s, y * s), s), &paint);
+}
+
+/// The mark's path, its top-left corner at `at`.
+fn focus_path(at: (f32, f32), density: f32) -> Path {
+    let p = triangle_cursor::focus_mark();
+    let place = |i: usize| (at.0 + p[i] * density, at.1 + p[i + 1] * density);
+    let mut path = PathBuilder::new();
+    path.move_to(place(0));
+    path.line_to(place(2));
+    path.line_to(place(4));
+    path.close();
+    path.detach()
 }
 
 /// The caption drawn on a page `size` pixels: Label, beside the triangle's base and kept inside the window; over art
@@ -212,10 +228,23 @@ pub type PointerImage = (Vec<u8>, u16, u16, (u16, u16));
 pub fn triangle_image(kit: &Kit) -> Option<PointerImage> {
     let s = kit.density;
     let pad = (2.0 * s).ceil();
-    let side = ((triangle_cursor::HEIGHT + triangle_cursor::WIDTH) * s + 2.0 * pad).ceil() as i32;
+    let side = ((triangle_cursor::HEIGHT + triangle_cursor::WIDTH) * s + 2.0 * pad).ceil();
+    pointer_image(side, pad, &|canvas| draw_triangle(canvas, kit, (pad, pad), false))
+}
+
+/// Chessy's paw as one, its middle on the point it touches, squashed while a button is held (`CursorMode.PAW`).
+pub fn paw_image(kit: &Kit, pressed: bool) -> Option<PointerImage> {
+    let middle = (14.0 * kit.density).ceil();
+    let draws = |canvas: &Canvas| crate::chessy::paw(canvas, (middle, middle), kit.density, pressed, &kit.colors);
+    pointer_image(middle * 2.0, middle, &draws)
+}
+
+/// What `paints` paints in a square `side` pixels, its tip as far in from the corner as `tip` each way.
+fn pointer_image(side: f32, tip: f32, paints: &dyn Fn(&Canvas)) -> Option<PointerImage> {
+    let side = side as i32;
     let drawn = ImageInfo::new((side, side), ColorType::RGBA8888, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&drawn, None, None)?;
-    draw_triangle(surface.canvas(), kit, (pad, pad), false);
+    paints(surface.canvas());
     // Read back in straight colour, as a system's pointer image takes it.
     let straight = ImageInfo::new((side, side), ColorType::RGBA8888, AlphaType::Unpremul, None);
     let row = usize::try_from(side).ok()? * 4;
@@ -224,7 +253,7 @@ pub fn triangle_image(kit: &Kit) -> Option<PointerImage> {
         return None;
     }
     let side = u16::try_from(side).ok()?;
-    let tip = u16::try_from(pad as i32).ok()?;
+    let tip = u16::try_from(tip as i32).ok()?;
     Some((pixels, side, side, (tip, tip)))
 }
 

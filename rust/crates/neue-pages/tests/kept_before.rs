@@ -86,6 +86,26 @@ fn a_new_deck_and_an_import_keep_it_and_undo_goes_back_to_it() {
 }
 
 #[test]
+fn an_edit_that_cannot_be_saved_stays_on_the_builder() {
+    let by_key = |window: &mut Window| {
+        window.hands.dispatch(Input::Key("n", true, false, false));
+    };
+    let on_decks = |window: &mut Window| window.click("decks:new");
+    let another = |window: &mut Window| window.click("decks:row:b");
+    let dropped = |window: &mut Window| window.hands.app.given("Third.ydk", b"#main\n900000009\n");
+    for (at, does) in [&by_key as &dyn Fn(&mut Window), &on_decks, &another, &dropped].into_iter().enumerate() {
+        let mut window = changed(true);
+        // Groups that neither read nor could be set aside: nothing is written over them.
+        let sql = "UPDATE deckEntity SET extendedJson = '{' WHERE id = 'a'";
+        window.hands.app.library.as_ref().expect("a library").execute(sql, []).expect("written");
+        does(&mut window);
+        window.settled();
+        let builder = &window.hands.app.builder;
+        assert_eq!((builder.name.as_str(), builder.deck.main.len(), builder.dirty), ("First", 3, true), "{at}");
+    }
+}
+
+#[test]
 fn a_version_put_back_keeps_a_deck_never_saved_whatever_auto_save_says() {
     for auto in [true, false] {
         let mut window = changed(auto);

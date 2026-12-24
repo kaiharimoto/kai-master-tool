@@ -12,6 +12,7 @@
 
 #![allow(clippy::disallowed_types)] // One of the files that listen, with `door.rs` and `table.rs`.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -21,7 +22,9 @@ use std::time::{Duration, Instant};
 
 use neue_core::ai::remote::remote_approval::{self, Asked, Nonces};
 use neue_core::ai::remote::remote_devices::{self, RemoteDevice};
+use neue_core::ai::remote::remote_feed;
 use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
+use neue_core::ai::remote::remote_notices;
 use neue_core::ai::remote::remote_pairing::{self, Outcome, PairingWindow};
 use neue_core::ai::remote::slots::{Admit, Slots};
 use neue_core::json::{self, Element, Object};
@@ -39,8 +42,10 @@ pub const DOOR_MOST_OPEN: usize = 4;
 pub const HANDSHAKE: Duration = Duration::from_secs(10);
 /// `UNPROVED_PER_ADDRESS`: the unproved places one address may hold.
 pub const UNPROVED_PER_ADDRESS: usize = 2;
-/// `IDLE_MS`: a pinned phone's silence before its line closes.
+/// `IDLE_MS`: a line's silence, both ways, before it closes.
 pub const IDLE: Duration = Duration::from_mins(30);
+/// `AGAIN_MS`: how often the feed is said again while something goes and nothing changes.
+pub const AGAIN: Duration = Duration::from_mins(10);
 /// `FEED_MS`: how often a connected phone's feed is looked at for a change.
 pub const FEED: Duration = Duration::from_secs(2);
 /// Refusals at the door are logged once in this many milliseconds.
@@ -123,6 +128,9 @@ struct Its {
     who: Arc<dyn Signs>,
     desk: Box<dyn Desk>,
     state: Mutex<State>,
+    /// [`IDLE`] and [`AGAIN`].
+    idle: Duration,
+    again: Duration,
 }
 
 impl Its {
@@ -201,6 +209,12 @@ impl RemoteServer {
     /// One that listens nowhere yet: `who` the desk is, and what it asks of the app.
     #[must_use]
     pub fn new(who: Arc<dyn Signs>, desk: Box<dyn Desk>) -> Self {
+        Self::patient(who, desk, IDLE, AGAIN)
+    }
+
+    /// The same, whose lines may be silent for `idle`, and which says a feed again every `again` while something goes.
+    #[must_use]
+    pub fn patient(who: Arc<dyn Signs>, desk: Box<dyn Desk>, idle: Duration, again: Duration) -> Self {
         let state = State {
             nonces: Nonces::default(),
             window: None,
@@ -215,7 +229,7 @@ impl RemoteServer {
             door_at: None,
             closed: false,
         };
-        Self(Arc::new(Its { who, desk, state: Mutex::new(state) }))
+        Self(Arc::new(Its { who, desk, state: Mutex::new(state), idle, again }))
     }
 
     /// `start(address, port)`: listens on `address`, which must be of a home network or this device's own.
@@ -546,11 +560,16 @@ fn talk(its: &Its, device: &RemoteDevice, key: &str, line: &Line) {
     }
     its.desk.log(&remote_devices::log_line(Some(device), true, ""));
     let mut shown = String::new();
+    // A phone that only follows a run says nothing, so what the desk says counts, and while something goes it says its feed
+    // again though nothing changed (B540): a phone that is gone does not take it, and its line ends there.
+    let last = Cell::new(Instant::now());
     let mut show = || {
         let feed = its.desk.feed();
-        if !feed.is_empty() && feed != shown {
+        let again = || last.get().elapsed() >= its.again && remote_notices::going(remote_feed::decode(&feed).as_ref());
+        if !feed.is_empty() && (feed != shown || again()) {
             let said = line.say(&format!("{{\"feed\":{feed}}}"));
             shown = feed;
+            last.set(Instant::now());
             return said.map_err(|_| ());
         }
         Ok(())
@@ -559,11 +578,10 @@ fn talk(its: &Its, device: &RemoteDevice, key: &str, line: &Line) {
         return;
     }
     let mut heard = Heard::default();
-    let mut last = Instant::now();
     loop {
         let said = match line.next(&mut heard, remote_messages::MOST, Instant::now() + FEED) {
             Next::End | Next::Broken => return,
-            Next::Quiet if last.elapsed() >= IDLE => return,
+            Next::Quiet if last.get().elapsed() >= its.idle => return,
             Next::Quiet => {
                 if show().is_err() {
                     return;
@@ -572,7 +590,7 @@ fn talk(its: &Its, device: &RemoteDevice, key: &str, line: &Line) {
             }
             Next::Line(said) => said,
         };
-        last = Instant::now();
+        last.set(Instant::now());
         let message = remote_messages::decode(&said);
         let refused = {
             let mut state = its.state();

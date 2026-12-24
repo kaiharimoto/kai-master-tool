@@ -3,13 +3,14 @@
 
 use std::f32::consts::PI;
 
+use neue_core::ai::avatar::expression::Expression;
 use neue_core::ai::chessy::chessy::{FANGS, GRIN, TONGUE, face_of_mood};
 use neue_core::ai::chessy::chessy_amie;
 use neue_core::ai::chessy::chessy_lids;
 use neue_core::ai::chessy::chessy_mood::{ChessyEye, ChessyLips, ChessyMarks, ChessyMood};
 use neue_core::ai::chessy::chessy_mood_blend::ChessyMoodBlend;
 use neue_core::ai::chessy::chessy_pack::{HalfLid, Pic, Sides};
-use neue_core::ai::chessy::chessy_rig::{ChessyFrame, ChessyMouth};
+use neue_core::ai::chessy::chessy_rig::{ChessyFrame, ChessyMouth, ChessyRig, Moment};
 use neue_core::ai::chessy::chessy_warp::{self, LayerPose};
 use neue_core::kotlinx::Map;
 use skia_safe::{Canvas, Point};
@@ -288,6 +289,21 @@ impl Drawing<'_> {
     }
 }
 
+/// Her holding still in a mood (`ChessyAvatar(still = true)`), her light standing: in a square of `side` pixels at the canvas'
+/// corner, her `head` alone where it is small.
+pub(super) fn still(canvas: &Canvas, side: f32, all: &Assets, worn: Expression, head: bool) {
+    let (mut body, mut blend) = (ChessyMarks::new(true), ChessyMoodBlend::new(true));
+    body.show(worn);
+    body.step(0.016);
+    blend.show(worn);
+    let mut rig = ChessyRig::new(1, true, 1.0);
+    let [body_x, body_y, ..] = body.body();
+    rig.step(16.0, &Moment { body_x, body_y, ..Moment::default() }, None);
+    let mood = *blend.to();
+    let figure = Figure { frame: rig.frame(), mood, body: Some(&body), blend: Some(&blend), head, light: (-0.4, -0.6) };
+    draw(canvas, (side, side), all, &figure);
+}
+
 /// `drawChessy`: her in a box `w` × `h` pixels at the canvas' corner.
 pub fn draw(canvas: &Canvas, (w, h): (f32, f32), all: &Assets, figure: &Figure<'_>) {
     let fit = chessy_amie::fit(w, h, figure.head);
@@ -326,14 +342,14 @@ pub fn draw(canvas: &Canvas, (w, h): (f32, f32), all: &Assets, figure: &Figure<'
     canvas.scale((sx, sy));
     canvas.translate(-about);
     drawing.layers();
-    ink::marks(canvas, body.fx(), fit, figure.light);
+    ink::marks(canvas, body.fx().marks(), fit, figure.light);
     canvas.restore_to_count(saved);
-    ink::marks(canvas, body.top(), fit, figure.light);
+    ink::marks(canvas, body.top().marks(), fit, figure.light);
 }
 
 /// Her marks with no one under them, placed as in a box `w` × `h` pixels: for a picture of them alone.
 pub fn marks_alone(canvas: &Canvas, (w, h): (f32, f32), body: &ChessyMarks, light: (f32, f32)) {
     let fit = chessy_amie::fit(w, h, false);
-    ink::marks(canvas, body.fx(), fit, light);
-    ink::marks(canvas, body.top(), fit, light);
+    ink::marks(canvas, body.fx().marks(), fit, light);
+    ink::marks(canvas, body.top().marks(), fit, light);
 }

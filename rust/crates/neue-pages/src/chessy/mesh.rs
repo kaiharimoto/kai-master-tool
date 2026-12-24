@@ -120,4 +120,14 @@ mod tests {
         assert_eq!((mesh.sheet[0], mesh.sheet[11]), ((100.0, 40.0), (150.0, 50.0)));
         assert!(mesh.indices.iter().all(|i| usize::from(*i) < mesh.texs.len()));
     }
+
+    #[test]
+    #[allow(clippy::float_cmp)] // The sizes themselves, never worked out.
+    fn a_cell_is_about_eight_pixels_wherever_she_is_drawn() {
+        let cells = [(0.0, 24.0), (1.0, 24.0), (0.26, 24.0), (0.25, 32.0), (0.17, 32.0), (0.16, 48.0), (0.126, 48.0)];
+        let small = [(0.125, 64.0), (0.084, 64.0), (0.083, 96.0), (0.01, 96.0)];
+        for (scale, cell) in cells.into_iter().chain(small) {
+            assert_eq!(cell_for(scale), cell, "at {scale}");
+        }
+    }
 }

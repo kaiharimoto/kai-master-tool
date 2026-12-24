@@ -9,7 +9,21 @@ Branch `rust-work/r78a` for both, by the lead's word. The briefs are `docs/harne
   `--chessy=stills`, which are the same every time; they go to `fixtures/ui/ai/`.
 - **Both are held to those pictures** (`neue-pages/tests/{ai_face,chessy}.rs`), at the first comparison. `assistant.rs` is the one
   type a page holds for whichever is the assistant, with the bar's badge and her line for places with no room for her.
-- **Next:** her copies; petting; the gifts; the takeover.
+- **Her copies** are `chessy/crew.rs`, over the window through `chessy/stage.rs`, the one place the shell asks. A place is a box
+  named `spot:<its word>`, or what the window already calls it. The panel's host calls `Crew::act` and `Crew::done`.
+- **Her room, her toys and her gifts** are `chessy/petting.rs` (what happens, one arbiter for every press, and every clock) and
+  `room.rs`, `toys.rs`, `gifts.rs`, `prints.rs`, `drawer.rs`, `say.rs` (what is drawn). Opened by `stage::open_petting`, which is
+  the panel's to call; `stage::Waves` has what she says as she goes back. Kotlin's sheets are drawn by `ChessySheetsTest` with
+  `NEUE_CHESSY_SHEETS=<folder>`. Her sound is behind `chessy/sounds.rs`, silent until the app hands `Speakers` one.
+- **The takeover** is `chessy/takeover.rs` (its clock, its layers, the question) and `takeover_ink.rs` (its colour). The window is
+  recorded and glitched through `Modifier::Through`, new in the kit. Held to `TakeoverSheetsTest`'s moments over a made-up app.
+  For the panel to call: `stage::{take_over, answered, asked}`. Its own words and Esc are all that is heard.
+- **B164 is mended here:** a desk's field keeps its words, its caret and the keys; a finger's keeps its words, and the keyboard
+  goes down and stays down. A phone's chat makes way in the settings (`panel_open`), as Kotlin has it, by the lead's word.
+- **Memory** is measured in `tests/chessy_held.rs`, alone in its file: tests of one file share a process.
+- **The Android SDK** was fetched here on 23 December by `studio-setup.sh`, licence and all, and used for the studio's pictures
+  and the `:neue` sheets until the lead's word of 24 December. Not since; nothing more needs it.
+- **Next:** the review.
 - **Decided:** a picture may differ by 1 level on average and by more than 32 in half a per cent of its points, stated before the
   first comparison. A live face starts from a seed of the moment, so what is compared is still.
 - **Decided:** her pictures are WebP, which the Skia built here does not read; `image-webp` (Rust alone, MIT or Apache) does.
