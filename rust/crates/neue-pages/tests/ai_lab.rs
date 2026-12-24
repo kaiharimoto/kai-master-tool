@@ -21,6 +21,7 @@ use neue_pages::builder::Form;
 use neue_pages::lab::{self as harness, Labs};
 use neue_pages::menus::Ask;
 use neue_pages::reader::exports;
+use neue_pages::reader::shelf::Books;
 use neue_pages::shell::PageId;
 use neue_store::decks;
 use serde_json::{Value, json};
@@ -282,8 +283,11 @@ fn a_chapter_is_put_in_the_guide_and_taken_out_by_the_persons_own_tap() {
     w.click("ai:lab:right");
     until(&mut w, |w| called(w, "ai:lab:keep:").len() == 2);
     let keep = called(&w, "ai:lab:keep:")[0].clone();
+    let version = |w: &Window| w.hands.app.held::<Books>().map_or(0, |books| books.version);
+    let before = version(&w);
     w.click(&keep);
     until(&mut w, |w| !called(w, "ai:lab:undo:").is_empty());
+    assert!(version(&w) > before, "a reader that has it open reads it again");
     assert!(w.says("Kept"), "{:?}", w.said());
     assert_eq!(chapters(&w).len(), 2, "{:?}", chapters(&w));
     let undo = called(&w, "ai:lab:undo:")[0].clone();
@@ -382,6 +386,53 @@ fn a_chapter_that_never_reached_the_guide_is_not_said_to_be_kept() {
     assert_eq!(lines.lines().count(), 2, "kept, and undone: {lines}");
 }
 
+/// Said to be kept while the guide never got it, as an app closed between the two leaves it: one Undo clears it.
+#[test]
+fn an_undo_clears_a_chapter_said_to_be_kept_that_the_guide_never_got() {
+    let mut w = asked("lab");
+    with_deck(&w);
+    let was = own(&w, &json!([{"id": "mine", "title": "Mine"}]));
+    keeps_first(&mut w);
+    until(&mut w, |w| !called(w, "ai:lab:undo:").is_empty());
+    write(&w, GUIDE, &was);
+    let undo = called(&w, "ai:lab:undo:")[0].clone();
+    w.click(&undo);
+    until(&mut w, |w| called(w, "ai:lab:undo:").is_empty());
+    assert_eq!(kept(&w, GUIDE), Some(was), "not written again");
+    let keep = called(&w, "ai:lab:keep:")[0].clone();
+    w.click(&keep);
+    until(&mut w, |w| !called(w, "ai:lab:undo:").is_empty());
+    assert_eq!(chapters(&w).len(), 2);
+}
+
+/// The guide written over by another thread after Keep read it and before it writes: theirs stands.
+#[test]
+fn a_guide_changed_while_a_chapter_is_kept_is_not_written_over() {
+    let mut w = asked("lab");
+    with_deck(&w);
+    own(&w, &json!([{"id": "mine", "title": "Mine"}]));
+    w.click(COMPARE);
+    w.click("ai:lab:right");
+    until(&mut w, |w| called(w, "ai:lab:keep:").len() == 2);
+    let keep = called(&w, "ai:lab:keep:")[0].clone();
+    let theirs = r#"{"title": "Lanterns", "chapters": [{"id": "new", "title": "New"}]}"#;
+    let (books, root) = (w.hands.app.books.clone(), w.hands.app.folder.clone().expect("a folder"));
+    let (tell, held) = std::sync::mpsc::channel();
+    let other = std::thread::spawn(move || {
+        books.with(|| {
+            tell.send(()).expect("heard");
+            // Keep reads the guide, and waits for this lock to write it.
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            root.write(GUIDE, theirs.as_bytes()).expect("written");
+        });
+    });
+    held.recv().expect("held");
+    w.click(&keep);
+    other.join().expect("done");
+    assert!(w.says("Your guide changed just now: nothing was written. Try again."), "{:?}", w.said());
+    assert_eq!((kept(&w, GUIDE).as_deref(), kept(&w, "lab/kept.jsonl")), (Some(theirs), None));
+}
+
 #[test]
 fn nothing_is_written_over_a_guide_that_does_not_read() {
     let mut w = asked("lab");
@@ -427,6 +478,26 @@ fn pages(w: &mut Window) -> Vec<String> {
     shown.extend(w.asked());
     let page = |ask: Ask| if let Ask::Show(page) = ask { Some(page.display().to_string()) } else { None };
     shown.into_iter().filter_map(page).collect()
+}
+
+#[test]
+fn both_books_have_their_cards_pictures() {
+    const PICTURE: &[u8] = include_bytes!("../../../../fixtures/ui/builder/art/900000006.png");
+    let mut w = asked("lab");
+    for run in ["00-baseline", "01-short"] {
+        let path = format!("lab/trials/paper/runs/{run}/book.json");
+        let book = kept(&w, &path).expect("a book").replace("Open on one lantern.", "Open on [[Made-up Lantern]].");
+        write(&w, &path, &book);
+    }
+    let lantern = w.hands.app.builder.cards.by_name("Made-up Lantern").expect("a card").id.0;
+    w.hands.app.faces.add(lantern, PICTURE).expect("a picture");
+    w.click(COMPARE);
+    w.click("ai:lab:read");
+    assert_eq!(pages(&mut w).len(), 1);
+    let page = |name: &str| kept(&w, &format!("lab/pick/paper-0/{name}.html")).expect("a page");
+    let pictures = |name: &str| page(name).matches("data:image/jpeg").count();
+    let (left, right) = (pictures("left"), pictures("right"));
+    assert!(left > 0 && left == right, "{left} {right}");
 }
 
 #[test]

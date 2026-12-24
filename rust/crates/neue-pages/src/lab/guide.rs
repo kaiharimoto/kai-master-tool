@@ -209,7 +209,20 @@ impl Labs {
         let text = tools::read_file(app, &path).ok_or("Your guide book is gone.")?;
         let mut book = guide_book::read(Some(&text))
             .ok_or("Your guide book cannot be read by this version: nothing is changed.")?;
+        let line = lab_log::line(&LabKept { undone: bench.now(), ..k.clone() }).map_err(|why| why.what)?;
+        let writes_down = || {
+            bench.files.adds_kept(&line).map(drop).map_err(|why| {
+                format!("Your guide is as it was before Keep, but that could not be written down here: {why}")
+            })
+        };
         let at = book.chapters.iter().position(|c| c.id == k.chapter_id);
+        // The guide says already what it said before Keep (the app closed between the two writes, or an Undo was not written
+        // down): only the line is owed, or neither Keep nor Undo could ever be pressed again (B731).
+        if at.map(|at| encoded(&book.chapters[at])).transpose()? == k.before {
+            writes_down()?;
+            bench.log(UNDONE, trial, run, title);
+            return Ok(());
+        }
         let at = at.ok_or_else(|| format!("\u{201c}{title}\u{201d} is no longer in your guide."))?;
         if encoded(&book.chapters[at])? != k.after {
             return Err(format!(
@@ -225,15 +238,12 @@ impl Labs {
                 book.chapters.remove(at);
             }
         }
-        let line = lab_log::line(&LabKept { undone: bench.now(), ..k.clone() }).map_err(|why| why.what)?;
         let wrote = Bench::writes_guide(app, (&path, Some(&text)), &book, || Ok(()), |()| ());
         if !wrote.map_err(|why| format!("It could not be undone, and your guide is as it was: {why}"))? {
             return Err("Your guide changed just now: nothing was changed. Try again.".into());
         }
         // After the guide: an Undo written down that did not happen would leave nothing to undo by.
-        bench.files.adds_kept(&line).map_err(|why| {
-            format!("Your guide is as it was before Keep, but that could not be written down here: {why}")
-        })?;
+        writes_down()?;
         bench.log(UNDONE, trial, run, title);
         Ok(())
     }
