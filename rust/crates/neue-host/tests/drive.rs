@@ -337,3 +337,28 @@ fn a_library_no_start_has_kept_is_kept_before_it_is_written_to() {
     let decks = neue_store::decks::all(desk.host.app.library.as_ref().expect("open")).expect("read");
     assert_eq!(decks.iter().map(|d| d.entry.name.as_str()).collect::<Vec<_>>(), ["Made up"]);
 }
+
+/// A way back asked for before the drive went is the next start's, and not done under a window that goes on with what it has.
+#[test]
+fn a_way_back_asked_for_waits_for_the_next_start() {
+    let mut desk = Desk::new();
+    let root = taken(&desk.at("drive/taken"), "1.3.3", 40);
+    let Ok(Began::Kept(kept)) = start::begin(&root, "2.0.0") else { panic!("not kept") };
+    root.write("backups/last-version.txt", b"2.0.0").expect("written");
+    (desk.host, desk.said) = opened_as(&root);
+    let library = desk.host.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, "since", "Made since", &Deck::default(), None, "", 2).expect("saved");
+    start::ask_back(&root, &kept.place).expect("asked");
+    desk.goes();
+    desk.host.app.update_settings(|s| s.scale = 1.25);
+    desk.host.dispatch(Input::Tick);
+    desk.host.keep_settings();
+    desk.comes_back();
+    desk.host.keep_settings();
+    let decks = neue_store::decks::all(desk.host.app.library.as_ref().expect("open")).expect("read");
+    assert_eq!(decks.len(), 2, "{:?}", desk.said);
+    assert!(desk.said.borrow().iter().any(|said| said.contains("the library was opened again")));
+    assert!(start::is_asked(&root));
+    drop(desk.host);
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::PutBack(_))));
+}

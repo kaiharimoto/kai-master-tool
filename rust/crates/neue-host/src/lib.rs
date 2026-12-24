@@ -1202,7 +1202,7 @@ impl Host {
         // One the Kotlin app left, that was away as this app started, is kept before it is written to, as at a first start.
         if root.taken() {
             let kept = match &self.hold {
-                Some(_) => neue_store::start::begin(&root, &self.app.version).map_err(|why| why.to_string()),
+                Some(_) => neue_store::start::came_back(&root, &self.app.version).map_err(|why| why.to_string()),
                 None => Err("the folder could not be held for this app alone".to_string()),
             };
             if let Err(why) = kept {
@@ -1210,8 +1210,9 @@ impl Host {
                 return Back::Away;
             }
         }
-        let print = neue_store::print(&root);
+        // A write that was cut off as the drive went is undone by the opening, so the file is looked at after it.
         let Some(now) = neue_store::again(&root) else { return Back::Away };
+        let print = neue_store::print(&root);
         let same = print.is_some() && self.seen.as_ref().is_some_and(|seen| Some(seen.print) == print);
         (self.app.library, self.seen) = (Some(now), None);
         self.sees();

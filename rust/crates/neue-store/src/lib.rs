@@ -124,23 +124,38 @@ pub fn gone(library: &Database) -> bool {
     why.extended_code == MOVED || matches!(why.code, SystemIoFailure | CannotOpen)
 }
 
-/// Whether a whole database stands in `root`, looked at and not touched. None is made: an empty folder is where a drive will be
-/// again.
+/// Whether a whole database stands in `root`, by its head and its length: nothing is opened, so nothing is made where a drive will be
+/// again, and a write that was cut off as it went is in nobody's way.
 #[must_use]
 pub fn stands(root: &DataRoot) -> bool {
-    opened(root, OpenFlags::SQLITE_OPEN_READ_ONLY).is_some()
+    let Some((head, length)) = head(root) else { return false };
+    let number = |at: usize| u32::from_be_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]]);
+    // A page of 65,536 bytes is written as 1.
+    let page = match u64::from(u16::from_be_bytes([head[16], head[17]])) {
+        1 => 65_536,
+        bytes => bytes,
+    };
+    head.starts_with(b"SQLite format 3\0")
+        && i64::from(number(60)) == schema::VERSION
+        && length >= page * u64::from(number(28))
 }
 
 /// The database that [`stands`] in `root`, opened anew, once the one that was open is [`gone`].
 #[must_use]
 pub fn again(root: &DataRoot) -> Option<Database> {
-    opened(root, OpenFlags::SQLITE_OPEN_READ_WRITE).filter(|now| can_write(now).is_ok())
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let now = Connection::open_with_flags(root.file_path(file(root)).ok()?, flags).ok()?;
+    (schema::version(&now).ok()? == schema::VERSION && can_write(&now).is_ok()).then_some(now)
 }
 
-fn opened(root: &DataRoot, how: OpenFlags) -> Option<Database> {
-    let now =
-        Connection::open_with_flags(root.file_path(file(root)).ok()?, how | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
-    (schema::version(&now).ok()? == schema::VERSION).then_some(now)
+/// The head of the database's file in `root`, and the file's length.
+fn head(root: &DataRoot) -> Option<([u8; 100], u64)> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(root.file_path(file(root)).ok()?).ok()?;
+    let length = file.metadata().ok()?.len();
+    let mut head = [0; 100];
+    file.read_exact(&mut head).ok()?;
+    Some((head, length))
 }
 
 /// What a library's file was as it was last seen: how often it had been written, which `SQLite` counts in its header, and how
@@ -154,11 +169,7 @@ pub struct Print {
 /// The [`Print`] of the database in `root` as it stands; none where there is none.
 #[must_use]
 pub fn print(root: &DataRoot) -> Option<Print> {
-    use std::io::Read;
-    let mut file = std::fs::File::open(root.file_path(file(root)).ok()?).ok()?;
-    let length = file.metadata().ok()?.len();
-    let mut head = [0; 28];
-    file.read_exact(&mut head).ok()?;
+    let (head, length) = head(root)?;
     Some(Print { written: [head[24], head[25], head[26], head[27]], length })
 }
 
