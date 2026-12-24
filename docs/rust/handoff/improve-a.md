@@ -53,9 +53,8 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - R7.12, R7.7b and R7.7d as one hash, `d74352e9e` on `rust-work/r712`: **not yet**. The merge's own changes read right; clippy and the workspace's tests are queued here. Asked for: a take being recorded
   or rendered holds the memory guard's restart (`blockers` in `neue-host/src/guard.rs`; it is on Kotlin's list), and a first take waits for Android's question about the camera. Read only what
   changes after it. The tests passed at `aff36f90c` (2,806, without the three slow parity tests). Nobody has run it on Android.
-- R7.3f, Ai against Ai (`rust-work/r78a`): **not yet**, at `ebdb94445`. Its two musts are mended, and 17 of 17 planted mistakes were caught at `784629d20`. rest_law, clippy and `neue-app`'s tests pass there.
-  Asked for: a match under way holds the memory guard's restart too.
-- `hunt/ai`'s site mends (B426, B430) at `ef080a2a0`: read, right; the tests and planted mistakes are queued.
+- R7.3f, Ai against Ai (`rust-work/r78a`): **yes**, at `365228975`. The whole workspace's tests last ran at `784629d20`; after it, the tests of what changed, and clippy.
+- `hunt/ai`'s site mends (B426, B430): read up to `3f1326071`, right; the tests pass at `ef080a2a0` but for a pin that `3f1326071` mends, whose run is queued. 7 of 11 planted mistakes were caught.
 - For the lead: the guard's list also lacks a sync and a Shootout fit, and `a_very_long_line_is_gone_over_once` in `key_scrub.rs` fails here even when run alone.
 - No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
