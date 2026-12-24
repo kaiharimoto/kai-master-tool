@@ -1,6 +1,6 @@
 """The made-up crews of fixtures/crews/scripts.json: what the person starts, and what the made-up model of each agent says and
 calls, round by round. Written again with `python3 tools/rewrite/crew-scenes.py fixtures/crews/scripts.json`, then played by
-Kotlin (`CrewFixtureTest`) and by the port (`neue-runs/src/crews_played.rs`).
+Kotlin (`CrewFixtureTest`) and by the port (`neue-runs/src/crews_played_tests.rs`).
 
 A rule speaks for whoever's first message holds its `when`, the first that does. A round may wait `after` another rule was asked
 so many times, or `rests` so long, for what begins as another is answered; and one that `holds` is never answered."""

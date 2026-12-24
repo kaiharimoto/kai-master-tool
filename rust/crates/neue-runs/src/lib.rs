@@ -13,7 +13,7 @@ mod checks_tests;
 mod crew_tools;
 pub mod crews;
 #[cfg(test)]
-mod crews_played;
+mod crews_played_tests;
 #[cfg(not(target_os = "android"))]
 pub mod desk_crews;
 mod learning;

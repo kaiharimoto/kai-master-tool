@@ -28,7 +28,7 @@ neue-kit = { workspace = true }
 # A data folder of a test's own.
 neue-profile = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
-# What `fixtures/crews/` holds, read and compared (`src/crews_played.rs`).
+# What `fixtures/crews/` holds, read and compared (`src/crews_played_tests.rs`).
 neue-specimen = { workspace = true }
 serde_json = { workspace = true }
 

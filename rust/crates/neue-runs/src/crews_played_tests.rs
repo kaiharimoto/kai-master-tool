@@ -207,7 +207,7 @@ fn begun(does: impl FnOnce() + Send + 'static) {
 
 /// The body of what is asked.
 fn heard(who: &mut TcpStream) -> Option<String> {
-    let (mut said, mut chunk) = (Vec::new(), [0; 65_536]);
+    let (mut said, mut chunk) = (Vec::new(), [0; 4_096]);
     loop {
         if let Some(end) = said.windows(4).position(|w| w == b"\r\n\r\n") {
             let head = String::from_utf8_lossy(&said[..end]).to_ascii_lowercase();
@@ -390,7 +390,10 @@ impl Room {
         let mut out = serde_json::Map::new();
         for file in walked(&self.root, "ai") {
             let name = file.rsplit('/').next().unwrap_or_default();
-            if file.starts_with("ai/traces/") || name.starts_with("log-") || name.ends_with(".tmp") {
+            if file.starts_with("ai/traces/")
+                || name.starts_with("log-")
+                || Path::new(name).extension().is_some_and(|e| e == "tmp")
+            {
                 continue;
             }
             let text = String::from_utf8(self.root.read(&file).expect("a file")).expect("text");
@@ -472,16 +475,17 @@ fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> Value {
         let id = room.ai(|ai| ai.session().filter(|s| !s.turns.is_empty()).map(|s| s.id.clone()));
         id.map(|id| *room.scene.crew.lock().unwrap() = id).is_some()
     });
-    let mut closed = None;
+    // The folder it is opened over again, and the app closed there.
+    let (mut kept, mut closed) = (None, None);
     if !given["cut"].is_null() {
         room.settle("cut", |room| room.scene.cut.load(Ordering::Acquire));
         room.ticks(1_500);
         // The app is closed as it stands, and opened again over what it had written by then.
-        let mut again = DataRoot::scratch().expect("a folder");
+        let again = DataRoot::scratch().expect("a folder");
         copied(&room.root.file_path("ai").expect("a path"), &again.root().file_path("ai").expect("a path"));
         let mut opened = Room::opens(&scene, &at, cards, Some(again.root()));
         opened.questions = std::mem::take(&mut room.questions);
-        opened._folder = Some(std::mem::replace(&mut again, DataRoot::scratch().expect("a folder")));
+        kept = Some(again);
         closed = Some(std::mem::replace(&mut room, opened));
         // Its conversation is opened by the person: at once, or once its agents have ended.
         let first = given["opened"] == "at once";
@@ -526,7 +530,7 @@ fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> Value {
     }
     out["left"] = room.left();
     scene.over.store(true, Ordering::Release);
-    drop(closed);
+    drop((closed, kept));
     out
 }
 
