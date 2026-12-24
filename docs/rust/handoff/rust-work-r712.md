@@ -110,3 +110,27 @@ chapter, sync's word on another device.
 - A size that is no number makes Skia look for ever in its own cache of paragraphs. `words.rs` lets none through.
 - A slide's code is any words: `qr.rs` writes digits and bytes too, held to `ZXing`'s modules (`fixtures/ui/qr/words.txt`).
 - A presentation's file this version cannot read is never written over: the save says so and is kept. Kotlin writes over it.
+
+# R7.7d, recording a take (the same branch)
+
+The brief: `docs/harness/briefs/r77d.md`. R7.7b ends at `9fab575e6`; what follows is this slice, and answers to R7.7b's reader.
+
+**FFmpeg.** bytedeco's 8.1.2-1.5.14, the files Kotlin ships, run as a program beside the app and spoken to over pipes: no crate
+and no `unsafe`. Each system's jar (`org/bytedeco/ffmpeg/<system>/`) holds `ffmpeg`, `ffprobe` and their libraries. LGPL v3,
+`--enable-version3`, and neither `--enable-gpl` nor `--enable-nonfree` in any of the four. Ten seconds of 1920 by 1080 were made
+from Rust on Linux in 6.9 s, 300 frames, picture and sound together at every second. Not run anywhere else. The installers need
+the jar's files beside the app and Kotlin's notices (`app/neue/packaged/common/licenses`); the workflow is the lead's. SHA-256:
+- linux-x86_64 `6d0f000c4ddede3b669aa7c5c585e9b71f69b7f621fed7ab28ec01045dc336d0`
+- windows-x86_64 `67ebc3e6940add83b1b8a9dfd337a5c67556f2b72cb3225efe91a26874445c8e`
+- macosx-arm64 `af57468c0bb7b2e9c8c93547e6d599e2b4faa4117118555be92675850972420c`
+- macosx-x86_64 `b5a8f5124fb2d04412bd01eb5ca469d153d1c396fd0c67a33d3f9a1501c94c0c`
+
+The Linux sum is the one in `tools/rewrite/maven-files.tsv`. The other three were taken here from the same mirror and agree with
+the SHA-1 it gives beside them, but nothing in the repository vouched for them before: check them against Maven Central's own.
+
+**Decided.** The desk writes `camera.frames`, not `camera.mkv`: FFmpeg hands each picture over as a JPEG with its length
+(`-f mpjpeg`), and Kotlin's desk reads that file already. Kotlin's `camera.mkv` still has to be read.
+
+**Done**: `neue-takes`, with the camera's file and the sound's (`frames.rs`, `sound.rs`).
+**Next**: the program found and run, the camera and its list of devices, the microphone through `neue-sound`; then the bar, the
+render and Android, as the brief has them.
