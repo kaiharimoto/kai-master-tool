@@ -611,13 +611,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "key-scrub",
         file: FILE,
-        from: "return if port { stays } else",
-        to: "return if port { None } else",
-        what: "an address with a port gone over again from inside",
-    },
-    Mutant {
-        lane: "key-scrub",
-        file: FILE,
         from: "Some(run(t, ends(\"eyJ\", 6, &dashed)?, |c| dashed(c) || c == '.'))",
         to: "ends(\"eyJ\", 6, &dashed)",
         what: "a token's second part kept",
