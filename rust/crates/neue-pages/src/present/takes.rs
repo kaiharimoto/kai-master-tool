@@ -367,6 +367,11 @@ pub fn roomed_by(app: &mut App, room: Room) {
     app.with(|takes: &mut Takes, _| takes.store = takes.store.take().map(|store| store.on(room)));
 }
 
+/// Whether a take is under way, its count and its pauses too.
+pub fn recording(app: &App) -> bool {
+    app.held::<Takes>().is_some_and(|takes| takes.recording.is_some())
+}
+
 /// Whether a video is being made: the screen of a phone stays on for it, or it would be frozen with the app.
 pub fn renders(app: &App) -> bool {
     app.held::<Takes>().is_some_and(|takes| takes.rendering.is_some())

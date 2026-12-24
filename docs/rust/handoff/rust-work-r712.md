@@ -206,6 +206,9 @@ make. What only a device says: the picture's turn, the encoder's formats, the pe
 - Leaving the app does not wait for an encoder that was told to stop (`Takes::ending`).
 - Found by the test for it: that the disk was full was said, and at once replaced by "Take 1 kept". One note says both.
 
+- The memory guard waits for a take recording or rendering (`neue-host/src/guard.rs`). Kotlin's list also has "the speech model is
+  downloading": no page here can begin one yet, so that line goes with the slice that can (`Sound::download`).
+
 **Merges of 24 December** (the lead's 87a223e9d, e734f4010, then 6bb918979). Android's voice numbers are 19 to 23, a take's 24, a
 video's sharing 25. The lane `hsb` is the lead's; mine asked the same and is gone. `props/mod.rs`'s row of tabs stands in a box of its own, as Kotlin's does: the kit now centres what is narrower than it
 may be. The tests' `dispatch` never turns the clock back.
