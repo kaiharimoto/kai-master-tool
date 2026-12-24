@@ -9,6 +9,7 @@ use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
 use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::layout::duel_layout::DuelSpot;
+use neue_core::search::card_index::CardIndex;
 use neue_pages::desk::{Button, Holding, Input};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::pages::duel::duels::Aim;
@@ -597,4 +598,36 @@ fn a_card_of_ones_own_open_deck_is_what_it_is() {
     t.click_at(t.card(monster), Button::Primary);
     let special = t.verb("Special Summon");
     assert!(!special.is_empty());
+}
+
+/// A card the library does not know may be a Field Spell too new for it: the Field Zone takes it, by the hand and by a key that
+/// names it, and the Spell & Trap row activates it as it did.
+#[test]
+fn a_card_the_library_does_not_know_is_refused_nothing() {
+    let unknown = || {
+        let mut t = Table::desk();
+        let uid = t.held(0, true, 0);
+        let code = t.state().card(uid).expect("a card").code;
+        let builder = &mut t.window.hands.app.builder;
+        let rest = builder.cards.cards().iter().filter(|c| c.id.0 != code).cloned().collect();
+        builder.renew_pool(CardIndex::build(rest));
+        t.still();
+        (t, uid)
+    };
+    for (kind, index, says) in
+        [(ZoneKind::Field, 0, "Activate in the Field Zone"), (ZoneKind::Spell, 2, "Activate in S/T 3")]
+    {
+        let (mut t, uid) = unknown();
+        let to = t.at_zone(0, kind, index);
+        t.lift(t.card(uid), to);
+        t.window.hands.lay_out();
+        assert!(t.everything().iter().any(|w| w == says), "{:?}", t.everything());
+        t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+        t.still();
+        assert_eq!((t.zone(0, kind, index), t.state().chain.len()), (Some(uid), 1));
+    }
+    let (mut t, uid) = unknown();
+    let zone = Some(Zone { seat: 0, kind: ZoneKind::Field, index: 0 });
+    assert!(t.duels(|d, app| d.verb(app, uid, DuelVerb::Place, Aim { zone, ..Aim::default() })), "{}", t.note());
+    assert_eq!(t.zone(0, ZoneKind::Field, 0), Some(uid));
 }

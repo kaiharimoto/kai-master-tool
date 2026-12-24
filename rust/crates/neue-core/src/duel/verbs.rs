@@ -562,19 +562,23 @@ pub fn default_with(
 /// `DuelVerbs.UNSEEN`: what a verb that has to know a card says of one whose face the person is not shown.
 pub const UNSEEN: &str = "You cannot see that card: point at it, or send it somewhere";
 
-/// `DuelVerbs.fieldZone(kind)`: why a card does not go in the Field Zone, or none when it does; no kind for one whoever moves it
-/// cannot see, whose words must not say what it is. kai (2026-12-24): "Monster can never be in the field zone (for now)". This is
+/// `DuelVerbs.fieldZone(card, catalog)`: why a card does not go in the Field Zone, or none when it does; no card for one whoever
+/// moves it cannot see, whose words must not say what it is. One the library does not know may be a Field Spell too new for it: it
+/// goes. kai (2026-12-24): "Monster can never be in the field zone (for now)". This is
 /// the one place that says so. It is asked where a move is asked for, never as one is folded: a duel played before the rule
 /// opens as it was.
 #[must_use]
-pub const fn field_zone(kind: Option<CardKind>) -> Option<&'static str> {
-    match kind {
-        Some(CardKind::Monster | CardKind::ExtraMonster | CardKind::Token) => {
-            Some("A monster can't go in the Field Zone")
-        }
-        None => Some("A card you cannot see can't go in the Field Zone"),
-        Some(_) => None,
-    }
+pub fn field_zone(card: Option<&CardInst>, catalog: &dyn DuelCatalog) -> Option<&'static str> {
+    let Some(card) = card else { return Some("A card you cannot see can't go in the Field Zone") };
+    let monster = matches!(kind_of(card, catalog), CardKind::Monster | CardKind::ExtraMonster | CardKind::Token);
+    (monster && known(card, catalog)).then_some("A monster can't go in the Field Zone")
+}
+
+/// `DuelVerbs.known(card, catalog)`: whether a card's kind is known, and not taken for a monster's because the library has no
+/// such card.
+#[must_use]
+pub fn known(card: &CardInst, catalog: &dyn DuelCatalog) -> bool {
+    card.token || catalog.info(card.code).is_some()
 }
 
 /// `DuelVerbs.defaultTo(s, seat, uid, catalog, shown)`: [`default_verb`] for whoever is shown the card's face, or has it in
@@ -806,7 +810,7 @@ pub fn actions(
             if from == Place::Zone(named) {
                 return Ok(VerbResult::no("It is already there"));
             }
-            if let Some(why) = field_zone(Some(kind)).filter(|_| named.kind == ZoneKind::Field) {
+            if let Some(why) = field_zone(Some(card), catalog).filter(|_| named.kind == ZoneKind::Field) {
                 return Ok(VerbResult::no(why));
             }
             let face = match v {

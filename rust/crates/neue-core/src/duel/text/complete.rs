@@ -13,7 +13,7 @@ use crate::duel::Thrown;
 use crate::duel::action::{Place, Zone};
 use crate::duel::rules::zone_count;
 use crate::duel::state::{DuelState, PileKind, ZoneKind, index_of};
-use crate::duel::verbs::{DuelVerb, can_attack, field_zone, kind_of, name_of, zone_kind};
+use crate::duel::verbs::{DuelVerb, can_attack, field_zone, name_of, zone_kind};
 use crate::duel::view::DuelSight;
 use crate::kotlin;
 
@@ -307,8 +307,8 @@ impl Offer<'_> {
             verb.and_then(of).or_else(|| of(DuelVerb::Default))
         });
         // The Field Zone is no way to go for a card it does not take; where the card is not known yet, it may be.
-        let of = |u: i32| s.card(u).filter(|_| self.sees(u)).map(|c| kind_of(c, catalog));
-        let field = card.is_none_or(|u| field_zone(of(u)).is_none());
+        let of = |u: i32| s.card(u).filter(|_| self.sees(u)).map(Rc::as_ref);
+        let field = card.is_none_or(|u| field_zone(of(u), catalog).is_none());
         match (verb, kind) {
             (Some(DuelVerb::Attach), _) => self.zones(80, &[Monster, Emz], false, true),
             (Some(DuelVerb::Target), _) => self.cards(70, |_| true),

@@ -104,7 +104,7 @@ fn verb_asked(ask: &Value, s: &Rc<DuelState>, eyes: Eyes<'_>, line: &Value) -> R
                 zones.join(" "),
                 verbs::can_attack(s, seat, u).to_string(),
                 s.card(u).map_or_else(|| "none".to_string(), |c| screaming(&verbs::kind_of(c, catalog))),
-                verbs::field_zone(s.card(u).map(|c| verbs::kind_of(c, catalog))).unwrap_or("-"),
+                verbs::field_zone(s.card(u).map(Rc::as_ref), catalog).unwrap_or("-"),
                 to.join(" | "),
             ])
         }

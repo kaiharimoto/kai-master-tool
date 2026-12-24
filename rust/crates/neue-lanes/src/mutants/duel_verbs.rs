@@ -11,9 +11,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-verbs",
         file: VERBS,
-        from: "field_zone(Some(kind)).filter(|_| named.kind == ZoneKind::Field)",
-        to: "field_zone(Some(kind)).filter(|_| false)",
+        from: "field_zone(Some(card), catalog).filter(|_| named.kind == ZoneKind::Field)",
+        to: "field_zone(Some(card), catalog).filter(|_| false)",
         what: "a monster put in the Field Zone by naming it",
+    },
+    Mutant {
+        lane: "duel-verbs",
+        file: VERBS,
+        from: "(monster && known(card, catalog))",
+        to: "(monster)",
+        what: "a Field Spell the library does not know yet kept out of its zone",
     },
     Mutant {
         lane: "duel-verbs",

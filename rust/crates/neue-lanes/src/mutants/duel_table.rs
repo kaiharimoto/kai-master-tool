@@ -463,9 +463,16 @@ pub const MUTANTS: &[Mutant] = &[
     wrong(
         "duel-drop",
         DROP,
-        "z.kind == ZoneKind::Field && verbs::field_zone(Some(self.kind)).is_some()",
+        "verbs::field_zone((!self.held.unseen).then_some(self.card), self.catalog).is_some()",
         "false",
         "a monster carried into the Field Zone",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "self.held.unseen || verbs::known(self.card, self.catalog)",
+        "true",
+        "a card the library does not know placed as a monster is",
     ),
     wrong(
         "duel-drop",

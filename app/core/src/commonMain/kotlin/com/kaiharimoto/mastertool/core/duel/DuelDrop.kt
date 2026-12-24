@@ -76,7 +76,7 @@ object DuelDrop {
                 when {
                     there == uid -> NONE
                     // Nothing lights under a card the Field Zone does not take ([DuelVerbs.fieldZone]).
-                    z.kind == ZoneKind.FIELD && DuelVerbs.fieldZone(kind) != null -> NONE
+                    z.kind == ZoneKind.FIELD && DuelVerbs.fieldZone(card.takeIf { !unseen }, catalog) != null -> NONE
                     // In the Battle Phase, a monster dropped on one the other player controls attacks it (1.0.83).
                     there != null && attacks(s, uid, seat) && s.cards[there]?.controller != seat &&
                         (z.kind == ZoneKind.MONSTER || z.kind == ZoneKind.EMZ) -> {
@@ -114,8 +114,9 @@ object DuelDrop {
                             monsterZone -> "special"
                             z.kind == ZoneKind.SPELL && pendulum && (z.index == 0 || z.index == 4) -> "pendulum"
                             // A monster is only put there (kai, 2026-12-24: "Dropped monster doesn't necessarily activate or start
-                            // a chain"): Activate is a step of its own. A Pendulum Monster is as it was.
-                            (kind == CardKind.MONSTER || kind == CardKind.EXTRA_MONSTER) && !pendulum -> "place"
+                            // a chain"): Activate is a step of its own. A Pendulum Monster is as it was, and
+                            // so is a card the library does not know, which may be a Spell.
+                            (kind == CardKind.MONSTER || kind == CardKind.EXTRA_MONSTER) && !pendulum && (unseen || DuelVerbs.known(card, catalog)) -> "place"
                             else -> "activate"
                         }
                         val name = zoneWords(z)

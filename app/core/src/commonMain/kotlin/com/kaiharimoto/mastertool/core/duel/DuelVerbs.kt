@@ -189,16 +189,19 @@ object DuelVerbs {
     const val UNSEEN = "You cannot see that card: point at it, or send it somewhere"
 
     /**
-     * Why a card of [kind] does not go in the Field Zone, or null when it does; [kind] null for one whoever moves it cannot
-     * see, whose words must not say what it is. kai (2026-12-24): "Monster can never be in the field zone (for now)" — the
+     * Why [card] does not go in the Field Zone, or null when it does; [card] null for one whoever moves it cannot see, whose
+     * words must not say what it is. One the library does not know may be a Field Spell too new for it: it goes. kai (2026-12-24): "Monster can never be in the field zone (for now)" — the
      * one place that says so. It is asked where a move is asked for, never as one is folded: a duel played before the rule
      * opens as it was ([DuelRules]).
      */
-    fun fieldZone(kind: CardKind?): String? = when (kind) {
-        CardKind.MONSTER, CardKind.EXTRA_MONSTER, CardKind.TOKEN -> "A monster can't go in the Field Zone"
-        null -> "A card you cannot see can't go in the Field Zone"
-        else -> null
+    fun fieldZone(card: CardInst?, catalog: DuelCatalog): String? {
+        if (card == null) return "A card you cannot see can't go in the Field Zone"
+        val monster = kindOf(card, catalog) in setOf(CardKind.MONSTER, CardKind.EXTRA_MONSTER, CardKind.TOKEN)
+        return if (monster && known(card, catalog)) "A monster can't go in the Field Zone" else null
     }
+
+    /** Whether [card]'s kind is known, and not taken for a monster's because the library has no such card. */
+    fun known(card: CardInst, catalog: DuelCatalog): Boolean = card.token || catalog.info(card.code) != null
 
     /**
      * [default] for whoever is shown the card's face, or has it in their own Deck, whose default is by its place alone ([shown]);
@@ -375,7 +378,7 @@ object DuelVerbs {
             }
             if (!fits) {
                 if (from is Place.Zone && from == named) return VerbResult.no("It is already there")
-                if (named.kind == ZoneKind.FIELD) fieldZone(kind)?.let { return VerbResult.no(it) }
+                if (named.kind == ZoneKind.FIELD) fieldZone(card, catalog)?.let { return VerbResult.no(it) }
                 val face = when (v) {
                     DuelVerb.SET -> if (named.kind == ZoneKind.MONSTER || named.kind == ZoneKind.EMZ) CardPosition.FACE_DOWN_DEF else CardPosition.FACE_DOWN_ATK
                     DuelVerb.MOVE -> null

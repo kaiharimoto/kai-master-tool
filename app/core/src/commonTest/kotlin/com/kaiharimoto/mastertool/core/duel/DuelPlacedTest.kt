@@ -87,6 +87,25 @@ class DuelPlacedTest {
         assertNull(read.act(out.actions, 0, 2L).problem)
     }
 
+    /** A card the library does not know counts as a monster, and may be a Field Spell too new for it: it is as it was before the rules. */
+    @Test
+    fun aCardTheLibraryDoesNotKnowIsRefusedNothing() {
+        val code = s.cards.getValue(monster).code
+        val less = DuelCatalog { if (it == code) null else catalog.info(it) }
+        val drop = DuelDrop.intent(s, monster, DropSpot.Zone(fz), less)
+        assertEquals("Activate in the Field Zone", drop.label)
+        assertTrue(drop.actions.any { it is DuelAction.Move && it.to == fz } && drop.actions.any { it is DuelAction.ChainAdd })
+        assertNull(DuelVerbs.actions(s, 0, monster, DuelVerb.PLACE, less, fz).problem)
+        assertTrue(DuelCommand.parse("place ${h(monster)} fz", s, 0, less) is DuelCommand.Parsed.Actions)
+        val row = DuelDrop.intent(s, monster, DropSpot.Zone(s4), less)
+        assertEquals("Activate in S/T 4", row.label)
+        assertTrue(row.actions.any { it is DuelAction.ChainAdd })
+        // Whoever carries it unseen reads it as any other card they cannot see.
+        listOf(fz, s4).forEach { z ->
+            assertEquals(DuelDrop.intent(s, monster, DropSpot.Zone(z), catalog, unseen = true), DuelDrop.intent(s, monster, DropSpot.Zone(z), less, unseen = true))
+        }
+    }
+
     /** Nobody sees a Deck, and its own player's keys act on its top card: by its place alone, whatever it is. */
     @Test
     fun aCardOfOnesOwnDeckIsOnesOwn() {

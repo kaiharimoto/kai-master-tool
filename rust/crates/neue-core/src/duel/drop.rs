@@ -249,9 +249,14 @@ impl Carried<'_> {
         Ok(Intent::of(vec![self.moved(under, None, Some("attach"), false)], format!("Attach to {host_name}")))
     }
 
+    /// Whether what it is taken for is what it is, or nobody may say.
+    fn known(&self) -> bool {
+        self.held.unseen || verbs::known(self.card, self.catalog)
+    }
+
     /// Whether the zone is the Field Zone, and takes no such card.
     fn barred(&self, z: Zone) -> bool {
-        z.kind == ZoneKind::Field && verbs::field_zone(Some(self.kind)).is_some()
+        z.kind == ZoneKind::Field && verbs::field_zone((!self.held.unseen).then_some(self.card), self.catalog).is_some()
     }
 
     fn on_empty(&self, z: Zone) -> Intent {
@@ -279,8 +284,9 @@ impl Carried<'_> {
             (!summoned).then_some("special")
         } else if z.kind == ZoneKind::Spell && self.pendulum() && (z.index == 0 || z.index == 4) {
             Some("pendulum")
-        } else if matches!(self.kind, CardKind::Monster | CardKind::ExtraMonster) && !self.pendulum() {
-            // A monster is only put there: Activate is a step of its own. A Pendulum Monster is as it was.
+        } else if matches!(self.kind, CardKind::Monster | CardKind::ExtraMonster) && !self.pendulum() && self.known() {
+            // A monster is only put there: Activate is a step of its own. A Pendulum Monster is as it was, and so is a card the
+            // library does not know, which may be a Spell.
             Some("place")
         } else {
             Some("activate")

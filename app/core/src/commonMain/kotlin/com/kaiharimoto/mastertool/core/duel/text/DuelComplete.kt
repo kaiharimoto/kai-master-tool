@@ -160,7 +160,7 @@ object DuelComplete {
                 val card = before.getOrNull(1)?.let { DuelCommand.lookup(it, s, seat, catalog, secret = secret) as? DuelCommand.Lookup.One }?.uid
                 val seen = card?.takeIf { DuelSight.sees(s, it, seat) }
                 // The Field Zone is no way to go for a card it does not take; where the card is not known yet, it may be.
-                val field = card == null || DuelVerbs.fieldZone(seen?.let { u -> s.cards[u]?.let { DuelVerbs.kindOf(it, catalog) } }) == null
+                val field = card == null || DuelVerbs.fieldZone(seen?.let { s.cards[it] }, catalog) == null
                 val kind = seen?.let { u -> v?.let { DuelVerbs.zoneKind(s, seat, u, it, catalog) } ?: DuelVerbs.zoneKind(s, seat, u, DuelVerb.DEFAULT, catalog) }
                 when {
                     v == DuelVerb.ATTACH -> zones(80, setOf(ZoneKind.MONSTER, ZoneKind.EMZ), free = false)

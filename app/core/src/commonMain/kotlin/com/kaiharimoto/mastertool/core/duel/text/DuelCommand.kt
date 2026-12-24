@@ -1019,7 +1019,7 @@ object DuelCommand {
             if (v == DuelVerb.MOVE && placeZone == null) return Parsed.Problem("Move $name where? “move $query to m4”")
             // "scout shortcut": the verb after the name is the same Shortcut, its effect asked.
             if (v == DuelVerb.SHORTCUT) return Parsed.Shortcut(ShortcutAsk.Use(uid), "Shortcut: $name")
-            if (placeZone?.kind == ZoneKind.FIELD) DuelVerbs.fieldZone(kind)?.let { return Parsed.Problem(it) }
+            if (placeZone?.kind == ZoneKind.FIELD) DuelVerbs.fieldZone(if (blind) null else s.cards[uid], catalog)?.let { return Parsed.Problem(it) }
             val result = DuelVerbs.actions(s, seat, uid, v, catalog, placeZone, host)
             if (result.needsHost) return Parsed.Problem("Attach $name to which card? “attach $query to <card>”")
             if (result.needsTarget) return Parsed.Problem("Attack what with $name? “$query attacks <card>”, or “$query attacks directly”")

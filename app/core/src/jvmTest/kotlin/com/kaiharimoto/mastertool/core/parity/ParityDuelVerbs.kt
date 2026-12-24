@@ -109,7 +109,7 @@ internal object ParityDuelVerbs {
                     DuelVerb.entries.joinToString(" ") { v -> DuelVerbs.zoneKind(s, seat, u, v, T.catalog)?.name ?: "-" },
                     DuelVerbs.canAttack(s, seat, u).toString(),
                     c?.let { DuelVerbs.kindOf(it, T.catalog).name } ?: "none",
-                    DuelVerbs.fieldZone(c?.let { DuelVerbs.kindOf(it, T.catalog) }) ?: "-",
+                    DuelVerbs.fieldZone(c, T.catalog) ?: "-",
                     listOf(true, false).joinToString(" | ") { shown ->
                         "${DuelVerbs.defaultTo(s, seat, u, T.catalog, shown).name}: " + DuelVerbs.offeredTo(s, seat, u, T.catalog, null, shown).joinToString(" ") { it.name }
                     },

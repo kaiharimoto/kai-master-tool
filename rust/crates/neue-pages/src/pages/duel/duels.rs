@@ -958,8 +958,8 @@ impl Duels {
         if last.by.as_ref().is_some_and(Provenance::by_ai) || !group.iter().any(|a| places(a)) {
             return false;
         }
-        let of = g.state.card(p.uid).map(|c| verbs::kind_of(c, &self.pool(app)));
-        if let Some(why) = verbs::field_zone(of).filter(|_| kind == ZoneKind::Field) {
+        let card = g.state.card(p.uid).filter(|_| kind == ZoneKind::Field);
+        if let Some(why) = card.and_then(|card| verbs::field_zone(Some(&**card), &self.pool(app))) {
             self.refuse(why);
             return false;
         }

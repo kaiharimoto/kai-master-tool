@@ -754,7 +754,7 @@ class Duels(val store: DuelStore) {
         // Only the placement itself (Phase C stage 3, the red team): with Ai's move logged since, the number key undid Ai's
         // group and wrote it again under its provenance — the person's key recorded as Ai's move.
         if (last.by?.byAi == true || group.none { it is DuelAction.Move && it.uid == p.uid && it.to is Place.Zone }) return false
-        if (kind == ZoneKind.FIELD) g.state.cards[p.uid]?.let { DuelVerbs.fieldZone(DuelVerbs.kindOf(it, catalog)) }?.let { problem = it; return false }
+        if (kind == ZoneKind.FIELD) g.state.cards[p.uid]?.let { DuelVerbs.fieldZone(it, catalog) }?.let { problem = it; return false }
         val zone = Place.Zone(p.seat, kind, index)
         val moved = group.map { a -> if (a is DuelAction.Move && a.uid == p.uid && a.to is Place.Zone) a.copy(to = zone) else a }
         val undone = g.undo()
