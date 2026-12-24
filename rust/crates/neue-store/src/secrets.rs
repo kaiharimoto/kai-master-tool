@@ -152,6 +152,23 @@ impl Secrets {
         })
     }
 
+    /// The same, only where what is kept now `holds`, looked at and written in one turn. Whether it was put.
+    ///
+    /// # Errors
+    ///
+    /// As [`Secrets::put`].
+    pub fn put_if(&self, key: &str, value: &str, holds: impl FnOnce(Option<&str>) -> bool) -> Result<bool, String> {
+        let mut put = false;
+        self.change(|all| {
+            put = holds(all.iter().find(|(k, _)| k == key).map(|(_, value)| value.as_str()));
+            if put {
+                all.retain(|(k, _)| k != key);
+                all.push((key.to_string(), value.to_string()));
+            }
+        })?;
+        Ok(put)
+    }
+
     /// `remove(key)`.
     ///
     /// # Errors

@@ -6,9 +6,13 @@
 //! What a run would write over is read again first. A library that does not read is left as it is, and one that grew
 //! meanwhile (a sync brought another device's) is put together with the run's.
 
+use neue_core::duel::effects::goldfish::goldfish;
+use neue_core::duel::mapper::map_work::Crew;
 use std::cell::Cell;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_core::ai::playbook::playbook::Play;
@@ -38,11 +42,11 @@ use neue_core::duel::mapper::stress::stress_suite::{StressSet, StressSuite};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 
-use super::{Mappers, Side, at, keep, rows_of, unread};
+use super::{Mappers, Side, at, keep, rows_of};
 use crate::effects::{Effects, Recipe};
 use crate::library::now;
 use crate::pages::duel::duels::Duels;
-use crate::pages::duel::store::{Kept, Store};
+use crate::pages::duel::store::{Store, TRIES};
 use crate::playbooks;
 use crate::shell::{App, PageId};
 use crate::work::{Asked, Came, Tell, Work};
@@ -282,37 +286,57 @@ impl Run<'_> {
         }
         let written = self.write_files(before, &mut made);
         self.tell.say(Doing::Made(Box::new(made)));
-        written.map_err(|why| format!("What it made is on the page, and could not be kept: {why}"))
+        written
     }
 
     fn write_files(&self, before: &BoardLibrary, made: &mut Made) -> Result<(), String> {
         let (id, first, store) = (&*self.of.deck_id, self.of.first, &self.store);
         if let Some(library) = made.library.take() {
             let rel = mapper_files::library(id, first);
-            let library = made.library.insert(match store.read(&rel, board_library::decode) {
-                Kept::Unread => {
-                    made.library = Some(library);
-                    return Err(unread(rel.rsplit_once('/').map_or(&rel, |(_, name)| name)));
-                }
-                Kept::Read(there) if there != *before => library.merged(&there),
-                Kept::Read(_) | Kept::None => library,
+            // Brought by a sync meanwhile, it is put together with what the run made; one that cannot be read is left (B439).
+            let there = store.to_change(&rel, TRIES, board_library::decode);
+            let library = made.library.insert(match &there {
+                Ok(Some(there)) if there != before => library.merged(there),
+                _ => library,
             });
-            keep(store, &rel, library.encode())?;
+            there?;
+            keep(store, &rel, library.encode()).map_err(|why| not_kept(&why))?;
         }
         if let Some(run) = &made.run {
-            keep(store, &mapper_files::run(id, first), run.encode())?;
+            keep(store, &mapper_files::run(id, first), run.encode()).map_err(|why| not_kept(&why))?;
         }
         if let Some(starters) = &made.starters {
-            keep(store, &mapper_files::starters(id, first), starters.encode())?;
+            keep(store, &mapper_files::starters(id, first), starters.encode()).map_err(|why| not_kept(&why))?;
         }
         Ok(())
     }
 }
 
+fn not_kept(why: &str) -> String {
+    format!("What it made is on the page, and could not be kept: {why}")
+}
+
 /// The order a run's moves are tried in, and a word on it.
 fn order_of(priors: Option<&Priors>, deck: &GoldfishDeck, kit: &GoldfishKit) -> (Rc<dyn MovePrior>, String) {
-    let (prior, how) = priors.map_or_else(|| (map_search::none(), None), |priors| priors(deck, kit));
+    // It only orders: a network that cannot even be looked at never ends the run.
+    let failed =
+        |_| (map_search::none(), Some("Mapped in the hand-written order: the network could not be read.".into()));
+    let asked = |priors: &Priors| catch_unwind(AssertUnwindSafe(|| priors(deck, kit))).unwrap_or_else(failed);
+    let (prior, how) = priors.map_or_else(|| (map_search::none(), None), asked);
     (prior, how.map(|how| format!(" {how}")).unwrap_or_default())
+}
+
+/// Who a run's maps are made by (`MapWork.workers`): every core but one, each with a kit of its own from the library.
+pub(crate) fn crew(recipe: &Recipe) -> Crew {
+    let (recipe, cores) = (recipe.clone(), thread::available_parallelism().map_or(1, usize::from));
+    Crew::new(goldfish::workers(cores), Arc::new(move || recipe.kit()))
+}
+
+/// The same, each worker trying its moves in the order `prior` is: from the same files, so it is the same one.
+fn ordered(crew: &Crew, prior: &Rc<dyn MovePrior>, priors: Option<&Priors>, deck: &GoldfishDeck) -> Crew {
+    let Some(priors) = priors.filter(|_| !prior.none()).cloned() else { return crew.clone() };
+    let deck = deck.clone();
+    crew.ordered_by(Some(Arc::new(move |kit: &GoldfishKit| order_of(Some(&priors), &deck, kit).0)))
 }
 
 fn canonical(cards: &[i32], kit: &GoldfishKit) -> Vec<i32> {
@@ -482,9 +506,9 @@ impl Mappers {
             let from = side.adopted(&deck.also, &deck.fingerprint).library.rebased(&deck.fingerprint, &scripts);
             let from = BoardLibrary { deck_id: id.clone(), first, ..from };
             let (prior, how) = order_of(priors.as_ref(), &deck, &kit);
-            let at = now();
-            let set =
-                starter_table::Settings { first, seed, pairs, prior, at, cancelled: run.stop(), ..Default::default() };
+            let (at, crew) = (now(), ordered(&crew(&recipe), &prior, priors.as_ref(), &deck));
+            let cancelled = run.stop();
+            let set = starter_table::Settings { first, seed, pairs, prior, at, cancelled, crew, ..Default::default() };
             let table = starter_table::run_telling(&deck.main, &deck.extra, &kit, &from, &set, &mut |done, all| {
                 run.posted(done, all);
             })?;
@@ -524,7 +548,8 @@ impl Mappers {
             // Made on the deck as it is under its earlier print: kept, not staled, by the change of prints.
             let from = side.adopted(&deck.also, &deck.fingerprint).library;
             let (prior, how) = order_of(priors.as_ref(), &deck, &kit);
-            let setup = MapperSetup { first, hands, seed, budget: RUN_BUDGET, prior, ..MapperSetup::new(deck) };
+            let crew = ordered(&crew(&recipe), &prior, priors.as_ref(), &deck);
+            let setup = MapperSetup { first, hands, seed, budget: RUN_BUDGET, prior, crew, ..MapperSetup::new(deck) };
             let ran = mapper::run_telling(&setup, &kit, &from, &run.stop(), now(), &mut |n, all| run.posted(n, all));
             let (counts, library) = ran?;
             let counts = MapperRun { ms: i64::try_from(run.ms()).unwrap_or(i64::MAX), ..counts };
@@ -627,6 +652,11 @@ impl Mappers {
         self.compared = None;
     }
 
+    /// What runs now, in words.
+    pub(crate) fn at_work(&self) -> Option<&'static str> {
+        self.running.as_ref().map(|running| running.kind.words())
+    }
+
     fn already(&mut self) -> bool {
         if let Some(running) = &self.running {
             self.said = Some(format!("{} already.", running.kind.words()));
@@ -671,6 +701,7 @@ impl Mappers {
                 batch: COMPARE_BATCH,
                 most,
                 budget: RUN_BUDGET,
+                crew: crew(&recipe),
                 ..CompareSetup::new(a, b, ask.read())
             };
             let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
@@ -711,7 +742,8 @@ impl Mappers {
         self.launch(app, (Kind::Without, deck.id.clone().unwrap_or_default(), first, total), move |run| {
             let kit = recipe.kit();
             let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
-            let set = ablation::Settings { first, seed, hands, budget: RUN_BUDGET, stop: run.stop() };
+            let (stop, crew) = (run.stop(), crew(&recipe));
+            let set = ablation::Settings { first, seed, hands, budget: RUN_BUDGET, stop, crew };
             let rows =
                 ablation::engine_telling(&deck, copies, &ask.read(), &kit, &mut cache, &set, &mut |row, n, all| {
                     run.posted(n, all);
@@ -755,8 +787,8 @@ impl Mappers {
         self.launch(app, (Kind::Ratios, deck.id.clone().unwrap_or_default(), first, swaps.len()), move |run| {
             let kit = recipe.kit();
             let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
-            let set =
-                ratio_search::Settings { against: held, first, seed, hands, budget: RUN_BUDGET, stop: run.stop() };
+            let (stop, crew) = (run.stop(), crew(&recipe));
+            let set = ratio_search::Settings { against: held, first, seed, hands, budget: RUN_BUDGET, stop, crew };
             let told = &mut |step: &Step, n: usize, all: usize| {
                 run.posted(n, all);
                 run.tell.say(Doing::Ratio(Box::new(step.clone())));
@@ -850,7 +882,7 @@ impl Mappers {
     }
 
     pub(super) fn take(&mut self, app: &mut App) -> bool {
-        let mut changed = self.take_files();
+        let mut changed = self.take_files(app);
         while let Some(came) = self.doing.as_ref().and_then(Work::next) {
             changed = true;
             match came {
@@ -860,6 +892,9 @@ impl Mappers {
                     self.doing = None;
                     self.running = None;
                     self.stopping = false;
+                    if std::mem::take(&mut self.came) {
+                        self.reload(app);
+                    }
                 }
             }
         }
@@ -874,7 +909,9 @@ impl Mappers {
             Doing::Progress(p) => self.progress = Some(p),
             Doing::Made(made) => self.took_made(*made),
             Doing::Stressed(set, report) => {
-                if let Some(first) = self.running.as_ref().map(|r| r.first) {
+                // Another deck may have been opened since: its sets have the same names.
+                let of = self.running.as_ref().filter(|r| Some(&*r.deck_id) == self.deck_id.as_deref());
+                if let Some(first) = of.map(|r| r.first) {
                     self.stressed.insert((set, first), *report);
                 }
             }
@@ -917,6 +954,7 @@ impl Mappers {
             }
             side.run = made.run.or(side.run.take());
             side.starters = made.starters.or(side.starters.take());
+            self.wrote += 1;
         }
         self.revision += 1;
     }
@@ -987,7 +1025,14 @@ impl Mappers {
     /// `demoWithout`: every engine card measured here and now, for a scene.
     pub fn demo_without(&mut self, app: &mut App, deck: &GoldfishDeck, ask: &Ask, hands: i32, budget: i32) {
         let (kit, _) = kits(app);
-        let set = ablation::Settings { first: self.first, seed: 1, hands, budget, stop: Rc::new(|| false) };
+        let set = ablation::Settings {
+            first: self.first,
+            seed: 1,
+            hands,
+            budget,
+            stop: Rc::new(|| false),
+            crew: Crew::default(),
+        };
         let rows = ablation::engine(deck, Copies::One, &ask.read(), &kit, &mut MapCache::default(), &set);
         let print = deck.fingerprint.clone();
         self.without = Some(Without { print, first: self.first, ask: ask.name(), rows, hands });
@@ -1062,6 +1107,7 @@ impl Mappers {
             hands,
             budget,
             stop: Rc::new(|| false),
+            crew: Crew::default(),
         };
         let r = ratio_search::run(deck, &swaps, &ask, &kit, &mut MapCache::default(), &set);
         self.ratios = Some(Ratios {

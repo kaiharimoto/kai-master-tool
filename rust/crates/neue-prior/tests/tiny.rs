@@ -120,5 +120,9 @@ fn what_cannot_be_run_is_refused_in_words() {
     };
     let said = [entry("vocab_hash", "0123456789abcdef"), entry("heads", "negates")].concat();
     assert!(why("bare.onnx", Some(&said)).starts_with("Network 3 could not be read: "));
+    // One whose graph reads and does not answer for the heads it says it was trained on is refused here, not in a search.
+    let other = [&whole[..], &entry("heads", "negates")].concat();
+    let said = why("other.onnx", Some(&other));
+    assert!(said.starts_with("Network 3 does not run: it answered ") && said.ends_with(" for value, not 1"), "{said}");
     std::fs::remove_dir_all(&folder).expect("gone");
 }

@@ -39,6 +39,11 @@ pub fn object(value: &str) -> Object {
     }
 }
 
+/// The words of a list, none where there is no list.
+pub fn strings(of: &Value, key: &str) -> Vec<String> {
+    of[key].as_array().into_iter().flatten().filter_map(|w| Some(w.as_str()?.to_string())).collect()
+}
+
 pub fn card(of: &Value) -> Card {
     let status = |key| BanStatus::value_of(text(of, key)).expect("a status");
     Card {
@@ -53,6 +58,8 @@ pub fn card(of: &Value) -> Card {
         def: number(of, "def"),
         level: number(of, "level"),
         link_value: number(of, "link"),
+        link_markers: strings(of, "arrows"),
+        pendulum_scale: number(of, "scale"),
         archetype: string(of, "archetype"),
         tcg_ban_status: status("tcg"),
         ocg_ban_status: status("ocg"),

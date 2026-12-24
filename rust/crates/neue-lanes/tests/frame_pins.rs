@@ -192,7 +192,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
-        "each page's own rows (`Page::commands`)",
+        "pages",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeuePalette.kt",
         &[
             "cmd(\"Shootout\", \"Begin a session, or carry on\", DeskAction.SHOOTOUT_START),",

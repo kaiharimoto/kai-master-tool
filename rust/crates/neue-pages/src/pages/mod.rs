@@ -10,6 +10,7 @@ mod format;
 pub(crate) mod mapper;
 mod prep;
 pub(crate) mod present;
+pub(crate) mod rows;
 mod settings;
 mod sheet;
 pub(crate) use settings::SyncStep;

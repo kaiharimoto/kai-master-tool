@@ -179,24 +179,25 @@ fn a_stop_ends_every_task_within_a_second_and_leaves_none() {
     assert!(crew.entries().iter().all(|e| e.kind != crew_log::REPORT), "what a stopped task still said is nobody's");
 }
 
-/// One stopped before it waits hears that, and never what the same stop ended.
+/// The stop comes before a task asks for another's end: that one ended by the same stop, and is no answer to a task that is over.
 #[test]
-fn a_wait_begun_after_its_stop_is_no_wait() {
+fn a_task_stopped_before_it_waits_is_told_of_its_stop_and_not_of_the_others_end() {
     let (tell, told) = mpsc::channel();
+    let tell = Mutex::new(tell);
     let room = Room::new(move |task| {
         let _ = task.stop.wait(Duration::from_mins(1));
         if task.work.task == "t2" {
-            until("the first is over", || state(task.crew(), "t1") == TaskState::Cancelled);
-            tell.send(task.wait(&["t1".to_string()], true, 600_000)).expect("heard");
+            let heard = task.wait(&["t1".to_string()], true, 600_000);
+            tell.lock().expect("no one else").send(heard).expect("heard");
         }
         reports("")
     });
     let clock = Arc::new(Hand::default());
     let crew = crew(Made::new("c"), &room, &clock);
-    let ids: Vec<String> = (0..2).map(|_| begun(&crew, "api")).collect();
-    until("both at work", || ids.iter().all(|id| state(&crew, id) == TaskState::Running));
-    crew.cancel_all();
-    assert_eq!(told.recv_timeout(Duration::from_secs(20)).expect("told"), Err(Stopped));
+    begun(&crew, "api");
+    begun(&crew, "api");
+    assert_eq!(crew.cancel_all(), 2);
+    assert_eq!(told.recv_timeout(Duration::from_secs(5)).expect("told"), Err(Stopped));
 }
 
 /// Whoever waits hears its own stop, and the wait is given up.

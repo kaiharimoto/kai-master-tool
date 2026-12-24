@@ -1996,6 +1996,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "neue-foil"
+version = "0.0.0"
+
+[[package]]
 name = "neue-guest"
 version = "0.0.0"
 dependencies = [
@@ -2089,6 +2093,7 @@ version = "0.0.0"
 dependencies = [
  "image-webp",
  "neue-core",
+ "neue-foil",
  "neue-kit",
  "neue-profile",
  "neue-script",

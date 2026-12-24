@@ -84,6 +84,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
+    (
+        "neue-core/src/duel/mapper/map_work.rs",
+        1,
+        "for the engine's workers' next answer, looking between whether the run was stopped, until all of it is mapped",
+    ),
     ("neue-devices/src/sound.rs", 3, "for a device, while it is listened to or played on by whoever opened it"),
     ("neue-devices/src/whisper.rs", 1, "for the clip before this one to be written out, while this one is wanted"),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
@@ -131,6 +136,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
+    ("neue-pages/src/lounge/center.rs", 2, "for the first cards, and every five seconds while the Lounge is open"),
     (
         "neue-pages/src/lounge/center.rs",
         2,
@@ -143,6 +149,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
     ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
+    (
+        "neue-pages/src/pages/duel/store.rs",
+        1,
+        "a moment, for whoever holds a file that is about to be written over, three tries at most",
+    ),
     ("neue-pages/src/present/render.rs", 1, "for a video's pictures, until they are there or it is stopped"),
     (
         "neue-pages/src/present/takes.rs",
@@ -169,6 +180,8 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
     ("neue-pages/src/world/known.rs", 1, "for the typing to pause, until it does or the asking is stopped"),
+    ("neue-prior/src/desk.rs", 1, "for a Python to say its version, until it does or its time is up"),
+    ("neue-prior/src/process.rs", 4, "for the trainer the person started, until it ends, is stopped or its time is up"),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
     ("neue-script/src/run.rs", 1, "for a script, until it ends, is stopped or its time is up"),
@@ -295,6 +308,7 @@ const APP: &[&str] = &[
     "neue-net",
     "neue-operator",
     "neue-pages",
+    "neue-prior",
     "neue-profile",
     "neue-script",
     "neue-sound",
@@ -338,8 +352,6 @@ fn shipped() -> Vec<(String, String)> {
     files
         .into_iter()
         .filter(|path| !of_tests.contains(path))
-        // Tests that stand in a file of their own.
-        .filter(|path| !path.ends_with("tests.rs"))
         .map(|path| {
             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("a source");

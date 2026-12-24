@@ -236,7 +236,8 @@ fn ai_rows(app: &App, duels: &Duels, online: bool, rows: &mut Vec<Row>) {
     });
     if !online {
         rows.push(hinted(solve, DeskAction::DuelSolve));
-        let puzzle = Row::new("puzzle", "Save as puzzle\u{2026}", crate::pages::mapper::save_puzzle);
+        let puzzle =
+            Row::new("puzzle", "Save as puzzle\u{2026}", |app: &mut App| crate::pages::mapper::save_puzzle(app));
         rows.push(puzzle.hint("Solve it on the Mapper"));
     }
     if !online && ai.enabled && !duels.matches.running() {

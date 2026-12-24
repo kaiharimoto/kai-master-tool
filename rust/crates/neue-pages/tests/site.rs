@@ -732,7 +732,15 @@ fn a_guide_with_a_home_page_of_its_own_goes_up_with_it() {
     assert_eq!(desk.github.writes(), 0);
     // Here, all of it is inside the one page: the artwork's files, and the pulse of the cover as the preview has it.
     let root = desk.app().folder.clone().expect("a folder");
-    let id = guide_art::install(&root, b"<p>A made-up cover</p>", "cover.html").expect("taken");
+    // It has a tuner of its own, which a preview leads to.
+    let mut pack = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, words) in [("index.html", "<p>A made-up cover</p>"), ("tuner.html", "<p>A tuner</p>")] {
+        pack.start_file(name, zip::write::SimpleFileOptions::default()).expect("a file");
+        std::io::Write::write_all(&mut pack, words.as_bytes()).expect("its words");
+    }
+    let pack = pack.finish().expect("a pack").into_inner();
+    let id = guide_art::install(&root, &pack, "art.zip").expect("taken");
+    assert!(guide_art::has_tuner(&root, &id));
     desk.write(at, &home(&format!(r#"{{"enabled":true,"artwork":"custom","assetId":"{id}"}}"#)));
     desk.publish("d1");
     let page = desk.github.page();

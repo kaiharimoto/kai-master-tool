@@ -281,6 +281,9 @@ fn the_plan_is_the_probe_s_until_the_person_sets_their_own() {
     assert_eq!((format!("{:?}", plan.tier).as_str(), plan.personal, plan.why.as_str()), ("M", true, "Yours."));
     w.click("mapper:train:batch:3");
     assert_eq!(app(&mut w).settings().mapper_train.plan.as_ref().map(|p| p.batch), Some(256));
+    app(&mut w).update_settings(|s| s.mapper_train.plan.as_mut().expect("theirs").workers = 6);
+    w.settled();
+    says(&w, ", 6 engine workers, ");
     w.click("mapper:train:probe");
     looked(&mut w);
     assert_eq!(
@@ -328,6 +331,17 @@ fn switched_on_before_it_looks_once_as_the_tab_is_shown() {
     looked(&mut w);
     assert!(training(&w).python.is_none() && training(&w).missing.is_none());
     says(&w, "No Python 3 found at /the/world/python.");
+    // Not again while the tab stays, and again as it is opened: it may have been put there since.
+    let asked = made.0.said.lock().expect("said").len();
+    w.settled();
+    w.settled();
+    assert_eq!(made.0.said.lock().expect("said").len(), asked);
+    made.0.none.store(false, Ordering::SeqCst);
+    w.key("s");
+    w.settled();
+    w.key("n");
+    until(&mut w, "Python", |w| training(w).missing.is_some() && training(w).checking.is_none());
+    assert!(training(&w).python.is_some());
 }
 
 // ---- a round ------------------------------------------------------------------------------------------------------------
@@ -398,6 +412,50 @@ fn a_round_is_paused_between_two_steps_gone_on_with_and_ends_at_the_gate() {
 }
 
 /// A network that waited at the gate as the app closed is judged when the person asks, and nothing else is.
+/// The plan's workers map a round's hands and its gate, and what they write is the same with one of them, two or seven: the
+/// second round here is ordered by the first one's network, which each worker loads for itself.
+#[test]
+fn a_round_writes_the_same_records_with_any_number_of_workers() {
+    let round = |workers: i32| {
+        let made = Made::default();
+        let mut w = on_switched(&made);
+        small(&mut w);
+        w.click("mapper:train:tier:0");
+        w.click("mapper:train:tier:1");
+        app(&mut w).update_settings(|s| s.mapper_train.plan.as_mut().expect("theirs").workers = workers);
+        w.click("mapper:train:start");
+        rested(&mut w);
+        let read = |name: &str| fs::read_to_string(train(&w).join(name)).unwrap_or_else(|why| panic!("{name}: {why}"));
+        let first = [read("run/records-1.jsonl"), read("gate.json"), judged(&read("ladder.json"))];
+        // In use, whatever the gate said of it.
+        let ladder = train_ladder::decode(&read("ladder.json")).expect("reads");
+        let used = train_ladder::TrainLadder { in_use: 1, ..ladder };
+        fs::write(train(&w).join("ladder.json"), used.encode().expect("written")).expect("written");
+        let runs = made.0.runs.load(Ordering::SeqCst);
+        w.click("mapper:train:start");
+        rested(&mut w);
+        assert!(made.0.runs.load(Ordering::SeqCst) > runs, "the network is asked");
+        let read = |name: &str| fs::read_to_string(train(&w).join(name)).unwrap_or_else(|why| panic!("{name}: {why}"));
+        (first, [read("run/records-2.jsonl"), judged(&read("ladder.json"))])
+    };
+    let alone = round(1);
+    assert!(alone.0[0].lines().count() > 20 && alone.1[0] != alone.0[0]);
+    for workers in [2, 7] {
+        assert!(round(workers) == alone, "{workers} workers");
+    }
+}
+
+/// A ladder without the moments it was written at.
+fn judged(ladder: &str) -> String {
+    let mut ladder = train_ladder::decode(ladder).expect("reads");
+    for v in &mut ladder.versions {
+        v.at = 0;
+        v.rated.iter_mut().for_each(|r| r.at = 0);
+    }
+    ladder.gates.iter_mut().for_each(|g| g.at = 0);
+    format!("{ladder:?}")
+}
+
 #[test]
 fn a_network_that_waits_is_judged_when_it_is_asked() {
     let made = Made::default();
@@ -519,6 +577,21 @@ fn a_network_in_use_orders_the_mapper_s_runs_and_changes_no_board() {
     fs::write(train(&w).join("ladder.json"), ladder).expect("written");
     let (ordered, said) = mapped(&mut w);
     assert!(said.ends_with(" Ordered by network 1."), "{said}");
+    // A newer one that did not pass its gate is kept beside it, and orders nothing; nor does any where none is in use.
+    fs::write(train(&w).join("nets/net-2.onnx"), format!("{hash}\n{}", heads.join(","))).expect("written");
+    let two = |used: i32| {
+        format!(
+            r#"{{"version":1,"inUse":{used},"versions":[{{"version":1,"file":"nets/net-1.onnx","promoted":true}},{{"version":2,"file":"nets/net-2.onnx"}}]}}"#
+        )
+    };
+    fs::write(train(&w).join("ladder.json"), two(1)).expect("written");
+    let (_, said) = mapped(&mut w);
+    assert!(said.ends_with(" Ordered by network 1."), "{said}");
+    fs::write(train(&w).join("ladder.json"), two(0)).expect("written");
+    let before = made.0.runs.load(Ordering::SeqCst);
+    let (_, said) = mapped(&mut w);
+    assert!(!said.contains("rdered by") && made.0.runs.load(Ordering::SeqCst) == before, "{said}");
+    fs::write(train(&w).join("ladder.json"), ladder).expect("written");
     assert!(made.0.runs.load(Ordering::SeqCst) > 0);
     assert_eq!(ordered, bare, "it only ever orders them");
     // One of other cards orders nothing, and that is said; one that breaks ends the run in words.
@@ -578,6 +651,23 @@ fn a_deck_deleted_stops_its_round_and_nothing_of_it_comes_back() {
     neue_pages::library::delete(app(&mut w), DECK).expect("deleted");
     assert!(!training(&w).running());
     std::thread::sleep(Duration::from_millis(100));
+    let root = DataRoot::open_at(&w.dir.path().join("data")).expect("the folder");
+    let left = root.files(&format!("effects/mapper/{DECK}")).expect("read");
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// The same with nothing said to stop it: the round is still at its steps as its deck goes, and ends after it.
+#[test]
+fn a_round_still_training_as_its_deck_is_deleted_writes_none_of_it_back() {
+    let made = Made::default();
+    made.0.slow.store(true, Ordering::SeqCst);
+    let mut w = on_switched(&made);
+    small(&mut w);
+    w.click("mapper:train:start");
+    until(&mut w, "its first steps", |w| training(w).curves.steps.len() == 2);
+    neue_pages::library::delete(app(&mut w), DECK).expect("deleted");
+    assert!(!training(&w).running());
+    std::thread::sleep(Duration::from_millis(400));
     let root = DataRoot::open_at(&w.dir.path().join("data")).expect("the folder");
     let left = root.files(&format!("effects/mapper/{DECK}")).expect("read");
     assert!(left.is_empty(), "{left:?}");

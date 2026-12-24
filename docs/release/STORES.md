@@ -11,8 +11,8 @@ another thing's own id.
 | | Stores |
 | --- | ---: |
 | The Rust app cannot read these yet | 14 |
-| The format is ported, and nothing in the app opens the file yet | 37 |
-| The Rust app opens these | 31 |
+| The format is ported, and nothing in the app opens the file yet | 25 |
+| The Rust app opens these | 43 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 3 |
 
@@ -39,20 +39,11 @@ another thing's own id.
 
 | Path | What it holds | In Rust |
 | --- | --- | --- |
-| `ai/MEMORY.md, USER.md, SOUL.md` | What Ai remembers, and who it is | `neue-core/src/ai/memory/ai_memory.rs` |
-| `ai/decks/*.md, ai/webs/*.md, ai/guides/*.md` | Ai's notes on a deck, on a web, and its guide | `neue-core/src/ai/memory/ai_memory.rs` |
-| `ai/guides/*.book.json` | The reader's guide | `neue-core/src/ai/report/book/guide_book.rs` |
-| `ai/guides/*.notes.json` | The person's marks on a guide, and private reviews | `neue-core/src/ai/report/book/book_notes.rs` |
 | `ai/guides/*.suggestions.json` | The person's suggestions to a guide's writer | `neue-core/src/ai/report/book/book_suggestions.rs` |
 | `ai/sessions/*.json` | Conversations with Ai | `neue-core/src/ai/chat.rs` |
 | `ai/images/` | Pictures shown to Ai in a conversation | `neue-core/src/ai/deck_learning.rs` |
-| `ai/skills/*/SKILL.md` | Skills written for Ai | `neue-core/src/ai/skills/skills.rs` |
 | `ai/reports/*.json` | Fine Tuning's reports | `neue-core/src/ai/report/session_report.rs` |
-| `ai/evidence/*.json` | The proof behind each number in a guide | `neue-core/src/ai/evidence/ledger.rs` |
 | `ai/exams/` | Ai's exams on a course's author | `neue-core/src/ai/exam/author_exam.rs` |
-| `ai/proposals/*.json` | Changes to a deck that Ai proposed | `neue-core/src/ai/proposals/proposals.rs` |
-| `ai/predictions.json` | Chances Ai gave, and how they came out | `neue-core/src/ai/predict/predictions.rs` |
-| `ai/feedback.jsonl` | Good, not good and not now | `neue-core/src/ai/feedback/mod.rs` |
 | `ai/traces/*.jsonl` | What each run of Ai did and cost | `neue-core/src/ai/trace/run_trace.rs` |
 | `ai/brain/*/` | Sleep's marks, archive and records | `neue-core/src/ai/brain/sleep/sleep.rs` |
 | `ai/brain/*.checks.json` | The brain's own checks | `neue-core/src/ai/brain/brain_checks.rs` |
@@ -63,16 +54,13 @@ another thing's own id.
 | `ai/replays/` | The person's own DuelingBook replays | `neue-core/src/ai/course/replay_library.rs` |
 | `ai/seminars/*/*.json` | A deck taught aloud, on one clock | `neue-core/src/ai/seminar/seminar.rs` |
 | `ai/crews/*/` | A crew's log, its agents' conversations and what they wrote | `neue-core/src/ai/crew/crew_log.rs` |
-| `ai/crewhistory/*.json` | Crews that ended, for the other devices | `neue-core/src/ai/crew/crew_history.rs` |
+| `ai/crewhistory/*/*.json` | Crews that ended, for the other devices | `neue-core/src/ai/crew/crew_history.rs` |
 | `ai/schedules.json` | Work set to start by itself | `neue-core/src/ai/crew/schedules.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-core/src/ai/swarm/swarm_paths.rs` |
 | `ai/run/` | This device's own answers: schedules confirmed, routes seen, minutes a phone may use | `neue-core/src/ai/crew/schedules.rs` |
 | `ai/remote/devices.json, desk.json, mail-*` | Phones paired with this computer | `neue-core/src/ai/remote/remote_devices.rs` |
 | `duel/series/*.json` | Two versions of a deck played against each other | `neue-core/src/duel/matches/series/series_compare.rs` |
 | `duel/ladder.json` | The app's own players, rated | `neue-core/src/duel/search/ladder/ladder.rs` |
-| `present/*.json, media/` | Presentations and their pictures | `neue-core/src/present/present_codec.rs` |
-| `present/*/takes/` | Recordings: the camera, the sound and what happened | `neue-core/src/present/record/take.rs` |
-| `world/*/` | Ai's worlds: files, desk, boards, apps and log | `neue-core/src/world/world_codec.rs` |
 | `seminar-audio/*/` | The sound of a seminar, and one not finished | `neue-core/src/ai/seminar/seminar.rs` |
 | `lab/` | Trials of Ai's own workings | `neue-core/src/ai/lab/lab_trial.rs` |
 | `updates/notes.json` | The notes of the releases read | `neue-core/src/crash/crash_status.rs` |
@@ -82,7 +70,16 @@ another thing's own id.
 | Path | What it holds | In Rust |
 | --- | --- | --- |
 | `kai_master_tool.db` | Decks, the card pool and the settings documents | `neue-store/src/schema.rs` |
+| `ai/MEMORY.md, USER.md, SOUL.md` | What Ai remembers, and who it is | `neue-pages/src/tools/memory.rs` |
+| `ai/decks/*.md, ai/webs/*.md, ai/guides/*.md` | Ai's notes on a deck, on a web, and its guide | `neue-pages/src/tools/memory.rs` |
+| `ai/guides/*.book.json` | The reader's guide | `neue-pages/src/reader/page.rs` |
+| `ai/guides/*.notes.json` | The person's marks on a guide, and private reviews | `neue-pages/src/reader/shelf.rs` |
+| `ai/skills/*/SKILL.md` | Skills written for Ai | `neue-pages/src/tools/memory.rs` |
+| `ai/evidence/*.json` | The proof behind each number in a guide | `neue-pages/src/tools/memory.rs` |
 | `ai/playbooks/*.json` | What Ai knows of a deck, play by play, with the same in words beside it | `neue-pages/src/playbooks.rs` |
+| `ai/proposals/*.json` | Changes to a deck that Ai proposed | `neue-pages/src/tools/edits.rs` |
+| `ai/predictions.json` | Chances Ai gave, and how they came out | `neue-pages/src/tools/predict.rs` |
+| `ai/feedback.jsonl` | Good, not good and not now | `neue-pages/src/ai/feedback.rs` |
 | `ai/code/*/` | Ai's own code, by package, and what it read | `neue-pages/src/pages/prep/plan.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
@@ -102,6 +99,9 @@ another thing's own id.
 | `shootout/*/` | Hands judged, rubrics, readings and card against card | `neue-pages/src/shootout/mod.rs` |
 | `deckversions/*/*.json` | A deck's earlier versions | `neue-pages/src/library.rs` |
 | `custom-art/` | The person's own card pictures | `neue-pages/src/own_art.rs` |
+| `present/*.json, media/` | Presentations and their pictures | `neue-pages/src/present/files.rs` |
+| `present/*/takes/` | Recordings: the camera, the sound and what happened | `neue-pages/src/present/takes.rs` |
+| `world/*/` | Ai's worlds: files, desk, boards, apps and log | `neue-pages/src/world/files.rs` |
 | `companion/match.json` | The Duel Companion's match | `neue-host/src/companion.rs` |
 | `backups/*.nmtbackup` | Backups, and the version last seen | `neue-pages/src/backups.rs` |
 | `backups/unread/` | Stored documents that did not read, kept whole | `neue-pages/src/library.rs` |

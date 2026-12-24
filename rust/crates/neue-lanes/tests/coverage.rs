@@ -1538,18 +1538,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
     // R6.7c, Ai's tools.
     ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
-    // R7.5, a series stopped between two moves.
-    (
-        "duel/matches/series/match_series.rs",
-        "play_until",
-        "play is it with nothing to stop it, which match-series asks",
-    ),
-    // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
-    (
-        "duel/effects/goldfish/goldfish_result.rs",
-        "read",
-        "GoldfishDoc::decode is it, and an empty file of what does not read",
-    ),
     (
         "ai/eval/mod.rs",
         "new",
@@ -1587,6 +1575,18 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "ai/wire/anthropic_models.rs",
         "status",
         "anthropic_stream::failed says an error by it, which anthropic-stream asks",
+    ),
+    // R7.5, a series stopped between two moves.
+    (
+        "duel/matches/series/match_series.rs",
+        "play_until",
+        "play is it with nothing to stop it, which match-series asks",
+    ),
+    // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
+    (
+        "duel/effects/goldfish/goldfish_result.rs",
+        "read",
+        "GoldfishDoc::decode is it, and an empty file of what does not read",
     ),
     (
         "duel/ai/combos.rs",
@@ -2503,10 +2503,14 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "damaged",
         "neue-host's tests of faults damage a library in two places, and hold one that is busy or newer",
     ),
-    ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
     ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
     ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
     ("store/lib.rs", "others", "the same tests, where another program wrote to it"),
+    ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
+    ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
+    ("store/lib.rs", "gone", "the same tests, which ask it before the library is looked for"),
+    ("store/lib.rs", "stands", "neue-store's tests of a library that is not down yet, or was cut off in a write"),
+    ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
     ("store/backup.rs", "write", "neue-store's tests write a backup and restore it into another store through it"),
     (
         "store/backup.rs",
@@ -2940,10 +2944,15 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/mapper/map_work.rs", "zones_matter", "MapPlan::new decides by it whether the zones matter"),
     (
         "duel/mapper/map_work.rs",
-        "here",
+        "all",
         "mapper::run, starter_table::run and version_compare::run map their deals through it",
     ),
     ("duel/mapper/map_work.rs", "each", "version_compare::run runs its stress tests through it"),
+    (
+        "duel/mapper/map_work.rs",
+        "ordered_by",
+        "GateRun's maps and a round's go by it to more workers than one, held in neue-core's tests/workers.rs",
+    ),
     ("duel/mapper/mapper_words.rs", "head", "mapper_report and stress_run::report name a head through it"),
     (
         "duel/mapper/mapper_words.rs",

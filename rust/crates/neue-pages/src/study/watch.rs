@@ -200,9 +200,6 @@ impl Engine {
         let mut played = Played { sound: Vec::new(), thumbs: Vec::new(), reached: 0.0, ended: false, left: false };
         if started == "ok" {
             self.play((&video, &stands), &shots, listen, &mut played)?;
-            if played.left && played.reached <= 0.0 {
-                return Err(MOVED.into());
-            }
             if !played.left && (!listen || partial) {
                 let again = self.captions();
                 if self.watches(&stands)? {
@@ -228,6 +225,10 @@ impl Engine {
             if heard.words() > said.words() {
                 said = heard;
             }
+        }
+        // Gone before anything was heard or seen: tried again, and not taken for watched.
+        if played.left && said.words() == 0 && played.thumbs.is_empty() {
+            return Err(MOVED.into());
         }
         let kept = self.keep_frames(&course.id, n, &shots, &played.thumbs)?;
         if said.words() == 0 && kept.is_empty() {

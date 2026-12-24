@@ -115,9 +115,9 @@ fn art(kit: &Kit, app: &App, card: &Card) -> Node {
 
 /// `ViewerEffects`: the card's effect as code, or the way to have it written, while Ai is on; half a line of paper over it.
 fn effects(kit: &Kit, app: &App, card: &Card) -> Option<Node> {
-    let written = app.builder.coded.as_ref()?;
+    let written = app.builder.written.as_ref()?;
     let paper = Node::space().with(Modifier::Height(kit.px(tokens().grid.unit as f32 * 3.0)));
-    let said = vec![paper, kit.label("Effect as code", false), written.node(kit, &app.builder.cards, card)];
+    let said = vec![paper, kit.section("Effect as code"), written.node(kit, &app.builder.cards, card)];
     Some(Node::column(kit.px(12.0), Bias::START, said))
 }
 

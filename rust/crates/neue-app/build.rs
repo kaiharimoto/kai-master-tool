@@ -36,4 +36,11 @@ fn main() {
     code += "];\n";
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo's own")).join("lounge_page.rs");
     fs::write(out, code).expect("written");
+
+    println!("cargo:rerun-if-env-changed=NEUE_WINDOWS_RESOURCE");
+    let windows = std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|env| env == "msvc");
+    if let (true, Ok(resource)) = (windows, std::env::var("NEUE_WINDOWS_RESOURCE")) {
+        println!("cargo:rerun-if-changed={resource}");
+        println!("cargo:rustc-link-arg-bins={resource}");
+    }
 }

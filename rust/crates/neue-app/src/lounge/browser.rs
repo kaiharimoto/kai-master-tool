@@ -64,8 +64,7 @@ fn serve_for_a_browser() {
         settings.lounge.port = port;
         settings.lounge.lan = false;
     });
-    let phones =
-        Arc::new(crate::remote::Door::alone(root.clone(), secrets.clone(), neue_net::remote_server::addresses));
+    let phones = Arc::new(crate::remote::Door::alone(root.clone(), secrets.clone(), Vec::new));
     center::opened_by(&mut host.app, Box::new(Desk::new(root, super::tunnel(secrets.clone()), phones)), secrets);
     host.app.with(|center: &mut Center, app| center.open(app));
     assert!(center::is_open(&host.app), "{:?}", host.app.held::<Center>().and_then(|c| c.problem.clone()));

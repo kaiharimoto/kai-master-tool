@@ -2,7 +2,7 @@
 //! written whole beside itself and put in its place. A file that is there and cannot be read is left as it is and never
 //! written over, and that is said ([`Kept::Unread`]); Kotlin reads it as nothing, and its next save writes over it.
 
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use neue_profile::DataRoot;
 
@@ -41,6 +41,12 @@ pub struct Found {
     pub modified: i64,
 }
 
+/// How often a file that is there is asked for before it counts as one that cannot be read (`FileToChange.TRIES`).
+pub const TRIES: u32 = 3;
+
+/// How far apart a file somebody holds is asked for (`FileToChange.TRY_AGAIN_MS`).
+const TRY_AGAIN: Duration = Duration::from_millis(40);
+
 /// The page's files; nothing is kept for a scene, which has no folder.
 #[derive(Debug, Clone)]
 pub struct Store {
@@ -48,6 +54,7 @@ pub struct Store {
     folder: &'static str,
 }
 
+/// Nothing is kept.
 impl Default for Store {
     fn default() -> Self {
         Store::new(None)
@@ -79,6 +86,34 @@ impl Store {
         }
         let read = root.read(&file).ok().and_then(|bytes| String::from_utf8(bytes).ok());
         read.and_then(|text| parse(&text)).map_or(Kept::Unread, Kept::Read)
+    }
+
+    /// `FileToChange.read(f, name, decode)`: what a file about to be written over holds; none where there is none. One that is
+    /// there and does not read is never taken for that, and why is said in words. A file another program holds for a moment
+    /// is asked for `tries` times, a little apart: once on the window's thread, which does not wait.
+    pub fn to_change<T>(&self, name: &str, tries: u32, parse: impl Fn(&str) -> Option<T>) -> Result<Option<T>, String> {
+        let Some(root) = &self.root else { return Ok(None) };
+        let file = self.path(name);
+        for again in 1..=tries {
+            if !root.file_path(&file).is_ok_and(|path| path.exists()) {
+                return Ok(None);
+            }
+            match root.read(&file).ok().map(String::from_utf8) {
+                Some(Ok(text)) if let Some(held) = parse(&text) => return Ok(Some(held)),
+                Some(_) => {
+                    return Err(format!(
+                        "{file} is there but this version of Neue cannot read what it says, so nothing was written and it \
+                         is as it was. A newer version may have written it."
+                    ));
+                }
+                None if again < tries => std::thread::sleep(TRY_AGAIN),
+                None => {}
+            }
+        }
+        Err(format!(
+            "{file} is there but could not be read just now, so nothing was written and it is as it was. Another program may \
+             be holding it: try again in a moment."
+        ))
     }
 
     /// `write(name, text)`: why it could not be, when it could not.

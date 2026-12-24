@@ -92,9 +92,9 @@ impl DuelCatalog for Pool<'_> {
 /// The pool a catalogue was made from, by where it lies, and the written effects beside it.
 type Pooled = (usize, u64);
 
-/// How long a ping stands, and how far back one is looked for.
 /// `Provenance.VIA_OPERATOR`: said of a move of the person's seat that Claude made at their desk, for them.
 const VIA_OPERATOR: &str = "operator";
+/// How long a ping stands, and how far back one is looked for.
 const PING_MS: i64 = 3_000;
 const PINGS: usize = 12;
 

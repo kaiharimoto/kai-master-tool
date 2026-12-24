@@ -240,11 +240,6 @@ fn study(talk: &Value, app: &mut App) {
     }
 }
 
-/// Time for what is read on a thread of its own.
-fn read_away() {
-    std::thread::sleep(std::time::Duration::from_millis(150));
-}
-
 /// A phone whose line to its desk is open, and which signs and sends nothing: what it shows is the talk's (`StudioTalk.paired`).
 struct Paired(Live);
 
@@ -283,6 +278,11 @@ impl Phone for Paired {
     fn letters(&self) -> Letters {
         Letters::default()
     }
+}
+
+/// Time for what is read on a thread of its own.
+fn read_away() {
+    std::thread::sleep(std::time::Duration::from_millis(150));
 }
 
 /// What is open over it all.

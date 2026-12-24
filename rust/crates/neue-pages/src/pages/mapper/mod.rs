@@ -171,8 +171,12 @@ fn moment(app: &App, m: &Mappers) -> Moment {
 /// `refusal(h)`: why a run cannot start now.
 fn refusal(app: &App, m: &Mappers) -> Option<String> {
     let reading = || Some("Reading the written effects".to_string());
-    let Some(effects) = app.held::<Effects>().filter(|e| e.loaded) else { return reading() };
-    m.refusal(&effects::goldfish_deck(app), &effects.kit(app), m.first)
+    let Some(effects) = app.held::<Effects>() else { return reading() };
+    if !effects.loaded {
+        let died = effects.problem.as_ref().map(|why| format!("The library could not be read: {why}"));
+        return died.or_else(reading);
+    }
+    m.refusal(&effects.today(app).deck, &effects.kit(app), m.first)
 }
 
 /// The deck's hands dealt and mapped, `runHands`.
@@ -212,7 +216,7 @@ fn to_side(m: &mut Mappers, first: bool) {
 
 fn chosen_row(m: &Mappers) -> Option<StarterRow> {
     let cards = m.starter.as_ref()?;
-    m.starter_rows().into_iter().find(|row| row.cards == *cards)
+    m.starter_rows().iter().find(|row| row.cards == *cards).cloned()
 }
 
 /// `showBoards(row)`: a starter's boards, only, in the library.
@@ -594,7 +598,7 @@ impl Sheet<'_> {
 
 /// What the engine can play of the open deck.
 fn coverage_of(app: &App) -> Option<DeckCoverage> {
-    app.held::<Effects>().map(|e| DeckCoverage::of(&effects::goldfish_deck(app), &e.kit(app)))
+    app.held::<Effects>().map(|e| e.today(app).coverage.clone())
 }
 
 impl Page for Mapper {

@@ -2,7 +2,6 @@
 //! Stop, and the result: the number, the lines as strips of art, the written effects it trusted and the cards it played as
 //! inert. Every number opens its hands, and a hand opens as a replay on the duel's page, unsaved unless it is kept.
 
-use neue_core::ai::evidence::ledger;
 use neue_core::duel::effects::fx_library::FxEntry;
 use neue_core::duel::effects::goldfish::end_board::{self, EndBoard};
 use neue_core::duel::effects::goldfish::goldfish::{DESK_HANDS, GoldfishSetup, MOST_HANDS, PHONE_HANDS};
@@ -26,6 +25,7 @@ use crate::effects::goldfish::{Editing, GoldfishRuns, PAGE, Shown};
 use crate::effects::{Effects, goldfish_deck};
 use crate::library::now;
 use crate::pages::duel::replays::dated;
+use crate::pages::rows::{List, hash};
 use crate::pages::sheet::{CHOSEN, OPENS, PLAIN, PRIMARY};
 use crate::shell::App;
 
@@ -89,7 +89,7 @@ fn counts(hands: i32) -> Vec<i32> {
 /// What the goldfish can play of the open deck.
 pub(super) fn coverage_of(app: &App) -> Option<DeckCoverage> {
     let e = app.held::<Effects>().filter(|e| e.loaded)?;
-    Some(DeckCoverage::of(&goldfish_deck(app), &e.kit(app)))
+    Some(e.today(app).coverage.clone())
 }
 
 /// The hands a press under [`PICK`] stands for.
@@ -241,7 +241,7 @@ impl Sheet<'_> {
                 let doc = g.doc().unwrap_or(&empty);
                 parts.push(self.targets(g, doc));
                 parts.push(self.run_controls(g));
-                parts.extend(g.shown.as_ref().map(|shown| self.result(g, shown)));
+                parts.extend(g.shown.as_ref().map(|shown| self.result(g, shown, width - 2 * self.px(super::INSIDE))));
                 parts.push(self.kept(g, doc));
             }
         }
@@ -265,11 +265,7 @@ impl Sheet<'_> {
         let chosen = g.chosen().map(|t| t.id.as_str());
         parts.extend(doc.targets.iter().map(|t| self.target(g, t, chosen == Some(&*t.id))));
         let full = doc.targets.len() >= MOST_TARGETS;
-        let why = if g.unread() {
-            Some("This deck's file could not be read".to_string())
-        } else {
-            full.then(|| format!("At most {MOST_TARGETS} end boards a deck: delete one first"))
-        };
+        let why = full.then(|| format!("At most {MOST_TARGETS} end boards a deck: delete one first"));
         parts.push(self.flush(self.unless("New end board", PLAIN, NEW, why.as_deref())));
         self.block(parts)
     }
@@ -391,7 +387,7 @@ impl Sheet<'_> {
     // ---- the result -------------------------------------------------------------------------------------------------
 
     /// `ResultView`.
-    fn result(&self, g: &GoldfishRuns, s: &Shown) -> Node {
+    fn result(&self, g: &GoldfishRuns, s: &Shown, width: i32) -> Node {
         let (r, b) = (&s.result, &self.app.builder);
         let named = self.wide(&format!("\u{201c}{}\u{201d}", r.target.name), false, 1);
         let head = self.label(if s.kept { "Kept result" } else { "Result" });
@@ -416,23 +412,17 @@ impl Sheet<'_> {
         }
         parts.push(self.ends(g, r));
         if let Some(pick @ HandPick::End(_)) = g.picked {
-            parts.push(self.hand_list(g, s, pick));
+            parts.push(self.hand_list(g, s, pick, width));
         }
-        parts.push(self.found(g, s));
+        parts.push(self.found(g, s, width));
         parts.push(self.trust(r));
         if !r.unknown.is_empty() {
-            parts.push(self.inert(g, s));
+            parts.push(self.inert(g, s, width));
         }
         parts.extend(r.not_computable.iter().map(|no| self.words(&no.why)));
         if !s.kept {
             let seconds = kotlin::double_to_string((r.ms / 100) as f64 / 10.0);
-            let why = if s.deck_id.is_none() {
-                Some("Save the deck first")
-            } else if g.unread() {
-                Some("This deck's file could not be read")
-            } else {
-                None
-            };
+            let why = s.deck_id.is_none().then_some("Save the deck first");
             let says = format!("Kept with the deck, its seed beside it, to compare with the next run. {seconds} s.");
             let row = vec![self.unless("Keep this result", PLAIN, KEEP, why), self.quiet(&says).weighted(1.0, true)];
             parts.push(self.flush(self.line(8.0, row)));
@@ -456,14 +446,12 @@ impl Sheet<'_> {
 
     /// What of a run is no longer so of the open deck.
     fn stale(&self, r: &GoldfishResult) -> Vec<&'static str> {
-        let deck = goldfish_deck(self.app);
-        let cards = [&deck.main[..], &deck.extra].concat();
-        let library = self.m.kit(self.app).trust.library(&cards);
-        browse::stale(r, &deck.fingerprint, &library, &[ledger::fingerprint_v1(&self.app.builder.deck)])
+        let today = self.m.today(self.app);
+        browse::stale(r, &today.deck.fingerprint, &today.library, &today.deck.also)
     }
 
     /// `Lines`: the lines found, each with the hands it reached.
-    fn found(&self, g: &GoldfishRuns, s: &Shown) -> Node {
+    fn found(&self, g: &GoldfishRuns, s: &Shown, width: i32) -> Node {
         let r = &s.result;
         let mut parts = vec![self.label("Lines"), self.lines(&words::lines(r), false, 4)];
         let few = if g.all_lines { r.lines.len() } else { FEW };
@@ -481,7 +469,7 @@ impl Sheet<'_> {
             let press = Press::new(format!("{LINE}{i}")).caption("List these hands");
             parts.push(self.chosen(self.column(4.0, said), press));
             if on {
-                parts.push(self.hand_list(g, s, pick));
+                parts.push(self.hand_list(g, s, pick, width));
             }
         }
         if r.lines.len() > FEW {
@@ -518,7 +506,7 @@ impl Sheet<'_> {
     }
 
     /// `HandList`: the hands `pick` stands for, a page at a time, each its cards' art.
-    fn hand_list(&self, g: &GoldfishRuns, s: &Shown, pick: HandPick) -> Node {
+    fn hand_list(&self, g: &GoldfishRuns, s: &Shown, pick: HandPick, width: i32) -> Node {
         let r = &s.result;
         let hands = browse::hands(r, pick);
         let title = self.medium(&browse::title(r, pick), Some(3)).weighted(1.0, true);
@@ -532,7 +520,13 @@ impl Sheet<'_> {
                 ),
             },
         ];
-        parts.extend(hands.iter().take(g.listed).map(|hand| self.hand_row(g, s, hand)));
+        let of = hash((self.kit.density.to_bits(), self.kit.text_scale.to_bits(), self.phone));
+        let width = width - self.px(16.0);
+        let list = List { name: "goldfish:rows", of, width, gap: self.px(8.0) };
+        // A row is as tall as its two lines and its cards, whichever they are.
+        let id = |i: usize| Some(hash(&hands[i].hand));
+        let many = hands.len().min(g.listed);
+        parts.extend(self.m.rows.list(&list, many, id, |i| self.hand_row(g, s, hands[i])));
         if hands.len() > g.listed {
             let more = format!("{} more \u{2014} show {PAGE} more", count(hands.len() - g.listed));
             parts.push(self.flush(self.act(&more, PLAIN, MORE)));
@@ -597,7 +591,7 @@ impl Sheet<'_> {
     }
 
     /// `Inert`: the cards played as inert, and how many hands held one.
-    fn inert(&self, g: &GoldfishRuns, s: &Shown) -> Node {
+    fn inert(&self, g: &GoldfishRuns, s: &Shown, width: i32) -> Node {
         let r = &s.result;
         let n = r.unknown.len();
         let (cards, have) = if n == 1 { ("card", "has") } else { ("cards", "have") };
@@ -618,7 +612,7 @@ impl Sheet<'_> {
         let mut parts =
             vec![self.label("Played as inert"), self.lines(&says, false, 4), self.flush(self.row(0.0, row))];
         if let Some(pick @ (HandPick::HeldUnknown | HandPick::TouchedUnknown)) = g.picked {
-            parts.push(self.hand_list(g, s, pick));
+            parts.push(self.hand_list(g, s, pick, width));
         }
         parts.push(self.strip(&r.unknown, STRIP));
         let what = format!("the cards the goldfish played as inert in {}", self.app.builder.name);

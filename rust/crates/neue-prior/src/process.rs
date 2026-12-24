@@ -176,6 +176,10 @@ impl Running {
         if self.closing() {
             return Ended::never("Stopped.".to_string());
         }
+        // One left by a trainer that was ended before it saw it would stop this one as it begins.
+        if let Some(file) = what.stop_file {
+            let _ = std::fs::remove_file(file);
+        }
         let mut child = match start(what) {
             Ok(child) => child,
             Err(why) => return Ended::never(format!("Python could not start: {why}")),
@@ -271,4 +275,61 @@ fn start(what: &Run<'_>) -> std::io::Result<Child> {
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     apart(&mut command);
     command.spawn()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+
+    use neue_core::duel::mapper::train::trainer::Found;
+
+    use super::{Run, Running};
+
+    /// A trainer as `sh` runs one: it ends by its stop file, or says that it got to its end.
+    const STEPS: &str = "echo began\nfor i in 1 2 3 4 5 6; do\n[ -e \"$1\" ] && echo stopped && exit 0\nsleep 0.2\ndone\necho finished\n";
+
+    #[test]
+    fn a_stop_file_left_behind_stops_nothing_and_one_asked_for_does() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (script, stop) = (dir.path().join("steps.sh"), dir.path().join("stop"));
+        std::fs::write(&script, STEPS).expect("written");
+        std::fs::write(&stop, "stop").expect("written");
+        let python = Found { command: vec!["sh".into()], version: String::new() };
+        let args = [script.to_str().expect("a name"), stop.to_str().expect("a name")];
+        let asked = AtomicBool::new(false);
+        let runs = |asks: bool| {
+            let mut said = Vec::new();
+            let run = Run {
+                python: &python,
+                dir: None,
+                args: &args,
+                most: Duration::from_secs(30),
+                stop_file: Some(&stop),
+                stop: &|| asked.load(Ordering::SeqCst),
+            };
+            Arc::new(Running::default()).run(&run, &mut |line| {
+                asked.store(asks, Ordering::SeqCst);
+                said.push(line.to_string());
+            });
+            said
+        };
+        assert_eq!(runs(false), ["began", "finished"]);
+        assert_eq!(runs(true), ["began", "stopped"]);
+    }
+
+    #[test]
+    fn one_that_goes_on_past_its_time_is_ended() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let script = dir.path().join("sleeps.sh");
+        std::fs::write(&script, "sleep 20\n").expect("written");
+        let python = Found { command: vec!["sh".into()], version: String::new() };
+        let (args, begun) = ([script.to_str().expect("a name")], Instant::now());
+        let most = Duration::from_millis(300);
+        let run = Run { python: &python, dir: None, args: &args, most, stop_file: None, stop: &|| false };
+        let ended = Arc::new(Running::default()).run(&run, &mut |_| ());
+        assert!(ended.code.is_none() && ended.tail().starts_with("Stopped: past"), "{}", ended.tail());
+        assert!(begun.elapsed() < Duration::from_secs(10));
+    }
 }

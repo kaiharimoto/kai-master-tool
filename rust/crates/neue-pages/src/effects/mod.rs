@@ -11,6 +11,7 @@ pub(crate) mod coverage;
 pub mod goldfish;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -28,18 +29,31 @@ use neue_core::duel::effects::fx_words;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::duel::mapper::compare::deck_coverage::DeckCoverage;
+use neue_core::kotlin;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
 use crate::library::now;
 use crate::pages::duel::store::{Kept, Store};
+use crate::pages::rows::Rows;
 use crate::shell::{App, Held};
 use crate::work::{Came, Work};
 use goldfish::GoldfishRuns;
 
 const NOT_COMPILED: &str = "Its source has changed since it was compiled, which this version does not do yet.";
+
+/// What needs the person first: broken, then failing, then warned.
+pub(crate) fn order(status: FxStatus) -> u8 {
+    match status {
+        FxStatus::Broken => 0,
+        FxStatus::Failing => 1,
+        FxStatus::Warned => 2,
+        _ => 3,
+    }
+}
 
 fn text(root: &DataRoot, name: &str) -> Option<String> {
     String::from_utf8(root.read(&format!("{FOLDER}/{name}")).ok()?).ok()
@@ -99,6 +113,8 @@ pub struct Shelf {
     pub unread: Vec<String>,
     /// Cards past `FxPaths.MOST_SCRIPTS`: kept on disk, never read.
     pub over: Vec<i32>,
+    /// Why the folder could not be looked into, where it is there and could not.
+    pub closed: Option<String>,
 }
 
 impl Shelf {
@@ -106,7 +122,12 @@ impl Shelf {
     pub fn read(root: Option<&DataRoot>, pool: &CardIndex) -> Self {
         let Some(root) = root else { return Shelf::default() };
         let canonical = |code: i32| pool.by_id(CardId(code)).map_or(code, |c| c.id.0);
-        let names = root.list(FOLDER).unwrap_or_default();
+        let (names, closed) = match root.list(FOLDER) {
+            Ok(names) => (names, None),
+            // Nothing written yet has no folder.
+            Err(_) if root.stamp(FOLDER).is_err() => (Vec::new(), None),
+            Err(why) => (Vec::new(), Some(why.to_string())),
+        };
         let (kept, over) = listed(&names);
         let entries: Vec<(i32, FxEntry)> =
             kept.iter().map(|c| (*c, entry(root, &names, *c, pool, &canonical))).collect();
@@ -121,7 +142,7 @@ impl Shelf {
         unread.extend(lost(PLAYED, reads(played.as_ref())));
         unread.extend(entries.iter().filter_map(|(c, e)| lost(&fx_library::review(*c), e.review.is_some())));
         let (asked, played) = (FxAsked::decode(asked.as_deref()), FxPlayed::decode(played.as_deref()));
-        Shelf { entries, played, asked, unread, over }
+        Shelf { entries, played, asked, unread, over, closed }
     }
 
     /// `entry(code)`: what it holds of a card, by any of its printings.
@@ -232,6 +253,29 @@ pub struct Effects {
     /// The pool it was checked against, by where its cards are.
     against: usize,
     kit: RefCell<Option<(u32, usize, Rc<GoldfishKit>)>>,
+    today: RefCell<Option<(TodayOf, Rc<Today>)>>,
+    /// Moves on as the whole library is another, and what a card's row was changed to since, by how often.
+    readings: u32,
+    touched: HashMap<i32, u32>,
+    sorted: RefCell<Option<Sorted>>,
+    /// How tall the rows of its long lists are.
+    pub(crate) rows: Rows,
+}
+
+/// A card of the library as its list has it: its status, its name, and where it is among the entries.
+pub(crate) type Row = (FxStatus, String, usize);
+
+/// The list, and the library and the pool it was sorted for.
+type Sorted = ((u32, usize), Rc<Vec<Row>>);
+
+/// What [`Today`] was counted of: the library, the pool, and the open deck.
+type TodayOf = (u32, usize, Deck, Option<String>, String);
+
+/// The open deck as the goldfish deals it, and what of it the library plays.
+pub(crate) struct Today {
+    pub deck: GoldfishDeck,
+    pub library: String,
+    pub coverage: DeckCoverage,
 }
 
 fn place(pool: &CardIndex) -> usize {
@@ -289,6 +333,45 @@ impl Effects {
         kit
     }
 
+    /// The open deck and what of it plays, counted once for a library, a pool and a deck.
+    pub(crate) fn today(&self, app: &App) -> Rc<Today> {
+        let b = &app.builder;
+        let of = (self.revision, place(&b.cards), b.deck.clone(), b.deck_id.clone(), b.name.clone());
+        if let Some((was, today)) = &*self.today.borrow()
+            && *was == of
+        {
+            return today.clone();
+        }
+        let (deck, kit) = (goldfish_deck(app), self.kit(app));
+        let library = kit.trust.library(&[&deck.main[..], &deck.extra].concat());
+        let today = Rc::new(Today { coverage: DeckCoverage::of(&deck, &kit), deck, library });
+        *self.today.borrow_mut() = Some((of, today.clone()));
+        today
+    }
+
+    /// The library's cards as its list has them, what needs the person first.
+    pub(crate) fn sorted(&self, app: &App) -> Rc<Vec<Row>> {
+        let of = (self.revision, place(&app.builder.cards));
+        if let Some((was, rows)) = &*self.sorted.borrow()
+            && *was == of
+        {
+            return rows.clone();
+        }
+        let called =
+            |card: i32| app.builder.cards.by_id(CardId(card)).map_or_else(|| card.to_string(), |c| c.name.clone());
+        let entries = self.shelf.entries().iter().enumerate();
+        let mut rows: Vec<Row> = entries.map(|(i, (card, entry))| (entry.status(), called(*card), i)).collect();
+        rows.sort_by(|a, b| order(a.0).cmp(&order(b.0)).then_with(|| kotlin::compare(&a.1, &b.1)));
+        let rows = Rc::new(rows);
+        *self.sorted.borrow_mut() = Some((of, rows.clone()));
+        rows
+    }
+
+    /// Which of a card's readings its row is of: another once the library is read again or its review is changed.
+    pub(crate) fn told(&self, app: &App, card: i32) -> (u32, usize, i32, u32) {
+        (self.readings, place(&app.builder.cards), card, self.touched.get(&card).copied().unwrap_or(0))
+    }
+
     /// `status(code)`.
     pub fn status(&self, app: &App, code: i32) -> FxStatus {
         self.shelf.status(&app.builder.cards, code)
@@ -329,6 +412,7 @@ impl Effects {
             None => library.entries.push((card, FxEntry { review: Some(review), ..FxEntry::new(card) })),
         }
         self.revision += 1;
+        *self.touched.entry(card).or_default() += 1;
         // A reading under way may have read the review as it was.
         if self.reading.is_some() {
             self.load(app);
@@ -388,9 +472,10 @@ impl Effects {
     }
 
     fn stand(&mut self, read: Shelf) {
+        self.problem.clone_from(&read.closed);
         self.shelf = Arc::new(read);
         self.loaded = true;
-        self.problem = None;
+        self.readings += 1;
         self.revision += 1;
     }
 }
@@ -406,6 +491,23 @@ fn pricing(app: &App, shelf: &Shelf) -> (PerCard, Option<&'static Price>) {
 /// The library read, as it is from the app's start: the card a page reads beside it says what is written of it.
 pub fn start(app: &mut App) {
     app.with(|_: &mut Effects, _| ());
+}
+
+/// A sync or a restore put others in the place of the written effects and of the goldfish's file.
+pub(crate) fn read_again(app: &mut App) {
+    if app.held::<Effects>().is_some() {
+        app.with(|e: &mut Effects, app| e.load(app));
+    }
+    if app.held::<GoldfishRuns>().is_some() {
+        app.with(|runs: &mut GoldfishRuns, app| runs.read_again(app));
+    }
+}
+
+/// The same for the deck's combos, which its pane lists.
+pub(crate) fn combos_came(app: &mut App) {
+    if app.held::<Effects>().is_some() {
+        app.with(|e: &mut Effects, _| e.pane.of.0 = false);
+    }
 }
 
 /// A deck deleted: its goldfish file goes with it (`forgetDeck`).
@@ -442,9 +544,67 @@ pub(crate) fn follow(app: &mut App) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use neue_core::deck::deck_groups_codec::StoredGroups;
     use neue_core::duel::effects::fx_ref;
 
     use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+
+    /// The bench's cards over a data folder of its own.
+    fn app() -> (App, tempfile::TempDir) {
+        let dir = tempfile::tempdir().expect("a folder");
+        let builder = BuilderState::new(fx_ref::cards(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        app.folder = Some(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+        (app, dir)
+    }
+
+    /// A reading under way as a warning is accepted had read the review as it was: it is not what stands in the end.
+    #[test]
+    fn a_warning_accepted_while_the_library_is_read_again_stays_accepted() {
+        let (mut app, _dir) = app();
+        let (root, pool) = (app.folder.clone().expect("a folder"), app.builder.cards.clone());
+        let card = fx_ref::all_scripts()[0].card;
+        root.create_dir(FOLDER).expect("a folder");
+        let script = FxCodec::encode(&fx_ref::all_scripts()[0]);
+        root.write(&format!("{FOLDER}/{}", fx_library::json(card)), script.as_bytes()).expect("written");
+        let mut e = Effects { against: place(&pool), ..Effects::default() };
+        e.give(Shelf::read(Some(&root), &pool));
+        let before = Shelf::read(Some(&root), &pool);
+        e.reading = Some(Work::begin("a reading", app.waker.clone(), move |_, tell| tell.say(before)).expect("begun"));
+        assert!(e.accept(&mut app, card, "a", "The text says so"));
+        while e.reading.is_some() {
+            e.take(&app);
+        }
+        let review = e.shelf().entry(&pool, card).and_then(|e| e.review.clone());
+        assert_eq!(review.map(|r| r.accepted.len()), Some(1));
+    }
+
+    /// The deck's combos a sync brought are the ones its pane lists.
+    #[test]
+    fn combos_that_came_by_a_sync_are_read_again() {
+        let (mut app, _dir) = app();
+        app.builder.deck_id = Some("demo".into());
+        let root = app.folder.clone().expect("a folder");
+        root.create_dir("duel/combos").expect("a folder");
+        let write = |name: &str| {
+            let book = format!(r#"{{"combos":[{{"id":"1","name":"{name}"}}],"version":1}}"#);
+            root.write("duel/combos/demo.json", book.as_bytes()).expect("written");
+        };
+        let listed = |app: &mut App| {
+            app.with(|e: &mut Effects, app| {
+                e.read_deck(app);
+                e.pane.combos.iter().map(|c| c.name.clone()).collect::<Vec<_>>()
+            })
+        };
+        write("The old one");
+        assert_eq!(listed(&mut app), ["The old one"]);
+        write("The new one");
+        assert_eq!(listed(&mut app), ["The old one"], "read once for a deck");
+        crate::kept_pages::read_again(&mut app, |folder| folder == "duel", crate::kept_pages::From::Sync);
+        assert_eq!(listed(&mut app), ["The new one"]);
+    }
 
     /// A kit over the shared pool answers as one that has cards of its own does.
     #[test]

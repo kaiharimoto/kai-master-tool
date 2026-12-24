@@ -88,8 +88,8 @@ impl Ways for Device {
         Some(Drive { http: Box::new(Carrier::drive()), id, secret })
     }
 
-    fn come_back(&self, page: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
-        sign_in::come_back(page, stopped).map_err(SyncError::Said)
+    fn come_back(&self, page: &str, state: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        sign_in::come_back(page, state, stopped).map_err(SyncError::Said)
     }
 
     fn random(&self, length: usize) -> Result<String, SyncError> {

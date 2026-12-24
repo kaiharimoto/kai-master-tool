@@ -3,6 +3,7 @@
 //! A kit is the bench's less the scripts a case withholds, built from the reference cards on both sides, so a withheld
 //! card is played as inert here as there.
 
+use neue_core::duel::mapper::map_work::Crew;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -1611,6 +1612,7 @@ fn ablation_case(input: &Value) -> Value {
         hands: int(input, "hands"),
         budget: int(input, "budget"),
         stop: never(),
+        crew: Crew::default(),
     };
     let mut cache = MapCache::default();
     let rows: Vec<ablation::Row> = if flag(input, "engine") {
@@ -1655,6 +1657,7 @@ fn ratio_case(input: &Value) -> Value {
         hands: int(input, "hands"),
         budget: int(input, "budget"),
         stop: counted_stop(input),
+        crew: Crew::default(),
     };
     let result = ratio_search::run(&deck, &swaps, &ask_of(text(input, "ask")), &kit, &mut MapCache::default(), &set);
     json!({

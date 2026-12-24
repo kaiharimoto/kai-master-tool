@@ -39,6 +39,7 @@ use super::{Who, memory, run_once};
 use crate::kept_pages;
 use crate::library;
 use crate::prep::Prep;
+use crate::present::holder;
 use crate::remote;
 use crate::shell::{App, Held, Waker};
 use crate::webs::{self, Webs};
@@ -91,12 +92,13 @@ pub trait Ways: Send + Sync {
     fn web_dav(&self, address: &str) -> Result<Box<dyn Http>, String>;
     /// The way to Google Drive; none in a build that is not registered with it.
     fn drive(&self) -> Option<Drive>;
-    /// Waits on this device for the browser to come back from a sign-in, shows it `page`, and answers its query.
+    /// Waits on this device for the browser to come back from the sign-in known by `state`, shows it `page`, and answers its
+    /// query.
     ///
     /// # Errors
     ///
     /// Nobody came back, or `stopped` said to stop.
-    fn come_back(&self, page: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError>;
+    fn come_back(&self, page: &str, state: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError>;
     /// So many characters from the system's secure source.
     ///
     /// # Errors
@@ -112,6 +114,9 @@ pub trait Ways: Send + Sync {
     fn wait_awake(&self, _waiting: Option<(&str, &str)>) {}
 }
 
+/// What was found out of a place, set on the settings as they are by then: the person may have changed the rest meanwhile.
+type Found = Box<dyn FnOnce(&mut SyncPrefs) + Send>;
+
 /// What a sync's thread asks of the window, each with where its answer goes; or what a thread ended with.
 enum Told {
     Here(Sender<Result<Here, SyncError>>),
@@ -120,10 +125,10 @@ enum Told {
     Mark(Sender<Result<String, SyncError>>),
     MarkAgain(String, String, Sender<Result<bool, SyncError>>),
     Synced(Box<Synced>),
-    Connected(Box<SyncPrefs>, String, Result<(), String>),
+    Connected(Found, String, Result<(), String>),
     /// A page for the browser.
     Browse(String),
-    SignedIn(Result<Box<(SyncPrefs, String)>, SyncError>),
+    SignedIn(Result<(Found, String), SyncError>),
     /// A thread ended without a word.
     Died,
 }
@@ -376,16 +381,21 @@ impl Job {
             let now = clock();
             let asked = || SyncError::Said(format!("Sign in to {} in Settings \u{203a} Sync.", DRIVE.label));
             let mut held = held.borrow_mut();
-            let current = held.as_ref().ok_or_else(asked)?;
+            // One account's token never opens another's place.
+            let current = held.as_ref().filter(|t| t.account == self.prefs.account).ok_or_else(asked)?;
             if !kotlin::is_blank(&current.access) && current.expires_at > now {
                 return Ok(current.access.clone());
             }
             let fresh = sign_in::refresh(&*drive.http, &DRIVE, &client, current, now)?;
             // Signed out, or in to another account, while this one synced: that is what is kept.
-            if tokens(&self.secrets).map(|kept| kept.refresh).as_ref() != Some(&current.refresh) {
+            let same = |kept: Option<&str>| {
+                kept.and_then(|text| rules::decode::<CloudTokens>(text).ok())
+                    .is_some_and(|t| t.refresh == current.refresh)
+            };
+            let put = self.secrets.put_if(&key(&DRIVE), &rules::encode(&fresh)?, same).map_err(SyncError::Said)?;
+            if !put {
                 return Err(SyncError::said("The sync account changed. Sync again."));
             }
-            self.secrets.put(&key(&DRIVE), &rules::encode(&fresh)?).map_err(SyncError::Said)?;
             let access = fresh.access.clone();
             *held = Some(fresh);
             Ok(access)
@@ -466,6 +476,13 @@ impl SyncCenter {
                 continue;
             };
             settle_open_deck(app);
+            let (moved, unsaved) = holder::settled(app);
+            self.presents += i32::from(moved);
+            if let Some(why) = unsaved {
+                // Another device would take what is on the disk for the newest there is.
+                self.failed(app, SyncError::said(why), request);
+                continue;
+            }
             // Artwork that waits is tried again, though no device wrote anything.
             let cheap = request == Request::Check && self.art.failed == 0;
             let stamps = self.checks.known(now).filter(|_| cheap).cloned();
@@ -506,7 +523,6 @@ impl SyncCenter {
     }
 
     fn synced(&mut self, app: &mut App, ended: Synced) {
-        let now = (self.clock)();
         reload(app, &ended.changed);
         let still = self.at.as_ref() == Some(&ended.at) && place(Self::prefs(app)) == ended.at;
         match ended.done {
@@ -531,26 +547,31 @@ impl SyncCenter {
                 remote::synced(app);
             }
             Some(Err(why)) => {
-                self.checks.failed(now);
-                let words = match why {
-                    SyncError::Said(words) => words,
-                    SyncError::Fault(why) => format!("Sync could not finish: {why}"),
-                };
-                // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it
-                // is said once, whoever asked.
-                let p = Self::prefs(app);
-                let refused = p.service == WEB_DAV && !plain_http_allowed(&p.webdav_url);
-                let stopped = refused && self.told_address.as_ref() != Some(&p.webdav_url);
-                if stopped {
-                    self.told_address = Some(p.webdav_url.clone());
-                }
-                if ended.request == Request::Manual || stopped {
-                    app.note(words.clone());
-                }
-                self.problem = Some(words);
+                self.failed(app, why, ended.request);
             }
         }
         self.next(app);
+    }
+
+    /// A sync that could not be, or came to nothing.
+    fn failed(&mut self, app: &mut App, why: SyncError, request: Request) {
+        self.checks.failed((self.clock)());
+        let words = match why {
+            SyncError::Said(words) => words,
+            SyncError::Fault(why) => format!("Sync could not finish: {why}"),
+        };
+        // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it is said
+        // once, whoever asked.
+        let p = Self::prefs(app);
+        let refused = p.service == WEB_DAV && !plain_http_allowed(&p.webdav_url);
+        let stopped = refused && self.told_address.as_ref() != Some(&p.webdav_url);
+        if stopped {
+            self.told_address = Some(p.webdav_url.clone());
+        }
+        if request == Request::Manual || stopped {
+            app.note(words.clone());
+        }
+        self.problem = Some(words);
     }
 
     /// What travels of what the window holds, in a word: it moves when any of it does, and not when a pane is made wider.
@@ -725,8 +746,8 @@ impl SyncCenter {
                 self.synced(app, *ended);
                 return true;
             }
-            Told::Connected(prefs, word, done) => {
-                self.connected(app, *prefs, &word, done);
+            Told::Connected(found, word, done) => {
+                self.connected(app, found, &word, done);
                 return true;
             }
             Told::Browse(url) => app.asked.push(PageAsk::Browse(url)),
@@ -748,8 +769,8 @@ impl SyncCenter {
     }
 
     /// A place chosen: it is the settings' from now on, and synced with.
-    fn choose(&mut self, app: &mut App, prefs: SyncPrefs) {
-        app.update_settings(|settings| settings.sync = prefs);
+    fn choose(&mut self, app: &mut App, found: impl FnOnce(&mut SyncPrefs)) {
+        app.update_settings(|settings| found(&mut settings.sync));
         self.look_for_the_key(&SyncCenter::prefs(app).clone());
         self.problem = None;
         // Its own pace from now on: Kotlin's stays the last place's until the reader or the app is opened again.
@@ -757,7 +778,7 @@ impl SyncCenter {
         self.request(app, Request::Manual);
     }
 
-    fn connected(&mut self, app: &mut App, prefs: SyncPrefs, word: &str, done: Result<(), String>) {
+    fn connected(&mut self, app: &mut App, found: Found, word: &str, done: Result<(), String>) {
         self.connecting = false;
         let kept = done.and_then(|()| match &self.secrets {
             Some(secrets) => secrets.put(PASSWORD, word),
@@ -765,20 +786,19 @@ impl SyncCenter {
         });
         self.refused = kept.err();
         if self.refused.is_none() {
-            self.choose(app, prefs);
+            self.choose(app, found);
         }
     }
 
-    fn signed_in(&mut self, app: &mut App, done: Result<Box<(SyncPrefs, String)>, SyncError>) {
+    fn signed_in(&mut self, app: &mut App, done: Result<(Found, String), SyncError>) {
         self.waiting = None;
-        let kept = done.and_then(|done| {
-            let (prefs, tokens) = *done;
+        let kept = done.and_then(|(found, tokens)| {
             let secrets = self.secrets.as_ref().ok_or_else(|| SyncError::said("The sign-in could not be kept."))?;
             secrets.put(&key(&DRIVE), &tokens).map_err(SyncError::Said)?;
-            Ok(prefs)
+            Ok(found)
         });
         match kept {
-            Ok(prefs) => self.choose(app, prefs),
+            Ok(found) => self.choose(app, found),
             Err(SyncError::Said(words)) => self.problem = Some(words),
             Err(SyncError::Fault(why)) => {
                 self.problem = Some(format!("Signing in to {} did not finish: {why}", DRIVE.label));
@@ -813,29 +833,31 @@ pub fn turn_off(app: &mut App) {
 
 /// A folder the system's chooser answered: synced with from now on.
 pub fn folder_chosen(app: &mut App, folder: &str) {
-    let mut prefs = SyncCenter::prefs(app).clone();
-    (prefs.service, prefs.folder) = (FOLDER.to_string(), Some(folder.to_string()));
-    app.with(|centre: &mut SyncCenter, app| centre.choose(app, prefs));
+    let folder = Some(folder.to_string());
+    app.with(|centre: &mut SyncCenter, app| {
+        centre.choose(app, |sync| (sync.service, sync.folder) = (FOLDER.to_string(), folder));
+    });
 }
 
 /// `connectWebDav(url, user, password)`: a server signed in to and read before it is kept.
 pub fn connect(app: &mut App, url: &str, user: &str, word: &str) {
-    let mut prefs = SyncCenter::prefs(app).clone();
-    prefs.service = WEB_DAV.to_string();
-    (prefs.webdav_url, prefs.webdav_user) = (kotlin::trim(url).to_string(), kotlin::trim(user).to_string());
+    let (url, user) = (kotlin::trim(url).to_string(), kotlin::trim(user).to_string());
     let word = word.to_string();
     app.with(|centre: &mut SyncCenter, app| {
         let Some(ways) = centre.ways.clone().filter(|_| !centre.connecting) else { return };
         (centre.connecting, centre.refused) = (true, None);
         centre.begin(app, "sync's connection", move || {
             let tried = || -> Result<(), String> {
-                let http = ways.web_dav(&prefs.webdav_url)?;
-                let store = WebDavStore::new(&*http, &prefs.webdav_url, &prefs.webdav_user, &word, "WebDAV");
+                let http = ways.web_dav(&url)?;
+                let store = WebDavStore::new(&*http, &url, &user, &word, "WebDAV");
                 // Looked at before anything is made there.
                 OwnPlace::met(&store).and_then(|_| store.test()).map_err(|why| why.to_string())
             };
             let done = tried();
-            Told::Connected(Box::new(prefs), word, done)
+            let found = move |sync: &mut SyncPrefs| {
+                (sync.service, sync.webdav_url, sync.webdav_user) = (WEB_DAV.to_string(), url, user);
+            };
+            Told::Connected(Box::new(found), word, done)
         });
     });
 }
@@ -858,7 +880,6 @@ impl Drop for Awake {
 
 /// `signIn(cloud)`: the browser opens on Google's own page, and the app waits on this device for it to come back.
 pub fn sign_in(app: &mut App) {
-    let mut prefs = SyncCenter::prefs(app).clone();
     app.with(|centre: &mut SyncCenter, app| {
         let Some(ways) = centre.ways.clone().filter(|_| centre.waiting.is_none()) else { return };
         if ways.drive().is_none() {
@@ -872,20 +893,27 @@ pub fn sign_in(app: &mut App) {
         let (remote, now) = (centre.remote(app), (centre.clock)());
         centre.begin(app, "the sign-in", move || {
             let _awake = awake;
-            let done = || -> Result<Box<(SyncPrefs, String)>, SyncError> {
+            let done = || -> Result<(Found, String), SyncError> {
                 let drive = ways.drive().ok_or_else(|| SyncError::said("Google Drive comes with the full app."))?;
                 let client = CloudClient { id: &drive.id, secret: &drive.secret };
                 let (verifier, state) = (ways.random(64)?, ways.random(24)?);
                 let pasted = || waiting.pasted.lock().unwrap_or_else(PoisonError::into_inner).clone();
                 remote.tell(Told::Browse(sign_in::authorize_url(&DRIVE, &client, &verifier, &state)));
                 // Whichever comes first: the browser, or its address pasted into the app.
-                let query = ways.come_back(&page, &|| pasted().is_some());
+                let query = ways.come_back(&page, &state, &|| pasted().is_some());
                 let query = pasted().map_or(query, Ok)?;
                 let code = sign_in::code_from(&query, &state)?;
                 let mut tokens = sign_in::exchange(&*drive.http, &DRIVE, &client, &code, &verifier, now)?;
                 tokens.account = sign_in::account(&*drive.http, &tokens.access);
-                (prefs.service, prefs.account) = (DRIVE.id.to_string(), tokens.account.clone());
-                Ok(Box::new((prefs, rules::encode(&tokens)?)))
+                // Two accounts with no name would be one place, and what one had deleted from the other (Kotlin takes it).
+                if kotlin::is_blank(&tokens.account) {
+                    return Err(SyncError::said("Google did not say whose account this is. Sign in again."));
+                }
+                let (account, text) = (tokens.account.clone(), rules::encode(&tokens)?);
+                Ok((
+                    Box::new(|sync: &mut SyncPrefs| (sync.service, sync.account) = (DRIVE.id.to_string(), account)),
+                    text,
+                ))
             };
             Told::SignedIn(done())
         });
@@ -939,6 +967,11 @@ fn come_back_page(service: &str, back: Option<&str>) -> String {
 /// Whether this device syncs.
 pub fn on(app: &App) -> bool {
     app.held::<SyncCenter>().is_some_and(|centre| centre.on(app))
+}
+
+/// When the last sync that went well ended: what is shown of the files may be other since.
+pub fn last_at(app: &App) -> Option<i64> {
+    app.held::<SyncCenter>()?.last.as_ref().map(|report| report.at)
 }
 
 /// Whether a sync is under way.
@@ -1071,10 +1104,10 @@ pub fn present_changed(app: &mut App) {
     changed(app);
 }
 
-/// `presentationStatus(p)`: whether another device has all of `p` as it is here, its pictures too; `here` is what stands in
-/// the way of that on this one: it is still being saved, or could not be.
-pub fn presentation_status(app: &App, p: &Presentation, here: Option<&str>) -> String {
-    if let Some(here) = here {
+/// `presentationStatus(p)`: whether another device has all of `p` as it is here, its pictures too, or what stands in
+/// the way of that on this one.
+pub fn presentation_status(app: &App, p: &Presentation) -> String {
+    if let Some(here) = holder::unsaved(app) {
         return here.to_string();
     }
     let prefs = SyncCenter::prefs(app);

@@ -2,7 +2,7 @@
 //! down, what it says to the person, when the app ends and starts again, and what the next run finds. What it decides is held to
 //! Kotlin by `operator-updates`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use neue_core::crash::CrashEntry;
@@ -10,8 +10,6 @@ use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::model::deck::DeckSection;
-use neue_core::sync::http::Http;
-use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_core::update::release_track::{Release, ReleaseAsset, Update};
 use neue_host::guard::{Guard, blockers};
 use neue_host::health::Memory;
@@ -20,17 +18,13 @@ use neue_host::system::{Answer, Opens, Pasted, Saves, System};
 use neue_host::{Host, builder, crash, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::backups;
-use neue_pages::lounge::center::{self, Center, Ended, House, Line, Opened, PASSCODE, Ways};
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::matches::{self, MatchChoice};
 use neue_pages::pages::duel::net::Role;
 use neue_pages::shell::PageId;
-use neue_pages::sync;
 use neue_pages::updates;
 use neue_profile::DataRoot;
-use neue_store::folder_place::FolderPlace;
-use neue_store::secrets::Secrets;
 
 const MINUTE: i64 = 60_000;
 
@@ -385,88 +379,6 @@ fn a_deck_auto_save_still_owes_is_saved_before_the_app_starts_again() {
     assert!(desk.minute(9_000));
     assert!(!desk.host.app.builder.dirty);
     assert_eq!(desk.root.files("recovered").expect("no folder"), [""; 0]);
-}
-
-/// A door of the Lounge's that nobody can knock at.
-struct Nowhere;
-
-impl Ways for Nowhere {
-    fn open(&self, _: Arc<House>, _: u16, _: bool) -> Result<Opened, String> {
-        Ok(Opened { holds: Box::new(()), id: "this-door".to_string() })
-    }
-    fn tunnel(&self, _: Line, _: Ended) -> Result<(), String> {
-        Ok(())
-    }
-    fn release(&self) {}
-    fn installed(&self) -> bool {
-        false
-    }
-    fn lan(&self) -> Option<String> {
-        None
-    }
-    fn knock(&self) -> fn(&str) -> Result<(u16, String), String> {
-        |_| Err("nowhere".to_string())
-    }
-    fn chance(&self) -> fn() -> u64 {
-        || 4
-    }
-}
-
-#[test]
-fn friends_at_the_lounge_are_not_cut_off() {
-    let mut desk = desk();
-    let secrets = Secrets::new(DataRoot::clone(&desk.root), None);
-    secrets.put(PASSCODE, "made-up").expect("kept");
-    center::opened_by(&mut desk.host.app, Box::new(Nowhere), secrets);
-    desk.host.app.with::<Center, _>(Center::open);
-    assert_eq!(blockers(&desk.host.app), ["the Lounge is open"]);
-    desk.left_for(11);
-    assert!(!desk.minute(9_000));
-    desk.host.app.with::<Center, _>(Center::close);
-    assert!(desk.minute(9_000));
-}
-
-/// A folder on this computer, and no other way to sync.
-struct Folder;
-
-impl sync::Ways for Folder {
-    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
-        Ok(Box::new(FolderPlace::new(Path::new(folder))))
-    }
-    fn folder_label(&self, folder: &str) -> String {
-        folder.to_string()
-    }
-    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
-        Err("nowhere".to_string())
-    }
-    fn drive(&self) -> Option<sync::Drive> {
-        None
-    }
-    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
-        Err(SyncError::Said("nowhere".to_string()))
-    }
-    fn random(&self, length: usize) -> Result<String, SyncError> {
-        Ok("a".repeat(length))
-    }
-}
-
-#[test]
-fn a_sync_is_not_cut_short() {
-    let mut desk = desk();
-    let place = tempfile::tempdir().expect("a folder");
-    let secrets = Secrets::new(DataRoot::clone(&desk.root), None);
-    sync::reached_by(&mut desk.host.app, Arc::new(Folder), secrets);
-    sync::folder_chosen(&mut desk.host.app, &place.path().to_string_lossy());
-    sync::sync_now(&mut desk.host.app);
-    assert_eq!(blockers(&desk.host.app), ["a sync"], "until the window hears that it ended");
-    for _ in 0..2_000 {
-        sync::follow(&mut desk.host.app);
-        if blockers(&desk.host.app).is_empty() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    panic!("it never ended");
 }
 
 #[test]

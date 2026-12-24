@@ -4,10 +4,12 @@
 mod common;
 
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::mapper::{
-    DECK, KNIGHT, LAMP, SCOUT, WARD, WRITTEN, app, folder, mapper, on, opened, over, over_with, said, until,
+    DECK, KNIGHT, LAMP, SCOUT, WARD, WRITTEN, app, asked, asking, came, folder, mapper, on, opened, over, over_with,
+    said, until,
 };
 use common::window::Window;
 use neue_core::duel::effects::fx_ref;
@@ -17,10 +19,11 @@ use neue_core::duel::mapper::board_query::BoardPreset;
 use neue_core::duel::mapper::board_read::BoardTraits;
 use neue_core::duel::mapper::compare::ablation::{self, Copies};
 use neue_core::duel::mapper::compare::version_compare::MapCache;
+use neue_core::duel::mapper::map_work::Crew;
 use neue_core::duel::mapper::mapper::{self as core, MapperSetup};
-use neue_core::duel::mapper::mapper_files;
+use neue_core::duel::mapper::mapper_files::{self, MapperPresets};
 use neue_core::duel::mapper::starter_table;
-use neue_core::duel::mapper::stress::stress_suite::{self, StressSet};
+use neue_core::duel::mapper::stress::stress_suite::{self, StressSet, StressSuite};
 use neue_core::duel::mapper::{board_query, mapper_report};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
@@ -130,6 +133,36 @@ fn a_run_stopped_half_way_keeps_what_it_mapped_and_says_how_far_it_got() {
     assert_eq!(mapper_files::decode_starters(&kept(&w, "starters.json")), Some(table));
 }
 
+/// What `FileToChange` says of a small file of the deck that this version cannot read.
+fn held(name: &str) -> String {
+    format!(
+        "effects/mapper/{DECK}/{name} is there but this version of Neue cannot read what it says, so nothing was written and \
+         it is as it was. A newer version may have written it."
+    )
+}
+
+/// A preset and a set are put with what their files hold now, not what they held as the deck was opened; and one that did not
+/// read then is asked for again.
+#[test]
+fn a_preset_and_a_set_are_put_with_what_their_files_hold_now() {
+    let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Builder, &WRITTEN);
+    std::fs::create_dir_all(folder(&w)).expect("a folder");
+    std::fs::write(folder(&w).join("presets.json"), "{").expect("written");
+    opened(&mut w);
+    assert!(!on(&mut w, |m, _, _| m.save_preset("Mine")));
+    let theirs = BoardPreset { id: "p1".into(), name: "Theirs".into(), ..BoardPreset::default_preset() };
+    let presets = MapperPresets::default().put(theirs);
+    std::fs::write(folder(&w).join("presets.json"), presets.encode().expect("writes")).expect("written");
+    let suite = StressSuite::default().put(&StressSet::new(vec![SCOUT]));
+    std::fs::write(folder(&w).join("suite.json"), suite.encode().expect("writes")).expect("written");
+    assert!(on(&mut w, |m, _, _| m.save_preset("Mine")), "{}", said(&w));
+    assert!(on(&mut w, |m, _, _| m.put_set(&StressSet::new(vec![WARD]))), "{}", said(&w));
+    let presets = mapper_files::decode_presets(&kept(&w, "presets.json")).expect("reads");
+    assert_eq!(presets.presets.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Theirs", "Mine"]);
+    let suite = stress_suite::decode(&kept(&w, "suite.json")).expect("reads");
+    assert_eq!(suite.sets.iter().map(|s| s.cards.clone()).collect::<Vec<_>>(), [vec![SCOUT], vec![WARD]]);
+}
+
 #[test]
 fn a_file_that_does_not_read_refuses_every_run_of_its_side_and_is_left_as_it_is() {
     let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Builder, &WRITTEN);
@@ -148,9 +181,9 @@ fn a_file_that_does_not_read_refuses_every_run_of_its_side_and_is_left_as_it_is(
     assert_eq!(said(&w), "library.json could not be read; nothing is written over it.");
     // Nor is a preset or a set kept over one that does not.
     assert!(!on(&mut w, |m, _, _| m.save_preset("Mine")));
-    assert_eq!(said(&w), "presets.json could not be read by this version, so nothing is written over it.");
+    assert_eq!(said(&w), held("presets.json"));
     assert!(!on(&mut w, |m, _, _| m.put_set(&StressSet::new(vec![WARD]))));
-    assert_eq!(said(&w), "suite.json could not be read by this version, so nothing is written over it.");
+    assert_eq!(said(&w), held("suite.json"));
     on(&mut w, |m, _, _| m.choose_preset("default"));
     assert!(!on(&mut w, |m, _, _| m.delete_preset("default")));
     // Going second is another file, and maps.
@@ -180,10 +213,7 @@ fn a_library_that_changed_while_a_run_went_on_is_added_to_and_never_written_over
     std::fs::write(folder(&w).join(FIRST), "not a library").expect("written");
     hands(&mut w, 6);
     assert_eq!(kept(&w, FIRST), "not a library");
-    assert_eq!(
-        said(&w),
-        "The run failed: What it made is on the page, and could not be kept: library.json could not be read by this version, so nothing is written over it."
-    );
+    assert_eq!(said(&w), format!("The run failed: {}", held(FIRST)));
     assert_eq!(mapper(&w).side().run.as_ref().map(|r| r.hands), Some(6));
 }
 
@@ -199,6 +229,70 @@ fn files_read_again_after_a_sync_are_put_together_with_what_is_held() {
     until(&mut w, "both", |w| mapper(w).side().library.by_key("zz-their-board").is_some());
     assert!(mine.boards.iter().all(|b| mapper(&w).side().library.by_key(&b.key).is_some()));
     assert_eq!(library(&w), mapper(&w).side().library, "and written back");
+}
+
+#[test]
+fn what_is_kept_while_the_files_are_read_again_stands() {
+    let mut w = desk();
+    starters(&mut w);
+    on(&mut w, |m, app, _| m.reload(app));
+    // They are read, and nobody has taken them in yet.
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(on(&mut w, |m, _, _| m.save_preset("Mine") && m.put_set(&StressSet::new(vec![WARD]))));
+    until(&mut w, "the files", |w| !mapper(w).is_reading());
+    let here = |w: &Window| (mapper(w).presets().presets.len(), mapper(w).suite().sets.len());
+    assert_eq!(here(&w), (1, 1), "what was read before them does not take their place");
+    // One that came for a run's deck is read once the run is over, and nothing here is kept over it.
+    let theirs = BoardPreset { id: "p-theirs".into(), name: "Theirs".into(), ..BoardPreset::default_preset() };
+    let both = mapper(&w).presets().put(theirs);
+    assert!(on(&mut w, |m, app, deck| m.start_hands(app, deck, 5, true)), "{}", said(&w));
+    std::fs::write(folder(&w).join("presets.json"), both.encode().expect("writes")).expect("written");
+    on(&mut w, |m, app, _| m.reload(app));
+    over_with(&mut w);
+    until(&mut w, "theirs", |w| here(w) == (2, 1));
+    let counted = |w: &Window| mapper(w).side().run.as_ref().map(|r| r.hands);
+    assert_eq!(counted(&w), Some(5), "and the run's own stands");
+    starters(&mut w);
+    assert_eq!(counted(&w), Some(5), "as it does over the starters mapped again");
+    // One that came and does not read is left, whatever is held here.
+    std::fs::write(folder(&w).join(FIRST), "not a library").expect("written");
+    on(&mut w, |m, app, _| m.reload(app));
+    until(&mut w, "the files", |w| !mapper(w).is_reading());
+    assert_eq!((kept(&w, FIRST).as_str(), &*mapper(&w).side().unreadable), ("not a library", &[FIRST.to_string()][..]));
+}
+
+#[test]
+fn a_deck_deleted_while_its_files_are_read_again_gets_nothing_back() {
+    let mut w = desk();
+    starters(&mut w);
+    let one = BoardLibrary { boards: Vec::new(), ..library(&w) };
+    std::fs::write(folder(&w).join(FIRST), one.encode().expect("writes")).expect("written");
+    on(&mut w, |m, app, _| {
+        m.reload(app);
+        m.forget_deck(DECK);
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    w.hands.dispatch(Input::Tick);
+    assert!(!folder(&w).join(FIRST).exists());
+}
+
+#[test]
+fn a_network_that_cannot_be_looked_at_leaves_the_order_written_by_hand() {
+    let mut w = desk();
+    on(&mut w, |m, _, _| m.priors = Some(Arc::new(|_, _| panic!("the ladder could not be read"))));
+    starters(&mut w);
+    assert!(said(&w).ends_with("Mapped in the hand-written order: the network could not be read."), "{}", said(&w));
+    assert!(!mapper(&w).side().library.boards.is_empty());
+}
+
+#[test]
+fn a_run_whose_parts_name_a_board_it_does_not_hold_is_counted_without_it() {
+    let mut w = desk();
+    hands(&mut w, 5);
+    let mut run = mapper(&w).side().run.clone().expect("a run");
+    let was = run.reaching(&|_| true);
+    run.parts.iter_mut().for_each(|part| part.ends.push(9_999));
+    assert_eq!((run.reaching(&|_| true), run.reaching(&|_| false)), (was, 0));
 }
 
 #[test]
@@ -255,6 +349,12 @@ fn a_set_is_held_against_the_boards_and_what_they_keep_is_written() {
     let measured = |l: &BoardLibrary| l.boards.iter().filter(|b| b.traits.through.contains_key(&set.key())).count();
     assert_eq!(measured(&library(&w)), report.settled as usize);
     assert_eq!(library(&w), mapper(&w).side().library);
+    // A report that comes once another deck is open is not that deck's.
+    assert!(on(&mut w, |m, app, deck| m.start_stress(app, deck, &set, &boards)), "{}", said(&w));
+    on(&mut w, |m, app, _| m.open(app, Some("another")));
+    over_with(&mut w);
+    assert!(mapper(&w).stress_report(&set.key()).is_none());
+    opened(&mut w);
     assert!(on(&mut w, |m, _, _| m.remove_set(&set.key())));
     assert!(mapper(&w).shown_set().is_none());
 }
@@ -458,7 +558,14 @@ fn each_card_is_measured_without_a_copy_of_it() {
     let total = mapper(&w).progress().expect("a run").total;
     over_with(&mut w);
     let kit = w.hands.app.held::<neue_pages::effects::Effects>().expect("read").kit(&w.hands.app);
-    let set = ablation::Settings { first: true, seed: 1, hands: 300, budget: RUN_BUDGET, stop: Rc::new(|| false) };
+    let set = ablation::Settings {
+        first: true,
+        seed: 1,
+        hands: 300,
+        budget: RUN_BUDGET,
+        stop: Rc::new(|| false),
+        crew: Crew::default(),
+    };
     let deck = goldfish_deck(&w.hands.app);
     let own = ablation::engine(&deck, Copies::One, &ask.read(), &kit, &mut MapCache::default(), &set);
     let rows = &mapper(&w).without().expect("on show").rows;
@@ -564,4 +671,82 @@ fn a_set_taken_out_leaves_the_one_on_show() {
     // With no deck open there is nowhere to keep one.
     on(&mut w, |m, app, _| m.open(app, None));
     assert!(!on(&mut w, |m, _, _| m.put_set(&ward) || m.remove_set(&lamp.key()) || m.save_preset("Mine")));
+}
+
+/// The builder on another deck, with nothing kept of its boards, while a run goes on.
+fn another_deck(w: &mut Window) {
+    until(w, "a run under way", |w| mapper(w).running().is_some());
+    app(w).builder.deck_id = Some("another".into());
+    on(w, |m, app, _| m.open(app, Some("another")));
+}
+
+/// A run's answer is of the deck it was asked about, whichever is open when it ends; and one that could not be kept says so.
+#[test]
+fn a_run_is_told_of_its_own_deck() {
+    let mut w = desk();
+    let waiting = asking(&mut w, "mapper_map", r#"{"hands":8,"seed":3}"#);
+    another_deck(&mut w);
+    let (refused, said) = came(&mut w, "mapper_map", &waiting);
+    assert!(!refused && said.starts_with("Dealt 8 hands"), "{said}");
+    until(&mut w, "the other deck's files", |w| mapper(w).loaded());
+    assert!(mapper(&w).side().run.is_none(), "the other deck was not mapped");
+    let mut w = desk();
+    let waiting = asking(&mut w, "mapper_map", r#"{"hands":8}"#);
+    until(&mut w, "a run under way", |w| mapper(w).running().is_some());
+    std::fs::create_dir_all(folder(&w)).expect("a folder");
+    std::fs::write(folder(&w).join(FIRST), "not a library").expect("spoiled");
+    let (refused, said) = came(&mut w, "mapper_map", &waiting);
+    assert!(!refused && said.starts_with("Dealt 8 hands") && said.contains("nothing was written"), "{said}");
+}
+
+/// What a set left standing is the deck's it was held against.
+#[test]
+fn a_stress_test_is_shown_with_its_own_deck() {
+    let mut w = desk();
+    starters(&mut w);
+    let set = StressSet::new(vec![WARD]);
+    let boards: Vec<String> = mapper(&w).ordered().iter().map(|r| r.entry.key.clone()).collect();
+    assert!(on(&mut w, |m, app, deck| m.start_stress(app, deck, &set, &boards)), "{}", said(&w));
+    another_deck(&mut w);
+    over_with(&mut w);
+    assert!(mapper(&w).stress_report(&set.key()).is_none());
+    let mut w = desk();
+    starters(&mut w);
+    let name = fx_ref::cards().iter().find(|c| c.id.0 == WARD).expect("a card").name.clone();
+    let waiting = asking(&mut w, "mapper_stress", &format!(r#"{{"cards":["{name}"]}}"#));
+    another_deck(&mut w);
+    let (refused, said) = came(&mut w, "mapper_stress", &waiting);
+    assert!(refused && said.starts_with("Another deck was opened while it ran"), "{said}");
+}
+
+/// Lines are not checked while the Mapper runs: both would take every core.
+#[test]
+fn no_line_is_checked_while_the_mapper_runs() {
+    let mut w = desk();
+    let waiting = asking(&mut w, "mapper_map", r#"{"hands":20}"#);
+    until(&mut w, "a run under way", |w| mapper(w).running().is_some());
+    let (refused, said) = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
+    let busy =
+        "The Mapper is busy on page 10 (mapping dealt hands): check the lines once it is done, or the person stops it.";
+    assert_eq!((refused, said.as_str()), (true, busy));
+    on(&mut w, |m, _, _| m.stop());
+    came(&mut w, "mapper_map", &waiting);
+    assert_ne!(asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#).1, busy);
+}
+
+#[test]
+fn a_preset_and_a_set_that_cannot_be_written_are_not_shown_as_kept() {
+    let mut w = desk();
+    assert!(on(&mut w, |m, _, _| m.save_preset("Mine")), "{}", said(&w));
+    let (presets, suite) = (mapper(&w).presets().clone(), mapper(&w).suite().clone());
+    // The deck's folder is gone, and a file stands where it was: nothing can be written there.
+    std::fs::remove_dir_all(folder(&w)).expect("gone");
+    std::fs::write(folder(&w), "in the way").expect("written");
+    let why = "That could not be written just now (is the disk full?), so it was not kept. Try again in a moment.";
+    assert!(!on(&mut w, |m, _, _| m.save_preset("Another")));
+    assert_eq!(said(&w), why);
+    on(&mut w, |m, _, _| m.said = None);
+    assert!(!on(&mut w, |m, _, _| m.put_set(&StressSet::new(vec![WARD]))));
+    assert_eq!(said(&w), why);
+    assert_eq!((mapper(&w).presets(), mapper(&w).suite()), (&presets, &suite));
 }

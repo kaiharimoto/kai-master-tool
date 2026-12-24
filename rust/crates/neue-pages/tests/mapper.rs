@@ -478,6 +478,15 @@ fn a_line_is_taught_only_when_it_still_plays_and_carries_its_proof() {
     on(&mut w, |m, app, deck| m.teach(app, &still, &still.lines[0], deck));
     w.settled();
     says(&w, "This board cannot be taught: it is stale, or its line makes no move");
+    // One that stops short is not taught, though its hand was dealt and its first moves made.
+    let mut short = rest.iter().find(|e| moves(e)).expect("another").clone();
+    let step = short.lines[0].steps.last().expect("a step").clone();
+    short.lines[0].steps.extend([step.clone(), step]);
+    on(&mut w, |m, app, deck| m.teach(app, &short, &short.lines[0], deck));
+    until(&mut w, "the lesson", |w| mapper(w).opening().is_none());
+    says(&w, "Not taught: the line no longer plays on the deck as it is (");
+    assert!(!w.mentions("the hand could not be dealt"));
+    assert_eq!(read().entries.len(), 1);
     // One on a deck that no longer holds its card is not taught.
     let other = rest.iter().find(|e| moves(e)).expect("another").clone();
     let gone = other.lines[0].starter()[0];

@@ -56,9 +56,8 @@ pub(super) fn call(app: &mut App, said: &str) {
 /// Kept, as the person's.
 fn save(app: &mut App) {
     app.with(|g: &mut GoldfishRuns, app| {
-        let (Some(e), Some(deck)) = (g.editing.take(), app.builder.deck_id.clone()) else { return };
-        if e.draft.problem().is_some() {
-            g.editing = Some(e);
+        let (Some(e), Some(deck)) = (g.editing.clone(), app.builder.deck_id.clone()) else { return };
+        if e.draft.problem().is_some() || g.saving() {
             return;
         }
         let at = now();

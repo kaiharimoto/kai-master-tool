@@ -496,6 +496,28 @@ impl App {
         self.wear_triangle(event_loop);
     }
 
+    /// A button of the mouse gone down or come up.
+    fn pressed(&mut self, state: ElementState, button: MouseButton) {
+        let button = match button {
+            MouseButton::Left => Button::Primary,
+            MouseButton::Right => Button::Secondary,
+            MouseButton::Middle => Button::Middle,
+            _ => return,
+        };
+        let Some((x, y)) = self.pointer() else {
+            // Let go of outside the window, with no move after it left: what the button held is put back.
+            if state == ElementState::Released {
+                self.dispatch(Input::Lost);
+            }
+            return;
+        };
+        let shift = self.modifiers.shift_key();
+        self.dispatch(match state {
+            ElementState::Pressed => Input::Pressed(x, y, button, shift),
+            ElementState::Released => Input::Released(x, y, button),
+        });
+    }
+
     /// The app is closing, by its window, the menu's Quit or the system. As Kotlin's desktop closes (`Main.kt:428-434`,
     /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar. The deck too,
     /// while Auto save owes it: Kotlin's desktop loses a change made within its second and a half of the close, and only the
@@ -509,12 +531,12 @@ impl App {
         neue_net::browser::close_all();
         neue_pages::lab::shut(&mut self.host.app);
         neue_pages::seminars::shut(&mut self.host.app);
-        training::close(&self.host.app);
         self.host.closing();
         neue_pages::sound::closing(&mut self.host.app);
         if let Some(operator) = &self.operator {
             operator.close();
         }
+        training::close(&self.host.app);
     }
 
     /// One of the windows' events: the slides' own hears its pointer, and its keys are this one's.
@@ -572,26 +594,7 @@ impl App {
                 let shift = self.modifiers.shift_key();
                 self.dispatch(Input::Wheel(Wheel { notches, shift, system, lines }));
             }
-            WindowEvent::MouseInput { state, button, .. } => {
-                let button = match button {
-                    MouseButton::Left => Button::Primary,
-                    MouseButton::Right => Button::Secondary,
-                    MouseButton::Middle => Button::Middle,
-                    _ => return,
-                };
-                let Some((x, y)) = self.pointer() else {
-                    // Let go of outside the window, with no move after it left: what the button held is put back.
-                    if state == ElementState::Released {
-                        self.dispatch(Input::Lost);
-                    }
-                    return;
-                };
-                let shift = self.modifiers.shift_key();
-                self.dispatch(match state {
-                    ElementState::Pressed => Input::Pressed(x, y, button, shift),
-                    ElementState::Released => Input::Released(x, y, button),
-                });
-            }
+            WindowEvent::MouseInput { state, button, .. } => self.pressed(state, button),
             // What lasts as long as its key is held ends here.
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Released => {
                 if let Some(name) = keys::name(event.physical_key) {
@@ -860,8 +863,6 @@ fn reaching_out(
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
-    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
-    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     sounding(app);
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
@@ -889,6 +890,8 @@ fn reaching_out(
         neue_pages::seminars::opened_by(app, Arc::new(seminars::Desk));
         (runs, phones as Arc<dyn CrewWrites>)
     });
+    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
+    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,
@@ -906,13 +909,13 @@ fn reaching_out(
         }),
     );
     backups::opened(app);
-    effects::start(app);
     // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(app, Arc::new(ways::ToSite(root)), secrets.clone());
     }
+    effects::start(app);
     start::offer(app, false);
     updates::check(app, false);
     runs

@@ -22,7 +22,6 @@ use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::effects::fx_codec::FxCodec;
 use neue_core::duel::effects::fx_ref;
-use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::effects::goldfish::goldfish::GoldfishSetup;
 use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, Needed, TargetDraft};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
@@ -30,6 +29,7 @@ use neue_core::duel::mapper::train::trainer::Found;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::duel::matches::series::match_series::SeriesDeck;
+use neue_core::duel::matches::series::series_compare::SeriesOpponent;
 use neue_core::duel::search::ladder::bench;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
@@ -122,12 +122,12 @@ impl Desk {
         self.host.dispatch(Input::Released(x, y, Button::Primary));
     }
 
-    /// The window ticks, as a thread that found something wakes it, until `done`.
+    /// The window hears a tick, as a thread that found something wakes it, until `done`.
     fn until(&mut self, done: impl Fn(&App) -> bool) {
         let begun = Instant::now();
         while !done(&self.host.app) {
             assert!(begun.elapsed() < Duration::from_mins(1), "it never came");
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(Duration::from_millis(2));
             self.host.dispatch(Input::Tick);
         }
     }
@@ -221,7 +221,7 @@ impl Ways for Gate {
     fn drive(&self) -> Option<Drive> {
         None
     }
-    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
         Err(SyncError::said("Nobody."))
     }
     fn random(&self, length: usize) -> Result<String, SyncError> {
@@ -262,6 +262,54 @@ fn answers(desk: &mut Desk) {
     desk.press("ai:box");
     desk.host.dispatch(Input::Typed("Look."));
     desk.press("ai:send");
+}
+
+/// The ladder's first deck open, a card of it written, and whatever thread is called `thread` waiting at its first word.
+fn written(desk: &mut Desk, thread: &'static str) -> i32 {
+    let opened = &bench::decks()[0];
+    let script = fx_ref::all_scripts().into_iter().find(|s| opened.main.contains(&s.card)).expect("one of them");
+    desk.root.create_dir("effects").expect("a folder");
+    desk.root.write(&format!("effects/{}.json", script.card), FxCodec::encode(&script).as_bytes()).expect("written");
+    let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
+    let b = &mut desk.app().builder;
+    b.cards = Arc::new(CardIndex::build(fx_ref::cards()));
+    b.deck = Deck { main: ids(&opened.main), extra: ids(&opened.extra), ..Deck::default() };
+    desk.app().with(|_: &mut Effects, _| ());
+    desk.until(|app| app.held::<Effects>().is_some_and(|e| e.loaded));
+    let gate = desk.gate();
+    desk.app().waker.bind(move || {
+        if std::thread::current().name() == Some(thread) {
+            gate.wait();
+        }
+    });
+    script.card
+}
+
+fn maps(desk: &mut Desk) {
+    written(desk, "the Mapper");
+    let opened = goldfish_deck(desk.app());
+    desk.app().with(|m: &mut Mappers, app| m.open(app, opened.id.as_deref()));
+    desk.until(|app| app.held::<Mappers>().is_some_and(Mappers::loaded));
+    desk.app().with(|m: &mut Mappers, app| assert!(m.start_starters(app, &opened, true), "{:?}", m.said));
+}
+
+fn deals(desk: &mut Desk) {
+    let card = written(desk, "the goldfish");
+    let opened = goldfish_deck(desk.app());
+    let draft = TargetDraft::default().add(BoardPlace::Field, &Needed::Card(card));
+    let target = draft.board("t1", "made-up", "person", 5, &|_| "One of them".into());
+    let setup = GoldfishSetup { hands: 5, ..GoldfishSetup::new(opened, target) };
+    desk.app().with(|g: &mut GoldfishRuns, app| assert!(g.start(app, setup), "{:?}", g.refusal));
+}
+
+fn plays_versions(desk: &mut Desk) {
+    written(desk, "simulated series");
+    let opened = desk.app().builder.deck.clone();
+    let of = |id: &str| SeriesDeck { id: id.into(), name: id.into(), deck: opened.clone(), ..SeriesDeck::default() };
+    let other = SeriesOpponent { deck: of("theirs"), share: 1.0, ..SeriesOpponent::default() };
+    let field = Field { web: None, opponents: vec![other], coverage: Vec::new() };
+    let versions = [of("one"), of("two")];
+    desk.app().with(|s: &mut Series, app| assert!(s.start(app, versions, "a cut", &field, 1).is_some()));
 }
 
 fn reviews(desk: &mut Desk) {
@@ -377,25 +425,6 @@ fn updates_itself(desk: &mut Desk) {
     let newer = Update { version_name: "9.0.0".into(), release, installer: Some(installer) };
     updates::offer(desk.app(), newer);
     desk.press("update:install");
-}
-
-/// The scout the ladder's cards have, which its effect is written for.
-const SCOUT: i32 = 900_000_001;
-
-/// The ladder's first deck of made-up cards in the builder, with the effect of one of them written.
-fn engine(desk: &mut Desk) -> GoldfishDeck {
-    desk.root.create_dir("effects").expect("a folder");
-    let script = fx_ref::all_scripts().into_iter().find(|s| s.card == SCOUT).expect("the scout's");
-    desk.root.write(&format!("effects/{SCOUT}.json"), FxCodec::encode(&script).as_bytes()).expect("written");
-    let scouts = &bench::decks()[0];
-    let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
-    let b = &mut desk.app().builder;
-    b.cards = Arc::new(CardIndex::build(fx_ref::cards()));
-    b.deck = Deck { main: ids(&scouts.main), extra: ids(&scouts.extra), ..Deck::default() };
-    b.deck_id = Some("example-scouts".into());
-    desk.app().with(|_: &mut Effects, _| ());
-    desk.until(|app| app.held::<Effects>().is_some_and(|e| e.loaded));
-    goldfish_deck(desk.app())
 }
 
 /// A model that never answers, until it is let go of.
@@ -631,23 +660,15 @@ const BEGUN: [(&str, Begins); 29] = [
     ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
     ("Ai's test scores", asks_the_questions),
     ("a trial of the lab", |desk| desk.app().with(|labs: &mut Labs, _| labs.as_if = true)),
-    ("a Gameplay Mapper run", |desk| {
-        let deck = engine(desk);
-        desk.app().with(|m: &mut Mappers, app| m.open(app, deck.id.as_deref()));
-        desk.until(|app| app.held::<Mappers>().is_some_and(Mappers::loaded));
-        desk.app().with(|m: &mut Mappers, app| assert!(m.start_starters(app, &deck, true), "{:?}", m.said));
-    }),
+    ("a Gameplay Mapper run", maps),
+    // A round itself needs the person's Python: this is one made up for a picture, and it goes on as a real one does.
     ("the Mapper's training", |desk| {
-        let python = Found { command: vec!["python3".into()], version: "Python 3.12.3".into() };
-        desk.app().with(|t: &mut Training, app| t.demo(app, python, true));
+        desk.app().with(|t: &mut Training, app| {
+            let python = Found { command: vec!["python3".into()], version: "Python 3.12.3".into() };
+            t.demo(app, python, true);
+        });
     }),
-    ("a goldfish run", |desk| {
-        let deck = engine(desk);
-        let scout = TargetDraft::default().add(BoardPlace::Field, &Needed::Card(SCOUT));
-        let board = scout.board("t1", "example-scouts", "person", 5, &|_| "Example Scout".into());
-        let setup = GoldfishSetup::new(deck, board);
-        desk.app().with(|g: &mut GoldfishRuns, app| assert!(g.start(app, setup)));
-    }),
+    ("a goldfish run", deals),
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.thinking = true)),
     // Card against card is Shootout's too.
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.versus.thinking = true)),
@@ -669,18 +690,8 @@ const BEGUN: [(&str, Begins); 29] = [
     }),
     ("an Ai vs Ai match", plays_itself),
     ("a review of a duel", reviews),
-    ("simulated matches", |desk| {
-        let deck = |id: &str| SeriesDeck {
-            id: id.into(),
-            name: id.into(),
-            deck: desk.host.app.builder.deck.clone(),
-            ..SeriesDeck::default()
-        };
-        let versions = [deck("one"), deck("other")];
-        let field = Field { web: None, opponents: Vec::new(), coverage: Vec::new() };
-        desk.app().with(|s: &mut Series, app| assert!(s.start(app, versions, "One card", &field, 1).is_some()));
-    }),
     ("the playbook's series", |desk| desk.app().with(|s: &mut PlaybookSeries, _| s.as_if = true)),
+    ("simulated matches", plays_versions),
     // Between two of its matches, when no match goes on.
     ("a series with the brain and without", |desk| {
         desk.app().go(PageId::Duel, None);

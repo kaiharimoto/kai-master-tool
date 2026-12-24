@@ -8,8 +8,6 @@ use std::sync::Arc;
 use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::remote::desk::OpenDeck;
 use neue_ai::remote::remote_door::{Around, RemoteDoor};
-#[cfg(test)]
-use neue_ai::remote::standing::NoneRuns;
 use neue_ai::remote::standing::{Now as Told, Standing};
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::unwatched::Unwatched;
@@ -18,8 +16,6 @@ use neue_net::remote_server;
 use neue_operator::desk::CrewWrites;
 use neue_pages::library::now;
 use neue_pages::remote::{Desk, Now, Paired};
-#[cfg(test)]
-use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use super::crews::Runs;
@@ -80,18 +76,23 @@ impl Door {
         Self { standing, door }
     }
 
-    /// A test's own, with no crews to reach.
-    #[cfg(test)]
-    pub(crate) fn alone(root: DataRoot, secrets: Secrets, addresses: fn() -> Vec<(String, IpAddr)>) -> Self {
-        let files = Arc::new(AiFiles::new(root));
-        let standing = Standing::new(files.clone(), Box::new(NoneRuns), Box::new(|_| {}), now);
-        Self::on((files, standing), secrets, |_| {}, addresses)
-    }
-
     /// The port on this computer alone where a phone comes in that the Lounge's door carried; none while the door is shut, or
     /// the person lets nobody come that way.
     pub fn end(&self) -> Option<u16> {
         self.door.door_end()
+    }
+
+    /// The door of an app at `root` with no crews, for a test.
+    #[cfg(test)]
+    pub(crate) fn alone(
+        root: neue_profile::DataRoot,
+        secrets: Secrets,
+        addresses: fn() -> Vec<(String, IpAddr)>,
+    ) -> Self {
+        let files = Arc::new(AiFiles::new(root));
+        let none = Box::new(neue_ai::remote::standing::NoneRuns);
+        let standing = Standing::new(files.clone(), none, Box::new(|_| {}), now);
+        Self::on((files, standing), secrets, |_| {}, addresses)
     }
 }
 
@@ -183,7 +184,6 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use neue_ai::remote::Files;
-    use neue_ai::remote::standing::NoneRuns;
     use neue_core::ai::remote::remote_feed::RemoteFeed;
     use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
     use neue_core::ai::remote::remote_pairing;
@@ -196,9 +196,7 @@ mod tests {
     fn a_door(folder: &Scratch) -> Door {
         let here = || vec![("Made-up".to_string(), IpAddr::V4(Ipv4Addr::LOCALHOST))];
         // A desk whose crews do not run: a phone that would start one is told so.
-        let files = Arc::new(AiFiles::new(folder.root().clone()));
-        let standing = Standing::new(files.clone(), Box::new(NoneRuns), Box::new(|_| {}), now);
-        Door::on((files, standing), Secrets::new(folder.root().clone(), None), |_| {}, here)
+        Door::alone(folder.root().clone(), Secrets::new(folder.root().clone(), None), here)
     }
 
     fn on() -> Now {

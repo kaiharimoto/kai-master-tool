@@ -9,7 +9,7 @@ page tests; the rules under it had their lanes already (`sync-cloud`, `sync-engi
 | 2. Review copies | `reader/recovered.rs`, opened from the reader's sync line and Guide tools | `tests/sync.rs`, two devices; `reader_pins.rs`; four of Kotlin's pictures (`copies*`, `tools-copies*` in `fixtures/ui/reader/`) |
 | 3. Art packs in sync | `sync/art.rs`, `guide_art::{export_synced, install_synced}` | `tests/sync.rs`: sent, fetched, a wrong file refused, a name that is a path never taken |
 | 3. A home page of its own, published | `guide_page.rs`, by the reader's own `home_page.rs` and `deck_fit` | `tests/site.rs` |
-| 4. Present's status | `sync::{presentation_status, present_changed}` | `tests/sync.rs` |
+| 4. Present's status | `sync::{presentation_status, present_changed}`, `present/holder.rs`, `pages/present/review.rs` | `tests/sync.rs` |
 | R7.10b's three calls to the remote | `sync/centre.rs`: `synced`, `owes_a_sync`, `is_open` | `tests/sync.rs`, `settings_remote.rs` |
 
 **Decided**
@@ -25,17 +25,23 @@ page tests; the rules under it had their lanes already (`sync-cloud`, `sync-engi
 - The pack a guide names is read from the very bytes that were agreed. A guide written again during the sync waits for the next one.
 - A guide whose artwork is not on this device is not published, and it is said why. Kotlin says the same after "The site could not
   be reached".
+- After the reviews: the way back answers only the sign-in that asked (any other `state` is a 404 and it waits on); a key is
+  looked at and written in one turn (`Secrets::put_if`); a sign-in sets only what it found, on the settings as they are when it
+  ends; and one whose account has no name is refused, since an account with no name could not be told from another.
 - The remote's page open makes the pace ten seconds at once, not from the next look on.
 
-**For whoever joins R7.7b (Present)**
+**Present, joined with R7.7b**
 
-- `pages/present/review.rs` has "On this device. Connect both devices…" as fixed words: they become
-  `sync::presentation_status(app, p, here)`, where `here` is the save's problem or "Saving here…" while it saves, else none; with
-  *Sync now* beside *Export travel copy* where `sync::on(app)`.
-- Whatever writes a presentation or a picture of one calls `sync::present_changed(app)`. Before a sync begins the holder is
-  flushed (`flush_now`), and a save that failed stops the sync with its words (`SyncCenter.run`): in `sync/centre.rs`, `next`, beside
-  `settle_open_deck`.
+- The check says `sync::presentation_status(app, p)`, with *Sync now* beside *Export travel copy* while this device syncs. It is
+  made again after each sync, since a picture may have come with it.
+- The holder tells sync of each one written or taken away (`told_sync`). A sync begins by writing the last edits
+  (`holder::settled`), and one that could not be written stops it with its words, as Kotlin's `SyncCenter.run`.
+- What a sync or a restore puts in `present/` is read again by the page (`kept_pages.rs`), and an edit not yet written stands over it.
 
+**Elsewhere**
+
+- The three shots of the reader that stood undrawn (`at-lookup`, `at-term`, `at-checklist`) are drawn: the made-up guide's lookup is
+  of routes between its own cards now, which name no printed card, where the other kind's refusal does.
 - The studio takes `--recovered=<folder>`, which makes one real sync with an empty place. Its `--ai` modes stand in a method of their
   own now: the shot's was past the JVM's 64 KB with one line more.
 - Kotlin lets the words of a copy be selected; no text in the Rust kit can be yet, so they are taken by Copy page and Copy source.

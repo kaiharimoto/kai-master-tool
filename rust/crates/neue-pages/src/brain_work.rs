@@ -77,7 +77,7 @@ pub fn open_print(window: &Wishes, deck: &str) -> String {
 /// What a deck's entries are measured and followed with, taken from the window.
 struct Bench {
     on: crate::tools::measure::Bench,
-    pool: Arc<CardIndex>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
 }
 
@@ -85,7 +85,7 @@ fn bench(window: &Wishes, deck: &str) -> Result<Bench, String> {
     let of = deck.to_string();
     let made = window.does(move |app| {
         let on = brains::bench(app, &of)?;
-        Ok(Bench { on, pool: app.builder.cards.clone(), root: app.folder.clone() })
+        Ok(Bench { on, cards: app.builder.cards.clone(), root: app.folder.clone() })
     });
     made.unwrap_or_else(|| Err(CLOSED.to_string()))
 }
@@ -93,7 +93,7 @@ fn bench(window: &Wishes, deck: &str) -> Result<Bench, String> {
 /// `AiBrainTools.measure(deck, stale)`: those run again by the app's own checks: their records, and nothing written.
 #[must_use]
 pub fn measure(window: &Wishes, deck: &str, stale: &[Play]) -> Vec<BrainCheck> {
-    let Ok(Bench { on, pool, root }) = bench(window, deck) else { return Vec::new() };
+    let Ok(Bench { on, cards, root }) = bench(window, deck) else { return Vec::new() };
     let (matchups, rest): (Vec<Play>, Vec<Play>) =
         stale.iter().filter(|p| p.kind != Kind::Principle).cloned().partition(|p| p.kind == Kind::Matchup);
     let of = deck.to_string();
@@ -102,8 +102,8 @@ pub fn measure(window: &Wishes, deck: &str, stale: &[Play]) -> Vec<BrainCheck> {
     } else {
         window.does(move |app| brains::by_games(app, &of, &matchups).records).unwrap_or_default()
     };
-    let kit = effects::kit(root.as_ref(), &pool);
-    if let Ok(measured) = on.measure(&rest, &kit, &pool, &Asked::default()) {
+    let kit = effects::kit(root.as_ref(), &cards);
+    if let Ok(measured) = on.measure(&rest, &kit, &cards, &Asked::default()) {
         out.extend(measured.into_iter().flat_map(|m| m.records));
     }
     out
@@ -120,7 +120,7 @@ pub fn check(window: &Wishes, deck: &str, ids: &[String]) -> Option<String> {
         None => return Some(CLOSED.to_string()),
     };
     let print = lines.deck.fingerprint.clone();
-    let pool = lines.pool.clone();
+    let pool = lines.cards.clone();
     let kit = effects::kit(lines.root.as_ref(), &pool);
     let ran = learn::follow(lines, (&kit, &pool), &Asked::default());
     let of = deck.to_string();

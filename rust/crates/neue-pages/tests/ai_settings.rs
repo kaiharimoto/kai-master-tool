@@ -85,7 +85,8 @@ fn off_nothing_of_it_is_left_and_what_ran_is_stopped() {
     assert!(w.says("Off: nothing of the assistant shows anywhere in the app. Turn it on to set it up."));
     press(&mut w, "settings:ai:on:on");
     assert!(prefs(&w).enabled && w.has("ai:badge"));
-    assert!(w.mentions("Ai is on: in the bar, on Ctrl I, beside every page."), "{:?}", w.said());
+    let key = if cfg!(target_os = "macos") { "\u{2318}I" } else { "Ctrl I" };
+    assert!(w.mentions(&format!("Ai is on: in the bar, on {key}, beside every page.")), "{:?}", w.said());
 }
 
 #[test]
@@ -410,19 +411,17 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
     for of in ["neue-pages", "neue-ai", "neue-app", "neue-host", "neue-android"] {
         sources(&crates.join(of).join("src"), &mut all);
     }
-    // A module of tests alone, by its parent's own word, is no control of anybody's.
-    let tests: Vec<String> = all
+    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name.
+    let of_tests: Vec<String> = all
         .iter()
         .flat_map(|(file, text)| {
-            let folder = file.trim_end_matches("/mod.rs").trim_end_matches(".rs").to_string();
-            text.split("#[cfg(test)]\nmod ")
-                .skip(1)
-                .filter_map(|rest| rest.split_once(';').filter(|(name, _)| !name.contains(' ')))
-                .map(move |(name, _)| format!("{folder}/{name}.rs"))
-                .collect::<Vec<_>>()
+            let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
+            let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+            let folder = file.strip_suffix(".rs").expect("a source");
+            names.map(move |(name, _)| format!("{folder}/{name}.rs"))
         })
         .collect();
-    all.retain(|(file, _)| !tests.contains(file));
+    all.retain(|(file, _)| !of_tests.contains(file));
     let written = [
         ("ai.enabled = ", &["ai/hands.rs"][..]),
         ("always_allow = ", &["ai/quick.rs", "ai/setup.rs", "rows/assistant.rs"]),

@@ -255,7 +255,7 @@ fn log(d: &Duels, app: &App, i: &Object) -> Said {
 /// What a search is made from, on a thread of its own.
 struct Input {
     record: String,
-    pool: Arc<CardIndex>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
     seat: i32,
     knows: &'static str,
@@ -264,7 +264,7 @@ struct Input {
 impl Input {
     fn of(app: &App, g: &DuelGame, seat: i32, knows: &'static str) -> Self {
         let record = DuelCodec::encode(&g.record("", None, None, 0)).unwrap_or_default();
-        Input { record, pool: app.builder.cards.clone(), root: app.folder.clone(), seat, knows }
+        Input { record, cards: app.builder.cards.clone(), root: app.folder.clone(), seat, knows }
     }
 
     fn game(&self) -> Result<DuelGame, String> {
@@ -309,7 +309,7 @@ fn solve(app: &mut App, i: &Object) -> Reply {
 
 fn solved(input: &Input, budget: i32, stop: &Stop) -> Result<Answer, String> {
     let (g, seat, knows) = (input.game()?, input.seat, input.knows);
-    let pool = &input.pool;
+    let pool = &input.cards;
     let kit = effects::kit(input.root.as_ref(), pool);
     let stop = stop.clone();
     let settings = Settings { budget, cancelled: Rc::new(move || stop.stopped()), ..Settings::default() };
@@ -391,7 +391,7 @@ fn searched(
     stop: &Stop,
 ) -> Result<Answer, String> {
     let (g, seat) = (input.game()?, input.seat);
-    let kit = effects::kit(input.root.as_ref(), &input.pool);
+    let kit = effects::kit(input.root.as_ref(), &input.cards);
     let stop = stop.clone();
     let ask = regret::Ask {
         value: TurnValue::new(version.weights),
@@ -750,7 +750,9 @@ fn combo(app: &mut App, i: &Object) -> Reply {
         let Some(deck) = deck.or_else(|| app.builder.deck_id.clone()) else {
             return fail("Which deck? Give deck_id \u{2014} the deck must be saved in the library.");
         };
-        let book = d.combos(&deck).map_err(Why::Fail)?;
+        let book = d.combos(&deck).map_err(|why| {
+            Why::Fail(if matches!(action, Some("save" | "record")) { COMBOS_HELD.into() } else { why })
+        })?;
         Ok((seat, deck, book))
     });
     let (seat, deck, book) = match of {
@@ -790,6 +792,10 @@ fn combo_read(c: &Combo) -> Answer {
     let said = format!("{}\nNeeds: {}\nSteps:\n{}\n{}", c.name, c.needs.join(", "), steps.join("\n"), c.notes);
     Answer::ok(said, format!("Read {}", c.name))
 }
+
+/// `DuelCombos.HELD`: a combo is not kept where the others could not be read.
+const COMBOS_HELD: &str = "This deck's combos are there but could not be read just now, so nothing was written and they are \
+                           as they were. Try again in a moment.";
 
 /// `book` with `c` last, one of its id gone, kept.
 fn put(d: &Duels, deck: &str, book: &ComboBook, c: Combo) -> Result<(), Why> {
@@ -975,7 +981,7 @@ fn watch(d: &mut Duels, app: &App, i: &Object) -> Said {
                 own: active == ai_seat(d, app),
             };
             let w = duel_triggers::make(&asked).map_err(Why::Fail)?;
-            if d.all_watches() >= 12 {
+            if d.watches() >= 12 {
                 return fail(format!("You have 12 watches; clear some first.\n{}", listed(d)));
             }
             let kept = d.leave_watch(w);

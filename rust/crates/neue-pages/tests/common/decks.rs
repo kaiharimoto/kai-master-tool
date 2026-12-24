@@ -246,45 +246,6 @@ impl Shot {
             "match-dialog-phone" => dialog(&[[0, 185, 1080, 1980]], -148),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
-            // With Ai on, its badge in the bar moves what stands beside it (R7.8).
-            "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" => {
-                Some(vec![still([0, 48, 1920, 1080])])
-            }
-            "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
-            "combos" => dialog(&[[640, 314, 1280, 814]], -24),
-            "combos-dark" => dialog(&[[640, 304, 1280, 824]], -24),
-            "combos-phone" => dialog(&[[0, 440, 1080, 1960]], -1),
-            _ => self.parts_of_more(),
-        }
-    }
-
-    /// The same of the Mapper's, the effects' and Present's.
-    fn parts_of_more(&self) -> Option<Vec<Part>> {
-        let still = |at: [i32; 4]| Part { at, moved: (0, 0) };
-        let dialog =
-            |parts: &[[i32; 4]], down: i32| Some(parts.iter().map(|at| Part { at: *at, moved: (0, down) }).collect());
-        match self.name.as_str() {
-            // The Mapper's dialogs stand in its page's column too.
-            "puzzle-save" => dialog(&[[676, 308, 1244, 820]], -24),
-            "compare" if self.page == "mapper" => dialog(&[[576, 190, 1344, 950]], -24),
-            "compare-phone" if self.page == "mapper" => dialog(&[[0, 480, 1080, 1960]], -148),
-            "ratios" | "ratios-setup" if self.page == "mapper" => dialog(&[[576, 280, 1344, 840]], -24),
-            "series" if self.page == "mapper" => dialog(&[[576, 351, 1344, 777]], -24),
-            "stress-line-phone" => dialog(&[[0, 940, 1080, 2090]], -306),
-            // Kotlin gives a card of the Effects app no height of its own, so each is as tall as the picture it was decoded
-            // from, on a phone narrower than its place too: the row of cards to write is not judged, and what is under it is
-            // where ours leaves it, as far as the phone's window shows it. A phone's bar has Ai's face (R7.8).
-            "pane" | "pane-dark" => Some(
-                [([0, 0, 1920, 252], 0), ([0, 402, 1920, 1036], -1)]
-                    .map(|(at, down)| Part { at, moved: (0, down) })
-                    .into(),
-            ),
-            "pane-phone" => Some(
-                [([0, 126, 1080, 720], 0), ([0, 1680, 1080, 1860], 231)]
-                    .map(|(at, down)| Part { at, moved: (0, down) })
-                    .into(),
-            ),
-            "target-phone" => dialog(&[[0, 126, 1080, 1195], [560, 1200, 1080, 1345]], 0),
             // Present's own dialogs stand in its page's column as well.
             "new" => dialog(&[[592, 236, 1328, 892]], -24),
             // Taller than the page has room for, so theirs shows less of its form: what both show, and what stands under it.
@@ -311,6 +272,36 @@ impl Shot {
             "combos" => dialog(&[[640, 314, 1280, 814]], -24),
             "combos-dark" => dialog(&[[640, 304, 1280, 824]], -24),
             "combos-phone" => dialog(&[[0, 440, 1080, 1960]], -1),
+            _ => self.mapper_parts(),
+        }
+    }
+
+    /// The same of the Mapper's shots and the Effects app's.
+    fn mapper_parts(&self) -> Option<Vec<Part>> {
+        let dialog =
+            |parts: &[[i32; 4]], down: i32| Some(parts.iter().map(|at| Part { at: *at, moved: (0, down) }).collect());
+        match self.name.as_str() {
+            // The Mapper's dialogs stand in its page's column too.
+            "puzzle-save" => dialog(&[[676, 308, 1244, 820]], -24),
+            "compare" if self.page == "mapper" => dialog(&[[576, 190, 1344, 950]], -24),
+            "compare-phone" if self.page == "mapper" => dialog(&[[0, 480, 1080, 1960]], -148),
+            "ratios" | "ratios-setup" if self.page == "mapper" => dialog(&[[576, 280, 1344, 840]], -24),
+            "series" if self.page == "mapper" => dialog(&[[576, 351, 1344, 777]], -24),
+            "stress-line-phone" => dialog(&[[0, 940, 1080, 2090]], -306),
+            // Kotlin gives a card of the Effects app no height of its own, so each is as tall as the picture it was decoded
+            // from, on a phone narrower than its place too: the row of cards to write is not judged, and what is under it is
+            // where ours leaves it, as far as the phone's window shows it. A phone's bar has Ai's face (R7.8).
+            "pane" | "pane-dark" => Some(
+                [([0, 0, 1920, 252], 0), ([0, 402, 1920, 1036], -1)]
+                    .map(|(at, down)| Part { at, moved: (0, down) })
+                    .into(),
+            ),
+            "pane-phone" => Some(
+                [([0, 126, 1080, 720], 0), ([0, 1680, 1080, 1860], 231)]
+                    .map(|(at, down)| Part { at, moved: (0, down) })
+                    .into(),
+            ),
+            "target-phone" => dialog(&[[0, 126, 1080, 1195], [560, 1200, 1080, 1345]], 0),
             _ => None,
         }
     }
@@ -349,11 +340,6 @@ impl Shot {
             "cover-material" => vec![[1700, 990, 1920, 1080]],
             // Kotlin gives these words of the bar behind a pixel more than it does in every other picture of them.
             "profile" => [self.faces(), vec![[1522, 97, 1592, 119]]].concat(),
-            _ if self.page == "world" => {
-                self.taskbar_clock().into_iter().chain(self.moments()).chain(self.pages()).collect()
-            }
-            _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
-            _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             // With Ai on, its cell stands after the clock; and the cards of a hand are as tall as their pictures were decoded.
             _ if self.page == "effects" && !self.says("form", "phone") => {
                 let mut aside = vec![[1630, 1040, 1680, 1076]];
@@ -361,6 +347,11 @@ impl Shot {
                 aside.into_iter().chain(self.face()).collect()
             }
             _ if self.page == "effects" => self.taskbar_clock(),
+            _ if self.page == "world" => {
+                self.taskbar_clock().into_iter().chain(self.moments()).chain(self.pages()).collect()
+            }
+            _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
+            _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ => Vec::new(),
         }
     }
@@ -1096,7 +1087,7 @@ impl Ways for ToFolder {
     fn drive(&self) -> Option<Drive> {
         None
     }
-    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
         Err(SyncError::said("Nobody comes back."))
     }
     fn random(&self, length: usize) -> Result<String, SyncError> {
