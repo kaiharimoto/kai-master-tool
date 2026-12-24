@@ -201,6 +201,9 @@ pub fn run(app: &AndroidApp) {
     if let Some(said) = &loaded.said {
         say(START, said);
     }
+    if let Some(why) = loaded.unkept.as_ref().filter(|_| neue_core::edition::SWITCHED) {
+        return stopped(app, why);
+    }
     let state = &loaded.app.builder;
     say(
         START,
@@ -283,6 +286,17 @@ struct Waited {
     focused: bool,
     /// The activity is in sight.
     in_sight: bool,
+}
+
+/// The app does not open over data that could not be: with nothing in it, it would look like every deck lost. The person is told
+/// why, by the system's own window, and closing that closes the app. The preview opens, and says that it keeps nothing.
+fn stopped(app: &AndroidApp, why: &str) {
+    crate::asks::ask(app, crate::asks::what::STOPPED, why, "");
+    let mut gone = false;
+    while !gone {
+        app.poll_events(Some(IDLE), |event| gone |= matches!(event, PollEvent::Main(MainEvent::Destroy)));
+    }
+    say(LIFE, "android_main ends: the data was not opened");
 }
 
 /// The app's data as the shell begins with it.

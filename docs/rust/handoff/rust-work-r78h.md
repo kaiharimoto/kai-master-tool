@@ -41,9 +41,10 @@ merge: the order of two reasons in `neue-host/src/guard.rs`, now Kotlin's, and t
 
 - An update of its own is `release-prep/installs`' (2dd0a7ba5), which only the switch's build does. One written here was taken out again.
   `NeueActivity.ask`'s number 27 is left for it.
-- **Owed**: in the switch's build, data that cannot be opened is to stop the app with the reason (their 9da6d8b8f does it on a desk).
-  Android opens an empty builder and says that nothing is kept, which looks like every deck lost. It needs their `edition`, which is not
-  on this branch, so it waits for the base that has both.
+- **B519's screen**: in the switch's build, an app whose folder or library cannot be opened does not open on Android: Android's own window
+  says why, and closing it closes the app (`shell.rs`, `stopped`; `Loaded::unkept`). The preview opens still, and says it keeps nothing.
+  **On a desk** the folder alone is asked (`main.rs`): a library that is busy, or newer, opens an empty builder there in the switch's
+  build too.
 - A file this device has no memory for closed the app where it was a backup; it is now said, for every file chosen.
 
 The data folder lent to the Files app is `rust-work/r712`'s. The study's browser, the lab, the Lounge's door, the operator and the

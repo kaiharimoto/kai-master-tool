@@ -1,6 +1,7 @@
 package rs.neue.preview;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -130,6 +131,8 @@ public final class NeueActivity extends GameActivity {
     static final int DAY = 32;
     /** A small tap under the finger, by its name ({@link #feel}). */
     static final int FEEL = 33;
+    /** Why the app does not open. */
+    static final int STOPPED = 34;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -586,6 +589,14 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case FEEL:
                         getWindow().getDecorView().performHapticFeedback(feel(first));
+                        break;
+                    case STOPPED:
+                        new AlertDialog.Builder(this)
+                                .setTitle(PreviewApplication.called + " could not open your data")
+                                .setMessage(first)
+                                .setPositiveButton("Close", (dialog, which) -> finishAndRemoveTask())
+                                .setCancelable(false)
+                                .show();
                         break;
                     case DAY:
                         day(first, "ink".equals(second));
