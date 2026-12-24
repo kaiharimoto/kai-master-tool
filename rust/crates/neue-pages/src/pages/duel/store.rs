@@ -41,6 +41,9 @@ pub struct Found {
     pub modified: i64,
 }
 
+/// How often a file that is there is asked for before it counts as one that cannot be read (`FileToChange.TRIES`).
+pub const TRIES: u32 = 3;
+
 /// How far apart a file somebody holds is asked for (`FileToChange.TRY_AGAIN_MS`).
 const TRY_AGAIN: Duration = Duration::from_millis(40);
 
