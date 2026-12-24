@@ -1,5 +1,5 @@
 //! The largest letters the system has, on the smallest phone and a tablet held upright: no word that names a place or an
-//! action is cut where it stands in a place that cannot grow (B529, B530).
+//! action is cut where it stands in a place that cannot grow (B529, B530, B532).
 
 mod common;
 
@@ -83,5 +83,19 @@ fn what_an_empty_siding_page_asks_for_is_reached_by_scrolling() {
                 window.settled();
             }
         }
+    }
+}
+
+#[test]
+fn a_menu_names_every_page_and_lets_its_hints_go_first() {
+    for letters in LETTERS {
+        let mut window = over(UPRIGHT, letters, PageId::Decks);
+        window.tap("action:more");
+        for name in ["Present", "Duel", "Shootout"] {
+            let Some(row) = said(&window, name).into_iter().find(|r| r.exact[1] < 1_700.0) else { continue };
+            assert!(whole(&window, &row, Role::Text, 20.0), "{name} at x{letters}: {:?}", row.exact);
+        }
+        let present = said(&window, "Present");
+        assert!(!present.is_empty(), "x{letters}: {:?}", window.said());
     }
 }

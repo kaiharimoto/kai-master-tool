@@ -112,6 +112,9 @@ pub fn action_words(label: &str, opens: bool, goes: bool) -> String {
     words
 }
 
+/// The least of a menu's hint worth showing, in dp: under it there are two letters and an ellipsis.
+const HINT_LEAST: f32 = 40.0;
+
 impl Kit {
     /// The kit in a look, at a density, with Compose's raster settings for this system.
     pub fn new(fonts: Fonts, colors: Colors, density: f32) -> Self {
@@ -465,14 +468,36 @@ impl Kit {
     pub fn menu_row(&self, entry: &MenuEntry) -> Node {
         let role = if entry.chosen { Role::TextMedium } else { Role::Text };
         let colour = if entry.disabled { self.colors.quiet } else { self.colors.ink };
-        let mut children = vec![self.nu_text(&entry.label, role, colour, Some(1), TextAlign::Left).weighted(1.0, true)];
-        if let Some(hint) = &entry.hint {
-            children.push(self.label(hint, true));
-        }
-        Node::row(self.px(16.0), Bias::CENTER, children)
-            .with(Modifier::FillMaxWidth)
-            .with(Modifier::HeightIn(self.line(), INFINITY))
-            .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+        let row = match entry.hint.clone() {
+            None => {
+                let name = self.nu_text(&entry.label, role, colour, Some(1), TextAlign::Left);
+                Node::row(0, Bias::CENTER, vec![name.weighted(1.0, true)])
+            }
+            Some(hint) => {
+                // Where there is no room for both, the hint gives way and not the name (B532).
+                let (named, hinted) = (self.width_of(&entry.label, role), self.width_of(&hint, Role::Label));
+                let (gap, least) = (self.px(16.0), self.px(HINT_LEAST).min(hinted));
+                let (kit, label) = (self.clone(), entry.label.clone());
+                Node::build((Bias::START, Bias::CENTER), move |within| {
+                    let left = (within.max_width - gap - named).max(0);
+                    let name = kit.nu_text(&label, role, colour, Some(1), TextAlign::Left);
+                    let mut children = vec![name.weighted(1.0, true)];
+                    if left >= least {
+                        children.push(kit.label(&hint, true).outside(vec![Modifier::WidthIn(0, left)]));
+                    }
+                    // As tall as the row, so that a word is centred once and rounded once.
+                    Node::row(gap, Bias::CENTER, children)
+                        .with(Modifier::FillMaxWidth)
+                        .with(Modifier::HeightIn(kit.line(), INFINITY))
+                })
+            }
+        };
+        row.with(Modifier::FillMaxWidth).with(Modifier::HeightIn(self.line(), INFINITY)).with(Modifier::Padding(
+            self.pad(),
+            0,
+            self.pad(),
+            0,
+        ))
     }
 
     /// A menu on a ground: its rows, half a line apart where a separator stands (`Menu`). `inside` is the caller's
