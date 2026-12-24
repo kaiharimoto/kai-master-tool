@@ -212,6 +212,15 @@ fn missing(key: &str, label: &str, what: &'static str) -> Row {
     Row::new(key, label, move |app: &mut App| app.missing(what))
 }
 
+/// Whose cards a watcher of a room looks at.
+fn sights(duels: &Duels) -> Vec<Row> {
+    let row = |(i, (words, _)): (usize, &(&str, &[i32]))| {
+        let watches = move |app: &mut App| app.with(|duels: &mut Duels, _| duels.sees_as(i));
+        Row::new(format!("sight{i}"), *words, watches).chosen(duels.watch_sight() == i)
+    };
+    if duels.watching() { super::room::SIGHTS.iter().enumerate().map(row).collect() } else { Vec::new() }
+}
+
 /// The rows of the Table menu that ask Ai, or the search, for something.
 fn ai_rows(app: &App, duels: &Duels, online: bool, rows: &mut Vec<Row>) {
     let hinted = |row: Row, a: DeskAction| match key_of(a) {
@@ -272,6 +281,7 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
         });
         rows.push(hinted(swap, DeskAction::DuelSwap));
     }
+    rows.extend(sights(duels));
     let label = if prefs.coordinates { "Hide the coordinates" } else { "Show the coordinates" };
     rows.push(hinted(set("coordinates", label, |d| d.coordinates = !d.coordinates), DeskAction::DuelCoordinates));
     if !online {
@@ -310,7 +320,7 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     ai_rows(app, duels, online, &mut rows);
     let lounge = !app.builder.form.touch();
     if lounge {
-        rows.push(missing("lounge", "The Lounge\u{2026}", "The Lounge").apart(true));
+        rows.push(Row::new("lounge", "The Lounge\u{2026}", crate::lounge::desk::open).apart(true));
     }
     if can_concede(duels) {
         let concede = Row::new("concede", "Concede the duel", |app: &mut App| {

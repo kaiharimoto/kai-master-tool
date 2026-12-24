@@ -746,7 +746,8 @@ fn what_is_not_here_yet_says_so_by_its_name() {
         assert!(w.says("No microphone could be found") && !w.has("ai:voice:later"));
         w.hands.app.notes = neue_pages::shell::Notes::default();
     }
-    show(&mut w, moded(MODE_WRITE));
+    // A deck's lesson ends with a report, which is not here; any other's is simply over.
+    show(&mut w, moded(MODE_TUNE));
     w.click("ai:finish");
     assert!(w.mentions("Fine Tuning is not in this version yet"), "{:?}", w.said());
     let problem = Some(Problem { message: "The key was refused.".into(), auth: true });

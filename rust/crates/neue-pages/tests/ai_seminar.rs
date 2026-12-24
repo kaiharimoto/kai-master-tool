@@ -5,6 +5,7 @@ mod common;
 
 use common::ai::{Made, open};
 use common::window::Window;
+use neue_core::ai::chat::MODE_SEMINAR;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_pages::ai::seminar::{list, start};
@@ -50,6 +51,7 @@ fn until(w: &mut Window, done: impl Fn(&Window) -> bool) {
 fn kept() -> (Window, Made, String) {
     let (mut w, made) = open(TALL);
     library::save_builder(&mut w.hands.app).expect("saved");
+    common::mouth::Mouth::with_seminars(&mut w.hands.app);
     w.settled();
     let deck = w.hands.app.builder.deck_id.clone().expect("saved");
     let text = std::fs::read_to_string(common::folder().join("../ai/seminars.talk.json")).expect("the talk");
@@ -77,7 +79,7 @@ fn the_newest_stands_first_with_where_each_stands() {
     assert!(w.says("1:02:05"));
     assert!(w.says("36 things done \u{b7} written out, 2 lines \u{b7} its sound on this computer"));
     assert!(w.says("2 things done \u{b7} written out to 5:00 \u{b7} no sound here \u{b7} the app closed during it"));
-    assert!(!w.says("Write out again"), "nothing writes one out here");
+    assert!(w.says("Write out again"));
     assert!(w.has(&of(&deck, "sound", 1)) && !w.has(&of(&deck, "sound", 2)));
 }
 
@@ -132,8 +134,6 @@ fn one_is_read_line_by_line_and_left_for_the_list() {
     assert!(w.has("ai:seminars:duel:d-1"));
     w.click("ai:seminars:duel:d-1");
     assert!(w.mentions("That duel is not kept on this computer"), "one that does not read is said");
-    w.click("ai:seminars:teach");
-    assert!(w.mentions("Learning from a seminar"));
     assert!(made.0.borrow().begun.is_empty());
     w.key("escape");
     assert!(w.has(&of(&deck, "read", 1)), "Esc is back at the list");
@@ -151,6 +151,45 @@ fn ai_is_taught_from_a_seminar_of_the_deck_that_is_open() {
     w.settled();
     w.click(&of(&deck, "read", 1));
     assert_eq!(w.why_not("ai:seminars:teach").as_deref(), Some("Open \u{201c}deck\u{201d} in the builder first"));
+}
+
+/// What Ai is told first, word for word as `seminarBrief` says it.
+#[test]
+fn ai_learns_from_the_seminar_that_is_open() {
+    let (mut w, made, deck) = listed();
+    w.click(&of(&deck, "read", 1));
+    w.click("ai:seminars:teach");
+    w.settled();
+    assert!(!w.has("ai:seminars:teach") && w.hands.app.settings().ai.panel_open);
+    let session = made.0.borrow().begun[0].session.clone();
+    assert_eq!((session.mode.as_str(), session.deck_id.as_deref()), (MODE_SEMINAR, Some(deck.as_str())));
+    let said = session.turns[0].text();
+    let (lead, rest) = said.split_once(" (").expect("the seminar");
+    assert_eq!(lead, "Learn \u{201c}deck\u{201d} from my seminar s-1");
+    let (_, rest) = rest.split_once(", ").expect("its day");
+    assert_eq!(
+        rest,
+        "1:02:05, 2 lines said, 36 things done): what I said while I explained my card choices and what I did in the builder and at \
+         the table. Read it a part at a time with seminar_read and write what you learn as you go, every entry citing its moment as \
+         seminar:<id>@mm:ss. Intensity: Standard \u{2014} about 120 rounds. You may add up to 20,000 characters to the guide in \
+         this run."
+    );
+}
+
+#[test]
+fn the_launcher_teaches_from_the_seminar_chosen_there() {
+    let (mut w, made, _) = kept();
+    neue_pages::ai::hands::teach(&mut w.hands.app, Some(MODE_SEMINAR));
+    w.settled();
+    w.click("ai:tune:intensity:0");
+    w.click("ai:tune:start");
+    w.settled();
+    assert!(!w.has("ai:tune:start"));
+    let session = made.0.borrow().begun[0].session.clone();
+    let said = session.turns[0].text();
+    assert!(session.mode == MODE_SEMINAR && said.contains("from my seminar s-1 ("), "the newest: {said}");
+    assert!(said.contains("Intensity: Quick"));
+    assert_eq!(w.hands.app.settings().ai.tune_intensity, "quick", "and it is asked of it next time");
 }
 
 #[test]

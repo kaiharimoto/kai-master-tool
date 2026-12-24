@@ -168,7 +168,7 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
 }
 
 /// What a card is, for a table the book works out from the deck (`AiDocs.stats`).
-fn stats(card: &Card, limit: usize) -> CardStats {
+pub(crate) fn stats(card: &Card, limit: usize) -> CardStats {
     CardStats {
         frame: card.frame_type.clone(),
         level: card.level,

@@ -17,11 +17,13 @@ use neue_core::ai::seminar::{seminar_codec, seminar_recovery};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::deck::DeckSection;
 use neue_pages::ai::hearing;
-use neue_pages::ai::seminar::{list, recording};
+use neue_pages::ai::seminar::{bar, list};
 use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::Input;
 use neue_pages::library;
-use neue_pages::shell::PageId;
+use neue_pages::seminars::here::Here;
+use neue_pages::seminars;
+use neue_pages::shell::{App, PageId};
 use neue_sound::Heard;
 
 const START: &str = "ai:seminar:start";
@@ -35,6 +37,13 @@ struct Room {
     devices: Arc<MadeUp>,
     now: Arc<AtomicI64>,
     deck: String,
+}
+
+/// The seminars begun, as the app does when it starts, by a clock of the test's own.
+fn opens(app: &mut App, now: &Arc<AtomicI64>) {
+    let clock = Arc::clone(now);
+    let here = Here::new(app, |_| {}).timed_by(move || clock.load(Ordering::SeqCst));
+    seminars::opened_by(app, Arc::new(here));
 }
 
 impl Room {
@@ -53,8 +62,7 @@ impl Room {
         let devices = Arc::new(MadeUp::default());
         neue_pages::present::takes::recorded_with(app, devices.clone());
         let now = Arc::new(AtomicI64::new(1_797_975_000_000));
-        let clock = Arc::clone(&now);
-        recording::timed_by(app, Arc::new(move || clock.load(Ordering::SeqCst)));
+        opens(app, &now);
         let deck = app.builder.deck_id.clone().expect("saved");
         w.settled();
         Room { w, mouth, devices, now, deck }
@@ -77,7 +85,7 @@ impl Room {
         self.does(DeskAction::SeminarRecord);
         self.w.click(START);
         self.w.settled();
-        assert!(recording::recording(&self.w.hands.app), "{:?}", self.w.said());
+        assert!(bar::recording(&self.w.hands.app), "{:?}", self.w.said());
     }
 
     fn heard(&self) -> usize {
@@ -160,7 +168,7 @@ fn what_is_done_is_stamped_on_its_clock_and_kept_as_it_stops() {
     assert!(!seminar_recovery::interrupted(&s));
     // The microphone is let go of, the sound is small, and nothing is left to recover.
     assert_eq!((r.heard(), r.sounds()), (0, vec![format!("{}.wav", s.id)]));
-    assert!(!r.w.has(STOP) && !recording::recording(&r.w.hands.app));
+    assert!(!r.w.has(STOP) && !bar::recording(&r.w.hands.app));
 }
 
 /// `SeminarBar` as the studio lays it out (`--page=builder --save=true --seminar=recording`, 1920 × 1080). Its clock runs as the
@@ -294,11 +302,11 @@ fn one_the_app_ends_on_is_recovered_at_the_next_start() {
     until(&mut r.w, "heard", |_| r.devices.microphones.load(Ordering::SeqCst) == 1);
     r.pass(8_000);
     std::thread::sleep(std::time::Duration::from_millis(60));
-    recording::closing(&mut r.w.hands.app);
+    seminars::shut(&mut r.w.hands.app);
     assert_eq!(r.kept()[0].duration_ms, 8_000, "its text is written as it stands");
     assert!(r.sounds().iter().any(|name| name.ends_with(".timeline.json")), "and it is known that the app ended on it");
     assert!(r.sounds().iter().any(|name| name.ends_with(".raw.wav")));
-    recording::opened(&mut r.w.hands.app);
+    opens(&mut r.w.hands.app, &r.now);
     until(&mut r.w, "recovered", |_| true);
     let folder = format!("seminar-audio/{}", r.deck);
     until(&mut r.w, "recovered", |w| {
@@ -339,7 +347,7 @@ fn a_deck_deleted_takes_the_one_being_recorded_with_it() {
     let deck = r.deck.clone();
     library::delete(&mut r.w.hands.app, &deck).expect("deleted");
     r.w.settled();
-    assert!(!recording::recording(&r.w.hands.app) && !r.w.has(STOP));
+    assert!(!bar::recording(&r.w.hands.app) && !r.w.has(STOP));
     until(&mut r.w, "let go of", |_| r.devices.microphones.load(Ordering::SeqCst) == 0);
     let folder = format!("seminar-audio/{deck}");
     until(&mut r.w, "gone", |w| {
@@ -353,7 +361,7 @@ fn a_phone_records_none() {
     let mut r = Room::new();
     r.w.hands.app.android = true;
     r.does(DeskAction::SeminarRecord);
-    assert!(!r.w.has(START) && !recording::recording(&r.w.hands.app));
+    assert!(!r.w.has(START) && !bar::recording(&r.w.hands.app));
 }
 
 /// A room with a seminar of `seconds` kept, its sound small.

@@ -50,6 +50,7 @@ use super::net::{Net, Role};
 use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
+use super::room;
 use super::search_seat::SearchSeat;
 use super::shortcuts::Part;
 use super::solve::Solver;
@@ -342,6 +343,28 @@ impl Duels {
         self.load_replays();
         self.read_results_again();
         self.read_reviews_again();
+    }
+
+    /// The folder is one another computer played in meanwhile: the duel it left in play is kept as a replay before the one on this
+    /// table is written over it, and one that cannot be read is left as it is. Whether there is a duel here that stays.
+    pub(crate) fn beside_anothers(&mut self) -> bool {
+        let Some(own) = &self.game else { return false };
+        let (id, played) = (own.header.id.clone(), own.entries.len());
+        match self.store.read(CURRENT, DuelCodec::decode) {
+            Kept::Read(record) if record.header.id != id || record.entries.len() > played => {
+                let now = self.now();
+                let record = DuelRecord { name: "Left in play on the drive".into(), saved: now, ..record };
+                if self.write_replay(&format!("r{now}"), &record) {
+                    self.unsaid.push("The duel another computer left in play is kept among your replays.".into());
+                } else {
+                    // Kept nowhere else, it is not written over.
+                    self.unread.push(CURRENT);
+                }
+            }
+            Kept::Unread if !self.unread.contains(&CURRENT) => self.leave(CURRENT, "The duel left in play"),
+            _ => {}
+        }
+        true
     }
 
     /// A table with nothing on it.
@@ -1018,6 +1041,7 @@ impl Duels {
         let pings = self.pings().len();
         went |= pings < self.pinged;
         self.pinged = pings;
+        went |= self.keep_look(app);
         went |= self.pass_by_itself(app);
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);
@@ -1226,7 +1250,9 @@ impl Duels {
 
     /// `viewers(prefs)`: whose eyes the table is drawn through: both seats', or the bottom seat's alone.
     pub fn viewers(&self, app: &App) -> Vec<i32> {
-        if self.spectating() && !self.net.guest() {
+        if self.watching() {
+            room::SIGHTS[self.watch_sight()].1.to_vec()
+        } else if self.spectating() && !self.net.guest() {
             // Whoever watches a match sees both hands; neither session is ever handed that view.
             vec![0, 1]
         } else if self.between_two() {

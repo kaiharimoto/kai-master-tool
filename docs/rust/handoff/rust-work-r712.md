@@ -226,18 +226,24 @@ Known on fe9810249 itself: `ai_panel_pins` and `ai_setup_pins` name lines its Ko
 - A press named `ai:` is the panel's wherever it is drawn, so the choice of a speech model, which Settings and the setup draw too,
   is `voice:model:`.
 
-# A seminar recorded, and its sound written out (the same branch)
+# A seminar recorded, written out and learnt from, on screen (the same branch)
 
-**Done**: `neue-pages/src/ai/seminar/`: `recording.rs` (what is stamped, the bar, the microphone), `kept.rs` (the files, the working
-copy every twenty seconds, what is recovered at the next start), `writing.rs` (the sound written out a window at a time);
-`neue-takes/src/sixteen.rs` (sound of any rate to the model's); the speech model and the language in Settings; the setup's step; a
-row of the guard. Tried in `tests/ai_seminar_record.rs`. The bar is held to boxes read off the studio's
-(`--page=builder --save=true --seminar=recording`); the picture is not kept, for its clock runs as it is drawn. The studio's
-shots of the list and the review carry real cards' names and are not to be committed.
+**One engine.** I had written a recorder of my own while R6.7e's was joined to the base (`neue-pages/src/seminars/`). Mine is gone:
+R6.7e's is held to Kotlin's answers step by step. What was mine alone was put on it: the microphone's turn, a word when a seminar
+could not be deleted, and a count (`Seminars::changed`) by which the list knows to read again, in place of its own `entries`.
 
-**Decided**, where Kotlin does otherwise
-- A microphone that stops part-way is said on the bar, and the seminar goes on without a voice.
-- One whose sound is being written out cannot be deleted until that is stopped.
-- A sound is swept away only when its text is certainly gone, and a working copy the disk will not give is left where it is.
+**Done**: `seminars/here.rs` (this device's microphone, speech model and clock, handed over by both apps), `ai/seminar/bar.rs`,
+`list.rs`, `start.rs`, and `learn.rs` (Ai's lesson from one, begun from the list or the launcher); the speech model and the language
+in Settings; the setup's step; a row of the guard. `tests/ai_seminar_record.rs`, `ai_seminar.rs`, `seminars.rs`. The bar is held to
+boxes read off the studio's (`--page=builder --save=true --seminar=recording`); the picture is not kept, for its clock runs as it
+is drawn. The studio's shots of the list and the review carry real cards' names and are not to be committed.
+
+**Decided**: one whose sound is still being written, or written out, cannot be deleted until that is over.
+
+**Not here**: a lesson's room in the guide is told to Ai and not yet held to (`Talk::guide_start` is set by nobody; it is the
+same for every lesson, `improve/a`'s).
 
 **Not tried**, for hearing and for seminars: a real microphone, the real speech model by this path, Windows, a Mac, a phone.
+
+**On a991ff016 itself**: `tools_pins` names three Kotlin files that have changed since (`AiDeckTools`, `CourseStudies`,
+`OperatorDeckLaw`).

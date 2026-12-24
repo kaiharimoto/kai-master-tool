@@ -59,6 +59,14 @@ impl Mouth {
         mouth
     }
 
+    /// The same, and the seminars begun with it as the app does when it starts.
+    pub fn with_seminars(app: &mut App) -> Self {
+        let mouth = Mouth::given(app);
+        let here = neue_pages::seminars::here::Here::new(app, |_| {});
+        neue_pages::seminars::opened_by(app, Arc::new(here));
+        mouth
+    }
+
     pub fn kept(&self) -> MutexGuard<'_, Kept> {
         self.0.lock().expect("a list")
     }

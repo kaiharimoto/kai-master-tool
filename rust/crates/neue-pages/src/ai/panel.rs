@@ -23,7 +23,7 @@ use skia_safe::textlayout::TextAlign;
 use super::answer::Sheet;
 use super::hearing::Hearing;
 use super::pictures;
-use super::seminar::recording;
+use super::seminar::bar;
 use super::state::{AiState, Writing};
 use super::talk::{self, Talk};
 use crate::shell::{App, keys};
@@ -302,7 +302,7 @@ impl Panel<'_> {
                 let tip = "Start a swarm: agents working at once, within a budget you set";
                 row.push(kit.action("Swarm", opens).pressing(Press::new(CREW).tip(tip, None)));
             }
-            let records = recording::recording(self.app);
+            let records = bar::recording(self.app);
             let (words, style, tip) = if records {
                 ("Stop seminar", ActionStyle::default(), "Stop the seminar and keep it".to_string())
             } else {

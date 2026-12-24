@@ -13,7 +13,7 @@ use neue_pages::present::takes::{self, Phase, Takes};
 use neue_pages::shell::PageId;
 use neue_takes::camera::{Camera, Next, Woken};
 use neue_takes::capture::Capture;
-use neue_takes::microphone::{Heard, Microphone};
+use neue_takes::microphone::{Ear, Heard, Microphone};
 use neue_takes::store::Store;
 use neue_takes::video::Studio;
 
@@ -61,6 +61,24 @@ fn picture() -> Vec<u8> {
     jpeg.as_bytes().to_vec()
 }
 
+impl MadeUp {
+    /// The microphone, or why it would not open.
+    fn ears(&self, name: Option<&str>) -> Result<Ear, String> {
+        self.heard.lock().expect("free").push(name.map(str::to_string));
+        if let Some(why) = self.deaf.lock().expect("free").clone() {
+            return Err(why);
+        }
+        let (held, mut open, mut loud) = (Held::new(&self.microphones), false, 0);
+        Ok(Box::new(move || {
+            let _ = &held;
+            std::thread::sleep(Duration::from_millis(5));
+            // Never quite as loud as before, as a voice is.
+            loud = 1 - loud;
+            if std::mem::replace(&mut open, true) { Heard::Samples(vec![900 - loud; 40]) } else { Heard::Open(8_000) }
+        }))
+    }
+}
+
 impl Capture for MadeUp {
     fn cameras(&self, _: &dyn Fn() -> bool) -> Result<Vec<String>, String> {
         Ok(vec!["Made-up eye".into(), "Second eye".into()])
@@ -88,19 +106,12 @@ impl Capture for MadeUp {
     }
 
     fn microphone(&self, name: Option<&str>, woken: Woken, _: &dyn Fn() -> bool) -> Result<Microphone, String> {
-        self.heard.lock().expect("free").push(name.map(str::to_string));
-        if let Some(why) = self.deaf.lock().expect("free").clone() {
-            return Err(why);
-        }
-        let (held, mut open, mut loud) = (Held::new(&self.microphones), false, 0);
-        let ear = move || {
-            let _ = &held;
-            std::thread::sleep(Duration::from_millis(5));
-            // Never quite as loud as before, as a voice is.
-            loud = 1 - loud;
-            if std::mem::replace(&mut open, true) { Heard::Samples(vec![900 - loud; 40]) } else { Heard::Open(8_000) }
-        };
-        Microphone::new(Box::new(ear), woken).map_err(|why| why.to_string())
+        let ear = self.ears(name)?;
+        Microphone::new(ear, woken).map_err(|why| why.to_string())
+    }
+
+    fn ear(&self, name: Option<&str>) -> Option<Ear> {
+        Some(self.ears(name).unwrap_or_else(|why| Box::new(move || Heard::Gone(why.clone()))))
     }
 
     fn studio(&self) -> Option<Arc<dyn Studio>> {

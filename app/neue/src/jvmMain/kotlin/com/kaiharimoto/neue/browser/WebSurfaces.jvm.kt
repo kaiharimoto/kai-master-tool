@@ -384,7 +384,7 @@ class ChromeSurface private constructor(
         }
 
     /** The browser's open pages, by target id. */
-    private suspend fun pages(): Set<String> = runCatching {
+    internal suspend fun pages(): Set<String> = runCatching {
         (send("Target.getTargets", browser = true)["targetInfos"] as? kotlinx.serialization.json.JsonArray).orEmpty()
             .map { it.jsonObject }.filter { it["type"]?.jsonPrimitive?.contentOrNull == "page" }
             .mapNotNull { it["targetId"]?.jsonPrimitive?.contentOrNull }.toSet()
@@ -395,6 +395,7 @@ class ChromeSurface private constructor(
         delay(700)
     }
 
+    // Never brought to the front for a picture: the study's window would take the keyboard from whatever the person is doing.
     override suspend fun screenshot(): ByteArray {
         val data = send("Page.captureScreenshot", buildJsonObject { put("format", "png") })["data"]?.jsonPrimitive?.content ?: error("No picture.")
         return Base64.getDecoder().decode(data)

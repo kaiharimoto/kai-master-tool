@@ -552,3 +552,21 @@ fn it_is_looked_at_only_while_it_listens() {
     t.pass(9_000);
     assert_eq!(wakes(&t), None);
 }
+
+#[test]
+fn m_is_a_letter_of_what_is_written_to_ai_beside_a_box_that_holds_words_heard() {
+    let (mut t, ear) = desk();
+    ear.says(&mut t, "draw a card");
+    assert_eq!((mode(&t), ear.told().listens), (Some(Mode::Heard), 1));
+    t.window.hands.app.update_settings(|s| {
+        s.ai.enabled = true;
+        s.ai.panel_open = true;
+        s.ai.connections = vec![common::ai::connection("one")];
+        s.ai.active = Some("one".into());
+    });
+    t.window.settled();
+    t.window.click("ai:box");
+    t.window.typed("m");
+    t.window.settled();
+    assert_eq!((common::ai::draft(&t.window).as_str(), ear.told().listens), ("m", 1), "nobody listens for it");
+}

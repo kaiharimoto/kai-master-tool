@@ -8,6 +8,7 @@ use neue_core::kotlin;
 use rquickjs::context::EvalOptions;
 use rquickjs::{Context, Ctx, FromJs, Runtime, Value};
 
+use crate::asked::Limits;
 use crate::door::start;
 use crate::old;
 
@@ -20,26 +21,6 @@ const MB: usize = 1024 * 1024;
 const STEPS_A_LOOK: u64 = 10_000;
 /// The name the prelude runs under: a mistake it finds is the script's, at the script's own line.
 pub(crate) const PRELUDE: &str = "ygo";
-
-/// `JsRuntime.Limits`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Limits {
-    /// The most steps. The engine counts turns of a loop and calls, where Rhino counted each instruction, so the same
-    /// number lets a script go further here, never less far.
-    pub steps: u64,
-    /// The most milliseconds.
-    pub millis: u64,
-    /// The most characters printed that are kept.
-    pub output: usize,
-    /// The most memory, in megabytes.
-    pub heap_mb: usize,
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Self { steps: 4_000_000_000, millis: 30_000, output: 64_000, heap_mb: 256 }
-    }
-}
 
 /// Asked as a script runs: whether to stop it.
 pub(crate) type Stop = Arc<dyn Fn() -> bool + Send + Sync>;

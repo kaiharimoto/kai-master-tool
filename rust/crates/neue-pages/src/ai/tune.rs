@@ -3,10 +3,10 @@
 //! are not here yet, so Start says so and nothing is begun.
 
 use neue_core::ai::chat::{
-    MODE_COURSE, MODE_PRINCIPLES, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE, MODE_WRITE,
+    MODE_COURSE, MODE_PRINCIPLES, MODE_PROFILE, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE, MODE_WRITE,
 };
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
-use neue_core::ai::memory::memory_budget;
+use neue_core::ai::memory::{memory_budget, profile_coverage};
 use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::tune_intensity::TuneIntensity;
 use neue_core::kotlin;
@@ -19,9 +19,10 @@ use skia_safe::textlayout::TextAlign;
 
 use super::context::{form, labelled};
 use super::course::{Studies, replays};
-use super::seminar::clock;
+use super::review;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
+use crate::seminars::clock;
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
 
 const CANCEL: &str = "ai:tune:cancel";
@@ -492,6 +493,15 @@ impl Dialog for Tune {
             ADDRESS => self.writing = Some(Writing::new(ADDRESS, &self.address, false)),
             REPLAYS => replays::open(app),
             START if self.course() => app.missing("Studying a course"),
+            START if self.mode == MODE_SEMINAR && self.why_not(app).is_none() => {
+                let picked = app.held::<Picked>().and_then(|picked| picked.seminar.clone());
+                let id = seminar(&self.seminars, picked.as_deref()).map(|(id, _)| id.clone());
+                let kept = app.folder.as_ref().map(crate::seminars::files::all).unwrap_or_default();
+                let of =
+                    kept.iter().find(|s| Some(&s.id) == id.as_ref() && Some(&s.deck) == app.builder.deck_id.as_ref());
+                super::seminar::learn::start(app, of, self.intensity);
+                return After::Closes;
+            }
             START => app.missing("A lesson of Fine Tuning"),
             _ => {
                 if let Some(intensity) = chosen_intensity(name) {
@@ -527,6 +537,35 @@ impl Dialog for Tune {
     fn field(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.field.text())
     }
+}
+
+/// `startProfile(intensity)`: an interview about the person, not a deck, into the memory in front of every conversation.
+fn interview(app: &mut App, intensity: TuneIntensity) {
+    if app.settings().ai.connection().is_none() {
+        super::setup::open(app, false);
+        return;
+    }
+    // What a lesson still open taught is put before the person first; the one begun next is compared from here.
+    review::over(app);
+    app.update_settings(|s| {
+        s.ai.panel_open = true;
+        s.ai.tune_intensity = intensity.id().to_string();
+    });
+    let kept =
+        app.folder.as_ref().and_then(|root| super::memory::on_disk(root, MemoryKind::User.file()).ok().flatten());
+    let profile: Vec<String> =
+        kept.iter().flat_map(|text| ai_memory::parse(text).entries).map(|e| format!("- {e}")).collect();
+    let profile = profile.join("\n");
+    // Where the profile is thin is where it starts, not at the top of an outline.
+    let coverage = profile_coverage::brief(&profile_coverage::of(Some(&profile)));
+    let known = if kotlin::is_blank(&profile) { "" } else { "Start from what you already know and fill the gaps. " };
+    let words = format!(
+        "Let's do Learn About You: interview me so you understand my goals, my preferences and how I work. {known}{coverage} \
+         Intensity: {}, about {} questions.",
+        intensity.label(),
+        intensity.questions()
+    );
+    review::lesson(app, |ai, app| ai.opens_with(app, MODE_PROFILE, None, &words));
 }
 
 /// `ProfileLauncher`: an interview about the person, which needs no deck.
@@ -577,7 +616,10 @@ impl Dialog for Profile {
                 super::hands::open_profile(app);
                 return After::Closes;
             }
-            START => app.missing("An interview about you"),
+            START => {
+                interview(app, self.intensity);
+                return After::Closes;
+            }
             _ => self.intensity = chosen_intensity(name).unwrap_or(self.intensity),
         }
         After::Stays

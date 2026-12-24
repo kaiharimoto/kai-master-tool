@@ -35,6 +35,11 @@ fun AiState.toggleVoice() {
 fun AiState.listen(send: Boolean) {
     val voice = Voice
     if (hearing || transcribing || voiceJob?.isActive == true) return
+    // Ai turned off hears nothing, whoever asks and however late: a download's end, an answer said aloud.
+    if (!prefs.enabled) {
+        talkMode = false
+        return
+    }
     if (!voice.canListen) {
         h.neue.note = com.kaiharimoto.neue.Note("No microphone could be found")
         if (talkMode) talkMode = false
@@ -164,6 +169,21 @@ fun AiState.toggleTalk() {
 fun AiState.endTalk() {
     talkMode = false
     Voice.stopListening()
+    stopSpeaking()
+}
+
+/**
+ * Ai turned off: its microphone shut and what was heard let go of, never sent; talk mode over; nothing said aloud. The duel's
+ * push-to-talk and a seminar have the microphone in their own name, and keep it.
+ */
+internal fun AiState.shutVoice() {
+    talkMode = false
+    voiceJob?.cancel()
+    voiceJob = null
+    hearing = false
+    transcribing = false
+    voiceLevel = 0f
+    if (!voiceForDuel) voiceAsk = false
     stopSpeaking()
 }
 

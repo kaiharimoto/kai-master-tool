@@ -126,6 +126,9 @@ fn import_opens_a_deck_file_once_and_the_file_is_the_builders_deck() {
     assert_eq!(host.app.builder.deck, was, "put away, it changes nothing");
     ask(&mut host, Ask::ImportFile);
     assert_eq!(asked.borrow().said.len(), 2, "and it may be opened again");
+    host.answered(Answer::Nowhere);
+    assert!(says(&mut host, "nothing to choose a file with"), "where no dialog can stand that is said");
+    ask(&mut host, Ask::ImportFile);
     let deck = b"#main\n900000003\n900000003\n!side\n900000004\n".to_vec();
     host.answered(Answer::Opened(Opens::Deck, "Reed Boat.ydk".into(), Ok(deck)));
     let builder = &host.app.builder;

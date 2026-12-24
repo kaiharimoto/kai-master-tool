@@ -424,8 +424,6 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
 /// of its web or with it (B426). Everything kept for it goes too, and the builder never stays on it, where the next save would
 /// bring it back.
 pub(crate) fn gone(app: &mut App, id: &str) {
-    // First, so that nothing still being done for one of its seminars writes it back.
-    crate::ai::seminar::recording::forget_deck(app, id);
     forget(app, id);
     let settings = app.settings();
     if settings.default_deck_id.as_deref() == Some(id) || settings.covers.0.iter().any(|(deck, _)| deck == id) {
@@ -449,6 +447,7 @@ pub(crate) fn gone(app: &mut App, id: &str) {
 /// list ([`crate::tools::forget_deck`]), its guide with it, and that guide on the person's site.
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
+    crate::seminars::forget_deck(app, id);
     shelf::forget(app, id);
     crate::site::forget_deck(app, id);
     let Some(root) = &app.folder else { return };

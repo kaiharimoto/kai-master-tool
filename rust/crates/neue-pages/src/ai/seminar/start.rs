@@ -5,8 +5,8 @@ use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::Node;
 use neue_kit::press::Press;
 
-use super::recording;
 use crate::ai::context::{form, labelled};
+use crate::seminars::Seminars;
 use crate::shell::{After, App, Dialog};
 
 const TITLE: &str = "Record a seminar";
@@ -59,7 +59,13 @@ impl Dialog for Start {
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         match name {
             LATER => After::Closes,
-            START if recording::begin(app) => After::Closes,
+            START => {
+                let begun = app.with(|s: &mut Seminars, app| {
+                    s.start(app);
+                    s.recording()
+                });
+                if begun { After::Closes } else { After::Stays }
+            }
             _ => After::Stays,
         }
     }

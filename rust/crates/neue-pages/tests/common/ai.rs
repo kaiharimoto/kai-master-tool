@@ -139,6 +139,10 @@ fn set_up(mode: &str, step: Option<&str>, app: &mut App) {
 
 /// The same from the file as it is read.
 pub fn put(talk: &Value, app: &mut App) {
+    if word(talk, "open").is_some_and(|open| open.starts_with("seminars")) {
+        // The studio's computer writes sound out.
+        super::mouth::Mouth::with_seminars(app);
+    }
     let connection: Option<AiConnection> =
         talk.get("connection").map(|c| kotlinx::decode(&c.to_string(), &SESSION_JSON).expect("a connection"));
     let on = connection.as_ref().map(|c| (c.id.clone(), c.model.clone()));

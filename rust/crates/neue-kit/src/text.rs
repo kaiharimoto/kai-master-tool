@@ -144,6 +144,8 @@ pub struct Look {
     pub code: bool,
     /// Underlined.
     pub underline: bool,
+    /// In a colour other than the words about it: ink, within quiet ones.
+    pub colour: Option<Color>,
 }
 
 /// A run of words within others: the bytes it holds, how it is set, and what a press on it does.
@@ -209,6 +211,12 @@ impl Caret {
     /// A caret at `at` with nothing chosen.
     pub fn at(at: usize) -> Self {
         Caret { at, from: at }
+    }
+
+    /// The same in a text drawn in place of its own, `to` giving where a byte of the one stands in the other.
+    #[must_use]
+    pub fn over(self, to: impl Fn(usize) -> usize) -> Self {
+        Caret { at: to(self.at), from: to(self.from) }
     }
 
     /// What is chosen, its start first; none while nothing is.
@@ -344,6 +352,9 @@ impl Words {
         if look.underline {
             text.set_decoration_type(TextDecoration::UNDERLINE);
             text.set_decoration_color(self.colour);
+        }
+        if let Some(colour) = look.colour {
+            text.set_color(colour);
         }
         text
     }

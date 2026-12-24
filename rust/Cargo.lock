@@ -1679,6 +1679,7 @@ dependencies = [
  "getrandom 0.4.4",
  "neue-core",
  "neue-net",
+ "neue-parity",
  "neue-profile",
  "process-wrap",
  "rustix 1.1.6",
@@ -1720,6 +1721,7 @@ dependencies = [
  "arboard",
  "chrono",
  "gethostname",
+ "log",
  "muda",
  "neue-ai",
  "neue-core",
@@ -1763,6 +1765,17 @@ dependencies = [
  "neue-sound",
  "neue-takes",
  "whisper-rs",
+]
+
+[[package]]
+name = "neue-guest"
+version = "0.0.0"
+dependencies = [
+ "neue-core",
+ "neue-kit",
+ "neue-pages",
+ "serde_json",
+ "skia-safe",
 ]
 
 [[package]]
@@ -1815,11 +1828,13 @@ dependencies = [
  "httparse",
  "if-addrs",
  "jni",
+ "miniz_oxide 0.8.9",
  "neue-core",
  "rustix 1.1.6",
  "rustls",
  "rustls-platform-verifier",
  "serde_json",
+ "tempfile",
  "ureq",
 ]
 

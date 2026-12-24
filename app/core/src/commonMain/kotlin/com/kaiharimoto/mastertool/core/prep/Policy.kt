@@ -113,11 +113,13 @@ object Policy {
         if (cut == 0) return "No top cut: the best record after $r rounds wins"
         if (players <= cut) return "Everyone makes Top $cut"
         val (safe, cumulative) = cutLine(swiss, players)
+        // Nothing is better than no loss at all (B714).
+        val line = if (safe == 0) "$r-0" else "${r - safe}-$safe or better"
         return when {
             safe < 0 -> "Only some ${r}-0s make Top $cut, on tie-breakers"
             safe >= r -> "Everyone makes Top $cut"
-            cut - cumulative < 0.5 -> "${r - safe}-$safe or better makes Top $cut"
-            else -> "${r - safe}-$safe or better makes Top $cut; some ${r - safe - 1}-${safe + 1}s make it on tie-breakers"
+            cut - cumulative < 0.5 -> "$line makes Top $cut"
+            else -> "$line makes Top $cut; some ${r - safe - 1}-${safe + 1}s make it on tie-breakers"
         }
     }
 

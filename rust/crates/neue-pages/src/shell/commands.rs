@@ -37,6 +37,9 @@ const CARDS: usize = 12;
 /// The palette's rows for what is typed (`commands`): Go in the pages' own order, the page on show's own, the rest and App,
 /// the other pages' own, then the cards it names.
 pub(super) fn commands(app: &App, pages: &[Box<dyn Page>], on: PageId, query: &str) -> Vec<Command> {
+    if crate::GUESTS_ALONE {
+        return Vec::new();
+    }
     let words = neue_core::kotlin::trim(query).to_lowercase();
     let mut rows: Vec<Command> = PageId::ALL
         .into_iter()
@@ -76,7 +79,6 @@ fn assistant(app: &App) -> Vec<Command> {
     let name = &app.settings().ai.name;
     let act = |label: String, action| Command::action(name, label, action);
     let does = |label: String, does: fn(&mut App)| Command::new(name, label, does);
-    let missing = |label: String, what: &'static str| Command::new(name, label, move |app: &mut App| app.missing(what));
     vec![
         act(format!("{name}: open or close"), DeskAction::AiPanel),
         act(format!("{name}: speak to it"), DeskAction::AiVoice),
@@ -100,7 +102,7 @@ fn assistant(app: &App) -> Vec<Command> {
             .also(&["write this deck's reader's guide", "player\u{2019}s guide"]),
         does(format!("{name}: learn about you"), hands::learn_about),
         does(format!("{name}: your profile"), hands::open_profile),
-        missing(format!("{name}: what can you do?"), "Ai's show of what it can do"),
+        does(format!("{name}: what can you do?"), hands::show_what),
     ]
 }
 
@@ -132,7 +134,7 @@ fn add(app: &mut App, id: CardId, side: bool) {
 
 /// A seminar's, which is recorded on a desk alone.
 fn seminars(app: &App) -> Vec<Command> {
-    let records = crate::ai::seminar::recording::recording(app);
+    let records = crate::ai::seminar::bar::recording(app);
     let says = if records { "Stop the seminar and keep it" } else { "Record a seminar" };
     let record =
         Command::action("Seminar", says, DeskAction::SeminarRecord).also(&["record", "teach", "lesson", "explain"]);
@@ -243,6 +245,9 @@ fn orientation(state: &BuilderState) -> ScreenOrientation {
 /// A phone's More (`phoneMenu`): every tool a desk has room for, under the thumb. A menu one of its rows opens stands where
 /// it stood.
 pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
+    if crate::GUESTS_ALONE {
+        return Menu::new("", at, Vec::new());
+    }
     let state = &app.builder;
     let own = page.more(app, at);
     let go = |key: &str, label: &str, hint: &str, page: PageId| {

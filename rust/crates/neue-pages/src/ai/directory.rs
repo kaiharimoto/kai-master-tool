@@ -23,7 +23,7 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use super::lazy::Lazy;
-use super::seminar::recording;
+use super::seminar::bar;
 use super::state::{AiState, Writing};
 use crate::shell::{App, Field};
 use crate::work::{Asked, Came, Work};
@@ -268,7 +268,7 @@ pub(super) fn tools(app: &App, ai: &AiState) -> Vec<Tool> {
         out.push(tool("Start a Swarm", "Run", detail, "crew parallel team workers budgets"));
     }
     if desk {
-        let seminar = if recording::recording(app) { "Stop seminar" } else { "Record a seminar" };
+        let seminar = if bar::recording(app) { "Stop seminar" } else { "Record a seminar" };
         out.push(tool(seminar, "Teach", "Talk through the deck and play it", "teach record audio"));
     }
     if configured && !ai.tuning() {

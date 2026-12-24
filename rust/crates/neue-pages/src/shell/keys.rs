@@ -16,9 +16,14 @@ use super::palette::{self, Palette};
 use super::rail::turned_by;
 use super::{Shell, not_here};
 use crate::ai::hands;
-use crate::ai::seminar::recording;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+use crate::seminars::Seminars;
+
+/// A seminar is being recorded.
+fn recording(app: &App) -> bool {
+    app.held::<Seminars>().is_some_and(Seminars::recording)
+}
 
 /// Whether a field of Ai's panel takes the key: never one that something over the page has.
 fn ai_takes(app: &mut App, (key, ctrl, shift, alt): (&str, bool, bool, bool)) -> bool {
@@ -292,19 +297,28 @@ impl Shell {
 
     /// One of the desk's actions done (`run(action)`), however it was asked for.
     pub fn run(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        // `TableKeys`: a friend's page has the duel's keys and no others.
+        let duels = action.name().starts_with("DUEL_");
+        let theirs = duels || matches!(action, DeskAction::Dismiss | DeskAction::Undo | DeskAction::Redo);
+        if app.guest && !theirs {
+            return Outcome::default();
+        }
+        if crate::GUESTS_ALONE && action != DeskAction::Dismiss {
+            return self.asked(app, drawn, action);
+        }
         if let Some(page) = turned_by(action) {
             self.go(app, page, None);
             return Outcome::done();
         }
         match action {
-            DeskAction::Palette => {
+            DeskAction::Palette if !crate::GUESTS_ALONE => {
                 app.scrolls.remove(palette::LIST);
                 app.palette = match app.palette {
                     Some(_) => None,
                     None => Some(Palette::new(commands::commands(app, &self.pages, self.on, ""))),
                 };
             }
-            DeskAction::Help => {
+            DeskAction::Help if !crate::GUESTS_ALONE => {
                 // Open already (`helpOpen = true`), it stays the one it is.
                 let title = Help.title(app);
                 if !app.dialogs.iter().any(|dialog| dialog.title(app) == title) {
@@ -333,8 +347,12 @@ impl Shell {
             DeskAction::AiPanel => hands::toggle(app),
             DeskAction::AiVoice => crate::ai::hearing::speak(app),
             DeskAction::AiTalk => crate::ai::hearing::talk(app),
-            DeskAction::SeminarRecord => recording::toggle(app),
-            DeskAction::SeminarMark => recording::mark(app),
+            // What is recording is stopped and marked from here; else the dialog that begins one.
+            DeskAction::SeminarRecord if recording(app) => app.with(|s: &mut Seminars, app| s.stop(app)),
+            DeskAction::SeminarRecord if !crate::GUESTS_ALONE => crate::ai::seminar::start::open(app),
+            DeskAction::SeminarMark if recording(app) => app.with(|s: &mut Seminars, app| s.mark(app)),
+            // There is no moment to mark while none is recorded.
+            DeskAction::SeminarMark => {}
             _ => return self.asked(app, drawn, action),
         }
         Outcome::done()

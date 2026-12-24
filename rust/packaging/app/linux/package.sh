@@ -21,8 +21,8 @@ for text in "$repository"/rust/packaging/licenses/*.txt; do install -Dm644 "$tex
 install -Dm644 "$here/neue-master-tool-NeueMasterTool.desktop" \
   "$root/usr/share/applications/neue-master-tool-NeueMasterTool.desktop"
 # The oldest C library the program starts on, read from the program: without it the package installs on an older system and
-# the app never opens. What it can do without (WEAK) is not asked for.
-libc=$(readelf -VW "$exe" | grep 'Name: GLIBC_2' | grep -v 'Flags: WEAK' | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+# the app never opens. FFmpeg's files are read with it. What they can do without (WEAK) is not asked for.
+libc=$(readelf -VW "$exe" "$ffmpeg"/* | grep 'Name: GLIBC_2' | grep -v 'Flags: WEAK' | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
 libc=${libc#GLIBC_}
 [ -n "$libc" ] || { echo "The C library $exe asks for could not be read." >&2; exit 1; }
 mkdir "$root/DEBIAN"

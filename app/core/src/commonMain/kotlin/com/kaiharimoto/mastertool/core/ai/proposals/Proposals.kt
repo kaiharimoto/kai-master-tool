@@ -104,6 +104,9 @@ object ProposalCodec {
 
     /** A broken or missing file reads as an empty book. */
     fun decode(text: String?): ProposalBook = text?.let { runCatching { json.decodeFromString(ProposalBook.serializer(), it) }.getOrNull() } ?: ProposalBook()
+
+    /** The book [text] holds; null where it says nothing this version can read, for whoever must not take that for an empty one. */
+    fun read(text: String): ProposalBook? = runCatching { json.decodeFromString(ProposalBook.serializer(), text) }.getOrNull()
 }
 
 object Proposals {
