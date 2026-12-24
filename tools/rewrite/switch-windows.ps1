@@ -11,10 +11,32 @@ $data = "$env:APPDATA\NeueMasterTool"
 $work = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\switch"
 
 function Say($words) { Write-Host $words; Add-Content $Report "- $words" }
-function Fail($words) { Say "**FAILED: $words**"; exit 1 }
+# What a failure is read from: what Windows Installer and the lists of installed apps hold, what is in the folder, and the end
+# of each installer's own log.
+function Fail($words) {
+  Say "**FAILED: $words**"
+  foreach ($one in @(Products)) { Write-Host "Windows Installer: $($one.Code) $($one.Name) $($one.Version), for everyone: $($one.Everyone)" }
+  foreach ($one in @(Installed)) { Write-Host "Installed apps: $($one.DisplayName) $($one.DisplayVersion) at $($one.PSPath)" }
+  foreach ($list in $lists) { Write-Host "$list`: $(@(Get-ChildItem $list -ErrorAction SilentlyContinue).Count) entries" }
+  if (Test-Path $folder) { Get-ChildItem $folder | ForEach-Object { Write-Host "  $($_.FullName)" } } else { Write-Host "no $folder" }
+  foreach ($log in @(Get-ChildItem "$work\*.msi.log" -ErrorAction SilentlyContinue)) {
+    Write-Host "::group::$($log.Name)"; Get-Content $log -Tail 120 | ForEach-Object { Write-Host $_ }; Write-Host '::endgroup::'
+  }
+  exit 1
+}
+# The lists of installed apps, a person's own and everyone's: which of them an installer for one person is written in depends on
+# the rights it ran with, and Settings shows them all.
+$lists = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
 function Installed {
-  Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
-    ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -eq 'NeueMasterTool' }
+  Get-ChildItem $lists -ErrorAction SilentlyContinue |
+    ForEach-Object { Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue } | Where-Object { $_.DisplayName -eq 'NeueMasterTool' }
+}
+# What Windows Installer itself holds under the app's permanent code (`windows.upgradeUuid`).
+function Products {
+  $installer = New-Object -ComObject WindowsInstaller.Installer
+  foreach ($code in @($installer.RelatedProducts('{4E7A1C52-9B3D-4F0E-8A6B-2D51C0E3F7A9}'))) {
+    [pscustomobject]@{ Code = $code; Name = $installer.ProductInfo($code, 'InstalledProductName'); Version = $installer.ProductInfo($code, 'VersionString'); Everyone = $installer.ProductInfo($code, 'AssignmentType') }
+  }
 }
 function Shortcuts {
   $places = [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')
@@ -22,11 +44,21 @@ function Shortcuts {
 }
 # The files a person made, but not the database: the app that is running writes that one.
 function Sums { Get-ChildItem $data -Recurse -File -Filter 'made-up*' | Sort-Object FullName | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" } }
+# An installer run by hand, its log kept: how it ended.
+function Install($msi, $how, $name) {
+  $run = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", $how, '/norestart', '/l*v', "`"$work\$name.msi.log`"" -Wait -PassThru
+  $run.ExitCode
+}
 function Close-Neue {
   Get-Process NeueMasterTool -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Sleep 3
 }
 function Check($version, $isKotlin, $what) {
+  $held = @(Products)
+  if ($held.Count -ne 1) { Fail "$what`: Windows Installer holds $($held.Count) of it" }
+  if ($held[0].Version -ne $version) { Fail "$what`: Windows Installer holds version $($held[0].Version), not $version" }
+  # Written a moment after the installer has ended, on a slow machine.
+  for ($i = 0; $i -lt 10 -and @(Installed).Count -eq 0; $i++) { Start-Sleep 1 }
   $all = @(Installed)
   if ($all.Count -ne 1) { Fail "$what`: $($all.Count) entries among the installed apps" }
   if ($all[0].DisplayVersion -ne $version) { Fail "$what`: version $($all[0].DisplayVersion), not $version" }
@@ -62,8 +94,8 @@ Copy-Item $Database "$data\kai_master_tool.db"
 '{"made":"up"}' | Set-Content "$data\ai\guides\made-up.book.json"
 $before = @(Sums) -join "`n"
 
-$run = Start-Process msiexec -ArgumentList '/i', "`"$Kotlin`"", '/passive', '/norestart' -Wait -PassThru
-if ($run.ExitCode -ne 0) { Fail "the Kotlin installer ended with $($run.ExitCode)" }
+$ended = Install $Kotlin '/passive' 'kotlin'
+if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended" }
 Check $old $true 'Kotlin installed'
 
 # The bar's Install: no check, the new app is started.
@@ -75,8 +107,8 @@ Say 'The Rust app is open'
 Close-Neue
 
 # The way back, by hand: the old installer over the new app.
-$run = Start-Process msiexec -ArgumentList '/i', "`"$Kotlin`"", '/passive', '/norestart' -Wait -PassThru
-if ($run.ExitCode -ne 0) { Fail "the Kotlin installer ended with $($run.ExitCode) on the way back" }
+$ended = Install $Kotlin '/passive' 'back'
+if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended on the way back" }
 Check $old $true 'The Kotlin app back over it, by its installer alone'
 
 # The operator's update: until the Rust app says it is alive as Kotlin does, the script itself puts the Kotlin app back.
@@ -91,12 +123,12 @@ Close-Neue
 # A failed install leaves the app that was there: the new installer cut short.
 $bytes = [IO.File]::ReadAllBytes($Rust)
 [IO.File]::WriteAllBytes("$work\cut.msi", $bytes[0..([int]($bytes.Length / 2))])
-$there = @(Installed)[0].DisplayVersion
-$run = Start-Process msiexec -ArgumentList '/i', "`"$work\cut.msi`"", '/quiet', '/norestart' -Wait -PassThru
-if ($run.ExitCode -eq 0) { Fail 'half an installer was taken' }
+$there = @(Products)[0].Version
+if ((Install "$work\cut.msi" '/quiet' 'cut') -eq 0) { Fail 'half an installer was taken' }
 Check $there (Test-Path "$folder\runtime") 'Half a download, refused'
 
-foreach ($one in @(Installed)) { Start-Process msiexec -ArgumentList '/x', $one.PSChildName, '/quiet', '/norestart' -Wait }
+foreach ($one in @(Products)) { Start-Process msiexec -ArgumentList '/x', $one.Code, '/quiet', '/norestart' -Wait }
+if (@(Products).Count + @(Installed).Count -ne 0) { Fail 'it is still among the installed apps once it is removed' }
 if (Test-Path $exe) { Fail 'the program is left once it is removed' }
 if (@(Shortcuts).Count -ne 0) { Fail 'a shortcut is left once it is removed' }
 if ((@(Sums) -join "`n") -ne $before) { Fail 'removing the app changed a person''s files' }

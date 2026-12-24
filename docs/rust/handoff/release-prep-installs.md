@@ -87,4 +87,8 @@ as the library is opened, and the deck is saved and synced as any other; where t
 said, and New deck, an import or another deck leaves the edit on the builder.
 
 **Under way, 24 December.** Reviewer C has this branch to `4877688d` in `review/c`; `b0b8dc42` after it mends clippy. Merge `review/c`
-back once the lead has it. The switch trial's first run is 51496139479, on `f94d4dcc`: read it and mend what it shows here.
+back once the lead has it. The switch trial's first run is 51496139479, on `f94d4dcc`.
+Android passed. Windows installed the Kotlin app, and the trial did not find it in the one list of installed apps it read: it now asks
+Windows Installer, reads all three lists, and prints what it finds when it fails. On Linux the budget for a slow computer passed, and
+the Kotlin package would not go on Ubuntu 22.04 (it asks for `libasound2t64`): the Rust one is tried alone there, and the switch on
+24.04 in a container. Neither mend has been run. The two Macs had not ended when this was written: read them.
