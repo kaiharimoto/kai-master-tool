@@ -50,6 +50,7 @@ pub use talk::{Talk, WorldAi};
 use crate::effects::Effects;
 use crate::library::{self, base36};
 use crate::shell::{App, Held, Note};
+use crate::tools::code::DeckCode;
 
 /// `Worlds.MAX_TERMINAL`: the lines the terminal keeps.
 const MAX_TERMINAL: usize = 2_000;
@@ -188,6 +189,7 @@ pub(crate) fn on_worlds<R>(app: &mut App, change: impl FnOnce(&mut Worlds, &mut 
         app.with(|_: &mut Effects, _| ());
     }
     app.with(|w: &mut Worlds, app| {
+        w.mounts.iter().for_each(|m| m.follow(app));
         let done = change(w, app);
         w.follow(app);
         done
@@ -270,7 +272,7 @@ impl Worlds {
             selected_board: None,
             desk: WorldDesk::new(app.folder.clone()),
             apps: Apps::default(),
-            mounts: Vec::new(),
+            mounts: vec![Box::new(DeckCode::of(app))],
             clock: library::now,
             host: None,
             unsaid: Vec::new(),
@@ -1047,7 +1049,7 @@ impl Worlds {
     fn mounted(&self, app: &App) -> Vec<Mounted> {
         let of = |m: &dyn WorldMount| Mounted {
             prefix: m.prefix().to_string(),
-            dir: m.dir().to_string(),
+            dir: m.dir(),
             listed: m.listed(app).into_iter().filter(|rel| m.readable(rel)).collect(),
         };
         self.mounts.iter().map(AsRef::as_ref).map(of).collect()

@@ -18,7 +18,7 @@ use neue_host::panics;
 use neue_host::session_end;
 use neue_profile::DataRoot;
 
-use crate::memory;
+use crate::{memory, versions};
 
 /// What the hook writes a crash with.
 struct Keeper {
@@ -60,6 +60,7 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     {
         let (root, mut last, log) = (Arc::clone(&root), log.previous.clone(), log.clone());
         let (version, system) = (version.to_string(), system.to_string());
+        let (keeps, own) = (Arc::clone(&root), version.clone());
         // A Rust program leaves no report of a native crash of its own to adopt.
         let journal = move || {
             // A computer turned off is no crash, though Windows never said so to the app.
@@ -69,7 +70,12 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
             crash::at_launch(&root, last.as_ref(), &version, &system, &[]);
         };
         // Where it cannot be started, the journal waits for the next launch.
-        let _ = thread::Builder::new().name("the crash journal".into()).spawn(journal);
+        if versions::new_here(&keeps, &own) {
+            // What puts this version out again counts its crashes, the last one's among them.
+            journal();
+        } else {
+            let _ = thread::Builder::new().name("the crash journal".into()).spawn(journal);
+        }
     }
     let keeper = Keeper {
         root,

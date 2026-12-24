@@ -97,7 +97,7 @@ jobs:
           grep -E "^package|native-code|launchable|uses-permission" badging.txt
           grep -q "package: name='rs.neue.preview' versionCode='60001'" badging.txt
           grep -q "native-code: 'arm64-v8a' 'x86_64'" badging.txt
-          # Nine of Android's permissions and no other: the network (the pool, its pictures) and whether it costs anything, the camera (a deck's QR
+          # Nine of Android's permissions and no other: the network (the pool, its pictures) and whether it is paid for by the byte, the camera (a deck's QR
           # code, a desk's, a take), the microphone (what is said to Ai or at the table, a take), the fingerprint or face by
           # which the phone's owner says yes before the phone signs anything for a desk, and the four a desk is followed by
           # out of sight (a foreground service and its kind, a wake lock, notifications); and nothing named for the Kotlin

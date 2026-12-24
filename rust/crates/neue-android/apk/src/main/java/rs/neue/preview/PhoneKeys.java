@@ -146,7 +146,17 @@ final class PhoneKeys {
         DeskFollow.notice(context, key, title, line);
     }
 
-    /** Notifications, asked for once (Android 13), the first time a desk is followed. It is followed whatever the answer. */
+    /** Ai answered while nobody looked. */
+    static void answered(Context context, String title, String line) {
+        DeskFollow.answered(context, title, line);
+    }
+
+    /** The app is looked at again. */
+    static void seen(Context context) {
+        DeskFollow.seen(context);
+    }
+
+    /** Notifications, asked for once (Android 13), the first time a desk is followed or Ai works. Both go on whatever the answer. */
     private static void askNoticesOnce(Context context) {
         ComponentActivity activity = on.get();
         if (Build.VERSION.SDK_INT < 33 || activity == null) {

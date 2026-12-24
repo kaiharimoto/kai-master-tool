@@ -7,7 +7,7 @@ Nothing here is released, and no workflow was started.
 | --- | --- | --- |
 | The switch (R8) | `docs/rust/R8.md` | Written. Six decisions in it are kai's |
 | Moving data | `docs/release/DATA.md`, `STORES.md`, `cargo xtask stores`, `neue-store`'s `adopt` and `files`, `neue-profile`'s `lock` | Done and tested with made-up homes |
-| The first start, and the way back | `neue-store`'s `adopt`, `start` and `trial`; `neue-app`'s `main`; Settings › Backups; `neue-preview --move-check <copy>` | Built and tried on made-up folders, at a desk's size and a phone's. The door to Kotlin's folder is shut in every build. What is missing: `R8.md`, "What a folder must pass" |
+| The first start, and the way back | `neue-store`'s `adopt`, `start` and `trial`; `neue-app`'s `main`; Settings › Backups; `neue-preview --move-check <copy>` | Built and tried on made-up folders, at a desk's size and a phone's. The switch's own build is one feature, `switched` (`neue_core::edition`): its name, log, update track and sign-in, Android's first start and its own updates, and, as a commit of its own to be read first, the door to Kotlin's folder (`R8.md`, "The door"). Android has not run on an emulator since |
 | Installers | `docs/release/INSTALLERS.md`, `SIGNING.md`, `rust/packaging/app/`, `.github/workflows/rust-switch-trial.yml` | Run 51529833857 passed on all five systems at `64c7eeb4`, both ways, the unattended update kept and put back. Run 51573951938, at `fe032db4`, tries it again with FFmpeg in every package |
 | Updates | `docs/release/UPDATES.md` | Done and tested, once against GitHub itself |
 | Slower devices | `docs/release/SLOW.md`, `rust/budgets.json`, `tools/rewrite/slow.sh` | See the page |

@@ -259,14 +259,60 @@ fn a_way_back_refused_in_the_middle_is_undone() {
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
 }
 
-/// A link is passed by and counted, and what it leads to is not touched.
+/// A link to what can be made again is passed by and counted, and what it leads to is not touched.
 #[cfg(unix)]
 #[test]
 fn links_are_counted() {
     let dir = tempfile::tempdir().expect("a folder");
     let root = home(dir.path(), "1.3.3", 1);
-    std::os::unix::fs::symlink("/etc/hostname", dir.path().join("ai/decks/link.md")).expect("a link");
+    std::os::unix::fs::symlink("/etc/hostname", dir.path().join("banlists")).expect("a link");
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(kept)) if (kept.files, kept.links) == (1, 1)));
+}
+
+/// A person's own files behind a link, as on another drive: the Kotlin app follows it and this one does not, so it is said and nothing
+/// is written, at the first start and at every one after it, until the files are in the folder itself.
+#[cfg(unix)]
+#[test]
+fn what_nothing_makes_again_is_never_passed_by_behind_a_link() {
+    use std::os::unix::fs::symlink;
+    let drive = tempfile::tempdir().expect("another drive");
+    for (link, away) in [
+        ("ai", false),
+        ("ai", true),
+        ("duel/replays", false),
+        ("ai/decks/link.md", false),
+        ("secrets", false),
+        ("seminar-audio", false),
+    ] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = home(dir.path(), "1.3.3", 1);
+        let (place, moved) = (dir.path().join(link), drive.path().join(format!("{}-{away}", link.replace('/', "-"))));
+        fs::create_dir_all(place.parent().expect("a parent")).expect("made");
+        let was = place.exists();
+        if was {
+            fs::rename(&place, &moved).expect("moved");
+        } else if !away {
+            fs::create_dir(&moved).expect("made");
+        }
+        symlink(if away { drive.path().join("not there") } else { moved.clone() }, &place).expect("a link");
+        let library = dir.path().join(check::DATABASE);
+        let state = || (everything(&dir.path().join("backups")), fs::read(&library).expect("the library"));
+        let before = state();
+        for _ in 0..2 {
+            assert_eq!(start::begin(&root, "2.0.0").expect_err("stopped"), Stops::Linked(link.to_string()));
+        }
+        assert!(state() == before, "{link}: as it was");
+        fs::remove_file(&place).expect("the link gone");
+        if was {
+            fs::rename(&moved, &place).expect("back");
+        }
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))), "{link}");
+    }
+    // One that leads to another place in the folder is followed.
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = home(dir.path(), "1.3.3", 1);
+    symlink(dir.path().join("ai/decks"), dir.path().join("ai/guides")).expect("a link");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
 }
 
 /// The database is away for one start, as in a synced folder that is not down yet: said, and kept once it is back.
@@ -397,4 +443,34 @@ fn a_library_a_write_was_cut_off_in_stands_and_is_opened_as_it_was() {
         fs::write(&file, &whole[..part]).unwrap();
         assert!(!neue_store::stands(&to), "{part} bytes of it are down");
     }
+}
+
+/// Android keeps an app's library in a folder beside its files. Everything that asks for it by its name finds it there, one that is
+/// damaged is set aside there, and nothing of it is made among the files.
+#[test]
+fn the_apps_library_is_found_where_android_keeps_it() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (files, databases) = (dir.path().join("files"), dir.path().join("databases"));
+    fs::create_dir_all(&files).expect("made");
+    fs::create_dir_all(&databases).expect("made");
+    drop(home(&files, "1.5.9", 2));
+    fs::rename(files.join(check::DATABASE), databases.join(check::DATABASE)).expect("moved");
+    let root = DataRoot::open_taken_apk_at(dir.path()).expect("its places");
+    let began = start::begin(&root, "2.0.0");
+    assert!(matches!(&began, Ok(Began::Kept(kept)) if kept.files == 2 && kept.held.decks.len() == 1), "{began:?}");
+    let library = neue_store::open(&root).expect("the library");
+    assert_eq!(decks::all(&library).expect("its decks").len(), 1);
+    drop(library);
+    fs::write(databases.join(check::DATABASE), b"no library at all, and long enough to be read as one".repeat(40))
+        .expect("spoilt");
+    assert!(neue_store::damaged(&root));
+    let aside = neue_store::set_aside(&root, "20261224-1500").expect("set aside");
+    assert!(databases.join(&aside).is_file() && root.list_top().expect("listed").contains(&aside), "{aside}");
+    assert!(
+        !fs::read_dir(&files)
+            .expect("listed")
+            .any(|entry| { entry.expect("one").file_name().to_string_lossy().starts_with(check::DATABASE) })
+    );
+    drop(neue_store::open(&root).expect("a new one"));
+    assert!(databases.join(check::DATABASE).is_file());
 }

@@ -57,8 +57,8 @@ final class Rust {
     /** How an ask of Rust's ended ({@code NeueActivity.ask}'s numbers), with a document's name and words. */
     static native void answered(int ask, int outcome, String name, String text);
 
-    /** The most a file may hold that is a picture, or else a deck, in bytes ({@code src/limits.rs}). */
-    static native long most(boolean picture);
+    /** The most the file an ask of {@code NeueActivity}'s brings may hold, in bytes ({@code src/limits.rs}). */
+    static native long most(int ask);
 
     /** The codes read out of a picture or by the camera. */
     static native void codesRead(int ask, String[] texts);

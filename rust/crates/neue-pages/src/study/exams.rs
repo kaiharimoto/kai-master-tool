@@ -34,6 +34,8 @@ use super::engine::{Engine, Trouble};
 use super::halt::{Halt, held};
 use super::step::{Local, Step};
 use super::{Studies, words};
+use crate::ai::crews;
+use crate::ai::crews::learns::Holding;
 use crate::effects;
 use crate::shell::App;
 use crate::tools::{learn, units};
@@ -95,16 +97,20 @@ impl Exams {
     }
 }
 
+/// Why an exam cannot be sat now, `going` while a study runs or waits for its login; none when it can.
+pub fn waits(app: &App, going: bool) -> Option<String> {
+    if going {
+        let why = "The study is going: the exam waits until it is paused or done, so it asks one state of knowledge.";
+        return Some(why.into());
+    }
+    let provider = app.settings().ai.connection().map(|c| c.provider.as_str());
+    blind_work::refusal(provider, "The exam")
+}
+
 impl Studies {
     /// `exams.refusal(course)`: why its exam cannot be sat now.
     pub fn exam_refusal(&self, app: &App) -> Option<String> {
-        if self.runs() || self.shown().awaiting_login {
-            let why =
-                "The study is going: the exam waits until it is paused or done, so it asks one state of knowledge.";
-            return Some(why.into());
-        }
-        let provider = app.settings().ai.connection().map(|c| c.provider.as_str());
-        blind_work::refusal(provider, "The exam")
+        waits(app, self.runs() || self.shown().awaiting_login)
     }
 
     /// What the person sees of the exams.
@@ -136,7 +142,16 @@ impl Studies {
     /// `start(course, control)`: its exam sat, or the control: the same positions with nothing learned.
     pub fn sit(&mut self, app: &mut App, course: &Course, control: bool) {
         let Some(engine) = self.engine.clone().filter(|_| !self.exams.runs()) else { return };
-        let refused = self.exam_refusal(app);
+        // The exam reads the deck's playbook and guide: never while a study, a sleep or a crew's worker writes them.
+        let mut holding = None;
+        let refused = self.exam_refusal(app).or_else(|| {
+            let learns = crews::learns(app)?;
+            match learns.sits(&course.id, &course.deck_id) {
+                Ok(held) => holding = Some(held),
+                Err(why) => return Some(format!("The exam waits: {why}.")),
+            }
+            None
+        });
         let line = match &refused {
             Some(why) => why.clone(),
             None if control => "Starting the control\u{2026}".into(),
@@ -144,7 +159,7 @@ impl Studies {
         };
         let sat = Sat { running: refused.is_none(), line, course: course.id.clone(), control };
         *held(&self.exams.sat) = sat;
-        app.waker.wake();
+        engine.wake();
         if refused.is_some() {
             return;
         }
@@ -166,16 +181,17 @@ impl Studies {
         let (halt, over, waker) = (sits.halt.clone(), Arc::new(AtomicBool::new(false)), app.waker.clone());
         let ends = Arc::clone(&over);
         let sitting = move || {
-            struct Over(Arc<AtomicBool>, Arc<Mutex<Sat>>, crate::shell::Waker);
+            struct Over(Arc<AtomicBool>, Arc<Mutex<Sat>>, crate::shell::Waker, Option<Holding>);
             impl Drop for Over {
                 fn drop(&mut self) {
+                    self.3 = None;
                     // Over before it is shown to be: whoever sees that it is may sit another at once.
                     self.0.store(true, Ordering::SeqCst);
                     held(&self.1).running = false;
                     self.2.wake();
                 }
             }
-            let _over = Over(ends, Arc::clone(&sits.sat), waker);
+            let _over = Over(ends, Arc::clone(&sits.sat), waker, holding);
             let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sits.through()));
             sits.says(match ended {
                 Ok(Ok(line)) => line,

@@ -246,7 +246,8 @@ impl Sheet<'_> {
         let (said, caret) = written(writing, name, kept);
         let field = if secret {
             let before = caret.map(|caret| caret.over(|at| hidden(said.get(..at).unwrap_or_default()).len()));
-            self.kit.dense_typed(&hidden(said), empty, before)
+            let field = self.kit.dense_typed(&hidden(said), empty, before);
+            field.outside(vec![Modifier::HoldsKey(said.to_string())])
         } else {
             self.kit.dense_typed(said, empty, caret)
         };

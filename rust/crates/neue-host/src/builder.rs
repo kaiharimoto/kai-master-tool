@@ -4,6 +4,7 @@
 //! written. A scene's faces are its own pictures; the preview's own pool's are asked for as they are drawn, by whatever
 //! the window hands the host ([`crate::Pictures`]).
 
+use neue_core::edition::NAME;
 use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -45,7 +46,7 @@ pub fn load(source: &Source) -> Result<Loaded, String> {
     match source {
         Source::Scene(folder) => from_scene(Path::new(folder)).map(|app| Loaded { app, said: None }),
         Source::Own => {
-            let root = DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}"));
+            let root = DataRoot::open().map_err(|why| format!("the data folder cannot be used: {why}"));
             Ok(own(root.as_ref()))
         }
     }
@@ -67,7 +68,7 @@ pub fn own(root: Result<&DataRoot, &String>) -> Loaded {
             let mut app = App::new(state, Faces::new());
             // Nothing done in this window is kept, which nobody would know by looking at it.
             app.notes.say(Note::new(format!("Nothing you do here will be kept: {why}")).lasting(UNKEPT));
-            Loaded { app, said: Some(format!("Neue (Rust preview): the builder starts empty: {why}")) }
+            Loaded { app, said: Some(format!("{NAME}: the builder starts empty: {why}")) }
         }
     }
 }
@@ -93,7 +94,7 @@ fn afresh(root: &DataRoot, open: impl Fn(&DataRoot) -> Result<App, String>) -> O
          work back, open Settings, then Backups, and restore the newest one that has decks in it."
     );
     app.notes.say(Note::new(said.clone()).lasting(UNKEPT));
-    Some(Ok((app, format!("Neue (Rust preview): {said}"))))
+    Some(Ok((app, format!("{NAME}: {said}"))))
 }
 
 /// The scene in `folder`, read as the studio's `--scene` reads it.
@@ -106,12 +107,12 @@ fn from_scene(folder: &Path) -> Result<App, String> {
 
 /// The preview's own pool, its settings and the deck it saved last (`StartingDeck`'s fallback), or an empty deck.
 fn from_own() -> Result<App, String> {
-    from_root(&DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}"))?)
+    from_root(&DataRoot::open().map_err(|why| format!("the data folder cannot be used: {why}"))?)
 }
 
 /// The pool, settings and last deck kept in `root`.
 fn from_root(root: &DataRoot) -> Result<App, String> {
-    let connection = neue_store::open(root).map_err(|why| format!("the preview's database cannot be used: {why}"))?;
+    let connection = neue_store::open(root).map_err(|why| format!("the database cannot be used: {why}"))?;
     let cards = neue_store::cards::all(&connection).map_err(|why| why.to_string())?;
     let decks = neue_store::decks::all(&connection).map_err(|why| why.to_string())?;
     let stored = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;

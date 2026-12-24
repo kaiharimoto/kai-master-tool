@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use neue_core::ai::eval::{self, EvalRun, EvalSet};
+use neue_core::ai::memory::persona;
 use neue_core::ai::providers::providers;
 use neue_core::ai::tool_spec::ToolSpec;
-use neue_core::ai::vision::sight::{self, Sight};
 use neue_core::kotlin;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
@@ -45,6 +45,28 @@ pub enum Told {
     Over(Option<Box<EvalRun>>),
 }
 
+/// What a crew is tried against one loop with.
+pub struct Trying {
+    /// The connection both are asked of.
+    pub connection: AiConnection,
+    /// The settings as they stand now.
+    pub prefs: AiPrefs,
+    /// Ai's name and soul.
+    pub who: (String, String),
+    /// Every tool there is here.
+    pub tools: Vec<ToolSpec>,
+    /// The way to them, which are answered on the window's thread.
+    pub calls: Calls,
+    /// Called, from any thread, when it is over.
+    pub waker: Waker,
+}
+
+/// A trial under way: let go of, it stops.
+pub trait Trial {
+    /// What it came to, line by line, or why it did not run; none while it goes on.
+    fn over(&mut self) -> Option<Result<Vec<String>, String>>;
+}
+
 /// Whoever asks a model the questions: one run at a time.
 pub trait Examines {
     /// Whether the connection's model runs its own loop (a plan's command-line app).
@@ -62,6 +84,13 @@ pub trait Examines {
 
     /// It is to stop: what it graded comes with [`Told::Over`].
     fn stop(&mut self);
+
+    /// `crewTrial(sets, connection)`: a crew and one loop asked the same questions.
+    ///
+    /// # Errors
+    ///
+    /// Why nothing began, in words.
+    fn tries(&mut self, trying: Trying) -> Result<Box<dyn Trial>, String>;
 }
 
 /// The set being asked, how many of its questions are graded, and how many there are (`evalProgress`).
@@ -143,6 +172,34 @@ pub fn start(app: &mut App, set: &EvalSet, connection: &AiConnection, tries: i32
     });
 }
 
+const NOBODY: &str = "This version cannot ask a model yet. The app you have now can.";
+
+/// `runsAsCli(connection)`: whether the connection's model runs its own loop.
+pub(super) fn own_loop(app: &App, connection: &AiConnection) -> bool {
+    app.held::<Exams>().and_then(|exams| exams.examines.as_ref()).is_some_and(|by| by.own_loop(connection))
+}
+
+/// A crew tried against one loop on `connection`; why not is said where it was asked for.
+pub(super) fn tries(app: &mut App, connection: &AiConnection) -> Result<Box<dyn Trial>, String> {
+    let ai = &app.settings().ai;
+    let name = if ai.persona == "chessy" { "Chessy".to_string() } else { ai.name.clone() };
+    let kept = app.folder.as_ref().and_then(|root| on_disk(root, persona::FILE).ok().flatten());
+    let soul = kept.unwrap_or_else(|| persona::default(&name));
+    app.with(|exams: &mut Exams, app| {
+        let by = exams.examines.as_mut().ok_or(NOBODY)?;
+        let (tools, calls) =
+            app.with(|host: &mut Host, app| (host.tools(app).into_iter().cloned().collect(), host.calls()));
+        by.tries(Trying {
+            connection: connection.clone(),
+            prefs: app.settings().ai.clone(),
+            who: (name, soul),
+            tools,
+            calls,
+            waker: app.waker.clone(),
+        })
+    })
+}
+
 fn begins(
     exams: &mut Exams,
     app: &mut App,
@@ -150,20 +207,9 @@ fn begins(
     connection: &AiConnection,
     tries: i32,
 ) -> Result<(), String> {
-    let by = exams.examines.as_mut().ok_or("This version cannot ask a model yet. The app you have now can.")?;
-    if by.own_loop(connection) {
-        return Err(
-            "Test scores run on API connections: a plan's command-line app runs its own loop and every tool, so its \
-                    answers cannot be held to the look-up tools."
-                .into(),
-        );
-    }
-    let pictures = set.items.iter().any(|item| item.picture.is_some());
-    if pictures && sight::of(&connection.provider, &connection.model) == Sight::No {
-        return Err(format!(
-            "{} are pictures, and {} does not see pictures: run them on a model that does.",
-            set.title, connection.model
-        ));
+    let by = exams.examines.as_mut().ok_or(NOBODY)?;
+    if let Some(why) = eval::refusal(set, connection, by.own_loop(connection)) {
+        return Err(why);
     }
     let (tools, calls) =
         app.with(|host: &mut Host, app| (host.tools(app).into_iter().cloned().collect(), host.calls()));

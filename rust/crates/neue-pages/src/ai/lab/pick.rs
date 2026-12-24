@@ -10,10 +10,10 @@ use neue_kit::press::Press;
 
 use super::{Lab, Trial};
 use crate::ai::context::labelled;
-use crate::ai::course::monitor::first;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field};
+use crate::tools::units;
 
 const CLOSE: &str = "ai:lab:close";
 const LATER: &str = "ai:lab:later";
@@ -211,7 +211,7 @@ impl Picking {
             Wrote::Moved => {}
             Wrote::Done => self.writing = None,
             Wrote::Changed => {
-                self.why = first(writing.field.text(), MOST);
+                self.why = units(writing.field.text(), MOST);
                 writing.kept(self.why.clone());
             }
         }

@@ -85,6 +85,9 @@ class ToolsFixtureTest {
     fun theWorld() = held("world") { play(DeckToolScenes.cards, WorldToolScenes.scenes, whole) }
 
     @Test
+    fun theSearchsLadder() = held("ladder") { play(DeckToolScenes.cards, LadderToolScenes.scenes, whole) }
+
+    @Test
     fun theMapper() = held("mapper") { play(MapperToolScenes.cards, MapperToolScenes.scenes, whole) }
 
     @Test
