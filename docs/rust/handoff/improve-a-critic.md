@@ -285,3 +285,6 @@ security session's.
 - **08:27 UTC.** `hunt/ai` at `301157f80`: yes, sent, for the next Kotlin release too. R6.8b's operating half is reviewer B's. Next: R7.10d.
 - **08:56 UTC.** Yes, sent: `hunt/ai` at `d08afd330` (B438), `hunt/pages` at `bc6fe67cf` (B699, B332; its Kotlin B333 not read). Next: R7.10d.
 - **08:59 UTC.** `hunt/ai` at `3ca924b82` (B432, B434): yes, sent. Next: R7.10d.
+- **09:20 UTC.** `hunt/pages` `ed755e743` (B333, Kotlin): yes, sent. The lead's list now: `hunt/ai`'s B439 when named; R7.10d (`rust-work/r67b-apps`); then
+  `rust-work/r64b-studying` at `4c8efdc90` (the panel's run with the tools and crews): what a crew's profile lets its root reach, the mark on a root whose
+  provider read the web itself, and whether anything can press Start or Keep but the person.
