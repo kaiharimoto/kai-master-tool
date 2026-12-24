@@ -91,6 +91,112 @@ const PINS: &[(&str, &[&str])] = &[
             "fun theClisFolderIsEmptyAndOutsideAisAndTheKeys() {",
         ],
     ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiRun.kt",
+        &[
+            "studies -> intensity.effort",
+            "AiSession.MODE_WRITE -> intensity.steps * 2",
+            "AiSession.MODE_SEMINAR -> intensity.steps * 2",
+            "intensity.questions * 3 + 8",
+            "AiSession.MODE_WORLD -> AgentLoop.MAX_STEPS * 2",
+            "AiSession.MODE_EFFECTS -> AgentLoop.MAX_STEPS * 3",
+            "if (start.mode == AiSession.MODE_TUNE) intensity.questions * 2 else intensity.steps / 2",
+            "val budget = if (model.runsOwnLoop) 0 else budgetFor(connection)",
+            "val wordsOnly = correction && start.mode == AiSession.MODE_DUEL",
+            "\"A correction is a word to the player: it moves, peeks and watches nothing on the table.\"",
+            "val ready = if (budget > 0) summarizedIfLong(start, model, connection, budget) else start",
+            "ready.system, files.hydrate(ready.sent), offered, connection.model, effort, ready.resume,",
+            "}.filter { line || it.name !in ClaudeTools.names },",
+            "val turn = if (activity.isNotEmpty() && event.turn.role == Role.ASSISTANT) {",
+            "if (turn.role == Role.ASSISTANT || turn.isToolResults) activity = emptyList()",
+            "if (event.measured) session?.let { commit(it.copy(context = event.usage.window)) }",
+            "is AgentEvent.Retrying -> reasoning = \"\"",
+            "if (start.turns.any { t -> t.images.isNotEmpty() } && Vision.refused(event.message)) {",
+            "Part.Text(\"$partial \u{2026}\")",
+            "AgentLoop.unanswered(it, ranResults[it.id], it.id == runningCall, stopping)",
+            "serverWeb = profile?.serverWeb(prefs, connection) ?: ToolTiers.serverWeb(prefs, connection),",
+            "crews.reviews.taint(start.id, CrewEntry.ROOT, listOf(source))",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiContext.kt",
+        &[
+            "internal fun AiState.budgetFor(connection: AiConnection): Int = windowOf(connection)",
+            "val next = s.copy(summary = summary + standingContext(s), summarized = cut, context = 0)",
+            "\"\\n\\nThe person asked that the summary keep: $it\"",
+            "val pieces = Compaction.chunks(s.turns.subList(s.summarized.coerceAtMost(cut), cut))",
+            "model.turn(TurnRequest(s.system, listOf(ask), emptyList(), connection.model, \"low\")).turnTracedFor(this, \"compact\", s.id, connection)",
+            "if (u.costUsd == null && s.usage.costUsd != null)",
+            "val summary = summarise(s, model, connection, s.turns.size, null)",
+            "commit(it.copy(summary = summary, carriedFrom = s.id))",
+            "crews.reviews.carry(s.id, it.id)",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiHelpers.kt",
+        &[
+            "if (!prefs.factCheck || AiState.PHASE < 3) return",
+            "val table = s.mode == AiSession.MODE_DUEL && duelAsked",
+            "internal const val CHECKER_STEPS = 8",
+            "tools.filter { it.name in look },",
+            "(if (name in Numbers.BARE_TOOLS) calculated else looked) += it.content",
+            "return CheckerResult(grounded.ifEmpty { FactCheck.unreadable(said) }, spent, complete = true)",
+            "if (crews.here) return crews.delegate(session?.id ?: \"delegate\", task, steps)",
+            "val look = ToolTiers.offered(tools.filter { it.name in AiTools.readOnly }, prefs, on)",
+            "ChatTurn.user(\"The job: \" + task.trim())",
+            "report.ifBlank { \"(Nothing written yet.)\" }",
+            "tools.filter { it.name in Roles.ADVISOR.tools }",
+            "if (consultsInRun >= ConsultBrief.DEFAULT_CAP)",
+            "\"no such entry in the open deck's brain\"",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiFiles.kt",
+        &[
+            "val path = \"images/${AiMemory.safeId(sessionId)}/$sha.$ext\"",
+            "MessageDigest.getInstance(\"SHA-1\")",
+            "size > 24",
+            "if (known != null && known.modified == modified && known.length == length) return known.summary",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiHarness.kt",
+        &[
+            "header(\"Accept\", \"text/html,application/json;q=0.9,*/*;q=0.5\")",
+            "if (body.length > MAX_BODY) body.take(MAX_BODY) else body",
+            "const val MAX_BODY = 2_000_000",
+            "for (n in words.size downTo maxOf(1, words.size - 3)) {",
+            "answered ${r.status.value} ${r.status.description}",
+        ],
+    ),
+    (
+        "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/AiQueueTest.kt",
+        &[
+            "fun aMessageSentWhileItWorksIsQueuedAndReadWithTheNextResults()",
+            "fun aMessageQueuedDuringTheLastRoundIsTheNextMessage()",
+            "fun stopGivesTheQueueBackToTheBox()",
+            "fun stopDuringASummaryGivesTheQueueBackAndStartsNothing()",
+        ],
+    ),
+    (
+        "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/AiEndToEndTest.kt",
+        &["fun everyToolBecomesAnAnthropicToolAndAReplyIsReplayedExactly()"],
+    ),
+    (
+        "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/AiWebClientTest.kt",
+        &[
+            "fun aPageThatRedirectsOntoThisComputerIsRefusedAndNeverAskedFor()",
+            "fun aRedirectToAnotherPublicPageIsFollowedByHandChecked()",
+            "fun anAddressOnThisComputerIsNeverAskedFor()",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTraces.kt",
+        &[
+            "synchronized(this) { recent = (recent + t).takeLast(MAX) }",
+            "TraceBook.stale(d.list().orEmpty().toList(), day).forEach { File(d, it).delete() }",
+        ],
+    ),
 ];
 
 #[test]
@@ -109,5 +215,5 @@ fn the_kotlin_lines_ais_connections_are_ported_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 48, "pinned lines were lost: {held}");
+    assert!(held >= 111, "pinned lines were lost: {held}");
 }

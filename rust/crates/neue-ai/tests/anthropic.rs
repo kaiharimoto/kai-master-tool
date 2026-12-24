@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use neue_ai::anthropic::AnthropicBackend;
 use neue_core::ai::advisor;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
-use neue_core::ai::chat::{ChatTurn, Opaque, Part, Role, Usage};
+use neue_core::ai::ai_tools;
+use neue_core::ai::chat::{ChatTurn, Opaque, Part, Role, ToolResult, ToolUse, Usage};
 use neue_core::ai::providers::prices;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
 use neue_core::ai::wire::anthropic;
@@ -412,4 +413,39 @@ fn the_models_are_listed_a_page_at_a_time() {
     // One that always says there is another is not asked for ever.
     let (at, _asked) = server(vec![page("made-a", true); 60]);
     assert_eq!(backend(&at, &Stop::new()).models().map(|all| all.len()), Ok(50));
+}
+
+/// `everyToolBecomesAnAnthropicToolAndAReplyIsReplayedExactly`.
+#[test]
+fn every_tool_becomes_an_anthropic_tool_and_a_reply_is_replayed_exactly() {
+    let kept = r#"[{"signature":"sig-123","thinking":"hm","type":"thinking"},{"text":"Done.","type":"text"}]"#;
+    let replied = |parts: Vec<Part>| ChatTurn::new(Role::Assistant, parts, 0);
+    let used = ToolUse {
+        id: "toolu_1".to_string(),
+        name: "app_state".to_string(),
+        input: Object::default(),
+        extra: None,
+        extra_from: String::new(),
+    };
+    let result = Part::ToolResult(ToolResult::new("toolu_1", "app_state", "{}"));
+    let opaque = Part::Opaque(Opaque { provider: "anthropic".to_string(), json: kept.to_string() });
+    let history = vec![
+        ChatTurn::user("hi", Some("Page: Builder"), 0, Vec::new()),
+        replied(vec![Part::of_text("Looking."), Part::ToolUse(used)]),
+        ChatTurn::new(Role::User, vec![result], 0),
+        replied(vec![Part::of_text("Done."), opaque]),
+    ];
+    let mut request = TurnRequest::new("system", history, ai_tools::all().to_vec());
+    request.model = "claude-opus-5-5".to_string();
+    request.effort = "medium".to_string();
+    let body = anthropic::request(&request, None).expect("a request").body;
+    let list = |key: &str| match body.get(key) {
+        Some(Element::Array(items)) => items.clone(),
+        other => panic!("{key}: {other:?}"),
+    };
+    assert_eq!(list("tools").len(), ai_tools::all().len());
+    let messages = list("messages");
+    assert_eq!(messages.len(), 4);
+    let replayed = json::to_text(messages[3].as_object().and_then(|m| m.get("content")).expect("its blocks"));
+    assert_eq!(replayed, kept, "thinking and its seal come back as they went out");
 }
