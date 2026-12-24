@@ -68,7 +68,7 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, over_table: Option<i32>) -> Option<N
     row.extend((!duels.net.gone).then(|| kit.label("Online", waiting != Some(me))));
     row.push(line_of(kit, status, false, false, 1).with(Modifier::FillMaxWidth).weighted(1.0, true));
     let code = duels.net.code.as_deref().filter(|_| role == Role::Host && duels.net.peer.is_none());
-    row.extend(code.map(|code| kit.words(code, true, false)));
+    row.extend(code.map(|code| kit.words(code, true, false).outside(vec![key(code)])));
     if asked {
         row.push(kit.words(&format!("{them} asks to take back their last move"), true, false));
         row.push(action(kit, REFUSE, "No", plain(), None));
@@ -189,7 +189,7 @@ pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
     let (said, caret) = written(with.writing, CODE, with.code);
     let field = kit
         .field_typed(said, Some("The table's code"), "K7Q2-M9XA-3FBCP", caret, None)
-        .outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(CODE))])
+        .outside(vec![Modifier::FillMaxWidth, key(said), Modifier::Press(Press::field(CODE))])
         .named(CODE);
     let none = pair_code::decode(with.code).is_none();
     let style = ActionStyle { primary: true, disabled: none, ..ActionStyle::default() };
@@ -202,6 +202,11 @@ pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
     parts
 }
 
+/// Whoever sees a table's code may sit down at it.
+fn key(code: &str) -> Modifier {
+    Modifier::HoldsKey(code.to_string())
+}
+
 /// The code as a figure, and as a picture another device reads: content, black on white, with no frame of its own.
 fn shared(kit: &Kit, code: &str, status: Option<&str>) -> Node {
     let mut row = Vec::new();
@@ -210,11 +215,12 @@ fn shared(kit: &Kit, code: &str, status: Option<&str>) -> Node {
         row.push(Node::space().outside(vec![
             Modifier::Width(kit.px(QR)),
             Modifier::Height(kit.px(QR)),
+            key(code),
             Modifier::Draw(Painter(Rc::new(move |canvas, r| matrix.draw(canvas, faces::skia_rect(r))))),
         ]));
     }
     let mut said = vec![
-        kit.title(code, false),
+        kit.title(code, false).outside(vec![key(code)]),
         kit.words(
             "Read it out, or show the QR. The other player joins from New duel \u{203a} Join, on the same Wi-Fi.",
             false,

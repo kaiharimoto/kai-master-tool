@@ -2,6 +2,8 @@
 //! against an edit, a sync cut off, a clock an hour out, a device an older version, and a device that lost its library. Once
 //! both have synced twice they hold the same, and nothing either wrote is gone but by a rule of `docs/SYNC.md`.
 
+mod over_the_switch;
+
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -43,6 +45,8 @@ struct Device {
     root: DataRoot,
     app: RefCell<App>,
     version: String,
+    /// Whether it is the app itself, after the switch.
+    switched: bool,
     /// What happens here once the sync has looked at what is here.
     meanwhile: RefCell<Option<Doing>>,
 }
@@ -87,7 +91,7 @@ impl Device {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let app = RefCell::new(app(&root));
-        Device { name, dir, root, app, version: "1".into(), meanwhile: RefCell::default() }
+        Device { name, dir, root, app, version: "1".into(), switched: false, meanwhile: RefCell::default() }
     }
 
     /// Closed and opened again, as it is on the disk.
@@ -108,7 +112,13 @@ impl Device {
     }
 
     fn sync(&self, place: &dyn SyncStore) -> Result<SyncReport, SyncError> {
-        let who = Who { name: self.name, root: &self.root, version: &self.version, clock: Rc::new(now) };
+        let who = Who {
+            switched: self.switched,
+            name: self.name,
+            root: &self.root,
+            version: &self.version,
+            clock: Rc::new(now),
+        };
         run_once(place, "here", &who, self, None).0
     }
 
@@ -765,7 +775,8 @@ fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Devi
     let item = format!(r#"{{"{path}":{{"hash":"{hash}","held":"{held}","at":5,"unread":true,"by":"1"}}}}"#);
     pair.desk.write("sync/shelf.json", &item);
     let waiting = |desk: &Device, place: &dyn SyncStore| {
-        let who = Who { name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
+        let who =
+            Who { switched: false, name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
         let (done, _, waiting, _) = run_once(place, "here", &who, desk, None);
         done.expect("synced");
         waiting
@@ -1005,13 +1016,13 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
 fn what_was_agreed_is_one_places_and_one_librarys() {
     let pair = Pair::new();
     let root = &pair.desk.root;
-    let fresh = memory::read(root, "folder:/a", "m1");
+    let fresh = memory::read(root, "folder:/a", "m1", false);
     assert!(fresh.items.0.is_empty() && fresh.device.starts_with("rs-"));
     let state = neue_core::sync::sync::SyncState { last_sync: 5, ..fresh };
     memory::write(root, &state, "folder:/a", "m1").expect("written");
-    assert_eq!(memory::read(root, "folder:/a", "m1"), state);
+    assert_eq!(memory::read(root, "folder:/a", "m1", false), state);
     for (place, mark) in [("folder:/b", "m1"), ("folder:/a", "m2")] {
-        let other = memory::read(root, place, mark);
+        let other = memory::read(root, place, mark, false);
         assert_eq!((other.device, other.last_sync), (state.device.clone(), 0), "its name is kept");
     }
 }

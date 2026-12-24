@@ -4,6 +4,7 @@
 //! **A page that keeps files that travel joins [`read_again`].** What is read each time it is asked for needs no place here:
 //! a deck's versions, a playbook, the written effects.
 
+use crate::ai::ladder;
 use crate::mapper::puzzles;
 use crate::pages::duel::duels::Duels;
 use crate::present::holder;
@@ -30,6 +31,7 @@ pub(crate) fn read_again(app: &mut App, came: impl Fn(&str) -> bool, from: From)
         });
     }
     if came("duel") {
+        ladder::read_again(app);
         puzzles::read_again(app);
         effects::combos_came(app);
     }

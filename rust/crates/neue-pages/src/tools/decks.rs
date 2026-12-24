@@ -30,7 +30,7 @@ use neue_store::decks::{self, StoredDeck};
 use super::policy::page_name;
 use super::{Answer, Desk, Group, Reply, units};
 use crate::banlists::{self, Banlists, Lists};
-use crate::builder::{BuilderState, Form};
+use crate::builder::BuilderState;
 use crate::library::{self, of_entry};
 use crate::prep::{self, Prep};
 use crate::shell::App;
@@ -90,12 +90,7 @@ fn app_state(app: &mut App) -> Answer {
     let mut o = Object::default();
     let state = &app.builder;
     o.put("page", Element::string(page_name(app.page())));
-    let device = match state.form {
-        Form::Phone { .. } => "phone",
-        Form::Tablet => "tablet",
-        Form::Desk => "desktop",
-    };
-    o.put("device", Element::string(device));
+    o.put("device", Element::string(state.form.word()));
     o.put("format", Element::string(state.format.name()));
     let selected = state.selection.as_ref().and(state.inspected()).map(|card| card.name.clone());
     let size = state.cards.size();

@@ -141,8 +141,9 @@ class OperatorDoorTest {
         listOf(
             "secrets", "secrets/x", "secrets/credentials.json", "browser", "browser/Default/Cookies", "cli-run/mcp.json",
             "ai/credentials.json", "ai/.credentials.tmp", "ai/remote/pins.json", "lounge/members.json", "x/desk.p12", "a/b.pem",
+            "backups/before-1.3.2", "backups/before-1.3.2-2/files/ai/guides/d1.notes.json", "Backups/Before-1.making/x", "backups/replaced-2/operator/inbox.jsonl",
         ).forEach { assertNotNull(OperatorFiles.refusal(it), it) }
-        listOf("", "logs/neue.log", "ai/crews/c1/log-1.jsonl", "ai/traces/2026-12-04.jsonl", "ai/swarm/x/journal.jsonl", "operator/log.jsonl").forEach {
+        listOf("", "logs/neue.log", "ai/crews/c1/log-1.jsonl", "ai/traces/2026-12-04.jsonl", "ai/swarm/x/journal.jsonl", "operator/log.jsonl", "backups", "backups/last-version.txt", "backups/Neue 2026-12-24.nmtbackup").forEach {
             assertNull(OperatorFiles.refusal(it), it)
         }
     }

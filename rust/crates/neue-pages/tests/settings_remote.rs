@@ -186,6 +186,7 @@ fn the_door_opens_pairs_a_phone_and_closes_from_here() {
     assert!(
         window.hands.page.whole("settings:remote:code").is_some() && says(&window, "good for 10:00, for one phone.")
     );
+    window.holds_a_key("settings:remote:code", CODE);
     window.hands.wait(10);
     door.left.store(65, Ordering::SeqCst);
     window.hands.wait(1_100);
@@ -445,7 +446,8 @@ fn found(window: &mut Window) {
 /// that wake may come as the next pairing waits.
 fn answered(window: &mut Window) {
     let until = Instant::now() + Duration::from_secs(10);
-    while says(window, "Pairing") {
+    // A window drawn between the desk's answer and its telling shows the desk already, and no more "Pairing".
+    while !says(window, "Paired.") {
         assert!(Instant::now() < until, "nobody answered");
         if window.hands.app.waker.take() {
             window.hands.dispatch(Input::Tick);

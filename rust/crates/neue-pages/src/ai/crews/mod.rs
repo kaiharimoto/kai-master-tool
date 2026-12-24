@@ -237,6 +237,9 @@ pub trait Campaigns: Send + Sync {
     fn switched(&self, on: bool);
     /// `keepAwakeChanged(on)`.
     fn keep_awake(&self, on: bool);
+    /// `setLoginStart(on, said)`: the app started when the person logs in, or no more, and the setting kept as it then is; why it
+    /// is as it was.
+    fn login_start(&self, on: bool) -> Option<String>;
 }
 
 /// Everything that runs behind the page.
@@ -305,6 +308,13 @@ pub struct Crews {
     /// What the person pressed and is being done, by its lane, and what waits its turn there.
     doing: Vec<(String, Work<Said>)>,
     next: VecDeque<(String, Job)>,
+}
+
+/// It goes with the window's app, and whoever waits for the window is told so.
+impl Drop for Crews {
+    fn drop(&mut self) {
+        self.wishes.close();
+    }
 }
 
 impl Held for Crews {

@@ -14,7 +14,7 @@ use neue_profile::DataRoot;
 use crate::shell::App;
 
 /// Ai's folder.
-const FOLDER: &str = "ai";
+pub(super) const FOLDER: &str = "ai";
 
 /// What a file of the app's own says, a byte that is no text's put as Java puts it; none when it is not there.
 fn said(root: &DataRoot, path: &str) -> Option<String> {

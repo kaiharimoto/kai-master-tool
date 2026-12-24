@@ -86,7 +86,7 @@ pub fn start_pool(root: Arc<DataRoot>, force: bool) {
         let mut connection = match neue_store::open(&root) {
             Ok(connection) => connection,
             Err(why) => {
-                return tell(Found::Pool(Ended::failed(format!("the preview's database cannot be used: {why}"))));
+                return tell(Found::Pool(Ended::failed(format!("the database cannot be used: {why}"))));
             }
         };
         let mut last = String::new();

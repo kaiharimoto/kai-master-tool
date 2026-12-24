@@ -1,14 +1,10 @@
-//! Test scores (`AiEval.kt`, `docs/phases/A.md`): a set of questions with known answers run against a connection, each answer
-//! graded by code, and every run kept per connection in `ai/evals/<connection>.json`.
+//! A question of Test scores asked and graded (`AiEval.kt`, `docs/phases/A.md`): its answer is known, and code grades it. A
+//! whole set is [`crate::exams`]', and the two trials of the app's own design [`crate::trials`]'.
 //!
 //! A question is asked with the tools that look something up and no others; a puzzle and an optimization on a table of their
-//! own, never the duel or the decks of the person's; a planted mistake is given to the very checker the chat uses. A run
-//! stopped keeps what was graded.
+//! own, never the duel or the decks of the person's; a planted mistake is given to the very checker the chat uses.
 
 use std::ops::ControlFlow;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::thread;
 use std::time::Duration;
 
 use neue_core::ai::agent_loop::{AgentEvent, AgentLoop, ModelBackend, Thrown, ToolRunner, TurnRequest};
@@ -17,15 +13,13 @@ use neue_core::ai::check::fact_check::Verdict;
 use neue_core::ai::eval::decklist_pictures::DecklistPicture;
 use neue_core::ai::eval::optimizations::{self, OptimizeTable};
 use neue_core::ai::eval::puzzle_table::{self, PuzzleTable};
-use neue_core::ai::eval::{self, EvalItem, EvalRun, EvalSet, Graded, Grader, ItemOutcome, eval_sets, puzzles};
+use neue_core::ai::eval::{self, EvalItem, Graded, Grader, eval_sets, puzzles};
 use neue_core::ai::rules::rules_primer;
 use neue_core::ai::tool_spec::ToolSpec;
-use neue_core::ai::vision::sight::{self, Sight};
 use neue_core::kotlin;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
-use neue_profile::DataRoot;
 
 use crate::helper::{Helper, Unstopped, bare};
 use crate::talk::window;
@@ -42,43 +36,6 @@ const STEPS: usize = 8;
 const PUZZLE_STEPS: usize = 8;
 /// `OPTIMIZE_STEPS`: the deck read, odds asked before and after a few changes, and the proposal.
 const OPTIMIZE_STEPS: usize = 14;
-
-/// `tokensEach(set)`: roughly what one of its questions costs, in tokens read and written, said before a run.
-#[must_use]
-pub fn tokens_each(set: &EvalSet) -> i32 {
-    match set.id.as_str() {
-        eval_sets::PUZZLES => 30_000,
-        eval_sets::OPTIMIZE => 24_000,
-        eval_sets::DECKLIST_PICTURES => 8_000,
-        _ => 6_000,
-    }
-}
-
-/// `evalRuns(connection)`: its runs, the oldest first.
-#[must_use]
-pub fn runs(root: &DataRoot, connection: &str) -> Vec<EvalRun> {
-    let read = root.read(&kept_at(connection)).ok();
-    eval::read(read.map(|b| String::from_utf8_lossy(&b).into_owned()).as_deref())
-}
-
-fn kept_at(connection: &str) -> String {
-    format!("ai/{}", eval::path(connection))
-}
-
-/// Why `set` cannot run on `connection`: `own_loop`, whether its model runs its own tools.
-#[must_use]
-pub fn refusal(set: &EvalSet, connection: &AiConnection, own_loop: bool) -> Option<String> {
-    if own_loop {
-        return Some("Test scores run on API connections: a plan's command-line app runs its own loop and every tool, so its answers cannot be held to the look-up tools.".into());
-    }
-    let pictures = set.items.iter().any(|i| i.picture.is_some());
-    (pictures && sight::of(&connection.provider, &connection.model) == Sight::No).then(|| {
-        format!(
-            "{} are pictures, and {} does not see pictures: run them on a model that does.",
-            set.title, connection.model
-        )
-    })
-}
 
 /// What draws a decklist's picture for its question: its bytes are in the part and nowhere else.
 pub type Drawing = dyn Fn(&DecklistPicture) -> Result<Image, String> + Send + Sync;
@@ -316,188 +273,5 @@ impl Asker<'_> {
         };
         let claims: Vec<String> = checked.claims.iter().map(|c| format!("{}: {}", said(c.verdict), c.claim)).collect();
         Some((graded, claims.join("\n"), checked.spent))
-    }
-}
-
-/// A run of a set to begin.
-pub struct Begin {
-    /// The set.
-    pub set: EvalSet,
-    /// How many times each item is tried.
-    pub tries: i32,
-    /// The connection.
-    pub connection: AiConnection,
-    /// The settings as they stand.
-    pub prefs: AiPrefs,
-    /// A model of its own.
-    pub model: Box<dyn ModelBackend + Send>,
-    /// Every tool there is.
-    pub tools: Vec<ToolSpec>,
-    /// What runs the look-ups.
-    pub runner: Box<dyn ToolRunner + Send>,
-    /// The cards.
-    pub index: Arc<CardIndex>,
-    /// What draws a decklist.
-    pub draws: Arc<Drawing>,
-    /// The app's folder.
-    pub root: DataRoot,
-    /// Where it is traced.
-    pub traces: Traces,
-    /// Ends its requests, and it.
-    pub stop: Stop,
-    /// Called when there is something new to see.
-    pub wake: Arc<dyn Fn() + Send + Sync>,
-}
-
-impl std::fmt::Debug for Begin {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Begin").field("set", &self.set.id).finish_non_exhaustive()
-    }
-}
-
-/// How far a run is.
-#[derive(Default)]
-struct Shown {
-    done: AtomicUsize,
-    over: AtomicBool,
-    problem: Mutex<Option<String>>,
-}
-
-/// A run under way (`evalJob`, `evalProgress`).
-pub struct Scoring {
-    shown: Arc<Shown>,
-    stop: Stop,
-    set: String,
-    of: usize,
-}
-
-impl std::fmt::Debug for Scoring {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Scoring").field("progress", &self.progress()).finish_non_exhaustive()
-    }
-}
-
-/// `startEval(set, connection, tries)`: the set run in the background, and kept in the connection's log when it is done or
-/// stopped.
-///
-/// # Errors
-///
-/// Why it does not begin.
-pub fn begin(run: Begin) -> Result<Scoring, String> {
-    if let Some(why) = refusal(&run.set, &run.connection, run.model.runs_own_loop()) {
-        return Err(why);
-    }
-    let shown = Arc::<Shown>::default();
-    let scoring =
-        Scoring { shown: Arc::clone(&shown), stop: run.stop.clone(), set: run.set.id.clone(), of: run.set.items.len() };
-    let scores = move || {
-        struct Over(Arc<Shown>, Arc<dyn Fn() + Send + Sync>);
-        impl Drop for Over {
-            fn drop(&mut self) {
-                if thread::panicking() {
-                    let said = "The run broke off.".to_string();
-                    *self.0.problem.lock().unwrap_or_else(PoisonError::into_inner) = Some(said);
-                }
-                self.0.over.store(true, Ordering::SeqCst);
-                (self.1)();
-            }
-        }
-        let over = Over(shown, Arc::clone(&run.wake));
-        if let Err(why) = run.through(&over.0) {
-            *over.0.problem.lock().unwrap_or_else(PoisonError::into_inner) = Some(why);
-        }
-    };
-    let begun = thread::Builder::new().name("neue-test-scores".into()).stack_size(16 << 20).spawn(scores);
-    begun.map(|_| scoring).map_err(|why| format!("Test scores could not begin: {why}"))
-}
-
-impl Scoring {
-    /// The set, how many of its items are graded, and how many there are; none once it is over.
-    #[must_use]
-    pub fn progress(&self) -> Option<(&str, usize, usize)> {
-        let done = self.shown.done.load(Ordering::SeqCst);
-        (!self.is_over()).then_some((self.set.as_str(), done, self.of))
-    }
-
-    /// Whether it is over, and what it graded kept.
-    #[must_use]
-    pub fn is_over(&self) -> bool {
-        self.shown.over.load(Ordering::SeqCst)
-    }
-
-    /// Why what it graded could not be kept.
-    #[must_use]
-    pub fn problem(&self) -> Option<String> {
-        self.shown.problem.lock().unwrap_or_else(PoisonError::into_inner).clone()
-    }
-
-    /// `stopEval()`.
-    pub fn stop(&self) {
-        self.stop.stop();
-    }
-}
-
-impl Drop for Scoring {
-    fn drop(&mut self) {
-        self.stop();
-    }
-}
-
-impl Begin {
-    fn through(mut self, shown: &Shown) -> Result<(), String> {
-        let clock = self.traces.clock();
-        let began = clock.now();
-        let mut asker = Asker {
-            connection: &self.connection,
-            prefs: &self.prefs,
-            tools: &self.tools,
-            runner: &mut *self.runner,
-            traces: &self.traces,
-            index: &self.index,
-            draws: &*self.draws,
-            stop: &self.stop,
-        };
-        let (mut items, mut spent, mut stopped) = (Vec::new(), Usage::default(), false);
-        'items: for item in &self.set.items {
-            let (mut passes, mut first, at) = (0, None, clock.now());
-            for _ in 0..self.tries {
-                let Some((graded, answer, usage)) = asker.try_one(&mut *self.model, item, self.set.checker) else {
-                    stopped = true;
-                    break 'items;
-                };
-                spent = spent.plus(&usage);
-                passes += i32::from(graded.pass);
-                first.get_or_insert((graded, answer));
-            }
-            let none = || (Graded { pass: false, read: "not run".into() }, String::new());
-            let (graded, answer) = first.unwrap_or_else(none);
-            let ms = clock.now() - at;
-            items.push(ItemOutcome::new(&item.id, (passes, self.tries), &graded, &answer, ms));
-            shown.done.store(items.len(), Ordering::SeqCst);
-            (self.wake)();
-        }
-        if items.is_empty() {
-            return Ok(());
-        }
-        let path = kept_at(&self.connection.id);
-        // The runs before are there and cannot be read: this one is not written over them.
-        if self.root.read(&path).is_err() && self.root.size(&path).is_ok() {
-            return Err(format!("{path} could not be read just now, so nothing is written over it. Try again."));
-        }
-        let mut all = runs(&self.root, &self.connection.id);
-        all.push(EvalRun {
-            set: self.set.id.clone(),
-            connection: self.connection.id.clone(),
-            model: self.connection.model.clone(),
-            at: began,
-            tries: self.tries,
-            items,
-            tokens_in: spent.input.wrapping_add(spent.cache_read),
-            tokens_out: spent.output,
-            stopped_early: stopped,
-        });
-        let text = eval::write(&all).map_err(|why| why.what)?;
-        let kept = self.root.create_dir("ai/evals").and_then(|()| self.root.write(&path, text.as_bytes()));
-        kept.map_err(|why| format!("The run could not be kept: {why}"))
     }
 }

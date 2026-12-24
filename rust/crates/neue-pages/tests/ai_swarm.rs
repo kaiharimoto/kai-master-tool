@@ -113,6 +113,16 @@ fn each_press_of_its_settings_is_asked_of_whatever_runs_it() {
     assert!(w.hands.app.settings().ai.swarm_keep_awake);
     acts.changes(|kept| kept.refuses = Some("The system would not say.".into()));
     until(&mut w, |w| w.says("The system would not say."));
+    // Said to be so by whoever asked the system, and never by the press.
+    w.click("settings:swarm:login:on");
+    assert_eq!(asked(&mut w, &acts), ["login true"]);
+    assert!(!w.hands.app.settings().ai.swarm_login_start);
+    w.hands.app.update_settings(|s| s.ai.swarm_login_start = true);
+    w.settled();
+    w.click("settings:swarm:login:off");
+    assert_eq!(asked(&mut w, &acts), ["login false"]);
+    let let_go = "The system did not let go of it.";
+    until(&mut w, |w| w.hands.app.notes.said().map(neue_pages::shell::Note::words) == Some(let_go));
     w.click("settings:swarm:heavy:off");
     assert_eq!(asked(&mut w, &acts), ["switched false false"]);
 }

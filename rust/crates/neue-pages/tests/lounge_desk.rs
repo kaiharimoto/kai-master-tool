@@ -350,6 +350,7 @@ fn it_is_set_up_in_the_settings() {
     assert!(t.window.says("At least 8 characters: it stands between the internet and this computer"));
     typed(&mut t, "settings:lounge:passcode", "a-quiet-night");
     assert!(!t.everything().iter().any(|w| w.contains("quiet-night")), "a passcode is not shown");
+    t.window.holds_a_key("settings:lounge:passcode", "a-quiet-night");
     // Nor copied: drawn as dots, it is a password's field to the clipboard too.
     t.window.hands.app.asked.clear();
     for key in ["a", "c", "x"] {

@@ -44,11 +44,18 @@ public final class StartActivity extends Activity {
     static final String CRASH = "NeueCrash";
 
     /** The browser's way back after a sign-in ({@code ways.rs}): it brings the preview to the front, and is no file. */
-    private static final String BACK = "neue-rust-preview";
+    private static final String BACK = "signed-in";
 
-    /** The preview's own folder, made and marked by Rust's data wall: {@code files/neue-rs-preview}. */
+    /** The id of the APK whose data the switch's build takes over ({@code neue_profile::KOTLIN_APK}). */
+    private static final String KOTLINS = "com.kaiharimoto.mastertool";
+
+    /**
+     * Where Rust's data wall keeps the app's files: the preview's own folder, {@code files/neue-rs-preview}, which it makes and marks,
+     * and {@code files} itself in the build that takes the Kotlin app's place.
+     */
     static File folder(Context context) {
-        return new File(context.getFilesDir(), "neue-rs-preview");
+        File files = context.getFilesDir();
+        return KOTLINS.equals(context.getPackageName()) ? files : new File(files, "neue-rs-preview");
     }
 
     /** Where a crash is kept for the next launch to show ({@code MasterToolApplication.CRASH_FILE}). */
@@ -111,7 +118,7 @@ public final class StartActivity extends Activity {
         if (from != null && (from.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
             if (NeueActivity.COMPANION.equals(from.getAction())) {
                 builder.setAction(NeueActivity.COMPANION);
-            } else if (from.getData() != null && !BACK.equals(from.getData().getScheme())) {
+            } else if (from.getData() != null && !BACK.equals(from.getData().getHost())) {
                 builder.setAction(from.getAction());
                 builder.setDataAndType(from.getData(), from.getType());
                 builder.addFlags(from.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -237,7 +244,7 @@ public final class StartActivity extends Activity {
         int pad = dp(this, 24);
         page.setPadding(pad, pad, pad, pad);
 
-        page.addView(words("Neue (Rust preview) crashed last time it ran", 22, Color.BLACK));
+        page.addView(words(PreviewApplication.called + " crashed last time it ran", 22, Color.BLACK));
         TextView line = words("This is all the report holds. Share it so it can be fixed, or continue.", 14, Color.argb(178, 0, 0, 0));
         line.setPadding(0, dp(this, 6), 0, dp(this, 16));
         page.addView(line);

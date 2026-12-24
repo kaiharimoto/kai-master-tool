@@ -99,7 +99,7 @@ fn about() -> (String, String) {
         .try_lock()
         .ok()
         .and_then(|about| about.clone())
-        .unwrap_or_else(|| ("0.0.0-dev".to_string(), "Neue (Rust preview) \u{b7} Android".to_string()))
+        .unwrap_or_else(|| ("0.0.0-dev".to_string(), format!("{} \u{b7} Android", neue_core::edition::NAME)))
 }
 
 /// What the app was doing: the builder, the preview's one page.

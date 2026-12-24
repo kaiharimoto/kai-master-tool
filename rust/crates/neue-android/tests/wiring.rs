@@ -22,3 +22,18 @@ fn a_key_that_comes_up_and_a_screen_that_loses_the_keys_are_heard() {
     let (up, measured) = (key.find("Input::LetGo").expect("up"), key.find("self.measure()").expect("measured"));
     assert!(up < measured);
 }
+
+/// What Rust asks of the activity has one number on both sides.
+#[test]
+fn an_ask_has_the_number_java_knows_it_by() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let asks = include_str!("../src/asks.rs");
+    let what = asks.split("pub mod outcome").next().expect("the asks come first");
+    let mut held = 0;
+    for line in what.lines().filter_map(|line| neue_core::kotlin::trim(line).strip_prefix("pub const ")) {
+        let (name, number) = line.trim_end_matches(';').split_once(": i32 = ").expect("a number");
+        assert!(java.contains(&format!("static final int {name} = {number};")), "{name} is {number}");
+        held += 1;
+    }
+    assert!(held > 25, "{held}");
+}

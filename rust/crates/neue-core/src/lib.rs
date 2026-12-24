@@ -34,6 +34,7 @@ pub mod crash;
 pub mod data;
 pub mod deck;
 pub mod duel;
+pub mod edition;
 pub mod files;
 pub mod hand;
 pub mod input;

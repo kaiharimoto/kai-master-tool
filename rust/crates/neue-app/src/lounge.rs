@@ -2,6 +2,7 @@
 //! page put inside the app, and the cards' pictures, each kept once it was fetched, so a duel's cards cost their server one
 //! request each, ever. What is asked here is asked on the door's own threads, never the window's.
 
+use neue_core::edition::NAME;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
@@ -35,12 +36,17 @@ pub struct Desk {
 }
 
 impl Desk {
-    /// With the pictures kept in the app's folder and the tunnel's token among its keys; `phones` is the door a paired phone
-    /// is carried to.
-    pub fn new(root: DataRoot, secrets: Secrets, phones: Arc<remote::Door>) -> Self {
-        let token = Box::new(move || secrets.get(TUNNEL));
-        Desk { root, phones, tunnel: Tunnel::new(tunnel::running(tunnel::cloudflared), token) }
+    /// With the pictures kept in the app's folder, over the app's one `tunnel`; `phones` is the door a paired phone is carried
+    /// to.
+    pub fn new(root: DataRoot, tunnel: Tunnel, phones: Arc<remote::Door>) -> Self {
+        Desk { root, tunnel, phones }
     }
+}
+
+/// This computer's one tunnel, for the Lounge's door and the operator's (`NeueHolders.tunnel`): its token is read among the
+/// app's keys each time it starts.
+pub fn tunnel(secrets: Secrets) -> Tunnel {
+    Tunnel::new(tunnel::running(tunnel::cloudflared), Box::new(move || secrets.get(TUNNEL)))
 }
 
 impl Ways for Desk {
@@ -122,7 +128,7 @@ impl Behind for Doorman {
         faces::decode(id, &bytes).ok()?;
         let kept = self.root.create_dir(&folder).and_then(|()| self.root.write(&file, &bytes));
         if let Err(why) = kept {
-            eprintln!("Neue (Rust preview): the picture of {id} was not kept: {why}");
+            eprintln!("{NAME}: the picture of {id} was not kept: {why}");
         }
         Some(bytes)
     }

@@ -97,7 +97,9 @@ impl Sheet<'_> {
         if let Some(code) = &its.code {
             let (picture, side) = (Rc::clone(&code.picture), self.px(CODE));
             let draws = Painter(Rc::new(move |canvas, r| picture.draw(canvas, faces::skia_rect(r))));
-            let square = vec![Modifier::Width(side), Modifier::Height(side), Modifier::Draw(draws)];
+            // Whoever sees it may pair a phone by it.
+            let key = Modifier::HoldsKey(code.words.clone());
+            let square = vec![Modifier::Width(side), Modifier::Height(side), key, Modifier::Draw(draws)];
             lines.push(Node::space().outside(square).named("settings:remote:code"));
             let words =
                 format!("Scan it with Neue on your phone: good for {}, for one phone.", remote::clock(code.left));
