@@ -35,7 +35,6 @@ use super::{Studies, words};
 use crate::ai::crews;
 use crate::ai::crews::learns::Holding;
 use crate::ai::recheck;
-use crate::effects;
 use crate::shell::App;
 use crate::tools::{learn, units};
 
