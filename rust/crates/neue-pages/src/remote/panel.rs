@@ -31,7 +31,7 @@ use crate::desk::Input;
 use crate::library::now;
 use crate::pages::duel::ai_name;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Menu, Row, Waker};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row, Waker};
 use crate::work::{Came, Work};
 
 const TITLE: &str = "Your desk";
@@ -668,6 +668,10 @@ impl Dialog for YourDesk {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.wrote(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {
