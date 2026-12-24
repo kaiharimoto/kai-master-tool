@@ -179,10 +179,10 @@ pub fn lab_book(input: &Value) -> Value {
             let report: Option<SessionReport> = maybe(input, "report").map(given);
             let series = brain_series::Reading {
                 pairs: 10,
-                both: 4,
-                only_with: 3,
-                only_without: 1,
-                neither: 2,
+                both: 3,
+                only_with: 4,
+                only_without: 2,
+                neither: 1,
                 unpaired: 0,
                 short: Vec::new(),
                 drawn: 0,

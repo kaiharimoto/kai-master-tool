@@ -607,3 +607,97 @@ decisions are at the top of each section, each with its date (UTC).
   read by a reviewer. It carries nothing else, and no other Kotlin release is planned before the switch.
 - **Every session draws its own reference pictures** (2026-12-23). `tools/rewrite/studio-setup.sh` takes the three parts of the
   Android SDK that Kotlin's studio needs, each held to its sum, and `tools/rust/page_shots.py` draws a page's list.
+  Taken back on 24 December, below: the script also recorded Android's licence as accepted, which was not the lead's to do.
+- **Chessy's takeover starts as it does today** (2026-12-23, kai's word, through their other chat, on whether she should ask
+  someone new first: "No, the cinematic is pretty obvious"). No invitation, and its words and pictures stay. The fault beside
+  it is still to be mended, since it changes nothing of the show: a question being typed when it starts is kept (B164).
+- **The corner's title keeps its words, with no dots** (2026-12-23). Two people new to the app took "01 Builder" for a
+  heading and still found Duel in two clicks; with "01 Builder…" a third did it in two as well. `Decks…` in the bar stays in
+  the redesign on `usability/first-deck`. What made all three hesitate is the index: nothing there says where a test hand is.
+- **What CI's other systems said of the batch at `b6a9d70b8`** (2026-12-23). Four tests failed there that pass on every Linux
+  here, and all four were the tests' own: two replays of one moment stood in the order the disk lists them; two tests wrote
+  "Shift D" and "Enter" where a Mac shows its signs; one pressed Stop on a review a fast Mac had already finished. Mended in
+  `64e914838` and `62d478bbd`; the last is held still by the window's waker, not by a longer wait.
+- **kai's word on two things** (2026-12-23, through kai's other chat, with kai's Allow). Android's signing key is changed for a
+  private one by Android's own rotation, in a Kotlin release of its own, after a rehearsal with a throwaway key has worked. kai
+  makes the key on kai's own computer, adds it to GitHub and keeps a copy offline; no session makes, sees or asks for it. And in
+  the Rust version Duel takes Shootout's place in the phone's bottom tabs, with Shootout under More. Neither covers registering
+  with Google, an account or a payment.
+- **A held phone is counted again when the emulator moved it (19:35 UTC).** The tablet's walk of `745f4731a` (run 51413349736)
+  failed on "held still, the face still drew 16 frames": the emulator handed on a movement during the four seconds, which the
+  step saw and noted, and counted all the same. It now counts again after such a movement, twice at the most. The bound, one
+  frame in four seconds, is as it was, and a face that draws by itself still fails.
+- **The first Kotlin patch waits for the Rust checks as well.** Its own runs are green (`51413349744`, `51413349699`), but a
+  release moves `main`, and `main` carries both apps. One Rust test pinned three Kotlin lines the patch had moved; it is mended,
+  and nothing under `app/` changes from the commit those two runs passed.
+- **Sync must not take what a device does not know for deleted** (B198, B199, found by the release session while it ported sync,
+  read again by the lead). Mended in Kotlin for the second patch. The Kotlin release that holds it has to be on every device of
+  kai's before a Rust version syncs with them; that goes into `docs/rust/R8.md` as a condition of the switch.
+- **The duel's hunter becomes the Lounge's builder.** Its last pass over the duel brought nothing new, and R7.10c was waiting.
+- **The patch is `neue-v1.3.2`, not 1.3.1** (21:10 UTC). kai's own release `neue-v1.3.1` came out at 19:07 UTC, built from `main`
+  as pull request 25 left it. A number once published is spent, so the first patch takes the next one, and the second is 1.3.3.
+  The APK's numbers stand: v1.5.8 for the first, which brings pull request 25 to Android too, and v1.5.9 for the second.
+- **One Mac job of the patch's Rust run never got a machine** (run 51428426707, `Rust (macos-arm64)`): GitHub said "The job was
+  not acquired by Runner of type hosted even after multiple attempts", with no step run and no log. By our rule such a job may be
+  asked for again, once the rest of its run has ended; nothing else of the run is.
+- **R6.7b is built by two sessions** (21:44 UTC). Every slice left of R6 waits for it, and its command-line apps and MCP server
+  stand beside its conversation, not on it. The session of the first deck was finished, so its place went to this.
+- **A session that ends a slice gives its place to a fresh one** where the next slice shares little with the last. A long
+  conversation is read again at every step, and that is most of what the fleet uses.
+- **Three of the reader's seventy-one pictures stay out of the repository.** Kotlin's refusal of a lookup names a printed card
+  in the app's own words, and no picture here may hold one. The page's test says so where it passes them by.
+- **One change leaves the second patch for the one after it.** Its last reading came after the patch had been put together, and it
+  ships with its Rust half beside it.
+- **The patch waits for two Rust tests that a slow machine could fail** (22:20 UTC). The Intel Mac failed two tests of run
+  51428426707, and the run is not asked for again. Three tests of the app's own search in Ai's seat let the cards come to rest
+  first, two seconds of frames, and only then looked whether it was thinking. On that Mac the whole turn was over by then. With
+  every frame slowed to 60 ms the same three fail here, and as mended they pass. The other test counted how often the window was
+  woken, and two wakes close together are rightly one. It now looks only when it is woken, so whatever came without a wake would
+  fail it. No bound is changed, and neither is the app.
+- **A fault in Anthropic's own wire goes to the hunter of Ai** (B632), after what that session has in hand. The Rust half is
+  mended by the builder of R6.7b, who found it.
+- **The Rust checks run each lane once on Windows and the Macs, and the Intel Mac has 150 minutes** (22:34 UTC). Its tests and
+  their build took 73 of 90 minutes on run 51428426707, against 21 in the morning, so the steps after them would have been cut
+  off. Three tests answer every lane, and the step after them answered every lane again, with the same changed copies, on a fresh
+  copy that it first holds to be the committed one. Linux still runs both. No test is left out on any system: what those three
+  hold is held there by that step, but for the count of the cases compared, which no system changes and Linux holds.
+- **R6.7c starts, in the place of pair B's builder** (22:55 UTC). A conversation runs since `916653fcf` on
+  `rust-work/r64b-studying`, and every slice left of R6 waits for the tools behind it. Pair B's five redesigns stand on their
+  branches until the rewrite is complete, so that session has nothing to build that may merge now, and the count stays at 23.
+  What critic A finds in its mend of B624 goes to the hunter of the pages, who wrote the rule it widens.
+- **Typing in the card search is answered one way.** Two branches had each moved the search off the letter: one waited for the
+  typing to stop, one searched on a thread of its own as well. The second stays, and takes from the first that Enter, an arrow or
+  a chord on the builder acts on what is typed now, where Kotlin acts on what it had found before.
+- **A share of the wrong ports gets ninety minutes instead of forty-five** (2026-12-23). A share took between 26 and 45
+  minutes by the machine it was given, and three of twelve were cut off at the end on `rust-work/r67b-apps`' run 51454216421,
+  which has the wrong ports of one slice more. Nothing they check changes. It comes with the next batch.
+- **The tools of Ai are ported by two sessions at once** (2026-12-23), one from each end of the table in
+  `docs/rust/handoff/rust-work-r67c.md`, since the policy in front of them and the shape of a group stand and are proved.
+- **The two Kotlin patches ship as one, 1.3.2 and v1.5.8** (23:50 UTC). Run 51454334722 is red, and the fault is in the
+  workflow. To save link time I had set the test builds to keep line tables alone, and a crash's fingerprint reads the crate
+  and the module out of the names in a backtrace, which such a build shortens. The test that holds the fingerprint failed on
+  Linux, as it should. The job builds with no debug information instead, where the names are whole, and that was tried here at
+  CI's own settings first. By the time a new run has ended the second patch is ready too, so kai updates every device once, and
+  no version is out that still deletes by sync what it could not read (B198, B199).
+- **Nothing the app ships has line tables**: the release profile sets no debug information, and the APK keeps the names of the
+  workspace's own functions. If one is ever added, `frames.rs` must read the linkage names.
+- **Android's SDK licence waits for kai** (2026-12-24, the lead's mistake). The entry of 22 December says that no cloud session
+  accepts a licence for kai. A day later the lead wrote `studio-setup.sh`, which recorded it as accepted, and told every
+  builder to run it; kai had not been asked. A reviewer found the two entries at odds. The script now stops where the licence
+  is not accepted already. Until kai answers, no cloud session uses an SDK it got that way: `:neue`'s tests and the Android
+  build come from CI, which has its own, and reference pictures wait. What was built and drawn before stands as evidence.
+  The lead's own machine is one of them: a helper of the lead's accepted every licence there on 15 December, and
+  `:neue`'s tests, the reference pictures and Android's lints were run with it until 24 December. Three other sessions
+  accepted licences themselves, and four fetched Android's native kit (the NDK) straight from Google, which shows no prompt
+  but comes under the same terms. All of it is unused now and part of the question.
+- **Neither `:neue`'s desktop tests nor the reference pictures need Android's SDK** (2026-12-24, critic A's finding). With no
+  SDK, no NDK and no licence file on its machine it ran both from Google's public library server alone, which asks nobody to
+  accept anything, and a picture it drew is the kept one to the byte. `tools/rewrite/neue-tests.sh` does it and refuses where an
+  SDK would be picked up, and `studio-setup.sh` is gone. Only what is built for Android itself still needs the SDK, and that
+  comes from CI: the question to kai is smaller than it was, and nothing waits on the answer.
+- **A take is recorded by FFmpeg as a program beside the app** (R7.7d). The rewrite starts it by its full path in the app's own
+  folder and never by a name on the PATH, reads what it prints as untrusted, ships the notices Kotlin's app ships with it, and
+  uses the system's H.264 or VP9, never the OpenH264 some builds carry.
+- **Ai World is joined with its fields on the window's own caret** (R7.6b, 2026-12-24). The Editor, the Terminal and Thoughts had
+  a caret, choosing and undo of their own; they now use the one every other field has, and the Editor lays out only the lines near
+  what is in view, so a caret far down a long file is still the whole file's.

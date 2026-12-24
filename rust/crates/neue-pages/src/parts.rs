@@ -21,7 +21,12 @@ const HEADED: f32 = 600.0;
 
 /// Whether a page's head stands on the page: a phone's, whose bar names the page, and a narrow window's.
 pub(crate) fn headed(kit: &Kit, app: &App, room: Room) -> bool {
-    app.builder.form.phone() || (room.width as f32 / kit.density) < HEADED
+    headed_under(kit, app, room, HEADED)
+}
+
+/// The same for a page whose actions need more of the bar: on the page under `least` dp.
+pub(crate) fn headed_under(kit: &Kit, app: &App, room: Room, least: f32) -> bool {
+    app.builder.form.phone() || (room.width as f32 / kit.density) < least
 }
 
 /// `PageHeader` where no bar has it: its subject, its detail, then its actions, wrapping.

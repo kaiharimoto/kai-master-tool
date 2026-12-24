@@ -121,6 +121,7 @@ private fun VersionList(h: NeueHolders, deckId: String, r: VersionsRead, onDismi
                         Action("Put it back on the builder", {
                             scope.launch {
                                 if (state.deckId != deckId) {
+                                    if (!state.keepStanding()) return@launch
                                     state.load(deckId)
                                     snapshotFlow { state.deckId }.first { it == deckId }
                                 }

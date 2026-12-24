@@ -331,9 +331,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-tiers",
         file: TIERS,
-        from: "        || path.is_some_and(|p| lang(p) == Some(LANG_PY))\n",
+        from: "        || path.is_some_and(|p| runs_in(p) == Some(LANG_PY))\n",
         to: "",
         what: "a .py path not judged as Python",
+    },
+    Mutant {
+        lane: "ai-tiers",
+        file: TIERS,
+        from: "lang(safe(raw).as_deref().unwrap_or_else(|| kotlin::trim(raw)))",
+        to: "lang(kotlin::trim(raw))",
+        what: "a path judged as it was written, not as the file it opens",
+    },
+    Mutant {
+        lane: "ai-tiers",
+        file: TIERS,
+        from: "lang(safe(raw).as_deref().unwrap_or_else(|| kotlin::trim(raw)))",
+        to: "lang(safe(raw).as_deref().unwrap_or_default())",
+        what: "a path that opens no file judged as no script",
     },
     Mutant {
         lane: "ai-tiers",

@@ -420,14 +420,20 @@ impl Sheet<'_> {
             skia_safe::textlayout::TextAlign::Left,
         );
         let plot = self.plot(axis, (open, None), (draw, None));
-        let wide = self.px(if self.phone { 120.0 } else { 280.0 });
+        let down = self.px(8.0);
+        let round = vec![Modifier::FillMaxWidth, Modifier::Padding(0, down, 0, down)];
+        // A phone's row is too narrow for the three beside each other: its words were cut to a letter.
+        if self.phone {
+            let plot = plot.outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(ROW))]);
+            return self.column(2.0, vec![label, self.words(&words), self.quiet(&note), plot]).outside(round);
+        }
+        let wide = self.px(280.0);
         let row = vec![
             label.outside(vec![Modifier::Width(self.px(180.0))]),
             self.column(0.0, vec![self.lines(&words, false, 2), self.lines(&note, true, 2)]).weighted(1.0, true),
             plot.outside(vec![Modifier::Width(wide), Modifier::Height(self.px(ROW))]),
         ];
-        let down = self.px(8.0);
-        self.row(16.0, row).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, down, 0, down)])
+        self.row(16.0, row).outside(round)
     }
 
     /// `PartnersSection`: the cards that tell the two apart, then, on a press, every card held with them.

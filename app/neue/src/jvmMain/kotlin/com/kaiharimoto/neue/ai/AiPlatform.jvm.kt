@@ -79,7 +79,7 @@ class SecretFileStore(private val file: File) {
         val text = file.readText()
         if (text.isBlank()) return@runCatching emptyMap()
         json.parseToJsonElement(text).jsonObject.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap()
-    }
+    }.recoverCatching { throw IOException(UNREAD) }
 
     @Synchronized
     private fun write(values: Map<String, String>) {
@@ -100,16 +100,21 @@ class SecretFileStore(private val file: File) {
     @Synchronized
     fun put(key: String, value: String): Result<Unit> = read().fold(
         onSuccess = { runCatching { write(it + (key to value)) } },
-        onFailure = { Result.failure(IOException("The keys file could not be read, so it was not written: ${it.message}", it)) },
+        onFailure = { Result.failure(IOException("$UNREAD, so it was not written")) },
     )
 
     @Synchronized
     fun remove(key: String): Result<Unit> = read().fold(
         onSuccess = { runCatching { write(it - key) } },
-        onFailure = { Result.failure(IOException("The keys file could not be read, so it was not written: ${it.message}", it)) },
+        onFailure = { Result.failure(IOException("$UNREAD, so it was not written")) },
     )
 
     fun values(): Collection<String> = read().getOrDefault(emptyMap()).values
+
+    private companion object {
+        /** All that is said of a file that does not read. */
+        const val UNREAD = "The keys file could not be read"
+    }
 }
 
 actual object AiDesk {

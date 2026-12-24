@@ -50,6 +50,7 @@ class CardRepository(
     private val clock: () -> Long,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    private val patience = Patience()
 
     private val _index = MutableStateFlow(CardIndex.EMPTY)
     val index: StateFlow<CardIndex> = _index.asStateFlow()
@@ -62,7 +63,7 @@ class CardRepository(
 
     /** Loads the cached pool into memory. Safe to call on every app start. */
     suspend fun loadFromCache(): CardIndex = withContext(ioDispatcher) {
-        val cards = database.cardQueries.selectAll().executeAsList().map(CardMapper::toDomain)
+        val cards = patience.read { database.cardQueries.selectAll().executeAsList() }.map(CardMapper::toDomain)
         stored = cards
         build()
     }
@@ -83,21 +84,21 @@ class CardRepository(
     }
 
     suspend fun status(): CardPoolStatus = withContext(ioDispatcher) {
-        val state = database.cardQueries.selectSyncState().executeAsOneOrNull()
+        val state = patience.read { database.cardQueries.selectSyncState().executeAsOneOrNull() }
         CardPoolStatus(
-            cardCount = database.cardQueries.countAll().executeAsOne().toInt(),
+            cardCount = patience.read { database.cardQueries.countAll().executeAsOne() }.toInt(),
             lastSyncEpochMs = state?.lastSyncEpochMs,
         )
     }
 
     /** What was written down about the pool when it was fetched; null for a pool fetched before that was kept. */
     suspend fun record(): PoolRecord? = withContext(ioDispatcher) {
-        val stored = database.preferenceQueries.selectByKey(PoolRecord.KEY).executeAsOneOrNull() ?: return@withContext null
+        val stored = patience.read { database.preferenceQueries.selectByKey(PoolRecord.KEY).executeAsOneOrNull() } ?: return@withContext null
         runCatching { recordJson.decodeFromString(PoolRecord.serializer(), stored) }.getOrNull()
     }
 
     private suspend fun keep(record: PoolRecord) = withContext(ioDispatcher) {
-        database.preferenceQueries.upsert(PoolRecord.KEY, recordJson.encodeToString(PoolRecord.serializer(), record))
+        patience.write { database.preferenceQueries.upsert(PoolRecord.KEY, recordJson.encodeToString(PoolRecord.serializer(), record)) }
     }
 
     /**
@@ -174,7 +175,7 @@ class CardRepository(
             return SyncResult.Failed("The card database returned no cards.", current.cardCount)
         }
 
-        withContext(ioDispatcher) { replaceAll(cards) { done -> onProgress(PoolProgress.Saving(done, cards.size)) } }
+        withContext(ioDispatcher) { patience.write { replaceAll(cards) { done -> onProgress(PoolProgress.Saving(done, cards.size)) } } }
         keep(PoolRecord(version = version, bytes = if (received > 0) received else record?.bytes ?: 0, misc = true))
         loadFromCache()
         return SyncResult.Updated(cards.size, version)

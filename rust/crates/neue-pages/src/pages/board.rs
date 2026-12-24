@@ -18,7 +18,7 @@ use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::siding::board_fit::{self, Board, Fit};
 use neue_core::siding::deck_siding::{SidePlan, Turn, can_in, can_out, marks, ordinals};
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Along, Bias, Modifier, Node, kotlin_round};
+use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
@@ -39,6 +39,10 @@ const EXTRA: &str = "siding:extra";
 const GAP: f32 = 4.0;
 const SECTION_GAP: f32 = 16.0;
 const HEADER: f32 = 28.0;
+/// The board's width, in dp, under which it is a phone's, its sections one under another.
+const NARROW: f32 = 600.0;
+/// The width, in dp, under which the switches of a board with its Side Deck beside it have a line of their own.
+const SWITCHES: f32 = 720.0;
 const PIECE_GAP: f32 = 20.0;
 const FRAME: f32 = 3.0;
 const MOST: f32 = 150.0;
@@ -423,6 +427,18 @@ fn count(n: usize) -> i32 {
 /// The board fitted whole to `room` pixels, the Side Deck beside the Main Deck.
 pub(super) fn fitted(on: &Siding<'_>, room: (i32, i32)) -> Node {
     let b = Drawing::of(on);
+    // A tablet's heading has no room for the switches, which wrapped out of its one line: they stand over the board.
+    if (room.0 as f32) < on.kit.density * SWITCHES {
+        let controls = b.controls();
+        let taken = measure(&controls, Constraints::up_to(room.0, INFINITY)).bounds.height;
+        let under = beside(on, &b, (room.0, (room.1 - taken).max(0)), None);
+        return Node::column(0, Bias::START, vec![controls, under]);
+    }
+    beside(on, &b, room, Some(b.controls()))
+}
+
+/// The Main Deck and the Side Deck beside it, `switches` in the heading.
+fn beside(on: &Siding<'_>, b: &Drawing<'_>, room: (i32, i32), switches: Option<Node>) -> Node {
     let kit = on.kit;
     let room = (room.0 as f32 / kit.density, room.1 as f32 / kit.density);
     let extra = if b.shows_extra { count(b.extra.cards.len()) } else { 0 };
@@ -457,17 +473,21 @@ pub(super) fn fitted(on: &Siding<'_>, room: (i32, i32)) -> Node {
         tab,
         ..plain
     });
-    let headed = |header: Node, under: Node| {
-        let header = header.outside(vec![Modifier::Height(kit.px(HEADER))]);
+    // A heading takes what the Side Deck beside it leaves, or on an upright tablet it pushes the Side Deck out.
+    let side_wide = (fit.card + GAP) * fit.side_columns as f32 - GAP;
+    let headed = |header: Node, under: Node, most: i32| {
+        let header = header.outside(vec![Modifier::WidthIn(0, most), Modifier::Height(kit.px(HEADER))]);
         Node::column(0, Bias::START, vec![header, under])
     };
+    let most = kit.px((room.0 - SECTION_GAP - side_wide).max(0.0));
     let hint = format!("to side out, {}", b.when());
-    let main = b.header("Main Deck", &hint, b.main.cards.len(), Some(b.controls()));
-    let mut left = vec![headed(main, b.main_grid(&layout, fit.card, tab))];
+    let main = b.header("Main Deck", &hint, b.main.cards.len(), switches);
+    let mut left = vec![headed(main, b.main_grid(&layout, fit.card, tab), most)];
     let card = kit.px(fit.card);
     if b.shows_extra {
         let extra = b.header("Extra Deck", "to side out", b.extra.cards.len(), None);
-        left.push(headed(extra, b.rows(&b.extra, usize::try_from(layout.columns).unwrap_or(1), card)));
+        let under = b.rows(&b.extra, usize::try_from(layout.columns).unwrap_or(1), card);
+        left.push(headed(extra, under, most));
     }
     let side = b.header("Side Deck", "to bring in", b.side.cards.len(), None);
     let under = if b.side.cards.is_empty() {
@@ -476,7 +496,7 @@ pub(super) fn fitted(on: &Siding<'_>, room: (i32, i32)) -> Node {
         b.side_columns(usize::try_from(fit.rows()).unwrap_or(1), card)
     };
     let gap = kit.px(SECTION_GAP);
-    Node::row(gap, Bias::START, vec![Node::column(gap, Bias::START, left), headed(side, under)])
+    Node::row(gap, Bias::START, vec![Node::column(gap, Bias::START, left), headed(side, under, INFINITY)])
 }
 
 /// The board's sections one under another, `width` pixels wide, as tall as they come.
@@ -491,7 +511,7 @@ pub(super) fn stacked(on: &Siding<'_>, width: i32) -> Node {
     let main = (room - GAP * (columns - 1.0) - b.piece_gap() * layout.span_x() as f32) / columns;
     let main = main.min(STACKED_MOST);
     // Fifteen across is the desk's; on a phone that is a card no finger can press.
-    let narrow = room < 600.0;
+    let narrow = room < NARROW;
     let across = if narrow { 10 } else { 15 };
     let small = kit.px(((room - GAP * (across - 1) as f32) / across as f32).min(main));
     let hint = format!("to side out, {}", b.when());

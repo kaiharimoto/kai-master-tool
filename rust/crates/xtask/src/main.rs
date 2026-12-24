@@ -9,6 +9,7 @@
 //!   map, library, stress result and puzzle answer held; built in release.
 //! - `deps`: every dependency's licence, no network crate before its stage, no UI toolkit before one is chosen, and
 //!   no name of the Kotlin app's.
+//! - `notices [--check]`: who wrote what the app is built with, and their licences, written into `packaging/`, or checked.
 //! - `mutants [--lane <name>[,<name>…]] [--shard <i>/<n>]`: every wrong port a lane lists, built and held to failing
 //!   that lane; a share of them with `--shard`, so CI runs the shares side by side.
 //! - `specimen [--fresh <folder>] [--candidate <folder> --require <class>] [--rank <report>...]`: Kotlin's picture of
@@ -40,6 +41,7 @@ mod kit_page;
 mod ladder;
 mod mapper;
 mod mutants;
+mod notices;
 mod packaging;
 mod parity;
 mod specimen;
@@ -75,6 +77,7 @@ cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo run --release -p xtask -- ladder-gate --trace <folder> [--min-games <n>] [--min-cues <n>] [--min-decisions <n>] [--jobs <n>]
 cargo run --release -p xtask -- mapper-gate --trace <folder> [--min-hands <n>] [--min-moves <n>] [--jobs <n>] [--show <n>]
 cargo xtask deps
+cargo xtask notices [--check]
 cargo xtask mutants [--lane <name>[,<name>...]] [--shard <i>/<n>]
 cargo xtask tables [--check]
 cargo xtask exchange --write <folder> | --read <folder>
@@ -93,6 +96,7 @@ fn main() -> ExitCode {
         Some("ladder-gate") => ladder::run(&args[1..]),
         Some("mapper-gate") => mapper::run(&args[1..]),
         Some("deps") => deps::run(&args[1..]),
+        Some("notices") => notices::run(&args[1..]),
         Some("mutants") => mutants::run(&args[1..]),
         Some("specimen") => specimen::run(&args[1..]),
         Some("tables") => tables::run(&args[1..]),

@@ -70,7 +70,7 @@ fn word<'a>(o: Option<&'a Object>, key: &str) -> Option<&'a str> {
 ///
 /// Why it said nothing, in words for the person.
 pub fn read(status: i32, body: &str) -> Result<String, String> {
-    let root = json::parse(body).ok();
+    let root = json::parse_strict(body).ok();
     let root = root.as_ref().and_then(Element::as_object);
     let error = root.and_then(|r| r.get("error")).and_then(Element::as_object);
     if !(200..=299).contains(&status) || error.is_some() {
@@ -129,7 +129,7 @@ static VERSION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"gemini-(\d+(?:\.
 
 /// The models of a key's list that write text; none when the list does not read.
 fn names(list: &str) -> Vec<String> {
-    let read = json::parse(list).ok();
+    let read = json::parse_strict(list).ok();
     let Some(Element::Array(models)) = read.as_ref().and_then(Element::as_object).and_then(|r| r.get("models")) else {
         return Vec::new();
     };

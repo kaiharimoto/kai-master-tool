@@ -19,6 +19,18 @@ class MarkdownMemoTest {
         "",
     )
 
+    /** A row of any number of columns is read, on a thread of an ordinary size. */
+    @Test
+    fun aTableOfVeryManyColumnsIsRead() {
+        val n = 100_000
+        val text = "|" + "a|".repeat(n) + "\n|" + "---|".repeat(n) + "\n|" + "1|".repeat(n)
+        val table = ChatMarkdown.parse(text).single() as Block.Table
+        assertEquals(n, table.header.size)
+        assertEquals(n, table.align.size)
+        assertEquals(text, ChatMarkdown.settled(text))
+        assertTrue(ChatMarkdown.parse("a|b\n|" + "---|".repeat(n) + "x|") .none { it is Block.Table })
+    }
+
     @Test
     fun everyPrefixParsesAsTheWhole() {
         for (sample in samples) {

@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.lounge
 
-import java.net.InetAddress
-import java.net.Socket
 import com.kaiharimoto.mastertool.core.ai.remote.DoorThrottle
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAddress
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
@@ -21,7 +19,7 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.header
 import io.ktor.server.request.host
-import io.ktor.server.request.receiveText
+import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
@@ -31,28 +29,32 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
+import io.ktor.utils.io.readRemaining
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.InetAddress
+import java.net.Socket
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.io.readByteArray
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The Lounge's door on kai's computer (`docs/LOUNGE.md`): a small web server on 127.0.0.1 — Cloudflare's tunnel
@@ -68,7 +70,7 @@ import java.util.zip.GZIPOutputStream
 class LoungeServer(
     private val host: LoungeHost,
     /** The passcode's hash (`LoungeAuth.hash`), read each time: kai may change it while the Lounge is open. */
-    private val passcodeHash: () -> String?,
+    private val passcodeHash: () -> Result<String?>,
     /** The pool for the page: every card, as the builder knows them. */
     private val pool: () -> List<Card>,
     /** An original artwork on disk, when the art library has it. */
@@ -135,7 +137,14 @@ class LoungeServer(
                     val session = withContext(Dispatchers.Main) {
                         host.open(out = { w -> out.trySend(LoungeCodec.encode(w)) }, close = { out.close() })
                     }
-                    val writer = launch { for (text in out) send(Frame.Text(text)) ; close() }
+                    val writer = launch {
+                        for (text in out) {
+                            // The passcode was changed meanwhile: the browser is let go of, and asks for the new one.
+                            if (!signedIn(call)) break
+                            send(Frame.Text(text))
+                        }
+                        close()
+                    }
                     var budget = BURST
                     var since = System.currentTimeMillis()
                     try {
@@ -146,6 +155,7 @@ class LoungeServer(
                             budget = minOf(BURST.toDouble(), budget + (now - since) * RATE / 1000.0).toInt().also { since = now }
                             if (budget <= 0) continue
                             budget--
+                            if (!signedIn(call)) break
                             val w = LoungeCodec.decode(frame.readText()) ?: continue
                             withContext(Dispatchers.Main) { session.hear(w) }
                         }
@@ -226,8 +236,11 @@ class LoungeServer(
     private suspend fun enter(call: ApplicationCall) {
         val who = from(call)
         waitMs(who, System.currentTimeMillis()).takeIf { it > 0 }?.let { return tooMany(call, it) }
-        val hash = passcodeHash() ?: return call.respondText("The Lounge has no passcode set", status = HttpStatusCode.ServiceUnavailable)
-        val given = runCatching { Json.parseToJsonElement(call.receiveText().take(1024)).jsonObject["passcode"]?.jsonPrimitive?.content }.getOrNull().orEmpty()
+        val hash = passcode() ?: return call.respondText("The Lounge has no passcode set", status = HttpStatusCode.ServiceUnavailable)
+        // A passcode is a line: no more than that is read of what was sent.
+        val sent = call.receiveChannel().readRemaining(ENTER_MOST + 1L).readByteArray()
+        if (sent.size > ENTER_MOST) return call.respondText("That is too long for a passcode", status = HttpStatusCode.PayloadTooLarge)
+        val given = runCatching { Json.parseToJsonElement(sent.decodeToString()).jsonObject["passcode"]?.jsonPrimitive?.content }.getOrNull().orEmpty()
         // A crowd of checks at once: no more than WAITING queue for the two PBKDF2s, and each asks the gate again once
         // its turn comes, so the wrong ones counted meanwhile stop it before any work is done.
         if (waiting.incrementAndGet() > WAITING) {
@@ -254,7 +267,7 @@ class LoungeServer(
         }
         synchronized(gate) { gate.passed(who) }
         val token = ByteArray(32).also(random::nextBytes).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-        synchronized(sessions) { sessions.add(Sha256.hex(token), now) }
+        synchronized(sessions) { sessions.add(session(token, hash), now) }
         // Secure through the tunnel (https); a LAN visit is plain http, where a Secure cookie would never come back.
         val secure = call.request.header("X-Forwarded-Proto") == "https" || call.request.header("CF-Visitor")?.contains("https") == true
         call.response.header(HttpHeaders.SetCookie, "$COOKIE=$token; Path=/; HttpOnly; SameSite=Strict; Max-Age=${60 * 60 * 24 * 30}" + if (secure) "; Secure" else "")
@@ -272,9 +285,21 @@ class LoungeServer(
     }
 
     private fun signedIn(call: ApplicationCall): Boolean {
-        val hash = call.request.cookies[COOKIE]?.let { Sha256.hex(it) } ?: return false
-        return synchronized(sessions) { sessions.has(hash, System.currentTimeMillis()) }
+        val token = call.request.cookies[COOKIE] ?: return false
+        val session = session(token, passcode() ?: return false)
+        return synchronized(sessions) { sessions.has(session, System.currentTimeMillis()) }
     }
+
+    @Volatile private var lastPasscode: String? = null
+
+    /**
+     * The passcode's hash in force, null when there is none. A keys file that could not be read just now is no word that it
+     * changed: the last one read stands, so nobody is put out in the middle of a duel.
+     */
+    private fun passcode(): String? = passcodeHash().onSuccess { lastPasscode = it }.getOrElse { lastPasscode }
+
+    /** What is kept of a cookie: its hash with the passcode it was given for, so a new passcode asks everyone for it again. */
+    private fun session(token: String, passcode: String): String = Sha256.hex("$token\n$passcode")
 
     /** A WebSocket opened by this page, not by another site the friend has open. */
     private fun sameOrigin(call: ApplicationCall): Boolean {
@@ -372,6 +397,8 @@ class LoungeServer(
         const val NO_PAGE = "The Lounge's page is not in this build of Neue. kai's released installers carry it."
         private val COMPRESS = setOf("wasm", "mjs", "js", "html", "json", "ttf")
         private const val COOKIE = "lounge"
+        /** The most bytes read of a passcode sent. */
+        private const val ENTER_MOST = 1024
         /** Messages a socket may send at once, and a second after that. */
         private const val BURST = 40
         private const val RATE = 15

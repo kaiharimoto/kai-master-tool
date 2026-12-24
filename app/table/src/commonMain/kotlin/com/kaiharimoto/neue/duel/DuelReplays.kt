@@ -288,6 +288,7 @@ class DuelReplays(private val d: Duels) {
         d.attacking = null
         d.game = Replays.branch(r.record, r.at)
         origin = r.id to r.at
+        d.network.dealt()
         closeReplay()
         d.picking.clearSelection()
         d.save()

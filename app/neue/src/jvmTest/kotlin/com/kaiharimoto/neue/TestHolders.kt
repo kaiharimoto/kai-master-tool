@@ -16,6 +16,7 @@ import com.kaiharimoto.mastertool.core.data.CardRepository
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
 import com.kaiharimoto.mastertool.core.data.DeckRepository
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
+import com.kaiharimoto.mastertool.core.data.Unread
 import com.kaiharimoto.mastertool.core.db.MasterToolDatabase
 import com.kaiharimoto.mastertool.core.cards.BanlistDoc
 import com.kaiharimoto.mastertool.core.cards.LimitationList
@@ -66,6 +67,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -112,10 +114,28 @@ import kotlin.test.assertTrue
  * and `BackupRoundTripTest` backs up and restores.
  */
 internal object TestHolders {
-    /** [webClient]: Ai's web tools' client, offline unless a test hands one of its own (a recording engine). */
-    fun make(scope: CoroutineScope, updates: NeueUpdates? = null, webClient: (() -> KtorClient)? = null): NeueHolders {
+    /**
+     * [webClient]: Ai's web tools' client, offline unless a test hands one of its own (a recording engine). [picked]: the file
+     * its Import finds. [opened] is handed the database, for a test that has it refuse a write; [library] is what the decks are
+     * read and written on, for a test that holds one up. [stored]: what the preference rows hold as the app is opened, by key,
+     * and [unread] where one that does not read is kept. [under]: the database, to be written to beneath the app.
+     */
+    fun make(
+        scope: CoroutineScope,
+        updates: NeueUpdates? = null,
+        webClient: (() -> KtorClient)? = null,
+        picked: ImportedFile? = null,
+        opened: (JdbcSqliteDriver) -> Unit = {},
+        library: CoroutineDispatcher = Dispatchers.IO,
+        stored: Map<String, String> = emptyMap(),
+        unread: Unread = Unread.NOWHERE,
+        under: (MasterToolDatabase) -> Unit = {},
+    ): NeueHolders {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
+        opened(driver)
         val database = DatabaseFactory.create { driver }
+        under(database)
+        stored.forEach { (key, text) -> database.preferenceQueries.upsert(key, text) }
         database.transaction {
             listOf(
                 Seed(14558127, "Ash Blossom & Joyous Spring", "Effect Monster", "effect", alts = listOf(14558128)),
@@ -140,10 +160,10 @@ internal object TestHolders {
         val offline = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
         val deps = AppDependencies(
             cardRepository = CardRepository(database = database, api = YgoProDeckApi(offline), clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
-            deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
-            preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO),
+            deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = library, unread = unread),
+            preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO, unread = unread),
             fileAccess = object : DeckFileAccess {
-                override suspend fun importDeck(): ImportedFile? = null
+                override suspend fun importDeck(): ImportedFile? = picked
                 override suspend fun exportDeck(suggestedName: String, content: String) = false
                 override suspend fun shareDeck(suggestedName: String, content: String) = Unit
             },

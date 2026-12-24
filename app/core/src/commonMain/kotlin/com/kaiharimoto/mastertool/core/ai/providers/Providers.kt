@@ -305,10 +305,31 @@ object Providers {
      * mistake kai hit in v1.3.28's setup.
      */
     fun isThisDevice(url: String): Boolean {
-        val host = url.trim().lowercase().substringAfter("://").substringBefore('/').let {
-            if (it.startsWith("[")) it.substringBefore(']').removePrefix("[") else it.substringBefore(':')
+        val host = host(url.trim().lowercase().substringAfter("://")) ?: return false
+        return host == "localhost" || host == "::1" || ipv4(host)?.first() == 127
+    }
+
+    /**
+     * The host an address beginning with [rest] (its scheme taken off) is on, as every client reads it: up to the first `/`,
+     * `?` or `#`, its port left off. Null for one with a name before its host, a backslash or a space, which clients read
+     * differently.
+     */
+    private fun host(rest: String): String? {
+        val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+        if (authority.any { it == '@' || it == '\\' || it == '%' || it.isWhitespace() || it.isISOControl() }) return null
+        if (authority.startsWith("[")) {
+            val after = authority.substringAfter(']', "?")
+            val port = after.isEmpty() || (after[0] == ':' && after.drop(1).all { it in '0'..'9' })
+            return authority.substringBefore(']').removePrefix("[").takeIf { ':' in it && port }
         }
-        return host == "localhost" || host == "::1" || host.startsWith("127.")
+        return authority.substringBefore(':')
+    }
+
+    /** The four numbers of [host] when it is an address in numbers, written plainly: no other digits, none begun with a 0. */
+    private fun ipv4(host: String): List<Int>? {
+        val parts = host.split('.')
+        if (parts.size != 4 || parts.any { p -> p.length !in 1..3 || p.any { it !in '0'..'9' } || (p.length > 1 && p[0] == '0') }) return null
+        return parts.map { it.toInt() }.takeIf { all -> all.all { it <= 255 } }
     }
 
     /**
@@ -328,11 +349,9 @@ object Providers {
         val u = url.trim().lowercase()
         if (u.startsWith("https://")) return true
         if (!u.startsWith("http://")) return false
-        val host = u.removePrefix("http://").substringBefore('/').substringBefore(':').removePrefix("[").removeSuffix("]")
+        val host = host(u.removePrefix("http://")) ?: return false
         if (host == "localhost" || host == "::1" || host.endsWith(".local") || host.endsWith(".lan") || host.endsWith(".home.arpa")) return true
-        val parts = host.split('.').mapNotNull { it.toIntOrNull() }
-        if (parts.size != 4) return false
-        val (a, b) = parts
+        val (a, b) = ipv4(host) ?: return false
         return a == 127 || a == 10 || (a == 192 && b == 168) || (a == 172 && b in 16..31) || (a == 100 && b in 64..127) || (a == 169 && b == 254)
     }
 

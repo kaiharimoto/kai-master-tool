@@ -8,7 +8,10 @@ import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 
 /**
@@ -20,34 +23,59 @@ import kotlinx.serialization.json.Json
  * row in a table the database already has costs nothing and works everywhere.
  *
  * A settings file that cannot be read is never a reason to fail — the defaults
- * are always a usable answer, so a corrupt document is replaced rather than
- * surfaced.
+ * are always a usable answer. The document itself is kept first ([Unread]), and
+ * one that could not be kept is never written over.
  */
 class PreferencesRepository(
     private val database: MasterToolDatabase,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val unread: Unread = Unread.NOWHERE,
 ) {
+    private val patience = Patience()
+
+    /** The rows that hold a document which neither read nor could be kept elsewhere: nothing is written over them. */
+    private val held = MutableStateFlow(emptySet<String>())
+
+    /** The rows looked at since the app was opened: one written before it was ever read is looked at first. */
+    private val seen = MutableStateFlow(emptySet<String>())
+
+    /** What the row [key] holds as [read] reads it; null where there is none, or none that reads, and that one is kept first. */
+    private suspend fun <T : Any> stored(key: String, read: (String) -> T?): T? =
+        look(key, patience.read { row(key) }, read)
+
+    private fun row(key: String) = database.preferenceQueries.selectByKey(key).executeAsOneOrNull()
+
+    private fun <T : Any> look(key: String, text: String?, read: (String) -> T?): T? {
+        val out = text?.takeIf { it.isNotBlank() }?.let(read)
+        val safe = out != null || text.isNullOrBlank() || unread.keep(key, text)
+        held.update { if (safe) it - key else it + key }
+        seen.update { it + key }
+        return out
+    }
+
+    private suspend fun <T : Any> write(key: String, read: (String) -> T?, text: String) = patience.write {
+        if (key !in seen.value) look(key, row(key), read)
+        if (key !in held.value) database.preferenceQueries.upsert(prefKey = key, prefValue = text)
+    }
 
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
 
-    suspend fun load(): UiPreferences = withContext(ioDispatcher) {
-        val stored = database.preferenceQueries.selectByKey(KEY).executeAsOneOrNull()
-            ?: return@withContext UiPreferences.DEFAULT
+    private fun <T : Any> reading(of: KSerializer<T>): (String) -> T? = { runCatching { json.decodeFromString(of, it) }.getOrNull() }
 
-        runCatching { json.decodeFromString(UiPreferences.serializer(), stored) }
-            .getOrElse { UiPreferences.DEFAULT }
-            .sanitised()
+    private val classic = reading(UiPreferences.serializer())
+    private val neue = reading(NeuePreferences.serializer())
+    private val webs = reading(WebLibrary.serializer())
+
+    suspend fun load(): UiPreferences = withContext(ioDispatcher) {
+        (stored(KEY, classic) ?: UiPreferences.DEFAULT).sanitised()
     }
 
     suspend fun save(preferences: UiPreferences) {
         withContext(ioDispatcher) {
-            database.preferenceQueries.upsert(
-                prefKey = KEY,
-                prefValue = json.encodeToString(UiPreferences.serializer(), preferences.sanitised()),
-            )
+            write(KEY, classic, json.encodeToString(UiPreferences.serializer(), preferences.sanitised()))
         }
     }
 
@@ -56,20 +84,13 @@ class PreferencesRepository(
      * a new row, not a new schema. Unreadable reads as the defaults, as above.
      */
     suspend fun loadNeue(): NeuePreferences = withContext(ioDispatcher) {
-        val stored = database.preferenceQueries.selectByKey(NeuePreferences.KEY).executeAsOneOrNull()
-            ?: return@withContext NeuePreferences.DEFAULT
-
-        runCatching { json.decodeFromString(NeuePreferences.serializer(), stored) }
-            .getOrElse { NeuePreferences.DEFAULT }
+        (stored(NeuePreferences.KEY, neue) ?: NeuePreferences.DEFAULT)
             .sanitised()
     }
 
     suspend fun saveNeue(preferences: NeuePreferences) {
         withContext(ioDispatcher) {
-            database.preferenceQueries.upsert(
-                prefKey = NeuePreferences.KEY,
-                prefValue = json.encodeToString(NeuePreferences.serializer(), preferences.sanitised()),
-            )
+            write(NeuePreferences.KEY, neue, json.encodeToString(NeuePreferences.serializer(), preferences.sanitised()))
         }
     }
 
@@ -79,17 +100,12 @@ class PreferencesRepository(
      * the decks themselves are safe in the deck table, and show in the library.
      */
     suspend fun loadWebs(): WebLibrary = withContext(ioDispatcher) {
-        val stored = database.preferenceQueries.selectByKey(WebLibrary.KEY).executeAsOneOrNull()
-            ?: return@withContext WebLibrary.EMPTY
-        runCatching { json.decodeFromString(WebLibrary.serializer(), stored) }.getOrElse { WebLibrary.EMPTY }
+        stored(WebLibrary.KEY, webs) ?: WebLibrary.EMPTY
     }
 
     suspend fun saveWebs(library: WebLibrary) {
         withContext(ioDispatcher) {
-            database.preferenceQueries.upsert(
-                prefKey = WebLibrary.KEY,
-                prefValue = json.encodeToString(WebLibrary.serializer(), library),
-            )
+            write(WebLibrary.KEY, webs, json.encodeToString(WebLibrary.serializer(), library))
         }
     }
 
@@ -99,16 +115,12 @@ class PreferencesRepository(
      * forgivingly ([PrepCodec]): a broken row opens an empty page, not a crash.
      */
     suspend fun loadPrep(): PrepDoc = withContext(ioDispatcher) {
-        val stored = database.preferenceQueries.selectByKey(PrepDoc.KEY).executeAsOneOrNull()
-        PrepCodec.decode(stored)
+        stored(PrepDoc.KEY, PrepCodec::read) ?: PrepDoc.EMPTY
     }
 
     suspend fun savePrep(doc: PrepDoc) {
         withContext(ioDispatcher) {
-            database.preferenceQueries.upsert(
-                prefKey = PrepDoc.KEY,
-                prefValue = PrepCodec.encode(doc),
-            )
+            write(PrepDoc.KEY, PrepCodec::read, PrepCodec.encode(doc))
         }
     }
 
