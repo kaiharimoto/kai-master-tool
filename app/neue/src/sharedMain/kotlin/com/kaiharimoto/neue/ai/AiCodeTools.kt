@@ -342,8 +342,9 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
             if (same != null && same.by != BoardPreset.AI) return fail("“$label” is the person's preset: name the package's differently.")
             val (query, problems) = MapperTools.query(fields, BoardPreset()) { w -> (CardWords.resolve(w, h.builder.index) as? Resolved.Found)?.card?.id?.value }
             if (problems.isNotEmpty()) return fail("Its Mapper preset does not read: " + problems.joinToString("; "))
-            m.putAiPreset(query.copy(id = same?.id ?: "", name = label, why = "Ai's code ${r.p.name}@${r.p.version}: ${r.p.summary}".take(200)))?.join()
-            if (m.presets.presets.none { it.name.equals(label, ignoreCase = true) }) return fail(m.said ?: "The Mapper's preset could not be kept.")
+            val made = query.copy(id = same?.id ?: "", name = label, why = "Ai's code ${r.p.name}@${r.p.version}: ${r.p.summary}".take(200))
+            m.putAiPreset(made)?.join()
+            if (m.presets.presets.none { it.copy(id = "") == made.copy(id = "", by = BoardPreset.AI) }) return fail(m.said ?: "The Mapper's preset could not be kept.")
             said += "the Mapper's presets as “$label”"
         }
         if (said.isEmpty()) return fail("${r.p.name}'s answer names neither a goldfish end board nor a Mapper preset.")

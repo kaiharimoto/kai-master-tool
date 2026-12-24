@@ -5,6 +5,9 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.prep.PrepCodec
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.siding.DeckSiding
+import com.kaiharimoto.mastertool.core.siding.Matchup
+import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
@@ -16,6 +19,7 @@ import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +29,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -42,8 +47,17 @@ class SyncRefusalTest {
         override val label = "Test"
         val data = mutableMapOf<String, ByteArray>()
         override suspend fun list(folder: String) = data.keys.filter { it.startsWith("$folder/") }.map { it.substringAfter('/') }
-        override suspend fun read(name: String) = data[name]?.copyOf()
-        override suspend fun write(name: String, bytes: ByteArray) { data[name] = bytes.copyOf() }
+        /** Done before the next read, or the next write, of a name it takes: what a person does in the midst of a sync. */
+        var onRead: (suspend (String) -> Boolean)? = null
+        var onWrite: (suspend (String) -> Boolean)? = null
+        override suspend fun read(name: String): ByteArray? {
+            if (onRead?.invoke(name) == true) onRead = null
+            return data[name]?.copyOf()
+        }
+        override suspend fun write(name: String, bytes: ByteArray) {
+            if (onWrite?.invoke(name) == true) onWrite = null
+            data[name] = bytes.copyOf()
+        }
         override suspend fun delete(name: String) { data -= name }
     }
 
@@ -63,14 +77,25 @@ class SyncRefusalTest {
         suspend fun sync() { state = SyncEngine(store, this, "newer", "newer", { now++ }).run(state).first }
     }
 
+    /** The library's own threads, a person's hand let in before the work that is [left] works away. */
+    private class Interrupted : CoroutineDispatcher() {
+        @Volatile var left = -1
+        var first: () -> Unit = {}
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            val now = left == 0
+            if (left >= 0) left--
+            Dispatchers.IO.dispatch(context, if (now) Runnable { first(); block.run() } else block)
+        }
+    }
+
     private inner class Here(val h: NeueHolders, val store: Store) {
         private val seen = SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { now++ }
         var state = SyncState("here")
         suspend fun sync() { state = SyncEngine(store, NeueSyncLocal(h, seen), "here", "here", { now++ }).run(state).first }
     }
 
-    private suspend fun holders(): NeueHolders {
-        val h = TestHolders.make(scope)
+    private suspend fun holders(library: CoroutineDispatcher = Dispatchers.IO): NeueHolders {
+        val h = TestHolders.make(scope, library = library)
         h.prep.load()
         withTimeout(10_000) { while (!h.webs.loaded || !h.prep.loaded) delay(10) }
         return h
@@ -188,6 +213,124 @@ class SyncRefusalTest {
         val names = h.deps.deckRepository.all().map { it.entry.name }
         assertTrue(names.any { "Fox, edited" in it } && names.any { "Theirs" in it }, "both are kept: $names")
         assertFalse(newer.state.items.values.any { it.deleted })
+    }
+
+    private suspend fun saved(h: NeueHolders) {
+        withContext(window) { h.builder.save(quiet = true) }
+        withTimeout(10_000) { while (h.builder.dirty) delay(10) }
+    }
+
+    /** `fox` in the library, agreed by both devices and open here, and the other device's own version of it sent. */
+    private suspend fun open(here: Here, newer: Newer, theirs: SyncedDeck) {
+        val h = here.h
+        h.deps.deckRepository.save("fox", "Fox", Deck(main = listOf(CardId(900000001))))
+        here.sync()
+        newer.sync()
+        h.builder.load("fox")
+        withTimeout(10_000) { while (h.builder.deckId != "fox") delay(10) }
+        newer.items["decks/fox.json"] = theirs.bytes() to now++
+        newer.sync()
+    }
+
+    /** B330: a deck that came is on the builder at once, so an edit made before the sync has ended is of it. */
+    @Test
+    fun anEditMadeBeforeTheSyncHasEndedIsOfTheDeckThatCame() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val h = here.h
+        open(here, newer, SyncedDeck("Theirs", listOf(900000002, 900000003), emptyList(), emptyList()))
+        store.onWrite = { name ->
+            (name.startsWith("devices/")).also { ends ->
+                if (ends) {
+                    assertEquals("Theirs", h.builder.deckName, "it is on the builder before the sync has ended")
+                    withContext(window) { h.builder.rename("Theirs, edited") }
+                    saved(h)
+                }
+            }
+        }
+        here.sync()
+        assertNull(store.onWrite, "it was edited")
+        val kept = h.deps.deckRepository.all().single().entry
+        assertEquals("Theirs, edited" to listOf(900000002, 900000003), kept.name to kept.deck.main.map { it.value })
+    }
+
+    /** B330: the open deck saved once the sync has begun is not written over; both are kept by the next. */
+    @Test
+    fun aDeckSavedSinceTheSyncBeganIsNotWrittenOver() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val h = here.h
+        open(here, newer, SyncedDeck("Theirs", listOf(900000002), emptyList(), emptyList()))
+        store.onRead = { name ->
+            (name.startsWith("blobs/")).also { fetched ->
+                if (fetched) {
+                    withContext(window) { h.builder.rename("Fox, edited") }
+                    saved(h)
+                }
+            }
+        }
+        here.sync()
+        assertNull(store.onRead, "it was edited")
+        assertEquals(listOf("Fox, edited"), h.deps.deckRepository.all().map { it.entry.name })
+        repeat(3) { here.sync(); newer.sync() }
+        val names = h.deps.deckRepository.all().map { it.entry.name }
+        assertTrue(names.size == 2 && names.any { "Fox, edited" in it } && names.any { "Theirs" in it }, "both are kept: $names")
+        assertTrue("Both are kept" in h.neue.note?.message.orEmpty(), "and the person is told")
+    }
+
+    /** B330: the open deck edited while what came is being written stays as the person has it, and what came is kept beside it. */
+    private fun editedAsItIsWritten(andSaved: Boolean) = runBlocking {
+        val store = Store()
+        val library = Interrupted()
+        val here = Here(holders(library), store)
+        val newer = Newer(store)
+        val h = here.h
+        open(here, newer, SyncedDeck("Theirs", listOf(900000002), emptyList(), emptyList()))
+        library.first = {
+            runBlocking {
+                withContext(window) { h.builder.rename("Fox, edited") }
+                if (andSaved) saved(h)
+            }
+        }
+        // The deck is read, and then written.
+        store.onRead = { name -> name.startsWith("blobs/").also { if (it) library.left = 1 } }
+        here.sync()
+        assertEquals(-1, library.left, "it was edited")
+        assertEquals("Fox, edited", h.builder.deckName)
+        assertTrue("Both are kept" in h.neue.note?.message.orEmpty(), "and the person is told")
+        saved(h)
+        repeat(3) { here.sync(); newer.sync() }
+        val names = h.deps.deckRepository.all().map { it.entry.name }
+        assertTrue(names.size == 2 && names.any { "Fox, edited" in it } && names.any { "Theirs" in it }, "both are kept: $names")
+    }
+
+    @Test
+    fun aDeckEditedWhileWhatCameIsWrittenStays() = editedAsItIsWritten(andSaved = false)
+
+    @Test
+    fun aDeckEditedAndSavedWhileWhatCameIsWrittenStays() = editedAsItIsWritten(andSaved = true)
+
+    /** B330: a plan written here before is not the one there is once another device's has come. */
+    @Test
+    fun aPlanThatCameIsTheOneSiding() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val h = here.h
+        fun plan(name: String) = DeckSiding(listOf(Matchup(id = "m", name = name)))
+        val theirs = SyncedDeck("Fox", listOf(900000001), emptyList(), emptyList(), extended = SidingCodec.write(null, plan("Theirs")))
+        h.deps.deckRepository.save("owl", "Owl", Deck())
+        withContext(window) { h.webs.saveSiding("owl", plan("Mine"), h.builder) }
+        withTimeout(10_000) { while (h.deps.deckRepository.byId("owl")?.extended == null) delay(10) }
+        val before = assertNotNull(h.deps.deckRepository.byId("owl"))
+        here.sync()
+        newer.sync()
+        newer.items["decks/owl.json"] = theirs.bytes() to now++
+        newer.sync()
+        here.sync()
+        assertEquals("Theirs", h.webs.sidingOf(before, h.builder).matchups.single().name, "whatever copy was read before")
     }
 
     /** A deck the two devices never agreed on, open here with edits: the losing side's copy is made once, not at every sync. */

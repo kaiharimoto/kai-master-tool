@@ -132,7 +132,7 @@ impl Duels {
         self.write_result(r);
     }
 
-    fn write_result(&mut self, r: DuelResult) {
+    pub(super) fn write_result(&mut self, r: DuelResult) {
         if self.records.unread.contains(&file_of(&r.id)) {
             self.unsaid.push(format!(
                 "This duel's result is not kept: duel/{} holds one this version cannot read, and is left as it is.",

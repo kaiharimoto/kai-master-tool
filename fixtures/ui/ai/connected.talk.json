@@ -1,0 +1,13 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "anthropic",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "ceiling": {
+   "write": "ask",
+   "outward": "off",
+   "destructive": "allow"
+  }
+ }
+}

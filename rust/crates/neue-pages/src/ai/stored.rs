@@ -7,7 +7,7 @@ use neue_profile::DataRoot;
 /// The list in the file at `path`, whole; none where the file is there and does not read, which is then never written over.
 /// `read` says what its text holds, an empty list for one that does not read either.
 pub(super) fn to_change<T>(root: &DataRoot, path: &str, read: impl FnOnce(&str) -> Vec<T>) -> Option<Vec<T>> {
-    if root.size(path).is_err() && !listed(root, path) {
+    if !there(root, path) {
         return Some(Vec::new());
     }
     let text = String::from_utf8(root.read(path).ok()?).ok()?;
@@ -15,6 +15,11 @@ pub(super) fn to_change<T>(root: &DataRoot, path: &str, read: impl FnOnce(&str) 
     let said = kotlin::trim(&text);
     let nothing = said.strip_prefix('[').and_then(|said| said.strip_suffix(']')).is_some_and(kotlin::is_blank);
     (!kept.is_empty() || said.is_empty() || nothing).then_some(kept)
+}
+
+/// Whether there is a file at `path`, one nothing can be said of included.
+pub(super) fn there(root: &DataRoot, path: &str) -> bool {
+    root.size(path).is_ok() || listed(root, path)
 }
 
 /// Whether its folder names it, though nothing can be said of it.

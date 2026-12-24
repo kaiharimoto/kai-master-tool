@@ -33,19 +33,20 @@ const PLACE: &str = "duel:setup:where:";
 const NAMES: [&str; 2] = ["duel:setup:me", "duel:setup:them"];
 const CANCEL: &str = "duel:setup:cancel";
 const DEAL: &str = "duel:setup:deal";
+const WATCH: &str = "duel:setup:watch";
 /// The seed's own whitening: the clock's milliseconds alone would deal two duels of one moment alike.
 const STIR: i64 = 1_000_003;
 
 /// `DeckChoice`: a deck a seat can sit down with.
-#[derive(Clone)]
-struct DeckChoice {
-    id: Option<String>,
-    name: String,
-    deck: Deck,
+#[derive(Clone, PartialEq)]
+pub(super) struct DeckChoice {
+    pub(super) id: Option<String>,
+    pub(super) name: String,
+    pub(super) deck: Deck,
 }
 
 /// The builder's own first, then the library's others.
-fn choices(app: &App) -> Vec<DeckChoice> {
+pub(super) fn choices(app: &App) -> Vec<DeckChoice> {
     let b = &app.builder;
     let first = DeckChoice { id: b.deck_id.clone(), name: format!("{} (the builder)", b.name), deck: b.deck.clone() };
     let saved = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
@@ -303,6 +304,12 @@ impl Dialog for Setup {
                     kit.words("Two seats on one screen is a hot-seat: Tab sits you at the other.", false, true),
                 ],
             ));
+            // The quiet way to a match of two of Ai's instead.
+            if app.settings().ai.enabled && app.held::<Duels>().is_none_or(|d| !d.matches.running()) {
+                let goes = ActionStyle { goes: true, ..ActionStyle::default() };
+                let watch = kit.action("Or watch Ai play Ai", goes).pressing(Press::new(WATCH));
+                parts.push(watch.outside(vec![kit.flush_start()]));
+            }
         } else {
             let with = online::Setup { hosting: self.place == HOST, code: &self.code, writing: self.writing.as_ref() };
             parts.extend(online::setup(kit, app, &with));
@@ -356,6 +363,9 @@ impl Dialog for Setup {
         } else if name == DEAL {
             return self.deal(app);
         } else if name == CANCEL {
+            return After::Closes;
+        } else if name == WATCH {
+            super::match_dialog::open(app);
             return After::Closes;
         } else {
             online::chose_setup(app, name);

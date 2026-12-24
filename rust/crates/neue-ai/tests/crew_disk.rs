@@ -265,6 +265,10 @@ fn an_agent_goes_no_further_than_what_is_on_the_disk() {
     assert!(crews.reviews().outside().taint("s", ROOT, &["a made-up page".to_string()]).is_err());
     let note = tool(&crews, &room, "agent_send", r#"{"to":"t1","text":"x"}"#);
     assert!(note.is_error && note.content.starts_with("Not sent: "), "{}", note.content);
+    // Nor one whose starter read what cannot be written down for it.
+    held(&room.desk.prefs).tiers = TierPrefs { outward: OFF.into(), ..plain("{}") };
+    let task = spawn("inherits");
+    assert!(task.state == TaskState::Failed && task.why.contains(FULL), "{}", task.why);
     disk.fill(&["session.json"]);
     let task = spawn("no transcript");
     assert!(task.state == TaskState::Failed && task.why.contains("transcript could not be kept"), "{}", task.why);
@@ -298,7 +302,7 @@ fn a_crew_whose_log_cannot_be_read_only_looks() {
     let its = crews.profile_of("s").expect("one of its own");
     assert!(its.inside_only && its.tiers.write == OFF, "{its:?}");
     crews.settle();
-    assert_eq!(disk.named("log-"), 1);
+    assert_eq!((disk.named("log-"), disk.get("")), (1, None));
     let said = held(&room.desk.events).iter().filter(|line| line.contains("its log could not be read")).count();
     assert_eq!(said, 1);
     disk.lock(&[]);

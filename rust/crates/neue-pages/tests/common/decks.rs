@@ -154,6 +154,12 @@ impl Shot {
             "lean" | "lean-edge" | "lean-dark" | "group-chosen" | "group-new" | "group-edit" => {
                 Some(vec![still([0, 0, 1920, 1080])])
             }
+            // Ai's settings beside its panel, which is `ai`'s to judge: all but its mark, and the controls whose part is not
+            // here yet.
+            "ai-connections" => Some(vec![still([0, 0, 1512, 130]), still([0, 162, 1512, 1080])]),
+            "ai-permissions" | "ai-permissions-dark" => Some(vec![still([0, 0, 1512, 1080])]),
+            "ai-teaching" => Some(vec![still([0, 0, 984, 1080]), still([984, 316, 1512, 352])]),
+            "ai-memory" => Some(vec![still([0, 0, 984, 1080]), still([984, 130, 1512, 632])]),
             // Its question stands over the page under the veil.
             "sets" => Some(vec![still([0, 0, 1550, 1080])]),
             "qr-phone" => Some(vec![still([0, 454, 1080, 780]), still([0, 1600, 1080, 1946])]),
@@ -211,6 +217,9 @@ impl Shot {
             // R7.3d's.
             "at-table" | "at-table-dark" if self.page == "duel" => dialog(&[[636, 100, 1284, 1000]], -24),
             "at-table-phone" if self.page == "duel" => dialog(&[[0, 200, 1080, 2200]], -148),
+            // Its page's bar stands clear of it there too, and on a phone what it holds is cut off by the tabs.
+            "match-dialog" => dialog(&[[636, 268, 1284, 850]], -24),
+            "match-dialog-phone" => dialog(&[[0, 185, 1080, 1980]], -148),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // Ai's mark stands beside its name in the steps, and is another's to draw (R7.8e).
@@ -252,11 +261,13 @@ impl Shot {
             "exam" => vec![[32, 72, 204, 100]],
             // The still ground held under the note is another moment's of the moving one, by a few steps of 255.
             "cover-material" => vec![[1700, 990, 1920, 1080]],
-            _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
-            _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
+            // Kotlin gives these words of the bar behind a pixel more than it does in every other picture of them.
+            "profile" => [self.faces(), vec![[1522, 97, 1592, 119]]].concat(),
             _ if self.page == "world" => {
                 self.taskbar_clock().into_iter().chain(self.mixed_lines()).chain(self.pages()).collect()
             }
+            _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
+            _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
             _ => Vec::new(),
         }
     }
@@ -548,6 +559,9 @@ impl Shot {
         self.read_by(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);
+        if self.name.starts_with("scores") {
+            scored(&mut framed);
+        }
         let pointer = self.rested(&mut framed).or_else(|| self.played(&mut framed));
         settle(&mut framed);
         if self.arg("zen").is_some() {
@@ -998,4 +1012,17 @@ pub fn settle(framed: &mut Framed) {
         let drawn = Drawn { placed: &placed, size: framed.size, density: framed.density };
         framed.shell.settle(&mut framed.app, &drawn);
     }
+}
+
+/// Test scores, once its sets and what is measured beside them have been read on their own thread.
+fn scored(framed: &mut Framed) {
+    for _ in 0..4_000 {
+        let said = super::ours(&framed.lay_out());
+        if !said.iter().any(|r| r.1.starts_with("Reading the")) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        framed.dispatch(Input::Tick);
+    }
+    panic!("the questions were never read");
 }

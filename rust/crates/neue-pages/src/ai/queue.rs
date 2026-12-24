@@ -4,22 +4,46 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_core::ai::queued::Queued;
+use skia_safe::Image;
 
 use super::run::Inbox;
 
 /// The most pictures one message takes (`PictureFit.MOST`).
 pub const PICTURES: usize = neue_core::ai::vision::picture_fit::MOST;
 
-/// A picture that goes with a message, by its file.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A picture that goes with a message, as it will be sent (`Attachment`).
+#[derive(Clone)]
 pub struct Attached {
-    /// Its file, under Ai's folder.
-    pub file: String,
+    /// Which, among those attached since the app opened.
+    pub id: u64,
+    /// Its file's bytes.
+    pub bytes: Arc<Vec<u8>>,
     /// What kind of picture it is.
     pub mime: String,
     /// Its width and height, in pixels.
     pub size: (i32, i32),
+    /// It as pixels, to be drawn beside the box.
+    pub shown: Option<Image>,
 }
+
+/// By what it is, and never by what is in it: a picture may be of anything.
+impl std::fmt::Debug for Attached {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Attached")
+            .field("id", &self.id)
+            .field("mime", &self.mime)
+            .field("size", &self.size)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for Attached {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.bytes == other.bytes
+    }
+}
+
+impl Eq for Attached {}
 
 /// A message the person sent while Ai worked (`QueuedMessage`).
 #[derive(Debug, Clone, PartialEq, Eq)]

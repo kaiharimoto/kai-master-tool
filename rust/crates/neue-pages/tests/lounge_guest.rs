@@ -378,6 +378,9 @@ fn a_browser_that_was_here_before_needs_no_name() {
     let mut stranger = Browser::open(&door, DESK.0, DESK.1, DESK.2, kept);
     stranger.runs(&mut t);
     assert!(stranger.says("Your name here") && stranger.kept[TOKEN] == "f".repeat(32), "{:?}", stranger.said());
+    // Its field is the window's own: what is chosen in it is typed over.
+    stranger.types("Nobody");
+    stranger.hands.dispatch(Input::Key("a", true, false, false));
     stranger.types("Lee");
     stranger.click("guest:join");
     stranger.runs(&mut t);
