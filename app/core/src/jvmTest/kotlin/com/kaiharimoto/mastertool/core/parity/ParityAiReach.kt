@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.ai.check.FactCheck
 import com.kaiharimoto.mastertool.core.ai.web.HtmlText
 import com.kaiharimoto.mastertool.core.ai.web.SearchResults
 import com.kaiharimoto.mastertool.core.ai.web.UrlGuard
@@ -21,6 +22,7 @@ internal object ParityAiReach {
         ParityLane("web-text", "com.kaiharimoto.mastertool.core.ai.web.HtmlText: text, title, truncate", texts()),
         ParityLane("web-hops", "com.kaiharimoto.mastertool.core.ai.web.UrlGuard: get's next address", hops()),
         ParityLane("ai-strength", "com.kaiharimoto.mastertool.core.duel.DuelPrefs: effort, steps", strengths()),
+        ParityLane("fact-check", "com.kaiharimoto.mastertool.core.ai.check.FactCheck", checks()),
     ))
 
     private fun p(x: Any?) = JsonPrimitive("$x")
@@ -34,6 +36,54 @@ internal object ParityAiReach {
         return listOf(DuelPrefs.FAST, DuelPrefs.STRONG, DuelPrefs.MAX, "", "made-up").map { s ->
             case("strength '$s'", "strength", "strength" to p(s), "offered" to words(offered.map { it.joinToString(",") }), expect = words(offered.map { DuelPrefs.effort(s, it, "fallback") } + listOf(0, 1, 24).map { DuelPrefs.steps(s, it) }))
         }
+    }
+
+    // ---- An answer checked -------------------------------------------------------------------------------------------
+
+    private fun flat(c: FactCheck.Claim): List<Any?> = listOf(c.claim.encodeToByteArray().decodeToString(), c.verdict, c.correction, c.source, c.kind, c.checked)
+
+    /** One pass, whole: what is worth it, what the checker is told, what it said, what of that stands and what is said of it. */
+    private fun pass(name: String, reply: String, said: String, looked: List<String>, cards: List<String>, calculated: List<String>): ParityCase {
+        val named = cards.chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
+        val claims = FactCheck.parse(said)
+        val stand = FactCheck.ground(claims, looked, named.map { it.second }, calculated)
+        // One a pass before never reached, as an unfinished one is handed them.
+        val some = stand.mapIndexed { i, c -> if (i % 3 == 2) c.copy(checked = false) else c }
+        val left = FactCheck.unfinished(reply, some)
+        val checks = listOf(FactCheck.Check(1, claims), FactCheck.Check(1, stand), FactCheck.Check(1, left, complete = false), FactCheck.Check(1, some, complete = false), FactCheck.Check(1, left.filter { !it.checked }, complete = false), FactCheck.Check(1, stand.filter { it.opinion }))
+        return case(name, "pass", "reply" to p(reply), "said" to p(said), "looked" to words(looked), "cards" to words(cards), "calculated" to words(calculated), expect = words(
+            listOf(FactCheck.worthChecking(reply), FactCheck.worthCheckingCoach(reply), FactCheck.brief(reply, named).encodeToByteArray().decodeToString()) + (claims + stand + left + FactCheck.unreadable(said)).flatMap(::flat) +
+                checks.flatMap { listOf(FactCheck.summary(it), FactCheck.summary(it, FactCheck.AGAINST_TABLE), FactCheck.correction(it), FactCheck.correction(it, table = true)) },
+        ))
+    }
+
+    private val sentences = listOf(
+        "Open [[Pond Newt]] first.", "It is seen 34% of the time.", "- About 1 in 4 hands hold [[Pond Heron]]!", "| [[Reed]] | 18% |", "|---|---|", "Play it before you set anything.", "Have fun!", "## Odds: 0.742", "short 5%", "You should chain it: they cannot respond once per turn.", "Special Summon and attack, it is lethal.", "", " ", "\u2003* > # led 12.5 % of it |", "[[Pond Newt]] and [[ pond heron ]] together", "Is it 34%? It is 34%.", "a.b 5% of them", "Then.[[Reed]] is not a new one", "caf\u00e9 \ud835\udd52 [[Caf\u00e9]] of it", "The \u0130 of 7 out of 10 hands", "Better the best instead, a mistake", "[[]] is no card at all", "[[a]b]] nor is this one 3 in 2", "Only 5% now.\n", "Only 5% now\n", "Only 5% now!!",
+    )
+    private val said = listOf(
+        "{\"claim\": \"It is seen 34% of the time\", \"verdict\": \"ok\", \"source\": \"hand_odds\"}", "{\"claim\":\"Pond Newt is a Level 1\",\"verdict\":\"Correct\"}", "{\"claim\":\"[[Pond Newt]]\",\"verdict\":\"VERIFIED\",\"kind\":\"Opinion\"}", "{\"claim\":\"1 in 4 hands\",\"verdict\":\"true\",\"kind\":\"fact\"}", "{\"claim\":\"It attacks twice\",\"verdict\":\" Wrong \",\"correction\":\"once\",\"source\":\"card_info\"}", "{\"claim\":\"18%\",\"verdict\":\"incorrect\",\"correction\":\" \"}", "{\"claim\":\"x\",\"verdict\":false,\"source\":3.50}", "{\"claim\":\"They hold a trap\",\"verdict\":\"wrong\",\"kind\":\"opinion\"}", "{\"claim\":\"maybe\",\"verdict\":\"maybe\"}", "{\"verdict\":\"ok\"}", "{\"claim\":\" \"}", "{\"claim\":null}", "{\"claim\":{\"a\":1}}", "{\"claim\":12,\"verdict\":true}", "7", "null", "[]", "{claim: bare, verdict: ok}", "{\"claim\":\"Pond Heron is a Level 2\",\"verdict\":\"verified\"}", "{\"claim\":\"0.742 and 5%\",\"verdict\":\"ok\"}", "{\"claim\":\"\\u0130 of pond newt\",\"verdict\":\"\u212aind\"}",
+    )
+    private val lookups = listOf("34% of hands", "1 in 4", "{\"p\": 0.742, \"copies\": 5}", "nothing of it", "Pond Newt: draws 18% more", "", "33.6%")
+    private val sums = listOf("5", "0.25", "34.02", "no number")
+
+    private fun checks(): List<ParityCase> = buildList {
+        val r = SplitMix(67_604)
+        fun claims(some: List<String>) = "{\"claims\": [${some.joinToString(", ")}]}"
+        add(case("what a checker is told", "words", expect = words(listOf(FactCheck.CHECKER, FactCheck.DUEL_CHECKER).map(ParityWorldDesk::sha) + listOf(FactCheck.CHECKER.length, FactCheck.DUEL_CHECKER.length, FactCheck.UNCHECKED, FactCheck.UNCHECKED_MAX, FactCheck.LOOK.joinToString(","), FactCheck.DUEL_LOOK.joinToString(",")))))
+        for ((i, s) in sentences.withIndex()) add(pass("a sentence $i", s + " It is said again at some length, so that whoever reads it has more than a hundred and twenty letters of it in all, as is asked.", claims(said.take(2)), lookups.take(1), emptyList(), emptyList()))
+        for ((i, s) in said.withIndex()) add(pass("a claim $i", sentences.take(10).joinToString(" "), claims(listOf(s)), listOf(lookups[i % lookups.size]), listOf("Pond Newt", "Draw\n1 card."), listOf(sums[i % sums.size])))
+        val odd = listOf("", " ", "no json here", "{broken", "{}", "{\"claims\": []}", "{\"claims\" :\n[ ]", "{\"claims\": {}}", "{\"claims\": [", "} {", "Here is my check:\n```json\n${claims(said.take(4))}\n```\nDone.", claims(said.take(4)) + " {", claims(List(25) { "{\"claim\":\"c$it\",\"verdict\":\"ok\"}" }), "{'claims': []}", "{\"claims\": [], \"claims\": [{\"claim\":\"last\"}]}")
+        for ((i, s) in odd.withIndex()) add(pass("an answer $i", sentences.take(6).joinToString("\n"), s, emptyList(), emptyList(), emptyList()))
+        for (n in listOf(11, 12, 13, 14, 20)) add(pass("a long answer $n", (1..n).joinToString(" ") { "Draw [[Card $it]] on turn $it." }, "", emptyList(), emptyList(), emptyList()))
+        for (n in listOf(118, 119, 120, 121)) add(pass("of $n letters", "[[Reed]] better best".padEnd(n, 'x'), "", emptyList(), emptyList(), emptyList()))
+        for (n in 237..241) add(pass("a sentence cut $n", "5% " + "x".repeat(n - 3) + "\ud835\udd52y", "", emptyList(), listOf("Long", "x".repeat(n + 659) + "\ud835\udd52y", "No text"), emptyList()))
+        add(pass("many cards", "x", "", emptyList(), (1..14).flatMap { listOf("Card $it", "Text $it") }, emptyList()))
+        fun some(r: SplitMix, of: List<String>, most: Int) = List(r.below(most + 1)) { of[r.below(of.size)] }
+        fun made(name: String, r: SplitMix) = pass(name, some(r, sentences, 14).joinToString(listOf(" ", "\n", " \r\n")[r.below(3)]), claims(some(r, said, 6)), some(r, lookups, 3), some(r, sentences, 4), some(r, sums, 2))
+        repeat(80) { add(made("made up $it", r)) }
+        val shaken = ParityStir.texts("an answer checked", listOf(sentences.joinToString(" "), claims(said)) + odd, listOf("[[", "]]", "5%", " in ", "\"", "{", "}", "[", ",", ". ", "\n", "|", "opinion", "claims"))
+        for ((i, s) in shaken.withIndex()) add(pass("shaken $i", s, s, listOf(s), emptyList(), listOf(s)))
+        addAll(ParityStir.made("a pass") { i, own -> listOf(made("drawn $i", own)) })
     }
 
     // ---- A search's page ---------------------------------------------------------------------------------------------
