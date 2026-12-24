@@ -284,3 +284,4 @@ security session's.
   preset that cannot be written is still shown as kept (`tools/improve/AttackFullDisk.patch.txt`, for `MappersTest`). Next: R7.10d.
 - **08:27 UTC.** `hunt/ai` at `301157f80`: yes, sent, for the next Kotlin release too. R6.8b's operating half is reviewer B's. Next: R7.10d.
 - **08:56 UTC.** Yes, sent: `hunt/ai` at `d08afd330` (B438), `hunt/pages` at `bc6fe67cf` (B699, B332; its Kotlin B333 not read). Next: R7.10d.
+- **08:59 UTC.** `hunt/ai` at `3ca924b82` (B432, B434): yes, sent. Next: R7.10d.
