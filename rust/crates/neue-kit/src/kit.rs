@@ -499,6 +499,21 @@ impl Kit {
         field
     }
 
+    /// A field that holds a secret (`Field(secret = true)`): a dot for each character, or the characters themselves while they
+    /// are `shown`. Whatever reads the page has the dots either way.
+    pub fn secret_typed(&self, value: &str, shown: bool, placeholder: &str, caret: Option<Caret>) -> Node {
+        const DOT: &str = "\u{2022}";
+        let dots = |of: &str| DOT.repeat(of.chars().count());
+        let own = if shown { value.to_string() } else { dots(value) };
+        let place = |at: usize| if shown { at } else { dots(&value[..at]).len() };
+        let caret = caret.map(|Caret { at, from }| Caret { at: place(at), from: place(from) });
+        let mut field = self.field_typed(&own, None, placeholder, caret, None);
+        if shown {
+            field.reads_as(&dots(value));
+        }
+        field
+    }
+
     /// Words of Text in quiet with a line through them.
     pub fn struck(&self, text: &str) -> Node {
         let mut words = self.nu_text(text, Role::Text, self.colors.quiet, None, TextAlign::Left);

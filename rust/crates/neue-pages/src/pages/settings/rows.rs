@@ -3,6 +3,10 @@
 //!
 //! A setting stands in the page's order with Kotlin's own words. One whose part has not been brought over keeps its place
 //! and its words, and says in its control's place that it is not here, with nothing to press.
+//!
+//! - [`assistant`]: Ai's own.
+
+pub(super) mod assistant;
 
 use neue_core::data::pool_sync::PoolCheck;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -21,8 +25,9 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use super::forms::Forms;
-use super::{ROW, lab, operator, remote, seminar, site, swarm, sync};
+use super::{ROW, Settings, lab, operator, remote, seminar, site, swarm, sync};
 use crate::desk::Outcome;
+use crate::parts::Writing;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
 use crate::{backups, diagnostics, offline, start, updates};
@@ -140,7 +145,8 @@ const WHEN: &[When] = &[
     (SettingsTopic::CardTreatment, &["Foil follows the tilt"], touch),
     (SettingsTopic::Navigation, &["Index"], |app| !touch(app)),
     (SettingsTopic::Connections, &["Assistant"], |_| true),
-    (SettingsTopic::Connections, &["Thinking", "Advisor on connection"], connected),
+    (SettingsTopic::Connections, &["Thinking"], assistant::thinks),
+    (SettingsTopic::Connections, &["Advisor on connection"], assistant::advises),
     (SettingsTopic::Connections, &[], ai_on),
     (SettingsTopic::Permissions, &["Limit on connection"], connected),
     (SettingsTopic::Teaching, &["Cat mode", "Petting sounds"], |app| app.settings().ai.persona == "chessy"),
@@ -213,24 +219,41 @@ pub(super) struct Sheet<'a> {
     rows: Vec<Node>,
     /// What each is called, for the one asked for.
     labels: Vec<String>,
+    /// What is being written on the page, and the name typed for Ai and not given it yet.
+    writing: Option<&'a Writing>,
+    naming: Option<&'a str>,
 }
 
 /// `topic`'s settings in `width` pixels, and whether `asked`, the one a search opened, is not here.
 pub(super) fn listed(
     kit: &Kit,
     app: &App,
-    forms: &Forms,
     topic: SettingsTopic,
     width: i32,
-    asked: Option<&str>,
+    (page, asked): (&Settings, Option<&str>),
 ) -> Listed {
-    let mut sheet = Sheet { kit, app, forms, width, setup: false, rows: Vec::new(), labels: Vec::new() };
+    let mut sheet = Sheet {
+        kit,
+        app,
+        forms: &page.forms,
+        width,
+        setup: false,
+        rows: Vec::new(),
+        labels: Vec::new(),
+        writing: page.writing.as_ref(),
+        naming: page.naming.as_deref(),
+    };
     match topic {
         SettingsTopic::Display => sheet.display(),
         SettingsTopic::CardTreatment => sheet.cards(),
         SettingsTopic::Navigation => sheet.navigation(),
         SettingsTopic::Pool => sheet.pool(),
         SettingsTopic::Pictures => sheet.pictures(),
+        SettingsTopic::Connections => sheet.connections(),
+        SettingsTopic::Permissions => sheet.permissions(),
+        SettingsTopic::Teaching => sheet.teaching(),
+        SettingsTopic::Memory => sheet.memory(),
+        SettingsTopic::Runs => sheet.runs(),
         SettingsTopic::Backups => sheet.backups(),
         SettingsTopic::Sync => sheet.sync(),
         SettingsTopic::Site => sheet.site(),
@@ -247,7 +270,17 @@ pub(super) fn listed(
 
 /// Device sync's settings in the setup, `width` pixels wide.
 pub(super) fn sync_step(kit: &Kit, app: &App, forms: &Forms, width: i32) -> Node {
-    let mut sheet = Sheet { kit, app, forms, width, setup: true, rows: Vec::new(), labels: Vec::new() };
+    let mut sheet = Sheet {
+        kit,
+        app,
+        forms,
+        width,
+        setup: true,
+        rows: Vec::new(),
+        labels: Vec::new(),
+        writing: None,
+        naming: None,
+    };
     sheet.sync();
     Node::column(kit.px(12.0), Bias::START, sheet.rows).with(Modifier::FillMaxWidth)
 }
@@ -274,20 +307,35 @@ impl Sheet<'_> {
     /// One setting (`SettingRow`): its words and its help in three modules, the control beside them, or under them where
     /// there is no room.
     pub(super) fn row(&mut self, label: &str, help: &str, whole: Option<&Switch>, control: Node) {
+        self.noted(label, (help, None), whole, control);
+    }
+
+    /// Whether a setting's control stands under its words.
+    fn stacked(&self) -> bool {
+        (self.width as f32 / self.kit.density) < BESIDE
+    }
+
+    /// One setting, with a line of its own under its help (`detail`).
+    fn noted(&mut self, label: &str, (help, note): (&str, Option<&str>), whole: Option<&Switch>, control: Node) {
         let (kit, grid) = (self.kit, tokens().grid);
         if self.setup {
             let label = kit.nu_text(label, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left);
-            let node = Node::column(self.px(6.0), Bias::START, vec![label, kit.words(help, false, true), control]);
+            let whole_row = Node::column(self.px(6.0), Bias::START, vec![label, kit.words(help, false, true), control]);
             let pad = self.px(8.0);
-            self.rows.push(node.with(Modifier::Padding(0, pad, 0, pad)).outside(vec![Modifier::FillMaxWidth]));
+            self.rows.push(whole_row.with(Modifier::Padding(0, pad, 0, pad)).outside(vec![Modifier::FillMaxWidth]));
             return;
         }
-        let said = Node::column(0, Bias::START, vec![kit.words(label, false, false), kit.words(help, false, true)]);
+        let mut said = vec![kit.words(label, false, false), kit.words(help, false, true)];
+        if let Some(note) = note {
+            let note = kit.nu_text(note, Role::Label, kit.colors.ink, None, TextAlign::Left);
+            said.push(note.with(Modifier::Padding(0, self.px(8.0), 0, 0)));
+        }
+        let said = Node::column(0, Bias::START, said);
         // Its words are of this setting: a reader hears which before what each says.
         let control = control.is(Is::a(What::List).called(label));
         let pad = self.px((grid.unit * 2) as f32);
         let padded = Modifier::Padding(0, pad, 0, pad);
-        let node = if (self.width as f32 / kit.density) < BESIDE {
+        let row = if self.stacked() {
             Node::column(self.px(8.0), Bias::START, vec![said, control]).with(padded)
         } else {
             let three = self.px((3 * grid.module + 2 * grid.gutter) as f32);
@@ -305,7 +353,7 @@ impl Sheet<'_> {
             outside.push(Modifier::Is(Box::new(Is::a(What::Switch).called(label).on((switch.read)(self.app)))));
         }
         self.labels.push(label.to_string());
-        self.rows.push(node.outside(outside).named(format!("{ROW}{label}")));
+        self.rows.push(row.outside(outside).named(format!("{ROW}{label}")));
     }
 
     /// One whose part is not here yet: the line that says so stands as tall as its control would.
@@ -611,15 +659,9 @@ impl Sheet<'_> {
     /// A topic whose part is not here: its settings by their names, but for those that are.
     fn absent(&mut self, topic: SettingsTopic) {
         for label in catalog::rows(topic) {
-            let here = |sheet: &mut Self| {
-                sheet.swarm(label) || sheet.lab(label) || sheet.seminar(label) || (label == "Remote" && sheet.remote())
-            };
-            if shows(self.app, topic, label) && !here(self) {
+            if shows(self.app, topic, label) {
                 self.not_here(label, "");
             }
-        }
-        if topic == SettingsTopic::Runs {
-            self.trials();
         }
     }
 }
@@ -664,7 +706,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
     if let Some(took) = sync::chose(app, forms, name).or_else(|| site::chose(app, forms, name)) {
         return took;
     }
-    for switch in &SWITCHES {
+    for switch in SWITCHES.iter().chain(&assistant::SWITCHES) {
         let on = match name.strip_prefix(switch.name) {
             None => continue,
             Some("on") => true,
@@ -677,7 +719,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
         }
         return Outcome::done();
     }
-    if operator::chose(app, drawn, name) || remote::chose(app, drawn, name) {
+    if operator::chose(app, drawn, name) || remote::chose(app, drawn, name) || assistant::chose(app, drawn, name) {
         return Outcome::done();
     }
     if let Some((word, _)) = at(name, LOOK).and_then(|at| LOOKS.get(at)) {

@@ -224,6 +224,9 @@ pub(super) enum Scope {
     Conversations,
 }
 
+/// The way out of the setup.
+pub(super) const FROM_SETUP: &str = "Back to the conversation";
+
 const SCOPES: [(Scope, &str); 3] =
     [(Scope::All, "All"), (Scope::Tools, "Tools"), (Scope::Conversations, "Conversations")];
 
@@ -254,9 +257,12 @@ pub(super) fn tools(app: &App, ai: &AiState) -> Vec<Tool> {
     } else {
         "Set up a connection first"
     };
-    let mut out =
-        vec![Tool { off: running || !configured, ..tool("New conversation", "Chat", fresh, "new chat start") }];
-    if desk && configured {
+    let mut out = vec![if ai.wizard_open {
+        tool(FROM_SETUP, "Chat", "Return to the composer", "cancel setup")
+    } else {
+        Tool { off: running || !configured, ..tool("New conversation", "Chat", fresh, "new chat start") }
+    }];
+    if desk && configured && !ai.wizard_open {
         let detail = "Agents working at once, within a budget you set";
         out.push(tool("Start a Swarm", "Run", detail, "crew parallel team workers budgets"));
     }
@@ -399,13 +405,15 @@ impl Directory {
     pub fn rows(&self, app: &App, ai: &AiState) -> Vec<Shown> {
         let query = Query::of(self.find.text());
         let mut out = Vec::new();
-        if self.scope != Scope::Conversations {
+        // Behind the setup there is only the panel to go back to.
+        let setting_up = ai.wizard_open;
+        if setting_up || self.scope != Scope::Conversations {
             let found = |tool: &Tool| {
                 query.matches(&format!("{} {} {} {}", tool.name, tool.detail, tool.aliases, tool.section))
             };
             out.extend(tools(app, ai).into_iter().filter(found).map(Shown::Tool));
         }
-        if self.scope != Scope::Tools {
+        if !setting_up && self.scope != Scope::Tools {
             out.extend(self.hits.iter().flat_map(|hits| hits.iter().cloned()).map(Shown::Conversation));
         }
         out
@@ -482,7 +490,11 @@ struct Drawing<'a> {
 pub(super) fn draw(kit: &Kit, app: &App, ai: &AiState, (width, height): (i32, i32)) -> Node {
     let gutter = kit.px(tokens().grid.gutter as f32);
     let directory = &ai.directory;
-    let back = if directory.preview.is_some() { "Back to results" } else { "Back to chat" };
+    let back = match (&directory.preview, ai.wizard_open) {
+        (Some(_), _) => "Back to results",
+        (None, true) => "Back to setup",
+        (None, false) => "Back to chat",
+    };
     let head = vec![kit.title("More...", false).weighted(1.0, true), action(kit, back, BACK, ActionStyle::default())];
     let mut parts = vec![Node::row(0, Bias::CENTER, head).with(Modifier::FillMaxWidth)];
     let on = Drawing { kit, app, ai, size: (width - 2 * gutter, height) };
@@ -512,13 +524,16 @@ impl Drawing<'_> {
         let directory = &ai.directory;
         let query = Query::of(directory.find.text());
         let caret = (ai.writing == Some(Writing::Find)).then(|| directory.find.caret());
-        let field = kit.field_typed(directory.find.text(), None, "Search tools and conversations", caret, None);
+        let looks = if ai.wizard_open { "Search tools" } else { "Search tools and conversations" };
+        let field = kit.field_typed(directory.find.text(), None, looks, caret, None);
         parts.push(field.pressing(Press::field(FIND)).outside(vec![Modifier::FillMaxWidth]));
         let scopes = SCOPES.iter().enumerate().map(|(i, (scope, words))| {
             let style = ActionStyle { toggled: Some(directory.scope == *scope), ..ActionStyle::default() };
             action(kit, words, &format!("{SCOPE}{i}"), style)
         });
-        parts.push(Node::row(0, Bias::CENTER, scopes.collect()));
+        if !ai.wizard_open {
+            parts.push(Node::row(0, Bias::CENTER, scopes.collect()));
+        }
         let rows = directory.rows(app, ai);
         if rows.is_empty() {
             let words = if directory.scope != Scope::Tools && directory.hits.is_none() {

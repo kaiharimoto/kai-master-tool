@@ -13,6 +13,7 @@ use neue_kit::press::Press;
 use neue_kit::text::Caret;
 
 use super::context::{form, labelled};
+use super::video_key::{self, VideoKey};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
@@ -26,7 +27,6 @@ pub(super) const MODEL: &str = "ai:quick:model";
 pub(super) const TYPED: &str = "ai:quick:typed";
 pub(super) const USE: &str = "ai:quick:use";
 const WINDOW: &str = "ai:quick:window";
-const KEY: &str = "ai:quick:key";
 /// What a choice begins with, then its row and its place in it.
 const CHOICE: &str = "ai:quick:choice:";
 
@@ -34,7 +34,7 @@ const CHOICE: &str = "ai:quick:choice:";
 const LEAST: i32 = 2_000;
 
 /// The speech models, by id: what each is called, and what it is (`VoiceModel`).
-const SPEECH: [(&str, &str, &str); 4] = [
+pub(super) const SPEECH: [(&str, &str, &str); 4] = [
     ("tiny.en", "Fast", "Quickest, English only; fine for short commands. 77 MB."),
     ("base.en", "Standard", "English, quick and accurate on most machines. 147 MB."),
     ("small.en", "Accurate", "English, the most accurate; slower on older machines. 487 MB."),
@@ -141,6 +141,7 @@ pub(super) struct Quick {
     /// What they said of the connection when it was last looked at.
     on: (String, String),
     writing: Option<Writing>,
+    video: VideoKey,
 }
 
 impl Quick {
@@ -148,14 +149,21 @@ impl Quick {
     pub fn new(app: &App) -> Self {
         let ai = &app.settings().ai;
         let (typed, window) = said(ai.connection());
-        Quick { name: ai.name.clone(), on: (typed.clone(), window.clone()), typed, window, writing: None }
+        Quick {
+            name: ai.name.clone(),
+            on: (typed.clone(), window.clone()),
+            typed,
+            window,
+            writing: None,
+            video: VideoKey::default(),
+        }
     }
 
     /// The name kept as it is left; one of nothing leaves it as it was.
     fn keep_name(&self, app: &mut App) {
         let name = kotlin::trim(&self.name).to_string();
         if !name.is_empty() && name != app.settings().ai.name {
-            app.update_settings(|s| s.ai.name = name);
+            super::hands::rename(app, &name);
         }
     }
 
@@ -171,12 +179,20 @@ impl Quick {
                 match name.as_str() {
                     NAME => self.keep_name(app),
                     TYPED => self.use_typed(app),
+                    video_key::FIELD => self.video.save(app),
                     _ => {}
                 }
             }
             Wrote::Changed => match name.as_str() {
                 NAME => self.name = writing.field.text().to_string(),
                 TYPED => self.typed = kotlin::trim(writing.field.text()).to_string(),
+                video_key::FIELD => {
+                    let key = kotlin::trim(writing.field.text()).to_string();
+                    if key != writing.field.text() {
+                        writing.kept(key.clone());
+                    }
+                    self.video.typed(key);
+                }
                 _ => {
                     // Figures alone, and no more of them than a window has.
                     let kept: String = writing.field.text().chars().filter(char::is_ascii_digit).take(8).collect();
@@ -305,22 +321,6 @@ fn voice(kit: &Kit, app: &App) -> Vec<Node> {
     parts
 }
 
-/// The key videos are watched with. Keeping one is another part's (R7.8d): its field and its actions say so.
-fn videos(kit: &Kit) -> Node {
-    let about = "Link a YouTube video and Ai watches it with Gemini, which sees the frames and hears the words. It needs a \
-                 Gemini key: free from Google AI Studio.";
-    let pressed = |words: &str, style: ActionStyle| kit.action(words, style).pressing(Press::new(KEY));
-    let field = kit.field("", None, "Gemini API key").pressing(Press::new(KEY)).weighted(1.0, true);
-    let plain = ActionStyle::default();
-    let ways = vec![pressed("Save the key", plain), pressed("Get a free key", ActionStyle { goes: true, ..plain })];
-    let holds = vec![
-        kit.words(about, false, true),
-        Node::row(kit.px(8.0), Bias::CENTER, vec![field, pressed("Show", plain)]),
-        Node::row(0, Bias::CENTER, ways).outside(vec![kit.flush_start()]),
-    ];
-    labelled(kit, "Videos", holds)
-}
-
 impl Dialog for Quick {
     fn title(&self, app: &App) -> String {
         format!("{} \u{b7} settings", app.settings().ai.name)
@@ -362,7 +362,7 @@ impl Dialog for Quick {
             }
         }
         parts.extend(voice(kit, app));
-        parts.push(videos(kit));
+        parts.push(labelled(kit, "Videos", self.video.draw(kit, app, self.writing.as_ref())));
         let about = "Its claims about cards, rulings and numbers, against the card text.";
         let check = vec![row(kit, Asks::Check, ai, None), kit.words(about, false, true)];
         parts.push(labelled(kit, "Check its answers", check));
@@ -406,9 +406,18 @@ impl Dialog for Quick {
             TYPED => self.writing = Some(Writing::new(TYPED, &self.typed, false)),
             WINDOW => self.writing = Some(Writing::new(WINDOW, &self.window, false)),
             USE => self.use_typed(app),
-            KEY => app.missing("Watching a video with Gemini"),
-            BRAIN => app.missing("Ai's brain"),
-            NEW => app.missing("Setting up a connection"),
+            video_key::FIELD => self.writing = Some(self.video.write()),
+            name if self.video.chose(app, name) => {}
+            BRAIN => {
+                self.keep_name(app);
+                super::hands::look_into(app);
+                return After::Closes;
+            }
+            NEW => {
+                self.keep_name(app);
+                super::hands::set_up(app, true);
+                return After::Closes;
+            }
             DONE => {
                 self.keep_name(app);
                 return After::Closes;
@@ -448,6 +457,10 @@ impl Dialog for Quick {
         self.writing.as_ref().map(|w| w.field.text())
     }
 
+    fn secret(&self) -> bool {
+        self.writing.as_ref().is_some_and(|writing| writing.name == video_key::FIELD)
+    }
+
     fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
         // A model or a connection chosen from a menu is what the fields say next.
         let (typed, window) = said(app.settings().ai.connection());
@@ -456,7 +469,11 @@ impl Dialog for Quick {
         if changed && self.writing.is_none() {
             (self.typed, self.window) = (typed, window);
         }
-        changed
+        let (heard, kept) = self.video.hear(app);
+        if kept && self.secret() {
+            self.writing = None;
+        }
+        changed || heard
     }
 }
 
@@ -466,10 +483,8 @@ pub(super) fn connections(app: &App, at: (f32, f32), says: impl Fn(&AiConnection
     let rows = app.settings().ai.connections.iter().map(|connection| {
         let id = connection.id.clone();
         let chosen = now.as_ref() == Some(&id);
-        Row::new(id.clone(), says(connection), move |app: &mut App| {
-            app.update_settings(|s| s.ai.active = Some(id.clone()));
-        })
-        .chosen(chosen)
+        Row::new(id.clone(), says(connection), move |app: &mut App| super::hands::use_connection(app, &id))
+            .chosen(chosen)
     });
     Menu::new("ai-connection", at, rows.collect())
 }

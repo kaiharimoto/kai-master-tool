@@ -22,6 +22,7 @@ use neue_ai::talk::Talker;
 use neue_ai::talks::Talks;
 use neue_ai::traces::Traces;
 use neue_net::live::Stop;
+use neue_store::secrets::Secrets;
 
 struct Nothing;
 
@@ -74,7 +75,8 @@ fn desk() -> (Scratch, DataRoot, Desktop) {
     let root = folder.root().clone();
     let traces = Traces::new(root.clone(), Arc::new(Here { ahead: |_| 0 }));
     let talker = Talker::new(Talks::new(root.clone()), traces);
-    (folder, root.clone(), Desktop { root, talker, talk: None })
+    let secrets = Secrets::new(root.clone(), None);
+    (folder, root.clone(), Desktop { root, talker, secrets, talk: None })
 }
 
 fn connection(provider: &str, base: &str) -> AiConnection {
@@ -178,16 +180,19 @@ fn a_server_that_is_not_there_is_said() {
 
 #[test]
 fn what_cannot_answer_yet_says_why_and_asks_nobody() {
-    let why = |provider: &str, base: &str| model(&connection(provider, base), &Stop::new()).expect_err("refused");
+    let folder = DataRoot::scratch().expect("a folder");
+    let secrets = Secrets::new(folder.root().clone(), None);
+    let why =
+        |provider: &str, base: &str| model(&connection(provider, base), &secrets, &Stop::new()).err().expect("refused");
     assert_eq!(why("nobody", ""), "Unknown provider nobody");
     for provider in ["anthropic", "openai", "compatible"] {
-        assert!(why(provider, "https://llm.example.com/v1").starts_with("Keeping a key for "), "{provider}");
+        assert!(why(provider, "https://llm.example.com/v1").starts_with("No key saved for "), "{provider}");
     }
     for provider in ["claude-code", "codex"] {
         assert!(why(provider, "").starts_with("Answering through "), "{provider}");
     }
     assert!(why("custom", "http://llm.example.com/v1").starts_with("llm.example.com is not encrypted"));
-    assert!(model(&connection("custom", "http://192.168.1.20:1234/v1"), &Stop::new()).is_ok());
+    assert!(model(&connection("custom", "http://192.168.1.20:1234/v1"), &secrets, &Stop::new()).is_ok());
 }
 
 #[test]
@@ -211,4 +216,25 @@ fn an_answer_that_landed_as_it_was_stopped_is_not_lost() {
     let left = desk.stop().expect("the conversation");
     assert_eq!((left.turns.len(), left.turns[1].text().as_str()), (2, "Three of them."));
     assert!(desk.next().is_none());
+}
+
+#[test]
+fn a_connection_with_a_key_is_answered_with_it_and_says_it_nowhere() {
+    const KEY: &str = "sk-made-up-0123456789-lantern";
+    let (at, asked) = server("Three of them.", true);
+    let (_folder, root, mut desk) = desk();
+    desk.secrets.put("connection:c", KEY).expect("kept");
+    desk.begin(begin(connection("compatible", &at))).expect("begun");
+    let all = told(&mut desk, |told| matches!(told, Told::Over { .. }));
+    let asked = asked.recv().expect("asked").to_lowercase();
+    assert!(asked.contains(&format!("authorization: bearer {KEY}")), "it is asked with the key");
+    // It is in nothing that is told of it, and in nothing that is kept of the conversation.
+    assert!(!format!("{all:?}").contains(KEY), "{all:?}");
+    desk.talker.talks().settle();
+    let kept = root.read("ai/sessions/talk.json").expect("the conversation");
+    assert!(!String::from_utf8_lossy(&kept).contains(KEY));
+    for day in root.list("ai/traces").unwrap_or_default() {
+        let trace = root.read(&format!("ai/traces/{day}")).expect("the trace");
+        assert!(!String::from_utf8_lossy(&trace).contains(KEY), "{day}");
+    }
 }

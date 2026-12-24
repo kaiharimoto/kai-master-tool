@@ -538,6 +538,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("store/check.rs", "check"),
     ("store/pool.rs", "pool"),
     ("store/diagnostics.rs", "diagnostics"),
+    ("store/secrets.rs", "Secrets"),
     ("backup/mod.rs", "backup"),
     ("backup/paths.rs", "paths"),
     ("stored/documents.rs", "documents"),
@@ -1495,6 +1496,23 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R7.8d, the keys: Kotlin's is an object over a file, in `:neue`, which no lane reaches.
+    (
+        "store/secrets.rs",
+        "new",
+        "neue-store/tests/secrets.rs asks it of a file as Kotlin writes it, and of ones that do not read",
+    ),
+    (
+        "store/secrets.rs",
+        "begin_anew",
+        "neue-store/tests/secrets.rs asks it of a file as Kotlin writes it, and of ones that do not read",
+    ),
+    // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
+    ("ai/crew/routes.rs", "capital", "`routes::route_words` begins a family's name by it, which crew-routes asks"),
+    ("ydk/deck_exports.rs", "unbase64", "`deck_exports::ydke_decode` reads each part by it, which ydke asks"),
+    // R7.8d, the documents Ai keeps.
+    ("ai/report/session_report.rs", "profile", "`profile_coverage::of` reads the profile by it, in its own lane"),
+    ("ai/report/session_report.rs", "split", "`session_report::parse` sorts each entry by it"),
     // R6.7b, reaching a model and the web.
     ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
     ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
@@ -3527,13 +3545,15 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let runners =
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
-    // releases the preview asks after, the backups its window makes and restores, the library it opens on, and a guide's artwork.
+    // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
+    // keeps, and a guide's artwork.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
         ("neue-net/src", "releases.rs"),
         ("neue-pages/src", "backups.rs"),
         ("neue-host/src", "builder.rs"),
+        ("neue-pages/src", "ai/setup.rs"),
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),
     ]

@@ -36,10 +36,15 @@ fn sheet(content: &Content) -> Decklist {
     }
 }
 
+/// The faces of the app's plain sheets; none when one cannot be read.
+pub(crate) fn faces() -> Option<SheetFonts> {
+    let face = |bytes: &'static [u8]| TrueType::new(bytes.to_vec()).ok().map(Rc::new);
+    Some(SheetFonts { regular: face(REGULAR)?, bold: face(BOLD)?, mono: face(MONO)? })
+}
+
 /// The sheet's file; none when a face cannot be read.
 pub(crate) fn write(content: &Content) -> Option<Vec<u8>> {
-    let face = |bytes: &'static [u8]| TrueType::new(bytes.to_vec()).ok().map(Rc::new);
-    let fonts = SheetFonts { regular: face(REGULAR)?, bold: face(BOLD)?, mono: face(MONO)? };
+    let fonts = faces()?;
     Some(decklist_page::write(&sheet(content), &fonts, Some(Rc::new(Miniz))))
 }
 

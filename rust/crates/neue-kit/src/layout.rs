@@ -655,6 +655,16 @@ impl Node {
         self
     }
 
+    /// What is written in the field in it is read as `words`, whatever is drawn.
+    pub(crate) fn reads_as(&mut self, words: &str) {
+        for modifier in &mut self.modifiers {
+            if let Modifier::Editable(own) = modifier {
+                *own = words.to_string();
+            }
+        }
+        self.children.iter_mut().for_each(|node| node.reads_as(words));
+    }
+
     /// The same node, that is `is` to a screen reader, outside everything it has.
     #[must_use]
     pub fn is(self, is: Is) -> Self {

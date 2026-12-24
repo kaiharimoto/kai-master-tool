@@ -1695,7 +1695,7 @@ impl Reader {
             }
             item::WRITE => tools::not_here(app, "Writing the guide"),
             PASS => tools::not_here(app, "A writing pass"),
-            TEACHING => tools::not_here(app, "Teaching notes"),
+            TEACHING => crate::ai::hands::open_notes(app, Some(&self.deck)),
             PUBLISH => crate::site::ask(app, &self.deck),
             tools::SYNC_NOW => sync::sync_now(app),
             _ => {

@@ -88,14 +88,19 @@ fn label(kit: &Kit, text: &str, quiet: bool) -> Node {
 
 /// The assistant's name with its still mark, which is drawn by another (R7.8e): its room is left.
 pub(super) fn named(kit: &Kit, name: &str) -> Node {
-    named_in(kit, name, false)
+    marked(kit, name, MARK, false)
 }
 
 /// The same, in quiet ink where the name is `quiet`.
 pub(super) fn named_in(kit: &Kit, name: &str, quiet: bool) -> Node {
+    marked(kit, name, MARK, quiet)
+}
+
+/// The same beside a mark `side` dp wide.
+pub fn marked(kit: &Kit, name: &str, side: f32, quiet: bool) -> Node {
     let mark = Node::space()
-        .with(Modifier::Width(kit.px(MARK)))
-        .with(Modifier::Height(kit.px(MARK)))
+        .with(Modifier::Width(kit.px(side)))
+        .with(Modifier::Height(kit.px(side)))
         .with(Modifier::Describes(name.to_string()));
     Node::row(kit.px(5.0), Bias::CENTER, vec![mark, kit.label(name, quiet)])
 }

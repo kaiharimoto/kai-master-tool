@@ -305,6 +305,20 @@ mod tests {
     }
 
     #[test]
+    fn the_keys_of_several_lines_keep_to_their_column_and_their_line() {
+        let mut field = Field::new("abcd\n\u{fc}\nwxyz");
+        let mut go = |key: &str| {
+            assert!(field.line_key(key, false) || field.moved(key, false, false));
+            field.caret().at
+        };
+        // Four letters in, the short line's end, and its one letter in from there on.
+        assert_eq!([go("up"), go("up"), go("up"), go("up")], [7, 1, 0, 0]);
+        assert_eq!([go("end"), go("down"), go("down"), go("down")], [4, 7, 9, 12]);
+        assert_eq!([go("home"), go("up"), go("home"), go("end")], [8, 5, 5, 7]);
+        assert!(!field.line_key("left", false));
+    }
+
+    #[test]
     fn typing_and_the_editing_keys_go_at_the_caret() {
         let mut field = Field::new("card");
         assert!(field.typed("s") && !field.typed("\n") && !field.typed(""));
