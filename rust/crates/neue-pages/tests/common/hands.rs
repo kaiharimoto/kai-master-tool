@@ -25,7 +25,11 @@ pub struct Hands {
 impl Hands {
     /// The scene at `width` × `height` pixels and `density`, as `form`.
     pub fn new(form: Form, width: i32, height: i32, density: f32) -> Self {
-        let mut app = super::scene();
+        Self::on(super::scene(), form, (width, height), density)
+    }
+
+    /// The same with `app` in the window.
+    pub fn on(mut app: App, form: Form, (width, height): (i32, i32), density: f32) -> Self {
         app.builder.form = form;
         let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), density);
         let shell = Shell::new();
@@ -90,11 +94,17 @@ impl Hands {
     /// Time passing, ticked only when the page said, as a window sleeps; what is on its way is ticked a frame at a time.
     pub fn wait(&mut self, ms: i64) {
         let end = self.clock + ms;
-        while let Some(at) = self.shell.wakes(&self.app, self.clock).filter(|at| *at <= end) {
+        while let Some(at) = self.shell.wakes(&self.app, self.clock).filter(|at| *at <= end && self.clock < end) {
             self.clock = if at == i64::MIN { self.clock + 16 } else { self.clock.max(at) };
+            let was = self.clock;
             self.dispatch(Input::Tick);
+            let next = self.shell.wakes(&self.app, self.clock);
+            assert!(
+                next.is_none_or(|next| next == i64::MIN || next > was),
+                "a tick at {was} leaves one wanted at {next:?}"
+            );
         }
-        self.clock = end;
+        self.clock = self.clock.max(end);
     }
 
     pub fn tap(&mut self, at: (f32, f32)) {

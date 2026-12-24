@@ -12,7 +12,8 @@ use crate::grounds::Ground;
 use crate::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use crate::letters;
 use crate::press::Press;
-use crate::text::{Caret, Raster, Words};
+use crate::reader::{Is, What};
+use crate::text::{Caret, Raster, Span, Words};
 use crate::tokens::{Colors, TypeRole, tokens};
 
 /// A control's words and the room either side of them: two units on the desk.
@@ -157,6 +158,13 @@ impl Kit {
         }
     }
 
+    /// The same kit for words somebody else wrote ([`Fonts::widened`]).
+    #[must_use]
+    pub fn for_words(mut self) -> Self {
+        self.fonts = self.fonts.widened();
+        self
+    }
+
     /// The same kit for a finger, or for a mouse.
     #[must_use]
     pub fn for_touch(mut self, touch: bool) -> Self {
@@ -240,7 +248,35 @@ impl Kit {
             caret: None,
             chosen: None,
             field: false,
+            spans: Vec::new(),
         })
+    }
+
+    /// Words with runs of them set another way or pressed (`AnnotatedString`), wrapping.
+    pub fn runs(&self, text: &str, spans: Vec<Span>, role: Role, quiet: bool, align: TextAlign) -> Node {
+        let colour = if quiet { self.colors.quiet } else { self.colors.ink };
+        let mut node = self.nu_text(text, role, colour, None, align);
+        if let crate::layout::Kind::Text(words) = &mut node.kind {
+            words.spans = spans;
+        }
+        node
+    }
+
+    /// Code (`NuType.code`), which is content: Text's size in its own face, 1.43 of it from line to line.
+    pub fn code(&self, text: &str) -> Node {
+        let mut node = self.nu_text(text, Role::Text, self.colors.ink, None, TextAlign::Left);
+        if let crate::layout::Kind::Text(words) = &mut node.kind {
+            words.role.font = crate::fonts::MONO.into();
+            words.role.line_height = words.role.size * 1.43;
+        }
+        node
+    }
+
+    /// `text` in a role in ink on one line, built but not laid out: a drawing's own words, such as a chart's numbers.
+    pub fn paragraph(&self, text: &str, role: Role) -> skia_safe::textlayout::Paragraph {
+        let node = self.nu_text(text, role, self.colors.ink, Some(1), TextAlign::Left);
+        let crate::layout::Kind::Text(words) = &node.kind else { unreachable!("nu_text is words") };
+        words.paragraph()
     }
 
     /// The width `text` takes in a role, in whole pixels (`NuType.widthOf`, measured as `NuWidths` measures it).
@@ -260,6 +296,7 @@ impl Kit {
             caret: None,
             chosen: None,
             field: false,
+            spans: Vec::new(),
         }
         .paragraph();
         paragraph.layout(f32::INFINITY);
@@ -285,10 +322,15 @@ impl Kit {
         self.nu_text(text, Role::Label, colour, Some(1), TextAlign::Left)
     }
 
+    /// A Label in ink over what it names, a stop of its own to a reader that goes by headings.
+    pub fn section(&self, text: &str) -> Node {
+        self.label(text, false).is(Is::a(What::Heading))
+    }
+
     /// Title (20/28): a page's subject, a dialog's title, one figure.
     pub fn title(&self, text: &str, quiet: bool) -> Node {
         let colour = if quiet { self.colors.quiet } else { self.colors.ink };
-        self.nu_text(text, Role::Title, colour, Some(1), TextAlign::Left)
+        self.nu_text(text, Role::Title, colour, Some(1), TextAlign::Left).is(Is::a(What::Heading))
     }
 
     /// A figure with what it is: its label above, quiet, its value in Text.
@@ -330,7 +372,13 @@ impl Kit {
         if self.touch {
             action = action.with(Modifier::WidthIn(self.line(), INFINITY));
         }
-        action.with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+        let action = action.with(Modifier::Padding(self.pad(), 0, self.pad(), 0));
+        // An ordinary one is a button as anything to press is.
+        match (style.toggled, style.opens) {
+            (Some(on), _) => action.is(Is::a(What::Switch).on(on)),
+            (None, true) => action.is(Is::a(What::Opens)),
+            (None, false) => action,
+        }
     }
 
     /// A glyph that is type, standing alone where a word would be absurd: `← ↑ → ↓ × ‹ ›`, in a target at least a
@@ -358,6 +406,7 @@ impl Kit {
         )
         .with(Modifier::HeightIn(self.line(), INFINITY))
         .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+        .is(Is::a(What::Choice).on(chosen))
     }
 
     /// Every option in view and in its place: the chosen one in medium ink, the rest in quiet (`Choice.row`).
@@ -373,13 +422,14 @@ impl Kit {
             vec![self.words_line(&format!("{value}\u{2026}"), false, TextAlign::Left)],
         )
         .with(Modifier::HeightIn(self.line(), INFINITY))
+        .is(Is::a(What::Opens).called(value))
     }
 
     /// A switch: `On` and `Off` side by side, the one in force in medium ink; or, as a `bar`, its name alone, medium
     /// ink when on (`Toggle`).
     pub fn toggle(&self, on: bool, name: &str, bar: bool) -> Node {
         if bar {
-            return self.chosen_word(name, on, on);
+            return self.chosen_word(name, on, on).is(Is::a(What::Switch).on(on));
         }
         let words =
             [(true, "On"), (false, "Off")].map(|(state, word)| self.chosen_word(word, state == on, state == on));
@@ -464,6 +514,17 @@ impl Kit {
         self.typed_as(value, Role::Text, caret, composing)
     }
 
+    /// The same in a field that breaks its lines, which is no taller while it is empty.
+    pub fn typed_lines(&self, value: &str, caret: Option<Caret>) -> Node {
+        let mut words = self.typed(value, caret, None);
+        if let crate::layout::Kind::Text(words) = &mut words.kind {
+            words.field = false;
+        }
+        // Empty, it is a line of its role to the nearest pixel, where other words that say nothing let the half go.
+        let line = (tokens().types.text.line_height * self.sp(Role::Text)).round() as i32;
+        words.with(Modifier::HeightIn(line, INFINITY))
+    }
+
     /// The part of a long field of many lines that is laid out, `value`, which begins at the byte `first` of what the field says:
     /// the caret and what is chosen are given in the whole of it, and drawn as far as they are in the part.
     pub fn typed_part(&self, value: &str, first: usize, caret: Option<Caret>) -> Node {
@@ -544,11 +605,16 @@ impl Kit {
             .outside(vec![Modifier::FillMaxWidth, Modifier::Editable(value.to_string()), Modifier::Silent]);
         inside.push(text);
         let line = Node::stack((Bias::START, Bias::CENTER), inside).with(Modifier::HeightIn(height, INFINITY));
-        match label {
+        let field = match label {
             Some(label) => {
                 Node::column(0, Bias::START, vec![self.label(label, false), line.outside(vec![Modifier::FillMaxWidth])])
             }
             None => line,
+        };
+        // What it is for, to a reader, also once there are words in place of the placeholder's.
+        match label.unwrap_or(placeholder) {
+            "" => field,
+            name => field.is(Is::a(What::Field).called(name)),
         }
     }
 
@@ -565,6 +631,7 @@ impl Kit {
         Node::row(self.px(4.0), Bias::CENTER, children)
             .with(Modifier::HeightIn(self.line(), INFINITY))
             .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+            .is(Is::a(What::Choice).on(selected))
     }
 
     /// A row of a menu: its words, and a hint on the right (`MenuRow`).
@@ -595,12 +662,10 @@ impl Kit {
                 })
             }
         };
-        row.with(Modifier::FillMaxWidth).with(Modifier::HeightIn(self.line(), INFINITY)).with(Modifier::Padding(
-            self.pad(),
-            0,
-            self.pad(),
-            0,
-        ))
+        row.with(Modifier::FillMaxWidth)
+            .with(Modifier::HeightIn(self.line(), INFINITY))
+            .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+            .is(if entry.chosen { Is::a(What::MenuItem).on(true) } else { Is::a(What::MenuItem) })
     }
 
     /// A menu on a ground: its rows, half a line apart where a separator stands (`Menu`). `inside` is the caller's
@@ -642,7 +707,7 @@ impl Kit {
             children.push(action.outside(vec![Modifier::Press(press)]));
         }
         let (gutter, unit2) = (self.px(16.0), self.px(8.0));
-        Node::row(gutter, Bias::CENTER, children).outside(vec![
+        Node::row(gutter, Bias::CENTER, children).is(Is::a(What::Note)).outside(vec![
             Modifier::WidthIn(0, self.px(480.0)),
             Modifier::Ground(Ground::Over(self.colors.paper)),
             Modifier::Padding(gutter, unit2, gutter, unit2),

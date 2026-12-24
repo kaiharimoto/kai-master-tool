@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::action::{PING_NO, PING_OK, PING_WAIT, Place};
+use neue_core::duel::action::{PING_NO, PING_OK, PING_WAIT, Place, Zone};
 use neue_core::duel::drop::{self, DeckPart, DropSpot, Held};
 use neue_core::duel::seats::DuelSeats;
 use neue_core::duel::selection;
@@ -19,6 +19,7 @@ use neue_core::layout::slot::Slot;
 use neue_core::model::card::{Card, CardId};
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Turned, measure};
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::chrome::{self, over};
@@ -48,6 +49,11 @@ const OVER_DECK: f32 = 0.45;
 const COORDS_Z: f32 = 6.0;
 const FOCUS_Z: f32 = 70.0;
 const CARRIED_Z: f32 = 100.0;
+/// What the hands know a card by, its number after it, and a pile, its seat and its name after it; and where the arrows stand
+/// on nothing.
+pub(super) const CARD: &str = "duel:card:";
+pub(super) const PILE: &str = "duel:pile:";
+pub(super) const FOCUS: &str = "duel:focus";
 /// The focus's tag, a Label and its room, dp.
 const TAG_H: f32 = 20.0;
 
@@ -252,7 +258,7 @@ fn pile_labels(v: &View<'_>, out: &mut Layers<'_>) {
         if n > 0 {
             let count = Node::stack((Bias::END, Bias::END), vec![tagged(kit, &n.to_string(), false, 4.0, 0.0)]);
             let count = count.outside(vec![Modifier::Width(kit.px(slot.width)), Modifier::Height(kit.px(slot.height))]);
-            out.put(3.0, (slot.left, slot.top), count);
+            out.put(3.0, (slot.left, slot.top), pile_told(v, count, *seat, *kind, n));
             continue;
         }
         let name = match kind {
@@ -263,7 +269,8 @@ fn pile_labels(v: &View<'_>, out: &mut Layers<'_>) {
             PileKind::Banished => "Ban",
             PileKind::Hand => "Hand",
         };
-        out.put(0.0, (slot.left, slot.top), boxed(kit, *slot, vec![kit.label(name, true)]));
+        let empty = boxed(kit, *slot, vec![kit.label(name, true)]);
+        out.put(0.0, (slot.left, slot.top), pile_told(v, empty, *seat, *kind, 0));
     }
 }
 
@@ -300,10 +307,103 @@ fn stats(v: &View<'_>, inst: &CardInst) -> Option<Stats> {
     Some(Stats { atk: card.atk?.to_string(), def: card.def.map(|d| d.to_string()), defense: inst.defense() })
 }
 
+/// The reader's place for the `nth` thing told of the table, and for what stands on it.
+pub(super) fn read(nth: usize) -> i32 {
+    i32::try_from(nth).unwrap_or(i32::MAX / 4).saturating_mul(2)
+}
+
+/// Whose a place is, before its name: nothing for the table's own seat, and in a hand dealt alone.
+fn whose(v: &View<'_>, seat: i32) -> &'static str {
+    if v.state().solo || seat == v.duels.bottom { "" } else { "their " }
+}
+
+/// A zone in words, for who cannot see where it is.
+fn zone_said(v: &View<'_>, z: Zone, seat: i32) -> String {
+    let whose = whose(v, seat);
+    match z.kind {
+        ZoneKind::Monster => format!("{whose}Monster Zone {}", z.index + 1),
+        ZoneKind::Spell => format!("{whose}Spell and Trap Zone {}", z.index + 1),
+        ZoneKind::Field => format!("{whose}Field Zone"),
+        ZoneKind::Emz => {
+            let left = (z.index == 0) == (v.duels.bottom == 0);
+            format!("{whose}Extra Monster Zone on the {}", if left { "left" } else { "right" })
+        }
+    }
+}
+
+/// A pile in words: its name, and how many are in it.
+fn pile_said(v: &View<'_>, seat: i32, kind: PileKind, n: usize) -> String {
+    let count = if n == 0 { "empty".to_string() } else { n.to_string() };
+    let theirs = if whose(v, seat).is_empty() { "" } else { "Their " };
+    format!("{theirs}{}, {count}", kind.label())
+}
+
+/// A pile's box as a screen reader has it, which knows it by its place and not by the card on top of it.
+fn pile_told(v: &View<'_>, node: Node, seat: i32, kind: PileKind, n: usize) -> Node {
+    let name = format!("{PILE}{seat}:{}", kind.label());
+    let also = if kind == PileKind::Deck { "Draw" } else { "Open" };
+    let is = Is::a(What::Item).called(pile_said(v, seat, kind, n)).hands(&name, also);
+    // After the cards of the zones and the hands.
+    let at = i32::MAX / 2 + seat;
+    node.outside(vec![Modifier::Read(at), Modifier::Is(Box::new(is)), Modifier::Named(name)])
+}
+
+/// A card as a screen reader has it: what it is to the table's eyes, where it lies, and what a press and a right-click do.
+fn told(v: &View<'_>, f: &CardFrame, inst: &CardInst, selected: bool) -> Is {
+    let s = v.state();
+    let place = s.place_of(inst.uid);
+    if matches!(place, Some(Place::Pile(p)) if p.kind != PileKind::Hand && !f.in_strip) {
+        // The top of a pile is the pile.
+        return Is::a(What::Words).called("");
+    }
+    let mut words = vec![match f.look {
+        CardLook::Back => "A hidden card".to_string(),
+        _ => verbs::name_of(&v.pool(), inst),
+    }];
+    words.extend((f.look == CardLook::Set).then(|| "Set".to_string()));
+    let whose = match place {
+        Some(Place::Zone(_)) => whose(v, inst.controller),
+        Some(Place::Pile(p)) => whose(v, p.seat),
+        _ => "",
+    };
+    match place {
+        Some(Place::Zone(z)) => {
+            if f.look != CardLook::Set && !inst.face_up() {
+                words.push("face-down".into());
+            }
+            words.extend(inst.defense().then(|| "in Defense Position".to_string()));
+            words.push(zone_said(v, z, inst.controller));
+        }
+        Some(Place::Pile(p)) => {
+            // Where it is among those shown: another's hidden hand is in no order of its own.
+            let same = |own: &&CardFrame| {
+                own.in_strip == f.in_strip
+                    && matches!(s.place_of(own.uid), Some(Place::Pile(at)) if at.seat == p.seat && at.kind == p.kind)
+            };
+            let row: Vec<&CardFrame> = v.scene.frames.iter().filter(same).collect();
+            let at = row.iter().position(|own| own.uid == f.uid).map_or(0, |at| at + 1);
+            let of = if p.kind == PileKind::Hand { "hand" } else { p.kind.label() };
+            words.push(format!("in {}{of}, {at} of {}", if whose.is_empty() { "" } else { whose }, row.len()));
+        }
+        Some(Place::Under(host)) => {
+            let host = s.card(host.host).map(|host| v.name(host)).unwrap_or_default();
+            words.push(format!("under {host}"));
+        }
+        _ => {}
+    }
+    let stats = stats(v, inst).filter(|_| f.look == CardLook::Face);
+    words.extend(stats.map(|st| match st.def {
+        Some(def) => format!("{} ATK, {def} DEF", st.atk),
+        None => format!("{} ATK", st.atk),
+    }));
+    let also = caption(v.app, v.duels, v.scene, f).unwrap_or_else(|| "Open".into());
+    Is::a(What::Item).called(words.join(", ")).on(selected).hands(format!("{CARD}{}", f.uid), &also)
+}
+
 /// Every card, as it lies.
 fn cards(v: &View<'_>, out: &mut Layers<'_>) {
     let s = v.state();
-    for f in &v.scene.frames {
+    for (nth, f) in v.scene.frames.iter().enumerate() {
         let Some(inst) = s.card(f.uid) else { continue };
         let at = v.drawn(f);
         let carry = v.hands.carry.as_ref().filter(|c| c.uid == f.uid);
@@ -317,7 +417,7 @@ fn cards(v: &View<'_>, out: &mut Layers<'_>) {
             let l = v.layout();
             ((c.grab.0 / l.card).clamp(0.0, 1.0), (c.grab.1 / l.card_height).clamp(0.0, 1.0))
         });
-        let node = card(v, &at, inst, drawn, about);
+        let node = card(v, &at, inst, drawn, about).outside(vec![Modifier::Read(read(nth))]);
         out.put(at.z, (drawn.x, drawn.y), node);
     }
 }
@@ -331,16 +431,12 @@ fn card(v: &View<'_>, f: &CardFrame, inst: &CardInst, at: Drawn, about: (f32, f3
     let selected = d.selection.contains(&f.uid) || [d.attaching, d.attacking, d.picked, d.link_target].contains(&held);
     let known = v.card(inst).filter(|_| f.look != CardLook::Back);
     let mut on: Vec<((i32, i32), Node)> = Vec::new();
-    let back = |opacity: f32| {
-        Node::space()
-            .with(Modifier::Width(w))
-            .with(Modifier::Height(h))
-            .with(Modifier::Draw(crate::card_back::back(opacity)))
-    };
+    let back = |draw| Node::space().with(Modifier::Width(w)).with(Modifier::Height(h)).with(Modifier::Draw(draw));
     match (f.look, known) {
-        (CardLook::Back, _) => on.push(((0, 0), back(1.0))),
+        (CardLook::Back, _) => on.push(((0, 0), back(faces::back(&v.app.faces, f.uid)))),
         (_, Some(card)) => {
-            let shown = Shown { selected, ..Shown::default() };
+            // A set card's own face shows through its back, and shines through nothing.
+            let shown = Shown { selected, shines: f.look != CardLook::Set, ..Shown::default() };
             let mut face = faces::face(kit, &v.app.faces, faces::Slot::Table(f.uid), card, w, h, shown);
             // A card of the table is one box, read where it is drawn: only the builder's has another round it.
             if let Some(round) =
@@ -356,7 +452,7 @@ fn card(v: &View<'_>, f: &CardFrame, inst: &CardInst, at: Drawn, about: (f32, f3
         }
     }
     if f.look == CardLook::Set {
-        on.push(((0, 0), back(SET_BACK)));
+        on.push(((0, 0), back(crate::card_back::back(SET_BACK))));
         on.push(((0, 0), marks::set_tag(kit)));
     }
     if selected && known.is_none() {
@@ -388,7 +484,8 @@ fn card(v: &View<'_>, f: &CardFrame, inst: &CardInst, at: Drawn, about: (f32, f3
     if at.small > 0.0 {
         chain.push(Modifier::Alpha(1.0 - (1.0 - OVER_DECK) * at.small));
     }
-    chain.push(Modifier::Named(format!("duel:card:{}", f.uid)));
+    chain.push(Modifier::Is(Box::new(told(v, f, inst, selected))));
+    chain.push(Modifier::Named(format!("{CARD}{}", f.uid)));
     Node::place(places, nodes).outside(chain)
 }
 
@@ -565,13 +662,22 @@ fn focus_ring(v: &View<'_>, out: &mut Layers<'_>) {
         }
         _ => None,
     };
+    let told_at = does.clone();
     let parts = [Some(duel_focus::label(focus, d.bottom)), count, what, does.or(link)];
     let text = parts.into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ");
     let mark = (at.left - triangle_cursor::FOCUS_GAP - triangle_cursor::FOCUS_W).max(0.0);
     out.put(FOCUS_Z, (mark, at.top + 2.0), cursor::focus_mark_on_card(kit));
     let above = at.top - 4.0 - TAG_H;
     let top = if above >= 0.0 { above } else { at.bottom() + 4.0 };
-    let tag = tagged(kit, &text, false, 6.0, 2.0).outside(vec![Modifier::Named("duel:focus".into())]);
+    // What is there tells of itself; a place with nothing on it is told by the ring.
+    let is = match focus {
+        FocusSlot::Zone(z) if uid.is_none() => {
+            Is::a(What::Item).called(format!("{}, empty", zone_said(v, z, z.seat))).hands(FOCUS, "")
+        }
+        _ => Is::a(What::Words).called(told_at.unwrap_or_default()),
+    };
+    let tag =
+        tagged(kit, &text, false, 6.0, 2.0).outside(vec![Modifier::Is(Box::new(is)), Modifier::Named(FOCUS.into())]);
     out.put(FOCUS_Z + 1.0, (at.left.max(0.0), top), tag);
 }
 

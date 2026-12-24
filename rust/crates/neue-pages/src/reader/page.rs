@@ -49,7 +49,7 @@ use crate::faces;
 use crate::groups;
 use crate::library;
 use crate::menus::Ask;
-use crate::pages::duel::glide::ease;
+use crate::motion::ease;
 use crate::parts::{Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Grip, Stands};
 use crate::sync;

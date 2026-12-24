@@ -3,11 +3,17 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
 use neue_core::model::card::{BanStatus, CardId, Format};
 use neue_core::model::deck::{Deck, DeckSection};
+use neue_core::remote::card_set_release::CardSetRelease;
 use neue_core::search::card_index::CardIndex;
 use neue_kit::fonts::Fonts;
 use neue_pages::builder::Arrangement;
+use neue_pages::menus::Ask;
 use neue_pages::shell::App;
 use neue_pages::shot::{self, At, Face, Item, Model, Plan, Style};
 use skia_safe::{Color, Data, Image};
@@ -17,7 +23,7 @@ const DAY: i64 = 1_797_120_000_000;
 
 /// The scene with a deck of its own: twelve cards, one of them three times, two in the Extra Deck, and no Side Deck.
 fn app() -> App {
-    let mut app = common::scene();
+    let mut app = common::studio_scene();
     let id = |n: i32| CardId(900_000_000 + n);
     let main = vec![id(1), id(1), id(1), id(2), id(3), id(4), id(5), id(6), id(7), id(8), id(9), id(23)];
     app.builder.deck = Deck { main, extra: vec![id(41), id(42)], side: Vec::new() };
@@ -129,7 +135,7 @@ fn a_side_deck_stands_beside_the_extra_deck_and_the_longer_of_them_makes_the_roo
 
 #[test]
 fn the_groups_on_screen_are_the_pictures_and_none_when_they_are_not() {
-    let mut app = common::scene();
+    let mut app = common::studio_scene();
     app.update_settings(|s| s.foil = "off".into());
     let pieces = |app: &App, style| {
         let plan = shot::plan(&model(app, style));
@@ -247,7 +253,7 @@ fn the_name_the_files_name_and_the_groups_colours_are_the_builders() {
 
 #[test]
 fn the_groups_pieces_stand_a_gap_apart_and_fill_the_room_kept_for_them() {
-    let mut app = common::scene();
+    let mut app = common::studio_scene();
     app.builder.groups_on = true;
     app.builder.prefs.arrangement = Arrangement::AsIs;
     let u = 1600.0 / 1080.0;
@@ -286,5 +292,121 @@ fn a_lists_art_is_the_window_of_the_card_alone() {
         for (x, y) in [(3.0, 3.0), (59.0, 3.0), (3.0, 59.0), (59.0, 59.0)] {
             assert_ne!(at(place.0 + x, place.1 + y), frame, "{} at {x}, {y}", card.name);
         }
+    }
+}
+
+#[test]
+fn the_newest_set_stands_under_the_counts_and_moves_the_rest_down_by_its_line() {
+    let app = app();
+    let without = shot::plan(&model(&app, Style::Picture));
+    let set = |code: &str| {
+        Some(CardSetRelease { name: "Made-up Lanterns".into(), code: code.into(), cards: 100, tcg_date: None })
+    };
+    let with = shot::plan(&Model { latest: set("MULA"), ..model(&app, Style::Picture) });
+    let u = 1600.0 / 1080.0;
+    let line = |plan: &Plan| words(plan).into_iter().find(|(said, ..)| said.starts_with("Latest set"));
+    assert_eq!(line(&without), None);
+    let tenths = |v: f32| (v * 10.0).round() as i32;
+    let at = [tenths(40.0 * u), tenths((40.0 + 84.0 + 38.0) * u), tenths(1600.0 - 80.0 * u)];
+    assert_eq!(line(&with), Some(("Latest set: Made-up Lanterns (MULA)".into(), at, tenths(21.0 * u))));
+    assert!(near(with.height, without.height + 32.0 * u));
+    let bare = shot::plan(&Model { latest: set(" "), ..model(&app, Style::List) });
+    assert_eq!(line(&bare).map(|(said, ..)| said), Some("Latest set: Made-up Lanterns".into()));
+}
+
+/// The app with a network of its own: `answers` in order, the last again and again, each after `slow`.
+fn asking(answers: &'static [Result<&'static str, ()>], slow: Duration) -> (App, Arc<AtomicUsize>) {
+    let mut app = app();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let (count, one) = (Arc::clone(&asked), Mutex::new(()));
+    let fetch = move |url: &str| {
+        let _one = one.lock().expect("one at a time");
+        assert_eq!(url, "https://db.ygoprodeck.com/api/v7/cardsets.php");
+        std::thread::sleep(slow);
+        let at = count.fetch_add(1, Ordering::SeqCst);
+        let answer = answers[at.min(answers.len() - 1)];
+        answer.map(str::to_string).map_err(|()| neue_core::ai::wire::unreachable::Fault {
+            kind: None,
+            message: None,
+            illegal_state: false,
+            cause: None,
+        })
+    };
+    shot::fetched_by(&mut app, Arc::new(fetch));
+    (app, asked)
+}
+
+/// The pictures ready to be kept, waited for until there is one.
+fn pictures(app: &mut App) -> usize {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        app.follow_rules();
+        let ready = std::mem::take(&mut app.asked);
+        if !ready.is_empty() || Instant::now() > until {
+            return ready.iter().filter(|ask| matches!(ask, Ask::KeepPicture { png, .. } if !png.is_empty())).count();
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+const OUT: &str = r#"[{"set_name":"Made-up Lanterns","set_code":"MULA","num_of_cards":5,"tcg_date":"2020-01-01"}]"#;
+
+#[test]
+fn a_picture_waits_for_the_sets_once_and_only_one_is_taken_at_a_time() {
+    let (mut app, asked) = asking(&[Ok(OUT)], Duration::from_millis(60));
+    shot::take(&mut app);
+    shot::take(&mut app);
+    assert!(app.asked.is_empty(), "the window goes on meanwhile");
+    assert_eq!(pictures(&mut app), 1);
+    app.follow_rules();
+    assert!(app.asked.is_empty());
+    // Known from there on: the next is drawn at once.
+    shot::take(&mut app);
+    assert!(matches!(app.asked.as_slice(), [Ask::KeepPicture { .. }]));
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn a_picture_is_taken_without_the_sets_when_they_do_not_come_and_they_are_asked_for_again() {
+    let (mut app, asked) = asking(&[Err(()), Ok("<html>"), Ok(OUT)], Duration::ZERO);
+    for times in 1..=3 {
+        shot::take(&mut app);
+        assert_eq!(pictures(&mut app), 1);
+        assert_eq!(asked.load(Ordering::SeqCst), times);
+    }
+    shot::take(&mut app);
+    assert_eq!((app.asked.len(), asked.load(Ordering::SeqCst)), (1, 3));
+    // One that is slow is not waited for longer than that.
+    let (mut app, _) = asking(&[Ok(OUT)], Duration::from_secs(4));
+    app.with(|sets: &mut shot::Sets, _| sets.waits = Duration::from_millis(30));
+    let begun = Instant::now();
+    shot::take(&mut app);
+    assert_eq!(pictures(&mut app), 1);
+    assert!(begun.elapsed() < Duration::from_secs(3), "{:?}", begun.elapsed());
+}
+
+#[test]
+fn groups_apart_are_apart_in_the_picture_and_both_shapes_are_some_three_thousand_pixels_wide() {
+    let mut app = app();
+    app.builder.groups_on = true;
+    let laid = |app: &mut App, how: Arrangement| {
+        app.builder.prefs.arrangement = how;
+        cards(&shot::plan(&model(app, Style::Picture)))
+    };
+    let (fitted, apart) = (laid(&mut app, Arrangement::Fitted), laid(&mut app, Arrangement::Separate));
+    assert_ne!(fitted, apart);
+    // Each group on rows of its own: no card stands beside one of another group.
+    let keying = app.builder.keying(DeckSection::Main);
+    let main = app.builder.deck.main.len();
+    let row = |at: &At| (at.1 * 10.0).round() as i32;
+    for (i, (a, _)) in apart[..main].iter().enumerate() {
+        for (j, (b, _)) in apart[..main].iter().enumerate() {
+            assert!(row(a) != row(b) || keying.of_cell[i] == keying.of_cell[j], "{i} beside {j}");
+        }
+    }
+    for (style, wide) in [(Style::Picture, 3_200), (Style::List, 3_240)] {
+        let fonts = Fonts::new().expect("the fonts");
+        let (png, _) = shot::draw(&fonts, &model(&app, style), &app.faces).expect("a picture");
+        assert_eq!(Image::from_encoded(Data::new_copy(&png)).expect("a PNG").width(), wide);
     }
 }

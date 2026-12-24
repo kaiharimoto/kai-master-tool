@@ -26,6 +26,7 @@ mod shown;
 #[cfg(test)]
 mod soak;
 mod system;
+mod talk;
 mod ways;
 mod zone;
 
@@ -94,11 +95,24 @@ enum AppEvent {
     Stopped,
     /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
     Woken,
+    /// The system's screen reader's: it began to listen, asked for something, or left.
+    Reader(accesskit_winit::WindowEvent),
+}
+
+impl From<accesskit_winit::Event> for AppEvent {
+    fn from(event: accesskit_winit::Event) -> Self {
+        // The crash report has no reader's tree of its own, so there is one window to say them of.
+        AppEvent::Reader(event.window_event)
+    }
 }
 
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
+    /// The system's screen reader, once the window stands: it costs nothing until one listens.
+    reader: Option<accesskit_winit::Adapter>,
+    /// Where a reader's asks are sent from the thread they come on.
+    proxy: EventLoopProxy<AppEvent>,
     /// The look and the scale the pointer was last drawn in, and whether it was Chessy's paw, pressed or not.
     worn: Option<(Look, bool, f32, Option<bool>)>,
     /// Where the builder's cards come from.
@@ -371,11 +385,15 @@ impl App {
         }
         let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon());
         let window = place::placed(window, self.host.app.settings().window.as_ref(), &place::screens(event_loop));
-        self.shown = Shown::open(event_loop, window);
+        // Out of sight until the system's accessibility is told of it, which has to come before it is first seen.
+        self.shown = Shown::open(event_loop, window.with_visible(false));
         let Some(shown) = &self.shown else {
             event_loop.exit();
             return;
         };
+        let proxy = self.proxy.clone();
+        self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &shown.window, proxy));
+        shown.window.set_visible(true);
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
         }
@@ -383,9 +401,9 @@ impl App {
     }
 
     /// The app is closing, by its window, the menu's Quit or the system. As Kotlin's desktop closes (`Main.kt:428-434`,
-    /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar, and not the
-    /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
-    /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
+    /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar. The deck too,
+    /// while Auto save owes it: Kotlin's desktop loses a change made within its second and a half of the close, and only the
+    /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
         self.host.closing();
         if let Some(operator) = &self.operator {
@@ -395,6 +413,9 @@ impl App {
 
     /// One of the window's events.
     fn window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
+        if let (Some(reader), Some(shown)) = (&mut self.reader, &self.shown) {
+            reader.process_event(&shown.window, &event);
+        }
         match event {
             WindowEvent::CloseRequested if self.host.app.previewing() => self.host.app.preview = None,
             WindowEvent::CloseRequested => event_loop.exit(),
@@ -509,6 +530,12 @@ impl App {
         }
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
+        if !waits
+            && let Some(reader) = &mut self.reader
+            && let Some(page) = self.host.telling()
+        {
+            reader.update_if_active(|| page);
+        }
         self.ask_frame();
         self.in_preview(|phone| {
             phone.follow_hidden();
@@ -537,6 +564,18 @@ impl App {
             }
             AppEvent::Chosen(action) => {
                 self.dispatch(Input::Chosen(action));
+                return;
+            }
+            AppEvent::Reader(said) => {
+                // The page itself is told once every event is heard (`about_to_wait`).
+                match said {
+                    accesskit_winit::WindowEvent::InitialTreeRequested => self.host.listens(true),
+                    accesskit_winit::WindowEvent::AccessibilityDeactivated => self.host.listens(false),
+                    accesskit_winit::WindowEvent::ActionRequested(asked) => {
+                        self.host.asked_by_reader(&asked);
+                    }
+                }
+                self.ask_frame();
                 return;
             }
             AppEvent::Answered(answer) => {
@@ -628,6 +667,8 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     Ok(App {
         fonts,
         shown: None,
+        reader: None,
+        proxy: proxy.clone(),
         worn: None,
         source,
         host,
@@ -663,6 +704,8 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
     neue_pages::field::fetched_by(app, Arc::new(neue_net::text));
+    // The printed sets, for the newest one's name on a picture of the deck.
+    neue_pages::shot::fetched_by(app, Arc::new(neue_net::text));
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
@@ -681,6 +724,10 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     );
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    // Ai, in the panel.
+    if let Some(root) = app.folder.clone() {
+        talk::answers(app, root);
+    }
     updates::installers_by(
         app,
         Arc::new(|url, from, on_piece| {

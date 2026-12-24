@@ -945,7 +945,7 @@ impl Page for World {
                     }
                     outcome.redraw = true;
                 }
-                Input::Wheel(Wheel { .. }) | Input::Chosen(_) | Input::LetGo(_) => {}
+                Input::Wheel(Wheel { .. }) | Input::Chosen(_) | Input::LetGo(_) | Input::Asked(..) => {}
             }
             page.seen = w.now();
             outcome
