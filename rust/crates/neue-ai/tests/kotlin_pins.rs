@@ -690,7 +690,7 @@ const PINS: &[(&str, &[&str])] = &[
             "p.id to cycles.count { it > newest }",
             "CheckBackoff.due(n, at, now)",
             "val lines = (wrong + stale).distinct().take(LineCheck.MOST)",
-            "seminars(c.deck).filter { it.transcription.state == \"done\" || it.speech.isNotEmpty() }.forEach { s ->",
+            "seminars(c.deck).filter { it.transcription.state == Transcription.DONE || (it.transcription.state != Transcription.PARTIAL && it.speech.isNotEmpty()) }.forEach { s ->",
             "val next = view.cycle + 1",
             "return (book.entries.map { it.id } + web + c.deck).toSet()",
             "val taught = r.readings.any { it.what == Reading.TEACH_BACK && it.low >= 0.7 }",

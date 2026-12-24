@@ -20,7 +20,7 @@ const RUNS: &str = "pages/settings/running.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's Keep and Undo join by the brain's pane.
-const LAW: [(&str, &[&str]); 17] = [
+const LAW: [(&str, &[&str]); 18] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     ("engine.keep(", &[BLOCK]),
     ("engine.undo(", &[BLOCK]),
@@ -33,6 +33,7 @@ const LAW: [(&str, &[&str]); 17] = [
     ("engine.forget(", &["ai/memory.rs"]),
     ("swarm.start(", &["ai/swarm/start.rs"]),
     ("swarm.reverse(", &["ai/swarm/journal.rs"]),
+    ("swarm.agree(", &["ai/swarm/journal.rs"]),
     ("swarm.study_line(", &[SWARM]),
     ("swarm.pause(", &[SWARM]),
     ("swarm.go_on(", &[SWARM]),

@@ -206,7 +206,7 @@ impl Dialog for Start {
             let Some(deck) = app.builder.deck_id.clone() else { return After::Stays };
             let name = app.builder.name.clone();
             let [decides, writes] = [0, 1].map(|order| start_orders::steps(&self.orders[order]));
-            crews::swarms(app, "ai-campaign-start", move |swarm| swarm.start(&deck, &name, decides, writes).err());
+            crews::swarms(app, move |swarm| swarm.start(&deck, &name, decides, writes).err());
             return After::Closes;
         }
         After::Stays

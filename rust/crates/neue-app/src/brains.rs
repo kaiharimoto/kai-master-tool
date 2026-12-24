@@ -292,6 +292,10 @@ impl Campaigns for Standing {
         said.unwrap_or_else(|_| "Stopped.".to_string())
     }
 
+    fn agree(&self, campaign: &str, n: i32) -> Result<(), String> {
+        self.swarms().agree(campaign, n, "", false)
+    }
+
     fn switched(&self, on: bool) {
         if on {
             self.swarms().restore();

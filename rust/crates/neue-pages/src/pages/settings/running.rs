@@ -269,7 +269,9 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
             ];
             let found = ways.into_iter().find_map(|(of, does)| Some((name.strip_prefix(of)?.to_string(), does)));
             if let Some((id, does)) = found {
-                crews::does(app, "ai-schedule", move |engine| does(engine, &id).err());
+                // A yes waits for the person, and holds up nothing else.
+                let lane = if name.starts_with(CONFIRM) { "ai-schedule-yes" } else { "ai-schedule" };
+                crews::does(app, lane, move |engine| does(engine, &id).err());
                 return true;
             }
             let mut writing = app.with(|typed: &mut Typed, _| typed.0.take());

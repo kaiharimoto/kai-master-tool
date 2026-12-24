@@ -32,6 +32,8 @@ pub struct Kept {
     pub schedules: Vec<Standing>,
     pub models: Vec<String>,
     pub last: String,
+    /// How long the first thing it does takes, in thousandths of a second; each after it a little less.
+    pub slow: u64,
     pub units: usize,
     pub working: Vec<(String, usize)>,
 }
@@ -212,7 +214,17 @@ impl Campaigns for Acts {
         "The gates said so.".to_string()
     }
 
+    fn agree(&self, id: &str, n: i32) -> Result<(), String> {
+        self.says(format!("agree {id} {n}"))
+    }
+
     fn switched(&self, on: bool) {
+        let wait = self.at(|kept| {
+            let wait = kept.slow;
+            kept.slow = wait.saturating_sub(6);
+            wait
+        });
+        std::thread::sleep(Duration::from_millis(wait));
         let heavy = self.at(|kept| kept.wishes.clone()).and_then(|w| w.seen().prefs.as_ref().map(|p| p.heavy_swarm));
         self.did(format!("switched {on} {}", heavy.unwrap_or_default()));
     }
