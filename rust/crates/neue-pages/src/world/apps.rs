@@ -311,6 +311,11 @@ impl Worlds {
     pub fn close_app(&mut self, slug: &str) {
         if let Some(host) = self.apps.live_mut(slug).filter(|h| h.owes()) {
             host.leaving = true;
+            // What it had till now is kept at once: the answer may never come.
+            let had = host.save_at.take().map(|_| host.state.clone());
+            if let Some(state) = had {
+                let _ = self.in_store(|s| s.write_state(slug, &state));
+            }
             return;
         }
         let Some(host) = self.apps.let_go(slug) else { return };
