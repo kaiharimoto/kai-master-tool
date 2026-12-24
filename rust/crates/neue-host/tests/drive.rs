@@ -10,6 +10,7 @@ use std::rc::Rc;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
 use neue_core::stored::generated::NeueTheme;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
@@ -18,6 +19,7 @@ use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
+use neue_store::start::{self, Began};
 
 struct Desk {
     dir: tempfile::TempDir,
@@ -26,11 +28,15 @@ struct Desk {
 }
 
 fn opened(data: &Path) -> (Host, Rc<RefCell<Vec<String>>>) {
-    let root = DataRoot::open_at(data).expect("a data folder");
+    opened_as(&DataRoot::open_at(data).expect("a data folder"))
+}
+
+fn opened_as(root: &DataRoot) -> (Host, Rc<RefCell<Vec<String>>>) {
     let said = Rc::new(RefCell::new(Vec::new()));
     let heard = Rc::clone(&said);
     let say = Box::new(move |words: &str| heard.borrow_mut().push(words.to_string()));
-    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, say);
+    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, say);
+    host.app.version = "2.0.0".into();
     host.set_window(1600, 900, 1.0);
     (host, said)
 }
@@ -275,4 +281,59 @@ fn a_duel_left_in_play_elsewhere_is_kept() {
         assert_eq!(replays.len(), usize::from(here));
         assert!(replays.iter().all(|r| r.contains("\"elsewhere\"") && r.contains("Left in play on the drive")));
     }
+}
+
+/// A folder taken over from the Kotlin app, its library `stood` with a deck of `cards`, as `last` left it.
+fn taken(data: &Path, last: &str, cards: usize) -> DataRoot {
+    fs::create_dir_all(data.join("backups")).expect("a folder");
+    fs::write(data.join("backups/last-version.txt"), last).expect("written");
+    let root = DataRoot::open_taken_at(data).expect("a folder taken over");
+    let library = neue_store::open(&root).expect("a library");
+    let deck = Deck { main: vec![CardId(900_000_001); cards], ..Deck::default() };
+    neue_store::decks::save(&library, "made-up", "Made up", &deck, None, "", 1).expect("saved");
+    root
+}
+
+/// The folder the app takes over from the Kotlin one is another name's: its library is opened again as the preview's is.
+#[test]
+fn a_library_taken_over_is_opened_again_as_well() {
+    let mut desk = Desk::new();
+    let data = desk.at("drive/taken");
+    let root = taken(&data, "1.3.3", 40);
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
+    fs::write(data.join("backups/last-version.txt"), "2.0.0").expect("written");
+    (desk.host, desk.said) = opened_as(&root);
+    desk.goes();
+    desk.host.app.update_settings(|s| s.scale = 1.25);
+    desk.host.dispatch(Input::Tick);
+    desk.host.keep_settings();
+    desk.comes_back();
+    desk.host.keep_settings();
+    let kept = start::kept(&root);
+    assert_eq!(kept.len(), 1, "it was kept at the first start, and not again: {kept:?}");
+    let library = neue_store::open(&root).expect("there");
+    assert_eq!(neue_store::prefs::neue_ui(&library).expect("read").value.scale.to_string(), "1.25", "{:?}", desk.said);
+}
+
+/// The Kotlin app's library was away as this one first started, and comes back while it is open: a copy of it is kept before a byte
+/// is written to it, as at any first start.
+#[test]
+fn a_library_no_start_has_kept_is_kept_before_it_is_written_to() {
+    let mut desk = Desk::new();
+    let data = desk.at("drive/taken");
+    let root = taken(&data, "1.3.3", 40);
+    let (db, away) = (data.join("kai_master_tool.db"), desk.at("not-down-yet"));
+    fs::rename(&db, &away).expect("away");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Gone)));
+    (desk.host, desk.said) = opened_as(&root);
+    let was = fs::read(&away).expect("read");
+    fs::rename(&away, &db).expect("the synced folder is down");
+    desk.host.app.update_settings(|s| s.scale = 1.25);
+    desk.host.dispatch(Input::Tick);
+    desk.host.keep_settings();
+    let kept = start::kept(&root);
+    assert_eq!(kept.len(), 1, "{:?}", desk.said);
+    assert_eq!(fs::read(data.join(&kept[0]).join("kai_master_tool.db")).expect("kept"), was);
+    let decks = neue_store::decks::all(desk.host.app.library.as_ref().expect("open")).expect("read");
+    assert_eq!(decks.iter().map(|d| d.entry.name.as_str()).collect::<Vec<_>>(), ["Made up"]);
 }
