@@ -9,12 +9,14 @@ use std::task::Poll;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use neue_ai::crews::reviews::Follows;
 use neue_core::ai::chat::{AiSession, Usage};
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_form::Fields;
-use neue_core::ai::crew::crew_review::{KEPT, UNDONE};
+use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{self, CLOCK, FREE_HAND, RunBudget, RunProfile};
+use neue_core::ai::evidence::ledger::{self, Status};
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::json::{self, Element};
@@ -197,6 +199,43 @@ fn a_conversation_starts_an_agent_and_answers_with_its_report() {
     let bodies = asked.lock().expect("held").clone();
     let agent = bodies.iter().find(|b| b.contains("There are") || b.contains("get_deck")).expect("the agent's");
     assert!(!agent.is_empty());
+}
+
+/// A tool that asks a model of its own is behind the window: a video with no key to watch it by asks for one, under the answer.
+#[test]
+fn a_video_nobody_has_a_key_for_leaves_a_box_for_one_under_the_answer() {
+    let (mut room, asked) = Room::new(|body| match body.matches("\"role\":\"tool\"").count() {
+        0 => Says::Calls("watch_video", r#"{"url":"https://youtu.be/abcdefghijk"}"#),
+        _ => Says::Words("It needs a key first."),
+    });
+    assert!(room.host.app.models.is_some(), "Shootout asks there too");
+    room.says("Watch this for me.");
+    room.answered();
+    let last = asked.lock().expect("held").last().cloned().expect("asked");
+    assert!(last.contains("Watching a video needs a Gemini API key"), "{last}");
+    room.press("ai:video:key");
+    room.press("ai:video:later");
+    room.host.dispatch(Input::Tick);
+    let laid = room.host.lay_out().expect("a page");
+    assert!(laid.placed.press_at("ai:video:key").is_none());
+}
+
+/// A package of Ai's code taken back by a review: what it proved is marked so in the deck's ledger.
+#[test]
+fn a_package_taken_back_leaves_its_numbers_stale() {
+    let (mut room, _) = Room::new(|_| Says::Words("So."));
+    let proven =
+        r#"{"entry":"A lantern opens 33% of hands.","proofs":[{"tool":"code_run","input":"{}","code":"odds@1#abc"}]}"#;
+    let path = format!("ai/{}", ledger::path("made-up"));
+    room.root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+    let kept = ledger::write(&[kotlinx::constant(proven)]).expect("written");
+    room.root.write(&path, kept.as_bytes()).expect("kept");
+    let write = r#"{"n":1,"task":"t1","role":"worker","tool":"code_propose","resource":"brain:made-up","words":"","at":1,"path":"","kind":"file"}"#;
+    room.runs.window().undone(&kotlinx::constant::<CrewWrite>(write));
+    room.until("its numbers stale", |room| {
+        let text = String::from_utf8(room.root.read(&path).ok()?).ok()?;
+        (ledger::read(Some(&text))[0].status == Status::Stale).then_some(())
+    });
 }
 
 fn form(brief: &str) -> Fields {

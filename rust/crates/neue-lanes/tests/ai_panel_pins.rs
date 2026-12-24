@@ -1057,6 +1057,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "p.expect.forEach { e -> Words(Proposals.expectWords(e)) }",
             "if (p.evidence.isNotEmpty()) Words(\"From: \" + p.evidence.joinToString(\" · \"), quiet = true)",
             "Words(said ?: \"Applied on the builder: save the deck to keep it.\")",
+            "outcome?.let { Words(Proposals.outcomeWords(it)) }",
+            "said?.let { Words(it, medium = true) }",
+            "{ scope.launch { said = runCatching { ai.host.applyProposal(p) }.getOrElse { it.message ?: \"It could not be applied.\" } } },",
             "Proposal.DECLINED -> Words(\"Not now: the deck was left as it was.\")",
             "else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {",
             "Action(\"Not now\", { ai.answerProposal(p.copy(state = Proposal.DECLINED, decidedAt = System.currentTimeMillis())) }, Modifier.flushStart())",
@@ -1264,5 +1267,5 @@ fn the_kotlin_lines_ai_s_panel_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 962, "pinned lines were lost: {held}");
+    assert!(held >= 965, "pinned lines were lost: {held}");
 }

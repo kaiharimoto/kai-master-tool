@@ -39,7 +39,7 @@ struct Room {
 }
 
 /// A picture as small as one can be: what is drawn is `eval_pictures`' own to hold.
-#[allow(clippy::unnecessary_wraps)] // As whoever draws one says it.
+#[expect(clippy::unnecessary_wraps, reason = "what draws the app's own may fail")]
 fn drawn(of: &DecklistPicture) -> Result<(Vec<u8>, (i32, i32)), String> {
     Ok((of.title.as_bytes().to_vec(), (3, 2)))
 }
@@ -55,9 +55,9 @@ impl Room {
     fn sitting(&self, set: EvalSet, tries: i32, rounds: Vec<Round>) -> Sitting {
         let connection: AiConnection =
             kotlinx::decode(r#"{"id":"c-1","provider":"anthropic","model":"scripted"}"#, &SESSION_JSON).expect("one");
-        let all =
+        let every =
             TOOLS.iter().chain(&puzzle_table::TOOLS).chain(&optimizations::TOOLS).chain(&["edit_deck", "delegate"]);
-        let mut names: Vec<&str> = all.copied().collect();
+        let mut names: Vec<&str> = every.copied().collect();
         names.sort_unstable();
         names.dedup();
         let (stop, ran, woken) = (Stop::new(), self.ran.clone(), self.woken.clone());
@@ -138,8 +138,8 @@ fn key(item: &EvalItem) -> String {
     }
 }
 
-fn says(words: impl AsRef<str>) -> BackendEvent {
-    finished(StopReason::End, vec![Part::of_text(words.as_ref())])
+fn says(words: &str) -> BackendEvent {
+    finished(StopReason::End, vec![Part::of_text(words)])
 }
 
 fn calls(id: usize, name: &str, input: Object) -> BackendEvent {
@@ -179,7 +179,7 @@ fn every_answer_set_passes_on_an_oracle_and_fails_on_a_guesser() {
         let run = room.sat(
             own.clone(),
             1,
-            Box::new(move |request, _, emit| emit(says(key(item_of(&known, &request.history[0].text()))))),
+            Box::new(move |request, _, emit| emit(says(&key(item_of(&known, &request.history[0].text()))))),
         );
         let missed: Vec<_> = run.items.iter().filter(|item| !item.first_pass).map(|i| (&i.id, &i.read)).collect();
         assert!(missed.is_empty(), "{id}: the key graded wrong: {missed:?}");
@@ -213,7 +213,7 @@ fn a_question_is_asked_with_the_rules_and_the_look_ups_and_nothing_else_is_run()
             emit(match request.history.len() {
                 1 => calls(1, "edit_deck", Object::default()),
                 3 => calls(2, "mcp__neue__hand_odds", Object::default()),
-                _ => says(format!("{}The end.", "\u{1f3ee}".repeat(300))),
+                _ => says(&format!("{}The end.", "\u{1f3ee}".repeat(300))),
             })
         }),
     );

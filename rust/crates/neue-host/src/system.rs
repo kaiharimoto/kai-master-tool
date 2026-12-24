@@ -114,6 +114,8 @@ impl Saves {
 pub enum Answer {
     /// It was put away with nothing chosen.
     Closed,
+    /// None ever stood: the system has nothing to choose a file with.
+    Nowhere,
     /// A file was chosen: what for, its name and what it holds, or why it could not be read.
     Opened(Opens, String, Result<Vec<u8>, String>),
     /// A folder was chosen.
@@ -381,6 +383,10 @@ impl Host {
         self.app.ambient.input(self.now());
         match answer {
             Answer::Closed => return,
+            Answer::Nowhere => self.app.note(
+                "This system has nothing to choose a file with. Install zenity, or your desktop's own portal \
+                 (xdg-desktop-portal), and try again.",
+            ),
             Answer::Opened(_, name, Err(why)) => self.app.note(format!("{name} could not be read: {why}")),
             Answer::Opened(Opens::Deck, name, Ok(bytes)) => {
                 imports::document(&mut self.app, &name, &String::from_utf8_lossy(&bytes));

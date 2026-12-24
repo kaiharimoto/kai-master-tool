@@ -15,6 +15,7 @@ use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::Ask;
+use neue_pages::pages::duel::Duels;
 use neue_pages::prep::{self, Prep, Tab};
 use neue_pages::shell::{Notes, PageId};
 use neue_pages::webs::{self, Webs};
@@ -996,10 +997,19 @@ fn the_mistakes_a_review_found_are_drilled_too() {
     says(&window, "?? Turn 3, Main 1, in \u{201c}Untitled duel\u{201d}");
     assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None, "no clock");
     window.click("prep:show");
-    assert_eq!(
-        note(&window),
-        "Showing a position on the Duel page is not in this version yet. The app you have now has it."
-    );
+    // Its replay is on the Duel page, at the step it was.
+    let duels = window.hands.app.held::<Duels>().expect("the Duel page");
+    let (name, at) = duels.replay.as_ref().map(|r| (r.name().to_string(), r.at)).expect("its replay");
+    assert_eq!((window.hands.shell.on(), name.as_str(), at), (PageId::Duel, "The second", 2));
+    window.go(PageId::Prep);
+    window.settled();
+    // One that no longer reads is said, and the drill stays where it is.
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let kept = root.read("duel/replays/r2.json").expect("kept");
+    root.write("duel/replays/r2.json", b"{ lost").expect("spoilt");
+    window.click("prep:show");
+    assert_eq!((window.hands.shell.on(), note(&window)), (PageId::Prep, "That replay could not be read".into()));
+    root.write("duel/replays/r2.json", &kept).expect("back");
     window.hands.app.notes = Notes::default();
     let said = window.said();
     let ways: Vec<&String> =

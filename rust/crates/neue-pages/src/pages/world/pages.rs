@@ -20,7 +20,7 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Turned, meas
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
-use super::boards::Paints;
+use super::boards::{Paints, written};
 use super::lazy::{AT_ONCE, List};
 use super::studies::capital;
 use super::view::View;
@@ -324,9 +324,9 @@ impl View<'_> {
 
     /// `BoardBody`. What is words is set as an answer of Ai's is (`words.rs`); the rest is the boards' own paint.
     fn board_body(&self, b: &Board, size: (i32, i32)) -> Node {
-        if b.draws() == Some(BoardKind::Markdown) {
+        if let Some(kind @ (BoardKind::Markdown | BoardKind::Cards | BoardKind::Board | BoardKind::Line)) = b.draws() {
             let pad = self.px(12.0);
-            return Node::column(self.px(8.0), Bias::START, self.markdown(&b.payload)).outside(vec![
+            return self.markdown(&written(kind, &b.payload), size.0 - 2 * pad).outside(vec![
                 Modifier::Width(size.0),
                 Modifier::Height(size.1),
                 Modifier::Named(SCROLL.into()),

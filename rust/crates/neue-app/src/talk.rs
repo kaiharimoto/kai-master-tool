@@ -5,10 +5,12 @@
 //!   A plan's command-line app reaches them through a server of the run's own, gone when it ends.
 //! - **A conversation may have a crew** ([`super::crews`]): the run is its root, and what it spends and reads is its crew's.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_ai::crews::running::runs_as_cli;
+use neue_ai::helping::{Places, Reaching};
+use neue_ai::judged::Judged;
 use neue_ai::mcp_desk::{self, McpHandle};
 use neue_ai::private_folders;
 use neue_ai::talk::{self, Desk, Talk, Talker};
@@ -31,13 +33,14 @@ use neue_net::live::Stop;
 use neue_pages::ai::AiState;
 use neue_pages::ai::run::{Answer, Begin, Inbox, Problem, Run, Told, Work};
 use neue_pages::shell::App;
-use neue_pages::tools::{Caller, Calls, Ends, Runner};
+use neue_pages::tools::helpers::Helpers;
+use neue_pages::tools::{Caller, Calls, Ends, Host, Runner};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use super::crews::{self, Runs};
 use super::model::Models;
-use super::{crashes, machine, scores};
+use super::{VERSION, crashes, machine, scores};
 
 /// How what an earlier version said in front of each message began: it had no tools, and a conversation keeps it for good.
 const HAD_NONE: &str = "In this version of the app you have no tools,";
@@ -58,7 +61,9 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) -> Arc<Runs> {
     let clock = Arc::new(Here { ahead: app.zone });
     let (talks, traces) = (Talks::new(root.clone()), Traces::new(root.clone(), clock));
     let models = Models::new(root.clone(), secrets.clone());
+    let reaching = helps(app, &models, &traces);
     let runs = crews::runs(app, &root, (&talks, &traces), &models);
+    app.models = Some(Arc::new(Judged::new(reaching, runs.crews().clone(), now())));
     scores::asked(app, models.clone(), traces.clone());
     let talker = Talker::new(talks, traces).with_crews(runs.crews().clone());
     app.with(|ai: &mut AiState, _| {
@@ -66,6 +71,26 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) -> Arc<Runs> {
         ai.runs_on(Box::new(Desktop { root, talker, models, runs: Some(runs.clone()), talk: None, served: None }));
     });
     runs
+}
+
+/// The tools that ask a model for themselves, joined. A helper and an advisor are among them for where no crew runs: the crews'
+/// tools are joined after these, and answer for them. What asks is Shootout's too.
+fn helps(app: &mut App, models: &Models, traces: &Traces) -> Arc<Reaching> {
+    let (makes, keys, held) = (models.clone(), models.secrets.clone(), models.secrets.clone());
+    let reaching = Arc::new(Reaching {
+        backend: Box::new(move |connection, served, stop| makes.backend(connection, served, stop)),
+        key: Box::new(move |name| keys.get(name)),
+        secrets: Box::new(move || held.values()),
+        version: VERSION.to_string(),
+        traces: Arc::new(traces.clone()),
+        places: Places::default(),
+        picked: Mutex::default(),
+    });
+    app.with(|host: &mut Host, _| {
+        let calls = host.calls();
+        host.join(Box::new(Helpers::new(reaching.clone(), calls)));
+    });
+    reaching
 }
 
 /// The desk's clock, and how far its day is ahead of UTC.

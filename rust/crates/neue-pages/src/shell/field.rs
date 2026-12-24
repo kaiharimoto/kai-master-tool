@@ -50,6 +50,11 @@ impl Field {
         self
     }
 
+    /// Whether its words are a password or a key: nothing of them is told, logged or learned from.
+    pub fn hides(&self) -> bool {
+        self.hidden
+    }
+
     /// Whether a password is drawn as it is, and not as dots: nothing more of it is copied out either way.
     pub fn show(&mut self, bare: bool) {
         self.bare = bare;
