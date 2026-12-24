@@ -64,6 +64,7 @@ fn each(input: &Value, store: &dyn SyncStore, more: &dyn Fn(&str) -> Result<Valu
             "label" => Ok(json!(store.label())),
             "list" => store.list(&c[1]).map(|v| json!(v)),
             "stamps" => store.stamps(&c[1]).map(|v| json!(v)),
+            "lengths" => Ok(json!(store.lengths(&c[1]))),
             "read" => store.read(&c[1]).map(|v| json!(v.map(|b| shown(&b)))),
             "write" => store.write(&c[1], &bytes(&c[2])).map(|()| Value::Null),
             "delete" => store.delete(&c[1]).map(|()| Value::Null),

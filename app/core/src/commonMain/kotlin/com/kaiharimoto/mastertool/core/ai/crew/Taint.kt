@@ -22,7 +22,7 @@ object Taint {
      * Reads of a deck's knowledge (the red team): while a tainted write waits for the person's Keep, a task that reads the
      * knowledge it went into takes on its sources — so a tainted write is never laundered through a clean reader.
      */
-    val KNOWLEDGE_READS: Set<String> = setOf("playbook_read", "playbook_search", "memory_read", "brain_read", "brain_search", "recall")
+    val KNOWLEDGE_READS: Set<String> = setOf("playbook_read", "playbook_search", "memory_read", "brain_read", "brain_search", "recall", "reader_guide")
 
     /** What the provider's own web search is said as: a task offered it is tainted from its start (it never reaches the app). */
     const val PROVIDER_WEB = "the provider's own web search"

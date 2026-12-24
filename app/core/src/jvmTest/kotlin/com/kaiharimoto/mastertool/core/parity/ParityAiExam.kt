@@ -116,6 +116,8 @@ internal object ParityAiExam {
 
     // ---- author-exam ----------------------------------------------------------------------------------------------
 
+    /** A chance, held within the runner's tolerance: its last digit is each system's own. */
+    private fun near(x: Double): JsonElement = buildJsonObject { put("near", "%016x".format(x.toRawBits())) }
     private fun bits(x: Double?): JsonElement = x?.let { ParityJson.double(it) } ?: JsonNull
 
     private fun hand(h: ExamTable.Hand?): JsonElement = if (h == null) JsonNull else buildJsonObject { put("named", strs(h.named)); put("unshown", h.unshown); put("size", h.size); put("words", h.words()) }
@@ -225,7 +227,7 @@ internal object ParityAiExam {
             val p = ExamPairs.of(a, b)
             c.ask("compare", { put("run", ExamLog.writeSitting(b)); put("before", ExamLog.writeSitting(a)) }, buildJsonObject {
                 put("since", ExamLog.compare(b, a)); put("beside", ExamLog.compare(b, null, a)); put("alone", ExamLog.compare(b, null))
-                put("pairs", ParityAiCourse.ints(listOf(p.shared, p.both, p.onlyA, p.onlyB, p.neither, p.discordant))); put("a", bits(p.a)); put("b", bits(p.b)); put("p", bits(p.p)); put("noise", p.withinNoise); put("call", p.call())
+                put("pairs", ParityAiCourse.ints(listOf(p.shared, p.both, p.onlyA, p.onlyB, p.neither, p.discordant))); put("a", bits(p.a)); put("b", bits(p.b)); put("p", near(p.p)); put("noise", p.withinNoise); put("call", p.call())
             })
         }
         for (v in 0..3) c.ask("version", { put("version", v) }, JsonPrimitive(ExamRun.versionWords(v)))
