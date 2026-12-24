@@ -1252,11 +1252,29 @@ class DeckBuilderState(
             if (kept.fresh && deckId == kept.id) deckId = null
             throw e
         }
+        written(kept)
+    }
+
+    /** [kept] is in the library: whoever waits on a save is told, and the deck here is saved if it is still that one. */
+    private fun written(kept: Standing) {
         if (afterFirstSave === kept.first) afterFirstSave = null
         kept.first?.invoke(kept.id)
         afterEverySave?.invoke(kept.id, kept.name, kept.deck)
         // A new name is no step of its own, and is compared.
         if (editSerial == kept.serial && deckName.ifBlank { "Untitled Deck" } == kept.name) dirty = false
+    }
+
+    /** What Auto save owes as the app closes: [write] puts it in the library, on any thread, and [told] is for the builder's own once it has. */
+    class Owed internal constructor(val write: suspend () -> Unit, val told: () -> Unit)
+
+    /**
+     * The deck changed so lately that Auto save has not come to it, as it stands now (B702): null while Auto save is off, or
+     * when nothing is unsaved. Apart from [save], whose own scope ends with the window.
+     */
+    fun owed(): Owed? {
+        if (!savesByItself() || !unkept()) return null
+        val kept = standing()
+        return Owed({ deps.deckRepository.save(kept.id, kept.name, kept.deck, kept.extended) }, { written(kept) })
     }
 
     /** An empty deck begun; [keep] says what becomes of the changes not saved yet. */

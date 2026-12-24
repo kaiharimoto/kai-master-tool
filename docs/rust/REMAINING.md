@@ -63,6 +63,19 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 
 **R6's proof** is `AiToolsTest`'s catalogue (R6.1b) and the operator's tests (R6.8b).
 
+**Ai's tools still unanswered**, by who has each (`NOT_YET` in `neue-pages/tests/tools_law.rs` is the list itself):
+
+| Tools | With |
+| --- | --- |
+| The Mapper's, the Effects' and training's (`mapper_*`, `deck_compare`, `deck_ratios`, `fx_*`, `train_*`, `eval_heldout`) | `rust-work/r67c`, built; joined with R7.5 |
+| The course study's browser (`browser_*`, `course_frames`, `course_pictures`, `course_page_save`, `watch_video`) | `hunt/duel`, built; read next |
+| `world_app` | `rust-work/r76b`, built; being read |
+| `delegate`, `consult` | `rust-work/r76b`, after the crews |
+| Present's (`present_state`, `present_edit`, `present_view`), and `match_request`, `match_results` | `rust-work/r67c`, built; being read |
+| `duel_ladder`, `value_propose` | `rust-work/r713`, with Test scores' own work |
+| Ai's own code (`code_propose`, `code_run`, `code_admit`, `code_apply`) | `rust-work/r62-book` |
+| `tell_claude` | `rust-work/r68a`, with the operator |
+
 ## R7, the pages
 
 First the logic of the pages, which needs no window and which Ai's tools answer through (R6.7). Each is held by lanes.
@@ -95,26 +108,53 @@ Then the pages.
 | ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3c, R7.10a |
 | ☑ | [R7.6b](R7.md#r76b-the-worlds-scripts-and-its-desktop) World: its scripts, its desktop, Files, Editor, Terminal and the boards | `neue/world`, `JsRuntime` | R7.1a, R7.6a |
 | ☑ | [R7.6c](R7.md#r76c-the-worlds-own-programs-and-the-apps-ai-makes) World: Browser, Library, Thoughts, Instruments and the apps Ai makes | `neue/world` | R7.6b |
-| ☐ | R7.7b Present: its slides drawn, its page and editor, the show and what goes out of it, deck profiles included | `neue/present` | R7.1a, R7.7a, R7.7c |
-| ☐ | R7.7d Recording: the camera, the microphone, takes and the video made from one | `neue/present/record`, `platform` | R7.7b |
+| ☑ | [R7.7b](R7.md#r77b-present) Present: its slides drawn, its page and editor, the show and what goes out of it, deck profiles included | `neue/present` | R7.1a, R7.7a, R7.7c |
+| ☑ | [R7.7d](R7.md#r77d-recording-a-take) Recording: the camera, the microphone, takes and the video made from one | `neue/present/record`, `platform` | R7.7b |
 | ☑ | [R7.8b](R7.md#r78b-ais-panel) Ai's panel: the conversation, its blocks and cards, the box, the context and the model's picker | `neue/ai` | R6.7b, R7.1a |
 | ☑ | [R7.8d](R7.md#r78d-ais-setup-settings-memory-papers-and-test-scores) Ai's setup, settings, memory and papers | `neue/ai` | R7.8b |
 | ☑ | [R7.8e](R7.md#r78e-ais-face-chessy-and-the-takeover-drawn) Ai's face and Chessy drawn, petting, the gifts and the takeover | `neue/ai/avatar`, `chessy` | R7.1a, R7.8a |
-| ☐ | R7.8c Fine Tuning, courses, seminars, crews, Heavy Swarm and Test scores on screen | `neue/ai`, `remote`, `seminar` | R6.7d, R6.7e, R6.7f, R7.8d |
+| ☑ | [R7.8c](R7.md#r78c-ais-last-windows) Fine Tuning, courses, seminars, crews, Heavy Swarm and Test scores on screen | `neue/ai`, `remote`, `seminar` | R6.7d, R6.7e, R6.7f, R7.8d |
 | ☑ | R7.9a The guide's reader: notes, editing by hand, suggestions, the Review Center and exports | `neue/ai/reader` | R6.3, R7.1a |
 | ☑ | [R7.10b](R7.md#r710b-sync-and-your-site-running) Sync and Your site, running: the places, the centre and their settings | `neue/sync`, `site` | R7.9a, R7.10a |
 | ☐ | R7.10c The Lounge, with its page in the browser | `neue/lounge`, `:guest` | R7.3b, R7.3e |
 | ☑ | [R7.11](R7.md#r711-zen-the-foil-screen-readers-and-the-last-of-the-builder) Zen, screen readers, the builder's last pieces, its phone layout (its rows stand about 115 px higher than Kotlin's at 1080 × 2400), and what [R7.2a](R7.md#r72a-the-decks-page) left out | `neue/zen`, `builder` | R7.1a |
-| ☐ | R7.12 Hearing and sounding: the microphone, Whisper on the desk, Android's recogniser, reading aloud and the speaker | `neue/platform` | |
+| ☑ | [R7.12](R7.md#r712-hearing-and-sounding) Hearing and sounding: the microphone, Whisper on the desk, Android's recogniser, reading aloud and the speaker | `neue/platform` | |
 | ☑ | R7.13 The builder's search pop-out, card lists, sets of groups, the groups in numbers, the deck that leans, and the phone's preview on the desk | `neue/builder` | R7.1a |
 | ☑ | [R7.14](R7.md#r714-the-apps-own-health) The app's own health: the minute line, the report, frame times, resting, keeping awake and memory | `neue/platform`, `perf` | R7.1a |
+| ☐ | R7.2c The library of every card's full-size picture, its download and its row in Settings, and a card shown full screen, turning with the hand | `neue/art/ArtLibrary`, `builder/Showcase` | R7.2a |
+| ☐ | R7.8f Ai's face on the window: the bar, the panel, the box and each place Kotlin puts its mark; Chessy's ways in and her settings; the first setup's steps for Ai, the pictures, the World and the camera | `neue/ai/avatar`, `chessy`, `start` | R7.8e, R7.12 |
+| ☐ | R7.8g Every button that begins a conversation of its own kind, and a change Ai proposes, applied | `neue/ai`, `reader`, `present`, `shootout` | R7.8b, the panel's run |
+| ☐ | R7.8h Ai answering on a phone and a tablet, and at work out of sight ([brief](../harness/briefs/r78h.md)) | `neue/ai` (`androidMain`), `androidApp` | R7.8b, the panel's run |
+
+**What the app still says it has not got.** Counted on 24 December 2026 on `39a44602d` from the app's own words ("is not in this
+version yet"), so that nothing is left at the end that nobody was building. A slice that brings one takes its words away.
+
+| What says so | With |
+| --- | --- |
+| Ai's face in the bar, the panel and the box, drawn since R7.8e and put nowhere; who answers, cat mode, the takeover and petting's sounds in Settings; the setup's steps for Ai and the World, the camera and offline art | R7.8f, `usability/practice` |
+| High-resolution art, and a card's *Full screen* | R7.2c, `rust-work/r72a-decks` |
+| Fine Tuning's lessons, writing the guide and a pass over it from the reader, updating it from a review, Shootout's interview, supervised and apprentice sessions, Ai's reading of the deck, judging the hands again, learning from a seminar | R7.8g, `improve/a`; applying a proposal, a drill's position and "what can you do?" are joined |
+| The player's guide and the siding guide; Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c` |
+| The Mapper's page, the Effects app, saving a puzzle, one more copy on the same hands | R7.5 |
+| The reader's own page in the Library, a player's conversation in a match, a tool of a connected app | R7.10d and R7.3f |
+| A course studied, its exam and its copy; a replay added; seminars recorded and written out | R6.7e; recording with `rust-work/r712` |
+| The lab: two books side by side, a trial's chapter kept | R6.7e, `rust-work/r62-book` |
+| Studies as swarms (the switch is there, no study runs yet), and "Start when you log in" | R6.7e, and R6.8b with `rust-work/r68a` |
+| The ladder's own section, and agents together against one | `rust-work/r713` |
+| Any answer of Ai's on a phone or a tablet, Sleep there, and what else only the desk's window hands the app | R7.8h, `rust-work/r67b-apps` |
+| Boards of words, cards and lines on the World | `rust-work/r76b` |
+| The Lounge from the duel's menu and its setup; the setup's step for it | R7.10c |
+| Speaking, talk mode, Speaking a command; the setup's steps for voice and seminars | `rust-work/r712` |
+| The operator's door: its hostname, its test, its address | R6.8b |
+| *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. R8 takes the two rows away |
 
 **R7's proof** is each page's tests and shots, as R3 proved the builder.
 
 ## R8, the switch
 
 1. ☑ The speed pass on the engine and search ([R4](R4.md)). Whether to add the allocator it tried is still to be decided.
-2. Every item each stage's page leaves "for later", closed or decided.
+2. Every item each stage's page leaves "for later", closed or decided, and "not in this version yet" said nowhere in the app, which a
+   test holds.
 3. The copy check of the plan's §3 on a copy of kai's data, run by kai.
 4. The installers, the APK under the app's own identity, and a way back to the Kotlin app.
 5. kai's week with every page in use, and kai's devices for what an emulator cannot show ([R5](R5.md)).

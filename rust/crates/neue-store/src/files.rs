@@ -160,7 +160,19 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("world/*/log.jsonl", Lines, |t| {
         Some(lines(t, |one| world_codec::events(Some(one)).first().map(world_codec::line)))
     }),
-    ("world/*/apps/*/app.json", Whole, |t| app_codec::encode(&app_codec::decode(Some(t), "")?).ok()),
+    ("world/*/apps/*/app.json", Whole, |t| {
+        // An app is named by its folder, whose name it holds too. With none that is a name, the core gives it the folder's.
+        let own = json::parse_strict(t).ok()?;
+        let named = match &own {
+            Element::Object(object) => object.get("slug").and_then(|slug| match slug {
+                Element::Primitive { content, .. } => Some(content.clone()),
+                _ => None,
+            }),
+            _ => return None,
+        };
+        let by = |folder: &str| app_codec::decode(Some(t), folder);
+        app_codec::encode(&named.and_then(|name| by(&name)).or_else(|| by("app"))?).ok()
+    }),
     ("companion/match.json", Whole, |t| CompanionSession::read(t).ok()?.write().ok()),
     ("site/site.json", Whole, |t| site_publish::write(&site_publish::read(Some(t))).ok()),
     ("crashes/*.json", Whole, |t| Some(crash_journal::encode(&crash_journal::decode(t)?))),

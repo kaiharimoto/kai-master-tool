@@ -104,6 +104,15 @@ impl<T: Send + 'static> Work<T> {
         self.asked.0.store(true, Ordering::Relaxed);
     }
 
+    /// The next thing to come of it, waited for.
+    pub fn wait(&self) -> Came<T> {
+        match self.found.recv() {
+            Ok(Ok(found)) => Came::Found(found),
+            Ok(Err(why)) => Came::Died(why),
+            Err(_) => Came::Over,
+        }
+    }
+
     /// It stops as what is given here is let go of.
     pub fn let_go(&self) -> LetGo {
         LetGo(self.asked.clone())

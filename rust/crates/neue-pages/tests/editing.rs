@@ -19,8 +19,7 @@ fn format() -> Window {
     while !said(&window).is_empty() {
         window.key("backspace");
     }
-    // As an input method hands words over: at once, and so one step.
-    window.hands.dispatch(Input::Typed("Marsh choir twice"));
+    window.typed("Marsh choir twice");
     window
 }
 

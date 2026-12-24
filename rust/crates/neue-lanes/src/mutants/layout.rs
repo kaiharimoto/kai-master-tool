@@ -18,6 +18,7 @@ const DROP: &str = "crates/neue-core/src/layout/grid_drop_resolver.rs";
 const BANDS: &str = "crates/neue-core/src/layout/group_bands.rs";
 const PIECES: &str = "crates/neue-core/src/layout/group_pieces.rs";
 const ROWS: &str = "crates/neue-core/src/layout/group_rows.rs";
+const FOLD: &str = "crates/neue-core/src/layout/tool_fold.rs";
 const PANES: &str = "crates/neue-core/src/layout/pane_budget.rs";
 const FORM: &str = "crates/neue-core/src/layout/form_factor.rs";
 
@@ -423,6 +424,27 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a width of none laid out where Kotlin throws",
     },
     // panes: the page shared out, and what it runs on.
+    Mutant {
+        lane: "panes",
+        file: FOLD,
+        from: "Reverse((tools[*i].rank, *i))",
+        to: "Reverse(tools[*i].rank)",
+        what: "of tools alike, the leftmost folded first",
+    },
+    Mutant {
+        lane: "panes",
+        file: FOLD,
+        from: "filter(|i| tools[*i].rank > 0)",
+        to: "filter(|i| tools[*i].rank >= 0)",
+        what: "a tool that never folds folded",
+    },
+    Mutant {
+        lane: "panes",
+        file: FOLD,
+        from: "width(tools, &shown, gap, Some(more)) <= available",
+        to: "width(tools, &shown, gap, None) <= available",
+        what: "More given no room of its own",
+    },
     Mutant {
         lane: "panes",
         file: PANES,

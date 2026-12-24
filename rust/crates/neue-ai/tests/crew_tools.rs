@@ -20,6 +20,7 @@ use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::{crew_history, taint};
 use neue_core::ai::tool_tiers::{ALLOW, ASK, DENIED, OFF};
+use neue_core::ai::web::untrusted;
 use neue_core::json::{self, Element};
 use neue_core::kotlinx::Map;
 use neue_core::stored::generated::{AiConnection, Route, RoutePrefs, TierCeiling, TierPrefs};
@@ -80,7 +81,10 @@ fn an_agent_reaches_its_own_and_no_other() {
     outside.taint("s", ROOT, &["web: another".to_string()]).expect("written");
     assert_eq!(outside.of("s", "t2"), ["web: a made-up page"]);
     hold.stop();
-    assert!(!room.tool("s", "agent_wait", "{}").is_error);
+    // A note written meanwhile is handed over beside the reports, once.
+    let waited = room.tool("s", "agent_wait", "{}");
+    assert!(!waited.is_error && waited.content.ends_with(&untrusted::wrap("agent:t2", "note from t2: Found it.")));
+    assert_eq!(waited.content.matches("Found it.").count(), 1, "{}", waited.content);
     assert_eq!(room.tool("s", "agent_inbox", "{}").content, "No new messages.", "read with the reports");
     // Only the conversation proposes a swarm, from a preset there is.
     assert!(as_agent(&room, &first, "profile_propose", r#"{"brief":"x"}"#).is_error);

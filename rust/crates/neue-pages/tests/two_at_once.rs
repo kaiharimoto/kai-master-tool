@@ -46,7 +46,7 @@ fn the_help_asked_for_over_the_help_is_one_help() {
     key(&mut h, "f1", false);
     assert!(h.app.dialog_open());
     key(&mut h, "k", true);
-    h.dispatch(Input::Typed("keyboard short"));
+    h.typed("keyboard short");
     key(&mut h, "enter", false);
     key(&mut h, "escape", false);
     assert!(!h.app.dialog_open(), "a second help was under the first");

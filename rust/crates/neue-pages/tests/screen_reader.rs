@@ -181,7 +181,7 @@ fn the_search_is_a_field_that_says_what_is_in_it() {
     assert_eq!((field.name.as_str(), field.value.as_deref()), ("Search 60 cards", Some("")));
     at.ask(&field, Ask::Focus);
     assert!(at.hands.app.builder.search_focused, "the keys are in it");
-    at.hands.dispatch(Input::Typed("heron"));
+    at.hands.typed("heron");
     let page = at.page();
     let field = page.find(field.id).expect("the same field");
     assert_eq!((field.name.as_str(), field.value.as_deref()), ("Search 60 cards", Some("heron")));

@@ -28,6 +28,20 @@ writes only scratch folders of its own; it refuses the Kotlin app's own folder.
 | Linux | `/opt/neue-rs-preview/neue-preview` |
 
 
+## FFmpeg
+
+A take of a presentation is filmed and drawn by FFmpeg, a program of its own beside the app (`licenses/NOTICE-FFmpeg.txt`). The app
+runs the one in this folder and none it finds anywhere else; without it a take has no camera.
+
+| | FFmpeg's folder |
+|---|---|
+| Windows | `ffmpeg\` beside `neue-preview.exe` |
+| macOS | `Contents/Resources/ffmpeg/` |
+| Linux | `/opt/neue-rs-preview/ffmpeg/` |
+
+`ffmpeg.sh <system> <folder>` fetches it, holds it to its sum and runs it once; both workflows call it. The app's own packages (`app/`) carry it
+in the same places, on Linux in `/opt/neue-master-tool/bin/ffmpeg/`. `windows/ffmpeg.ps1` writes its part of a Windows installer.
+
 ## Release notes
 
 A published preview's notes are `notes/<version>.md`: what it holds, what it does not yet, and how to check a copy of

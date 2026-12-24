@@ -55,7 +55,7 @@ fn every_request_is_one_get_made_after_the_host_list() {
         let from = src.split(name).nth(1).unwrap_or_else(|| panic!("{name}"));
         from[..from.find("\n}\n").expect("its end")].to_string()
     };
-    let request = body_of("\nfn asked");
+    let request = body_of("\nfn asked_by(");
     assert!(
         request.contains(".call()") && request.contains("is_success()"),
         "an error's page is never read as an answer"
@@ -70,6 +70,14 @@ fn every_request_is_one_get_made_after_the_host_list() {
     assert!(at.is_sorted(), "each address is looked at before it is asked: {at:?}");
     let made = src.matches(" asked(").count() + src.matches("crate::asked(").count();
     assert_eq!(made, 4, "the request itself, and the three places that make it");
+    // A speech model alone is asked by an agent of its own: its four addresses, then where those lead.
+    let model = body_of("pub fn model");
+    assert!(
+        model.find("if !listed(&at)").expect("the list")
+            < model.find("crate::asked_by(agent(), ").expect("the request")
+    );
+    assert!(model.contains("bool = models;") && model.contains("(at, listed) = (hop(&at, &to), kept)"));
+    assert_eq!(src.matches("asked_by(").count(), 3, "the request, all but a model's, and a model's");
 }
 
 #[test]

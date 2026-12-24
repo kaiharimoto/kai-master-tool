@@ -41,16 +41,16 @@ use neue_kit::tokens::tokens;
 pub use ambient::Ambient;
 pub(crate) use app::Own;
 pub(crate) use app::not_here;
-pub use app::{App, Held, Work};
+pub use app::{App, BookLock, Held, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
 pub use meter::FrameMeter;
 pub use notes::{Note, Notes};
-pub use page::{Bar, Claim, Drawn, HOLD, Hold, Items, More, Page, PageId, Room};
+pub use page::{Bar, Beside, Claim, Drawn, HOLD, Hold, Items, More, Page, PageId, Pointer, Room};
 pub use palette::{Command, keys};
-pub(crate) use pointer::{SWIPE, WALL};
+pub(crate) use pointer::{MOUSE_SLOP, SWIPE, WALL};
 pub use waker::Waker;
 
 use crate::ai::panel;
@@ -268,8 +268,51 @@ impl Shell {
         // A frame: the pictures' requests made in the frames before are in Coil's memory cache now.
         app.faces.shine(app.shine());
         app.faces.frame();
+        let kit = &Self::worn(kit, app);
+        let page = self.shown();
+        let (mut layers, below) = if page.fills(app) {
+            (vec![Node::space().with(Modifier::FillMaxSize)], 0)
+        } else {
+            self.framed(kit, app, (width, height))
+        };
+        layers.extend(page.over(kit, app, (width, height)));
+        if !page.fills(app) {
+            layers.extend(ai_over(kit, app, page.id(), (width, height)));
+        }
+        layers.extend(zen::over(kit, app));
+        // They stand clear of the soft keyboard, which the page under them does not.
+        let clear = height - self::over(kit, app, height);
+        for (at, dialog) in standing(app, |stands| stands == Stands::Whole) {
+            layers.push(dialog::draw(kit, app, dialog, at, (width, clear)));
+        }
+        layers.extend(first_setup(kit, app, (width, height)));
+        let over_page =
+            |stands: Stands| matches!(stands, Stands::Middle | Stands::Own | Stands::At(..) | Stands::By(..));
+        // Those over the whole window and every other come last.
+        for (at, dialog) in standing(app, over_page).chain(standing(app, |stands| stands == Stands::Over)) {
+            layers.push(dialog::draw(kit, app, dialog, at, (width, clear)));
+        }
+        layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
+        layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
+        layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
+        layers.extend(meter::draw(kit, app));
+        layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
+        let window = match layers.len() {
+            1 => layers.remove(0),
+            _ => Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize),
+        };
+        stage::over(kit, app, window, (width, height))
+    }
+
+    /// `kit` as the app's settings and its form have it.
+    fn worn(kit: &Kit, app: &App) -> Kit {
+        kit.clone().for_touch(app.builder.form.touch()).with_text(app.text_scale())
+    }
+
+    /// The page in the window's frame: its bar, the index, and what stands over the page alone; and how high a phone's tabs
+    /// stand at the foot.
+    fn framed(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> (Vec<Node>, i32) {
         let form = app.builder.form;
-        let kit = &kit.clone().for_touch(form.touch()).with_text(app.text_scale());
         let grid = tokens().grid;
         let page = self.shown();
         // A phone's bar is as tall as its two lines of words.
@@ -337,12 +380,11 @@ impl Shell {
             column.push(rail::tabs(kit, self.on, width));
         }
         let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
-        let standing =
-            |stands: Stands| app.dialogs.iter().enumerate().filter(move |(_, dialog)| dialog.stands() == stands);
         // These are the page's own: the bar and the index stand clear of their veil.
-        for (at, dialog) in standing(Stands::Right).chain(standing(Stands::Page)) {
+        let own = standing(app, |stands| stands == Stands::Right).chain(standing(app, |stands| stands == Stands::Page));
+        for (at, dialog) in own {
             let size = (room.width, room.height);
-            let own = dialog::draw(kit, app, dialog.as_ref(), at, size)
+            let own = dialog::draw(kit, app, dialog, at, size)
                 .outside(vec![Modifier::Width(size.0), Modifier::Height(size.1)]);
             layers.push(over_all((room.left, room.top), own));
         }
@@ -351,30 +393,41 @@ impl Shell {
             let tall = height - top;
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
         }
-        layers.extend(page.over(kit, app, (width, height)));
-        layers.extend(ai_over(kit, app, page.id(), (width, height)));
-        layers.extend(zen::over(kit, app));
-        let clear = height - self::over(kit, app, height);
-        for (at, dialog) in standing(Stands::Whole) {
-            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, clear)));
+        (layers, below)
+    }
+
+    /// The pointer over the window: the page's, while nothing stands over it.
+    pub fn wears(&self, app: &App) -> Pointer {
+        if app.covered() { Pointer::Triangle } else { self.shown().pointer(app) }
+    }
+
+    /// The window the page on show has beside this one, while it wants one.
+    pub fn beside(&self, app: &App) -> Option<Beside> {
+        self.shown().beside(app)
+    }
+
+    /// That window laid out, `width` by `height` pixels at the kit's density.
+    pub fn lay_out_beside(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Placed {
+        let node = self.shown().beside_drawn(&Self::worn(kit, app), app, (width, height));
+        measure(&node, Constraints::fixed(width, height))
+    }
+
+    /// One input on that window at `time`, or (`None`) it was closed by the person; `drawn` is this one as it was laid out.
+    pub fn beside_input(
+        &mut self,
+        app: &mut App,
+        drawn: &Drawn<'_>,
+        (input, size): (Option<Input<'_>>, (i32, i32)),
+        time: i64,
+    ) -> Outcome {
+        app.time = time;
+        let mut outcome = Outcome { redraw: input.is_none(), ..Outcome::default() };
+        match input {
+            Some(input) => outcome.with(self.shown_mut().beside_input(app, input, size)),
+            None => self.shown_mut().beside_closed(app),
         }
-        layers.extend(first_setup(kit, app, (width, height)));
-        let over_page = |stands: Stands| matches!(stands, Stands::Middle | Stands::Own | Stands::At(..));
-        let every = || app.dialogs().enumerate();
-        let middle = every().filter(|(_, dialog)| over_page(dialog.stands()));
-        for (at, dialog) in middle.chain(every().filter(|(_, dialog)| dialog.stands() == Stands::Over)) {
-            layers.push(dialog::draw(kit, app, dialog, at, (width, clear)));
-        }
-        layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
-        layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
-        layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
-        layers.extend(meter::draw(kit, app));
-        layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
-        let window = match layers.len() {
-            1 => layers.remove(0),
-            _ => Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize),
-        };
-        stage::over(kit, app, window, (width, height))
+        self.follow(app, drawn, time, &mut outcome);
+        outcome
     }
 
     /// The window laid out.
@@ -385,6 +438,7 @@ impl Shell {
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
+        app.time = time;
         self.hands.now = time;
         if stage::takes_the_keyboard(app) {
             self.let_go_of_field(app);
@@ -457,7 +511,7 @@ impl Shell {
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
                 outcome.redraw |= crate::pages::duel::matches::hear(app);
-                outcome.redraw |= crate::tools::hear(app);
+                outcome.redraw |= crate::ai::joined::hear(app);
                 outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
                 // A run ends whatever page is on show.
@@ -640,6 +694,11 @@ fn acts(input: Input<'_>) -> bool {
     }
 }
 
+/// The dialogs that stand so, each by its place among them all, the newest last.
+fn standing(app: &App, so: impl Fn(Stands) -> bool) -> impl Iterator<Item = (usize, &dyn Dialog)> {
+    app.dialogs.iter().map(AsRef::as_ref).enumerate().filter(move |(_, dialog)| so(dialog.stands()))
+}
+
 /// `node` with its corner at `at`, over the whole window.
 fn over_all(at: (i32, i32), node: Node) -> Node {
     Node::place(vec![at], vec![node]).with(Modifier::FillMaxSize)
@@ -685,6 +744,7 @@ mod tests {
                 PageId::Format,
                 PageId::Siding,
                 PageId::Prep,
+                PageId::Present,
                 PageId::Shootout,
                 PageId::Duel,
                 PageId::World,

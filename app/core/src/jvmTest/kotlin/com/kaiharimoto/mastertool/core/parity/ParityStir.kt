@@ -40,6 +40,7 @@ internal object ParityStir {
         { ParityTables.light(ParityDuelNet.lanes() + ParityLounge.lanes()) },
         ParityWorldDesk::lanes, ParityWorldAvatar::lanes, ParityWorldPages::lanes, ParityWorldStudy::lanes,
         ParityAiOutside::lanes, ParityFieldWords::lanes, ParityAiServers::lanes, ParityEval::lanes,
+        ParityVoice::lanes,
         ParityOperatorDesk::lanes, ParityOperator::lanes,
         ParityAiReach::lanes, ParityAnthropic::lanes,
         ParityFace::stirred, ParityChessy::stirred, ParityPetting::stirred,

@@ -97,6 +97,27 @@ fn a_folder_that_cannot_be_looked_into_is_not_taken_for_an_empty_one() {
     assert!(secrets.look("a").is_err(), "not known, which is not none");
 }
 
+/// Not asked where the tests are root's, whom the system refuses nothing.
+#[cfg(unix)]
+#[test]
+fn a_folder_the_system_will_not_show_is_not_taken_for_one_with_no_keys() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, root) = root();
+    let secrets = Secrets::new(root, None);
+    secrets.put("a", "one").expect("kept");
+    let folder = dir.path().join("data/secrets");
+    let may = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).expect("set");
+    may(0o000);
+    let refused = std::fs::read_dir(&folder).is_err();
+    let (looked, put) = (secrets.look("a"), secrets.put("b", "two"));
+    may(0o700);
+    if refused {
+        assert!(looked.is_err(), "not known, which is not none");
+        assert!(put.is_err_and(|why| why.starts_with("The keys file could not be read.")));
+    }
+    assert_eq!(secrets.get("a").as_deref(), Some("one"), "it is there again");
+}
+
 /// Opens nothing any more, and says so.
 struct Gone;
 

@@ -321,15 +321,17 @@ fn what_was_read_is_written_down() {
     assert!(u.told()[0].starts_with("conv/root read Outside(\"web_search"));
     u.panel("web_search", r#"{"query":"fail"}"#);
     assert_eq!(u.told(), Vec::<String>::new());
-    for name in ["agent_wait", "agent_inbox"] {
+    for (name, input) in [("agent_wait", "{}"), ("agent_inbox", "{}"), ("delegate", r#"{"task":"Read the page."}"#)] {
         let mut asks = role("scout");
         asks.tools.push(name.into());
-        let said = u.call(name, "{}", by(agent(asks, "conv")));
+        let said = u.call(name, input, by(agent(asks, "conv")));
         assert_eq!((said.is_error, u.told()), (false, vec!["conv/t1 read Reports".to_string()]), "{}", said.content);
     }
-    let said = u.panel("consult", r#"{"question":"x"}"#);
-    assert!(!said.is_error, "{}", said.content);
-    assert_eq!(u.told(), ["conv/root read Reports"]);
+    for (name, input) in [("consult", r#"{"question":"x"}"#), ("delegate", r#"{"task":"Read the page."}"#)] {
+        let said = u.panel(name, input);
+        assert!(!said.is_error, "{}", said.content);
+        assert_eq!(u.told(), ["conv/root read Reports"], "{name}");
+    }
     u.panel("playbook_search", "{}");
     assert_eq!(u.told(), ["conv/root read Knowledge"]);
     u.call("web_search", r#"{"query":"x"}"#, by(agent(role("scout"), "conv")));
@@ -1013,7 +1015,7 @@ fn a_tool_breaks_down_inside_what_holds_it() {
     let words = "edit_deck failed: Collection contains no element matching the predicate.";
     assert_eq!((said.is_error, said.content.as_str()), (true, words));
     let ops = r#"{"id":"p1","deckId":"deck-open","ops":[{"op":"move","card":"Lantern Keeper","toSection":"side"}]}"#;
-    let applied = neue_pages::tools::apply_proposal(&mut u.w.hands.app, &stored(ops));
+    let applied = neue_pages::tools::apply_proposal(&mut u.w.hands.app, &stored(ops)).said;
     assert_eq!(applied, "It could not be applied.");
     assert_eq!(broke(), Vec::<bool>::new(), "none of it breaks down");
     u.host(|h| h.join(Box::new(Falls)));

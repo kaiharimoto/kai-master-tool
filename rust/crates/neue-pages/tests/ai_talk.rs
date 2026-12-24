@@ -11,12 +11,17 @@ use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
+use neue_core::stored::generated::{PrepDoc, TestGame};
 use neue_pages::ai::queue::Attached;
 use neue_pages::ai::run::{Asked, Told};
 use neue_pages::ai::{AiState, Standing};
 use neue_pages::builder::Form;
 use neue_pages::webs::Webs;
 use serde_json::{Value, json};
+
+/// A game with nothing said of it.
+const GAME: &str =
+    r#"{"id":"g","at":1,"deckId":null,"opponent":"o","opponentName":"Ferns","turn":"FIRST","result":"W"}"#;
 
 fn session(of: &Value) -> AiSession {
     kotlinx::decode(&of.to_string(), &SESSION_JSON).unwrap_or_else(|why| panic!("{why:?}: {of}"))
@@ -222,6 +227,107 @@ fn a_change_put_aside_is_kept_in_its_decks_book_and_stands_so_afterwards() {
     put(&mut w, &turn("r"), &json!({"id": "c"}));
     w.click("ai:decline:0");
     assert!(w.says("Apply") && !w.says(aside) && kept() == "{ lost");
+}
+
+/// The person's Apply: on the builder as one step back, kept as applied in its deck's book, and never made a second time.
+#[test]
+fn a_change_applied_is_on_the_builder_once_and_says_what_the_games_since_say() {
+    let (mut w, _) = open(DESK);
+    w.keep("lanterns", "Lanterns", &[0, 0, 1], None);
+    let name = |w: &Window, at: usize| w.hands.app.builder.cards.cards()[at].name.clone();
+    let turn = |id: &str, op: Value| {
+        let p = json!({"id": id, "deckId": "lanterns", "title": "One more", "ops": [op]});
+        json!([told("deck_propose", &format!("Proposal card: {p}"))])
+    };
+    let one_more = json!({"op": "add", "card": name(&w, 2), "count": 1});
+    let mains = |w: &Window| w.hands.app.builder.deck.main.len();
+
+    // Another deck's unsaved changes are never thrown away for it, and the card says why nothing was done.
+    let (was, other) = (mains(&w), w.hands.app.builder.name.clone());
+    w.hands.app.builder.dirty = true;
+    put(&mut w, &turn("p", one_more.clone()), &json!({}));
+    w.click("ai:apply:0");
+    let why = format!("\u{201c}{other}\u{201d} has unsaved changes on the builder: save them first, then Apply.");
+    assert!(w.says(&why) && w.has("ai:apply:0"), "{:?}", w.said());
+    assert_eq!((mains(&w), w.hands.app.builder.name.clone()), (was, other));
+
+    w.hands.app.builder.dirty = false;
+    w.click("ai:apply:0");
+    w.settled();
+    assert_eq!((w.hands.app.builder.deck_id.as_deref(), mains(&w)), (Some("lanterns"), 4));
+    assert!(w.mentions("Applied: ") && !w.has("ai:apply:0") && !w.has("ai:decline:0"), "{:?}", w.said());
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let kept = || -> Value {
+        serde_json::from_slice(&root.read("ai/proposals/lanterns.json").expect("the book")).expect("json")
+    };
+    let p = kept()["proposals"][0].clone();
+    assert_eq!(p["state"], json!("applied"));
+    w.hands.app.builder.undo();
+    assert_eq!(mains(&w), 3, "one step back takes all of it");
+
+    // The same card come back to as it was first drawn: it stands as its book has it, with the games since.
+    let game = |id: &str, print: &Value, result: &str| {
+        let (deck_id, deck_print) = (Some("lanterns".to_string()), print.as_str().map(String::from));
+        TestGame { id: id.into(), deck_id, deck_print, result: result.into(), ..kotlinx::constant(GAME) }
+    };
+    let doc = PrepDoc {
+        games: vec![game("1", &p["fromPrint"], "L"), game("2", &p["toPrint"], "W")],
+        ..kotlinx::constant("{}")
+    };
+    w.prepare(doc);
+    put(&mut w, &turn("p", one_more), &json!({"id": "b"}));
+    w.settled();
+    assert!(w.mentions("Since: ") && !w.has("ai:apply:0"), "{:?}", w.said());
+
+    // Nothing to change is said, and stays to be decided.
+    put(&mut w, &turn("q", json!({"op": "remove", "card": "Nobody's Lantern", "count": 1})), &json!({"id": "c"}));
+    w.click("ai:apply:0");
+    assert!(w.mentions("Nothing changed: ") && w.has("ai:apply:0"), "{:?}", w.said());
+    assert_eq!(kept()["proposals"].as_array().map(Vec::len), Some(1));
+}
+
+/// Made on the builder, but its book cannot be written: it stands as applied, and a second press cannot make it twice.
+#[test]
+fn a_change_made_that_could_not_be_kept_is_not_offered_again() {
+    let (mut w, _) = open(DESK);
+    w.keep("lanterns", "Lanterns", &[0, 0, 1], None);
+    let card = w.hands.app.builder.cards.cards()[2].name.clone();
+    let p =
+        json!({"id": "p", "deckId": "lanterns", "title": "One more", "ops": [{"op": "add", "card": card, "count": 1}]});
+    let turns = json!([told("deck_propose", &format!("Proposal card: {p}"))]);
+    put(&mut w, &turns, &json!({}));
+    // A file where the books' folder is to be.
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai").expect("made");
+    root.write("ai/proposals", b"in the way").expect("written");
+    w.click("ai:apply:0");
+    assert_eq!(w.hands.app.builder.deck.main.len(), 4);
+    assert!(w.mentions("Applied, but the proposal could not be kept") && !w.has("ai:apply:0"), "{:?}", w.said());
+    show(&mut w, long(1));
+    put(&mut w, &turns, &json!({}));
+    w.settled();
+    assert!(!w.has("ai:apply:0") && !w.has("ai:decline:0"), "{:?}", w.said());
+}
+
+/// One applied on another device since its card was drawn is not made again by a press on the old card.
+#[test]
+fn a_change_decided_elsewhere_is_not_made_again() {
+    let (mut w, _) = open(DESK);
+    w.keep("lanterns", "Lanterns", &[0, 0, 1], None);
+    let card = w.hands.app.builder.cards.cards()[2].name.clone();
+    let p =
+        json!({"id": "p", "deckId": "lanterns", "title": "One more", "ops": [{"op": "add", "card": card, "count": 1}]});
+    put(&mut w, &json!([told("deck_propose", &format!("Proposal card: {p}"))]), &json!({}));
+    let mut decided = p;
+    decided["state"] = json!("applied");
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/proposals").expect("made");
+    let book = json!({"deckId": "lanterns", "proposals": [decided]});
+    root.write("ai/proposals/lanterns.json", book.to_string().as_bytes()).expect("kept");
+    let was = w.hands.app.builder.deck.clone();
+    w.click("ai:apply:0");
+    assert_eq!(w.hands.app.builder.deck, was);
+    assert!(w.says("Applied on the builder: save the deck to keep it.") && !w.has("ai:apply:0"), "{:?}", w.said());
 }
 
 #[test]

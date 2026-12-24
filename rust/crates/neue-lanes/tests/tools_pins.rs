@@ -14,7 +14,7 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "186802918caddf634183b9b1540666da19ac95fe7fec2685487ce70c5dfe79ac"),
+    ("tools (policy, mod)", "AiHost.kt", "cd23f8ccb0059f2768f91b52c813dab6d4e4b777010e6706dba967f263560c4d"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
@@ -36,7 +36,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::memory (how full it is)",
         "AiContext.kt",
-        "59d38bef980259f7d60dbda902353c924726af5c6d18ed688fe4bd539edd5ebb",
+        "ef82e661babc68690a8e594384524f6b93e39628f16a9af27434d39120ce4c1e",
     ),
     (
         "tools::numbers, tools::rulings, tools::outside",
@@ -48,13 +48,17 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiBanlist.kt",
         "a17c091ab894b1b597ef40cce01e3e74ca83eb6bf9ec8fdd8c5c0d3bbbc32cb0",
     ),
-    ("tools::prep", "AiPrep.kt", "007a0eb01fa6ad065b5ab1e33e87f68e2d984d16addb537245ddda67dc5577d3"),
+    ("tools::prep", "AiPrep.kt", "d252e94fb9cd521df96a61751c6d42117a63880bf40ba8e0b48a630f6f70511c"),
     ("tools::predict", "AiPredict.kt", "2ce44a1b1056b9662214c65dccd9b94653b1ebb371ebc961e4505c5f90f275b4"),
-    ("tools::shootout", "AiShootout.kt", "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd"),
+    (
+        "tools::shootout, shootout::asks",
+        "AiShootout.kt",
+        "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd",
+    ),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::world", "AiWorld.kt", "9a2ef014e640da8e5924d56399e46c3fb1f1651f212c93a1a35718b04f285c8c"),
     (
-        "tools::world (world_open, world_read; world_app is R7.6c's)",
+        "tools::world (world_open, world_read), tools::world_app",
         "AiWorldApps.kt",
         "c2a6226fd8472103d214d85dccb645e99d28904ae6ac24143943c3a9db7013e7",
     ),
@@ -63,15 +67,29 @@ const PINS: &[(&str, &str, &str)] = &[
         "../world/apps/DeskWords.kt",
         "a3d6d7ceb902c7aaa7fe8ed5e7616d0e2e436d3a9c2c2a45bec0d07ac102906d",
     ),
+    (
+        "tools::helpers, neue-ai's helper",
+        "AiHelpers.kt",
+        "0104a2cbdc0ff6d2d6bd4123c5b71830eb9ab185f40f17b0c88e67500b30f08e",
+    ),
+    (
+        "tools::helpers, neue-ai's helping",
+        "AiVideo.kt",
+        "dac3d9e1c174e25f1ade2c187676ef59659586fcfee509576c9b619e02427cd6",
+    ),
     ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
     (
         "tools::courses, tools::learn (courses)",
         "course/CourseStudies.kt",
-        "390f192e8771f2f4d422e203b5d12e9948b244e145a5d2752e9d90c2819829bf",
+        "bacac2cfbb394d68ab3dc459c46753def57f1b72cccd4c7d61a1e8b2b4ec1ba4",
     ),
-    ("tools::roles", "AiCodeTools.kt", "b24050f0ef152603ed2d9c5d5074f3cdc355e3d2e5524991faa13acf0fe41f9d"),
-    ("tools::roles", "crew/AiCrewTools.kt", "f54b438ded1f175c325e6031df087dd8b3dfcfb0296b691c34dc25a56dfa5903"),
-    ("tools::duel", "AiDuel.kt", "84ff61571114657f628e2b295c4ce95c15f5d432c5a78f049fb3b5c064640344"),
+    (
+        "tools::roles, tools::code, neue-ai's helping (the critic)",
+        "AiCodeTools.kt",
+        "0f76cd30b254bd99fb3d923bea38ba187b5b37a8b02130c272aec279186a7083",
+    ),
+    ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
+    ("tools::duel", "AiDuel.kt", "6ff7530caac027fbfa1b0570b12aa5ac71c973daf779149d1eb97ef7e67c87ec"),
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",

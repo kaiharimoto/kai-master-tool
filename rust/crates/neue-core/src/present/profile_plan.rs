@@ -290,7 +290,7 @@ present_class! {
 
 impl ProfilePage {
     /// `pictures()`: the keys it needs.
-    pub(crate) fn pictures(&self) -> impl Iterator<Item = &String> {
+    pub fn pictures(&self) -> impl Iterator<Item = &String> {
         [&self.image, &self.emblem, &self.companion].into_iter().filter(|key| !key.is_empty())
     }
 }

@@ -59,6 +59,11 @@ pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
         all
     };
     let (mut kotlin, mut rust) = (read(from(semantics)), read(from(ours(&scene.framed.lay_out()))));
+    // What is on a slide is one picture here, and is held by its pixels.
+    let slides = scene.framed.lay_out().targets(neue_pages::present::stand::DRAWN);
+    let off = |r: &Read| !slides.iter().any(|(_, at)| holds(at.map(|v| (v * 1_000.0) as i64), r.2));
+    kotlin.retain(off);
+    rust.retain(off);
     if shot.page == "world" {
         // A name for the ground a menu is asked of: a screen reader needs one, and Kotlin's has none.
         rust.retain(|r| (r.0.as_str(), r.1.as_str()) != ("ContentDescription", "The desktop"));

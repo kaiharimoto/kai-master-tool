@@ -11,7 +11,9 @@ import com.kaiharimoto.mastertool.core.input.MapperMouse
 import com.kaiharimoto.mastertool.core.input.MapperTarget
 import com.kaiharimoto.mastertool.core.input.MapperTouch
 import com.kaiharimoto.mastertool.core.input.PresentAction
+import com.kaiharimoto.mastertool.core.input.PresentGestures
 import com.kaiharimoto.mastertool.core.input.PresentMouse
+import com.kaiharimoto.mastertool.core.input.PresentPress
 import com.kaiharimoto.mastertool.core.input.PresentTarget
 import com.kaiharimoto.mastertool.core.input.PresentTouch
 import com.kaiharimoto.mastertool.core.input.ShootoutAction
@@ -25,6 +27,7 @@ import com.kaiharimoto.mastertool.core.look.material.MaterialTile
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -83,8 +86,38 @@ internal object ParityFrame {
         ),
     )
 
+    /** What a press on a slide is described by, each word one of [PresentPress]' fields away from its default. */
+    private val facts: List<Pair<String, (PresentPress) -> PresentPress>> = listOf(
+        "finger" to { p -> p.copy(finger = true) }, "secondary" to { p -> p.copy(secondary = true) },
+        "shift" to { p -> p.copy(shift = true) }, "ctrl" to { p -> p.copy(ctrl = true) }, "alt" to { p -> p.copy(alt = true) },
+        "double" to { p -> p.copy(taps = 2) }, "held" to { p -> p.copy(held = true) }, "moved" to { p -> p.copy(moved = true) },
+        "two" to { p -> p.copy(fingers = 2) }, "spread" to { p -> p.copy(spread = true) }, "wheel" to { p -> p.copy(wheel = true) },
+        "round" to { p -> p.copy(roundHandle = true) }, "corner" to { p -> p.copy(corner = true) },
+        "several" to { p -> p.copy(selectSeveral = true) }, "keep" to { p -> p.copy(keepShape = true) },
+        "duplicated" to { p -> p.copy(afterDuplicate = true) }, "grip" to { p -> p.copy(onGrip = true) },
+        "laser" to { p -> p.copy(laser = true) }, "left" to { p -> p.copy(leftHalf = true) },
+    )
+
+    /** Every target under every two and three facts at once, a case a target and a first fact: what each press is, or null. */
+    private fun presses(): List<ParityCase> = PresentTarget.entries.flatMap { target ->
+        facts.mapIndexed { i, (first, change) ->
+            val asked = facts.drop(i).flatMapIndexed { k, (second, also) ->
+                facts.drop(i + k).map { (third, too) -> listOf(first, second, third) to too(also(change(PresentPress(target)))) }
+            }
+            ParityCase(
+                "present: a press on ${target.name}, $first",
+                op("press", mapOf("page" to JsonPrimitive("present"), "target" to JsonPrimitive(target.name), "facts" to JsonArray(asked.map { (names, _) -> JsonPrimitive(names.distinct().joinToString(" ")) }))),
+                JsonArray(asked.map { (_, press) -> JsonPrimitive(PresentGestures.classify(press)?.name) }),
+            )
+        } + ParityCase(
+            "present: a plain press on ${target.name}",
+            op("press", mapOf("page" to JsonPrimitive("present"), "target" to JsonPrimitive(target.name), "facts" to JsonArray(listOf(JsonPrimitive(""))))),
+            JsonArray(listOf(JsonPrimitive(PresentGestures.classify(PresentPress(target))?.name))),
+        )
+    }
+
     private fun pageGestures(): ParityLane = ParityLane(
-        "page-gestures", "com.kaiharimoto.mastertool.core.input: DuelMouse, DuelTouch, PresentMouse, PresentTouch, ShootoutMouse, ShootoutTouch, MapperMouse, MapperTouch",
+        "page-gestures", "com.kaiharimoto.mastertool.core.input: DuelMouse, DuelTouch, PresentMouse, PresentTouch, PresentGestures, ShootoutMouse, ShootoutTouch, MapperMouse, MapperTouch",
         buildList {
             for (page in pages()) {
                 val named = mapOf("page" to JsonPrimitive(page.name))
@@ -105,6 +138,7 @@ internal object ParityFrame {
                     }
                 }
             }
+            addAll(presses())
         },
     )
 

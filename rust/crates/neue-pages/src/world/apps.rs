@@ -11,7 +11,7 @@ use neue_core::json::Element;
 use neue_core::kotlin;
 use neue_core::world::apps::app_codec::{self, StateRead};
 use neue_core::world::apps::app_events::{AppEvents, LiveThrottle, Offered};
-use neue_core::world::apps::app_limits::{BUSY_MS, INIT_MS, ON_MS, SAVE_AFTER_MS, SHOWS, VIEW_MS};
+use neue_core::world::apps::app_limits::{BUSY_MS, INIT_MS, LIVE_PER_SECOND, ON_MS, SAVE_AFTER_MS, SHOWS, VIEW_MS};
 use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::apps::app_runner::{AppCall, AppCode, Failed};
 use neue_core::world::apps::ui_node::{CHANGE, UiEvent};
@@ -97,6 +97,8 @@ pub struct AppHost {
     code: Option<AppCode>,
     events: AppEvents,
     live: LiveThrottle,
+    /// The last change of a live widget that came too soon after the one before, by its id, and when it goes.
+    owed: Vec<(String, Element, i64)>,
     by: String,
     save_at: Option<i64>,
     call: Option<Call>,
@@ -114,7 +116,11 @@ pub struct AppHost {
 impl AppHost {
     /// `idle`: nothing is waiting or running.
     pub fn idle(&self) -> bool {
-        self.call.is_none() && self.next.is_none() && self.newer.is_none() && self.events.size() == 0
+        self.call.is_none()
+            && self.next.is_none()
+            && self.newer.is_none()
+            && self.events.size() == 0
+            && self.owed.is_empty()
     }
 
     /// `busy`: an event has been at it for a while.
@@ -202,6 +208,16 @@ impl Apps {
         self.hosts.iter_mut().find(|h| h.slug == slug)
     }
 
+    /// Whether an app of Ai's is being tried.
+    pub fn is_trying(&self) -> bool {
+        self.trying.is_some()
+    }
+
+    /// Whether a press of Ai's is waited on.
+    pub fn is_pressing(&self) -> bool {
+        self.pressing.is_some()
+    }
+
     /// `takeUnheard()`: what threw since Ai last asked, said once.
     pub fn take_unheard(&mut self) -> Vec<String> {
         std::mem::take(&mut self.unheard)
@@ -212,11 +228,12 @@ impl Apps {
         self.live(slug)?.tree.as_ref().map(|tree| ui_words::describe(&tree.root))
     }
 
-    /// When it next wants to be looked at, on the wall's clock, `now` being that: a state to write, an app that has become
-    /// busy, a press that has waited long enough.
+    /// When it next wants to be looked at, on the wall's clock, `now` being that: a state to write, a change to send, an app
+    /// that has become busy, a press that has waited long enough.
     pub(crate) fn wakes(&self, now: i64) -> Option<i64> {
         let hosts = self.hosts.iter().flat_map(|h| [h.save_at, h.busy_from().filter(|at| *at > now)]);
-        hosts.chain([self.pressing.as_ref().map(|p| p.until)]).flatten().min()
+        let owed = self.hosts.iter().flat_map(|h| h.owed.iter().map(|(.., at)| Some(*at)));
+        hosts.chain(owed).chain([self.pressing.as_ref().map(|p| p.until)]).flatten().min()
     }
 
     /// Whether an app has become busy after `was` and by `now`: its bar says so from then on.
@@ -328,6 +345,9 @@ impl Worlds {
     pub fn send_app(&mut self, app: &mut App, slug: &str, (id, kind, value): (&str, &str, Element), by: &str) {
         let host = self.app_host(app, slug);
         host.by = by.to_string();
+        if kind == CHANGE {
+            host.owed.retain(|(of, ..)| of != id);
+        }
         if host.events.offer(id, kind, value) == Offered::Dropped {
             let many = host.events.dropped();
             host.note = Some(format!("Events came faster than the app could answer: {many} were dropped."));
@@ -336,7 +356,8 @@ impl Worlds {
         self.ask_apps(app);
     }
 
-    /// A widget that sends as it is changed: at most eight a second, and the last, `done`, always.
+    /// `sendLive(h, id, value, done)`: a widget that sends as it is changed: at most eight a second. The last always goes: at
+    /// once when the widget is `done` with, else as soon as the next may.
     pub fn send_app_live(&mut self, app: &mut App, slug: &str, (id, value): (&str, Element), done: bool) {
         let now = self.now();
         let Some(host) = self.apps.live_mut(slug) else { return };
@@ -348,6 +369,22 @@ impl Worlds {
         };
         if goes {
             self.send_app(app, slug, (id, CHANGE, value), YOU);
+        } else if let Some((_, last, _)) = host.owed.iter_mut().find(|(of, ..)| of == id) {
+            *last = value;
+        } else {
+            host.owed.push((id.to_string(), value, now + 1_000 / LIVE_PER_SECOND));
+        }
+    }
+
+    /// The changes of live widgets whose moment has come, sent.
+    fn send_owed(&mut self, app: &mut App) {
+        let now = self.now();
+        let of = |h: &AppHost| -> Vec<(String, String, Element)> {
+            let due = h.owed.iter().filter(|(.., at)| *at <= now);
+            due.map(|(id, value, _)| (h.slug.clone(), id.clone(), value.clone())).collect()
+        };
+        for (slug, id, value) in self.apps.hosts.iter().flat_map(of).collect::<Vec<_>>() {
+            self.send_app_live(app, &slug, (&id, value), false);
         }
     }
 
@@ -395,6 +432,7 @@ impl Worlds {
     /// What the apps answered since this was last asked, what is due, and what is asked next. Whether anything did.
     pub(super) fn hear_apps(&mut self, app: &mut App) -> bool {
         let mut heard = self.hear_trying(app);
+        self.send_owed(app);
         let slugs: Vec<String> = self.apps.hosts.iter().map(|h| h.slug.clone()).collect();
         for slug in slugs {
             let Some(host) = self.apps.live_mut(&slug) else { continue };

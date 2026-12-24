@@ -1,0 +1,813 @@
+== nothing
+Deck: picks deck
+Code: picks code
+Chart: picks chart
+Table: picks table
+Number: picks stat
+Cards: picks cards
+Card: picks card
+Picture: picks picture
+Shape: picks first, second
+Shape: picks first, second
+Shape: picks line
+Shape: picks faded
+Shape: picks edged
+Text: picks words
+The camera: picks the camera
+== words
+200: one.elements/words.x 200.0 > 77.0
+200: one.elements/words.y 200.0 > 77.0
+600: one.elements/words.w 600.0 > 77.0
+160: one.elements/words.h 160.0 > 77.0
+0: one.elements/words.rotation nothing > 77.0
+Left: one.elements/words.x 200.0 > nothing
+Centre: one.elements/words.x 200.0 > 660.0
+Right: one.elements/words.x 200.0 > 1320.0
+Top: one.elements/words.y 200.0 > nothing
+Middle: one.elements/words.y 200.0 > 460.0
+Bottom: one.elements/words.y 200.0 > 920.0
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck,words
+Back: 
+Group: not now. Select two or more
+Lock: one.elements/words.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck; one.elements/words there > nothing; one.elements/words.animations/a there > nothing; one.elements/words.animations/c there > nothing; one.elements/words.paras/0 there > nothing; one.elements/words.paras/0.runs/0 there > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/words.opacity nothing > 0.95
+Title: one.elements/words.role nothing > "TITLE"
+Sub: one.elements/words.role nothing > "SUBTITLE"
+Body: one.elements/words.role nothing > "BODY"
+Caption: one.elements/words.role nothing > "CAPTION"
+Face › The theme's: 
+Face › Instrument Sans: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "instrument"
+Face › Inter: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "inter"
+Face › Bebas Neue: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "bebas"
+Face › Oswald: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "oswald"
+Face › Playfair Display: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "playfair"
+Face › Permanent Marker: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "marker"
+Face › JetBrains Mono: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "mono"
+Less Size: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.size nothing > 38.0
+More Size: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.size nothing > 42.0
+Bold: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.weight nothing > 700
+Italic: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.italic nothing > true
+Underline: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.underline nothing > true
+Capitals: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.caps nothing > true
+Colour: a colour; one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.color nothing > "#E5383B"
+Colour: a colour or none; one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.highlight nothing > "#E5383B"
+Left: 
+Centre: one.elements/words.paras/0.align nothing > "CENTER"
+Right: one.elements/words.paras/0.align nothing > "RIGHT"
+Top: 
+Middle: one.elements/words.vAlign nothing > "MIDDLE"
+Bottom: one.elements/words.vAlign nothing > "BOTTOM"
+No list: 
+• List: one.elements/words.paras/0.list nothing > "BULLET"
+1. List: one.elements/words.paras/0.list nothing > "NUMBER"
+Less Line height: one.elements/words.paras/0.lineHeight nothing > 1.15
+More Line height: one.elements/words.paras/0.lineHeight nothing > 1.25
+Shrink to fit the box: one.elements/words.fit nothing > "NONE"
+Colour: a colour or none; one.elements/words.fill nothing > there; one.elements/words.fill.color nothing > "#E5383B"
+Less Padding: one.elements/words.padding 8.0 > 6.0
+More Padding: one.elements/words.padding 8.0 > 10.0
+Link › Nothing: 
+Link › Go to slide 1: one.elements/words.link nothing > "one"
+Link › Go to slide 2: one.elements/words.link nothing > "two"
+Link › Go to slide 3: one.elements/words.link nothing > "three"
+Link › Go to slide 4: one.elements/words.link nothing > "four"
+== shape
+1200: one.elements/edged.x 1200.0 > 77.0
+600: one.elements/edged.y 600.0 > 77.0
+300: one.elements/edged.w 300.0 > 77.0
+200: one.elements/edged.h nothing > 77.0
+0: one.elements/edged.rotation nothing > 77.0
+Left: one.elements/edged.x 1200.0 > nothing
+Centre: one.elements/edged.x 1200.0 > 810.0
+Right: one.elements/edged.x 1200.0 > 1620.0
+Top: one.elements/edged.y 600.0 > nothing
+Middle: one.elements/edged.y 600.0 > 440.0
+Bottom: one.elements/edged.y 600.0 > 880.0
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck,edged
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > edged,words,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck
+Group: not now. Select two or more
+Lock: one.elements/edged.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck; one.elements/edged there > nothing; one.elements/edged.animations/b there > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/edged.opacity nothing > 0.95
+Shape › Rectangle: one.elements/edged.shape "ROUNDED" > nothing
+Shape › Rounded: 
+Shape › Oval: one.elements/edged.shape "ROUNDED" > "ELLIPSE"
+Shape › Triangle: one.elements/edged.shape "ROUNDED" > "TRIANGLE"
+Shape › Diamond: one.elements/edged.shape "ROUNDED" > "DIAMOND"
+Shape › Star: one.elements/edged.shape "ROUNDED" > "STAR"
+Shape › Chevron: one.elements/edged.shape "ROUNDED" > "CHEVRON"
+Shape › Arrow: one.elements/edged.shape "ROUNDED" > "ARROW"
+Shape › Callout: one.elements/edged.shape "ROUNDED" > "CALLOUT"
+Shape › Line: one.elements/edged.shape "ROUNDED" > "LINE"
+Shape › Arrow line: one.elements/edged.shape "ROUNDED" > "ARROW_LINE"
+None: one.elements/edged.fill there > nothing
+Colour: 
+Gradient: one.elements/edged.fill.kind nothing > "LINEAR"; one.elements/edged.fill.stops# nothing > 0,1; one.elements/edged.fill.stops/0 nothing > "@accent"; one.elements/edged.fill.stops/1 nothing > "@accent2"
+Radial: one.elements/edged.fill.kind nothing > "RADIAL"; one.elements/edged.fill.stops# nothing > 0,1; one.elements/edged.fill.stops/0 nothing > "@accent"; one.elements/edged.fill.stops/1 nothing > "@accent2"
+Colour: a colour; one.elements/edged.fill.color "#112233" > "#E5383B"
+Less Rounding: one.elements/edged.corner 20.0 > 16.0
+More Rounding: one.elements/edged.corner 20.0 > 24.0
+Border: one.elements/edged.stroke there > nothing
+Colour: a colour; one.elements/edged.stroke.color nothing > "#E5383B"
+Less Width: one.elements/edged.stroke.width 6.0 > 5.0
+More Width: one.elements/edged.stroke.width 6.0 > 7.0
+Solid: 
+Dashed: one.elements/edged.stroke.dash nothing > "DASHED"
+Dotted: one.elements/edged.stroke.dash nothing > "DOTTED"
+Shadow: one.elements/edged.shadow there > nothing
+Less Softness: one.elements/edged.shadow.blur nothing > 22.0
+More Softness: one.elements/edged.shadow.blur nothing > 26.0
+Less Drop: one.elements/edged.shadow.dy nothing > 6.0
+More Drop: one.elements/edged.shadow.dy nothing > 10.0
+Add words: writes; one.elements/edged.paras# nothing > 0; one.elements/edged.paras/0 nothing > there; one.elements/edged.paras/0.align nothing > "CENTER"; one.elements/edged.paras/0.runs# nothing > 0; one.elements/edged.paras/0.runs/0 nothing > there; one.elements/edged.paras/0.runs/0.text nothing > "Text"; one.elements/edged.vAlign nothing > "MIDDLE"
+Link › Nothing: 
+Link › Go to slide 1: one.elements/edged.link nothing > "one"
+Link › Go to slide 2: one.elements/edged.link nothing > "two"
+Link › Go to slide 3: one.elements/edged.link nothing > "three"
+Link › Go to slide 4: one.elements/edged.link nothing > "four"
+== faded
+1200: one.elements/faded.x 1200.0 > 77.0
+600: one.elements/faded.y 600.0 > 77.0
+300: one.elements/faded.w 300.0 > 77.0
+200: one.elements/faded.h nothing > 77.0
+0: one.elements/faded.rotation nothing > 77.0
+Left: one.elements/faded.x 1200.0 > nothing
+Centre: one.elements/faded.x 1200.0 > 810.0
+Right: one.elements/faded.x 1200.0 > 1620.0
+Top: one.elements/faded.y 600.0 > nothing
+Middle: one.elements/faded.y 600.0 > 440.0
+Bottom: one.elements/faded.y 600.0 > 880.0
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,line,first,second,picture,card,cards,stat,table,chart,code,deck,faded
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > faded,words,edged,line,first,second,picture,card,cards,stat,table,chart,code,deck
+Group: not now. Select two or more
+Lock: one.elements/faded.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,line,first,second,picture,card,cards,stat,table,chart,code,deck; one.elements/faded there > nothing; one.elements/faded.fill.stops/0 "#111111" > nothing; one.elements/faded.fill.stops/1 "#222222" > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/faded.opacity nothing > 0.95
+Shape › Rectangle: 
+Shape › Rounded: one.elements/faded.shape nothing > "ROUNDED"
+Shape › Oval: one.elements/faded.shape nothing > "ELLIPSE"
+Shape › Triangle: one.elements/faded.shape nothing > "TRIANGLE"
+Shape › Diamond: one.elements/faded.shape nothing > "DIAMOND"
+Shape › Star: one.elements/faded.shape nothing > "STAR"
+Shape › Chevron: one.elements/faded.shape nothing > "CHEVRON"
+Shape › Arrow: one.elements/faded.shape nothing > "ARROW"
+Shape › Callout: one.elements/faded.shape nothing > "CALLOUT"
+Shape › Line: one.elements/faded.shape nothing > "LINE"
+Shape › Arrow line: one.elements/faded.shape nothing > "ARROW_LINE"
+None: one.elements/faded.fill there > nothing; one.elements/faded.fill.stops/0 "#111111" > nothing; one.elements/faded.fill.stops/1 "#222222" > nothing
+Colour: one.elements/faded.fill.kind "LINEAR" > nothing; one.elements/faded.fill.stops# 0,1 > nothing; one.elements/faded.fill.stops/0 "#111111" > nothing; one.elements/faded.fill.stops/1 "#222222" > nothing
+Gradient: one.elements/faded.fill.stops/0 "#111111" > "@accent"; one.elements/faded.fill.stops/1 "#222222" > "@accent2"
+Radial: one.elements/faded.fill.kind "LINEAR" > "RADIAL"; one.elements/faded.fill.stops/0 "#111111" > "@accent"; one.elements/faded.fill.stops/1 "#222222" > "@accent2"
+Colour: a colour; one.elements/faded.fill.stops/0 "#111111" > "#E5383B"
+Colour: a colour; one.elements/faded.fill.stops/1 "#222222" > "#E5383B"
+Less Angle: one.elements/faded.fill.angle nothing > 75.0
+More Angle: one.elements/faded.fill.angle nothing > 105.0
+Border: one.elements/faded.stroke nothing > there; one.elements/faded.stroke.color nothing > "@line"
+Shadow: one.elements/faded.shadow nothing > there
+Add words: writes; one.elements/faded.paras# nothing > 0; one.elements/faded.paras/0 nothing > there; one.elements/faded.paras/0.align nothing > "CENTER"; one.elements/faded.paras/0.runs# nothing > 0; one.elements/faded.paras/0.runs/0 nothing > there; one.elements/faded.paras/0.runs/0.text nothing > "Text"; one.elements/faded.vAlign nothing > "MIDDLE"
+Link › Nothing: 
+Link › Go to slide 1: one.elements/faded.link nothing > "one"
+Link › Go to slide 2: one.elements/faded.link nothing > "two"
+Link › Go to slide 3: one.elements/faded.link nothing > "three"
+Link › Go to slide 4: one.elements/faded.link nothing > "four"
+== line
+1200: one.elements/line.x 1200.0 > 77.0
+600: one.elements/line.y 600.0 > 77.0
+300: one.elements/line.w 300.0 > 77.0
+200: one.elements/line.h nothing > 77.0
+0: one.elements/line.rotation nothing > 77.0
+Left: one.elements/line.x 1200.0 > nothing
+Centre: one.elements/line.x 1200.0 > 810.0
+Right: one.elements/line.x 1200.0 > 1620.0
+Top: one.elements/line.y 600.0 > nothing
+Middle: one.elements/line.y 600.0 > 440.0
+Bottom: one.elements/line.y 600.0 > 880.0
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,first,second,picture,card,cards,stat,table,chart,code,deck,line
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > line,words,edged,faded,first,second,picture,card,cards,stat,table,chart,code,deck
+Group: not now. Select two or more
+Lock: one.elements/line.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,first,second,picture,card,cards,stat,table,chart,code,deck; one.elements/line there > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/line.opacity nothing > 0.95
+Shape › Rectangle: one.elements/line.shape "ARROW_LINE" > nothing
+Shape › Rounded: one.elements/line.shape "ARROW_LINE" > "ROUNDED"
+Shape › Oval: one.elements/line.shape "ARROW_LINE" > "ELLIPSE"
+Shape › Triangle: one.elements/line.shape "ARROW_LINE" > "TRIANGLE"
+Shape › Diamond: one.elements/line.shape "ARROW_LINE" > "DIAMOND"
+Shape › Star: one.elements/line.shape "ARROW_LINE" > "STAR"
+Shape › Chevron: one.elements/line.shape "ARROW_LINE" > "CHEVRON"
+Shape › Arrow: one.elements/line.shape "ARROW_LINE" > "ARROW"
+Shape › Callout: one.elements/line.shape "ARROW_LINE" > "CALLOUT"
+Shape › Line: one.elements/line.shape "ARROW_LINE" > "LINE"
+Shape › Arrow line: 
+Colour: a colour; one.elements/line.stroke nothing > there; one.elements/line.stroke.color nothing > "#E5383B"; one.elements/line.stroke.width nothing > 6.0
+Less Width: one.elements/line.stroke nothing > there; one.elements/line.stroke.color nothing > "@line"; one.elements/line.stroke.width nothing > 5.0
+More Width: one.elements/line.stroke nothing > there; one.elements/line.stroke.color nothing > "@line"; one.elements/line.stroke.width nothing > 7.0
+Solid: one.elements/line.stroke nothing > there; one.elements/line.stroke.color nothing > "@line"; one.elements/line.stroke.width nothing > 6.0
+Dashed: one.elements/line.stroke nothing > there; one.elements/line.stroke.color nothing > "@line"; one.elements/line.stroke.dash nothing > "DASHED"; one.elements/line.stroke.width nothing > 6.0
+Dotted: one.elements/line.stroke nothing > there; one.elements/line.stroke.color nothing > "@line"; one.elements/line.stroke.dash nothing > "DOTTED"; one.elements/line.stroke.width nothing > 6.0
+Link › Nothing: 
+Link › Go to slide 1: one.elements/line.link nothing > "one"
+Link › Go to slide 2: one.elements/line.link nothing > "two"
+Link › Go to slide 3: one.elements/line.link nothing > "three"
+Link › Go to slide 4: one.elements/line.link nothing > "four"
+== group
+Left: one.elements/first.x 1200.0 > 100.0
+Centre: one.elements/first.x 1200.0 > 650.0; one.elements/second.x 100.0 > 650.0
+Right: one.elements/second.x 100.0 > 1200.0
+Top: 
+Middle: 
+Bottom: 
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,picture,card,cards,stat,table,chart,code,deck,first,second
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > first,second,words,edged,faded,line,picture,card,cards,stat,table,chart,code,deck
+Ungroup: one.elements/first.group "g" > nothing; one.elements/second.group "g" > nothing
+Lock: one.elements/first.locked nothing > true; one.elements/second.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,picture,card,cards,stat,table,chart,code,deck; one.elements/first there > nothing; one.elements/second there > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/first.opacity nothing > 0.95; one.elements/second.opacity nothing > 0.95
+Shape › Rectangle: one.elements/first.shape "STAR" > nothing; one.elements/second.shape "STAR" > nothing
+Shape › Rounded: one.elements/first.shape "STAR" > "ROUNDED"; one.elements/second.shape "STAR" > "ROUNDED"
+Shape › Oval: one.elements/first.shape "STAR" > "ELLIPSE"; one.elements/second.shape "STAR" > "ELLIPSE"
+Shape › Triangle: one.elements/first.shape "STAR" > "TRIANGLE"; one.elements/second.shape "STAR" > "TRIANGLE"
+Shape › Diamond: one.elements/first.shape "STAR" > "DIAMOND"; one.elements/second.shape "STAR" > "DIAMOND"
+Shape › Star: 
+Shape › Chevron: one.elements/first.shape "STAR" > "CHEVRON"; one.elements/second.shape "STAR" > "CHEVRON"
+Shape › Arrow: one.elements/first.shape "STAR" > "ARROW"; one.elements/second.shape "STAR" > "ARROW"
+Shape › Callout: one.elements/first.shape "STAR" > "CALLOUT"; one.elements/second.shape "STAR" > "CALLOUT"
+Shape › Line: one.elements/first.shape "STAR" > "LINE"; one.elements/second.shape "STAR" > "LINE"
+Shape › Arrow line: one.elements/first.shape "STAR" > "ARROW_LINE"; one.elements/second.shape "STAR" > "ARROW_LINE"
+None: 
+Colour: one.elements/first.fill nothing > there; one.elements/first.fill.color nothing > "@accent"; one.elements/second.fill nothing > there; one.elements/second.fill.color nothing > "@accent"
+Gradient: one.elements/first.fill nothing > there; one.elements/first.fill.color nothing > "@accent"; one.elements/first.fill.kind nothing > "LINEAR"; one.elements/first.fill.stops# nothing > 0,1; one.elements/first.fill.stops/0 nothing > "@accent"; one.elements/first.fill.stops/1 nothing > "@accent2"; one.elements/second.fill nothing > there; one.elements/second.fill.color nothing > "@accent"; one.elements/second.fill.kind nothing > "LINEAR"; one.elements/second.fill.stops# nothing > 0,1; one.elements/second.fill.stops/0 nothing > "@accent"; one.elements/second.fill.stops/1 nothing > "@accent2"
+Radial: one.elements/first.fill nothing > there; one.elements/first.fill.color nothing > "@accent"; one.elements/first.fill.kind nothing > "RADIAL"; one.elements/first.fill.stops# nothing > 0,1; one.elements/first.fill.stops/0 nothing > "@accent"; one.elements/first.fill.stops/1 nothing > "@accent2"; one.elements/second.fill nothing > there; one.elements/second.fill.color nothing > "@accent"; one.elements/second.fill.kind nothing > "RADIAL"; one.elements/second.fill.stops# nothing > 0,1; one.elements/second.fill.stops/0 nothing > "@accent"; one.elements/second.fill.stops/1 nothing > "@accent2"
+Border: one.elements/first.stroke nothing > there; one.elements/first.stroke.color nothing > "@line"; one.elements/second.stroke nothing > there; one.elements/second.stroke.color nothing > "@line"
+Shadow: one.elements/first.shadow nothing > there; one.elements/second.shadow nothing > there
+Add words: writes; one.elements/first.paras# nothing > 0; one.elements/first.paras/0 nothing > there; one.elements/first.paras/0.align nothing > "CENTER"; one.elements/first.paras/0.runs# nothing > 0; one.elements/first.paras/0.runs/0 nothing > there; one.elements/first.paras/0.runs/0.text nothing > "Text"; one.elements/first.vAlign nothing > "MIDDLE"; one.elements/second.paras# nothing > 0; one.elements/second.paras/0 nothing > there; one.elements/second.paras/0.align nothing > "CENTER"; one.elements/second.paras/0.runs# nothing > 0; one.elements/second.paras/0.runs/0 nothing > there; one.elements/second.paras/0.runs/0.text nothing > "Text"; one.elements/second.vAlign nothing > "MIDDLE"
+== three
+Left: one.elements/code.x 300.0 > 200.0; one.elements/faded.x 1200.0 > 200.0
+Centre: one.elements/code.x 300.0 > 450.0; one.elements/faded.x 1200.0 > 700.0; one.elements/words.x 200.0 > 550.0
+Right: one.elements/code.x 300.0 > 700.0; one.elements/words.x 200.0 > 900.0
+Top: one.elements/code.y 300.0 > 200.0; one.elements/faded.y 600.0 > 200.0
+Middle: one.elements/faded.y 600.0 > 400.0; one.elements/words.y 200.0 > 420.0
+Bottom: one.elements/code.y 300.0 > 400.0; one.elements/words.y 200.0 > 640.0
+Space across: one.elements/code.x 300.0 > 600.0
+Space down: one.elements/code.y 300.0 > 280.0
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > edged,line,first,second,picture,card,cards,stat,table,chart,deck,words,faded,code
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,faded,code,edged,line,first,second,picture,card,cards,stat,table,chart,deck
+Group: one.elements/code.group nothing > "new 1"; one.elements/faded.group nothing > "new 1"; one.elements/words.group nothing > "new 1"
+Lock: one.elements/code.locked nothing > true; one.elements/faded.locked nothing > true; one.elements/words.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > edged,line,first,second,picture,card,cards,stat,table,chart,deck; one.elements/code there > nothing; one.elements/faded there > nothing; one.elements/faded.fill.stops/0 "#111111" > nothing; one.elements/faded.fill.stops/1 "#222222" > nothing; one.elements/words there > nothing; one.elements/words.animations/a there > nothing; one.elements/words.animations/c there > nothing; one.elements/words.paras/0 there > nothing; one.elements/words.paras/0.runs/0 there > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/code.opacity nothing > 0.95; one.elements/faded.opacity nothing > 0.95; one.elements/words.opacity nothing > 0.95
+Title: one.elements/code.role nothing > "TITLE"; one.elements/faded.role nothing > "TITLE"; one.elements/words.role nothing > "TITLE"
+Sub: one.elements/code.role nothing > "SUBTITLE"; one.elements/faded.role nothing > "SUBTITLE"; one.elements/words.role nothing > "SUBTITLE"
+Body: one.elements/code.role nothing > "BODY"; one.elements/faded.role nothing > "BODY"; one.elements/words.role nothing > "BODY"
+Caption: one.elements/code.role nothing > "CAPTION"; one.elements/faded.role nothing > "CAPTION"; one.elements/words.role nothing > "CAPTION"
+Face › The theme's: 
+Face › Instrument Sans: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "instrument"
+Face › Inter: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "inter"
+Face › Bebas Neue: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "bebas"
+Face › Oswald: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "oswald"
+Face › Playfair Display: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "playfair"
+Face › Permanent Marker: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "marker"
+Face › JetBrains Mono: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.font nothing > "mono"
+Less Size: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.size nothing > 38.0
+More Size: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.size nothing > 42.0
+Bold: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.weight nothing > 700
+Italic: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.italic nothing > true
+Underline: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.underline nothing > true
+Capitals: one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.caps nothing > true
+Colour: a colour; one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.color nothing > "#E5383B"
+Colour: a colour or none; one.elements/words.paras/0.runs/0.style nothing > there; one.elements/words.paras/0.runs/0.style.highlight nothing > "#E5383B"
+Left: 
+Centre: one.elements/words.paras/0.align nothing > "CENTER"
+Right: one.elements/words.paras/0.align nothing > "RIGHT"
+Top: 
+Middle: one.elements/code.vAlign nothing > "MIDDLE"; one.elements/faded.vAlign nothing > "MIDDLE"; one.elements/words.vAlign nothing > "MIDDLE"
+Bottom: one.elements/code.vAlign nothing > "BOTTOM"; one.elements/faded.vAlign nothing > "BOTTOM"; one.elements/words.vAlign nothing > "BOTTOM"
+No list: 
+• List: one.elements/words.paras/0.list nothing > "BULLET"
+1. List: one.elements/words.paras/0.list nothing > "NUMBER"
+Less Line height: one.elements/words.paras/0.lineHeight nothing > 1.15
+More Line height: one.elements/words.paras/0.lineHeight nothing > 1.25
+Shrink to fit the box: one.elements/code.fit nothing > "NONE"; one.elements/faded.fit nothing > "NONE"; one.elements/words.fit nothing > "NONE"
+Colour: a colour or none; one.elements/faded.fill.color "#112233" > "#E5383B"; one.elements/faded.fill.kind "LINEAR" > nothing; one.elements/faded.fill.stops# 0,1 > nothing; one.elements/faded.fill.stops/0 "#111111" > nothing; one.elements/faded.fill.stops/1 "#222222" > nothing; one.elements/code.fill nothing > there; one.elements/code.fill.color nothing > "#E5383B"; one.elements/words.fill nothing > there; one.elements/words.fill.color nothing > "#E5383B"
+Less Padding: one.elements/words.padding 8.0 > 6.0; one.elements/code.padding nothing > 6.0; one.elements/faded.padding nothing > 6.0
+More Padding: one.elements/words.padding 8.0 > 10.0; one.elements/code.padding nothing > 10.0; one.elements/faded.padding nothing > 10.0
+== picture
+300: one.elements/picture.x 300.0 > 77.0
+300: one.elements/picture.y 300.0 > 77.0
+800: one.elements/picture.w 800.0 > 77.0
+400: one.elements/picture.h 400.0 > 77.0
+0: one.elements/picture.rotation nothing > 77.0
+Left: one.elements/picture.x 300.0 > nothing
+Centre: one.elements/picture.x 300.0 > 560.0
+Right: one.elements/picture.x 300.0 > 1120.0
+Top: one.elements/picture.y 300.0 > nothing
+Middle: one.elements/picture.y 300.0 > 340.0
+Bottom: one.elements/picture.y 300.0 > 680.0
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,card,cards,stat,table,chart,code,deck,picture
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > picture,words,edged,faded,line,first,second,card,cards,stat,table,chart,code,deck
+Group: not now. Select two or more
+Unlock: one.elements/picture.locked true > nothing
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,card,cards,stat,table,chart,code,deck; one.elements/picture there > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/picture.opacity nothing > 0.95
+Replace: wants ChoosePicture
+Fill: 
+Fit: one.elements/picture.imageFit nothing > "CONTAIN"
+Shape › Rectangle: 
+Shape › Rounded: one.elements/picture.corner nothing > 32.0; one.elements/picture.shape nothing > "ROUNDED"
+Shape › Oval: one.elements/picture.shape nothing > "ELLIPSE"
+Shape › Diamond: one.elements/picture.shape nothing > "DIAMOND"
+Shape › Star: one.elements/picture.shape nothing > "STAR"
+Border: one.elements/picture.stroke nothing > there; one.elements/picture.stroke.color nothing > "@line"
+Shadow: one.elements/picture.shadow nothing > there
+Link › Nothing: 
+Link › Go to slide 1: one.elements/picture.link nothing > "one"
+Link › Go to slide 2: one.elements/picture.link nothing > "two"
+Link › Go to slide 3: one.elements/picture.link nothing > "three"
+Link › Go to slide 4: one.elements/picture.link nothing > "four"
+== card
+300: one.elements/card.x 300.0 > 77.0
+300: one.elements/card.y 300.0 > 77.0
+800: one.elements/card.w 800.0 > 77.0
+400: one.elements/card.h 400.0 > 77.0
+0: one.elements/card.rotation nothing > 77.0
+Left: one.elements/card.x 300.0 > nothing
+Centre: one.elements/card.x 300.0 > 560.0
+Right: one.elements/card.x 300.0 > 1120.0
+Top: one.elements/card.y 300.0 > nothing
+Middle: one.elements/card.y 300.0 > 340.0
+Bottom: one.elements/card.y 300.0 > 680.0
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,cards,stat,table,chart,code,deck,card
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > card,words,edged,faded,line,first,second,picture,cards,stat,table,chart,code,deck
+Group: not now. Select two or more
+Lock: one.elements/card.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,cards,stat,table,chart,code,deck; one.elements/card there > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/card.opacity nothing > 0.95
+Choose: asks
+Link › Nothing: 
+Link › Go to slide 1: one.elements/card.link nothing > "one"
+Link › Go to slide 2: one.elements/card.link nothing > "two"
+Link › Go to slide 3: one.elements/card.link nothing > "three"
+Link › Go to slide 4: one.elements/card.link nothing > "four"
+== cards
+300: one.elements/cards.x 300.0 > 77.0
+300: one.elements/cards.y 300.0 > 77.0
+800: one.elements/cards.w 800.0 > 77.0
+400: one.elements/cards.h 400.0 > 77.0
+0: one.elements/cards.rotation nothing > 77.0
+Left: one.elements/cards.x 300.0 > nothing
+Centre: one.elements/cards.x 300.0 > 560.0
+Right: one.elements/cards.x 300.0 > 1120.0
+Top: one.elements/cards.y 300.0 > nothing
+Middle: one.elements/cards.y 300.0 > 340.0
+Bottom: one.elements/cards.y 300.0 > 680.0
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,stat,table,chart,code,deck,cards
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > cards,words,edged,faded,line,first,second,picture,card,stat,table,chart,code,deck
+Group: not now. Select two or more
+Lock: one.elements/cards.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,stat,table,chart,code,deck; one.elements/cards there > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/cards.opacity nothing > 0.95
+Choose: asks
+Row: 
+Fan: one.elements/cards.cardLayout nothing > "FAN"
+Grid: one.elements/cards.cardLayout nothing > "GRID"
+Names under the cards: one.elements/cards.cardLabels nothing > true
+Link › Nothing: 
+Link › Go to slide 1: one.elements/cards.link nothing > "one"
+Link › Go to slide 2: one.elements/cards.link nothing > "two"
+Link › Go to slide 3: one.elements/cards.link nothing > "three"
+Link › Go to slide 4: one.elements/cards.link nothing > "four"
+== number
+300: one.elements/stat.x 300.0 > 77.0
+300: one.elements/stat.y 300.0 > 77.0
+800: one.elements/stat.w 800.0 > 77.0
+400: one.elements/stat.h 400.0 > 77.0
+0: one.elements/stat.rotation nothing > 77.0
+Left: one.elements/stat.x 300.0 > nothing
+Centre: one.elements/stat.x 300.0 > 560.0
+Right: one.elements/stat.x 300.0 > 1120.0
+Top: one.elements/stat.y 300.0 > nothing
+Middle: one.elements/stat.y 300.0 > 340.0
+Bottom: one.elements/stat.y 300.0 > 680.0
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,table,chart,code,deck,stat
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > stat,words,edged,faded,line,first,second,picture,card,cards,table,chart,code,deck
+Group: not now. Select two or more
+Lock: one.elements/stat.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,table,chart,code,deck; one.elements/stat there > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/stat.opacity nothing > 0.95
+Number: one.elements/stat.stat.value "12" > "Made up: 8, 9.5 | b"
+a: one.elements/stat.stat.label "a" > "Made up: 8, 9.5 | b"
+b: one.elements/stat.stat.sub "b" > "Made up: 8, 9.5 | b"
+Link › Nothing: 
+Link › Go to slide 1: one.elements/stat.link nothing > "one"
+Link › Go to slide 2: one.elements/stat.link nothing > "two"
+Link › Go to slide 3: one.elements/stat.link nothing > "three"
+Link › Go to slide 4: one.elements/stat.link nothing > "four"
+== table
+300: one.elements/table.x 300.0 > 77.0
+300: one.elements/table.y 300.0 > 77.0
+800: one.elements/table.w 800.0 > 77.0
+400: one.elements/table.h 400.0 > 77.0
+0: one.elements/table.rotation nothing > 77.0
+Left: one.elements/table.x 300.0 > nothing
+Centre: one.elements/table.x 300.0 > 560.0
+Right: one.elements/table.x 300.0 > 1120.0
+Top: one.elements/table.y 300.0 > nothing
+Middle: one.elements/table.y 300.0 > 340.0
+Bottom: one.elements/table.y 300.0 > 680.0
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,chart,code,deck,table
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > table,words,edged,faded,line,first,second,picture,card,cards,stat,chart,code,deck
+Group: not now. Select two or more
+Lock: one.elements/table.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,chart,code,deck; one.elements/table there > nothing; one.elements/table.table/0# 0,1 > nothing; one.elements/table.table/0/0 "a" > nothing; one.elements/table.table/0/1 "b" > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/table.opacity nothing > 0.95
+a | b: one.elements/table.table/0/0 "a" > "Made up: 8, 9.5"
+Link › Nothing: 
+Link › Go to slide 1: one.elements/table.link nothing > "one"
+Link › Go to slide 2: one.elements/table.link nothing > "two"
+Link › Go to slide 3: one.elements/table.link nothing > "three"
+Link › Go to slide 4: one.elements/table.link nothing > "four"
+== chart
+300: one.elements/chart.x 300.0 > 77.0
+300: one.elements/chart.y 300.0 > 77.0
+800: one.elements/chart.w 800.0 > 77.0
+400: one.elements/chart.h 400.0 > 77.0
+0: one.elements/chart.rotation nothing > 77.0
+Left: one.elements/chart.x 300.0 > nothing
+Centre: one.elements/chart.x 300.0 > 560.0
+Right: one.elements/chart.x 300.0 > 1120.0
+Top: one.elements/chart.y 300.0 > nothing
+Middle: one.elements/chart.y 300.0 > 340.0
+Bottom: one.elements/chart.y 300.0 > 680.0
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,table,code,deck,chart
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > chart,words,edged,faded,line,first,second,picture,card,cards,stat,table,code,deck
+Group: not now. Select two or more
+Lock: one.elements/chart.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,table,code,deck; one.elements/chart there > nothing; one.elements/chart.chart.labels/0 "x" > nothing; one.elements/chart.chart.labels/1 "y" > nothing; one.elements/chart.chart.series/0 there > nothing; one.elements/chart.chart.series/0.values/0 3.0 > nothing; one.elements/chart.chart.series/0.values/1 4.5 > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/chart.opacity nothing > 0.95
+Chart › Column: 
+Chart › Bar: one.elements/chart.chart.kind nothing > "BAR"
+Chart › Line: one.elements/chart.chart.kind nothing > "LINE"
+Chart › Pie: one.elements/chart.chart.kind nothing > "PIE"
+Chart › Donut: one.elements/chart.chart.kind nothing > "DONUT"
+x, y: one.elements/chart.chart.labels/0 "x" > "Made up: 8"; one.elements/chart.chart.labels/1 "y" > "9.5 | b"
+Won: 3, 4.5: one.elements/chart.chart.series/0.name "Won" > "Made up"; one.elements/chart.chart.series/0.values# 0,1 > 0; one.elements/chart.chart.series/0.values/0 3.0 > 8.0; one.elements/chart.chart.series/0.values/1 4.5 > nothing
+Percentages: one.elements/chart.chart.max nothing > 100.0; one.elements/chart.chart.percent nothing > true
+Link › Nothing: 
+Link › Go to slide 1: one.elements/chart.link nothing > "one"
+Link › Go to slide 2: one.elements/chart.link nothing > "two"
+Link › Go to slide 3: one.elements/chart.link nothing > "three"
+Link › Go to slide 4: one.elements/chart.link nothing > "four"
+== code
+300: one.elements/code.x 300.0 > 77.0
+300: one.elements/code.y 300.0 > 77.0
+800: one.elements/code.w 800.0 > 77.0
+400: one.elements/code.h 400.0 > 77.0
+0: one.elements/code.rotation nothing > 77.0
+Left: one.elements/code.x 300.0 > nothing
+Centre: one.elements/code.x 300.0 > 560.0
+Right: one.elements/code.x 300.0 > 1120.0
+Top: one.elements/code.y 300.0 > nothing
+Middle: one.elements/code.y 300.0 > 340.0
+Bottom: one.elements/code.y 300.0 > 680.0
+Front: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,deck,code
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > code,words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,deck
+Group: not now. Select two or more
+Lock: one.elements/code.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,deck; one.elements/code there > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/code.opacity nothing > 0.95
+What the code holds: one.elements/code.qr "made up" > "Made up: 8, 9.5 | b"
+Link › Nothing: 
+Link › Go to slide 1: one.elements/code.link nothing > "one"
+Link › Go to slide 2: one.elements/code.link nothing > "two"
+Link › Go to slide 3: one.elements/code.link nothing > "three"
+Link › Go to slide 4: one.elements/code.link nothing > "four"
+== deck
+300: one.elements/deck.x 300.0 > 77.0
+300: one.elements/deck.y 300.0 > 77.0
+800: one.elements/deck.w 800.0 > 77.0
+400: one.elements/deck.h 400.0 > 77.0
+0: one.elements/deck.rotation nothing > 77.0
+Left: one.elements/deck.x 300.0 > nothing
+Centre: one.elements/deck.x 300.0 > 560.0
+Right: one.elements/deck.x 300.0 > 1120.0
+Top: one.elements/deck.y 300.0 > nothing
+Middle: one.elements/deck.y 300.0 > 340.0
+Bottom: one.elements/deck.y 300.0 > 680.0
+Front: 
+Back: one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > deck,words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code
+Group: not now. Select two or more
+Lock: one.elements/deck.locked nothing > true
+Delete: picks ; one.elements# words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code,deck > words,edged,faded,line,first,second,picture,card,cards,stat,table,chart,code; one.elements/deck there > nothing
+Less See-through: not now. At the least
+More See-through: one.elements/deck.opacity nothing > 0.95
+All: one.elements/deck.focus nothing > there; one.elements/deck.focus.all nothing > true
+Main: one.elements/deck.focus nothing > there; one.elements/deck.focus.all nothing > true; one.elements/deck.focus.sections# nothing > 0; one.elements/deck.focus.sections/0 nothing > "M"
+Extra: one.elements/deck.focus nothing > there; one.elements/deck.focus.all nothing > true; one.elements/deck.focus.sections# nothing > 0; one.elements/deck.focus.sections/0 nothing > "E"
+Side: one.elements/deck.focus nothing > there; one.elements/deck.focus.all nothing > true; one.elements/deck.focus.sections# nothing > 0; one.elements/deck.focus.sections/0 nothing > "S"
+Link › Nothing: 
+Link › Go to slide 1: one.elements/deck.link nothing > "one"
+Link › Go to slide 2: one.elements/deck.link nothing > "two"
+Link › Go to slide 3: one.elements/deck.link nothing > "three"
+Link › Go to slide 4: one.elements/deck.link nothing > "four"
+== camera
+100: two.camera nothing > "CUSTOM"; two.cameraBox nothing > there; two.cameraBox.h nothing > 270.0; two.cameraBox.w nothing > 480.0; two.cameraBox.x nothing > 77.0; two.cameraBox.y nothing > 100.0
+100: two.camera nothing > "CUSTOM"; two.cameraBox nothing > there; two.cameraBox.h nothing > 270.0; two.cameraBox.w nothing > 480.0; two.cameraBox.x nothing > 100.0; two.cameraBox.y nothing > 77.0
+480: two.camera nothing > "CUSTOM"; two.cameraBox nothing > there; two.cameraBox.h nothing > 270.0; two.cameraBox.w nothing > 120.0; two.cameraBox.x nothing > 100.0; two.cameraBox.y nothing > 100.0
+270: two.camera nothing > "CUSTOM"; two.cameraBox nothing > there; two.cameraBox.h nothing > 120.0; two.cameraBox.w nothing > 480.0; two.cameraBox.x nothing > 100.0; two.cameraBox.y nothing > 100.0
+Camera on this slide › Where it always is: 
+Camera on this slide › Hidden: two.camera nothing > "HIDDEN"
+Camera on this slide › Top left: two.camera nothing > "TOP_LEFT"
+Camera on this slide › Top right: two.camera nothing > "TOP_RIGHT"
+Camera on this slide › Bottom left: two.camera nothing > "BOTTOM_LEFT"
+Camera on this slide › Bottom right: two.camera nothing > "BOTTOM_RIGHT"
+Camera on this slide › Left column: two.camera nothing > "LEFT_COLUMN"
+Camera on this slide › Right column: two.camera nothing > "RIGHT_COLUMN"
+Camera on this slide › A box of its own: two.camera nothing > "CUSTOM"; two.cameraBox nothing > there; two.cameraBox.h nothing > 270.0; two.cameraBox.w nothing > 480.0; two.cameraBox.x nothing > 100.0; two.cameraBox.y nothing > 100.0
+== builds
+Come in: one.elements/code.animations# nothing > new 2; one.elements/code.animations/new 2 nothing > there; one.elements/code.animations/new 2.effect nothing > "RISE"; one.elements/code.animations/new 2.id nothing > "new 2"; one.elements/code.animations/new 2.order nothing > 4; one.elements/code.animations/new 2.trigger nothing > "WITH_PREVIOUS"; one.elements/faded.animations# nothing > new 1; one.elements/faded.animations/new 1 nothing > there; one.elements/faded.animations/new 1.effect nothing > "RISE"; one.elements/faded.animations/new 1.id nothing > "new 1"; one.elements/faded.animations/new 1.order nothing > 3
+Draw the eye: one.elements/code.animations# nothing > new 2; one.elements/code.animations/new 2 nothing > there; one.elements/code.animations/new 2.effect nothing > "PULSE"; one.elements/code.animations/new 2.id nothing > "new 2"; one.elements/code.animations/new 2.kind nothing > "EMPHASIS"; one.elements/code.animations/new 2.order nothing > 4; one.elements/code.animations/new 2.trigger nothing > "WITH_PREVIOUS"; one.elements/faded.animations# nothing > new 1; one.elements/faded.animations/new 1 nothing > there; one.elements/faded.animations/new 1.effect nothing > "PULSE"; one.elements/faded.animations/new 1.id nothing > "new 1"; one.elements/faded.animations/new 1.kind nothing > "EMPHASIS"; one.elements/faded.animations/new 1.order nothing > 3
+Go: one.elements/code.animations# nothing > new 2; one.elements/code.animations/new 2 nothing > there; one.elements/code.animations/new 2.id nothing > "new 2"; one.elements/code.animations/new 2.kind nothing > "EXIT"; one.elements/code.animations/new 2.order nothing > 4; one.elements/code.animations/new 2.trigger nothing > "WITH_PREVIOUS"; one.elements/faded.animations# nothing > new 1; one.elements/faded.animations/new 1 nothing > there; one.elements/faded.animations/new 1.id nothing > "new 1"; one.elements/faded.animations/new 1.kind nothing > "EXIT"; one.elements/faded.animations/new 1.order nothing > 3
+1: picks words
+Earlier: not now. First already
+Later: one.elements/edged.animations/b.order 1 > nothing; one.elements/words.animations/a.order nothing > 1
+Remove: one.elements/words.animations# a,c > c; one.elements/words.animations/a there > nothing
+Effect › Fade: 
+Effect › Rise: one.elements/words.animations/a.effect nothing > "RISE"
+Effect › Drop: one.elements/words.animations/a.effect nothing > "DROP"
+Effect › Zoom: one.elements/words.animations/a.effect nothing > "ZOOM"
+Effect › Wipe: one.elements/words.animations/a.effect nothing > "WIPE"
+Effect › Fly from left: one.elements/words.animations/a.effect nothing > "FLY_LEFT"
+Effect › Fly from right: one.elements/words.animations/a.effect nothing > "FLY_RIGHT"
+Effect › Typewriter: one.elements/words.animations/a.effect nothing > "TYPE"
+When › On click: 
+When › With previous: one.elements/words.animations/a.trigger nothing > "WITH_PREVIOUS"
+When › After previous: one.elements/words.animations/a.trigger nothing > "AFTER_PREVIOUS"
+Less Length: one.elements/words.animations/a.durationMs nothing > 400
+More Length: one.elements/words.animations/a.durationMs nothing > 500
+Less Delay: one.elements/words.animations/a.delayMs 200 > 150
+More Delay: one.elements/words.animations/a.delayMs 200 > 250
+2: picks edged
+Earlier: one.elements/edged.animations/b.order 1 > nothing; one.elements/words.animations/a.order nothing > 1
+Later: one.elements/edged.animations/b.order 1 > 2; one.elements/words.animations/c.order 2 > 1
+Remove: one.elements/edged.animations# b > nothing; one.elements/edged.animations/b there > nothing
+Effect › Pulse: one.elements/edged.animations/b.effect nothing > "PULSE"
+Effect › Grow: one.elements/edged.animations/b.effect nothing > "GROW"
+Effect › Spin: one.elements/edged.animations/b.effect nothing > "SPIN"
+Effect › Glow: one.elements/edged.animations/b.effect nothing > "GLOW"
+When › On click: 
+When › With previous: one.elements/edged.animations/b.trigger nothing > "WITH_PREVIOUS"
+When › After previous: one.elements/edged.animations/b.trigger nothing > "AFTER_PREVIOUS"
+Less Length: one.elements/edged.animations/b.durationMs nothing > 400
+More Length: one.elements/edged.animations/b.durationMs nothing > 500
+Less Delay: one.elements/edged.animations/b.delayMs 200 > 150
+More Delay: one.elements/edged.animations/b.delayMs 200 > 250
+3: picks words
+Earlier: one.elements/edged.animations/b.order 1 > 2; one.elements/words.animations/c.order 2 > 1
+Later: not now. Last already
+Remove: one.elements/words.animations# a,c > a; one.elements/words.animations/c there > nothing
+Effect › Fade: 
+Effect › Rise: one.elements/words.animations/c.effect nothing > "RISE"
+Effect › Drop: one.elements/words.animations/c.effect nothing > "DROP"
+Effect › Zoom: one.elements/words.animations/c.effect nothing > "ZOOM"
+Effect › Wipe: one.elements/words.animations/c.effect nothing > "WIPE"
+Effect › Fly from left: one.elements/words.animations/c.effect nothing > "FLY_LEFT"
+Effect › Fly from right: one.elements/words.animations/c.effect nothing > "FLY_RIGHT"
+When › On click: 
+When › With previous: one.elements/words.animations/c.trigger nothing > "WITH_PREVIOUS"
+When › After previous: one.elements/words.animations/c.trigger nothing > "AFTER_PREVIOUS"
+Less Length: one.elements/words.animations/c.durationMs nothing > 400
+More Length: one.elements/words.animations/c.durationMs nothing > 500
+Less Delay: one.elements/words.animations/c.delayMs 200 > 150
+More Delay: one.elements/words.animations/c.delayMs 200 > 250
+Play this slide: shows it
+== slide
+All: one.title "All" > "Made up: 8, 9.5 | b"
+Background › The theme's: 
+Background › Colour: one.background nothing > there; one.background.color nothing > "@bg"
+Background › Gradient: one.background nothing > there; one.background.color nothing > "@bg"; one.background.kind nothing > "LINEAR"; one.background.stops# nothing > 0,1; one.background.stops/0 nothing > "@bg"; one.background.stops/1 nothing > "@accent"
+Background › Radial gradient: one.background nothing > there; one.background.color nothing > "@bg"; one.background.kind nothing > "RADIAL"; one.background.stops# nothing > 0,1; one.background.stops/0 nothing > "@bg"; one.background.stops/1 nothing > "@accent"
+Background › Picture: wants ChoosePicture
+Transition › Cut: one.transition nothing > there; one.transition.kind nothing > "NONE"
+Transition › Fade: 
+Transition › Push: one.transition nothing > there; one.transition.kind nothing > "PUSH"
+Transition › Cover: one.transition nothing > there; one.transition.kind nothing > "COVER"
+Transition › Zoom: one.transition nothing > there; one.transition.kind nothing > "ZOOM"
+Transition › Morph: one.transition nothing > there; one.transition.kind nothing > "MORPH"
+Less Length: one.transition nothing > there; one.transition.durationMs nothing > 450
+More Length: one.transition nothing > there; one.transition.durationMs nothing > 550
+Use on every slide: three.transition there > nothing
+Camera on this slide › Where it always is: 
+Camera on this slide › Hidden: one.camera nothing > "HIDDEN"
+Camera on this slide › Top left: one.camera nothing > "TOP_LEFT"
+Camera on this slide › Top right: one.camera nothing > "TOP_RIGHT"
+Camera on this slide › Bottom left: one.camera nothing > "BOTTOM_LEFT"
+Camera on this slide › Bottom right: one.camera nothing > "BOTTOM_RIGHT"
+Camera on this slide › Left column: one.camera nothing > "LEFT_COLUMN"
+Camera on this slide › Right column: one.camera nothing > "RIGHT_COLUMN"
+Camera on this slide › A box of its own: picks the camera; one.camera nothing > "CUSTOM"; one.cameraBox nothing > there; one.cameraBox.h nothing > 270.0; one.cameraBox.w nothing > 480.0; one.cameraBox.x nothing > 100.0; one.cameraBox.y nothing > 100.0
+Start a section here: names the section; one.section nothing > "New section"
+Skip when presenting: one.hidden nothing > true
+== faded ground
+Ground: three.title "Ground" > "Made up: 8, 9.5 | b"
+Background › The theme's: three.background there > nothing; three.background.stops/0 "#111111" > nothing; three.background.stops/1 "#222222" > nothing
+Background › Colour: three.background.color "#112233" > "@bg"; three.background.kind "LINEAR" > nothing; three.background.stops# 0,1 > nothing; three.background.stops/0 "#111111" > nothing; three.background.stops/1 "#222222" > nothing
+Background › Gradient: three.background.color "#112233" > "@bg"; three.background.stops/0 "#111111" > "@bg"; three.background.stops/1 "#222222" > "@accent"
+Background › Radial gradient: three.background.color "#112233" > "@bg"; three.background.kind "LINEAR" > "RADIAL"; three.background.stops/0 "#111111" > "@bg"; three.background.stops/1 "#222222" > "@accent"
+Background › Picture: wants ChoosePicture
+Colour: a colour; three.background.stops/0 "#111111" > "#E5383B"
+Colour: a colour; three.background.stops/1 "#222222" > "#E5383B"
+Less Angle: three.background.angle nothing > 75.0
+More Angle: three.background.angle nothing > 105.0
+Transition › Cut: three.transition.kind "PUSH" > "NONE"
+Transition › Fade: three.transition there > nothing
+Transition › Push: 
+Transition › Cover: three.transition.kind "PUSH" > "COVER"
+Transition › Zoom: three.transition.kind "PUSH" > "ZOOM"
+Transition › Morph: three.transition.kind "PUSH" > "MORPH"
+Left: 
+Right: three.transition.direction nothing > "RIGHT"
+Up: three.transition.direction nothing > "UP"
+Down: three.transition.direction nothing > "DOWN"
+Less Length: three.transition.durationMs nothing > 450
+More Length: three.transition.durationMs nothing > 550
+Use on every slide: four.transition nothing > there; four.transition.kind nothing > "PUSH"; one.transition nothing > there; one.transition.kind nothing > "PUSH"; two.transition nothing > there; two.transition.kind nothing > "PUSH"
+Camera on this slide › Where it always is: 
+Camera on this slide › Hidden: three.camera nothing > "HIDDEN"
+Camera on this slide › Top left: three.camera nothing > "TOP_LEFT"
+Camera on this slide › Top right: three.camera nothing > "TOP_RIGHT"
+Camera on this slide › Bottom left: three.camera nothing > "BOTTOM_LEFT"
+Camera on this slide › Bottom right: three.camera nothing > "BOTTOM_RIGHT"
+Camera on this slide › Left column: three.camera nothing > "LEFT_COLUMN"
+Camera on this slide › Right column: three.camera nothing > "RIGHT_COLUMN"
+Camera on this slide › A box of its own: picks the camera; three.camera nothing > "CUSTOM"; three.cameraBox nothing > there; three.cameraBox.h nothing > 270.0; three.cameraBox.w nothing > 480.0; three.cameraBox.x nothing > 100.0; three.cameraBox.y nothing > 100.0
+Part: three.section "Part" > "Made up: 8, 9.5 | b"
+End the section: three.section "Part" > nothing
+Skip when presenting: three.hidden nothing > true
+== plain ground
+Untitled: four.title nothing > "Made up: 8, 9.5 | b"
+Background › The theme's: four.background there > nothing
+Background › Colour: four.background.color "#333333" > "@bg"
+Background › Gradient: four.background.color "#333333" > "@bg"; four.background.kind nothing > "LINEAR"; four.background.stops# nothing > 0,1; four.background.stops/0 nothing > "@bg"; four.background.stops/1 nothing > "@accent"
+Background › Radial gradient: four.background.color "#333333" > "@bg"; four.background.kind nothing > "RADIAL"; four.background.stops# nothing > 0,1; four.background.stops/0 nothing > "@bg"; four.background.stops/1 nothing > "@accent"
+Background › Picture: wants ChoosePicture
+Colour: a colour; four.background.color "#333333" > "#E5383B"
+Transition › Cut: four.transition nothing > there; four.transition.kind nothing > "NONE"
+Transition › Fade: 
+Transition › Push: four.transition nothing > there; four.transition.kind nothing > "PUSH"
+Transition › Cover: four.transition nothing > there; four.transition.kind nothing > "COVER"
+Transition › Zoom: four.transition nothing > there; four.transition.kind nothing > "ZOOM"
+Transition › Morph: four.transition nothing > there; four.transition.kind nothing > "MORPH"
+Less Length: four.transition nothing > there; four.transition.durationMs nothing > 450
+More Length: four.transition nothing > there; four.transition.durationMs nothing > 550
+Use on every slide: three.transition there > nothing
+Camera on this slide › Where it always is: 
+Camera on this slide › Hidden: four.camera nothing > "HIDDEN"
+Camera on this slide › Top left: four.camera nothing > "TOP_LEFT"
+Camera on this slide › Top right: four.camera nothing > "TOP_RIGHT"
+Camera on this slide › Bottom left: four.camera nothing > "BOTTOM_LEFT"
+Camera on this slide › Bottom right: four.camera nothing > "BOTTOM_RIGHT"
+Camera on this slide › Left column: four.camera nothing > "LEFT_COLUMN"
+Camera on this slide › Right column: four.camera nothing > "RIGHT_COLUMN"
+Camera on this slide › A box of its own: picks the camera; four.camera nothing > "CUSTOM"; four.cameraBox nothing > there; four.cameraBox.h nothing > 270.0; four.cameraBox.w nothing > 480.0; four.cameraBox.x nothing > 100.0; four.cameraBox.y nothing > 100.0
+Start a section here: names the section; four.section nothing > "New section"
+Skip when presenting: four.hidden nothing > true
+== step
+Spotlight: .style "SLIDES" > nothing
+Slides: 
+Build-up: .style "SLIDES" > "BUILD_UP"
+Slides from groups: .slides# one,two,three,four > one,new 1,new 2,new 3,new 4,new 5,new 6,three,four; two there > nothing; two.deck.groups/0 "g1" > nothing; new 1 nothing > there; new 1.deck nothing > there; new 1.deck.all nothing > true; new 1.deck.title nothing > "The deck"; new 1.id nothing > "new 1"; new 1.layout nothing > "DECK"; new 1.title nothing > "The deck"; new 2 nothing > there; new 2.deck nothing > there; new 2.deck.groups# nothing > 0; new 2.deck.groups/0 nothing > "g1"; new 2.deck.title nothing > "Openers"; new 2.id nothing > "new 2"; new 2.layout nothing > "DECK"; new 2.title nothing > "Openers"; new 3 nothing > there; new 3.deck nothing > there; new 3.deck.groups# nothing > 0; new 3.deck.groups/0 nothing > "g2"; new 3.deck.title nothing > "Answers"; new 3.id nothing > "new 3"; new 3.layout nothing > "DECK"; new 3.title nothing > "Answers"; new 4 nothing > there; new 4.deck nothing > there; new 4.deck.cards# nothing > 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20; new 4.deck.cards/0 nothing > 900000003; new 4.deck.cards/1 nothing > 900000004; new 4.deck.cards/10 nothing > 900000013; new 4.deck.cards/11 nothing > 900000023; new 4.deck.cards/12 nothing > 900000024; new 4.deck.cards/13 nothing > 900000025; new 4.deck.cards/14 nothing > 900000026; new 4.deck.cards/15 nothing > 900000027; new 4.deck.cards/16 nothing > 900000028; new 4.deck.cards/17 nothing > 900000029; new 4.deck.cards/18 nothing > 900000030; new 4.deck.cards/19 nothing > 900000033; new 4.deck.cards/2 nothing > 900000005; new 4.deck.cards/20 nothing > 900000034; new 4.deck.cards/3 nothing > 900000006; new 4.deck.cards/4 nothing > 900000007; new 4.deck.cards/5 nothing > 900000008; new 4.deck.cards/6 nothing > 900000009; new 4.deck.cards/7 nothing > 900000010; new 4.deck.cards/8 nothing > 900000011; new 4.deck.cards/9 nothing > 900000012; new 4.deck.title nothing > "The rest"; new 4.id nothing > "new 4"; new 4.layout nothing > "DECK"; new 4.title nothing > "The rest"; new 5 nothing > there; new 5.deck nothing > there; new 5.deck.cards# nothing > 0,1,2,3,4,5,6,7,8,9; new 5.deck.cards/0 nothing > 900000041; new 5.deck.cards/1 nothing > 900000042; new 5.deck.cards/2 nothing > 900000043; new 5.deck.cards/3 nothing > 900000044; new 5.deck.cards/4 nothing > 900000045; new 5.deck.cards/5 nothing > 900000046; new 5.deck.cards/6 nothing > 900000047; new 5.deck.cards/7 nothing > 900000048; new 5.deck.cards/8 nothing > 900000049; new 5.deck.cards/9 nothing > 900000050; new 5.deck.title nothing > "Extra Deck"; new 5.id nothing > "new 5"; new 5.layout nothing > "DECK"; new 5.title nothing > "Extra Deck"; new 6 nothing > there; new 6.deck nothing > there; new 6.deck.cards# nothing > 0,1,2,3,4,5,6,7,8; new 6.deck.cards/0 nothing > 900000051; new 6.deck.cards/1 nothing > 900000052; new 6.deck.cards/2 nothing > 900000053; new 6.deck.cards/3 nothing > 900000054; new 6.deck.cards/4 nothing > 900000055; new 6.deck.cards/5 nothing > 900000056; new 6.deck.cards/6 nothing > 900000057; new 6.deck.cards/7 nothing > 900000058; new 6.deck.cards/8 nothing > 900000059; new 6.deck.title nothing > "Side Deck"; new 6.id nothing > "new 6"; new 6.layout nothing > "DECK"; new 6.title nothing > "Side Deck"
+Add a deck slide: .slides# one,two,three,four > one,two,new 1,three,four; new 1 nothing > there; new 1.deck nothing > there; new 1.deck.all nothing > true; new 1.deck.title nothing > "The deck"; new 1.id nothing > "new 1"; new 1.layout nothing > "DECK"; new 1.title nothing > "The deck"
+This step: two.deck.title "Step" > "Made up: 8, 9.5 | b"; two.title "Step" > "Made up: 8, 9.5 | b"
+Why these cards, in a sentence or two. What only you should see goes in the speaker notes under the slide.: two.deck.note nothing > "Made up: 8, 9.5 | b\n"
+Auto: 
+Side: two.deck.notePlace nothing > "SIDE"
+Under: two.deck.notePlace nothing > "BOTTOM"
+None: two.deck.notePlace nothing > "NONE"
+The whole deck: two.deck.all nothing > true
+Openers: two.deck.groups# 0 > nothing; two.deck.groups/0 "g1" > nothing
+Answers: two.deck.groups# 0 > 0,1; two.deck.groups/1 nothing > "g2"
+Made-up Lantern: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000001
+Made-up Heron: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000002
+Made-up Kettle: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000003
+Made-up Compass: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000004
+Made-up Orchard: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000005
+Made-up Ledger: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000006
+Made-up Thimble: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000007
+Made-up Anchor: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000008
+Made-up Bellows: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000009
+Made-up Cartwheel: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000010
+Made-up Dovetail: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000011
+Made-up Easel: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000012
+Made-up Ferry: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000013
+Made-up Pergola: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000023
+Made-up Quill: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000024
+Made-up Rafter: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000025
+Made-up Sextant: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000026
+Made-up Trellis: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000027
+Made-up Umbrella: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000028
+Made-up Valve: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000029
+Made-up Windmill: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000030
+Made-up Abacus: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000033
+Made-up Bobbin: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000034
+Made-up Ivory: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000041
+Made-up Juniper: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000042
+Made-up Kestrel: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000043
+Made-up Lintel: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000044
+Made-up Mallet: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000045
+Made-up Nettle: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000046
+Made-up Otter: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000047
+Made-up Pumice: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000048
+Made-up Quarry: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000049
+Made-up Rudder: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000050
+Made-up Saddle: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000051
+Made-up Tinder: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000052
+Made-up Upland: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000053
+Made-up Vellum: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000054
+Made-up Wicket: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000055
+Made-up Yoke: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000056
+Made-up Zephyr: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000057
+Made-up Awning: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000058
+Made-up Buttress: two.deck.cards# nothing > 0; two.deck.cards/0 nothing > 900000059
+== no step
+Spotlight: .style "SLIDES" > nothing
+Slides: 
+Build-up: .style "SLIDES" > "BUILD_UP"
+Slides from groups: .slides# one,two,three,four > one,new 1,new 2,new 3,new 4,new 5,new 6,three,four; two there > nothing; two.deck.groups/0 "g1" > nothing; new 1 nothing > there; new 1.deck nothing > there; new 1.deck.all nothing > true; new 1.deck.title nothing > "The deck"; new 1.id nothing > "new 1"; new 1.layout nothing > "DECK"; new 1.title nothing > "The deck"; new 2 nothing > there; new 2.deck nothing > there; new 2.deck.groups# nothing > 0; new 2.deck.groups/0 nothing > "g1"; new 2.deck.title nothing > "Openers"; new 2.id nothing > "new 2"; new 2.layout nothing > "DECK"; new 2.title nothing > "Openers"; new 3 nothing > there; new 3.deck nothing > there; new 3.deck.groups# nothing > 0; new 3.deck.groups/0 nothing > "g2"; new 3.deck.title nothing > "Answers"; new 3.id nothing > "new 3"; new 3.layout nothing > "DECK"; new 3.title nothing > "Answers"; new 4 nothing > there; new 4.deck nothing > there; new 4.deck.cards# nothing > 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20; new 4.deck.cards/0 nothing > 900000003; new 4.deck.cards/1 nothing > 900000004; new 4.deck.cards/10 nothing > 900000013; new 4.deck.cards/11 nothing > 900000023; new 4.deck.cards/12 nothing > 900000024; new 4.deck.cards/13 nothing > 900000025; new 4.deck.cards/14 nothing > 900000026; new 4.deck.cards/15 nothing > 900000027; new 4.deck.cards/16 nothing > 900000028; new 4.deck.cards/17 nothing > 900000029; new 4.deck.cards/18 nothing > 900000030; new 4.deck.cards/19 nothing > 900000033; new 4.deck.cards/2 nothing > 900000005; new 4.deck.cards/20 nothing > 900000034; new 4.deck.cards/3 nothing > 900000006; new 4.deck.cards/4 nothing > 900000007; new 4.deck.cards/5 nothing > 900000008; new 4.deck.cards/6 nothing > 900000009; new 4.deck.cards/7 nothing > 900000010; new 4.deck.cards/8 nothing > 900000011; new 4.deck.cards/9 nothing > 900000012; new 4.deck.title nothing > "The rest"; new 4.id nothing > "new 4"; new 4.layout nothing > "DECK"; new 4.title nothing > "The rest"; new 5 nothing > there; new 5.deck nothing > there; new 5.deck.cards# nothing > 0,1,2,3,4,5,6,7,8,9; new 5.deck.cards/0 nothing > 900000041; new 5.deck.cards/1 nothing > 900000042; new 5.deck.cards/2 nothing > 900000043; new 5.deck.cards/3 nothing > 900000044; new 5.deck.cards/4 nothing > 900000045; new 5.deck.cards/5 nothing > 900000046; new 5.deck.cards/6 nothing > 900000047; new 5.deck.cards/7 nothing > 900000048; new 5.deck.cards/8 nothing > 900000049; new 5.deck.cards/9 nothing > 900000050; new 5.deck.title nothing > "Extra Deck"; new 5.id nothing > "new 5"; new 5.layout nothing > "DECK"; new 5.title nothing > "Extra Deck"; new 6 nothing > there; new 6.deck nothing > there; new 6.deck.cards# nothing > 0,1,2,3,4,5,6,7,8; new 6.deck.cards/0 nothing > 900000051; new 6.deck.cards/1 nothing > 900000052; new 6.deck.cards/2 nothing > 900000053; new 6.deck.cards/3 nothing > 900000054; new 6.deck.cards/4 nothing > 900000055; new 6.deck.cards/5 nothing > 900000056; new 6.deck.cards/6 nothing > 900000057; new 6.deck.cards/7 nothing > 900000058; new 6.deck.cards/8 nothing > 900000059; new 6.deck.title nothing > "Side Deck"; new 6.id nothing > "new 6"; new 6.layout nothing > "DECK"; new 6.title nothing > "Side Deck"
+Add a deck slide: .slides# one,two,three,four > one,new 1,two,three,four; new 1 nothing > there; new 1.deck nothing > there; new 1.deck.all nothing > true; new 1.deck.title nothing > "The deck"; new 1.id nothing > "new 1"; new 1.layout nothing > "DECK"; new 1.title nothing > "The deck"
+== theme
+Neue: 
+Neue Ink: .theme "neue" > "neue-ink"
+Master UI: .theme "neue" > nothing
+Master UI Dark: .theme "neue" > "ink"
+Arena: .theme "neue" > "arena"
+Neon: .theme "neue" > "neon"
+Duel: .theme "neue" > "duel"
+Clean: .theme "neue" > "clean"
+Restyle with Ai: 
+Flat: .themeOverride nothing > there; .themeOverride.flat nothing > false
+Colour: a colour; .themeOverride nothing > there; .themeOverride.colors nothing > there; .themeOverride.colors.bg nothing > "#E5383B"
+Colour: a colour; .themeOverride nothing > there; .themeOverride.colors nothing > there; .themeOverride.colors.surface nothing > "#E5383B"
+Colour: a colour; .themeOverride nothing > there; .themeOverride.colors nothing > there; .themeOverride.colors.text nothing > "#E5383B"
+Colour: a colour; .themeOverride nothing > there; .themeOverride.colors nothing > there; .themeOverride.colors.muted nothing > "#E5383B"
+Colour: a colour; .themeOverride nothing > there; .themeOverride.colors nothing > there; .themeOverride.colors.accent nothing > "#E5383B"
+Colour: a colour; .themeOverride nothing > there; .themeOverride.colors nothing > there; .themeOverride.colors.accent2 nothing > "#E5383B"
+Colour: a colour; .themeOverride nothing > there; .themeOverride.colors nothing > there; .themeOverride.colors.accent3 nothing > "#E5383B"
+Colour: a colour; .themeOverride nothing > there; .themeOverride.colors nothing > there; .themeOverride.colors.accent4 nothing > "#E5383B"
+Colour: a colour; .themeOverride nothing > there; .themeOverride.colors nothing > there; .themeOverride.colors.line nothing > "#E5383B"
+Heading face › Instrument Sans: .themeOverride nothing > there; .themeOverride.headingFont nothing > "instrument"
+Heading face › Inter: .themeOverride nothing > there; .themeOverride.headingFont nothing > "inter"
+Heading face › Bebas Neue: .themeOverride nothing > there; .themeOverride.headingFont nothing > "bebas"
+Heading face › Oswald: .themeOverride nothing > there; .themeOverride.headingFont nothing > "oswald"
+Heading face › Playfair Display: .themeOverride nothing > there; .themeOverride.headingFont nothing > "playfair"
+Heading face › Permanent Marker: .themeOverride nothing > there; .themeOverride.headingFont nothing > "marker"
+Heading face › JetBrains Mono: .themeOverride nothing > there; .themeOverride.headingFont nothing > "mono"
+Body face › Instrument Sans: .themeOverride nothing > there; .themeOverride.bodyFont nothing > "instrument"
+Body face › Inter: .themeOverride nothing > there; .themeOverride.bodyFont nothing > "inter"
+Body face › Bebas Neue: .themeOverride nothing > there; .themeOverride.bodyFont nothing > "bebas"
+Body face › Oswald: .themeOverride nothing > there; .themeOverride.bodyFont nothing > "oswald"
+Body face › Playfair Display: .themeOverride nothing > there; .themeOverride.bodyFont nothing > "playfair"
+Body face › Permanent Marker: .themeOverride nothing > there; .themeOverride.bodyFont nothing > "marker"
+Body face › JetBrains Mono: .themeOverride nothing > there; .themeOverride.bodyFont nothing > "mono"
+Less Cards not talked about: .themeOverride nothing > there; .themeOverride.dim nothing > 0.25
+More Cards not talked about: .themeOverride nothing > there; .themeOverride.dim nothing > 0.35000002
+Webcam: .webcam.enabled true > nothing
+Where the camera stands › Top left: .webcam.preset "CUSTOM" > "TOP_LEFT"
+Where the camera stands › Top right: .webcam.preset "CUSTOM" > "TOP_RIGHT"
+Where the camera stands › Bottom left: .webcam.preset "CUSTOM" > "BOTTOM_LEFT"
+Where the camera stands › Bottom right: .webcam.preset "CUSTOM" > nothing
+Where the camera stands › Left column: .webcam.preset "CUSTOM" > "LEFT_COLUMN"
+Where the camera stands › Right column: .webcam.preset "CUSTOM" > "RIGHT_COLUMN"
+Where the camera stands › Custom: 
+Small: .webcam.size nothing > "S"
+Medium: 
+Large: .webcam.size nothing > "L"
+The camera's shape › Square corners: .webcam.shape nothing > "RECT"
+The camera's shape › Rounded: 
+The camera's shape › Circle: .webcam.shape nothing > "CIRCLE"
+The camera's shape › Pill: .webcam.shape nothing > "PILL"
+100: .webcam.box.x 100.0 > 77.0
+100: .webcam.box.y 100.0 > 77.0
+480: .webcam.box.w 480.0 > 120.0
+270: .webcam.box.h 270.0 > 120.0
+Colour: a colour or none; .webcam.border nothing > "#E5383B"
+Less Border width: .webcam.borderWidth nothing > 5.0
+More Border width: .webcam.borderWidth nothing > 7.0
+Mirrored, as you see yourself: .webcam.mirror nothing > false
+Panel: 
+Green screen: .webcam.fill nothing > "CHROMA"
+Clear: .webcam.fill nothing > "NONE"
+Robin Example: .creator "Robin Example" > "Made up: 8, 9.5 | b"

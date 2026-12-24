@@ -10,8 +10,9 @@
 //! - **A tool that fails never ends the run**: what it threw is its answer, in words.
 
 mod banlist;
-mod brain;
-mod brains;
+pub(crate) mod brain;
+pub(crate) mod brains;
+mod code;
 mod courses;
 pub mod crews;
 mod decks;
@@ -21,8 +22,9 @@ mod edits;
 mod files;
 mod guide;
 pub mod held;
+pub mod helpers;
 pub(crate) mod learn;
-mod measure;
+pub(crate) mod measure;
 mod memory;
 mod meta;
 mod numbers;
@@ -40,11 +42,13 @@ mod shootout;
 mod usage;
 mod webs;
 mod world;
+mod world_app;
 mod wrote;
 
-pub use edits::apply_proposal;
+pub use edits::{Decided, apply_proposal};
 pub(crate) use files::{carry_learning, delete, forget_deck};
 pub use outside::read_by;
+pub(crate) use policy::scope;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -251,6 +255,10 @@ pub struct Talk {
     pub face: Option<(String, i32)>,
     /// `served`: the connection that answered last, by its id, and the model its provider said it was.
     pub served: Option<(String, String)>,
+    /// `consultsInRun`: how many advisors this answer asked for: none again as a run begins.
+    pub consults: i32,
+    /// `videoKeyAsked`: a video needed a key, and its box is to stand under the answer.
+    pub video_key_asked: Arc<AtomicBool>,
     /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
     /// (`swarmWritesOnDesk`).
     pub desk_writes: Vec<String>,
@@ -420,8 +428,11 @@ pub struct Runner {
     /// In whose name.
     pub caller: Arc<dyn Fn() -> Caller + Send + Sync>,
     /// Has a wait ended when the run is stopped, for as long as what it gives back is kept (`Stop::also`).
-    pub until: Box<dyn Fn(Ends) -> Box<dyn std::any::Any> + Send>,
+    pub until: Until,
 }
+
+/// What ends a wait with the run, for as long as what it gives back is kept.
+pub type Until = Box<dyn Fn(Ends) -> Box<dyn std::any::Any> + Send>;
 
 impl ToolRunner for Runner {
     fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
@@ -466,12 +477,18 @@ pub struct Host {
     pub talk: Talk,
     /// The crews.
     pub crews: Box<dyn Crews>,
+    /// Which of the conversation's changes [`Host::talk`] has it as.
+    pub(crate) seen_at: u64,
+    /// Whether the panel's run was at work when it was last looked at.
+    pub(crate) ran: bool,
     groups: Vec<Box<dyn Group>>,
     calls: Calls,
     running: Vec<Running>,
     /// What the person is asked, the oldest first; one at a time.
     asked: VecDeque<(u64, Asked)>,
     asks: u64,
+    /// Those of them that no tool asks (`AiState.ask`, called by a crew): who is told, and whether they still wait.
+    owed: Vec<(u64, Sender<bool>, Arc<AtomicBool>)>,
 }
 
 impl Held for Host {
@@ -511,12 +528,22 @@ impl Host {
         Host {
             talk: Talk::default(),
             crews: Box::new(NoCrews),
+            seen_at: 0,
+            ran: false,
             groups,
             calls: Calls::default(),
             running: Vec::new(),
             asked: VecDeque::new(),
             asks: 0,
+            owed: Vec::new(),
         }
+    }
+
+    /// `AiState.ask(Confirm(title, detail, action))` for one that is no tool: `to` is told what the person says. The card goes
+    /// unanswered once `gone` is set.
+    pub(crate) fn confirms(&mut self, app: &mut App, asked: Asked, to: Sender<bool>, gone: Arc<AtomicBool>) {
+        let id = self.ask(app, asked);
+        self.owed.push((id, to, gone));
     }
 
     /// One more group, tried before the others, so that it may stand in for one of theirs: what runs a model is given by
@@ -550,6 +577,11 @@ impl Host {
     pub fn say(&mut self, app: &mut App, id: u64, said: Said) {
         // Whoever asked for it may have gone: a yes that comes after a stop begins nothing, and the panel says so.
         self.withdraw();
+        if let Some(at) = self.owed.iter().position(|(ask, ..)| *ask == id) {
+            self.asked.retain(|(ask, _)| *ask != id);
+            let _ = self.owed.remove(at).1.send(said == Said::Confirmed(true));
+            return;
+        }
         let Some(at) = self.running.iter().position(|r| matches!(&r.stage, Stage::Asks(ask, _) if *ask == id)) else {
             return;
         };
@@ -603,7 +635,11 @@ impl Host {
                 self.talk.tool = None;
             }
         }
-        !away.is_empty()
+        let given_up = |(_, _, gone): &(u64, Sender<bool>, Arc<AtomicBool>)| gone.load(Ordering::Acquire);
+        let (left, waits): (Vec<_>, Vec<_>) = std::mem::take(&mut self.owed).into_iter().partition(given_up);
+        self.owed = waits;
+        self.asked.retain(|(ask, _)| !left.iter().any(|(id, ..)| id == ask));
+        !away.is_empty() || !left.is_empty()
     }
 
     fn begin(&mut self, app: &mut App, call: ToolUse, caller: Caller, to: To, gone: Arc<AtomicBool>) {

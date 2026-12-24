@@ -20,6 +20,10 @@ neue-host = { workspace = true }
 neue-kit = { workspace = true }
 neue-pages = { workspace = true }
 neue-net = { workspace = true }
+# The microphone, Whisper and the speaker, which the pages ask for by the seam alone.
+neue-devices = { workspace = true }
+neue-sound = { workspace = true }
+neue-takes = { workspace = true }
 # Claude at your desk: the server on this computer, which the window begins, answers and ends.
 neue-operator = { workspace = true }
 neue-profile = { workspace = true }
@@ -60,6 +64,10 @@ signal-hook = "0.3"
 # The menu bar at the top of a Mac's screen (`src/menu.rs`), by the menus' own library beside winit's.
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = { version = "0.21", default-features = false }
+
+# What rfd tells of a dialog that could not stand, it tells here and nowhere else. MIT or Apache 2.0.
+[target.'cfg(target_os = "linux")'.dependencies]
+log = "0.4"
 
 [dev-dependencies]
 # A data folder of a test's own, and the soak's scene seeded into one behind the same wall (`src/soak.rs`).

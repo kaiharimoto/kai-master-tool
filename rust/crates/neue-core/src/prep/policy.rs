@@ -102,19 +102,16 @@ pub fn cut_record(swiss: Swiss, players: i32) -> String {
         return format!("Everyone makes Top {cut}");
     }
     let (safe, cumulative) = cut_line(swiss, players);
+    // Nothing is better than no loss at all.
+    let line = if safe == 0 { format!("{r}-0") } else { format!("{}-{safe} or better", r - safe) };
     if safe < 0 {
         format!("Only some {r}-0s make Top {cut}, on tie-breakers")
     } else if safe >= r {
         format!("Everyone makes Top {cut}")
     } else if double(cut) - cumulative < 0.5 {
-        format!("{}-{safe} or better makes Top {cut}", r - safe)
+        format!("{line} makes Top {cut}")
     } else {
-        format!(
-            "{}-{safe} or better makes Top {cut}; some {}-{}s make it on tie-breakers",
-            r - safe,
-            r - safe - 1,
-            safe + 1
-        )
+        format!("{line} makes Top {cut}; some {}-{}s make it on tie-breakers", r - safe - 1, safe + 1)
     }
 }
 

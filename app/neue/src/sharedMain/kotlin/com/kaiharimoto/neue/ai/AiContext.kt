@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.ai.ContextBreakdown
 import com.kaiharimoto.mastertool.core.ai.ContextWindows
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryBudget
 import com.kaiharimoto.mastertool.core.ai.providers.ConnectKind
@@ -72,17 +73,22 @@ internal suspend fun AiState.summarizedIfLong(
     val keep = if (force) minOf((budget * 0.3).toInt(), used / 4) else (budget * 0.3).toInt()
     val cut = Compaction.cutAt(s.turns, keep, from = s.summarized) ?: return s
     if (cut <= s.summarized) return s
-    val summary = summarise(s, model, connection, cut, focus) ?: return s
+    val summary = summarise(s, model, connection, cut, focus, root = !force) ?: return s
     // What stood in the summarised turns' context and must not leave with them (1.0.98, the red team): the deck's guide
     // and the scope's notes, read afresh, so a long run never writes them again from nothing.
-    val next = s.copy(summary = summary + standingContext(s), summarized = cut, context = 0)
+    // Of the conversation as it is now: the summary's own cost was put into it while it was made (B443).
+    val now = session?.takeIf { it.id == s.id } ?: s
+    val next = now.copy(summary = summary + standingContext(s), summarized = cut, context = 0)
     commit(next)
     notice = null
     return next
 }
 
-/** The conversation's turns before [cut], with what was summarised before, in the model's own summary. */
-private suspend fun AiState.summarise(s: AiSession, model: ModelBackend, connection: AiConnection, cut: Int, focus: String?): String? {
+/**
+ * The conversation's turns before [cut], with what was summarised before, in the model's own summary. [root]: made inside the
+ * conversation's own answer, so its crew's budget, when it has one, is spent by it as by a round (B443).
+ */
+private suspend fun AiState.summarise(s: AiSession, model: ModelBackend, connection: AiConnection, cut: Int, focus: String?, root: Boolean = false): String? {
     status = "Summarising the start of this conversation to fit"
     val keep = focus?.trim()?.takeIf { it.isNotEmpty() }?.let { "\n\nThe person asked that the summary keep: $it" }.orEmpty()
     // A piece at a time, the summary carried along (1.0.98): never a transcript with its middle cut away.
@@ -96,6 +102,7 @@ private suspend fun AiState.summarise(s: AiSession, model: ModelBackend, connect
         }
         val ask = ChatTurn.user(Compaction.SUMMARY_ASK + keep + "\n\n" + earlier)
         var summary = ""
+        var used: Usage? = null
         runCatching {
             // A run of its own in the traces (the red team, 2026-10: a summary's cost and time were never traced).
             model.turn(TurnRequest(s.system, listOf(ask), emptyList(), connection.model, "low")).turnTracedFor(this, "compact", s.id, connection).collect { e ->
@@ -104,6 +111,7 @@ private suspend fun AiState.summarise(s: AiSession, model: ModelBackend, connect
                     // Priced when the conversation's rounds are (an advisor's, the review of 1cab99a6): unpriced beside priced rounds
                     // it counted as nothing. A conversation counted in tokens alone stays so, never priced by its summary alone.
                     e.usage?.let { u ->
+                        used = u
                         session?.let { s ->
                             val priced = if (u.costUsd == null && s.usage.costUsd != null) u.copy(costUsd = Prices.of(connection)?.let { p -> Prices.cost(p, u) }) else u
                             commit(s.copy(usage = s.usage + priced))
@@ -112,6 +120,7 @@ private suspend fun AiState.summarise(s: AiSession, model: ModelBackend, connect
                 }
             }
         }
+        if (root) used?.let { crews.rootSpent(s.id, it, connection) }
         // A piece that could not be summarised ends it: no summary rather than one with a hole in it.
         if (summary.isBlank()) {
             status = null
