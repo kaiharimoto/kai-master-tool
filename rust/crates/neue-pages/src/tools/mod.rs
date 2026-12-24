@@ -18,6 +18,7 @@ mod decks;
 mod duel;
 mod duel_words;
 mod edits;
+mod effects;
 mod files;
 mod guide;
 pub mod held;
@@ -116,6 +117,8 @@ pub enum Reply {
     Asks(Asked, Then),
     /// It is not done yet: asked again each time the window is woken.
     Waits(Waits<Reply>),
+    /// Effects offered by an agent of a crew, whose profile says what comes of it.
+    Offers(Box<effects::Offering>),
 }
 
 impl From<Answer> for Reply {
@@ -251,6 +254,8 @@ pub struct Talk {
     pub todos: Vec<String>,
     /// `express`: a face Ai chose to show, by its name, and for how many seconds.
     pub face: Option<(String, i32)>,
+    /// `spent`: the tokens the conversation has used so far, by which an effects session tells what each card cost.
+    pub spent: neue_core::ai::chat::Usage,
     /// `served`: the connection that answered last, by its id, and the model its provider said it was.
     pub served: Option<(String, String)>,
     /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
@@ -499,6 +504,7 @@ impl Held for Host {
             Box::new(world::WorldTools),
             Box::new(mapper::MapperTools),
             Box::new(training::TrainingTools),
+            Box::new(effects::EffectsTools),
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
             Box::new(roles::Roles),
@@ -645,6 +651,9 @@ impl Host {
                     }
                 },
                 Step::Replied(Reply::Done(answer)) => Step::Over(answer),
+                Step::Replied(Reply::Offers(offering)) => {
+                    guarded(app, |app| Step::Replied(effects::under_profile(self, app, *offering)))
+                }
                 Step::Replied(Reply::Threw(why)) => {
                     Step::Over(Answer::fail(format!("{} failed: {why}", judged.call.name)))
                 }
@@ -753,6 +762,11 @@ pub(crate) fn hear(app: &mut App) -> bool {
         return false;
     }
     app.with(|host: &mut Host, app| host.hear(app))
+}
+
+/// `UnreadableFile`, in words, of any file of the app's.
+pub(crate) fn unread(path: &str) -> String {
+    files::unread(path)
 }
 
 /// `ToolArgs.string(i, key)!!`: a field the call cannot do without. That it is there was asked before; one of another shape is

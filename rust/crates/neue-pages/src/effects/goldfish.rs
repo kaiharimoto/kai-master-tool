@@ -67,7 +67,7 @@ enum Doing {
 }
 
 /// A change to a deck's file.
-type Change = Box<dyn FnOnce(&GoldfishDoc) -> GoldfishDoc + Send>;
+pub(crate) type Change = Box<dyn FnOnce(&GoldfishDoc) -> GoldfishDoc + Send>;
 
 /// A deck's file as it is after what was asked of it, and why it could not be written.
 struct Filed {
@@ -76,6 +76,7 @@ struct Filed {
     problem: Option<String>,
     /// The result that was to be kept, once it is.
     kept: Option<GoldfishResult>,
+    ticket: Option<u64>,
 }
 
 /// Something asked of a deck's file: a change, or only to be read; and the result it keeps.
@@ -85,7 +86,13 @@ struct Job {
     keeps: Option<GoldfishResult>,
     /// The deck is deleted: its file goes.
     gone: bool,
+    /// Who asked, when somebody waits for it.
+    ticket: Option<u64>,
 }
+
+/// What somebody who waits is told: the deck's file as it is now, none when it is there and does not read; or why it could not be
+/// kept.
+type Told = Result<Option<GoldfishDoc>, String>;
 
 /// The goldfish as the Effects app has it. A run goes on while the page is another.
 pub struct GoldfishRuns {
@@ -95,6 +102,9 @@ pub struct GoldfishRuns {
     doc: Option<Kept<GoldfishDoc>>,
     jobs: VecDeque<Job>,
     filing: Option<Work<Filed>>,
+    /// What those who wait are to be told, and the last number given.
+    told: Vec<(u64, Told)>,
+    tickets: u64,
     /// The result on show is on its way to the file.
     keeping: bool,
     /// The board chosen to run, by its id.
@@ -140,6 +150,8 @@ impl Held for GoldfishRuns {
             doc: None,
             jobs: VecDeque::new(),
             filing: None,
+            told: Vec::new(),
+            tickets: 0,
             keeping: false,
             target_id: None,
             deleting: None,
@@ -164,17 +176,17 @@ impl Held for GoldfishRuns {
 
 /// One thing asked of a deck's file done, on the thread that files.
 fn file(store: &Store, job: Job) -> Filed {
-    let path = goldfish_result::path(&job.deck);
+    let (path, ticket) = (goldfish_result::path(&job.deck), job.ticket);
     if job.gone {
-        return Filed { deck: job.deck, doc: Kept::None, problem: store.remove(&path).err(), kept: None };
+        return Filed { deck: job.deck, doc: Kept::None, problem: store.remove(&path).err(), kept: None, ticket };
     }
     let doc = store.read(&path, GoldfishDoc::read);
     let (deck, keeps) = (job.deck, job.keeps);
-    let Some(change) = job.change else { return Filed { deck, doc, problem: None, kept: None } };
+    let Some(change) = job.change else { return Filed { deck, doc, problem: None, kept: None, ticket } };
     let was = match &doc {
         Kept::Unread => {
             let why = format!("{FOLDER}/{path} could not be read. It is left as it is, and nothing was written.");
-            return Filed { deck, doc, problem: Some(why), kept: None };
+            return Filed { deck, doc, problem: Some(why), kept: None, ticket };
         }
         Kept::Read(doc) if !doc.deck.is_empty() => doc.clone(),
         Kept::Read(doc) => GoldfishDoc { deck: deck.clone(), ..doc.clone() },
@@ -182,11 +194,11 @@ fn file(store: &Store, job: Job) -> Filed {
     };
     let next = change(&was);
     if next == was {
-        return Filed { deck, doc, problem: None, kept: keeps };
+        return Filed { deck, doc, problem: None, kept: keeps, ticket };
     }
     match store.write(&path, &next.encode()) {
-        Ok(()) => Filed { deck, doc: Kept::Read(next), problem: None, kept: keeps },
-        Err(why) => Filed { deck, doc, problem: Some(format!("It could not be kept: {why}")), kept: None },
+        Ok(()) => Filed { deck, doc: Kept::Read(next), problem: None, kept: keeps, ticket },
+        Err(why) => Filed { deck, doc, problem: Some(format!("It could not be kept: {why}")), kept: None, ticket },
     }
 }
 
@@ -200,7 +212,7 @@ impl GoldfishRuns {
         self.deck = id.cloned();
         (self.doc, self.deleting) = (None, None);
         if let Some(deck) = id {
-            self.ask(app, Job { deck: deck.clone(), change: None, keeps: None, gone: false });
+            self.ask(app, Job { deck: deck.clone(), change: None, keeps: None, gone: false, ticket: None });
         }
         true
     }
@@ -228,6 +240,20 @@ impl GoldfishRuns {
         self.doc.is_some()
     }
 
+    /// `updateGoldfish(deckId, change)` and `goldfish(deckId)` of any deck: what comes of it is told under the number given.
+    pub(crate) fn asked_of(&mut self, app: &App, deck: &str, change: Option<Change>) -> u64 {
+        self.tickets += 1;
+        let ticket = Some(self.tickets);
+        self.ask(app, Job { deck: deck.to_string(), change, keeps: None, gone: false, ticket });
+        self.tickets
+    }
+
+    /// What is told under `ticket`, once it is known; told once.
+    pub(crate) fn answer(&mut self, ticket: u64) -> Option<Told> {
+        let at = self.told.iter().position(|(of, _)| *of == ticket)?;
+        Some(self.told.remove(at).1)
+    }
+
     fn ask(&mut self, app: &App, job: Job) {
         self.jobs.push_back(job);
         self.next_job(app);
@@ -248,7 +274,7 @@ impl GoldfishRuns {
     /// `updateGoldfish(deckId, change)`: one change at a time, each to the file as it is then.
     fn update(&mut self, app: &App, change: impl FnOnce(&GoldfishDoc) -> GoldfishDoc + Send + 'static) {
         if let Some(deck) = self.deck.clone() {
-            self.ask(app, Job { deck, change: Some(Box::new(change)), keeps: None, gone: false });
+            self.ask(app, Job { deck, change: Some(Box::new(change)), keeps: None, gone: false, ticket: None });
         }
     }
 
@@ -277,7 +303,7 @@ impl GoldfishRuns {
         self.keeping = true;
         let r = result.clone();
         let change: Change = Box::new(move |doc| doc.keep(&r));
-        self.ask(app, Job { deck, change: Some(change), keeps: Some(result), gone: false });
+        self.ask(app, Job { deck, change: Some(change), keeps: Some(result), gone: false, ticket: None });
     }
 
     /// The board a run uses: the one chosen, else the first.
@@ -427,6 +453,15 @@ impl GoldfishRuns {
             match came {
                 Came::Found(filed) => {
                     changed = true;
+                    if let Some(ticket) = filed.ticket {
+                        let told = match (&filed.doc, &filed.problem) {
+                            (Kept::Unread, _) => Ok(None),
+                            (_, Some(why)) => Err(why.clone()),
+                            (Kept::Read(doc), None) => Ok(Some(doc.clone())),
+                            (Kept::None, None) => Ok(Some(GoldfishDoc::default())),
+                        };
+                        self.told.push((ticket, told));
+                    }
                     if let Some(result) = &filed.kept
                         && let Some(shown) = self.shown.as_mut().filter(|s| s.result == *result)
                     {
@@ -484,7 +519,7 @@ impl GoldfishRuns {
         }
         if self.filing.is_some() {
             // What is being written now may be this deck's.
-            self.jobs.push_back(Job { deck: deck.to_string(), change: None, keeps: None, gone: true });
+            self.jobs.push_back(Job { deck: deck.to_string(), change: None, keeps: None, gone: true, ticket: None });
         }
         self.store.remove(&goldfish_result::path(deck))
     }
