@@ -361,5 +361,8 @@ security session's.
   (`tools/improve/attack_lessons.rs`, which passes).
 - **improve/a `a17621d04`** (a writing pass over one chapter): yes. Could, Kotlin's as well: two numbers that change places in a
   passage are offered. Not run: the pass on a command-line connection.
+- **rust-work/r62-book `33ae51aa9`** (a number of Ai's code proves something only where it was checked): yes. Rust's tools `the_duel`
+  is red on its base: B450 is in Kotlin and not yet in Rust.
+- **release-prep/security `277a5cdfd`, `00be10f30`**: yes. A should is with its builder.
 
-Nothing is waiting to be read. Expected later: r62-book's rule at the run.
+Nothing is waiting to be read.
