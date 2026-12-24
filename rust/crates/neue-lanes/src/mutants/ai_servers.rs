@@ -1111,8 +1111,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "            self.served = model.to_string();\n        }\n        if let",
-        to: "        }\n        if let",
+        from: "            self.served = model.to_string();\n        }\n        self.begun",
+        to: "        }\n        self.begun",
         what: "the model that answered not kept",
     },
     Mutant {
