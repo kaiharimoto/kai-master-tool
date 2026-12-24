@@ -18,8 +18,7 @@ fn the_studio_has_drawn_every_shot() {
 
 #[test]
 fn every_window_drawn_is_as_the_studio_draws_it() {
-    // Your desk on the phone (`desk*`) is `neue_pages::remote`'s, whose own tests are to hold it to these pictures.
-    let shots: Vec<Shot> = shots_of("ai").into_iter().filter(|shot| !shot.name.starts_with("desk")).collect();
+    let shots: Vec<Shot> = shots_of("ai");
     let touched = |shot: &&Shot| shot.arg("touch").is_some();
     let desk = shots.iter().filter(|shot| !touched(shot)).flat_map(compare::window);
     let wrong: Vec<String> = desk.chain(shots.iter().filter(touched).flat_map(compare::panel)).collect();

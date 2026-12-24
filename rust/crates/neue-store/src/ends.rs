@@ -115,6 +115,16 @@ fn tidy(all: &BTreeMap<PathBuf, Vec<u8>>, at: &str) {
     assert_eq!(all.keys().find(half), None, "{at}");
 }
 
+/// What Kotlin agreed with its place before the switch, and what was agreed after it, with a library set aside in between.
+const KEPT_AGREED: [(&str, &[u8]); 2] = [("sync/place.txt", b"folder:kept"), ("sync/state.json", b"{\"kept\":1}")];
+const SINCE: [(&str, &[u8]); 5] = [
+    ("sync/aside.txt", b"made-up"),
+    ("sync/library.txt", b"mark"),
+    ("sync/place.txt", b"folder:since"),
+    ("sync/state.json", b"{\"since\":1}"),
+    ("sync/taken.jsonl", b"{\"device\":\"mark\"}\n"),
+];
+
 /// What a person has: all but `backups`.
 fn data(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     everything(folder).into_iter().filter(|(path, _)| !path.starts_with("backups")).collect()
@@ -170,6 +180,29 @@ fn a_first_start_ended_at_any_moment_leaves_the_data_and_the_next_keeps_it_whole
     }
 }
 
+/// The library away at one start and back at the next, each ended at every moment: kept whole, under the version that made it.
+#[test]
+fn a_library_that_was_away_is_kept_when_it_is_back_wherever_a_start_ended() {
+    let (db, away) = (|folder: &Path| folder.join(DATABASE), |folder: &Path| folder.join("logs/away"));
+    for at in 1..30 {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = dir.path();
+        home(folder);
+        fs::create_dir_all(folder.join("logs")).expect("made");
+        fs::rename(db(folder), away(folder)).expect("away");
+        ended(folder, at);
+        assert!(!ended(folder, usize::MAX), "moment {at}");
+        let root = DataRoot::open_taken_at(folder).expect("the folder");
+        drop(crate::open(&root).expect("an empty library"));
+        root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+        fs::rename(away(folder), db(folder)).expect("back");
+        ended(folder, at);
+        ended(folder, usize::MAX);
+        assert_eq!(start::kept(&root), ["backups/before-1.3.3"], "moment {at}");
+        assert!(root.read("backups/gone.txt").is_err(), "moment {at}");
+    }
+}
+
 #[test]
 fn a_way_back_ended_at_any_moment_goes_on_and_loses_nothing() {
     let made = |folder: &Path| {
@@ -182,6 +215,9 @@ fn a_way_back_ended_at_any_moment_goes_on_and_loses_nothing() {
         drop(library);
         put(folder, "ai/decks/d1.md", b"- written since\n");
         put(folder, "ai/decks/d2.md", b"- made since\n");
+        for (name, bytes) in SINCE {
+            put(folder, name, bytes);
+        }
         start::ask_back(&root, "backups/before-1.3.3").expect("asked");
     };
     // What stood here is in its place or set aside, at every moment.
@@ -190,12 +226,31 @@ fn a_way_back_ended_at_any_moment_goes_on_and_loses_nothing() {
         assert!(all.values().any(|bytes| bytes == b"- written since\n"), "{at}: what stood here is lost");
         assert_eq!(all[Path::new("ai/decks/d2.md")], b"- made since\n", "{at}");
         assert!(folder.join(DATABASE).exists(), "{at}: no library");
+        // What was agreed since never lies beside the older library: its decks would be deleted everywhere.
+        let place = all.get(Path::new("sync/place.txt")).map(Vec::as_slice);
+        let older = decks_of(&folder.join(DATABASE)) == ["First"];
+        assert!(place != Some(b"folder:since") || !older, "{at}: the older library has the newer agreement");
+        let whole = |of: &[(&str, &[u8])]| {
+            of.iter().all(|(name, bytes)| all.get(Path::new(name)).is_some_and(|is| is == bytes))
+        };
+        assert!(place.is_none() || whole(if older { &KEPT_AGREED } else { &SINCE }), "{at}: half an agreement");
     };
-    for times in [1, 2] {
+    // Somebody who synced before the switch, and somebody who first did after it.
+    for (times, synced) in [(1, true), (2, true), (1, false), (2, false)] {
+        let made = |folder: &Path| {
+            if synced {
+                for (name, bytes) in KEPT_AGREED {
+                    put(folder, name, bytes);
+                }
+            }
+            made(folder);
+        };
         at_every_moment(times, made, somewhere, |folder, at| {
             somewhere(folder, at);
             let all = everything(folder);
             tidy(&all, at);
+            let agreed = all.keys().filter(|path| path.starts_with("sync")).count();
+            assert_eq!(agreed, if synced { KEPT_AGREED.len() } else { 0 }, "{at}: what was agreed");
             assert_eq!(decks_of(&folder.join(DATABASE)), ["First"], "{at}");
             assert_eq!(all[Path::new("ai/decks/d1.md")], b"- a made-up note\n", "{at}");
             let replaced = |path: &&PathBuf| path.to_string_lossy().contains("replaced") && path.ends_with(DATABASE);
@@ -205,4 +260,30 @@ fn a_way_back_ended_at_any_moment_goes_on_and_loses_nothing() {
             assert!(!start::is_asked(&root), "{at}: asked for still");
         });
     }
+}
+
+/// A Heavy Swarm campaign that ran when the copy was kept and has ended since: put back, it waits for the person's Go on.
+#[test]
+fn a_campaign_that_ended_since_is_put_back_paused() {
+    use neue_core::ai::swarm::campaign_log::{self, kinds};
+    let dir = tempfile::tempdir().expect("a folder");
+    let (folder, log) = (dir.path(), "ai/swarm/c1/log.jsonl");
+    let line = |n: i32, kind: &str| format!("{{\"n\":{n},\"at\":{n},\"kind\":\"{kind}\"}}\n");
+    home(folder);
+    // The last line cut off, as a crash leaves it.
+    put(
+        folder,
+        log,
+        format!("{}{}", line(1, kinds::MADE), neue_core::kotlin::trim_end(&line(2, kinds::CYCLE_BEGAN))).as_bytes(),
+    );
+    let root = DataRoot::open_taken_at(folder).expect("the folder");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
+    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+    put(folder, log, format!("{}{}{}", line(1, kinds::MADE), line(2, kinds::CYCLE_BEGAN), line(3, "over")).as_bytes());
+    start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::PutBack(_))));
+    let text = fs::read_to_string(folder.join(log)).expect("the log");
+    let said: Vec<_> = campaign_log::read(Some(&text)).into_iter().map(|entry| (entry.n, entry.kind)).collect();
+    let expected = [(1, kinds::MADE), (2, kinds::CYCLE_BEGAN), (3, kinds::PAUSED)];
+    assert_eq!(said, expected.map(|(n, kind)| (n, kind.to_string())), "{text}");
 }

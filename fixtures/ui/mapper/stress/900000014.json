@@ -1,0 +1,1 @@
+{"card":900000014,"vocab":1,"name":"Made-up Gazebo","text":"9b498cfb017a","effects":[{"id":"e1","label":"Answer","kind":"QUICK","from":["HAND"],"respond":{"seat":"THEM","includes":["SEARCH"]},"opt":{"t":"name"},"cost":[{"op":{"t":"discard","pick":{"ref":"self"}}}],"does":[{"op":{"t":"negate","what":"EFFECT"}}]}],"source":"b92116fcc30a"}

@@ -801,6 +801,7 @@ pub(super) fn opened(app: &mut App) {
     crate::ai::swarm::campaigns::reread(app);
     lab::opened(app);
     crate::site::refresh(app);
+    lounge::opened(app);
     turned(app);
 }
 

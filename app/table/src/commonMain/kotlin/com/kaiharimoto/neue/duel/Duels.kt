@@ -442,14 +442,16 @@ class Duels(val store: DuelStore) {
 
     /** Reads the duel in play again: a backup restored. */
     fun reload() {
-        aiWatch.forgetTriggers(clearWatches = true)
+        aiWatch.otherDuel()
         loaded = false
         game = null
         network.dealt()
         load()
     }
 
-    fun start(header: DuelHeader) {
+    /** A new duel. [byAi]: dealt by Ai's own answer, which goes on. */
+    fun start(header: DuelHeader, byAi: Boolean = false) {
+        aiWatch.otherDuel(byAi)
         // A finished Ai vs Ai match being read is put away for the new duel (a running one stays on the table).
         match.close()
         game = DuelGame.start(header, now())
@@ -472,8 +474,6 @@ class Duels(val store: DuelStore) {
         newTopic()
         logPick = emptyList()
         insertAfter = null
-        aiWatch.forgetTriggers(clearWatches = true)
-        aiWatch.queuedCue = null
         save()
         // Turn 1 opens by itself too (1.0.86): Standby and Main 1, nothing drawn.
         opener.beginTurn()

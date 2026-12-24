@@ -23,6 +23,15 @@ pub struct Hands {
     pub clock: i64,
 }
 
+/// The key that does again what was taken back, as this system has it: a Mac has no Command Y.
+pub const AGAIN: Input<'static> =
+    if cfg!(target_os = "macos") { Input::Key("z", true, true, false) } else { Input::Key("y", true, false, false) };
+
+/// `key` with what goes a word at a time held on this system (Option on a Mac, whose Command goes to a line's ends), and Shift.
+pub fn by_words(key: &str, shift: bool) -> Input<'_> {
+    if cfg!(target_os = "macos") { Input::Key(key, false, shift, true) } else { Input::Key(key, true, shift, false) }
+}
+
 impl Hands {
     /// The scene at `width` × `height` pixels and `density`, as `form`.
     pub fn new(form: Form, width: i32, height: i32, density: f32) -> Self {
@@ -150,7 +159,7 @@ impl Hands {
         }
         assert_eq!(says(self).as_deref(), Some(was.as_str()), "{name}: taken back, after a click in it");
         for _ in 0..steps {
-            ctrl(self, "y");
+            self.dispatch(AGAIN);
         }
         assert_eq!(says(self).as_deref(), Some(words), "{name}: done again");
         self.dispatch(Input::Key("home", false, false, false));

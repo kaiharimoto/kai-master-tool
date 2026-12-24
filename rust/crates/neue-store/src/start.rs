@@ -24,6 +24,14 @@ const TAKEN_BY: &str = "backups/taken-by.txt";
 /// The kept copy the next start puts back.
 const ASKED: &str = "backups/put-back.txt";
 
+/// The version whose database was away at a start ([`Began::Gone`]). While this is here, a database that is not of our own making is
+/// that one come back, whatever [`LAST`] says by then.
+const GONE: &str = "backups/gone.txt";
+
+/// SQLite's `application_id` of a database this app made in the Kotlin app's place, where there was none: "NEUE". The Kotlin app
+/// sets none and passes over it.
+pub(crate) const OURS: i32 = 0x4E45_5545;
+
 /// What a start found to do.
 #[derive(Debug)]
 pub enum Began {
@@ -50,6 +58,14 @@ fn said(root: &DataRoot, name: &str) -> String {
     kotlin::trim(&text).to_string()
 }
 
+/// Whether the database at `path` is one this app made ([`OURS`]), read from its header and nothing of it touched.
+fn made_here(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    let mut head = [0; 72];
+    std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut head)).is_ok()
+        && head[68..] == OURS.to_be_bytes()
+}
+
 /// Whether a folder taken over is there at all: asked before it is held, which would be the first thing written. One that went with
 /// its drive is not somebody new, and an empty Neue in its place would look like every deck lost.
 ///
@@ -73,29 +89,61 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
         return Ok(Began::AsEver);
     }
     is_there(root)?;
+    let asking = said(root, ASKED);
+    let mut asked = asking.lines();
+    if let Some(place) = asked.next()
+        && ours(root)
+    {
+        let database = root.file_path(DATABASE).map_err(refused)?;
+        let Some(folder) = database.parent() else { return Err(Stops::Nothing) };
+        let tried = asked.count();
+        let done = adopt::put_back_held(folder, place);
+        if let Err(why @ Stops::Midway(_)) = &done
+            && tried + 1 < TRIES
+        {
+            root.write(ASKED, format!("{asking}\ntried").as_bytes()).map_err(refused)?;
+            moment();
+            return Err(why.clone());
+        }
+        root.remove_file(ASKED).map_err(refused)?;
+        moment();
+        return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
+    }
+    keep(root, version)
+}
+
+/// Whether the last to open the folder was this app, in any of its versions.
+fn ours(root: &DataRoot) -> bool {
+    said(root, TAKEN_BY).lines().any(|one| one == said(root, LAST))
+}
+
+/// The library of `root`, which is held, came back while `version` is open: one the Kotlin app left is kept before it is opened, as at
+/// a start, and this app is the last to have opened it. A way back that was asked for stays the next start's: this one goes on with
+/// what is in its memory.
+///
+/// # Errors
+///
+/// As [`begin`]'s.
+pub fn came_back(root: &DataRoot, version: &str) -> Result<(), Stops> {
+    if !root.taken() {
+        return Ok(());
+    }
+    is_there(root)?;
+    if let Began::Kept(_) = keep(root, version)? {
+        root.write(LAST, version.as_bytes()).map_err(refused)?;
+        moment();
+    }
+    Ok(())
+}
+
+/// What a start does but for a way back.
+fn keep(root: &DataRoot, version: &str) -> Result<Began, Stops> {
     let database = root.file_path(DATABASE).map_err(refused)?;
     let Some(folder) = database.parent() else { return Err(Stops::Nothing) };
-
     let last = said(root, LAST);
     let mut by: Vec<String> = said(root, TAKEN_BY).lines().map(str::to_string).collect();
     let ours = by.contains(&last);
-    let asking = said(root, ASKED);
-    let mut asked = asking.lines();
-    if let Some(place) = asked.next() {
-        if ours {
-            let tried = asked.count();
-            let done = adopt::put_back_held(folder, place);
-            if let Err(why @ Stops::Midway(_)) = &done
-                && tried + 1 < TRIES
-            {
-                root.write(ASKED, format!("{asking}\ntried").as_bytes()).map_err(refused)?;
-                moment();
-                return Err(why.clone());
-            }
-            root.remove_file(ASKED).map_err(refused)?;
-            moment();
-            return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
-        }
+    if !ours && is_asked(root) {
         // The Kotlin app was used after it was asked for: what was made there since is not to be written over.
         root.remove_file(ASKED).map_err(refused)?;
         moment();
@@ -107,9 +155,16 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
         Ok::<_, Stops>(())
     };
     if !database.try_exists().map_err(|why| Stops::Io(format!("{DATABASE}: {why}")))? {
-        // A database that is away for one start (a synced folder not down yet, a file in quarantine) is no sign that this app has
-        // taken the folder over: once it is back it is kept as at any first start.
+        // Away for one start (a synced folder not down yet, a file in quarantine): once it is back it is kept as at any first start,
+        // though the window makes an empty database in its place and writes this version down as the last.
         if !last.is_empty() || !adopt::files_in(folder)?.is_empty() {
+            if root.read(GONE).is_err() {
+                write(GONE, &last)?;
+            }
+            if !by.iter().any(|one| one == version) {
+                by.push(version.to_string());
+                write(TAKEN_BY, &by.join("\n"))?;
+            }
             return Ok(Began::Gone);
         }
         // Somebody new, with nothing to keep, now or at the next start.
@@ -117,10 +172,16 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
         write(LAST, version)?;
         return Ok(Began::AsEver);
     }
-    let began = if ours { Began::AsEver } else { Began::Kept(adopt::keep_held(folder, &plain(&last))?) };
+    let gone = root.read(GONE).is_ok() && !made_here(&database);
+    let from = if gone { said(root, GONE) } else { last };
+    let began = if ours && !gone { Began::AsEver } else { Began::Kept(adopt::keep_held(folder, &plain(&from))?) };
     if !by.iter().any(|one| one == version) {
         by.push(version.to_string());
         write(TAKEN_BY, &by.join("\n"))?;
+    }
+    if gone {
+        root.remove_file(GONE).map_err(refused)?;
+        moment();
     }
     Ok(began)
 }

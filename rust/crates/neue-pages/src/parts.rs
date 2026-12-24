@@ -47,6 +47,11 @@ pub(crate) fn head(kit: &Kit, subject: &str, detail: Option<&str>, actions: Vec<
 
 /// Nothing to show (`EmptyState`): a sentence, a line under it, and what to do about it.
 pub(crate) fn empty(kit: &Kit, title: &str, line: &str, action: Option<Node>) -> Node {
+    empty_in(kit, title, line, action, 32.0)
+}
+
+/// The same, `inset` dp from the sides.
+pub(crate) fn empty_in(kit: &Kit, title: &str, line: &str, action: Option<Node>, inset: f32) -> Node {
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
     let title = kit
@@ -56,7 +61,7 @@ pub(crate) fn empty(kit: &Kit, title: &str, line: &str, action: Option<Node>) ->
     let line = kit.words(line, false, false).outside(vec![Modifier::WidthIn(0, px(448))]);
     let mut said = vec![title, line];
     said.extend(action.map(|node| node.outside(vec![Modifier::Padding(0, px(grid.unit * 2), 0, 0)])));
-    let (across, down) = (px(32), px(grid.line * 2));
+    let (across, down) = (kit.px(inset), px(grid.line * 2));
     Node::column(px(grid.unit * 2), Bias::START, said).with(Modifier::Padding(across, down, across, down))
 }
 

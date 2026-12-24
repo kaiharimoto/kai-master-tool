@@ -23,6 +23,7 @@ mod guide;
 pub mod held;
 pub mod helpers;
 pub(crate) mod learn;
+mod mapper;
 pub(crate) mod measure;
 mod memory;
 mod meta;
@@ -553,6 +554,7 @@ impl Held for Host {
             Box::new(learn::Learn),
             Box::new(brains::Brains),
             Box::new(world::WorldTools),
+            Box::new(mapper::MapperTools),
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
             Box::new(roles::Roles),

@@ -82,7 +82,8 @@ class ScoreFixtureTest {
 
     private inner class Play(val scene: JsonObject) {
         val log = CopyOnWriteArrayList<JsonElement>()
-        val same = Said(whole, false)
+        // Its own times are written as nought below.
+        val same = Said(whole, false, timed = false)
         val asked = AtomicInteger()
         var own = false
         @Volatile var stops = -1

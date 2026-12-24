@@ -218,7 +218,7 @@ impl Dialog for Seminars {
             None => format!(
                 "What you did and said, recorded for {} to learn from. The text travels with your decks; the sound stays on \
                  this computer.",
-                app.settings().ai.name
+                app.assistant()
             ),
         })
     }
@@ -241,7 +241,7 @@ impl Dialog for Seminars {
         } else if !self.read && self.reading.is_some() {
             parts.push(kit.words("Reading them\u{2026}", false, true));
         } else if self.entries.is_empty() {
-            let name = &app.settings().ai.name;
+            let name = app.assistant();
             let none = format!("None yet. Record one from here, the palette, or {name}'s panel.");
             parts.push(kit.words(&none, false, false));
         }

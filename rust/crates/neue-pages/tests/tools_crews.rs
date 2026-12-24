@@ -1443,6 +1443,19 @@ impl neue_pages::world::WorldMount for Effects {
     }
 }
 
+/// A world is told with its own runs, and another's with none.
+#[test]
+fn a_world_is_told_with_its_own_runs_alone() {
+    let mut u = real(Double::default()).free();
+    u.panel("world_new", r#"{"title":"First"}"#);
+    let first = u.w.hands.app.held::<Worlds>().and_then(|w| w.open.clone()).expect("a world").id;
+    u.panel("world_new", r#"{"title":"Second"}"#);
+    u.panel("world_run", r#"{"code":"print('a line')","lang":"js"}"#);
+    assert!(u.panel("world_state", "{}").content.contains("a line"));
+    let other = u.panel("world_state", &format!(r#"{{"world_id":"{first}"}}"#)).content;
+    assert!(other.contains("First") && !other.contains("Last runs") && !other.contains("a line"), "{other}");
+}
+
 /// What every world shares can be marked for none of them, so a crew's task that read outside does not write there.
 #[test]
 fn what_worlds_share_is_not_written_after_reading_outside() {

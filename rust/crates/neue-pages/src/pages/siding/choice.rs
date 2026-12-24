@@ -1,10 +1,12 @@
 //! A Side Deck and a plan against each deck of the web, chosen from the evidence there is (`SideChoice.kt`): what
 //! Shootout's judged hands and the games logged with their opening hands rate each card, every choice with the numbers it rests
-//! on, and what nothing rates. Nothing is written: a choice worth making is the person's to make on the page. Playing the
-//! choice out is the simulated series', which is not here yet, and the dialog says so.
+//! on, and what nothing rates; and the choice played out against the side deck and plans as they are, by simulated matches.
+//! Nothing is written: a choice worth making is the person's to make on the page.
 
 use neue_core::deck::deck_groups_codec;
+use neue_core::duel::matches::series::match_series::SeriesDeck;
 use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::Deck;
 use neue_core::prep::matchup_ledger;
 use neue_core::shootout::bench::deck_bench::{self, Bench, BenchInput};
 use neue_core::shootout::bench::shootout_run::ShootoutRun;
@@ -18,16 +20,28 @@ use neue_kit::press::Press;
 use neue_store::decks::StoredDeck;
 
 use super::read;
+use crate::effects::Effects;
+use crate::mapper::Mappers;
+use crate::mapper::series::{self, Series};
+use crate::pages::mapper;
 use crate::prep::Prep;
 use crate::shell::{After, App, Dialog};
 use crate::webs::{self, Webs};
 
 const CLOSE: &str = "choice:close";
+const PLAY: &str = "choice:play";
+
+/// `PAIRS`: the seeds a suggestion is played out on.
+const PAIRS: i32 = 8;
 
 /// What was chosen, and the names it is said by.
 pub(super) struct Choice {
     pub(super) suggestion: Suggestion,
     pub(super) opponents: Vec<Opponent>,
+    /// The deck it was chosen for, and its name.
+    me: (String, String),
+    /// The series that plays it out, once one was begun.
+    run: Option<String>,
 }
 
 /// The games of a deck the evidence is read from (`MatchupLedger.select`): people's, and those of the sources the person
@@ -93,6 +107,10 @@ const SEED: i64 = 7;
 impl Choice {
     /// Chosen now for the deck on the page; none where its web has gone.
     pub(super) fn read(app: &mut App) -> Option<Self> {
+        // What it is played out with: the effects written, read by the time it is asked.
+        app.with(|_: &mut Effects, _| ());
+        app.with(|_: &mut Mappers, _| ());
+        app.with(|_: &mut Series, _| ());
         let me = read(app, |m| Some(m.me.clone()))?;
         Self::of(app, &me)
     }
@@ -134,7 +152,47 @@ impl Choice {
         let allowed = |code: i32| card(code).map_or(3, |c| i32::try_from(rules.copy_limit(c)).unwrap_or(3));
         let extra = |id: CardId| card(id.0).is_some_and(Card::is_extra_deck);
         let suggestion = side_chooser::choose(&deck, &opponents, &worth, &candidates, allowed, extra, canonical);
-        Some(Choice { suggestion, opponents })
+        let me = (me.entry.id.clone(), me.entry.name.clone());
+        Some(Choice { suggestion, opponents, me, run: None })
+    }
+
+    /// Why it cannot be played out.
+    fn refusal(&self, app: &App) -> Option<&'static str> {
+        if app.held::<Series>().is_some_and(|s| s.playing().is_some()) {
+            Some("A series is playing")
+        } else if !self.suggestion.plans.iter().any(|p| p.first.sided()) {
+            Some("No plan to play out")
+        } else {
+            None
+        }
+    }
+
+    /// The Side Deck and plans chosen, played against those the deck has.
+    fn play(&mut self, app: &mut App) {
+        if self.refusal(app).is_some() {
+            return;
+        }
+        let (id, name) = self.me.clone();
+        let Some(deck) = app.held::<Webs>().and_then(|webs| webs.deck(&id)).map(|me| webs::deck_of(app, me).clone())
+        else {
+            return;
+        };
+        let Some(kit) = app.held::<Effects>().filter(|e| e.loaded).map(|e| e.kit(app)) else {
+            app.note("Reading the written effects");
+            return;
+        };
+        let sided = Deck { side: self.suggestion.cards(), ..deck.clone() };
+        let other = (format!("{id}+side"), format!("{name} with this Side Deck"));
+        let version = |(id, name): (String, String), deck: Deck| SeriesDeck { id, name, deck, ..SeriesDeck::default() };
+        let versions = [version((id, name), deck), version(other, sided)];
+        let plans = self.suggestion.plans.iter().map(|p| (p.opponent.clone(), (p.first.clone(), p.second.clone())));
+        let field = series::field(app, [&versions[0], &versions[1]], None, &kit, &plans.collect::<Vec<_>>());
+        if let Some(why) = series::refusal(&field) {
+            app.note(why);
+            return;
+        }
+        let label = "This Side Deck and its plans";
+        self.run = app.with(|s: &mut Series, app| s.start(app, versions, label, &field, PAIRS));
     }
 
     fn who(&self, id: &str) -> String {
@@ -159,14 +217,16 @@ impl Dialog for Choice {
     }
 
     fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
+        if let Some(run) = &self.run {
+            return mapper::series_shown(kit, app, run);
+        }
         let s = &self.suggestion;
         let name =
             |code: i32| app.builder.cards.by_id(CardId(code)).map_or_else(|| format!("#{code}"), |c| c.name.clone());
         let line = |words: &str, quiet: bool| kit.words(words, false, quiet);
-        let not_yet = "Playing a choice out is not in this version yet. The app you have now has it.";
         if s.side.is_empty() && !s.plans.iter().any(|p| p.first.sided()) {
             let words = side_chooser::words(s, name, |id| self.who(id));
-            return Some(Node::column(kit.px(24.0), Bias::START, vec![line(&words, true), line(not_yet, true)]));
+            return Some(Node::column(kit.px(24.0), Bias::START, vec![line(&words, true)]));
         }
         let side = s.side.iter().map(|x| {
             let rests = if x.kept {
@@ -213,7 +273,10 @@ impl Dialog for Choice {
         let points = "Points of win chance with their 95 % ranges; a range across zero is not a verdict. Play them out \
                       before keeping any of it.";
         form.push(line(points, true));
-        form.push(line(not_yet, true));
+        let why = self.refusal(app);
+        let style = ActionStyle { primary: true, disabled: why.is_some(), ..ActionStyle::default() };
+        let act = kit.action("Play them out", style).pressing(Press::new(PLAY).unless(why.is_some(), why));
+        form.push(act.outside(vec![kit.flush_start()]));
         Some(Node::column(kit.px(24.0), Bias::START, form).with(Modifier::FillMaxWidth))
     }
 
@@ -221,7 +284,14 @@ impl Dialog for Choice {
         vec![kit.action("Close", ActionStyle::default()).pressing(Press::new(CLOSE))]
     }
 
-    fn chose(&mut self, _: &mut App, name: &str) -> After {
-        if name == CLOSE { After::Closes } else { After::Stays }
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        match name {
+            CLOSE => return After::Closes,
+            PLAY => self.play(app),
+            _ => {
+                mapper::series_chose(app, name);
+            }
+        }
+        After::Stays
     }
 }

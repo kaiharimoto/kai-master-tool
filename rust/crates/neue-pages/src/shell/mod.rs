@@ -41,7 +41,7 @@ use neue_kit::tokens::tokens;
 pub use ambient::{Ambient, IDLE_AFTER_MS};
 pub(crate) use app::Own;
 pub(crate) use app::not_here;
-pub use app::{App, BookLock, Held, Work};
+pub use app::{App, BookLock, Held, Tapped, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
 pub use field::Field;
@@ -129,16 +129,13 @@ fn first_setup(kit: &Kit, app: &App, window: (i32, i32)) -> Option<Node> {
     crate::ai::hands::setting_up(app).then(|| crate::ai::setup::whole(kit, app, window))
 }
 
-/// What stands over the page `on` while Ai is open: a phone's whole panel, and the card an answer names opened large, over
-/// whatever page is on show (the builder opens its own).
-fn ai_over(kit: &Kit, app: &App, on: PageId, size: (i32, i32)) -> Vec<Node> {
+/// What stands over the page `on`: a phone's whole panel while Ai is open, and a card opened large over whatever page is on
+/// show, whoever named it (the builder opens its own, but under that panel).
+fn over_page(kit: &Kit, app: &App, on: PageId, size: (i32, i32)) -> Vec<Node> {
     if crate::GUESTS_ALONE {
         return Vec::new();
     }
-    if !crate::ai::hands::open(app) {
-        return Vec::new();
-    }
-    let (phone, builder) = (app.builder.form.phone(), on == PageId::Builder);
+    let (phone, builder) = (crate::ai::hands::open(app) && app.builder.form.phone(), on == PageId::Builder);
     let panel = phone.then(|| panel::draw(kit, app, size, panel::Place::Phone { builder }));
     let viewer = (phone || !builder).then(|| crate::viewer::draw(kit, app, size));
     panel.into_iter().chain(viewer.flatten()).collect()
@@ -292,7 +289,7 @@ impl Shell {
         };
         layers.extend(page.over(kit, app, (width, height)));
         if !page.fills(app) {
-            layers.extend(ai_over(kit, app, page.id(), (width, height)));
+            layers.extend(over_page(kit, app, page.id(), (width, height)));
         }
         layers.extend(zen::over(kit, app));
         // They stand clear of the soft keyboard, which the page under them does not.
@@ -546,6 +543,8 @@ impl Shell {
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
                 outcome.redraw |= crate::lounge::center::hear(app);
+                // A line made again turns to the duel's page, whichever is on show.
+                outcome.redraw |= crate::mapper::follow(app);
                 outcome.redraw |= crate::pages::duel::matches::hear(app);
                 outcome.redraw |= crate::ai::joined::hear(app);
                 outcome.redraw |= stage::tick(app, drawn, time);
@@ -779,20 +778,7 @@ mod tests {
             assert!(words.contains(&page.title().to_string()), "{page:?}: {words:?}");
             assert_eq!(page.numeral().is_none(), page == PageId::Settings);
             let missing = format!("{} is not in this version yet. The app you have now has it.", page.title());
-            let here = [
-                PageId::Builder,
-                PageId::Decks,
-                PageId::Format,
-                PageId::Siding,
-                PageId::Prep,
-                PageId::Present,
-                PageId::Shootout,
-                PageId::Duel,
-                PageId::World,
-                PageId::Settings,
-            ]
-            .contains(&page);
-            assert_eq!(words.contains(&missing), !here, "{page:?}: {words:?}");
+            assert!(!words.contains(&missing), "{page:?}: {words:?}");
         }
         app.builder.form = Form::Phone { tall: true };
         shell.go(&mut app, PageId::Decks, None);

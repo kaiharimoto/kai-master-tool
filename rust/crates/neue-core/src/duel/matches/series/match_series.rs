@@ -18,7 +18,7 @@ use crate::model::card::CardId;
 use crate::model::deck::Deck;
 use crate::siding::deck_siding::{SidePlan, post_side};
 
-use super::super::ai_match::{AiMatch, Player};
+use super::super::ai_match::{AiMatch, Cut, Player};
 use super::super::match_referee::MatchRules;
 use super::super::match_table::{self, MatchSeat, MatchTable, Reaches};
 
@@ -174,6 +174,27 @@ pub fn play(
     players: &mut Players<'_>,
     lines: Option<&Lines>,
 ) -> Result<SeriesMatch, Thrown> {
+    let never: Stopped = Rc::new(|| false);
+    let played = play_until(decks, (seed, opener), rig, players, lines, &never)?;
+    Ok(played.expect("nothing stops it"))
+}
+
+/// Whether a match is to stop.
+pub type Stopped = Rc<dyn Fn() -> bool>;
+
+/// [`play`], stopped between two cues as soon as `stopped` says so; none then, as a match cut short is no match.
+///
+/// # Errors
+///
+/// As [`play`]'s.
+pub fn play_until(
+    decks: [&SeriesDeck; 2],
+    (seed, opener): (i64, i32),
+    rig: &Rig<'_>,
+    players: &mut Players<'_>,
+    lines: Option<&Lines>,
+    stopped: &Stopped,
+) -> Result<Option<SeriesMatch>, Thrown> {
     let mut games: Vec<SeriesGame> = Vec::new();
     let mut first = opener;
     while !over(&games) {
@@ -215,7 +236,12 @@ pub fn play(
         let quiet = Rc::new(std::cell::RefCell::new(|_: &str| {}));
         let seated = seated.into_iter().map(Player::Door).collect();
         let mut m = AiMatch::new(table, seated, engines, quiet, Some(rig.kit.clone()));
+        let asked = stopped.clone();
+        m.cut = Box::new(move || asked().then_some(Cut::Stopped));
         let end = m.run()?.and_then(|end| end.result);
+        if stopped() {
+            return Ok(None);
+        }
         let g = SeriesGame {
             first,
             winner: end.as_ref().and_then(|r| r.winner),
@@ -226,7 +252,7 @@ pub fn play(
         games.push(g);
     }
     let winner = winner(&games);
-    Ok(SeriesMatch { seed, opener, games, winner })
+    Ok(Some(SeriesMatch { seed, opener, games, winner }))
 }
 
 /// `changed(deck, change, isExtra, canonical)`: the deck with a change made to it; none where it does not hold the

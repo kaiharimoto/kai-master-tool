@@ -370,7 +370,8 @@ class LoungeHost(
 
     private fun check(s: Session, text: String) {
         val deck = LoungeDecks.read(text) ?: run { s.send(LoungeWire.Checked(listOf("This is not a deck yet"), rulesWords())); return }
-        s.send(LoungeWire.Checked(listOfNotNull(LoungeDecks.tooLarge(deck)) + issues(deck), rulesWords()))
+        // One too large for the table is told that alone: its thousands of cards are not gone through on the window's thread.
+        s.send(LoungeWire.Checked(LoungeDecks.tooLarge(deck)?.let(::listOf) ?: issues(deck), rulesWords()))
     }
 
     // ---- a match's games, and siding between them -------------------------------------------------------------
