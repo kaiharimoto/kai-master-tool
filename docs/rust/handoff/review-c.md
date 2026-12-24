@@ -44,4 +44,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   [R6](../R6.md), under R6.7d. Both sides again:
   `tools/rewrite/neue-tests.sh '*CrewFixtureTest'` and `cargo test -p neue-runs --lib crews_played_tests`.
 - **B751 and B752** are in [the list of faults](../BUGS.md). The second is decided: Rust alone, after the switch.
-- **`rust-work/r712` at `a7d8cf092`** (the Lounge page's size): read, yes. **Next**: `hunt/platform`'s next hash.
+- **`rust-work/r712` at `a7d8cf092`** (the Lounge page's size): read, yes.
+- **`hunt/platform` at `4fc1f2c04`** (a socket's end in a file of its own, and B563): read, yes, with one comment to move.
+- **Next**: `rust-work/r710a-sync`'s `rust-soak.yml` when it comes: it may start nothing by a push, and publish nothing.
