@@ -6,10 +6,13 @@ look like, and one of them may still be shown: the tests are the judge. A line s
 does Rust do what the new line does?
 """
 import glob
+import os
 import re
 
 ASIDE = re.compile(r"neue[_-]|\{file\}|\{why\}|\{line\}|pinned lines|^[\w:]+(/|::)|transcribed|android:")
 ONE_SPACE = re.compile(r"\s+")
+# A pin may name its file from here, as tools_pins does.
+ROOTS = ("", "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/", "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/")
 TEXT = re.compile(r'r#"(.*?)"#|"((?:[^"\\]|\\.)*)"', re.S)
 
 
@@ -22,11 +25,11 @@ def said(match):
 
 def kotlin(path, kept={}):
     if path not in kept:
-        try:
-            with open(path, encoding="utf-8") as file:
+        there = next((root + path for root in ROOTS if os.path.isfile(root + path)), None)
+        kept[path] = None
+        if there:
+            with open(there, encoding="utf-8") as file:
                 kept[path] = ONE_SPACE.sub(" ", file.read())
-        except OSError:
-            kept[path] = None
     return kept[path]
 
 
