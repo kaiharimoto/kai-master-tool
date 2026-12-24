@@ -642,6 +642,16 @@ pub extern "system" fn Java_rs_neue_preview_Rust_still<'local>(
     crate::handed::still(still != 0);
 }
 
+/// `Rust.trim(level)`: Android wants memory back.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_trim<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    level: i32,
+) {
+    crate::handed::trim(level);
+}
+
 /// `Rust.reading(on)`: whether anything that reads the screen is on.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_reading<'local>(

@@ -63,7 +63,7 @@ const SHARP: usize = 160 * 1024 * 1024;
 
 /// Where a face is drawn, as Compose keeps a box's state from one frame to the next: a pool cell by its card (the grid's
 /// key), a deck cell by its section, its card and which copy of it it is (`key(id, copy)`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Slot {
     /// A pool cell, by passcode.
     Pool(i32),
@@ -134,7 +134,7 @@ pub struct Faces {
     /// made in.
     decodes: RefCell<HashMap<i32, (Image, bool, u64)>>,
     /// Each box drawn: its reach, and the decode it shows.
-    reach: RefCell<Vec<(Slot, i32, Option<Shows>)>>,
+    reach: RefCell<HashMap<Slot, (i32, Option<Shows>)>>,
     /// The cards on screen when this window was last drawn, and the other window's, while there is one.
     on: HashSet<i32>,
     beside: HashSet<i32>,
@@ -182,7 +182,7 @@ pub struct Faces {
 /// The boxes one window draws its cards in, and the cards it has on screen.
 #[derive(Default)]
 pub(crate) struct Boxes {
-    reach: RefCell<Vec<(Slot, i32, Option<Shows>)>>,
+    reach: RefCell<HashMap<Slot, (i32, Option<Shows>)>>,
     lights: Rc<Lights>,
 }
 
@@ -478,18 +478,23 @@ impl Faces {
             }
         }
         library.decodes(wanted);
+        self.keep_sharp(SHARP);
+    }
+
+    /// No more than `most` bytes of the originals' decodes kept, beside those drawn now.
+    fn keep_sharp(&mut self, most: usize) {
         // What was drawn longest ago goes first, and nothing drawn in this frame or the one before.
         let (sharp, now) = (self.sharp.get_mut(), self.frame.get());
         let size = |image: &Image| image.image_info().compute_min_byte_size();
         let mut held: usize = sharp.values().flatten().map(|(_, image, _)| size(image)).sum();
-        if held <= SHARP {
+        if held <= most {
             return;
         }
         let mut old: Vec<(u64, i32, i32)> =
             sharp.iter().flat_map(|(p, made)| made.iter().map(|(width, _, at)| (*at, *p, *width))).collect();
         old.sort_unstable();
         for (at, passcode, width) in old {
-            if held <= SHARP || at + 1 >= now {
+            if held <= most || at + 1 >= now {
                 break;
             }
             if self.needed.contains(&passcode) || self.posed.contains(&passcode) {
@@ -536,8 +541,8 @@ impl Faces {
     }
 
     /// The decodes the boxes show of the pictures `gone` names, let go.
-    fn forget_shown(boxes: &mut [(Slot, i32, Option<Shows>)], gone: impl Fn(i32) -> bool) {
-        for shown in boxes.iter_mut().map(|b| &mut b.2) {
+    fn forget_shown(boxes: &mut HashMap<Slot, (i32, Option<Shows>)>, gone: impl Fn(i32) -> bool) {
+        for (_, shown) in boxes.values_mut() {
             if shown.as_ref().is_some_and(|(p, ..)| gone(*p)) {
                 *shown = None;
             }
@@ -573,27 +578,52 @@ impl Faces {
                 || (*p < 0 && on_screen.contains(&whole(*p)))
                 || wanted.contains(&Some(*p))
         });
-        if self.originals.len() > KEPT {
-            let mut old: Vec<(u64, i32)> = self
-                .originals
-                .keys()
-                // One of the person's own is not asked for again, so it is kept.
-                .filter(|p| **p >= 0 && !on_screen.contains(p) && !self.waited(**p))
-                .map(|p| (self.seen.get(p).copied().unwrap_or(0), *p))
-                .collect();
-            old.sort_unstable();
-            let gone: HashSet<i32> = old.iter().take(self.originals.len() - KEPT).map(|(_, p)| *p).collect();
-            self.originals.retain(|p, _| !gone.contains(p));
-            self.seen.retain(|p, _| !gone.contains(p));
-            self.decodes.get_mut().retain(|p, _| !gone.contains(p));
-            Self::forget_shown(self.reach.get_mut(), |p| gone.contains(&p));
-        }
+        self.keep_small(KEPT);
         order
+    }
+
+    /// No more than `most` small renders kept, those drawn now and waited for among them however many they are.
+    fn keep_small(&mut self, most: usize) {
+        if self.originals.len() <= most {
+            return;
+        }
+        let on_screen = |p: &i32| self.on.contains(p) || self.beside.contains(p);
+        let mut old: Vec<(u64, i32)> = self
+            .originals
+            .keys()
+            // One of the person's own is not asked for again, so it is kept.
+            .filter(|p| **p >= 0 && !on_screen(p) && !self.waited(**p))
+            .map(|p| (self.seen.get(p).copied().unwrap_or(0), *p))
+            .collect();
+        old.sort_unstable();
+        let gone: HashSet<i32> = old.iter().take(self.originals.len() - most).map(|(_, p)| *p).collect();
+        self.originals.retain(|p, _| !gone.contains(p));
+        self.seen.retain(|p, _| !gone.contains(p));
+        self.decodes.get_mut().retain(|p, _| !gone.contains(p));
+        Self::forget_shown(self.reach.get_mut(), |p| gone.contains(&p));
+    }
+
+    /// The system wants memory back (Coil's `onTrimMemory`): `some` of it, and half of what is kept beside what is drawn is let go;
+    /// else all of that. What is let go is read off the disk again when it is next drawn.
+    pub fn let_go(&mut self, some: bool) {
+        let sharp = self
+            .sharp
+            .get_mut()
+            .values()
+            .flatten()
+            .map(|(_, image, _)| image.image_info().compute_min_byte_size())
+            .sum::<usize>();
+        let (small, sharp) = if some { (self.originals.len() / 2, sharp / 2) } else { (0, 0) };
+        self.keep_small(small);
+        self.keep_sharp(sharp);
+        if !some && self.wanted.is_none() && self.whole.as_ref().is_some_and(|(p, _)| !self.on.contains(p)) {
+            self.whole = None;
+        }
     }
 
     /// The widest `slot` has been drawn, in `DecodeSize`'s steps.
     fn reached(&self, slot: Slot) -> i32 {
-        self.reach.borrow().iter().find(|(s, ..)| *s == slot).map_or(0, |(_, reach, _)| *reach)
+        self.reach.borrow().get(&slot).map_or(0, |(reach, _)| *reach)
     }
 
     /// The bitmap Coil hands a card drawn `drawn` pixels wide in `slot`: the box keeps the decode it shows while it asks
@@ -611,15 +641,12 @@ impl Faces {
         // The box's reach grows as it is drawn, picture or not, so a picture that arrives later is decoded for the
         // widest the box has been (`onSizeChanged`).
         let mut boxes = self.reach.borrow_mut();
-        let at = boxes.iter().position(|(s, ..)| *s == slot).unwrap_or_else(|| {
-            boxes.push((slot, 0, None));
-            boxes.len() - 1
-        });
-        let reach = decode::width(drawn, boxes[at].1, 0);
-        boxes[at].1 = reach;
+        let (reached, shows) = boxes.entry(slot).or_default();
+        let reach = decode::width(drawn, *reached, 0);
+        *reached = reach;
         let original = self.originals.get(&passcode)?;
         let asked = decode::width(reach, 0, decode::SMALL_WIDTH);
-        if let Some((p, w, image)) = &boxes[at].2
+        if let Some((p, w, image)) = shows
             && (*p, *w) == (passcode, asked)
         {
             return Some(image.clone());
@@ -638,7 +665,7 @@ impl Faces {
                 image
             }
         };
-        boxes[at].2 = Some((passcode, asked, image.clone()));
+        *shows = Some((passcode, asked, image.clone()));
         Some(image)
     }
 }
@@ -1271,6 +1298,35 @@ mod tests {
     fn picture() -> skia_safe::Image {
         let info = ImageInfo::new((2, 3), ColorType::N32, AlphaType::Premul, None);
         surfaces::raster(&info, None, None).expect("a surface").image_snapshot()
+    }
+
+    /// Short of memory, half of what is kept goes and then all of it, the longest unseen first; what is drawn now stays, and so does
+    /// the person's own, which nobody would fetch again.
+    #[test]
+    fn what_is_not_drawn_is_let_go_of_when_the_system_wants_memory() {
+        let mut faces = Faces::new();
+        faces.originals.insert(whole(9), picture());
+        for card in 1..=20 {
+            faces.put(card, picture());
+            faces.decoded(Slot::Pool(card), card, 40);
+            faces.settle();
+        }
+        // Drawn now.
+        faces.frame();
+        for card in [1, 2] {
+            faces.decoded(Slot::Pool(card), card, 40);
+        }
+        faces.settle();
+        let here = |faces: &Faces| (1..=20).filter(|card| faces.has(*card)).collect::<Vec<_>>();
+        faces.let_go(true);
+        let half = here(&faces);
+        assert!(half.len() == 9 && half.starts_with(&[1, 2]) && half.ends_with(&[19, 20]), "{half:?}");
+        faces.let_go(false);
+        assert_eq!(here(&faces), [1, 2]);
+        assert!(faces.has(whole(9)), "one that is not asked for again");
+        let held =
+            faces.decodes.borrow().len() + faces.reach.borrow().values().filter(|(_, shows)| shows.is_some()).count();
+        assert_eq!(held, 4, "nor is one held by the box that drew it");
     }
 
     #[test]

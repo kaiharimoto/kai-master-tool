@@ -103,3 +103,15 @@ and `NeueActivity.feel` its words for Android's. Nothing on a desk. Held by `tes
 | A drag, zen's cards in the hand | let go of, as the window loses its focus |
 
 **Not run**: the walk since these mends.
+
+**Android's own life** (the lead's six numbers; the walk's steps are in `neue-android/walk-life.sh`, read by `walk.sh`; none is run yet)
+
+1. *Killed out of sight.* What was done a moment before is there again: the deck, the settings, a web's and Prep's words, the World's
+   editor, the duel (`neue-host/tests/killed.rs`). Mended: a setting changed since the last input was not kept by a stop; "Ai answered"
+   stayed over an app opened anew in its process's place; a backup, a picture or a talk chosen while Android made the app again came
+   back as a deck. As in Kotlin the app opens on the builder and not on the page it was on, and a message half written to Ai is gone
+   ([B790](../bugs/B790.md)).
+2. *Memory taken back.* Nothing was let go of: the line "memory is low" was all. Now, by Coil's levels, half or all of the pictures not
+   drawn go, and Skia's caches (`Faces::let_go`); and what the GPU holds goes whenever the app leaves the screen, which costs the first
+   frame back their loading. The boxes cards are drawn in were a list looked through from its beginning for each card, and grew with
+   every card ever scrolled past: a map now. A phone of 2 GB is the workflow's to choose, and the walk's pool has 60 cards.

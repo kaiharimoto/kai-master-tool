@@ -1043,6 +1043,7 @@ shot 40-ai-answered
 # The app says where the answer stands by how many letters it has, and none of its words: the made-up one has 28.
 if wait_named ai:answer:28 15; then pass "the answer stands on the page: $(layout | tr ' ' '\n' | grep '^ai:answer:' | head -1)"; else fail "the answer is not on the page (layout: $(layout | tr ' ' '\n' | grep '^ai:' | tr '\n' ' '))"; fi
 if notices | grep -q 'Ai answered'; then fail "its notification stays with the app in sight"; else pass "its notification is gone with the app in sight"; fi
+. "$(dirname "$0")/walk-life.sh"
 kill "$model_pid" 2> /dev/null
 
 # The end: still running, no panic, nothing in the crash buffer, nothing written outside the app's own files.

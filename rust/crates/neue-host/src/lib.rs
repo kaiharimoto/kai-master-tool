@@ -1222,6 +1222,8 @@ impl Host {
         }
         world::keep(&mut self.app);
         present::holder::closing(&mut self.app);
+        // What changed since the last input is owed with the rest.
+        self.follow();
         self.keep_settings();
     }
 
@@ -1233,7 +1235,16 @@ impl Host {
         }
         world::keep(&mut self.app);
         present::holder::out_of_sight(&mut self.app);
+        // What changed since the last input is owed with the rest.
+        self.follow();
         self.keep_settings();
+    }
+
+    /// The system wants memory back, `some` of it or all there is: the pictures kept so that the next look is quicker, and what
+    /// Skia keeps for the same. Nothing the person made is kept there.
+    pub fn short_of_memory(&mut self, some: bool) {
+        self.app.faces.let_go(some);
+        skia_safe::graphics::purge_all_caches();
     }
 
     /// The settings that changed kept now, and what was typed on Prep: a moment after they changed, and as the window closes,

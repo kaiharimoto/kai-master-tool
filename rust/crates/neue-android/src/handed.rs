@@ -1,7 +1,7 @@
 //! What Android hands the activity from outside (R5.3): the companion's shortcut, a deck file another app opens, and what
 //! the screen is asked for. Java keeps what it was handed here until the app's thread takes it.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
@@ -41,6 +41,40 @@ pub fn device(font_scale: f32, name: String) {
 /// The system's text size and the device's name, when Java said them since this was last asked.
 pub fn take_device() -> Option<(f32, String)> {
     DEVICE.lock().unwrap_or_else(PoisonError::into_inner).take()
+}
+
+/// How short of memory Android said it is, since the app's thread last looked: the worst of it, 0 for not.
+static SHORT: AtomicI32 = AtomicI32::new(0);
+
+/// `Rust.trim(level)`: `ComponentCallbacks2`'s level.
+pub fn trim(level: i32) {
+    SHORT.fetch_max(level, Ordering::SeqCst);
+    platform::wake();
+}
+
+/// How short of memory Android said it is since this was last asked, where it did.
+pub fn take_short() -> Option<Short> {
+    Short::of(SHORT.swap(0, Ordering::SeqCst))
+}
+
+/// What Android wants back, by its levels as Coil reads them (`AndroidSystemCallbacks`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Short {
+    /// The app runs and the phone is short (`TRIM_MEMORY_RUNNING_LOW`, `RUNNING_CRITICAL`).
+    Some,
+    /// The app is out of sight and among those that go next (`TRIM_MEMORY_BACKGROUND` and worse).
+    All,
+}
+
+impl Short {
+    fn of(level: i32) -> Option<Self> {
+        match level {
+            10..20 => Some(Short::Some),
+            // 20 says that nobody looks, and no more.
+            40.. => Some(Short::All),
+            _ => None,
+        }
+    }
 }
 
 /// `Rust.companion()`.
@@ -122,5 +156,15 @@ impl Screen {
         let bars = if self.paper { "paper" } else { "ink" };
         let on = if self.on { "stays on" } else { "sleeps" };
         format!("{} {bars} {on}", self.way.key())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn android_s_levels_of_memory_are_read_as_coil_reads_them() {
+        let read = [0, 5, 10, 15, 20, 40, 60, 80].map(super::Short::of);
+        let (some, all) = (Some(super::Short::Some), Some(super::Short::All));
+        assert_eq!(read, [None, None, some, some, None, all, all, all]);
     }
 }

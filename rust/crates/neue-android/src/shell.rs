@@ -48,7 +48,7 @@ use crate::asks::{self, Asks, what};
 use crate::buttons::{self, Buttons};
 use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
-use crate::handed::{self, Screen};
+use crate::handed::{self, Screen, Short};
 use crate::log::{
     self, AI, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
     say_walk,
@@ -609,7 +609,7 @@ impl Shell {
                 say(LIFE, "destroyed");
                 self.gone = true;
             }
-            MainEvent::LowMemory => say(LIFE, "memory is low"),
+            // Among them that memory is low: how low is its level's to say ([`Shell::short_of_memory`]).
             _ => {}
         }
     }
@@ -617,6 +617,8 @@ impl Shell {
     /// What came before there was a shell to hear it ([`Waited`]).
     fn caught_up(&mut self, waited: &Waited) {
         if waited.in_sight {
+            // An answer told of by a process the system has ended since is seen now.
+            self.work.sight(true);
             neue_pages::present::takes::in_sight(&mut self.host.app);
         }
         if waited.focused {
@@ -1141,6 +1143,7 @@ impl Shell {
             }
             self.keyboard = keyboard;
         }
+        self.short_of_memory();
         self.follow_companion();
         self.work.follow(&mut self.host.app);
         self.follow_keys();
@@ -1165,6 +1168,19 @@ impl Shell {
         {
             self.reader.tell(neue_host::reader::standing(page, (left, top)));
         }
+    }
+
+    /// Android wants memory back: what is kept only to be quicker is let go of.
+    fn short_of_memory(&mut self) {
+        let Some(short) = handed::take_short() else { return };
+        let resident = || neue_host::health::Memory::read_proc().resident.unwrap_or_default();
+        let before = resident();
+        self.host.short_of_memory(short == Short::Some);
+        // The context is current while there is a surface; without one it holds nothing by now ([`Gl::end`]).
+        if let (Some(gl), Some(_)) = (self.gl.as_mut(), self.target.as_ref()) {
+            gl.skia.free_gpu_resources();
+        }
+        say(LIFE, &format!("memory is low: {short:?} let go of, {before} MB, now {} MB", resident()));
     }
 
     /// `TalkBack` come or gone, and what it asked done.
