@@ -201,6 +201,8 @@ pub struct Host {
     /// Whether a screen reader listens, and whether what it was last told is still so.
     read: bool,
     heard_whole: bool,
+    /// What the field with the keys said as the page was last told, and what was chosen of it, the caret last.
+    written: Option<(String, (usize, usize))>,
     /// Whether nothing is to move ([`Host::keep_still`]).
     still: bool,
     /// What the window stands on.
@@ -302,6 +304,7 @@ impl Host {
             laid: None,
             read: false,
             heard_whole: false,
+            written: None,
             still: false,
             ground,
             save_at: None,
@@ -756,6 +759,7 @@ impl Host {
         }
         self.lay_out()?;
         self.heard_whole = true;
+        self.written = self.shell.written(&mut self.app).map(|(text, caret)| (text, (caret.from, caret.at)));
         Some(self.tell())
     }
 
@@ -764,11 +768,14 @@ impl Host {
         let page = self.said();
         if let Some(open) = &self.companion {
             let on = open.field.and_then(|field| reader::handled(&page, field.name()));
-            return reader::tree(&page, on, "Duel Companion");
+            return reader::tree(&page, on, "Duel Companion", None);
         }
         let on = self.laid.as_ref().and_then(|laid| self.shell.reads_on(&self.app, &laid.placed));
-        let on = reader::focused(&page, on.as_deref());
-        reader::tree(&page, on, self.shell.on().title())
+        // A field being written in has the keys, however they came to it.
+        let field = self.laid.as_ref().and_then(|laid| laid.placed.caret_name());
+        let on = reader::focused(&page, field.as_deref().or(on.as_deref()));
+        let written = on.zip(self.written.clone()).map(|(id, (text, chosen))| reader::Written { id, text, chosen });
+        reader::tree(&page, on, self.shell.on().title(), written.as_ref())
     }
 
     /// The page as it is laid out, in the kit's words for a reader.
