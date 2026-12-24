@@ -17,6 +17,7 @@ import com.kaiharimoto.mastertool.core.duel.Provenance
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.lounge.Lounge
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAsk
+import com.kaiharimoto.mastertool.core.duel.lounge.DeckInfo
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeDecks
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeMatch
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeResult
@@ -150,6 +151,7 @@ class LoungeHost(
         lounge = Lounge()
         seen.clear()
         away.clear()
+        told.clear()
         ticker?.cancel()
         ticker = null
     }
@@ -177,7 +179,7 @@ class LoungeHost(
             is LoungeWire.Check -> check(s, w.text)
             is LoungeWire.DeckGet -> readDeck(me, w.id)?.let { s.send(LoungeWire.Deck(w.id, it.name, it.text)) } ?: s.send(LoungeWire.Refused("That deck is gone"))
             is LoungeWire.DeckSave -> saveDeck(s, me, w)
-            is LoungeWire.DeckDelete -> { deckFile(me, w.id)?.delete(); s.send(LoungeWire.DeckList(deckList(me), rulesWords())) }
+            is LoungeWire.DeckDelete -> { deckFile(me, w.id)?.let { it.delete(); told.remove(it) }; s.send(LoungeWire.DeckList(deckList(me), rulesWords())) }
             LoungeWire.End -> end(s, me)
             is LoungeWire.AskAi -> askAi(s, me, w)
             is LoungeWire.Table -> table(s, me, w.wire)
@@ -775,13 +777,28 @@ class LoungeHost(
     private fun readDeck(member: String, id: String): LoungeDecks.Kept? =
         deckFile(member, id)?.takeIf { it.isFile }?.let { f -> runCatching { json.decodeFromString(LoungeDecks.Kept.serializer(), f.readText()) }.getOrNull() }
 
-    private fun deckList(member: String) = deckDir(member).listFiles { f -> f.name.endsWith(".json") }.orEmpty()
-        .sortedByDescending { it.lastModified() }
-        .mapNotNull { f ->
-            val kept = runCatching { json.decodeFromString(LoungeDecks.Kept.serializer(), f.readText()) }.getOrNull() ?: return@mapNotNull null
-            val deck = LoungeDecks.read(kept.text) ?: return@mapNotNull null
-            LoungeDecks.info(f.name.removeSuffix(".json"), kept.name, deck, issues(deck))
-        }
+    /** A kept deck as its member's list says it, for as long as neither its file nor the rules are others. */
+    private class Told(val at: Long, val size: Long, val mark: Any?, val info: DeckInfo)
+
+    /** By the deck's file: a list asked for again reads and checks no deck again, however often it is asked for. */
+    private val told = HashMap<File, Told>()
+
+    private fun deckList(member: String): List<DeckInfo> {
+        val mark = legality()?.mark
+        return deckDir(member).listFiles { f -> f.name.endsWith(".json") }.orEmpty()
+            .map { f -> Triple(f, f.lastModified(), f.length()) }
+            .sortedByDescending { it.second }
+            .mapNotNull { (f, at, size) ->
+                val was = told[f]?.takeIf { it.at == at && it.size == size && it.mark == mark }
+                was?.info ?: deckInfo(f)?.also { told[f] = Told(at, size, mark, it) }
+            }
+    }
+
+    private fun deckInfo(f: File): DeckInfo? {
+        val kept = runCatching { json.decodeFromString(LoungeDecks.Kept.serializer(), f.readText()) }.getOrNull() ?: return null
+        val deck = LoungeDecks.read(kept.text) ?: return null
+        return LoungeDecks.info(f.name.removeSuffix(".json"), kept.name, deck, issues(deck))
+    }
 
     private fun saveDeck(s: Session, me: String, w: LoungeWire.DeckSave) {
         val deck = LoungeDecks.read(w.text) ?: run { s.send(LoungeWire.Refused("That is not a deck: a .ydk file, a .ydkx, or a ydke:// code")); return }
@@ -796,6 +813,7 @@ class LoungeHost(
         val library = w.library?.takeIf { me == HOST } ?: readDeck(me, id)?.library
         f.parentFile.mkdirs()
         f.writeText(json.encodeToString(LoungeDecks.Kept.serializer(), LoungeDecks.Kept(LoungeDecks.name(w.name), LoungeDecks.text(w.text, deck), library)))
+        told.remove(f)
         s.send(LoungeWire.DeckList(deckList(me), rulesWords()))
         s.send(LoungeWire.Deck(id, LoungeDecks.name(w.name), f.readText().let { json.decodeFromString(LoungeDecks.Kept.serializer(), it).text }))
     }
