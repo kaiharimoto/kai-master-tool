@@ -101,6 +101,16 @@ mod tests {
         }
     }
 
+    /// The last Kotlin app offers the newest version to every device but two kinds: a Mac under macOS 11 and an Android with no
+    /// 64-bit programs (`NewBuild.kt`). It is installed as it is, so a version that asks for more is offered where it cannot run.
+    #[test]
+    fn the_app_asks_no_more_of_a_device_than_the_old_app_knows_of() {
+        let plist = read("rust/packaging/app/macos/Info.plist");
+        assert_eq!(between(&plist, "<key>LSMinimumSystemVersion</key><string>", "</string>"), "11.0");
+        let ours = read("rust/crates/neue-android/apk/build.gradle.kts");
+        assert!(ours.contains("minSdk = 26"), "Android 8");
+    }
+
     #[test]
     fn the_preview_releases_on_its_own_track_and_never_as_the_latest() {
         // Its steps, not its comments, which name what it never touches.

@@ -40,7 +40,7 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 | **The lanes**: 403 files, 64,149 questions (`fixtures/parity/`) | **Yes, most of the app.** They are what it does today, and any change shows | Stay. `cargo xtask parity --write` writes them from then on (built; it refuses while Kotlin's exporter is there) |
 | **32 lanes that answer with a sum** where words belong, so a change cannot be read: `stored-docs` (1,380 of 1,425), `goldfish-run`, `duel-rules`, `ai-catalogue`, `swarm-journal`, `match-door`, `duel-view`, `ai-prompt` and others | A change, but not which. One new setting moves 928 answers of `stored-docs`, each from a sum to a sum | They stay sums. Rust's words are Kotlin's wherever the sum agrees, so `--words` keeps them beside the build before a change, and the change is told in words |
 | Questions asked by place in a list (`desk-shortcuts`, `ai-catalogue`) | Yes, but one row put in the middle moves all after it | Ask by name. Until then new rows go at the end, which the pages say |
-| `stored-schema`, and `cargo xtask stored`, which writes `stored/generated.rs` from it | No: the Rust file is the truth then | Go. The file is renamed `documents_kept.rs` or so, and its first lines say it is written by hand |
+| `cargo xtask stored`, which writes `stored/generated.rs` from Kotlin's `stored-schema` | No: the Rust file is the truth then, and the command would undo it | Goes. `cargo xtask kept <tag>` holds the file to the last release's |
 | `traced-art`, `kotlin-chars` and `cargo xtask traced`, `tables`: numbers written into the code from Kotlin's | No | The commands go. The lanes may stay |
 | **The wrong ports**: 59,000 lines (`neue-lanes/src/mutants/`), 40 minutes on 12 machines | Yes: they show that a lane would notice. But every change to a line one names has to move it | Stay for the formats, sync, the duel's rules, hidden cards, tiers and evidence. For the rest, stop asking at each push; run weekly, and drop one when its line goes |
 | `coverage.rs`: every public function asked by a lane | Yes, as "every rule is tested" | Stays, and takes a unit test as an answer |
@@ -56,13 +56,15 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 
 ## Workflows
 
+What each guarded, and what does afterwards: [workflows](workflows.md).
+
 | Workflow | At the switch | Closed |
 | --- | --- | --- |
-| `rust.yml` | Loses the jobs `kotlin`, `exchange`, `specimen` and `mapper` and their steps in `rust`. Its paths lose `app/**`. `mutants` weekly | Is `check.yml` |
+| `rust.yml` | Not touched | Loses its Kotlin jobs, gains two of `build-app.yml`'s |
 | `rust-android.yml`, `rust-release.yml` | Stay | Stay |
-| `rust-switch-trial.yml` | Stays: it proves the way back | Goes. **Its step that installs the last release under the new one stays**, as a trial of every update |
+| `rust-switch-trial.yml` | Stays: it proves the way back | **Stays**, for as long as anybody may have the Kotlin app |
 | `release-neue.yml`, `release.yml`, `build-app.yml`, `android-smoke.yml` | Stay, for the way back alone | Go |
-| `android-key-*.yml`, `android-release-rehearsal.yml` | As the key is decided | |
+| `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | Stay | Go: they build Kotlin's APK |
 | `release-rust-preview.yml`, `rust-android-trial.yml` | Go: there is no preview beside the app. (Keep `release-rust-preview.yml` if kai wants a way to try before a release) | |
 | `class-archive.yml`, `memory-soak.yml`, `shots.yml` | Stay | Go. The README's pictures are then drawn by the page tests |
 | `pages.yml` | Stays | Stays |
@@ -70,8 +72,8 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 ## What the script leaves to be done by hand
 
 - **Before it is run: one engine trace and one ladder book**, written by Kotlin's last run and kept as committed answers.
-- `rust-switch-trial.yml` goes whole. Its step that installs the last release under the new one is worth a workflow of its own.
-- `cargo xtask stored`, `traced`, `tables`, `trace-gate`, `ladder-gate`, `mapper-gate` and `exchange` still build and have nothing to compare with.
+- What is owed in [workflows](workflows.md).
+- `cargo xtask traced`, `tables`, `trace-gate`, `ladder-gate`, `mapper-gate` and `exchange` still build and have nothing to compare with.
 - `tools/chessy/ears.py` and `tools/avatar/gen.py` write Kotlin files: they have to write the Rust ones.
 - Comments that say `app/…`, and the pages of `docs/` that do. `NEUE.md` stays as history.
 
@@ -79,7 +81,7 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 
 | What | Proposed |
 | --- | --- |
-| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `slow.sh`, `backup.sh`'s idea, and `tools/mistakes`, which needs no Kotlin |
+| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, and `tools/mistakes`, which needs no Kotlin |
 | `tools/lounge/` | Stays: `page.sh`, `walk-rust.*`, `link/`. `smoke.sh` and `walk.js` were Kotlin's |
 | `tools/chessy/`, `avatar/`, `sounds/`, `fonts/`, `foil/`, `mapper-train/`, `release/`, `android/` | Stay: they make what the app carries. Their paths into `app/` move with the first table |
 | `docs/rust/`, `docs/perf/`, `docs/harness/` | Stay as history. `BUGS.md` and `LATER.md` go on as the lists they are, under `docs/` |

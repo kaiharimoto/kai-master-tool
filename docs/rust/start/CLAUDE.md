@@ -43,6 +43,7 @@ Everything is in `rust/crates/`. A rule goes as far down this list as it can.
 | The Lounge and two devices at a table | [lounge](areas/lounge.md) |
 | Android | [android](areas/android.md) |
 | Claude at your desk | [operator](areas/operator.md) |
+| What kai decided, that no test says | [decisions](areas/decisions.md) |
 
 ## Build, run, test, see
 
@@ -139,6 +140,7 @@ Installed apps find their next version, their data and their shortcuts by these.
 | Windows | Upgrade code `4E7A1C52-9B3D-4F0E-8A6B-2D51C0E3F7A9`; `%LOCALAPPDATA%\NeueMasterTool\NeueMasterTool.exe` |
 | Mac | `com.kaiharimoto.neue`, in `NeueMasterTool.app` |
 | Linux | Package `neue-master-tool`, in `/opt/neue-master-tool` |
+| What a device needs | macOS 11, 64-bit, Android 8, and never more: the last Kotlin app holds back from less, and from nothing else |
 | Android | `com.kaiharimoto.mastertool`, launcher `com.kaiharimoto.mastertool.MainActivity`; version code `100000 + major × 10000 + minor × 100 + patch`; signed with the one certificate the workflow checks |
 | Data | The folder `NeueMasterTool`, `kai_master_tool.db`, its schema's number (4, and only up) |
 | At start-up | The names in `neue_core::edition::NEUE` |
@@ -154,6 +156,7 @@ People's decks, guides and settings were written by older builds, and other devi
 - **What cannot be read is left alone and said**, never written over. Held by `neue-host/tests/faults.rs`.
 - **A document that is a bare list stays a bare list.** Wrapped in an object, an older device reads nothing and writes its own over it.
 - **The database's schema rises by a new migration**; one that shipped is never edited. Held by `neue-store/src/schema/tests.rs`.
+- **What the last release stores, this one reads**: `cargo xtask kept <its tag>`, run by `rust.yml` and by the release.
 - **Every setting is sorted**: does it travel to the person's other devices, or stay? Held by `neue-core/tests/sync.rs`.
 - **Every old backup restores.** Held by `neue-store/tests/kotlin_backups.rs`. None is ever removed.
 
