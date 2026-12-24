@@ -23,6 +23,8 @@ import com.kaiharimoto.neue.ai.judgeProblem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -186,6 +188,27 @@ class AiPermissionsTest {
         assertEquals(2, allowed.count { !it.isTool() }, "web_search and web_fetch on Anthropic's side")
         assertTrue(allowed.none { it.isTool() && it.asTool().name() in setOf("web_search", "web_fetch") })
         backend.close()
+    }
+
+    /** [name] called, and the person's yes given once [meanwhile] has happened; with what the card said. */
+    private suspend fun NeueHolders.yes(name: String, vararg args: Pair<String, Any?>, meanwhile: suspend () -> Unit): Pair<Part.ToolResult, String> = coroutineScope {
+        val call = async(Dispatchers.Default) { tool(name, *args) }
+        withTimeout(10_000) { while (ai.confirm == null) delay(10) }
+        val card = ai.confirm!!
+        withContext(Dispatchers.Main) { meanwhile() }
+        card.reply(true)
+        withTimeout(10_000) { call.await() } to card.detail
+    }
+
+    private fun NeueHolders.tiers(t: TierPrefs) = neue.update { it.copy(ai = it.ai.copy(tiers = t)) }
+
+    @Test
+    fun whatThePersonChangedWhileTheyWereAskedStands() = runBlocking {
+        val h = TestHolders.make(scope)
+        val (off, _) = h.yes("set_setting", "key" to "ai.enabled", "value" to false) { h.tiers(TierPrefs(outward = TierPrefs.OFF)) }
+        assertFalse(off.isError, off.content)
+        assertFalse(h.neue.prefs.ai.enabled)
+        assertEquals(TierPrefs.OFF, h.neue.prefs.ai.tiers.outward)
     }
 
     @Test

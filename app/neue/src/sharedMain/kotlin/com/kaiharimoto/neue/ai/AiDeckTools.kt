@@ -954,6 +954,10 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             if (!ai.ask(Confirm("Turn ${ai.name} off?", "${ai.name} and everything about it will be hidden until you turn it on again in Settings.", "set_setting"))) {
                 return fail("The person kept ${ai.name} on.")
             }
+            // This one key on the settings as they are now: what the person changed while they were asked stands.
+            neue.update { now -> AiSettings.set(now, key, value).getOrDefault(now) }
+            kept(changed)
+            return ok("$key is now false.", "Set $key to false")
         }
         neue.update { next }
         kept(changed)

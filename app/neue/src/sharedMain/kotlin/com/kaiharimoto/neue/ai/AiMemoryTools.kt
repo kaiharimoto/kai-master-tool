@@ -248,7 +248,6 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
     private suspend fun skillManage(i: JsonObject): MetaAnswer {
         val name = Skills.slug(ToolArgs.string(i, "name")!!)
         if (name.isEmpty()) return fail("A skill needs a name.")
-        val own = ai.files.ownSkills().firstOrNull { it.name == name }
         val action = ToolArgs.string(i, "action")
         // A skill of the app's name stands in for the app's own (`Skills.merge`), changing how Ai does a whole
         // kind of task from then on: the person says yes first, the way a destructive tool asks.
@@ -262,6 +261,8 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             )
             if (!ai.ask(confirm)) return fail("The person said no: $name stays the app's. Don't change it unless they ask.")
         }
+        // Read once the person has answered: what it is now is what is changed.
+        val own = ai.files.ownSkills().firstOrNull { it.name == name }
         return when (action) {
             "create" -> {
                 val body = ToolArgs.string(i, "body") ?: return fail("create needs body.")
