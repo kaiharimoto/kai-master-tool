@@ -192,7 +192,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "train-loop",
         file: LOOP,
-        from: "if i % NO_PRIOR_EVERY != 0 =>",
+        from: "if !i.is_multiple_of(NO_PRIOR_EVERY) =>",
         to: "if i % NO_PRIOR_EVERY != 1 =>",
         what: "another map in four ordered by hand",
     },
