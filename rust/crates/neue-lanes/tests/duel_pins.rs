@@ -976,7 +976,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::playbooks",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiLearn.kt",
         &[
-            "files.write(PlaybookPaths.of(book.deckId).removeSuffix(\".json\") + \".md\", words(book))",
+            // `whole`: over whatever stands there, unlike Ai's other files (B428), whose Rust half is with R6.7c's builder.
+            "files.write(PlaybookPaths.of(book.deckId).removeSuffix(\".json\") + \".md\", words(book), whole = true)",
             "val book = book(deck) ?: return UNREADABLE",
             "val proven = if (prove == null) out.book else out.changed.fold(out.book) { b, id -> b.entry(id)?.let { e -> b.with(e.copy(check = prove(e))) } ?: b }",
             "appendLine(\"# Playbook · ${deckName(book.deckId)}\")",

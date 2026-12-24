@@ -518,7 +518,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val event = h.prep.doc.events.firstOrNull { it.webId == web.id && it.deckId == me.entry.id } ?: h.prep.doc.events.firstOrNull { it.webId == web.id }",
             "EventOdds.read(games, web.entries, event ?: PrepEvent(\"\", \"\", \"\"), me.entry.id, me.entry.name)",
             "val phone = phone || maxWidth < 640.dp",
-            "Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {",
+            // Rust's half is on hunt/platform, not here yet: df61de8d1 (B81).
+            "Column((if (scrolls) Modifier.fillMaxSize().verticalScroll(scroll) else Modifier.fillMaxWidth()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {",
             "if (mine.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {",
             "mine.forEach { d -> Tag(\"★ ${d.entry.name}\", d.entry.id == me.entry.id, { asId = d.entry.id }, caption = \"Read as\") }",
             "FieldStrip(web, names, event?.otherShare ?: 0)",

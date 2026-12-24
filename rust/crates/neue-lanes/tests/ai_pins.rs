@@ -14,7 +14,8 @@ const PINS: &[(&str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiFiles.kt",
         &[
             "private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }",
-            "write(path, json.encodeToString(AiSession.serializer(), session))",
+            // `whole`: over whatever stands there, unlike Ai's other files (B428), whose Rust half is with R6.7c's builder.
+            "write(path, json.encodeToString(AiSession.serializer(), session), whole = true)",
             r#"read("sessions/${AiMemory.safeId(id)}.json")?.let { runCatching { json.decodeFromString(AiSession.serializer(), it) }.getOrNull() }"#,
         ],
     ),
