@@ -108,6 +108,11 @@ class CrewReviews(private val ai: AiState) {
      * can spawn, while the record's `@desk` is still being written off the frame thread.
      */
     private val here: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /**
+     * What is not in its conversation's record yet, as the record would have it: the disk refused it, or the record did not read
+     * just then. Read with the record, and written as soon as it can be. Touched under [lock] alone.
+     */
+    private val unwritten = HashMap<String, Map<String, List<String>>>()
     private val taintSer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
 
     private fun taintPath(conversation: String) = "${CrewLog.FOLDER}/${AiMemory.safeId(conversation)}/outside.json"
@@ -123,12 +128,13 @@ class CrewReviews(private val ai: AiState) {
 
     /**
      * What [task] read from outside the app so far, or nothing: its real reads, as on 1.2.20, which crew review and Heavy Swarm
-     * read. A record that cannot be read is tainted for every task (the review of G2, C(c)). Where the conversation began is
+     * read. A record that cannot be read is tainted for every task (the review of G2, C(c)), with what it read since. Where the conversation began is
      * not here: that is [unknownOf], Claude's alone.
      */
     fun outsideOf(conversation: String, task: String): List<String> {
-        val all = read(conversation) ?: return listOf(Taint.UNREADABLE)
-        return all[task].orEmpty()
+        val (all, more) = known(conversation)
+        val read = if (all == null) listOf(Taint.UNREADABLE) else all[task].orEmpty()
+        return more[task]?.let { Taint.add(read, it) } ?: read
     }
 
     /**
@@ -137,9 +143,9 @@ class CrewReviews(private val ai: AiState) {
      * Keep — never by crew review or Heavy Swarm.
      */
     fun unknownOf(conversation: String): Set<Unwatched> {
-        val all = read(conversation)
+        val (all, more) = known(conversation)
         val begun = conversation in here || (all != null && DESK in all)
-        val marked = all?.get(UNKNOWN).orEmpty().mapNotNull { Unwatched.named(it) }
+        val marked = (all?.get(UNKNOWN).orEmpty() + more[UNKNOWN].orEmpty()).mapNotNull { Unwatched.named(it) }
         return buildSet {
             if (!begun) add(Unwatched.NOT_BEGUN_HERE)
             addAll(marked)
@@ -181,22 +187,44 @@ class CrewReviews(private val ai: AiState) {
         unknown(conversation, setOf(Unwatched.ARRIVED))
     }
 
-    private fun unknown(conversation: String, more: Set<Unwatched>) = synchronized(lock) {
-        if (more.isEmpty()) return@synchronized
-        // An unreadable record is left as it is: it is tainted for every reader already.
-        val all = read(conversation) ?: return@synchronized
-        val now = (all[UNKNOWN].orEmpty() + more.map { it.name }).distinct()
-        if (now == all[UNKNOWN]) return@synchronized
-        ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (UNKNOWN to now)))
+    private fun unknown(conversation: String, more: Set<Unwatched>) {
+        if (more.isNotEmpty()) add(conversation, UNKNOWN, more.map { it.name })
     }
 
     /** [task] read [sources] from outside: every write it makes from now waits for the person's Keep. */
     fun taint(conversation: String, task: String, sources: List<String>) = synchronized(lock) {
         if (sources.isEmpty()) return@synchronized
-        // An unreadable record is left as it is: everything in it reads as tainted ([outsideOf]); a fresh map would forget it.
-        val all = read(conversation) ?: return@synchronized
-        ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (task to Taint.add(all[task].orEmpty(), sources))))
-        runCatching { onTaint?.invoke(conversation, sources) }
+        try {
+            add(conversation, task, sources)
+        } finally {
+            runCatching { onTaint?.invoke(conversation, sources) }
+        }
+    }
+
+    /** [more] put under [key]: in the record, or kept until it can be. What refuses to be written is thrown, and kept. */
+    private fun add(conversation: String, key: String, more: List<String>) = synchronized(lock) {
+        val waiting = unwritten[conversation].orEmpty()
+        unwritten[conversation] = waiting + (key to Taint.add(waiting[key].orEmpty(), more))
+        put(conversation)
+    }
+
+    /**
+     * What waits to be written put into its record, where that reads. One that does not is left as it is: everything in it reads
+     * as tainted ([outsideOf]), and a fresh one in its place would forget it.
+     */
+    private fun put(conversation: String) {
+        val more = unwritten[conversation] ?: return
+        val was = read(conversation) ?: return
+        val all = more.entries.fold(was) { to, (key, sources) -> to + (key to Taint.add(to[key].orEmpty(), sources)) }
+        if (all != was) ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all))
+        unwritten.remove(conversation)
+    }
+
+    /** The record, or null where it does not read, and what is still to be written into it. */
+    private fun known(conversation: String): Pair<Map<String, List<String>>?, Map<String, List<String>>> = synchronized(lock) {
+        // Refused still, it goes on waiting, and is read from here.
+        runCatching { put(conversation) }
+        read(conversation) to unwritten[conversation].orEmpty()
     }
 
     /**
