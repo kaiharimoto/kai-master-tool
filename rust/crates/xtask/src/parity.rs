@@ -105,6 +105,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
 /// Where Kotlin's own exporter stands while there is one.
 const EXPORTER: &str = "app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity/ParityFixturesTest.kt";
 
+/// How many kinds of change are said of a lane.
+const KINDS: usize = 30;
+
 /// `--write`: the answers of the lanes `names` written from the code as it is, and what changed said.
 fn written(names: Option<&str>) -> Result<(), String> {
     if crate::repository().join(EXPORTER).exists() {
@@ -117,12 +120,15 @@ fn written(names: Option<&str>) -> Result<(), String> {
         names.ok_or("parity: --write needs --lane and the lanes' names: a change is meant for some, never for all")?;
     for name in names.split(',').filter(|name| !name.is_empty()) {
         let lane = LANES.iter().find(|lane| lane.name == name).ok_or_else(|| format!("there is no lane {name}"))?;
-        let changed = rewrite(&committed_dir(), name, &lane.answer).map_err(|e| format!("lane {name}: {e}"))?;
-        println!("{name}: {} answers written", changed.len());
-        for case in changed {
-            println!("  {case}");
+        let written = rewrite(&committed_dir(), name, &lane.answer).map_err(|e| format!("lane {name}: {e}"))?;
+        println!("{name}: {} answers written", written.cases.len());
+        for (kind, cases) in written.kinds.iter().take(KINDS) {
+            println!("  {cases:>5} \u{d7} {kind}");
+        }
+        if written.kinds.len() > KINDS {
+            println!("  and {} more kinds of change", written.kinds.len() - KINDS);
         }
     }
-    println!("Now read the diff of fixtures/parity: each line of it is something the app does differently.");
+    println!("Each kind of change above is something the app does differently now. One you did not mean is a fault.");
     Ok(())
 }

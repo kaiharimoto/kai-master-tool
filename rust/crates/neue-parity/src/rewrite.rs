@@ -1,6 +1,7 @@
 //! A lane's answers written anew from the Rust code, for when the Kotlin app is gone and what the app does is meant to change
 //! (`docs/rust/start/CLAUDE.md`, "The kept answers"). Only what differs is written, so a diff of the file is what changed.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -28,23 +29,87 @@ fn joined(kept: &Value, new: Value) -> Value {
     }
 }
 
-/// The lane `name` of the folder `dir`, each case that `answer` answers otherwise given that answer; the names of those cases.
+/// What was written of a lane.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Written {
+    /// The cases whose answer is another now.
+    pub cases: Vec<String>,
+    /// Each kind of change there is, in how many of them, the commonest first: hundreds of answers may hold one new word.
+    pub kinds: Vec<(String, usize)>,
+}
+
+/// What a value is called in a kind of change.
+fn called(value: &Value) -> String {
+    let text = value.to_string();
+    let sum = value.as_str().is_some_and(|s| s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit()));
+    match text.char_indices().nth(120) {
+        _ if sum => "a sum".to_string(),
+        Some((at, _)) => format!("{}\u{2026}", &text[..at]),
+        None => text,
+    }
+}
+
+/// Every kind of change from `was` to `new`, into `found`: where, without the places in lists, and what.
+fn kinds(at: &str, was: &Value, new: &Value, found: &mut Vec<String>) {
+    if diff(was, new).is_empty() {
+        return;
+    }
+    match (was, new) {
+        (Value::Object(was), Value::Object(new)) => {
+            for (key, value) in was.iter().filter(|(key, _)| !new.contains_key(*key)) {
+                found.push(format!("{at}.{key} gone: {}", called(value)));
+            }
+            for (key, value) in new {
+                match was.get(key) {
+                    Some(was) => kinds(&format!("{at}.{key}"), was, value, found),
+                    None => found.push(format!("{at}.{key} new: {}", called(value))),
+                }
+            }
+        }
+        (Value::Array(was), Value::Array(new)) if was.len() == new.len() => {
+            for (was, new) in was.iter().zip(new) {
+                kinds(&format!("{at}[]"), was, new, found);
+            }
+        }
+        // A list with one more in the middle: what came and what went, and not everything after it.
+        (Value::Array(was), Value::Array(new)) => {
+            let mut left: Vec<&Value> = was.iter().collect();
+            for value in new {
+                match left.iter().position(|was| diff(was, value).is_empty()) {
+                    Some(place) => _ = left.remove(place),
+                    None => found.push(format!("{at}[] new: {}", called(value))),
+                }
+            }
+            found.extend(left.into_iter().map(|value| format!("{at}[] gone: {}", called(value))));
+        }
+        _ => found.push(format!("{at}: {} \u{2192} {}", called(was), called(new))),
+    }
+}
+
+/// The lane `name` of the folder `dir`, each case that `answer` answers otherwise given that answer; which those are, and what changed.
 /// A case written into the file by hand is taken as it stands: its `expect` may be `null`.
 ///
 /// # Errors
 ///
 /// When the file is no lane, or holds what looks like a person's own.
-pub fn rewrite(dir: &Path, name: &str, answer: &dyn Fn(&Value) -> Value) -> Result<Vec<String>, FixtureError> {
+pub fn rewrite(dir: &Path, name: &str, answer: &dyn Fn(&Value) -> Value) -> Result<Written, FixtureError> {
     let manifest = read_manifest(dir)?;
     let entry = manifest.lanes.get(name).ok_or_else(|| FixtureError::UnknownLane { lane: name.to_string() })?;
     let path = dir.join(&entry.file);
     let bytes = read(&path)?;
     let mut lane: Lane = parse(&path, &bytes)?;
-    let mut changed = Vec::new();
+    let (mut changed, mut counts) = (Vec::new(), BTreeMap::<String, usize>::new());
     for case in &mut lane.cases {
         let new = answer(&case.input);
         if diff(&case.expect, &new).is_empty() {
             continue;
+        }
+        let mut found = Vec::new();
+        kinds("$", &case.expect, &new, &mut found);
+        found.sort_unstable();
+        found.dedup();
+        for kind in found {
+            *counts.entry(kind).or_default() += 1;
         }
         case.expect = joined(&case.expect, new);
         for value in [&case.input, &case.expect] {
@@ -83,7 +148,9 @@ pub fn rewrite(dir: &Path, name: &str, answer: &dyn Fn(&Value) -> Value) -> Resu
     if new != list {
         fs::write(&at, new).map_err(io)?;
     }
-    Ok(changed)
+    let mut all: Vec<(String, usize)> = counts.into_iter().collect();
+    all.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    Ok(Written { cases: changed, kinds: all })
 }
 
 #[cfg(test)]
@@ -118,12 +185,23 @@ mod tests {
         one_lane(dir);
         let was = fs::read_to_string(dir.join("base45.json")).expect("read");
         let (case, answer) = otherwise(dir, "base45", 1);
-        assert_eq!(rewrite(dir, "base45", &answer).expect("written"), [case]);
+        let written = rewrite(dir, "base45", &answer).expect("written");
+        assert_eq!(written.cases, [case]);
+        assert!(written.kinds.contains(&("$.another new: \"answer\"".to_string(), 1)), "{written:?}");
         let now = fs::read_to_string(dir.join("base45.json")).expect("read");
         assert_eq!(was.lines().zip(now.lines()).filter(|(a, b)| a != b).count(), 1);
         let manifest = read_manifest(dir).expect("whole");
         assert!(run_lane(dir, &manifest, "base45", &answer).expect("read").agrees());
-        assert_eq!(rewrite(dir, "base45", &answer).expect("read"), Vec::<String>::new(), "and nothing more");
+        assert_eq!(rewrite(dir, "base45", &answer).expect("read"), Written::default(), "and nothing more");
+    }
+
+    #[test]
+    fn one_more_in_the_middle_of_a_list_is_one_change() {
+        let mut found = Vec::new();
+        let (was, new) =
+            (json!({ "names": ["a", "b", "c"], "n": 1 }), json!({ "names": ["a", "x", "b", "c"], "n": 2 }));
+        kinds("$", &was, &new, &mut found);
+        assert_eq!(found, ["$.n: 1 \u{2192} 2", "$.names[] new: \"x\""]);
     }
 
     #[test]
@@ -138,7 +216,7 @@ mod tests {
         let kept = serde_json::from_str::<Lane>(&was).expect("a lane").cases;
         let answer =
             |asked: &Value| kept.iter().find(|c| c.input == *asked).map_or(json!("mine"), |c| c.expect.clone());
-        assert_eq!(rewrite(dir, "base45", &answer).expect("written"), ["one more"]);
+        assert_eq!(rewrite(dir, "base45", &answer).expect("written").cases, ["one more"]);
         let lane = load_lane(dir, &read_manifest(dir).expect("whole"), "base45").expect("whole");
         assert_eq!((lane.cases.len(), &lane.cases[kept.len()].expect), (kept.len() + 1, &json!("mine")));
     }

@@ -32,7 +32,7 @@ use sha2::{Digest, Sha256};
 pub mod control;
 mod rewrite;
 
-pub use rewrite::rewrite;
+pub use rewrite::{Written, rewrite};
 
 /// The fixture format this crate reads. The exporter writes the same number in the manifest.
 pub const FORMAT: u32 = 1;
