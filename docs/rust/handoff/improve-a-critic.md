@@ -375,6 +375,6 @@ security session's.
 - **release-prep/security `e5908bf4b`, `df8f4fc29`**: yes; the should on `00be10f30` is done.
 - **usability/practice `201b35bde`** (R7.8f, Ai's face): read whole by reviewer B. From here: the takeover's rules and Ai turned off are
   Kotlin's, seven suites pass; **one must**: with the panel open its faces ask for frames each at its own moment, 80 a second, where one
-  beat gives 54. `tools/improve/face_beat.patch` does it, `attack_face_cost.rs` measures it.
+  beat gives 54. `tools/improve/attack_face_cost.rs` measures it. **Yes at `b1d17dacf`**, where it is mended and tested.
 
 Nothing is waiting to be read.
