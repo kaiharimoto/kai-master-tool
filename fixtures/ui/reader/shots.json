@@ -817,5 +817,59 @@
    "--height=1680",
    "--density=2.625"
   ]
+ },
+ {
+  "name": "tools-copies",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--recovered=<repo>/fixtures/ui/reader/recovered",
+   "--mouse=left@0.9781,0.0222"
+  ]
+ },
+ {
+  "name": "tools-copies-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--recovered=<repo>/fixtures/ui/reader/recovered",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--mouse=left@0.9058,0.0375"
+  ]
+ },
+ {
+  "name": "copies",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--recovered=<repo>/fixtures/ui/reader/recovered",
+   "--mouse=left@0.9781,0.0222;left@0.3716,0.6056"
+  ]
+ },
+ {
+  "name": "copies-phone",
+  "args": [
+   "--page=builder",
+   "--ai=reader",
+   "--book-sample=<repo>/fixtures/ui/reader/guide.json",
+   "--save=true",
+   "--recovered=<repo>/fixtures/ui/reader/recovered",
+   "--touch=true",
+   "--form=phone",
+   "--width=945",
+   "--height=1680",
+   "--density=2.625",
+   "--mouse=left@0.9058,0.0375;left@0.1693,0.8577"
+  ]
  }
 ]

@@ -6,7 +6,7 @@ page tests; the rules under it had their lanes already (`sync-cloud`, `sync-engi
 | Piece | Where | Held by |
 | --- | --- | --- |
 | 1. Google Drive | The centre had its sign-in, folder, stamps and pace from R7.10b. New: `neue_net::sign_in::registration`, both apps' `drive()`, a phone's way back and its staying awake (`neue-android`'s `awake.rs`, `ways.rs`, the front door) | `neue-pages/tests/sync.rs`, a made-up Google; `places.rs`, that only Google's two hosts are asked |
-| 2. Review copies | `reader/recovered.rs`, opened from the reader's sync line and Guide tools | `tests/sync.rs`, two devices; `reader_pins.rs` |
+| 2. Review copies | `reader/recovered.rs`, opened from the reader's sync line and Guide tools | `tests/sync.rs`, two devices; `reader_pins.rs`; four of Kotlin's pictures (`copies*`, `tools-copies*` in `fixtures/ui/reader/`) |
 | 3. Art packs in sync | `sync/art.rs`, `guide_art::{export_synced, install_synced}` | `tests/sync.rs`: sent, fetched, a wrong file refused, a name that is a path never taken |
 | 3. A home page of its own, published | `guide_page.rs`, by the reader's own `home_page.rs` and `deck_fit` | `tests/site.rs` |
 | 4. Present's status | `sync::{presentation_status, present_changed}` | `tests/sync.rs` |
@@ -38,6 +38,10 @@ page tests; the rules under it had their lanes already (`sync-cloud`, `sync-engi
 - Whatever writes a presentation or a picture of one calls `sync::present_changed(app)`. Before a sync begins the holder is
   flushed (`flush_now`), and a save that failed stops the sync with its words (`SyncCenter.run`): in `sync/centre.rs`, `next`, beside
   `settle_open_deck`.
+
+- The studio takes `--recovered=<folder>`, which makes one real sync with an empty place. Its `--ai` modes stand in a method of their
+  own now: the shot's was past the JVM's 64 KB with one line more.
+- Kotlin lets the words of a copy be selected; no text in the Rust kit can be yet, so they are taken by Copy page and Copy source.
 
 **Not checked here**: a real Google account, a browser, a device. The Java was compiled against Android 36 as far as it goes without
 the libraries; the APK is CI's to build.
