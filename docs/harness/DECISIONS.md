@@ -746,3 +746,13 @@ decisions are at the top of each section, each with its date (UTC).
   six Rust tests and one lane did not. Four tests were pins Kotlin's joined mends had moved, one asked for a setting that is now here,
   and the lane was Anthropic's wire, whose newest port was taken from R6.7b's branch with its cases. Those are run again here, and the
   branch's own checks are started when they have passed. Nothing goes from it to `main` before.
+- **kai accepted Google's Android SDK licence for the cloud sessions** (24 December, 04:22 UTC: "I accept the sdk license", in
+  answer to that question in kai's other chat, passed on with kai's own words). It settles the entries above: a session, the lead's
+  machine included, may fetch and use Google's SDK and native kit. It covers that licence and no other.
+- **The patch 1.3.3 waits for the rewrite's own lists too** (04:20 UTC). At `b555d87a5` every check of the Kotlin app passed (run
+  51500947783) and so did the emulator's walk (51500951335). The Rust run (51500954387) failed on Linux and Windows in seven tests:
+  six lists of Kotlin lines the patch had moved, and one function no lane asks. None of it is in what ships, but nothing goes to
+  `main` with a check that fails. They are put right in a commit that touches `rust/` alone, for which the app's own checks stand.
+  The lead stopped what was left of that run; its Apple silicon job had never been given a machine.
+- **The page a phone follows its desk with is joined** (R6.7f): nine commits picked onto the base, the tree the same to the byte as the
+  one its builder tested. The rule that counts Android's permissions now allows seven, the four new ones for following out of sight.
