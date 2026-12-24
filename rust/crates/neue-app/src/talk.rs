@@ -5,10 +5,13 @@
 //!   A plan's command-line app reaches them through a server of the run's own, gone when it ends.
 //! - **A conversation may have a crew** ([`super::crews`]): the run is its root, and what it spends and reads is its crew's.
 
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_ai::crews::running::runs_as_cli;
+use neue_ai::helper::{self, Checked as Found, Helper};
 use neue_ai::helping::{Places, Reaching};
 use neue_ai::judged::Judged;
 use neue_ai::mcp_desk::{self, McpHandle};
@@ -17,7 +20,7 @@ use neue_ai::talk::{self, Desk, Talk, Talker};
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
 use neue_core::ai::agent_loop::ToolRunner;
-use neue_core::ai::chat::{AiSession, ChatTurn, Part, Role};
+use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Part, Role};
 use neue_core::ai::chessy::chessy_voice;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_budget::{self, Focus};
@@ -31,7 +34,7 @@ use neue_core::prep::prep_plan;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_pages::ai::AiState;
-use neue_pages::ai::run::{Answer, Begin, Inbox, Problem, Run, Told, Work};
+use neue_pages::ai::run::{Answer, Begin, Checked, Checking, Inbox, Problem, Run, Told, Work};
 use neue_pages::shell::App;
 use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Caller, Calls, Ends, Host, Runner};
@@ -71,7 +74,15 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) -> Arc<Runs> {
     neue_pages::tools::read_by(app, Arc::new(page));
     app.with(|ai: &mut AiState, _| {
         ai.reaches(Arc::new(machine::Here), Some(secrets));
-        ai.runs_on(Box::new(Desktop { root, talker, models, runs: Some(runs.clone()), talk: None, served: None }));
+        ai.runs_on(Box::new(Desktop {
+            root,
+            talker,
+            models,
+            runs: Some(runs.clone()),
+            talk: None,
+            served: None,
+            checks: None,
+        }));
     });
     runs
 }
@@ -134,6 +145,22 @@ struct Desktop {
     talk: Option<Talk>,
     /// The tools as a command-line app reaches them, while it runs.
     served: Option<McpHandle>,
+    /// The last answer looked at, while it is.
+    checks: Option<Checks>,
+}
+
+/// A check under way: of which conversation's answer, what it comes to, and what ends it.
+struct Checks {
+    session: String,
+    at: usize,
+    from: Receiver<Option<Found>>,
+    stop: Stop,
+}
+
+impl Drop for Checks {
+    fn drop(&mut self) {
+        self.stop.stop();
+    }
 }
 
 impl Run for Desktop {
@@ -165,6 +192,7 @@ impl Run for Desktop {
         let standing = Standing { calls, connection: connection.clone(), stop: stop.clone() };
         let work = match work {
             Work::Answer => talk::Work::Answer,
+            Work::Correction => talk::Work::Correction,
             Work::Summary(focus) => talk::Work::Summary { focus },
             Work::Fresh => talk::Work::Fresh,
         };
@@ -236,6 +264,66 @@ impl Run for Desktop {
 
     fn reads_queue(&self) -> bool {
         self.talk.as_ref().is_some_and(Talk::reads_queue)
+    }
+
+    fn check(&mut self, of: Checking) -> bool {
+        self.checks = None;
+        let Some(at) = helper::due(&of.session, &of.prefs, of.asked) else { return false };
+        // A plan's command-line app runs its own loop, and one that cannot be asked checks nothing.
+        if runs_as_cli(&of.connection) {
+            return false;
+        }
+        let stop = Stop::new();
+        let Ok(mut model) = self.models.backend(&of.connection, None, &stop) else { return false };
+        let (to, from) = channel();
+        let (session, traces, ends) = (of.session.id.clone(), self.talker.traces().clone(), stop.clone());
+        let mut tools_of = runner(&of.calls, &stop);
+        let looks = move || {
+            let mut helper = Helper {
+                session: &of.session.id,
+                connection: &of.connection,
+                prefs: &of.prefs,
+                model: &mut *model,
+                tools: &of.tools,
+                runner: &mut tools_of,
+                traces: &traces,
+                stop: &stop,
+            };
+            let table = of.session.mode == MODE_DUEL;
+            let _ = to.send(helper.check(&of.session.turns[at].text(), &of.cards, table));
+            of.waker.wake();
+        };
+        if let Err(why) = thread::Builder::new().name("ai-fact-check".into()).spawn(looks) {
+            crashes::event(&format!("an answer could not be checked: {why}"));
+            return false;
+        }
+        self.checks = Some(Checks { session, at, from, stop: ends });
+        true
+    }
+
+    fn checked(&mut self, on: Option<&AiSession>, now: i64) -> Checked {
+        let Some(checks) = &self.checks else { return Checked::Nothing };
+        let found = match checks.from.try_recv() {
+            Err(TryRecvError::Empty) => return Checked::Waits,
+            // One that broke down has checked nothing.
+            Err(TryRecvError::Disconnected) => None,
+            Ok(found) => found,
+        };
+        let Some(checks) = self.checks.take() else { return Checked::Over };
+        let on = on.filter(|s| s.id == checks.session);
+        let Some((found, on)) = found.filter(|found| !found.claims.is_empty()).zip(on) else { return Checked::Over };
+        // The run under way alone changes its conversation, and tells of it.
+        if let Some(talk) = &self.talk {
+            talk.change(|s| *s = helper::kept(s, checks.at, &found, false, now).0);
+            return Checked::Over;
+        }
+        let (kept, corrected) = helper::kept(on, checks.at, &found, true, now);
+        self.talker.talks().save(&kept);
+        Checked::Done(Box::new(kept), corrected.map(Box::new))
+    }
+
+    fn uncheck(&mut self) {
+        self.checks = None;
     }
 
     fn stored(&self, id: &str) -> Option<AiSession> {

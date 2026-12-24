@@ -11,6 +11,8 @@
 
 mod beside;
 mod brains;
+#[cfg(test)]
+mod checks_tests;
 mod crashes;
 mod crew_tools;
 mod crews;

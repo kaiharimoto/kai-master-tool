@@ -34,7 +34,7 @@ use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
 use super::review::Lesson;
 use super::rows::{self, Entry};
-use super::run::{Answer, Asked, Begin, Problem, Run, Told, Work};
+use super::run::{Answer, Asked, Begin, Checked, Checking, Problem, Run, Told, Work};
 use super::setup::{self, Line, Ways, Wizard};
 use super::talk::thought_key;
 use super::video_key::Card;
@@ -66,6 +66,8 @@ pub(crate) struct Cued<'a> {
     pub session: Option<&'a str>,
     /// A new one is begun, whatever is open.
     pub fresh: bool,
+    /// The person's own words, whose answer is coaching and is checked.
+    pub asked: bool,
     /// How its decks play, told once a conversation.
     pub guide: Option<Guide>,
 }
@@ -250,6 +252,10 @@ pub struct AiState {
     pub(super) compacts: Option<Compact>,
     /// The connection it is answered on and its setting, as they were when it began.
     answers_on: Option<(String, String)>,
+    /// A check of the last answer is under way.
+    checking: bool,
+    /// The last thing sent at the duel's table was the person's own words, and not a cue (`duelAsked`).
+    duel_asked: bool,
     /// The way from the run under way to the tools.
     calls: Option<Calls>,
     /// How many turns that hold queued words the conversation had when it was last told.
@@ -396,7 +402,9 @@ impl AiState {
         self.lesson = None;
         if let Some(run) = &mut self.run {
             run.forget();
+            run.uncheck();
         }
+        self.checking = false;
         self.show(None);
     }
 
@@ -540,6 +548,7 @@ impl AiState {
     fn cued(&mut self, app: &mut App, cued: Cued<'_>) -> Option<String> {
         let words = kotlin::trim(cued.words).to_string();
         let connection = app.settings().ai.connection().cloned().filter(|_| !words.is_empty() && !self.running())?;
+        self.duel_asked = cued.asked;
         let at = now();
         (self.problem, self.live.status, self.notice) = (None, None, None);
         let own = |s: &AiSession| s.connection.as_deref() == Some(&connection.id) && s.mode == MODE_DUEL;
@@ -778,7 +787,7 @@ impl AiState {
                 heard = true;
                 ai.take(app, told);
             }
-            heard | ai.directory.hear() | setup::hear(ai, app)
+            heard | ai.hears_the_check(app) | ai.directory.hear() | setup::hear(ai, app)
         })
     }
 
@@ -813,12 +822,55 @@ impl AiState {
                 if failed {
                     self.queue_to_box();
                 } else if !self.running() {
+                    self.checks_the_last(app);
                     self.send_next(app);
                 }
             }
             Told::Summed(summary) => self.fresh(app, summary),
             Told::Event(event) => self.happened(app, event),
         }
+    }
+
+    /// `checkLastAnswer()`: the answer that landed looked at by a helper with a fresh mind, where the person has that on. A
+    /// correction is not itself corrected.
+    fn checks_the_last(&mut self, app: &mut App) {
+        if !matches!(self.does.0, Work::Answer) || !app.settings().ai.fact_check {
+            return;
+        }
+        let Some(session) = self.session.clone() else { return };
+        let Some(connection) = app.settings().ai.connection().cloned() else { return };
+        let (tools, calls) =
+            app.with(|host: &mut Host, app| (host.tools(app).into_iter().cloned().collect(), host.calls()));
+        let (prefs, waker, cards) = (app.settings().ai.clone(), app.waker.clone(), app.builder.cards.clone());
+        let of = Checking { session, connection, prefs, tools, calls, cards, asked: self.duel_asked, waker };
+        self.checking = self.run.as_mut().is_some_and(|run| run.check(of));
+    }
+
+    /// What the check found, under the answer; and what was wrong put right by the model itself, unless it is answering already.
+    /// Whether any of it is drawn.
+    fn hears_the_check(&mut self, app: &mut App) -> bool {
+        if !self.checking {
+            return false;
+        }
+        let Some(run) = &mut self.run else { return false };
+        let checked = run.checked(self.session.as_ref(), now());
+        if checked == Checked::Waits {
+            return false;
+        }
+        self.checking = false;
+        let Checked::Done(session, corrected) = checked else { return true };
+        self.show(Some(*session));
+        let connection = app.settings().ai.connection().cloned();
+        if let Some((corrected, connection)) = corrected.zip(connection).filter(|_| !self.running()) {
+            self.show(Some((*corrected).clone()));
+            self.begin(app, *corrected, connection, Work::Correction);
+        }
+        true
+    }
+
+    /// Whether an answer is being checked (`checking`).
+    pub fn is_checked_now(&self) -> bool {
+        self.checking
     }
 
     fn happened(&mut self, app: &App, event: AgentEvent) {

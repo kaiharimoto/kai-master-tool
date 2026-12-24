@@ -594,3 +594,63 @@ fn a_line_of_ais_never_goes_on_into_another_duel() {
     let said = results(&talk);
     assert!(said[0].content.contains("another table was opened meanwhile"), "{said:?}");
 }
+
+/// `AiAcrossTheTableTest` (B453): across the table what is kept of a deck is read of Ai's own seat's alone. Another's id is
+/// refused in one sentence, whichever it is, and with none said its own is read and never the builder's.
+#[test]
+fn what_is_kept_of_a_deck_is_its_own_seats_alone() {
+    let refused = "At this table you read your own seat's deck alone: omit deck_id.";
+    let cases: [(&str, &str, &str); 8] = [
+        ("playbook_search", r#"{"query":"lantern","deck_id":"deck-0"}"#, refused),
+        ("playbook_read", r#"{"ids":["l1"],"deck_id":"none-such"}"#, refused),
+        ("course_search", r#"{"query":"lantern","deck_id":"deck-0"}"#, refused),
+        ("hand_odds", r#"{"group":"Openers","deck_id":"deck-0"}"#, refused),
+        ("playbook_search", r#"{"query":"kept"}"#, "Kept of the whistle"),
+        ("playbook_search", r#"{"query":"kept","deck_id":" deck-1 "}"#, "Kept of the whistle"),
+        ("playbook_gaps", "{}", ""),
+        // Its deck is in no library here, and what says so names it: the builder's would have been read.
+        ("hand_odds", r#"{"group":"Openers"}"#, "deck-1"),
+    ];
+    for (tool, input, says) in cases {
+        let (mut room, _) =
+            table(move |body| if heard(body) == 0 { Says::Calls(tool, input) } else { Says::Words("So.") });
+        room.root.create_dir("ai/playbooks").expect("a folder");
+        for (deck, title) in [("deck-0", "Kept of the lantern"), ("deck-1", "Kept of the whistle")] {
+            let book = format!(r#"{{"deckId":"{deck}","entries":[{{"id":"l1","kind":"LINE","title":"{title}"}}]}}"#);
+            room.root.write(&format!("ai/playbooks/{deck}.json"), book.as_bytes()).expect("kept");
+        }
+        room.host.app.builder.deck_id = Some("deck-0".into());
+        key(&mut room, "y", false);
+        idle(&mut room);
+        let said = results(&room.talk().expect("a talk"));
+        assert!(
+            said[0].content.contains(says) && !said[0].content.contains("Kept of the lantern"),
+            "{tool} {input}: {said:?}"
+        );
+    }
+    // With full knowledge the person has let it read any.
+    let (mut room, _) = table(|body| {
+        let asks = Says::Calls("playbook_search", r#"{"query":"kept","deck_id":"deck-0"}"#);
+        if heard(body) == 0 { asks } else { Says::Words("So.") }
+    });
+    room.host.app.update_settings(|s| s.duel.ai_knowledge = "full".into());
+    key(&mut room, "y", false);
+    idle(&mut room);
+    assert!(!results(&room.talk().expect("a talk"))[0].content.contains(refused));
+}
+
+/// A seat that plays no saved deck reads nothing kept of any, and is not given the builder's instead.
+#[test]
+fn a_seat_with_no_saved_deck_reads_nothing_kept() {
+    let (mut room, _) = table(|body| {
+        if heard(body) == 0 { Says::Calls("playbook_search", r#"{"query":"kept"}"#) } else { Says::Words("So.") }
+    });
+    room.host.app.builder.deck_id = Some("deck-0".into());
+    let mut header = another("second");
+    header.seats[1].deck_id = None;
+    room.host.app.with(|d: &mut Duels, app| d.start(app, &header));
+    key(&mut room, "y", false);
+    idle(&mut room);
+    let said = results(&room.talk().expect("a talk"));
+    assert_eq!(said[0].content, "Your seat plays no saved deck, so there is nothing kept of it to read.");
+}
