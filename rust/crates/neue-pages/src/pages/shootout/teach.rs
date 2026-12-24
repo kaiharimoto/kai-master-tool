@@ -13,6 +13,7 @@ use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use super::hands::How;
 use super::setup::READ;
 use super::{GOES, OPENS, PLAIN, PRIMARY, Sheet, TRUST, trust};
+use crate::ai::interview;
 use crate::shell::App;
 use crate::shootout::{Mode, NoteOn, Shootouts, View, answer_of, judge_problem};
 
@@ -29,17 +30,16 @@ const KEEP: &str = "shootout:note:keep";
 const BACK: &str = "shootout:exam:back";
 const APPRENTICE: &str = "shootout:exam:apprentice";
 
-/// The interview that writes the rubric is Ai's.
-pub(super) fn interview(app: &mut App) {
-    app.missing("The interview with Ai");
-}
-
 /// A step moved on; the last is the trust panel's.
 pub(super) fn act(s: &mut Shootouts, app: &mut App, action: TeachAction) {
     if action == TeachAction::Trust { trust::open(s, app) } else { s.act(app, action) }
 }
 
 pub(super) fn chose(app: &mut App, name: &str) -> bool {
+    if name == INTERVIEW {
+        interview::start(app);
+        return true;
+    }
     app.with(|s: &mut Shootouts, app| {
         if let Some(number) = name.strip_prefix(STEP) {
             let steps = s.teach.progress.as_ref().map(|p| p.steps.as_slice()).unwrap_or_default();
@@ -51,7 +51,6 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
             return true;
         }
         match name {
-            INTERVIEW => interview(app),
             RUBRIC => app.open_dialog(trust::Rubric::default()),
             NOTE_ON => s.note_on_last(),
             CANCEL => s.teach.note = None,

@@ -556,7 +556,7 @@ fn interview(app: &mut App, intensity: TuneIntensity) {
         intensity.label(),
         intensity.questions()
     );
-    review::lesson(app, |ai, app| ai.opens_with(app, MODE_PROFILE, &words));
+    review::lesson(app, |ai, app| ai.opens_with(app, MODE_PROFILE, None, &words));
 }
 
 /// `ProfileLauncher`: an interview about the person, which needs no deck.

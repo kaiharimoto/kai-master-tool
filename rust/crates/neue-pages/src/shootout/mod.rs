@@ -45,6 +45,7 @@ use neue_core::shootout::teach::trust::TrustState;
 use neue_core::siding::deck_siding::{SidePlan, Turn};
 use neue_store::decks::StoredDeck;
 
+use crate::ai::review;
 use crate::library::{self, now};
 use crate::shell::{App, Held, Note};
 use crate::webs::{self, Webs};
@@ -301,6 +302,26 @@ enum Came {
     Results,
 }
 
+/// A deck and whom it is judged against, whose rubric is written (`RubricTarget`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Matchup {
+    /// The deck, by its id.
+    pub deck: String,
+    /// What it is called.
+    pub deck_name: String,
+    /// The opponent, by its id; none is the deck alone.
+    pub opponent: Option<String>,
+    /// What it is called.
+    pub opponent_name: Option<String>,
+}
+
+impl Matchup {
+    /// Where its rubric is kept.
+    pub fn path(&self) -> String {
+        shootout_paths::rubric(&self.deck, self.opponent.as_deref())
+    }
+}
+
 /// `Shootouts`.
 pub struct Shootouts {
     /// The time, in epoch milliseconds: what a session's seed, its id and every answer's stamp are.
@@ -355,6 +376,8 @@ pub struct Shootouts {
     pub drawn: (i32, i32),
     /// Teaching Ai, as far as it needs no model.
     pub teach: Teach,
+    /// `interviewing`: the matchup the last interview was begun about, with its conversation's id.
+    pub interviewing: Option<(String, Matchup)>,
     /// Ai's reading of the deck, as it is kept.
     pub priors: Option<ShootoutPriors>,
     /// Card against card.
@@ -414,6 +437,7 @@ impl Held for Shootouts {
             fatigue: None,
             drawn: (0, 0),
             teach: Teach::default(),
+            interviewing: None,
             priors: None,
             versus: Versus::default(),
             reads: 0,
@@ -1180,14 +1204,22 @@ impl Shootouts {
         if let Some(why) = app.folder.as_ref().and_then(|root| worker::write(root, &path, &text)) {
             return app.note(format!("The rubric could not be written: {why}"));
         }
+        // The person's own, whatever an interview that is under way wrote beside it: its review never takes this back.
+        review::by_hand(app, &format!("../{path}"), self.teach.rubric.as_deref(), &text);
         self.teach.rubric = Some(text);
     }
 
-    /// The rubric at `path` made `text`, and the page's with it.
-    pub(crate) fn keep_rubric(&mut self, app: &mut App, path: &str, text: String) -> Result<(), String> {
+    /// `rubricChanged()`: the page's rubric read again.
+    pub(crate) fn rubric_changed(&mut self, app: &App) {
+        let Some((deck, opponent)) = self.target(app) else { return };
+        self.teach.rubric = text(app, &shootout_paths::rubric(&deck, opponent.as_deref()));
+    }
+
+    /// The rubric at `path` made `text`, and the page's with it when it is that one: an interview may be about another matchup.
+    pub(crate) fn keep_rubric(&mut self, app: &mut App, path: &str, text: &str) -> Result<(), String> {
         let Some(root) = &app.folder else { return Err("there is no folder to keep it in".into()) };
-        worker::write(root, path, &text).map_or(Ok(()), Err)?;
-        self.teach.rubric = Some(text);
+        worker::write(root, path, text).map_or(Ok(()), Err)?;
+        self.rubric_changed(app);
         Ok(())
     }
 

@@ -36,6 +36,7 @@ use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Problem, Run, Told, Work};
 use super::setup::{self, Line, Ways, Wizard};
 use super::talk::thought_key;
+use super::video_key::Card;
 use crate::library::now;
 use crate::shell::{App, Field, Held};
 use crate::tools::Host;
@@ -133,6 +134,8 @@ pub(super) enum Writing {
     Name,
     /// The search behind More.
     Find,
+    /// The key videos are watched with, in its box under the answer.
+    Video,
     /// One of the setup's.
     Setup(Line),
 }
@@ -193,6 +196,8 @@ pub struct AiState {
     run: Option<Box<dyn Run>>,
     /// The lesson under way, when the conversation on screen is one.
     pub(super) lesson: Option<Lesson>,
+    /// The box for the key a video needed, under the answer (`videoKeyAsked`).
+    pub(super) video: Option<Card>,
     /// The setup, and whether the panel shows it in the conversation's place.
     pub(super) wizard: Wizard,
     pub(super) wizard_open: bool,
@@ -489,13 +494,20 @@ impl AiState {
 
     /// A conversation of `mode` begun on the connection in use, and `words` its first message (`begin`, `send`), by the person's
     /// press: what was on screen stops first, and what is written in the box stays there. Its id; none where none was begun.
-    pub(super) fn opens_with(&mut self, app: &mut App, mode: &str, words: &str) -> Option<String> {
+    pub(super) fn opens_with(
+        &mut self,
+        app: &mut App,
+        mode: &str,
+        deck: Option<(String, String)>,
+        words: &str,
+    ) -> Option<String> {
         let connection = app.settings().ai.connection()?.id.clone();
         self.stop();
         self.demo = None;
         (self.history_open, self.wizard_open, self.groups_shown) = (false, false, false);
         self.todos = Vec::new();
-        let session = AiSession { mode: mode.to_string(), ..begun(&connection, now()) };
+        let (deck_id, deck_name) = deck.unzip();
+        let session = AiSession { mode: mode.to_string(), deck_id, deck_name, ..begun(&connection, now()) };
         let id = session.id.clone();
         // It is begun with the name it has now.
         self.renamed = None;
@@ -518,6 +530,7 @@ impl AiState {
             host.talk.session = Some(session.clone());
             host.talk.run_connection = Some(connection.clone());
             host.talk.own_loop = own_loop;
+            host.talk.consults = 0;
             (host.tools(app).into_iter().cloned().collect(), host.calls())
         });
         self.does = (work.clone(), session.summarized);

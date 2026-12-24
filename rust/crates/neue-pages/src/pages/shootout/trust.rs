@@ -19,6 +19,7 @@ use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
 use super::{GOES, OPENS, PLAIN, PRIMARY, Sheet, Shootout, charts, results, teach};
+use crate::ai::interview;
 use crate::library::fixed;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row, Stands};
@@ -514,7 +515,7 @@ impl Dialog for Rubric {
                 ADD => self.add(app),
                 DONE => return After::Closes,
                 INTERVIEW => {
-                    teach::interview(app);
+                    interview::start(app);
                     return After::Closes;
                 }
                 _ => {}
