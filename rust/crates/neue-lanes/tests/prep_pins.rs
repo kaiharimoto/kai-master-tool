@@ -468,6 +468,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val show: (MisplayDrills.Item) -> Unit,",
             "MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.steps) } == true })",
             "return MistakeSource(items, { id -> replays.firstOrNull { it.id == id }?.name ?: \"a replay\" }) { item ->",
+            "h.duel.openReplay(item.replay, item.at)",
+            "h.neue.go(Page.DUEL)",
             "val item = m.items.firstOrNull { it.key == current } ?: m.items.first()",
             "Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {",
             "\"Every mistake and blunder a review found in your duels, as a position to find the better way in. Right is within an \" +",
@@ -654,5 +656,5 @@ fn the_kotlin_lines_prep_and_the_event_are_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 550, "pinned lines were lost: {held}");
+    assert!(held >= 552, "pinned lines were lost: {held}");
 }
