@@ -445,6 +445,23 @@ fn a_server_is_tried_before_it_is_kept_and_its_password_is_the_secret_stores() {
     let sent = made.0.lock().expect("kept").files.values().any(|file| String::from_utf8_lossy(file).contains(WORD));
     assert!(!sent);
 
+    // An address an older app saved, which a password no longer goes to: a sync by itself stops, and says so once.
+    desk.app().update_settings(|settings| settings.sync.webdav_url = "http://dav.example/files/".into());
+    let asked = desk.asked();
+    for told in [Some("Not one."), None] {
+        let _ = std::mem::take(&mut desk.app().notes);
+        later(400_000);
+        sync::follow(desk.app());
+        desk.rest();
+        assert_eq!(desk.app().notes.said().map(|note| note.words().to_string()).as_deref(), told);
+        assert_eq!((desk.status().as_str(), desk.asked()), ("Not one.", asked));
+    }
+    let root = desk.app().folder.clone().expect("a folder");
+    assert_eq!(Secrets::new(root, None).get("sync:webdav").as_deref(), Some(WORD), "its password stays");
+    desk.app().update_settings(|settings| settings.sync.webdav_url = "https://dav.example/files/".into());
+    sync::sync_now(desk.app());
+    desk.rest();
+
     // The server goes: said, left alone for a while, and good again when the person asks.
     made.0.lock().expect("kept").down = true;
     later(200_000);

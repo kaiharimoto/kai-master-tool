@@ -2463,8 +2463,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "store-rows",
         file: STORE_DECKS,
-        from: "there.map_or(now, |(created, _)| created);",
-        to: "there.map_or(now, |_| now);",
+        from: "let created = there.map_or(now, |(created, _)| created);",
+        to: "let created = there.map_or(now, |_| now);",
         what: "a deck saved again takes the time of this save as its first",
     },
     Mutant {
