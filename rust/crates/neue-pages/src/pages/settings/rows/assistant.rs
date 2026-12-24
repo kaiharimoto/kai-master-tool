@@ -18,9 +18,10 @@ use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::reader::{Is, What};
 
 use super::super::forms::{Forms, LINE, Line};
+use super::super::seminar;
 use super::{Sheet, Switch, at, set, shows};
-use crate::ai::hands;
 use crate::ai::usage::Usage;
+use crate::ai::{hands, voice};
 use crate::menus::Ask;
 use crate::shell::{App, Drawn, Menu, Row};
 
@@ -47,6 +48,7 @@ pub(in crate::pages::settings) static NAME: Line = Line {
     ..LINE
 };
 const RENAME: &str = "settings:ai:rename";
+const LANGUAGE: &str = "settings:seminars:language";
 
 /// What it knows: its files read, its voice, their folder, and all of it forgotten.
 const BRAIN: &str = "settings:ai:brain";
@@ -348,19 +350,19 @@ impl Sheet<'_> {
         }
     }
 
-    /// Seminars', but for the speech model and its language, which come with Ai's voice.
     fn seminars(&mut self) {
         let name = &self.app.settings().ai.name;
         let model = format!("What writes your seminars out, on this computer: the same model as {name}'s voice.");
         self.seminar("Seminars");
-        self.not_here("Seminar speech model", &model);
+        self.row("Seminar speech model", &model, None, voice::choice(self.kit, self.app));
         let any = self.app.settings().ai.voice_model == "base";
         let language = if any {
             "The language you speak in your seminars. Auto lets the model tell."
         } else {
             "The English models hear English; choose Any language above for another."
         };
-        self.not_here("Seminar language", language);
+        let menu = self.menu(LANGUAGE, seminar::language(self.app), "language");
+        self.row("Seminar language", language, None, menu);
         self.seminar("Keep a seminar's sound");
     }
 
@@ -623,8 +625,12 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
         set(app, |s| s.ai.show_reasoning = (*id).to_string());
         return true;
     }
+    if voice::chose(app, name) {
+        return true;
+    }
     match name {
         SET_UP => hands::set_up(app, false),
+        LANGUAGE => app.menu = Some(seminar::languages(app, drawn.under_choice(name))),
         CONNECTION => app.menu = Some(connections_menu(app, drawn.under_choice(name))),
         FORGET => {
             if let Some(id) = app.settings().ai.connection().map(|c| c.id.clone()) {

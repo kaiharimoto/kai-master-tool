@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use neue_core::ai::seminar::seminar_listening::Raw;
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_pages::shell::App;
 use neue_pages::sound::sound_over;
@@ -32,10 +33,19 @@ pub struct Kept {
     pub read: Vec<(String, f32)>,
     /// Over nought, it reads on.
     pub reads: usize,
+    /// How often it was told to stop reading.
+    pub hushes: usize,
     /// What came of the model so far, and how it ends.
     pub pieces: VecDeque<Result<u64, String>>,
     pub fetched: Vec<VoiceModel>,
     pub warmed: Vec<VoiceModel>,
+    /// What each window of a seminar is written out as, in turn; past the last, nothing is in it.
+    pub windows: VecDeque<Result<&'static str, String>>,
+    /// How many windows it was handed, with the hints and the language of the last.
+    pub read_out: usize,
+    pub told: (String, String),
+    /// It waits before each window for this to be more than it has read.
+    pub lets: Option<usize>,
 }
 
 /// The test's end of it.
@@ -124,6 +134,25 @@ impl Voice for Mouth {
         self.kept().warmed.push(model);
     }
 
+    fn writes_seminars(&self) -> bool {
+        true
+    }
+
+    fn segments(&self, _: VoiceModel, _: &[f32], hints: &str, language: &str) -> Result<Vec<Raw>, String> {
+        let waits = || {
+            let kept = self.kept();
+            kept.lets.is_some_and(|lets| lets <= kept.read_out)
+        };
+        while waits() {
+            a_moment();
+        }
+        let mut kept = self.kept();
+        kept.read_out += 1;
+        kept.told = (hints.to_string(), language.to_string());
+        let said = kept.windows.pop_front().transpose()?;
+        Ok(said.into_iter().map(|text| Raw { t0: 0, t1: 900, text: text.to_string() }).collect())
+    }
+
     fn can_speak(&self) -> bool {
         !self.kept().dumb
     }
@@ -135,7 +164,9 @@ impl Voice for Mouth {
         }
     }
 
-    fn stop_speaking(&self) {}
+    fn stop_speaking(&self) {
+        self.kept().hushes += 1;
+    }
 
     fn close(&self) {}
 }

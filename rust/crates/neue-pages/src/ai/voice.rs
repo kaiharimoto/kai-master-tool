@@ -10,7 +10,8 @@ use super::hearing::{self, model};
 use super::quick::SPEECH;
 use crate::shell::{After, App, Dialog};
 
-const CHOICE: &str = "ai:voice:model:";
+/// Not of `ai:`, whose presses are the panel's: Settings and the setup draw it too.
+const CHOICE: &str = "voice:model:";
 const LATER: &str = "ai:voice:later";
 const DOWNLOAD: &str = "ai:voice:download";
 

@@ -1,5 +1,5 @@
-//! The seminars kept, on screen: the list, one read, what the person deletes and nothing else does, and the card before one is
-//! recorded, which records nothing yet.
+//! The seminars kept, on screen: the list, one read, what the person deletes, and the card before one is recorded.
+//! Recording one is `ai_seminar_record.rs`.
 
 mod common;
 
@@ -77,7 +77,7 @@ fn the_newest_stands_first_with_where_each_stands() {
     assert!(w.says("1:02:05"));
     assert!(w.says("36 things done \u{b7} written out, 2 lines \u{b7} its sound on this computer"));
     assert!(w.says("2 things done \u{b7} written out to 5:00 \u{b7} no sound here \u{b7} the app closed during it"));
-    assert!(w.says("Write out again") && !w.says("Go on writing out"), "one with no sound has nothing to write out");
+    assert!(!w.says("Write out again"), "nothing writes one out here");
     assert!(w.has(&of(&deck, "sound", 1)) && !w.has(&of(&deck, "sound", 2)));
 }
 
@@ -86,8 +86,6 @@ fn a_sound_is_deleted_by_itself_and_its_text_is_kept() {
     let (mut w, _, deck) = listed();
     let raw = format!("seminar-audio/{deck}/s-1.raw.wav");
     write(&w, &raw, "as recorded");
-    w.click(&of(&deck, "write", 1));
-    assert!(w.mentions("Writing a seminar out"));
     w.click(&of(&deck, "sound", 1));
     assert!(w.mentions("The seminar's sound is deleted; its text is kept"));
     until(&mut w, |w| !w.has(&of(&deck, "sound", 1)));
@@ -169,17 +167,14 @@ fn a_duel_of_it_opens_on_the_duel_page_and_is_not_kept() {
 }
 
 #[test]
-fn recording_is_asked_for_everywhere_and_begins_nothing_yet() {
-    let (mut w, made, deck) = kept();
+fn recording_is_asked_for_everywhere_and_stands_once() {
+    let (mut w, _, deck) = kept();
     w.hands.dispatch(Input::Chosen(DeskAction::SeminarRecord));
     w.hands.dispatch(Input::Chosen(DeskAction::SeminarRecord));
     w.hands.lay_out();
     assert!(w.says("Record a seminar") && w.mentions("The text travels with your decks"));
-    w.click("ai:seminar:start");
-    assert!(w.mentions("Recording a seminar"));
     w.click("ai:seminar:later");
     assert!(!w.has("ai:seminar:start"), "asked twice, it stood once");
-    assert!(made.0.borrow().begun.is_empty() && !there(&w, &format!("seminar-audio/{deck}/s-3.timeline.json")));
     // From the list, which gives way to it.
     list::open(&mut w.hands.app);
     until(&mut w, |w| w.has(&of(&deck, "read", 2)));

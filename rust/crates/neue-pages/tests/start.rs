@@ -98,7 +98,7 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
         window.is_set(&[("lq", &format!("{at} of 11")), ("T", title)]);
         assert!(!window.says("Welcome.") && window.has("start:back") && window.has("start:skip"));
         let absent = window.says("Not in this version yet. The app you have now has it.");
-        assert_eq!(absent, at > 4 && at != 7, "{title}");
+        assert_eq!(absent, at > 4 && at != 7 && at != 11, "{title}");
         window.is_set(&[
             ("l", &format!("{:02}", at - 1)),
             ("t", ALL[at - 2]),
@@ -128,15 +128,19 @@ fn someone_updating_hears_only_of_what_came_since() {
     let mut window = desk();
     window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
     offered(&mut window, false);
-    assert_eq!(listed(&window), ["Every device", "Keys and voice"], "both came with 0.4.0");
+    assert_eq!(listed(&window), ["Every device", "Keys and voice", "Seminars"], "all came with 0.4.0");
     window.click("start:skip");
     window.click("start:skip");
-    assert_eq!((done(&window), seen(&window).as_str()), (vec!["sync".to_string(), "voice".to_string()], "0.4.0"));
+    window.click("start:skip");
+    assert_eq!(
+        (done(&window), seen(&window).as_str()),
+        (["sync", "voice", "seminar"].map(String::from).to_vec(), "0.4.0")
+    );
     // With nothing new since, the version is simply seen.
     let mut window = desk();
     window.hands.app.update_settings(|s| {
         s.start.seen = "0.3.9".into();
-        s.start.done.extend(["sync".into(), "voice".into()]);
+        s.start.done.extend(["sync".into(), "voice".into(), "seminar".into()]);
     });
     window.hands.app.take_unsaved();
     offered(&mut window, false);
@@ -155,17 +159,18 @@ fn someone_updating_hears_only_of_what_came_since() {
     offered(&mut window, false);
     assert_eq!(
         listed(&window),
-        ["What you play", "Every device", "Keys and voice"],
+        ["What you play", "Every device", "Keys and voice", "Seminars"],
         "the look is for someone new, and there are decks"
     );
     assert!(window.says("New since you last opened it \u{b7} 0.4.0") && window.says("To set up"));
-    window.is_set(&[("lq", "1 of 3")]);
+    window.is_set(&[("lq", "1 of 4")]);
     assert!(!window.says("Welcome.") && !window.has("start:back"));
+    for _ in 0..3 {
+        window.click("start:skip");
+    }
+    window.is_set(&[("lq", "4 of 4"), ("tm", "Done")]);
     window.click("start:skip");
-    window.click("start:skip");
-    window.is_set(&[("lq", "3 of 3"), ("tm", "Done")]);
-    window.click("start:skip");
-    assert_eq!((done(&window).join(" ").as_str(), seen(&window).as_str()), ("play sync voice", "0.4.0"));
+    assert_eq!((done(&window).join(" ").as_str(), seen(&window).as_str()), ("play sync voice seminar", "0.4.0"));
     assert_eq!(window.hands.shell.page(), PageId::Format, "and the page is where it was");
 }
 
@@ -519,7 +524,7 @@ fn the_speech_model_is_fetched_from_its_step_or_typing_is_enough() {
         start::show(&mut window.hands.app, vec![StartStep::Voice, StartStep::Look], 0);
         window.settled();
         assert!(window.says("Duel by keys and voice") && window.says("Download 147 MB"));
-        window.click("ai:voice:model:0");
+        window.click("voice:model:0");
         assert!(
             window.says("Download 77 MB") && window.says("Quickest, English only; fine for short commands. 77 MB.")
         );
@@ -538,4 +543,13 @@ fn the_speech_model_is_fetched_from_its_step_or_typing_is_enough() {
     window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
     offered(&mut window, false);
     assert_eq!(listed(&window), ["Every device"]);
+    // A seminar's step is the same choice in its own words.
+    let mut window = desk();
+    let mouth = Mouth::given(&mut window.hands.app);
+    mouth.kept().lacks = true;
+    start::show(&mut window.hands.app, vec![StartStep::Seminar], 0);
+    window.settled();
+    assert!(window.says("Teach Ai in a seminar") && window.mentions("Your voice is written out on this computer"));
+    window.click("start:types");
+    assert!(!hearing::fetching(&window.hands.app) && done(&window) == ["seminar"]);
 }

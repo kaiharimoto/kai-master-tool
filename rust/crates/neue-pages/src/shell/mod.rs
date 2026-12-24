@@ -54,6 +54,7 @@ pub(crate) use pointer::{MOUSE_SLOP, SWIPE, WALL};
 pub use waker::Waker;
 
 use crate::ai::panel;
+use crate::ai::seminar::recording;
 use crate::builder::Form;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
@@ -296,6 +297,7 @@ impl Shell {
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
         layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
         layers.extend(meter::draw(kit, app));
+        layers.extend(recording::bar(kit, app));
         layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
         let window = match layers.len() {
             1 => layers.remove(0),
@@ -545,6 +547,7 @@ impl Shell {
         }
         app.follow_builder();
         outcome.redraw |= app.follow_rules();
+        outcome.redraw |= recording::follow(app, self.on);
     }
 
     /// After the window is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.

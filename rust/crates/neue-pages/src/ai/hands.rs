@@ -386,7 +386,8 @@ pub fn plays(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
 
 /// When it next does; none while nothing plays, or the panel is put away.
 pub fn wakes(app: &App) -> Option<i64> {
-    demo::due(app).filter(|_| open(app))
+    let demo = demo::due(app).filter(|_| open(app));
+    demo.into_iter().chain(seminar::recording::wakes(app)).min()
 }
 
 /// The keys let go of the panel's field, the name kept if it was being written.
@@ -637,7 +638,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::ABOUT => tune::ask_about(app),
         panel::MODEL => open_settings(app),
         panel::CREW => crew::start::open(app, None),
-        panel::SEMINAR => seminar::start::open(app),
+        panel::SEMINAR => seminar::recording::toggle(app),
         panel::CONTEXT => open_context(app),
         panel::READ => read_guide(app),
         panel::PICTURE => app.asked.push(Ask::ChoosePicture),
@@ -737,7 +738,7 @@ fn choose_row(app: &mut App, at: usize) {
             "Start a Swarm" => crew::start::open(app, None),
             "About you" => tune::ask_about(app),
             "Read the deck guide" => page::open(app, None),
-            "Record a seminar" => seminar::start::open(app),
+            "Record a seminar" | "Stop seminar" => seminar::recording::toggle(app),
             "Read past seminars" => seminar::list::open(app),
             _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),
         },

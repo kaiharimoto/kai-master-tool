@@ -23,6 +23,7 @@ use skia_safe::textlayout::TextAlign;
 use super::answer::Sheet;
 use super::hearing::Hearing;
 use super::pictures;
+use super::seminar::recording;
 use super::state::{AiState, Writing};
 use super::talk::{self, Talk};
 use crate::shell::{App, keys};
@@ -301,8 +302,15 @@ impl Panel<'_> {
                 let tip = "Start a swarm: agents working at once, within a budget you set";
                 row.push(kit.action("Swarm", opens).pressing(Press::new(CREW).tip(tip, None)));
             }
-            let tip = format!("Record a seminar: talk through the deck and play it, for {} to learn from", self.name());
-            row.push(kit.action("Seminar", opens).pressing(Press::new(SEMINAR).tip(&tip, None)));
+            let records = recording::recording(self.app);
+            let (words, style, tip) = if records {
+                ("Stop seminar", ActionStyle::default(), "Stop the seminar and keep it".to_string())
+            } else {
+                let name = self.name();
+                let tip = format!("Record a seminar: talk through the deck and play it, for {name} to learn from");
+                ("Seminar", opens, tip)
+            };
+            row.push(kit.action(words, style).pressing(Press::new(SEMINAR).tip(&tip, None)));
         }
         let mut ends = Vec::new();
         if self.groups() {

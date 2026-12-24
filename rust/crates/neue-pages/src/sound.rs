@@ -7,8 +7,9 @@
 
 use std::sync::Arc;
 
+use neue_core::ai::seminar::seminar_listening::Raw;
 use neue_core::ai::voice::voice_model::VoiceModel;
-use neue_sound::mic::{Hold, Mic, Owner};
+use neue_sound::mic::{Hold, Mic, Owner, Turn};
 use neue_sound::speaker::{self, NoSpeaker, Playing, Speaker};
 use neue_sound::{Ask, Heard, Voice};
 
@@ -158,6 +159,37 @@ impl Sound {
             voice.listen(&ask, turn, &mut |heard| tell.say(heard));
         });
         Ok(Listening { hold, work: work.map_err(Deaf::Failed)? })
+    }
+
+    /// `owner`'s turn at the microphone for as long as the hold is kept, to open it by itself: a seminar's, which is recorded and
+    /// not listened to. Whoever listened before stops, and is told.
+    ///
+    /// # Errors
+    ///
+    /// Who keeps it.
+    pub fn keep(&self, owner: Owner) -> Result<(Hold, Turn), Owner> {
+        self.mic.take(owner)
+    }
+
+    /// Whether a seminar's sound can be written out here (`SeminarSpeech.canTranscribe`).
+    pub fn writes_seminars(&self) -> bool {
+        self.voice.as_ref().is_some_and(|voice| voice.writes_seminars())
+    }
+
+    /// A window of a seminar's sound written out: it takes as long as it takes, and is never called by the window.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not, in words.
+    pub fn segments(
+        &self,
+        model: VoiceModel,
+        samples: &[f32],
+        hints: &str,
+        language: &str,
+    ) -> Result<Vec<Raw>, String> {
+        let voice = self.voice.as_ref().ok_or("There is no speech model here")?;
+        voice.segments(model, samples, hints, language)
     }
 
     /// Whoever listens stops, and what they heard is written out (`Voice.stopListening`).

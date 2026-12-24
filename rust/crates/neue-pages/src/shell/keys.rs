@@ -16,6 +16,7 @@ use super::palette::{self, Palette};
 use super::rail::turned_by;
 use super::{Shell, not_here};
 use crate::ai::hands;
+use crate::ai::seminar::recording;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
 
@@ -332,9 +333,8 @@ impl Shell {
             DeskAction::AiPanel => hands::toggle(app),
             DeskAction::AiVoice => crate::ai::hearing::speak(app),
             DeskAction::AiTalk => crate::ai::hearing::talk(app),
-            DeskAction::SeminarRecord => crate::ai::seminar::start::open(app),
-            // There is no moment to mark while none is recorded, and none is yet.
-            DeskAction::SeminarMark => {}
+            DeskAction::SeminarRecord => recording::toggle(app),
+            DeskAction::SeminarMark => recording::mark(app),
             _ => return self.asked(app, drawn, action),
         }
         Outcome::done()

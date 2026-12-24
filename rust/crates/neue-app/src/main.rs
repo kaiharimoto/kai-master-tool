@@ -842,6 +842,7 @@ fn reaching_out(
         }),
     );
     backups::opened(app);
+    neue_pages::ai::seminar::recording::opened(app);
     // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());

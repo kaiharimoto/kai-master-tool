@@ -24,6 +24,7 @@ use neue_pages::ai::AiState;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
 use neue_pages::ai::hearing;
+use neue_pages::ai::seminar;
 use neue_pages::library::{civil, fixed};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, Note};
@@ -114,7 +115,7 @@ const UNITS: &str = "Heavy Swarm: ";
 
 /// What of Kotlin's list (`restartBlockers`) is here, in its order and its words: `tests/waits.rs` holds it to that list, with
 /// what is not here yet named beside why. Something new that a restart would cut short is a line in both.
-const WORK: [Work; 21] = [
+const WORK: [Work; 22] = [
     ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running)),
     (SWARM, |app| !crews::at_work(app).is_empty()),
     (UNITS, |app| crews::units_at_work(app).is_some()),
@@ -130,6 +131,7 @@ const WORK: [Work; 21] = [
     ("an Ai vs Ai match", |app| app.held::<Duels>().is_some_and(|d| d.matches.running())),
     ("a review of a duel", |app| app.held::<Duels>().is_some_and(Duels::reviewing)),
     ("a series with the brain and without", |app| app.held::<Duels>().is_some_and(|d| d.pairs.running())),
+    ("a seminar recording", seminar::recording::recording),
     ("a take recording or rendering", |app| present::takes::recording(app) || present::takes::renders(app)),
     ("a backup", |app| backups::working(app).is_some()),
     ("a sync", sync::running),

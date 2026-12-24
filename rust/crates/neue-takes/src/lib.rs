@@ -7,6 +7,7 @@
 //! - [`microphone`] is the microphone open, its level, and its sound in step with the take's clock;
 //! - [`phone`] is a phone's camera, microphone and encoder, which Java has;
 //! - [`frames`] is the camera's pictures, each at its moment on the take's clock;
+//! - [`sixteen`] is a seminar's sound kept small;
 //! - [`sound`] is what the microphone heard, written and read back by the video's frames;
 //! - [`video`] is a take's video being written, and the camera of a take read back for it.
 //!
@@ -18,6 +19,7 @@ pub mod frames;
 pub mod microphone;
 pub mod phone;
 pub mod program;
+pub mod sixteen;
 pub mod sound;
 pub mod store;
 pub mod video;

@@ -1,10 +1,13 @@
 //! The seminars kept (`seminar/Seminars.kt`), what the person did and said while they taught a deck: the text under
 //! `ai/seminars`, which travels with the decks, and the sound and the duels under `seminar-audio`, this computer's alone.
-//! Recording one and writing its sound out are not here yet. Nothing is swept here either: only the person's own press
-//! deletes one, and the app that records them lets go of a sound whose text is gone.
+//! One is recorded in [`recording`] and written out in [`writing`]; [`kept`] is where they are kept, and lets go of a sound whose
+//! text is gone.
 
+mod kept;
 pub mod list;
+pub mod recording;
 pub mod start;
+mod writing;
 
 use neue_core::ai::seminar::seminar::{DONE, PARTIAL, Seminar};
 use neue_core::ai::seminar::{seminar as paths, seminar_codec, seminar_recovery};

@@ -1,6 +1,6 @@
 //! The seminars kept (`SeminarsDialog`), each with its length, where it stands and what can be done with it, and one read as
 //! Ai reads it (`SeminarReader`): what was said and done in the order of its clock, its duels a press away. Deleting one asks
-//! again first. Writing one out and teaching Ai from it are not here yet, and say so.
+//! again first. Teaching Ai from it is not here yet, and says so.
 
 use std::rc::Rc;
 
@@ -13,11 +13,14 @@ use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
+use super::recording::{self, Recorder};
+use super::writing::{self, Writing};
 use super::{Entry, called, clock, day, delete, read_all, start, state};
 use crate::ai::lazy::Lazy;
 use crate::pages::duel::duels::Duels;
 use crate::shell::{After, App, Dialog, PageId};
-use crate::work::{Came, Work};
+use crate::sound::Sound;
+use crate::work::{Came, Tell, Work};
 
 const CLOSE: &str = "ai:seminars:close";
 const RECORD: &str = "ai:seminars:record";
@@ -26,6 +29,7 @@ const TEACH: &str = "ai:seminars:teach";
 /// What each action of a seminar begins with, then its deck and its id; and a duel's of the one read, then the duel's id.
 const READ: &str = "ai:seminars:read:";
 const WRITE: &str = "ai:seminars:write:";
+const STOP: &str = "ai:seminars:stop:";
 const SOUND: &str = "ai:seminars:sound:";
 const DELETE: &str = "ai:seminars:delete:";
 const REALLY: &str = "ai:seminars:really:";
@@ -47,6 +51,8 @@ struct Seminars {
     /// The one being read, and its lines.
     open: Option<(Seminar, Rc<Vec<String>>)>,
     place: Rc<Lazy>,
+    /// What the recorder had counted to as they were read.
+    changed: u64,
 }
 
 /// The list opened.
@@ -69,7 +75,9 @@ fn show(app: &mut App, asked: Option<String>) {
         confirming: None,
         open: None,
         place: Rc::default(),
+        changed: 0,
     };
+    app.with(|own: &mut Recorder, _| seminars.changed = own.changed);
     seminars.reread(app);
     app.open_dialog(seminars);
 }
@@ -81,7 +89,11 @@ fn key(s: &Seminar) -> (String, String) {
 impl Seminars {
     fn reread(&mut self, app: &App) {
         let Some(root) = app.folder.clone() else { return };
-        self.reading = Work::begin("ai-seminars", app.waker.clone(), move |_, tell| tell.say(read_all(&root))).ok();
+        let kept = app.held::<Recorder>().and_then(Recorder::kept_here);
+        let does = move |_: &_, tell: &Tell<Vec<Entry>>| {
+            tell.say(kept.map_or_else(|| read_all(&root), |kept| kept.read_all()));
+        };
+        self.reading = Work::begin("ai-seminars", app.waker.clone(), does).ok();
     }
 
     /// `s` read from its beginning.
@@ -106,26 +118,45 @@ impl Seminars {
         ];
         let act = |says: &str, of: &str| kit.action(says, plain).pressing(Press::new(name(of)));
         let mut ways = vec![act("Read", READ)];
-        if e.sound > 0 {
+        let own = app.held::<Recorder>();
+        let writing = own.and_then(|own| own.writing.as_ref());
+        let mine = writing.filter(|writing| writing.id == s.id);
+        // Nothing of it goes while something is still being written for it.
+        let bound =
+            recording::records(app, &s.id) || own.is_some_and(|own| own.prepares(&s.deck, &s.id)) || mine.is_some();
+        if mine.is_some() {
+            ways.push(act("Stop", STOP));
+        } else if e.sound > 0 && app.held::<Sound>().is_some_and(Sound::writes_seminars) {
             let (says, tip) = match s.transcription.state.as_str() {
                 DONE => ("Write out again", "Write it out again from the start, with the model and language set now"),
                 PARTIAL => ("Go on writing out", "Write out what you said, on this computer"),
                 _ => ("Write out", "Write out what you said, on this computer"),
             };
-            ways.push(kit.action(says, plain).pressing(Press::new(name(WRITE)).tip(tip, None)));
+            let busy = writing.is_some() || bound;
+            let why =
+                "Its sound is being prepared, another seminar is being written out, or this one is still recording";
+            let press = Press::new(name(WRITE)).tip(tip, None).unless(busy, Some(why));
+            ways.push(kit.action(says, ActionStyle { disabled: busy, ..plain }).pressing(press));
+        }
+        if e.sound > 0 {
             let tip = "Delete the sound from this computer; the text is kept";
-            ways.push(kit.action("Delete sound", plain).pressing(Press::new(name(SOUND)).tip(tip, None)));
+            let press = Press::new(name(SOUND)).tip(tip, None).unless(bound, None);
+            let style = ActionStyle { disabled: bound, ..plain };
+            ways.push(kit.action("Delete sound", style).pressing(press));
         }
         if self.confirming.as_ref() == Some(&key(s)) {
             let primary = ActionStyle { primary: true, ..plain };
             ways.push(kit.action("Delete it for good", primary).pressing(Press::new(name(REALLY))));
             ways.push(act("Keep it", KEEP));
         } else {
-            ways.push(act("Delete", DELETE));
+            let style = ActionStyle { disabled: bound, ..plain };
+            ways.push(kit.action("Delete", style).pressing(Press::new(name(DELETE)).unless(bound, None)));
         }
+        let stands =
+            mine.map_or_else(|| state(s, e.sound > 0), |writing| format!("Writing out \u{b7} {}", writing.so_far()));
         let parts = vec![
             Node::row(kit.px(10.0), Bias::CENTER, head),
-            kit.words(&state(s, e.sound > 0), false, true),
+            kit.words(&stands, false, true),
             Node::flow(0, Along::Start, 0, ways).outside(vec![kit.flush_start()]),
         ];
         Node::column(0, Bias::START, parts).with(Modifier::FillMaxWidth)
@@ -194,8 +225,23 @@ impl Seminars {
     }
 
     fn deletes(&mut self, app: &mut App, s: &Seminar, sound_only: bool) {
-        let gone = app.folder.as_ref().is_some_and(|root| delete(root, s, sound_only));
         self.confirming = None;
+        let own = app.held::<Recorder>();
+        if recording::records(app, &s.id) || own.is_some_and(|own| own.prepares(&s.deck, &s.id)) {
+            return;
+        }
+        let kept = recording::kept(app);
+        if let Some(kept) = kept.as_ref().filter(|_| !sound_only) {
+            kept.forget(&s.deck, Some(&s.id));
+        }
+        // One being written out reads its sound to the end of a window before it hears that it is to stop.
+        let of = |writing: &mut Writing| writing.id == s.id;
+        drop(app.with(|own: &mut Recorder, _| own.writing.take_if(of)));
+        let gone = match (kept, &app.folder) {
+            (Some(kept), _) => kept.delete(s, sound_only),
+            (None, Some(root)) => delete(root, s, sound_only),
+            (None, None) => false,
+        };
         app.note(match (gone, sound_only) {
             (false, _) => "The seminar could not be deleted",
             (true, true) => "The seminar's sound is deleted; its text is kept",
@@ -216,7 +262,7 @@ impl Dialog for Seminars {
                 format!("{} \u{b7} {} \u{b7} {}", clock(s.duration_ms), day(app, s.started_at), state(s, true))
             }
             None => format!(
-                "What you did and said, recorded for {} to learn from. The text travels with your decks; the sound stays on \
+                "What you did and said, recorded for {} to learn from. The text travels with your decks; the sound bound on \
                  this computer.",
                 app.settings().ai.name
             ),
@@ -254,7 +300,7 @@ impl Dialog for Seminars {
         let primary = ActionStyle { primary: true, ..plain };
         let Some((s, _)) = &self.open else {
             let mut out = vec![kit.action("Close", plain).pressing(Press::new(CLOSE))];
-            if !app.android {
+            if !app.android && !recording::recording(app) {
                 let opens = ActionStyle { opens: true, ..primary };
                 out.push(kit.action("Record a seminar", opens).pressing(Press::new(RECORD)));
             }
@@ -287,10 +333,12 @@ impl Dialog for Seminars {
                     return After::Closes;
                 }
             }
-            _ if name.starts_with(WRITE) => app.missing("Writing a seminar out"),
+            _ if name.starts_with(STOP) => writing::stop(app),
             _ => {
                 if let Some(s) = self.at(name, READ).map(|e| e.seminar.clone()) {
                     self.opens(s);
+                } else if let Some(s) = self.at(name, WRITE).map(|e| e.seminar.clone()) {
+                    writing::begin(app, &s.deck, &s.id, s.transcription.state == DONE);
                 } else if let Some(s) = self.at(name, SOUND).map(|e| e.seminar.clone()) {
                     self.deletes(app, &s, true);
                 } else if let Some(s) = self.at(name, REALLY).map(|e| e.seminar.clone()) {
@@ -315,11 +363,20 @@ impl Dialog for Seminars {
         (list == LINES).then(|| self.place.scrolled(pixels))
     }
 
-    fn lives(&mut self, _: &mut App, _: bool, _: i64) -> bool {
+    fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
+        let changed = app.held::<Recorder>().map_or(self.changed, |own| own.changed);
+        if changed != self.changed && self.reading.is_none() {
+            self.changed = changed;
+            self.reread(app);
+        }
         match self.reading.as_ref().and_then(Work::next) {
             Some(Came::Found(entries)) => (self.entries, self.died) = (entries, false),
             Some(Came::Died(_)) => self.died = true,
-            _ => return false,
+            Some(Came::Over) => {
+                self.reading = None;
+                return false;
+            }
+            None => return false,
         }
         self.read = true;
         let asked = self.asked.take();

@@ -130,6 +130,18 @@ fn add(app: &mut App, id: CardId, side: bool) {
     }
 }
 
+/// A seminar's, which is recorded on a desk alone.
+fn seminars(app: &App) -> Vec<Command> {
+    let records = crate::ai::seminar::recording::recording(app);
+    let says = if records { "Stop the seminar and keep it" } else { "Record a seminar" };
+    let record =
+        Command::action("Seminar", says, DeskAction::SeminarRecord).also(&["record", "teach", "lesson", "explain"]);
+    let kept = "Seminars: read, write out or delete the ones kept";
+    let kept = Command::new("Seminar", kept, crate::ai::seminar::list::open).also(&["transcribe", "recordings"]);
+    let mark = records.then(|| Command::action("Seminar", "Mark this moment", DeskAction::SeminarMark));
+    std::iter::once(record).chain(mark).chain([kept]).collect()
+}
+
 /// The deck's, the pool's and the window's own rows, in Kotlin's order.
 fn rest(app: &App) -> Vec<Command> {
     let (settings, state) = (app.settings(), &app.builder);
@@ -217,19 +229,7 @@ fn rest(app: &App) -> Vec<Command> {
     }
     rows.push(Command::new("App", "Refresh the card pool", |app: &mut App| offline::update(app)));
     if !touch {
-        // A seminar is recorded on a desk alone.
-        rows.push(
-            act("Seminar", "Record a seminar", DeskAction::SeminarRecord)
-                .also(&["record", "teach", "lesson", "explain"]),
-        );
-        rows.push(
-            Command::new(
-                "Seminar",
-                "Seminars: read, write out or delete the ones kept",
-                crate::ai::seminar::list::open,
-            )
-            .also(&["transcribe", "recordings"]),
-        );
+        rows.extend(seminars(app));
     }
     rows
 }

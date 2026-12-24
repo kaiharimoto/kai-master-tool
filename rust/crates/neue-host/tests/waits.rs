@@ -559,7 +559,7 @@ fn renders(desk: &mut Desk) {
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 23] = [
+const BEGUN: [(&str, Begins); 24] = [
     ("Ai is answering in the panel", answers),
     ("swarm ", |desk| works(desk, 1, 0)),
     ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
@@ -594,6 +594,11 @@ const BEGUN: [(&str, Begins); 23] = [
     ("a series with the brain and without", |desk| {
         desk.app().go(PageId::Duel, None);
         desk.app().with(|d: &mut Duels, _| d.pairs.playing = Some("a series".into()));
+    }),
+    ("a seminar recording", |desk| {
+        desk.app().builder.deck_id = Some("made-up".into());
+        desk.host.dispatch(Input::Chosen(DeskAction::SeminarRecord));
+        desk.press("ai:seminar:start");
     }),
     ("a take recording or rendering", records),
     ("a take recording or rendering", renders),
@@ -650,7 +655,7 @@ fn kotlin_sources() -> BTreeMap<PathBuf, String> {
 
 /// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
 /// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 12] = [
+const NOT_HERE: [(&str, Not); 11] = [
     ("Ai's test scores", Not::Said("ai/trust.rs", r#"app.missing("Asking a model the questions")"#)),
     ("a trial of the lab", Not::Named("Labs.kt")),
     ("a Gameplay Mapper run", Not::Said("pages/mod.rs", "Unported(PageId::Mapper)")),
@@ -668,7 +673,6 @@ const NOT_HERE: [(&str, Not); 12] = [
     ("the playbook's series", Not::Named("PlaybookSeries.kt")),
     ("the ladder", Not::Said("ai/trust.rs", r#""The app's own search, on its ladder", reading(not_here)"#)),
     ("the Lounge is open", Not::Named("LoungeCenter.kt")),
-    ("a seminar recording", Not::Said("ai/seminar/start.rs", r#"app.missing("Recording a seminar")"#)),
 ];
 
 fn crates() -> PathBuf {

@@ -1128,6 +1128,7 @@ impl Host {
     /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. Kotlin's
     /// desktop loses a deck changed within Auto save's second and a half of the close.
     pub fn closing(&mut self) {
+        neue_pages::ai::seminar::recording::closing(&mut self.app);
         if self.app.builder.prefs.auto_save {
             self.save();
         }

@@ -55,7 +55,7 @@ const ABSENT: &str = "Not in this version yet. The app you have now has it.";
 fn arrived(step: StartStep) -> Option<&'static str> {
     match step {
         StartStep::Look | StartStep::Play | StartStep::Decks => Some("0.0.0"),
-        StartStep::Sync | StartStep::Voice => Some("0.4.0"),
+        StartStep::Sync | StartStep::Voice | StartStep::Seminar => Some("0.4.0"),
         _ => None,
     }
 }
@@ -70,18 +70,19 @@ fn here(step: StartStep) -> bool {
 /// version has not got yet is not said to be ready: someone new hears of it.
 fn state(app: &App) -> StartState {
     let (settings, hand_held) = (app.settings(), app.android);
+    let writes_out = hand_held || app.held::<Sound>().is_some_and(|sound| sound.writes_out(hearing::model(app)));
     StartState {
         has_decks: app.library.as_ref().is_some_and(|library| neue_store::decks::has_any(library).unwrap_or(false)),
         sync_on: settings.sync.service != "off",
         ai_enabled: settings.ai.enabled,
         ai_connected: settings.ai.connection().is_some(),
         art_settled: !settings.hd_art,
-        voice_ready: hand_held || app.held::<Sound>().is_some_and(|sound| sound.writes_out(hearing::model(app))),
+        voice_ready: writes_out,
         world_ready: hand_held || settings.world.python,
         rules_chosen: settings.genesys || !kotlin::is_blank(&settings.legal_as_of),
         record_ready: settings.record.chosen,
         lounge_ready: hand_held,
-        seminar_ready: hand_held,
+        seminar_ready: writes_out,
     }
 }
 
@@ -362,7 +363,7 @@ impl Sheet<'_> {
             }
             // As wide as the step's own column.
             StartStep::Sync => self.setup.sync.draw(self.kit, self.app, self.px(600.0)),
-            StartStep::Voice => self.speech(),
+            StartStep::Voice | StartStep::Seminar => self.speech(step),
             step => {
                 let mut said = self.told(step);
                 // As tall as the choice it stands for.
@@ -372,18 +373,28 @@ impl Sheet<'_> {
         }
     }
 
-    /// Command mode, by typing and by voice, and the speech model it is spoken with.
-    fn speech(&self) -> Node {
-        let mut parts = self.told(StartStep::Voice);
-        parts.push(self.ink(
-            "Your words are written out on this computer, never sent anywhere. That needs a speech model, downloaded once.",
-        ));
+    /// Command mode, by typing and by voice, or a seminar: each with the speech model it is spoken with.
+    fn speech(&self, step: StartStep) -> Node {
+        let seminar = step == StartStep::Seminar;
+        let mut parts = self.told(step);
+        let what = if seminar { "Your voice is" } else { "Your words are" };
+        parts.push(self.ink(&format!(
+            "{what} written out on this computer, never sent anywhere. That needs a speech model, downloaded once."
+        )));
         parts.push(voice::choice(self.kit, self.app));
         parts.push(self.actions(vec![
             self.action(FETCH, &voice::download(self.app), false),
-            self.action(TYPES, "Typing is enough", false),
+            self.action(TYPES, if seminar { "Later" } else { "Typing is enough" }, false),
         ]));
-        parts.push(self.quiet("Fast is quickest for short commands. Holding M without the model asks again."));
+        let then = if seminar {
+            let name = &self.app.settings().ai.name;
+            format!(
+                "Record one from the palette or {name}'s panel; Settings \u{203a} Assistant \u{203a} Seminars has the rest."
+            )
+        } else {
+            "Fast is quickest for short commands. Holding M without the model asks again.".to_string()
+        };
+        parts.push(self.quiet(&then));
         self.column(16.0, parts)
     }
 

@@ -197,7 +197,7 @@ fn deaf(app: &mut App, why: &str) {
 
 /// `listen(send)`: the level as it goes, and the words into the box after what is there.
 fn listen(app: &mut App, sends: bool) {
-    if app.held::<Hearing>().is_some_and(|h| h.speaking.is_some()) {
+    if !app.settings().ai.enabled || app.held::<Hearing>().is_some_and(|h| h.speaking.is_some()) {
         return;
     }
     let wanted = model(app);
@@ -277,11 +277,12 @@ pub(crate) fn mic_taken(app: &mut App) {
     app.with(|h: &mut Hearing, app| h.hush(app));
 }
 
-/// Ai turned off: nothing listens for it or is read out.
+/// Ai turned off, whichever way: nothing listens for it, is read out or is fetched for it. What the table asked for stays.
 pub(super) fn off(app: &mut App) {
     if app.held::<Hearing>().is_some() {
         app.with(|h: &mut Hearing, app| {
             (h.talk, h.speaking, h.mouth, h.level) = (false, None, Mouth::Shut, 0.0);
+            h.coming = h.coming.take().filter(|coming| coming.for_duel);
             h.hush(app);
         });
     }
@@ -297,7 +298,7 @@ pub(crate) fn ask_model(app: &mut App, for_duel: bool) {
 /// `downloadVoiceModel()`: the speech model fetched. Once it is here the microphone opens, or, for the table, it is made
 /// ready for the next hold.
 pub(crate) fn fetch(app: &mut App, for_duel: bool) {
-    if fetching(app) {
+    if fetching(app) || !(for_duel || app.settings().ai.enabled) {
         return;
     }
     let (model, waker) = (model(app), app.waker.clone());
@@ -317,6 +318,11 @@ fn unfetched(app: &mut App, why: &str) {
 pub(super) fn hear(app: &mut App) -> bool {
     if app.held::<Hearing>().is_none() {
         return false;
+    }
+    if !app.settings().ai.enabled {
+        // However it was turned off: nobody is heard with nothing on screen to say so.
+        off(app);
+        return came(app);
     }
     let heard = heard(app);
     let read = read(app);

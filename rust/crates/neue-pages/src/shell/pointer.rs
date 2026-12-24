@@ -19,6 +19,7 @@ use super::{
     After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, UPDATE, VEIL, WORK, notes, palette,
     turn,
 };
+use crate::ai::seminar::recording;
 use crate::ai::{self, AiState, hands};
 use crate::builder::IMMERSIVE_TOP;
 use crate::chessy::stage;
@@ -951,6 +952,9 @@ impl Shell {
         }
         if let Some(outcome) = stage::chose(app, name, self.hands.now) {
             return outcome;
+        }
+        if recording::chose(app, name) {
+            return Outcome::done();
         }
         if name.starts_with(MENU) {
             let row = app.menu.take().and_then(|menu| menu.row(name).and_then(|row| row.does.clone()));
