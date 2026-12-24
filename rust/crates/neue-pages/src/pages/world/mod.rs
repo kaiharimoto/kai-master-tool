@@ -62,7 +62,6 @@ pub use phone::on_screen;
 pub use taskbar::{cells as taskbar_cells, clock_words, run_words};
 pub use terminal::summary as terminal_summary;
 
-use crate::ai::cards::Names;
 use crate::desk::{Input, Outcome, Wheel};
 use crate::fingers::FingerPhase;
 use crate::parts::{self, Writing, Wrote};
@@ -191,8 +190,6 @@ pub(super) struct World {
     held: app_hands::Held,
     /// The pictures of the world's boards.
     pictures: boards::Pictures,
-    /// The cards its words have named.
-    names: Names,
     /// How tall the rows of the long lists are.
     lazy: lazy::Lazy,
     /// The form of Instruments.
@@ -230,7 +227,6 @@ impl Default for World {
             code_wide: Cell::new((0, 0)),
             held: app_hands::Held::default(),
             pictures: boards::Pictures::default(),
-            names: Names::default(),
             lazy: lazy::Lazy::default(),
             study: studies::Study::default(),
             contents: None,

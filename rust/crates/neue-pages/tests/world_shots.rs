@@ -103,8 +103,8 @@ fn a_board_that_is_not_drawn_says_why() {
     assert_eq!(says("chart", "{}", as_it_is), [not, "a chart needs labels"]);
     let newer = ["Made by a newer version of the app: update to see this board."];
     assert_eq!(says("hologram", "{}", as_it_is), newer);
-    let words = says("markdown", "# Words", as_it_is);
-    assert!(words.len() == 1 && words[0].contains("A board of words, cards or a line of play"), "{words:?}");
+    assert_eq!(says("markdown", "# Words\n\nOf **mine**.", as_it_is), ["Words", "Of mine."]);
+    assert_eq!(says("line", "Normal Summon a lamp", as_it_is), ["01", "Normal Summon a lamp"]);
     // A stat of blanks is its number alone.
     assert_eq!(says("stat", r#"{"value":"12","label":" ","detail":" "}"#, as_it_is), ["12"]);
     // A table's heads are capitals, but for Ai's name while there is an Ai.
