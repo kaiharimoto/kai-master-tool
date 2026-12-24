@@ -20,6 +20,8 @@ use super::{Operated, shell_refusal, trimmed};
 use crate::center::Center;
 use crate::desk::{CrewRuns, CrewWrites};
 
+/// `RUNS`: the calls that begin a run of Ai's.
+const RUNS: [&str; 3] = ["start", "open", "resume"];
 const NO_CREWS: &str = "No crew runs in this app: nothing was done.";
 const NO_SWARM: &str = "Heavy Swarm does not run in this app: nothing was decided.";
 /// How a write kept unverified says so in its journal (`OperatorKeep`).
@@ -38,6 +40,12 @@ impl Center {
     pub(super) fn crew(&self, input: &Object) -> Operated {
         let op = needs(input, "op", "op is required.")?;
         let conversation = |words: &str| needs(input, "conversation", words);
+        // What begins a run waits for the person to turn Ai on; a stop, an answer and a review never do.
+        if RUNS.contains(&op) {
+            self.in_window(|host| {
+                if host.app.settings().ai.enabled { Ok(String::new()) } else { Err("Ai is off in this app.".to_string()) }
+            })?;
+        }
         match op {
             "start" => self.start_crew(input),
             "stop" => {
@@ -51,8 +59,8 @@ impl Center {
             }
             "open" => {
                 let c = conversation("open needs a conversation.")?;
-                self.no_shell("Taking a crew up again")?;
                 let crews = runs(self)?;
+                self.no_shell("Taking a crew up again", crews.begun_on(c, None)?)?;
                 if crews.has(c) {
                     return Ok(format!("Crew {c} is already open in the app."));
                 }
@@ -66,8 +74,9 @@ impl Center {
             "resume" => {
                 let c = conversation("resume needs a conversation.")?;
                 let task = needs(input, "task", "resume needs a task.")?;
-                self.no_shell("Resuming a task")?;
-                runs(self)?.resume(c, task)?;
+                let crews = runs(self)?;
+                self.no_shell("Resuming a task", crews.begun_on(c, Some(task))?)?;
+                crews.resume(c, task)?;
                 Ok(format!("Resumed {task} in {c}."))
             }
             "answer" => {
@@ -85,7 +94,7 @@ impl Center {
     /// the builder and its web's notes, and Study with none open is refused.
     fn start_crew(&self, input: &Object) -> Operated {
         let brief = needs(input, "brief", "start needs a brief.")?.to_string();
-        self.no_shell("A crew")?;
+        self.no_shell("A crew", Vec::new())?;
         let preset = tool_spec::string(input, "preset").unwrap_or(run_profile::LOOK_ONLY).to_string();
         if !run_profile::PRESETS.contains(&preset.as_str()) {
             return Err(format!("No preset {preset}: {}.", run_profile::PRESETS.join(", ")));
@@ -147,9 +156,10 @@ impl Center {
         ))
     }
 
-    /// No run on a connection whose app has a shell of its own.
-    fn no_shell(&self, what: &'static str) -> Result<(), String> {
-        self.in_window(move |host| shell_refusal(&host.app.settings().ai, what).map_or(Ok(String::new()), Err))
+    /// No run on a connection whose app has a shell of its own: neither one a run begun now would use, nor one that what is taken up
+    /// again `began` on.
+    fn no_shell(&self, what: &'static str, began: Vec<String>) -> Result<(), String> {
+        self.in_window(move |host| shell_refusal(&host.app.settings().ai, what, &began).map_or(Ok(String::new()), Err))
             .map(drop)
     }
 

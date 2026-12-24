@@ -9,28 +9,33 @@
 //! have been brought from a backup of it. So its port is never taken ([`port_here`]), and the name a client keeps for this
 //! server is another ([`command`]).
 //!
-//! The parts that are for a later version stand where they will join: the tunnel ([`Around::want_tunnel`] says there is none),
-//! and Ai's word to Claude with the lock it holds, whose store is read with the inbox already.
+//! The part that is for a later version stands where it will join: Ai's word to Claude with the lock it holds, whose store is
+//! read with the inbox already.
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::thread;
 use std::time::Duration;
 
-use neue_core::json::Object;
+use neue_core::duel::lounge::lounge_probe::{Probe, Verdict};
+use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::operator::decision_log::{self, Decision, SettingChange};
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
 use neue_core::operator::operator_codes;
 use neue_core::operator::operator_digest::{self, HOUR_MS, Marks};
-use neue_core::operator::operator_door;
+use neue_core::operator::operator_door::{self, Way};
 use neue_core::operator::operator_inbox::{self, InboxMessage, READERS};
 use neue_core::operator::operator_lock::{
     self, HANDOVER_CHARS, OperatorBecause, OperatorDeliveries, Reach, Reads, Refusal,
 };
 use neue_core::operator::operator_log::{self, FILE, FOLDER, LIMIT, OperatorAlive, OperatorCall, OperatorRefusal};
+use neue_core::operator::operator_probe;
 use neue_core::operator::paired_measures::MeasuredDeck;
 use neue_core::stored::generated::OperatorPrefs;
+use neue_net::tunnel::{Ended, Line, OPERATOR, Tunnel};
+use neue_pages::lounge::center::TUNNEL;
 use neue_pages::operator::{AtDesk, View};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
@@ -45,6 +50,7 @@ use crate::operate::Kept;
 use crate::server;
 use crate::sight::Shot;
 use crate::window::Window;
+use crate::words::take;
 
 /// `TOKEN`: what it is kept as, with the app's keys.
 pub const TOKEN: &str = "operator:token";
@@ -60,6 +66,9 @@ pub const KEEP: usize = 50;
 pub const SHIPPING_PORT: i32 = 47_617;
 /// This preview's in its place.
 pub const PREVIEW_PORT: i32 = 47_619;
+
+/// `QUIET_MS`: no knock through the tunnel this long, with the door on, and it is tested from outside.
+pub const QUIET_MS: i64 = 30 * 60_000;
 
 /// How long an answer has to get out before the server that gave it closes.
 const ANSWERED: Duration = Duration::from_secs(1);
@@ -111,6 +120,10 @@ pub struct Outside {
     pub says: Arc<dyn Fn(&str) + Send + Sync>,
     /// The window, asked.
     pub window: Window,
+    /// The tunnel the Lounge's door has too; none on an app that runs none, whose operator's door stays shut.
+    pub tunnel: Option<Tunnel>,
+    /// Knocks on the person's own address, for Settings' Test: what answered, or why nothing did.
+    pub knocks: fn(&str) -> Result<(u16, String), String>,
     /// The crews' writes; none on an app that keeps none.
     pub crews: Option<Arc<dyn CrewWrites>>,
     /// The crews themselves; none on an app that runs none.
@@ -142,6 +155,12 @@ pub struct Center {
     watch: Mutex<(u64, bool)>,
     /// What was read of the inbox since the last call that acted.
     because: Mutex<OperatorBecause>,
+    /// The number Settings' Test is knocking with.
+    nonce: Mutex<Option<String>>,
+    /// When a call or a refusal last came through the tunnel, or it was last tested: either says whether the way in works.
+    knocked: AtomicI64,
+    /// Which watch over the tunnel is the current one, and whether it runs.
+    tunnel_watch: Mutex<(u64, bool)>,
     /// Between two calls that act.
     pub(crate) operating: Kept,
     /// Claude is turning it off from inside a call, whose answer is to get out first.
@@ -158,8 +177,22 @@ pub(crate) fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().concat()
+}
+
+fn fail(words: &str) -> Probe {
+    Probe { verdict: Verdict::Fail, words: words.to_string() }
+}
+
 fn path(name: &str) -> String {
     format!("{FOLDER}/{name}")
+}
+
+/// What the tunnel said to this door.
+enum Said {
+    Line(String),
+    Ended(i32),
 }
 
 /// What [`Life`] stands on in the app.
@@ -172,16 +205,39 @@ impl Around for Standing {
     }
 
     fn has_tunnel_token(&self) -> bool {
-        // The tunnel comes with the Lounge's: with no way to run one there is no token to look for, and the word is
-        // [`Around::want_tunnel`]'s.
-        true
+        let token = self.0.upgrade().and_then(|center| center.outside.secrets.get(TUNNEL));
+        token.is_some_and(|token| !kotlin::is_blank(&token))
     }
 
-    fn want_tunnel(&mut self, _era: u64) -> Result<Vec<String>, String> {
-        Err("is not in this version".to_string())
+    fn want_tunnel(&mut self, era: u64) -> Result<(), String> {
+        let center = self.0.upgrade().ok_or("the app is closing")?;
+        let tunnel = center.outside.tunnel.as_ref().ok_or("it is not in this version")?;
+        // The holder tells a door that joins what is up before it returns, and the life is held here until it has: what is
+        // said waits its turn on a thread of its own, which ends with the claim it was begun for.
+        let (says, told) = channel::<Said>();
+        let me = self.0.clone();
+        let hears = move || {
+            for said in told {
+                let Some(center) = me.upgrade() else { return };
+                match said {
+                    Said::Line(line) => held(&center.life).heard(era, &line),
+                    Said::Ended(code) => held(&center.life).ended(era, code),
+                }
+                center.shown();
+            }
+        };
+        thread::Builder::new().name("Claude's tunnel".to_string()).spawn(hears).map_err(|why| why.to_string())?;
+        let ends = says.clone();
+        let line: Line = Arc::new(move |line| _ = says.send(Said::Line(line.to_string())));
+        let ended: Ended = Arc::new(move |code| _ = ends.send(Said::Ended(code)));
+        tunnel.want(OPERATOR, &line, &ended)
     }
 
-    fn release_tunnel(&mut self) {}
+    fn release_tunnel(&mut self) {
+        if let Some(tunnel) = self.0.upgrade().as_ref().and_then(|center| center.outside.tunnel.as_ref()) {
+            tunnel.release(OPERATOR);
+        }
+    }
 
     fn alive(&mut self, port: u16) {
         if let Some(center) = self.0.upgrade() {
@@ -229,6 +285,9 @@ impl Center {
             told: AtomicBool::new(false),
             watch: Mutex::default(),
             because: Mutex::default(),
+            nonce: Mutex::default(),
+            knocked: AtomicI64::new(0),
+            tunnel_watch: Mutex::default(),
             operating: Kept::default(),
             answering: AtomicBool::new(false),
         })
@@ -266,8 +325,9 @@ impl Center {
 
     /// `apply()`: the server made to match the switches, at every launch and after every change.
     pub fn apply(&self, prefs: &OperatorPrefs) {
-        // The tunnel is not in this version, so its door is shut whatever the settings say.
-        let prefs = &OperatorPrefs { port: port_here(prefs.port), door: false, ..prefs.clone() };
+        // With no tunnel here the door is shut whatever the settings say.
+        let door = prefs.door && self.outside.tunnel.is_some();
+        let prefs = &OperatorPrefs { port: port_here(prefs.port), door, ..prefs.clone() };
         *held(&self.prefs) = prefs.clone();
         if !prefs.on && self.answering.swap(false, Ordering::SeqCst) {
             // Nobody more comes in from here on, and the server closes once the call that turned it off is answered.
@@ -295,6 +355,7 @@ impl Center {
             self.tell_launch();
         }
         self.watch_check_ins(prefs.on);
+        self.watch_tunnel(prefs.on && prefs.door);
     }
 
     /// `applySoon()`: made to match a second from now what the switches then are.
@@ -327,6 +388,7 @@ impl Center {
         let prefs = OperatorPrefs { on: false, ..held(&self.prefs).clone() };
         held(&self.life).apply(&prefs);
         held(&self.watch).1 = false;
+        held(&self.tunnel_watch).1 = false;
     }
 
     /// The port it is open on.
@@ -349,7 +411,7 @@ impl Center {
     fn kept_fresh(&self) -> Option<String> {
         let mut bytes = [0; 32];
         getrandom::fill(&mut bytes).ok()?;
-        let fresh = bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().concat();
+        let fresh = hex(&bytes);
         self.outside.secrets.put(TOKEN, &fresh).ok().map(|()| fresh)
     }
 
@@ -519,7 +581,12 @@ impl Center {
             return;
         }
         let _writing = held(&self.writing);
-        let kept = match self.to_change(decision_log::FILE) {
+        // One half written holds what nobody could tell again, so it is left as it is too.
+        let whole = |text: Option<String>| match &text {
+            Some(it) if !matches!(json::parse(it), Ok(Element::Object(_))) => Err("the file does not read".to_string()),
+            _ => Ok(text),
+        };
+        let kept = match self.to_change(decision_log::FILE).and_then(whole) {
             Ok(text) => decision_log::read_changes(text.as_deref()),
             Err(why) => {
                 return self.says(&format!("Claude at your desk: Claude's settings changes were not kept: {why}"));
@@ -605,6 +672,105 @@ impl Center {
         format!("{day} {:02}:{:02}", minute / 60, minute % 60)
     }
 
+    // ---- the tunnel --------------------------------------------------------------------------------------------------
+
+    /// `test()`: this computer knocks on its own address, out through the internet and back in through the tunnel, on a
+    /// thread of its own.
+    pub fn test(&self) {
+        let center = self.me.clone();
+        let tests = move || {
+            if let Some(center) = center.upgrade() {
+                center.tested();
+            }
+        };
+        if thread::Builder::new().name("Claude's door, tested".to_string()).spawn(tests).is_err() {
+            self.change(|view| view.check = Some(fail("The check could not begin. Try again in a moment.")));
+        }
+    }
+
+    /// The same, waited for. What it found; none where one is under way already.
+    fn tested(&self) -> Option<Probe> {
+        let prefs = held(&self.prefs).clone();
+        let mut bytes = [0; 12];
+        let nonce = getrandom::fill(&mut bytes).ok().map(|()| hex(&bytes));
+        let url = nonce.as_deref().and_then(|nonce| operator_probe::url(&prefs.hostname, nonce));
+        let refused = if url.is_none() {
+            Some("Type the hostname Cloudflare carries to this desk first, such as desk.labrynth.info.")
+        } else if !held(&self.life).running() {
+            Some("Turn on Let Claude work in this app first: the check knocks on its door.")
+        } else {
+            None
+        };
+        if let Some(why) = refused {
+            let probe = fail(why);
+            self.change(|view| view.check = Some(probe.clone()));
+            return Some(probe);
+        }
+        let (nonce, url) = nonce.zip(url)?;
+        {
+            let mut pending = held(&self.nonce);
+            if pending.is_some() {
+                return None;
+            }
+            *pending = Some(nonce.clone());
+        }
+        self.change(|view| (view.checking, view.check) = (true, None));
+        let came = (self.outside.knocks)(&url);
+        *held(&self.nonce) = None;
+        let (status, body, error) = match &came {
+            Ok((status, body)) => (Some(i32::from(*status)), Some(body.as_str()), None),
+            Err(why) => (None, None, Some(why.as_str())),
+        };
+        let probe = operator_probe::read(status, body, error, &nonce, &prefs.hostname, prefs.port);
+        self.change(|view| (view.checking, view.check) = (false, Some(probe.clone())));
+        Some(probe)
+    }
+
+    /// `watchTunnel()`: every half hour while the door is on, the tunnel looked at beyond its process.
+    fn watch_tunnel(&self, on: bool) {
+        let mine = {
+            let mut watch = held(&self.tunnel_watch);
+            if on && !watch.1 {
+                watch.0 += 1;
+                watch.1 = true;
+                Some(watch.0)
+            } else {
+                watch.1 &= on;
+                None
+            }
+        };
+        let Some(mine) = mine else { return };
+        self.knocked.fetch_max((self.outside.now)(), Ordering::SeqCst);
+        let center = self.me.clone();
+        let watches = move || {
+            loop {
+                // Half an hour's wait on a thread of its own, that wakes nothing but a line of the log.
+                thread::sleep(Duration::from_millis(QUIET_MS.unsigned_abs()));
+                match center.upgrade() {
+                    Some(center) if *held(&center.tunnel_watch) == (mine, true) => center.look_at_tunnel(),
+                    _ => return,
+                }
+            }
+        };
+        let _ = thread::Builder::new().name("Claude's tunnel, watched".to_string()).spawn(watches);
+    }
+
+    /// Nobody having knocked through the tunnel for [`QUIET_MS`], it is tested from outside, and what that found written down.
+    pub fn look_at_tunnel(&self) {
+        let (on, now) = (held(&self.prefs).door && held(&self.life).running(), (self.outside.now)());
+        if !on || now - self.knocked.load(Ordering::SeqCst) < QUIET_MS {
+            return;
+        }
+        let Some(probe) = self.tested() else { return };
+        self.says(&format!(
+            "Claude at your desk: no knock through the tunnel for {} min; tested it: {}: {}",
+            QUIET_MS / 60_000,
+            probe.verdict.name(),
+            take(&probe.words, 200)
+        ));
+        self.knocked.fetch_max((self.outside.now)(), Ordering::SeqCst);
+    }
+
     // ---- the inbox ---------------------------------------------------------------------------------------------------
 
     fn letters(&self) -> &Inbox {
@@ -670,6 +836,14 @@ impl AtDesk for Center {
     fn dismiss(&self, key: &str) {
         Center::dismiss(self, key);
     }
+
+    fn tunnels(&self) -> bool {
+        self.outside.tunnel.is_some()
+    }
+
+    fn test(&self) {
+        Center::test(self);
+    }
 }
 
 impl Desk for Center {
@@ -695,6 +869,10 @@ impl Desk for Center {
 
     fn prefs(&self) -> OperatorPrefs {
         held(&self.prefs).clone()
+    }
+
+    fn probe_nonce(&self) -> Option<String> {
+        held(&self.nonce).clone()
     }
 
     fn live(&self) -> Result<String, String> {
@@ -739,6 +917,9 @@ impl Desk for Center {
             call.because = held(&self.because).take();
         }
         self.append(FILE, &format!("{}\n", operator_log::line(&call)), Some(BEFORE));
+        if call.door == Way::Tunnel.word() {
+            self.knocked.fetch_max(call.at, Ordering::SeqCst);
+        }
         let who = format!("{} {} {}", call.door, call.address, call.client);
         let first = {
             let mut clients = held(&self.clients);

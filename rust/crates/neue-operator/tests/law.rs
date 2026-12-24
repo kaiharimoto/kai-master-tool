@@ -198,10 +198,22 @@ fn it_is_started_from_the_apps_lifetime() {
     // As the app is read, before any window or page, and made to match its switches between two events.
     let main = shipped().into_iter().find(|(name, _)| name == "neue-app/src/main.rs").expect("the app").1;
     assert!(
-        main.contains("operator::begin(&mut host.app, proxy, secrets, (writes, crews_there))")
+        main.contains("operator::begin(&mut host.app, proxy, secrets, tunnel, (writes, crews_there))")
             && main.contains("operator.follow(&mut self.host)")
     );
     assert_eq!(holding(&["neue-app/src/"], &["operator::begin("]), Vec::<String>::new());
+}
+
+#[test]
+fn the_app_runs_one_tunnel_for_both_doors() {
+    // Made in one place, once, and stopped by nobody who only wants it.
+    let made = holding(&["neue-net/src/"], &["Tunnel::new(", "cloudflared("]);
+    assert_eq!(made, ["neue-app/src/lounge.rs"]);
+    let all = shipped();
+    let main = &all.iter().find(|(name, _)| name == "neue-app/src/main.rs").expect("the app").1;
+    assert_eq!(main.matches("lounge::tunnel").count(), 1);
+    let own = &all.iter().find(|(name, _)| name == "neue-operator/src/center.rs").expect("the center").1;
+    assert!(own.contains("tunnel.release(OPERATOR)") && !own.contains(".restart()") && !own.contains("LOUNGE"));
 }
 
 #[test]

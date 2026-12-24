@@ -98,9 +98,10 @@ fn providers(ai: &AiPrefs) -> Vec<Option<String>> {
     ids.filter_map(|id| ai.connections.iter().find(|c| c.id == id)).map(|c| Some(c.provider.clone())).collect()
 }
 
-fn shell_refusal(ai: &AiPrefs, what: &str) -> Option<String> {
-    let providers = providers(ai);
-    operator_reach::shell_refusal(&providers.iter().map(Option::as_deref).collect::<Vec<_>>(), what)
+fn shell_refusal(ai: &AiPrefs, what: &str, began: &[String]) -> Option<String> {
+    let mut all = providers(ai);
+    all.extend(began.iter().cloned().map(Some));
+    operator_reach::shell_refusal(&all.iter().map(Option::as_deref).collect::<Vec<_>>(), what)
 }
 
 impl Center {
@@ -275,7 +276,7 @@ impl Center {
             if !ai.enabled {
                 return Err("Ai is off in this app: its tools do not run.".to_string());
             }
-            if let Some(why) = operator_reach::tool_refusal(&named, &given).or_else(|| shell_refusal(ai, &named)) {
+            if let Some(why) = operator_reach::tool_refusal(&named, &given).or_else(|| shell_refusal(ai, &named, &[])) {
                 return Err(why);
             }
             // Under the companion no page of the app's is looked at, and no tool answered.
@@ -378,7 +379,7 @@ fn run_action(host: &mut Host, law: &DeskLaw, name: &str) -> Operated {
     let action = found
         .ok_or_else(|| format!("No action named {name}. Names are DeskShortcuts' (SAVE, UNDO, GO_DUEL\u{2026})."))?;
     if DeskAction::AI.contains(&action)
-        && let Some(why) = shell_refusal(&host.app.settings().ai, action.name())
+        && let Some(why) = shell_refusal(&host.app.settings().ai, action.name(), &[])
     {
         return Err(why);
     }

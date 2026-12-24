@@ -160,6 +160,7 @@ impl Desk {
         desk.window.click("settings:site:token");
         assert!(desk.window.says("rowan/reeds"), "what was pasted is said as it was understood");
         desk.window.typed(TOKEN);
+        desk.window.holds_a_key("settings:site:token", TOKEN);
         desk.window.click("settings:site:save");
         desk
     }

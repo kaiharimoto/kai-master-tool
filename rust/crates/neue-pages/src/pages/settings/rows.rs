@@ -110,7 +110,7 @@ const MOTION: Switch = Switch {
     read: |app| app.settings().material_motion,
     write: |app, on| app.update_settings(|s| s.material_motion = on),
 };
-const SWITCHES: [Switch; 12] = [
+const SWITCHES: [Switch; 14] = [
     TILT,
     MARKS,
     EFFECTS,
@@ -118,6 +118,8 @@ const SWITCHES: [Switch; 12] = [
     MOTION,
     sync::AUTO,
     operator::ON,
+    operator::DOOR,
+    operator::ONLY,
     remote::THROUGH,
     swarm::HEAVY,
     swarm::AWAKE,

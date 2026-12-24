@@ -54,6 +54,7 @@ use neue_host::health::Memory;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
+use neue_net::tunnel::Tunnel;
 use neue_operator::desk::{CrewRuns, CrewWrites};
 use neue_pages::ai::setup::secret_field;
 use neue_pages::cursor;
@@ -768,16 +769,19 @@ fn hosted(
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
+    // One tunnel for both doors that friends and Claude may come in by: neither stops it while the other wants it.
+    let tunnel = secrets.clone().filter(|_| own).map(lounge::tunnel);
     let reached = if own {
         keep_match(&mut host, proxy);
-        reaching_out(&mut host.app, proxy, secrets.as_ref())
+        reaching_out(&mut host.app, proxy, secrets.as_ref(), tunnel.clone())
     } else {
         None
     };
     let (runs, writes) = reached.unzip();
     let crews_there = runs.clone().map(|runs| Arc::new(desk_crews::AtDesk(runs)) as Arc<dyn CrewRuns>);
-    let operator = secrets.filter(|_| own);
-    let operator = operator.and_then(|secrets| operator::begin(&mut host.app, proxy, secrets, (writes, crews_there)));
+    let operator = tunnel.zip(secrets).and_then(|(tunnel, secrets)| {
+        operator::begin(&mut host.app, proxy, secrets, tunnel, (writes, crews_there))
+    });
     if let Some(runs) = runs {
         if let Some(operator) = &operator {
             let center = operator.center();
@@ -832,6 +836,7 @@ fn reaching_out(
     app: &mut neue_pages::shell::App,
     proxy: &EventLoopProxy<AppEvent>,
     secrets: Option<&Secrets>,
+    tunnel: Option<Tunnel>,
 ) -> Option<(Arc<crews::Runs>, Arc<dyn CrewWrites>)> {
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
@@ -857,8 +862,10 @@ fn reaching_out(
         let runs = talk::answers(app, root.clone(), secrets.clone());
         let phones = Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event));
         neue_pages::remote::desk_by(app, phones.clone());
-        let lounge = lounge::Desk::new(root, secrets.clone(), phones.clone());
-        neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets.clone());
+        if let Some(tunnel) = tunnel {
+            let lounge = lounge::Desk::new(root, tunnel, phones.clone());
+            neue_pages::lounge::center::opened_by(app, Box::new(lounge), secrets.clone());
+        }
         (runs, phones as Arc<dyn CrewWrites>)
     });
     let asked = std::sync::Mutex::new(proxy.clone());

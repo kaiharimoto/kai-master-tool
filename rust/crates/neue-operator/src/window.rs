@@ -14,6 +14,7 @@ use neue_core::operator::desk_sight::{ShotBox, SightNode};
 use neue_core::operator::operator_prefs_view;
 use neue_core::operator::paired_measures::MeasuredDeck;
 use neue_host::Host;
+use neue_pages::lounge;
 use neue_pages::prep::Prep;
 use neue_pages::shell::{App, Waker};
 use neue_pages::webs::Webs;
@@ -76,6 +77,8 @@ pub struct About {
     pub ran: i64,
     /// Its memory, in words.
     pub memory: String,
+    /// The doors the tunnel runs for; none while it does not.
+    pub tunnel: Option<Vec<String>>,
 }
 
 impl Window {
@@ -215,14 +218,13 @@ fn of<T>(host: &mut Host, phone: bool, does: impl FnOnce(&mut Host) -> Result<T,
 /// The window drawn again as it is now, whether or not anybody can see it.
 fn shot(host: &mut Host, crop: Option<ShotBox>) -> Result<Shot, String> {
     let size = open(host)?;
-    if host.laid().is_some_and(|laid| laid.placed.bares_a_secret()) {
-        // No store knows it yet, so nothing else could withhold it.
-        return Err(
-            "A key is being typed with Show on, so no picture is taken of it. Ask again once it is hidden or kept."
-                .into(),
-        );
-    }
-    sight::shot(size, crop, |canvas| host.paint(canvas))
+    // Of the very frame that is painted.
+    let keys: Vec<_> =
+        host.laid().map(|laid| laid.placed.keys_shown().iter().map(|(at, _)| *at).collect()).unwrap_or_default();
+    sight::shot(size, crop, |canvas| {
+        host.paint(canvas);
+        sight::cover(canvas, &keys);
+    })
 }
 
 fn tree(host: &mut Host) -> Result<SightNode, String> {
@@ -242,8 +244,8 @@ fn minutes(ms: i64) -> String {
     if m < 60 { format!("{m} min") } else { format!("{} h {} min", m / 60, m % 60) }
 }
 
-/// `OperatorStatus.live(h)`: a connection by its provider, label, model and nothing more. What Ai, its crews, Heavy Swarm, the
-/// Lounge and an update by Claude are doing is said once each of them is here.
+/// `OperatorStatus.live(h)`: a connection by its provider, label, model and nothing more. What Ai, its crews, Heavy Swarm, and
+/// an update by Claude are doing is said once each of them is here.
 fn live(host: &Host, about: &About) -> String {
     let settings = host.app.settings();
     let page = host.shell.page().title();
@@ -270,7 +272,11 @@ fn live(host: &Host, about: &About) -> String {
         let (label, model) = (or(&c.label, "(no label)"), or(&c.model, "the provider's default"));
         out.push_str(&format!("- {}: {} \u{b7} {label} \u{b7} model {model}{panel}\n", c.id, c.provider));
     }
-    out.push_str("Ai's runs, crews and campaigns, the Lounge and the tunnel: not told here yet (desk_runs reads the crews' own files)\n");
+    let lounge = if lounge::center::is_open(&host.app) { "open" } else { "closed" };
+    let tunnel = about.tunnel.as_ref().map(|doors| format!("runs for {}", doors.join(", ")));
+    let tunnel = tunnel.as_deref().unwrap_or("is not running");
+    out.push_str(&format!("Lounge: {lounge} \u{b7} the tunnel {tunnel}\n"));
+    out.push_str("Ai's runs, crews and campaigns: not told here yet (desk_runs reads the crews' own files)\n");
     out
 }
 

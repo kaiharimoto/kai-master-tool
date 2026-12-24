@@ -22,6 +22,10 @@ impl CrewRuns for AtDesk {
         self.0.crews().has(conversation)
     }
 
+    fn begun_on(&self, conversation: &str, task: Option<&str>) -> Result<Vec<String>, String> {
+        self.0.crews().providers_begun_on(conversation, task)
+    }
+
     fn start(&self, brief: &str, profile: &RunProfile, by: &str) -> Result<String, String> {
         self.0.starts(brief, profile, by)
     }

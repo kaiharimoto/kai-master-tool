@@ -40,9 +40,6 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - *Ai's word to Claude*: what posts for Ai (`tell_claude`, the governor, a turn's hold) and `desk_ai_say`. The lock, what was
     read and `because` are here and work on whatever `channel.json` holds.
   - *The harness lab*: `desk_lab` is not served. The lab itself is in no slice here yet.
-  - *The tunnel*: `Standing::want_tunnel` in `center.rs` says there is none, and `Center::apply` shuts the door whatever
-    the settings say. `tunnel.rs` holds the one process for both doors and is tested. Settings' Test needs the query of a
-    request, which the door says since `d673ca6cb` (`Head.query`).
   - *Updating, restarting, and Keep Neue running*: nothing of them is run or reached from here, and a law test says so.
     `desk_set_prefs` keeps the last one's switch and says that nothing is registered.
   - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not told there. As each is joined it also needs its
@@ -56,6 +53,10 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     not there is refused; and a request's answer is kept with no key in it. Kotlin does the same since `add1fc986`.
   - What the person decided within thirty days holds what may take it back while the file that keeps it is there and does not
     read (r64b's builder).
+  - Turning the operator off waits on no file. With anything else in the same patch, it is a change like any other. A record of
+    Claude's settings that is half written is left as it is (reviewer B).
+  - What holds a key, a password or a pairing code says so (`Modifier::HoldsKey`), shown or as dots. In the operator's picture one flat box
+    lies over the whole of it before anything is cut or kept, and the tree says `[a key, withheld]`. The person sees no difference.
   - A tool of Ai's is refused while the Duel Companion stands over the window: nothing there would answer it.
   - Claude's settings are judged and kept by the path to each value (`decision_log::changes`), as Kotlin does; R6.7c's tool
     named a map of them whole, so that a patch and `set_setting` were not seen to be the same setting.
@@ -91,8 +92,16 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     Critic A said yes at `7f987c712`. To settle with the keeper, in both apps: on a Mac a logout or a shutdown ends the app as Quit
     does, so it would be written as the person's, and the keeper would not bring the app back after that login. Read, not tried.
     `VERSION` is the installs session's to set from `NEUE_VERSION`: until then `alive.json` says 0.0.0.
-- **Next**: what reviewer B finds; then the seams above, as what each waits for comes in. `neue-net`'s `Tunnel`, the Lounge's,
-  is to take the place of `neue-operator/src/tunnel.rs`: one program for both doors.
+- **The tunnel** (`neue-net/src/tunnel.rs`, the Lounge's own, agreed with the duel's hunter): the app makes one and hands it to both
+  doors, and `neue-operator/src/tunnel.rs` is gone.
+  - Its lines reach the operator's life on a thread of their own, one for each time the door claims it: the holder tells a door
+    that joins what is up before it returns, while the life is held.
+  - A token pasted while the door waits for one starts the tunnel. In Kotlin the switch has to be turned off and on again.
+  - Settings' rows for the door, the hostname, Only Claude's servers, Test and the connector's address are here, and
+    `/probe-neue-desk` answers its own number alone. Nothing here has reached Cloudflare: the way round is a test's own.
+  - The Service URL that Settings gives is this preview's port, not the shipping app's. A person who pastes the same token in both
+    apps runs the one tunnel twice, which Cloudflare allows.
+- **Next**: what reviewer B finds; then the seams above, as what each waits for comes in.
 - **Reviewed**: critic A said yes at `6342a1450`, at `704bef4bf` for the pieces of a cut key and at `7f987c712` for the quit file.
 - **Mended since**, from critic A's first round at `5357868ad`:
   - A token inside a document kept with the keys is withheld too, by `ai/withheld.rs`'s own rule (`held`).

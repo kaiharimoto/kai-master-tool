@@ -53,6 +53,12 @@ pub trait CrewRuns: Send + Sync {
     fn working(&self) -> Vec<String>;
     /// `has(conversation)`: whether its crew is open in the app.
     fn has(&self, conversation: &str) -> bool;
+    /// `providersBegunOn(conversation, task)`: the providers its tasks began on, where they go on when they are taken up again.
+    ///
+    /// # Errors
+    ///
+    /// Its log is there and does not read.
+    fn begun_on(&self, conversation: &str, task: Option<&str>) -> Result<Vec<String>, String>;
     /// `startCrew(brief, profile, by)`: the conversation it runs in.
     ///
     /// # Errors
@@ -90,6 +96,8 @@ pub trait Desk: Send + Sync + 'static {
     fn token(&self) -> Option<String>;
     /// Its switches.
     fn prefs(&self) -> OperatorPrefs;
+    /// `probeNonce()`: the number Settings' Test is knocking with now; none while it is not.
+    fn probe_nonce(&self) -> Option<String>;
     /// `live()`: `desk_status`'s own part.
     ///
     /// # Errors

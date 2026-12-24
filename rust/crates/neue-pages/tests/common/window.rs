@@ -162,6 +162,12 @@ impl Window {
         self.said().iter().any(|said| said == words)
     }
 
+    /// The box called `name` says that it holds the key `words` and no other does, and all of the box is what holds it.
+    pub fn holds_a_key(&self, name: &str, words: &str) {
+        let at = self.hands.page.whole(name).unwrap_or_else(|| panic!("no {name}"));
+        assert_eq!(self.hands.page.keys_shown(), [(at, words)]);
+    }
+
     /// Whether something in sight holds `words`.
     pub fn mentions(&self, words: &str) -> bool {
         self.said().iter().any(|said| said.contains(words))
