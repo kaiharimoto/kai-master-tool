@@ -349,5 +349,7 @@ security session's.
   its tag. **`85d5f5579` with `bf554e2ba`**: not yet: `sync/taken.jsonl` outlives its library (`tools/improve/attack_put_back.rs`).
 - **hunt/platform `edc6720fa`** (B550 in a taken-over folder): yes, once a way back asked for the next start is not done in the
   middle of a run. Need not return.
+- **release-prep/installs**: yes at `400d5cde9` (the installer asked for by its tag), at `d4ff5c480` with `38da51939` (the way back) and
+  at `a1b48c55a` (B725).
 
-Waiting for new hashes of r67c and installs. Nothing else is waiting to be read.
+Waiting for r67c's new hash. Nothing else is waiting to be read.
