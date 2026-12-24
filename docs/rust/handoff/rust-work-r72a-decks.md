@@ -1,3 +1,5 @@
+**Never join this branch by its tip: it keeps an older tree. R7.2c is taken by its commit, which this note's last part is about.**
+
 # R7.9a, the guide's reader (`rust-work/r72a-decks`)
 
 **Done.** The reader over the window, custom homes as words and pictures, marks, the editors, Editor Suggestions, Update guide

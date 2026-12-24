@@ -567,6 +567,64 @@ fn a_card_whose_original_could_not_be_had_is_drawn_from_it_once_it_comes() {
     one.until("sharp", |one| deck.iter().all(|id| one.w.hands.app.faces.has_sharp(*id)));
 }
 
+/// A card worn with another of its artworks (`CardArt.show`): that one's original is fetched, at its own address, and drawn.
+#[test]
+fn a_card_worn_with_another_artwork_has_that_ones_original() {
+    let other = 900_100_001;
+    let own = |w: &mut Window, server: &Server| {
+        let first = w.hands.app.builder.deck.main[0];
+        let with = |card: &Card| {
+            let alternate_ids = if card.id == first { vec![first, CardId(other)] } else { card.alternate_ids.clone() };
+            Card { alternate_ids, ..card.clone() }
+        };
+        let cards = w.hands.app.builder.cards.cards().iter().map(with).collect();
+        w.hands.app.builder.renew_pool(CardIndex::build(cards));
+        w.hands.app.faces.wear([(first.0, other)].into());
+        server.answers(first.0, Answer::Nowhere);
+    };
+    let mut one = Drawn::over(DESK, own);
+    one.until("whole", |one| one.told().count.complete());
+    one.until("drawn from it", |one| one.w.hands.app.faces.has_sharp(other));
+    assert_eq!(one.server.asked().iter().filter(|id| **id == other).count(), 1);
+    // The deck's picture asks for it though nothing else does.
+    let mut one = Drawn::over(DESK, |w, server| {
+        own(w, server);
+        w.hands.app.update_settings(|s| s.hd_art = false);
+    });
+    shot::take(&mut one.w.hands.app);
+    one.until("asked for", |one| one.server.asked().contains(&other));
+}
+
+/// A card whose small picture could not be had shows its original, and not its name over it.
+#[test]
+fn a_card_drawn_from_its_original_never_says_that_it_has_no_picture() {
+    let stranger = CardId(900_200_001);
+    let mut one = Drawn::over(DESK, |w, _| {
+        let mut cards = w.hands.app.builder.cards.cards().to_vec();
+        cards.push(Card { id: stranger, image_url: Some(url(stranger.0)), ..cards[0].clone() });
+        w.hands.app.builder.renew_pool(CardIndex::build(cards));
+        w.hands.app.builder.deck.main[0] = stranger;
+        w.hands.app.update_settings(|s| s.foil = "off".into());
+    });
+    one.until("drawn from it", |one| one.w.hands.app.faces.has_sharp(stranger.0));
+    one.until("whole", |one| one.told().count.complete());
+    let pixels = |one: &mut Drawn| {
+        one.settled();
+        let shot = picture(one);
+        let info = skia_safe::ImageInfo::new_n32_premul((400, 400), None);
+        let mut bytes = vec![0; 400 * 400 * 4];
+        let (x, y) = one.w.hands.middle("card:main:0");
+        let from = (x as i32 - 200, y as i32 - 200);
+        assert!(shot.read_pixels(&info, &mut bytes, 1_600, from, skia_safe::image::CachingHint::Allow));
+        bytes
+    };
+    let before = pixels(&mut one);
+    one.w.hands.app.faces.fail(stranger.0);
+    assert!(one.w.hands.app.faces.failed(stranger.0));
+    one.w.hands.lay_out();
+    assert!(before == pixels(&mut one), "nothing is said over it");
+}
+
 /// The window as it is painted.
 fn picture(one: &mut Drawn) -> Image {
     let (width, height) = one.w.hands.size;
