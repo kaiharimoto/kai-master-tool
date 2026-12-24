@@ -295,6 +295,24 @@ fn a_phase_is_held_until_ai_has_answered() {
     }
 }
 
+/// Woken where it cannot answer, its connection taken out meanwhile, it leaves nobody waiting: the held phase is made at once.
+#[test]
+fn a_cue_that_cannot_begin_leaves_nobody_waiting() {
+    let (mut room, asked) = table(watches(LEAVES, |_| Says::Words("")));
+    key(&mut room, "y", false);
+    idle(&mut room);
+    assert!(moves(&mut room, &[phase(DuelPhase::Main1)]));
+    room.host.app.update_settings(|s| s.ai.connections.clear());
+    let before = asked.lock().expect("held").len();
+    moves(&mut room, &[phase(DuelPhase::Battle)]);
+    room.host.dispatch(Input::Tick);
+    assert!(!running(&room) && asked.lock().expect("held").len() == before, "nothing could be asked");
+    assert!(!duels(&room).waits_on_ai());
+    assert_eq!(duels(&room).state().expect("a duel").phase, DuelPhase::Battle);
+    let summon = summons(&room, 0);
+    assert!(moves(&mut room, &[phase(DuelPhase::Main2), summon]), "and the person plays on");
+}
+
 /// Told to, Ai takes its seat's turn by itself, once a turn; a cue given while it answers waits for it.
 #[test]
 fn its_own_turn_begins_by_itself_and_once() {
