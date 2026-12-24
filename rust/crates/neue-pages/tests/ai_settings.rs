@@ -410,6 +410,17 @@ fn nothing_but_the_person_s_own_controls_writes_what_ai_may_do() {
     for of in ["neue-pages", "neue-ai", "neue-app", "neue-host", "neue-android"] {
         sources(&crates.join(of).join("src"), &mut all);
     }
+    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name.
+    let of_tests: Vec<String> = all
+        .iter()
+        .flat_map(|(file, text)| {
+            let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
+            let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+            let folder = file.strip_suffix(".rs").expect("a source");
+            names.map(move |(name, _)| format!("{folder}/{name}.rs"))
+        })
+        .collect();
+    all.retain(|(file, _)| !of_tests.contains(file));
     let written = [
         ("ai.enabled = ", &["ai/hands.rs"][..]),
         ("always_allow = ", &["ai/quick.rs", "ai/setup.rs", "rows/assistant.rs"]),
