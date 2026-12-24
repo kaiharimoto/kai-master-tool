@@ -646,11 +646,17 @@ fn gaps(app: &App, deck: &str) -> Said {
 
 // ---- the courses, as a reference ----------------------------------------------------------------------------------------
 
-/// Those of a deck, and the replays any of them holds out for its exam: never read through another that links to the same duel.
+/// Those of a deck, and the replays any course holds out for its exam, whichever deck it teaches: never read through another
+/// that links to the same duel. Kotlin asks the deck's own courses alone, so another deck's exam could be read here.
 fn of_deck(app: &App, deck: &str) -> (Vec<Course>, Vec<String>) {
-    let all: Vec<Course> = courses(app).into_iter().filter(|c| c.deck_id == deck && c.listed).collect();
-    let held = all.iter().flat_map(|c| &c.replays).filter(|r| r.exam).filter_map(|r| db_replay::id(&r.url)).collect();
-    (all, held)
+    let all = courses(app);
+    let held = held_out(&all);
+    (all.into_iter().filter(|c| c.deck_id == deck && c.listed).collect(), held)
+}
+
+/// The replays held out for the exam of any of `courses`, by id.
+fn held_out(courses: &[Course]) -> Vec<String> {
+    courses.iter().flat_map(|c| &c.replays).filter(|r| r.exam).filter_map(|r| db_replay::id(&r.url)).collect()
 }
 
 fn is_held(url: &str, held: &[String]) -> bool {
