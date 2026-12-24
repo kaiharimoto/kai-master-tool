@@ -247,7 +247,7 @@ impl LoungeStep {
     pub fn draw(&self, kit: &Kit, app: &App) -> Vec<Node> {
         let field = self.forms.draw(kit, app, &STEP, "At least eight characters", false);
         let field = field.outside(vec![Modifier::WidthIn(0, kit.px(280.0))]);
-        let mut parts = vec![Node::column(0, Bias::START, vec![kit.label("Passcode", false), field])];
+        let mut parts = vec![Node::column(kit.px(6.0), Bias::START, vec![kit.label("Passcode", false), field])];
         parts.extend(self.said.as_ref().map(|why| kit.words(why, true, false)));
         parts
     }

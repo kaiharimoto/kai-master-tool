@@ -17,7 +17,7 @@ use neue_profile::DataRoot;
 use neue_store::Database;
 
 use super::ambient::Ambient;
-use super::dialog::{self, After, Dialog};
+use super::dialog::{self, After, Dialog, Stands};
 use super::menu::{self, Menu};
 use super::meter::FrameMeter;
 use super::notes::{Note, Notes};
@@ -607,6 +607,11 @@ impl App {
         let closed = self.dialogs.pop();
         self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
         closed.map(|mut dialog| dialog.put_away(self)).is_some()
+    }
+
+    /// Whether a dialog has the whole window, so that nothing of the page under it is seen.
+    pub(crate) fn wholly_covered(&self) -> bool {
+        self.dialogs.iter().any(|dialog| dialog.stands() == Stands::Whole)
     }
 
     /// Whether a dialog of type `T` is open.

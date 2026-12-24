@@ -87,10 +87,24 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **Files of the panel touched:** `ai/{state,panel,talk,hands,demo,mod,quick,living,tune}.rs`; and `app.assistant()` in some fifty places that
   said the name themselves, so that Chessy is called Chessy.
 - **Left out:** the face for listening and speaking (`hearing: false, aloud: false` in `ai/face.rs`: give it `hearing::microphone(app)` and
-  `hearing::aloud(app)` when R7.12 is in); "Checking its answer" in the strip; the setup's steps for offline art, voice, seminars and the Lounge.
+  `hearing::aloud(app)` when R7.12 is in); "Checking its answer" in the strip; the setup's steps for offline art, voice, seminars and the Lounge, which have all come since.
 - **To know:** the window has no damaged part, so each step of a face paints the whole of it. So the faces step together, at most once in
   16 ms (`BEAT_MS`). Critic A measured a debug build painted by the processor at 1920 by 1080: the bar's face 21 frames a second and 12 to 14% of a
   core; the panel open 54 and 34% (80 and 42% before); Chessy with the panel open 31 to 34 and 66 to 68%.
+
+## The setup's last step, the Lounge
+
+**For the record in `docs/rust/R7.md`:** `start.rs` `lounge` and `pages/settings/lounge.rs` `LoungeStep`: the passcode as dots, "Keep this
+passcode" with its reason, what is wrong with it, "Later", and the words under it. Offered only where there is a way to a door
+(`center::available`) and no passcode kept. `ABSENT`, `here` and `arrived`'s `None` are gone, and its line in `not_here_yet.rs`. It says it came with 0.4.0, as
+the others do.
+
+- **Pictures:** eight new ones of Kotlin's (`fixtures/ui/settings/start-{ai,voice,world,record,lounge,lounge-dark,lounge-phone,seminar}`), drawn by the
+  studio with no network on the made-up scene, and ours is the same to the pixel in each. The steps of R7.8f had had none.
+- **Told apart from Kotlin:** a passcode's hash is made off the window's thread, so one that cannot be kept is said on the Lounge's own page.
+- **Mended:** the bar's face moved on under the setup (about 20 frames a second); it holds still under whatever covers the window. A
+  test of the setup on a phone failed one run in six, by when the camera's name came; it waits and scrolls now.
+- **The walk of the whole setup** and what is proposed from it, none of it built: `docs/usability/setup.md`.
 
 ## For kai: a card dropped in the Spell & Trap row
 
