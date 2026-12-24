@@ -81,6 +81,8 @@ struct Asking {
 /// `SitePublisher`.
 pub struct Site {
     state: SiteState,
+    /// Whether what is kept could not be read yet, so that nothing is known of what is up.
+    unread: bool,
     has_token: bool,
     secrets: Option<Secrets>,
     reach: Option<Arc<dyn Reach>>,
@@ -105,10 +107,10 @@ pub struct Site {
 
 impl Held for Site {
     fn make(app: &App) -> Self {
-        let kept = app.folder.as_ref().and_then(|root| root.read(site_publish::STATE).ok());
-        let kept = kept.and_then(|bytes| String::from_utf8(bytes).ok());
+        let kept = kept(app.folder.as_ref());
         Site {
-            state: site_publish::read(kept.as_deref()),
+            unread: kept.is_none(),
+            state: kept.unwrap_or_else(|| site_publish::read(None)),
             has_token: false,
             secrets: None,
             reach: None,
@@ -125,6 +127,17 @@ impl Held for Site {
         }
     }
 }
+
+/// What is kept of the site; none while it is there and cannot be read: what is up is not known then, and never written over
+/// (B430).
+fn kept(root: Option<&DataRoot>) -> Option<SiteState> {
+    let kept = text(root, site_publish::STATE);
+    let there = || root.is_some_and(|root| root.file_path(site_publish::STATE).is_ok_and(|path| path.exists()));
+    if kept.is_none() && there() { None } else { Some(site_publish::read(kept.as_deref())) }
+}
+
+const UNREAD: &str =
+    "What is kept of your site is there but could not be read just now, so nothing was changed. Try again in a moment.";
 
 /// A text file of the app's own; none where there is none.
 fn text(root: Option<&DataRoot>, path: &str) -> Option<String> {
@@ -143,9 +156,19 @@ fn stored(app: &App, deck: &str) -> Option<neue_store::decks::StoredDeck> {
 impl Site {
     /// `problem`: why nothing can be put up yet.
     fn problem(&self) -> Option<&'static str> {
-        site_publish::repo_problem(&self.state.repo)
+        self.unread
+            .then_some(UNREAD)
+            .or_else(|| site_publish::repo_problem(&self.state.repo))
             .or_else(|| site_publish::branch_problem(&self.state.branch))
             .or_else(|| (!self.has_token || self.reach.is_none()).then_some(NO_TOKEN))
+    }
+
+    /// Whether what is kept is known, asked again when it was not.
+    fn known(&mut self, app: &App) -> bool {
+        if let Some(state) = self.unread.then(|| kept(app.folder.as_ref())).flatten() {
+            (self.state, self.unread) = (state, false);
+        }
+        !self.unread
     }
 
     fn save(&mut self, app: &mut App, state: SiteState) {
@@ -199,6 +222,7 @@ impl Site {
     }
 
     fn publish(&mut self, app: &App, deck: &str) {
+        self.known(app);
         let known = stored(app, deck).ok_or("That deck is gone.");
         let known = known.and_then(|stored| Ok((stored, book(app, deck).ok_or("That deck has no guide yet.")?)));
         let (stored, book) = match known {
@@ -233,6 +257,7 @@ impl Site {
     /// `forgetDeck(id)`.
     fn forget(&mut self, app: &mut App, deck: &str) {
         self.gone.push(deck.to_string());
+        self.known(app);
         // What is under way is let finish: it may be this very guide going up.
         if self.working.is_none() {
             self.down_if_gone(app);
@@ -243,6 +268,11 @@ impl Site {
     /// Settings › Your site keeps its Take down.
     fn down_if_gone(&mut self, app: &mut App) {
         if kotlin::is_blank(&self.state.deck) || !self.gone.contains(&self.state.deck) {
+            return;
+        }
+        // One that came back since, from a backup or another device, keeps its guide.
+        if stored(app, &self.state.deck).is_some() {
+            self.gone.retain(|gone| *gone != self.state.deck);
             return;
         }
         let still_up = format!(
@@ -472,13 +502,16 @@ impl Errand {
         let about = site_head::description("Guide", "");
         let page = site_head::into(site_publish::PLACEHOLDER, "Guide", &about, &self.state.address);
         self.upload(page.as_bytes(), site_publish::TAKE_DOWN, site_publish::PAGE, None)?;
-        self.put_mark()?;
         let hash = sha256::hex(page.as_bytes());
         self.keep(|state| {
             (state.deck, state.title) = (String::new(), String::new());
             (state.published_at, state.book_at, state.page_hash) = (now, 0, hash);
         });
+        let icon = self.put_mark();
         let at = site_publish::shown_at(&self.state);
+        if let Err(why) = icon {
+            return Err(format!("The guide is taken down at {at}, but the icon could not be written: {why}"));
+        }
         Ok(format!(
             "Taken down: {at} shows the placeholder in a minute or two. The icon files stay, so the address keeps its icon."
         ))
@@ -617,6 +650,7 @@ pub fn forget_deck(app: &mut App, id: &str) {
 pub fn deleted_elsewhere(app: &mut App, id: &str) {
     app.with(|site: &mut Site, app| {
         site.gone_elsewhere.push(id.to_string());
+        site.known(app);
         if site.working.is_none() {
             site.tell_orphan(app);
         }
@@ -639,6 +673,8 @@ pub(crate) struct Shown<'a> {
     pub behind: bool,
     /// Whether the guide that is up is of a deck this device no longer has.
     pub orphan: bool,
+    /// Whether what is kept of it could not be read yet.
+    pub unread: bool,
 }
 
 /// Whether a guide is going up or coming down.
@@ -656,12 +692,18 @@ pub(crate) fn shown(app: &App) -> Option<Shown<'_>> {
         said: site.said.as_deref(),
         behind: site.behind,
         orphan: site.orphan,
+        unread: site.unread,
     })
 }
 
 /// Reads again whether the guide that is up has changed since: Settings does as it opens.
 pub(crate) fn refresh(app: &mut App) {
-    app.with(|site: &mut Site, app| site.refresh(app));
+    app.with(|site: &mut Site, app| {
+        if site.unread && site.known(app) && site.working.is_none() {
+            site.down_if_gone(app);
+        }
+        site.refresh(app);
+    });
 }
 
 /// `setRepo(typed, branch)`: another repository forgets what was up on the last one.
@@ -669,6 +711,10 @@ pub(crate) fn set_repo(app: &mut App, typed: &str, branch: &str) {
     let repo = site_publish::repo_of(typed).to_string();
     let branch = if kotlin::is_blank(branch) { "main" } else { kotlin::trim(branch) }.to_string();
     app.with(|site: &mut Site, app| {
+        if !site.known(app) {
+            app.note(UNREAD);
+            return;
+        }
         if (&repo, &branch) == (&site.state.repo, &site.state.branch) {
             return;
         }

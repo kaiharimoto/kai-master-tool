@@ -186,6 +186,7 @@ class DeckGoneTest {
         held.setRepo("someone/other", "main")
         assertTrue("could not be read just now" in h.neue.note?.message.orEmpty(), h.neue.note?.message)
         assertTrue(Files.isSymbolicLink(site.toPath()), "it is as it was")
+        h.deps.deckRepository.delete("b")
         held.forgetDeck("b")
         site.delete()
         aside.renameTo(site)
@@ -225,6 +226,44 @@ class DeckGoneTest {
         later.takeDown()
         until("taken down") { later.state.deck == "" && later.working == null }
         assertEquals(1, there.pages.size)
+    }
+
+    /** One deleted on another device while its guide goes up: said once that is over, and the guide stays. */
+    @Test
+    fun aDeckDeletedElsewhereWhileItsGuideGoesUpIsSaidAfter() = runBlocking {
+        val h = TestHolders.make(scope)
+        h.deps.deckRepository.save("b", "Deck B", Deck(cards, emptyList(), emptyList()))
+        up("")
+        h.ai.files.write(GuideBook.path("b"), GuideBook.write(GuideBook("The guide to B", chapters = listOf(GuideBook.Chapter(title = "First")))))
+        val wait = CompletableDeferred<Unit>()
+        val there = Repository(wait = wait)
+        h.site.client = there::client
+        h.site.publish("b")
+        withTimeout(20_000) { there.asked.await() }
+        h.deps.deckRepository.delete("b")
+        h.site.deletedElsewhere("b")
+        assertNull(h.neue.note)
+        wait.complete(Unit)
+        until("the person is told") { "deleted on another device" in h.neue.note?.message.orEmpty() }
+        assertEquals("b", h.site.state.deck)
+        assertEquals(1, there.pages.size)
+    }
+
+    /** A deck that was deleted and came back, from a backup or a sync, keeps its guide. */
+    @Test
+    fun aDeckThatCameBackKeepsItsGuide() = runBlocking {
+        val h = TestHolders.make(scope)
+        up("b", token = false)
+        val there = Repository()
+        h.site.client = there::client
+        h.site.forgetDeck("b")
+        until("the person is told") { "still up on your site" in h.neue.note?.message.orEmpty() }
+        h.deps.deckRepository.save("b", "Deck B", Deck(cards, emptyList(), emptyList()))
+        SecretStore.put(SitePublish.TOKEN, "made-up")
+        h.site.forgetDeck("another")
+        delay(500)
+        assertEquals("b", h.site.state.deck)
+        assertTrue(there.pages.isEmpty())
     }
 
     @Test

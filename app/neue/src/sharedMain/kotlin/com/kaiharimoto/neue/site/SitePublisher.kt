@@ -51,7 +51,7 @@ class SitePublisher(private val h: NeueHolders) {
 
     /** What is kept, or null while it is there and cannot be read: what is up is not known then, and never written over (B430). */
     private fun kept(): SiteState? = try {
-        SitePublish.read(FileToChange.read(file, SitePublish.STATE) { it })
+        SitePublish.read(FileToChange.read(file, SitePublish.STATE, { it }, tries = 1))
     } catch (e: UnreadableFile) {
         null
     }
@@ -266,7 +266,16 @@ class SitePublisher(private val h: NeueHolders) {
      * Settings › Your site keeps its Take down: what is still up is never forgotten (B426).
      */
     private fun downIfGone() {
-        if (state.deck.isBlank() || state.deck !in gone) return
+        val deck = state.deck
+        if (deck.isBlank() || deck !in gone) return
+        scope.launch {
+            // One that came back since, from a backup or another device, keeps its guide.
+            if (h.deps.deckRepository.byId(deck) != null) gone -= deck
+            else if (working == null && state.deck == deck) takeDownGone()
+        }
+    }
+
+    private fun takeDownGone() {
         val title = state.title
         val stillUp = "“$title” is still up on your site, though its deck is gone. Take it down in Settings › Your site."
         problem?.let {
@@ -345,8 +354,8 @@ class SitePublisher(private val h: NeueHolders) {
         // The placeholder wears the mark too, so the address keeps its icon while no guide is up.
         val page = SiteHead.into(SitePublish.PLACEHOLDER, "Guide", SiteHead.description("Guide", ""), state.address)
         upload(page.encodeToByteArray(), SitePublish.TAKE_DOWN)?.let { return it }
-        putMark()?.let { return it }
         save(state.copy(deck = "", title = "", publishedAt = System.currentTimeMillis(), bookAt = 0, pageHash = Sha256.hex(page)))
+        putMark()?.let { return "The guide is taken down at ${SitePublish.shownAt(state)}, but the icon could not be written: $it" }
         return "Taken down: ${SitePublish.shownAt(state)} shows the placeholder in a minute or two. The icon files stay, so the address keeps its icon."
     }
 

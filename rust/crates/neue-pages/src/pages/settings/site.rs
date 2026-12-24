@@ -94,6 +94,7 @@ impl Sheet<'_> {
             }
             () if !kotlin::is_blank(&state.deck) => format!("\u{201c}{}\u{201d} is up at {at}.", state.title),
             () if !kotlin::is_blank(&state.repo) => format!("Nothing of yours is up at {at}."),
+            () if site.unread => site.problem.unwrap_or_default().to_string(),
             () => "Not set up.".to_string(),
         };
         let up = kit.words(&up, false, false);

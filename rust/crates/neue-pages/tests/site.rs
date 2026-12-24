@@ -451,6 +451,63 @@ fn the_guide_named_as_up_is_the_one_that_may_be() {
     }
 }
 
+/// One deleted on another device while its guide goes up is said once that is over, and the guide stays; one that came back
+/// keeps its guide.
+#[test]
+fn a_deck_deleted_elsewhere_meanwhile_is_said_after_and_one_that_came_back_keeps_its_guide() {
+    let mut desk = Desk::ready();
+    desk.asks("d1");
+    desk.github.0.lock().expect("kept").held = true;
+    desk.window.click("site:publish");
+    neue_store::decks::delete(desk.app().library.as_ref().expect("a library"), "d1").expect("deleted");
+    site::deleted_elsewhere(desk.app(), "d1");
+    assert!(!desk.holds("deleted on another device"));
+    desk.github.0.lock().expect("kept").held = false;
+    desk.rest();
+    assert!(desk.holds("though its deck was deleted on another device."), "{:?}", desk.window.said());
+    assert!(desk.github.page().contains("Rowing upstream") && desk.state().deck == "d1");
+
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    desk.github.0.lock().expect("kept").down = true;
+    library::delete(desk.app(), "d1").expect("deleted");
+    desk.rest();
+    desk.github.0.lock().expect("kept").down = false;
+    desk.window.keep("d1", "Reed Boats", &[0, 0, 1], None);
+    library::delete(desk.app(), "d2").expect("deleted");
+    desk.rest();
+    assert!(desk.github.page().contains("Rowing upstream") && desk.state().deck == "d1");
+}
+
+/// B430: what is up is never forgotten because the file that says so could not be read as the app opened.
+#[test]
+fn what_is_up_is_never_written_over_by_what_could_not_be_read() {
+    let mut desk = Desk::ready();
+    desk.publish("d1");
+    let (file, said) = {
+        let root = desk.app().folder.clone().expect("a folder");
+        (root.file_path("site/site.json").expect("its place"), root.read("site/site.json").expect("kept"))
+    };
+    // Words of no language: there, and not to be read.
+    std::fs::write(&file, [0xff, 0xfe]).expect("spoilt");
+    let mut app = Window::bare(Form::Desk, (1280, 800), 1.0);
+    app.hands.app.folder = desk.app().folder.clone();
+    let mut later = Desk { window: app, github: desk.github.clone() };
+    let secrets = Secrets::new(later.app().folder.clone().expect("a folder"), None);
+    site::reached_by(later.app(), Arc::new(desk.github.clone()), secrets);
+    later.settings();
+    assert!(later.holds("could not be read just now") && !later.holds("Not set up."), "{:?}", later.window.said());
+    later.window.click("settings:site:repo");
+    later.window.typed("rowan/reeds");
+    later.window.click("settings:site:token");
+    assert_eq!(std::fs::read(&file).expect("there"), [0xff, 0xfe], "it is as it was");
+    std::fs::write(&file, said).expect("back");
+    later.window.go(PageId::Decks);
+    later.settings();
+    assert_eq!(later.state().deck, "d1");
+    assert!(later.holds("is up at https://reeds.example"), "{:?}", later.window.said());
+}
+
 /// B678: a deletion a sync brings never changes the public page, and the person is told that the guide is still up.
 #[test]
 fn a_deck_deleted_on_another_device_leaves_its_guide_up_and_says_so() {
