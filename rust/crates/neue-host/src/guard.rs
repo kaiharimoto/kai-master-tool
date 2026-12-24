@@ -26,10 +26,10 @@ use neue_pages::shell::{App, Note};
 use neue_pages::{backups, deck_files};
 use neue_profile::DataRoot;
 
-use crate::Host;
 use crate::crash;
 use crate::health::Memory;
 use crate::log::{self, Log};
+use crate::{Host, owes_deck};
 
 /// What it says to the run after one it ended (`MARKER`).
 const MARKER: &str = "operator/guard-restart.txt";
@@ -108,7 +108,7 @@ pub fn blockers(app: &App) -> Vec<String> {
     if backups::working(app).is_some() {
         out.push("a backup");
     }
-    if app.builder.dirty && !app.builder.prefs.auto_save {
+    if owes_deck(app) && !app.builder.prefs.auto_save {
         out.push(UNSAVED);
     }
     out.into_iter().map(str::to_string).collect()
@@ -147,7 +147,7 @@ impl Host {
             self.save();
         }
         let mut running = blockers(&self.app);
-        if idle && self.app.builder.dirty && self.app.builder.prefs.auto_save {
+        if idle && owes_deck(&self.app) && self.app.builder.prefs.auto_save {
             running.push(UNSAVED.to_string());
         }
         if guard.rise.add(process, 0) && !std::mem::replace(&mut guard.rose, true) {
@@ -209,7 +209,7 @@ impl Host {
         let root = guard.log.root();
         let now = log::now();
         let (stamp, minute) = stamps(now, (self.app.zone)(now));
-        let copy = self.app.builder.dirty.then(|| recovered(&self.app, &root, &stamp)).flatten();
+        let copy = owes_deck(&self.app).then(|| recovered(&self.app, &root, &stamp)).flatten();
         self.keep_settings();
         let kept = |name: &String| format!(" Your unsaved deck was kept as {name} in the recovered folder.");
         let words = format!(

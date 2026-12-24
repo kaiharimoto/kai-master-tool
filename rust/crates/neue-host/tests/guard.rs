@@ -302,6 +302,22 @@ fn a_deck_auto_save_still_owes_is_saved_before_the_app_starts_again() {
 }
 
 #[test]
+fn an_empty_deck_that_was_never_saved_holds_nothing_up() {
+    let mut desk = desk();
+    let builder = &mut desk.host.app.builder;
+    (builder.deck_id, builder.dirty) = (None, true);
+    (builder.deck.main, builder.deck.extra, builder.deck.side) = (Vec::new(), Vec::new(), Vec::new());
+    for auto in [true, false] {
+        desk.host.app.builder.prefs.auto_save = auto;
+        assert!(blockers(&desk.host.app).is_empty(), "{auto}");
+    }
+    desk.host.app.builder.prefs.auto_save = true;
+    desk.left_for(11);
+    assert!(desk.minute(9_000));
+    assert_eq!(desk.root.files("recovered").expect("no folder"), [""; 0], "nor is there anything to copy");
+}
+
+#[test]
 fn minutes_that_waited_together_end_it_once() {
     let mut desk = desk();
     desk.left_for(11);

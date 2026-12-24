@@ -1,7 +1,8 @@
 //! What the app wrote down: a deck's guide, the decisions, the digest and its measures, the crashes, and what the app is now.
 
 use neue_core::ai::feedback::{self, Tap};
-use neue_core::ai::report::book::{guide_book, guide_pages};
+use neue_core::ai::report::book::guide_book::{self, Chapter, GuideBook};
+use neue_core::ai::report::book::guide_pages;
 use neue_core::ai::swarm::campaign;
 use neue_core::ai::tool_spec;
 use neue_core::ai::trace::run_trace::{self, RunTrace};
@@ -22,6 +23,12 @@ use super::{Answer, DAY_MS, Tools, safe_id, said, trimmed};
 use crate::center::{ALIVE, BEFORE, REFUSED};
 use crate::decisions;
 use crate::files::{Files, Found, size};
+
+/// `GuidePages.find(book, id)`: the chapter whose id, or else whose title, is `id`.
+fn find<'a>(book: &'a GuideBook, id: &str) -> Option<&'a Chapter> {
+    let titled = |c: &&Chapter| kotlin::equals_ignore_case(&c.title, id);
+    book.chapters.iter().find(|c| c.id == id).or_else(|| book.chapters.iter().find(titled))
+}
 
 impl Tools {
     #[allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin reads the names.
@@ -56,7 +63,7 @@ impl Tools {
         let Some(chapter) = trimmed(input, "chapter") else {
             return Ok(format!("{}\n\nChanged {}.", outline()?, self.when(found.changed)));
         };
-        let Some(c) = guide_pages::find(&book, chapter) else {
+        let Some(c) = find(&book, chapter) else {
             return Ok(format!("No chapter {chapter}.\n\n{}", outline()?));
         };
         Ok(guide_pages::text(c, tool_spec::int(input, "from").unwrap_or(0)).map_err(failed)?.text)

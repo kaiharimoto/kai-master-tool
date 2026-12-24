@@ -43,7 +43,7 @@ pub fn stamp(c: &Chapter) -> Result<String, Failure> {
 
 /// `GuidePages.find(book, id)`: the chapter whose id, or else whose title, is `id`.
 #[must_use]
-pub fn find<'a>(book: &'a GuideBook, id: &str) -> Option<&'a Chapter> {
+pub(crate) fn find<'a>(book: &'a GuideBook, id: &str) -> Option<&'a Chapter> {
     find_at(book, id).and_then(|at| book.chapters.get(at))
 }
 

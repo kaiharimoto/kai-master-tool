@@ -46,6 +46,26 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - A file with a second name on the disk is not read, as the preview's wall has it.
   - Settings offers five ports to choose from; Kotlin's is typed.
   - Settings' words say what this version does: it reads and changes nothing.
+  - A deck, a folder or a picture is read by its real place each time; nothing the operator reads is kept but the last six
+    pictures' pixels, in memory.
+- **Left out, and why**: the phone window of Kotlin's `desk_screenshot` and `desk_tree` (there is no phone preview here); typing
+  a port; `OperatorServerTest`'s probe; `OperatorLawTest`'s sync paths (`InboundPath` comes with sync; a backup and a restore are
+  held to leave `operator/` out instead).
+- **Checks run**:
+  - Kotlin's tests of what is here, by their names: 48 of `OperatorServerTest`, `OperatorLifeTest`, `OperatorTokenTest`,
+    `OperatorSightTest`, `OperatorCrashesTest`, `OperatorDigestHostTest`, `OperatorIconsTest`, `OperatorLawTest` and
+    `TunnelHolderTest`. `neue-lanes/tests/operator_pins.rs` names each, pins 91 Kotlin lines, and fails when Kotlin has one more.
+  - Four keys planted where the app keeps them, in files that should hold none, in the window and in the settings, one of them
+    with characters JSON writes another way: every tool asked six ways, with nothing and with wrong types among them, twice
+    each, over HTTP with a real window behind it. None is in an answer, the operator's own files or the log.
+  - Seventy-six small mistakes planted by a script. What got through at first and has a test now: a HEAD let through, waits that
+    outlived the server, how many are answered at once, a key in a client's name, whether a refused file is there, a large
+    log's first line, a key that begins another, a key at a page's edge, a crew's older log, the days of decisions and of a
+    digest, a guide's id, a picture without paper, a token changed, calls kept and crashes told twice. What still gets through
+    changes nothing: which messages are kept as read (the app's own are let go of again), and a call that comes as the
+    server stops.
+  - The real app under Xvfb with its switch on: every tool that was tried answers in under a tenth of a second, and a second
+    start leaves with a word.
 
 ## R7.14, the app's own health
 
@@ -61,7 +81,10 @@ Brief: `docs/harness/briefs/r714.md`.
   - `guard.rs`, the memory guard: warns, tells the person, starts the app again. `awake.rs`, keeping the computer awake.
   - `neue-app/src/soak.rs`, the soak. `neue-lanes/tests/rest_law.rs` names all that may wake the app at rest, and
     `health_pins.rs` pins the Kotlin.
-- **Next**: the reviewer's findings. Nothing else is in hand.
+- **Mended since**, from improve-a's reading: a deck Auto save could not write is tried again and, where it fails, keeps the app from
+  starting again; minutes that waited together end it once; a dialog that stands is somebody there; `rest_law.rs` counts every
+  wait, wake and frame asked for, however it is written; `main.rs` is held to what it passes on.
+- **Next**: improve-a's word on those mends.
 - **The soak** draws every page there is on a desk, a tablet and a phone, at rest and with everything moving, and fails a
   page that grows by more than 8 MB three times over. CI runs it short on every system, as a test of `neue-app`. By hand:
   `NEUE_SOAK_FRAMES=100000 NEUE_SOAK_WINDOW=desk cargo test --release -p neue-app soak -- --nocapture --test-threads=1`.
@@ -116,7 +139,10 @@ Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68
   three), with fifteen lanes, `operator-*`. Exporters `ParityOperatorDesk.kt` and `ParityOperator.kt`, runners
   `neue-lanes/src/operator_desk.rs` and `operator.rs`, wrong ports `mutants/operator.rs`. `neue-net` reads releases through
   the core's `github_release_api`. The lead's branch of 23 December is merged in.
-- **Next**: the reviewer's findings. Nothing else is in hand.
+- **Mended since**, from improve-a's reading: a deck Auto save could not write is tried again and, where it fails, keeps the app from
+  starting again; minutes that waited together end it once; a dialog that stands is somebody there; `rest_law.rs` counts every
+  wait, wake and frame asked for, however it is written; `main.rs` is held to what it passes on.
+- **Next**: improve-a's word on those mends.
 - **Checks run**: fifteen lanes, 7,088 cases, none differing, and none on random inputs 1000 to 1599 and 2000 to 2799.
   All 247 wrong ports are caught (eight added after critic A: a line break kept in a header field, one a field). Of 3,874 small mistakes 3,725 are caught, 22 do not compile and 127 get through. Those
   were read one by one: they change nothing, or only the words of an error the lanes hold as "it throws". Format, clippy,
