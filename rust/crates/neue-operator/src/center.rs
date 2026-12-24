@@ -21,6 +21,7 @@ use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::operator::decision_log::{self, Decision, SettingChange};
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
+use neue_core::operator::operator_codes;
 use neue_core::operator::operator_digest::{self, HOUR_MS, Marks};
 use neue_core::operator::operator_door;
 use neue_core::operator::operator_inbox::{self, InboxMessage, READERS};
@@ -37,7 +38,7 @@ use neue_store::secrets::Secrets;
 use crate::decisions;
 use crate::desk::{CrewWrites, Desk};
 use crate::files::Files;
-use crate::inbox::Inbox;
+use crate::inbox::{Inbox, to_change};
 use crate::keys::Keys;
 use crate::life::{Around, Handle, Life, Wait};
 use crate::operate::Kept;
@@ -388,20 +389,9 @@ impl Center {
         self.outside.root.read(&path(name)).ok().map(|bytes| kotlin::decode_to_string(&bytes))
     }
 
-    /// `FileToChange.read`: a file of the operator's that is about to be changed; none when there is none.
-    ///
-    /// # Errors
-    ///
-    /// It is there and cannot be read, so it is not to be written over.
+    /// [`to_change`], of a file of the operator's.
     fn to_change(&self, name: &str) -> Result<Option<String>, String> {
-        let at = path(name);
-        match self.outside.root.read(&at) {
-            Ok(bytes) => Ok(Some(kotlin::decode_to_string(&bytes))),
-            Err(why) => match self.outside.root.file_path(&at) {
-                Ok(file) if std::fs::symlink_metadata(&file).is_err() => Ok(None),
-                _ => Err(format!("{name} is there and could not be read, so it is left as it is ({why})")),
-            },
-        }
+        to_change(&self.outside.root, name)
     }
 
     /// The same of the check-ins' marks, said where they are to be left.
@@ -479,6 +469,14 @@ impl Center {
     /// `lockHandingOver(reach)`: why a call waits under the target lock, with what it waits on handed over and kept as read;
     /// none when nothing holds it. The call is not made either way.
     pub(crate) fn lock_handing_over(&self, reach: Reach) -> Option<Refusal> {
+        if let Some(why) = self.letters().unread() {
+            // Ai may have said something nobody has read: not known is held.
+            let words = format!(
+                "Whether a message of Ai's waits for you is not known: {why}. What acts waits until the inbox reads again; \
+                 what only reads goes on."
+            );
+            return Some(Refusal { code: operator_codes::LOCK, words });
+        }
         let messages = self.letters().from_ai(self.at());
         let before = self.reads();
         let held = operator_lock::refusal(reach, &messages, &before, self.at())?;
@@ -605,7 +603,7 @@ impl Center {
     fn letters(&self) -> &Inbox {
         self.inbox.get_or_init(|| {
             let says = Arc::clone(&self.outside.says);
-            Inbox::new(&self.outside.root, (self.outside.now)(), Box::new(move |words| says(words)))
+            Inbox::new(&self.outside.root, self.outside.now, Box::new(move |words| says(words)))
         })
     }
 
@@ -771,6 +769,10 @@ impl Desk for Center {
         let now = (self.outside.now)();
         let mut deliveries = held(&self.deliveries);
         // Read inside this lock: a list read before it could miss a message read meanwhile, and let its read go.
+        if self.letters().unread().is_some() {
+            // What was read is kept beside messages that are there and not known: none of it is let go of.
+            return;
+        }
         let kept = self.letters().from_ai(now);
         let known = deliveries.get_or_insert_with(|| {
             let text = self.read_file(operator_lock::DELIVERED);

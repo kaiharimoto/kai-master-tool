@@ -481,6 +481,9 @@ impl Tools {
     /// `inbox(input, wait, who)`: `wait` is the door a wait came through.
     fn inbox(&self, input: &Object, wait: Option<Way>) -> Result<String, String> {
         let Some(inbox) = self.desk.inbox() else { return Ok("This desk has no inbox.".to_string()) };
+        if let Some(why) = inbox.unread() {
+            return Err(format!("The inbox cannot be read now: {why}."));
+        }
         let name = self.reader(input);
         let cursor = tool_spec::int(input, "after").map_or_else(|| self.mine(&name).cursor, i64::from);
         let limit = tool_spec::int(input, "limit").unwrap_or(50).clamp(1, 200) as usize;
@@ -545,6 +548,9 @@ impl Tools {
         };
         let last = self.files().map_or(0, |files| Self::last_digest(&files, now));
         let inbox = self.desk.inbox().map_or("Inbox: none on this desk".to_string(), |inbox| {
+            if let Some(why) = inbox.unread() {
+                return format!("Inbox: {why}");
+            }
             format!("Inbox: newest #{} \u{b7} reader \"{name}\" read to #{}", inbox.last(), mine.cursor)
         });
         let named = |tools: Vec<ToolSpec>| tools.iter().map(|t| t.name.clone()).collect::<Vec<_>>().join(", ");

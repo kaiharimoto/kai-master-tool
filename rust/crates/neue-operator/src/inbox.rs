@@ -1,7 +1,7 @@
 //! The inbox as the operator holds it: `operator/inbox.jsonl` and Ai's own store beside it, and the readers who wait on it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use neue_core::kotlin;
@@ -48,9 +48,34 @@ impl InboxFiles for Kept {
     }
 }
 
+/// `FileToChange.read`: a file that is about to be changed, or whose being empty lets something go; none when there is none.
+///
+/// # Errors
+///
+/// It is there and cannot be read, so it is not to be written over.
+pub(crate) fn to_change(root: &DataRoot, name: &str) -> Result<Option<String>, String> {
+    let at = path(name);
+    match root.read(&at) {
+        Ok(bytes) => Ok(Some(kotlin::decode_to_string(&bytes))),
+        Err(why) => match root.file_path(&at) {
+            Ok(file) if std::fs::symlink_metadata(&file).is_err() => Ok(None),
+            _ => Err(format!("{name} is there and could not be read, so it is left as it is ({why})")),
+        },
+    }
+}
+
+/// What the files held, or none while one that is there does not read: then nothing is posted or written, what is waiting
+/// is not known, and they are read again by whoever asks next.
+type Held = Option<OperatorInbox<Kept>>;
+
 /// The inbox, for every thread that posts or reads.
 pub struct Inbox {
-    kept: Mutex<OperatorInbox<Kept>>,
+    root: DataRoot,
+    says: Arc<dyn Fn(&str) + Send + Sync>,
+    clock: fn() -> i64,
+    kept: Mutex<Held>,
+    /// Why they do not read; empty while they do. Said once in the log.
+    why: Mutex<String>,
     posted: Condvar,
 }
 
@@ -63,51 +88,94 @@ impl std::fmt::Debug for Inbox {
 impl Inbox {
     /// What the files of `root` held.
     #[must_use]
-    pub fn new(root: &DataRoot, now: i64, says: Says) -> Self {
-        let read = |name: &str| root.read(&path(name)).ok().map(|bytes| kotlin::decode_to_string(&bytes));
-        let mut kept = OperatorInbox::new(Kept { root: root.clone(), says });
-        kept.restore(&read(FILE).unwrap_or_default(), read(AI_FILE).as_deref(), now);
-        Self { kept: Mutex::new(kept), posted: Condvar::new() }
+    pub fn new(root: &DataRoot, clock: fn() -> i64, says: Says) -> Self {
+        let inbox = Self {
+            root: root.clone(),
+            says: says.into(),
+            clock,
+            kept: Mutex::default(),
+            why: Mutex::default(),
+            posted: Condvar::new(),
+        };
+        drop(inbox.held());
+        inbox
     }
 
-    fn held(&self) -> MutexGuard<'_, OperatorInbox<Kept>> {
-        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    fn read(&self) -> Result<OperatorInbox<Kept>, String> {
+        let (own, of_ai) = (to_change(&self.root, FILE)?, to_change(&self.root, AI_FILE)?);
+        let says = Arc::clone(&self.says);
+        let mut kept = OperatorInbox::new(Kept { root: self.root.clone(), says: Box::new(move |words| says(words)) });
+        kept.restore(&own.unwrap_or_default(), of_ai.as_deref(), (self.clock)());
+        Ok(kept)
+    }
+
+    fn held(&self) -> MutexGuard<'_, Held> {
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        if kept.is_none() {
+            let mut why = self.why.lock().unwrap_or_else(PoisonError::into_inner);
+            match self.read() {
+                Ok(read) => {
+                    *kept = Some(read);
+                    why.clear();
+                }
+                Err(now) => {
+                    if why.is_empty() {
+                        (self.says)(&format!("Claude at your desk: {now}. What acts waits until it reads"));
+                    }
+                    *why = now;
+                }
+            }
+        }
+        kept
+    }
+
+    fn of<T: Default>(&self, does: impl FnOnce(&mut OperatorInbox<Kept>) -> T) -> T {
+        self.held().as_mut().map(does).unwrap_or_default()
+    }
+
+    /// Why what is waiting is not known now; none while it is.
+    pub fn unread(&self) -> Option<String> {
+        let shut = self.held().is_none();
+        shut.then(|| self.why.lock().unwrap_or_else(PoisonError::into_inner).clone())
     }
 
     /// `post(kind, words, about)`: the app's own word, and whoever waits is woken.
     ///
     /// # Errors
     ///
-    /// Not a kind of the app's own.
+    /// Not a kind of the app's own, or the inbox does not read.
     pub fn post(&self, kind: &str, words: &str, about: &[String], now: i64) -> Result<Option<InboxMessage>, String> {
-        let posted = self.held().post(kind, words, about, "", now).map_err(|why| format!("{why:?}"));
+        if let Some(why) = self.unread() {
+            return Err(format!("a message was not kept: {why}"));
+        }
+        let posted = self.of(|kept| Some(kept.post(kind, words, about, "", now)));
         self.posted.notify_all();
-        posted
+        posted.unwrap_or(Ok(None))
     }
 
     /// `after(cursor, limit)`.
     pub fn after(&self, cursor: i64, limit: usize) -> Vec<InboxMessage> {
-        self.held().after(cursor, limit)
+        self.of(|kept| kept.after(cursor, limit))
     }
 
     /// `last`.
     pub fn last(&self) -> i64 {
-        self.held().last()
+        self.of(|kept| kept.last())
     }
 
     /// `missed(cursor)`.
     pub fn missed(&self, cursor: i64) -> bool {
-        self.held().missed(cursor)
+        self.of(|kept| kept.missed(cursor))
     }
 
     /// `fromAi()`.
     pub fn from_ai(&self, now: i64) -> Vec<InboxMessage> {
-        self.held().from_ai(now)
+        self.of(|kept| kept.from_ai(now))
     }
 
     /// `everything()`.
     pub fn everything(&self, now: i64) -> Vec<InboxMessage> {
-        self.held().everything(now)
+        self.of(|kept| kept.everything(now))
     }
 
     /// `wait(cursor, ms, limit)`: what came after `cursor`, waited for as long as `within`, and no longer than `over` is unsaid.
@@ -115,7 +183,7 @@ impl Inbox {
         let until = Instant::now() + within;
         let mut kept = self.held();
         loop {
-            if let Some(came) = kept.look(cursor, limit) {
+            if let Some(came) = kept.as_mut().and_then(|kept| kept.look(cursor, limit)) {
                 return came;
             }
             let left = until.saturating_duration_since(Instant::now());

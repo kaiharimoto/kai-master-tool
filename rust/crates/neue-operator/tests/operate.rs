@@ -1170,3 +1170,44 @@ fn a_file_that_is_there_and_does_not_read_is_never_written_over() {
     let said = h.says.lock().expect("the log").join("\n");
     assert_eq!(said.matches("could not be read, so it is left as it is").count(), 2, "{said}");
 }
+
+#[test]
+fn an_inbox_that_is_there_and_does_not_read_holds_what_acts_and_is_left_as_it_is() {
+    for name in ["operator/channel.json", "operator/inbox.jsonl"] {
+        let mut h = Seat::new();
+        h.ai_says(7, "It is done, and here is why.");
+        let mut own = InboxMessage::new(8, now(), "notice", "The app's own.");
+        own.from = "app".to_string();
+        h.write("operator/inbox.jsonl", &(operator_inbox::line(&own) + "\n"));
+        let at = h.dir.path().join("data").join(name);
+        let aside = h.dir.path().join("aside");
+        // A folder in its place: there, and no file to read.
+        std::fs::rename(&at, &aside).expect("aside");
+        std::fs::create_dir(&at).expect("in its place");
+        h.again();
+        let ink = r#"{"patch":{"theme":"INK"}}"#;
+        for _ in 0..2 {
+            let why = h.no(names::SET_PREFS, ink);
+            assert!(why.starts_with("[refused_lock]") && why.contains("could not be read"), "{name}: {why}");
+        }
+        assert_eq!(h.theme(), NeueTheme::Paper);
+        h.ok(names::NOTE, r#"{"text":"a word"}"#);
+        h.host.app.update_settings(|s| s.operator = OperatorPrefs { port: i32::from(free()), ..on() });
+        h.center.apply(&h.host.app.settings().operator.clone());
+        h.center.tell(operator_inbox::CRASH, "made up", &[]);
+        let tools = Tools::new(Arc::clone(&h.center) as Arc<dyn Desk>, Arc::default());
+        let read = desk::ask(&tools, names::INBOX, "{}");
+        assert!(read.is_error && read.content.contains("could not be read"), "{name}: {}", read.content);
+        assert!(at.is_dir(), "{name} is as it was");
+        let said = h.says.lock().expect("the log").join("\n");
+        assert_eq!(said.matches("What acts waits until it reads").count(), 1, "{said}");
+        // It reads again: the message is there to be read, and its hold with it; ids go on after the last.
+        std::fs::remove_dir(&at).expect("gone");
+        std::fs::rename(&aside, &at).expect("back");
+        let why = h.no(names::SET_PREFS, ink);
+        assert!(why.contains("It is done, and here is why."), "{name}: {why}");
+        h.ok(names::SET_PREFS, ink);
+        h.center.tell(operator_inbox::CRASH, "made up again", &[]);
+        assert_eq!(h.center.inbox().expect("one").last(), 9, "{name}");
+    }
+}
