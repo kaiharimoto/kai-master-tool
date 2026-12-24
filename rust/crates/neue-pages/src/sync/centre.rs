@@ -198,8 +198,8 @@ pub struct SyncCenter {
     last: Option<SyncReport>,
     /// How many edits here wait for an app that reads what came for them.
     waits: usize,
-    /// Whether the person was told that sync stopped for its server's address.
-    told_address: bool,
+    /// The server's address the person was told that sync stopped for.
+    told_address: Option<String>,
     problem: Option<String>,
     /// Whether the password or the sign-in the settings speak of is kept here.
     signed: bool,
@@ -233,7 +233,7 @@ impl Held for SyncCenter {
             running: false,
             last: None,
             waits: 0,
-            told_address: false,
+            told_address: None,
             problem: None,
             signed: false,
             connecting: false,
@@ -505,8 +505,11 @@ impl SyncCenter {
                 // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it
                 // is said once, whoever asked.
                 let p = Self::prefs(app);
-                let stopped = p.service == WEB_DAV && !plain_http_allowed(&p.webdav_url) && !self.told_address;
-                self.told_address |= stopped;
+                let refused = p.service == WEB_DAV && !plain_http_allowed(&p.webdav_url);
+                let stopped = refused && self.told_address.as_ref() != Some(&p.webdav_url);
+                if stopped {
+                    self.told_address = Some(p.webdav_url.clone());
+                }
                 if ended.request == Request::Manual || stopped {
                     app.note(words.clone());
                 }

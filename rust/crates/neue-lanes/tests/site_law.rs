@@ -92,8 +92,7 @@ fn only_the_persons_own_way_reaches_the_site() {
     assert!(MAY.iter().all(|f| !f.contains("/ai/")), "Ai's code is named among them");
 }
 
-/// What puts a guide up, updates it or takes it down, and the one place that asks for each: a press of the person's. The
-/// reader's Publish asks for the dialog, and joins it here by its file when the reader is here.
+/// What puts a guide up, updates it or takes it down, and the one place that asks for each: a press of the person's.
 #[test]
 fn each_way_up_and_down_is_one_press() {
     let pages = Path::new(env!("CARGO_MANIFEST_DIR")).join("../neue-pages/src");
@@ -117,7 +116,9 @@ fn each_way_up_and_down_is_one_press() {
         assert!(places.len() == 1 && places[0].ends_with(place), "{word}: {places:?}");
     }
     assert_eq!(asked("site.publish("), asked("site.publish(app, &"), "and there is no other");
-    assert_eq!(asked("site::ask("), Vec::<String>::new());
+    // The dialog where the person says yes, asked for by the reader's Publish.
+    let asks = asked("site::ask(");
+    assert!(asks.len() == 1 && asks[0].ends_with("reader/page.rs"), "{asks:?}");
 }
 
 #[test]

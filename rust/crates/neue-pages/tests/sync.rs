@@ -941,9 +941,8 @@ fn a_server_is_signed_in_to_from_its_settings_and_its_password_is_never_shown() 
     desk.window.click("settings:sync:preset:3");
     assert!(desk.window.says("https://webdav.pcloud.com/"));
     desk.window.click(URL);
-    for _ in 0..30 {
-        desk.window.key("backspace");
-    }
+    desk.window.hands.dispatch(Input::Key("a", true, false, false));
+    desk.window.key("backspace");
     desk.window.typed("https://dav.example/files/");
     desk.window.key("tab");
     desk.window.typed("rowan");
@@ -962,9 +961,8 @@ fn a_server_is_signed_in_to_from_its_settings_and_its_password_is_never_shown() 
     desk.window.key("backspace");
     desk.window.key("backspace");
     desk.window.click(URL);
-    for _ in 0..26 {
-        desk.window.key("backspace");
-    }
+    desk.window.hands.dispatch(Input::Key("a", true, false, false));
+    desk.window.key("backspace");
     assert_eq!(desk.window.why_not(CONNECT).as_deref(), Some("Fill in the address, user name and password"));
     desk.window.typed("https://dav.example/files/");
     assert_eq!(desk.window.why_not(CONNECT), None);
