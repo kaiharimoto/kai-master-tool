@@ -66,7 +66,8 @@ fn lay(kit: &Kit, fonts: &Fonts, said: &Said, most: f32) -> Laid {
     let built = |runs: &[(&str, Color)], role: &TypeRole, own_height: bool| {
         let mut made = ParagraphBuilder::new(&under, fonts.collection());
         for (words, colour) in runs {
-            let mut style = text::style(role, *colour, kit.sp(), kit.raster);
+            let sp = kit.density * kit.letters(role.size) / role.size;
+            let mut style = text::style(role, *colour, sp, kit.raster);
             style.set_height_override(!own_height).set_half_leading(false);
             made.push_style(&style);
             made.add_text(words);
@@ -108,7 +109,7 @@ pub fn say(kit: &Kit, said: Said) -> Node {
         let size =
             (first.max(second) as i32 + left + right, top + named + under + laid.words.height().ceil() as i32 + bottom);
         let (density, caret, (tilt, thrown)) = (kit.density, said.caret, said.leans);
-        let tracked = NAME * NAME_TRACKED / 1000.0 * kit.sp() / 2.0;
+        let tracked = kit.density * kit.letters(NAME) * NAME_TRACKED / 1000.0 / 2.0;
         let draws = move |canvas: &Canvas, r: Rect| {
             let saved = canvas.save();
             canvas.translate((r.x as f32 + thrown, r.y as f32));
