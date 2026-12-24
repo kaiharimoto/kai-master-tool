@@ -359,6 +359,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("store/schema.rs", "schema"),
     ("store/lib.rs", "neue_store"),
     ("store/prefs.rs", "prefs"),
+    // Until rust-work/r68a's own list of what lanes cannot ask comes in, where this file stands: take both lines out then.
+    ("store/secrets.rs", "Secrets"),
     ("store/backup.rs", "backup"),
     ("store/check.rs", "check"),
     ("store/pool.rs", "pool"),
@@ -1482,6 +1484,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "store/backup.rs",
         "manifest_in",
         "the manifest read finds, by itself; the file's own tests hold the two together",
+    ),
+    (
+        "store/secrets.rs",
+        "new",
+        "it opens the person's own keys, which no lane may: neue-store's tests/secrets.rs asks it",
     ),
     ("store/backup.rs", "restore_work", "restore's own first half, which the window has done on a thread of its own"),
     ("store/backup.rs", "restore_settings", "restore's own second half, which the window does through what it holds"),
