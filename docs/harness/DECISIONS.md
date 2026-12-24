@@ -756,3 +756,8 @@ decisions are at the top of each section, each with its date (UTC).
   The lead stopped what was left of that run; its Apple silicon job had never been given a machine.
 - **The page a phone follows its desk with is joined** (R6.7f): nine commits picked onto the base, the tree the same to the byte as the
   one its builder tested. The rule that counts Android's permissions now allows seven, the four new ones for following out of sight.
+- **The batch grows by four pieces that passed review** (24 December, 04:55 UTC): the phone's page and its following of the desk
+  (platform's hunter and the security session), Chessy's drawing (reviewer B at `e5ec29429`), sync and Your site running
+  (reviewer C at `81454f901`), and the hunters' mends to B543. At `94cc448f9` every Rust test passed but one, which went by the
+  real clock and has one of its own now, every lane agreed with Kotlin, and Kotlin's own answers and laws passed. The joined
+  whole is being asked again here. It is pushed before that ends as the others' base; nothing of it goes to `main` before.
