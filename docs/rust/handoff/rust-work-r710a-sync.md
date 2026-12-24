@@ -21,7 +21,12 @@
   them. It is R7.9a's next step, not this branch's.
 - **Android's SDK and NDK were used here**, before the lead's word of 24 December: the studio's pictures of zen, the foil, the panes and the groups,
   and clippy for Android, last at `9db7375cd`. Neither has been used since. To run where the SDK may be used: Android's clippy from there on.
-- **Not run since the last merge**: all 350 lanes, `shootout`, and the pages' pictures.
+- **Run on 24 December, over the merge**: clippy, coverage, the kit and the host; all 350 lanes, 52,686 cases, none different; and every
+  test file of the pages but `shootout`, `webs_shots` and `reader_shots`, which take longer than this machine gives them or fail as above.
+- **Mistakes that got through** (reviewer A's seed 91, and 70 of my own over the table's words): what a hand does in zen, a square tapped
+  twice, More like these and the palettes have tests now. Without one yet: `shell/resting.rs` 127 and 135 (zen's corner told by the
+  pointer), `panes.rs` 176 (the edge of a pane out over the deck) and `showcase.rs` 190 (the light held while a card comes in).
+- **On the Duel page Tab is the other seat**, as in Kotlin, so its controls are not walked to by Tab; Esc closes its drawer.
 - **Not tried on a machine.** Windows', the Mac's and TalkBack's readers; the APK.
 - **Next.** The builder's search and the deck's name taking `Field` through `Page::edits`, once the pages' hunter's work on it
   (`5bf9465f7`) is on the lead's branch. The rest of `usability/first-deck` is redesign and waits.
