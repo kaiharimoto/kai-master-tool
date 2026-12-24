@@ -382,6 +382,8 @@ security session's.
 - **rust-work/r68a `e762b7be2`** (the channel between Claude and Ai) and `7e7a69075` (its settings, R6.8b's record): yes. Should: a test that what Ai says is kept with no key in it.
 - **hunt/duel `4e7ba9642`**: not yet, one must: a player's own shut Deck is taken for a hidden card, so its top card can no longer be
   revealed, attached or summoned by key.
-- **rust-work/r62-book `90088080b..a7a56c551`** (three for the Lounge, Kotlin) and the lead's **`75bebc53c`** (B750): yes.
+- The lead's **`75bebc53c`** (B750): yes.
+- **rust-work/r62-book `90088080b..a7a56c551`** (three for the Lounge, Kotlin): right in what they do; not yet, by the lead's rule that both
+  apps say and count the same. The four that differ are with their builder, by message.
 
-Expected: hunt/duel's next hash.
+Expected: hunt/duel's next hash, and r62-book's.
