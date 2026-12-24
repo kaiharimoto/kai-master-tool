@@ -236,3 +236,5 @@ security session's.
   tests fail), six suites pass. Before the phone's line is wired its controls must be named by id and not by place:
   `tools/improve/attack_remote_moves.rs` (goes at the end of `ai_remote.rs`) sends No to another question than the one shown.
   `fcf0a7c87` on `rust-work/r68a`: preview, duel_page and neue-app pass. Waiting: B324's next hash on `hunt/pages`, and r67c's five.
+- **04:38 UTC.** `ef46cdcd0` on `hunt/platform` (B541 to B543): yes, that commit alone. Its guard and app tests pass; the Windows line
+  was type-checked by itself for a Windows target.
