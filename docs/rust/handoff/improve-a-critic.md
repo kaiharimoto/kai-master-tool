@@ -339,5 +339,13 @@ security session's.
 - **hunt/pages B712 `0cb1deed9`, B714 `2d9b2ba8c`**: yes to both (network table, Policy, EventOdds and parity tests run here).
   Rust's half of B712, `6f47bd336`, read and not run.
 - **hunt/ai B447 to B449 `862cc5d0e`**: yes. Should: `Duels.reload` wants the same as a new duel does.
+- **release-prep/security `6b56b31ab`**: yes, once `0069fe83e` asks for no `Page.bringToFront` (it takes the window's focus every
+  four seconds of a video; seen under openbox). Need not return.
+- **rust-work/r64b-studying `7ed3abe31`**: yes.
+- **rust-work/r62-book `5b811c114`**: yes. Next for its builder: a number only other arguments than the example bring is still let in
+  (`tools/improve/attack_code.rs`).
+- **rust-work/r67c `f69e89f6c`**: not yet, three musts (`tools/improve/attack_present.rs` holds two).
+- **release-prep/installs `b1b7f7551`**: not yet: the running version's installer is looked for in one page of thirty releases, not by
+  its tag. **`85d5f5579` with `bf554e2ba`**: not yet: `sync/taken.jsonl` outlives its library (`tools/improve/attack_put_back.rs`).
 
-Next: release-prep/security's next hash, then r64b-studying's two Kotlin mends. Neither is pushed yet.
+Waiting for new hashes of r67c and installs. Nothing else is waiting to be read.
