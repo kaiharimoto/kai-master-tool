@@ -43,6 +43,12 @@ pub struct Script {
     pub holds: AtomicBool,
     /// A conversation looks at the table before it answers.
     pub looks: AtomicBool,
+    /// No answer comes, at a table either.
+    pub stuck: AtomicBool,
+    /// The provider never says what an answer spent.
+    pub silent: AtomicBool,
+    /// It fails, and says back all it was sent.
+    pub repeats: AtomicBool,
     /// What a request reads.
     pub costs: AtomicI64,
 }
@@ -173,7 +179,15 @@ impl ModelBackend for Backend {
         if call.is_none() {
             emit(BackendEvent::TextDelta("Heard: ".into()))?;
         }
-        while self.script.holds.load(Ordering::SeqCst) && head.contains(" asks: ") {
+        if self.script.repeats.load(Ordering::SeqCst) {
+            let message = format!("bad request: {}\n{}", request.system, history.join("\n"));
+            return emit(BackendEvent::Failed { message, auth: false, retryable: false });
+        }
+        let holds = || {
+            let asks = self.script.holds.load(Ordering::SeqCst) && head.contains(" asks: ");
+            asks || self.script.stuck.load(Ordering::SeqCst)
+        };
+        while holds() {
             if self.ended.load(Ordering::SeqCst) {
                 return ControlFlow::Break(());
             }
@@ -188,6 +202,12 @@ impl ModelBackend for Backend {
             }
         };
         let turn = Some(ChatTurn::new(Role::Assistant, vec![part], 0));
-        emit(BackendEvent::Finished { stop, turn, usage: Some(usage), text: String::new(), served: String::new() })
+        emit(BackendEvent::Finished {
+            stop,
+            turn,
+            usage: (!self.script.silent.load(Ordering::SeqCst)).then_some(usage),
+            text: String::new(),
+            served: String::new(),
+        })
     }
 }

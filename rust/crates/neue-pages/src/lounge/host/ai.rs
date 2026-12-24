@@ -3,10 +3,10 @@
 //!
 //! - **Only where the person lets it.** A room whose switch is off asks no model; turned off, whatever its Ai was doing ends.
 //! - **The day's tokens are held here**, for every room together, before each cue and each answer. What a session spends is
-//!   counted as its requests are answered.
+//!   counted a request at a time, however it ends.
 //! - **Nothing of a session reaches another but the table.** A seat is told its own view, by the core; the room's conversation
 //!   sees what is face-up; a private one sees what its asker's seat sees, for as long as they sit there, and its words are sent
-//!   to them alone.
+//!   to them alone. What went wrong is told a room in words of ours, and to the person at this computer in full.
 //!
 //! The models are waited for on threads of their own ([`super::super::speaker`]); the table is moved here, a call at a time,
 //! and while one is made a person's move waits, so neither is lost.
@@ -14,7 +14,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 use neue_core::ai::chat::{ToolResult, ToolUse};
 use neue_core::ai::playbook::playbook::Playbook;
@@ -37,7 +37,7 @@ use neue_core::duel::search::seat_door::CueKind;
 use neue_core::{kotlin, kotlinx};
 
 use super::{AI_OFF, Around, LoungeHost, refused};
-use crate::lounge::speaker::{SeatOf, Speaker, Spent, Tells, answered};
+use crate::lounge::speaker::{Meter, SeatOf, Speaker, Tells, answered};
 use crate::work::Came;
 
 /// `ai-spend.json`: what the day has spent.
@@ -53,7 +53,7 @@ type Whose = (String, Option<String>);
 pub(super) struct RoomsAi {
     /// What the file says is spent; none while it is there and cannot be read, when nothing more is spent either.
     spend: Option<AiSpend>,
-    spent: Spent,
+    meter: Arc<Meter>,
     tables: BTreeMap<String, Playing>,
     /// Why Ai stopped at a room, said once in its log.
     stopped: BTreeMap<String, String>,
@@ -91,8 +91,9 @@ struct Talking {
     speaker: Speaker,
     answering: bool,
     writing: String,
-    /// The seat whose eyes it answers with, or [`PUBLIC`].
+    /// The seat whose eyes it answers with, or [`PUBLIC`], and the duel they are of.
     sight: i32,
+    duel: Option<String>,
 }
 
 fn by_the_table() -> Provenance {
@@ -133,7 +134,7 @@ impl LoungeHost {
     /// `spent(tokens)`: what the sessions have spent since this was last asked, written down against today.
     fn book(&mut self, around: &Around<'_>) {
         let Some(players) = &around.ai else { return };
-        let tokens = self.ai.spent.swap(0, Ordering::SeqCst);
+        let tokens = self.ai.meter.take();
         if tokens <= 0 {
             return;
         }
@@ -143,7 +144,7 @@ impl LoungeHost {
                 self.keep_spend(&spend);
                 self.ai.spend = Some(spend);
             }
-            None => drop(self.ai.spent.fetch_add(tokens, Ordering::SeqCst)),
+            None => self.ai.meter.put_back(tokens),
         }
     }
 
@@ -155,7 +156,9 @@ impl LoungeHost {
         }
         self.book(around);
         let (today, cap) = (players.today(around.now), players.cap());
-        let Some(spend) = self.spend(&today) else {
+        // What is asked now counts by its size until it is over.
+        let open = self.ai.meter.open();
+        let Some(spend) = self.spend(&today).map(|spend| spend.add(&today, open)) else {
             return Some("what Ai has spent here today cannot be read just now; try again in a moment".into());
         };
         spend
@@ -239,10 +242,10 @@ impl LoungeHost {
                     return self.ai_stops(&room.id, format!("{} stops here: {why}", players.name()), around);
                 }
                 if let Err(why) = self.ai_cue(room, seat, kind, around) {
-                    self.ai_stops(&room.id, format!("Ai stopped: {why}"), around);
+                    self.ai_cannot(&room.id, &why, around);
                 }
             }
-            Err(thrown) => self.ai_stops(&room.id, format!("Ai stopped: {}", thrown.what), around),
+            Err(_) => self.ai_stops(&room.id, "Ai stopped: the table could not go on.".into(), around),
         }
     }
 
@@ -252,14 +255,14 @@ impl LoungeHost {
         if self.ai.tables.contains_key(room) {
             return true;
         }
-        match Speaker::begin("Ai at a Lounge table", players.waker(), &players.rules, self.ai.spent.clone()) {
+        match Speaker::begin("Ai at a Lounge table", players.waker(), &players.rules, self.ai.meter.clone()) {
             Ok(speaker) => {
                 let (sat, books, memo) = ([false; 2], [None, None], RoomAiMemo::default());
                 self.ai.tables.insert(room.into(), Playing { speaker, sat, books, memo, busy: false, cue: None });
                 true
             }
             Err(why) => {
-                self.ai_stops(room, format!("Ai stopped: {why}"), around);
+                self.ai_cannot(room, &why, around);
                 false
             }
         }
@@ -280,18 +283,12 @@ impl LoungeHost {
         }
         if !does.actions.is_empty() {
             let made = game.act(&does.actions, Some(does.seat), around.now, false, Some(&by), &[]);
-            let problem = match made {
-                Ok(made) => {
-                    game = made.game;
-                    made.problem
-                }
-                Err(thrown) => Some(thrown.what.to_string()),
-            };
-            if let Some(why) = problem {
+            let Some(made) = made.ok().filter(|made| made.problem.is_none()) else {
                 let name = around.ai.as_ref().map_or("Ai", |players| players.name());
-                self.ai_stops(room, format!("The table could not move for {name}: {why}"), around);
+                self.ai_stops(room, format!("The table could not move for {name}."), around);
                 return false;
-            }
+            };
+            game = made.game;
         }
         self.table_is(room, game);
         true
@@ -435,6 +432,15 @@ impl LoungeHost {
         }
     }
 
+    /// A session that could not be begun: the room is told so, and the person at this computer why.
+    fn ai_cannot(&mut self, room: &str, why: &str, around: &Around<'_>) {
+        let words = "Ai stopped: its connection cannot be used now.";
+        if self.ai.stopped.get(room).is_none_or(|said| said != words) {
+            self.unsaid.push(format!("Ai could not play in the Lounge: {why}"));
+        }
+        self.ai_stops(room, words.into(), around);
+    }
+
     /// `aiStop`: Ai stops at a room, saying why in its log once.
     fn ai_stops(&mut self, room: &str, why: String, around: &Around<'_>) {
         if self.ai.stopped.get(room) == Some(&why) {
@@ -460,9 +466,11 @@ impl LoungeHost {
 
     /// Every room's, as the Lounge closes: what was spent is written down.
     pub(super) fn close_ai(&mut self, around: &Around<'_>) {
+        // Nobody waits for the requests under way, which are ended.
+        self.ai.meter.put_back(self.ai.meter.open());
         self.book(around);
         let had = std::mem::take(&mut self.ai);
-        self.ai = RoomsAi { spend: had.spend, spent: had.spent, ..RoomsAi::default() };
+        self.ai = RoomsAi { spend: had.spend, ..RoomsAi::default() };
     }
 }
 
@@ -491,8 +499,8 @@ impl LoungeHost {
                         }
                     }
                     Came::Found(Tells::Words(_)) => {}
-                    Came::Died(why) => {
-                        self.ai_stops(&room, format!("Ai stopped: {why}"), around);
+                    Came::Died(_) => {
+                        self.ai_stops(&room, "Ai stopped: something went wrong.".into(), around);
                         fell.push(room.clone());
                         break;
                     }
@@ -553,8 +561,8 @@ impl LoungeHost {
                         self.ai_answers(&of, reply.unwrap_or_else(none), around);
                     }
                     Came::Found(Tells::Shown(_) | Tells::Rested) => {}
-                    Came::Died(why) => {
-                        self.ai_answers(&of, format!("(No answer: {why}.)"), around);
+                    Came::Died(_) => {
+                        self.ai_answers(&of, "(No answer: something went wrong.)".into(), around);
                         self.ai.talkers.remove(&of);
                     }
                     Came::Over => drop(self.ai.talkers.remove(&of)),
@@ -582,8 +590,11 @@ impl LoungeHost {
         if text.is_empty() {
             return;
         }
-        // Privately only from a seat: a watcher's eyes are the room's.
+        // Alone only from a seat, whose eyes it is answered with; and never made the room's to hear.
         let seat = room.seated(me).filter(|_| w.private).and_then(|seat| i32::try_from(seat).ok());
+        if w.private && seat.is_none() {
+            return self.send(session, refused("Only a player at the table asks for themselves alone"));
+        }
         let of: Whose = (room.id.clone(), seat.map(|_| me.to_string()));
         if self.ai.talkers.get(&of).is_some_and(|talking| talking.answering) {
             let why = format!("{} is answering: ask again in a moment", players.name());
@@ -594,7 +605,10 @@ impl LoungeHost {
         self.add_talk(&room.id, entry);
         match self.ai_is_asked(&of, &room, &m.nick, &text, sight, around) {
             Ok(()) => self.send_talk(&of),
-            Err(why) => self.ai_answers(&of, format!("(No answer: {why}.)"), around),
+            Err(why) => {
+                self.unsaid.push(format!("Ai could not answer in the Lounge: {why}"));
+                self.ai_answers(&of, "(No answer: its connection cannot be used now.)".into(), around);
+            }
         }
     }
 
@@ -609,18 +623,19 @@ impl LoungeHost {
     ) -> Result<(), String> {
         let Some(players) = &around.ai else { return Err(AI_OFF.into()) };
         let game = self.tables.get(&room.id).map(|table| &table.game);
+        let duel = game.map(|game| game.header.id.clone());
         let cue = lounge_talk::cue(nick, text, game, sight, around.catalog).map_err(|t| t.what.to_string())?;
         if !self.ai.talkers.contains_key(of) {
             let ready = players.talker(&room.name, of.1.as_ref().map(|_| nick), &room.ai_strength)?;
             let begun =
-                Speaker::begin("Ai in a Lounge room's log", players.waker(), &players.rules, self.ai.spent.clone());
+                Speaker::begin("Ai in a Lounge room's log", players.waker(), &players.rules, self.ai.meter.clone());
             let speaker = begun?;
             speaker.sits(0, ready);
-            let talking = Talking { speaker, answering: false, writing: String::new(), sight };
+            let talking = Talking { speaker, answering: false, writing: String::new(), sight, duel: None };
             self.ai.talkers.insert(of.clone(), talking);
         }
         if let Some(talking) = self.ai.talkers.get_mut(of) {
-            (talking.answering, talking.sight) = (true, sight);
+            (talking.answering, talking.sight, talking.duel) = (true, sight, duel);
             talking.speaker.cue(0, cue);
         }
         Ok(())
@@ -643,9 +658,10 @@ impl LoungeHost {
                 let Some(table) = self.tables.get(&of.0) else {
                     return Ok(said("No duel is on at this room's table."));
                 };
-                // A seat's eyes are its player's alone: whoever has left it since they asked sees what everyone does.
+                // A seat's eyes are its player's alone, in the duel they asked in: past either, what everyone sees.
                 let sits = of.1.as_deref().and_then(|me| self.lounge.room(Some(&of.0))?.seated(me));
-                let sight = self.ai.talkers.get(of).map_or(PUBLIC, |talking| talking.sight);
+                let same = |talking: &&Talking| talking.duel.as_ref() == Some(&table.game.header.id);
+                let sight = self.ai.talkers.get(of).filter(same).map_or(PUBLIC, |talking| talking.sight);
                 let sight = if sits.and_then(|seat| i32::try_from(seat).ok()) == Some(sight) { sight } else { PUBLIC };
                 lounge_talk::table(&table.game, sight, around.catalog)
                     .map(|text| said(&text))

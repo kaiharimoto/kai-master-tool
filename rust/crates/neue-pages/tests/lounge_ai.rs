@@ -258,6 +258,22 @@ impl Room {
         root.read("lounge/ai-spend.json").map(|b| String::from_utf8(b).unwrap()).unwrap_or_default()
     }
 
+    fn tokens(&self) -> i64 {
+        let kept = self.spend();
+        let digits = kept.split("tokens\":").nth(1).unwrap_or("0").trim_end_matches('}');
+        digits.parse().unwrap()
+    }
+
+    /// Something else happens in the Lounge, by which what was spent is written down.
+    fn spends(&mut self, more_than: i64) {
+        let begun = Instant::now();
+        while self.tokens() <= more_than {
+            assert!(begun.elapsed() < Duration::from_secs(20), "nothing was written down: {}", self.spend());
+            self.say(KAI, &LoungeWire::Decks);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     fn cap(&mut self, tokens: i64) {
         self.window.hands.app.update_settings(|s| s.lounge.ai_daily_tokens = tokens);
     }
@@ -327,11 +343,8 @@ fn two_seats_of_ais_share_nothing_but_the_table() {
     assert_eq!(r.script.models.load(Ordering::SeqCst), 4);
 }
 
-/// A duel on between Ash and Mira, Kim watching.
-fn dealt() -> Room {
-    let mut r = Room::new();
-    r.sits(ASH, 0, 0);
-    r.sits(MIRA, 1, 1);
+/// Both throw, and whoever wins goes first.
+fn both_open(r: &mut Room) {
     while let Some(o) = r.game().unwrap().state.opening.clone().filter(|o| !o.decided()) {
         for (seat, who) in [(0, ASH), (1, MIRA)] {
             match o.winner {
@@ -343,6 +356,14 @@ fn dealt() -> Room {
             }
         }
     }
+}
+
+/// A duel on between Ash and Mira, Kim watching.
+fn dealt() -> Room {
+    let mut r = Room::new();
+    r.sits(ASH, 0, 0);
+    r.sits(MIRA, 1, 1);
+    both_open(&mut r);
     r.sets(RoomSet { public_only: Some(true), ..r.set() });
     r.script.looks.store(true, Ordering::SeqCst);
     r
@@ -379,10 +400,31 @@ fn what_one_player_asks_alone_reaches_them_alone() {
         assert!(!r.read(who).contains("quietly"), "{who} was told it");
     }
     assert!(!r.script.read_by(0).contains("quietly"), "the room's conversation knows nothing of hers");
-    // A watcher's eyes are the room's, however they ask.
-    r.asks(KIM, "Who is ahead?", true);
+    // Whoever has no seat has nothing to be told alone, and what they meant so is not made the room's to hear.
+    let alone = LoungeWire::AskAi(AskAi { text: "Who is ahead?".into(), private: true });
+    assert_eq!(r.refusal(KIM, &alone), "Only a player at the table asks for themselves alone");
+    r.asks(KIM, "Who is ahead?", false);
     r.answered(ASH, 6);
     assert!(r.talk(ASH).unwrap().entries.iter().all(|e| e.to.is_none()));
+}
+
+/// The seat is hers still, and the duel another: what she asked in the last one reads nothing of the hand she has now.
+#[test]
+fn a_question_sees_by_its_seat_in_its_own_duel_alone() {
+    let mut r = dealt();
+    r.script.holds.store(true, Ordering::SeqCst);
+    r.asks(MIRA, "What have I?", true);
+    r.until("the question", |r| r.script.count() == 1);
+    r.say(MIRA, &LoungeWire::End);
+    r.sits(ASH, 0, 0);
+    r.sits(MIRA, 1, 1);
+    both_open(&mut r);
+    r.script.holds.store(false, Ordering::SeqCst);
+    r.answered(MIRA, 2);
+    let sent = r.script.all();
+    let hers = |words: &str| words.matches(&format!("{} ", NAMES[1])).count();
+    assert_eq!((sent.len(), hers(&sent[0].1) > 0), (2, true));
+    assert_eq!(hers(&sent[1].1), hers(&sent[0].1), "only what she was shown as she asked");
 }
 
 /// While it is written, too: whoever comes into the room meanwhile is not even told that Ai is answering.
@@ -472,7 +514,55 @@ fn a_duel_ended_while_ai_thinks_has_spent_what_it_spent() {
     r.asks(ASH, "One?", false);
     r.until("its first request", |r| r.script.count() == 2);
     r.with(LoungeHost::close);
-    assert!(r.spend().contains("\"tokens\":700") || r.spend().contains("\"tokens\":1400"), "{}", r.spend());
+    assert!(r.tokens() > 700, "the one answered, and the one that was not: {}", r.spend());
+}
+
+/// A request nobody waits for any more is counted by its size, and so is one whose provider never says.
+#[test]
+fn every_request_is_counted_however_it_ends() {
+    let mut r = Room::new();
+    r.script.stuck.store(true, Ordering::SeqCst);
+    r.ai_sits(KAI, 0, 0, None);
+    r.ai_sits(KAI, 1, 1, None);
+    r.until("its cue", |r| r.script.count() == 1);
+    assert_eq!(r.spend(), "");
+    r.say(KAI, &LoungeWire::End);
+    r.spends(500);
+
+    let mut r = dealt();
+    r.script.silent.store(true, Ordering::SeqCst);
+    r.asks(ASH, "One?", false);
+    r.answered(ASH, 2);
+    assert!(r.tokens() > 500, "{}", r.spend());
+    // One that is under way counts already, so that no more is begun than the day has.
+    r.script.stuck.store(true, Ordering::SeqCst);
+    r.cap(r.tokens() + 100);
+    r.asks(ASH, "Two?", false);
+    r.until("the question", |r| r.script.count() == 3);
+    let more = LoungeWire::AskAi(AskAi { text: "Three?".into(), private: true });
+    assert!(r.refusal(MIRA, &more).starts_with("today's Ai budget is spent"));
+}
+
+/// What a provider says of a failure may hold all it was sent: a room is told in words of the app's own.
+#[test]
+fn a_failure_is_told_in_words_of_our_own() {
+    let mut r = Room::new();
+    r.script.repeats.store(true, Ordering::SeqCst);
+    r.sits(ASH, 0, 0);
+    r.ai_sits(KAI, 1, 1, Some("whistles"));
+    r.ash_opens();
+    r.until("its end", |r| r.game().is_some_and(|g| g.state.conceded == Some(1)));
+    let why = "Ai's Ai failed 3 times in a row (the provider could not answer): it concedes.";
+    assert!(r.log().contains(&why.to_string()), "{:?}", r.log());
+    r.asks(ASH, "Why?", false);
+    r.answered(ASH, 2);
+    assert_eq!(r.talk(ASH).unwrap().entries[1].text, "(No answer: the provider could not answer.)");
+    for who in [ASH, MIRA, KIM] {
+        let read = r.read(who);
+        assert!(!read.contains("bad request") && !read.contains("What is known of"), "{who} was told what it was sent");
+    }
+    assert!(r.script.read_by(0).contains(&format!("{} ", NAMES[1])), "it held cards nobody was to hear of");
+    assert!(r.log().iter().all(|note| !note.contains(NAMES[1])));
 }
 
 #[test]

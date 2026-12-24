@@ -3,22 +3,26 @@
 //! with nothing of another's; the thread is handed words and hands back what was answered. What a session does at the table it
 //! asks of the window, one call at a time: the duel is the window's, and a person may have moved while Ai thought.
 //!
-//! What a session reads and writes is counted as each of its requests is answered ([`Spent`]), so one that is cut short or let
-//! go of has spent what it spent. Let go of, the thread's request under way is ended.
+//! What a session reads and writes is counted a request at a time ([`Meter`]), however the request ends. Let go of, the thread's
+//! request under way is ended. Why a session failed is told to the room in a few words of ours, never in a provider's: the whole
+//! of it is in the traces.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
-use neue_core::ai::agent_loop::{AgentEvent, Thrown, ToolRunner};
+use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, Thrown, ToolRunner, TurnRequest};
 use neue_core::ai::chat::{self, AiSession, Role, ToolResult, ToolUse};
+use neue_core::ai::compaction;
 use neue_core::ai::learn_tools;
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::providers::providers;
+use neue_core::ai::queued::Queued;
 use neue_core::duel::Thrown as TableThrown;
 use neue_core::duel::ai::strength;
 use neue_core::duel::lounge::lounge_talk;
@@ -36,7 +40,9 @@ use neue_core::stored::generated::AiConnection;
 
 use crate::pages::duel::ai_name;
 use crate::pages::duel::duels::Duels;
-use crate::pages::duel::matches::{Clock, Connections, LOOK, Learned, Seat, Seated, seated, specs, unusable};
+use crate::pages::duel::matches::{
+    Clock, Connections, Ender, LOOK, Learned, Model, Seat, Seated, seated, specs, unusable,
+};
 use crate::shell::{App, Waker};
 use crate::work::{Came, Work};
 
@@ -59,7 +65,126 @@ pub fn rules() -> MatchRules {
 }
 
 /// Tokens read and written and not counted against the day yet, by whichever thread they were spent on.
-pub(crate) type Spent = Arc<AtomicI64>;
+#[derive(Default)]
+pub(crate) struct Meter {
+    /// Of requests that are over.
+    over: AtomicI64,
+    /// Of requests under way, by their size.
+    open: AtomicI64,
+}
+
+impl Meter {
+    /// What the requests that are over have spent since this was last asked.
+    pub fn take(&self) -> i64 {
+        self.over.swap(0, Ordering::SeqCst)
+    }
+
+    /// Something taken and not written down.
+    pub fn put_back(&self, tokens: i64) {
+        self.over.fetch_add(tokens, Ordering::SeqCst);
+    }
+
+    /// The size of the requests under way.
+    pub fn open(&self) -> i64 {
+        self.open.load(Ordering::SeqCst).max(0)
+    }
+}
+
+/// A request on its way, counted as it is over: by what the provider says it spent, else by its size, which is what was sent
+/// and what came back as the app measures a conversation.
+struct Request {
+    meter: Arc<Meter>,
+    sent: i64,
+    /// Characters that came back.
+    back: i64,
+    usage: Option<i64>,
+    failed: bool,
+    /// Its clock ended it.
+    ended: Arc<AtomicBool>,
+}
+
+impl Request {
+    fn hears(&mut self, event: &BackendEvent) {
+        let long = |text: &str| i64::try_from(kotlin::length(text)).unwrap_or(i64::MAX);
+        match event {
+            BackendEvent::TextDelta(text) | BackendEvent::ReasoningDelta(text) => self.back += long(text),
+            BackendEvent::Finished { turn, usage, text, .. } => {
+                let whole = turn.as_ref().map_or_else(|| long(text), |turn| i64::from(compaction::turn_size(turn)));
+                self.back = self.back.max(whole);
+                self.usage = usage.as_ref().map(|u| u.read().saturating_add(u.output)).filter(|n| *n > 0);
+            }
+            BackendEvent::Failed { .. } => self.failed = true,
+            _ => {}
+        }
+    }
+}
+
+impl Drop for Request {
+    fn drop(&mut self) {
+        // One a provider turned away before a word of it came has spent nothing.
+        let away = self.failed && self.back == 0 && !self.ended.load(Ordering::SeqCst);
+        let size = self.sent + self.back / i64::from(compaction::CHARS_PER_TOKEN);
+        let spent = self.usage.unwrap_or(if away { 0 } else { size.max(1) });
+        self.meter.over.fetch_add(spent, Ordering::SeqCst);
+        self.meter.open.fetch_sub(self.sent, Ordering::SeqCst);
+    }
+}
+
+/// A model whose every request is counted.
+struct Metered {
+    model: Box<dyn Model>,
+    meter: Arc<Meter>,
+}
+
+impl Model for Metered {
+    fn room(&self) -> i32 {
+        self.model.room()
+    }
+
+    fn open(&mut self) -> (Box<dyn ModelBackend>, Ender) {
+        let (backend, ender) = self.model.open();
+        let ended = Arc::new(AtomicBool::new(false));
+        let over = ended.clone();
+        let ends: Ender = Arc::new(move || {
+            over.store(true, Ordering::SeqCst);
+            ender();
+        });
+        (Box::new(Counted { backend, meter: self.meter.clone(), ended }), ends)
+    }
+}
+
+struct Counted {
+    backend: Box<dyn ModelBackend>,
+    meter: Arc<Meter>,
+    ended: Arc<AtomicBool>,
+}
+
+impl ModelBackend for Counted {
+    fn runs_own_loop(&self) -> bool {
+        self.backend.runs_own_loop()
+    }
+
+    fn turn(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let sent = i64::from(compaction::estimate(&request.system, &request.history, &request.tools)).max(0);
+        self.meter.open.fetch_add(sent, Ordering::SeqCst);
+        let (meter, ended) = (self.meter.clone(), self.ended.clone());
+        let mut counted = Request { meter, sent, back: 0, usage: None, failed: false, ended };
+        self.backend.turn(request, inbox, &mut |event| {
+            counted.hears(&event);
+            emit(event)
+        })
+    }
+}
+
+/// Why a session gave no answer, as the room is told it.
+const SILENT: &str = "the model stopped without an answer";
+const REFUSED: &str = "the provider refused the connection";
+const FAILED: &str = "the provider could not answer";
 
 /// Ai as the Lounge's rooms may have it, on the person's own connection (`NeueLoungeAi`).
 pub struct Players<'a> {
@@ -268,12 +393,12 @@ pub(crate) struct Speaker {
 
 impl Speaker {
     /// A thread for a table (`paced` as its rules say) or a conversation; why there is none.
-    pub fn begin(name: &str, waker: Waker, rules: &MatchRules, spent: Spent) -> Result<Self, String> {
+    pub fn begin(name: &str, waker: Waker, rules: &MatchRules, meter: Arc<Meter>) -> Result<Self, String> {
         let (orders, asked) = channel();
         let (millis, pace) = (rules.cue_millis, rules.pace_ms);
         let work = Work::begin(name, waker, move |stop, tell| {
             let clock = Clock::new(stop.clone(), millis);
-            let desk = Desk { orders: asked, clock, pace, calls: Cell::new(0), tell: tell.clone(), spent };
+            let desk = Desk { orders: asked, clock, pace, calls: Cell::new(0), tell: tell.clone(), meter };
             desk.serves();
         })?;
         Ok(Speaker { orders, work })
@@ -317,7 +442,7 @@ struct Desk {
     pace: i64,
     calls: Cell<u64>,
     tell: crate::work::Tell<Tells>,
-    spent: Spent,
+    meter: Arc<Meter>,
 }
 
 /// A session at its place, what it studied of its own deck, and its last words.
@@ -325,6 +450,8 @@ struct Sitting {
     player: Seated,
     learned: Learned,
     said: Rc<RefCell<Option<String>>>,
+    /// Why it failed at its cue, in words of ours.
+    why: Rc<Cell<&'static str>>,
 }
 
 fn time(millis: i64) -> Duration {
@@ -342,11 +469,20 @@ impl Desk {
                     self.tell.say(Tells::Rested);
                 }
                 Order::Cue(at, text) => {
-                    let Some(Sitting { player, learned, said }) = sitting.get_mut(&at) else { continue };
+                    let Some(Sitting { player, learned, said, why }) = sitting.get_mut(&at) else { continue };
                     *said.borrow_mut() = None;
+                    why.set(SILENT);
                     // While it is cued, and no longer: a person's turn may take an hour.
                     let _watch = self.clock.watched();
                     let came = player.cue(&text, &mut Calls { desk: self, learned });
+                    let failed = |why: &str| CueResult { failed: Some(why.into()), ..CueResult::default() };
+                    let came = match came {
+                        Ok(result) if result.failed.is_some() => {
+                            Ok(CueResult { failed: Some(why.get().into()), ..result })
+                        }
+                        Err(Cut::Threw(_)) => Ok(failed(FAILED)),
+                        came => came,
+                    };
                     self.tell.say(Tells::Said(said.borrow_mut().take(), came));
                 }
                 // Of a call whose cue ran out of time.
@@ -356,14 +492,24 @@ impl Desk {
     }
 
     fn sits(&self, seat: Seat) -> Sitting {
+        let model = Box::new(Metered { model: seat.model, meter: self.meter.clone() });
+        let seat = Seat { model, ..seat };
         let (mut player, learned) = seated(seat, &self.clock, crate::library::now);
         let said = Rc::new(RefCell::new(None));
-        let (spent, words) = (self.spent.clone(), said.clone());
+        let why = Rc::new(Cell::new(SILENT));
+        let (words, because) = (said.clone(), why.clone());
         let mut traced = std::mem::replace(&mut player.player.trace, Box::new(|_| {}));
         player.player.trace = Box::new(move |event| {
             match event {
-                AgentEvent::Round { usage, .. } => {
-                    spent.fetch_add(usage.read().saturating_add(usage.output).max(0), Ordering::SeqCst);
+                AgentEvent::Failed { auth, message, .. } => {
+                    let silent = message.eq_ignore_ascii_case(&format!("{SILENT}."));
+                    because.set(if *auth {
+                        REFUSED
+                    } else if silent {
+                        SILENT
+                    } else {
+                        FAILED
+                    });
                 }
                 // The last thing it says to this cue, never an earlier one's.
                 AgentEvent::Appended(turn) if turn.role == Role::Assistant => {
@@ -383,7 +529,7 @@ impl Desk {
                 tell.say(Tells::Words(words.to_string()));
             }
         }));
-        Sitting { player, learned, said }
+        Sitting { player, learned, said, why }
     }
 }
 
