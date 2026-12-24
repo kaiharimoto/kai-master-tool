@@ -18,6 +18,9 @@ const QUOTED_MOST: usize = 4_000;
 /// The most pieces of a quoted value read: Kotlin's bound, which it needs and a long line shows.
 const PIECES_MOST: usize = 500;
 
+/// The most of a long line gone over, in UTF-16 units.
+const LINE: usize = 4_000;
+
 /// The names that say what follows is a key.
 const NAMES: [&str; 7] = ["key", "token", "secret", "password", "passcode", "authorization", "cookie"];
 
@@ -25,6 +28,8 @@ const NAMES: [&str; 7] = ["key", "token", "secret", "password", "passcode", "aut
 enum Match {
     /// Left out, but for what stands before `keeps`.
     Out { keeps: usize, ends: usize },
+    /// Left out from `keeps` to `from`, the rest of what was read kept.
+    Within { keeps: usize, from: usize, ends: usize },
     /// Left as it stands.
     Stays { ends: usize },
 }
@@ -38,7 +43,7 @@ type Reads = fn(Text<'_>, usize) -> Option<Match>;
 #[must_use]
 pub fn scrub(text: &str) -> String {
     let mut out: Vec<char> = text.chars().collect();
-    let patterns: [(Reads, &str, &str); 18] = [
+    let patterns: [(Reads, &str, &str); 19] = [
         (quoted, " ", ""),
         (literal, "", ""),
         (kept, "", ""),
@@ -48,6 +53,7 @@ pub fn scrub(text: &str) -> String {
         (header_line, "", ""),
         (header, " ", ""),
         (flag, "", ""),
+        (scheme, "", ""),
         (answer, "", ""),
         (provided, "", ""),
         (bare_password, "", ""),
@@ -55,13 +61,32 @@ pub fn scrub(text: &str) -> String {
         (password, "", ""),
         (key, "", ""),
         (shapes, "", ""),
-        (login, "", "@"),
+        (login, "", ""),
         (name, "", "@"),
     ];
     for (reads, before, after) in patterns {
         out = replaced(&out, reads, &format!("{before}{PLACE}{after}"));
     }
     out.into_iter().collect()
+}
+
+/// `text` without them on one line of a log, `most` UTF-16 units of it at the most. A long text is cut first, at a space, so
+/// that no key is cut in two and passed over; one with none is left out whole.
+#[must_use]
+pub fn line(text: &str, most: usize) -> String {
+    let (mut units, mut cut) = (0, None);
+    for (at, c) in text.char_indices() {
+        units += c.len_utf16();
+        if units > LINE {
+            break;
+        }
+        if kotlin::is_whitespace_char(c) {
+            cut = Some(at + c.len_utf8());
+        }
+    }
+    let cut = if units <= LINE { text } else { cut.map_or(PLACE, |cut| &text[..cut]) };
+    let kept: Vec<u16> = scrub(cut).replace('\n', " ").encode_utf16().take(most).collect();
+    String::from_utf16_lossy(&kept)
 }
 
 /// Every match that `reads` finds in `text`, from the left, what it keeps kept and `with` in the rest's place.
@@ -73,6 +98,12 @@ fn replaced(text: Text<'_>, reads: Reads, with: &str) -> Vec<char> {
             Some(Match::Out { keeps, ends }) => {
                 out.extend_from_slice(&text[at..keeps]);
                 out.extend(with.chars());
+                ends
+            }
+            Some(Match::Within { keeps, from, ends }) => {
+                out.extend_from_slice(&text[at..keeps]);
+                out.extend(with.chars());
+                out.extend_from_slice(&text[from..ends]);
                 ends
             }
             Some(Match::Stays { ends }) => {
@@ -126,31 +157,43 @@ fn header_line(t: Text<'_>, at: usize) -> Option<Match> {
     Some(if word(t, keeps, "<left").is_some() { Match::Stays { ends } } else { Match::Out { keeps, ends } })
 }
 
-/// The names a program's flag ends with, when what follows is a key.
+/// The names a program's flag ends with, when what follows is a key, and the most before one.
 const FLAGS: [&str; 5] = ["key", "token", "secret", "password", "passcode"];
+const FLAG_MOST: usize = 40;
 
 /// What a program is started with: `--token value`, or the two as members of a list.
 fn flag(t: Text<'_>, at: usize) -> Option<Match> {
     let from = word(t, at, "--")?;
-    let last = run(t, from, |c| is_word(c) || c == '-');
-    // A name ends the flag, so it begins no further back than the longest of them.
-    let name = (from.max(last.saturating_sub(8))..=last).find_map(|at| {
+    let ends = |at| {
         let end = FLAGS.iter().find_map(|w| any_case(t, at, w))?;
         least(t, end, 1, is_blank).or_else(|| {
             let quote = optional(t, end, '\\');
             t.get(quote).filter(|c| matches!(c, '"' | '\''))?;
             Some(run(t, word(t, run(t, quote + 1, is_blank), ",")?, is_blank))
         })
-    })?;
-    let keeps = maybe_quote(t, optional(t, name, '\\'));
+    };
+    let of_name = |at: usize| t.get(at).is_some_and(|c| is_word(*c) || *c == '-');
+    let after = (from..=from + FLAG_MOST).take_while(|at| *at == from || of_name(at - 1)).find_map(ends)?;
+    let keeps = maybe_quote(t, optional(t, after, '\\'));
     t.get(keeps).filter(|c| !matches!(c, ',' | ']' | '-'))?;
     Some(told(t, keeps, least(t, keeps, 1, |c| !is_space(c) && !matches!(c, '"' | '\'' | '\\'))?))
+}
+
+/// A scheme and its key after an equals sign, where a header has a colon.
+fn scheme(t: Text<'_>, at: usize) -> Option<Match> {
+    let name = any_case(t, at, "authorization")?;
+    let keeps = run(t, word(t, run(t, name, is_blank), "=")?, is_blank);
+    let said = least(t, keeps, 1, is_word).filter(|end| end - keeps <= 20)?;
+    let from = least(t, said, 1, is_blank)?;
+    let of_value = |c: char| !is_space(c) && !matches!(c, '"' | '\'' | '\\' | '&' | ',' | ';');
+    Some(told(t, keeps, least(t, from, 6, of_value)?))
 }
 
 /// A login's one-time answer in an address, and a signed address's sign.
 fn answer(t: Text<'_>, at: usize) -> Option<Match> {
     t.get(at).filter(|c| matches!(c, '?' | '&'))?;
-    let keeps = ["code=", "state=", "sig=", "signature="].iter().find_map(|w| any_case(t, at + 1, w))?;
+    let names = ["code=", "state=", "sig=", "signature=", "code_verifier=", "x-amz-signature="];
+    let keeps = names.iter().find_map(|w| any_case(t, at + 1, w))?;
     let of_value = |c: char| !is_space(c) && !matches!(c, '"' | '\'' | '\\' | '&' | '#' | '<' | '>');
     Some(told(t, keeps, least(t, keeps, 1, of_value)?))
 }
@@ -281,13 +324,7 @@ fn shapes(t: Text<'_>, at: usize) -> Option<Match> {
         t.get(letter).filter(|c| c.is_ascii_lowercase())?;
         least(t, word(t, letter + 1, "_")?, 6, is_word)
     };
-    let three = || {
-        let mut end = ends("eyJ", 6, &dashed)?;
-        while let Some(next) = word(t, end, ".").and_then(|from| least(t, from, 1, dashed)) {
-            end = next;
-        }
-        Some(end)
-    };
+    let three = || Some(run(t, ends("eyJ", 6, &dashed)?, |c| dashed(c) || c == '.'));
     let end = ends("sk-", 6, &dashed)
         .or_else(|| ends("xai-", 6, &dashed))
         .or_else(|| ends("gsk_", 6, &is_word))
@@ -301,17 +338,30 @@ fn shapes(t: Text<'_>, at: usize) -> Option<Match> {
     Some(Match::Out { keeps: at, ends: end })
 }
 
-/// A name and password before an address's host, to the last `@` they may hold; `https://host:8443/@name` has a port and a
-/// path and is left.
+/// The first name and password in an address, or in several run together, that stand before a host: to the last `@`, since the
+/// password may hold a `/` or an `@` of its own; `https://host:8443/@name` has a port and a path and is left (`login`). The run
+/// goes to the first space, quote or bracket, and is read once.
 fn login(t: Text<'_>, at: usize) -> Option<Match> {
-    let keeps = word(t, at, "://")?;
-    let user = run(t, keeps, |c| !is_space(c) && !matches!(c, '"' | '\'' | '<' | '>' | '/' | ':' | '@'));
-    let secret = word(t, user, ":")?;
-    let rest = run(t, secret, |c| !is_space(c) && !matches!(c, '"' | '\'' | '<' | '>'));
-    let ends = secret + t.get(secret..rest)?.iter().rposition(|c| *c == '@')?;
-    let digits = run(t, secret, |c| c.is_ascii_digit());
-    let port = (1..=5).contains(&(digits - secret)) && digits < ends && t.get(digits) == Some(&'/');
-    Some(if port { Match::Stays { ends: ends + 1 } } else { Match::Out { keeps, ends: ends + 1 } })
+    let first = word(t, at, "://")?;
+    let ends = least(t, first, 1, |c| !is_space(c) && !matches!(c, '"' | '\'' | '<' | '>'))?;
+    let stays = Some(Match::Stays { ends });
+    let Some(last) = t[first..ends].iter().rposition(|c| *c == '@').map(|i| first + i) else { return stays };
+    let mut keeps = first;
+    loop {
+        let stop = run(t, keeps, |c| !matches!(c, '/' | ':' | '@'));
+        if stop >= last {
+            return stays;
+        }
+        if t[stop] == ':' {
+            let digits = run(t, stop + 1, |c| c.is_ascii_digit());
+            let port = (1..=5).contains(&(digits - stop - 1)) && digits < last && t[digits] == '/';
+            return if port { stays } else { Some(Match::Within { keeps, from: last, ends }) };
+        }
+        let Some(next) = (stop..ends).find(|at| word(t, *at, "://").is_some_and(|end| end <= ends)) else {
+            return stays;
+        };
+        keeps = next + 3;
+    }
 }
 
 /// A name alone before an address's host.
@@ -390,4 +440,53 @@ fn starts_word(t: Text<'_>, at: usize) -> bool {
     let mut over = t[..at].iter().rev().map(|c| u16::try_from(u32::from(*c)).ok());
     let base = over.find(|unit| !unit.is_some_and(|u| kotlin::is_non_spacing_mark(u32::from(u)))).flatten();
     !base.is_some_and(kotlin::is_letter_or_digit)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    /// A line that begins the same thing over and over is not read again from each beginning (`aVeryLongLineIsGoneOver`).
+    #[test]
+    fn a_very_long_line_is_gone_over_once() {
+        let pieces = [
+            "-",
+            "--a",
+            "--key",
+            "--my-",
+            "://",
+            "://a:",
+            "://a:b",
+            "https://a:b/c?d=",
+            "@",
+            "://@",
+            "Bearer ",
+            "authorization=a ",
+            "authorization",
+            "key ",
+            "key=",
+            "token:",
+            "JSON input:",
+            "for input '",
+            "\"a:",
+            "\\\"",
+            "eyJ",
+            "eyJaaaaaa.",
+            "sk-",
+            "1//",
+            "?code=",
+            "cookie:",
+            "key provided ",
+            " ",
+            "\u{301}",
+        ];
+        for piece in pieces {
+            let line = piece.repeat(100_000 / piece.len());
+            let began = Instant::now();
+            assert!(!scrub(&line).is_empty());
+            assert!(began.elapsed() < Duration::from_secs(3), "{piece} took {:?}", began.elapsed());
+        }
+    }
 }

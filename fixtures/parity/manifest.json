@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"9ff609b1a0798a459f79665e819d3ad40e417998","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"fdb79c2848a01624c402af6b5e89f7849bda58d8","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -168,7 +168,7 @@
 "hand-odds":{"file":"hand-odds.json","kotlin":"com.kaiharimoto.mastertool.core.hand.HandOdds","cases":145,"sha256":"c501f27a0be66fb6dfc2bc0183d0d25bd0c1ed51c30da73643421f4af708e4d6"},
 "harness-lab":{"file":"harness-lab.json","kotlin":"core/ai/lab: a trial of Ai's own harness: its arms, what a run may spend and is told, what is kept, who judges it and how it is read","cases":614,"sha256":"2a5544f8ee6a49f1fa713058223e649a6194adb6e544e8e24a13d65287068aee"},
 "html-text":{"file":"html-text.json","kotlin":"com.kaiharimoto.mastertool.core.ai.web.HtmlText: decode","cases":75,"sha256":"7274e314ea7c301870ff1d32dd5f8f3dbf707d95fb571c580382f6e43f768704"},
-"key-scrub":{"file":"key-scrub.json","kotlin":"com.kaiharimoto.mastertool.core.files.KeyScrub","cases":23,"sha256":"c56d31fde8ac037d24cf00ad469e8111432b8bd263cd927a6af0c0165763e8d8"},
+"key-scrub":{"file":"key-scrub.json","kotlin":"com.kaiharimoto.mastertool.core.files.KeyScrub","cases":28,"sha256":"7914f9389dd8c74a2b2c8cdf4203d302c537554e25f670237f0075de883a20c0"},
 "keyboard-let-go":{"file":"keyboard-let-go.json","kotlin":"com.kaiharimoto.mastertool.core.input.KeyboardLetGo: next, words; KeyboardState","cases":28,"sha256":"c98eec4994a63323252413a4e28cb6f44b2a33dcb3d6e79485ce6489d14c731e"},
 "kotlin-chars":{"file":"kotlin-chars.json","kotlin":"kotlin.text.Char: isWhitespace, isDigit, isLetterOrDigit, digitToIntOrNull, lowercaseChar, uppercaseChar; java.lang.Character.digit, getType","cases":10,"sha256":"7a728313c7c56eceb1994dddb6e7fdbd42a889d1243997380457a75cc8c6ddac"},
 "kotlin-int-parse":{"file":"kotlin-int-parse.json","kotlin":"kotlin.String: toInt, toIntOrNull","cases":56,"sha256":"4190793416fa617dece0e3874ec9c25ebdb5f7f4367a0c86dc46e6b6dc7d5ec7"},

@@ -78,6 +78,11 @@ internal object ParityKeyScrub {
         // A key said back.
         "Incorrect API key provided: abcd****wxyz.", "key provided abcdef", "key provided: abcde", "token provided:\tabcdef", "token provided :abcdef", "key provided:abcdef", "key  provided: abcdef", "secret provided: abcdef", "KEY PROVIDED: \"abcdef\"", "key provided: <left out>", "key provided: a,b&c<d", "monkey provided: bananas", "the token was not kept",
         "Authorization: --token $MADE", "--key key=$MADE", "?code=sk-$MADE", "key provided: sk-$MADE x", "--token Bearer $MADE",
+        // A scheme after an equals sign, an address's longer names, and a flag of many words.
+        "authorization=Token $MADE x", "AUTHORIZATION \t= \tToken  $MADE&x", "authorization=${"w".repeat(20)} $MADE", "authorization=${"w".repeat(21)} $MADE", "authorization=a-b $MADE", "authorization=Token abcde", "authorization=Token\n$MADE", "myauthorization=a bcdefg", "authorization=a <left out>", "authorization=a b,cdefgh",
+        "authorization: a=$MADE", "authorization=Token abcdef,g", "a?code_verifier=$MADE&x=1", "&X-Amz-Signature=$MADE", "?x-amz-signature=a", "?code_verify=a", "--${"a".repeat(40)}key x", "--${"a".repeat(41)}key x", "--${"-".repeat(45)}token x", "--${"a".repeat(41)}key --key x", "--${"a".repeat(37)}key-token x",
+        // Several addresses run together, and what stands before the last @.
+        "x://b/https://me:made/up@page/x", "x://b:80/https://me:made@page", "x://b@c/https://me:made@page", "x://b:80/https://me:ma/de@page", "x://b/y://c/z://d:e@f", "x://b/y://c", "://a:b://c:d@e", "://:x@", "://a:12345/@", "://a:123456/@", "://a:12@/", "://a:/@", "://a/:b@c", "://a@:b@c", "://a:b@c'd:e@f", "://a:b@c x://d:e@f", "://@a:b", "x:///a:b@c", "a://b/:/c://d:e@f", "eyJabcdef.a..b-", "eyJabcdef-.\u00e9",
         // One pattern's match inside another's, which their order settles.
         "Bearer authorization: a b", """"password":"a:b":"c"""", """"password":passcode=a,b""", "Bearer$MADE", "Cookie: <leftover> x", "authorization=$MADE",
         // Two at once, the order of the patterns, and what is left alone.
@@ -87,6 +92,12 @@ internal object ParityKeyScrub {
         "study: step 3 of 9, https://page.example/a/b?x=1", "crew c1: ended, budget spent, 12 of 12 tasks", "<left out>", "key=<left out>",
     )
 
+    /** What a log's line cuts before it goes over it: at a space, 4,000 characters on at the most. */
+    private val longs = listOf(
+        "", "a\nb", "word ".repeat(900), "said https://me:$MADE${"p".repeat(5_000)}@page", "https://me:$MADE${"p".repeat(5_000)}@page", "a ".repeat(2_000), "a ".repeat(2_000) + "b", "a".repeat(3_999) + " b", "a".repeat(4_000) + " b", "a".repeat(4_000),
+        "a".repeat(4_001), "a\u00a0" + "b".repeat(4_000), "a\u2028" + "b".repeat(4_000), "a\u001c" + "b".repeat(4_000), "a\u200b" + "b".repeat(4_000), "password=$MADE\nnext ".repeat(300), "\ud83d\ude00".repeat(1_999) + "a b", "\ud83d\ude00".repeat(1_999) + "ab c",
+    )
+
     /** What a shaken line has put in. */
     private val pieces = listOf(
         "sk-", "ghp_", "gsk_", "AIza", "ya29.", "eyJ", "1//", "Bearer ", "basic ", "key", "token", "secret", "authorization", ":", "=", "\"", "'", "\\", "\\\"", " ", "\n", "\n\tat ", "\\n\\tat ", "JSON input:",
@@ -94,9 +105,15 @@ internal object ParityKeyScrub {
         "cookie", "Set-Cookie: ", "--", "--token ", "--key\",\"", ",", "?code=", "&sig=", "&state=", " provided: ", "Authorization: ", "\t", "null",
     )
 
+    /** A line cut inside a pair, as a file has it: half a character is written as the one that says it could not be. */
+    private fun whole(line: String): String = if (line.lastOrNull()?.isHighSurrogate() == true) line.dropLast(1) + "\ufffd" else line
+
     private fun cases(): List<ParityCase> = listOf(
         case("constants", "constants", expect = JsonPrimitive(KeyScrub.PLACE)),
     ) + (lines + ParityStir.texts("a line logged", lines, pieces)).distinct().chunked(20).mapIndexed { i, some ->
         case("lines ${i + 1}", "scrub", "texts" to words(some), expect = words(some.map(KeyScrub::scrub)))
+    } + listOf(9, 200, 600).map { most ->
+        val some = longs + ParityStir.texts("a long line logged", longs, pieces)
+        case("cut at $most", "line", "texts" to words(some), "most" to JsonPrimitive(most), expect = words(some.map { whole(KeyScrub.line(it, most)) }))
     }
 }

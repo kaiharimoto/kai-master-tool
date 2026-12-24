@@ -11,6 +11,11 @@ pub fn key_scrub(input: &Value) -> Value {
             let texts = input["texts"].as_array().expect("lines");
             texts.iter().map(|t| json!(key_scrub::scrub(t.as_str().expect("a line")))).collect()
         }
+        Some("line") => {
+            let texts = input["texts"].as_array().expect("lines");
+            let most = input["most"].as_u64().expect("the most") as usize;
+            texts.iter().map(|t| json!(key_scrub::line(t.as_str().expect("a line"), most))).collect()
+        }
         other => panic!("no op {other:?}"),
     }
 }

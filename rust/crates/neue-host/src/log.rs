@@ -91,8 +91,7 @@ impl Log {
 
     /// One thing that happened, now, on one line. Never fails and never panics: a crash's handler says its own here.
     pub fn event(&self, words: &str) {
-        let line: Vec<u16> = key_scrub::scrub(words).replace('\n', " ").encode_utf16().take(LINE).collect();
-        self.write(now(), &String::from_utf16_lossy(&line));
+        self.write(now(), &key_scrub::line(words, LINE));
     }
 
     /// The app closed as a program should.
