@@ -9,7 +9,8 @@ use common::window::Window;
 use neue_core::kotlin;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::desk_model::DeskOp;
-use neue_core::world::world::YOU;
+use neue_core::world::desk::world_address::WorldAddress;
+use neue_core::world::world::{EventKind, RunRecord, WorldEvent, YOU};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::shell::{App, PageId};
@@ -347,4 +348,75 @@ fn every_part_says_what_it_does() {
     );
     let picks = w.does("world:study:pick:");
     assert_eq!(picks[..3], ["openings | Choose", "ratios", "optimize | Choose"]);
+}
+
+#[test]
+fn its_last_five_runs_are_there_and_each_leads_to_its_page() {
+    let mut w = desk();
+    on(&mut w, |x, _| {
+        let event = |t: i64, path: &str, lang: &str, boards: usize| WorldEvent {
+            t,
+            kind: EventKind::Run,
+            by: YOU.into(),
+            run: Some(RunRecord {
+                lang: lang.into(),
+                path: Some(path.into()),
+                ms: t,
+                boards: (0..boards).map(|i| format!("p{i}")).collect(),
+                ..neue_core::kotlinx::constant("{}")
+            }),
+            ..neue_core::kotlinx::constant("{}")
+        };
+        x.activity =
+            (1..=7).map(|t| event(t, "openings", "instrument", usize::try_from(t % 3).expect("few"))).collect();
+        x.activity.push(event(8, "ratios", "instrument", 0));
+        x.activity.push(event(9, "openings", "js", 0));
+        x.activity.push(WorldEvent { t: 10, kind: EventKind::Note, ..neue_core::kotlinx::constant("{}") });
+    });
+    let of = |w: &Window| w.said().into_iter().filter(|s| s.contains(" ms \u{b7}")).collect::<Vec<_>>();
+    let last = [
+        "7 ms \u{b7} 1 page",
+        "6 ms \u{b7} 0 pages",
+        "5 ms \u{b7} 2 pages",
+        "4 ms \u{b7} 1 page",
+        "3 ms \u{b7} 0 pages",
+    ];
+    assert_eq!(of(&w), last);
+    assert!(!w.has("world:study:pages:6") && w.has("world:study:pages:7"), "there are none to open");
+    w.click("world:study:ran:6");
+    let page = |w: &mut Window| on(w, |x, _| x.tabs().current().expect("a tab").address.clone());
+    assert_eq!(page(&mut w), WorldAddress::Run(6).format());
+    on(&mut w, |x, _| x.desk.open(&BuiltInApp::Instruments.app()));
+    // Its pages stand together, the first in view.
+    w.click("world:study:pages:5");
+    assert_eq!(page(&mut w), "world://boards/p0");
+    let groups = on(&mut w, |x, _| x.tabs().tabs.iter().map(|t| t.group.clone()).collect::<Vec<_>>());
+    assert_eq!(groups.iter().filter(|g| g.as_deref() == Some("run@5")).count(), 2, "{groups:?}");
+    on(&mut w, |x, _| x.desk.open(&BuiltInApp::Instruments.app()));
+    w.click("world:study:answers");
+    assert_eq!(page(&mut w), "world://instruments/openings");
+}
+
+#[test]
+fn with_no_world_open_nothing_runs_and_with_no_groups_none_are_offered() {
+    let mut w = desk();
+    on(&mut w, |x, app| {
+        x.open = None;
+        app.builder.groups.groups = neue_core::deck::deck_groups::DeckGroups::default();
+    });
+    assert_eq!(w.why_not(RUN).as_deref(), Some("Open a world first"));
+    assert!(!w.mentions("+ "), "{:?}", w.said());
+}
+
+#[test]
+fn the_decks_a_study_may_be_about_are_in_order_and_a_form_begins_at_its_top() {
+    let mut w = desk();
+    w.keep("d-b", "anvil", &[2], None);
+    w.click("world:study:choices:deck");
+    assert_eq!(w.menu()[1..], ["anvil".to_string(), "Kiln".to_string()]);
+    w.hands.app.menu = None;
+    w.settled();
+    w.hands.app.scrolls.insert("scroll:world:study:form".into(), 40.0);
+    pick(&mut w, "ratios");
+    assert_eq!(w.hands.app.scrolls.get("scroll:world:study:form"), None);
 }

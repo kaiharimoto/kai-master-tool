@@ -225,7 +225,17 @@ fn a_search_stops_at_five_hundred_and_goes_on_when_asked() {
     let many = |w: &mut Window| on(w, |x, _| (x.library.hits.len(), x.library.capped));
     assert_eq!(many(&mut w), (500, true));
     assert!(w.mentions("500+ lines in "));
-    on(&mut w, |x, app| x.library.more(app));
+    // The way on is under the last of them.
+    let end = w.hands.page.scroll("scroll:world:library:hits").expect("what was found").1;
+    w.hands.app.scrolls.insert("scroll:world:library:hits".into(), end as f32);
+    w.hands.lay_out();
+    w.settled();
+    let end = w.hands.page.scroll("scroll:world:library:hits").expect("what was found").1;
+    w.hands.app.scrolls.insert("scroll:world:library:hits".into(), end as f32);
+    w.hands.lay_out();
+    w.settled();
+    w.click("world:library:more");
+    assert!(on(&mut w, |x, _| x.library.seeks()));
     found(&mut w);
     assert_eq!(many(&mut w), (1_000, true));
     on(&mut w, |x, app| x.library.more(app));

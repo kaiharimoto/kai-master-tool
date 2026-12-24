@@ -332,3 +332,56 @@ fn every_part_says_what_it_does() {
         ]
     );
 }
+
+#[test]
+fn what_failed_is_in_ink_and_what_was_sent_the_while_is_read_with_it() {
+    let mut w = desk();
+    let said = turns(
+        r#"[{"role":"ASSISTANT","parts":[{"type":"tool_use","id":"a","name":"world_tool","input":{}},
+          {"type":"tool_use","id":"b","name":"world_read","input":{"path":"sums.js"}}]},
+        {"role":"USER","parts":[{"type":"tool_result","id":"a","name":"world_tool","content":"x","isError":true,"summary":"It would not run"},
+          {"type":"tool_result","id":"b","name":"world_read","content":"x","summary":"Read sums.js","queued":["And the kiln?"]}]},
+        {"role":"USER","parts":[{"type":"context","text":"unseen"}]},
+        {"role":"ASSISTANT","parts":[{"type":"text","text":"  "}]}]"#,
+    );
+    talks(&mut w, "one", said);
+    let darkest = |name: &str| w.darkest_of(w.hands.page.press_at(name).expect("a line").map(|v| v as i32));
+    let (failed, did) = (darkest("world:thought:go:0:a"), darkest("world:thought:go:1:b"));
+    assert!(w.says("It would not run \u{2192}") && w.says("Read sums.js \u{2192}"));
+    assert!(failed < 20 && did > 60, "{failed} and {did}");
+    assert_eq!(w.said().iter().filter(|s| *s == "And the kiln?").count(), 1, "{:?}", w.said());
+    assert_eq!(w.said().iter().filter(|s| *s == "You").count(), 1);
+    assert!(!w.says("Ai"), "nothing it said");
+    w.click("world:thought:go:0:a");
+    assert_eq!(on(&mut w, |x, _| x.desk.desk.front.clone()).as_deref(), Some("terminal"));
+    // What was being written is saved before a file of its takes the Editor.
+    on(&mut w, |x, app| {
+        x.write(app, "notes.md", "one", YOU).expect("written");
+        x.show_file(Some("notes.md".into()));
+        x.person_edited("two".into());
+        x.desk.open(&BuiltInApp::Thoughts.app());
+    });
+    w.click("world:thought:go:1:b");
+    assert_eq!(on(&mut w, |x, _| x.peek("notes.md")).as_deref(), Some("two"));
+}
+
+#[test]
+fn ai_at_work_on_something_else_is_not_at_work_here() {
+    let mut w = desk();
+    talks(&mut w, "one", all_it_does());
+    on(&mut w, |x, _| {
+        x.talk.session.as_mut().expect("one").mode = MODE_CHAT.into();
+        (x.talk.running, x.talk.reasoning, x.talk.streaming) = (true, "Elsewhere.".into(), "Not here".into());
+        x.talk.activity = vec![("Did a thing".into(), false)];
+    });
+    assert!(!w.says("Elsewhere.") && !w.says("Not here") && !w.says("Did a thing"), "{:?}", w.said());
+    // Back here, the first of it to come is all there is, and under a filter nothing is left of it.
+    on(&mut w, |x, _| {
+        let session = x.talk.session.as_mut().expect("one");
+        (session.mode, session.turns) = (MODE_WORLD.into(), Vec::new());
+        x.talk.activity.clear();
+    });
+    assert!(w.says("Elsewhere.") && w.says("Not here") && !w.mentions("Nothing"));
+    w.click("world:thought:filter:2");
+    assert!(!w.says("Elsewhere.") && !w.says("Not here") && !w.mentions("Nothing to show"), "{:?}", w.said());
+}

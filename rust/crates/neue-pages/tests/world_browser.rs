@@ -7,9 +7,11 @@ use std::time::{Duration, Instant};
 
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::world::apps::app_manifest::AppManifest;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::desk_model::DeskOp;
-use neue_core::world::world::{Board, YOU};
+use neue_core::world::desk::world_address::WorldAddress;
+use neue_core::world::world::{AI, Board, EventKind, RunRecord, WorldEvent, YOU};
 use neue_kit::press::Press;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
@@ -657,4 +659,201 @@ fn with_every_program_open_the_page_at_rest_asks_for_its_clock_alone() {
     }
     assert!(frames <= 1, "{frames} frames in a second and a half of rest");
     assert_eq!(on(&mut w, |x, _| x.desk.desk.windows.len()), BuiltInApp::ENTRIES.len() + 1);
+}
+
+/// A run put in what the world remembers, at `t`.
+fn ran(w: &mut Window, t: i64, change: impl FnOnce(&mut WorldEvent, &mut RunRecord)) {
+    let mut run = RunRecord { ms: 12, path: Some("sums.js".into()), ..neue_core::kotlinx::constant("{}") };
+    let mut e = WorldEvent { t, kind: EventKind::Run, by: YOU.into(), ..neue_core::kotlinx::constant("{}") };
+    change(&mut e, &mut run);
+    e.run = Some(run);
+    on(w, |x, _| x.activity.push(e));
+}
+
+#[test]
+fn a_run_says_who_ran_it_what_was_cut_and_which_of_its_pages_are_gone() {
+    let mut w = desk();
+    ran(&mut w, 100, |e, r| {
+        e.by = AI.into();
+        (r.out, r.cut, r.ok) = ("many lines".into(), true, true);
+        r.boards = vec!["b1".into(), "gone".into()];
+    });
+    ran(&mut w, 200, |e, r| (e.text, r.lang, r.path) = ("ratios".into(), "instrument".into(), Some("ratios".into())));
+    browse(&mut w, &WorldAddress::Run(100).format());
+    assert!(w.mentions("\u{b7} Ai \u{b7} 12 ms \u{b7} ok"), "{:?}", w.said());
+    assert!(w.mentions("The output ran past what is kept") && w.says("gone (taken down)") && w.says("Lantern count 1"));
+    assert!(w.has("world:browser:go:world://files/sums.js"), "its file is a press away");
+    // One that printed nothing and pinned nothing says neither, and an instrument is no file.
+    browse(&mut w, &WorldAddress::Run(200).format());
+    assert!(!w.says("Output") && !w.says("Pages it pinned") && !w.mentions("ran past") && !w.says("Error"));
+    assert!(!w.has("world:browser:go:world://files/ratios"));
+    // What was not a run at that time is none.
+    on(&mut w, |x, _| {
+        x.activity.push(WorldEvent { t: 300, kind: EventKind::Note, ..neue_core::kotlinx::constant("{}") });
+    });
+    browse(&mut w, &WorldAddress::Run(300).format());
+    assert!(w.mentions("no run at that time"));
+}
+
+#[test]
+fn a_page_says_where_it_came_from_as_far_as_that_is_known() {
+    let mut w = desk();
+    ran(&mut w, 100, |_, r| r.boards = vec!["b1".into(), "b2".into()]);
+    on(&mut w, |x, _| {
+        let boards = &mut x.open.as_mut().expect("a world").boards;
+        boards[0].source = Some("sums.js".into());
+        (boards[2].updated, boards[2].title) = (0, " ".into());
+    });
+    let ran = format!("ran {}", w.hands.app.clock(100));
+    browse(&mut w, "boards/b1");
+    assert!(w.says("from") && w.says("sums.js") && w.says("\u{b7}") && w.says(&ran) && w.says("\u{b7} 12 ms"));
+    browse(&mut w, "boards/b2");
+    assert!(!w.says("from") && w.says(&ran) && !w.says("\u{b7}"), "{:?}", w.said());
+    // Neither its source nor its hour, and no title: its id is its name.
+    browse(&mut w, "boards/b3");
+    assert!(w.says("b3") && !w.mentions("pinned") && !w.says("from"));
+    let tab = of_tab(&mut w, "tab", 0);
+    assert_eq!(press(&w, &tab).tip.as_deref(), Some("b3 \u{b7} a page of this world"));
+    w.click("world:browser:more");
+    w.click("menu:world:down");
+    assert!(w.menu()[0].starts_with("Take down \u{201c}b3\u{201d}"), "{:?}", w.menu());
+    w.hands.app.menu = None;
+    // With no world open there is nothing any of them could be of.
+    on(&mut w, |x, _| x.open = None);
+    assert!(w.mentions("no world is open"));
+    browse(&mut w, "files/sums.js");
+    assert!(w.mentions("no world is open"));
+}
+
+#[test]
+fn home_has_the_apps_and_finds_them_by_what_they_are_for() {
+    let mut w = over(Form::Desk, (1366, 1400), 1.0);
+    assert!(!w.says("Apps") || !w.has("world:browser:app:dice"));
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let world = on(&mut w, |x, _| format!("world/{}", x.open.as_ref().expect("a world").id));
+    let store = neue_script::store::AppStore::new(&root, &world);
+    let app = |slug: &str, name: &str, about: &str| AppManifest {
+        name: name.into(),
+        description: about.into(),
+        ..AppManifest::new(slug)
+    };
+    let code = "function init() { return {}; } function view(s) { return ui.text('up'); }";
+    store.make(&app("dice", "Dice", "Rolls a pair"), code, 1).expect("made");
+    store.make(&app("tides", "Tide table", ""), code, 1).expect("made");
+    w.click("world:browser:reload");
+    w.settled();
+    let boards = boards(3);
+    on(&mut w, |x, _| x.open.as_mut().expect("a world").boards = boards);
+    assert!(w.has("world:browser:app:dice") && w.says("Rolls a pair") && w.says("by Ai") && w.says("Tide table"));
+    w.click(FILTER);
+    w.typed(" ROLLS ");
+    w.settled();
+    assert!(w.has("world:browser:app:dice") && !w.has("world:browser:app:tides"), "{:?}", w.said());
+    for _ in 0..8 {
+        w.key("backspace");
+    }
+    w.typed("tide");
+    w.settled();
+    assert!(!w.has("world:browser:app:dice") && w.has("world:browser:app:tides"));
+    w.click("world:browser:app:tides");
+    assert_eq!(front(&mut w).as_deref(), Some("app:tides"));
+}
+
+#[test]
+fn a_tab_that_changed_unseen_is_marked_and_a_kept_one_said() {
+    let mut w = desk();
+    browse(&mut w, "boards/b1");
+    on(&mut w, |x, _| x.new_tab("world://boards/b2", false));
+    let dots = |w: &Window| w.said().iter().filter(|s| *s == "\u{2022}").count();
+    assert_eq!(dots(&w), 0);
+    on(&mut w, |x, _| {
+        let tabs = &mut x.desk.desk.tabs.tabs;
+        (tabs[1].mark, tabs[1].kept) = (true, true);
+    });
+    assert_eq!(dots(&w), 1);
+    w.click("world:browser:all");
+    assert_eq!(dots(&w), 2, "in the strip and on its picture");
+    assert!(w.says("Kept"));
+    w.click("world:browser:done");
+    assert!(!w.says("Kept") && w.says("10 %"), "the page is back");
+
+    let mut w = over(Form::Phone { tall: true }, (1080, 2400), 2.625);
+    browse(&mut w, "boards/b1");
+    on(&mut w, |x, _| {
+        x.new_tab("world://boards/b2", false);
+        x.desk.desk.tabs.tabs[1].mark = true;
+    });
+    w.tap("world:browser:tabs");
+    assert_eq!(dots(&w), 1);
+    w.is_set(&[("tm", "Lantern count 1"), ("t", "Lantern count 2")]);
+    assert!(w.says("1") && w.says("2"));
+}
+
+#[test]
+fn the_address_follows_the_page_while_it_is_written_and_the_editor_is_saved_before_a_file_opens() {
+    let mut w = desk();
+    browse(&mut w, "files/sums.js");
+    w.click(ADDRESS);
+    on(&mut w, |x, _| x.new_tab("world://boards/b2", true));
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some("world://boards/b2"));
+    browse(&mut w, "files/sums.js");
+    on(&mut w, |x, _| {
+        x.show_file(Some("notes.md".into()));
+        x.person_edited("mine".into());
+    });
+    w.click("world:browser:edit");
+    assert_eq!(on(&mut w, |x, _| x.peek("notes.md")).as_deref(), Some("mine"));
+}
+
+#[test]
+fn a_window_over_the_browser_keeps_its_tabs_from_the_pointer() {
+    let mut w = desk();
+    browse(&mut w, "boards/b1");
+    on(&mut w, |x, _| x.new_tab("world://boards/b2", false));
+    let (other, at) = (of_tab(&mut w, "tab", 1), 0);
+    let point = w.at(&other);
+    on(&mut w, |x, _| {
+        x.desk.open(&BuiltInApp::Files.app());
+        let at = x.now();
+        x.desk.apply(&DeskOp::ToggleMaximise { app: BuiltInApp::Files.id().into(), at });
+    });
+    w.point(point);
+    std::thread::sleep(Duration::from_millis(470));
+    w.hands.wait(20);
+    w.settled();
+    assert_eq!((at, on(&mut w, |x, _| x.browser.peek.clone())), (0, None));
+}
+
+#[test]
+fn values_and_words_of_every_ending_are_read_as_they_are() {
+    let mut w = desk();
+    on(&mut w, |x, app| {
+        for (path, text) in [
+            ("a.TSV", "Pond\tDeep\nMill\t3\n"),
+            ("b.txt", "# Plain"),
+            ("c.markdown", "# Marked"),
+            ("d.log", "# As it is"),
+        ] {
+            x.write(app, path, text, YOU).expect("written");
+        }
+    });
+    browse(&mut w, "files/a.TSV");
+    assert!(w.says("POND") && w.says("Mill") && w.says("3"), "{:?}", w.said());
+    browse(&mut w, "files/b.txt");
+    assert!(w.says("Plain"));
+    browse(&mut w, "files/c.markdown");
+    assert!(w.says("Marked"));
+    browse(&mut w, "files/d.log");
+    assert!(w.says("# As it is"));
+}
+
+#[test]
+fn a_document_is_set_with_its_quotes_its_numbers_and_its_code() {
+    let mut w = desk();
+    let text = "# One\n\n> Said once\n\n3. third\n4. fourth\n\n- dashed\n\n---\n\n```\nlet a = 1\n```\n";
+    on(&mut w, |x, app| x.write(app, "all.md", text, YOU).map(drop).expect("written"));
+    browse(&mut w, "files/all.md");
+    for said in ["One", "Said once", "03", "third", "04", "fourth", "\u{2013}", "dashed", "let a = 1"] {
+        assert!(w.says(said), "{said}: {:?}", w.said());
+    }
 }

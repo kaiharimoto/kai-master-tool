@@ -395,3 +395,30 @@ pub(crate) fn day(app: &App, at: i64) -> String {
     let month = MONTHS[usize::try_from(month - 1).unwrap_or(0) % 12];
     format!("{day} {month} {year}")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_that_leads_out_is_none_of_the_librarys() {
+        assert!(plain("ai/guides/d-a.md") && plain("ai"));
+        for out in
+            ["", "/ai", "ai/", "ai//a", "./ai", "ai/.", "..", "ai/../secrets/a", "C:/ai", "c:a", "ai\\a", "\\\\host\\a"]
+        {
+            assert!(!plain(out), "{out:?}");
+        }
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        root.create_dir("ai/decks").expect("made");
+        root.write("ai/decks/a.md", b"word").expect("written");
+        std::fs::write(dir.path().join("out.md"), "not here").expect("written");
+        let shelves = Shelves(root);
+        assert_eq!(shelves.list("ai").len(), 1);
+        assert!(shelves.reader("ai/decks/a.md").is_some());
+        for no in ["ai/decks", "ai/decks/none.md", "../out.md", "ai/../../out.md", "ai//decks/a.md"] {
+            assert!(shelves.reader(no).is_none(), "{no}");
+        }
+        assert!(shelves.list("..").is_empty() && shelves.list("ai/../ai").is_empty());
+    }
+}
