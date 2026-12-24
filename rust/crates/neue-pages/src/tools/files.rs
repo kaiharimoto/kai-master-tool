@@ -26,6 +26,23 @@ pub(crate) fn read(app: &App, path: &str) -> Option<String> {
     said(app.folder.as_ref()?, &format!("{FOLDER}/{path}"))
 }
 
+/// `files.known(path)`: its words, none only when it is not there.
+///
+/// # Errors
+///
+/// It is there and could not be read: what would be made of it is not known, and nothing is written over it.
+pub(crate) fn known(app: &App, path: &str) -> Result<Option<String>, String> {
+    match read(app, path) {
+        None if there(app, path) => Err(unread(path)),
+        text => Ok(text),
+    }
+}
+
+/// `FileUnread`, of a path in Ai's folder.
+pub(crate) fn unread(path: &str) -> String {
+    format!("ai/{path} could not be read just now, so nothing is written over it. Try again.")
+}
+
 /// Whether a file of Ai's is there, read or not.
 pub(super) fn there(app: &App, path: &str) -> bool {
     app.folder.as_ref().is_some_and(|root| root.size(&format!("{FOLDER}/{path}")).is_ok())
@@ -44,8 +61,9 @@ pub(super) fn beside(app: &App, path: &str) -> Option<String> {
     said(app.folder.as_ref()?, path)
 }
 
-/// `files.write(path, text)`.
+/// `files.write(path, text)`: never over a file that is there and cannot be read.
 pub(crate) fn write(app: &App, path: &str, text: &str) -> Result<(), String> {
+    known(app, path)?;
     let Some(root) = &app.folder else { return Err("there is no folder to keep it in".into()) };
     let path = format!("{FOLDER}/{path}");
     let dir = path.rsplit_once('/').map_or(FOLDER, |(dir, _)| dir);

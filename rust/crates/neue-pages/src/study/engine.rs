@@ -24,7 +24,7 @@ use super::halt::{Halt, held};
 use super::monitor::Monitor;
 use super::ways::Ways;
 use crate::shell::Waker;
-use crate::tools::{Calls, soul_of};
+use crate::tools::{Calls, soul_of, unread};
 
 /// `CourseStudies.PACE`: the day's pages of the study's browser, whichever course loaded them: "day count".
 const PACE: &str = "courses/pace.txt";
@@ -248,8 +248,22 @@ impl Engine {
         self.root.read(&at(path)).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
     }
 
-    /// `files.write(path, text)`.
+    /// `files.known(path)`: none only when it is not there.
+    pub(super) fn known(&self, path: &str) -> Result<Option<String>, Trouble> {
+        match self.read(path) {
+            None if self.root.size(&at(path)).is_ok() => Err(unread(path).into()),
+            text => Ok(text),
+        }
+    }
+
+    /// `files.write(path, text)`, of what was made from what is there: never over a file that cannot be read.
     pub(super) fn write(&self, path: &str, text: &str) -> Result<(), Trouble> {
+        self.known(path)?;
+        self.overwrite(path, text)
+    }
+
+    /// `files.overwrite(path, text)`: whatever is there, for what is new and whole.
+    pub(super) fn overwrite(&self, path: &str, text: &str) -> Result<(), Trouble> {
         self.write_bytes(path, text.as_bytes())
     }
 
@@ -262,6 +276,16 @@ impl Engine {
 
     pub(super) fn bytes(&self, path: &str) -> Option<Vec<u8>> {
         self.root.read(&at(path)).ok()
+    }
+
+    /// `PictureFiles.inside(folder, name)`: a picture a page's record names, only when it is a file of that page's own.
+    pub(super) fn picture_of(&self, folder: &str, name: &str) -> Option<Vec<u8>> {
+        let odd = |c: char| c == '\\' || c == ':' || c.is_control();
+        let plain = |part: &str| !kotlin::is_blank(part) && part != "." && part != ".." && !part.contains(odd);
+        if !name.split('/').all(plain) {
+            return None;
+        }
+        self.bytes(&format!("{folder}/{name}"))
     }
 
     pub(super) fn remove(&self, path: &str) {
@@ -408,7 +432,7 @@ impl Engine {
             self.save(&human_pace::loaded(&course, now))?;
         }
         let (today, (day, count)) = (now / DAY_MS, self.loads());
-        self.write(PACE, &format!("{today} {}", if day == today { count.saturating_add(1) } else { 1 }))?;
+        self.overwrite(PACE, &format!("{today} {}", if day == today { count.saturating_add(1) } else { 1 }))?;
         Ok(result)
     }
 

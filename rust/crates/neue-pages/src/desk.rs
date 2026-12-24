@@ -40,6 +40,8 @@ pub enum Button {
     Primary,
     /// The secondary, the right.
     Secondary,
+    /// The wheel pressed: only what says it has a use for it hears it ([`crate::shell::Page::middle`]).
+    Middle,
 }
 
 /// One thing the hands did. Positions are pixels of the page.
@@ -60,6 +62,9 @@ pub enum Input<'a> {
     Key(&'a str, bool, bool, bool),
     /// The same, for a key held down that says itself again: only a row that repeats, or a field, hears it.
     Again(&'a str, bool, bool, bool),
+    /// A key came up, by its name; or, with none, whatever is down is let go of, as when the window loses the keyboard and
+    /// will not hear it come up.
+    LetGo(Option<&'a str>),
     /// Words typed, for a field that has the keys.
     Typed(&'a str),
     /// The search's whole text as an input method holds it now (Android's `GameTextInput`), for a field that has the
@@ -99,6 +104,8 @@ pub enum WheelSystem {
     Windows,
     /// `MacOSCocoaConfig`: a notch is 10 dp.
     Mac,
+    /// Foundation's own on Android (`AndroidConfig`): a notch is `ViewConfiguration`'s scroll factor, 64 dp.
+    Android,
 }
 
 /// A turn of the wheel as a window hands it to Compose (`ComposeSceneMediator.onMouseWheelEvent`).
@@ -106,7 +113,7 @@ pub enum WheelSystem {
 pub struct Wheel {
     /// Notches turned, positive down the page (AWT's `preciseWheelRotation`).
     pub notches: f32,
-    /// Shift held: the turn goes across the page, which a list that scrolls down takes as nothing.
+    /// Shift held: the turn goes across the page, which a list that scrolls down takes as nothing ([`Wheel::across`]).
     pub shift: bool,
     /// Whose scroll configuration.
     pub system: WheelSystem,
@@ -123,8 +130,14 @@ impl Wheel {
             WheelSystem::Linux => f64::from(height as f32).sqrt() as f32,
             WheelSystem::Windows => height as f32 / 20.0,
             WheelSystem::Mac => 10.0 * density,
+            WheelSystem::Android => 64.0 * density,
         };
         self.notches * step * self.lines
+    }
+
+    /// Whether the turn goes across the page: with Shift, as AWT has it. Android's never does.
+    pub fn across(&self) -> bool {
+        self.shift && self.system != WheelSystem::Android
     }
 }
 
@@ -287,6 +300,24 @@ impl Desk {
         self.pointer
     }
 
+    /// The page left with the pointer, a button or a finger still on it: whatever they were doing ends, a card in the air is
+    /// put back where it was, and no card is under the pointer until the page is come back to ([`Desk::point`]).
+    pub fn put_down(&mut self, state: &mut BuilderState) {
+        *self = Desk { last_click: self.last_click.take(), ..Desk::default() };
+        (state.carry, state.hovered, state.pointed) = (None, None, None);
+    }
+
+    /// The page come back to with the pointer already over it, where it may be still: the wheel turns what is under it.
+    pub fn point(&mut self, pointer: Option<(f32, f32)>) {
+        self.pointer = pointer;
+    }
+
+    /// A mouse's press the system took back (Android's `ACTION_CANCEL`): nothing is clicked or held, and a card in the air is
+    /// where it was.
+    pub fn cut_off(&mut self, state: &mut BuilderState) {
+        (self.press, state.carry) = (None, None);
+    }
+
     /// Whether a button is held over a card, for the triangle drawn hollow.
     pub fn holding(&self) -> bool {
         self.press.is_some()
@@ -357,8 +388,8 @@ impl Desk {
             Input::Query(words) if state.search_focused && words != state.query => {
                 set_query(state, view, words.to_string())
             }
-            // An action of the system's menu is the window's own to answer.
-            Input::Query(_) | Input::Chosen(_) | Input::Holding(_) => Outcome::default(),
+            // An action of the system's menu is the window's own to answer, and nothing here lasts as long as a key is held.
+            Input::Query(_) | Input::Chosen(_) | Input::Holding(_) | Input::LetGo(_) => Outcome::default(),
             Input::Wheel(wheel) => self.wheel(state, view, wheel),
             Input::Tick => {
                 let mut outcome = self.tick(state, time);
@@ -552,7 +583,7 @@ impl Desk {
                 self.press = None;
                 return outcome;
             }
-            Button::Primary => {}
+            Button::Primary | Button::Middle => {}
         }
         Outcome { redraw: true, handled: true, ..Outcome::default() }
     }
@@ -564,7 +595,7 @@ impl Desk {
         let Some(over) = view.page.hit(WHEEL, x, y) else { return Outcome::default() };
         if over == POOL_WHEEL {
             // A list down the page takes the turn's part down the page: across, with Shift, there is none.
-            let Some(grid) = pool_grid(state, view).filter(|_| !wheel.shift) else { return Outcome::default() };
+            let Some(grid) = pool_grid(state, view).filter(|_| !wheel.across()) else { return Outcome::default() };
             let pixels = wheel.pixels(grid.viewport, view.frame.density);
             // `isLowScrollingDelta`: less than half a pixel does nothing.
             if pixels.is_nan() || pixels.abs() < 0.5 {
@@ -942,5 +973,11 @@ mod tests {
         // Windows: a twentieth of it; the Mac: 10 dp.
         assert!((wheel(WheelSystem::Windows, 1.0, 3.0).pixels(900, 1.0) - 135.0).abs() < 1e-6);
         assert!((wheel(WheelSystem::Mac, 1.0, 1.0).pixels(900, 2.0) - 20.0).abs() < 1e-6);
+        assert!((wheel(WheelSystem::Android, 1.0, 1.0).pixels(900, 2.0) - 128.0).abs() < 1e-6);
+        let shifted = |system| Wheel { shift: true, ..wheel(system, 1.0, 1.0) }.across();
+        assert!(
+            shifted(WheelSystem::Linux) && !shifted(WheelSystem::Android),
+            "Shift turns no wheel across on Android"
+        );
     }
 }

@@ -111,7 +111,7 @@ impl Labs {
             return Err("The deck changed since this trial: its numbers were worked out on the old list. A new trial on the deck as it is writes one you can keep.".into());
         }
         let path = guide_book::path(&plan.deck_id);
-        let text = tools::read_file(app, &path);
+        let text = tools::known_file(app, &path)?;
         let real = match &text {
             None => GuideBook::new(&name),
             Some(text) => guide_book::read(Some(text))
@@ -138,7 +138,7 @@ impl Labs {
         let result = bench.context((&lists.0, &lists.1), &plan.deck_print, &hash, now, |ctx| {
             let beside = Beside { transcript: &turns, notes: &entries, app_facts: &[] };
             let p = lab_book::proofs(&written, ctx, beside);
-            let proofs = Proofs { sources: &p.sources, calculated: &p.calculated, review_notes: None };
+            let proofs = Proofs { sources: &p.sources, calculated: &p.calculated, heard: &p.heard, review_notes: None };
             reader_guide_tool::run(&real, &input, ctx, &proofs)
         });
         let result = result.map_err(|why| why.what)?;

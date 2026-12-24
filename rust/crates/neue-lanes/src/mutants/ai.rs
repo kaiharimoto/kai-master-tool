@@ -1158,6 +1158,41 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
+        from: "                _ if broke => StopReason::MaxTokens,\n",
+        to: "",
+        what: "an answer cut off half way taken as whole",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "let broke = !self.done && kotlin::is_blank(finish);",
+        to: "let broke = !self.done;",
+        what: "an answer with a reason to have finished taken as cut off",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "let broke = !self.done && kotlin::is_blank(finish);",
+        to: "let broke = kotlin::is_blank(finish);",
+        what: "an answer with a last word taken as cut off",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "(broke || finish == \"length\"));",
+        to: "broke);",
+        what: "a call cut at the length limit run with nothing in it",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "at + 1 == self.calls.len() && ",
+        to: "",
+        what: "a call that was over taken as cut off",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
         from: "    if endpoint.stream_usage {\n        out.put(\"stream_options\"",
         to: "    if true {\n        out.put(\"stream_options\"",
         what: "usage asked for from a server that refuses the field",
@@ -1319,8 +1354,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "self.error = Some(message.map_or_else(|| json::to_text(e), str::to_string));",
-        to: "self.error = Some(json::to_text(e));",
+        from: "message.map_or_else(|| json::to_text(e), str::to_string)",
+        to: "json::to_text(e)",
         what: "an error said as its JSON, not its message",
     },
     Mutant {
@@ -1340,8 +1375,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "                Some(\"length\") => StopReason::MaxTokens,",
-        to: "                Some(\"length\") => StopReason::Refusal,",
+        from: "                \"length\" => StopReason::MaxTokens,",
+        to: "                \"length\" => StopReason::Refusal,",
         what: "a cut answer read as a refusal",
     },
     Mutant {
@@ -1396,14 +1431,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "                            Some(a @ Element::Object(_)) => slot.args.push_str(&json::to_text(a)),\n",
+        from: "                            Some(a @ Element::Object(_)) => slot.args.push_str(&whole(&json::to_text(a))),\n",
         to: "",
         what: "arguments sent as an object dropped",
     },
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "    if kotlin::is_blank(raw) {\n        return Object::default();\n    }\n",
+        from: "    if kotlin::is_blank(raw) && !cut {\n        return Object::default();\n    }\n",
         to: "",
         what: "blank arguments read as unreadable, not as none",
     },
@@ -1592,8 +1627,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: WITHHELD,
-        from: "filter(|k| k.len() >= SHORTEST)",
-        to: "filter(|k| k.len() > SHORTEST)",
+        from: "filter(|s| kotlin::length(s) >= SHORTEST)",
+        to: "filter(|s| kotlin::length(s) > SHORTEST)",
         what: "a key of eight characters left in",
     },
     // ---- ai-trace ------------------------------------------------------------------------------------------------------

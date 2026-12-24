@@ -175,9 +175,9 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         if (loops.isNotEmpty()) DiagnosticLog.event("heavy-swarm switched off: ${loops.size} campaign loop(s) stopped, their state kept")
         // A declared gate series stops with the switch (§17): it writes nothing after.
         ai.h.playbookSeries.stopDeclared()
-        loops.values.toList().forEach { it.cancel() }
+        loops.values.forEach { it.cancel() }
         loops.clear()
-        swarms.units.keys.toList().forEach { ai.crews.stop(it) }
+        swarms.units.keys.forEach { ai.crews.stop(it) }
         awakeWhy = null
         awakeAsked.set(false)
         // Switched on again, the campaigns left running are taken up as at launch.

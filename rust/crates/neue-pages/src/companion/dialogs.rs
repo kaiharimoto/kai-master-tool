@@ -5,6 +5,7 @@ use neue_core::companion::session::{self, CompanionSession, LifeChange, Player, 
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::text::Caret;
 use skia_safe::textlayout::TextAlign;
 
 use super::board::history_line;
@@ -135,7 +136,7 @@ fn field(kit: &Kit, companion: &Companion, which: Field, value: &str, label: Opt
         value,
         label,
         placeholder,
-        typing.then_some(companion.caret),
+        typing.then(|| Caret::at(companion.caret)),
         companion.composing.filter(|_| typing),
     )
     .outside(vec![Modifier::FillMaxWidth])

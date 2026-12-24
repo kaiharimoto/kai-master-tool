@@ -4,6 +4,7 @@
 pub mod anthropic;
 pub mod cli_backend;
 pub mod connect;
+pub mod crews;
 pub mod helper;
 pub mod mcp_desk;
 pub mod open_ai;

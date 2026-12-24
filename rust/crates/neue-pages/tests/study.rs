@@ -1266,3 +1266,19 @@ fn a_misshapen_call_is_answered_and_nothing_ends() {
         seen.log.iter().filter(|l| l["did"] == "answered").filter(|l| l.as_object().unwrap().len() == all.len() + 1);
     assert!(asked.count() > 4 * 10, "a call went unanswered");
 }
+
+/// A guide that is there and cannot be read is no empty one: no study is begun against it, and why is said.
+#[test]
+fn a_guide_that_cannot_be_read_begins_no_study() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, None);
+    let root = w.hands.app.folder.clone().unwrap();
+    // A folder stands where the file is looked for: it is there, and says nothing.
+    let _ = root.remove_file("ai/guides/lantern-deck.md");
+    root.create_dir("ai/guides/lantern-deck.md").expect("made");
+    assert!(studies(&mut w, |s, app| s.prepare(app, text(&given, "start"))).is_none());
+    let said = studies(&mut w, |s, _| s.shown().problem).unwrap_or_default();
+    assert!(said.starts_with("ai/guides/lantern-deck.md could not be read just now"), "{said}");
+    let courses = root.files("ai/courses").unwrap_or_default();
+    assert!(played.0.seen.lock().unwrap().log.is_empty() && courses.is_empty(), "{courses:?}");
+}

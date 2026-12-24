@@ -92,12 +92,19 @@ fn save(app: &mut App) -> Result<String, String> {
 
 /// What is on the builder and not kept, kept before another deck takes its place.
 fn keep_open(app: &mut App) -> Result<(), String> {
-    let state = &app.builder;
-    if state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0) {
-        save(app)?;
+    let owed = app.builder.dirty;
+    if !library::keep_standing(app) {
+        return Err(NOT_KEPT.into());
+    }
+    if owed {
+        library::reread(app);
+        follow(app);
     }
     Ok(())
 }
+
+/// What Ai is told when the open deck could not be saved, so its new one was not put in its place.
+const NOT_KEPT: &str = "The deck open on the builder has changes that could not be saved, so nothing was put in its place. Tell the person.";
 
 fn show_in_pool(app: &mut App, i: &Object) -> Answer {
     app.go(PageId::Builder, None);

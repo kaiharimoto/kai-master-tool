@@ -607,6 +607,7 @@ decisions are at the top of each section, each with its date (UTC).
   read by a reviewer. It carries nothing else, and no other Kotlin release is planned before the switch.
 - **Every session draws its own reference pictures** (2026-12-23). `tools/rewrite/studio-setup.sh` takes the three parts of the
   Android SDK that Kotlin's studio needs, each held to its sum, and `tools/rust/page_shots.py` draws a page's list.
+  Taken back on 24 December, below: the script also recorded Android's licence as accepted, which was not the lead's to do.
 - **Chessy's takeover starts as it does today** (2026-12-23, kai's word, through their other chat, on whether she should ask
   someone new first: "No, the cinematic is pretty obvious"). No invitation, and its words and pictures stay. The fault beside
   it is still to be mended, since it changes nothing of the show: a question being typed when it starts is kept (B164).
@@ -633,6 +634,23 @@ decisions are at the top of each section, each with its date (UTC).
   read again by the lead). Mended in Kotlin for the second patch. The Kotlin release that holds it has to be on every device of
   kai's before a Rust version syncs with them; that goes into `docs/rust/R8.md` as a condition of the switch.
 - **The duel's hunter becomes the Lounge's builder.** Its last pass over the duel brought nothing new, and R7.10c was waiting.
+- **The rehearsal of Android's new key passed on its second run** (`51421526117`, 20:01 UTC; Android 8.0, 9, 10, 13 and 15, a
+  throwaway key). The first run was refused by Android 10, 13 and 15, for one thing the old key had not been allowed. Every
+  device kept its deck in both. kai makes the real key now; the check of it goes to `main` with the second patch, and the
+  key's own release waits for four more Androids and for two readings of the change to `release.yml`.
+- **One planted mistake that could not be built held the first patch's release** (`51419463079`, 20:02 UTC): the group's other
+  620 were caught, and so were all of the other eleven groups', but `ai-providers`' link-local mistake named something the
+  code no longer has, so it checked nothing. The mend is reviewer B's line, caught when run here. The release still waits
+  for a whole green run on the commit that has it (`9e72a9a54`, runs `51428426707` and `51428426680`), since `main` takes
+  only what the checks passed; nothing under `app/` differs from `745f4731a`.
+- **The second patch's damaged library is tried on Android**: `aDamagedDatabaseIsSetAsideAndNeverDeleted` passed on the
+  phone's emulator and on the tablet's (`51422871525`), read by its name in the results. Until then no device had run it.
+- **Android's new key, tried on every version asked for** (`51426376825`, 20:20 UTC): 8.0 and 9 to 16. Each took the release
+  and kept its deck; 9 to 16 show the new certificate and refuse an app signed with the old key alone; 8.0 cannot learn it.
+  The change to `release.yml` is read by the lead and right: the key is opened in one job, which runs from `main` alone
+  after kai's Approve. Its actions are pinned to commits, and a pushed tag no longer starts a release. A second reader has it.
+- **The updater is mended before the key's release and not with it**: the walk of the app's own update found that Android may
+  offer Neue as the app to open the update with (B607). A mend only helps the update after the one that carries it.
 - **The patch is `neue-v1.3.2`, not 1.3.1** (21:10 UTC). kai's own release `neue-v1.3.1` came out at 19:07 UTC, built from `main`
   as pull request 25 left it. A number once published is spent, so the first patch takes the next one, and the second is 1.3.3.
   The APK's numbers stand: v1.5.8 for the first, which brings pull request 25 to Android too, and v1.5.9 for the second.
@@ -680,3 +698,51 @@ decisions are at the top of each section, each with its date (UTC).
   no version is out that still deletes by sync what it could not read (B198, B199).
 - **Nothing the app ships has line tables**: the release profile sets no debug information, and the APK keeps the names of the
   workspace's own functions. If one is ever added, `frames.rs` must read the linkage names.
+- **Android's SDK licence waits for kai** (2026-12-24, the lead's mistake). The entry of 22 December says that no cloud session
+  accepts a licence for kai. A day later the lead wrote `studio-setup.sh`, which recorded it as accepted, and told every
+  builder to run it; kai had not been asked. A reviewer found the two entries at odds. The script now stops where the licence
+  is not accepted already. Until kai answers, no cloud session uses an SDK it got that way: `:neue`'s tests and the Android
+  build come from CI, which has its own, and reference pictures wait. What was built and drawn before stands as evidence.
+  The lead's own machine is one of them: a helper of the lead's accepted every licence there on 15 December, and
+  `:neue`'s tests, the reference pictures and Android's lints were run with it until 24 December. Three other sessions
+  accepted licences themselves, and four fetched Android's native kit (the NDK) straight from Google, which shows no prompt
+  but comes under the same terms. All of it is unused now and part of the question.
+- **Neither `:neue`'s desktop tests nor the reference pictures need Android's SDK** (2026-12-24, critic A's finding). With no
+  SDK, no NDK and no licence file on its machine it ran both from Google's public library server alone, which asks nobody to
+  accept anything, and a picture it drew is the kept one to the byte. `tools/rewrite/neue-tests.sh` does it and refuses where an
+  SDK would be picked up, and `studio-setup.sh` is gone. Only what is built for Android itself still needs the SDK, and that
+  comes from CI: the question to kai is smaller than it was, and nothing waits on the answer.
+- **A take is recorded by FFmpeg as a program beside the app** (R7.7d). The rewrite starts it by its full path in the app's own
+  folder and never by a name on the PATH, reads what it prints as untrusted, ships the notices Kotlin's app ships with it, and
+  uses the system's H.264 or VP9, never the OpenH264 some builds carry.
+- **Ai World is joined with its fields on the window's own caret** (R7.6b, 2026-12-24). The Editor, the Terminal and Thoughts had
+  a caret, choosing and undo of their own; they now use the one every other field has, and the Editor lays out only the lines near
+  what is in view, so a caret far down a long file is still the whole file's.
+- **Two repeated check runs on `main` were stopped for the installers of 1.3.2** (02:59 UTC, 2026-12-24). `main` was moved to
+  `0bb9bc0bd`, which had passed every check on its own branch, and the push started all of them again. GitHub gives this account
+  about twenty machines, so the releases waited behind them. The lead stopped the second Rust run (51496046851) and the second
+  Android walk (51496046886), both of the commit that had passed; the build of the Kotlin app went on.
+- **One test in `:core` may import the app, by name** (`ArchitectureLawTest`). The two lanes over Anthropic's wire ask Neue's own
+  file, which `:core`'s tests are given a copy of to compile. The law failed on it in run 51496139660, as it should have. It now
+  names that one test and fails as well when the test no longer needs it, so nothing else gets in.
+- **A key's scan remembers who asked for it.** Android may end the app under its scanner. The remote's scan is kept in the folder
+  as a web's file is (`Whose::Remote`), so a desk's code is never read as a deck by the app that comes after.
+- **The law of what may wake the app reads every crate the app is made of** (`rest_law.rs`), `neue-ai` and `neue-script` too.
+  Each wait and each timer added since the last batch is named there with what ends it.
+- **Who has what since midnight UTC.** R7.3f goes to R7.8e's session, R7.8d to R7.11's. The page a phone follows the desk with
+  goes to R6.7f's session, out of R7.8c. R7.6c is read by the session that tests practising. One more session said it had
+  recorded Android's licence as accepted (R7.8e's, 23 December, 20:58 UTC), and four told their part of the native kit.
+- **neue-v1.3.2 and v1.5.8 are out** (24 December, 03:29 UTC), both from `0bb9bc0bd`. The four installers and the APK are attached, the
+  desktop release is a pre-release and `/releases/latest` answers v1.5.8. Every device is to be updated before it syncs, since an
+  older version can still delete by sync what it cannot read (B198).
+- **The lead stopped its own Rust run on `f94d4dcc6`** (51496139371) for the last step of that release, which had waited for a
+  machine. One of its jobs had failed already, on a package Maven Central refused with a 429, and the next batch runs all of it again.
+- **The patch after it is frozen at `b555d87a5`** on `release-prep/security`: neue-v1.3.3 and v1.5.9. Its three runs were started at
+  03:30 UTC (51500947783, 51500951335, 51500954387).
+- **A deck deleted on another device leaves its guide on the person's site**, and the app says so (B678). Sync never changes a public
+  page by itself.
+- **A batch goes on the branch before its last run here ends, for others to build on** (04:10 UTC, 2026-12-24). R7.8a, R7.14, R6.7f,
+  R6.8b's first four pieces and the hunters' mends were gated whole at `9e5b2bf8e`: clippy, the dependencies and all of `:core` passed;
+  six Rust tests and one lane did not. Four tests were pins Kotlin's joined mends had moved, one asked for a setting that is now here,
+  and the lane was Anthropic's wire, whose newest port was taken from R6.7b's branch with its cases. Those are run again here, and the
+  branch's own checks are started when they have passed. Nothing goes from it to `main` before.

@@ -22,7 +22,7 @@ use std::thread;
 
 use neue_core::ai::blind_work;
 use neue_core::ai::chat::MODE_WRITE;
-use neue_core::ai::chessy_voice;
+use neue_core::ai::chessy::chessy_voice;
 use neue_core::ai::lab::guide_measures::GuideMeasures;
 use neue_core::ai::lab::harness_variant::{self, HarnessVariant};
 use neue_core::ai::lab::lab_log::{LabEvent, VariantDecision};

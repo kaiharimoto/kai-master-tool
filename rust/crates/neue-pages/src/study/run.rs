@@ -341,7 +341,7 @@ impl Engine {
     /// `keep(course, n, text)`: a page kept as its chapter's text.
     pub(super) fn keep(&self, course: &Course, n: i32, text: &str) -> Result<(), Trouble> {
         let Some(chapter) = course.chapter(n) else { return Ok(()) };
-        self.write(&course::page_path(&course.id, n), text)?;
+        self.overwrite(&course::page_path(&course.id, n), text)?;
         self.save(&course.with_chapter(&Chapter {
             kind: ChapterKind::Text,
             state: ChapterState::Read,
@@ -398,7 +398,7 @@ impl Engine {
             pictures: kept,
             video,
         };
-        self.write(&course::snapshot_path(id, n), &page_snapshot::write(&snap).map_err(|why| why.what)?)?;
+        self.overwrite(&course::snapshot_path(id, n), &page_snapshot::write(&snap).map_err(|why| why.what)?)?;
         Ok(Some(snap))
     }
 
@@ -437,7 +437,7 @@ impl Engine {
             && snap.as_ref().is_some_and(|s| !s.pictures.is_empty())
             && chapters::words(&text) >= chapters::words(&before) * 8 / 10;
         if rewrite {
-            self.write(&path, &text)?;
+            self.overwrite(&path, &text)?;
         }
         let video = snap.as_ref().is_some_and(|s| s.video);
         self.save(&c.with_chapter(&Chapter {
@@ -502,7 +502,7 @@ impl Engine {
             if db_replay::parse(&raw).is_none() && !kotlin::trim_start(&raw).starts_with('{') {
                 return failed(&after, "DuelingBook sent something that is not a replay.", false);
             }
-            self.write(&raw_path, &raw)?;
+            self.overwrite(&raw_path, &raw)?;
             raw
         };
         let Some(after) = self.load(&course.id) else { return Ok(()) };
@@ -513,7 +513,7 @@ impl Engine {
         let titled = after.chapter(r.chapter).map(|c| format!(" \u{201c}{}\u{201d}", c.title)).unwrap_or_default();
         let heading = format!("Replay {n} \u{2014} linked from chapter {}{titled} ({})", r.chapter, r.url);
         let words = db_replay::render(&parsed, &heading);
-        self.write(&course::replay_text_path(&course.id, n), &words)?;
+        self.overwrite(&course::replay_text_path(&course.id, n), &words)?;
         let (players, games) = (parsed.players.join(" vs "), count(parsed.games.len()));
         // The exam's replays are read and kept, never shown, not even on the monitor.
         if !r.exam {
@@ -614,7 +614,7 @@ impl Engine {
         let parts = study_chunks::parts(&of.text, study_chunks::WORDS);
         let sections = parts.last().map_or(0, |p| p.of);
         let begun = of.at >= 0;
-        let notes = self.read(&of.path).unwrap_or_default();
+        let notes = self.known(&of.path)?.unwrap_or_default();
         let from = if begun {
             of.at
         } else if of.through == 0 {
@@ -727,8 +727,8 @@ impl Engine {
         }
         let path = ai_memory::path(MemoryKind::Guide, Some(&course.deck_id));
         let before = vec![(path.clone(), course.guide_before.clone())];
-        let now = self.read(&path);
-        let log = self.read(&wrote::path(&course.id));
+        // Either not to be read just now: offered at the next opening, never a review of what is not known.
+        let (Ok(now), Ok(log)) = (self.known(&path), self.known(&wrote::path(&course.id))) else { return Ok(()) };
         let changes = match log {
             Some(log) => net(&path, &wrote::read(Some(&log)), now.as_deref()).into_iter().collect(),
             None => memory_review::diff(&before, &[(path, now)]),

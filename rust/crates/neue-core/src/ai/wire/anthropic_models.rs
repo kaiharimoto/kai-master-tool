@@ -118,6 +118,28 @@ pub fn fallbacks(model: &str) -> bool {
     FALLBACKS.contains(&kotlin::trim(model))
 }
 
+/// `AnthropicModels.status(status, type)`: what went wrong in the middle of an answer, which began with a 200, by the status
+/// its kind would have had at the start.
+#[must_use]
+pub fn status(status: u16, kind: &str) -> u16 {
+    if !(200..300).contains(&status) {
+        return status;
+    }
+    match kind {
+        "overloaded_error" => 529,
+        "api_error" => 500,
+        "timeout_error" => 504,
+        "rate_limit_error" => 429,
+        "invalid_request_error" => 400,
+        "authentication_error" => 401,
+        "billing_error" => 402,
+        "permission_error" => 403,
+        "not_found_error" => 404,
+        "request_too_large" => 413,
+        _ => status,
+    }
+}
+
 /// `AnthropicModels.maxTokens(model)`: room for an answer.
 ///
 /// # Errors

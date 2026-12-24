@@ -236,7 +236,7 @@ impl Sheet<'_> {
         let writing = self.app.held::<Fields>().and_then(|fields| fields.writing.as_ref());
         let (said, caret) = written(writing, name, kept);
         let field = if secret {
-            let before = caret.map(|at| hidden(said.get(..at).unwrap_or_default()).len());
+            let before = caret.map(|caret| caret.over(|at| hidden(said.get(..at).unwrap_or_default()).len()));
             self.kit.dense_typed(&hidden(said), empty, before)
         } else {
             self.kit.dense_typed(said, empty, caret)

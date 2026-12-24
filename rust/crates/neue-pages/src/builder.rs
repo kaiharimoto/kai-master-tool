@@ -299,6 +299,8 @@ pub struct BuilderState {
     pub(crate) judged: Option<crate::shootout::Judged>,
     /// The card pool, which a search on a thread of its own reads too.
     pub cards: Arc<CardIndex>,
+    /// How many pools were read after the first.
+    pub loads: u64,
     /// The deck.
     pub deck: Deck,
     /// Its name.
@@ -432,6 +434,7 @@ impl BuilderState {
             like: None,
             judged: None,
             cards: Arc::new(CardIndex::build(cards)),
+            loads: 0,
             deck,
             name: name.to_string(),
             groups,
@@ -491,6 +494,7 @@ impl BuilderState {
     /// The pool replaced by `cards`, a pool brought up to date: it is searched again.
     pub fn renew_pool(&mut self, cards: impl Into<Arc<CardIndex>>) {
         self.cards = cards.into();
+        self.loads += 1;
     }
 
     /// The card the side column reads (`NeueState.inspected`): the one under the pointer, else the selected one.
@@ -553,6 +557,18 @@ impl BuilderState {
             found.away(self.question(), SEARCH_PAUSE, waker);
         }
         heard
+    }
+
+    /// What is asked of the pool now answered now, for a key that acts on what was found: Enter adds the first card of what
+    /// is typed, however fast it was typed. Whether the answer is new.
+    pub(crate) fn catch_up(&mut self) -> bool {
+        let question = self.question();
+        let found = self.found.get_mut();
+        if self.away.is_none() || found.answer().is_none() || found.answers(&question) {
+            return false;
+        }
+        found.here(question);
+        true
     }
 
     /// The pool narrowed to `filter` (`onFilterChange`).
@@ -1649,7 +1665,7 @@ impl PoolGrid {
             return PoolScroll { rest: wanted, ..self.position(now, 0.0) };
         }
         let step = kotlin_round(wanted);
-        let next = (now + step).clamp(0, self.most());
+        let next = now.saturating_add(step).clamp(0, self.most());
         let rest = if next - now == step { wanted - step as f32 } else { 0.0 };
         self.position(next, rest)
     }

@@ -30,10 +30,12 @@ use neue_core::duel::lounge::lounge_gate::{self, LoungeSessions, PasscodeGate};
 use neue_core::duel::lounge::lounge_probe;
 use neue_core::sync::sha256::hex_text;
 
-use crate::{door_relay, ws};
+use crate::{door_relay, handles, ws};
 
 /// Connections held at once: past it a stranger's is let go of for the new one, and the new one when there is no stranger's.
 pub const MOST: usize = 256;
+/// And no more than this part of what the app may have open: a connection is three of them, and the app has its own files.
+const PART: usize = 8;
 /// The most of them that are one address's, its strangers and those let in counted apart: a house of friends stands behind one.
 pub const EACH: usize = 64;
 /// The most of a request's head that is read.
@@ -141,6 +143,8 @@ struct Door {
     /// By their numbers, and so the longest there first.
     open: Mutex<BTreeMap<u64, Place>>,
     next: AtomicU64,
+    /// How many connections it holds at once.
+    most: usize,
 }
 
 /// The door open: let go of, it shuts, and every connection with it.
@@ -189,6 +193,7 @@ pub fn open(behind: Box<dyn Behind>, id: &str, port: u16, lan: bool) -> Result<H
         shut: AtomicBool::new(false),
         open: Mutex::default(),
         next: AtomicU64::new(1),
+        most: handles::most().map_or(MOST, |all| (all / PART).clamp(1, MOST)),
     });
     let hall = Arc::clone(&door);
     let listens = move || {
@@ -221,7 +226,7 @@ fn let_in(door: &Arc<Door>, stream: TcpStream) {
         {
             lets_go(&mut open, |_, p| p.is_of(own));
         }
-        if open.len() >= MOST && !lets_go(&mut open, |_, _| true) {
+        if open.len() >= door.most && !lets_go(&mut open, |_, _| true) {
             return;
         }
         open.insert(number, Place { stream: copy, own, who: None, known: false });

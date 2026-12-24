@@ -255,13 +255,14 @@ impl Engine {
 
     /// `keepNotes(path, notes, append)`: the whole notes, or none past what is kept.
     fn keep_notes(&self, path: &str, notes: &str, append: bool) -> Result<Option<String>, Trouble> {
-        let before = if append { self.read(path).unwrap_or_default() } else { String::new() };
+        let before = if append { self.known(path)?.unwrap_or_default() } else { String::new() };
         let mut all = if append { format!("{}\n\n", kotlin::trim_end(&before)) } else { String::new() };
         all += kotlin::trim(notes);
         if kotlin::length(&all) > NOTES_CAP {
             return Ok(None);
         }
-        self.write(path, &format!("{}\n", kotlin::trim(&all)))?;
+        let kept = format!("{}\n", kotlin::trim(&all));
+        if append { self.write(path, &kept) } else { self.overwrite(path, &kept) }?;
         Ok(Some(all))
     }
 
@@ -355,7 +356,7 @@ impl Engine {
         let folder = course::pictures_path(&course.id, n);
         let mut pictures = Vec::new();
         for p in &some {
-            if let Some(bytes) = self.bytes(&format!("{folder}/{}", p.file)) {
+            if let Some(bytes) = self.picture_of(&folder, &p.file) {
                 pictures.push(self.picture(course, &bytes, page_snapshot::media_type(&p.file))?);
             }
         }

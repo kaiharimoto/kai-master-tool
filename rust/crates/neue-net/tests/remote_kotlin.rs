@@ -148,8 +148,9 @@ impl Desk for TheDesk {
         self.0.devices.lock().expect("mine").clone()
     }
 
-    fn save(&self, devices: &[RemoteDevice]) {
+    fn save(&self, devices: &[RemoteDevice]) -> Result<(), String> {
         *self.0.devices.lock().expect("mine") = devices.to_vec();
+        Ok(())
     }
 
     fn profiles(&self) -> Vec<String> {

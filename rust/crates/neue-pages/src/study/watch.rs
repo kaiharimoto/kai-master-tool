@@ -260,7 +260,7 @@ impl Engine {
         };
         match watched {
             Watched::Done(text) => {
-                self.write(&path, &text)?;
+                self.overwrite(&path, &text)?;
                 // Noted before without its video: noted again, and the playbook and guide made again after.
                 let again = Course { distil_depth: now.distil_depth.min(DEPTH - 1), ..now.renoted() };
                 self.save(&again.with_chapter(&Chapter {
@@ -280,7 +280,7 @@ impl Engine {
                 self.save(&now.with_chapter(&Chapter { watched: false, video_note: why, ..seen }))
             }
             Watched::Waiting(why) => {
-                self.write(&path, page_words)?;
+                self.overwrite(&path, page_words)?;
                 let kept = if words >= ENOUGH_WORDS {
                     text(false, why)
                 } else {
@@ -293,7 +293,7 @@ impl Engine {
                 self.save(&now.with_chapter(&Chapter { watched: true, video_note: why, ..seen }))
             }
             Watched::Failed(why) if words > 0 => {
-                self.write(&path, page_words)?;
+                self.overwrite(&path, page_words)?;
                 self.save(&now.with_chapter(&text(true, why)))
             }
             Watched::Failed(why) => self.save(&study_queue::failed(&now, n, &why)),

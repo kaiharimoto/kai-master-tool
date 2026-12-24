@@ -139,7 +139,8 @@ pub(crate) fn hear(app: &mut App) -> bool {
 /// `goingOn(c)`: studying again; one already reviewed is reviewed afresh, against the guide as it is now.
 fn going_on(engine: &Engine, c: Course) -> Course {
     let fresh = if c.reviewed {
-        engine.remove(&wrote::path(&c.id));
+        // Its own writes are the review; the guide as it was is only for a course begun before those were kept.
+        let _ = engine.overwrite(&wrote::path(&c.id), "[]");
         let guide = engine.read(&ai_memory::path(MemoryKind::Guide, Some(&c.deck_id)));
         Course { reviewed: false, guide_before: Some(guide.unwrap_or_default()), ..c }
     } else {
@@ -239,7 +240,14 @@ impl Studies {
             return Some(again);
         }
         let now = engine.ways.now();
-        let guide = engine.read(&ai_memory::path(MemoryKind::Guide, Some(&deck)));
+        // What the review compares against: a guide that cannot be read is not an empty one (B523).
+        let guide = match engine.known(&ai_memory::path(MemoryKind::Guide, Some(&deck))) {
+            Ok(guide) => guide,
+            Err(why) => {
+                self.says(words(why));
+                return None;
+            }
+        };
         let made = Course {
             id: course::id_for(&url, now),
             start: url,
@@ -252,7 +260,7 @@ impl Studies {
             note: AWAITING_LOGIN.into(),
             ..blank()
         };
-        let kept = engine.save(&made).and_then(|()| engine.write(&wrote::path(&made.id), "[]"));
+        let kept = engine.save(&made).and_then(|()| engine.overwrite(&wrote::path(&made.id), "[]"));
         if let Err(why) = kept {
             self.says(words(why));
             return None;
@@ -671,7 +679,7 @@ impl Engine {
             let folder = course::pictures_path(&course.id, ch.n);
             let snap = page_snapshot::read(self.read(&course::snapshot_path(&course.id, ch.n)).as_deref());
             let inside = |p: &page_snapshot::SavedPicture| {
-                let bytes = self.bytes(&format!("{folder}/{}", p.file))?;
+                let bytes = self.picture_of(&folder, &p.file)?;
                 let kind = page_snapshot::media_type(&p.file);
                 Some((p.n, format!("data:{kind};base64,{}", pictures::base64(&bytes))))
             };

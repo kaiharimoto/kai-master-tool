@@ -479,6 +479,11 @@ impl Begin {
         if items.is_empty() {
             return Ok(());
         }
+        let path = kept_at(&self.connection.id);
+        // The runs before are there and cannot be read: this one is not written over them.
+        if self.root.read(&path).is_err() && self.root.size(&path).is_ok() {
+            return Err(format!("{path} could not be read just now, so nothing is written over it. Try again."));
+        }
         let mut all = runs(&self.root, &self.connection.id);
         all.push(EvalRun {
             set: self.set.id.clone(),
@@ -492,10 +497,7 @@ impl Begin {
             stopped_early: stopped,
         });
         let text = eval::write(&all).map_err(|why| why.what)?;
-        let kept = self
-            .root
-            .create_dir("ai/evals")
-            .and_then(|()| self.root.write(&kept_at(&self.connection.id), text.as_bytes()));
+        let kept = self.root.create_dir("ai/evals").and_then(|()| self.root.write(&path, text.as_bytes()));
         kept.map_err(|why| format!("The run could not be kept: {why}"))
     }
 }

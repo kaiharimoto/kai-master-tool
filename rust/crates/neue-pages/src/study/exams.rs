@@ -169,8 +169,9 @@ impl Studies {
             struct Over(Arc<AtomicBool>, Arc<Mutex<Sat>>, crate::shell::Waker);
             impl Drop for Over {
                 fn drop(&mut self) {
-                    held(&self.1).running = false;
+                    // Over before it is shown to be: whoever sees that it is may sit another at once.
                     self.0.store(true, Ordering::SeqCst);
+                    held(&self.1).running = false;
                     self.2.wake();
                 }
             }
@@ -333,10 +334,10 @@ impl Sits {
     }
 
     /// The answers of a sitting stopped before, when this one goes on from it; one set aside is said so.
-    fn had(&self, paper: &Paper) -> Vec<ExamAnswer> {
+    fn had(&self, paper: &Paper) -> Result<Vec<ExamAnswer>, Trouble> {
         let course = &self.course;
         // One sitting a course; the deck's old file is read when the course's own has nothing. The control never had an old one.
-        let own = self.engine.read(&self.sitting());
+        let own = self.engine.known(&self.sitting())?;
         let old = if self.control { None } else { self.engine.read(&exam::old_sitting_path(&course.deck_id)) };
         let found = exam::read_sitting(own.as_deref(), old.as_deref());
         if let Some(why) = exam::afresh(found.as_ref(), &paper.now)
@@ -345,7 +346,7 @@ impl Sits {
             self.notes(paper.low, "Begins again", &why);
         }
         let ids: Vec<String> = paper.points.iter().map(Point::id).collect();
-        exam::resume(found.as_ref(), &paper.now, &ids)
+        Ok(exam::resume(found.as_ref(), &paper.now, &ids))
     }
 
     /// Where its answers are kept until it is done.
@@ -359,7 +360,7 @@ impl Sits {
             Ok(paper) => paper,
             Err(line) => return Ok(line),
         };
-        let mut answers = self.had(&paper);
+        let mut answers = self.had(&paper)?;
         let (of, what, low) = (paper.points.len(), paper.what, paper.low);
         let (mut at, mut tries) = (0, 0);
         while let Some(p) = paper.points.get(at) {

@@ -119,7 +119,7 @@ impl Shot {
         super::semantics_at(&file).iter().any(|r| r.1 == words)
     }
 
-    fn number(&self, name: &str, or: f32) -> f32 {
+    pub fn number(&self, name: &str, or: f32) -> f32 {
         self.arg(name).map_or(or, |v| v.parse().expect("a number"))
     }
 
@@ -175,6 +175,18 @@ impl Shot {
             // then.
             "choose" | "choose-dark" => moved([576, 292, 1344, 716], -22),
             "choose-phone" => moved([0, 309, 1080, 1673], 9),
+            // The studio has no keyboard to put a phone's tabs away for: only the box over the table stands as ours does.
+            // Kotlin's caret there is a window's, half as wide as a phone's: the line is judged on both sides of it.
+            "spot-phone" => Some(vec![still([21, 411, 380, 908]), still([390, 411, 1059, 908])]),
+            "spot-phone-empty" => Some(vec![still([21, 411, 1059, 1517])]),
+            // A line longer than its room runs out at its start by the caret's width more: all round it is judged.
+            "heard-phone" => Some(vec![
+                still([21, 411, 1059, 550]),
+                still([21, 550, 190, 640]),
+                still([700, 550, 1059, 640]),
+                still([21, 640, 1059, 1001]),
+            ]),
+            "listening-phone" => Some(vec![still([21, 411, 199, 968]), still([204, 411, 1059, 968])]),
             // The studio closes a menu before it reads the window: this is its picture as the press leaves it
             // (`menu-mouse0.png`), without the dice.
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
@@ -204,12 +216,25 @@ impl Shot {
             "lounge-open" | "lounge-open-dark" if self.page == "duel" => dialog(&[[560, 200, 1360, 930]], -24),
             "library" if self.page == "duel" => dialog(&[[656, 282, 1264, 860]], -24),
             "library-phone" if self.page == "duel" => dialog(&[[0, 290, 1080, 2090]], -1),
+            // As [`setup`]: New duel at a table of two devices.
+            "host" if self.page == "duel" => dialog(&[[644, 248, 1276, 880]], -24),
+            "join" if self.page == "duel" => dialog(&[[644, 300, 1276, 830]], -24),
+            "host-phone" if self.page == "duel" => dialog(&[[0, 240, 1080, 2130]], 0),
+            "join-phone" if self.page == "duel" => dialog(&[[0, 270, 1080, 2110]], -1),
+            // It stands from its page's bar down to the tabs, where ours has the window's height; and the combos under it are
+            // R7.3d's.
+            "at-table" | "at-table-dark" if self.page == "duel" => dialog(&[[636, 100, 1284, 1000]], -24),
+            "at-table-phone" if self.page == "duel" => dialog(&[[0, 200, 1080, 2200]], -148),
+            "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // With Ai on, its badge in the bar moves what stands beside it (R7.8).
             "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" => {
                 Some(vec![still([0, 48, 1920, 1080])])
             }
             "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
+            "combos" => dialog(&[[640, 314, 1280, 814]], -24),
+            "combos-dark" => dialog(&[[640, 304, 1280, 824]], -24),
+            "combos-phone" => dialog(&[[0, 440, 1080, 1960]], -1),
             // A phone's builder is not the studio's yet (R7.11): the paper where its bar was, and its dock's two pages, as far
             // down as the window goes without the tabs.
             "immersive-phone" => Some(vec![still([0, 0, 1080, 126]), still([0, 1512, 1080, 1584])]),
@@ -241,33 +266,64 @@ impl Shot {
             "exam" => vec![[32, 72, 204, 100]],
             // The still ground held under the note is another moment's of the moving one, by a few steps of 255.
             "cover-material" => vec![[1700, 990, 1920, 1080]],
-            _ if self.page == "duel" => self.resting_dice(),
+            _ if self.page == "duel" => self.unlit_caret().into_iter().collect(),
+            _ if self.page == "world" => self.taskbar_clock(),
             _ => Vec::new(),
         }
     }
 
-    /// Where the dice and the coin lie beside each field, waiting to be thrown: they are not here yet (R7.3d).
-    fn resting_dice(&self) -> Vec<[i32; 4]> {
-        match (self.name.as_str(), self.number("width", 1920.0) as i32) {
-            ("alone" | "one", _) => vec![[402, 880, 582, 969]],
-            ("replay-review", _) => vec![[1320, 305, 1378, 428], [563, 832, 620, 948]],
-            ("replay-phone", _) => vec![[774, 862, 932, 960], [11, 1869, 169, 1953]],
-            ("replay-review-phone", _) => vec![[774, 992, 932, 1090], [11, 1999, 169, 2084]],
-            ("guest-phone", _) => vec![[774, 836, 932, 932], [11, 1842, 169, 1923]],
-            (_, 1920) => vec![[1368, 190, 1434, 333], [508, 796, 572, 930]],
-            (_, 1280) => vec![[850, 100, 953, 160], [390, 693, 487, 743]],
-            (_, 1000) => vec![[829, 93, 922, 149], [418, 624, 505, 669]],
-            (_, 1080) => vec![[774, 773, 932, 872], [11, 1779, 169, 1864]],
-            (_, 720) => vec![[502, 514, 607, 581], [7, 1168, 112, 1225]],
-            (_, 2560) => vec![[1711, 200, 1899, 318], [791, 1390, 979, 1483]],
-            _ => Vec::new(),
+    /// Where the caret of the line typed stands, which blinks in the studio's window and was dark as the picture was made.
+    fn unlit_caret(&self) -> Option<[i32; 4]> {
+        let at = match self.name.as_str() {
+            "spot-line" => 717,
+            "spot-dark" => 656,
+            "spot-wrong" => 736,
+            _ => return None,
+        };
+        Some([at - 1, 184, at + 3, 216])
+    }
+
+    /// The taskbar's clock, which says when each picture was made: nothing of a phone, which has none.
+    fn taskbar_clock(&self) -> Vec<[i32; 4]> {
+        let (width, height) = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
+        let d = self.number("density", 1.0) as i32;
+        if self.arg("form") == Some("phone") {
+            // What the last of Ai's thoughts was is R7.6c's.
+            let thoughts = (self.name == "apps-switcher-phone").then_some([42, 432, 880, 485]);
+            return self.face().into_iter().chain(thoughts).collect();
         }
+        // While Ai is at work it says the turn's time too.
+        let clock = if self.arg("world-desk") == Some("working") { 100 } else { 60 };
+        let mut aside = vec![[width - clock * d, height - 48 * d, width, height]];
+        aside.extend(self.face());
+        if self.name == "avatar-home" {
+            // Caught on its way along what is typed, wherever the studio's machine had got it to; "avatar-caret" is judged.
+            aside.push([240, 190, 560, 250]);
+        }
+        if self.arg("world-status") == Some("reading") {
+            // What the Library holds, which is not here yet and says so (R7.6c).
+            aside.push([193, 170, 1345, 985]);
+        }
+        if self.name == "apps-launcher" {
+            // The caret in its search, between two blinks when the studio's was made.
+            aside.push([22, 612, 28, 640]);
+        }
+        if ["several", "launcher", "switcher", "notices"].contains(&self.arg("world-desk").unwrap_or_default()) {
+            // Thoughts, which is not here yet and says so: its window stands seven tenths of the way across.
+            let desk = (width, height - 48 * d - if self.says("touch", "true") { 48 * d } else { 44 * d });
+            let part = |of: i32, by: i32| of * by / 100;
+            let top = 48 * d + part(desk.1, 4);
+            let bar = 41 * d;
+            aside.push([part(desk.0, 70) + d, top + bar, part(desk.0, 98) - d, top + part(desk.1, 88) - d]);
+        }
+        aside
     }
 
     /// Whether what is set aside says other words each time the picture is made, or other words here than there, so only that
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
         self.name.starts_with("drills")
+            || self.page == "world"
             || ["event-unplayed", "cards", "navigation", "display-material", "start-art", "exam"]
                 .contains(&self.name.as_str())
     }
@@ -354,6 +410,7 @@ impl Shot {
             Some("shootout") => Some(PageId::Shootout),
             Some("settings") => Some(PageId::Settings),
             Some("duel") => Some(PageId::Duel),
+            Some("world") => Some(PageId::World),
             _ => None,
         };
         if self.says("shootout", "demo") {
@@ -362,6 +419,7 @@ impl Shot {
         if self.name.starts_with("lounge") {
             super::lounge::studio(&mut framed.app, self.arg("lounge"));
         }
+        self.world_seeded(&mut framed.app);
         if let Some(page) = page {
             framed.app.go(page, None);
         }
@@ -384,6 +442,8 @@ impl Shot {
         if self.says("drawer", "issues") {
             framed.run(DeskAction::Issues);
         }
+        // Before the duel, whose dice are thrown by the clock.
+        self.built(&mut framed);
         self.duelled(&mut framed);
         if self.arg("lounge").is_some() {
             // The deck the studio brings one of is the scene's own.
@@ -392,8 +452,8 @@ impl Shot {
             neue_pages::lounge::open_desk(&mut framed.app);
             framed.dispatch(Input::Tick);
         }
+        self.on_the_desk(&mut framed);
         self.set(&mut framed);
-        self.built(&mut framed);
         self.read_by(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);

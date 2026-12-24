@@ -18,7 +18,7 @@ use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_review::{CrewWrite, EntryChange, KEPT};
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::schedules::{self, Schedule};
-use neue_core::ai::remote::remote_devices::RemoteDevice;
+use neue_core::ai::remote::remote_devices::{self, RemoteDevice};
 use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
 use neue_core::ai::remote::remote_mail;
 use neue_core::ai::remote::remote_messages::{self, RemoteMessage};
@@ -35,18 +35,22 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 #[derive(Default)]
-struct Kept(Mutex<BTreeMap<String, String>>);
+struct Kept(Mutex<BTreeMap<String, String>>, AtomicBool, Mutex<&'static str>);
 
 impl Files for Kept {
     fn read(&self, path: &str) -> Option<String> {
-        held(&self.0).get(path).cloned()
+        if *held(&self.2) == path { None } else { held(&self.0).get(path).cloned() }
     }
 
-    fn write(&self, path: &str, text: Option<&str>) {
+    fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {
+        if self.1.load(Ordering::SeqCst) {
+            return Err("The disk is full.".into());
+        }
         match text {
             Some(text) => drop(held(&self.0).insert(path.to_string(), text.to_string())),
             None => drop(held(&self.0).remove(path)),
         }
+        Ok(())
     }
 
     fn size(&self, path: &str) -> Option<u64> {
@@ -68,7 +72,7 @@ struct Desk {
     schedules: Mutex<Vec<(Schedule, bool)>>,
     deck: Mutex<Option<OpenDeck>>,
     started: Mutex<Option<RunProfile>>,
-    address: Mutex<Option<String>>,
+    address: Mutex<String>,
     busy: AtomicBool,
     swarm: Option<Campaigns>,
 }
@@ -125,8 +129,9 @@ impl App for Desk {
         held(&self.schedules).clone()
     }
 
-    fn pause(&self, schedule: &str, paused: bool) {
+    fn pause(&self, schedule: &str, paused: bool) -> Result<(), String> {
         self.does(("pause", schedule, paused));
+        Ok(())
     }
 
     fn confirm(&self, schedule: &str, print: &str, device: &str) -> Result<(), String> {
@@ -138,7 +143,7 @@ impl App for Desk {
         held(&self.deck).clone()
     }
 
-    fn address(&self) -> Option<String> {
+    fn address(&self) -> String {
         held(&self.address).clone()
     }
 
@@ -150,21 +155,22 @@ impl App for Desk {
         self.does(("cancel", conversation, task));
     }
 
-    fn start(&self, brief: &str, profile: &RunProfile) -> bool {
+    fn start(&self, brief: &str, profile: &RunProfile) -> Result<(), String> {
         if self.busy.load(Ordering::SeqCst) {
-            return false;
+            return Err(desk::BUSY.into());
         }
         self.does(("start", brief));
         *held(&self.started) = Some(profile.clone());
-        true
+        Ok(())
     }
 
     fn reviews(&self, conversation: &str) -> Vec<CrewWrite> {
         if conversation == "s1" { held(&self.reviews).clone() } else { Vec::new() }
     }
 
-    fn keep(&self, conversation: &str, n: i32) {
+    fn keep(&self, conversation: &str, n: i32) -> Result<(), String> {
         self.does(("keep", conversation, n));
+        Ok(())
     }
 
     fn undo(&self, conversation: &str, n: i32) -> Result<(), String> {
@@ -573,12 +579,13 @@ fn a_phone_is_shown_the_desk_as_it_is() {
     desk::remember(&files, &ran("overnight", RunBudget::of_dollars(4.0)));
     assert_eq!(files.read(desk::LAST_MINUTES).as_deref(), Some(r#"{"study":75,"overnight":480}"#));
     *held(&desk.deck) = Some(OpenDeck { id: "d1".into(), name: "A made-up deck".into(), web: None });
-    *held(&desk.address) = Some("https://made-up.example/".into());
-    let feed = RemoteDesk::new(&desk, &files).feed();
+    *held(&desk.address) = "https://made-up.example/".into();
+    assert_eq!(RemoteDesk::new(&desk, &files).feed().door, "", "told only while phones may come through it");
+    let feed = RemoteDesk::new(&desk, &files).through(true).feed();
     assert_eq!(minutes(&feed)[1..], [("study".to_string(), 75), ("free-hand".into(), 30), ("overnight".into(), 480)]);
     assert_eq!((feed.deck.as_str(), feed.deck_name.as_str()), ("d1", "A made-up deck"));
     assert_eq!(feed.door, "wss://made-up.example/remote");
-    files.write(desk::LAST_MINUTES, Some("{"));
+    files.write(desk::LAST_MINUTES, Some("{")).expect("written");
     assert!(desk::last_minutes(&files).0.is_empty());
 }
 
@@ -701,9 +708,9 @@ fn the_desk_listens_where_the_person_says_and_not_at_all_while_shut() {
     *held(&room.at) = vec![("Cable".into(), cable), ("Made-up".into(), HERE)];
     let several = "This computer is on several networks: choose the one your phone is on, then open the door.";
     assert_eq!((door.open(), door.chosen()), (Err(several.into()), None));
-    door.choose("192.168.7.7");
+    door.choose("192.168.7.7").expect("kept");
     assert_eq!((door.open(), door.is_open()), (Err(several.into()), false));
-    door.choose("127.0.0.1\n");
+    door.choose("127.0.0.1\n").expect("kept");
     assert_eq!((door.open(), door.chosen().as_deref()), (Ok(()), Some("127.0.0.1")));
     assert!(door.is_open() && door.door_end().is_none());
     let code = remote_pairing::read(&door.pairing_code().expect("a window")).expect("a code");
@@ -740,6 +747,30 @@ fn the_desk_listens_where_the_person_says_and_not_at_all_while_shut() {
     assert!(!door.is_open());
 }
 
+/// What cannot be written is said, and a door the person shut to the outside is not left open to it.
+#[test]
+fn a_switch_that_cannot_be_kept_says_so() {
+    let Switch { files, door, .. } = a_switch();
+    let full = || Err::<(), String>("The disk is full.".into());
+    door.set_through_door(true).expect("kept");
+    door.open().expect("open");
+    assert!(door.door_end().is_some());
+    // Phones that are there and are not read are not written over with fewer.
+    let list = kotlinx::encode(&vec![phone()], &Config::DEFAULT).expect("written");
+    files.write(remote_devices::PATH, Some(&list)).expect("written");
+    *held(&files.2) = remote_devices::PATH;
+    let print = phone().fingerprint;
+    assert_eq!(door.revoke(&print), Err("What this app kept could not be read. Try again.".into()));
+    *held(&files.2) = "";
+    assert_eq!(door.devices(), [phone()]);
+    files.1.store(true, Ordering::SeqCst);
+    assert_eq!((door.choose("127.0.0.1"), door.revoke("ab")), (full(), full()));
+    assert_eq!(door.set_through_door(true), full());
+    assert!(door.is_open());
+    assert_eq!(door.set_through_door(false), full());
+    assert!(!door.is_open() && door.door_end().is_none());
+}
+
 #[test]
 fn a_phone_is_let_go_of_whether_the_door_is_open_or_shut() {
     let Switch { app, door, room, .. } = a_switch();
@@ -764,12 +795,12 @@ fn a_phone_is_let_go_of_whether_the_door_is_open_or_shut() {
     assert_eq!(app.done(), [r#"("stop", "s1")"#]);
     let logged = held(&room.logged).join("\n");
     assert!(logged.contains("Remote: A made-up phone: paired") && logged.contains("Remote: A made-up phone: accepted"));
-    door.revoke(&print);
+    door.revoke(&print).expect("let go");
     assert!(door.devices().is_empty() && link.send(&stop, now(), &mut never).is_err());
 
     paired(&door.pairing_code().expect("a window"));
     door.close();
     assert_eq!(door.devices().len(), 1);
-    door.revoke(&print);
+    door.revoke(&print).expect("let go");
     assert!(door.devices().is_empty() && app.done().is_empty());
 }

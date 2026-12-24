@@ -31,6 +31,9 @@ const CHUNK: usize = 16 * 1024;
 /// The longest frame heard: the desk's side writes no longer ones.
 const LONGEST: u64 = 1024 * 1024;
 
+/// How long an answer to a ping is waited to be taken.
+const ANSWERED: Duration = Duration::from_secs(5);
+
 const CONTINUED: u8 = 0;
 const BINARY: u8 = 2;
 const CLOSE: u8 = 8;
@@ -70,25 +73,49 @@ fn address(url: &str) -> Option<Address> {
 struct Secure {
     under: TcpStream,
     tls: Mutex<ClientConnection>,
+    /// What TLS has read and nobody has taken: it holds little of it back by itself.
+    came: Mutex<Vec<u8>>,
+}
+
+/// What `tls` has read put with what `had` holds, and whether nothing more will come. One that only goes away has ended all the
+/// same: the handshake inside knows whether it was cut short.
+fn taken(tls: &mut ClientConnection, had: &mut Vec<u8>) -> io::Result<bool> {
+    let mut chunk = [0; 4096];
+    loop {
+        match tls.reader().read(&mut chunk) {
+            Ok(0) => return Ok(true),
+            Ok(n) => had.extend_from_slice(&chunk[..n]),
+            Err(why) if why.kind() == io::ErrorKind::WouldBlock => return Ok(false),
+            Err(why) if why.kind() == io::ErrorKind::UnexpectedEof => return Ok(true),
+            Err(why) => return Err(why),
+        }
+    }
 }
 
 impl Secure {
     fn over(under: TcpStream, config: ClientConfig, name: ServerName<'static>, until: Instant) -> io::Result<Self> {
         let mut tls = ClientConnection::new(Arc::new(config), name).map_err(io::Error::other)?;
         shake(&mut tls, &under, until)?;
-        Ok(Self { under, tls: Mutex::new(tls) })
+        Ok(Self { under, tls: Mutex::new(tls), came: Mutex::default() })
     }
 }
 
 impl Carries for Secure {
     fn read(&self, into: &mut [u8], within: Duration) -> io::Result<usize> {
         let until = Instant::now() + within;
+        // One thread reads: nobody waits for this while it is held.
+        let mut had = held(&self.came);
         loop {
-            match held(&self.tls).reader().read(into) {
-                Err(why) if why.kind() == io::ErrorKind::WouldBlock => {}
-                // One that only goes away has ended all the same: the handshake inside knows whether it was cut short.
-                Err(why) if why.kind() == io::ErrorKind::UnexpectedEof => return Ok(0),
-                n => return n,
+            // What is left of the handshake's own reading, the first time.
+            let ended = taken(&mut held(&self.tls), &mut had)?;
+            if !had.is_empty() {
+                let n = into.len().min(had.len());
+                into[..n].copy_from_slice(&had[..n]);
+                had.drain(..n);
+                return Ok(n);
+            }
+            if ended {
+                return Ok(0);
             }
             // Read without holding it, so that others may write meanwhile.
             let mut chunk = [0; 16 * 1024];
@@ -98,6 +125,8 @@ impl Carries for Secure {
             loop {
                 tls.read_tls(&mut came)?;
                 tls.process_new_packets().map_err(io::Error::other)?;
+                // Taken as it comes: with more than a little of it waiting, no more would be read.
+                taken(&mut tls, &mut had)?;
                 if came.is_empty() {
                     break;
                 }
@@ -209,7 +238,8 @@ impl Frames {
             match kind {
                 // A message in several frames is the same bytes one after another.
                 BINARY | CONTINUED => came.bytes.extend(body),
-                PING => self.put(PONG, &body, within)?,
+                // One who asks and never listens is not waited for.
+                PING => self.put(PONG, &body, within.min(ANSWERED))?,
                 PONG => {}
                 CLOSE => {
                     // Whatever is said after a goodbye is not looked at.
@@ -253,8 +283,10 @@ impl Carries for Frames {
     }
 
     fn shut(&self) {
-        // 1000: it is done.
-        let _ = self.put(CLOSE, &1000_u16.to_be_bytes(), Duration::from_secs(1));
+        // 1000: it is done. Said only when nothing else is being written, which may be to somebody who does not listen.
+        if let (Ok(_one), Ok(goodbye)) = (self.writes.try_lock(), frame(self.phone, CLOSE, &1000_u16.to_be_bytes())) {
+            let _ = Until(&*self.under, Instant::now() + Duration::from_secs(1)).write_all(&goodbye);
+        }
         self.under.shut();
     }
 }
@@ -354,8 +386,10 @@ fn upgrade(at: &Address, under: Box<dyn Carries>, until: Instant) -> Result<Box<
     let mut key = [0; 16];
     identity::random(&mut key)?;
     let key = identity::base64(&key);
+    // A port is said when it is not the one meant without it.
+    let port = if at.port == if at.secure { 443 } else { 80 } { String::new() } else { format!(":{}", at.port) };
     let asks = format!(
-        "GET {} HTTP/1.1\r\nHost: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\n\
+        "GET {} HTTP/1.1\r\nHost: {}{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\n\
          Sec-WebSocket-Version: 13\r\nUser-Agent: {}\r\n\r\n",
         at.path,
         at.host,
@@ -600,5 +634,49 @@ mod tests {
         let (phone, door) = secure(|mut both| both.sock.write_all(b"HTTP/1.1 502 Oh\r\n\r\n").expect("said"));
         assert!(Carries::read(&phone, &mut [0; 8], SOON).is_err());
         door.join().expect("no complaint");
+    }
+
+    /// Records of any length, as whoever is before the door cuts them.
+    #[test]
+    fn records_that_come_unevenly_are_all_read() {
+        let (phone, door) = secure(|mut both| {
+            for n in 0..40_u8 {
+                for long in [16_384, 4, 16_000, 2_000] {
+                    both.write_all(&vec![n; long]).and_then(|()| both.flush()).expect("said");
+                }
+            }
+            both.conn.send_close_notify();
+            both.flush().expect("goodbye");
+        });
+        let (mut all, mut chunk) = (0, [0; 9_000]);
+        while let n @ 1.. = Carries::read(&phone, &mut chunk, SOON).expect("read") {
+            assert_eq!(usize::from(chunk[0]), all / 34_388, "in order");
+            all += n;
+        }
+        assert_eq!(all, 40 * 34_388);
+        door.join().expect("no complaint");
+    }
+
+    /// One who pings and never listens: whoever is on the other end can go at once, and is not held for it.
+    #[test]
+    fn one_who_never_listens_holds_nobody() {
+        let desk = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let port = desk.local_addr().expect("its address").port();
+        let door = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let mut stranger = TcpStream::connect(door.local_addr().expect("its address")).expect("there");
+        let (phone, _) = door.accept().expect("one");
+        let carrying = std::thread::spawn(move || carry(phone, Vec::new(), port));
+        let (its_end, _) = desk.accept().expect("carried");
+        stranger.set_write_timeout(Some(Duration::from_millis(500))).expect("a time");
+        let pings = frame(true, PING, &[7; 125]).expect("made").repeat(500);
+        // Until the way back is full, and nobody reads what is asked for any more.
+        while Write::write(&mut stranger, &pings).is_ok() {}
+        drop(its_end);
+        let began = Instant::now();
+        while !carrying.is_finished() {
+            assert!(began.elapsed() < Duration::from_secs(4), "it is still carried");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(carrying.join().expect("carried").is_ok());
     }
 }

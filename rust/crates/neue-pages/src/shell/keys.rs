@@ -11,7 +11,7 @@ use super::app::App;
 use super::commands;
 use super::dialog::{After, Dialog};
 use super::help::Help;
-use super::page::{Drawn, PageId};
+use super::page::{Drawn, Hold, PageId};
 use super::palette::{self, Palette};
 use super::rail::turned_by;
 use super::{Shell, not_here};
@@ -31,16 +31,39 @@ impl Shell {
         };
         // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
         let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
+        // The key's own repeats while what it started lasts are nothing.
+        if self.holding.iter().any(|(held, _)| held == key) {
+            return Outcome::taken();
+        }
+        if let Some(action) =
+            self.shown().holds(app, &chord).filter(|_| !self.context(app).overlay_open && !app.overlaid())
+        {
+            return self.hold(app, drawn, key, action);
+        }
         if let Some(row) = desk_shortcuts::resolve_shortcut(&chord, &self.context(app)) {
             // The key's own repeats are nothing but where a row says they are.
             if matches!(input, Input::Again(..)) && !row.repeatable {
                 return Outcome::taken();
+            }
+            if row.hold {
+                return self.hold(app, drawn, key, row.action);
             }
             if !self.echo.admit(row.action, time) {
                 return Outcome::taken();
             }
             return self.run(app, drawn, row.action);
         }
+        let mut held = (key, ctrl, shift, alt);
+        if let Some(outcome) = self.edit_key(app, drawn, &mut held) {
+            return outcome;
+        }
+        let (key, ctrl, shift, alt) = held;
+        let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
+        let input = if matches!(input, Input::Key(..)) {
+            Input::Key(key, ctrl, shift, alt)
+        } else {
+            Input::Again(key, ctrl, shift, alt)
+        };
         if app.palette.is_some() {
             return self.palette_key(app, &chord);
         }
@@ -81,6 +104,34 @@ impl Shell {
             return Outcome::default();
         }
         self.shown_mut().input(app, drawn, input, time)
+    }
+
+    /// A held row's key gone down: what it starts lasts until the key comes up. One no page holds is done as any other.
+    fn hold(&mut self, app: &mut App, drawn: &Drawn<'_>, key: &str, action: DeskAction) -> Outcome {
+        self.holding.push((key.to_string(), action));
+        self.held_by_a_page(app, Hold::Key(action), true).unwrap_or_else(|| self.run(app, drawn, action))
+    }
+
+    /// The page on show asked first, then the others: what is let go of may have been taken hold of on one turned from.
+    pub(super) fn held_by_a_page(&mut self, app: &mut App, what: Hold<'_>, down: bool) -> Option<Outcome> {
+        let shown = self.at(self.on);
+        let others = (0..self.pages.len()).filter(|at| *at != shown);
+        std::iter::once(shown).chain(others).find_map(|at| self.pages[at].hold(app, what, down))
+    }
+
+    /// A key come up, or every key let go of (`keysLost`): what a held one started ends here.
+    pub fn let_go(&mut self, app: &mut App, key: Option<&str>) -> Outcome {
+        let up = |held: &str| key.is_none_or(|key| key == held);
+        let ended: Vec<DeskAction> =
+            self.holding.extract_if(.., |(held, _)| up(held)).map(|(_, action)| action).collect();
+        let mut outcome = Outcome::default();
+        for action in ended {
+            outcome.handled = true;
+            if let Some(done) = self.held_by_a_page(app, Hold::Key(action), false) {
+                outcome.with(done);
+            }
+        }
+        outcome
     }
 
     /// An action chosen from the system's menu (`runFromMenu`): only where its key would have worked, and once a press.
@@ -134,6 +185,10 @@ impl Shell {
 
     /// Words typed: the palette's, the newest dialog's, or the page's.
     pub(super) fn typed(&mut self, app: &mut App, drawn: &Drawn<'_>, words: &str, time: i64) -> Outcome {
+        // What a held key would type is nothing either.
+        if !self.holding.is_empty() {
+            return Outcome::taken();
+        }
         if let Some(open) = &mut app.palette {
             if !open.field.typed(words) {
                 return Outcome::default();

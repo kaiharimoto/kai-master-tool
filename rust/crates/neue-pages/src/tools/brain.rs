@@ -28,15 +28,17 @@ pub(super) struct BrainRead {
     pub prints: Vec<String>,
 }
 
-/// `brainRead(deck)`; none when the playbook cannot be read.
+/// `brainRead(deck)`; none when the playbook, the guide, the ledger or what was checked is there and cannot be read: a deck's
+/// brain with a part of it missing would say things of it that are not so.
 pub(super) fn read(app: &App, deck: &str) -> Option<BrainRead> {
-    let book = playbook::read(files::read(app, &playbook::path(deck)).as_deref(), deck)?;
-    let guide = files::read(app, &ai_memory::path(MemoryKind::Guide, Some(deck)));
+    let known = |path: String| files::known(app, &path).ok();
+    let book = playbook::read(known(playbook::path(deck))?.as_deref(), deck)?;
+    let guide = known(ai_memory::path(MemoryKind::Guide, Some(deck)))?;
     Some(BrainRead {
         book,
         guide: guide.map(|text| ai_memory::parse(&text).entries).unwrap_or_default(),
-        ledger: ledger::read(files::read(app, &ledger::path(deck)).as_deref()),
-        checks: brain_checks::read(files::read(app, &brain_checks::path(deck)).as_deref()),
+        ledger: ledger::read(known(ledger::path(deck))?.as_deref()),
+        checks: brain_checks::read(known(brain_checks::path(deck))?.as_deref()),
         prints: prints_now(app, deck),
     })
 }

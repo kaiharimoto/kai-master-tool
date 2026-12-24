@@ -97,7 +97,7 @@ impl Group for Learn {
 
 /// `playbookStored(deck)`: as it is kept, every check with it: what a write starts from. None when its file cannot be read.
 fn kept(app: &App, deck: &str) -> Option<Playbook> {
-    playbook::read(files::read(app, &playbook::path(deck)).as_deref(), deck)
+    playbook::read(files::known(app, &playbook::path(deck)).ok()?.as_deref(), deck)
 }
 
 /// `AiState.playbook(deck)`: as it is read. A check made on another version of the deck, as saved, proves nothing now, and is

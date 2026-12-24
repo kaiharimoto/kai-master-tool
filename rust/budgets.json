@@ -1,0 +1,18 @@
+{
+  "about": "What the Rust app may cost on one core and two gigabytes with no graphics card, in milliseconds and megabytes: the least of three runs of neue-host's slow example, held by tools/rewrite/slow.sh. docs/release/SLOW.md says what each is and why it is this much. Raise one only with the reason in the commit.",
+  "slow": {
+    "openMs": 400,
+    "firstFrameMs": 500,
+    "firstPicturesMs": 800,
+    "scrollMs": 70,
+    "scrollP95Ms": 100,
+    "searchP95Ms": 150,
+    "duelMs": 25,
+    "duelP95Ms": 40,
+    "phoneFirstMs": 800,
+    "phoneLayP95Ms": 8,
+    "phoneDrawP95Ms": 25,
+    "mapHandMs": 4500,
+    "peakMb": 300
+  }
+}

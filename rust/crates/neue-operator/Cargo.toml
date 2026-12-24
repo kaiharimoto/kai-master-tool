@@ -1,0 +1,30 @@
+[package]
+name = "neue-operator"
+description = "Claude at your desk: the app's own server on this computer, off until the person turns it on, and what it reads."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+neue-core = { workspace = true }
+neue-host = { workspace = true }
+neue-kit = { workspace = true }
+# The door it stands on: HTTP on 127.0.0.1, and nothing beyond this computer.
+neue-net = { workspace = true }
+neue-pages = { workspace = true }
+neue-profile = { workspace = true }
+neue-store = { workspace = true }
+getrandom = { workspace = true }
+# The window's picture, drawn and made small.
+skia-safe = { workspace = true }
+
+[dev-dependencies]
+neue-profile = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
+sha2 = { workspace = true }
+
+[lints]
+workspace = true

@@ -30,6 +30,10 @@ ureq = { version = "3.6", default-features = false, features = ["rustls-no-provi
 # the standard library lists none. A phone opens no door, so Android does without.
 if-addrs = "0.15"
 
+[target.'cfg(unix)'.dependencies]
+# How many files the system lets the app have open at once (`handles`), which the standard library does not say.
+rustix = { version = "1.1", default-features = false, features = ["process", "std"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 # Android's own trust, asked through the platform verifier's Java component, which needs the JVM and the app's context
 # once a process (`init_android`). The versions ureq's platform-verifier feature already resolves.

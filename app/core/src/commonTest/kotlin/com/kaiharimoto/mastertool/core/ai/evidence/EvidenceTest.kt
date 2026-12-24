@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.seminar.SpeechSegment
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarTimeline
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarEvent
 import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
+import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Compaction
 import com.kaiharimoto.mastertool.core.ai.Part
@@ -255,5 +256,44 @@ class EvidenceTest {
         val hit = "seminar:s1@00:09 — [00:09–00:12] You: \"I go second about 60% of the time.\""
         assertEquals("[00:09–00:12] You: \"I go second about 60% of the time.\"", Evidence.spoken(hit))
         assertEquals("", Evidence.spoken("seminar:s1@00:05 — [00:05] Duel · Ai's note: You: \"70%\""))
+    }
+
+    @Test
+    fun aNumberIsClaimedHoweverItIsWritten() {
+        fun claims(t: String) = Numbers.claimed(t).map { it.value }
+        listOf("96.4 percent", "96.4 per cent", "96.4\u00a0%", "**96.4**%", "**96.4** percent", "96.4\uff05", "96.4 pct").forEach { assertEquals(listOf(96.4 / 100), claims("It opens $it of the time"), it) }
+        listOf("It is 3 in 4.", "It is 3 out of 4.", "The chance is 0.75.", "3/4 hands", "a **3** in **4** shot", "3-in-4").forEach { assertEquals(listOf(0.75), claims(it), it) }
+        assertEquals(listOf(0.7, 0.75), claims("70–75 %"), "both ends")
+        listOf("3/3 copies", "12/23", "96 percentile", "up 5 percentage points", "5 percents", "5 per centre", "Level 4.", "3 in 4.5x", "2500 ATK").forEach { assertEquals(emptyList(), claims(it), it) }
+        // And read the same way where a tool says it.
+        assertTrue(Numbers.found(Numbers.claimed("33.8%")[0], Numbers.values("about 33.8 percent")))
+        assertTrue(Numbers.found(Numbers.claimed("3 in 10")[0], Numbers.values("It came out 3 in 10.")))
+    }
+
+    @Test
+    fun aNumberReadBackIsNoCheckWhateverToolReadIt() {
+        val entry = "Opens 96.4% of the time."
+        // A file of a World, the brain, the guide's book, a web Ai filled in, and a tool nobody has sorted yet.
+        listOf("world_read", "world_state", "brain_read", "reader_guide", "get_web", "a_new_tool").forEach { tool ->
+            val source = listOf(Evidence.Source(tool, "{}", "opens 96.4%"))
+            assertTrue(tool in assertIs<Evidence.Verdict.Refused>(Evidence.judge(entry, source, "deckA", 1), tool).message)
+            assertEquals(Proven.Status.QUOTED, assertIs<Evidence.Verdict.Proved>(Evidence.judge("Opens 96.4% (per its notes).", source, "deckA", 1)).proven.status)
+        }
+        val facts = Evidence.Source("reader_guide", """{"action":"facts"}""", "opens 96.4%")
+        assertEquals("deckA", assertIs<Evidence.Verdict.Proved>(Evidence.judge(entry, listOf(facts), "deckA", 1)).proven.proofs.single().deck)
+        assertTrue((Evidence.PROOFS intersect (Evidence.QUOTED_TOOLS + Evidence.REREAD_TOOLS + Evidence.SCRIPT_TOOLS + Evidence.OPINIONS)).isEmpty())
+        val named = AiTools.all.map { it.name }.toSet() + setOf(Evidence.GOLDFISH, Evidence.LINE_REACH, "shootout")
+        assertEquals(emptySet(), Evidence.PROOFS - named, "tools the catalogue does not have")
+    }
+
+    @Test
+    fun theBookIsHeldToTheSameRule() {
+        val held = Evidence.forBook(
+            listOf(Evidence.Source("hand_odds", "{}", "74.2%"), Evidence.Source("web_fetch", "{}", "61%"), Evidence.Source("world_read", "{}", "96.4%")),
+            listOf("Opens 41%.", "Bricks 18% (estimate)."),
+        )
+        fun missing(vararg t: String) = Evidence.unsourced(t.toList(), held.sources, held.calculated, held.heard).map { it.written }
+        assertEquals(listOf("61%", "96.4%", "18%"), missing("74.2% and 41%", "61%", "96.4%", "18%"))
+        assertEquals(emptyList(), missing("61% (per the page)", "96.4% (per its notes)", "18% (estimate)"))
     }
 }

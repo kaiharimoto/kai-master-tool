@@ -7,6 +7,7 @@ use neue_core::siding::deck_siding::counted;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
+use neue_kit::text::Caret;
 use neue_kit::tokens::tokens;
 use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
@@ -21,7 +22,12 @@ const HEADED: f32 = 600.0;
 
 /// Whether a page's head stands on the page: a phone's, whose bar names the page, and a narrow window's.
 pub(crate) fn headed(kit: &Kit, app: &App, room: Room) -> bool {
-    app.builder.form.phone() || (room.width as f32 / kit.density) < HEADED
+    headed_under(kit, app, room, HEADED)
+}
+
+/// The same for a page whose actions need more of the bar: on the page under `least` dp.
+pub(crate) fn headed_under(kit: &Kit, app: &App, room: Room, least: f32) -> bool {
+    app.builder.form.phone() || (room.width as f32 / kit.density) < least
 }
 
 /// `PageHeader` where no bar has it: its subject, its detail, then its actions, wrapping.
@@ -117,6 +123,11 @@ pub(crate) enum Wrote {
 }
 
 impl Writing {
+    /// Whether it may be several lines.
+    pub fn many_lines(&self) -> bool {
+        self.lines
+    }
+
     /// The keys put in the field called `name`, which says `text`, the caret after it.
     pub fn new(name: &str, text: &str, lines: bool) -> Self {
         Writing { name: name.to_string(), field: Field::new(text), lines }
@@ -125,7 +136,7 @@ impl Writing {
     /// Its words cut to `text`, what of them is kept as they are typed; the caret after them when that cut any.
     pub fn kept(&mut self, text: String) {
         if self.field.text() != text {
-            self.field = Field::new(text);
+            self.field.cut_to(text);
         }
     }
 
@@ -138,6 +149,11 @@ impl Writing {
                 true
             }
             Input::Key("enter", false, _, false) => return Wrote::Done,
+            Input::Key(key, false, shift, false) | Input::Again(key, false, shift, false)
+                if self.lines && self.field.line_key(key, shift) =>
+            {
+                true
+            }
             Input::Key(key, false, _, false) | Input::Again(key, false, _, false) => self.field.key(key),
             Input::Typed(words) => self.field.typed(words),
             Input::Query(words) => {
@@ -154,8 +170,16 @@ impl Writing {
     }
 }
 
+/// What a page or a dialog answers of its [`Writing`] when its field is asked for (`edits`).
+pub(crate) fn edits(writing: &mut Option<Writing>, change: &mut dyn FnMut(&mut Field)) -> bool {
+    writing.as_mut().is_some_and(|writing| {
+        change(&mut writing.field);
+        true
+    })
+}
+
 /// The words of the field called `name`, and its caret while it is the one being written.
-pub(crate) fn written<'a>(writing: Option<&'a Writing>, name: &str, kept: &'a str) -> (&'a str, Option<usize>) {
+pub(crate) fn written<'a>(writing: Option<&'a Writing>, name: &str, kept: &'a str) -> (&'a str, Option<Caret>) {
     match writing.filter(|w| w.name == name) {
         Some(w) => (w.field.text(), Some(w.field.caret())),
         None => (kept, None),
@@ -167,13 +191,13 @@ const NOTE_LINES: i32 = 6;
 
 /// A few lines kept as they are typed (`NotesField`): `placeholder` in quiet while there are none. `scrolled` is how far
 /// down it stands, in the box called `scroll:…` its name says.
-pub(crate) fn notes(kit: &Kit, app: &App, name: &str, (said, caret): (&str, Option<usize>), placeholder: &str) -> Node {
+pub(crate) fn notes(kit: &Kit, app: &App, name: &str, (said, caret): (&str, Option<Caret>), placeholder: &str) -> Node {
     let mut inside = Vec::new();
     if said.is_empty() {
         inside.push(kit.nu_text(placeholder, Role::Text, kit.colors.quiet, Some(2), TextAlign::Left));
     }
     let scroll = format!("scroll:{name}");
-    let line = (20.0 * kit.sp()).round() as i32;
+    let line = (20.0 * kit.sp(Role::Text)).round() as i32;
     // A note with nothing in it is a line tall, where a field of one line is a pixel more (`Words::tall`).
     let tall = said.is_empty().then_some(Modifier::Height(line));
     let read = [Modifier::FillMaxWidth, Modifier::Editable(said.to_string()), Modifier::Silent];
@@ -222,7 +246,7 @@ mod tests {
         let mut note = Writing::new("notes", "ab", true);
         note.takes(&Input::Key("left", false, false, false));
         assert_eq!(note.takes(&Input::Key("enter", false, false, false)), Wrote::Changed);
-        assert_eq!((note.field.text(), note.field.caret()), ("a\nb", 2));
+        assert_eq!((note.field.text(), note.field.caret().at), ("a\nb", 2));
         assert_eq!(note.takes(&Input::Query("c\nd")), Wrote::Changed);
         assert_eq!(note.field.text(), "c\nd");
     }

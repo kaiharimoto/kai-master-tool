@@ -413,6 +413,17 @@ fn text(app: &App, path: &str) -> Option<String> {
     String::from_utf8(app.folder.as_ref()?.read(path).ok()?).ok()
 }
 
+/// The same for a file about to be written again: `Err` where there is one that cannot be read, which is then never taken for
+/// none and written over.
+fn to_change(app: &App, path: &str) -> Result<Option<String>, ()> {
+    let Some(root) = &app.folder else { return Ok(None) };
+    match text(app, path) {
+        // A folder in its place holds no words to lose.
+        None if !root.file_path(path).is_ok_and(|f| f.is_dir() || matches!(f.try_exists(), Ok(false))) => Err(()),
+        said => Ok(said),
+    }
+}
+
 /// The two turns' plans of `of` against `against`, as they stand.
 fn plans(app: &App, of: &StoredDeck, against: &StoredDeck) -> [Option<SidePlan>; 2] {
     let siding = webs::siding_of(app, of);
@@ -452,9 +463,16 @@ fn input(
 /// The hands kept at `path`; the log begun when none are, and why not when the file is one that cannot be read, which is then
 /// never written over.
 fn kept(app: &App, path: &str) -> Result<Option<ShootoutLog>, String> {
-    let there = app.folder.as_ref().and_then(|root| root.read(path).ok());
-    let Some(bytes) = there else { return Ok(None) };
-    let log = String::from_utf8(bytes).ok().and_then(|text| shootout_log::decode(Some(&text)));
+    let Some(root) = &app.folder else { return Ok(None) };
+    // Only a file that is not there is none: one the system will not hand over now is there, and is not written over.
+    if root.file_path(path).is_ok_and(|file| matches!(file.try_exists(), Ok(false))) {
+        return Ok(None);
+    }
+    let log = root
+        .read(path)
+        .ok()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .and_then(|text| shootout_log::decode(Some(&text)));
     log.map(Some).ok_or_else(|| {
         "The hands kept for this deck are in a file this version cannot read. It is left as it is.".to_string()
     })
@@ -533,6 +551,13 @@ impl Shootouts {
         self.follows.clone_from(&app.builder.deck_id);
         self.look(app);
         true
+    }
+
+    /// `reload()`: the hands kept were written by something else, and are read again; never under a session's feet.
+    pub fn reload(&mut self, app: &mut App) {
+        if !self.running() && !self.compares() && (self.log.is_some() || self.problem.is_some()) {
+            self.prepare(app, self.deck_id.clone(), self.opponent_id.clone());
+        }
     }
 
     /// Another deck: its own hands, the deck alone first.
@@ -1067,6 +1092,10 @@ impl Shootouts {
     /// A rule put in the rubric, or taken out of it.
     pub fn rule(&mut self, app: &mut App, entry: &str, add: bool) {
         let Some((deck, opponent)) = self.target(app) else { return };
+        let path = shootout_paths::rubric(&deck, opponent.as_deref());
+        if to_change(app, &path).is_err() {
+            return app.note("The rubric could not be read, so nothing is written over it.");
+        }
         let doc = rubric::read(self.teach.rubric.as_deref(), &self.deck_name, self.opponent_name());
         let next = if add {
             match rubric::add(&doc, entry) {
@@ -1079,8 +1108,8 @@ impl Shootouts {
             doc
         };
         let text = next.render();
-        if let Some(root) = &app.folder {
-            worker::write(root, &shootout_paths::rubric(&deck, opponent.as_deref()), &text);
+        if let Some(why) = app.folder.as_ref().and_then(|root| worker::write(root, &path, &text)) {
+            return app.note(format!("The rubric could not be written: {why}"));
         }
         self.teach.rubric = Some(text);
     }

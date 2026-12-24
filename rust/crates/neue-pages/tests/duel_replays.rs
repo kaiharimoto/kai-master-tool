@@ -10,6 +10,7 @@ use neue_core::duel::folds::DuelFolds;
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelRecord};
 use neue_core::duel::replay::replays::{self, ReplayUnit};
 use neue_core::duel::state::{PileKind, ZoneKind};
+use neue_core::duel::text::spotlight::Mode;
 use neue_core::duel::verbs::DuelVerb;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -539,8 +540,40 @@ fn a_replay_neither_asks_nor_ends_and_the_table_has_no_command_line() {
     t.duels(|d, app| d.open_replay(app, &format!("r{MOMENT}"), Some(usize::MAX)));
     assert_eq!(at(&t), steps(&t), "held to its length");
     assert!(!t.window.mentions("wins the duel"));
-    t.key("m");
-    assert!(!t.note().contains("not in this version yet"), "a letter opens nothing");
+    for press in ["m", "z", "slash", "ctrl l", "ctrl enter"] {
+        t.key(press);
+        assert!(t.duel().spot.open.is_none() && t.duel_writing().is_none(), "{press} opens nothing");
+    }
+    t.duels(|d, _| d.open_spotlight("z", Mode::Typing));
+    assert!(t.duel().spot.open.is_none());
+    assert!(!t.note().contains("not in this version yet"));
+}
+
+#[test]
+fn the_command_line_and_the_replays_bar_never_have_the_keys_together() {
+    let mut t = desk();
+    t.duels(|d, _| d.close_replay());
+    t.spot_types("z");
+    assert!(t.duel().spot.open.is_some(), "with no replay a letter opens it");
+    let id = replay_kept(&t);
+    // A replay opened under a line half typed: the line was for the duel in play.
+    assert!(t.duels(|d, app| d.open_replay(app, &id, None)));
+    assert!(t.duel().spot.open.is_none() && t.duel_writing().is_none());
+    let was = at(&t);
+    t.key("right");
+    assert!(at(&t) > was, "the arrows are the replay's");
+    t.key("space");
+    assert_ne!(replay(&t).playing, 0, "and Space plays it");
+    t.key("space");
+    t.duels(|d, _| d.close_replay());
+    assert!(t.duel().spot.open.is_none(), "and the line does not come back by itself");
+    t.key("slash");
+    assert_eq!(t.duel_writing().as_deref(), Some(""));
+}
+
+/// The replay in the folder, by its id.
+fn replay_kept(t: &Table) -> String {
+    files(t).first().and_then(|f| f.strip_suffix(".json")).expect("a replay").to_string()
 }
 
 // ---- on every screen
@@ -594,4 +627,389 @@ fn a_phone_finds_the_library_in_the_table_menu() {
     t.tap("duel:bar:table");
     t.choose("Replays\u{2026}");
     assert!(t.window.says("Keep the duel"));
+}
+
+// ---- what it leaves and what it finds
+
+/// Nothing of what was in the hand when a replay is opened, put away or played on from is still there after.
+#[test]
+fn the_table_changes_hands_with_nothing_in_them() {
+    let mut t = desk();
+    let laden = |t: &mut Table| {
+        let uid = t.state().seat(0).expect("a seat").hand[0];
+        t.duels(|d, _| {
+            d.attacking = Some(uid);
+            d.selection = vec![uid];
+            d.strip = Some((0, PileKind::Gy));
+        });
+    };
+    let bare = |t: &Table| {
+        let d = t.duel();
+        assert!(d.attacking.is_none() && d.selection.is_empty() && d.strip.is_none() && d.placed.is_none());
+    };
+    let id = format!("r{MOMENT}");
+    laden(&mut t);
+    let turn = t.duel().turn();
+    t.duels(|d, app| assert!(d.open_replay(app, &id, Some(3))));
+    bare(&t);
+    assert_ne!(t.duel().turn(), turn, "it is another table");
+    let turn = t.duel().turn();
+    t.duels(|d, _| d.seek(3));
+    assert_eq!(t.duel().turn(), turn, "and the same one where it does not move");
+    t.duels(|d, _| d.seek(4));
+    assert_ne!(t.duel().turn(), turn);
+    let turn = t.duel().turn();
+    t.duels(|d, _| d.annotate("said"));
+    assert_ne!(t.duel().turn(), turn);
+    laden(&mut t);
+    let game = t.duel().game.clone().expect("a duel");
+    t.duels(|d, app| assert!(d.open_game(app, "A line", &game)));
+    bare(&t);
+    let turn = t.duel().turn();
+    t.duels(|d, _| d.close_replay());
+    assert_ne!(t.duel().turn(), turn);
+    let turn = t.duel().turn();
+    t.duels(|d, _| d.close_replay());
+    assert_eq!(t.duel().turn(), turn, "there was none");
+    t.duels(|d, app| assert!(d.open_replay(app, &id, Some(5))));
+    laden(&mut t);
+    t.duels(|d, _| d.branch());
+    let d = t.duel();
+    assert!(d.attacking.is_none() && d.selection.is_empty());
+}
+
+#[test]
+fn a_card_just_put_down_offers_no_zones_in_a_replay_opened_over_it() {
+    let mut t = desk();
+    t.duels(|d, _| d.close_replay());
+    let uid = t.held(0, true, 0);
+    let aim = Aim::default();
+    t.duels(|d, app| d.verb(app, uid, DuelVerb::Summon, aim));
+    assert!(t.duel().placed.is_some());
+    t.duels(|d, app| assert!(d.open_replay(app, &format!("r{MOMENT}"), None)));
+    assert!(t.duel().placed.is_none());
+}
+
+/// A replay with a token made in it cut out, so what was done to the token no longer fits.
+fn struck() -> Table {
+    let mut t = Table::desk();
+    t.played("token sheep");
+    let sheep = (0..5).find_map(|i| t.zone(0, ZoneKind::Monster, i)).expect("the token");
+    let made = t.entries();
+    t.put(sheep, zone(0, ZoneKind::Monster, 4));
+    let mut t = watching(t, "Of a token");
+    t.duels(|d, _| d.seek(made));
+    t.duels(|d, _| d.delete_step());
+    t
+}
+
+/// A replay a step was cut from, opened again: what no longer fits is known from its file, and its marks are its own.
+#[test]
+fn what_no_longer_fits_is_known_when_it_is_opened() {
+    let mut t = struck();
+    let (refused, marks) = (replay(&t).refused.clone(), replay(&t).marks.clone());
+    assert!(!refused.is_empty() && !marks.is_empty());
+    t.duels(|d, _| d.close_replay());
+    t.duels(|d, app| assert!(d.open_replay(app, &format!("r{MOMENT}"), None)));
+    assert_eq!((&replay(&t).refused, &replay(&t).marks), (&refused, &marks));
+    assert_eq!(marks, replays::marks(&replay(&t).record.entries));
+}
+
+/// The step cut is the gesture just played, every entry of it and no other.
+#[test]
+fn the_step_cut_is_the_one_just_played() {
+    let mut t = desk();
+    let entries = replay(&t).record.entries.clone();
+    for to in [4, 7, 9] {
+        t.duels(|d, _| d.close_replay());
+        t.duels(|d, app| assert!(d.save_replay(app, "Again")));
+        t.duels(|d, app| assert!(d.open_replay(app, &format!("r{MOMENT}"), Some(to))));
+        let from = replays::previous(&entries, to, ReplayUnit::Group);
+        t.duels(|d, _| d.delete_step());
+        let kept: Vec<_> = entries[..from].iter().chain(&entries[to..]).map(|e| e.action.clone()).collect();
+        let left: Vec<_> = replay(&t).record.entries.iter().map(|e| e.action.clone()).collect();
+        assert_eq!((left, at(&t)), (kept, from), "cut at {to}");
+    }
+    t.key("home");
+    let n = steps(&t);
+    t.duels(|d, _| d.delete_step());
+    assert_eq!(steps(&t), n, "at the start there is none");
+    t.duels(|d, _| d.annotate(" \n "));
+    assert_eq!(steps(&t), n, "and nothing written is no note");
+}
+
+/// A move the table refuses is said, and neither the replay nor its file has it.
+#[test]
+fn a_move_that_does_not_fit_is_not_put_in() {
+    let mut t = desk();
+    t.key("end");
+    let (n, name) = (steps(&t), format!("r{MOMENT}.json"));
+    let was = on_disk(&t, &name).entries;
+    let stands = t.zone(0, ZoneKind::Monster, 1).expect("the monster");
+    let theirs = t.held(1, true, 0);
+    let put = |uid| action::Move { uid, to: zone(1, ZoneKind::Monster, 1), pos: None, how: None, over: false };
+    for uid in [theirs, i32::MAX] {
+        t.window.hands.app.notes = neue_pages::shell::Notes::default();
+        assert!(!t.duels(|d, app| d.act(app, &[DuelAction::Move(put(uid))], Some(1))), "{uid} over {stands}");
+        assert!(!t.note().is_empty());
+        assert_eq!((steps(&t), at(&t)), (n, n));
+        assert_eq!(on_disk(&t, &name).entries, was);
+    }
+}
+
+/// How the library names what it finds: by its name, its decks or its players, whatever of them is there.
+#[test]
+fn a_replay_is_listed_by_what_it_has() {
+    let mut t = Table::desk();
+    play(&mut t);
+    t.duels(|d, app| assert!(d.save_replay(app, " \t")));
+    assert_eq!(t.duel().library.replays[0].name, "Duel of 15 Jan, 08:00", "a blank name is none");
+    let of = |t: &Table| on_disk(t, &format!("r{MOMENT}.json"));
+    let write = |t: &Table, id: &str, name: &str, decks: [&str; 2], saved: i64| {
+        let mut r = of(t);
+        (r.name, r.saved) = (name.into(), saved);
+        for (seat, deck) in r.header.seats.iter_mut().zip(decks) {
+            seat.deck_name = deck.into();
+        }
+        std::fs::write(folder(t).join("replays").join(format!("{id}.json")), DuelCodec::encode(&r).expect("text"))
+            .expect("written");
+    };
+    write(&t, "one", "  ", ["Paper Comet", " "], 1);
+    write(&t, "two", "Named", [" ", "  "], 2);
+    write(&t, "three", "Undated", ["Paper Comet", "Tin Harbour"], 0);
+    t.duels(|d, _| d.load_replays());
+    let row = |id: &str| t.duel().library.replays.iter().find(|r| r.id == id).expect("listed").clone();
+    assert_eq!(
+        (row("one").name.as_str(), row("one").decks.as_str(), row("one").saved),
+        ("Untitled duel", "Paper Comet", 1)
+    );
+    assert_eq!((row("two").decks, row("two").saved), (format!("{} v {}", NAMES[0], NAMES[1]), 2));
+    let three = row("three");
+    assert_eq!(three.decks, "Paper Comet v Tin Harbour");
+    let day = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("a time").as_millis();
+    assert!((i128::from(three.saved) - i128::try_from(day).expect("a time")).abs() < 600_000, "its file's own day");
+    t.duels(|d, app| assert!(d.open_replay(app, "one", None)));
+    assert!(t.window.says("Untitled duel"), "{:?}", t.window.said());
+    // One is let go of: the others stay, and the one on the table with them.
+    t.duels(|d, _| d.delete_replay("two"));
+    assert_eq!(replay(&t).id, "one");
+    let left: Vec<String> = t.duel().library.replays.iter().map(|r| r.id.clone()).collect();
+    assert_eq!(left.len(), 3);
+    assert!(!left.contains(&"two".to_string()) && left[..2].contains(&"three".to_string()), "{left:?}");
+}
+
+/// Kept as it stands when it is kept; and a replay already in the library is not dated again.
+#[test]
+fn a_line_kept_is_dated_by_its_keeping() {
+    let mut t = Table::desk();
+    play(&mut t);
+    let game: DuelGame = t.duel().game.clone().expect("a duel");
+    t.duels(|d, app| assert!(d.open_game(app, "A line", &game)));
+    let id = replay(&t).id.clone();
+    t.pass(2_000);
+    t.duels(|d, _| d.keep_open());
+    assert_eq!(on_disk(&t, &format!("{id}.json")).saved, MOMENT + 2_000);
+    assert_eq!(t.duel().library.replays.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), [id.as_str()]);
+    t.pass(2_000);
+    t.duels(|d, _| d.keep_open());
+    assert_eq!(on_disk(&t, &format!("{id}.json")).saved, MOMENT + 2_000);
+}
+
+/// A folder that takes nothing: that is said, and nothing is lost of what is on the screen.
+#[test]
+fn a_replay_that_cannot_be_written_or_let_go_is_said() {
+    let mut t = Table::desk();
+    std::fs::create_dir_all(folder(&t)).expect("a folder");
+    std::fs::write(folder(&t).join("replays"), "a file where the folder goes").expect("written");
+    assert!(!t.duels(|d, app| d.save_replay(app, "Kept?")));
+    assert!(t.note().starts_with("The replay could not be kept: "), "{}", t.note());
+    std::fs::remove_file(folder(&t).join("replays")).expect("removed");
+    let there = folder(&t).join("replays").join("odd.json");
+    std::fs::create_dir_all(there.join("inside")).expect("a folder of that name");
+    t.duels(|d, _| d.delete_replay("odd"));
+    assert!(t.note().starts_with("That replay could not be deleted: "), "{}", t.note());
+    assert!(there.exists());
+}
+
+/// The library's field: what is written there is kept under it, and the next begins empty.
+#[test]
+fn the_librarys_field_takes_the_keys_until_they_go_elsewhere() {
+    let mut t = Table::desk();
+    play(&mut t);
+    t.click("duel:bar:replays");
+    t.window.hands.app.go(PageId::Duel, Some("replays".into()));
+    t.window.settled();
+    t.key("escape");
+    assert!(!t.window.hands.app.dialog_open(), "it opens once");
+    t.click("duel:bar:replays");
+    t.window.typed("nobody");
+    assert!(!t.window.says("nobody"), "nothing is written before the field is pressed");
+    t.click("duel:library:name");
+    t.window.typed("One");
+    t.window.key("left");
+    t.window.typed("x");
+    assert!(t.window.says("Onxe"), "{:?}", t.window.said());
+    t.window.key("enter");
+    assert_eq!(t.duel().library.replays[0].name, "Onxe");
+    assert!(
+        !t.window.says("Onxe") || t.window.said().iter().filter(|w| *w == "Onxe").count() == 1,
+        "the field is empty"
+    );
+    // The keys stay in it for the next.
+    t.pass(1_000);
+    t.window.typed("Two");
+    t.window.key("enter");
+    assert_eq!(t.duel().library.replays[0].name, "Two");
+    t.pass(1_000);
+    t.window.typed("Three");
+    t.click("duel:library:keep");
+    assert_eq!(t.duel().library.replays[0].name, "Three");
+    t.window.typed("later");
+    assert!(!t.window.says("later"), "a press elsewhere lets the keys go");
+    // What the dialog has to say is said over it.
+    let id = t.duel().library.replays[0].id.clone();
+    std::fs::write(folder(&t).join("replays").join(format!("{id}.json")), "{").expect("written");
+    t.click(&format!("duel:library:watch:{id}"));
+    assert_eq!(t.note(), "That replay could not be read");
+    assert!(t.window.says("Keep the duel"), "and the library stays");
+}
+
+/// The bar's own buttons, each as the one before left it.
+#[test]
+fn the_bars_presses_do_no_more_than_they_say() {
+    let mut t = desk();
+    let first = at(&t);
+    for name in ["note", "note:field"] {
+        t.click(&format!("duel:replay:{name}"));
+        assert_eq!((at(&t), t.duel().replay.is_some()), (first, true));
+    }
+    let field = t.window.hands.page.whole("duel:replay:note:field").expect("the note's field");
+    assert_eq!(((field[2] - field[0]).round()) as i32, 220);
+    t.window.key("escape");
+    t.click("duel:replay:backwards");
+    assert_eq!(replay(&t).playing, -1);
+    t.click("duel:replay:play");
+    assert_eq!(replay(&t).playing, 1);
+    t.click("duel:replay:play");
+    assert_eq!(replay(&t).playing, 0);
+    t.click("duel:replay:speed:2");
+    assert_eq!((replay(&t).speed, replay(&t).playing), (2.0, 0));
+}
+
+// ---- the timeline as it is drawn
+
+/// How tall the darkness is in the column of pixels at `x` of the timeline, from its foot, the baseline left out.
+fn tall(t: &Table, drawn: &[u8], x: f32, dark: u8) -> i32 {
+    let [_, top, _, foot] = t.window.hands.page.whole(TIMELINE).expect("a timeline").map(|v| v.round() as i32);
+    let (x, width) = (x.round() as i32, t.window.hands.size.0);
+    let at = |x: i32, y: i32| drawn[((y * width + x) * 4) as usize];
+    (top..foot - 1).rev().take_while(|y| at(x - 1, *y).min(at(x, *y)) <= dark).count() as i32
+}
+
+/// A step struck out is a shorter tick than one that fits, the table's own have none, and what is played is ink.
+#[test]
+fn each_step_is_a_tick_of_its_kind() {
+    let mut t = struck();
+    t.duels(|d, _| d.seek(usize::MAX));
+    let (n, refused) = (steps(&t), replay(&t).refused.clone());
+    let [left, top, right, foot] = t.window.hands.page.whole(TIMELINE).expect("a timeline");
+    let step = (right - left) / n as f32;
+    let base = foot - top;
+    let entries = replay(&t).record.entries.clone();
+    let mut kinds = [0; 3];
+    let drawn = t.window.picture();
+    for (i, e) in entries.iter().enumerate() {
+        let x = left + (i as f32 + 0.5) * step;
+        let high = tall(&t, &drawn, x, 200);
+        let i = i32::try_from(i).expect("a few");
+        let (kind, part) = match (e.seat, refused.contains(&i)) {
+            (None, _) => (0, 0.0),
+            (Some(_), true) => (1, 0.2),
+            (Some(_), false) => (2, 0.35),
+        };
+        kinds[kind] += 1;
+        assert!((high as f32 - part * base).abs() <= 2.0, "step {i}: {high} of {base}, {part}");
+    }
+    assert!(kinds.iter().all(|k| *k > 0), "{kinds:?}");
+    // Where the replay stands is a line as tall as the whole of it, and a step not played is quiet.
+    t.duels(|d, _| d.seek(3));
+    let drawn = t.window.picture();
+    assert!(tall(&t, &drawn, left + 3.0 * step, 60) as f32 >= base - 3.0);
+    let last = left + (n as f32 - 0.5) * step;
+    assert_eq!(tall(&t, &drawn, last, 40), 0, "quiet, not ink");
+    assert!(tall(&t, &drawn, last, 200) > 0);
+}
+
+/// The replay's turns and its notes on the timeline: a turn a line from top to foot, a note a small square at the top.
+#[test]
+fn turns_and_notes_stand_on_the_timeline() {
+    let mut t = desk();
+    t.duels(|d, _| d.seek(9));
+    t.duels(|d, _| d.annotate("said"));
+    t.duels(|d, _| d.seek(0));
+    let n = steps(&t);
+    let [left, top, right, foot] = t.window.hands.page.whole(TIMELINE).expect("a timeline");
+    let step = (right - left) / n as f32;
+    let (drawn, width) = (t.window.picture(), t.window.hands.size.0);
+    let dark = |x: f32, y: f32| drawn[((y.round() as i32 * width + x.round() as i32) * 4) as usize] < 200;
+    let marks = replay(&t).marks.clone();
+    let of = |kind: &str| -> Vec<f32> {
+        marks.iter().filter(|m| m.kind == kind).map(|m| left + m.at as f32 * step).collect()
+    };
+    assert!(!of(replays::Mark::TURN).is_empty() && of(replays::Mark::NOTE).len() == 1);
+    for x in of(replays::Mark::TURN).into_iter().filter(|x| *x > left + 4.0) {
+        assert!(dark(x, top + 3.0) && dark(x, f32::midpoint(top, foot)) && !dark(x + 2.4, top + 3.0), "a turn at {x}");
+    }
+    for x in of(replays::Mark::NOTE) {
+        assert!([-2.0, 0.0, 2.0].iter().all(|by| dark(x + by, top + 3.0)), "a note at {x}");
+        assert!(!dark(x + 4.5, top + 3.0) && !dark(x - 1.5, top + 7.5));
+    }
+}
+
+/// On a phone the bar has Keep where the replay is not kept, and a note being written has the row to itself.
+#[test]
+fn a_phones_bar_keeps_and_writes() {
+    let mut t = watching(Table::phone(), "On the phone");
+    assert!(!t.window.has("duel:replay:keep") && t.window.has("duel:replay:cut"));
+    t.tap("duel:replay:note");
+    assert!(!t.window.has("duel:replay:cut"), "the field has the row");
+    let field = t.window.hands.page.whole("duel:replay:note:field").expect("the note's field");
+    assert!(field[2] - field[0] > 1_000.0, "{field:?}");
+    let game = t.duel().game.clone().expect("a duel");
+    t.duels(|d, app| assert!(d.open_game(app, "A line", &game)));
+    assert!(t.window.has("duel:replay:keep"));
+}
+
+/// The library says what each review found, one stopped part way and one of an edited replay among them.
+#[test]
+fn the_library_says_how_each_review_stands() {
+    let mut t = Table::desk();
+    play(&mut t);
+    let text = {
+        t.duels(|d, app| assert!(d.save_replay(app, "Kept")));
+        std::fs::read_to_string(folder(&t).join("replays").join(format!("r{MOMENT}.json"))).expect("a replay")
+    };
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    for dir in ["replays", "coach"] {
+        std::fs::create_dir_all(folder(&t).join(dir)).expect("a folder");
+    }
+    for (id, more) in [("a", r#""complete": true"#), ("b", r#""complete": false"#), ("c", r#""steps": 99"#)] {
+        std::fs::write(folder(&t).join("replays").join(format!("{id}.json")), &text).expect("written");
+        let book = format!(r#"{{"replay": "{id}", "version": "search-v0", {more}, "decisions": []}}"#);
+        std::fs::write(folder(&t).join("coach").join(format!("{id}.json")), book).expect("written");
+    }
+    t.click("duel:bar:replays");
+    let said: Vec<String> = t.window.said().into_iter().filter(|w| w.starts_with("Reviewed: ")).collect();
+    assert_eq!(said.len(), 3, "{said:?}");
+    assert_eq!(said.iter().filter(|w| w.ends_with(" (stopped part way)")).count(), 1);
+    assert_eq!(said.iter().filter(|w| w.ends_with(" (edited since: review it again)")).count(), 1);
+}
+
+/// Two people's duel still going is kept by nobody, and says why.
+#[test]
+fn a_duel_of_two_people_says_why_it_is_not_kept() {
+    let mut t = Table::desk();
+    t.duels(|d, _| d.net.role = Some(neue_pages::pages::duel::net::Role::Host));
+    assert!(!t.duels(|d, app| d.save_replay(app, "Mine")));
+    assert!(!t.note().is_empty() && files(&t).is_empty(), "{}", t.note());
 }

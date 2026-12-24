@@ -161,7 +161,7 @@ fn kept(app: &App, (kind, id, name): &Target) -> MemoryDoc {
 // ---- writing it ----------------------------------------------------------------------------------------------------
 
 /// `AiCodeTools.admittedSource`: whether a package's answer may prove a number, its file admitted on this device as it is.
-fn admitted_source(app: &App, deck: &str, content: &str) -> bool {
+pub(super) fn admitted_source(app: &App, deck: &str, content: &str) -> bool {
     let code = evidence::code_of(content);
     let Some((name, rest)) = code.split_once('@') else { return false };
     let Some((version, hash)) = rest.split_once('#') else { return false };
@@ -181,7 +181,7 @@ fn prove(
     replaced: Option<&str>,
 ) -> Result<Vec<Proven>, String> {
     let app = &*desk.app;
-    let was = ledger::read(files::read(app, &ledger::path(of)).as_deref());
+    let was = ledger::read(files::known(app, &ledger::path(of))?.as_deref());
     // The guide's own deck's print, on the builder or not: a proof made off another deck must still go stale when it changes.
     let printed = if app.builder.deck_id.as_deref() == Some(of) {
         print(&app.builder.cards, &app.builder.deck)
@@ -298,7 +298,7 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     if let Some(study) = &desk.caller.study {
         let of = |doc: &MemoryDoc| [(path.clone(), Some(doc.render()))];
         let list = wrote::path(&study.course);
-        let mut all = wrote::read(files::read(app, &list).as_deref());
+        let mut all = wrote::read(files::known(app, &list)?.as_deref());
         all.extend(memory_review::diff(&of(&doc), &of(&next)));
         files::write(app, &list, &wrote::write(&all).map_err(|why| why.what)?)?;
     }

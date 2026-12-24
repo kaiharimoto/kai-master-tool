@@ -45,6 +45,8 @@ pub const IDLE: Duration = Duration::from_mins(30);
 pub const FEED: Duration = Duration::from_secs(2);
 /// Refusals at the door are logged once in this many milliseconds.
 const SAID_MS: i64 = 60_000;
+/// Why a phone is not paired when its pin could not be kept.
+const UNKEPT: &str = "the desk could not keep this phone; look at the computer's disk, then pair again";
 /// How long the last knock on the door is waited for.
 const KNOCK: Duration = Duration::from_millis(300);
 
@@ -53,7 +55,11 @@ pub trait Desk: Send + Sync + 'static {
     /// `loadDevices()`: the phones pinned now.
     fn devices(&self) -> Vec<RemoteDevice>;
     /// `saveDevices(list)`.
-    fn save(&self, devices: &[RemoteDevice]);
+    ///
+    /// # Errors
+    ///
+    /// They were not kept: why.
+    fn save(&self, devices: &[RemoteDevice]) -> Result<(), String>;
     /// `profiles()`: those a phone may start by name.
     fn profiles(&self) -> Vec<String>;
     /// `apply(device, message)`: a message already judged, done: what was done, in words, or why it was not.
@@ -314,20 +320,29 @@ impl RemoteServer {
     }
 
     /// `revoke(fingerprint)`: a phone let go: its pin, its nonces and its connections, at once.
-    pub fn revoke(&self, fingerprint: &str) {
+    ///
+    /// # Errors
+    ///
+    /// Its pin could not be taken out of what is kept, so it may come back: its connections are closed all the same.
+    pub fn revoke(&self, fingerprint: &str) -> Result<(), String> {
         let print = kotlin::lowercase(fingerprint);
-        {
+        let kept = {
             // All under one lock, so that no connection of its comes in between.
             let mut state = self.0.state();
-            self.0.desk.save(&remote_devices::revoke(&self.0.desk.devices(), &print));
+            let kept = self.0.desk.save(&remote_devices::revoke(&self.0.desk.devices(), &print));
             state.nonces.forget_phone(&print);
             let its: Vec<u64> = state.live.iter().filter(|(p, _)| *p == print).map(|(_, c)| *c).collect();
             for connection in its {
                 state.shut(connection);
             }
             state.live.retain(|(p, _)| *p != print);
-        }
-        self.0.desk.log("Remote: a phone was unpaired; its connections were closed.");
+            kept
+        };
+        self.0.desk.log(match &kept {
+            Ok(()) => "Remote: a phone was unpaired; its connections were closed.",
+            Err(_) => "Remote: a phone's connections were closed, but it could not be unpaired.",
+        });
+        kept
     }
 
     /// `close()`: nobody more comes in, and whoever is in is let go of.
@@ -414,8 +429,8 @@ fn serve(place: &Place, config: &Arc<ServerConfig>, socket: TcpStream) {
         Err(why) => {
             // One that only went away again is not worth a line.
             match why.kind() {
-                io::ErrorKind::InvalidData => its.log("the connection failed: SSLHandshakeException"),
-                io::ErrorKind::TimedOut => its.log("the connection failed: SocketTimeoutException"),
+                io::ErrorKind::InvalidData => its.said("the connection failed: SSLHandshakeException"),
+                io::ErrorKind::TimedOut => its.said("the connection failed: SocketTimeoutException"),
                 _ => {}
             }
             return;
@@ -486,8 +501,9 @@ fn pair(place: &Place, print: &str, line: &Line, until: Instant) {
                     // A full list is said, never "paired".
                     match remote_devices::pin(&its.desk.devices(), &phone) {
                         None => refused(format!("{} phones are paired: unpair one first", remote_devices::MOST), true),
+                        // Nor is one the desk could not keep.
+                        Some(all) if its.desk.save(&all).is_err() => refused(UNKEPT.to_string(), true),
                         Some(all) => {
-                            its.desk.save(&all);
                             let name = all.last().map(|d| d.name.clone()).unwrap_or_default();
                             (one("paired", Element::literal("true".to_string())), format!("Remote: {name}: paired"))
                         }
@@ -522,8 +538,11 @@ fn talk(its: &Its, device: &RemoteDevice, key: &str, line: &Line) {
         let _one = its.state();
         let now = its.desk.now();
         let mut all = its.desk.devices();
-        all.iter_mut().filter(|d| d.fingerprint == device.fingerprint).for_each(|d| d.last_seen = now);
-        its.desk.save(&all);
+        if let Some(its_own) = all.iter_mut().find(|d| d.fingerprint == device.fingerprint) {
+            its_own.last_seen = now;
+            // When it was last here is only told to the person.
+            let _ = its.desk.save(&all);
+        }
     }
     its.desk.log(&remote_devices::log_line(Some(device), true, ""));
     let mut shown = String::new();

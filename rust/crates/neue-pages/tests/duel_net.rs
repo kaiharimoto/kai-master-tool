@@ -15,6 +15,7 @@ use common::lounge::Door;
 use common::table::{Table, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction, Move, Place, Zone};
+use neue_core::duel::dice::throw::DiceThrow;
 use neue_core::duel::lounge::lounge_wire::{Create, Enter, LoungeWire};
 use neue_core::duel::net::duel_wire::{self, Hello, Intent, TakeBack, Wire};
 use neue_core::duel::net::{net_replay, pair_code};
@@ -233,6 +234,70 @@ fn the_guest_is_never_shown_nor_told_what_the_host_holds() {
     }
 }
 
+/// What the table shows of a seat's two dice, and how they were thrown.
+fn rolled(t: &Table, seat: usize) -> (Vec<i32>, Option<DiceThrow>) {
+    t.state().opening.as_ref().map(|o| (o.dice[seat].clone(), o.throws[seat].clone())).unwrap_or_default()
+}
+
+#[test]
+fn each_player_throws_its_own_dice_and_the_host_says_what_they_read() {
+    let (mut host, mut guest) = (app(), app());
+    for t in [&mut host, &mut guest] {
+        t.window.hands.app.update_settings(|s| s.duel.opening_roll = true);
+    }
+    let code = hosted(&mut host);
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "the duel", |two| two[1].duel().shown().is_some());
+    assert!(guest.window.says("Opening roll"), "{:?}", guest.window.said());
+    for (t, seat) in [(&host, 0), (&guest, 1)] {
+        assert!(
+            t.duel().may_roll(&t.window.hands.app, seat, true)
+                && !t.duel().may_roll(&t.window.hands.app, 1 - seat, true),
+            "its own alone"
+        );
+    }
+    // The guest throws: what it reads comes back from the host, the same on both tables.
+    both(&mut host, &mut guest, "the guest's throw", |_, guest| guest.key("shift r"));
+    let (dice, thrown) = rolled(&host, 1);
+    assert!(dice.len() == 2 && thrown.is_some() && rolled(&host, 0).0.is_empty());
+    assert_eq!(rolled(&guest, 1), (dice, thrown));
+    let last = host.duel().game.as_ref().expect("the host's").entries.last().expect("a throw").clone();
+    assert_eq!((last.seat, last.by.expect("whose").by.as_str()), (Some(1), Provenance::GUEST));
+    both(&mut host, &mut guest, "the host's throw", |host, _| host.key("shift r"));
+    assert_eq!(rolled(&guest, 0), rolled(&host, 0));
+    // A round again while they tie, then the winner's choice.
+    while host.state().opening.as_ref().is_some_and(|o| o.winner.is_none()) {
+        both(&mut host, &mut guest, "the guest's throw", |_, guest| guest.key("shift r"));
+        both(&mut host, &mut guest, "the host's throw", |host, _| host.key("shift r"));
+    }
+    let won = host.state().opening.as_ref().and_then(|o| o.winner).expect("a winner");
+    both(&mut host, &mut guest, "who goes first", |host, guest| {
+        let winner = if won == 0 { host } else { guest };
+        assert!(winner.duels(|d, app| d.go_first(app, won, true)));
+    });
+    assert_eq!((host.state().active, guest.state().active), (won, won));
+    // Each seat's own die and coin go the same way, thrown, typed and put back.
+    let lies = |t: &Table, coin| t.state().chance.iter().find(|c| c.seat == 1 && c.coin == coin).cloned();
+    both(&mut host, &mut guest, "the guest's die", |_, guest| {
+        guest.duels(|d, app| d.throw_chance(app, 1, false, None));
+    });
+    assert!(lies(&host, false).is_some());
+    assert_eq!(lies(&guest, false), lies(&host, false));
+    both(&mut host, &mut guest, "the guest's coin", |_, guest| guest.played("coin"));
+    assert!(lies(&host, true).is_some());
+    assert_eq!(lies(&guest, true), lies(&host, true));
+    both(&mut host, &mut guest, "both put back", |_, guest| {
+        guest.duels(|d, app| d.stow_chance(app, 1, None));
+    });
+    assert!(host.state().chance.is_empty() && guest.state().chance.is_empty());
+    // Asked of the host for the other seat, it is still the guest's own that goes.
+    both(&mut host, &mut guest, "a die of the host's", |_, guest| {
+        guest.duels(|d, app| d.throw_chance(app, 0, false, None));
+    });
+    let whose: Vec<i32> = host.state().chance.iter().map(|c| c.seat).collect();
+    assert_eq!(whose, [1]);
+}
+
 // ---- what is asked of the other player
 
 #[test]
@@ -293,7 +358,7 @@ fn a_deck_looked_through_is_said_and_shuffled() {
 /// Shutting the Deck is no answer to what the table waits on, whichever way it is shut, and leaves no way to keep its order.
 #[test]
 fn a_look_answers_nothing_and_its_order_is_never_kept() {
-    let ways: [fn(&mut Table); 4] = [
+    let endings: [fn(&mut Table); 4] = [
         |t| t.duels(|d, app| d.close_strip(app)),
         |t| t.click("duel:strip:shuffle"),
         |t| {
@@ -303,7 +368,7 @@ fn a_look_answers_nothing_and_its_order_is_never_kept() {
         },
         |t| t.duels(|d, app| d.open_pile(app, 0, PileKind::Extra)),
     ];
-    for (way, shuts) in ways.into_iter().enumerate() {
+    for (way, shuts) in endings.into_iter().enumerate() {
         for host_waits in [false, true] {
             let (mut host, mut guest, _) = seated();
             for t in [&mut host, &mut guest] {
@@ -320,15 +385,15 @@ fn a_look_answers_nothing_and_its_order_is_never_kept() {
                 });
                 assert!(t.duels(|d, app| d.act(app, &[add], Some(seat))));
             });
-            let (waits, was) = (host.duel().waiting_for(), host.pile(0, PileKind::Deck));
-            assert_eq!(waits, Some(i32::from(host_waits)));
+            let (asker, was) = (host.duel().waiting_for(), host.pile(0, PileKind::Deck));
+            assert_eq!(asker, Some(i32::from(host_waits)));
             both(&mut host, &mut guest, "the look", |host, _| {
                 host.duels(|d, app| d.open_pile(app, 0, PileKind::Deck));
                 host.window.settled();
             });
             both(&mut host, &mut guest, "the shuffle", |host, _| shuts(host));
             assert_ne!(host.pile(0, PileKind::Deck), was, "way {way}: the order seen is not kept");
-            assert_eq!((host.duel().waiting_for(), guest.duel().waiting_for()), (waits, waits), "way {way}");
+            assert_eq!((host.duel().waiting_for(), guest.duel().waiting_for()), (asker, asker), "way {way}");
         }
     }
 }

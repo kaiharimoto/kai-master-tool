@@ -282,6 +282,9 @@ impl Duels {
     fn on_the_table(&mut self, app: &App, replay: Replay) {
         self.end_look(app);
         self.load_reviews();
+        // A line half typed, or a question half answered, was for the duel in play.
+        self.close_spotlight();
+        self.close_choice();
         self.replay = Some(replay);
         self.turned();
         self.clear_selection();
