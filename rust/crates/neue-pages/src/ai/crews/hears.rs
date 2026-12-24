@@ -15,8 +15,8 @@ use neue_core::ai::asked::Asked;
 pub fn runs(app: &mut App, made: impl FnOnce(Wishes, Beat) -> Made) {
     app.with(|crews: &mut Crews, app| {
         crews.wishes.sees(sees(app));
-        let Made { engine, sleep, swarm } = made(crews.wishes.clone(), crews.beat.clone());
-        (crews.engine, crews.sleep, crews.swarm) = (Some(engine), sleep, swarm);
+        let Made { engine, sleep, swarm, learns } = made(crews.wishes.clone(), crews.beat.clone());
+        (crews.engine, crews.sleep, crews.swarm, crews.learns) = (Some(engine), sleep, swarm, learns);
     });
 }
 

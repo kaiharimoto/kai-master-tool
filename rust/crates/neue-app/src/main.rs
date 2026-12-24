@@ -16,6 +16,7 @@ mod crew_tools;
 mod crews;
 mod icon;
 mod keys;
+mod learning;
 mod machine;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
