@@ -229,3 +229,4 @@ security session's.
   with one should. R7.8c read to `1a3e33223`: one must (Remove in the replays' library over an index that does not read), then a
   yes for joining; the buttons named by place have to change before R6.7d is wired. r67c read to `1b7ec9073`: five of the six open.
 - **Next**: r67c's musts, then R7.8c's mends and its remaining screens (seminars, the lab, your desk on the phone).
+- **03:55 UTC.** R6.8b's first four pieces: a yes at `704bef4bf`, nothing open.
