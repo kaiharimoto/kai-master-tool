@@ -2,7 +2,7 @@
 //! somebody moved it: the table knows where cards may lie and never what they say. The duel is its log, so a move is an entry
 //! in it, undo steps back along it, and what is drawn is where it stands, seen through the eyes of whoever sits there.
 //!
-//! Not here yet, and said so where a press would open one: the microphone, and Ai at the table (R7.8).
+//! Not here yet, and said so where a press would open one: the microphone.
 
 pub(crate) use library::ai_name;
 use std::cell::RefCell;
@@ -27,7 +27,9 @@ use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Command, Drawn, Field, Hold, Menu, Page, PageId, Room};
 
+mod answering;
 mod around;
+pub(crate) mod at_table;
 mod bar;
 pub mod brain_pairs;
 mod charts;
@@ -115,7 +117,7 @@ pub(crate) struct Duel {
     /// How far the clock the page is given is ahead of the wall's.
     ahead: Option<i64>,
     /// How many lines the log had when it was last laid out.
-    read: Option<i32>,
+    read: Option<(i32, usize)>,
     /// The Shortcut window's field the keys were last given to, and how many answers stood then.
     fielded: Option<(&'static str, usize)>,
     /// The seat whose life points' pad was open last.
@@ -1003,7 +1005,7 @@ impl Page for Duel {
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
         // Esc in the Shortcut window's own field shuts it at once: what is typed goes first of all.
         flags.focus = self.writing.is_some() && !self.in_window();
-        flags.siding = app.held::<Duels>().is_some_and(wiring::dismisses);
+        flags.siding = app.held::<Duels>().is_some_and(|d| wiring::dismisses(app, d));
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {

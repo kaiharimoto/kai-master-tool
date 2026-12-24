@@ -41,10 +41,17 @@ use crate::talk;
 /// The connection's key, planted: it is in none of what is kept, said or told of the rest.
 const KEY: &str = "sk-planted-7f3a91c2";
 
-/// What a model says: words, or a call of a tool with its input.
-enum Says {
+/// What a model says: words, or calls of tools in one round, each with its input.
+pub enum Says {
     Words(&'static str),
     Calls(&'static str, &'static str),
+    Both([(&'static str, &'static str); 2]),
+}
+
+/// A call as a server streams it, the `at`th of its round.
+fn called(at: usize, long: usize, (name, input): (&str, &str)) -> String {
+    let input = json::to_text(&Element::string(input));
+    format!(r#"{{"index":{at},"id":"c{at}-{long}","function":{{"name":"{name}","arguments":{input}}}}}"#)
 }
 
 /// A thread of the test's own.
@@ -82,11 +89,11 @@ fn model(mind: Mind) -> (String, Arc<Mutex<Vec<String>>>) {
                 let delta = match mind(&body) {
                     Says::Words(words) => format!(r#"{{"content":"{words}"}}"#),
                     Says::Calls(name, input) => {
-                        let input = json::to_text(&Element::string(input));
-                        format!(
-                            r#"{{"tool_calls":[{{"index":0,"id":"c{}","function":{{"name":"{name}","arguments":{input}}}}}]}}"#,
-                            body.len()
-                        )
+                        format!(r#"{{"tool_calls":[{}]}}"#, called(0, body.len(), (name, input)))
+                    }
+                    Says::Both([one, two]) => {
+                        let (one, two) = (called(0, body.len(), one), called(1, body.len(), two));
+                        format!(r#"{{"tool_calls":[{one},{two}]}}"#)
                     }
                 };
                 heard.lock().expect("held").push(body);
@@ -101,15 +108,15 @@ fn model(mind: Mind) -> (String, Arc<Mutex<Vec<String>>>) {
 }
 
 /// The window, with nothing shown: what it is told is done on its ticks.
-struct Room {
-    host: Host,
+pub struct Room {
+    pub host: Host,
     runs: Arc<Runs>,
-    root: DataRoot,
+    pub root: DataRoot,
     _folder: Scratch,
 }
 
 impl Room {
-    fn new(mind: impl Fn(&str) -> Says + Send + Sync + 'static) -> (Self, Arc<Mutex<Vec<String>>>) {
+    pub fn new(mind: impl Fn(&str) -> Says + Send + Sync + 'static) -> (Self, Arc<Mutex<Vec<String>>>) {
         Self::on(None, mind)
     }
 
@@ -150,7 +157,7 @@ impl Room {
     }
 
     /// Ticks until `has` says what it waited for.
-    fn until<T>(&mut self, what: &str, mut has: impl FnMut(&mut Self) -> Option<T>) -> T {
+    pub fn until<T>(&mut self, what: &str, mut has: impl FnMut(&mut Self) -> Option<T>) -> T {
         let over = Instant::now() + Duration::from_secs(30);
         while Instant::now() < over {
             self.host.dispatch(Input::Tick);
@@ -162,7 +169,7 @@ impl Room {
         panic!("never: {what}; it said {:?}", self.talk().map(|s| s.turns));
     }
 
-    fn talk(&self) -> Option<AiSession> {
+    pub fn talk(&self) -> Option<AiSession> {
         self.host.app.held::<AiState>()?.session().cloned()
     }
 
@@ -175,13 +182,13 @@ impl Room {
         self.host.dispatch(Input::Released(x, y, Button::Primary));
     }
 
-    fn says(&mut self, words: &str) {
+    pub fn says(&mut self, words: &str) {
         hands::say(&mut self.host.app, words);
         self.host.dispatch(Input::Tick);
     }
 
     /// Until the answer landed.
-    fn answered(&mut self) -> AiSession {
+    pub fn answered(&mut self) -> AiSession {
         self.until("an answer", |room| {
             let ai = room.host.app.held::<AiState>()?;
             let last = ai.session()?.turns.last()?;
@@ -670,4 +677,26 @@ fn a_plans_app_does_not_answer_on_a_phone() {
             .then_some(())
     });
     assert!(asked.lock().expect("held").is_empty());
+}
+
+/// The window closed under a thread that waits for it, as an activity is destroyed under a Sleep: it hears so at once, and so
+/// does whoever asks after. Its queue is as much the waiting thread's as the window's.
+#[test]
+fn nobody_waits_for_a_window_that_has_closed() {
+    let (mut room, _) = Room::on(Some(|_, _| ()), |_| Says::Words("Never."));
+    let wishes = room.host.app.with(|crews: &mut neue_pages::ai::crews::Crews, _| crews.wishes.clone());
+    let (tell, told) = std::sync::mpsc::channel();
+    let asks = || {
+        let (tell, wishes) = (tell.clone(), wishes.clone());
+        std::thread::Builder::new()
+            .spawn(move || tell.send(wishes.does(|app| app.builder.name.clone())))
+            .expect("a thread");
+    };
+    asks();
+    // It waits: nothing has ticked since.
+    assert!(told.recv_timeout(Duration::from_millis(100)).is_err());
+    drop(room);
+    assert_eq!(told.recv_timeout(Duration::from_secs(5)), Ok(None), "asked before it closed");
+    asks();
+    assert_eq!(told.recv_timeout(Duration::from_secs(5)), Ok(None), "and after");
 }

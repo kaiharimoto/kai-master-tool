@@ -14,6 +14,8 @@ pub struct System {
     pub answered: fn(&str, &str),
     /// That notification taken away.
     pub seen: fn(),
+    /// Whatever else that worked in the window held the app alive for, let go of.
+    pub over: fn(),
 }
 
 /// What the system was last told.
@@ -55,5 +57,6 @@ impl Work {
         if self.held.take().is_some() {
             (self.system.holds)(None);
         }
+        (self.system.over)();
     }
 }

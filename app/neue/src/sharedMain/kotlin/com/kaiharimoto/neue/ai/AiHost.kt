@@ -38,6 +38,7 @@ import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.CardWords
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Resolved
+import com.kaiharimoto.mastertool.core.ai.LearnTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.neue.ai.crew.AiScheduleTools
 import com.kaiharimoto.mastertool.core.ai.ScheduleTools
@@ -231,6 +232,16 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             return result(call, fail("The input for ${spec.name} arrived cut short or was not JSON. Send it again, whole."))
         }
         ToolArgs.problem(spec, call.input)?.let { return result(call, fail(it)) }
+        // Across the table from the person, what is kept of a deck is read of its own seat's alone (B453).
+        if (playsAcross && spec.name in OF_A_DECK && currentCoroutineContext()[StudyRun] == null) {
+            val named = ToolArgs.string(call.input, "deck_id")?.trim()?.takeIf { it.isNotEmpty() }
+            val own = h.duel.game?.header?.seats?.getOrNull(neue.prefs.duel.aiSeat)?.deckId
+            // Every other id is answered alike, or the answer would tell which is the person's.
+            if (named != null && named != own) return result(call, fail("At this table you read your own seat's deck alone: omit deck_id."))
+            if (own == null) return result(call, fail("Your seat plays no saved deck, so there is nothing kept of it to read."))
+            // Said by its id: left out, hand_odds would read the builder's deck, which is mostly the person's.
+            if (named == null) return run(call.copy(input = JsonObject(call.input + ("deck_id" to JsonPrimitive(own)))))
+        }
         // What the mode closes, whatever the model tries — over a CLI too, whose MCP list is the whole catalogue: the decks
         // while Ai learns one or the person, and from first principles (1.0.54) the web and the community's lists.
         // A course study's step runs in a context of its own (StudyRun): its mode, deck and turns, never the panel's.
@@ -775,6 +786,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     private companion object {
         /** The tools an agent's report comes back through: what the agent read from outside comes with it. */
         val REPORTS = setOf("agent_wait", "agent_inbox", "consult", "delegate")
+
+        /** What the duel table's tools read of a deck, whichever `deck_id` names: held to Ai's own seat's there (B453). */
+        val OF_A_DECK = LearnTools.reading + "hand_odds"
 
         /** What Ai is told when another deck or web came into view while the person was asked: their yes was to the one before. */
         const val MOVED_ON = "Another deck, web, world, presentation or duel was opened while the person was asked, so this was not done: look at what is open now, and ask again if it is still wanted."

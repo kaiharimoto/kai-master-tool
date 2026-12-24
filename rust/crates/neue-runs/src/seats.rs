@@ -2,33 +2,35 @@
 //! seat's own, its conversation kept with Ai's and its runs traced ([`neue_ai`]). The page knows no provider, and a provider no
 //! page.
 //!
-//! What is not here yet is said, and nothing stands in for it: a connection that needs a key has nowhere to keep it on this
-//! branch (R7.8d), and what a seat learned of its own deck comes with Ai's tools (R6.7c), so its instructions have no guide.
+//! A plan's command-line app plays no seat: it runs its own loop, and a match counts and bounds each of a seat's steps.
 
+use std::ops::ControlFlow;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use neue_ai::open_ai::OpenAiBackend;
+use neue_ai::crews::running::runs_as_cli;
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces, Tracing};
-use neue_core::ai::agent_loop::{AgentEvent, ModelBackend};
+use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{self, AiSession};
-use neue_core::ai::providers::providers::{self, ConnectKind, Provider, Wire};
-use neue_core::ai::wire::open_ai_chat::OpenAiEndpoint;
-use neue_core::ai::wire::unreachable;
-use neue_core::kotlin;
+use neue_core::ai::queued::Queued;
 use neue_core::prep::prep_plan;
 use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
-use neue_pages::pages::duel::matches::{self, Connect, Connections, Ender, Learned, Model};
+use neue_pages::pages::duel::matches::{self, Connect, Connections, Ender, Model};
 use neue_pages::shell::App;
 use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
+
+use super::model::Models;
 
 /// `app`'s matches reach the models of its connections from now on, what they say kept in `root`.
-pub fn sit(app: &mut App, root: DataRoot) {
+pub fn sit(app: &mut App, root: DataRoot, secrets: Secrets) {
     let clock = Arc::new(Here { ahead: app.zone });
-    let desk = Desk { talks: Talks::new(root.clone()), traces: Traces::new(root, clock) };
+    // No program plays a seat, on a desk either.
+    let models = Models::new(root.clone(), secrets, false);
+    let desk = Desk { talks: Talks::new(root.clone()), traces: Traces::new(root, clock), models };
     app.with(|to: &mut Connections, _| to.0 = Some(Rc::new(desk)));
 }
 
@@ -55,12 +57,18 @@ fn now() -> i64 {
 struct Desk {
     talks: Talks,
     traces: Traces,
+    models: Models,
 }
 
 impl Connect for Desk {
     fn model(&self, _: &App, connection: &AiConnection) -> Result<Box<dyn Model>, String> {
-        let endpoint = endpoint(connection)?;
-        Ok(Box::new(Server { endpoint, room: neue_ai::talk::window(connection) }))
+        if runs_as_cli(connection) {
+            return Err("it runs its own loop, and a match needs a connection the app asks itself".into());
+        }
+        // Whether it can be asked at all is said before anything is dealt.
+        self.models.backend(connection, None, &Stop::new())?;
+        let room = neue_ai::talk::window(connection);
+        Ok(Box::new(Server { models: self.models.clone(), connection: connection.clone(), room }))
     }
 
     fn keeps(&self) -> Arc<dyn Fn(&AiSession) + Send + Sync> {
@@ -72,15 +80,12 @@ impl Connect for Desk {
         let (session, connection) = (session.to_string(), connection.clone());
         Some(Box::new(Cues { traces: self.traces.clone(), session, connection, run: None }))
     }
-
-    fn learned(&self, _: &App, _: &str, _: &str) -> Learned {
-        Learned::default()
-    }
 }
 
-/// A server that speaks `OpenAI`'s shape, asked anew for every request: one stopped stays so.
+/// A seat's model, asked anew for every cue: one stopped stays so.
 struct Server {
-    endpoint: OpenAiEndpoint,
+    models: Models,
+    connection: AiConnection,
     room: i32,
 }
 
@@ -91,8 +96,29 @@ impl Model for Server {
 
     fn open(&mut self) -> (Box<dyn ModelBackend>, Ender) {
         let stop = Stop::new();
-        let model = OpenAiBackend::new(self.endpoint.clone(), stop.clone(), Box::new(now));
-        (Box::new(model), Arc::new(move || stop.stop()))
+        let model: Box<dyn ModelBackend> = match self.models.backend(&self.connection, None, &stop) {
+            Ok(model) => model,
+            Err(why) => Box::new(Cannot(why)),
+        };
+        (model, Arc::new(move || stop.stop()))
+    }
+}
+
+/// A model that was there as the match began and is not now: its key taken away, say. The seat is told why, and forfeits.
+struct Cannot(String);
+
+impl ModelBackend for Cannot {
+    fn runs_own_loop(&self) -> bool {
+        false
+    }
+
+    fn turn(
+        &mut self,
+        _: &TurnRequest,
+        _: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        emit(BackendEvent::Failed { message: self.0.clone(), auth: true, retryable: false })
     }
 }
 
@@ -120,27 +146,6 @@ impl matches::Traces for Cues {
             run.end(cut);
         }
     }
-}
-
-/// `newBackend(connection)`: where a connection is, or why it cannot be asked yet.
-fn endpoint(connection: &AiConnection) -> Result<OpenAiEndpoint, String> {
-    let provider = providers::by_id(Some(&connection.provider))
-        .ok_or_else(|| format!("Unknown provider {}", connection.provider))?;
-    if (provider.wire, provider.kind) != (Wire::OpenaiCompat, ConnectKind::Local) {
-        return Err(format!("keeping a key for {} is not in this version yet", provider.label));
-    }
-    at(connection, provider)
-}
-
-fn at(connection: &AiConnection, provider: &Provider) -> Result<OpenAiEndpoint, String> {
-    let own = connection.base_url.as_deref().filter(|base| !kotlin::is_blank(base));
-    let base = own.or(provider.base_url).ok_or("it has no server address")?;
-    if !providers::plain_http_allowed(base) {
-        let host = unreachable::host(base);
-        return Err(format!("{host} is not encrypted; use https, or a server on this machine or network"));
-    }
-    let headers = provider.headers.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect();
-    Ok(OpenAiEndpoint { headers, sends_effort: provider.sends_effort, ..OpenAiEndpoint::new(base) })
 }
 
 #[cfg(test)]
@@ -171,7 +176,9 @@ mod tests {
     use neue_pages::pages::duel::matches::{self, MatchChoice};
     use neue_profile::{DataRoot, Scratch};
 
-    use super::{endpoint, sit};
+    use neue_store::secrets::Secrets;
+
+    use super::sit;
 
     const NAMES: [&str; 2] = ["Paper Lantern", "Tin Whistle"];
 
@@ -295,19 +302,22 @@ mod tests {
         host.app.waker.bind(|| {});
         host.app.builder.renew_pool(CardIndex::build(cards()));
         host.app.update_settings(|s| s.ai.enabled = true);
-        sit(&mut host.app, root.clone());
+        sit(&mut host.app, root.clone(), Secrets::new(root.clone(), None));
         (folder, root, host)
     }
 
-    fn begun(host: &mut Host, at: [&str; 2], rules: MatchRules) {
-        let seat = |seat: i32| MatchSeat {
+    fn seat(seat: i32) -> MatchSeat {
+        MatchSeat {
             name: ["Lamp", "Tin"][usize::from(seat == 1)].into(),
             deck_name: NAMES[usize::from(seat == 1)].into(),
             main: (1..=8).flat_map(|i| [code(seat, i); 5]).collect(),
             connection: "Lamp".into(),
             model: "made-up".into(),
             ..MatchSeat::default()
-        };
+        }
+    }
+
+    fn begun(host: &mut Host, at: [&str; 2], rules: MatchRules) {
         let connections = at.map(|at| connection("custom", at));
         let choice = MatchChoice { seats: [seat(0), seat(1)], connections, seed: Some(21), rules, series: None };
         assert_eq!(matches::start(&mut host.app, &choice), None);
@@ -379,15 +389,38 @@ mod tests {
         assert!(duels(&host).matches.ended.is_some());
     }
 
+    /// A seat is told its own deck's guide and playbook, and reads what was studied of it through the window; the other hears of none.
     #[test]
-    fn a_connection_that_cannot_be_asked_says_why() {
-        let refused = |provider: &str, base: &str| endpoint(&connection(provider, base)).expect_err("refused");
-        assert_eq!(refused("nobody", ""), "Unknown provider nobody");
-        assert_eq!(refused("openai", ""), "keeping a key for OpenAI is not in this version yet");
-        let plain = |host: &str| format!("{host} is not encrypted; use https, or a server on this machine or network");
-        assert_eq!(refused("custom", "http://example.com/v1"), plain("example.com"));
-        assert_eq!(refused("custom", "  "), plain("the address"), "one with none yet");
-        let at = endpoint(&connection("custom", "http://127.0.0.1:9/v1")).expect("a server here");
-        assert_eq!((at.base_url.as_str(), at.api_key), ("http://127.0.0.1:9/v1", None));
+    fn a_seat_knows_what_ai_learned_of_its_own_deck() {
+        let (_folder, root, mut host) = window();
+        root.create_dir("ai/guides").expect("a folder");
+        root.write("ai/guides/lamps.md", b"# Guide\n\n- Hang the brass one first.\n").expect("kept");
+        let ((a, to_a), (b, to_b)) = (server(Does::Plays), server(Does::Plays));
+        let connections = [&a, &b].map(|at| connection("custom", at));
+        let seats = [seat(0), MatchSeat { deck_id: Some("other".into()), ..seat(1) }];
+        let seats = seats.map(|s| MatchSeat { deck_id: s.deck_id.clone().or(Some("lamps".into())), ..s });
+        let rules = MatchRules { turn_cap: 3, pace_ms: 0, ..MatchRules::default() };
+        let choice = MatchChoice { seats, connections, seed: Some(21), rules, series: None };
+        assert_eq!(matches::start(&mut host.app, &choice), None);
+        over(&mut host);
+        let heard = [to_a, to_b].map(|to| to.try_iter().any(|said| said.contains("Hang the brass one first.")));
+        assert_eq!(heard, [true, false]);
+    }
+
+    #[test]
+    fn a_connection_that_cannot_be_asked_says_why_before_anything_is_dealt() {
+        let (_folder, _, mut host) = window();
+        let mut refused = |provider: &str, base: &str| {
+            let connections = [connection(provider, base), connection("custom", "http://127.0.0.1:9/v1")];
+            let rules = MatchRules { pace_ms: 0, ..MatchRules::default() };
+            let choice = MatchChoice { seats: [seat(0), seat(1)], connections, seed: Some(21), rules, series: None };
+            let why = matches::start(&mut host.app, &choice).expect("refused");
+            assert!(!host.app.held::<Duels>().is_some_and(|d| d.matches.running()));
+            why
+        };
+        assert!(refused("openai", "").ends_with("No key saved for OpenAI."), "a key is asked for, and none is said");
+        assert!(refused("custom", "http://example.com/v1").contains("example.com is not encrypted"));
+        let none = refused("custom", "  ");
+        assert!(none.contains("the address is not encrypted"), "one with none yet: {none}");
     }
 }

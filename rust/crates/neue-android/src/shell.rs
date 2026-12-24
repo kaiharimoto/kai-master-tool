@@ -247,8 +247,9 @@ pub fn run(app: &AndroidApp) {
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     host.app.memory = Some(Arc::new(crashes::health));
-    neue_runs::logs_to(|words| say(AI, words));
     given(&mut host, root.as_ref());
+    // Every card's original, in the preview's own folder, over a network that costs nothing.
+    host.opens_art(Arc::new(ways::Originals));
     let asks = Asks::after(host.app.folder.as_ref());
     let mut shell = Shell {
         app: app.clone(),
@@ -297,11 +298,14 @@ const TELLS: System = System {
         remote_keys::told(title, line);
     },
     seen: remote_keys::seen,
+    // A Sleep's own thread lets go of its hold as it ends, which it may be long about.
+    over: || ways::AWAKE.hold("sleep", None),
 };
 
 /// What the app is given to work with, and what it does as it opens (`NeueEffects`).
 fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     host.app.unmetered = platform::unmetered;
+    neue_runs::logs_to(|words| say(AI, words));
     // The banlists and where cards were printed, on threads of their own.
     neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
     // The field, when somebody asks for it.
@@ -331,7 +335,7 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
         // Nothing goes to the person's site but by their own click.
         neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets.clone());
         // The models of two seats that play each other, their conversations kept in the preview's folder.
-        neue_runs::seats::sit(&mut host.app, (**root).clone());
+        neue_runs::seats::sit(&mut host.app, (**root).clone(), secrets.clone());
         // Ai, in the panel and wherever else a page asks it, over the connections that need no program; its keys are shut away
         // as the others are.
         let awake: neue_runs::HoldsAwake = |name, words| ways::AWAKE.hold(name, words);

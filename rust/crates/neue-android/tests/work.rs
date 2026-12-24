@@ -29,6 +29,7 @@ const SYSTEM: System = System {
     holds: |words| list().push(words.map_or("let go".into(), |(title, line)| format!("{title}: {line}"))),
     answered: |title, line| list().push(format!("told {title}: {line}")),
     seen: || list().push("seen".into()),
+    over: || list().push("nothing holds".into()),
 };
 
 /// A run that says what it is given to say, a thing at a time.
@@ -137,5 +138,5 @@ fn one_that_fails_says_why_one_in_sight_is_not_told_and_the_window_lets_go() {
     said();
     work.ends();
     work.ends();
-    assert_eq!(said(), ["let go"]);
+    assert_eq!(said(), ["let go", "nothing holds", "nothing holds"]);
 }

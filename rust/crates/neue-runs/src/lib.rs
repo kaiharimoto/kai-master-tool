@@ -14,7 +14,13 @@ pub mod machine;
 mod model;
 mod scores;
 pub mod seats;
+#[cfg(test)]
+mod table_tests;
 pub mod talk;
+#[cfg(test)]
+mod told_tests;
+#[cfg(test)]
+mod tools_tests;
 
 /// Keeps the app alive out of sight under a name, said by a title and a line; or no longer (`Platform.keepAwake`).
 pub type HoldsAwake = fn(&'static str, Option<(&str, &str)>);

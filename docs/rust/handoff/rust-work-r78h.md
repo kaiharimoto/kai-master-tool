@@ -36,7 +36,7 @@ merge: the order of two reasons in `neue-host/src/guard.rs`, now Kotlin's, and t
 | A presentation, artwork and findings chosen | `Ask::ChooseTalk`, `ChooseArt`, `ChooseFindings`; `limits.rs` has the most each may hold | `neue-host/tests/system.rs` |
 | The guide's page opened | `GuideActivity.java`, over the two files `Host::keep_guide` writes | `neue-host/tests/system.rs` |
 | Android's calendar | `Ask::PickDay`, `legality::day_picked` | `neue-pages/tests/rules.rs` |
-| Full-size artwork on a network that costs | `App::unmetered`: the card shown alone waits. The library of them is R7.2c's, and is to ask the same | `neue-host/tests/companion.rs` |
+| Artwork on a network that costs | `App::unmetered`, asked by the card shown alone and by the library of originals (R7.2c), which had a question of its own | `neue-host/tests/companion.rs`, `neue-pages/tests/art_library.rs` |
 | A damaged library (B519) | nothing to build: `neue-host/src/builder.rs` sets it aside and says so on both, and the first list was wrong | its own tests |
 
 - An update of its own is `release-prep/installs`' (2dd0a7ba5), which only the switch's build does. One written here was taken out again.
@@ -45,11 +45,17 @@ merge: the order of two reasons in `neue-host/src/guard.rs`, now Kotlin's, and t
   Android opens an empty builder and says that nothing is kept, which looks like every deck lost. It needs their `edition`, which is not
   on this branch, so it waits for the base that has both.
 - A file this device has no memory for closed the app where it was a backup; it is now said, for every file chosen.
-- The manifest has one more permission, `ACCESS_NETWORK_STATE`: `rust-android.yml`'s list of eight is to be nine, and is not changed
-  here.
 
 The data folder lent to the Files app is `rust-work/r712`'s. The study's browser, the lab, the Lounge's door, the operator and the
 crews are the desk's alone in Kotlin too.
 
 **Not run**: any of it on a device or an emulator. All the Java compiles with its libraries, in a copy without the certificate
 verifier's, which this machine may not fetch; the manifest and the resources pack.
+
+**The base 7e5f5dc36 is merged, with two mends from R7.8h's reader**
+
+- A thread that waits for the window (`Wishes::does`, a Sleep's) waited for ever once the window had closed, and a phone's hold with it.
+  The queue is as much the thread's as the window's; now it closes with the window's `Crews`, and refuses what comes after. As a net,
+  `Work::ends` lets go of a Sleep's hold. Held by `nobody_waits_for_a_window_that_has_closed` and `tests/work.rs`.
+- The app's tools stood open on 127.0.0.1 after a plan's app was refused on a phone. They are kept only once the run has begun. Held by
+  `the_tools_door_closes_with_a_run_that_is_refused`.

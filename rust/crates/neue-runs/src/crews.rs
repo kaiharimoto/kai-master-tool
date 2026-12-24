@@ -512,4 +512,4 @@ impl page::Engine for Runs {
 
 #[cfg(test)]
 #[path = "crews_tests.rs"]
-mod tests;
+pub(crate) mod tests;
