@@ -76,6 +76,8 @@ enum Item<'a> {
     Asks,
     Problem,
     Notice,
+    /// The box for a key videos are watched with.
+    Video,
 }
 
 /// What the conversation is drawn with.
@@ -289,6 +291,9 @@ impl Talk<'_> {
         if ai.notice.is_some() && !ai.running() {
             out.push(Item::Notice);
         }
+        if ai.video.is_some() && !ai.running() {
+            out.push(Item::Video);
+        }
         out
     }
 
@@ -315,7 +320,10 @@ impl Talk<'_> {
             }
             Entry::Line { summary, is_error } => (2, summary, is_error).hash(&mut key),
             Entry::Thought(text) => (3, text, self.unfolded(text, false), self.hides()).hash(&mut key),
-            Entry::Proposed(p) => (4, &p.id, &p.state, &p.title).hash(&mut key),
+            Entry::Proposed(p) => {
+                let said = (self.ai.applied.get(&p.id), self.ai.since.get(&p.id));
+                (4, &p.id, &p.state, &p.title, said).hash(&mut key);
+            }
             Entry::Request(offer) => (6, &offer.id, self.became(offer)).hash(&mut key),
             Entry::Summarized { summary, carried } => (5, summary, carried).hash(&mut key),
         }
@@ -359,6 +367,10 @@ impl Talk<'_> {
                 self.apart(self.unit(2), parts)
             }),
             Item::Notice => ai.notice.as_ref().map_or_else(Node::space, |words| self.did(words, false)),
+            Item::Video => ai.video.as_ref().map_or_else(Node::space, |card| {
+                let caret = (ai.writing == Some(Writing::Video)).then(|| card.field.caret());
+                self.apart(self.unit(2), card.draw(kit, self.app, caret))
+            }),
         }
     }
 
@@ -610,11 +622,17 @@ impl Talk<'_> {
         }
         match p.state.as_str() {
             APPLIED => {
-                parts.push(kit.words("Applied on the builder: save the deck to keep it.", false, false));
+                let said =
+                    self.ai.applied.get(&p.id).map_or("Applied on the builder: save the deck to keep it.", |s| s);
+                parts.push(kit.words(said, false, false));
+                parts.extend(self.ai.since.get(&p.id).map(|since| kit.words(since, false, false)));
             }
             DECLINED => parts.push(kit.words("Not now: the deck was left as it was.", false, false)),
             _ => {
-                parts.push(self.decides(("Apply", format!("{APPLY}{i}")), format!("{DECLINE}{i}")));
+                // Why an Apply did not go through: another deck's unsaved changes, or a deck no longer kept.
+                let why = self.ai.applied.get(&p.id).map(|why| kit.words(why, true, false));
+                let row = self.decides(("Apply", format!("{APPLY}{i}")), format!("{DECLINE}{i}"));
+                parts.push(Node::column(kit.px(6.0), Bias::START, why.into_iter().chain([row]).collect()));
             }
         }
         self.apart(kit.px(10.0), parts)

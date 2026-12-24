@@ -87,6 +87,9 @@ struct AiVsAi {
 
 /// Opens it, once.
 pub(super) fn open(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     if app.top_dialog().is_some_and(|d| d.title(app) == TITLE) {
         return;
     }

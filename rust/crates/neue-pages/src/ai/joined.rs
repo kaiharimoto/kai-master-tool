@@ -12,6 +12,9 @@ use crate::world::Worlds;
 /// The tools' calls answered with the conversation as it stands now, and the panel told what they did. Whether any of it is
 /// drawn.
 pub fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<Host>().is_none() {
         return false;
     }

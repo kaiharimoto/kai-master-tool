@@ -264,6 +264,9 @@ impl Duels {
 
     /// What was told of the listening since it was last asked. Whether anything drawn changed.
     pub(super) fn hear_the_voice(&mut self, app: &App) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         let told = self.voice.speech.as_mut().map(|s| s.told()).unwrap_or_default();
         let mut changed = false;
         for (turn, heard) in told {

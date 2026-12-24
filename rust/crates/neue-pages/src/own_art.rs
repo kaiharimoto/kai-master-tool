@@ -185,6 +185,9 @@ pub(crate) struct Worn {
 
 /// The faces given the artworks chosen, when a choice, the pool or the folder is another since. Whether any was.
 pub(crate) fn dress(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     let arts = &app.settings().arts.0;
     let pool = app.builder.cards.cards().len();
     let worn = &app.worn;

@@ -369,7 +369,9 @@ impl Dialog for Quick {
             }
         }
         parts.extend(voice(kit, app));
-        parts.push(labelled(kit, "Videos", self.video.draw(kit, app, self.writing.as_ref())));
+        let caret = self.writing.as_ref().filter(|writing| writing.name == video_key::FIELD);
+        let caret = caret.map(|writing| writing.field.caret());
+        parts.push(labelled(kit, "Videos", self.video.draw(kit, app, caret, true)));
         let about = "Its claims about cards, rulings and numbers, against the card text.";
         let check = vec![row(kit, Asks::Check, ai, None), kit.words(about, false, true)];
         parts.push(labelled(kit, "Check its answers", check));
@@ -464,10 +466,6 @@ impl Dialog for Quick {
         self.writing.as_ref().map(|w| w.field.text())
     }
 
-    fn secret(&self) -> bool {
-        self.writing.as_ref().is_some_and(|writing| writing.name == video_key::FIELD)
-    }
-
     fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
         // A model or a connection chosen from a menu is what the fields say next.
         let (typed, window) = said(app.settings().ai.connection());
@@ -477,7 +475,7 @@ impl Dialog for Quick {
             (self.typed, self.window) = (typed, window);
         }
         let (heard, kept) = self.video.hear(app);
-        if kept && self.secret() {
+        if kept && self.writing.as_ref().is_some_and(|writing| writing.name == video_key::FIELD) {
             self.writing = None;
         }
         self.offered.lives(app) || changed || heard

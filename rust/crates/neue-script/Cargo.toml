@@ -12,6 +12,9 @@ repository.workspace = true
 neue-core = { workspace = true }
 # The folder an app's files stand in (`store`), behind the data wall.
 neue-profile = { workspace = true }
+
+# The engine, everywhere but in the Lounge's page, which runs no script (`none`).
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
 # QuickJS-ng (MIT), built from its own source by the C compiler: small, interpreted, with bounds on its memory, its stack
 # and its time (docs/harness/DECISIONS.md). No loader, so no script can name a file or a module.
 rquickjs = { version = "0.15", default-features = false, features = ["std"] }

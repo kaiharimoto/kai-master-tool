@@ -43,6 +43,7 @@ use neue_pages::playbooks;
 use neue_pages::reader::shelf;
 use neue_pages::shell::{self, BookLock};
 use neue_pages::tools::crews::Agent;
+use neue_pages::tools::helpers;
 use neue_pages::tools::{Caller, Calls, Host};
 use neue_profile::DataRoot;
 
@@ -227,6 +228,9 @@ impl Follows for Window {
     fn undone(&self, write: &CrewWrite) {
         if write.kind == BOOK {
             self.wishes.make(Wish::Does(Box::new(shelf::changed)));
+        }
+        if let Some(deck) = write.resource.strip_prefix("brain:").map(str::to_string) {
+            self.wishes.make(Wish::Does(Box::new(move |app| helpers::package_undone(app, &deck))));
         }
     }
 }

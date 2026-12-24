@@ -383,6 +383,11 @@ pub fn sleeps(app: &App) -> Option<Arc<dyn Sleeps>> {
     app.held::<Crews>()?.sleep.clone()
 }
 
+/// Sleep given by itself, where no crews run: a phone sleeps on a deck too.
+pub fn sleeps_by(app: &mut App, sleep: Arc<dyn Sleeps>) {
+    app.with(|crews: &mut Crews, _| crews.sleep = Some(sleep));
+}
+
 /// Who holds what is learned of a deck, for a course's study and its exam; none where no crews run, and nothing is held.
 pub fn learns(app: &App) -> Option<Arc<dyn Learns>> {
     app.held::<Crews>()?.learns.clone()

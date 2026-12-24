@@ -17,8 +17,13 @@ use neue_pages::ai::crews::learns::{Body, Holding, Learns, Studied, Works};
 use neue_pages::tools::crews::Agent;
 use neue_pages::tools::{Ends, Until};
 
-/// What is learning: the deck, and whether it is an exam that reads rather than a study that writes.
-type Going = (String, bool);
+/// What is learning: the deck, the course, and whether it is an exam that reads rather than a study that writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Going {
+    deck: String,
+    course: String,
+    exam: bool,
+}
 
 struct Inner {
     crews: Crews,
@@ -71,24 +76,32 @@ impl Learning {
         self.0.going.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn known(&self, deck: &str, exam: bool) -> Known {
-        let one = (deck.to_string(), exam);
-        self.going().push(one.clone());
-        Known(self.clone(), one)
+    /// It learns from now on; or why it may not beside one that goes on: the board lets a name in twice, and whichever of the
+    /// two ended first would let go of what both hold.
+    fn known(&self, deck: &str, course: &str, exam: bool) -> Result<Known, String> {
+        let one = Going { deck: deck.to_string(), course: course.to_string(), exam };
+        let mut going = self.going();
+        if going.iter().any(|g| g.exam == exam && (g.course == course || g.deck == deck)) {
+            let what = if exam { "an exam" } else { "a course study" };
+            return Err(format!("{what} of this course or its deck is going already"));
+        }
+        going.push(one.clone());
+        drop(going);
+        Ok(Known(self.clone(), one))
     }
 
     /// Whether a study writes what is learned of `deck` now.
     pub fn studies_on(&self, deck: &str) -> bool {
-        self.going().iter().any(|(of, exam)| of == deck && !exam)
+        self.going().iter().any(|one| one.deck == deck && !one.exam)
     }
 
     /// `exams.sitsOn(deck)`.
     pub fn sits_on(&self, deck: &str) -> bool {
-        self.going().iter().any(|(of, exam)| of == deck && *exam)
+        self.going().iter().any(|one| one.deck == deck && one.exam)
     }
 
     /// `holder` given `claims` at once, or told whose they are.
-    fn held(&self, holder: String, claims: &[Claim], (deck, exam): (&str, bool)) -> Result<Held, String> {
+    fn held(&self, holder: String, claims: &[Claim], known: Known) -> Result<Held, String> {
         let crews = &self.0.crews;
         crews.job_began(&holder);
         let taken = crews.board().lock().unwrap_or_else(PoisonError::into_inner).look(&holder, claims, &[]);
@@ -96,7 +109,7 @@ impl Learning {
             crews.job_ended(&holder);
             return Err(why);
         }
-        Ok(Held { crews: crews.clone(), holder, _known: self.known(deck, exam) })
+        Ok(Held { crews: crews.clone(), holder, _known: known })
     }
 }
 
@@ -116,7 +129,8 @@ fn works(by: &CrewRun) -> Works {
 
 impl Learns for Learning {
     fn sits(&self, course: &str, deck: &str) -> Result<Holding, String> {
-        let held = self.held(format!("exam/{course}"), &study_claims::exam(deck), (deck, true))?;
+        let known = self.known(deck, course, true)?;
+        let held = self.held(format!("exam/{course}"), &study_claims::exam(deck), known)?;
         Ok(Box::new(held))
     }
 
@@ -129,8 +143,12 @@ impl Learns for Learning {
             Err(_) if stop.stopped() => Studied::Stopped,
             Err(why) => Studied::Failed(why),
         };
+        let known = match self.known(deck, course, false) {
+            Ok(known) => known,
+            Err(why) => return Studied::Waits(why),
+        };
         if !self.0.wishes.seen().prefs.as_ref().is_some_and(|prefs| prefs.study_as_crew) {
-            let held = self.held(format!("study/{course}"), &study_claims::study(deck), (deck, false));
+            let held = self.held(format!("study/{course}"), &study_claims::study(deck), known);
             let _held = match held {
                 Ok(held) => held,
                 Err(why) => return Studied::Waits(why),
@@ -140,7 +158,7 @@ impl Learns for Learning {
         let brief = format!("Study {}", if kotlin::is_blank(title) { course } else { title });
         let profile = study_claims::profile(deck, course);
         // Its claims are its task's own, let go of with it.
-        let _known = self.known(deck, false);
+        let _known = known;
         let run = move |by: &CrewRun| body(works(by));
         match self.0.crews.study_task((course, &profile), study_claims::study(deck), &brief, run, &stop) {
             asked::Studied::Ran => Studied::Ran,

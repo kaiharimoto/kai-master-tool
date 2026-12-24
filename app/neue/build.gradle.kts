@@ -287,6 +287,12 @@ compose.desktop {
 // about 140 MB private on every run, against about 2.5 s saved on an ordinary start. Rejected for checkpoint 3 (2026-12-08);
 // the proof's workflow builds with it on. Asked for, the options go on any system's packaged launcher (to read the .cfg on
 // Linux) and the base archive is dumped on a Windows build.
+// What the camera's native library needs of the system (libavdevice): jpackage reads the runtime's own libraries for the .deb's
+// Depends, and never the ones inside a jar.
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+    if (name == "packageDeb") freeArgs.addAll("--linux-package-deps", "libpulse0")
+}
+
 // The options go on the packaged launcher alone (the package tasks), never on `run`, where `$APPDIR` is no folder (Compose
 // expands it only in the launcher's .cfg). Compose sets the package tasks' `launcherJvmArgs` with `set(…)` in each task's own
 // configuration, which runs after any `configureEach`: an `addAll` there was replaced, and the first proof's installers
@@ -356,6 +362,10 @@ tasks.withType<Test>().configureEach {
 tasks.matching { it.name == "jvmTest" }.configureEach {
     inputs.files(rootProject.layout.projectDirectory.file("../fixtures/ui/tokens.json"))
         .withPropertyName("uiTokens")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // The same for what Ai's tools answer (ToolsFixtureTest) and for a course studied (StudyFixtureTest) and a trial run (LabFixtureTest) and Test scores (ScoreFixtureTest).
+    inputs.files(fileTree(rootProject.layout.projectDirectory.dir("../fixtures/tools")), fileTree(rootProject.layout.projectDirectory.dir("../fixtures/study")), fileTree(rootProject.layout.projectDirectory.dir("../fixtures/lab")), fileTree(rootProject.layout.projectDirectory.dir("../fixtures/scores")), fileTree(rootProject.layout.projectDirectory.dir("../fixtures/seminars")))
+        .withPropertyName("playedFixtures")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     val uiTokensWrite = providers.environmentVariable("NEUE_UI_TOKENS_WRITE").orElse("")
     inputs.property("uiTokensWrite", uiTokensWrite)

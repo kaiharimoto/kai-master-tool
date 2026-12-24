@@ -237,6 +237,17 @@ impl Duels {
         kept
     }
 
+    /// `keepReplay(name, g)`: a duel kept that was never this table's.
+    pub(crate) fn keep_replay(&mut self, name: &str, game: &DuelGame) {
+        let now = self.now();
+        let mut id = now;
+        while self.library.replays.iter().any(|r| r.id == format!("r{id}")) {
+            id += 1;
+        }
+        self.write_replay(&format!("r{id}"), &game.record(name, None, None, now));
+        self.load_replays();
+    }
+
     /// `openReplay(id, at)`: a kept replay on the table, where its own moves begin or at a step. Whether it could be read.
     pub fn open_replay(&mut self, id: &str, at: Option<usize>) -> bool {
         self.attacking = None;
@@ -315,6 +326,8 @@ impl Duels {
     /// `closeReplay()`: the duel in play comes back.
     pub fn close_replay(&mut self) {
         if self.replay.take().is_some() {
+            // What lay open was the replay's, never the table's behind it.
+            self.strip = None;
             self.turned();
         }
     }
@@ -484,7 +497,7 @@ impl Duels {
         }
     }
 
-    fn write_replay(&mut self, id: &str, record: &DuelRecord) -> bool {
+    pub(super) fn write_replay(&mut self, id: &str, record: &DuelRecord) -> bool {
         let text = DuelCodec::encode(record).map_err(|_| "its log does not write".to_string());
         let written = text.and_then(|text| self.store.write(&format!("{FOLDER}/{id}{ENDS}"), &text));
         if let Err(why) = &written {

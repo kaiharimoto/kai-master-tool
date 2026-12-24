@@ -34,9 +34,10 @@ pub enum Studied {
     Ran,
     /// It did not begin, and what it waits for: "The study waits: {why}."
     Waits(String),
-    /// Why it broke off: never read as a study that ran.
+    /// Why it broke off, was stopped from its crew or was ended by it, in the words the course is put on hold with: never read
+    /// as a study that ran.
     Failed(String),
-    /// It was stopped, by the person or from its crew.
+    /// It was stopped by its own `until`: whoever did it has kept how the course stands.
     Stopped,
 }
 
@@ -45,13 +46,13 @@ pub type Body = Box<dyn FnOnce(Works) -> Result<(), String> + Send>;
 
 /// Whoever holds what is learned.
 pub trait Learns: Send + Sync {
-    /// The exam of `course` holds what is learned of `deck` until it is let go of.
+    /// The exam of `course`, one at a time, holds what is learned of `deck` until it is let go of.
     ///
     /// # Errors
     ///
     /// What it waits for: "The exam waits: {why}."
     fn sits(&self, course: &str, deck: &str) -> Result<Holding, String>;
-    /// `body`, a study of `course`, called `title`, for `deck`, run to its end on this thread or its crew's; `until` ends it with
+    /// `body`, a study of `course`, one of a deck and of a course at a time, called `title`, for `deck`, run to its end on this thread or its crew's; `until` ends it with
     /// whoever began it.
     fn studies(&self, course: &str, title: &str, deck: &str, until: &Until, body: Body) -> Studied;
 }

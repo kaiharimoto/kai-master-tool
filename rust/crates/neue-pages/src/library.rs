@@ -447,6 +447,7 @@ pub(crate) fn gone(app: &mut App, id: &str) {
 /// list ([`crate::tools::forget_deck`]), its guide with it, and that guide on the person's site.
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
+    crate::seminars::forget_deck(app, id);
     shelf::forget(app, id);
     crate::site::forget_deck(app, id);
     let Some(root) = &app.folder else { return };

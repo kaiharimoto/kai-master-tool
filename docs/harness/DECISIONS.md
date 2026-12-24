@@ -845,3 +845,35 @@ decisions are at the top of each section, each with its date (UTC).
 - **The Rust release's workflow stands in `.github/workflows/`**, started by hand alone. Without `publish` it releases nothing, and it
   reaches `main`, from where it can be started, with the next Kotlin release.
 - **Every deletion of a deck goes through `deckGone`**, in CLAUDE.md now that it ships.
+- **A small slice is read by the lead when the reviewers have a queue** (24 December): Test scores' questions, B446's mend. Whoever
+  reads it says so to the reviewer who had it next.
+- **B447, B448 and B449 go into the Kotlin release after 1.3.4**, once critic A has read them: Ai's late answer on a new duel, its first
+  turn in one, and the open deck its cues name.
+- **A drive that comes back changed by another computer stands as it is** (B550): the deck on the builder is kept beside it, and
+  settings and events changed here meanwhile are let go of, and said. Writing over the other computer's work was the fault.
+- **The redesigns' commits are not read with R7.8f.** Reviewer B reads its own commit, and the lead takes that one by itself; what
+  stands before it on `usability/practice` waits on its branch until the rewrite is complete.
+- **A record the 30-day law judges by that is there and does not read refuses the change**, in both apps, as the inbox's lock holds
+  in that case. A crew's write that is not found is refused at Keep.
+- **The rules the last Kotlin release needs go into the next one** (24 December): no offer of 2.0.0 to a device that cannot run it, and
+  what such a person reads. The two weeks R8 asks for then run while the rest is finished. The note that a new build is coming stays
+  for the last one.
+- **A package of Ai's code whose example does not run is refused** (B717), in both apps, before that slice joins.
+- **`duel_opponent` never refuses the person's own deck** (B449): refusing would tell Ai which deck is on the table. It answers the
+  same of every deck, and the search does not read the list.
+- **What Kotlin's sync has agreed is taken over at the first start.** Left behind, every desk would come back as a new device and decks
+  deleted on it since would return.
+- **Every Rust build is held to what the newest Kotlin releases store** (`cargo xtask stored --against`), in `rust.yml` and in the
+  release's own workflow.
+- **`watch_video` is answered once**, by the World's builder's way (`tools/helpers.rs`), which a stop can end. The study's session had
+  written its own; it is not in the tree.
+- **The host's look through their own Deck in the Lounge goes in switched on**, as a commit of its own, and the log tells the other
+  player. Reviewer A holds it to be right.
+- **A number vouches only where the package's own example answered a number** that a test holds to the app's own maths. Else the guide
+  says it was not checked a second way.
+- **No tag of somebody else's is trusted in what builds a release**: the outside actions and Emscripten's tools stand by their commit,
+  each compared with the commit CI's logs name for the tag, and every installer is held to the sum its own job handed on.
+- **Nothing answered Ai's panel on a phone in Rust**, and no session had it. It is R7.8h now. The windows of the study and of the lab
+  stood apart from what they begin: R7.8i and R7.8j.
+- **Zen on a very large screen without a graphics card stays slow for now** (B703, 5 to 6 frames a second at 3840 by 2160). Buttons
+  with nothing behind them come first.

@@ -1,0 +1,951 @@
+//! The Lounge's rooms (`LoungeServerTest` and `LoungeMatchFlowTest`, without their sockets): who is let in, what is dealt,
+//! and what each is sent. Whole duels of random moves are played from two seats before two watchers, and every byte sent is
+//! read for a card its reader has not seen.
+
+#![allow(clippy::unwrap_used)]
+
+use std::cell::Cell;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use neue_core::board::board_card::CardPosition;
+use neue_core::duel::action::{
+    Answer, Chat as Chats, Draw, DuelAction, GoFirst, Lp, Move, OpeningRoll, Place, Position,
+};
+use neue_core::duel::log::DuelGame;
+use neue_core::duel::lounge::lounge_wire::{
+    self, AiSeat, AskAi, Check, Close, Create, DeckDelete, DeckGet, DeckSave, Enter, Hi, Kick, LoungeWire, Ready,
+    RoomSet, Said, Say, Side, Siding, Sit, Table,
+};
+use neue_core::duel::net::duel_wire::{Intent, TakeBack, Update, Wire};
+use neue_core::duel::state::{PileKind, ZoneKind};
+use neue_core::duel::verbs::{CardKind, DuelCardInfo, DuelCatalog};
+use neue_core::duel::view::ViewCard;
+use neue_core::model::deck::Deck;
+use neue_pages::lounge::host::{Around, HOST, LoungeHost, Rules};
+use neue_profile::DataRoot;
+
+/// Cards named by their own numbers, so one search finds either; `9…` is an Extra Deck monster.
+struct Named;
+
+impl DuelCatalog for Named {
+    fn info(&self, code: i32) -> Option<DuelCardInfo> {
+        let kind = if code >= 90_000_000 { CardKind::ExtraMonster } else { CardKind::Monster };
+        Some(DuelCardInfo::new(&format!("Made up {code}"), kind))
+    }
+}
+
+fn mixed(n: u64) -> u64 {
+    let mut z = n.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    (z ^ (z >> 27)) ^ (z >> 31)
+}
+
+/// Another number each time it is asked, as the system's own chance is.
+fn chance() -> u64 {
+    static ASKED: AtomicU64 = AtomicU64::new(1);
+    mixed(ASKED.fetch_add(1, Ordering::SeqCst))
+}
+
+struct Lounge {
+    host: LoungeHost,
+    now: Cell<i64>,
+    /// What each connection has heard and nobody read yet; whether it was let go of.
+    heard: BTreeMap<u64, Vec<LoungeWire>>,
+    shut: HashSet<u64>,
+    legal: bool,
+    /// Another number for other rules, and how many decks were held to them.
+    mark: u64,
+    checked: Cell<usize>,
+    _dir: tempfile::TempDir,
+    root: DataRoot,
+}
+
+const ASH: u64 = 1;
+const MIRA: u64 = 2;
+const KIM: u64 = 3;
+const LEE: u64 = 4;
+
+impl Lounge {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = DataRoot::open_at(&dir.path().join("data")).unwrap();
+        let host = LoungeHost::new(Some(root.clone()), chance);
+        let (heard, shut) = (BTreeMap::new(), HashSet::new());
+        Lounge {
+            host,
+            now: Cell::new(1_700_000_000_000),
+            heard,
+            shut,
+            legal: false,
+            mark: 0,
+            checked: Cell::new(0),
+            _dir: dir,
+            root,
+        }
+    }
+
+    fn with(&mut self, does: impl FnOnce(&mut LoungeHost, &Around<'_>)) {
+        let checked = &self.checked;
+        let one = |deck: &Deck| -> Vec<String> {
+            checked.set(checked.get() + 1);
+            deck.main.iter().filter(|id| id.0 == 13).map(|_| "Unlucky is Forbidden".to_string()).collect()
+        };
+        let rules: Option<Rules<'_>> = self.legal.then_some(("TCG", &one));
+        self.now.set(self.now.get() + 1);
+        does(&mut self.host, &Around { now: self.now.get(), catalog: &Named, cards: None, rules, mark: self.mark });
+        for (to, wire) in self.host.told() {
+            match wire {
+                Some(wire) => self.heard.entry(to).or_default().push(wire),
+                None => drop(self.shut.insert(to)),
+            }
+        }
+        assert_eq!(self.host.unsaid, Vec::<String>::new());
+    }
+
+    /// Said by a connection, as its browser writes it.
+    fn say(&mut self, who: u64, wire: &LoungeWire) {
+        let wire = lounge_wire::decode(&lounge_wire::encode(wire).unwrap()).unwrap();
+        self.with(|host, around| host.hear(who, wire, around));
+    }
+
+    /// Time goes by, a tick every five seconds, as the app's clock ticks.
+    fn wait(&mut self, seconds: i64) {
+        for _ in 0..seconds / 5 {
+            self.now.set(self.now.get() + 5_000);
+            self.with(LoungeHost::tick);
+        }
+    }
+
+    fn took(&mut self, who: u64) -> Vec<LoungeWire> {
+        self.heard.remove(&who).unwrap_or_default()
+    }
+
+    /// The last message of a kind heard, all before it passed over.
+    fn last<T>(&mut self, who: u64, of: impl Fn(LoungeWire) -> Option<T>) -> T {
+        self.took(who).into_iter().filter_map(of).next_back().expect("it was heard")
+    }
+
+    fn refusal(&mut self, who: u64, wire: &LoungeWire) -> String {
+        self.took(who);
+        self.say(who, wire);
+        self.last(who, |w| match w {
+            LoungeWire::Refused(r) => Some(r.reason),
+            LoungeWire::Table(Table { wire: Wire::Refused(r) }) => Some(r.reason),
+            _ => None,
+        })
+    }
+
+    fn joins(&mut self, who: u64, nick: &str) -> (String, String) {
+        self.back(who, nick, None)
+    }
+
+    fn back(&mut self, who: u64, nick: &str, token: Option<&str>) -> (String, String) {
+        self.say(who, &hi(nick, token));
+        self.last(who, |w| if let LoungeWire::Welcome(w) = w { Some((w.you, w.token)) } else { None })
+    }
+
+    fn deck(&mut self, who: u64, text: &str) -> String {
+        self.say(
+            who,
+            &LoungeWire::DeckSave(DeckSave { id: None, name: "One".into(), text: text.into(), library: None }),
+        );
+        self.last(who, |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None })
+    }
+
+    fn room(&self) -> String {
+        self.host.lounge.rooms[0].id.clone()
+    }
+
+    fn game(&self) -> &DuelGame {
+        self.host.duel(&self.room()).expect("a duel is on")
+    }
+
+    /// Two at the table of a room and two watching, everyone's decks brought.
+    fn table(&mut self) -> [String; 2] {
+        for (who, nick) in [(ASH, "Ash"), (MIRA, "Mira"), (KIM, "Kim"), (LEE, "Lee")] {
+            self.joins(who, nick);
+        }
+        self.say(ASH, &LoungeWire::Create(Create { name: "Locals".into() }));
+        let room = self.room();
+        for who in [MIRA, KIM, LEE] {
+            self.say(who, &LoungeWire::Enter(Enter { room: Some(room.clone()) }));
+        }
+        self.say(ASH, &LoungeWire::Sit(Sit { seat: 0 }));
+        self.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
+        [self.deck(ASH, &deck(1)), self.deck(MIRA, &deck(2))]
+    }
+
+    fn deals(&mut self, decks: &[String; 2]) {
+        self.say(ASH, &LoungeWire::Ready(Ready { deck: decks[0].clone() }));
+        self.say(MIRA, &LoungeWire::Ready(Ready { deck: decks[1].clone() }));
+    }
+
+    fn does(&mut self, who: u64, actions: Vec<DuelAction>) {
+        self.say(who, &LoungeWire::Table(Table { wire: Wire::Intent(Intent::new(1, actions, false)) }));
+    }
+
+    /// Both roll until one wins, who goes first.
+    fn opens(&mut self) {
+        while self.game().state.opening.as_ref().is_some_and(|o| o.winner.is_none()) {
+            for (who, seat) in [(ASH, 0), (MIRA, 1)] {
+                self.does(who, vec![DuelAction::OpeningRoll(OpeningRoll { seat, values: vec![], toss: None })]);
+            }
+        }
+        let seat = self.game().state.opening.as_ref().unwrap().winner.unwrap();
+        let who = if seat == 0 { ASH } else { MIRA };
+        self.does(who, vec![DuelAction::GoFirst(GoFirst { seat, first: true })]);
+    }
+}
+
+fn hi(nick: &str, token: Option<&str>) -> LoungeWire {
+    LoungeWire::Hi(Hi { nick: nick.into(), token: token.map(str::to_string), proto: lounge_wire::PROTO })
+}
+
+/// Forty cards, fifteen of the Extra Deck and five of the Side Deck, each once and of its own number.
+fn deck(of: i32) -> String {
+    let list = |from: i32, n: i32| (0..n).map(|i| (from + of * 1000 + i).to_string()).collect::<Vec<_>>().join("\n");
+    format!("#main\n{}\n#extra\n{}\n!side\n{}\n", list(10_000_000, 40), list(90_000_000, 15), list(20_000_000, 5))
+}
+
+fn update(wire: LoungeWire) -> Option<Update> {
+    if let LoungeWire::Table(Table { wire: Wire::Update(u) }) = wire { Some(u) } else { None }
+}
+
+// ---- the duel, and who sees what of it
+
+/// The numbers of the cards a reader may see on the table as it is, by where they lie and nothing else: what is face-up, a
+/// seat's own hand, Extra Deck and Set cards. A watcher of a room that is not kept to the public table sees all of it, the
+/// Decks' order too: that is the Lounge's own rule (`docs/SECURITY.md`).
+fn may_see(game: &DuelGame, reader: Option<i32>, everything: bool) -> HashSet<i32> {
+    let s = &game.state;
+    if everything {
+        return s.cards.values().map(|card| card.code).collect();
+    }
+    let mut out = HashSet::new();
+    let undecided = s.opening.as_ref().is_some_and(|o| o.first.is_none());
+    for seat in 0..2 {
+        let own = reader == Some(seat);
+        let theirs = s.seat(seat).unwrap();
+        for kind in [PileKind::Hand, PileKind::Extra, PileKind::Gy, PileKind::Banished] {
+            for uid in theirs.pile(kind).iter() {
+                let card = s.card(*uid).unwrap();
+                let private = matches!(kind, PileKind::Hand | PileKind::Extra);
+                if if private { own && !(undecided && kind == PileKind::Hand) } else { own || card.pos.face_up() } {
+                    out.insert(card.code);
+                }
+            }
+        }
+    }
+    let zones = |seat| {
+        let t = s.seat(seat).unwrap();
+        t.monsters.iter().chain(t.spells.iter()).chain([&t.field]).copied()
+    };
+    for uid in zones(0).chain(zones(1)).chain(s.emz.iter().copied()).flatten() {
+        let card = s.card(uid).unwrap();
+        if card.pos.face_up() || reader == Some(card.controller) {
+            out.insert(card.code);
+        }
+    }
+    out
+}
+
+/// Every card's number in a message: the decks' own, not a veil's.
+fn numbers(wire: &LoungeWire) -> HashSet<i32> {
+    let text = lounge_wire::encode(wire).unwrap();
+    let runs = text.split(|c: char| !c.is_ascii_digit()).filter(|run| {
+        run.len() == 8
+            && ["1000", "9000", "2000"].iter().any(|of| run.starts_with(of))
+            && matches!(&run[4..6], "10" | "20")
+    });
+    runs.map(|run| run.parse().unwrap()).collect()
+}
+
+fn pick<T>(from: &[T], at: u64) -> Option<&T> {
+    from.get(usize::try_from(at % u64::try_from(from.len().max(1)).unwrap()).unwrap())
+}
+
+/// Something a player might do, by what their browser shows them.
+fn something(seat: i32, view: &Update, n: u64) -> DuelAction {
+    let mine = &view.view.seats[usize::try_from(seat).unwrap()];
+    let index = i32::try_from(n >> 40 & 3).unwrap();
+    let hand = |at: u64| pick(&mine.hand, at).map_or(1, |c| c.reference);
+    let board: Vec<&ViewCard> = mine.monsters.iter().chain(&mine.spells).flatten().collect();
+    let on_board = pick(&board, n >> 8).map_or(1, |c| c.reference);
+    let to = |uid, to, pos| DuelAction::Move(Move { uid, to, pos, how: None, over: false });
+    let pile = |kind| Place::pile(seat, kind, None);
+    match n % 16 {
+        0 | 1 => DuelAction::Draw(Draw { seat, n: 1 }),
+        2 | 3 => {
+            let down = Some(CardPosition::FaceDownDef);
+            to(hand(n >> 8), Place::zone(seat, ZoneKind::Monster, index), down)
+        }
+        4 => to(hand(n >> 8), Place::zone(seat, ZoneKind::Monster, index), Some(CardPosition::FaceUpAtk)),
+        5 => to(hand(n >> 8), Place::zone(seat, ZoneKind::Spell, index), Some(CardPosition::FaceDownAtk)),
+        6 => to(hand(n >> 8), pile(PileKind::Gy), None),
+        7 => to(on_board, pile(PileKind::Gy), None),
+        8 => to(on_board, pile(PileKind::Hand), None),
+        9 => to(hand(n >> 8), pile(PileKind::Deck), None),
+        10 => DuelAction::Position(Position { uid: on_board, pos: CardPosition::FaceUpAtk }),
+        11 => DuelAction::Chat(Chats { seat, text: "well played".into() }),
+        12 => DuelAction::Lp(Lp { seat, delta: -100, set: None }),
+        13 => DuelAction::Answer(Answer { seat, respond: n >> 8 & 1 == 0 }),
+        14 => {
+            let extra = pick(&mine.extra, n >> 8).map_or(1, |c| c.reference);
+            to(extra, Place::zone(seat, ZoneKind::Monster, index), Some(CardPosition::FaceUpAtk))
+        }
+        _ => DuelAction::EndTurn,
+    }
+}
+
+#[test]
+fn nobody_is_sent_a_card_they_have_not_seen() {
+    let rounds = [(1, false), (2, true), (3, true), (4, true)];
+    let played =
+        rounds.map(|(round, public_only)| std::thread::spawn(move || a_duel_of_random_moves(round, public_only)));
+    let moves: usize = played.map(|round| round.join().unwrap()).iter().sum();
+    assert!(moves > 1000, "only {moves} moves were made");
+}
+
+/// A duel stirred by `round`, every byte of it read; how many moves were made.
+fn a_duel_of_random_moves(round: u64, public_only: bool) -> usize {
+    let mut moves = 0;
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.with(|host, around| host.host_joins(9, "kai", around));
+    l.say(9, &LoungeWire::RoomSet(RoomSet { public_only: Some(public_only), ..set(&l.room()) }));
+    l.heard.clear();
+    let watchers = !public_only;
+    let readers = [(ASH, Some(0), false), (MIRA, Some(1), false), (KIM, None, watchers), (LEE, None, watchers)];
+    let mut seen: Vec<HashSet<i32>> = vec![HashSet::new(); 4];
+    let mut views: BTreeMap<u64, Update> = BTreeMap::new();
+    // Who was ever shown a card of the first seat's hand.
+    let mut shown = [false; 4];
+    // Whoever has been shown a card may be told of it again; nobody else is, in any message.
+    let mut read = |l: &mut Lounge, views: &mut BTreeMap<u64, Update>| {
+        for (((who, seat, everything), seen), hand) in readers.iter().zip(&mut seen).zip(&mut shown) {
+            if let Some(game) = l.host.duel(&l.room()) {
+                seen.extend(may_see(game, *seat, *everything));
+            }
+            for wire in l.took(*who) {
+                let more: Vec<i32> = numbers(&wire).difference(seen).copied().collect();
+                assert!(more.is_empty(), "{who} was sent {more:?} of {wire:?}");
+                if let Some(update) = update(wire) {
+                    *hand |= update.view.seats[0].hand.iter().any(|c| c.code.is_some());
+                    views.insert(*who, update);
+                }
+            }
+        }
+    };
+    l.deals(&decks);
+    read(&mut l, &mut views);
+    l.opens();
+    read(&mut l, &mut views);
+    for step in 0..600_u64 {
+        let n = mixed(round * 10_000 + step);
+        let (who, seat) = if (n >> 60).is_multiple_of(4) { (MIRA, 1) } else { (ASH, 0) };
+        let (who, seat) = if l.game().state.active == 0 { (who, seat) } else { (3 - who, 1 - seat) };
+        let was = l.game().cursor;
+        let action = something(seat, &views[&who], n);
+        l.does(who, vec![action]);
+        moves += usize::from(l.game().cursor != was);
+        read(&mut l, &mut views);
+        if step % 97 == 0 {
+            // A watcher walks out and in, and is sent the whole table again.
+            l.say(LEE, &LoungeWire::Enter(Enter { room: None }));
+            l.say(LEE, &LoungeWire::Enter(Enter { room: Some(l.room()) }));
+            read(&mut l, &mut views);
+        }
+    }
+    assert_eq!(shown, [true, false, watchers, watchers], "and each does see what is theirs to see");
+    moves
+}
+
+fn set(room: &str) -> RoomSet {
+    RoomSet { room: room.into(), ai: None, public_only: None, best_of: None, legal_only: None, ai_strength: None }
+}
+
+#[test]
+fn a_watcher_moves_nothing_and_a_player_only_what_is_theirs() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    let draw = |seat| {
+        LoungeWire::Table(Table {
+            wire: Wire::Intent(Intent::new(1, vec![DuelAction::Draw(Draw { seat, n: 1 })], false)),
+        })
+    };
+    assert!(l.refusal(ASH, &draw(0)).starts_with("No duel is on"));
+    l.deals(&decks);
+    l.opens();
+    let was = l.game().cursor;
+    assert_eq!(l.refusal(KIM, &draw(0)), "Sit down to play");
+    let theirs = l.game().state.seat(0).unwrap().hand[0];
+    let steal = Move { uid: theirs, to: Place::pile(1, PileKind::Hand, None), pos: None, how: None, over: false };
+    let wire = Wire::Intent(Intent::new(2, vec![DuelAction::Move(steal)], true));
+    l.refusal(MIRA, &LoungeWire::Table(Table { wire }));
+    assert_eq!(l.game().cursor, was);
+    assert!(l.refusal(KIM, &LoungeWire::End).starts_with("Only a player at the table"));
+}
+
+#[test]
+fn a_move_is_taken_back_only_by_the_others_word_and_everyone_reads_the_log_again() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    let seat = l.game().state.active;
+    let (who, other) = if seat == 0 { (ASH, MIRA) } else { (MIRA, ASH) };
+    l.does(who, vec![DuelAction::Lp(Lp { seat, delta: -700, set: None })]);
+    l.does(other, vec![DuelAction::Chat(Chats { seat: 1 - seat, text: "sure?".into() })]);
+    let life = |l: &Lounge| l.game().state.seat(seat).unwrap().lp;
+    let take = |ask, yes| LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask, yes }) });
+    l.say(who, &take(true, false));
+    assert_eq!(l.last(other, update).take_back_from, Some(seat));
+    l.took(who);
+    l.say(other, &take(false, false));
+    let no = l
+        .took(who)
+        .into_iter()
+        .any(|w| matches!(w, LoungeWire::Table(Table { wire: Wire::Refused(r) }) if r.reason.contains("would rather")));
+    assert!(no && life(&l) == 7300);
+    l.say(who, &take(true, false));
+    l.took(KIM);
+    l.say(other, &take(false, true));
+    assert_eq!(life(&l), 8000);
+    // What a watcher has of the log, with what it was sent now, is the log.
+    let told = l.last(KIM, update);
+    let cursor = i32::try_from(l.game().cursor).unwrap();
+    assert_eq!((told.cursor, told.lines.last().unwrap().i), (cursor, cursor - 1));
+    assert!(
+        told.lines.iter().any(|line| line.text.contains("sure?")),
+        "the word said since is sent again: {:?}",
+        told.lines
+    );
+}
+
+// ---- the end, and a match
+
+fn life(seat: i32, to: i32) -> DuelAction {
+    DuelAction::Lp(Lp { seat, delta: 0, set: Some(to) })
+}
+
+#[test]
+fn an_end_stands_a_while_before_it_is_written_down_and_a_slip_is_taken_back() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    l.does(ASH, vec![life(0, 0)]);
+    let words = |l: &mut Lounge| l.took(KIM).into_iter().filter_map(said).map(|s| s.text).collect::<Vec<_>>();
+    assert!(words(&mut l).iter().any(|w| w.starts_with("The game is over. If that was a slip")));
+    l.wait(5);
+    assert!(l.host.results.is_empty());
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    l.wait(60);
+    assert!(l.host.results.is_empty(), "it never ended");
+    l.does(MIRA, vec![life(1, 0)]);
+    l.wait(15);
+    let result = l.host.results.pop().unwrap();
+    assert_eq!((result.kind.as_deref(), result.winner), (Some("lounge"), Some(0)));
+    l.wait(60);
+    l.say(ASH, &LoungeWire::End);
+    assert!(l.host.results.is_empty(), "it is written down once");
+    let (name, game) = l.host.kept.pop().unwrap();
+    assert_eq!((name.as_str(), game.header.id), ("Lounge \u{b7} Locals \u{b7} Ash v Mira", result.id));
+    // The seats choose again; nothing was dealt, so nothing is kept.
+    l.say(ASH, &LoungeWire::End);
+    assert!(l.host.kept.is_empty() && !l.host.lounge.rooms[0].playing);
+}
+
+fn said(wire: LoungeWire) -> Option<Said> {
+    if let LoungeWire::Said(said) = wire { Some(said) } else { None }
+}
+
+fn siding(wire: LoungeWire) -> Option<Siding> {
+    if let LoungeWire::Siding(s) = wire { Some(s) } else { None }
+}
+
+#[test]
+fn a_match_sides_between_its_games_and_the_loser_chooses() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    let room = l.room();
+    l.say(ASH, &LoungeWire::RoomSet(RoomSet { best_of: Some(3), ..set(&room) }));
+    l.deals(&decks);
+    l.opens();
+    l.does(ASH, vec![life(0, 0)]);
+    l.took(ASH);
+    l.wait(15);
+    assert!(l.host.duel(&room).is_none(), "the table is put away");
+    let mine = l.last(ASH, siding);
+    let theirs = l.last(MIRA, siding);
+    assert_eq!((mine.game, mine.choose, theirs.choose, mine.side.len()), (2, true, false, 5));
+    let side = |s: &Siding, first| {
+        let (mut main, mut side) = (s.main.clone(), s.side.clone());
+        std::mem::swap(&mut main[0], &mut side[0]);
+        LoungeWire::Side(Side { main, extra: s.extra.clone(), side, first })
+    };
+    let LoungeWire::Side(mut wrong) = side(&mine, None) else { unreachable!() };
+    wrong.main[3] = 12_345_678;
+    assert!(!l.refusal(ASH, &LoungeWire::Side(wrong)).is_empty(), "a card of nobody's");
+    // Whoever comes back while siding is asked again.
+    let was = side(&theirs, None);
+    l.say(MIRA, &was);
+    l.say(ASH, &side(&mine, Some(false)));
+    let game = l.game();
+    assert_eq!((game.header.first, game.header.opening_roll), (1, false), "the loser put the other first");
+    assert_eq!(game.header.seats[0].main.iter().filter(|c| **c / 10_000_000 == 2).count(), 1);
+    l.does(ASH, vec![life(0, 0)]);
+    l.wait(15);
+    let words: Vec<String> = l.took(KIM).into_iter().filter_map(said).map(|s| s.text).collect();
+    assert!(words.iter().any(|w| w.contains("Mira")), "{words:?}");
+    assert_eq!(l.host.results.len(), 2);
+    assert!(l.host.duel(&room).is_some(), "the last game stays on the table until it is ended");
+    l.say(MIRA, &LoungeWire::End);
+    assert_eq!((l.host.kept.len(), l.host.lounge.rooms[0].score.clone()), (2, None));
+}
+
+// ---- who is here
+
+#[test]
+fn a_dropped_player_comes_back_to_their_seat_by_their_token() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    let (_, token) = l.back(11, "Pat", None);
+    l.deals(&decks);
+    l.opens();
+    let room = l.room();
+    l.with(|host, around| host.gone(ASH, around));
+    assert!(l.refusal(KIM, &LoungeWire::Sit(Sit { seat: 0 })).contains("waits for Ash"));
+    assert!(l.refusal(12, &hi("Ash", None)).contains("already called Ash"));
+    // Another's token is another's place.
+    let (pat, _) = l.back(12, "", Some(&token));
+    assert_eq!(l.host.lounge.member(&pat).unwrap().nick, "Pat");
+    assert!(l.shut.contains(&11), "one connection each");
+    assert!(l.host.lounge.rooms[0].seats[0].held_until.is_some());
+    l.wait(200);
+    assert!(l.host.lounge.rooms[0].seats[0].empty() && l.host.duel(&room).is_some());
+    l.say(KIM, &LoungeWire::Sit(Sit { seat: 0 }));
+    l.took(KIM);
+    l.does(KIM, vec![DuelAction::Chat(Chats { seat: 0, text: "mine now".into() })]);
+    assert!(l.last(KIM, update).view.seats[0].hand.iter().all(|c| c.code.is_some()), "with the hand it holds");
+}
+
+#[test]
+fn whoever_is_away_long_enough_leaves_their_name_and_place() {
+    let mut l = Lounge::new();
+    for n in 0..16 {
+        l.joins(n, &format!("Friend {n}"));
+    }
+    assert_eq!(l.refusal(20, &hi("One more", None)), "The Lounge is full");
+    for n in 0..16 {
+        l.with(|host, around| host.gone(n, around));
+    }
+    l.wait(170);
+    assert_eq!(l.host.lounge.members.len(), 16, "a page that comes back by itself finds its place");
+    l.wait(15);
+    assert!(l.host.lounge.members.is_empty());
+    l.joins(20, "Friend 3");
+}
+
+#[test]
+fn a_seat_in_a_duel_is_kept_as_long_as_it_is_held() {
+    let mut l = Lounge::new();
+    let (ash, token) = l.joins(ASH, "Ash");
+    let decks = l.table_with_ash_here();
+    l.deals(&decks);
+    l.with(|host, around| host.gone(ASH, around));
+    l.wait(175);
+    assert_eq!(l.host.lounge.seat_of(&ash).map(|(_, seat)| seat), Some(0));
+    assert_eq!(l.back(5, "", Some(&token)).0, ash);
+    l.wait(600);
+    assert_eq!(l.host.lounge.seat_of(&ash).map(|(_, seat)| seat), Some(0), "and once back it is theirs");
+}
+
+impl Lounge {
+    /// [`Lounge::table`], with Ash let in already.
+    fn table_with_ash_here(&mut self) -> [String; 2] {
+        self.joins(MIRA, "Mira");
+        self.say(ASH, &LoungeWire::Create(Create { name: "Locals".into() }));
+        self.say(MIRA, &LoungeWire::Enter(Enter { room: Some(self.room()) }));
+        self.say(ASH, &LoungeWire::Sit(Sit { seat: 0 }));
+        self.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
+        [self.deck(ASH, &deck(1)), self.deck(MIRA, &deck(2))]
+    }
+}
+
+#[test]
+fn one_connection_is_one_member() {
+    let mut l = Lounge::new();
+    let (first, _) = l.joins(1, "Ash");
+    let (second, _) = l.joins(1, "Bea");
+    let online = |l: &Lounge, id: &str| l.host.lounge.member(id).is_some_and(|m| m.online);
+    assert!(!online(&l, &first) && online(&l, &second));
+    l.with(|host, around| host.gone(1, around));
+    assert!(!online(&l, &second));
+}
+
+#[test]
+fn a_stranger_and_another_version_are_told_so() {
+    let mut l = Lounge::new();
+    assert_eq!(l.refusal(1, &LoungeWire::Decks), "Say hi first");
+    l.say(1, &LoungeWire::Hi(Hi { nick: "Ash".into(), token: None, proto: 0 }));
+    assert!(matches!(&l.took(1)[..], [LoungeWire::Rejected(r)] if r.reason.contains("another version")));
+    assert!(l.shut.contains(&1));
+}
+
+#[test]
+fn the_host_sends_someone_away_and_their_token_with_them() {
+    let mut l = Lounge::new();
+    l.with(|host, around| host.host_joins(9, " ", around));
+    assert_eq!(l.host.lounge.member(HOST).unwrap().nick, "kai");
+    let (ash, token) = l.joins(ASH, "Ash");
+    let (_, _) = l.joins(MIRA, "Mira");
+    assert!(l.refusal(MIRA, &LoungeWire::Kick(Kick { who: ash.clone() })).contains("Only kai"));
+    l.say(9, &LoungeWire::Kick(Kick { who: ash.clone() }));
+    assert!(l.took(ASH).iter().any(|w| matches!(w, LoungeWire::Rejected(_))) && l.shut.contains(&ASH));
+    assert_ne!(l.back(5, "Ash", Some(&token)).0, ash, "a token let go of is nobody's");
+}
+
+#[test]
+fn guests_are_known_again_when_the_app_was_closed_and_their_tokens_are_kept_as_hashes() {
+    let mut l = Lounge::new();
+    let (ash, token) = l.joins(ASH, "Ash");
+    let deck = l.deck(ASH, &deck(1));
+    l.with(LoungeHost::close);
+    assert!(matches!(&l.took(ASH)[..], [.., LoungeWire::Rejected(r)] if r.reason == "kai closed the Lounge"));
+    let file = String::from_utf8(l.root.read("lounge/members.json").unwrap()).unwrap();
+    assert!(file.contains(&ash) && !file.contains(&token));
+    l.host = LoungeHost::new(Some(l.root.clone()), chance);
+    assert_eq!(l.back(1, "", Some(&token)).0, ash);
+    l.say(1, &LoungeWire::DeckGet(DeckGet { id: deck }));
+    assert!(l.took(1).iter().any(|w| matches!(w, LoungeWire::Deck(_))));
+    // A list this version cannot read is left as it is.
+    l.root.write("lounge/members.json", b"{\"newer\":1}").unwrap();
+    let mut again = LoungeHost::new(Some(l.root.clone()), chance);
+    assert_eq!(std::mem::take(&mut again.unsaid).len(), 1);
+    l.host = again;
+    l.joins(2, "Mira");
+    assert_eq!(l.root.read("lounge/members.json").unwrap(), b"{\"newer\":1}");
+}
+
+#[test]
+fn guests_without_a_deck_make_room_and_the_list_never_grows_without_end() {
+    let mut l = Lounge::new();
+    l.joins(1, "Keeps");
+    l.deck(1, &deck(1));
+    for n in 0..230 {
+        l.joins(2, &format!("G{n}"));
+        l.wait(185);
+    }
+    let file = String::from_utf8(l.root.read("lounge/members.json").unwrap()).unwrap();
+    assert_eq!(file.matches("\"token\"").count(), 200);
+    assert!(file.contains("Keeps"));
+}
+
+// ---- decks
+
+#[test]
+fn a_deck_is_kept_checked_changed_and_deleted_by_whoever_it_is_of() {
+    let mut l = Lounge::new();
+    l.legal = true;
+    l.joins(ASH, "Ash");
+    l.joins(MIRA, "Mira");
+    let id = l.deck(ASH, "#main\n13\n7\n#extra\n!side\n");
+    l.say(ASH, &LoungeWire::Decks);
+    let list = |l: &mut Lounge, who| l.last(who, |w| if let LoungeWire::DeckList(d) = w { Some(d) } else { None });
+    let shown = list(&mut l, ASH);
+    assert_eq!((shown.rules.as_str(), shown.decks[0].main, shown.decks[0].legal), ("TCG", 2, false));
+    let save = |id: Option<&str>, text: &str| {
+        LoungeWire::DeckSave(DeckSave {
+            id: id.map(str::to_string),
+            name: "Two".into(),
+            text: text.into(),
+            library: Some("mine".into()),
+        })
+    };
+    // Another's id is no id of one's own: it is a new deck, and the other's stays.
+    l.say(MIRA, &save(Some(&id), "#main\n8\n"));
+    l.say(ASH, &save(Some(&id), "#main\n9\n"));
+    let kept = |l: &mut Lounge, who| list(l, who).decks;
+    assert_ne!(kept(&mut l, MIRA)[0].id, id);
+    let ours = kept(&mut l, ASH);
+    assert_eq!((ours.len(), ours[0].name.as_str(), ours[0].main), (1, "Two", 1));
+    let file = l.root.read(&format!("lounge/decks/{}/{id}.json", l.host.lounge.members[0].id)).unwrap();
+    assert!(!String::from_utf8(file).unwrap().contains("mine"), "only the host names a library deck");
+    for id in ["", "../members", "a/b", "..", "members.json"] {
+        assert_eq!(l.refusal(ASH, &LoungeWire::DeckGet(DeckGet { id: id.into() })), "That deck is gone");
+        l.say(ASH, &LoungeWire::DeckDelete(DeckDelete { id: id.into() }));
+    }
+    assert!(l.root.read("lounge/members.json").is_ok());
+    l.say(ASH, &LoungeWire::Check(Check { text: "nothing".into() }));
+    let checked = l.last(ASH, |w| if let LoungeWire::Checked(c) = w { Some(c.issues) } else { None });
+    assert_eq!(checked, ["This is not a deck yet"]);
+    let flood = format!("#main\n{}", "1001\n".repeat(2000));
+    assert!(l.refusal(ASH, &save(None, &flood)).contains("too large"));
+    l.say(ASH, &LoungeWire::DeckDelete(DeckDelete { id }));
+    assert!(kept(&mut l, ASH).is_empty());
+    for _ in 0..40 {
+        l.deck(ASH, "#main\n9\n");
+    }
+    assert!(l.refusal(ASH, &save(None, "#main\n9\n")).starts_with("You keep 40 decks"));
+}
+
+#[test]
+fn a_room_of_legal_decks_takes_no_other_and_the_hosts_deck_keeps_its_name_in_the_library() {
+    let mut l = Lounge::new();
+    l.legal = true;
+    l.with(|host, around| host.host_joins(9, "kai", around));
+    l.joins(MIRA, "Mira");
+    l.say(9, &LoungeWire::Create(Create { name: "Legal".into() }));
+    let room = l.room();
+    l.say(9, &LoungeWire::RoomSet(RoomSet { legal_only: Some(true), ..set(&room) }));
+    l.say(MIRA, &LoungeWire::Enter(Enter { room: Some(room) }));
+    l.say(9, &LoungeWire::Sit(Sit { seat: 0 }));
+    l.say(MIRA, &LoungeWire::Sit(Sit { seat: 1 }));
+    let bad = l.deck(MIRA, &format!("13\n{}", deck(1)).replace("13\n#main\n", "#main\n13\n"));
+    assert_eq!(
+        l.refusal(MIRA, &LoungeWire::Ready(Ready { deck: bad })),
+        "Legal takes only decks legal in TCG: Unlucky is Forbidden"
+    );
+    let good = l.deck(MIRA, &deck(2));
+    let save = DeckSave { id: None, name: "Mine".into(), text: deck(1), library: Some("library-7".into()) };
+    l.say(9, &LoungeWire::DeckSave(save));
+    let mine = l.last(9, |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None });
+    l.say(9, &LoungeWire::Ready(Ready { deck: mine }));
+    l.say(MIRA, &LoungeWire::Ready(Ready { deck: good }));
+    let ids: Vec<Option<String>> = l.game().header.seats.iter().map(|s| s.deck_id.clone()).collect();
+    assert_eq!(ids, [Some("library-7".to_string()), None]);
+    assert!(l.took(MIRA).iter().all(|w| !lounge_wire::encode(w).unwrap().contains("library-7")));
+}
+
+// ---- words
+
+#[test]
+fn what_is_said_stays_where_it_is_said_and_is_there_for_whoever_comes() {
+    let mut l = Lounge::new();
+    l.table();
+    l.joins(5, "Out");
+    for who in [KIM, 5] {
+        l.took(who);
+    }
+    l.say(ASH, &LoungeWire::Say(Say { text: format!("  {}  ", "x".repeat(900)) }));
+    let heard = l.last(KIM, said);
+    assert_eq!((heard.nick.as_str(), heard.text.len()), ("Ash", 500));
+    assert!(!l.took(5).iter().any(|w| matches!(w, LoungeWire::Said(_))), "the lobby does not hear a room");
+    for n in 0..70 {
+        l.say(ASH, &LoungeWire::Say(Say { text: format!("line {n}") }));
+    }
+    l.say(ASH, &LoungeWire::Say(Say { text: "   ".into() }));
+    l.say(5, &LoungeWire::Enter(Enter { room: Some(l.room()) }));
+    let chat = l.last(5, |w| if let LoungeWire::Chat(c) = w { Some(c) } else { None });
+    assert_eq!((chat.lines.len(), chat.lines[59].text.as_str()), (60, "line 69"));
+}
+
+#[test]
+fn ai_is_said_to_be_off_wherever_it_is_asked_for() {
+    let mut l = Lounge::new();
+    l.table();
+    l.with(|host, around| host.host_joins(9, "kai", around));
+    let sit = LoungeWire::AiSeat(AiSeat { seat: 0, on: true, deck: None });
+    assert_eq!(l.refusal(ASH, &sit), "Ai is off on kai's computer");
+    let ask = LoungeWire::AskAi(AskAi { text: "why?".into(), private: false });
+    assert!(l.refusal(ASH, &ask).starts_with("Ai is not on in this room"));
+    l.say(9, &LoungeWire::RoomSet(RoomSet { ai: Some(true), ..set(&l.room()) }));
+    assert_eq!(l.refusal(ASH, &ask), "Ai is off on kai's computer");
+}
+
+#[test]
+fn a_table_nobody_moved_at_is_kept_by_nobody() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.say(ASH, &LoungeWire::End);
+    assert!(l.host.kept.is_empty() && l.host.results.is_empty());
+}
+
+/// A room closed while its duel's end still stands to be taken back: nobody can any more, so it is written down.
+#[test]
+fn a_room_closed_after_its_last_move_writes_the_duel_down() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    l.does(ASH, vec![life(0, 0)]);
+    assert!(l.host.results.is_empty());
+    let room = l.room();
+    assert_eq!(l.refusal(ASH, &LoungeWire::Close(Close { room: room.clone() })), "A duel is on in it");
+    l.with(|host, around| host.host_joins(9, " ", around));
+    l.say(9, &LoungeWire::Close(Close { room }));
+    let result = l.host.results.pop().expect("written down");
+    assert_eq!((result.kind.as_deref(), result.winner), (Some("lounge"), Some(1)));
+    assert_eq!(l.host.kept.pop().expect("its duel").1.header.id, result.id);
+    assert!(l.host.lounge.rooms.is_empty());
+}
+
+// ---- what the reviewer's planted mistakes came through
+
+#[test]
+fn whoever_came_back_stays_and_the_connection_they_left_is_nobodys() {
+    let mut l = Lounge::new();
+    l.joins(MIRA, "Mira");
+    let (ash, token) = l.joins(ASH, "Ash");
+    l.with(|host, around| host.gone(ASH, around));
+    l.wait(100);
+    assert_eq!(l.back(5, "", Some(&token)).0, ash);
+    l.wait(600);
+    assert!(l.host.lounge.member(&ash).is_some_and(|m| m.online), "the count of their absence was let go of");
+    // In again beside the connection they are at: that one is told nothing more, and what it says is nobody's.
+    assert_eq!(l.back(6, "", Some(&token)).0, ash);
+    l.took(MIRA);
+    l.with(|host, around| host.hear(5, LoungeWire::Say(Say { text: "a ghost".into() }), around));
+    assert!(l.took(MIRA).into_iter().find_map(said).is_none());
+    l.with(|host, around| host.gone(5, around));
+    assert!(l.host.lounge.member(&ash).is_some_and(|m| m.online), "nor does its end put them away");
+}
+
+#[test]
+fn a_deck_of_no_cards_or_none_is_not_ready() {
+    let mut l = Lounge::new();
+    l.table();
+    let empty = l.deck(ASH, "#main\n#extra\n90001001\n!side\n");
+    let why = l.refusal(ASH, &LoungeWire::Ready(Ready { deck: empty }));
+    assert_eq!(why, "Bring a deck with a Main Deck");
+    assert!(!l.host.lounge.rooms[0].seats[0].ready);
+}
+
+#[test]
+fn ending_ends_the_match_with_the_duel_and_says_which() {
+    for games in [1, 3] {
+        let mut l = Lounge::new();
+        let decks = l.table();
+        let room = l.room();
+        l.say(ASH, &LoungeWire::RoomSet(RoomSet { best_of: Some(games), ..set(&room) }));
+        l.deals(&decks);
+        l.opens();
+        l.does(ASH, vec![DuelAction::Draw(Draw { seat: 0, n: 1 })]);
+        assert!(l.refusal(KIM, &LoungeWire::End).starts_with("Only a player at the table"));
+        l.say(MIRA, &LoungeWire::End);
+        let words = l.last(KIM, said).text;
+        assert_eq!(words, if games == 1 { "ended the duel" } else { "ended the match" });
+        let at = &l.host.lounge.rooms[0];
+        assert!(!at.playing && at.score.is_none() && l.host.duel(&room).is_none());
+        // It is kept, and is nobody's win.
+        assert_eq!((l.host.kept.len(), l.host.results.iter().filter(|r| r.winner.is_some()).count()), (1, 0));
+        // The next is dealt from the decks brought for it, sided by nobody.
+        l.deals(&decks);
+        assert_eq!(l.game().header.seats[0].main.iter().filter(|c| **c / 10_000_000 == 2).count(), 0);
+    }
+}
+
+/// However often a list is asked for, each deck of it is read and checked once, until it or the rules are others.
+#[test]
+fn a_list_asked_for_again_checks_no_deck_again() {
+    let mut l = Lounge::new();
+    l.legal = true;
+    l.joins(MIRA, "Mira");
+    let deck = |n: i32| DeckSave { id: None, name: format!("Deck {n}"), text: format!("#main\n{n}\n"), library: None };
+    for n in [13, 14, 15] {
+        l.say(MIRA, &LoungeWire::DeckSave(deck(n)));
+    }
+    let list = |l: &mut Lounge| {
+        l.took(MIRA);
+        l.checked.set(0);
+        l.say(MIRA, &LoungeWire::Decks);
+        let list = l.last(MIRA, |w| if let LoungeWire::DeckList(w) = w { Some(w.decks) } else { None });
+        (list, l.checked.get())
+    };
+    let (first, _) = list(&mut l);
+    assert_eq!(first.iter().filter(|d| d.legal).count(), 2);
+    for _ in 0..32 {
+        assert_eq!(list(&mut l), (first.clone(), 0));
+    }
+    // One changed is checked, and it alone, though it is as long as it was and written within the same moment.
+    let forbidden = first.iter().find(|d| !d.legal).unwrap().id.clone();
+    l.checked.set(0);
+    l.say(MIRA, &LoungeWire::DeckSave(DeckSave { id: Some(forbidden.clone()), ..deck(16) }));
+    assert_eq!(l.checked.get(), 1);
+    let (now, none) = list(&mut l);
+    assert!(none == 0 && now.len() == 3 && now.iter().all(|d| d.legal), "{now:?}");
+    // One deleted is off it, with no other checked.
+    l.say(MIRA, &LoungeWire::DeckDelete(DeckDelete { id: forbidden }));
+    let (now, none) = list(&mut l);
+    assert_eq!((now.len(), none), (2, 0));
+    // Other rules: every one again.
+    l.mark += 1;
+    assert_eq!(list(&mut l).1, 2);
+    l.legal = false;
+    assert!(list(&mut l).0.iter().all(|d| d.legal));
+    l.legal = true;
+    assert_eq!(list(&mut l).1, 2);
+}
+
+// ---- what the second planting came through
+
+/// Another's folder is not reached by a name that leads there, to read or to take away.
+#[test]
+fn a_decks_name_leads_to_no_folder_but_its_owners() {
+    let mut l = Lounge::new();
+    let (ash, _) = l.joins(ASH, "Ash");
+    l.joins(MIRA, "Mira");
+    let theirs = l.deck(ASH, "#main\n9\n");
+    let way = format!("../{ash}/{theirs}");
+    assert_eq!(l.refusal(MIRA, &LoungeWire::DeckGet(DeckGet { id: way.clone() })), "That deck is gone");
+    l.say(MIRA, &LoungeWire::DeckDelete(DeckDelete { id: way }));
+    l.say(ASH, &LoungeWire::DeckGet(DeckGet { id: theirs.clone() }));
+    let got = l.last(ASH, |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None });
+    assert_eq!(got, theirs);
+}
+
+/// What someone sent away says after it, before their connection is shut, is nobody's.
+#[test]
+fn whoever_was_sent_away_says_nothing_more() {
+    let mut l = Lounge::new();
+    l.with(|host, around| host.host_joins(9, " ", around));
+    let (ash, _) = l.joins(ASH, "Ash");
+    l.joins(MIRA, "Mira");
+    l.say(9, &LoungeWire::Kick(Kick { who: ash }));
+    l.took(MIRA);
+    let still = LoungeWire::Say(Say { text: "still here".into() });
+    assert_eq!(l.refusal(ASH, &still), "Say hi first");
+    assert!(!l.took(MIRA).into_iter().filter_map(said).any(|s| s.text == "still here"));
+    // Nor is anything more told to them.
+    l.took(ASH);
+    l.say(MIRA, &LoungeWire::Say(Say { text: "hello".into() }));
+    assert!(l.took(ASH).is_empty());
+}
+
+/// Two decks and no fewer begin a duel, and no two are shuffled alike.
+#[test]
+fn a_duel_waits_for_both_and_is_shuffled_by_chance() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    let room = l.room();
+    let mut seeds = HashSet::new();
+    for _ in 0..3 {
+        l.say(ASH, &LoungeWire::Ready(Ready { deck: decks[0].clone() }));
+        assert!(
+            l.host.duel(&room).is_none() && !l.took(KIM).into_iter().filter_map(said).any(|s| s.nick == "The table")
+        );
+        l.say(MIRA, &LoungeWire::Ready(Ready { deck: decks[1].clone() }));
+        seeds.insert(l.game().header.seed);
+        l.opens();
+        l.say(ASH, &LoungeWire::End);
+    }
+    assert!(seeds.len() == 3 && !seeds.contains(&0), "{seeds:?}");
+}
+
+/// One player left at the table is a player at the table: whoever watches does not end their duel.
+#[test]
+fn a_watcher_ends_no_duel_somebody_still_sits_at() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    let room = l.room();
+    l.say(MIRA, &LoungeWire::Stand);
+    assert_eq!(l.host.lounge.rooms[0].seats.iter().filter(|s| s.member.is_some()).count(), 1);
+    assert!(l.refusal(KIM, &LoungeWire::End).starts_with("Only a player at the table"));
+    assert!(l.host.duel(&room).is_some());
+}
