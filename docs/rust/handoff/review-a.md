@@ -6,11 +6,11 @@ Written 2026-12-23, last on 24 December at 05:40 UTC. The brief is `docs/harness
 
 **Next, in the lead's order**
 
-1. **Under way**: `rust-work/r713` at `235bc2478` taken whole (R7.8b, R7.11, R7.8c and the lead's batch to `bab2efbeb`), with my
+1. **Under way**: `rust-work/r713` at `235bc2478` taken whole (R7.8b, R7.11, R7.8c and the lead's base `32d569900`), with my
    records, two checks mended and Ai's message written as other fields are. Its own gate is running; the note's next change says
    how it ended. `0d49349b0` was my own join of the same things: nobody needs it.
 2. `eb02740c3` on `rust-work/r710a-sync` (R7.11's tests and a phone's drawer told as a dialog): read, no fault. Merge it.
-3. R7.8d at `6b959d665` on the same branch, to be read. R7.8c on `r713` was read by nobody that I know of; small mistakes are
+3. R7.8d at `6b959d665` on the same branch, to be read. R7.8c on `r713` was passed by critic A at `07c30ead2`; small mistakes are
    still to be planted by hand in `neue-app/src/talk.rs`.
 4. R7.10c, below.
 
