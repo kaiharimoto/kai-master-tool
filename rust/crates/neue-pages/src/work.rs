@@ -29,6 +29,12 @@ pub(crate) struct Tell<T> {
     waker: Waker,
 }
 
+impl<T> Clone for Tell<T> {
+    fn clone(&self) -> Self {
+        Tell { to: self.to.clone(), waker: self.waker.clone() }
+    }
+}
+
 impl<T> Tell<T> {
     /// One thing found.
     pub fn say(&self, found: T) {

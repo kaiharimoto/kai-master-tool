@@ -236,6 +236,11 @@ pub(super) fn dismiss(app: &App, duels: &mut Duels) -> bool {
     } else if d.picked.take().is_some() {
     } else if d.verbs_shown() {
         d.show_verbs(false);
+    } else if d.matches.running() {
+        // A match watched: Esc is Stop while it runs, then the way back to the person's own duel.
+        d.matches.stop();
+    } else if d.spectating() {
+        d.close_match();
     } else if d.playing.is_some() {
         d.stop_playing();
     } else if !d.selection.is_empty() || d.selecting {
@@ -266,6 +271,7 @@ pub(super) fn dismisses(d: &Duels) -> bool {
         || d.verbs_shown()
         || d.strip.is_some()
         || d.picked.is_some()
+        || d.spectating()
         || d.playing.is_some()
         || !d.selection.is_empty()
         || d.selecting

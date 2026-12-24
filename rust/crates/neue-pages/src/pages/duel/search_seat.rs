@@ -524,6 +524,7 @@ impl Duels {
             && settings.ai.enabled
             && !self.networked()
             && self.replay.is_none()
+            && !self.spectating()
             && self.game.as_ref().is_some_and(|g| !g.state.solo)
     }
 
@@ -712,7 +713,7 @@ impl Duels {
     /// `aiOpening`: the dice of its seat thrown a moment after the duel is dealt, and who goes first chosen once both have
     /// landed. Whether it did either.
     pub(super) fn roll_for_the_search(&mut self, app: &App) -> bool {
-        let seat = self.searched_seat(app).filter(|_| self.replay.is_none());
+        let seat = self.searched_seat(app).filter(|_| self.replay.is_none() && !self.spectating());
         let opening = self.game.as_ref().and_then(|g| g.state.opening.clone());
         let waits = seat.zip(opening).and_then(|(seat, o)| {
             let after = if o.waits_on(seat) {

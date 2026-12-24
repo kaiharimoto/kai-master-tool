@@ -86,7 +86,9 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
     if v.duels.replay.is_some() {
         return out;
     }
-    out.extend(rails::proposal(kit, v.duels, v.state(), across).map(|node| (at, node)));
+    if !v.duels.spectating() {
+        out.extend(rails::proposal(kit, v.duels, v.state(), across).map(|node| (at, node)));
+    }
     if let Some(end) = duel_results::ending(v.state()) {
         out.push((at, rails::over_bar(kit, v.duels.networked(), v.state(), end, across)));
     }
