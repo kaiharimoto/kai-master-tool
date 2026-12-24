@@ -228,7 +228,6 @@ guide-art/*.zip | A guide's own covers | none
   neue/ai/GuideArtwork.kt : *.zip @"guide-art" art.zip
 present/*.json, media/ | Presentations and their pictures | format | neue-core/src/present/present_codec.rs :: decode
   neue/present/Presentations.kt : *.json
-  neue/sync/SyncCenter.kt : present/*.json
   neue/NeueHolders.kt : @"present"
   neue/backup/BackupCenter.kt : @"present"
   neue/sync/NeueSyncLocal.kt : @"present"
@@ -366,10 +365,7 @@ operator/keep-running.*, the Startup folder's .vbs, LaunchAgents/*.plist | Keep 
   neue/ai/reader/GuideHomeEditor.kt : guide-art.zip
   neue/ai/reader/GuideReview.kt : reader-notices/*.txt
   core/duel/effects/FxCompile.kt : lib/effects/*.js
-  neue/present/SlideExport.kt : **.png *.html
-  neue/present/ProfileArchive.kt : presentation.json profile.json
-  neue/present/ProfileService.kt : *.*.json *.jpg *.speaker.txt
-  neue/platform/Deliver.jvm.kt : .profile.json
+  neue/present/SlideExport.kt : **.png
   neue/ai/AiDocs.kt : cards.js drawable/card_back.png
   neue/ai/AiCodeTools.kt : .test.js package.js
   neue/ai/AiPlatform.jvm.kt : *.cmd
