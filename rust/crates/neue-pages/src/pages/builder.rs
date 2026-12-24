@@ -9,7 +9,9 @@ use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
-use crate::builder::{self, Arrangement, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, SEARCH, Scrolled};
+use crate::builder::{
+    self, Arrangement, BuilderState, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, SEARCH, Scrolled,
+};
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
 use crate::inspector::{self, INSPECT};
@@ -21,7 +23,7 @@ use crate::rules;
 use crate::sets::{self, SETS};
 use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
-use crate::{library, lists, own_art, panel, panes, shot, slides, studio, viewer};
+use crate::{drafting, library, lists, own_art, panel, panes, shot, slides, studio, viewer};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
 #[derive(Default)]
@@ -67,11 +69,13 @@ impl Page for Builder {
     }
 
     fn close(&mut self, app: &mut App) {
-        self.writing = None;
+        self.leave(app);
         app.builder.tuck_away();
     }
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
+        let written = self.writing.as_ref().map(|w| (w.name.clone(), w.field.text().to_string(), w.field.caret()));
+        app.builder.written.replace(written);
         app.builder.scrolled.set(Scrolled {
             filters: app.scrolled(FILTERS_SCROLL),
             card: app.scrolled(CARD_SCROLL),
@@ -127,7 +131,7 @@ impl Page for Builder {
             return Outcome::done();
         }
         app.builder.filling.let_go();
-        self.writing = None;
+        self.leave(app);
         if viewer::chose(app, drawn, name) || pool(app, name) {
             return Outcome::done();
         }
@@ -170,7 +174,11 @@ impl Page for Builder {
                 let least = drawn.placed.press_at(UNDO).is_none();
                 app.menu = Some(menus::builder_more(app, drawn.below(MORE), least));
             }
-            name if panes::chose(app, drawn, name) => {}
+            name if name == drafting::DRAFT_NAME || name.starts_with(drafting::NAME) => {
+                app.builder.let_go_of_search();
+                self.writing = kept(&app.builder, name).map(|says| Writing::new(name, &says, false));
+            }
+            name if drafting::chose(&mut app.builder, name) || panes::chose(app, drawn, name) => {}
             _ => return Outcome::default(),
         }
         Outcome::done()
@@ -192,8 +200,9 @@ impl Page for Builder {
             }
         }
         // A press on anything else lets go of the deck's name, and is what it is there.
-        let left = matches!(input, Input::Pressed(..)) && self.writing.take().is_some();
+        let left = matches!(input, Input::Pressed(..)) && self.leave(app);
         if let Some(writing) = &mut self.writing {
+            let was = writing.name.clone();
             match writing.takes(&input) {
                 // A key it has no use for is no shortcut of the cards' either: the window types its letter next.
                 Wrote::Nothing if matches!(input, Input::Key(..) | Input::Again(..) | Input::Typed(_)) => {
@@ -202,9 +211,20 @@ impl Page for Builder {
                 Wrote::Nothing => {}
                 Wrote::Moved => return Outcome::done(),
                 Wrote::Done => {
-                    self.writing = None;
+                    self.leave(app);
+                    if app.builder.draft.is_some() && was == drafting::DRAFT_NAME {
+                        app.builder.save_draft();
+                    }
                     return Outcome::done();
                 }
+                Wrote::Changed if was == drafting::DRAFT_NAME => {
+                    if let Some(draft) = &mut app.builder.draft {
+                        writing.field.text().clone_into(&mut draft.name);
+                    }
+                    return Outcome::done();
+                }
+                // A group is named once its field is left: one step of undo, and not one a letter.
+                Wrote::Changed if was != NAME => return Outcome::done(),
                 Wrote::Changed => {
                     // No step to undo, but something to save (`DeckBuilderState.rename`, B157).
                     writing.field.text().clone_into(&mut app.builder.name);
@@ -213,18 +233,32 @@ impl Page for Builder {
                 }
             }
         }
+        // A group's colours come out under the pointer.
+        let at = match input {
+            Input::Moved(x, y) => Some((x, y)),
+            Input::Left => None,
+            _ => app.desk.pointer(),
+        };
+        let over =
+            at.filter(|_| !app.builder.form.touch()).and_then(|(x, y)| drawn.placed.hit(drafting::COLOURS, x, y));
+        let over = over.as_deref().and_then(|own| own.strip_prefix(drafting::COLOURS));
+        let coloured = app.builder.swatches.follow(over, time);
         let Some(frame) = app.builder.frame() else { return Outcome::default() };
         let mut outcome = app.desk.dispatch(&mut app.builder, &View { page: drawn.placed, frame: &frame }, input, time);
-        outcome.redraw |= left;
+        outcome.redraw |= left || coloured;
         outcome
     }
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         if let Some(writing) = &mut self.writing {
             // Another deck was opened meanwhile, or the search took the keys.
-            writing.kept(app.builder.name.clone());
+            match kept(&app.builder, &writing.name) {
+                Some(says) if !writing.name.starts_with(drafting::NAME) => writing.kept(says),
+                Some(_) => {}
+                None => self.writing = None,
+            }
             if app.builder.search_focused {
-                self.writing = None;
+                self.leave(app);
             }
         }
         let Some(frame) = app.builder.frame() else { return false };
@@ -232,7 +266,10 @@ impl Page for Builder {
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
-        if app.desk.moving(&app.builder) { Some(i64::MIN) } else { app.desk.wakes() }
+        if app.desk.moving(&app.builder) {
+            return Some(i64::MIN);
+        }
+        app.desk.wakes().into_iter().chain(app.builder.swatches.wakes()).min()
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
@@ -241,7 +278,11 @@ impl Page for Builder {
         name.or(state.filling.field()).or_else(|| state.search_focused.then_some(state.query.as_str()))
     }
 
-    fn menu(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, _: (f32, f32)) -> Outcome {
+    fn menu(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, at: (f32, f32)) -> Outcome {
+        if let Some(id) = name.strip_prefix(drafting::ROW).or_else(|| name.strip_prefix(drafting::SQUARE)) {
+            app.menu = drafting::menu(app, id, at);
+            return Outcome::done();
+        }
         let Some(id) = name.strip_prefix(lists::LIST) else { return Outcome::default() };
         app.menu = lists::menu(app, id, drawn.below(name));
         Outcome::done()
@@ -255,6 +296,8 @@ impl Page for Builder {
         // A pane out over the deck goes before anything else of the page.
         flags.top |= app.builder.layered();
         flags.focus = app.builder.search_focused || self.writing.is_some() || app.builder.filling.field().is_some();
+        flags.draft = app.builder.draft.is_some();
+        flags.isolation = app.builder.alone.is_some();
         flags.palettes = app.builder.palettes_open;
         flags.selection = app.builder.selection.is_some();
     }
@@ -264,8 +307,10 @@ impl Page for Builder {
             Unwind::Top => {
                 app.builder.tuck_away();
             }
+            Unwind::Draft => app.builder.draft = None,
+            Unwind::Isolation => app.builder.alone = None,
             Unwind::Focus => {
-                self.writing = None;
+                self.leave(app);
                 app.builder.filling.let_go();
                 app.builder.let_go_of_search();
             }
@@ -359,6 +404,30 @@ impl Page for Builder {
             app.note(format!("Groups {words}"));
         }
         outcome
+    }
+}
+
+impl Builder {
+    /// The field being written lets go of the keys; a group's name is kept then. Whether one was.
+    fn leave(&mut self, app: &mut App) -> bool {
+        let Some(writing) = self.writing.take() else { return false };
+        if let Some(id) = writing.name.strip_prefix(drafting::NAME) {
+            app.builder.name_group(id, writing.field.text());
+        }
+        true
+    }
+}
+
+/// What the field called `name` says, where what it is of is still there.
+fn kept(state: &BuilderState, name: &str) -> Option<String> {
+    match name {
+        NAME => Some(state.name.clone()),
+        drafting::DRAFT_NAME => state.draft.as_ref().map(|draft| draft.name.clone()),
+        name => {
+            let id = name.strip_prefix(drafting::NAME)?;
+            let group = state.groups.groups.by_id(id).filter(|_| state.draft.is_none())?;
+            Some(group.name.clone())
+        }
     }
 }
 

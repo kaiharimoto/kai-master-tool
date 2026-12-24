@@ -147,7 +147,9 @@ impl Shot {
             "view-tablet" => Some(vec![still([0, 0, 1800, 1600])]),
             "studio-narrow" => Some(vec![still([0, 0, 900, 800])]),
             // The tree says where each card's layer has it, and ours where it is laid out.
-            "lean" | "lean-edge" | "lean-dark" => Some(vec![still([0, 0, 1920, 1080])]),
+            "lean" | "lean-edge" | "lean-dark" | "group-chosen" | "group-new" | "group-edit" => {
+                Some(vec![still([0, 0, 1920, 1080])])
+            }
             // Its question stands over the page under the veil.
             "sets" => Some(vec![still([0, 0, 1550, 1080])]),
             "qr-phone" => Some(vec![still([0, 454, 1080, 780]), still([0, 1600, 1080, 1946])]),

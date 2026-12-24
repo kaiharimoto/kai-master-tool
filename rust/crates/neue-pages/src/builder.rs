@@ -16,6 +16,7 @@ use neue_core::ai::meta::strategy_ratios::StrategyRatios;
 use neue_core::data::pool_sync;
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::deck::deck_validator::{DeckIssue, IssueSeverity};
+use neue_core::deck::group_drafts::GroupDraft;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::json::Object;
@@ -45,6 +46,7 @@ use skia_safe::textlayout::TextAlign;
 
 use crate::carry::Carry;
 use crate::dock::{self, Sliding};
+use crate::drafting::Swatches;
 use crate::edits::History;
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::filters::{Filling, Panel};
@@ -406,6 +408,14 @@ pub struct BuilderState {
     pub pool_header: Cell<f32>,
     /// The part of a phone's pool on show (`PhonePool`'s `tab`).
     pub dock_pane: DockPane,
+    /// The group being drawn up, while one is (`groupDraft`): a click on a card of the deck puts it in or takes it out.
+    pub draft: Option<GroupDraft>,
+    /// The one group seen alone, by its id (`isolatedKey`).
+    pub alone: Option<String>,
+    /// Whose colours are out.
+    pub(crate) swatches: Swatches,
+    /// The field of the page's own that is being written, its words and its caret, as the page was last drawn.
+    pub(crate) written: RefCell<Option<(String, String, usize)>>,
     /// Every palette of the groups' colours out (`groupPalettesOpen`).
     pub palettes_open: bool,
     /// The last card read, which a phone's Details keeps when nothing is (`lastRead`).
@@ -453,6 +463,7 @@ pub(crate) struct Own {
     search_asked: bool,
     out: (bool, bool),
     dock_pane: DockPane,
+    swatches: Swatches,
     palettes_open: bool,
     last_read: Option<CardId>,
     dock: Sliding,
@@ -492,6 +503,7 @@ impl BuilderState {
         swap(&mut self.pool_out, &mut other.out.0);
         swap(&mut self.column_out, &mut other.out.1);
         swap(&mut self.dock_pane, &mut other.dock_pane);
+        swap(&mut self.swatches, &mut other.swatches);
         swap(&mut self.palettes_open, &mut other.palettes_open);
         swap(&mut self.last_read, &mut other.last_read);
         swap(&mut self.dock, &mut other.dock);
@@ -548,6 +560,10 @@ impl BuilderState {
             scrolled: Cell::default(),
             pool_header: Cell::new(0.0),
             dock_pane: DockPane::Cards,
+            draft: None,
+            alone: None,
+            swatches: Swatches::default(),
+            written: RefCell::new(None),
             palettes_open: false,
             last_read: None,
             dock: Sliding::default(),
@@ -662,7 +678,7 @@ impl BuilderState {
     /// A section keyed by the lens in use (`DeckBuilderState.keying`): the Roles lens with the groups out, else none.
     pub fn keying(&self, section: DeckSection) -> Keying {
         let ids = self.deck.section(section);
-        if self.groups_on { roles(ids, &self.groups.groups) } else { Keying::none(ids.len()) }
+        if self.groups_on { roles(ids, &self.shown_groups()) } else { Keying::none(ids.len()) }
     }
 
     /// Copies of `card` in the deck, counted by card (`copiesInDeck`).
@@ -854,7 +870,7 @@ impl Pieces {
         let keyings: Vec<Keying> = shown.iter().map(|s| state.keying(*s)).collect();
         let bands = match state.prefs.arrangement {
             Arrangement::AsIs => None,
-            _ if !state.groups_on => None,
+            _ if !state.groups_on || state.draft.is_some() => None,
             how => {
                 let ids: Vec<i32> = state.deck.main.iter().map(|id| id.0).collect();
                 let others = i32::from(state.prefs.extra_visible) + i32::from(state.prefs.side_visible);
@@ -1225,6 +1241,9 @@ pub(crate) fn carried(kit: &Kit, state: &BuilderState, faces: &Faces) -> Option<
     let held = Node::stack((Bias::CENTER, Bias::CENTER), parts);
     Some(Node::place(vec![at], vec![held]).with(Modifier::FillMaxSize))
 }
+
+/// How much is seen of a card whose group is not the one seen alone.
+const COVERED: f32 = 0.3;
 
 /// How much of a carried card is seen while the place it would take is marked under it.
 const CARRIED_OVER: f32 = 0.55;
@@ -1941,7 +1960,7 @@ type Grid = ((i32, i32), (i32, i32));
 fn floating(state: &BuilderState, frame: &Frame) -> Vec<(Keying, PieceLayout)> {
     let pieces = &frame.pieces;
     let one = |section: &Section| {
-        let keying = roles(state.deck.section(section.section), &state.groups.groups);
+        let keying = roles(state.deck.section(section.section), &state.shown_groups());
         let layout = match (&pieces.bands, section.section) {
             (Some(bands), DeckSection::Main) => bands.pieces(),
             _ => group_pieces::of(&keying.of_cell, pieces.columns(section.section)),
@@ -2177,6 +2196,7 @@ fn under_the_cards(
             tab: (pieces.tab > 0.0).then_some(pieces.tab),
             frame: kit.density * if pieces.tab > 0.0 { markers::FRAME } else { 2.0 },
             role: &tokens().types.label,
+            alone: state.alone.as_deref(),
         };
         let marks = markers::outlines(kit, &outlines);
         under.extend(marks.map(|painter| mark(painter).outside(vec![zen.outlines()])));
@@ -2246,6 +2266,10 @@ fn section_pane(
         }
         let is = Is::a(What::Item).called(&card.name).on(selected).place(p, ids.len());
         let is = is.hands(name.clone(), "Remove from the deck");
+        // While one group is seen alone, the cards of the others are faint.
+        if state.alone.is_some() && section.keying.of_cell.get(p).and_then(Option::as_ref) != state.alone.as_ref() {
+            layers.push(Modifier::Alpha(COVERED));
+        }
         cells.push(faces::targeted(face, name).is(is).outside(layers));
         at.push((x, y));
     }

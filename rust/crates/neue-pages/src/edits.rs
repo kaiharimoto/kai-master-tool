@@ -82,6 +82,7 @@ impl BuilderState {
     }
 
     fn apply_groups(&mut self, groups: StoredGroups) {
+        self.forget_draft();
         self.set_groups(groups.lens == Lens::Roles);
         self.groups = groups;
     }
@@ -349,7 +350,8 @@ impl BuilderState {
         let snapshot = self.stored_groups();
         self.push_undo(self.deck.clone(), None, Some(snapshot));
         if sets.current().id != self.groups.sets.current().id {
-            self.groups_on = true;
+            self.forget_draft();
+            self.set_groups(true);
         }
         self.groups.sets = sets;
         self.groups.groups = groups;
@@ -361,7 +363,7 @@ impl BuilderState {
         let sets = &self.groups.sets;
         let Some(name) = sets.by_id(id).map(|set| set.name.clone()) else { return };
         if id == sets.current().id {
-            self.groups_on = true;
+            self.set_groups(true);
             return;
         }
         self.update_sets(sets.switch_to(id, &self.groups.groups));

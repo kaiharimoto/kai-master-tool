@@ -739,6 +739,7 @@ impl Desk {
             }
             DeskAction::ToggleKeys => state.set_groups(!state.groups_on),
             DeskAction::Groups => state.set_groups(true),
+            DeskAction::NewGroup => state.start_draft(state.selected_in_deck()),
             DeskAction::GroupArrangement => {
                 // As is, fitted, separate, round; the groups come out if they were not.
                 let all = Arrangement::ALL;
@@ -872,6 +873,9 @@ fn on_deck(
     at: usize,
 ) {
     match action {
+        // While a group is drawn up the deck is chosen from, not edited: a click is a vote.
+        MouseAction::Select if state.draft.is_some() => state.vote(card.id),
+        MouseAction::AddCopy | MouseAction::Remove if state.draft.is_some() => {}
         MouseAction::Select => state.selection = Some(Selection::InDeck(card.id, section, at)),
         // Another copy: beside this one in its own section, else at the end of the card's own.
         MouseAction::AddCopy => {

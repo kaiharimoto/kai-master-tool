@@ -61,7 +61,7 @@ fn every_target_answers_a_press_or_says_why_it_does_not() {
             let picture = first.picture();
             let presses = first.hands.page.presses();
             let shown = |r: &[f32; 4]| r[2] - r[0] > 2.0 && r[3] - r[1] > 2.0;
-            for (press, _) in presses.iter().filter(|(press, r)| shown(r) && !press.holds()) {
+            for (press, _) in presses.iter().filter(|(press, r)| shown(r) && !press.holds() && !press.hands) {
                 walked += 1;
                 if press.off || CHOSEN.contains(&press.name.as_str()) {
                     if press.off && press.reason.is_none() {

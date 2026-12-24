@@ -16,6 +16,7 @@ use std::path::Path;
 const NAMED_AS: &[(&str, &str)] = &[
     // R7.13, the builder's last pieces.
     ("deck/group_stats.rs", "group_stats"),
+    ("deck/group_drafts.rs", "GroupDraft"),
     ("layout/text_first.rs", "text_first"),
     ("motion/desk_lean.rs", "desk_lean"),
     ("motion/desk_lean.rs", "LeanField"),

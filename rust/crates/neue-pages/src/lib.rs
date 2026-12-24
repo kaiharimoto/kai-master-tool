@@ -59,6 +59,7 @@ mod decklist_pdf;
 pub mod decode;
 pub mod desk;
 pub mod dock;
+pub mod drafting;
 pub mod edits;
 pub mod effects;
 pub mod faces;

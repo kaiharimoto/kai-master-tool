@@ -177,6 +177,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "card-lists", at_least: 6, answer: builder_pieces::card_lists },
     LaneRunner { name: "desk-lean", at_least: 16, answer: builder_pieces::desk_lean },
     LaneRunner { name: "group-cards", at_least: 15, answer: builder_pieces::group_cards },
+    LaneRunner { name: "group-drafts", at_least: 20, answer: builder_pieces::group_drafts },
     LaneRunner { name: "group-sets", at_least: 47, answer: builder_pieces::group_sets },
     LaneRunner { name: "group-stats", at_least: 24, answer: builder_pieces::group_stats },
     LaneRunner { name: "hand-goals", at_least: 13, answer: builder_pieces::hand_goals },

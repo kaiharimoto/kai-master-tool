@@ -9,7 +9,7 @@ use neue_core::layout::group_pieces::{LabelEdge, PieceLayout};
 use neue_core::model::hsb;
 use neue_core::motion::zen_labels;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Modifier, Node, Painter, Rect};
+use neue_kit::layout::{Bias, Modifier, Node, Painter, Rect};
 use neue_kit::text::Words;
 use neue_kit::tokens::{TypeRole, tokens};
 use skia_safe::textlayout::TextAlign;
@@ -112,6 +112,29 @@ pub fn swatch(kit: &Kit, colour: Color, size: f32) -> Node {
     Node::space().outside(vec![Modifier::Width(square), Modifier::Height(square), Modifier::Draw(fill)])
 }
 
+/// [`swatch`], ringed in ink inside its edge when it is the colour chosen.
+pub fn swatch_of(kit: &Kit, colour: Color, size: f32, chosen: bool) -> Node {
+    let square = swatch(kit, colour, size);
+    if !chosen {
+        return square;
+    }
+    let (ink, line) = (kit.colors.ink, 2.0 * kit.density);
+    let ring = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+        let mut paint = Paint::default();
+        paint.set_color(ink);
+        paint.set_anti_alias(true);
+        paint.set_style(skia_safe::PaintStyle::Stroke);
+        paint.set_stroke_width(line);
+        let half = line / 2.0;
+        let (w, h) = (bounds.width as f32 - line, bounds.height as f32 - line);
+        canvas.draw_rect(skia_safe::Rect::from_xywh(bounds.x as f32 + half, bounds.y as f32 + half, w, h), &paint);
+    }));
+    let over = Node::space().with(Modifier::FillMaxSize).with(Modifier::Draw(ring));
+    Node::stack((Bias::START, Bias::START), vec![square, over])
+        .with(Modifier::Width(kit.px(size)))
+        .with(Modifier::Height(kit.px(size)))
+}
+
 /// One strip of an outline, or a tab, in the grid's own pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Strip {
@@ -135,6 +158,7 @@ struct Marks {
     colour: Color,
     strips: Vec<Strip>,
     tab: Option<(Strip, Tab)>,
+    seen: f32,
 }
 
 /// What a section's outlines are drawn from (`drawPieces`' parameters).
@@ -157,7 +181,12 @@ pub struct Outlines<'a> {
     pub frame: f32,
     /// How the names are set.
     pub role: &'a TypeRole,
+    /// The one group seen alone, the others' lines faint.
+    pub alone: Option<&'a str>,
 }
+
+/// How much of a group's lines is seen while another is seen alone.
+const COVERED: f32 = 0.18;
 
 /// `drawPieces`: a line in each group's colour round every piece of it, in the gap outside, and the group's
 /// name once on a tab of the same colour rising from the longest top edge of its pieces (`drawGroupLabel`). Drawn as a
@@ -201,7 +230,8 @@ pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
         }
         let name = o.keying.key(key).map_or(String::new(), |k| k.label.clone());
         let tab = o.tab.and_then(|tab| label(kit, o, key, &name, colour, frame, tab));
-        groups.push(Marks { colour, strips, tab });
+        let seen = if o.alone.is_some_and(|alone| alone != key) { COVERED } else { 1.0 };
+        groups.push(Marks { colour, strips, tab, seen });
     }
     Some(Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let (ox, oy) = (bounds.x as f32, bounds.y as f32);
@@ -210,7 +240,7 @@ pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
             // `saveLayer` over the grid and four frames round it, laid down whole.
             let layer =
                 skia_safe::Rect::from_xywh(ox - frame * 4.0, oy - frame * 4.0, w + frame * 8.0, h + frame * 8.0);
-            let saved = canvas.save_layer_alpha_f(layer, 1.0);
+            let saved = canvas.save_layer_alpha_f(layer, group.seen);
             let mut paint = Paint::default();
             paint.set_color(group.colour);
             paint.set_anti_alias(true);

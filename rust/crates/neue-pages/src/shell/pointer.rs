@@ -250,6 +250,14 @@ impl Shell {
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
         let found = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
         self.focus.pressed(found.filter(|press| press.text && !press.off).map(|press| press.name.as_str()));
+        // What has a menu and no press of its own: a group's line.
+        if found.is_none()
+            && button == Button::Secondary
+            && let Some(name) = menu_at(app, drawn, at)
+        {
+            outcome.with(self.menu_of(app, drawn, &name, at));
+            return outcome;
+        }
         let Some(press) = found else {
             self.hands.page = true;
             outcome.with(self.shown_mut().input(app, drawn, Input::Pressed(at.0, at.1, button, shift), time));
@@ -478,14 +486,16 @@ impl Shell {
         let at = (finger.x, finger.y);
         let lists = lists_at(app, drawn, at);
         let run = Run { finger: finger.id, lists, from: at, last: at, running: false, strayed: false };
-        let Some((press, _)) = drawn.placed.pressed(at.0, at.1) else {
+        let (found, opens) = (drawn.placed.pressed(at.0, at.1), menu_at(app, drawn, at));
+        if found.is_none() && opens.is_none() {
             self.hands.page = true;
             self.hands.list = (!run.lists.is_empty()).then_some(run);
             return Outcome::default();
-        };
-        let closed = press.name == VEIL && app.menu.take().is_some();
-        let name = if closed || press.off { String::new() } else { press.name.clone() };
-        let opens = menu_at(app, drawn, at).filter(|_| !closed);
+        }
+        let press = found.map(|(press, _)| press);
+        let closed = press.is_some_and(|press| press.name == VEIL) && app.menu.take().is_some();
+        let name = press.filter(|press| !closed && !press.off).map_or(String::new(), |press| press.name.clone());
+        let opens = opens.filter(|_| !closed);
         let menu = opens.map(|name| (name, time + desk_touch::hold_ms(LONG_PRESS_MS)));
         self.hands.down = Some(Down { name, run: Some(run), menu });
         if closed { Outcome::done() } else { Outcome::taken() }

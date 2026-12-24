@@ -96,7 +96,7 @@ impl Model {
     pub fn of(app: &App, now: i64) -> Model {
         let (state, settings) = (&app.builder, app.settings());
         // The groups are in the picture when they are on screen.
-        let showing = state.groups_on;
+        let showing = state.groups_on && state.draft.is_none();
         let sections = DeckSection::ENTRIES.iter().map(|section| {
             let keying = Some(state.keying(*section)).filter(|keying| showing && !keying.is_empty());
             let cards = state.deck.section(*section).iter();
@@ -149,7 +149,7 @@ impl Model {
 /// The bands the builder is showing, or the same deck laid out for the picture's shape; none when it shows none.
 fn bands(app: &App) -> Option<BandLayout> {
     let state = &app.builder;
-    if !state.groups_on || state.prefs.arrangement == Arrangement::AsIs {
+    if !state.groups_on || state.draft.is_some() || state.prefs.arrangement == Arrangement::AsIs {
         return None;
     }
     let ids: Vec<i32> = state.deck.main.iter().map(|id| id.0).collect();
@@ -658,6 +658,7 @@ fn node(kit: &Kit, model: &Model, faces: &Faces, at: At, item: &Item) -> Option<
                     tab: Some(marks.tab * k),
                     frame: marks.frame * k,
                     role: &role,
+                    alone: None,
                 },
             )?)
         }

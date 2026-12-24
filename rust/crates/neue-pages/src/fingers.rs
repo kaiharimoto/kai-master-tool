@@ -514,6 +514,10 @@ impl Fingers {
         density: f32,
     ) -> Outcome {
         let surface = &mut self.surfaces[Surface::of(press.target).index()];
+        // While a group is drawn up each tap is its own card's vote, a quick one on a neighbour too.
+        if state.draft.is_some() && surface.anchor.as_ref().is_some_and(|(target, _)| *target != press.target) {
+            surface.burst.reset();
+        }
         surface.burst.press(press.event, press.at.0 / density, press.at.1 / density, 0);
         let result = surface.burst.release(up);
         let phone = state.form.phone();
@@ -540,7 +544,7 @@ impl Fingers {
         clock: i64,
         density: f32,
     ) -> Outcome {
-        let Some(section) = blank.section else { return Outcome::default() };
+        let Some(section) = blank.section.filter(|_| state.draft.is_none()) else { return Outcome::default() };
         if self.on.len() > 1 || distance(blank.at, (finger.x, finger.y)) > SLOP_DP * density {
             self.surfaces[Surface::Section(section).index()].burst.reset();
             return Outcome::default();
@@ -570,7 +574,7 @@ impl Fingers {
         clock: i64,
         phone: bool,
     ) {
-        let Some(action) = desk_touch::resolve(target.mouse(), gesture, false) else { return };
+        let Some(action) = desk_touch::resolve(target.mouse(), gesture, state.draft.is_some()) else { return };
         // `cancelViewSoon(secondTap = …)`: anything but a select or a view puts off the card a tap would open.
         if action != MouseAction::Select && action != MouseAction::View {
             self.view_soon = None;
@@ -578,6 +582,7 @@ impl Fingers {
         desk::act(state, &mut desk.viewing, target, card, action);
         if action == MouseAction::Select
             && phone
+            && !(state.draft.is_some() && matches!(target, Target::Deck(..)))
             && self.many_at.is_none_or(|at| clock - at >= desk_touch::PHONE_VIEW_MS)
         {
             self.view_soon = Some((card.id, clock + desk_touch::PHONE_VIEW_MS));
@@ -616,7 +621,7 @@ impl Fingers {
         }
         press.phase = Phase::Held;
         let (target, card) = (press.target, press.card.clone());
-        if let Some(action) = desk_touch::resolve(target.mouse(), TouchGesture::LongPress, false) {
+        if let Some(action) = desk_touch::resolve(target.mouse(), TouchGesture::LongPress, state.draft.is_some()) {
             desk::act(state, viewing, target, &card, action);
         }
         handled()

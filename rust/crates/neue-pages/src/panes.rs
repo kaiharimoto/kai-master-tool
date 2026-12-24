@@ -128,13 +128,14 @@ impl BuilderState {
     pub fn set_groups(&mut self, out: bool) {
         if self.groups_on != out {
             self.groups_on = out;
+            self.forget_draft();
             self.follow_groups(out);
             self.palettes_open = false;
         }
     }
 
     /// A phone's pool turned to the groups as they come out, and back to its cards as they go.
-    fn follow_groups(&mut self, out: bool) {
+    pub(crate) fn follow_groups(&mut self, out: bool) {
         if out {
             self.dock_pane = DockPane::Groups;
         } else if self.dock_pane == DockPane::Groups {

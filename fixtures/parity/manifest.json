@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"fd427c9b10641df545ae481179e747bd1f76371b","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"dc25b3de5274fe8ce7321e7fbf7676bedb2a9226","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -156,6 +156,7 @@
 "grid":{"file":"grid.json","kotlin":"com.kaiharimoto.mastertool.core.layout: GridFitter (fit, stableFit, requiredHeight), GridStep.move, GridRegion (outline, isConnected; RegionRing), GridDropResolver (insertionIndex, anchor; ItemBox)","cases":112,"sha256":"1ab6bb79c397fa22d6670cf88aaf93d10515a205f6e66712c4e981740671ad29"},
 "group-bands":{"file":"group-bands.json","kotlin":"com.kaiharimoto.mastertool.core.layout: GroupBands.layout (and BandSolves), BandLayout (memory, setOrder, pieces), BandMemory, GroupArrangement, GroupRows.layout","cases":71,"sha256":"d1a0d7fe9f7375d6922b7f17110ad7cf8b8c78bf10de2e6ad2b48f7e8498e28c"},
 "group-cards":{"file":"group-cards.json","kotlin":"com.kaiharimoto.mastertool.core.deck.DeckGroups.assignCard","cases":15,"sha256":"5bbebf7274e0aa6e1106a8555735c68fe7dd1ea2432f5bd4813a7a1e6990fff4"},
+"group-drafts":{"file":"group-drafts.json","kotlin":"com.kaiharimoto.mastertool.core.deck: GroupDraft, GroupDrafts, DeckGroups","cases":20,"sha256":"55131af82440d4933bab06cbe8e9c795a7b685b8dbf343c738ded92a80a81395"},
 "group-pieces":{"file":"group-pieces.json","kotlin":"com.kaiharimoto.mastertool.core.layout: GroupPieces.of, StragglerSlide.columns, PieceLayout (col, row, rowCount, at, spanX, spanY, pieces, outerSides, labelEdge, EMPTY)","cases":40,"sha256":"d3430d785a981df508d3422353cbb62f536012a617d9cb21438d1118aa70e5b3"},
 "group-sets":{"file":"group-sets.json","kotlin":"com.kaiharimoto.mastertool.core.deck.GroupSets","cases":47,"sha256":"4048c0ed4b453bfe257b66cba08f016174024c94c20234437acaf65712cc8c16"},
 "group-stats":{"file":"group-stats.json","kotlin":"com.kaiharimoto.mastertool.core.deck.GroupStats","cases":24,"sha256":"b00642292011f0a3aad7bdc0296ee6a3759e0ee2403f680ca9ddb4144344d608"},
