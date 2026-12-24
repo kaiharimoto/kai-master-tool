@@ -33,10 +33,6 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     `CrewWrites`. Until R6.7d gives `Follows`, a playbook's write cannot be undone, and says so.
   - The phone's preview is seen by `desk_screenshot` and `desk_tree` with `window: phone`, and opened, turned and closed.
 - **Seams that wait**, and where each joins:
-  - *Crews* (R6.7d): `operate/crew.rs` checks what `start`, `open`, `resume`, `answer` and `stop` are asked and then says that
-    crews are not here. `start` needs `CrewForm.read` and `startCrew` with the asker `operator:claude`.
-  - *Heavy Swarm*: a draft's keep, undo and hold are judged by the 30-day law over the campaign's journal, and then say it is
-    not here. `operator_keep::swarm_draft` is asked by nothing yet.
   - *Ai's word to Claude*: what posts for Ai (`tell_claude`, the governor, a turn's hold) and `desk_ai_say`. The lock, what was
     read and `because` are here and work on whatever `channel.json` holds.
   - *The harness lab*: `desk_lab` is not served. The lab itself is in no slice here yet.
@@ -76,20 +72,16 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - Settings' words are Kotlin's again, but for claude.ai, which needs the tunnel.
   - A deck, a folder or a picture is read by its real place each time; nothing the operator reads is kept but the last six
     pictures' pixels, in memory.
-- **Where it stands, 24 December, 12:30 UTC**:
-  - The lead's base `fe032db40` is merged in, with the crews and Heavy Swarm running, and R6.7b's branch (`ee34efb95`) before it. R6.7c's is
-    in at `cd5b41215`; its 33 commits after that are not.
-  - Two tests fail that are R6.7c's and R7.5's to mend, each a pin on Kotlin that changed after it was read: `tools_pins` (it fails
-    on the base alone too) and `mapper_pins` (presets, sets and rulings that could not be written are taken off the screen).
-  - Found by the merges and mended: the restart guard now waits for the Mapper's run, its training, a goldfish run, simulated
-    matches and the open Lounge; a card opened large said its Do twice; four of the Mapper's fields had no caret, Undo or paste.
-  - `desk_crew` keeps and undoes a crew's write by the crews' own hand (`Crews::reviews`). It does not start, stop, take up or answer one
-    yet: r64b's builder has offered to write that join.
+- **Where it stands, 24 December, 16:30 UTC**:
+  - The lead's base `2f3e2c70f` and `678944574` of r64b's builder are merged in: `desk_crew` whole, and the 30-day law's half that asks each file's
+    own reader whether it reads.
+  - Three tests of pins fail on the base too, none of them the operator's: `duel_pins` (`SearchSeat.kt`), `tools_pins` (`AiHost.kt`,
+    `AiDuel.kt`), and `neue-kit`'s law, which still allows `foil.rs` a colour that it no longer has.
+  - Left of R6.8b: the channel between Claude and Ai, both ways. What it touches in `neue-app` moves to a crate of its own first.
   - The quit file, `<data>/operator/quit` (`neue-app/src/crashes.rs`): let go of as the app opens, written as the person quits, and
     not when the system stops the app or it starts itself again. Nothing reads it before Keep Neue running, which is this slice's too.
     Critic A said yes at `7f987c712`. To settle with the keeper, in both apps: on a Mac a logout or a shutdown ends the app as Quit
     does, so it would be written as the person's, and the keeper would not bring the app back after that login. Read, not tried.
-    `VERSION` is the installs session's to set from `NEUE_VERSION`: until then `alive.json` says 0.0.0.
 - **The tunnel** (`neue-net/src/tunnel.rs`, the Lounge's own, agreed with the duel's hunter): the app makes one and hands it to both
   doors, and `neue-operator/src/tunnel.rs` is gone.
   - Its lines reach the operator's life on a thread of their own, one for each time the door claims it: the holder tells a door
