@@ -282,3 +282,4 @@ security session's.
 - **08:03 UTC.** R6.7d's last must: mended at `3e1c76c67`, yes, sent; its record says so.
 - **08:16 UTC.** `hunt/ai` at `3f1326071`: **yes**, sent; all 869 of Neue's tests pass, and in Rust the site's 14 and the duel page's 32. One should: a Mapper
   preset that cannot be written is still shown as kept (`tools/improve/AttackFullDisk.patch.txt`, for `MappersTest`). Next: R7.10d.
+- **08:27 UTC.** `hunt/ai` at `301157f80`: yes, sent, for the next Kotlin release too. R6.8b's operating half is reviewer B's. Next: R7.10d.
