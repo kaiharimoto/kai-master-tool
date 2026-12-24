@@ -57,7 +57,10 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   and `:neue` 811, none failed or skipped; all 334 lanes agree; clippy and fmt are clean. CI has the rest: build-app 51500947783,
   android-smoke 51500951335, rust 51500954387 (the gate's own self-checks and the wrong ports). No real phone has been tried.
 - **Release notes**: `docs/releases/neue-1.3.3.md` and `docs/releases/v1.5.9.md`, read by the lead.
-- **For the patch after, passed**: `05087b535` with its fixtures (B403, B404; reviewer B, by reading), and `4e7e9679d` and `6aa731a4c`
+- **The Rust run** stopped at seven tests of `neue-lanes`: `ee28050cb` puts the pinned lines right and touches nothing but tests.
+- **Read for others, 24 December**: R6.7f's background following, yes at `fd8c26095`. The study's browser, `438644e35` on
+  `rust-work/r72a-decks`, not yet: its builder and the lead have the list by message. Read again when a new commit comes.
+- **For the patch after, passed**: `2d07371ee` and `cf845b748` (hunt/platform; read here); `05087b535` with its fixtures (B403, B404; reviewer B, by reading), and `4e7e9679d` and `6aa731a4c`
   (B537, B538; read here).
 - **Not on it**: hunt/ai's `8ddda37c3` and `c92200706` (B426, B427), mended since and passed by critic A at
   `7b70e66c8`, for the patch after: hunt/ai joins them, and `DeckGone.kt` must pass `KeepFirst.NEVER` twice. hunt/duel's `3536b82b`, which needs B200 and B208 beside it, and B205 and B207, until that session says who
