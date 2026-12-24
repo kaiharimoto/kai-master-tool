@@ -10,11 +10,10 @@ The brief: `docs/harness/briefs/r712.md`. Reviewer B.
 - `neue-pages/src/sound.rs`: what a page calls. `neue-net/src/speech.rs`: the one way a model is fetched.
 - Android: `Hearing.java`, `neue-android/src/voice.rs`. Kotlin's lines are pinned in `neue-lanes/tests/sound_pins.rs`.
 
-**Left out**: every page that listens, speaks or plays (R7.3's *Speaking a command*, R7.8b, R7.8c); a seminar's own recording.
+The pages that listen, speak and record came after R7.7d: the last two parts of this note.
 
 **CI needs** (`.github/` is the lead's)
 - Linux: `libasound2-dev`, `clang`, `cmake`. Windows: LLVM's `libclang`, or whisper.cpp's bindings do not compile. Macs: Xcode's.
-- `rust-android.yml` is to be `neue-android/workflow.yml` again: a third permission, `RECORD_AUDIO`.
 - `rust.yml` watches `app/neue/src/*Main/kotlin/com/kaiharimoto/neue/platform/{Voice,Mic,Speaker}*.kt`.
 
 **Decided**
@@ -146,7 +145,9 @@ With it goes `rust/packaging/licenses/`: Kotlin's two licences, and its notice m
 
 **Android's SDK.** Its licence was accepted on this machine on 23 December, before kai was asked. It was used for R7.7b: Kotlin's 26
 pictures of Present, `SlideKindsPicturesTest` and `VoiceDownloadTest`. It has not been used since the lead's word of 24 December,
-and is left where it is. Wanted from CI: the shots of `fixtures/ui/takes/shots.json`.
+and is left where it is.
+CI can hold the takes' shots to the studio: `python3 tools/rust/page_shots.py takes --out <folder> --check` draws them again and
+compares every word and box, but for words with a number in them, since a clock runs as the studio draws. Its workflow is the lead's.
 
 **Done**: `neue-takes`: the camera's file and the sound's (`frames.rs`, `sound.rs`), a camera that is open (`camera.rs`), FFmpeg
 found, run, and asked for a system's cameras and their pictures (`program.rs`), and the microphone (`microphone.rs`; the machine's
@@ -207,10 +208,7 @@ make. What only a device says: the picture's turn, the encoder's formats, the pe
 - Found by the test for it: that the disk was full was said, and at once replaced by "Take 1 kept". One note says both.
 
 - The memory guard waits for a take recording or rendering: a row of `WORK` in `neue-host/src/guard.rs`, with both its beginnings
-  in `tests/waits.rs`. Its lines for the microphone, talk mode, speaking aloud and the speech model's download are still "not
-  here": no page speaks to Ai yet. Voice's dialog keeps its Download off, since in Kotlin what follows it is the microphone opening
-  into the message box; a model fetched before then would be of no use. The slice that joins `Sound` to the message box puts on
-  all four, and the dialog's own words go with them.
+  in `tests/waits.rs`.
 
 **Merges of 24 December** (the lead's 87a223e9d, e734f4010, 6bb918979, then fe9810249). Android's voice numbers are 20 to 24, a take's
 25, a video's sharing 26. The lane `hsb` is the lead's; mine asked the same and is gone. `props/mod.rs`'s row of tabs stands in a box of its own, as Kotlin's does: the kit now centres what is narrower than it
@@ -218,3 +216,28 @@ may be. The tests' `dispatch` never turns the clock back.
 `colour.rs` has an allowance in the kit's law for `hsb::from_rgb`, which makes numbers, not a colour. "The disk was full" is
 forgotten as a take begins and when one cannot be kept. A dialog standing by what it names tells a screen reader it is one.
 Known on fe9810249 itself: `ai_panel_pins` and `ai_setup_pins` name lines its Kotlin no longer holds.
+
+# The rest of hearing (the same branch, by the lead's order of 24 December)
+
+**Done**: `neue-pages/src/ai/hearing.rs` (the microphone at the message box, talk mode, answers read aloud, the model's download),
+`ai/voice.rs` (Voice's dialog), `pages/duel/ear.rs` (Speaking a command), the setup's voice step, and four rows of the memory guard
+(the microphone, talk mode, reading aloud, the download). Six windows against the studio's (`fixtures/ui/ai/`), presses in
+`tests/hearing.rs` over a made-up voice (`tests/common/mouth.rs`). `NOT_HERE` in `tests/waits.rs` has what the guard still lacks.
+- A press named `ai:` is the panel's wherever it is drawn, so the choice of a speech model, which Settings and the setup draw too,
+  is `voice:model:`.
+
+# A seminar recorded, and its sound written out (the same branch)
+
+**Done**: `neue-pages/src/ai/seminar/`: `recording.rs` (what is stamped, the bar, the microphone), `kept.rs` (the files, the working
+copy every twenty seconds, what is recovered at the next start), `writing.rs` (the sound written out a window at a time);
+`neue-takes/src/sixteen.rs` (sound of any rate to the model's); the speech model and the language in Settings; the setup's step; a
+row of the guard. Tried in `tests/ai_seminar_record.rs`. The bar is held to boxes read off the studio's
+(`--page=builder --save=true --seminar=recording`); the picture is not kept, for its clock runs as it is drawn. The studio's
+shots of the list and the review carry real cards' names and are not to be committed.
+
+**Decided**, where Kotlin does otherwise
+- A microphone that stops part-way is said on the bar, and the seminar goes on without a voice.
+- One whose sound is being written out cannot be deleted until that is stopped.
+- A sound is swept away only when its text is certainly gone, and a working copy the disk will not give is left where it is.
+
+**Not tried**, for hearing and for seminars: a real microphone, the real speech model by this path, Windows, a Mac, a phone.
