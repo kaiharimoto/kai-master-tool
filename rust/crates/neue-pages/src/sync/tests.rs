@@ -1014,13 +1014,21 @@ fn a_shelf_that_cannot_be_read_stops_a_sync() {
         let said = said(pair, path);
         assert!(!said.is_empty() && said.values().all(|held| held.as_deref() == Some(&hash)), "{said:?}");
     };
-    let pair = set_aside();
-    let list = pair.desk.dir.path().join("data/sync/shelf.json");
-    std::fs::remove_file(&list).expect("away");
-    std::fs::create_dir(&list).expect("in the way");
-    let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
-    assert!(why.contains("sync/shelf.json"), "{why}");
-    still(&pair);
+    for link in [false, true] {
+        let pair = set_aside();
+        let list = pair.desk.dir.path().join("data/sync/shelf.json");
+        std::fs::remove_file(&list).expect("away");
+        #[cfg(unix)]
+        if link {
+            std::os::unix::fs::symlink("nowhere", &list).expect("a link");
+        }
+        if !link || cfg!(not(unix)) {
+            std::fs::create_dir(&list).expect("in the way");
+        }
+        let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
+        assert!(why.contains("sync/shelf.json"), "{why}");
+        still(&pair);
+    }
     // Its text spoilt on this device's disk, it is not put in the library by an app that would read it.
     let mut pair = set_aside();
     pair.desk.root.write(&format!("sync/shelf/{hash}"), br#"{"id":"w","name":"Spoilt"}"#).expect("written");
