@@ -15,14 +15,16 @@ use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::{self, CodePackage};
 use neue_core::ai::code::{code_reading, code_tools};
 use neue_core::ai::crew::agent_role;
+use neue_core::ai::evidence::ledger::{self, Proven, Status};
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
 use neue_core::json::{Element, Object, parse};
 use neue_core::kotlinx::{self, Config};
 use neue_core::stored::generated::AiConnection;
+use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::shell::App;
 use neue_pages::tools::crews::Agent;
-use neue_pages::tools::helpers::Helpers;
+use neue_pages::tools::helpers::{self, Helpers};
 use neue_pages::tools::{Answer, Caller, Desk, Group, Host, Reply};
 use neue_pages::world::Worlds;
 
@@ -308,7 +310,11 @@ fn what_a_video_says_is_outside_text_and_one_with_no_key_shows_its_box() {
     *room.made.watched.lock().unwrap() = Some(Watched::NeedsKey);
     let asks = room.said("watch_video", url);
     assert!(asks.is_error && asks.content.starts_with("Watching a video needs a Gemini API key"), "{}", asks.content);
-    assert!(room.host(|h, _| h.talk.video_key_asked.load(Ordering::SeqCst)));
+    room.w.hands.app.update_settings(|s| s.ai.connections = vec![connection("kept")]);
+    hands::set_open(&mut room.w.hands.app, true);
+    common::ai::show(&mut room.w, common::ai::long(1));
+    room.w.settled();
+    assert!(room.w.has("ai:video:key"), "{:?}", room.w.said());
     assert_eq!(room.asked().1, r#"abcdefghijk Some("the lines")"#);
     *room.made.watched.lock().unwrap() = Some(Watched::Seen {
         model: "made-up-eyes".into(),
@@ -419,6 +425,30 @@ fn a_package_goes_in_past_the_gates_and_the_critic_and_runs_only_as_it_was_admit
     assert!(room.said("code_run", r#"{"name":"odds"}"#).content.contains("at most one: "));
     let records = code_tools::read_admitted(Some(&room.kept(&code_tools::admitted_path("made-up"))));
     assert_eq!(records.0.len(), 2, "the one before keeps its own");
+}
+
+/// A review that takes a package back leaves none of what it proved marked as checked, the deck's first package too.
+#[test]
+fn the_numbers_of_a_package_taken_back_are_stale() {
+    let mut room = Room::with_code();
+    room.package("odds", (MAIN, TESTS));
+    assert!(!room.said("code_propose", ODDS).is_error);
+    let file = room.kept(&code_package::version("made-up", "odds", 1));
+    let code = format!("odds@1#{}", &code_tools::hash(&file)[..12]);
+    let text = format!(
+        r#"{{"entry":"A lantern opens 33% of hands.","proofs":[{{"tool":"code_run","input":"{{}}","code":"{code}"}}]}}"#
+    );
+    let proven: Proven = kotlinx::constant(&text);
+    let path = room.at(&ledger::path("made-up"));
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+    std::fs::write(path, ledger::write(&[proven]).expect("written")).expect("kept");
+    let undone = |room: &mut Room| {
+        helpers::package_undone(&mut room.w.hands.app, "made-up");
+        ledger::read(Some(&room.kept(&ledger::path("made-up"))))[0].status
+    };
+    assert_eq!(undone(&mut room), Status::Checked, "it is in use still");
+    std::fs::remove_file(room.at(&code_package::manifest("made-up"))).expect("taken back");
+    assert_eq!(undone(&mut room), Status::Stale);
 }
 
 #[test]

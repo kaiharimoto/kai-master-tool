@@ -91,7 +91,7 @@ jobs:
         if: matrix.name == 'linux'
         run: >-
           sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev xvfb
-          libx11-xcb1 libxcb1 libxcursor1 libxi6 libxkbcommon-x11-0 libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0
+          libx11-xcb1 libxcb1 libxcursor1 libxi6 libxkbcommon-x11-0 libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0 libva2 libva-drm2 libdrm2
 
       - name: Where Windows keeps libclang
         if: matrix.name == 'windows'
@@ -157,10 +157,10 @@ jobs:
           Xvfb :99 -ac -screen 0 1600x1000x24 &
           sleep 2
           docker run --rm -e DISPLAY=:99 -v /tmp/.X11-unix:/tmp/.X11-unix \
-            -v "$RUNNER_TEMP/out:/out:ro" -v "$PWD/../fixtures/ui/builder:/scene:ro" ubuntu:24.04 bash -c '
+            -v "$RUNNER_TEMP/out:/out:ro" -v "$PWD/../fixtures/ui/builder:/scene:ro" -v "$PWD/../tools:/tools:ro" \
+            -e NEUE_THROWAWAY=1 ubuntu:24.04 bash -c '
               set -e
-              apt-get update -q
-              apt-get install -y -q --no-install-recommends /out/neue-rs-preview-*.deb
+              /tools/rewrite/ffmpeg-linux.sh /out/neue-rs-preview-*.deb
               /opt/neue-rs-preview/neue-preview --scene /scene &
               pid=$!
               sleep 15

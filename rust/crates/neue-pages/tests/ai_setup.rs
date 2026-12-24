@@ -1281,6 +1281,7 @@ fn the_models_of_the_connection_before_are_not_offered_for_the_one_chosen_after(
     s.fake.has(|m| (m.models, m.holds) = (Some(Err("nobody there".into())), true));
     s.w.hands.app.update_settings(|set| set.ai.active = Some("two".into()));
     s.w.settled();
+    s.is_asked();
     for _ in 0..2 {
         assert!(!s.w.mentions("2 offered") && !s.w.mentions("lantern-2"), "{:?}", s.w.said());
         if s.w.has("ai:quick:model") {

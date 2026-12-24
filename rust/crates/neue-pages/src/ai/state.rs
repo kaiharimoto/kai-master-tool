@@ -40,7 +40,7 @@ use super::talk::thought_key;
 use super::video_key::Card;
 use crate::library::now;
 use crate::shell::{App, Field, Held};
-use crate::tools::Host;
+use crate::tools::{Host, helpers};
 
 /// The cards whose effects the person has asked for (`Effects.asked`).
 const ASKED: &str = "effects/asked.json";
@@ -192,6 +192,10 @@ pub struct AiState {
     pub(super) asked: FxAsked,
     /// The offers to write effects the person has put off (`Effects.declined`).
     pub(super) not_now: HashSet<String>,
+    /// What came of each Apply pressed while the app is open, by its proposal.
+    pub(super) applied: HashMap<String, String>,
+    /// What the games since say of the proposals applied, by the proposal.
+    pub(super) since: HashMap<String, String>,
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
     run: Option<Box<dyn Run>>,
@@ -542,6 +546,11 @@ impl AiState {
     fn begin(&mut self, app: &mut App, session: AiSession, connection: AiConnection, work: Work) {
         self.live = Live::default();
         self.follow.0.sent();
+        // A package of the open deck's may have left use by a sync: the guide is not given with its numbers as checked.
+        if let Some(deck) = app.builder.deck_id.clone() {
+            // A ledger that cannot be read now is looked at again with the next message.
+            let _ = helpers::restale(app, &deck);
+        }
         let id = session.id.clone();
         self.answers_on = Some((connection.id.clone(), connection.model.clone()));
         let inbox = std::sync::Arc::new(self.queue.clone());

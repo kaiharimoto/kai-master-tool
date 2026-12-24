@@ -161,6 +161,14 @@ pub fn new_chat(app: &mut App) {
     }
 }
 
+/// "What can you do?" asked from elsewhere: the panel opened, and its show played there.
+pub fn show_what(app: &mut App) {
+    set_open(app, true);
+    if open(app) {
+        demo::show(app, None);
+    }
+}
+
 /// The builder's groups in the conversation's place while the panel is open (`showBuilderAiGroups`). Whether they came.
 pub fn show_groups(app: &mut App) -> bool {
     if !open(app) || app.held::<AiState>().is_some_and(|ai| ai.groups_shown) {
@@ -381,8 +389,9 @@ pub fn hear(app: &mut App) -> bool {
     let crews = crews::hear(app);
     let video = video_key::hear(app);
     let world = in_world::hear(app);
+    let exams = super::exams::hear(app);
     let listed = super::crew::listed::hear(app);
-    listed || campaigns || lab || run || courses || pictures || crews || video || world
+    listed || exams || campaigns || lab || run || courses || pictures || crews || video || world
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
@@ -613,8 +622,8 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
         video_key::pressed(app, name);
     } else if name.starts_with(talk::WRITE) {
         app.missing("Writing a card's effect");
-    } else if name.starts_with(talk::APPLY) {
-        app.missing("Applying a change Ai proposes");
+    } else if let Some(at) = number(talk::APPLY) {
+        proposed::apply(app, at);
     } else {
         press(app, drawn, name);
     }

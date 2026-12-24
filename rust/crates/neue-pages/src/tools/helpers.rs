@@ -16,6 +16,7 @@ use neue_core::ai::web::untrusted;
 use neue_core::json::Object;
 use neue_core::kotlin;
 
+pub(crate) use super::code::restale;
 use super::{Answer, Caller, Calls, Desk, Group, Reply, Runner, code, files, must, units};
 use crate::work::{Came, Work};
 
@@ -64,6 +65,13 @@ impl Group for Helpers {
 /// `"… ${text.take(60)}${if (text.length > 60) "…" else ""}"`.
 fn begins(text: &str) -> String {
     format!("{}{}", units(text, 60), if kotlin::length(text) > 60 { "\u{2026}" } else { "" })
+}
+
+/// A package of `deck`'s was taken back by a review, or may have left use since: the numbers it proved are stale from now on.
+pub fn package_undone(app: &mut crate::shell::App, deck: &str) {
+    if let Err(why) = restale(app, deck) {
+        app.note(format!("The numbers of a package no longer in use could not be marked as stale: {why}"));
+    }
 }
 
 impl Helpers {

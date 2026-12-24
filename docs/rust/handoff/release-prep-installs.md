@@ -8,19 +8,48 @@ Nothing here is released, and no workflow was started.
 | The switch (R8) | `docs/rust/R8.md` | Written. Six decisions in it are kai's |
 | Moving data | `docs/release/DATA.md`, `STORES.md`, `cargo xtask stores`, `neue-store`'s `adopt` and `files`, `neue-profile`'s `lock` | Done and tested with made-up homes |
 | The first start, and the way back | `neue-store`'s `adopt`, `start` and `trial`; `neue-app`'s `main`; Settings › Backups; `neue-preview --move-check <copy>` | Built and tried on made-up folders, at a desk's size and a phone's. The door to Kotlin's folder is shut in every build. What is missing: `R8.md`, "What a folder must pass" |
-| Installers | `docs/release/INSTALLERS.md`, `SIGNING.md`, `rust/packaging/app/`, `.github/workflows/rust-switch-trial.yml` | Run 51529833857 passed on all five systems at `64c7eeb4`, both ways, the unattended update kept and put back. `8e220a7c` gives the Linux trial's app a limit; that has not run on CI |
+| Installers | `docs/release/INSTALLERS.md`, `SIGNING.md`, `rust/packaging/app/`, `.github/workflows/rust-switch-trial.yml` | Run 51529833857 passed on all five systems at `64c7eeb4`, both ways, the unattended update kept and put back. Run 51573951938, at `fe032db4`, tries it again with FFmpeg in every package |
 | Updates | `docs/release/UPDATES.md` | Done and tested, once against GitHub itself |
 | Slower devices | `docs/release/SLOW.md`, `rust/budgets.json`, `tools/rewrite/slow.sh` | See the page |
-| The release | `docs/release/rust-release.md`, its draft `rust-release.yml`, `tools/release/start.sh` | A plan and a draft. Never run; what has to be joined first is listed there |
+| The release | `docs/release/rust-release.md`, its draft `rust-release.yml`, `tools/release/start.sh` | A plan and a draft. Never run; its first trial (1.90.0, nothing published) is the lead's to start |
 | Crash reports | `docs/release/CRASHES.md`, `neue-host`'s `crash_report` | Done. Where a report goes is kai's to choose |
 
 **To run:** `gh workflow run rust-switch-trial.yml --ref <branch> -f version=1.90.0`.
+
+**CI should also** hold the newest Kotlin release of each track to the port, in `rust.yml`'s Linux job and in `rust-release.yml`'s
+`version` job. It passes for `neue-v1.3.3` and `v1.5.9`:
+
+```sh
+for track in neue-v v; do
+  tag=$(git ls-remote --tags origin "$track[0-9]*" | sed -nE "s#.*refs/tags/($track[0-9]+\.[0-9]+\.[0-9]+)\$#\1#p" | sort -V | tail -1)
+  git fetch --depth 1 origin tag "$tag"
+  (cd rust && cargo xtask stored --against "$tag")
+done
+```
+
+It fails on a document, class, key, enum entry or type the port lacks, and on a default that is another: Kotlin leaves a default
+out of what it writes, so the port would read its own.
 
 **CI should also** run `cargo xtask stores --check` when `app/**` changes, watch `OldDataTest.kt` and
 `MacScriptsExportTest.kt`, and set `NEUE_NEEDS_JAVA=1` for the Rust tests, so a missing Java fails them.
 
 **Decided.** The switch is proposed as 2.0.0 on both tracks. The week's build is 1.90.n and is never published. A crash's words
 never go in a report. A copied crash is the report, where Kotlin copies the whole trace.
+
+**A data folder that is away** (B550's cousin, at the first start). A folder taken over that is not there stops the start before
+the lock: it says which folder and to bring the drive back, and makes nothing (`start::is_there`). Where the data
+folder is itself the place a drive is mounted on, and the system leaves that place empty, the app opens as for somebody new.
+
+**Decided: that last case is not told apart.**
+
+- It is rare. On Windows a drive mounted in a folder is a link that stays when the drive goes, so reading it should fail and the start
+  stop (not tried on Windows). A Mac and a Linux desktop mount drives in a folder of the system's, and take it away with the drive. What is left is a Linux with a line in
+  `/etc/fstab` for the folder itself, made by hand. Neither app has a setting that names its folder.
+- Nothing at the first start can tell. Kotlin keeps no record of its folder anywhere outside it, and the preview's settings never knew it.
+- A mark beside the folder would tell from the second start on. It would be the one thing the app writes outside its folder, and it would
+  also stop somebody who emptied the folder to begin again.
+- Nothing is lost. The data is on the drive, untouched, and opens when the drive is back (`move_attacks.rs`). What was made in
+  between lies under the mount, where the system hides it. Kotlin does the same today.
 
 **Missing before the switch.** Rust has no reader for the ladder, the puzzles, and the Mapper's boards and suites, so `adopt`
 moves them unread (`STORES.md`, "none"). The diagnostics file has no Rust twin.

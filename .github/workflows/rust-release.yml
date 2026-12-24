@@ -124,7 +124,20 @@ jobs:
 
       - name: What it is built with on Linux
         if: matrix.name == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0 libva2 libva-drm2 libdrm2
+
+      # A release that reads less than the Kotlin app has written on somebody's computer is not made.
+      - name: What the newest Kotlin releases store is what this one reads
+        if: matrix.name == 'linux'
+        working-directory: rust
+        run: |
+          set -euo pipefail
+          for track in neue-v v; do
+            tag=$(git ls-remote --tags origin "$track[0-9]*" | sed -nE "s#.*refs/tags/($track[0-9]+\.[0-9]+\.[0-9]+)\$#\1#p" | sort -V | tail -1)
+            test -n "$tag"
+            git fetch -q --depth 1 origin tag "$tag"
+            cargo xtask stored --against "$tag"
+          done
 
       - name: Where Windows keeps libclang
         if: matrix.name == 'windows'

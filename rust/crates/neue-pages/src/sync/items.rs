@@ -13,10 +13,11 @@ use std::rc::Rc;
 use neue_core::ai::chat::is_seat_text;
 use neue_core::backup::paths;
 use neue_core::sync::sha256;
-use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal};
+use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal, Version};
 use neue_core::sync::{sync_engine, synced_deck};
 use neue_profile::DataRoot;
 
+use super::memory;
 use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
 use super::window::{self, Came, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
@@ -80,6 +81,8 @@ pub(super) struct Items<'a> {
     pub changed: RefCell<Changed>,
     /// How many things changed here stay here, a newer version of each waiting on the shelf to be read.
     pub waiting: Cell<usize>,
+    /// The library's mark, where what comes may be written down as agreed before the sync ends.
+    pub agrees: RefCell<Option<String>>,
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
     clock: Clock,
@@ -96,6 +99,7 @@ impl<'a> Items<'a> {
             version: version.to_string(),
             changed: RefCell::default(),
             waiting: Cell::default(),
+            agrees: RefCell::default(),
             found: RefCell::default(),
             clock,
         })
@@ -367,6 +371,14 @@ impl SyncLocal for Items<'_> {
         self.file(path, &at, bytes, expected, GUIDE_MOVED)?;
         self.change("guides");
         Ok(())
+    }
+
+    fn took(&self, path: &str, version: &Version) {
+        // What this device made something else of is not here as it came, and only the shelf, written at the end, knows of it.
+        let whole = !self.shelf.borrow().items().iter().any(|(on, _)| on == path);
+        if let Some(mark) = self.agrees.borrow().as_ref().filter(|_| whole) {
+            memory::took(&self.root, mark, path, version);
+        }
     }
 
     fn keep_copy(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {

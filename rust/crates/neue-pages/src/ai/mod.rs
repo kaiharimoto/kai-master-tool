@@ -12,6 +12,7 @@ pub mod crews;
 pub mod demo;
 mod directory;
 pub mod eval_pictures;
+pub mod exams;
 mod feedback;
 pub mod hands;
 mod in_world;

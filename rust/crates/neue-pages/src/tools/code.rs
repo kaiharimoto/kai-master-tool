@@ -155,18 +155,17 @@ fn in_use(app: &App, deck: &str, name: &str) -> Result<Kept, String> {
     Ok(Kept { deck: deck.to_string(), text, p })
 }
 
-/// `restale(deck)`: the numbers of packages no longer in use, or not admitted here, made stale in the deck's ledger.
-fn restale(app: &App, deck: &str) -> Result<(), String> {
-    let Some(manifest) = code_package::read_manifest(files::read(app, &code_package::manifest(deck)).as_deref()) else {
-        return Ok(());
-    };
+/// `restale(deck)`: after a package came into use, and after a review took one back, the numbers of packages no longer in use, or not admitted here, made stale in the deck's ledger.
+pub(crate) fn restale(app: &App, deck: &str) -> Result<(), String> {
+    // With no manifest nothing is in use: the first package taken back leaves none.
+    let manifest = code_package::read_manifest(files::read(app, &code_package::manifest(deck)).as_deref());
     let records = code_tools::read_admitted(files::read(app, &code_tools::admitted_path(deck)).as_deref());
     let mounted = |(name, version): &(String, i32)| {
         let text = files::read(app, &code_package::version(deck, name, *version))?;
         code_tools::admitted_here(&records, &text)?;
         Some(format!("{name}@{version}#{}", units(&code_tools::hash(&text), 12)))
     };
-    let mounted: Vec<String> = manifest.in_use.0.iter().filter_map(mounted).collect();
+    let mounted: Vec<String> = manifest.iter().flat_map(|m| &m.in_use.0).filter_map(mounted).collect();
     let path = ledger::path(deck);
     let was = ledger::read(files::known(app, &path)?.as_deref());
     let next = evidence::unmounted(&was, &mounted);

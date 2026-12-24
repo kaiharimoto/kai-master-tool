@@ -168,6 +168,8 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
   `code_apply` (`tools/code.rs`), and the critic (`Models::critic`), who lets nothing in when there is no connection, on Codex, when
   the package is too long to read whole, when the model or its tool server fails, and when it gives no verdict of its own.
 - **A package runs only as this device admitted it**, by its file's hash, and reads cards, decks and lists: no file of a world's.
+- **A package taken back or out of use** leaves its numbers stale: after a review's Undo, and as each message begins. The rest of
+  Kotlin's `recheckGuide`, which asks a stale number again, is still to come.
 - **`code_apply` puts a classifier's reading only.** A target is refused in words until the goldfish and the Mapper are here.
 - **Shootout** (`shootout/asks.rs`): the deck read before any hand, and Ai's exam on a calibration set, each a question by
   itself (`Models::question`): one tool, nothing of a conversation, over with the first answer that reads. A page asks through

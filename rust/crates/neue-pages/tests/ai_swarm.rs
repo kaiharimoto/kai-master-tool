@@ -212,7 +212,16 @@ fn a_campaign_is_started_by_the_person_who_says_who_decides_and_who_writes() {
     assert_eq!(w.why_not(START).as_deref(), Some("Turn on a connection that writes"));
     w.click("ai:campaign:on:1:1");
     assert_eq!(w.why_not(START), None);
-    w.click("ai:campaign:model:1:1");
+    // The lists it asked for come in their own time.
+    for _ in 0..600 {
+        w.click("ai:campaign:model:1:1");
+        if w.menu().len() == 3 {
+            break;
+        }
+        w.key("escape");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        w.settled();
+    }
     assert_eq!(w.menu().len(), 3, "its own, and what it lists: {:?}", w.menu());
     let last = w.menu().pop().expect("the last");
     choose(&mut w, &last);
