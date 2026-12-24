@@ -281,9 +281,6 @@ pub fn ai_trust(input: &Value) -> Value {
 
 // ---- Two ways read as pairs ------------------------------------------------------------------------------------------
 
-/// How far a chance may be from Kotlin's: R4's tolerance.
-const NEAR: Within = Within { relative: 1e-9, absolute: 1e-12 };
-
 fn pair((a, b): (f64, f64)) -> String {
     format!("({}, {})", dec(a), dec(b))
 }

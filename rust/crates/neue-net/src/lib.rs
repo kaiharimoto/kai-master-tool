@@ -7,8 +7,10 @@
 //! person's cloud: sync is R6's, behind its own gate. An installer alone is asked of a host outside that list, where GitHub sends
 //! a request for one of the preview's own on to ([`releases::installer`]).
 //!
-//! Beside that way out and never through it, two people on one network duel at a table ([`table`]).
+//! Beside that way out and never through it, two people on one network duel at a table ([`table`]), and
+//! the app answers whoever it let in at a door of its own ([`door`]).
 
+pub mod door;
 pub mod live;
 pub mod releases;
 pub mod table;
