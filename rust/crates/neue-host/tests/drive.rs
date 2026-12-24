@@ -152,7 +152,7 @@ fn an_event_typed_while_it_was_away_is_kept_too() {
 fn what_was_made_elsewhere_meanwhile_is_never_written_over() {
     for (deck, auto) in [(true, true), (true, false), (false, true)] {
         let mut desk = Desk::new();
-        desk.host.app.update_settings(|s| s.auto_save = auto);
+        desk.host.app.update_settings(|s| s.auto_save_on = auto);
         desk.host.dispatch(Input::Tick);
         desk.host.keep_settings();
         let main = desk.host.app.builder.deck.main.len();
