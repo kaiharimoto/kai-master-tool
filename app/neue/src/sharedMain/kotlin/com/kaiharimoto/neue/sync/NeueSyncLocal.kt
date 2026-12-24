@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.sync.InboundPath
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
 import com.kaiharimoto.mastertool.core.sync.SyncStore
 import com.kaiharimoto.mastertool.core.sync.SyncedDeck
@@ -17,9 +18,11 @@ import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
 import com.kaiharimoto.mastertool.core.sync.Version
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.GuideArtwork
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.mastertool.core.present.record.TakePaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -70,14 +73,35 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
     var guideArt = GuideArtTransfers()
         private set
 
+    /** What was set aside as not reading ([ready]): what was agreed is of the library that had these, and no more of them. */
+    private var aside: List<String>? = null
+
+    /**
+     * Reads everything stored that may turn out not to read, before what was agreed is (`SyncMemory`): what the app shows in
+     * its place is not the person's, and against the old agreement it would go out as their edit or their deletion (B643).
+     */
+    suspend fun ready() {
+        h.deps.deckRepository.all()
+        aside = UnreadDocuments.names()
+        readable()
+    }
+
+    /** Stops the sync where something does not read and could not be kept, or was found since [ready]. */
+    private fun readable() {
+        if (UnreadDocuments.lost) throw SyncException("Something in your library does not read, and could not be set aside. Free some space, open the app again, then sync.")
+        if (aside != null && aside != UnreadDocuments.names()) throw SyncException("Something in your library does not read, and was set aside. Sync again to bring it back.")
+    }
+
     override suspend fun snapshot(): Map<String, LocalItem> {
         val out = HashMap<String, LocalItem>()
         h.deps.deckRepository.all().forEach { d ->
             out[SyncedDeck.path(d.entry.id)] = LocalItem.of(SyncedDeck.of(d).bytes(), d.entry.updatedAtEpochMs)
         }
+        stood = out.mapValues { it.value.hash }
         fun noted(path: String, bytes: ByteArray) {
             out[path] = LocalItem(Sha256.hex(bytes), seen.at(path, Sha256.hex(bytes))) { bytes }
         }
+        readable()
         noted(SyncedPrefs.PATH, SyncedPrefs.extract(h.neue.prefs))
         noted(SyncedPrefs.FORMAT_PATH, SyncedPrefs.extractFormat(h.layout.preferences))
         if (h.webs.loaded) h.webs.library.webs.forEach { w ->
@@ -88,26 +112,27 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
             // A course study (Study a course) is this device's: its browser and login are here, and another device that
             // took its record up would study it logged out. What it learned travels in the deck's guide; the study is backed up.
             // A seat's conversation never travels (O.5c), by its mode as well as its path: one kept before `seat-` ids too.
-            files(ai, "ai/") { rel -> !privateToDevice(rel) && !rel.startsWith(CoursePaths.ROOT + "/") && !seatSession(rel) }.forEach { (path, f) ->
+            files(ai, "ai/") { rel -> !seatSession(rel) }.forEach { (path, f) ->
                 out[path] = if (InboundPath.guideDeck(path) != null) guides.snapshot(path) else seen.file(path, f)
             }
-            files(art, "art/") { true }.forEach { (path, f) -> out[path] = seen.file(path, f) }
+            files(art, "art/").forEach { (path, f) -> out[path] = seen.file(path, f) }
             // Takes (1.1.13) are this device's own: minutes of camera, never synced (`TakePaths.syncs`).
-            files(present, "present/") { rel -> !rel.endsWith(".tmp") && TakePaths.syncs(rel) }.forEach { (path, f) -> out[path] = seen.file(path, f) }
-            files(duel, "duel/") { rel -> !rel.endsWith(".tmp") && rel.substringAfterLast('/') != Duels.CURRENT }.forEach { (path, f) -> out[path] = seen.file(path, f) }
-            files(world, "world/") { rel -> worldSyncs(rel) }.forEach { (path, f) -> out[path] = seen.file(path, f) }
-            files(shootout, "${ShootoutPaths.FOLDER}/") { rel -> !rel.endsWith(".tmp") }.forEach { (path, f) -> out[path] = seen.file(path, f) }
-            files(versions, "${DeckVersions.FOLDER}/") { rel -> rel.endsWith(".json") }.forEach { (path, f) -> out[path] = seen.file(path, f) }
-            files(effects, "${FxPaths.FOLDER}/") { rel -> FxPaths.syncs(rel) }.forEach { (path, f) -> out[path] = seen.file(path, f) }
+            files(present, "present/").forEach { (path, f) -> out[path] = seen.file(path, f) }
+            files(duel, "duel/").forEach { (path, f) -> out[path] = seen.file(path, f) }
+            files(world, "world/").forEach { (path, f) -> out[path] = seen.file(path, f) }
+            files(shootout, "${ShootoutPaths.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
+            files(versions, "${DeckVersions.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
+            files(effects, "${FxPaths.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
         }
         return out
     }
 
-    override suspend fun applyGuide(path: String, bytes: ByteArray?, expectedHash: String?) {
+    override suspend fun applyGuide(path: String, bytes: ByteArray?, expectedHash: String?): Boolean {
         withContext(Dispatchers.IO) { guides.apply(path, bytes, expectedHash) }
         seen.forget(path)
         changed += "ai"
         changed += "guides"
+        return true
     }
 
     override suspend fun syncGuideArt(store: SyncStore, agreed: Map<String, Version>, knownBlobs: Set<String>?) {
@@ -118,9 +143,52 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         }
     }
 
-    override suspend fun apply(path: String, bytes: ByteArray?) {
+    /** Each deck as this sync first found it, by its hash: one saved since is not what the sync decided by. */
+    private var stood: Map<String, String>? = null
+
+    /**
+     * Deck [id] as another device last saved it put in the library ([d]; null deletes it), and on the builder with it where it
+     * is open (B330). False where the person's own is newer than the sync knows, edits not saved yet or saved since it began:
+     * it is offered again, and then both are kept.
+     */
+    private suspend fun put(id: String, path: String, d: SyncedDeck?): Boolean {
+        if (editing(id)) return false
+        val here = h.deps.deckRepository.byId(id)
+        if (stood?.let { it[path] != here?.let { deck -> Sha256.hex(SyncedDeck.of(deck).bytes()) } } == true) return false
+        // The library was read a moment ago, and the person may have gone on.
+        if (editing(id)) return false
+        val before = h.builder.stands()
+        if (d == null) {
+            h.deps.deckRepository.delete(id)
+            // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
+            h.site.deletedElsewhere(id)
+            stood = stood?.minus(path)
+            // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
+            h.site.deletedElsewhere(id)
+            return true
+        }
+        val stored = h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes)
+        stood = stood?.plus(path to Sha256.hex(SyncedDeck.of(stored).bytes()))
+        h.webs.came(stored)
+        if (h.builder.arrived(stored, before)) return true
+        // Edited while it was written: the person's stays here, and what came is kept beside it.
+        copy(d, "another device")
+        if (!h.builder.dirty) h.builder.save(quiet = true)
+        return true
+    }
+
+    /** [d] kept as a deck of its own beside the open one, and the person told. */
+    private suspend fun copy(d: SyncedDeck, from: String) {
+        val name = "${d.name} (from $from)"
+        h.deps.deckRepository.save(h.deps.newDeckId(), name, d.deck, d.extended, d.notes)
+        changed += "decks"
+        h.neue.note = Note("“${d.name}” was changed on another device too. Both are kept: the other is “$name”.")
+    }
+
+    override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
         requireNotNull(InboundPath.safe(path)) { "A path this device does not take: $path" }
         require(InboundPath.guideDeck(path) == null) { "Use the checked guide writer for $path" }
+        if (!takes(path, bytes)) return false
         when {
             // Before the decks' branch, so no version is ever read as a deck.
             path.startsWith("${DeckVersions.FOLDER}/") -> {
@@ -129,17 +197,10 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
                 changed += "versions"
             }
             path.startsWith(SyncedDeck.FOLDER) -> {
-                val id = SyncedDeck.idOf(path) ?: return
-                // The deck open with edits not yet saved: what came in is kept beside it, never under it,
-                // so the next save cannot quietly write over another device's work.
-                if (id == h.builder.deckId && h.builder.dirty) {
-                    if (bytes != null) keepCopy(path, bytes, "another device")
-                    return
-                }
-                if (bytes == null) h.deps.deckRepository.delete(id)
-                else SyncedDeck.read(bytes)?.let { d -> h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes) }
+                val id = SyncedDeck.idOf(path) ?: return false
+                val d = bytes?.let { SyncedDeck.read(it) ?: return false }
+                if (!withContext(Dispatchers.Main) { put(id, path, d) }) return false
                 changed += "decks"
-                changed += "deck:$id"
             }
             path == SyncedPrefs.PATH -> if (bytes != null) {
                 withContext(Dispatchers.Main) { h.neue.update { SyncedPrefs.apply(it, bytes) } }
@@ -155,12 +216,14 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
             }
             path.startsWith(WEBS) -> {
                 val id = path.removePrefix(WEBS).removeSuffix(".json")
-                val web = bytes?.let { runCatching { Sync.json.decodeFromString(DeckWeb.serializer(), it.decodeToString()) }.getOrNull() }
+                // Forgotten only when it was deleted, never because it does not read (B199).
+                val web = bytes?.let { readWeb(path, it) ?: return false }
                 withContext(Dispatchers.Main) { if (web != null) h.webs.adopt(web) else h.webs.forget(id) }
                 changed += "webs"
             }
             path == PREP -> if (bytes != null) {
-                withContext(Dispatchers.Main) { h.prep.commit(PrepCodec.decode(bytes.decodeToString())) }
+                val doc = PrepCodec.read(bytes.decodeToString()) ?: return false
+                withContext(Dispatchers.Main) { h.prep.commit(doc) }
                 // New games may move a matchup's measure (W.2a): the brain's cheap checks run again.
                 changed += "prep"
                 seen.agree(path, PrepCodec.encode(h.prep.doc).encodeToByteArray())
@@ -180,17 +243,17 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
                 seen.forget(path)
                 changed += "art"
             }
-            path.startsWith("present/") && TakePaths.syncs(path.removePrefix("present/")) -> {
+            path.startsWith("present/") -> {
                 write(File(present, path.removePrefix("present/")), bytes)
                 seen.forget(path)
                 changed += "present"
             }
-            path.startsWith("world/") && worldSyncs(path.removePrefix("world/")) -> {
+            path.startsWith("world/") -> {
                 write(File(world, path.removePrefix("world/")), bytes)
                 seen.forget(path)
                 changed += "world"
             }
-            path.startsWith("${FxPaths.FOLDER}/") && FxPaths.syncs(path.removePrefix("${FxPaths.FOLDER}/")) -> {
+            path.startsWith("${FxPaths.FOLDER}/") -> {
                 write(File(effects, path.removePrefix("${FxPaths.FOLDER}/")), bytes)
                 seen.forget(path)
                 changed += "effects"
@@ -200,18 +263,39 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
                 seen.forget(path)
                 changed += "shootout"
             }
-            path.startsWith("duel/") && path != "duel/${com.kaiharimoto.neue.duel.Duels.CURRENT}" -> {
+            path.startsWith("duel/") -> {
                 write(File(duel, path.removePrefix("duel/")), bytes)
                 seen.forget(path)
                 changed += "replays"
             }
+            else -> return false
+        }
+        return true
+    }
+
+    /** Whether deck [id] is open with edits not yet saved. */
+    private fun editing(id: String) = id == h.builder.deckId && h.builder.dirty
+
+    override fun takes(path: String, bytes: ByteArray?): Boolean {
+        if (!known(path)) return false
+        if (bytes == null) return true
+        return when {
+            // Offered again once the edits are saved, when both versions are kept, or let go.
+            path.startsWith(SyncedDeck.FOLDER) -> !editing(requireNotNull(SyncedDeck.idOf(path))) && reads(path, bytes)
+            path == SyncedPrefs.PATH -> SyncedPrefs.applied(h.neue.prefs, bytes) != null
+            path == SyncedPrefs.FORMAT_PATH -> SyncedPrefs.appliedFormat(h.layout.preferences, bytes) != null
+            else -> reads(path, bytes)
         }
     }
 
     /** A deck both devices changed: the one that lost is kept beside the other, "Labrynth (from Kai's phone)". */
     override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean {
-        if (SyncedDeck.idOf(path) == null) return false
+        val id = SyncedDeck.idOf(path) ?: return false
         val d = SyncedDeck.read(bytes) ?: return false
+        if (id == h.builder.deckId) {
+            withContext(Dispatchers.Main) { copy(d, from) }
+            return true
+        }
         h.deps.deckRepository.save(h.deps.newDeckId(), "${d.name} (from $from)", d.deck, d.extended, d.notes)
         changed += "decks"
         return true
@@ -247,13 +331,15 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
 
     private val seats = java.util.concurrent.ConcurrentHashMap<String, Pair<Pair<Long, Long>, Boolean>>()
 
-    private fun files(root: File, prefix: String, keep: (String) -> Boolean): List<Pair<String, File>> {
+    private fun files(root: File, prefix: String, keep: (String) -> Boolean = { true }): List<Pair<String, File>> {
         if (!root.isDirectory) return emptyList()
         return root.walkTopDown()
             .onEnter { it == root || !it.name.startsWith(".") }
+            // A folder that cannot be looked into is not an empty one: its files would read as deleted here.
+            .onFail { f, _ -> throw SyncException("A folder on this device could not be read: ${f.name}. Sync again.") }
             .filter { it.isFile && !it.name.startsWith(".") && !it.name.endsWith(".tmp") }
             .map { it.relativeTo(root).invariantSeparatorsPath }
-            .filter(keep)
+            .filter { known(prefix + it) && keep(it) }
             .map { prefix + it to File(root, it) }
             .toList()
     }
@@ -263,6 +349,41 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         const val PREP = "prefs/prep.json"
 
         fun webPath(id: String) = "$WEBS$id.json"
+
+        /**
+         * The one list of what this build has a place for: a snapshot shows nothing else, and nothing else is taken (B198).
+         * A folder a newer version syncs is not here, so it is left in the store until this device is brought up to date.
+         */
+        fun known(path: String): Boolean {
+            if (InboundPath.safe(path) == null || path.endsWith(".tmp")) return false
+            val rel = path.substringAfter('/', "")
+            return when (path.substringBefore('/') + "/") {
+                "${DeckVersions.FOLDER}/" -> rel.endsWith(".json")
+                SyncedDeck.FOLDER -> SyncedDeck.idOf(path) != null
+                "prefs/" -> path == SyncedPrefs.PATH || path == SyncedPrefs.FORMAT_PATH || path == PREP
+                WEBS -> rel.endsWith(".json") && rel != ".json" && '/' !in rel
+                "ai/" -> rel.isNotEmpty() && !privateToDevice(rel) && !rel.startsWith(CoursePaths.ROOT + "/")
+                "art/", "${ShootoutPaths.FOLDER}/" -> rel.isNotEmpty()
+                "present/" -> rel.isNotEmpty() && TakePaths.syncs(rel)
+                "world/" -> rel.isNotEmpty() && worldSyncs(rel)
+                "${FxPaths.FOLDER}/" -> rel.isNotEmpty() && FxPaths.syncs(rel)
+                "duel/" -> rel.isNotEmpty() && rel.substringAfterLast('/') != Duels.CURRENT
+                else -> false
+            }
+        }
+
+        /** Whether this build can read [bytes] as the item at [path]; a plain file always reads. */
+        fun reads(path: String, bytes: ByteArray): Boolean = when {
+            path.startsWith(SyncedDeck.FOLDER) -> SyncedDeck.read(bytes) != null
+            path.startsWith(WEBS) -> readWeb(path, bytes) != null
+            path == PREP -> PrepCodec.read(bytes.decodeToString()) != null
+            path.startsWith("ai/sessions/") -> !AiSession.isSeatText(bytes.decodeToString())
+            else -> true
+        }
+
+        /** The web [bytes] hold, when it is the one [path] names. */
+        private fun readWeb(path: String, bytes: ByteArray): DeckWeb? =
+            runCatching { Sync.json.decodeFromString(DeckWeb.serializer(), bytes.decodeToString()) }.getOrNull()?.takeIf { webPath(it.id) == path }
 
         /**
          * What in Ai's folder is this device's alone: its keys (encrypted to this device on Android, and

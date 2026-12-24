@@ -20,9 +20,11 @@ use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome};
 use crate::faces::{self, Shown, Slot};
 use crate::library::{self, Library};
-use crate::menus;
+use crate::menus::{self, Ask};
 use crate::parts;
-use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Menu, Page, PageId, Room, Row};
+use crate::reader;
+use crate::shell::{App, Bar, Claim, Confirm, Drawn, Field, Menu, Page, PageId, Room, Row};
+use crate::unsaved;
 use crate::versions::Versions;
 
 /// The library's page.
@@ -49,6 +51,7 @@ const COPY: &str = "decks:copy:";
 const EXPORT: &str = "decks:export:";
 const DEFAULT: &str = "decks:default:";
 const VERSIONS: &str = "decks:versions:";
+const GUIDE: &str = "decks:guide:";
 const DELETE: &str = "decks:delete:";
 const MORE: &str = "decks:more:";
 
@@ -67,7 +70,9 @@ impl Page for Decks {
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let Some(library) = app.held::<Library>() else { return Node::space().with(Modifier::FillMaxSize) };
         let page = Sheet { kit, app, library, phone: app.builder.form.phone(), touch: app.builder.form.touch() };
-        page.draw(room)
+        // The decks found end where the soft keyboard begins, or the last of them could not be read (`imePadding`).
+        let covered = if library.finding { app.ime.clamp(0, (room.height - kit.px(96.0)).max(0)) } else { 0 };
+        page.draw(Room { height: room.height - covered, ..room })
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
@@ -90,6 +95,15 @@ impl Page for Decks {
             library.finding = false;
             library.hovered = None;
         });
+    }
+
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        app.with(|library: &mut Library, _| {
+            if library.finding {
+                change(&mut library.filter);
+            }
+            library.finding
+        })
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
@@ -144,9 +158,12 @@ impl Page for Decks {
         app.with(|library: &mut Library, _| library.finding = name == FIND);
         match name {
             FIND => {}
-            NEW => library::begin_another(app),
+            NEW => unsaved::new_deck(app),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
-            IMPORT => app.menu = Some(menus::desk_import_menu(drawn.below(IMPORT))),
+            IMPORT => {
+                app.asked.push(Ask::ImportFile);
+                app.go(PageId::Builder, None);
+            }
             ALL => keep_to(app, |_| None),
             _ => return row_chose(app, drawn, name),
         }
@@ -177,6 +194,8 @@ fn row_chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         turn_default(app, id);
     } else if let Some(id) = of(VERSIONS) {
         versions(app, id);
+    } else if let Some(id) = of(GUIDE) {
+        reader::page::open(app, Some(id));
     } else if let Some(id) = of(DELETE) {
         ask_delete(app, id);
     } else if let Some(id) = of(MORE) {
@@ -225,21 +244,14 @@ fn failed(app: &mut App, what: &str, why: &str) {
     app.note(format!("{what}: {why}"));
 }
 
-/// Opening a deck replaces the one on the builder (`openDeck`): with Auto save off, one saved before is saved first, and one
-/// never saved is asked about.
+/// Opening a deck replaces the one on the builder (`openDeck`), which is kept first; the one there already is as it stands,
+/// never read again over changes not saved yet.
 fn open_deck(app: &mut App, id: &str) {
-    let state = &app.builder;
-    if state.deck_id.as_deref() == Some(id) || !state.dirty || state.prefs.auto_save {
-        go(app, id);
-    } else if state.deck_id.is_some() {
-        match library::save_builder(app) {
-            Ok(()) => go(app, id),
-            Err(why) => failed(app, "The deck was not saved", &why),
-        }
-    } else if state.deck.total_cards() == 0 {
-        go(app, id);
+    if app.builder.deck_id.as_deref() == Some(id) {
+        app.go(PageId::Builder, None);
     } else {
-        app.open_dialog(Unsaved(id.to_string()));
+        let id = id.to_string();
+        unsaved::replace(app, "Opening another deck", move |app| go(app, &id));
     }
 }
 
@@ -324,7 +336,7 @@ fn row_menu(app: &App, id: &str, at: (f32, f32)) -> Option<Menu> {
     };
     let rows = vec![
         does("open", "Open", open_deck),
-        does("guide", "Player's guide", |app, _| app.missing("The player\u{2019}s guide")),
+        does("guide", "Player's guide", |app, id| reader::page::open(app, Some(id))),
         does("copy", "Duplicate", duplicate),
         does("versions", "Versions\u{2026}", versions),
         does("default", if default { "Not default" } else { "Make default" }, turn_default),
@@ -333,39 +345,6 @@ fn row_menu(app: &App, id: &str, at: (f32, f32)) -> Option<Menu> {
         does("delete", "Delete\u{2026}", ask_delete).apart(true),
     ];
     Some(Menu::new("deck", at, rows))
-}
-
-/// Before an unsaved deck gives way to another (`unsavedBeforeOpen`).
-struct Unsaved(String);
-
-impl Dialog for Unsaved {
-    fn title(&self, _: &App) -> String {
-        "Keep the unsaved deck?".into()
-    }
-
-    fn describes(&self, app: &App) -> Option<String> {
-        let name = library::named(&app.builder.name);
-        Some(format!("\u{201c}{name}\u{201d} has never been saved. Opening another deck replaces it on the builder."))
-    }
-
-    fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
-        let save = ActionStyle { primary: true, ..ActionStyle::default() };
-        vec![
-            kit.action("Discard it", ActionStyle::default()).pressing(Press::new("unsaved:discard")),
-            kit.action("Save it", save).pressing(Press::new("unsaved:save")),
-        ]
-    }
-
-    fn chose(&mut self, app: &mut App, name: &str) -> After {
-        if name == "unsaved:save"
-            && let Err(why) = library::save_builder(app)
-        {
-            failed(app, "The deck was not saved", &why);
-            return After::Stays;
-        }
-        go(app, &self.0);
-        After::Closes
-    }
 }
 
 // ---- how it is drawn -------------------------------------------------------------------------------------------------
@@ -579,6 +558,13 @@ impl Sheet<'_> {
             if !self.library.tags(at).is_empty() {
                 said.push(self.tags(at, None));
             }
+        }
+        if let Some(chapters) = self.library.guide(&entry.id) {
+            let s = if chapters == 1 { "" } else { "s" };
+            let go = ActionStyle { goes: true, ..ActionStyle::default() };
+            let guide = kit.action(&format!("Guide \u{b7} {chapters} chapter{s}"), go);
+            let press = Press::new(format!("{GUIDE}{}", entry.id));
+            said.push(guide.pressing(press).outside(vec![kit.flush_start()]));
         }
         if !cards.is_empty() {
             let more = cards.len().saturating_sub(NAMED);

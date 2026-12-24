@@ -11,6 +11,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
+        from: "let to = agreed(bv.as_ref(), mv, tv);",
+        to: "let to = agreed(None, mv, tv);",
+        what: "a merge undone on one device made again by the other",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "base_by.contains_key(id) && !both && !stays.iter().any(|s| s == id)",
+        to: "base_by.contains_key(id) && !both",
+        what: "two entries merged each into the other both lost",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
         from: "mine.contains(x) && theirs.contains(x)",
         to: "mine.contains(x) || theirs.contains(x)",
         what: "what one side took away brought back",
@@ -39,15 +53,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "let v = if mv == tv || tv == bv {",
-        to: "let v = if mv == tv {",
+        from: "if mv == tv || tv.as_ref() == bv {",
+        to: "if mv == tv {",
         what: "a forward added here lost where they never had it",
     },
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "} else if mv == bv {\n            tv",
-        to: "} else if mv == bv {\n            mv",
+        from: "} else if mv.as_ref() == bv {\n        tv",
+        to: "} else if mv.as_ref() == bv {\n        mv",
         what: "their change of a forward undone",
     },
     Mutant {
@@ -144,16 +158,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "!(mine_by.contains_key(id) && theirs_by.contains_key(id))",
-        to: "!mine_by.contains_key(id)",
+        from: "let both = mine_by.contains_key(id) && theirs_by.contains_key(id);",
+        to: "let both = mine_by.contains_key(id);",
         what: "an entry they removed kept",
     },
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "Some((_, held)) => held.clone_from(to),",
-        to: "Some(_) => {}",
-        what: "a forward both made going to their successor",
+        from: "let first = seen.iter().min_by(|a, b| kotlin::compare(a, b))?;",
+        to: "let first = seen.iter().max_by(|a, b| kotlin::compare(a, b))?;",
+        what: "another entry kept of two merged each into the other",
     },
     Mutant {
         lane: "sync-merges",

@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.wire
 
+import com.kaiharimoto.mastertool.core.ai.Withheld
+
 /**
  * A request that never reached its service, said in words a person can act on (1.0.61, kai's
  * phone: "Unable to resolve host "api.xiaomimimo.com": No address associated with hostname").
@@ -34,8 +36,8 @@ object Unreachable {
     fun unreadable(service: String, failure: Throwable): String =
         "The app could not read $service's answer: ${failure.message?.takeIf { it.isNotBlank() } ?: failure::class.simpleName}"
 
-    /** The host of [url], or the url itself. */
-    fun host(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore(':').ifBlank { url }
+    /** The host of [url] ([Withheld.host]): never the rest of it, which may hold a key. */
+    fun host(url: String): String = Withheld.host(url).ifBlank { "the address" }
 
     /**
      * What went wrong with a request to [url], for a tool's answer: the app's own refusal — an
@@ -63,7 +65,7 @@ object Unreachable {
                     "or a Private DNS, ad blocker or VPN may be blocking it. Check the connection and try again."
             offline.any { it in low } ->
                 "Could not connect to $name: the network did not answer. Check the connection and try again."
-            else -> "Could not reach $url: ${raw.ifEmpty { "no answer" }}"
+            else -> "Could not reach $name: ${raw.ifEmpty { "no answer" }}"
         }
     }
 }

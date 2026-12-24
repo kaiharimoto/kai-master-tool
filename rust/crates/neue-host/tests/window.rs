@@ -12,6 +12,8 @@ use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::voice::{Heard, Speech};
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 
@@ -43,6 +45,56 @@ fn press(host: &mut Host, action: DeskAction) {
     std::thread::sleep(Duration::from_millis(30));
     let chord = neue_core::input::desk_shortcuts::chord_for(action).expect("it has keys");
     assert!(host.dispatch(Input::Key(chord.key, chord.ctrl, chord.shift, chord.alt)).handled, "{chord:?}");
+}
+
+/// The frame meter from the palette: it asks for every frame while it stands, writes what they took in the corner, and the
+/// window sleeps again once it is put away.
+#[test]
+fn the_frame_meter_asks_for_every_frame_while_it_stands_and_none_after() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let mut canvas = skia_safe::surfaces::raster_n32_premul((1600, 900)).expect("a canvas");
+    host.lay_out().expect("a page");
+    host.paint(canvas.canvas());
+    host.take_redraw();
+    assert!(host.tick().is_none_or(|at| at > Instant::now() + Duration::from_millis(200)), "nothing moves");
+    assert!(!host.take_redraw());
+    let chosen = |host: &mut Host, words: &str| {
+        press(host, DeskAction::Palette);
+        host.dispatch(Input::Typed("frame times"));
+        assert!(says(host, words), "{words}");
+        key(host, "enter", false);
+    };
+    chosen(&mut host, "Show frame times");
+    assert!(says(&mut host, "\u{2014}"), "nothing to say yet");
+    host.set_frames(200.0);
+    let (began, mut frames) = (Instant::now(), 0);
+    while began.elapsed() < Duration::from_millis(1_200) {
+        let next = host.tick().expect("another frame");
+        if host.take_redraw() {
+            host.lay_out().expect("a page");
+            host.paint(canvas.canvas());
+            frames += 1;
+        }
+        assert!(
+            next <= Instant::now() + Duration::from_millis(6),
+            "it never waits longer than the screen shows a frame"
+        );
+        std::thread::sleep(next.saturating_duration_since(Instant::now()));
+    }
+    assert!((5..=242).contains(&frames), "{frames}: no more than the screen shows");
+    let line = host.app.meter.as_ref().expect("the meter").line().to_string();
+    assert!(line.contains(" fps \u{b7} ") && line.contains(" worst "), "{line}");
+    assert!(says(&mut host, &line));
+    let drawn = host.laid().expect("a page").placed.whole("frame times").expect("in its corner");
+    let [left, top, right, bottom] = drawn;
+    assert!((left, bottom) == (12.0, 888.0) && right > left && top < bottom, "the bottom left: {drawn:?}");
+    chosen(&mut host, "Hide frame times");
+    host.lay_out().expect("a page");
+    host.paint(canvas.canvas());
+    host.take_redraw();
+    assert!(host.tick().is_none_or(|at| at > Instant::now() + Duration::from_millis(200)), "asleep again");
+    assert!(!host.take_redraw() && !says(&mut host, &line));
 }
 
 #[test]
@@ -187,29 +239,116 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     assert_eq!(host.tick(), Some(later));
     std::thread::sleep(neue_host::KEEP_SETTINGS);
     host.tick();
-    assert_eq!(stored().events[0].name, "!!", "the name it came with is written over");
+    assert_eq!(stored().events[0].name, "New event!!");
     // And as the window closes.
     host.dispatch(Input::Typed("?"));
     host.keep_settings();
-    assert_eq!(stored().events[0].name, "!!?");
+    assert_eq!(stored().events[0].name, "New event!!?");
 }
 
-/// A deck expected at an event is kept as a name with no cards. It is the last one saved, and never what the builder opens on.
 #[test]
-fn the_builder_opens_on_the_last_deck_that_has_cards() {
-    use neue_core::model::card::CardId;
-    use neue_core::model::deck::Deck;
-    let dir = tempfile::tempdir().expect("a folder");
-    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
-    {
-        let app = builder::own(Ok(&root)).app;
-        let library = app.library.as_ref().expect("a library");
-        let deck = Deck { main: vec![CardId(900_000_001); 3], ..Deck::default() };
-        neue_store::decks::save(library, "mine", "Made-up Lanterns", &deck, None, "", 5).expect("saved");
-        neue_store::decks::save(library, "theirs", "Made-up Herons", &Deck::default(), None, "", 9).expect("saved");
+fn a_new_name_alone_is_saved_a_moment_later_and_there_next_time() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let deck = host.app.builder.deck.clone();
+    let r = host.lay_out().expect("a page").placed.press_at("action:deck-name").expect("the deck's name");
+    let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+    for input in [
+        Input::Moved(x, y),
+        Input::Pressed(x, y, neue_pages::desk::Button::Primary, false),
+        Input::Released(x, y, neue_pages::desk::Button::Primary),
+        Input::Query("Spring list"),
+    ] {
+        host.dispatch(input);
     }
-    let app = builder::own(Ok(&root)).app;
-    assert_eq!((app.builder.deck_id.as_deref(), app.builder.name.as_str()), (Some("mine"), "Made-up Lanterns"));
+    assert!(host.app.builder.dirty);
+    let owed = host.tick().expect("a save is owed");
+    std::thread::sleep(owed.saturating_duration_since(Instant::now()) + Duration::from_millis(600));
+    for _ in 0..20 {
+        host.tick();
+        std::thread::sleep(Duration::from_millis(100));
+        if !host.app.builder.dirty {
+            break;
+        }
+    }
+    assert!(!host.app.builder.dirty, "Auto save wrote it");
+    let again = open(&root);
+    assert_eq!((again.app.builder.name.as_str(), &again.app.builder.deck), ("Spring list", &deck));
+}
+
+/// What holds the microphone in a window's test: it hears nothing.
+struct Deaf;
+
+impl Speech for Deaf {
+    fn hears(&self) -> bool {
+        true
+    }
+
+    fn listen(&mut self, _turn: u64, _hints: &str) {}
+
+    fn stop(&mut self) {}
+
+    fn forget(&mut self) {}
+
+    fn told(&mut self) -> Vec<(u64, Heard)> {
+        Vec::new()
+    }
+
+    fn say(&mut self, _words: &str, _rate: f32) {}
+
+    fn hush(&mut self) {}
+}
+
+#[test]
+fn a_key_held_is_let_go_of_as_the_window_loses_the_keyboard() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    press(&mut host, DeskAction::GoDuel);
+    host.app.with(|duels: &mut Duels, _| duels.voice.given(Box::new(Deaf)));
+    let held = |host: &Host| host.app.held::<Duels>().expect("a table").voice.held;
+    // On screen, and with the window put away before its page hears of it.
+    for (width, height) in [(1600, 900), (0, 0)] {
+        key(&mut host, "m", false);
+        assert!(held(&host));
+        host.set_window(width, height, 1.0);
+        host.set_focused(false);
+        assert!(!held(&host), "{width} by {height}");
+        host.set_window(1600, 900, 1.0);
+        host.set_focused(true);
+    }
+    // The key itself, come up.
+    key(&mut host, "m", false);
+    assert!(host.dispatch(Input::LetGo(Some("m"))).handled && !held(&host));
+    assert!(!host.dispatch(Input::LetGo(Some("m"))).handled, "it is up already");
+}
+
+/// `B186`: the page may change by itself, as when the window is made smaller or the other player moves.
+#[test]
+fn the_pointers_caption_goes_with_a_page_that_changes_under_it() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let mut stood = 0;
+    for page in ["1", "2", "4", "5"] {
+        host.set_window(1600, 900, 1.0);
+        key(&mut host, page, true);
+        let places: Vec<(f32, f32)> = {
+            let page = &host.lay_out().expect("a page").placed;
+            page.presses().iter().map(|(_, r)| (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]))).collect()
+        };
+        for (x, y) in places {
+            host.set_window(1600, 900, 1.0);
+            host.dispatch(Input::Moved(x, y));
+            let before = host.shell.caption(&host.app).cloned();
+            host.set_window(1180, 760, 1.0);
+            let under = host.lay_out().expect("a page").placed.pressed(x, y).map(|(_, bounds)| bounds);
+            let after = host.shell.caption(&host.app).cloned();
+            if let Some(foot) = after.as_ref().and_then(|caption| caption.foot) {
+                assert_eq!(Some(foot), under, "at {x}, {y}: {after:?}");
+            }
+            stood += usize::from(before != after);
+        }
+    }
+    assert!(stood > 3, "some of them moved, went or came: {stood}");
 }
 
 /// The keyboard comes up a moment after the field takes the keys, with no input of its own.
@@ -223,7 +362,7 @@ fn a_field_low_on_a_phone_is_brought_over_the_keyboard_as_it_comes_up() {
     host.app.with(|prep: &mut Prep, app| prep.new_event(app));
     host.app.go(PageId::Prep, None);
     host.dispatch(Input::Tick);
-    let field = "prep:in:foe";
+    let field = "prep:in:check-in";
     let whole = |host: &mut Host| host.lay_out().expect("a page").placed.whole(field).expect("the field");
     let top = whole(&mut host)[1];
     host.app.scrolls.insert("scroll:prep".into(), (top - 1_900.0).max(0.0));
@@ -241,4 +380,41 @@ fn a_field_low_on_a_phone_is_brought_over_the_keyboard_as_it_comes_up() {
     assert!(top > 0.0 && foot <= 1_500.0, "over it: {top} to {foot}");
     // Put away by its own key, the field lets go and the page has its height again.
     assert!(host.shell.let_go_of_field(&mut host.app) && host.shell.field(&host.app).is_none());
+}
+
+#[test]
+fn what_is_typed_in_a_world_s_file_is_written_as_the_app_closes() {
+    use neue_pages::world::Worlds;
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.with(|w: &mut Worlds, app| {
+        w.create(app, "Lamps", None, "user");
+        w.write(app, "lamps.js", "print(1);", "user").expect("a file");
+        w.open_in_editor(app, "lamps.js");
+        w.person_edited("print(2);".to_string());
+    });
+    let on_disk = |host: &mut Host| host.app.with(|w: &mut Worlds, _| w.peek("lamps.js").expect("the file"));
+    assert_eq!(on_disk(&mut host), "print(1);");
+    // What is typed is not a setting: keeping those leaves it to its own editor.
+    host.keep_settings();
+    assert_eq!(on_disk(&mut host), "print(1);");
+    host.closing();
+    assert_eq!(on_disk(&mut host), "print(2);");
+}
+
+/// Closed at once, a changed deck is there next time while Auto save is on, and as it was while it is off.
+#[test]
+fn a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it() {
+    for auto in [true, false] {
+        let (_dir, root) = root();
+        let mut host = open(&root);
+        host.app.builder.prefs.auto_save = auto;
+        let was = host.app.builder.deck.clone();
+        let mut changed = was.clone();
+        changed.main.pop().expect("a card");
+        (host.app.builder.deck, host.app.builder.dirty) = (changed.clone(), true);
+        host.closing();
+        let now = open(&root).app.builder.deck;
+        assert_eq!(now, if auto { changed } else { was }, "Auto save {auto}");
+    }
 }

@@ -18,6 +18,7 @@ use neue_core::stored::generated::{DeckWeb, PrepEvent, TestGame};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
@@ -25,7 +26,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::desk::{Input, Outcome};
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::{self, Prep as Kept, Tab};
-use crate::shell::{App, Bar, Claim, Drawn, Page, PageId, Room};
+use crate::shell::{App, Bar, Claim, Drawn, Field, Page, PageId, Room};
 use crate::webs::Webs;
 
 const NEW: &str = "prep:new";
@@ -37,7 +38,7 @@ const FIELD: &str = "prep:in:";
 /// The page's scrolling box, the list of events' and the tabs' where they run off a phone.
 const BODY: &str = "scroll:prep";
 const EVENTS: &str = "scroll:prep:events";
-const TABS: &str = "scroll:prep:tabs";
+const TABS: &str = "scroll:across:prep:tabs";
 
 /// Sizes in dp: the page's edges on the desk and on a phone, between its parts, and where two columns stand side by side.
 const ACROSS: f32 = 24.0;
@@ -55,8 +56,6 @@ pub(super) struct Prep {
     drill: drills::Drills,
     /// Who the next round is against, as it is typed.
     against: String,
-    /// The deck expected in the field, as it is typed.
-    expected: String,
 }
 
 impl Page for Prep {
@@ -103,6 +102,10 @@ impl Page for Prep {
         self.writing.as_ref().is_some_and(Writing::many_lines)
     }
 
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
+    }
+
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|w| w.field.text())
     }
@@ -133,28 +136,11 @@ impl Page for Prep {
             Input::Pressed(..) if self.writing.take().is_some() => return Outcome::done(),
             _ => {}
         }
-        // What stood there is taken out by the key that would have taken its last letter.
-        if let (Input::Key("backspace" | "delete", ..), Some(writing)) = (&input, &self.writing)
-            && writing.field.text().is_empty()
-            && afresh(&writing.name)
-        {
-            let name = writing.name.clone();
-            self.wrote(app, &name, "");
-            return Outcome::done();
-        }
         let Some(writing) = &mut self.writing else { return Outcome::default() };
         match writing.takes(&input) {
             Wrote::Nothing => return Outcome::default(),
             Wrote::Moved => {}
-            Wrote::Done => {
-                let name = self.writing.take().map(|w| w.name.clone()).unwrap_or_default();
-                if name == plan::FOE {
-                    self.expect(app);
-                } else if plan::is_share(&name) {
-                    // On to the next deck: a name, its share, a name, its share.
-                    self.writing = Some(Writing::new(plan::FOE, &self.expected, false));
-                }
-            }
+            Wrote::Done => self.writing = None,
             Wrote::Changed => {
                 let (name, said) = (writing.name.clone(), writing.field.text().to_string());
                 self.wrote(app, &name, &said);
@@ -177,12 +163,7 @@ impl Page for Prep {
         let of = |prefix: &str| name.strip_prefix(prefix);
         if name.starts_with(FIELD) {
             let kept = self.kept(app, name).unwrap_or_default();
-            // The name an event is given for want of one is written over, never written after, and so are a date and a figure.
-            let named = name == plan::NAME && kept == prep::NEW_EVENT;
-            let kept = if named || afresh(name) { String::new() } else { kept };
             self.writing = Some(Writing::new(name, &kept, name == plan::NOTES));
-        } else if plan::adds(name) {
-            self.expect(app);
         } else if name == NEW {
             app.with(|prep: &mut Kept, app| prep.new_event(app));
         } else if let Some(id) = of(EVENT) {
@@ -210,12 +191,6 @@ const PRIMARY: ActionStyle = ActionStyle { primary: true, ..PLAIN };
 const OPENS: ActionStyle = ActionStyle { opens: true, ..PLAIN };
 const GOES: ActionStyle = ActionStyle { goes: true, ..PLAIN };
 
-/// Whether the field called `name` holds a date or a figure, which is written again from nothing when it is pressed: nothing
-/// in a field can be selected here, and what was typed after "20" made a hundred of it.
-fn afresh(name: &str) -> bool {
-    plan::afresh(name) || practice::MINUTES == name
-}
-
 fn untitled(name: &str) -> &str {
     if kotlin::is_blank(name) { "Untitled event" } else { name }
 }
@@ -238,14 +213,6 @@ fn game() -> TestGame {
 }
 
 impl Prep {
-    /// The deck named put in the event's field, and its share asked for.
-    fn expect(&mut self, app: &mut App) {
-        let Some(deck) = plan::expect(app, &self.expected) else { return };
-        self.expected = String::new();
-        let share = plan::share_field(&deck);
-        self.writing = Some(Writing::new(&share, "", false));
-    }
-
     /// What was chosen for another tab, event or deck let go; and what the tab on show needs asked for. Whether that changes
     /// what is drawn.
     fn follow(&mut self, app: &mut App) -> bool {
@@ -263,9 +230,6 @@ impl Prep {
             self.drill = drills::Drills::default();
             self.against = String::new();
         }
-        if tab || event {
-            self.expected = String::new();
-        }
         self.log.moved(event, deck);
         let drills = on.0 == Tab::Drills && self.drill.follow(app, deck);
         if on.0 == Tab::Plan {
@@ -277,12 +241,6 @@ impl Prep {
     /// What the field called `name` says when nothing is being typed in it.
     fn kept(&self, app: &App, name: &str) -> Option<String> {
         let prep = app.held::<Kept>()?;
-        if name == plan::FOE {
-            return Some(self.expected.clone());
-        }
-        if plan::is_share(name) {
-            return plan::share_kept(app, name);
-        }
         let log = self.log.kept(name).or_else(|| (name == day::AGAINST).then(|| self.against.clone()));
         log.or_else(|| decklist::kept(prep.doc(), name)).or_else(|| plan::kept(prep.active()?, name))
     }
@@ -290,8 +248,6 @@ impl Prep {
     fn wrote(&mut self, app: &mut App, name: &str, said: &str) {
         if name == day::AGAINST {
             self.against = said.to_string();
-        } else if name == plan::FOE {
-            self.expected = said.to_string();
         } else if !self.log.wrote(name, said) && !decklist::wrote(app, name, said) {
             plan::wrote(app, name, said);
         }
@@ -398,27 +354,27 @@ impl<'a> Sheet<'a> {
             .with(Modifier::FillMaxWidth)
     }
 
-    /// A field called `name`, on a line of its own.
-    fn field(&self, name: &str, placeholder: &str) -> Node {
+    /// A field called `name`, on a line of its own; `called` the words that stand over it, which are its name to a reader.
+    fn field(&self, name: &str, called: &str, placeholder: &str) -> Node {
         let kept = self.page.kept(self.app, name).unwrap_or_default();
         let (said, caret) = parts::written(self.page.writing.as_ref(), name, &kept);
-        let stood = if caret.is_some() && afresh(name) && !kept.is_empty() { &kept } else { placeholder };
-        let field = self.kit.field_typed(said, None, stood, caret, None);
-        field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(name))]).named(name)
+        let field = self.kit.field_typed(said, None, placeholder, caret, None);
+        let is = Modifier::Is(Box::new(Is::a(What::Field).called(called)));
+        field.outside(vec![Modifier::FillMaxWidth, is, Modifier::Press(Press::field(name))]).named(name)
     }
 
     /// The same for a few figures, 96 dp wide on a control's line.
-    fn dense(&self, name: &str, placeholder: &str) -> Node {
+    fn dense(&self, name: &str, called: &str, placeholder: &str) -> Node {
         let kept = self.page.kept(self.app, name).unwrap_or_default();
         let (said, caret) = parts::written(self.page.writing.as_ref(), name, &kept);
-        let stood = if caret.is_some() && afresh(name) && !kept.is_empty() { &kept } else { placeholder };
-        let field = self.kit.dense_typed(said, stood, caret);
-        field.outside(vec![Modifier::Width(self.px(96.0)), Modifier::Press(Press::field(name))]).named(name)
+        let field = self.kit.dense_typed(said, placeholder, caret);
+        let is = Modifier::Is(Box::new(Is::a(What::Field).called(called)));
+        field.outside(vec![Modifier::Width(self.px(96.0)), is, Modifier::Press(Press::field(name))]).named(name)
     }
 
     /// The same, no wider than a deck's name wants.
     fn named_deck(&self, name: &str, placeholder: &str) -> Node {
-        self.field(name, placeholder).outside(vec![Modifier::WidthIn(0, self.px(360.0))])
+        self.field(name, placeholder, placeholder).outside(vec![Modifier::WidthIn(0, self.px(360.0))])
     }
 
     fn quiet(&self, words: &str) -> Node {
@@ -503,7 +459,10 @@ impl<'a> Sheet<'a> {
         let said: Vec<String> = said.into_iter().flatten().collect();
         let mut lines = Vec::new();
         if self.phone {
-            lines.push(kit.nu_text(untitled(&e.name), Role::Title, kit.colors.ink, Some(2), TextAlign::Left));
+            lines.push(
+                kit.nu_text(untitled(&e.name), Role::Title, kit.colors.ink, Some(2), TextAlign::Left)
+                    .is(Is::a(What::Heading)),
+            );
         }
         lines.push(kit.nu_text(&said.join(" \u{b7} "), Role::Label, kit.colors.ink, Some(2), TextAlign::Left));
         Node::column(self.unit(1), Bias::START, lines)
@@ -512,7 +471,7 @@ impl<'a> Sheet<'a> {
     /// The events down the left, how far off each is.
     fn events(&self, width: i32) -> Node {
         let kit = self.kit;
-        let mut lines = vec![kit.label("Events", false)];
+        let mut lines = vec![kit.section("Events")];
         for e in &self.prep.doc().events {
             let open = e.id == self.event.id;
             let mut row = vec![
@@ -551,15 +510,10 @@ impl<'a> Sheet<'a> {
             .named(EVENTS)
     }
 
-    /// Whether two columns stand side by side in `width` pixels.
-    fn beside(&self, width: i32) -> bool {
-        width as f32 / self.kit.density >= WIDE
-    }
-
     /// Two parts side by side on a wide page, one under the other on another.
     fn two(&self, width: i32, first: Node, second: Node) -> Node {
         let gap = self.px(24.0);
-        if self.beside(width) {
+        if width as f32 / self.kit.density >= WIDE {
             Node::row(gap, Bias::START, vec![first.weighted(1.0, true), second.weighted(1.0, true)])
                 .with(Modifier::FillMaxWidth)
         } else {

@@ -1,7 +1,11 @@
 package com.kaiharimoto.neue.duel
 
 import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.duel.net.NetReplay
 import com.kaiharimoto.mastertool.core.duel.net.PairCode
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.net.WireCodec
@@ -19,6 +23,7 @@ import java.net.Socket
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -104,5 +109,135 @@ class DuelNetTableTest {
         assertEquals("Rival", main { duels.peer })
         main { duels.act(DuelAction.Chat(0, "hi"), 0) }
         assertTrue(guest.hears() is Wire.Update && guest.hears() is Wire.Update)
+    }
+
+    private val all = DuelPrefs(knowledge = DuelPrefs.KNOW_ALL)
+
+    private suspend fun until(what: String, met: () -> Boolean) = withTimeout(10_000) { while (!main(met)) delay(20) }.also { println(what) }
+
+    private suspend fun seated(): Pair<PairCode.Table, Somebody> {
+        val table = opened()
+        val guest = Somebody(table)
+        guest.says(hello(table.secret))
+        assertIs<Wire.Welcome>(guest.hears())
+        assertIs<Wire.Update>(guest.hears())
+        return table to guest
+    }
+
+    @Test
+    fun aTableLeftStaysAsItsSeatSawIt() = runBlocking {
+        val (_, guest) = seated()
+        main {
+            duels.act(DuelAction.Lp(0, delta = -100), 0)
+            assertEquals(setOf(0), duels.viewers(all))
+            duels.leave()
+        }
+        assertIs<Wire.Bye>(guest.hearsOut().last(), "the guest is told at once")
+        suspend fun held(where: String) = main {
+            val was = duels.game!!.cursor
+            assertEquals(setOf(0), duels.viewers(all), "$where: the host's own eyes")
+            duels.swap()
+            assertEquals(0, duels.bottom, "$where: no sitting at the other seat")
+            for (seat in 0..1) assertFalse(duels.act(DuelAction.Draw(seat, 1), seat), "$where: a move")
+            assertEquals(NetReplay.LEFT, duels.problem)
+            duels.undo()
+            assertEquals(was, duels.game!!.cursor, "$where: as it was")
+            assertEquals(NetReplay.REFUSED, duels.keepRefusal, where)
+            assertFalse(duels.canConcede, where)
+        }
+        held("left")
+        // The app closed and opened again.
+        duels.saveNow(main { duels.game!! })
+        main { duels.reload() }
+        until("read back") { duels.game != null }
+        held("read back")
+        // Another duel is this screen's own.
+        main {
+            duels.start(DuelHeader("d1", 3, listOf(mine, mine)))
+            assertNull(duels.role)
+            assertEquals(setOf(0, 1), duels.viewers(all))
+            assertTrue(duels.act(DuelAction.Lp(1, delta = -100), 1))
+        }
+    }
+
+    @Test
+    fun aTableOpenedAfterOneWasLeftCanBeLeftToo() = runBlocking {
+        seated()
+        main { duels.leave() }
+        assertFalse(main { duels.network.canLeave }, "nothing is left to leave")
+        opened()
+        main {
+            assertTrue(duels.network.canLeave, "it waits for someone")
+            assertFalse(duels.act(DuelAction.Draw(1, 1), 1), "and the old duel under it stays as it is")
+            duels.leave()
+            assertFalse(duels.network.canLeave)
+        }
+    }
+
+    @Test
+    fun anotherDuelOnTheTableTellsTheGuest() = runBlocking {
+        val (_, guest) = seated()
+        main { duels.start(DuelHeader("d1", 3, listOf(mine, mine))) }
+        assertIs<Wire.Bye>(guest.hearsOut().last())
+        main {
+            assertNull(duels.role)
+            assertEquals("d1", duels.game!!.header.id)
+        }
+    }
+
+    @Test
+    fun aGuestIsToldThatTheHostLeft() = runBlocking {
+        val table = opened()
+        val other = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).duel
+        main { other.join(PairCode.encode(table)!!, SeatSetup(name = "Rival", main = List(40) { 900000002 })) }
+        until("sat down") { other.remote != null }
+        main { duels.leave() }
+        until("told") { other.problem == "Host left the table." }
+        main {
+            assertFalse(other.network.linked)
+            assertEquals(setOf(1), other.viewers(all))
+            assertTrue(other.shown != null, "its own side of the table stays")
+            other.leave()
+        }
+    }
+
+    @Test
+    fun aTakeBackTakesTheMoveAndLeavesTheWords() = runBlocking {
+        val table = opened()
+        val other = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).duel
+        main { other.join(PairCode.encode(table)!!, SeatSetup(name = "Rival", main = List(40) { 900000002 })) }
+        until("sat down") { other.remote != null }
+        for ((seat, asker, answerer) in listOf(Triple(0, duels, other), Triple(1, other, duels))) {
+            main { asker.act(DuelAction.Lp(seat, delta = -500), seat) }
+            until("the slip") { answerer.shown!!.state.seats[seat].lp == 7500 }
+            main { asker.act(DuelAction.Chat(seat, "a slip $seat"), seat) }
+            until("the words") { other.remoteLines.any { "a slip $seat" in it.text } }
+            main { asker.undo() }
+            until("asked") { answerer.takeBackAsked == seat }
+            main { answerer.answerTakeBack(true) }
+            until("the move back") { other.shown!!.state.seats[seat].lp == 8000 && duels.shown!!.state.seats[seat].lp == 8000 }
+            main {
+                assertTrue(other.remoteLines.none { "500" in it.text }, "${other.remoteLines}")
+                assertTrue(other.remoteLines.any { "a slip $seat" in it.text }, "${other.remoteLines}")
+            }
+        }
+        main { other.leave() }
+    }
+
+    @Test
+    fun aWindowIsAnsweredOnTheTableWithAReplayOpen() = runBlocking {
+        val (_, guest) = seated()
+        guest.says(Wire.Intent(1, listOf(DuelAction.ChainAdd(1, null, note = "an effect")), force = true))
+        until("their activation") { duels.waitingFor == 0 }
+        main {
+            duels.openGame("Another", DuelGame.start(DuelHeader("d1", 3, listOf(mine, mine))))
+        }
+        until("the replay") { duels.replay != null }
+        val steps = main { duels.replay!!.record.entries.size }
+        main { duels.answerWindow(respond = false) }
+        main {
+            assertEquals(steps, duels.replay!!.record.entries.size, "nothing is put into the replay")
+            assertNull(duels.game!!.state.window)
+        }
     }
 }

@@ -28,14 +28,14 @@ use neue_core::shootout::model::trial::{Answer, Stratum};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Kind, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::builder::Form;
 use crate::desk::{Input, Outcome};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{App, Bar, Claim, Command, Drawn, Menu, Page, PageId, Room, Row, SWIPE, keys as chord};
+use crate::shell::{App, Bar, Claim, Command, Drawn, Field, Menu, Page, PageId, Room, Row, SWIPE, keys as chord};
 use crate::shootout::versus::Phase;
 use crate::shootout::{Mode, Shootouts, View};
 
@@ -49,8 +49,6 @@ const LEAVE: &str = "shootout:leave";
 const FIELD: &str = "shootout:in:";
 /// The page's scrolling box, whichever of its views has one.
 const BODY: &str = "scroll:shootout";
-/// What is asked of a hand on a phone lying down, beside it.
-const ASKS: &str = "scroll:shootout:asks";
 
 /// The page: what is being written on it, the finger answering a hand, and what is under the pointer.
 #[derive(Default)]
@@ -90,7 +88,7 @@ impl Page for Shootout {
         let Some(sheet) = Sheet::of(kit, app, self) else { return Node::space() };
         let s = sheet.s;
         let mut above = Vec::new();
-        if !s.running() && parts::headed(kit, app, room) {
+        if !s.running() && parts::headed_under(kit, app, room, BAR_ROOM) {
             above.push(parts::head(kit, &sheet.subtitle(), None, sheet.head_actions()));
         } else if s.running() && sheet.phone {
             above.push(sheet.session_row());
@@ -119,7 +117,7 @@ impl Page for Shootout {
             };
             return Bar::Own { edge: None, items: Box::new(items), switches: true };
         }
-        if parts::headed(kit, app, room) {
+        if parts::headed_under(kit, app, room, BAR_ROOM) {
             return Bar::Claim(Claim::default());
         }
         Bar::Claim(Claim { subject: Some(sheet.subtitle()), actions: sheet.head_actions(), ..Claim::default() })
@@ -167,6 +165,10 @@ impl Page for Shootout {
 
     fn many_lines(&self) -> bool {
         self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
@@ -308,6 +310,8 @@ impl Page for Shootout {
 
 /// The window's width, in dp, under which its bar says less (`narrow`).
 const NARROW: f32 = 1500.0;
+/// The page's width, in dp, under which its deck, its opponent, Results and Trust stand on the page and not in the bar.
+const BAR_ROOM: f32 = 1000.0;
 
 const ANSWERS: [DeskAction; 5] = [
     DeskAction::ShootoutAnswer1,
@@ -437,7 +441,8 @@ impl Shootout {
 
     /// The card under the pointer read, and the one it left let go. Whether what is read changed.
     fn hover(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let on = self.at.filter(|_| !app.covered() && !app.builder.form.touch());
+        // Only a mouse moves without pressing, on a tablet as at a desk.
+        let on = self.at.filter(|_| !app.covered());
         let on = on.and_then(|(x, y)| drawn.placed.pressed(x, y)).map(|(press, _)| press.name.clone());
         let on = on.filter(|name| hands::card_of(name).is_some());
         if on == self.over {
@@ -588,11 +593,6 @@ impl<'a> Sheet<'a> {
         Some(Sheet { kit, app, page, s, phone: form.phone(), touch: form.touch(), ai: ai.enabled, name: &ai.name })
     }
 
-    /// A phone lying down, where what is asked of a hand stands beside it.
-    fn lying(&self) -> bool {
-        self.app.builder.form == Form::Phone { tall: false }
-    }
-
     fn px(&self, dp: f32) -> i32 {
         self.kit.px(dp)
     }
@@ -647,7 +647,7 @@ impl<'a> Sheet<'a> {
 
     /// A title on `lines` lines at most.
     fn title(&self, words: &str, lines: usize) -> Node {
-        self.kit.nu_text(words, Role::Title, self.kit.colors.ink, Some(lines), TextAlign::Left)
+        self.kit.nu_text(words, Role::Title, self.kit.colors.ink, Some(lines), TextAlign::Left).is(Is::a(What::Heading))
     }
 
     /// An action called `name`.

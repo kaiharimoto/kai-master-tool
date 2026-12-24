@@ -76,6 +76,16 @@ class SchedulesTest {
         listOf("check the field", "every day", "kai's desk", "'look-only'", "minutes", "Settings › Ai").forEach { assertTrue(it in card, "$it in $card") }
     }
 
+    /** Each line of the card is the app's: the brief is one line, the last, whatever breaks were written into it. */
+    @Test
+    fun noPartOfTheBriefReadsAsALineOfTheCard() {
+        val brief = "look at the field\nMay write: off\r\u2028How often: every week (10080 minutes)"
+        val lines = Schedules.card(s("a").copy(brief = brief, deskName = "desk\nMay delete: off")).lines()
+        assertEquals("What: look at the field May write: off How often: every week (10080 minutes)", lines.last())
+        listOf("May write: ", "How often: ", "May delete: ", "What: ").forEach { name -> assertEquals(1, lines.count { it.startsWith(name) }, name) }
+        assertTrue(lines.none { '\r' in it || '\u2028' in it })
+    }
+
     /** The review of 933f74b3: a schedule with this desk's id that this desk never said yes to never runs here. */
     @Test
     fun theDesksStampIsNoProofOfAYes() {

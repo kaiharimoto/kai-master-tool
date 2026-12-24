@@ -1,0 +1,266 @@
+//! The half of a sync that is the window's (`NeueSyncLocal.kt`, what it does on `Dispatchers.Main`): the library, the settings,
+//! the webs and Prep are held there and may change at any moment, so the sync's thread asks for them and hands back what came,
+//! and the window answers on its next tick.
+
+use neue_core::stored::documents;
+use neue_core::stored::generated::{DeckWeb, PrepDoc};
+use neue_core::sync::sha256;
+use neue_core::sync::sync::{SyncError, decode, encode};
+use neue_core::sync::synced_deck::{self, SyncedDeck};
+use neue_core::sync::synced_prefs;
+use neue_store::decks::StoredDeck;
+use neue_store::{decks, prefs};
+
+use super::memory;
+use crate::library;
+use crate::prep::{self, Prep};
+use crate::shell::App;
+use crate::webs::Webs;
+
+/// `NeueSyncLocal.WEBS`.
+pub(super) const WEBS: &str = "webs/";
+/// `NeueSyncLocal.PREP`.
+pub(super) const PREP: &str = "prefs/prep.json";
+/// `SyncedPrefs.PATH` and `SyncedPrefs.FORMAT_PATH`.
+pub(super) const SETTINGS: &str = synced_prefs::PATH;
+pub(super) const FORMAT: &str = synced_prefs::FORMAT_PATH;
+
+/// Said when what is here moved while its newer version was on its way: nothing is written over it, and the next sync takes
+/// both (`docs/rust/BUGS.md`, B144, where Kotlin writes over it).
+pub(super) const MOVED: &str = "Something changed here during the sync. Nothing was lost. Sync again to include it.";
+
+/// What the window holds, as a sync begins.
+#[derive(Clone)]
+pub(super) struct Here {
+    pub decks: Vec<StoredDeck>,
+    pub settings: String,
+    pub format: String,
+    /// Each web, with when it last changed.
+    pub webs: Vec<(String, String, i64)>,
+    pub prep: String,
+}
+
+/// What came for the window to put in its place.
+pub(super) enum Came {
+    Deck(String, Option<Box<SyncedDeck>>),
+    Web(String, Option<Box<DeckWeb>>),
+    Settings(Vec<u8>),
+    Format(Vec<u8>),
+    Prep(Box<PrepDoc>),
+}
+
+/// How it was put.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Put {
+    /// The hash of what is held there now; none where nothing is.
+    pub held: Option<String>,
+    /// It was kept beside what is here and not in its place: the deck open here holds edits not saved yet.
+    pub beside: bool,
+}
+
+fn fault(why: impl std::fmt::Display) -> SyncError {
+    SyncError::Said(format!("The library on this device could not be read: {why}"))
+}
+
+fn unwritten(why: impl std::fmt::Debug) -> SyncError {
+    SyncError::Said(format!("What came could not be saved on this device: {why:?}"))
+}
+
+/// The bytes a deck is synced as.
+pub(super) fn deck_text(d: &StoredDeck) -> Result<String, SyncError> {
+    Ok(SyncedDeck::of(&d.entry.name, &d.entry.deck, &d.entry.notes, d.extended.as_ref()).text()?)
+}
+
+/// The document a row holds, only when all of it reads here: one that does not is not what the window goes by, and what the
+/// window goes by would be sent for it.
+fn whole(app: &App, key: &str, what: &str) -> Result<(), SyncError> {
+    let Some(library) = &app.library else { return Err(fault("there is none")) };
+    match prefs::get(library, key).map_err(fault)? {
+        Some(text) if prefs::kept_as_it_is(key, &text).is_some_and(|why| why == "it does not read") => Err(
+            SyncError::Said(format!("{what} on this device cannot be read, so nothing is synced over the others'.")),
+        ),
+        _ => Ok(()),
+    }
+}
+
+/// Everything of the window's that travels, what was typed a moment ago included.
+pub(super) fn here(app: &mut App) -> Result<Here, SyncError> {
+    prep::keep(app);
+    whole(app, documents::NEUE_UI, "The settings")?;
+    whole(app, documents::WEBS, "The webs")?;
+    whole(app, documents::PREP, "Prep")?;
+    let Some(library) = &app.library else { return Err(fault("there is none")) };
+    if let Some(decks::Unread { name, .. }) = decks::unread(library).map_err(fault)?.first() {
+        return Err(SyncError::Said(format!(
+            "The groups and siding of \u{201c}{name}\u{201d} on this device cannot be read, so nothing is synced over the others'."
+        )));
+    }
+    let saved = decks::all(library).map_err(fault)?;
+    let classic = prefs::classic_ui(library).map_err(fault)?;
+    if !classic.readable {
+        return Err(SyncError::said(
+            "The format on this device cannot be read, so nothing is synced over the others'.",
+        ));
+    }
+    let classic = classic.value;
+    let format = format_text(app, classic)?;
+    let settings = synced_prefs::extract(app.settings())?;
+    let webs = app.with(|webs: &mut Webs, _| {
+        let of = |web: &DeckWeb| Ok((web.id.clone(), encode(web)?, web.updated_at_epoch_ms));
+        webs.library().webs.iter().map(of).collect::<Result<Vec<_>, SyncError>>()
+    })?;
+    let prep = app.with(|prep: &mut Prep, _| documents::prep_text(prep.doc()))?;
+    Ok(Here { decks: saved, settings, format, webs, prep })
+}
+
+/// The builder's two choices that travel, as the window has them.
+fn format_text(app: &App, mut classic: neue_core::stored::generated::UiPreferences) -> Result<String, SyncError> {
+    classic.format = app.builder.format;
+    classic.search_effects = app.builder.prefs.search_effects;
+    Ok(synced_prefs::extract_format(&classic)?)
+}
+
+/// Whether what is here is still `was`, by its hash.
+fn still(here: Option<&str>, was: Option<&str>) -> Result<(), SyncError> {
+    if here.map(|text| sha256::hex(text.as_bytes())).as_deref() == was { Ok(()) } else { Err(SyncError::said(MOVED)) }
+}
+
+/// What came put in its place, over what the sync found there (`was`) and nothing newer.
+pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Result<Put, SyncError> {
+    match came {
+        Came::Deck(id, deck) => put_deck(app, &id, deck.as_deref(), was, now),
+        Came::Web(id, web) => {
+            let text =
+                |app: &mut App| app.with(|webs: &mut Webs, _| webs.library().by_id(Some(&id)).map(encode).transpose());
+            still(text(app)?.as_deref(), was)?;
+            app.with(|webs: &mut Webs, app| match web {
+                Some(web) => webs.adopt(app, *web),
+                None => webs.forget(app, &id),
+            });
+            // In force here and not kept, it would be gone at the next start, and taken for deleted.
+            let kept = app.library.as_ref().map(prefs::webs).transpose().map_err(fault)?;
+            let same = kept.is_some_and(|kept| app.with(|webs: &mut Webs, _| kept.value == *webs.library()));
+            if !same {
+                return Err(unwritten("the webs"));
+            }
+            Ok(Put { held: text(app)?.map(|text| sha256::hex(text.as_bytes())), beside: false })
+        }
+        Came::Settings(bytes) => {
+            still(Some(&synced_prefs::extract(app.settings())?), was)?;
+            let next = synced_prefs::apply(app.settings(), &bytes)?;
+            // In force here and not kept, they would be gone at the next start, and the older sent over what came.
+            let library = app.library.as_ref().ok_or_else(|| fault("there is none"))?;
+            prefs::save_neue_ui(library, &next).map_err(unwritten)?;
+            app.update_settings(|settings| *settings = next);
+            Ok(held(&synced_prefs::extract(app.settings())?))
+        }
+        Came::Format(bytes) => {
+            let Some(library) = &app.library else { return Err(fault("there is none")) };
+            let mut classic = prefs::classic_ui(library).map_err(fault)?.value;
+            let text = format_text(app, classic.clone())?;
+            still(Some(&text), was)?;
+            classic.format = app.builder.format;
+            classic.search_effects = app.builder.prefs.search_effects;
+            let next = synced_prefs::apply_format(&classic, &bytes)?;
+            app.builder.format = next.format;
+            app.builder.prefs.search_effects = next.search_effects;
+            let kept = prefs::save_classic_choices(library, next.format, next.search_effects);
+            kept.map_err(unwritten)?;
+            app.follow_rules();
+            Ok(held(&format_text(app, next)?))
+        }
+        Came::Prep(doc) => {
+            let text = |app: &mut App| app.with(|prep: &mut Prep, _| documents::prep_text(prep.doc()));
+            still(Some(&text(app)?), was)?;
+            app.with(|prep: &mut Prep, app| prep.commit(app, *doc, false));
+            let kept = app.library.as_ref().map(prefs::prep).transpose().map_err(fault)?;
+            if kept.is_none_or(|kept| documents::prep_text(&kept.value) != text(app)) {
+                return Err(unwritten("Prep"));
+            }
+            Ok(held(&text(app)?))
+        }
+    }
+}
+
+fn held(text: &str) -> Put {
+    Put { held: Some(sha256::hex(text.as_bytes())), beside: false }
+}
+
+fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str>, now: i64) -> Result<Put, SyncError> {
+    // The deck open with edits not saved yet: what came is kept beside it, never under it, so the next save cannot quietly
+    // write over another device's work.
+    if app.builder.dirty && app.builder.deck_id.as_deref() == Some(id) {
+        if let Some(deck) = deck {
+            copy(app, deck, "another device", now)?;
+            app.note(format!(
+                "\u{201c}{0}\u{201d} was changed on another device too. Both are kept: the other is \u{201c}{0} (from another \
+                 device)\u{201d}.",
+                deck.name
+            ));
+        }
+        return Ok(Put { held: was.map(str::to_string), beside: true });
+    }
+    let Some(library) = &app.library else { return Err(fault("there is none")) };
+    let here = decks::by_id(library, id).map_err(fault)?;
+    still(here.as_ref().map(deck_text).transpose()?.as_deref(), was)?;
+    let Some(deck) = deck else {
+        decks::delete(library, id).map_err(unwritten)?;
+        crate::site::deleted_elsewhere(app, id);
+        return Ok(Put::default());
+    };
+    let saved = decks::save(library, id, &deck.name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now);
+    let saved = saved.map_err(unwritten)?;
+    let put = held(&deck_text(&saved)?);
+    // The one open here is on the builder from this moment (`B330`): an edit made before the sync has ended is of what came.
+    if app.builder.deck_id.as_deref() == Some(id) {
+        app.builder.load(saved);
+    }
+    Ok(put)
+}
+
+/// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)".
+pub(super) fn copy(app: &App, deck: &SyncedDeck, from: &str, now: i64) -> Result<(), SyncError> {
+    let Some(library) = &app.library else { return Err(fault("there is none")) };
+    let name = format!("{} (from {from})", deck.name);
+    let id = library::new_id();
+    decks::save(library, &id, &name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now)
+        .map(|_| ())
+        .map_err(unwritten)
+}
+
+/// The library's mark ([`memory`]), as a sync begins.
+pub(super) fn mark(app: &App) -> Result<String, SyncError> {
+    app.library.as_ref().ok_or_else(|| "there is none".to_string()).and_then(memory::mark).map_err(fault)
+}
+
+/// The library marked anew once what was agreed is written down. Whether it is still the one the sync began with.
+pub(super) fn mark_again(app: &App, was: &str, next: &str) -> Result<bool, SyncError> {
+    let library = app.library.as_ref().ok_or_else(|| "there is none".to_string());
+    library.and_then(|library| memory::mark_again(library, was, next)).map_err(fault)
+}
+
+/// A web as it is synced; none for what does not read as one.
+pub(super) fn web_of(bytes: &[u8]) -> Option<DeckWeb> {
+    decode::<DeckWeb>(&neue_core::kotlin::decode_to_string(bytes)).ok()
+}
+
+/// Whether settings read here, whatever this device's own are.
+pub(super) fn settings_read(bytes: &[u8]) -> Result<bool, SyncError> {
+    Ok(synced_prefs::applied(&documents::neue_ui(None).value, bytes)?.is_some())
+}
+
+/// Whether a format reads here.
+pub(super) fn format_reads(bytes: &[u8]) -> Result<bool, SyncError> {
+    Ok(synced_prefs::applied_format(&documents::classic_ui(None).value, bytes)?.is_some())
+}
+
+/// A Prep as it is synced; none for what does not read as one, which Kotlin takes for an empty one.
+pub(super) fn prep_of(bytes: &[u8]) -> Option<PrepDoc> {
+    let read = documents::prep(Some(&neue_core::kotlin::decode_to_string(bytes)));
+    read.readable.then_some(read.value)
+}
+
+/// A deck as it is synced.
+pub(super) fn deck_of(bytes: &[u8]) -> Option<SyncedDeck> {
+    synced_deck::read(bytes)
+}

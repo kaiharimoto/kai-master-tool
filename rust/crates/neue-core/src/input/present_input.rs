@@ -2,7 +2,7 @@
 //! [`super::desk_mouse`] and [`super::desk_touch`], because a slide's text box or shape is not a card: it has no
 //! "open it large". The help dialog renders both.
 //!
-//! What a press on a slide turns into (`PresentGestures.classify`) comes with the page that reads it.
+//! What a press on a slide turns into is [`classify`]'s to say, of a [`PresentPress`]: the tables, as they are acted on.
 //!
 //! Parity lane: `page-gestures`.
 
@@ -194,3 +194,169 @@ pub static TOUCH: &[PresentBinding] = &[
     bind(PresentTarget::RecordLight, "Press and hold", PresentAction::Mark, "Mark a chapter here"),
     bind(PresentTarget::RecordStop, "Tap", PresentAction::StopRecording, "Stop and keep the take"),
 ];
+
+/// `PresentPress`: a press as [`classify`] reads it.
+#[allow(clippy::struct_excessive_bools)] // Kotlin's data class: each a fact of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PresentPress {
+    /// What it is on.
+    pub target: PresentTarget,
+    /// A finger or a pen, not a mouse.
+    pub finger: bool,
+    /// The right button.
+    pub secondary: bool,
+    /// Shift.
+    pub shift: bool,
+    /// Ctrl, or Command.
+    pub ctrl: bool,
+    /// Alt.
+    pub alt: bool,
+    /// Clicks or taps in a row.
+    pub taps: i32,
+    /// Held still past the hold before moving or letting go.
+    pub held: bool,
+    /// Moved past the slop: a drag.
+    pub moved: bool,
+    /// Fingers down together.
+    pub fingers: i32,
+    /// Two fingers that moved apart or together.
+    pub spread: bool,
+    /// A wheel turned, not a press.
+    pub wheel: bool,
+    /// On the round handle, which turns.
+    pub round_handle: bool,
+    /// On a corner, not an edge.
+    pub corner: bool,
+    /// A finger's Select several is on.
+    pub select_several: bool,
+    /// A finger's Keep shape is on.
+    pub keep_shape: bool,
+    /// The selection was just duplicated: a drag carries the copy.
+    pub after_duplicate: bool,
+    /// In the sorter, on the slide's number.
+    pub on_grip: bool,
+    /// Presenting, with the laser on.
+    pub laser: bool,
+    /// Presenting, on the left half of the screen.
+    pub left_half: bool,
+}
+
+impl PresentPress {
+    /// `PresentPress(target)`: a mouse's plain click.
+    #[must_use]
+    pub const fn new(target: PresentTarget) -> Self {
+        Self {
+            target,
+            finger: false,
+            secondary: false,
+            shift: false,
+            ctrl: false,
+            alt: false,
+            taps: 1,
+            held: false,
+            moved: false,
+            fingers: 1,
+            spread: false,
+            wheel: false,
+            round_handle: false,
+            corner: false,
+            select_several: false,
+            keep_shape: false,
+            after_duplicate: false,
+            on_grip: false,
+            laser: false,
+            left_half: false,
+        }
+    }
+
+    /// A finger held where it came down.
+    const fn rested(self) -> bool {
+        self.finger && self.held && !self.moved
+    }
+}
+
+/// `PresentGestures.classify(p)`: what a press does; none when it is nothing of the tables' (a finger dragging the sorter
+/// scrolls it).
+#[must_use]
+pub const fn classify(p: PresentPress) -> Option<PresentAction> {
+    match p.target {
+        PresentTarget::Element => Some(if p.secondary || p.rested() {
+            PresentAction::Menu
+        } else if p.moved && (p.alt || p.after_duplicate) {
+            PresentAction::DuplicateMove
+        } else if p.moved {
+            PresentAction::Move
+        } else if p.taps >= 2 {
+            PresentAction::EditText
+        } else if p.shift || p.ctrl || p.finger && p.select_several {
+            PresentAction::AddToSelection
+        } else {
+            PresentAction::Select
+        }),
+        PresentTarget::Canvas => {
+            if p.wheel {
+                Some(if p.ctrl { PresentAction::Zoom } else { PresentAction::Pan })
+            } else if p.fingers >= 2 {
+                Some(if p.spread { PresentAction::Zoom } else { PresentAction::Pan })
+            } else if p.secondary || p.rested() {
+                Some(PresentAction::Menu)
+            } else if p.moved {
+                Some(PresentAction::Marquee)
+            } else {
+                None
+            }
+        }
+        PresentTarget::Handle => {
+            if !p.moved {
+                None
+            } else if p.round_handle {
+                Some(PresentAction::Rotate)
+            } else if p.shift || p.finger && p.keep_shape && p.corner {
+                Some(PresentAction::ResizeKeepShape)
+            } else {
+                Some(PresentAction::Resize)
+            }
+        }
+        PresentTarget::Sorter => {
+            if p.secondary || p.rested() {
+                Some(PresentAction::Menu)
+            } else if !p.moved {
+                Some(PresentAction::OpenSlide)
+            } else if !p.finger || p.on_grip {
+                Some(PresentAction::Reorder)
+            } else {
+                None
+            }
+        }
+        PresentTarget::StageCard => {
+            if !p.moved && !p.secondary {
+                Some(PresentAction::FocusCard)
+            } else {
+                None
+            }
+        }
+        PresentTarget::Presenting => Some(if p.laser && p.moved || p.finger && p.held {
+            PresentAction::Laser
+        } else if p.secondary || p.finger && p.left_half {
+            PresentAction::Previous
+        } else {
+            PresentAction::Next
+        }),
+        PresentTarget::RecordLight => {
+            if p.moved {
+                None
+            } else if p.secondary || p.finger && p.held {
+                Some(PresentAction::Mark)
+            } else {
+                Some(PresentAction::Record)
+            }
+        }
+        PresentTarget::RecordStop => {
+            if !p.moved && !p.secondary {
+                Some(PresentAction::StopRecording)
+            } else {
+                None
+            }
+        }
+    }
+}

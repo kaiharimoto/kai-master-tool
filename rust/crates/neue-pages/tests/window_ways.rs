@@ -158,7 +158,7 @@ fn the_palette_finds_a_row_by_any_word_it_also_answers_to_and_offers_what_is_not
     {
         let mut h = desk();
         key(&mut h, "k", true);
-        h.dispatch(Input::Typed(query));
+        h.typed(query);
         let said = words(&h);
         for row in finds {
             assert!(said.iter().any(|w| w == row), "{query} does not find {row}: {said:?}");
@@ -261,7 +261,7 @@ fn a_menu_opened_near_the_window_s_foot_stands_on_it_whole() {
 fn a_field_takes_no_control_character_even_among_letters() {
     let mut h = desk();
     key(&mut h, "k", true);
-    h.dispatch(Input::Typed("dec"));
+    h.typed("dec");
     h.dispatch(Input::Typed("k\u{8}"));
     h.dispatch(Input::Typed(""));
     assert_eq!(h.shell.field(&h.app), Some("dec"));
@@ -318,4 +318,17 @@ fn the_page_on_show_offers_its_own_commands_before_the_rest_and_another_page_s_s
         assert_eq!(at(&said, theirs) < at(&said, "Switch to ink (dark)"), first, "on {page:?}");
         assert_eq!(said.iter().any(|w| w == "on Shootout"), !first, "on {page:?}");
     }
+}
+
+#[test]
+fn the_groups_say_how_they_stand_when_that_is_what_was_asked() {
+    let mut h = desk();
+    let said = |h: &Hands| h.app.notes.said().map(|n| n.words().to_string());
+    let mut told = Vec::new();
+    for _ in 0..3 {
+        h.dispatch(Input::Key("k", false, true, false));
+        told.push(said(&h).unwrap_or_default());
+    }
+    told.sort_unstable();
+    assert_eq!(told, ["Groups as is", "Groups fitted", "Groups separate"]);
 }

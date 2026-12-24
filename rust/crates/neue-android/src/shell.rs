@@ -13,16 +13,18 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use android_activity::input::{
-    ImeOptions, InputEvent, InputType, KeyAction, KeyEvent, MotionAction, MotionEvent, TextInputAction, TextInputState,
-    TextSpan, ToolType,
+    Axis, ImeOptions, InputEvent, InputType, KeyAction, KeyEvent, MotionAction, MotionEvent, TextInputAction,
+    TextInputState, TextSpan, ToolType,
 };
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use neue_core::companion::session::{RoundInstant, round_time};
 use neue_core::model::deck::DeckSection;
 use neue_core::motion::lean_pose::LeanPose;
+use neue_devices::sound::SystemSpeaker;
 use neue_host::companion::Matches;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
+use neue_kit::text::Caret;
 use neue_kit::tokens::Look;
 use neue_pages::builder::Form;
 use neue_pages::companion::{Ask, Companion, Field, Page};
@@ -32,6 +34,7 @@ use neue_pages::offline::{self, Job};
 use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, start, updates};
 use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
 
 /// A colour as the four bytes a pixel read back holds: red, green, blue and alpha.
@@ -40,18 +43,24 @@ fn bytes(colour: Color) -> [u8; 4] {
 }
 
 use crate::asks::{self, Asks, what};
+use crate::buttons::{self, Buttons};
 use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
 use crate::handed::{self, Screen};
 use crate::log::{
     self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
+    say_walk,
 };
 use crate::panics::Provoked;
-use crate::{crashes, keys, platform, text};
+use crate::reader::{self, Reader};
+use crate::remote::Follows;
+use crate::{crashes, keys, platform, remote_keys, takes, text, voice, ways};
 
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
 /// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
 const SEED: &str = "seed";
+/// How the sensors are asked for the light on the cards alone (`Tilt.java`).
+const LIGHT: &str = "light";
 
 /// How long the loop sleeps at most with nothing owed, so a sign from Java that came without a wake is not missed.
 const IDLE: Duration = Duration::from_secs(1);
@@ -136,14 +145,16 @@ struct Shell {
     /// The field that had the keys at the last look, which the soft keyboard was asked for, and the text and the caret, in
     /// bytes, the input method was last known to hold.
     typing: Option<Keys>,
-    held: (String, usize),
+    held: (String, (usize, usize)),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
-    tilting: bool,
+    tilting: &'static str,
+    /// `TalkBack`, while it is on.
+    reader: Reader,
     /// The soft keyboard as Java last said it.
     keyboard: i32,
     /// The mouse button held, while one is.
-    button: Option<desk::Button>,
+    buttons: Buttons,
     /// The deck's save last seen: changed and not yet saved.
     dirty: bool,
     /// The activity is gone: the loop ends.
@@ -178,7 +189,7 @@ pub fn run(app: &AndroidApp) {
         crashes::opened(root);
         say(CRASH, &crashes::journal_said());
     }
-    let fonts = match Fonts::new() {
+    let fonts = match Fonts::for_a_person() {
         Ok(fonts) => fonts,
         Err(why) => {
             say(START, &format!("the fonts did not load: {why}"));
@@ -216,14 +227,17 @@ pub fn run(app: &AndroidApp) {
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = env!("CARGO_PKG_VERSION").to_string();
     host.app.waker.bind(platform::wake);
+    host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
+    host.app.memory = Some(Arc::new(crashes::health));
     given(&mut host, root.as_ref());
+    let asks = Asks::after(host.app.folder.as_ref());
     let mut shell = Shell {
         app: app.clone(),
         host,
         root,
-        asks: Asks::default(),
+        asks,
         gl: None,
         target: None,
         surfaces: 0,
@@ -234,19 +248,24 @@ pub fn run(app: &AndroidApp) {
         said: String::new(),
         layouts: 0,
         typing: None,
-        held: (String::new(), 0),
+        held: (String::new(), (0, 0)),
         screen: None,
-        tilting: false,
+        tilting: "off",
+        reader: Reader::default(),
         keyboard: -1,
-        button: None,
+        buttons: Buttons::default(),
         dirty: false,
         gone: false,
     };
+    // `GameActivity` hands on a pointer's place alone unless it is asked for more.
+    app.enable_motion_axis(Axis::Vscroll);
     while !shell.gone {
         let timeout = shell.next_look();
         app.poll_events(Some(timeout), |event| shell.event(event));
         shell.after_events();
     }
+    neue_pages::present::holder::closing(&mut shell.host.app);
+    neue_pages::sound::closing(&mut shell.host.app);
     say(LIFE, "android_main ends");
 }
 
@@ -256,12 +275,32 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
     // The field, when somebody asks for it.
     neue_pages::field::fetched_by(&mut host.app, Arc::new(neue_net::text));
+    // The printed sets, for the newest one's name on a picture of the deck.
+    neue_pages::shot::fetched_by(&mut host.app, Arc::new(neue_net::text));
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(&mut host.app, Network { open, dial, talk });
+    // Speaking, by the phone's own recogniser and voice, and the sounds the app makes.
+    let (phone, system) = voice::phone();
+    phone.0.woken_by(platform::wake);
+    neue_pages::sound::sound_over(&mut host.app, system.clone(), Arc::new(SystemSpeaker));
+    // The camera, the microphone and the encoder a take is made with.
+    takes::phone().woken_by(platform::wake);
+    neue_pages::present::takes::recorded_with(&mut host.app, Arc::new(takes::device()));
     if let Some(root) = root {
         keep_match(host, root);
+        // This phone as a remote of the person's desk, once they scan its code in Settings.
+        let keys = Box::new(remote_keys::PhoneKeys);
+        let follows = Follows { follow: remote_keys::follow, notice: remote_keys::notice };
+        crate::remote::joined(&mut host.app, DataRoot::clone(root), keys, follows);
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
+        // The place the person syncs with, if one was chosen, and their passwords, shut with the system's own key.
+        let secrets = Secrets::new((**root).clone(), Some(Box::new(ways::Keystore)));
+        neue_pages::sync::reached_by(&mut host.app, Arc::new(ways::Device), secrets.clone());
+        // Nothing goes to the person's site but by their own click.
+        neue_pages::site::reached_by(&mut host.app, Arc::new(ways::ToSite((**root).clone())), secrets.clone());
+        // Setting Ai up, its keys shut away as the others are.
+        host.app.with(|ai: &mut neue_pages::ai::AiState, _| ai.reaches(Arc::new(ways::Setup), Some(secrets)));
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.
@@ -272,8 +311,11 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     updates::check(&mut host.app, false);
 }
 
-/// The system's text size and the device's name, once Java said them.
+/// The system's text size and the device's name, and whether its animations were removed, once Java said them.
 fn named(host: &mut Host) {
+    if let Some(still) = handed::take_still() {
+        host.keep_still(still);
+    }
     if let Some((font_scale, name)) = handed::take_device() {
         host.app.device = name;
         if host.app.font_scale.to_bits() != font_scale.to_bits() {
@@ -363,7 +405,10 @@ impl Shell {
                 self.host.set_focused(false);
                 say(LIFE, "focus lost");
             }
-            MainEvent::Start => say(LIFE, "started"),
+            MainEvent::Start => {
+                neue_pages::present::takes::in_sight(&mut self.host.app);
+                say(LIFE, "started");
+            }
             MainEvent::Resume { .. } => say(LIFE, "resumed"),
             MainEvent::Pause => say(LIFE, "paused"),
             MainEvent::Stop => {
@@ -373,12 +418,12 @@ impl Shell {
                 // Leaving the app saves the deck (`MainActivity.onStop`, touch swarm rec 5): a tablet is put down and
                 // killed in the background, and nothing warns.
                 self.save("the activity stopped");
-                self.host.keep_settings();
+                self.host.out_of_sight();
                 say(LIFE, &format!("stopped; deck main {}", self.host.app.builder.deck.main.len()));
             }
             MainEvent::Destroy => {
                 self.save("the activity is destroyed");
-                self.host.keep_settings();
+                self.host.closing();
                 say(LIFE, "destroyed");
                 self.gone = true;
             }
@@ -452,6 +497,7 @@ impl Shell {
                     say(SURFACE, &format!("GL made: {}", gl.said));
                     self.gl = Some(gl);
                 }
+                self.host.set_hidden(false);
                 self.surfaces += 1;
                 self.frames = 0;
                 self.pictured = false;
@@ -480,6 +526,7 @@ impl Shell {
             say(SURFACE, &why);
         }
         say(SURFACE, &format!("surface {} let go after {} frames", self.surfaces, self.frames));
+        self.host.set_hidden(true);
     }
 
     fn resize(&mut self) {
@@ -528,8 +575,10 @@ impl Shell {
                 // A page's own field is ended as Enter ends it at a desk: the deck expected is added, and its share asked for.
                 InputEvent::TextAction(action) if matches!(self.typing, Some(Keys::Page { .. })) => {
                     say(IME, &format!("the keyboard's own key: {action:?}; the page's field is done"));
-                    if self.measure().is_some() {
-                        self.host.dispatch(Input::Key("enter", false, false, false));
+                    let done = self.measure().map(|_| self.host.dispatch(Input::Key("enter", false, false, false)));
+                    // A field Enter does nothing in, as the one that finds a deck, lets go (`ImeAction.Search`).
+                    if !done.is_some_and(|outcome| outcome.handled) {
+                        self.let_go_of_keys();
                     }
                     InputStatus::Handled
                 }
@@ -609,7 +658,7 @@ impl Shell {
             }
         }
         if let Some(name) = self.host.take_pressed() {
-            say(COMPANION, &format!("pressed {name}: {}", self.companion_said()));
+            say_walk(COMPANION, || format!("pressed {name}: {}", self.companion_said()));
         }
     }
 
@@ -624,14 +673,27 @@ impl Shell {
             MotionAction::HoverMove | MotionAction::Move => Input::Moved(x, y),
             MotionAction::HoverExit => Input::Left,
             MotionAction::Down | MotionAction::ButtonPress => {
-                let button = if buttons.secondary() { desk::Button::Secondary } else { desk::Button::Primary };
-                self.button = Some(button);
+                let Some(button) = self.buttons.pressed(buttons.secondary()) else { return InputStatus::Handled };
                 self.host.dispatch(Input::Moved(x, y));
                 Input::Pressed(x, y, button, shift)
             }
             MotionAction::Up | MotionAction::ButtonRelease => {
-                let Some(button) = self.button.take() else { return InputStatus::Handled };
+                let Some(button) = self.buttons.released() else { return InputStatus::Handled };
                 Input::Released(x, y, button)
+            }
+            MotionAction::Cancel => {
+                // The button is let go of without a click: kept, it would swallow the next one whole.
+                self.buttons.released();
+                let app = &mut self.host.app;
+                app.desk.cut_off(&mut app.builder);
+                self.host.invalidate();
+                Input::Left
+            }
+            MotionAction::Scroll => {
+                let up = pointer.axis_value(Axis::Vscroll);
+                let Some(wheel) = buttons::wheel(up, shift) else { return InputStatus::Unhandled };
+                self.host.dispatch(Input::Moved(x, y));
+                Input::Wheel(wheel)
             }
             _ => return InputStatus::Unhandled,
         };
@@ -651,10 +713,14 @@ impl Shell {
             }
             return InputStatus::Handled;
         }
+        let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
+        if key.action() == KeyAction::Up {
+            let outcome = self.host.dispatch(Input::LetGo(Some(name)));
+            return if outcome.handled { InputStatus::Handled } else { InputStatus::Unhandled };
+        }
         if key.action() != KeyAction::Down {
             return InputStatus::Unhandled;
         }
-        let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
         if self.measure().is_none() {
             return InputStatus::Unhandled;
         }
@@ -664,7 +730,7 @@ impl Shell {
             _ => Input::Again(name, ctrl, shift, alt),
         };
         let outcome = self.host.dispatch(input);
-        say(KEY, &format!("{name} ctrl {ctrl} shift {shift} alt {alt}: {outcome:?}"));
+        say_walk(KEY, || format!("{name} ctrl {ctrl} shift {shift} alt {alt}: {outcome:?}"));
         if outcome.handled { InputStatus::Handled } else { InputStatus::Unhandled }
     }
 
@@ -677,18 +743,18 @@ impl Shell {
     /// The input method's state: the search's whole text, and what of it is still composing.
     fn text(&mut self, state: &TextInputState) -> InputStatus {
         let composing = state.compose_region.and_then(|span| text::byte_span(&state.text, (span.start, span.end)));
-        say(
-            IME,
-            &format!(
+        say_walk(IME, || {
+            format!(
                 "state: text {:?} selection {}..{} composing {}",
                 state.text,
                 state.selection.start,
                 state.selection.end,
                 state.compose_region.map_or("none".to_owned(), |s| format!("{}..{}", s.start, s.end))
-            ),
-        );
+            )
+        });
         let caret = text::byte(&state.text, state.selection.end);
-        self.held = (state.text.clone(), caret);
+        let from = text::byte(&state.text, state.selection.start);
+        self.held = (state.text.clone(), (from.min(caret), from.max(caret)));
         if self.host.companion.is_some() {
             if !self.host.companion_typed(&state.text, caret, composing) {
                 say(IME, "the field keeps what it held");
@@ -698,7 +764,7 @@ impl Shell {
         if self.host.shell.field(&self.host.app).is_none() || self.measure().is_none() {
             return InputStatus::Handled;
         }
-        self.host.dispatch(Input::Query(&state.text));
+        self.host.written(&state.text, Caret { at: caret, from });
         if self.host.app.builder.search_focused && self.host.app.builder.composing != composing {
             self.host.app.builder.composing = composing;
             self.host.invalidate();
@@ -706,10 +772,11 @@ impl Shell {
         InputStatus::Handled
     }
 
-    /// The field with the keys, its text and its caret, in bytes.
-    fn keys(&self) -> Option<(Keys, &str, usize)> {
+    /// The field with the keys, its text and what is chosen of it, in bytes: from the caret to itself where nothing is.
+    fn keys(&mut self) -> Option<(Keys, &str, (usize, usize))> {
+        let caret = self.host.caret();
         if let Some(open) = &self.host.companion {
-            return open.field.map(|field| (Keys::Companion(field), open.text(), open.caret));
+            return open.field.map(|field| (Keys::Companion(field), open.text(), (open.caret, open.caret)));
         }
         let app = &self.host.app;
         let text = self.host.shell.field(app)?;
@@ -719,7 +786,8 @@ impl Shell {
             () if !app.builder.search_focused => Keys::Page { lines: self.host.shell.many_lines() },
             () => Keys::Search,
         };
-        Some((keys, text, text.len()))
+        let caret = caret.map_or((text.len(), text.len()), |c| (c.at.min(c.from), c.at.max(c.from)));
+        Some((keys, text, caret))
     }
 
     /// The soft keyboard asked for as a field takes the keys, and put away as it lets go; and the input method told what
@@ -737,14 +805,17 @@ impl Shell {
         if fresh {
             // The field's editor and its text, then the keyboard asked for outright: winit's way asks only implicitly,
             // which Android may decline (the trial).
-            let (kind, action, options) = keys.editor();
+            let (kind, action, mut options) = keys.editor();
+            // The keyboard reads its own key's work from the options alone (`EditorInfo.imeOptions`): the action by itself is
+            // for a key with words of the app's. Without it the key is a new line, which a field of one line drops (B322).
+            options.set_action(action);
             self.app.set_ime_editor_info(kind, action, options);
         }
         if fresh || (self.held.0.as_str(), self.held.1) != (text.as_str(), caret) {
-            let at = text::units(&text[..caret.min(text.len())]);
+            let unit = |byte: usize| text::units(&text[..byte.min(text.len())]);
             self.app.set_text_input_state(TextInputState {
                 text: text.clone(),
-                selection: TextSpan { start: at, end: at },
+                selection: TextSpan { start: unit(caret.0), end: unit(caret.1) },
                 compose_region: None,
             });
             self.held = (text, caret);
@@ -762,10 +833,11 @@ impl Shell {
         named(&mut self.host);
         if handed::take_companion() {
             self.host.open_companion();
-            say(COMPANION, &format!("opened by its shortcut: {}", self.companion_said()));
+            say_walk(COMPANION, || format!("opened by its shortcut: {}", self.companion_said()));
         }
-        if let Some(pose) = handed::take_lean() {
-            self.host.leaned(pose);
+        if let Some(held) = handed::take_lean() {
+            self.host.leaned(held.pose);
+            self.host.tipped(held.tilt.filter(|_| self.tilting == LIGHT));
         }
         for asked in self.host.take_asked() {
             match asked {
@@ -779,13 +851,25 @@ impl Shell {
                 Ask::Decks => {}
             }
         }
-        let tilts = self.host.companion.as_ref().is_some_and(Companion::wants_tilt);
+        let tilts = if self.host.companion.as_ref().is_some_and(Companion::wants_tilt) {
+            "on"
+        } else if self.host.lit_by_tilt() {
+            LIGHT
+        } else {
+            "off"
+        };
         if tilts != self.tilting {
             self.tilting = tilts;
-            if !tilts {
-                self.host.leaned(LeanPose::REST);
-            }
-            asks::ask(&self.app, what::TILT, if tilts { "on" } else { "off" }, "");
+            self.host.leaned(LeanPose::REST);
+            self.host.tipped(None);
+            asks::ask(&self.app, what::TILT, tilts, "");
+        }
+        // What a listening or a reading asked of Java from its own thread, which only this one may ask.
+        for asked in voice::phone().0.0.take() {
+            asks::ask(&self.app, asked.what, &asked.first, &asked.second);
+        }
+        for (first, second) in takes::phone().take() {
+            asks::ask(&self.app, what::TAKES, &first, &second);
         }
         // Nothing is asked of the screen before the form is known.
         if self.target.is_some() && self.host.window().is_some() {
@@ -855,6 +939,7 @@ impl Shell {
         }
         self.follow_companion();
         self.follow_keys();
+        self.follow_reader();
         if self.asks.after_events(&self.app, &mut self.host) {
             self.owed = true;
         }
@@ -867,6 +952,29 @@ impl Shell {
         }
         if self.owed && self.target.is_some() {
             self.draw();
+        }
+        crashes::at(self.host.shell.page().title());
+        // Told once it is on the screen, so what is heard is what stands there.
+        if let Some((left, top)) = self.measure()
+            && let Some(page) = self.host.telling()
+        {
+            self.reader.tell(neue_host::reader::standing(page, (left, top)));
+        }
+    }
+
+    /// `TalkBack` come or gone, and what it asked done.
+    fn follow_reader(&mut self) {
+        match self.reader.follow(&self.app) {
+            Ok(None) => {}
+            Ok(Some(listens)) => {
+                say(LIFE, if listens { "a screen reader listens" } else { "no screen reader listens" });
+                self.host.listens(listens);
+            }
+            Err(why) => say(LIFE, &format!("the page cannot be read aloud: {why}")),
+        }
+        for asked in reader::asked() {
+            let outcome = self.host.asked_by_reader(&asked);
+            say(TOUCH, &format!("a screen reader's {:?}: {outcome:?}", asked.action));
         }
     }
 
@@ -935,6 +1043,7 @@ impl Shell {
         target.skia.canvas().restore();
         gl.skia.flush_and_submit();
         self.frames += 1;
+        crashes::drew();
         // Read back twice a surface: the paper of its first frame, and the first card's picture in the first frame
         // that has it, since pictures come from the preview's folder or the network after the page is up.
         let mut read =
@@ -949,6 +1058,10 @@ impl Shell {
         let Some(target) = self.target.as_ref() else { return };
         if let Err(why) = gl.present(target) {
             say(FRAME, &why);
+        }
+        // The walk's alone: it says what is searched for, and counting the results is work for every frame.
+        if !log::is_watched() {
+            return;
         }
         let s = &self.host.app.builder;
         let (shown, matched) = s.results();
@@ -984,6 +1097,9 @@ impl Shell {
     /// one line), so a layout is said in numbered lines of [`LAYOUT_LINE`] characters at most, and closed by a line
     /// with its form and the pool's cards a finger can still add, which the walk reads first.
     fn say_layout(&mut self, left: i32, top: i32) {
+        if !log::is_watched() {
+            return;
+        }
         let Some(laid) = self.host.laid() else { return };
         let page = &laid.placed;
         let mut names: BTreeSet<String> = BTreeSet::new();

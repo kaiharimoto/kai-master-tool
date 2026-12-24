@@ -5,8 +5,8 @@
 //! table makes every other, and the table that came of it sent back. A table that moved meanwhile is sent back instead,
 //! and the move made again on that. What it is handed to think with is [`Seen`]: what its seat has seen and nothing else.
 //!
-//! A choice one of its moves puts to the person is the Shortcut window's to ask (R7.3d), which is not here yet: [`ask_the_person`]
-//! is where the two meet, and until then the move is left unmade and that is said.
+//! A choice one of its moves puts to the person is asked in the Shortcut window ([`Duels::ask_for`]), for as long as they
+//! take, and the move is made again from its start with the answer. One they let go of is the first the effect allows.
 //!
 //! It sits at no networked table and in no replay, and stops as the page is left.
 
@@ -18,11 +18,11 @@ use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::ai::{brief, combos};
 use neue_core::duel::battle::DuelBattle;
 use neue_core::duel::effects::card_script::FxTag;
-use neue_core::duel::effects::fx_engine::{self, CANCEL, Chooser, Decision, FxMove, FxPlay};
+use neue_core::duel::effects::fx_engine::{self, CANCEL, Cards, Chooser, Decision, FxMove, FxPlay, FxSource};
 use neue_core::duel::effects::fx_fold;
-use neue_core::duel::effects::fx_state::FxTable;
+use neue_core::duel::effects::fx_state::{FxTable, Pending};
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
-use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelRecord};
+use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelHeader, DuelRecord};
 use neue_core::duel::opening::Opening;
 use neue_core::duel::record::duel_results;
 use neue_core::duel::search::deciders;
@@ -55,18 +55,19 @@ const LOOK: Duration = Duration::from_millis(20);
 const AGAIN: usize = 8;
 
 const STOPPED: &str = "The search was stopped.";
-const UNASKED: &str = "Search's move puts a choice to you, which the Shortcut window asks: it is not in this version yet, so \
-                       the move is left unmade.";
 
 /// What the thread tells the window.
 enum Told {
     /// Something waits on the seat, and it is being thought about.
     Thinking,
-    /// Moves to make, as a record of nothing else, on the table whose log stood here.
-    Moves { at: usize, moves: String },
-    /// A choice of the person's stands inside a move.
-    Unasked,
+    /// Moves to make, as a record of nothing else, on the table last sent.
+    Moves { moves: String },
+    /// A choice of the person's inside a move, on the table last sent.
+    Asks { chooser: i32, question: Crossing },
 }
+
+/// A question on its way from the thread to the window: what makes it again there.
+type Crossing = Box<dyn FnOnce() -> Decision + Send>;
 
 /// What the window answers a move with.
 enum Answer {
@@ -74,6 +75,8 @@ enum Answer {
     Made(String),
     /// Refused by the table, and why.
     Refused(String),
+    /// The person's choice, none where they let it go; and the duel as it then stands.
+    Chosen(String, Option<Vec<i32>>),
     /// The table had moved: the duel as it stands, for the move to be made again on.
     Moved(String),
     /// The seat is no longer the search's.
@@ -84,8 +87,10 @@ enum Answer {
 struct Cue {
     work: Work<Told>,
     answers: Sender<Answer>,
-    /// The duel and where its log stood when it was cued.
-    at: (String, usize),
+    /// The duel and the table it was cued on.
+    at: (String, u64),
+    /// The table it was last sent ([`Duels::turn`]). A log as long as that one's may be another's.
+    sent: u64,
     /// Which search it is, stamped on its moves.
     engine: String,
 }
@@ -97,10 +102,13 @@ type Looked = (u64, i32, bool, String, String);
 #[derive(Default)]
 pub struct SearchSeat {
     cue: Option<Cue>,
+    /// Where the log stood, and which table it was ([`Duels::turn`]), as a choice inside its move was put to the person,
+    /// while they have it.
+    asked: Option<(usize, u64)>,
     /// It is thinking on its seat.
     pub thinking: bool,
     /// Where a cue made no move: not cued again until the table moves.
-    still: Option<(String, usize)>,
+    still: Option<(String, u64)>,
     looked: Option<Looked>,
     /// The opening roll as it last stood, and when its seat does its part of it.
     roll: Option<(Opening, i64)>,
@@ -123,7 +131,7 @@ struct Input {
     strength: Strength,
     /// What its seat may see: its own eyes' view, or everything.
     knows: &'static str,
-    /// The other seat's list, where it may see everything; else what the field plays.
+    /// The other seat's list, where it may see everything, or the one Ai named as theirs; else what the field plays.
     list: Option<Vec<i32>>,
     field: Vec<(i32, f64)>,
     pace: Duration,
@@ -198,10 +206,9 @@ struct Door<'a> {
 impl Door<'_> {
     /// Moves made on the person's table, as one group of the seat's.
     fn commit(&mut self, actions: &[DuelAction], tags: &[FxTag]) -> Result<(), Unmade> {
-        let stopped = || Err(Unmade::No(STOPPED.into()));
         if self.over || self.asked.stopped() {
             self.over = true;
-            return stopped();
+            return Err(Unmade::No(STOPPED.into()));
         }
         let entry = |(i, action): (usize, &DuelAction)| DuelEntry {
             i: i32::try_from(i).unwrap_or(i32::MAX),
@@ -216,14 +223,31 @@ impl Door<'_> {
         let cursor = i32::try_from(entries.len()).unwrap_or(i32::MAX);
         let moves = DuelRecord { entries, cursor, ..self.game.record("", None, None, 0) };
         let Ok(moves) = DuelCodec::encode(&moves) else { return Err(Unmade::No("It does not write.".into())) };
-        self.tell.say(Told::Moves { at: self.game.cursor, moves });
+        self.tell.say(Told::Moves { moves });
+        self.hear().map(|_| ())
+    }
+
+    /// `shortcutPart.askFor(q, chooser)`: a choice of the person's inside a move of the search's, as they make it in the
+    /// Shortcut window. One let go of there is the first the effect allows.
+    fn ask(&mut self, question: Decision) -> Result<Vec<i32>, Unmade> {
+        let first = deciders::first(&question);
+        self.tell.say(Told::Asks { chooser: 1 - self.seat, question: crossing(question) });
+        Ok(self.hear()?.unwrap_or(first))
+    }
+
+    /// The window's answer to what it was just told, waited for as long as it takes: what the person chose, if it was a choice.
+    fn hear(&mut self) -> Result<Option<Vec<i32>>, Unmade> {
         loop {
             match self.answers.recv_timeout(LOOK) {
                 Err(RecvTimeoutError::Timeout) if !self.asked.stopped() => {}
                 Ok(Answer::Refused(why)) => return Err(Unmade::No(why)),
                 Ok(Answer::Made(record)) => {
                     self.stands(&record);
-                    return Ok(());
+                    return Ok(None);
+                }
+                Ok(Answer::Chosen(record, chosen)) => {
+                    self.stands(&record);
+                    return Ok(chosen);
                 }
                 Ok(Answer::Moved(record)) => {
                     self.stands(&record);
@@ -231,7 +255,7 @@ impl Door<'_> {
                 }
                 Ok(Answer::Gone) | Err(_) => {
                     self.over = true;
-                    return stopped();
+                    return Err(Unmade::No(STOPPED.into()));
                 }
             }
         }
@@ -265,10 +289,7 @@ impl Door<'_> {
             let mut ask = Asker { s: &self.game.state, seat: self.seat, choose, given: &given, k: 0, question: None };
             let played = fx_engine::play(&t, self.seat, m, &mut ask);
             if let Some(question) = ask.question {
-                let Some(answer) = ask_the_person(self.tell, &question) else {
-                    return Err(Unmade::No(UNASKED.into()));
-                };
-                given.push(answer);
+                given.push(self.ask(question)?);
                 continue;
             }
             return match played {
@@ -320,12 +341,81 @@ impl Door<'_> {
     }
 }
 
-/// `shortcutPart.askFor(q, chooser)`: a choice of the person's inside a move of the search's. The Shortcut window asks it
-/// (R7.3d), and an answer let go of there is the first the effect allows ([`deciders::first`]); until it is here none can be
-/// given, which is said, and names nothing of what the choice is among.
-fn ask_the_person(tell: &Tell<Told>, _question: &Decision) -> Option<Vec<i32>> {
-    tell.say(Told::Unasked);
-    None
+/// An effect as it crosses: its card, its id and its label.
+type Apart = (i32, String, String);
+
+/// A question taken apart, its words held as each thread's own ([`neue_core::duel::word`]), and put together again there.
+fn crossing(question: Decision) -> Crossing {
+    let apart = |of: Option<FxSource>| of.map(|e| (e.uid, e.effect.to_string(), e.label.to_string()));
+    let whole =
+        |of: Option<Apart>| of.map(|(uid, effect, label)| FxSource { uid, effect: effect.into(), label: label.into() });
+    match question {
+        Decision::Cards(cards) => {
+            let effect = apart(cards.effect);
+            let Cards { why, among, min, max, purpose, to, from, step, hidden, looked, by, refused, step_kind, .. } =
+                cards;
+            Box::new(move || {
+                let effect = whole(effect);
+                let (looked, refused) = (looked, refused);
+                Decision::Cards(Cards {
+                    why,
+                    among,
+                    min,
+                    max,
+                    purpose,
+                    to,
+                    from,
+                    effect,
+                    step,
+                    hidden,
+                    looked,
+                    by,
+                    refused,
+                    step_kind,
+                })
+            })
+        }
+        Decision::Zone { among, card, positions, effect, closed } => {
+            let effect = apart(effect);
+            Box::new(move || Decision::Zone { among, card, positions, effect: whole(effect), closed })
+        }
+        Decision::Position { card, among, effect } => {
+            let effect = apart(effect);
+            Box::new(move || Decision::Position { card, among, effect: whole(effect) })
+        }
+        Decision::YesNo { why, effect, by } => {
+            let effect = apart(effect);
+            Box::new(move || Decision::YesNo { why, effect: whole(effect), by })
+        }
+        Decision::Option { among, effect } => {
+            let effect = apart(effect);
+            Box::new(move || Decision::Option { among, effect: whole(effect) })
+        }
+        Decision::Declare { kind, among, effect, open } => {
+            let effect = apart(effect);
+            Box::new(move || Decision::Declare { kind, among, effect: whole(effect), open })
+        }
+        Decision::Order { triggers, labels, by } => {
+            let triggers: Vec<_> = triggers
+                .into_iter()
+                .map(|Pending { uid, card, effect, seat, mandatory, event, last }| {
+                    (effect.to_string(), move |effect: String| Pending {
+                        uid,
+                        card,
+                        effect: effect.into(),
+                        seat,
+                        mandatory,
+                        event,
+                        last,
+                    })
+                })
+                .collect();
+            Box::new(move || {
+                let triggers = triggers.into_iter().map(|(effect, with)| with(effect)).collect();
+                Decision::Order { triggers, labels, by }
+            })
+        }
+    }
 }
 
 impl SeatDoor for Door<'_> {
@@ -434,6 +524,7 @@ impl Duels {
             && settings.ai.enabled
             && !self.networked()
             && self.replay.is_none()
+            && !self.spectating()
             && self.game.as_ref().is_some_and(|g| !g.state.solo)
     }
 
@@ -449,12 +540,22 @@ impl Duels {
     pub(super) fn poke_the_search(&mut self, app: &App, force: bool) {
         if !self.search_on(app, force) {
             // Turned off, or another table shown: what it was thinking of is no longer asked.
-            if self.search.cue.is_some() && !self.search_on(app, true) {
-                self.stop_the_search();
+            // Only told not to begin by itself, what it is at goes on, and what it asked goes with its table.
+            if self.search.cue.is_some() {
+                if self.search_on(app, true) {
+                    self.keep_the_question(app);
+                } else {
+                    self.stop_the_search();
+                }
             }
             return;
         }
         if self.search.cue.is_some() {
+            self.keep_the_question(app);
+            return;
+        }
+        // Not while the person is at a Shortcut of their own.
+        if self.choosing().is_some() {
             return;
         }
         let prefs = &app.settings().duel;
@@ -466,12 +567,11 @@ impl Duels {
         self.search.looked = Some(looked);
         let seat = prefs.ai_seat;
         let Some(g) = self.game.as_ref().filter(|g| may_wait(&g.state, seat)) else { return };
-        let at = (g.header.id.clone(), g.cursor);
+        let at = (g.header.id.clone(), self.turn());
         if !force && self.search.still.as_ref() == Some(&at) {
             return;
         }
         let all = prefs.ai_knowledge == brief::FULL;
-        let other = usize::try_from(1 - seat).ok().and_then(|i| g.header.seats.get(i)).map(|s| s.main.clone());
         let version = version_in_use(&self.store);
         let engine = version.name();
         let input = Input {
@@ -482,7 +582,7 @@ impl Duels {
             version,
             strength: Strength::of(&prefs.ai_strength),
             knows: if all { brief::FULL } else { brief::SELF },
-            list: other.filter(|main| all && !main.is_empty()),
+            list: list_told(&g.header, seat, all).or_else(|| Some(self.named()?.main.clone())),
             field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
             pace: Duration::from_millis(u64::try_from(prefs.ai_pace).unwrap_or(0)),
         };
@@ -491,7 +591,7 @@ impl Duels {
             answer(input, asked, tell, &heard);
         });
         match begun {
-            Ok(work) => self.search.cue = Some(Cue { work, answers, at, engine }),
+            Ok(work) => self.search.cue = Some(Cue { work, answers, sent: at.1, at, engine }),
             Err(why) => self.problem = Some(format!("The search could not be asked: {why}")),
         }
     }
@@ -501,6 +601,41 @@ impl Duels {
         self.search.cue = None;
         self.search.thinking = false;
         self.search.looked = None;
+        if self.search.asked.take().is_some() {
+            self.close_choice();
+        }
+    }
+
+    /// The question it put to the person stands while the table does. Where that moved, or the window was shut from elsewhere,
+    /// it goes, and its move is made again on the table as it is, which asks again if it comes to that.
+    fn keep_the_question(&mut self, app: &App) {
+        let Some((at, turn)) = self.search.asked else { return };
+        // As many words as the table turned: a step taken back and another made leave the log as long as it was.
+        let turned = self.turn().wrapping_sub(turn);
+        let only_words = |g: &DuelGame| {
+            g.entries.get(at..g.cursor).is_some_and(|since| {
+                u64::try_from(since.len()) == Ok(turned)
+                    && since.iter().all(|e| matches!(e.action, DuelAction::Chat(_)))
+            })
+        };
+        let another = self.choosing().is_some_and(|c| c.another);
+        if another && self.game.as_ref().is_some_and(only_words) {
+            return;
+        }
+        if another {
+            self.close_choice();
+        }
+        self.search.asked = None;
+        let again = self.elsewhere(app).or_else(|| self.game.as_ref().map(|g| Answer::Moved(written(g))));
+        self.tell_the_search(again.unwrap_or(Answer::Gone));
+    }
+
+    /// The choice it put to the person as they made it, or none where they let it go.
+    pub(super) fn answer_the_search(&mut self, chosen: Option<Vec<i32>>) {
+        self.search.asked = None;
+        if let Some(g) = &self.game {
+            self.tell_the_search(Answer::Chosen(written(g), chosen));
+        }
     }
 
     /// What the search has told since it was last asked. Whether anything drawn changed.
@@ -510,20 +645,27 @@ impl Duels {
             heard = true;
             match came {
                 Came::Found(Told::Thinking) => self.search.thinking = true,
-                Came::Found(Told::Unasked) => self.unsaid.push(UNASKED.into()),
-                Came::Found(Told::Moves { at, moves }) => {
-                    let answer = self.moved_by_the_search(app, at, &moves);
-                    if let Some(cue) = &self.search.cue {
-                        let _ = cue.answers.send(answer);
+                Came::Found(Told::Asks { chooser, question }) => {
+                    if let Some(answer) = self.elsewhere(app) {
+                        self.tell_the_search(answer);
+                    } else if let Some(g) = &self.game {
+                        self.search.asked = Some((g.cursor, self.turn()));
+                        self.ask_for(question(), chooser);
                     }
+                }
+                Came::Found(Told::Moves { moves }) => {
+                    let answer = self.moved_by_the_search(app, &moves);
+                    self.tell_the_search(answer);
                 }
                 Came::Died(why) => self.unsaid.push(format!("The search failed: {why}")),
                 Came::Over => {
                     let was = self.search.cue.take().map(|c| c.at);
                     self.search.thinking = false;
-                    // Nothing made: the same table is not cued again until it moves.
-                    let now = self.game.as_ref().map(|g| (g.header.id.clone(), g.cursor));
-                    self.search.still = now.filter(|now| was.as_ref() == Some(now));
+                    // Nothing made: the same table is not cued again until it moves. One turned off meanwhile was told so and
+                    // made nothing of it: turned on again, it is cued.
+                    let now = self.game.as_ref().map(|g| (g.header.id.clone(), self.turn()));
+                    let on = self.search_on(app, true);
+                    self.search.still = now.filter(|now| on && was.as_ref() == Some(now));
                     self.search.looked = None;
                 }
             }
@@ -531,18 +673,30 @@ impl Duels {
         heard
     }
 
-    /// A move of the search's made on the table, as Ai's, the search that made it stamped on it.
-    fn moved_by_the_search(&mut self, app: &App, at: usize, moves: &str) -> Answer {
-        let Some(g) = self.game.as_ref().filter(|_| self.search_on(app, true)) else { return Answer::Gone };
-        let cue = self.search.cue.as_ref();
-        if cue.is_none_or(|c| c.at.0 != g.header.id) {
-            return Answer::Gone;
+    /// Its answer, and with it the table as it stands now.
+    fn tell_the_search(&mut self, answer: Answer) {
+        let turn = self.turn();
+        if let Some(cue) = &mut self.search.cue {
+            cue.sent = turn;
+            let _ = cue.answers.send(answer);
         }
-        if g.cursor != at {
-            return Answer::Moved(written(g));
+    }
+
+    /// What the search is told where the table is no longer the one it was last sent; none where it is.
+    fn elsewhere(&self, app: &App) -> Option<Answer> {
+        let Some(g) = self.game.as_ref().filter(|_| self.search_on(app, true)) else { return Some(Answer::Gone) };
+        let cue = self.search.cue.as_ref().filter(|c| c.at.0 == g.header.id);
+        let Some(cue) = cue else { return Some(Answer::Gone) };
+        (cue.sent != self.turn()).then(|| Answer::Moved(written(g)))
+    }
+
+    /// A move of the search's made on the table, as Ai's, the search that made it stamped on it.
+    fn moved_by_the_search(&mut self, app: &App, moves: &str) -> Answer {
+        if let Some(answer) = self.elsewhere(app) {
+            return answer;
         }
         let Some(moves) = DuelCodec::decode(moves) else { return Answer::Refused("It does not read.".into()) };
-        let engine = cue.map(|c| c.engine.clone()).unwrap_or_default();
+        let engine = self.search.cue.as_ref().map(|c| c.engine.clone()).unwrap_or_default();
         let seat = moves.entries.first().and_then(|e| e.seat);
         let (actions, tags): (Vec<DuelAction>, Vec<Option<FxTag>>) =
             moves.entries.into_iter().map(|e| (e.action, e.fx)).unzip();
@@ -561,7 +715,7 @@ impl Duels {
     /// `aiOpening`: the dice of its seat thrown a moment after the duel is dealt, and who goes first chosen once both have
     /// landed. Whether it did either.
     pub(super) fn roll_for_the_search(&mut self, app: &App) -> bool {
-        let seat = self.searched_seat(app).filter(|_| self.replay.is_none());
+        let seat = self.searched_seat(app).filter(|_| self.replay.is_none() && !self.spectating());
         let opening = self.game.as_ref().and_then(|g| g.state.opening.clone());
         let waits = seat.zip(opening).and_then(|(seat, o)| {
             let after = if o.waits_on(seat) {
@@ -589,7 +743,7 @@ impl Duels {
         self.search.roll = None;
         self.acting = Some(Acting::Hand);
         let did = if opening.waits_on(seat) {
-            self.throw_dice(app, seat)
+            self.throw_dice(app, seat, None)
         } else {
             self.act(app, &[DuelAction::GoFirst(action::GoFirst { seat, first: true })], Some(seat))
         };
@@ -603,6 +757,12 @@ impl Duels {
     }
 }
 
+/// The other seat's Main Deck, where the search may see everything: with its own seat's eyes it is told of no deck but its own.
+fn list_told(header: &DuelHeader, seat: i32, all: bool) -> Option<Vec<i32>> {
+    let other = usize::try_from(1 - seat).ok().and_then(|i| header.seats.get(i))?;
+    (all && !other.main.is_empty()).then(|| other.main.clone())
+}
+
 /// Whether anything can wait on a seat, by the table alone: which of two has priority on a chain is the engine's to say
 /// ([`table_cue::of`]).
 fn may_wait(s: &DuelState, seat: i32) -> bool {
@@ -613,5 +773,253 @@ fn may_wait(s: &DuelState, seat: i32) -> bool {
         (Some(p), _) => p.seat != seat,
         (None, Some(w)) => w.responder == seat,
         (None, None) => !s.chain.is_empty() || s.active == seat,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use neue_core::board::board_card::CardPosition;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::duel::action::{self, DuelAction};
+    use neue_core::duel::effects::fx_engine::{Cards, Decision};
+    use neue_core::duel::effects::fx_ref;
+    use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+    use neue_core::duel::search::ladder::bench;
+    use neue_core::duel::search::seat_door::{CueKind, FirstChoice};
+    use neue_core::duel::state::DuelState;
+    use neue_core::model::deck::Deck;
+
+    use super::{Answer, Asker, Cue, Door, DuelCodec, DuelEntry, DuelRecord, Duels, SEARCH, Told, Unmade, brief};
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use crate::pages::duel::store::Store;
+    use crate::shell::{App, Waker};
+    use crate::work::{Came, Work};
+
+    fn dealt() -> DuelGame {
+        let seat = |i: usize| {
+            let deck = &bench::decks()[i];
+            SeatSetup { main: deck.main.clone(), extra: deck.extra.clone(), ..SeatSetup::default() }
+        };
+        let header = DuelHeader { id: "bench".into(), seed: 7, seats: vec![seat(0), seat(1)], ..DuelHeader::default() };
+        DuelGame::start(&header, 0).expect("a duel")
+    }
+
+    /// What a chooser is told of the cards it may take: its own hand's, never a hand or a Set card across the table, and its
+    /// own Deck's only where the effect looks there.
+    #[test]
+    fn a_chooser_is_told_only_what_its_seat_has_seen() {
+        let game = dealt();
+        let s: &DuelState = &game.state;
+        let of = |seat: i32| s.seat(seat).expect("a seat");
+        let (mine, theirs, deck) = (of(1).hand[0], of(0).hand[0], of(1).deck[0]);
+        let code = |uid: i32| Some(s.card(uid).expect("a card").code);
+        let told = |hidden: bool| {
+            let cards = Cards { hidden, ..Cards::new("one of them", vec![mine, theirs, deck, -1], 1, 1) };
+            let mut choose = FirstChoice;
+            let ask = Asker { s, seat: 1, choose: &mut choose, given: &[], k: 0, question: None };
+            ask.codes(&Decision::Cards(cards))
+        };
+        assert_eq!(told(false), [code(mine), None, None, None]);
+        assert_eq!(told(true), [code(mine), None, code(deck), None]);
+    }
+
+    /// A typed line that does not read, or does to a card across the table what nobody does unseen, sends no move at all.
+    #[test]
+    fn a_line_a_player_would_not_play_is_never_sent() {
+        let mut game = dealt();
+        let set = game.state.seat(0).expect("a seat").hand[0];
+        let to = action::Place::zone(0, neue_core::duel::state::ZoneKind::Monster, 1);
+        let down = Some(CardPosition::FaceDownDef);
+        let put = action::Move { uid: set, to, pos: down, how: Some("set".into()), over: false };
+        let acted = game.act(&[DuelAction::Move(put)], Some(0), 0, false, None, &[]).expect("a table");
+        assert!(acted.problem.is_none());
+        game = acted.game;
+        let record = super::written(&game);
+        let work = Work::begin("a door", Waker::default(), move |asked, tell| {
+            let (_answers, heard) = channel();
+            let mut door = Door {
+                game: super::read(&record).expect("a duel"),
+                seat: 1,
+                kind: CueKind::Play,
+                kit: bench::kit(),
+                knows: brief::SELF,
+                pace: std::time::Duration::ZERO,
+                over: false,
+                asked,
+                tell,
+                answers: &heard,
+            };
+            let mut why = Vec::new();
+            for line in ["no such words", "flip om2"] {
+                match door.play_out(&[line.to_string()]) {
+                    Err(Unmade::No(words)) => why.push(words),
+                    Err(Unmade::Moved) => why.push("moved".into()),
+                    Ok(()) => why.push("played".into()),
+                }
+            }
+            assert!(why.iter().all(|w| w.starts_with("Nothing was played. ")), "{why:?}");
+            assert!(why[1].contains("Only its controller turns that card face-up"), "{why:?}");
+        });
+        let work = work.expect("begun");
+        loop {
+            match work.next() {
+                Some(Came::Over) => return,
+                Some(Came::Found(Told::Moves { .. })) => panic!("a move was sent"),
+                Some(Came::Died(why)) => panic!("{why}"),
+                Some(Came::Found(_)) => {}
+                None => std::thread::yield_now(),
+            }
+        }
+    }
+
+    /// The search across the table in its own turn, the person's last word in it one of their life points.
+    fn cued() -> (App, Duels) {
+        let builder = BuilderState::new(fx_ref::cards(), Deck::default(), "", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        app.update_settings(|s| {
+            s.ai.enabled = true;
+            (s.duel.ai_player, s.duel.ai_plays, s.duel.ai_seat) = (SEARCH.into(), true, 1);
+        });
+        let mut duels = Duels::new(Store::new(None));
+        duels.game = Some(dealt());
+        assert!(duels.act(&app, &[DuelAction::EndTurn], Some(0)));
+        assert!(duels.act(&app, &[lp(-100)], Some(0)));
+        (app, duels)
+    }
+
+    fn lp(delta: i32) -> DuelAction {
+        DuelAction::Lp(action::Lp { seat: 0, delta, set: None })
+    }
+
+    /// A step taken back and another made in its place: the log is as long as it was, and is another duel.
+    fn another_of_the_same_length(app: &App, duels: &mut Duels) {
+        let was = duels.game.as_ref().expect("a duel").cursor;
+        duels.undo(app);
+        assert!(duels.act(app, &[lp(-900)], Some(0)));
+        assert_eq!(duels.game.as_ref().expect("a duel").cursor, was);
+    }
+
+    #[test]
+    fn a_move_thought_out_on_a_table_that_is_gone_is_not_made() {
+        let (app, mut duels) = cued();
+        let game = duels.game.clone().expect("a duel");
+        let work = Work::begin("nothing", Waker::default(), |_, _| ()).expect("begun");
+        let (answers, _heard) = channel();
+        let (sent, id) = (duels.turn(), game.header.id.clone());
+        duels.search.cue = Some(Cue { work, answers, at: (id, sent), sent, engine: "search-v0".into() });
+        let entry = DuelEntry {
+            i: 0,
+            at: 0,
+            seat: Some(1),
+            group: 0,
+            action: DuelAction::Lp(action::Lp { seat: 1, delta: -1, set: None }),
+            by: None,
+            fx: None,
+        };
+        let moves = DuelRecord { entries: vec![entry], cursor: 1, ..game.record("", None, None, 0) };
+        let moves = DuelCodec::encode(&moves).expect("a record");
+        another_of_the_same_length(&app, &mut duels);
+        let was = duels.game.as_ref().expect("a duel").entries.len();
+        let Answer::Moved(record) = duels.moved_by_the_search(&app, &moves) else { panic!("it was made") };
+        assert_eq!(duels.game.as_ref().expect("a duel").entries.len(), was);
+        let theirs = super::read(&record).expect("the table as it is");
+        assert_eq!(theirs.state.seat(0).expect("a seat").lp, 7_100);
+        // On the table it was then sent, the same move is made.
+        duels.search.cue.as_mut().expect("it").sent = duels.turn();
+        assert!(matches!(duels.moved_by_the_search(&app, &moves), Answer::Made(_)));
+    }
+
+    /// A choice inside its move goes with the table it was put on, and stands through the words said meanwhile.
+    #[test]
+    fn a_choice_put_to_the_person_goes_with_its_table() {
+        let (app, mut duels) = cued();
+        let game = duels.game.clone().expect("a duel");
+        let work = Work::begin("nothing", Waker::default(), |_, _| ()).expect("begun");
+        let (answers, heard) = channel();
+        let (sent, id) = (duels.turn(), game.header.id.clone());
+        duels.search.cue = Some(Cue { work, answers, at: (id, sent), sent, engine: "search-v0".into() });
+        duels.search.asked = Some((game.cursor, sent));
+        let hand = game.state.seat(0).expect("a seat").hand.to_vec();
+        duels.ask_for(Decision::Cards(Cards::new("one of them", hand, 1, 1)), 0);
+        let said = DuelAction::Chat(action::Chat { seat: 0, text: "a moment".into() });
+        assert!(duels.act(&app, &[said], Some(0)));
+        duels.poke_the_search(&app, false);
+        assert!(duels.choosing().is_some() && heard.try_recv().is_err(), "words alone leave it standing");
+        // Undo is one choice back here, so the other table is put there: its log as long as the one it was asked on.
+        let back = game.undo_move().expect("a table before it");
+        let other = back.act(&[lp(-900)], Some(0), 0, false, None, &[]).expect("a table").game;
+        assert_eq!(other.cursor, game.cursor);
+        duels.changed(other);
+        duels.poke_the_search(&app, false);
+        assert!(duels.choosing().is_none(), "the table it was put on is gone");
+        let told = heard.try_recv().map(|a| match a {
+            Answer::Made(_) => "made".to_string(),
+            Answer::Refused(why) => why,
+            Answer::Chosen(..) => "chosen".into(),
+            Answer::Moved(_) => "moved".into(),
+            Answer::Gone => "gone".into(),
+        });
+        assert_eq!(told.as_deref(), Ok("moved"));
+    }
+
+    #[test]
+    fn a_table_undone_and_played_otherwise_is_cued_again() {
+        let (app, mut duels) = cued();
+        duels.search.still = Some((duels.game.as_ref().expect("a duel").header.id.clone(), duels.turn()));
+        duels.poke_the_search(&app, false);
+        assert!(!duels.search.busy(), "nothing came of this one");
+        another_of_the_same_length(&app, &mut duels);
+        duels.poke_the_search(&app, false);
+        assert!(duels.search.busy());
+    }
+
+    /// `B331`: it ends with nothing made where it is turned off as it would make a move, and that says nothing of the table.
+    #[test]
+    fn one_turned_off_in_its_turn_and_on_again_is_cued_again() {
+        for off in [true, false] {
+            let (mut app, mut duels) = cued();
+            let game = duels.game.clone().expect("a duel");
+            let work = Work::begin("nothing", Waker::default(), |_, _| ()).expect("begun");
+            let (answers, _heard) = channel();
+            let (sent, id) = (duels.turn(), game.header.id.clone());
+            duels.search.cue = Some(Cue { work, answers, at: (id, sent), sent, engine: "search-v0".into() });
+            if off {
+                app.update_settings(|s| s.duel.ai_player = "model".into());
+            }
+            while duels.search.busy() {
+                duels.hear_the_search(&app);
+                std::thread::yield_now();
+            }
+            app.update_settings(|s| s.duel.ai_player = SEARCH.into());
+            duels.poke_the_search(&app, false);
+            assert_eq!(duels.search.busy(), off, "left on, it is not asked about the same table twice");
+        }
+    }
+
+    /// Asked to play the turn, it thinks about it even where it has just found nothing to make of the same table.
+    #[test]
+    fn a_table_nothing_came_of_is_thought_about_again_when_it_is_asked() {
+        let (app, mut duels) = cued();
+        duels.search.still = Some((duels.game.as_ref().expect("a duel").header.id.clone(), duels.turn()));
+        duels.poke_the_search(&app, false);
+        assert!(!duels.search.busy());
+        duels.poke_the_search(&app, true);
+        assert!(duels.search.busy());
+    }
+
+    /// The deck across the table is the other player's to know, but where the search was let see everything.
+    #[test]
+    fn it_is_told_the_other_deck_only_where_it_may_see_everything() {
+        let mut header = dealt().header;
+        for seat in [0, 1] {
+            assert_eq!(super::list_told(&header, seat, false), None);
+            let other = &header.seats[usize::from(seat == 0)].main;
+            assert_eq!(super::list_told(&header, seat, true).as_ref(), Some(other));
+        }
+        header.seats[0].main.clear();
+        assert_eq!(super::list_told(&header, 1, true), None, "a deck of no cards tells nothing");
     }
 }

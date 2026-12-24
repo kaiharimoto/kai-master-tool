@@ -27,7 +27,7 @@ use crate::builder::CARD_RATIO;
 use crate::cursor;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Menu, Room, Row, Stands};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Room, Row, Stands};
 use crate::shootout::versus::Phase;
 use crate::shootout::{Dealt, Shootouts};
 
@@ -181,7 +181,7 @@ impl Sheet<'_> {
             let at = v.pinned.and_then(|pin| strata.iter().position(|of| *of == pin)).map_or(0, |at| at + 1);
             self.flush(self.choice_row(at, &options, TURN))
         };
-        let mut hands = vec![kit.label("Which hands", false), which];
+        let mut hands = vec![kit.section("Which hands"), which];
         if s.stand.is_some() && !self.alone() {
             hands.push(
                 self.quiet(
@@ -196,7 +196,7 @@ impl Sheet<'_> {
         let begin = std::iter::once(begin).chain(self.key(DeskAction::ShootoutStart));
         page.push(self.flush(self.row(8.0, begin.collect())));
         if !v.earlier.is_empty() {
-            let label = kit.label("Earlier comparisons", false);
+            let label = kit.section("Earlier comparisons");
             let mut list = vec![label.outside(vec![Modifier::Padding(0, 0, 0, self.px(6.0))])];
             let down = self.px(4.0);
             list.extend(v.earlier.iter().enumerate().map(|(i, (pick, hands))| {
@@ -268,13 +268,12 @@ impl Sheet<'_> {
             }
         }
         last.push(self.act_unless("Stop and see the results", PLAIN, STOP, v.thinking, Some("Thinking")));
-        let mut below = if self.lying() { Vec::new() } else { vec![self.reading_strip()] };
-        below.push(self.words(words::question(alone)));
-        below.push(self.answer_scale(v.thinking, alone));
-        below.push(self.row(6.0, last));
-        if self.lying() {
-            below.extend(above.split_off(1));
-        }
+        let below = vec![
+            self.reading_strip(),
+            self.words(words::question(alone)),
+            self.answer_scale(v.thinking, alone),
+            self.row(6.0, last),
+        ];
         self.filled(above, below, room, |size| self.swiped(self.versus_hands(dealt, size), alone))
     }
 
@@ -421,14 +420,20 @@ impl Sheet<'_> {
             skia_safe::textlayout::TextAlign::Left,
         );
         let plot = self.plot(axis, (open, None), (draw, None));
-        let wide = self.px(if self.phone { 120.0 } else { 280.0 });
+        let down = self.px(8.0);
+        let round = vec![Modifier::FillMaxWidth, Modifier::Padding(0, down, 0, down)];
+        // A phone's row is too narrow for the three beside each other: its words were cut to a letter.
+        if self.phone {
+            let plot = plot.outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(ROW))]);
+            return self.column(2.0, vec![label, self.words(&words), self.quiet(&note), plot]).outside(round);
+        }
+        let wide = self.px(280.0);
         let row = vec![
             label.outside(vec![Modifier::Width(self.px(180.0))]),
             self.column(0.0, vec![self.lines(&words, false, 2), self.lines(&note, true, 2)]).weighted(1.0, true),
             plot.outside(vec![Modifier::Width(wide), Modifier::Height(self.px(ROW))]),
         ];
-        let down = self.px(8.0);
-        self.row(16.0, row).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, down, 0, down)])
+        self.row(16.0, row).outside(round)
     }
 
     /// `PartnersSection`: the cards that tell the two apart, then, on a press, every card held with them.
@@ -610,6 +615,10 @@ impl Dialog for Chooser {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.wrote(app, &crate::desk::Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

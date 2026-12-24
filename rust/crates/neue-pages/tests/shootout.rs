@@ -533,6 +533,19 @@ fn a_phone_answers_with_a_swipe_and_a_finger_that_rested_reads() {
 }
 
 #[test]
+fn a_mouse_on_a_tablet_reads_the_card_it_rests_on() {
+    let window = Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Builder);
+    let mut window = on(window, Some(1));
+    run(&mut window, DeskAction::ShootoutStart);
+    let card = called(&window, "shootout:card:0:")[0].clone();
+    let at = window.at(&card);
+    window.point(at);
+    assert!(s(&window).reading.is_some());
+    window.point((at.0, 2.0));
+    assert!(s(&window).reading.is_none());
+}
+
+#[test]
 fn an_answer_nobody_expected_is_asked_about_once_and_what_is_said_goes_on_the_hand() {
     // One who liked the most-played card, and now says every hand bricks.
     let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
@@ -878,7 +891,58 @@ fn a_write_up_whose_proofs_cannot_be_kept_leaves_the_guide_as_it_was() {
     assert!(!guide.exists());
 }
 
+#[test]
+fn a_guide_or_its_proofs_that_cannot_be_read_are_not_written_over() {
+    let mut window = results(120);
+    let guide = data(&window, &format!("ai/guides/{}.md", window.ids()[0]));
+    let ledger = data(&window, &format!("ai/evidence/{}.json", window.ids()[0]));
+    fs::create_dir_all(guide.parent().expect("a folder")).expect("made");
+    fs::create_dir_all(ledger.parent().expect("a folder")).expect("made");
+    // A letter of another encoding, as an editor may leave one: text to a person, and none to this app.
+    let own: &[u8] = b"# A guide\n\n- The caf\xe9 line\n";
+    for (unread, other) in [(&guide, &ledger), (&ledger, &guide)] {
+        fs::write(unread, own).expect("kept");
+        window.click("shootout:write-up");
+        window.click("writeup:write");
+        assert!(
+            note(&window).starts_with("The guide could not be read, so nothing is written over it."),
+            "{}",
+            note(&window)
+        );
+        assert_eq!(fs::read(unread).expect("still there"), own);
+        assert!(!other.exists());
+        fs::remove_file(unread).expect("there");
+    }
+}
+
 // ---- card against card -----------------------------------------------------------------------------------------------
+
+/// Where everything that says `words` is.
+fn said_with(window: &Window, words: &str) -> Vec<[f32; 4]> {
+    window.hands.page.readings().into_iter().filter(|r| r.value.contains(words)).map(|r| r.exact).collect()
+}
+
+#[test]
+fn a_phone_says_the_whole_of_what_two_cards_do() {
+    let window = Window::over(Form::Phone { tall: true }, (1080, 9000), 3.0, PageId::Builder);
+    let mut window = on(window, None);
+    let mine = *s(&window).side_cards().first().expect("a side card");
+    window.hands.app.with(|s: &mut Shootouts, app| {
+        s.view = View::Versus;
+        let own = app.builder.deck.main.first().expect("a card").0;
+        (s.versus.card, s.versus.substitute) = (Some(own), Some(mine));
+    });
+    window.settled();
+    key(&mut window, "enter");
+    assert!(s(&window).compares());
+    for i in 0..8 {
+        key(&mut window, ANSWERS[i % 5]);
+    }
+    key(&mut window, "escape");
+    assert_eq!(s(&window).versus.phase, Phase::Results);
+    let wide: Vec<f32> = said_with(&window, " of the report's").iter().map(|at| (at[2] - at[0]) / 3.0).collect();
+    assert!(!wide.is_empty() && wide.iter().all(|w| *w > 250.0), "{wide:?} in 360");
+}
 
 #[test]
 fn two_cards_are_weighed_in_a_log_of_their_own() {
@@ -1056,7 +1120,7 @@ fn every_press_that_would_ask_ai_says_it_is_not_here() {
     window.go(PageId::Builder);
     window.hands.app.notes = neue_pages::shell::Notes::default();
     window.hands.dispatch(Input::Key("k", true, false, false));
-    window.hands.dispatch(Input::Typed("interview: write how"));
+    window.hands.typed("interview: write how");
     key(&mut window, "enter");
     assert_eq!(window.hands.shell.page(), PageId::Shootout);
     assert!(note(&window).contains(NOT_HERE), "{}", note(&window));
@@ -1207,6 +1271,30 @@ fn the_rubric_is_the_person_s_rules() {
     assert!(!text.contains("The trap again") && text.contains("coin flip"), "{text}");
     window.click("rubric:done");
     assert!(!window.hands.app.dialog_open());
+}
+
+#[test]
+fn a_rule_that_cannot_be_kept_is_said_and_a_rubric_that_cannot_be_read_is_left_as_it_is() {
+    let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
+    let path = data(&window, &shootout_paths::rubric(&window.ids()[0], Some(&window.ids()[1])));
+    fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+    fs::write(&path, b"# Rubric\n\n- The caf\xe9 rule\n").expect("kept");
+    let mut window = judged(window, Some(1), &Ask { teach: Some("solo".into()), ..Ask::of(60, View::Setup) });
+    window.click("shootout:rubric");
+    window.click("rubric:draft");
+    window.typed("A rule");
+    window.key("enter");
+    assert_eq!(note(&window), "The rubric could not be read, so nothing is written over it.");
+    assert_eq!(fs::read(&path).expect("still there"), b"# Rubric\n\n- The caf\xe9 rule\n");
+    says(&window, "No rules yet.");
+    // A folder, and something in it, where the file would be.
+    fs::remove_file(&path).expect("there");
+    fs::create_dir_all(path.join("held")).expect("made");
+    window.click("rubric:draft");
+    window.typed("A rule");
+    window.key("enter");
+    assert!(note(&window).starts_with("The rubric could not be written: "), "{}", note(&window));
+    says(&window, "No rules yet.");
 }
 
 #[test]
@@ -1460,18 +1548,13 @@ fn a_hand_s_cards_are_as_large_as_their_room() {
 }
 
 /// The page on a comparison, dealt from the studio's answers.
-fn compares(window: Window, against: Option<usize>) -> Window {
-    compares_after(window, against).0
-}
-
-/// The same, and how many answers it was dealt after.
-fn compares_after(mut window: Window, against: Option<usize>) -> (Window, usize) {
+fn compares(mut window: Window, against: Option<usize>) -> Window {
     for answers in 20..90 {
         window = judged(window, against, &Ask::of(answers, View::Trial));
         if s(&window).dealt.as_ref().is_some_and(|dealt| !dealt.rates()) {
             window.hands.app.notes = neue_pages::shell::Notes::default();
             window.hands.lay_out();
-            return (window, answers);
+            return window;
         }
     }
     panic!("no comparison dealt")
@@ -2138,7 +2221,7 @@ fn the_bar_stays_lit_and_answers_over_a_dialog_of_the_page_s() {
 }
 
 #[test]
-fn a_phone_says_every_answer_whole() {
+fn a_phone_s_answer_with_no_room_for_a_second_line_ends_on_its_first() {
     let mut window = phone(None);
     press(&mut window, "shootout:begin");
     let said = window.hands.page.readings();
@@ -2146,11 +2229,7 @@ fn a_phone_says_every_answer_whole() {
         let at = said.iter().find(|r| r.value == words).expect("an answer").exact;
         (at[3] - at[1]) / 2.625
     };
-    // Two lines where one does not hold it: "Likely does" and "Likely not" were both "Likely…".
-    for words in ["Plays through", "Likely does", "Likely not"] {
-        assert!((tall(words) - 40.0).abs() < 0.5, "{words}: {}", tall(words));
-    }
-    assert!((tall("Bricks") - 20.0).abs() < 0.5);
+    assert!((tall("Plays through") - 20.0).abs() < 0.5 && (tall("Bricks") - 20.0).abs() < 0.5);
 }
 
 #[test]
@@ -2160,6 +2239,40 @@ fn a_tablet_says_what_its_keys_would_do_and_no_key() {
     says(&window, "draw for you");
     says(&window, "the card that decided it");
     never(&window, keyed("Shift D", "\u{21e7}D"));
+}
+
+#[test]
+fn a_tablet_is_told_to_hold_a_card_and_to_tap_one() {
+    let mut window = on(Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Builder), Some(1));
+    run(&mut window, DeskAction::ShootoutStart);
+    says(&window, "Hold a card to read it.");
+    says(&window, "Tap the card that decided it");
+    never(&window, "Hover");
+    never(&window, "Click");
+}
+
+/// What of the head is narrower or shorter than its words need, on a window `wide` dp across.
+fn squeezed(wide: i32, view: View) -> Vec<String> {
+    let window = Window::over(Form::Tablet, (wide * 2, 2560), 2.0, PageId::Builder);
+    let window = judged(window, Some(1), &Ask::of(40, view));
+    let mut out = Vec::new();
+    for (name, least) in [("deck", 160.0), ("opponent", 160.0), ("results", 44.0), ("trust", 32.0), ("leave", 60.0)] {
+        for (press, at) in window.hands.page.presses() {
+            let head = press.name == format!("shootout:{name}");
+            if head && ((at[2] - at[0]) / 2.0 < least || at[2] > (wide * 2) as f32) {
+                out.push(format!("{wide} {view:?} {name} {:.0}", (at[2] - at[0]) / 2.0));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_head_has_room_at_every_width_of_a_tablet() {
+    let widths = [600, 800, 950, 1000, 1050, 1100, 1200, 1400];
+    let out: Vec<_> =
+        widths.iter().flat_map(|w| [View::Results, View::Versus].map(|v| squeezed(*w, v))).flatten().collect();
+    assert!(out.is_empty(), "{out:#?}");
 }
 
 #[test]
@@ -2266,85 +2379,44 @@ fn a_comparison_that_cannot_begin_says_why_and_one_stopped_is_over() {
     assert_eq!(open(&mut window, Phase::Trial), (View::Versus, Phase::Setup));
 }
 
-/// Every card of every hand asked about is on show whole, on phones lying down of three sizes: one hand, theirs over yours,
-/// and two to choose from. Kotlin asks there about hands it does not show (B105).
+/// Another device's hands come while the page is open: they are read, and the next answer is written beside them, not over
+/// them. During a session they wait for its end.
 #[test]
-fn a_phone_lying_down_shows_the_hands_it_asks_about() {
-    let whole = |window: &Window, density: f32, of: &str| {
-        let cards =
-            window.hands.page.presses().into_iter().filter(|(press, _)| press.name.starts_with("shootout:card:"));
-        let cards: Vec<(String, [f32; 4])> = cards.map(|(press, at)| (press.name.clone(), at)).collect();
-        assert!(cards.len() >= 5, "{of}: {cards:?}");
-        for (name, shown) in &cards {
-            let all = window.hands.page.whole(name).expect("drawn");
-            let (width, height) = ((shown[2] - shown[0]) / density, (shown[3] - shown[1]) / density);
-            let whole = shown.iter().zip(all).all(|(a, b)| (a - b).abs() < 0.5);
-            assert!(whole && width >= 24.0 && height >= 34.0, "{of}: {name} shows {shown:?} of {all:?}");
+fn hands_that_come_by_a_sync_are_read_and_never_written_over() {
+    let answered = |window: &mut Window| {
+        while !s(window).dealt.as_ref().expect("a hand").rates() {
+            press(window, "shootout:choose:l");
+        }
+        key(window, "1");
+        if s(window).asking.is_some() {
+            press(window, "shootout:why:skip");
         }
     };
-    for against in [None, Some(1)] {
-        let mut two_after = None;
-        for (size, density) in [((780, 390), 1.0), ((2400, 1080), 2.625), ((640, 360), 1.0)] {
-            let of = format!("{size:?} against {against:?}");
-            let lying = || Window::over(Form::Phone { tall: false }, size, density, PageId::Builder);
-            let mut window = on(lying(), against);
-            let begin = window.hands.page.press_at("shootout:begin").expect("how to begin");
-            assert_eq!(Some(begin), window.hands.page.whole("shootout:begin"), "{of}: it is in sight");
-            window.tap("shootout:begin");
-            wait(&mut window);
-            assert!(s(&window).dealt.as_ref().expect("a hand").rates());
-            whole(&window, density, &of);
-            // The same answers deal the same two hands at every size.
-            let window = if let Some(answers) = two_after {
-                judged(lying(), against, &Ask::of(answers, View::Trial))
-            } else {
-                let (window, answers) = compares_after(lying(), against);
-                two_after = Some(answers);
-                window
-            };
-            assert!(window.says("Which would you rather open with?"), "{of}");
-            whole(&window, density, &format!("{of}, two"));
+    let came = |window: &mut Window, id: &str| {
+        let mut log = kept(window, Some(1));
+        let theirs = StoredTrial { id: id.to_string(), ..log.trials[0].clone() };
+        log.trials.push(theirs);
+        fs::write(file(window, Some(1)), shootout_log::encode(&log).expect("a log")).expect("written");
+        neue_pages::shootout::read_again(&mut window.hands.app);
+        for _ in 0..3 {
+            wait(window);
         }
-    }
-}
-
-/// Reading a card of the one hand on the page moves no answer from under the finger.
-#[test]
-fn a_card_read_lying_down_leaves_the_answers_where_they_are() {
-    let mut window = on(Window::over(Form::Phone { tall: false }, (780, 390), 1.0, PageId::Builder), None);
-    window.tap("shootout:begin");
-    wait(&mut window);
-    assert!(s(&window).dealt.as_ref().expect("a hand").rates());
-    let answers = |window: &Window| (0..5).map(|i| window.at(&format!("shootout:answer:{i}"))).collect::<Vec<_>>();
-    let before = answers(&window);
-    assert!(before.iter().all(|at| at.1 < 380.0), "all five are in sight: {before:?}");
-    let id = s(&window).dealt.as_ref().expect("a hand").mine(0).opening[0];
-    window.hands.app.with(|s: &mut Shootouts, _| s.reading = Some(id));
+        wait(window);
+    };
+    let has = |log: &ShootoutLog, id: &str| log.trials.iter().any(|t| t.id == id);
+    let mut window = desk(Some(1));
+    press(&mut window, "shootout:begin");
+    answered(&mut window);
+    came(&mut window, "while it goes");
+    assert!(s(&window).running() && !has(&log(&window), "while it goes"));
+    window.hands.app.with(|s: &mut Shootouts, _| s.stop());
+    came(&mut window, "on the results");
+    assert!(has(&log(&window), "while it goes") && has(&log(&window), "on the results"));
+    assert_eq!(s(&window).view, View::Results);
+    assert!(s(&window).results.is_some(), "the results are read again, not left waiting");
+    window.hands.app.with(|s: &mut Shootouts, _| s.toggle_results());
     window.settled();
-    says(&window, &window.hands.app.builder.cards.by_id(neue_core::model::card::CardId(id)).expect("a card").name);
-    assert_eq!(answers(&window), before);
-}
-
-/// A card's words are cut short by the strip they stand in, and a finger draws the rest of them up.
-#[test]
-fn a_finger_reads_a_card_to_its_end() {
-    for (tall, size) in [(true, (390, 1400)), (false, (780, 390))] {
-        let mut window = on(Window::over(Form::Phone { tall }, size, 1.0, PageId::Builder), None);
-        window.tap("shootout:begin");
-        wait(&mut window);
-        let hand = s(&window).dealt.as_ref().expect("a hand").mine(0).opening.clone();
-        window.hands.app.with(|s: &mut Shootouts, _| s.reading = Some(hand[0]));
-        window.settled();
-        let name = format!("scroll:shootout:read:{}", hand[0]);
-        let place = |window: &Window| match window.hands.page.targets(&name).first() {
-            Some((_, at)) => *at,
-            None => panic!("{tall} {name}: {:#?}", window.said()),
-        };
-        let [left, top, right, bottom] = place(&window);
-        assert!(bottom - top >= 50.0 && right - left > 200.0, "{:?}", place(&window));
-        let answers = window.at("shootout:answer:0");
-        window.hands.app.scrolls.insert(name.clone(), 20.0);
-        window.settled();
-        assert_eq!((window.at("shootout:answer:0"), place(&window)), (answers, [left, top, right, bottom]));
-    }
+    press(&mut window, "shootout:begin");
+    answered(&mut window);
+    assert!(has(&kept(&window, Some(1)), "on the results"), "{:?}", kept(&window, Some(1)).trials.len());
 }

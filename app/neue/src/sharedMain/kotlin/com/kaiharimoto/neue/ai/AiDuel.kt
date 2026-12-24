@@ -27,6 +27,7 @@ import com.kaiharimoto.mastertool.core.duel.search.SearchWords
 import com.kaiharimoto.mastertool.core.duel.search.Seen
 import com.kaiharimoto.mastertool.core.duel.search.ValueProposal
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderSeeds
+import com.kaiharimoto.neue.duel.DuelCombos
 import com.kaiharimoto.neue.duel.SearchSeat
 import com.kaiharimoto.mastertool.core.duel.ai.Secrets
 import com.kaiharimoto.mastertool.core.duel.nameOf
@@ -339,7 +340,7 @@ internal class AiDuel(private val h: NeueHolders) {
                 if (steps.any { Regex("#\\d+").containsMatchIn(it) }) return fail("Name cards in a combo's steps, not #uids: uids change with every shuffle.")
                 val id = ToolArgs.string(i, "combo_id") ?: "c${System.currentTimeMillis()}"
                 val c = Combo(id, ToolArgs.string(i, "name") ?: "Combo", deckId, ToolArgs.strings(i, "needs"), steps, ToolArgs.string(i, "notes").orEmpty(), System.currentTimeMillis())
-                duels.saveCombos(deckId, book.copy(combos = book.combos.filterNot { it.id == id } + c))
+                duels.changeCombos(deckId) { b -> b.copy(combos = b.combos.filterNot { it.id == id } + c) } ?: return fail(DuelCombos.HELD)
                 ok("Kept “${c.name}” (id $id) with the deck.", "Kept a combo")
             }
             "record" -> {
@@ -352,7 +353,7 @@ internal class AiDuel(private val h: NeueHolders) {
                 val steps = ComboRecorder.steps(start, span, duels.catalog, seat, g.header.seed)
                 if (steps.isEmpty()) return fail("Nothing in entries $from–$to to record.")
                 val c = Combo("c${System.currentTimeMillis()}", ToolArgs.string(i, "name") ?: "Recorded line", deckId, ComboRecorder.needs(start, seat, span, duels.catalog), steps, ToolArgs.string(i, "notes").orEmpty(), System.currentTimeMillis())
-                duels.saveCombos(deckId, book.copy(combos = book.combos + c))
+                duels.changeCombos(deckId) { it.copy(combos = it.combos + c) } ?: return fail(DuelCombos.HELD)
                 ok("Recorded “${c.name}” (id ${c.id}): needs ${c.needs.joinToString()}; ${steps.size} steps:\n" + steps.joinToString("\n"), "Recorded a combo")
             }
             "run" -> {
@@ -383,11 +384,16 @@ internal class AiDuel(private val h: NeueHolders) {
             val found = if (q.isBlank() || s == null) null
             else (DuelCommand.lookup(q, s, aiSeat(), duels.catalog, everywhere = true) as? DuelCommand.Lookup.One)?.uid?.let { s.cards[it] }
             val r = duels.keepRuling(found?.code?.takeIf { it != 0 }, found?.let { duels.catalog.nameOf(it) } ?: q.ifBlank { null }, text)
+            duels.rulingsSettled()
+            if (duels.rulings.rulings.none { it.id == r.id }) return fail(duels.problem ?: "The ruling could not be kept.")
             ok("Kept house ruling ${r.id}: ${r.card?.let { "$it: " } ?: ""}${r.text}", "Kept a house ruling")
         }
         "delete" -> {
             val id = ToolArgs.string(i, "id") ?: return fail("Which ruling? Give its id (list shows them).")
-            if (duels.forgetRuling(id)) ok("Forgot house ruling $id.", "Forgot a house ruling") else fail("No house ruling $id.")
+            if (!duels.forgetRuling(id)) return fail("No house ruling $id.")
+            duels.rulingsSettled()
+            if (duels.rulings.rulings.any { it.id == id }) return fail(duels.problem ?: "The ruling could not be forgotten.")
+            ok("Forgot house ruling $id.", "Forgot a house ruling")
         }
         else -> fail("action is list, save or delete.")
     }

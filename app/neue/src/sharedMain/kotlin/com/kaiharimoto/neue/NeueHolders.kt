@@ -40,6 +40,7 @@ import com.kaiharimoto.mastertool.core.start.StartSteps
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
+import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckLayoutState
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.AiCodeTools
@@ -80,6 +81,17 @@ import com.kaiharimoto.neue.world.WorldSnapshot
 import com.kaiharimoto.neue.world.Worlds
 import com.kaiharimoto.neue.zen.ZenLayer
 import kotlinx.coroutines.flow.first
+import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** How long the app closing waits for what it writes ([NeueHolders.closing]), in milliseconds: a moment, unless another program holds the library. */
+internal const val CLOSING_MS = 5_000L
 
 /** The window's state holders, remembered together so the key handler and the tree share them. */
 class NeueHolders(
@@ -98,6 +110,13 @@ class NeueHolders(
     /** Only the desktop preview has a parent. Its navigation, gestures and focus belong to its own window. */
     internal val desktop: NeueHolders? = null,
 ) {
+    init {
+        // A deck deleted by way of its web is deleted as any other is; the phone preview shares the desk's webs.
+        if (desktop == null) webs.onDeckGone = { deckGone(it) }
+        // What Auto save still owes is saved before another deck takes the builder's place (B162).
+        builder.savesByItself = { neue.prefs.autoSave }
+    }
+
     internal val phoneView: NeueHolders by lazy {
         check(desktop == null)
         NeueHolders(deps, builder, layout, neue.phoneState(), NeueDrag(builder), updates, art, shots, webs, prep, this)
@@ -208,6 +227,7 @@ class NeueHolders(
         Worlds(java.io.File(Platform.dataDir, "world")).also { w ->
             w.host = { WorldSnapshot.of(this) }
             w.prefs = { neue.prefs.world }
+            w.say = { words, action, does -> neue.note = Note(words, action = action, onAction = does) }
             w.comeForward = { if (neue.page != Page.WORLD) neue.go(Page.WORLD) }
             // What the person is doing as Ai arrives (DESKTOP.md §6.1): typing, or a menu, a dialog or the palette open.
             w.desk.person = {
@@ -297,9 +317,18 @@ class NeueHolders(
     /** Claude at your desk (Phase K): the operator's server, its switches and what it was asked. The desk's alone. */
     val operator: OperatorCenter by lazy { desktop?.operator ?: OperatorCenter(this) }
     /** The person's guide on their own site (2026-12, `NEUE.md` §4φ): put up, updated and taken down by their click alone. */
-    val site: SitePublisher by lazy { SitePublisher(this) }
+    private val siteHolder = lazy { SitePublisher(this) }
+    val site: SitePublisher by siteHolder
+
+    /** Whether it was ever opened this run, which `restartBlockers` asks first. */
+    val siteStarted: Boolean get() = siteHolder.isInitialized()
+
     /** The harness lab (`docs/harness/LAB.md`): trials of Ai's own harness on copies, started by Claude at the desk or kai; never by Ai. */
-    val lab: Labs by lazy { Labs(this) }
+    private val labHolder = lazy { Labs(this) }
+    val lab: Labs by labHolder
+
+    /** Whether it was ever opened this run, which `restartBlockers` asks first. */
+    val labStarted: Boolean get() = labHolder.isInitialized()
 
     /**
      * Everything waiting on a debounce written now, without waiting: the APK leaving the screen (the red team,
@@ -311,8 +340,40 @@ class NeueHolders(
         neue.flush()
         prep.flush()
         if (duelHolder.isInitialized()) duel.flush()
+        flushWorld()
         flushPresent()
         flushSeminar()
+    }
+
+    private val closingScope = Background.scope("closing", Dispatchers.IO)
+
+    /**
+     * The app closing, by whichever way out (B702): everything that waits is written, the deck Auto save still owes with it,
+     * and the writes are waited for, since the process ends right after. For [limitMs] at most: a library another program holds
+     * never keeps the window open. On the window's own thread. Asked twice, the second finds nothing owed.
+     */
+    fun closing(limitMs: Long = CLOSING_MS) {
+        val until = System.nanoTime() + limitMs * 1_000_000
+        // False where one was still being written when the time was up, or could not be.
+        fun waited(jobs: List<Job>): Boolean {
+            val left = (until - System.nanoTime()) / 1_000_000
+            runBlocking { withTimeoutOrNull(left.coerceAtLeast(1)) { jobs.joinAll() } }
+            return jobs.all { it.isCompleted && !it.isCancelled }
+        }
+        flushDuel()
+        flushWorld()
+        flushPresent()
+        flushSeminar()
+        builder.owed()?.let { owed ->
+            if (waited(listOf(closingScope.launch { owed.write() }))) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
+        }
+        // After the deck: a deck saved for the first time keeps its covers in the settings.
+        if (!waited(listOfNotNull(layout.flush(), neue.flush(), prep.flush()))) DiagnosticLog.event("closing: the settings were not saved in time")
+    }
+
+    /** What is typed in the World's editor and not saved, written now (B324). */
+    fun flushWorld() {
+        if (worldStarted) world.flush()
     }
 
     /** The duel in play written now, when there is one: the app closing (1.0.85; the last moves were lost in the save's debounce). */
@@ -367,10 +428,18 @@ class NeueHolders(
     val seriesStarted: Boolean get() = seriesHolder.isInitialized()
 
     /** W.5d's gate on the person's own deck (`W.md` §9): the search with its checked lines against without, kai's to run. */
-    val playbookSeries: PlaybookSeries by lazy { PlaybookSeries(this) }
+    private val playbookSeriesHolder = lazy { PlaybookSeries(this) }
+    val playbookSeries: PlaybookSeries by playbookSeriesHolder
+
+    /** Whether it was ever opened this run, which `restartBlockers` asks first. */
+    val playbookSeriesStarted: Boolean get() = playbookSeriesHolder.isInitialized()
 
     /** W.6b's automatic series of Ai vs Ai pairs with the brain and without (2026-12), the person's Start alone. */
-    val brainPairs: BrainPairsRunner by lazy { BrainPairsRunner(this) }
+    private val brainPairsHolder = lazy { BrainPairsRunner(this) }
+    val brainPairs: BrainPairsRunner by brainPairsHolder
+
+    /** Whether it was ever opened this run, which `restartBlockers` asks first. */
+    val brainPairsStarted: Boolean get() = brainPairsHolder.isInitialized()
 
     /** The field as last read (Phase G, G.5): `<data>/field/`, this device's cache of tournament lists. */
     val field: FieldCache by lazy { FieldCache(java.io.File(Platform.dataDir, "field"), this) }
@@ -481,14 +550,8 @@ class NeueHolders(
         val state = builder
         neue.go(Page.BUILDER)
         if (id == state.deckId) return
-        if (state.dirty && (state.deckId != null || !state.deck.isEmpty)) {
-            state.save(quiet = true) {
-                decksReload++
-                state.load(id)
-            }
-        } else {
-            state.load(id)
-        }
+        val owed = state.dirty
+        state.load(id, KeepFirst.ALWAYS) { if (owed) decksReload++ }
     }
 
     /** The deck [step] along in the web of the deck on the builder: `Alt ←`/`Alt →`, and the bar's ‹ ›. */

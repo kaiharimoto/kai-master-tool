@@ -196,9 +196,11 @@ pub(super) fn ordering(v: &View<'_>, out: &mut Layers<'_>) {
                     .outside(vec![padded])
             }
             None if sees => marks::token_face(kit, &v.name(inst), true, card_w),
-            None => {
-                Node::space().outside(vec![padded, Modifier::Draw(crate::card_back::back(1.0)), Modifier::FillMaxSize])
-            }
+            None => Node::space().outside(vec![
+                padded,
+                Modifier::Draw(faces::back(&v.app.faces, *uid)),
+                Modifier::FillMaxSize,
+            ]),
         };
         let mut boxed =
             Node::stack((Bias::START, Bias::START), vec![face, faces::count_mark(kit, &(i + 1).to_string(), true)])
@@ -254,6 +256,8 @@ pub(super) fn ordering(v: &View<'_>, out: &mut Layers<'_>) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum LinkItem {
     Resolve,
+    /// The newest link's own written effect, its choices asked in the Shortcut window.
+    ResolveWritten,
     ResolveAll,
     Negate,
     Target,
@@ -266,6 +270,7 @@ impl LinkItem {
     fn label(self) -> &'static str {
         match self {
             LinkItem::Resolve => "Resolve",
+            LinkItem::ResolveWritten => "Resolve as written",
             LinkItem::ResolveAll => "Resolve the whole chain",
             LinkItem::Negate => "Negate",
             LinkItem::Target => "Target with it",
@@ -283,12 +288,24 @@ impl LinkItem {
     }
 }
 
-/// `linkItems`: only the newest link resolves; a negated link is not negated twice; `clear` for a finger's hold.
-pub(super) fn link_items(s: &DuelState, i: usize, clear: bool) -> Vec<LinkItem> {
+/// The items of the link whose menu is open.
+pub(super) fn open_items(d: &Duels) -> Option<(usize, Vec<LinkItem>)> {
+    let (i, s) = (d.chain_menu?, d.state()?);
+    let link = i32::try_from(i + 1).ok()?;
+    let written = i + 1 == s.chain.len() && d.shortcuts().is_some_and(|sc| sc.written(s, link));
+    Some((i, link_items(s, i, written, d.chain_menu_by_hold)))
+}
+
+/// `linkItems`: only the newest link resolves, and as written where a Shortcut made it; a negated link is not negated twice;
+/// `clear` for a finger's hold.
+fn link_items(s: &DuelState, i: usize, written: bool, clear: bool) -> Vec<LinkItem> {
     let Some(link) = s.chain.get(i) else { return Vec::new() };
     let mut items = Vec::new();
     if i + 1 == s.chain.len() {
         items.push(LinkItem::Resolve);
+        if written {
+            items.push(LinkItem::ResolveWritten);
+        }
         if s.chain.len() > 1 {
             items.push(LinkItem::ResolveAll);
         }
@@ -313,6 +330,9 @@ pub(super) fn run_link_item(app: &App, duels: &mut Duels, i: usize, item: LinkIt
     match item {
         LinkItem::Resolve => {
             duels.resolve_chain(app, false);
+        }
+        LinkItem::ResolveWritten => {
+            duels.resolve_by_shortcut(app, false);
         }
         LinkItem::ResolveAll => {
             duels.resolve_all(app);
@@ -339,8 +359,7 @@ pub(super) fn run_link_item(app: &App, duels: &mut Duels, i: usize, item: LinkIt
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
 pub(super) fn chain_menu(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
-    let Some(i) = v.duels.chain_menu else { return };
-    let items = link_items(s, i, v.duels.chain_menu_by_hold);
+    let Some((i, items)) = open_items(v.duels) else { return };
     let (Some(well), Some(link)) = (l.get(DuelSpot::Chain), s.chain.get(i)) else { return };
     if items.is_empty() {
         return;
@@ -395,7 +414,7 @@ pub(super) fn chose(app: &App, duels: &mut Duels, name: &str) -> bool {
             duels.verb_all(app, verb, None);
         }
     } else if let Some((i, k)) = duels.chain_menu.zip(at(LINK)) {
-        let items = duels.state().map(|s| link_items(s, i, duels.chain_menu_by_hold)).unwrap_or_default();
+        let items = open_items(duels).map(|(_, items)| items).unwrap_or_default();
         if let Some(item) = items.get(k).copied() {
             run_link_item(app, duels, i, item);
         }

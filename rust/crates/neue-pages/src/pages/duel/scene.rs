@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{Place, Zone};
+use neue_core::duel::dice::stage::DiceStage;
 use neue_core::duel::drop::{DeckPart, DropSpot};
 use neue_core::duel::seats::DuelSeats;
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
@@ -15,6 +16,7 @@ use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, solve};
 use neue_core::layout::form_factor::FormFactor;
 use neue_core::layout::slot::Slot;
 
+use super::dice::Out;
 use super::duels::Duels;
 use crate::builder::Form;
 use crate::shell::App;
@@ -57,11 +59,14 @@ pub(super) struct Scene {
     /// The table's corner, in the window's pixels, and how many of them a dp is.
     pub at: (i32, i32),
     pub density: f32,
+    /// The table the dice are thrown on, and those lying out on it.
+    pub stage: DiceStage,
+    pub out: Vec<Out>,
 }
 
 /// One person plays both seats at this table: both hands face-up, and nobody else at the other seat.
 pub(super) fn plays_both(app: &App, duels: &Duels) -> bool {
-    DuelSeats::plays_both(&app.settings().duel, duels.networked(), duels.searched_seat(app).is_some())
+    DuelSeats::plays_both(&app.settings().duel, duels.between_two(), duels.searched_seat(app).is_some())
 }
 
 /// The builder's form as the layout takes it.
@@ -104,7 +109,6 @@ impl Scene {
             form: form_of(app.builder.form),
             bottom: duels.bottom,
             want_rails: prefs.log_shown,
-            whole_hand: app.builder.form.phone(),
         }));
         let viewers = duels.viewers(app);
         let seen = Seen {
@@ -121,7 +125,8 @@ impl Scene {
             let n = state.seat(seat).ok()?.pile(kind).len();
             Some(strip_ground(&layout, n))
         });
-        Some(Scene { layout, state, frames, ground, viewers, both: plays_both(app, duels), at, density })
+        let (dice_table, both) = (DiceStage::new(&layout), plays_both(app, duels));
+        Some(Scene { layout, state, frames, ground, viewers, both, at, density, stage: dice_table, out: Vec::new() })
     }
 
     /// A point of the window as a point of the table.
@@ -166,6 +171,11 @@ impl Scene {
             Some(DuelSpot::Chain) => Hit::Chain,
             _ => Hit::Table,
         }
+    }
+
+    /// The zone at a point.
+    pub fn zone_at(&self, x: f32, y: f32) -> Option<Zone> {
+        if let Some(DuelSpot::Zone(z)) = self.layout.spot_at(x, y) { Some(z) } else { None }
     }
 
     /// A Deck is three places: its upper third the top, the middle shuffled in, the lower third the bottom.

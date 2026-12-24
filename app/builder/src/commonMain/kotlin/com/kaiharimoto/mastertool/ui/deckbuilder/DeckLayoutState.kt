@@ -205,13 +205,13 @@ class DeckLayoutState(
         update(debounce = true) { it.copy(searchWeight = it.searchWeight + deltaPx / width) }
     }
 
-    /** Writes anything still waiting out its debounce. Call on the way out. */
-    fun flush() {
-        val pending = saveJob ?: return
-        if (!pending.isActive) return
+    /** Writes anything still waiting out its debounce, and hands back that write, for whoever waits on it. Call on the way out. */
+    fun flush(): Job? {
+        val pending = saveJob ?: return null
+        if (!pending.isActive) return null
         pending.cancel()
         val snapshot = preferences
-        flushScope.launch { repository.save(snapshot) }
+        return flushScope.launch { repository.save(snapshot) }
     }
 
     private fun scheduleSave(afterMs: Long) {

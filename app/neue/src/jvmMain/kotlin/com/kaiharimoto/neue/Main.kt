@@ -3,6 +3,7 @@ package com.kaiharimoto.neue
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -56,6 +57,7 @@ import com.kaiharimoto.neue.platform.InstanceLock
 import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.neue.platform.SessionRest
 import com.kaiharimoto.neue.platform.WindowFrames
@@ -78,7 +80,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -131,9 +133,12 @@ fun main() {
             if (!f.renameTo(kept)) f.delete()
         }
     }
-    val deps = buildDependencies()
+    // The library opened and the settings read, waited for a few seconds and no longer (B156): past them a window says so.
+    val opening = Opening({ buildDependencies() }) { it.preferencesRepository.loadNeue() }
+    val opened = opening.within(Opening.LIMIT_MS)
+    if (opened == null) DiagnosticLog.event("the library is held by another program: the window waits for it")
     // What draws the window, the person's choice (docs/PERFORMANCE.md §1), set before the first window: Skiko reads it once.
-    val renderer = runCatching { runBlocking { deps.preferencesRepository.loadNeue() }.renderer }.getOrDefault(Renderer.AUTO)
+    val renderer = opened?.read?.renderer ?: Renderer.AUTO
     Renderer.properties(renderer, Platform.os).forEach { (key, value) -> System.setProperty(key, value) }
     DiagnosticLog.event("renderer: ${Renderer.label(renderer)} asked for")
     // A locked session, a sleeping system or screen: at rest at once (docs/PERFORMANCE.md §1). AWT offers these on the Mac
@@ -144,7 +149,10 @@ fun main() {
 
     application {
         // A restart or an update closes through here, flushing what waits to be saved (REDTEAM R8), never a bare exit.
-        DeskLaunch.closeApp = { exitApplication() }
+        DeskLaunch.closeApp = {
+            DeskLaunch.beforeExit?.invoke()
+            exitApplication()
+        }
         var report by remember { mutableStateOf(loop?.let { previousCrash ?: it }) }
         // A person's quit (the window's close, the menu's Quit, ⌘Q): Keep Neue running leaves the app closed (K.2b).
         val quit = {
@@ -161,12 +169,19 @@ fun main() {
             },
         ) {
             val shown = report
+            var library by remember { mutableStateOf(opened) }
+            val here = library
             if (shown != null) {
                 Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(900.dp, 640.dp))) {
                     CrashReport(shown) { report = null }
                 }
+            } else if (here == null) {
+                Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(720.dp, 320.dp))) {
+                    LibraryHeld(Platform.dataDir.absolutePath)
+                }
+                LaunchedEffect(Unit) { library = withContext(Dispatchers.IO) { opening.patiently() } }
             } else {
-                MainWindow(deps, previousCrash.takeIf { loop == null }, quit)
+                MainWindow(here.made, previousCrash.takeIf { loop == null }, quit)
             }
         }
     }
@@ -253,6 +268,11 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // The app's own lifetime — the pool, the preferences, the art library — is here,
     // outside the windows, so a window swapped in for immersive mode starts nothing over.
     NeueEffects(h)
+    // A restart, the operator's update and kai's own close through DeskLaunch, which keeps what waits first (B702).
+    DisposableEffect(h) {
+        DeskLaunch.beforeExit = { h.closing() }
+        onDispose { DeskLaunch.beforeExit = null }
+    }
     // Measuring only (docs/PERFORMANCE.md §2.2d): a soak's crews, with -Dneue.soak.crews and a server on this machine.
     if (com.kaiharimoto.neue.perf.SoakCrews.asked) LaunchedEffect(Unit) { com.kaiharimoto.neue.perf.SoakCrews.run(h) }
     // The JVM gives memory back at rest (docs/PERFORMANCE.md §2.2j): on unless Settings › Diagnostics turns it off (kai, 2026-12-09).
@@ -347,11 +367,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     if (mac) {
         LaunchedEffect(Unit) {
             MacChrome.handleAppMenu(h) {
-                h.neue.flush()
-                h.prep.flush()
-                h.flushDuel()
-                h.flushPresent()
-                h.flushSeminar()
+                h.closing()
                 exit()
             }
         }
@@ -440,11 +456,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
         }
         Window(
             onCloseRequest = {
-                h.neue.flush()
-                h.prep.flush()
-                h.flushDuel()
-                h.flushPresent()
-                h.flushSeminar()
+                h.closing()
                 exit()
             },
             title = "Neue Master Tool",
@@ -504,8 +516,8 @@ private fun buildDependencies(): AppDependencies {
     val api = YgoProDeckApi(http)
     return AppDependencies(
         cardRepository = CardRepository(database = database, api = api, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
-        deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
-        preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO),
+        deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO, unread = UnreadDocuments),
+        preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO, unread = UnreadDocuments),
         fileAccess = NeueFileAccess(),
         // The shared state holders take the tablet's updater types; Neue has its
         // own (`NeueUpdates`), so these are present and never asked.

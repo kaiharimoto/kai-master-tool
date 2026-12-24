@@ -1,25 +1,32 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23. The brief is `docs/harness/briefs/review-a.md`. Slices: R7.3, R7.5, R7.7, R7.9 to R7.11, R7.13.
+Written 2026-12-23, last on 24 December at 08:45 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
-**R7.9a, waiting for its builder**: the guide's reader, `rust-work/r72a-decks`, by session_01Sk61mR8rsYnL4DtPZLxGcX.
+**Held and sent to the lead: `05a391a8e`**, with R7.8b, R7.11 and R7.9a's pictures, over R7.13. The records and ticks are in it.
 
-- Read whole beside Kotlin up to `a30ae8448`. Eleven faults and 38 of 49 planted mistakes that no test noticed are with the
-  builder, none mended at that commit; the lead's own four are open too. Confirmed by running: the overflow on the largest
-  `updatedAt`, the reminder judged once, teaching notes not read again, one name twice in a ZIP.
-- The lead's conditions: exports off the frame's thread through `work.rs`. Private marks leave by HTML and PDF as in Kotlin
-  (B169), said in one place. **Next**: read the mending, plant again, merge on the lead's newest commit, gate.
+**Next, in the lead's order**
 
-**The hand card's menu** (`hunt/card-menu`), done here: the practice session's patch, narrowed to a hand card's own menu.
+1. **Held and with the lead**: `94acdcd57` (R7.8b, R7.11, R7.8c, R7.9a's pictures, `eb02740c3`), one whole gate, Android's clippy
+   in it. After it only tests of `neue-app/src/talk.rs`: of twenty small mistakes planted there nineteen are noticed, and the last
+   changes nothing that can be seen.
+2. R7.8d is usability/practice's to review.
+3. The Lounge's next hash, from `hunt/duel`: a second reading found two musts, which its builder has by message.
+4. R7.10c, below.
 
-- Gate at `db1986988`: Kotlin's answers are the committed fixtures (run beside the rest). 115 test groups ok. "parity: 333
-  lanes, 51789 cases, 0 differing". 999 of 999 changed folders noticed. Android's clippy, deps and builder-page pass.
-- On another system's maths ten lanes differ. Against the list at `6df27d667`, ai-trials is new and field-words is gone.
+**R7.5, the Mapper's page**, is reviewer C's now. Its builder has all that I found, to `a68ca31ba`.
 
-**R7.3d**, `rust-work/r73d`: its two last commits read, up to `cd0c41966`, no fault. Of 150 mistakes, 73 were noticed. The
-list is with the lead, who merges it. **R7.5 comes next**, on `rust-work/r62-book` after `b3915b445`.
+**When a gate is run with `CARGO_TARGET_DIR`**, look at what is under `rust/target` too: `ulp.sh` once asked an old program there.
 
-**The tests of merged pages**, on `review/a-tests`: `tools/mistakes/pages.py` tries small mistakes in the pages against
-their own tests. Its README has how. Not yet used on the merged pages: slices came first.
+**R7.10c, the Lounge** (`hunt/duel`, session_01Sk61mSGfhQgR9PgMRTFBx3), read again at `43373ac49`: the five faults are rightly
+mended. One more is with its builder by message alone, and no release has the Lounge until it is mended. It waits for R6.7c (from
+`rust-work/r67c`) and R6.7f to go in first, each by its own reviewer. Then: its hash, mistakes planted, the merge, and
+`tools/lounge/walk-rust.sh`, which nobody has run on it.
 
-**The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. Android's tools are in `/opt/android`.
+**`usability/first-deck`** at `14b7a9319`: read in both apps, no fault. It waits for the end of the rewrite; the lead has what its
+merge must mind.
+
+**The tests of merged pages**, `review/a-tests`: `tools/mistakes/pages.py` (its README has how). The lead has all of it up to
+`5dd93ae26`; `e75d8983d` adds five for the guide's reader.
+
+**The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. A Gradle build of
+`:neue` and two Rust builds at once run out of memory.

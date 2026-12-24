@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.report.book
 
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.evidence.Numbers
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -92,7 +93,8 @@ object ReaderGuideTool {
 
     /**
      * [input]'s action on [book]. [sources] are what tools computed and the notes on the deck say (read only for a write);
-     * [calculated] the answers of tools whose whole answer is a number (`Numbers.BARE_TOOLS`).
+     * [calculated] the answers of tools whose whole answer is a number (`Numbers.BARE_TOOLS`); [heard] what was only read
+     * outside or read back, which stands behind a line that says whose number it is (`Evidence.forBook`).
      */
     fun run(
         book: GuideBook,
@@ -100,7 +102,8 @@ object ReaderGuideTool {
         ctx: BookWriter.Context,
         sources: () -> List<String> = { emptyList() },
         calculated: () -> List<String> = { emptyList() },
-    ): BookWriter.Result = run(book, input, ctx, null, sources, calculated)
+        heard: () -> List<String> = { emptyList() },
+    ): BookWriter.Result = run(book, input, ctx, null, sources, calculated, heard)
 
     /** The app supplies [reviewNotes] from the selected deck only for a queue read, never from tool input. */
     fun run(
@@ -110,6 +113,7 @@ object ReaderGuideTool {
         reviewNotes: BookNotes?,
         sources: () -> List<String> = { emptyList() },
         calculated: () -> List<String> = { emptyList() },
+        heard: () -> List<String> = { emptyList() },
     ): BookWriter.Result {
         val w = BookWriter
         val action = ToolArgs.string(input, "action")
@@ -142,10 +146,11 @@ object ReaderGuideTool {
                 if (block == null || replaced.sections.sumOf { section -> section.blocks.count { it.id == block } } > 1)
                     return BookWriter.Result(book, "A single edit needs a unique block id. Read the full chapter and fix its ids first.", false)
             }
-            val carried = replaced?.let { w.numberTexts(GuideBook.json.encodeToJsonElement(GuideBook.Chapter.serializer(), it)) }.orEmpty()
+            // One that said it was an estimate, or whose it was, passes only where the new words say so too.
+            val (carried, marked) = replaced?.let { w.numberTexts(GuideBook.json.encodeToJsonElement(GuideBook.Chapter.serializer(), it)) }.orEmpty().partition(Evidence::plain)
             val all = sources() + w.facts(book, ctx) + carried
             val sent = ToolArgs.element(input, when (action) { "replace_block" -> "with"; "add_section" -> "section"; else -> "chapter" })
-            val unsourced = w.numberTexts(sent).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, all, calculated()) }
+            val unsourced = Evidence.unsourced(w.numberTexts(sent), all, calculated(), heard() + marked)
             if (unsourced.isNotEmpty()) {
                 return BookWriter.Result(book, numbersRefusal(unsourced.map { it.written }), false)
             }

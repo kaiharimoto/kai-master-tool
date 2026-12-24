@@ -244,6 +244,14 @@ expect "$m" NeueTouch "finger 0 Up .*: handled; deck $start -> $start;" 10 "a ta
 expect "$m" NeueFrame 'selection Some\(InPool' 10 "the pool's card is selected"
 sleep 2
 shot 2-tapped
+# On a phone a tap opens the card large as well, once no second tap can come (`viewSoon`): Back puts it away, or every step
+# after this one lands on it.
+if [ "${form%% *}" = phone ]; then
+  expect "$m" NeueFrame 'viewing [0-9]+' 10 "a phone's tap opens the card large"
+  m=$(mark)
+  adb shell input keyevent KEYCODE_BACK
+  expect "$m" NeueFrame 'viewing nothing' 10 "Back puts the card away"
+fi
 
 # The pool's cards in view a finger can still add to the Main Deck (the app's own word, `addable=` on its layout line):
 # the Extra and Side Decks are full in the scene, and a card is held to three copies.
@@ -383,23 +391,24 @@ expect "$m" NeueFrame 'surface 1 frame [0-9]+ drawn: .*picture read back right' 
 sleep 2
 shot 10-reopened
 
-# 8b. A field low on a page, over the soft keyboard (docs/usability/phone.md): Prep opened from a phone's tabs or a tablet's
-# index, an event begun, and the field for a deck expected pressed where it stands low. As the keyboard comes up, by itself
-# and a moment later, the page ends where it begins and the field is brought into sight. A deck typed and ended by Enter is put
-# down, and its share is asked for next; Back puts the keyboard away.
+# 8b. A field low on a page, over the soft keyboard (B319): Prep opened from a phone's tabs or a tablet's
+# index, an event begun, and the field for the check-in pressed where it stands low. As the keyboard comes up, by itself and a
+# moment later, the page ends where it begins and the field is brought into sight. Enter ends the field and the keyboard goes;
+# in the notes Enter is another line, and the keyboard stays. Back puts it away.
 if layout | tr ' ' '\n' | grep -q '^shell:go:prep='; then
   tap_name shell:go:prep
   sleep 2
   tap_name prep:new
   sleep 2
   x=$(centre prep:in:name | cut -d' ' -f1)
-  for _ in 1 2 3 4 5 6; do
-    if [ "$(tall prep:in:foe)" -ge 60 ]; then break; fi
+  for _ in $(seq 1 12); do
+    if [ "$(tall prep:in:check-in)" -ge 60 ]; then break; fi
     adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 2)" 600
     sleep 1
   done
+  if [ "$(tall prep:in:check-in)" -ge 60 ]; then pass "a finger drew the page up to the check-in"; else fail "twelve swipes did not bring the check-in on the page: what follows of this step says nothing of its field"; fi
   m=$(mark)
-  tap_name prep:in:foe
+  tap_name prep:in:check-in
   expect "$m" NeueIme 'keyboard asked for: Page' 10 "a page's own field takes the keys"
   over=0
   for _ in $(seq 1 15); do
@@ -408,20 +417,53 @@ if layout | tr ' ' '\n' | grep -q '^shell:go:prep='; then
     sleep 1
   done
   sleep 1
-  foot=$(layout | tr ' ' '\n' | grep '^prep:in:foe=' | head -1 | sed 's/^[^=]*=//' | cut -d, -f4)
+  foot=$(layout | tr ' ' '\n' | grep '^prep:in:check-in=' | head -1 | sed 's/^[^=]*=//' | cut -d, -f4)
   edge=$(($(page_at 1 1) - ${over:-0}))
-  if [ "${over:-0}" -gt 0 ] && [ -n "$foot" ] && [ "$(tall prep:in:foe)" -ge 60 ] && [ "$foot" -le "$edge" ]; then
+  if [ "${over:-0}" -gt 0 ] && [ -n "$foot" ] && [ "$(tall prep:in:check-in)" -ge 60 ] && [ "$foot" -le "$edge" ]; then
     pass "the field ends at $foot, over the keyboard's edge at $edge"
   else
     fail "the field ends at ${foot:-nowhere}, the keyboard (${over:-0} px) begins at $edge"
   fi
   shot 10b-field-over-keyboard
-  adb shell input text herons
+  adb shell input text nine
   sleep 1
-  adb shell input keyevent KEYCODE_ENTER
+  # All of it chosen and copied, and put in again after it (B309): the words themselves are never in the log.
+  m=$(mark)
+  adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
+  adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_C
+  expect "$m" NeueAsk 'copied' 10 "a field's words went to the clipboard"
+  adb shell input keyevent KEYCODE_MOVE_END
+  adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_V
+  expect "$m" NeueAsk "the clipboard's words: 4 characters" 10 "and came back from it"
+  sleep 1
+  # The soft keyboard's own Enter, which is no key: at the right of a tablet's second row of letters and of a phone's last row,
+  # looked for down that side. A letter or a backspace met on the way only changes the word.
+  m=$(mark)
+  wide=$(layout | sed -n 's/.* ends: form .* page \([0-9]*\)x.*/\1/p')
+  for part in 47 60 68 75 81 86; do
+    adb shell input tap $((wide * 94 / 100)) $((edge + over * part / 100))
+    wait_for "$m" NeueIme "the page's field is done" 2 && break
+  done
+  expect "$m" NeueIme "the keyboard's own key: .*; the page's field is done" 3 "the soft keyboard's Enter reached the page"
+  expect "$m" NeueIme 'keyboard put away: the field let go' 10 "and ended the field"
   sleep 2
-  if layout | tr ' ' '\n' | grep -q '^prep:in:share:'; then pass "Enter put the deck down, and its share stands"; else fail "no share after Enter on the deck"; fi
-  shot 10c-deck-expected
+  shot 10c-field-ended
+  for _ in 1 2 3 4; do
+    if [ "$(tall prep:in:notes)" -ge 60 ]; then break; fi
+    adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 2)" 600
+    sleep 1
+  done
+  if [ "$(tall prep:in:notes)" -lt 60 ]; then fail "the notes are not on the page"; fi
+  m=$(mark)
+  tap_name prep:in:notes
+  expect "$m" NeueIme 'keyboard asked for: Page \{ lines: true \}' 10 "the notes take the keys, as many lines"
+  sleep 2
+  adb shell input text dice
+  before=$(tall prep:in:notes)
+  for _ in 1 2 3 4; do adb shell input keyevent KEYCODE_ENTER; done
+  sleep 2
+  if [ "$(tall prep:in:notes)" -gt "$before" ]; then pass "Enter in the notes began another line"; else fail "the notes stay $before tall after four Enters"; fi
+  shot 10d-notes
   adb shell input keyevent KEYCODE_BACK
   sleep 2
   adb shell input keyevent KEYCODE_BACK
@@ -470,78 +512,6 @@ cexpect "$n" NeueAsk 'document: deck.ydk read, .*Imported 3 cards\. deck "deck" 
 if wait_total 3 10; then pass "the builder holds the file's 3 cards"; else fail "the builder holds $(total) cards, not the file's 3"; fi
 sleep 2
 shot 13-document
-
-# 11b. Copy and paste, which go through Android's own clipboard: the deck's code copied from Export, another deck opened,
-# and the code brought back by Import's Paste a deck, its cards counted. Then words that are no deck pasted into the pool's
-# search, and into the deck's name, by a keyboard's Ctrl V: a finger on a button takes the keys from a field first, so a
-# finger pastes there with the soft keyboard's own paste, which is not the app's. The app copies nothing but decks, so the
-# words are the text list of a deck whose one card is not in the pool: no list of cards the app knows, its first line is
-# what is pasted.
-open_export() {
-  if [ -n "$(centre action:export)" ]; then
-    tap_name action:export
-  else
-    more export
-  fi
-  sleep 2
-}
-# Export's row <name>, and what it said of the copy: how many characters are on the clipboard, in `copied`.
-copy_as() {
-  local n
-  copied=""
-  open_export
-  n=$(count NeueAsk)
-  tap_name "menu:export:$1" || return 1
-  cexpect "$n" NeueAsk 'copied: [1-9][0-9]* characters' 15 "$2"
-  copied=$(cafter "$n" NeueAsk | sed -n 's/.*copied: \([0-9]*\) characters.*/\1/p' | tail -1)
-}
-printf '#main\n900999999\n#extra\n!side\n' > "$out/walk-unknown.ydk"
-into_files "$out/walk-unknown.ydk" walk-unknown.ydk
-other_deck() {
-  local n
-  n=$(count NeueAsk)
-  adb shell am start -W $carrying -n "$activity" --es neue.document walk-unknown.ydk > /dev/null 2>&1
-  cexpect "$n" NeueAsk 'document: .* main 1 extra 0 side 0' 20 "another deck opened, of one card"
-  wait_total 1 10 || fail "the builder holds $(total) cards, not 1"
-  sleep 2
-}
-ctrl_v() { adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_V; }
-copy_as ydke "the deck's code copied from Export"
-other_deck
-open_import
-shot 13b-import-menu
-n=$(count NeueAsk)
-tap_name menu:import:paste
-cexpect "$n" NeueAsk "pasted: ${copied:-none} characters .*main 3 extra 0 side 0" 15 "Import's Paste a deck read what was copied, all of it"
-if wait_total 3 10; then pass "the pasted deck holds the 3 cards that were copied"; else fail "the pasted deck holds $(total) cards, not the 3 copied"; fi
-sleep 2
-shot 13c-pasted
-other_deck
-copy_as text "a text list copied from Export"
-n=$(count NeueIme)
-tap_name field:search
-cexpect "$n" NeueIme 'keyboard asked for: Search' 10 "the search has the keys"
-sleep 2
-n=$(count NeueAsk)
-f=$(count NeueFrame)
-ctrl_v
-cexpect "$n" NeueAsk "pasted: ${copied:-none} characters" 15 "Ctrl V in the search read what was copied"
-cexpect "$f" NeueFrame 'query ".*Main Deck \(1\)"' 15 "its first line is in the search"
-if [ "$(total)" = 1 ]; then pass "and the deck is as it was"; else fail "words pasted in the search changed the deck: $(total) cards"; fi
-sleep 1
-shot 13d-pasted-words
-# The keyboard's own Back puts it away, and the search lets go.
-adb shell input keyevent KEYCODE_BACK
-sleep 2
-tap_name action:name
-sleep 2
-n=$(count NeueAsk)
-ctrl_v
-cexpect "$n" NeueAsk "pasted: ${copied:-none} characters in the field" 15 "Ctrl V in the deck's name read what was copied"
-sleep 2
-shot 13e-pasted-name
-adb shell input keyevent KEYCODE_BACK
-sleep 2
 
 # 12. One picture holding every part of a split deck's code, drawn by another encoder, decoded by ZXing's multi reader
 # and opened as that deck.

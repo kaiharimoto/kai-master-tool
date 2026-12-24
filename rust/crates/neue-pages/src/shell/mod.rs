@@ -7,67 +7,82 @@
 
 mod ambient;
 mod app;
+mod asked;
 mod bar;
+pub mod choosing;
 mod commands;
 mod dialog;
+mod editing;
 mod field;
+mod focus;
 mod help;
 mod keys;
 mod menu;
+mod meter;
 mod notes;
 mod page;
 mod palette;
 mod pointer;
 mod rail;
+mod resting;
 mod waker;
 
 use std::cell::Cell;
 
 use neue_core::input::desk_menu_bar::ActionEcho;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::edge_reveal::Revealed;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Placed, measure};
+use neue_kit::layout::{Bias, CaretIn, Constraints, INFINITY, Modifier, Node, Placed, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 pub use ambient::Ambient;
+pub(crate) use app::Own;
 pub(crate) use app::not_here;
 pub use app::{App, Held, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
+pub use editing::pasting;
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
+pub use meter::FrameMeter;
 pub use notes::{Note, Notes};
-pub use page::{Bar, Claim, Drawn, Items, More, Page, PageId, Room};
+pub use page::{Bar, Beside, Claim, Drawn, HOLD, Hold, Items, More, Page, PageId, Pointer, Room};
 pub use palette::{Command, keys};
-pub(crate) use pointer::SWIPE;
+pub(crate) use pointer::{MOUSE_SLOP, SWIPE, WALL};
 pub use waker::Waker;
 
+use crate::ai::panel;
 use crate::builder::Form;
+use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+use crate::fingers::FingerPhase;
+use crate::operator;
 use crate::pages;
+use crate::zen::{self, Zen};
 use pointer::Hands;
+
+/// How often a page is settled before it is drawn, at most: what one moves, the pointer and the caret may stand by next.
+pub const SETTLES: usize = 3;
 
 /// The window's own things to press: a veil, which closes what is over it; where you are, in the bar; Full screen; a newer
 /// version; what is being fetched; the help; the index pinned or let go; the palette; and the other theme.
 const VEIL: &str = "shell:veil";
-/// What a soft keyboard always leaves of a page, in dp: two lines of it. A tablet's lying down covers more than half.
-const LEAST: f32 = 96.0;
 const PLACE: &str = "shell:place";
 const FULL: &str = "shell:full";
 const UPDATE: &str = "shell:update";
 const WORK: &str = "shell:work";
+/// The least of a page a soft keyboard leaves, dp.
+const CLEAR: f32 = 96.0;
 const HELP: &str = "shell:help";
 const PIN: &str = "shell:pin";
 const SEARCH: &str = "shell:search";
-/// How wide the index is out over the page, in dp, where each page also says what is done there. Pinned beside the page it is
-/// the grid's own width and says the names alone: what it takes there is the deck's.
-pub const INDEX_OUT: i32 = 400;
 const THEME: &str = "shell:theme";
 /// A phone's More, which is the window's there and a narrow builder's own on a tablet.
 const MORE: &str = crate::menus::MORE;
 /// What a page's place in the index starts with.
-const TURN: &str = "shell:go:";
+pub(crate) const TURN: &str = "shell:go:";
 
 /// What a press on `page`'s place in the index is called.
 fn turn(page: PageId) -> String {
@@ -87,7 +102,14 @@ pub struct Shell {
     folded: Cell<i32>,
     /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
     echo: ActionEcho,
+    /// The keys down on rows that last as long as they are held, and what each started (`holding`).
+    holding: Vec<(String, DeskAction)>,
     hands: Hands,
+    focus: focus::Focus,
+    /// Where the caret last stood in each box that scrolls round its field, so only one that moved is followed.
+    caret: Vec<CaretIn>,
+    /// The last press in a field.
+    pressing: Option<editing::Pressing>,
     /// The field last brought into sight, and how much of the window the soft keyboard had then.
     followed: Option<(String, i32)>,
 }
@@ -96,6 +118,23 @@ impl Default for Shell {
     fn default() -> Self {
         Shell::new()
     }
+}
+
+/// Ai's first setup, which has the whole window while Ai is asked for and has no connection.
+fn first_setup(kit: &Kit, app: &App, window: (i32, i32)) -> Option<Node> {
+    crate::ai::hands::setting_up(app).then(|| crate::ai::setup::whole(kit, app, window))
+}
+
+/// What stands over the page `on` while Ai is open: a phone's whole panel, and the card an answer names opened large, over
+/// whatever page is on show (the builder opens its own).
+fn ai_over(kit: &Kit, app: &App, on: PageId, size: (i32, i32)) -> Vec<Node> {
+    if !crate::ai::hands::open(app) {
+        return Vec::new();
+    }
+    let (phone, builder) = (app.builder.form.phone(), on == PageId::Builder);
+    let panel = phone.then(|| panel::draw(kit, app, size, panel::Place::Phone { builder }));
+    let viewer = (phone || !builder).then(|| crate::viewer::draw(kit, app, size));
+    panel.into_iter().chain(viewer.flatten()).collect()
 }
 
 impl Shell {
@@ -108,7 +147,11 @@ impl Shell {
             held: false,
             folded: Cell::new(0),
             echo: ActionEcho::new(),
+            holding: Vec::new(),
             hands: Hands::default(),
+            focus: focus::Focus::default(),
+            caret: Vec::new(),
+            pressing: None,
             followed: None,
         }
     }
@@ -145,23 +188,38 @@ impl Shell {
     pub fn go(&mut self, app: &mut App, page: PageId, about: Option<&str>) {
         app.dismiss_top();
         self.held = false;
+        self.focus.leave();
         let (from, to) = (self.at(self.on), self.at(page));
         if from != to {
             self.pages[from].close(app);
+            app.desk.leave(&mut app.builder);
         }
         self.on = page;
+        app.on = page;
         if from != to || about.is_some() {
             self.pages[to].open(app, about);
+        }
+        if from != to && page == PageId::Builder {
+            app.desk.point(self.hands.pointer);
         }
     }
 
     /// What the field that has the keys says: the palette's, the newest dialog's, or the page's. None while none has them:
     /// a phone puts its keyboard away then.
     pub fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        // It keeps its words and its caret while Chessy breaks in, and none of the keys.
+        if stage::plays(app) {
+            return None;
+        }
+        self.own_field(app)
+    }
+
+    /// The same under whatever Chessy covers it with.
+    fn own_field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         match (&app.palette, app.dialogs.last()) {
             (Some(palette), _) => Some(palette.field.text()),
             (None, Some(dialog)) => dialog.field(),
-            (None, None) => self.shown().field(app),
+            (None, None) => crate::ai::hands::field(app).or_else(|| self.shown().field(app)),
         }
     }
 
@@ -194,12 +252,67 @@ impl Shell {
         self.revealed = Revealed::NONE;
     }
 
+    /// Whether what a hand moves now has the window's frames, and Material's ground holds still for it (`GroundRest`): a card
+    /// carried, a list run by a finger, a phone's dock on its way, zen's cards arranged.
+    pub fn moves_something(&self, app: &App) -> bool {
+        app.builder.carry.is_some() || app.zen.held() || self.hands.runs() || app.desk.moving(&app.builder)
+    }
+
+    /// The page on show.
+    pub fn on(&self) -> PageId {
+        self.on
+    }
+
     /// The whole window, `width` × `height` pixels at the kit's density.
     pub fn draw(&self, kit: &Kit, app: &App, width: i32, height: i32) -> Node {
         // A frame: the pictures' requests made in the frames before are in Coil's memory cache now.
+        app.faces.shine(app.shine());
         app.faces.frame();
+        let kit = &Self::worn(kit, app);
+        let page = self.shown();
+        let (mut layers, below) = if page.fills(app) {
+            (vec![Node::space().with(Modifier::FillMaxSize)], 0)
+        } else {
+            self.framed(kit, app, (width, height))
+        };
+        layers.extend(page.over(kit, app, (width, height)));
+        if !page.fills(app) {
+            layers.extend(ai_over(kit, app, page.id(), (width, height)));
+        }
+        layers.extend(zen::over(kit, app));
+        // They stand clear of the soft keyboard, which the page under them does not.
+        let clear = height - self::over(kit, app, height);
+        for (at, dialog) in standing(app, |stands| stands == Stands::Whole) {
+            layers.push(dialog::draw(kit, app, dialog, at, (width, clear)));
+        }
+        layers.extend(first_setup(kit, app, (width, height)));
+        let over_page =
+            |stands: Stands| matches!(stands, Stands::Middle | Stands::Own | Stands::At(..) | Stands::By(..));
+        // Those over the whole window and every other come last.
+        for (at, dialog) in standing(app, over_page).chain(standing(app, |stands| stands == Stands::Over)) {
+            layers.push(dialog::draw(kit, app, dialog, at, (width, clear)));
+        }
+        layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
+        layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
+        layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
+        layers.extend(meter::draw(kit, app));
+        layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
+        let window = match layers.len() {
+            1 => layers.remove(0),
+            _ => Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize),
+        };
+        stage::over(kit, app, window, (width, height))
+    }
+
+    /// `kit` as the app's settings and its form have it.
+    fn worn(kit: &Kit, app: &App) -> Kit {
+        kit.clone().for_touch(app.builder.form.touch()).with_text(app.text_scale())
+    }
+
+    /// The page in the window's frame: its bar, the index, and what stands over the page alone; and how high a phone's tabs
+    /// stand at the foot.
+    fn framed(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> (Vec<Node>, i32) {
         let form = app.builder.form;
-        let kit = &kit.clone().for_touch(form.touch()).with_text(app.text_scale());
         let grid = tokens().grid;
         let page = self.shown();
         // A phone's bar is as tall as its two lines of words.
@@ -208,6 +321,7 @@ impl Shell {
             Some(bar) => measure(bar, Constraints::up_to(width, INFINITY)).bounds.height,
             None => kit.px(grid.bar as f32),
         };
+        app.builder.zen.window.set((width as f32, height as f32));
         // In immersive mode the window is the page: its bars slide over it, for one that pushed would fit the deck anew,
         // and every card would jump.
         let immersive = app.immersive();
@@ -228,9 +342,13 @@ impl Shell {
         };
         // A page being typed in stands clear of the soft keyboard; one that has no field of its own to show, as the builder,
         // keeps its height, or every card of the deck would jump.
-        let ime = if page.typing().is_some() { app.ime.clamp(0, (height - top - kit.px(LEAST)).max(0)) } else { 0 };
+        let ime = if page.typing().is_some() { self::over(kit, app, height - top) } else { 0 };
+        let tabs = below;
         let below = below.max(ime);
-        let room = Room { left: beside, top, width: width - beside, height: height - top - below };
+        // Ai's panel takes its width off every page but the builder, whose side column it stands in.
+        let ai = crate::ai::hands::open(app);
+        let panel = if ai && !form.phone() && page.id() != PageId::Builder { ai_width(kit, app) } else { 0 };
+        let room = Room { left: beside, top, width: width - beside - panel, height: height - top - below };
         let index = |tall: i32| match form {
             Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on),
             // Out over the page, a phone's index is a finger's strip.
@@ -240,9 +358,12 @@ impl Shell {
         let body = page.body(kit, app, room);
         let stands = bar::Index { pinned: app.index_pinned(), held: self.held, stands: app.index_stands() };
         let bar = phone.unwrap_or_else(|| bar::title_bar(kit, app, page, room, width, stands));
-        let middle = if beside > 0 {
-            let row = Node::row(0, Bias::START, vec![index(room.height), body.weighted(1.0, true)]);
-            row.with(Modifier::FillMaxWidth)
+        let middle = if beside + panel > 0 {
+            // The index stays as it is, and the keyboard stands over it (Kotlin's `imePadding` is the page's own).
+            let tall = height - top - tabs;
+            let index = (beside > 0).then(|| index(tall).outside(vec![Modifier::Height(tall)]));
+            let ai = (panel > 0).then(|| panel::draw(kit, app, (panel, room.height), panel::Place::Beside));
+            side_by_side(room, index, body, (panel, ai))
         } else {
             body
         };
@@ -256,42 +377,57 @@ impl Shell {
         if ime > 0 {
             column.push(Node::space().with(Modifier::Height(ime)));
         } else if below > 0 {
-            column.push(rail::tabs(kit, self.on));
+            column.push(rail::tabs(kit, self.on, width));
         }
         let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
-        let standing =
-            |stands: Stands| app.dialogs.iter().enumerate().filter(move |(_, dialog)| dialog.stands() == stands);
         // These are the page's own: the bar and the index stand clear of their veil.
-        for (at, dialog) in standing(Stands::Right).chain(standing(Stands::Page)) {
+        let own = standing(app, |stands| stands == Stands::Right).chain(standing(app, |stands| stands == Stands::Page));
+        for (at, dialog) in own {
             let size = (room.width, room.height);
-            let own = dialog::draw(kit, app, dialog.as_ref(), at, size)
+            let own = dialog::draw(kit, app, dialog, at, size)
                 .outside(vec![Modifier::Width(size.0), Modifier::Height(size.1)]);
             layers.push(over_all((room.left, room.top), own));
         }
-        if let Some(bar) = over {
-            let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
-            let held = vec![Modifier::Width(width), Modifier::Press(Press::hold()), paper];
-            layers.push(over_all((0, 0), bar.outside(held)));
-        }
+        layers.extend(over.map(|bar| held_over(kit, bar, width)));
         if self.index_out(app) {
             let tall = height - top;
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
         }
-        layers.extend(page.over(kit, app, (width, height)));
-        let clear = height - app.ime.clamp(0, (height - kit.px(LEAST)).max(0));
-        for (at, dialog) in standing(Stands::Whole) {
-            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, clear)));
+        (layers, below)
+    }
+
+    /// The pointer over the window: the page's, while nothing stands over it.
+    pub fn wears(&self, app: &App) -> Pointer {
+        if app.covered() { Pointer::Triangle } else { self.shown().pointer(app) }
+    }
+
+    /// The window the page on show has beside this one, while it wants one.
+    pub fn beside(&self, app: &App) -> Option<Beside> {
+        self.shown().beside(app)
+    }
+
+    /// That window laid out, `width` by `height` pixels at the kit's density.
+    pub fn lay_out_beside(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Placed {
+        let node = self.shown().beside_drawn(&Self::worn(kit, app), app, (width, height));
+        measure(&node, Constraints::fixed(width, height))
+    }
+
+    /// One input on that window at `time`, or (`None`) it was closed by the person; `drawn` is this one as it was laid out.
+    pub fn beside_input(
+        &mut self,
+        app: &mut App,
+        drawn: &Drawn<'_>,
+        (input, size): (Option<Input<'_>>, (i32, i32)),
+        time: i64,
+    ) -> Outcome {
+        app.time = time;
+        let mut outcome = Outcome { redraw: input.is_none(), ..Outcome::default() };
+        match input {
+            Some(input) => outcome.with(self.shown_mut().beside_input(app, input, size)),
+            None => self.shown_mut().beside_closed(app),
         }
-        for (at, dialog) in standing(Stands::Middle) {
-            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, clear)));
-        }
-        layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, clear))));
-        layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
-        layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
-        if layers.len() == 1 {
-            return layers.remove(0);
-        }
-        Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize)
+        self.follow(app, drawn, time, &mut outcome);
+        outcome
     }
 
     /// The window laid out.
@@ -302,35 +438,42 @@ impl Shell {
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
+        app.time = time;
+        self.hands.now = time;
+        if stage::takes_the_keyboard(app) {
+            self.let_go_of_field(app);
+        }
+        if let Some(outcome) = self.on_stage(app, drawn, input, time) {
+            return outcome;
+        }
+        // A key that acts on what was found acts on what the search says now. A press does not: it is on a card that is
+        // drawn, found by the search before, and one still looked for changes nothing under it.
+        let searched = self.on == PageId::Builder && acts(input) && app.builder.catch_up();
         // What the window itself changes of the deck (the palette's rows, Undo from a menu) is an edit like any other.
         let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_) | Input::Holding(_));
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
         let before = (!quiet).then(|| deck(app));
-        let mut outcome = match input {
-            Input::Moved(x, y) => self.moved(app, drawn, (x, y), time),
-            Input::Pressed(x, y, button, shift) => self.pressed(app, drawn, ((x, y), button, shift), time),
-            Input::Released(x, y, button) => self.released(app, drawn, ((x, y), button), time),
-            Input::Left => self.left(app, drawn, time),
-            Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
-            Input::Finger(finger) => self.finger(app, drawn, finger, time),
-            Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
-            Input::Chosen(action) => self.chosen(app, drawn, action, time),
-            Input::Typed(words) => self.typed(app, drawn, words, time),
-            Input::Query(words) => self.said(app, drawn, words, time),
-            Input::Holding(held) => {
-                app.holding = held;
-                Outcome::default()
-            }
-            Input::Tick => {
-                let mut outcome = self.held_still(app, drawn, time);
-                // The other player moves whatever page is on show.
-                outcome.redraw |= crate::pages::duel::net::hear(app);
-                outcome.with(self.shown_mut().input(app, drawn, input, time));
-                outcome
-            }
+        let mut outcome = match self.rests(app, drawn, input, time) {
+            Some(outcome) => outcome,
+            None => self.hears(app, drawn, input, time),
         };
-        self.follow(app, drawn, &mut outcome);
-        outcome.redraw |= notes::tick(app, time);
+        self.follow(app, drawn, time, &mut outcome);
+        // What stands over the page is between the pointer and its cards.
+        let lit = match input {
+            Input::Finger(finger) if finger.phase == FingerPhase::Moved => Some((finger.x, finger.y)),
+            Input::Finger(_) => None,
+            _ => self.hands.pointer,
+        };
+        let lights = app.faces.lights();
+        lights.held_at(lit);
+        lights.point(lit.filter(|_| !app.covered() || app.top_dialog().is_some_and(Dialog::shows_cards)));
+        outcome.redraw |= notes::tick(app, time) | searched;
+        // What a dialog turns by itself holds still under the pointer.
+        let pointer = self.pointer().filter(|_| !app.builder.form.touch());
+        let on = pointer.and_then(|(x, y)| drawn.placed.pressed(x, y));
+        let rested = on.is_some_and(|(press, _)| press.name != VEIL);
+        outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.lives(app, rested, time))) == Some(true);
+        outcome.redraw |= operator::tick(app, time);
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;
             outcome.redraw = true;
@@ -338,8 +481,52 @@ impl Shell {
         outcome
     }
 
+    /// What the window and the page on show make of an input.
+    fn hears(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        match input {
+            Input::Moved(x, y) => self.moved(app, drawn, (x, y), time),
+            Input::Pressed(x, y, button, shift) => self.pressed(app, drawn, ((x, y), button, shift), time),
+            Input::Released(x, y, button) => self.released(app, drawn, ((x, y), button), time),
+            Input::Left => self.left(app, drawn, time),
+            Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
+            Input::Finger(finger) => self.finger(app, drawn, finger, time),
+            // What was chosen on a page is the newest thing chosen: a press in a field lets it go.
+            Input::Key("c", true, false, false) if !app.covered() && choosing::copy(app) => Outcome::done(),
+            Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
+            Input::LetGo(key) => self.let_go(app, key),
+            Input::Chosen(action) => self.chosen(app, drawn, action, time),
+            Input::Typed(words) => self.typed(app, drawn, words, time),
+            Input::Query(words) => self.said(app, drawn, words, time),
+            Input::Asked(does, ask) => self.asked_of(app, drawn, (does, ask), time),
+            Input::Holding(held) => {
+                app.holding = held;
+                self.shown_mut().input(app, drawn, input, time)
+            }
+            Input::Tick => {
+                app.faces.lights().step(time);
+                let mut outcome = self.held_still(app, drawn, time);
+                outcome.redraw |= self.zen_ticks(app, drawn, time);
+                outcome.redraw |=
+                    app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
+                // The other player moves whatever page is on show.
+                outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= crate::pages::duel::matches::hear(app);
+                outcome.redraw |= crate::tools::hear(app);
+                outcome.redraw |= stage::tick(app, drawn, time);
+                outcome.redraw |= crate::reader::exports::hear(app);
+                // A run ends whatever page is on show.
+                outcome.redraw |= crate::world::hear(app);
+                // And so does an answer arrive.
+                outcome.redraw |= crate::ai::hands::hear(app);
+                outcome.redraw |= crate::ai::hands::plays(app, drawn, time);
+                outcome.with(self.shown_mut().input(app, drawn, input, time));
+                outcome
+            }
+        }
+    }
+
     /// Does what was asked for while something else was being done: the actions, in order, then the page turned to.
-    fn follow(&mut self, app: &mut App, drawn: &Drawn<'_>, outcome: &mut Outcome) {
+    fn follow(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64, outcome: &mut Outcome) {
         // An action may ask for another; one that asks for itself stops here.
         for _ in 0..8 {
             let doing = app.take_doing();
@@ -347,7 +534,7 @@ impl Shell {
                 break;
             }
             for action in doing {
-                outcome.with(self.run(app, drawn, action));
+                outcome.with(self.run_at(app, drawn, action, time));
             }
         }
         // What a page turned to puts away may ask for a page of its own.
@@ -364,8 +551,32 @@ impl Shell {
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let caption = self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
-        let settled = self.shown_mut().settle(app, drawn);
-        self.follow_field(app, drawn) || settled || caption || dressed
+        // The whole field first, then the line its caret is on where it is taller than what the page shows.
+        let moved = self.follow_field(app, drawn) | self.follow_caret(app, drawn);
+        let over = app.settle_dialogs(drawn);
+        let panel = crate::ai::hands::settle(app);
+        self.shown_mut().settle(app, drawn) || caption || dressed || moved || over || panel
+    }
+
+    /// A field scrolled to its caret when that moved out of sight, as `BasicTextField` scrolls: never while it stands still,
+    /// so the wheel may look elsewhere. Whether it scrolled.
+    fn follow_caret(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        let boxes = drawn.placed.caret_in();
+        if boxes == self.caret {
+            return false;
+        }
+        self.caret.clone_from(&boxes);
+        // Each box outside brings into sight what the ones inside it have moved.
+        let (mut moved, mut followed) = (0, false);
+        for CaretIn { name, top, foot, room } in boxes {
+            let at = app.scrolled(&name);
+            let to = CaretIn { name: String::new(), top: top - moved, foot: foot - moved, room }.follows(at);
+            if to != at {
+                app.scrolls.insert(name, to as f32);
+                (moved, followed) = (moved + to - at, true);
+            }
+        }
+        followed
     }
 
     /// A finger's field scrolled into what the soft keyboard leaves of the page, when it takes the keys and when the
@@ -395,10 +606,64 @@ impl Shell {
     /// asked for, or, while somebody is there, what moves on it by itself. None while nothing does.
     pub fn wakes(&self, app: &App, time: i64) -> Option<i64> {
         let page = self.shown();
+        let zen = Zen::wakes(app, self.on, time);
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
+        let dialog = app.top_dialog().and_then(|dialog| dialog.ambient(app));
+        let dialog = dialog.filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu].into_iter().flatten().min()
+        // The light on its way across a card is a step further every frame.
+        let light = app.faces.lights().moving().then_some(i64::MIN);
+        [
+            app.notes.next(app.builder.toast.as_ref()),
+            page.wakes(app),
+            crate::ai::hands::wakes(app),
+            ambient,
+            dialog,
+            menu,
+            light,
+            stage::wakes(app, time),
+            zen,
+            operator::next(app),
+            app.top_dialog().and_then(Dialog::wakes),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
+}
+
+/// The bar out over the page in immersive mode, on the window's paper.
+fn held_over(kit: &Kit, bar: Node, width: i32) -> Node {
+    let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
+    over_all((0, 0), bar.outside(vec![Modifier::Width(width), Modifier::Press(Press::hold()), paper]))
+}
+
+/// A page in its `room` between the index and Ai's panel, `wide` pixels of it, where either stands beside it.
+fn side_by_side(room: Room, index: Option<Node>, body: Node, (wide, ai): (i32, Option<Node>)) -> Node {
+    let (mut places, mut row) = (Vec::new(), Vec::new());
+    if let Some(index) = index {
+        places.push((0, 0));
+        row.push(index);
+    }
+    places.push((room.left, 0));
+    row.push(body.outside(vec![Modifier::Width(room.width), Modifier::Height(room.height)]));
+    if let Some(ai) = ai {
+        places.push((room.left + room.width, 0));
+        row.push(ai.outside(vec![Modifier::Width(wide), Modifier::Height(room.height)]));
+    }
+    Node::place(places, row).with(Modifier::FillMaxWidth)
+}
+
+/// How wide Ai's panel is beside a page, in pixels: as it was dragged, whatever size the window is drawn at.
+fn ai_width(kit: &Kit, app: &App) -> i32 {
+    let settings = app.settings();
+    kit.px(settings.ai.panel_width / settings.scale)
+}
+
+/// How much of the last `tall` pixels of the window the soft keyboard takes: all it stands over, but for a field's room left at
+/// the top. A tablet's lying down takes more than half.
+fn over(kit: &Kit, app: &App, tall: i32) -> i32 {
+    app.ime.clamp(0, (tall - kit.px(CLEAR)).max(0))
 }
 
 /// What is called `name` scrolled into sight in the box `list`, by as little as shows it whole (`bringIntoView`). Whether
@@ -416,6 +681,22 @@ pub(crate) fn bring(app: &mut App, drawn: &Drawn<'_>, list: &str, name: &str) ->
     let to = (was as f32 + by).clamp(0.0, most as f32);
     app.scrolls.insert(list.to_string(), to);
     app.scrolled(list) != was
+}
+
+/// Whether a key may act on the cards found, rather than write the search: a chord, and the keys that move and choose.
+fn acts(input: Input<'_>) -> bool {
+    const KEYS: [&str; 12] =
+        ["enter", "escape", "tab", "delete", "up", "down", "left", "right", "pageup", "pagedown", "home", "end"];
+    match input {
+        Input::Key(key, ctrl, _, alt) | Input::Again(key, ctrl, _, alt) => ctrl || alt || KEYS.contains(&key),
+        Input::Chosen(_) => true,
+        _ => false,
+    }
+}
+
+/// The dialogs that stand so, each by its place among them all, the newest last.
+fn standing(app: &App, so: impl Fn(Stands) -> bool) -> impl Iterator<Item = (usize, &dyn Dialog)> {
+    app.dialogs.iter().map(AsRef::as_ref).enumerate().filter(move |(_, dialog)| so(dialog.stands()))
 }
 
 /// `node` with its corner at `at`, over the whole window.
@@ -463,8 +744,10 @@ mod tests {
                 PageId::Format,
                 PageId::Siding,
                 PageId::Prep,
+                PageId::Present,
                 PageId::Shootout,
                 PageId::Duel,
+                PageId::World,
                 PageId::Settings,
             ]
             .contains(&page);

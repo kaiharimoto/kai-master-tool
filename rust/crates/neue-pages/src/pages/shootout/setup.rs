@@ -94,12 +94,6 @@ impl Sheet<'_> {
              sided hands borrow from many game 1 ones."
         };
         let mut page = vec![self.held(READ, 10.0, vec![self.title(&self.against(), 1), self.words(about)])];
-        // Lying down, a phone shows this much and no more: how to begin is in sight, not two screens under it.
-        let teaching = self.ai && s.teach_shown();
-        let begins_here = self.lying() && !teaching;
-        if begins_here {
-            page.push(self.setup_actions(false));
-        }
         // A first visit sees what it is about to do.
         if s.log.as_ref().is_none_or(|log| log.trials.is_empty()) && !stand.sample.is_empty() {
             page.push(self.preview(&stand.sample, alone));
@@ -113,9 +107,9 @@ impl Sheet<'_> {
             let at = s.pinned.and_then(|pin| stand.strata.iter().position(|of| *of == pin)).map_or(0, |at| at + 1);
             self.flush(self.choice_row(at, &options, WHICH))
         };
-        page.push(self.column(8.0, vec![self.kit.label("Which hands", false), which]));
+        page.push(self.column(8.0, vec![self.kit.section("Which hands"), which]));
         if !stand.waiting.is_empty() {
-            let mut parts = vec![self.kit.label("Waiting", false)];
+            let mut parts = vec![self.kit.section("Waiting")];
             parts.extend(stand.waiting.iter().map(|(of, why)| {
                 self.row(12.0, vec![self.words(words::situation(*of)), self.quiet(why).weighted(1.0, false)])
             }));
@@ -126,12 +120,11 @@ impl Sheet<'_> {
         }
         page.extend(self.reading_block(stand));
         // Teaching Ai is offered once a session's hands are judged, or once it was taught: a first visit only rates hands.
+        let teaching = self.ai && s.teach_shown();
         if teaching {
             page.push(self.teach_steps());
         }
-        if !begins_here {
-            page.push(self.setup_actions(teaching));
-        }
+        page.push(self.setup_actions(teaching));
         page.push(self.compare_entry());
         page.push(self.quiet(
             "About ten minutes is a session. Stop whenever you like: every answer is kept, and the ratings carry over to \
@@ -152,7 +145,7 @@ impl Sheet<'_> {
         self.column(
             10.0,
             vec![
-                self.kit.label("A hand looks like this", false),
+                self.kit.section("A hand looks like this"),
                 Node::row(self.px(8.0), Bias::END, cards.collect()),
                 self.words(words::question(alone)),
                 self.still_answers(alone),
@@ -179,6 +172,6 @@ impl Sheet<'_> {
                      without being told which beyond the card itself. The results say which card is better on its own, \
                      beside which of your cards, and which deck does better overall.";
         let compare = self.flush(self.act("Compare two cards", GOES, COMPARE));
-        self.held(READ, 8.0, vec![self.kit.label("Card against card", false), self.words(about), compare])
+        self.held(READ, 8.0, vec![self.kit.section("Card against card"), self.words(about), compare])
     }
 }

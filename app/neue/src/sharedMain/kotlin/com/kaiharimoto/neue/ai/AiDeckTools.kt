@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.deckGone
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
@@ -9,13 +10,13 @@ import com.kaiharimoto.mastertool.core.duel.match.series.SeriesExpect
 import com.kaiharimoto.mastertool.core.ai.proposals.Expect
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalOp
+import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposals
 import com.kaiharimoto.mastertool.core.deck.DeckDependents
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.WorldCodec
 import androidx.compose.runtime.snapshotFlow
-import com.kaiharimoto.neue.versions.forgetVersions
 import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.first
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
@@ -58,7 +59,6 @@ import com.kaiharimoto.mastertool.core.deck.PlayChoice
 import com.kaiharimoto.mastertool.core.deck.RejectionReason
 import com.kaiharimoto.mastertool.core.duel.ai.Secrets
 import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.library.StartingDeck
 import com.kaiharimoto.mastertool.core.model.Attribute
 import com.kaiharimoto.mastertool.core.model.BanStatus
 import com.kaiharimoto.mastertool.core.model.Card
@@ -491,6 +491,12 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         }
     } ?: error("Saving the deck did not finish: the database did not answer. Nothing may have been saved; try save_deck again.")
 
+    /** The deck on the builder saved before Ai puts another there; false when it could not be, and then none may. */
+    private suspend fun keepOpenDeck(): Boolean {
+        val owed = state.dirty
+        return (withTimeoutOrNull(20_000) { state.keepStanding() } ?: false).also { kept -> if (kept && owed) h.decksReload++ }
+    }
+
     private suspend fun openDeck(id: String): MetaAnswer {
         val s = stored(id) ?: return fail("No deck $id. list_decks shows the ids.")
         h.openDeck(id)
@@ -547,7 +553,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         deck = fill(deck, main, null, notes)
         deck = fill(deck, extra, null, notes)
         deck = fill(deck, side, DeckSection.SIDE, notes)
-        if (h.builder.dirty && (state.deckId != null || !state.deck.isEmpty)) save()
+        if (!keepOpenDeck()) return fail(NOT_KEPT)
         state.adoptDeck(deck, name)
         neue.go(Page.BUILDER)
         val id = save()
@@ -717,6 +723,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             withTimeoutOrNull(5_000) { snapshotFlow { state.deckId }.first { it == p.deckId } }
                 ?: return "“${target.entry.name}” did not open: nothing changed."
         }
+        // Asked before the deck is touched: an Apply nothing remembers would be offered again.
+        if (ai.files.unreadable(ProposalPaths.of(p.deckId))) return UnreadableFile(ProposalPaths.of(p.deckId)).message.orEmpty()
         val before = state.deck
         val a = applyOps(before, p.ops.map { o ->
             JsonObject(
@@ -733,7 +741,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         state.setCards(a.deck, "${p.title}: ${a.done.take(3).joinToString(", ")}. Save to keep it.")
         neue.go(Page.BUILDER)
         val byId = index::byId.takeIf { index.cards.isNotEmpty() }
-        ai.keepProposal(p.copy(state = Proposal.APPLIED, decidedAt = System.currentTimeMillis(), fromPrint = DeckVersions.print(before, byId), toPrint = DeckVersions.print(a.deck, byId)))
+        ai.orSaid { ai.keepProposal(p.copy(state = Proposal.APPLIED, decidedAt = System.currentTimeMillis(), fromPrint = DeckVersions.print(before, byId), toPrint = DeckVersions.print(a.deck, byId))) }
         return "Applied: ${a.done.joinToString("; ")}" + if (a.problems.isNotEmpty()) " (${a.problems.joinToString(" ")})" else ""
     }
 
@@ -814,7 +822,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             Triple(d, null, name)
         }
         if (deck.totalCards == 0) return fail("No deck in that text." + if (notes.isNotEmpty()) " " + notes.take(5).joinToString(" ") else "")
-        if (state.dirty && (state.deckId != null || !state.deck.isEmpty)) save()
+        if (!keepOpenDeck()) return fail(NOT_KEPT)
         val deckName = title ?: "Imported deck"
         state.adoptDeck(deck, deckName, extended)
         neue.go(Page.BUILDER)
@@ -846,22 +854,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         val s = stored(id) ?: return fail("No deck $id.")
         if (OperatorDeckLaw.operating()) OperatorDeckLaw.deleting(h, id)?.let { return fail(it) }
         h.deps.deckRepository.delete(id)
-        if (neue.prefs.defaultDeckId == id || id in neue.prefs.covers) {
-            neue.update { it.copy(defaultDeckId = it.defaultDeckId?.takeIf { d -> d != id }, covers = it.covers - id) }
-        }
-        // Everything Ai learned about the deck goes with it: one list (W.1a, DeckLearning).
-        ai.forgetDeckLearning(id)
-        h.shootout.forgetDeck(id)
-        h.effects.forgetDeck(id)
-        if (h.mapperStarted) h.mapper.forgetDeck(id)
-        h.forgetVersions(id)
-        // A guide of it on the person's site comes down with it (§4φ): only ever down, never up.
-        h.site.forgetDeck(id)
-        if (state.deckId == id) {
-            val next = StartingDeck.pick(h.deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId)
-            if (next != null) state.load(next) else state.newDeck()
-        }
-        h.decksReload++
+        h.deckGone(id)
         return ok("Deleted “${s.entry.name}”.", "Deleted “${s.entry.name}”")
     }
 
@@ -873,6 +866,9 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         return ok("On ${p.title}.", "Went to ${p.title}")
     }
 
+    /** The person's own actions that record them. */
+    private val RECORDS = setOf(DeskAction.PRESENT_RECORD, DeskAction.SEMINAR_RECORD, DeskAction.SEMINAR_MARK)
+
     private suspend fun runAction(name: String): MetaAnswer {
         val found = DeskAction.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
         // What only the person does (the red team, 2026-10): Shootout's answers would be kept as theirs, and a move at the
@@ -881,6 +877,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             val yours = when {
                 found.name.startsWith("SHOOTOUT_") -> "A Shootout hand is yours to judge only when Shootout asks you."
                 found == DeskAction.WORLD_RUN -> "Run code in the World with world_run."
+                found in RECORDS -> "Only they start a recording."
                 else -> "At the duel table, move your own seat with duel_act."
             }
             return fail("$name is the person's own to do: what it answers, marks or moves is kept as theirs. $yours")
@@ -942,7 +939,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         } else emptyMap()
         operatorSetting(changed)?.let { return fail(it) }
         // Never onto a connection that may do more than the one this run is on (H.4): only the person lifts a ceiling.
-        if (key == "ai.active") next.ai.connection?.let { to -> ToolTiers.switchRefusal(ai.runConnection ?: ai.prefs.connection, to) }?.let { return fail(it) }
+        if (key == "ai.active") next.ai.connection?.let { to -> ToolTiers.switchRefusal((ai.runConnection ?: ai.prefs.connection)?.heldNow(ai.prefs), to) }?.let { return fail(it) }
         // A new name goes through the rename, so the voice file follows it too (1.0.46).
         if (key == "ai.name") {
             ai.rename(next.ai.name)
@@ -953,10 +950,17 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             if (!ai.ask(Confirm("Turn ${ai.name} off?", "${ai.name} and everything about it will be hidden until you turn it on again in Settings.", "set_setting"))) {
                 return fail("The person kept ${ai.name} on.")
             }
+            // This one key on the settings as they are now: what the person changed while they were asked stands.
+            neue.update { now -> AiSettings.set(now, key, value).getOrDefault(now) }
+            kept(changed)
+            return ok("$key is now false.", "Set $key to false")
         }
-        neue.update { next }
+        // Set on the settings as they are now (B427): the person may have changed another while they were asked.
+        var fits = true
+        neue.update { now -> AiSettings.set(now, key, value).getOrElse { fits = false; now } }
+        if (!fits) return fail("$key was not set: it no longer fits the settings, which were changed meanwhile. Read them again with get_settings.")
         kept(changed)
-        val shown = AiSettings.flatten(next)[key] ?: value
+        val shown = AiSettings.flatten(neue.prefs)[key] ?: value
         return ok("$key is now $shown.", "Set $key to $shown")
     }
 
@@ -990,3 +994,6 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         return ok("The person answered: $answer", "${question.take(70)} → ${answer.take(90)}")
     }
 }
+
+/** What Ai is told when the open deck could not be saved, so its new one was not put in its place. */
+private const val NOT_KEPT = "The deck open on the builder has changes that could not be saved, so nothing was put in its place. Tell the person."

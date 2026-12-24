@@ -1,0 +1,190 @@
+# rust-work/r68a: the operator, running (R6.8b), the app's own health (R7.14) and the operator's logic (R6.8a)
+
+R6.8b's reviewer is critic A, session_01Sk61mTTQeAcP6kqnk8NKru. It begins after `c02cf4d9`. R7.14 begins after `115e434e5`.
+
+## R6.8b, the operator, running: its first four pieces
+
+Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operator`; only `neue-app` takes it.
+
+- **Done**:
+  - **The server** (`server.rs`), on `neue-net`'s door (R6.7b's): 127.0.0.1 alone, `/mcp`, the token, `Origin`,
+    `CF-Connecting-IP`, the two budgets, the lockout, refusals counted a minute at a time, sessions and their tool list.
+  - **Its life** (`life.rs`, `tunnel.rs`, `center.rs`): opened from the app's lifetime at every launch while its switch is
+    on, never from a window; a port in use tried again after 5 s, 30 s, 2 min, then every 5 min; `alive.json` at launch and
+    when it opens; its token made once, and never over a keys file that does not read; missed check-ins; a crash of the last
+    week told in the inbox. One app on one folder (`neue-rs-preview.lock`).
+  - **The read side** (`tools/`, `files.rs`, `decisions.rs`, `inbox.rs`): all seventeen reading tools.
+  - **The sight of the window** (`sight.rs`, `window.rs`): the picture, a part of it, what moved, and its tree. The window
+    answers between two events, hidden or not, and owes the screen no frame for it.
+  - **Settings' section and the bar's Claude** (`neue-pages/src/operator.rs`, `pages/settings/operator.rs`).
+- **One store of keys**: the phone's door (R6.7b) and Claude's each made one of their own over the same file, and two that write
+  could lose a key. `neue-app/src/main.rs` makes the one and a test there counts it. R6.7c takes the same.
+- **The preview never takes the shipping app's place**: Kotlin's port, 47617, becomes 47619 (`port_here`); a client keeps it as
+  `neue-desk-preview`; its folder, lock and keys are the preview's own. Two apps can be on at once.
+- **Next, once R6.7c and R6.7d are in**, and where each joins:
+  - *Operating*: `tools::served()` serves the reading tools alone. `operator_tools::served()` takes its place, with an arm in
+    `Tools::run`. A call that acts is to be written down before it acts: Kotlin writes a call after it, and so does this
+    today, since what is here only reads. `Center::called` is where `because` is taken.
+  - *Ai's word to Claude and the lock*: the inbox and `delivered.json` are kept already (`center.rs`, `delivered`); what
+    posts for Ai and what asks the lock are not.
+  - *The tunnel*: `Standing::want_tunnel` in `center.rs` says there is none, and `Center::apply` shuts the door whatever
+    the settings say. `tunnel.rs` holds the one process for both doors and is tested. Settings' Test needs the query of a
+    request, which the door says since `d673ca6cb` (`Head.query`).
+  - *Updating, and Keep Neue running*: nothing of either is run or reached from here, and a law test says so.
+  - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not here.
+- **The window's tree is not Kotlin's**. Kotlin reads what the window tells Java's accessibility. This app tells no system anything
+  yet, so what is read is the page's own list of presses and words.
+  - It says what Kotlin's does not: why a control is off, what its tip says, that a second button opens a menu, and that
+    something stands over it.
+  - It does not say what Kotlin's does: the window's own bars, what holds the focus, what is selected or checked, and which
+    part stands in which. The builder's own drawn controls (its cards, Filters, the groups' names) are words and pictures, not
+    buttons, since they are found by their place.
+- **Decided**:
+  - A header said twice (`Origin`, `Authorization`, `CF-Connecting-IP`) is refused. Kotlin believes the first.
+  - Every key read in this run is withheld until the app closes, one that was changed since too, and all of them when the
+    keys file stops reading. Kotlin withholds nothing then.
+  - A key is taken out in the forms JSON writes it in, out of what is written down of a call (its input, its client's name,
+    a reader's name) and out of the inbox. Kotlin's log keeps it when Claude typed it.
+  - A file with a second name on the disk is not read, as the preview's wall has it.
+  - Settings offers five ports to choose from; Kotlin's is typed.
+  - Settings' words say what this version does: it reads and changes nothing.
+  - A deck, a folder or a picture is read by its real place each time; nothing the operator reads is kept but the last six
+    pictures' pixels, in memory.
+- **Where it stands, 24 December, 04:40 UTC**:
+  - The lead's base, `f0505c472`, holds this at `704bef4bf`, and R7.14. It is **not merged here yet**: this branch holds
+    R6.7b's newest, which clashes with it in 22 files, most of them "keep both". R6.7b's own branch settles those; merge that
+    one first, and then the base.
+  - `fcf0a7c87` and then `97f3d189f` are the mends to take, by `git cherry-pick`: what is known of being seen belongs to each window (`Host::hidden`,
+    `covered`), and tests of that and of a reader far up the duel's log. It goes on the base as it is, and passed there.
+  - The quit file, `<data>/operator/quit` (`neue-app/src/crashes.rs`): let go of as the app opens, written as the person quits, and
+    not when the system stops the app or it starts itself again. Nothing reads it before Keep Neue running, which is this slice's too.
+    `VERSION` is the installs session's to set from `NEUE_VERSION`: until then `alive.json` says 0.0.0.
+  - An open Lounge holds a restart up: `guard.rs` and its test here (`6927921a4`), to go in with R6.7b's Lounge.
+- **Next**: R6.7c's tools are on `rust-work/r67c`. `neue-net`'s `Tunnel`, the Lounge's, is to take the place of
+  `neue-operator/src/tunnel.rs`: one program for both doors.
+- **Reviewed**: critic A said yes at `6342a1450`, and at `704bef4bf` for the pieces of a cut key.
+- **Mended since**, from critic A's first round at `5357868ad`:
+  - A token inside a document kept with the keys is withheld too, by `ai/withheld.rs`'s own rule (`held`).
+  - A file's words leave `files.rs` with every key withheld, so no cut, search or end of a file comes before it. The
+    window's tree is made clean before its names are cut.
+  - `keys.rs` finds a key as JSON or an address writes it, however many times over. Ten keys in 32 MB take
+    about a second, optimised, and no memory for each letter. A key the app
+    cut short before it wrote it down is found by its pieces as a file is read (`withheld::keys`, 256 KB at a time): with
+    that, 32 MB take three seconds.
+  - A large file of one line has no end to read, since its cut may fall inside a key. A picture on the disk of more than 50
+    million points is refused by what its head says. A batch's second call is not made once the server is off, held by a test.
+  - Kept: `REFUSED_FOLDERS` compares case as Kotlin's does, since the real path is what is judged.
+- **Left out, and why**: the phone window of Kotlin's `desk_screenshot` and `desk_tree` (there is no phone preview here); typing
+  a port; `OperatorServerTest`'s probe; `OperatorLawTest`'s sync paths (`InboundPath` comes with sync; a backup and a restore are
+  held to leave `operator/` out instead).
+- **Checks run**:
+  - Kotlin's tests of what is here, by their names: 48 of `OperatorServerTest`, `OperatorLifeTest`, `OperatorTokenTest`,
+    `OperatorSightTest`, `OperatorCrashesTest`, `OperatorDigestHostTest`, `OperatorIconsTest`, `OperatorLawTest` and
+    `TunnelHolderTest`. `neue-lanes/tests/operator_pins.rs` names each, pins 91 Kotlin lines, and fails when Kotlin has one more.
+  - Four keys planted where the app keeps them, in files that should hold none, in the window and in the settings, one of them
+    with characters JSON writes another way: every tool asked six ways, with nothing and with wrong types among them, twice
+    each, over HTTP with a real window behind it. None is in an answer, the operator's own files or the log.
+  - Seventy-six small mistakes planted by a script. What got through at first and has a test now: a HEAD let through, waits that
+    outlived the server, how many are answered at once, a key in a client's name, whether a refused file is there, a large
+    log's first line, a key that begins another, a key at a page's edge, a crew's older log, the days of decisions and of a
+    digest, a guide's id, a picture without paper, a token changed, calls kept and crashes told twice. What still gets through
+    changes nothing: which messages are kept as read (the app's own are let go of again), and a call that comes as the
+    server stops.
+  - The real app under Xvfb with its switch on: every tool that was tried answers in under a tenth of a second, and a second
+    start leaves with a word.
+
+## R7.14, the app's own health
+
+Brief: `docs/harness/briefs/r714.md`.
+
+- **Done**, each in its commit:
+  - `neue-host/src/health.rs`: a line a minute in `logs/neue.log` (the computer's memory, the process's, the frames of the
+    last minute, what draws them, the page), and the hours each version ran. The desk and Android both write it. The desk
+    says "closed" when Linux or a Mac asks it to stop.
+  - `neue-store/src/diagnostics.rs`, `neue-pages/src/diagnostics.rs`: Settings' one file to send.
+  - Frame times on the page (`neue-core/src/motion/frame_stats.rs`, lane `frame-stats`; `shell/meter.rs`).
+  - Rest: ambient motion waits for somebody, and a window nobody can see draws nothing (`neue-host/tests/rest.rs`).
+  - `guard.rs`, the memory guard: warns, tells the person, starts the app again. `awake.rs`, keeping the computer awake.
+  - `neue-app/src/soak.rs`, the soak. `neue-lanes/tests/rest_law.rs` names all that may wake the app at rest, and
+    `health_pins.rs` pins the Kotlin.
+- **Mended since**, from improve-a's reading: a deck Auto save could not write is tried again and, where it fails, keeps the app from
+  starting again; minutes that waited together end it once; a dialog that stands is somebody there; `rest_law.rs` counts every
+  wait, wake and frame asked for, however it is written; `main.rs` is held to what it passes on. An empty deck that was
+  never saved holds nothing up.
+- **Reviewed**: improve-a said yes at `0b936bc1e`.
+- **To merge without the operator**: `934bf6c4e`, which this branch holds too. It has the lead's branch of 24 December in it.
+- **Joins with `hunt/platform`'s `key_scrub.rs`** (Kotlin's `KeyScrub`, on the lead's branch since; pinned here as it stands):
+  `Log::event` is to scrub keys, then what stands in quotes, then folders; and `diagnostics::zip` keys kept here
+  (`withheld::keys`), then what reads as one, then folders. Neither leaves a key out by its look until then.
+- **The soak** draws every page there is on a desk, a tablet and a phone, at rest and with everything moving, and fails a
+  page that grows by more than 8 MB three times over. CI runs it short on every system, as a test of `neue-app`. By hand:
+  `NEUE_SOAK_FRAMES=100000 NEUE_SOAK_WINDOW=desk cargo test --release -p neue-app soak -- --nocapture --test-threads=1`.
+  Measured here on Linux, as it ships, 100,000 frames of each of 11 pages, at rest and moving: 6.6 million frames. No page
+  grew by more than 1 MB. The process's own memory went from 3 to 15 MB on the desk, 3 to 15 on the tablet and 2 to 15 on
+  the phone, over all the pages one after another. Each window took 18 to 20 minutes.
+  The pages are laid out and painted whole, on a picture scaled down to 256 by 256. A duel is dealt afresh every thousand
+  frames. A leak of 34 KB a frame planted in the host fails every page.
+- **What this does not say**: that the leak of 7 December is mended. Kotlin's was on Windows with a graphics card; this draws by
+  the processor, and five flat hours on kai's PC have not been measured.
+- **Checks run**:
+  - Lane `frame-stats`: 51 cases, none differing, also with `ulp.sh`. Its ten wrong ports are caught.
+  - Small mistakes planted by a script over `frame_stats.rs`, `health.rs`, `log.rs`, `guard.rs`, `awake.rs`, the lines of the
+    host's `lib.rs`, both `diagnostics.rs`, `meter.rs`, `ambient.rs` and `place.rs`: what changes an answer is caught. What
+    got through at first and has a case now: the script Windows is asked with, a duel over the network and a backup as
+    reasons not to start again, which of its restarts the guard counts, settings owed as it starts again, a program left
+    holding the computer awake, a window uncovered with nothing changed, the diagnostics file's clock and slowest tools, and
+    a place on a screen of two pixels a dp. What still gets through is a limit one off, a pad a pixel wider, and what this
+    system never compiles.
+  - All tests of `neue-host`, `neue-store`, `neue-pages` and `neue-app`; clippy on every target and for Android; the kit's
+    law, `deps`, `coverage`, `stale`. `memory.rs` for Windows and the Mac was compiled and linted here, never run: its test
+    runs in CI.
+  - `neue-host/tests/planted.rs` plants a deck's name, typed words, a conversation, a key and a folder, uses the app, fails
+    its saves and kills it, and finds none of them in anything sent.
+- **Decided**:
+  - The log leaves out the computer's folders as it is written, and whatever stands in quotes: Rust's errors quote the very
+    text they went wrong on. The crash journal's panics too.
+  - The guard counts all of the process: there is no collector's heap to take away from it.
+  - A window kept on a screen that is gone opens where the system puts it. Kotlin's opens where nobody sees it.
+  - The desk draws by the processor alone, so there is no renderer to choose yet. That waits for the desk's graphics card.
+  - Nothing asks `awake.rs` to hold yet. In Kotlin only Heavy Swarm does, and starting at login is its too.
+- **Not here yet**: Android cannot share the diagnostics file (it says so). Windows tells a program without a console nothing as
+  it shuts down, so a launch after a shutdown may say the last one never closed. Minimising was not tried under a real Linux
+  window manager.
+- **What of Kotlin's care is not needed, and left out**:
+  - giving the collector's memory back at rest (`RestGiveBack`), its preference and the JVM's options: there is no collector;
+  - the heap and the JVM's own numbers in the minute line: nothing is held apart from the process's memory;
+  - the class archive and the warm-up of the engine: the code is compiled before it ships;
+  - reaching into Skiko to stop a minimised window's drawing (`MinimisedStop`): the window's own loop is asked;
+  - reading memory through `tasklist` and `ps`, a process a minute: the system is asked itself;
+  - Material's ground held still past the warning: it is still here;
+  - the law on loops that wait for a frame: a page can only say when it next wants a tick, and `rest_law.rs` holds that.
+- **Seen on the way, and mended here by the lead's word**: the duel's log laid out every line in every frame. It keeps how
+  tall each line is and lays out the ones in view (`pages/duel/log.rs`). With 300 entries a frame takes 2.8 ms here where it
+  took 10.7, and the window is the same point for point at 40 places it was scrolled to.
+
+## R6.8a, the operator's logic
+
+Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68C11u.
+
+- **Done**: every file ported to `neue-core` (`operator/`, `ai/operator/`, `perf/`, `files/`, `background.rs`, `update/`'s
+  three), with fifteen lanes, `operator-*`. Exporters `ParityOperatorDesk.kt` and `ParityOperator.kt`, runners
+  `neue-lanes/src/operator_desk.rs` and `operator.rs`, wrong ports `mutants/operator.rs`. `neue-net` reads releases through
+  the core's `github_release_api`. The lead's branch of 23 December is merged in.
+- **Next**: the reviewer's findings. Nothing else is in hand.
+- **Checks run**: fifteen lanes, 7,088 cases, none differing, and none on random inputs 1000 to 1599 and 2000 to 2799.
+  All 247 wrong ports are caught (eight added after critic A: a line break kept in a header field, one a field). Of 3,874 small mistakes 3,725 are caught, 22 do not compile and 127 get through. Those
+  were read one by one: they change nothing, or only the words of an error the lanes hold as "it throws". Format, clippy,
+  `coverage`, `stale`, `deps`, the kit's law test and `ulp.sh` pass.
+- **Checks not run**: clippy for Android passes on `neue-core`, and could not be run on `neue-net` for want of the NDK. The
+  whole `xtask parity` passed on the merged tree (348 lanes, 58,882 cases), but its negative controls were not waited for.
+- **Decided**:
+  - Kotlin's lock and flow in the inbox are the owner's in Rust; `look` says whether a waiting reader has anything.
+  - `delivered.json` is written by key, not in Java's hash order, which no reader looks at.
+  - `OperatorRun` is a coroutine's context and is left to R6.8. So are `Background`'s scopes: its words are here.
+  - `GitHubReleaseApi`'s Rust half reads an answer; asking the network stays in `neue-net`.
+- **Copied from Kotlin as it is, though odd**:
+  - `OperatorLock.prefsChange` reads `{"operator":{"on":"false"}}`, in quotes, as turning the server off, and
+    `OperatorPatch.refusal` refuses it.
+  - `OperatorInbox.post` compares what it is given with what it kept, cut at 600 characters and made one line, so a long
+    message, or one whose subject has a line break, is kept again each time it is said.
+  - `OperatorFiles.refusal` tells folders apart by their capitals. The host asks it of the real path too, so the wall holds.

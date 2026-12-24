@@ -40,8 +40,8 @@ pub(super) fn table(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], wid
     let (kit, app) = (sheet.kit, sheet.app);
     let gutter = sheet.gutter();
     let Some(me) = own(sheet.webs, sheet.page.own.as_deref()).and_then(|id| sheet.webs.deck(&id)) else {
-        let line =
-            "Press Mine on the tiles of the decks you play, and how each sides against the field is listed here.";
+        let line = "Star the decks you play \u{2014} the \u{2606} on a tile \u{2014} and how each sides against the \
+                    field is listed here.";
         return parts::empty(kit, "None of these decks is marked as yours.", line, None);
     };
     let siding = webs::siding_of(app, me);
@@ -99,14 +99,14 @@ pub(super) fn table(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], wid
             Node::row(0, Bias::CENTER, cells).with(Modifier::FillMaxWidth).with(Modifier::Padding(0, down, 0, down))
         });
     }
-    Node::column(kit.px(12.0), Bias::START, lines)
-        .with(Modifier::Padding(0, 0, 0, kit.px(24.0)))
-        .outside(vec![
-            Modifier::Padding(gutter, 0, gutter, 0),
-            Modifier::Width(width - 2 * gutter),
-            Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(SCROLL)),
-        ])
-        .named(SCROLL)
+    let lines = Node::column(kit.px(12.0), Bias::START, lines).with(Modifier::Padding(0, 0, 0, kit.px(24.0)));
+    let place = vec![Modifier::Padding(gutter, 0, gutter, 0), Modifier::Width(width - 2 * gutter)];
+    if sheet.phone {
+        // In the page, which scrolls.
+        return lines.outside(place);
+    }
+    let scrolls = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(SCROLL));
+    lines.outside(place.into_iter().chain([scrolls]).collect()).named(SCROLL)
 }
 
 /// The way to the guide a player prints (`GuideButton`).

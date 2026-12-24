@@ -13,6 +13,13 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- sync-cloud ----------------------------------------------------------------------------------------------------
     Mutant {
         lane: "sync-cloud",
+        file: DAV,
+        from: "let till = hrefs.get(i + 1).map_or(said.len(), |next| next.start);",
+        to: "let till = said.len();",
+        what: "a file's length read off the next one",
+    },
+    Mutant {
+        lane: "sync-cloud",
         file: SIGN,
         from: "base64(&digest).replace('+', \"-\").replace('/', \"_\").trim_end_matches('=').to_string()",
         to: "base64(&digest).trim_end_matches('=').to_string()",
@@ -98,7 +105,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-cloud",
         file: DAV,
-        from: "of.trim_end_matches('/') != own.trim_end_matches('/') && ",
+        from: "of.trim_end_matches('/') == own.trim_end_matches('/') || ",
         to: "",
         what: "the folder itself listed as one of its files",
     },

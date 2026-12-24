@@ -167,7 +167,7 @@ impl Shelf {
     }
 
     fn typed(&mut self, words: &str) {
-        self.hands.dispatch(Input::Typed(words));
+        self.hands.typed(words);
     }
 
     fn key(&mut self, key: &str) {
@@ -312,17 +312,6 @@ fn typing_finds_decks_by_name_and_by_a_card_in_them_and_esc_gives_the_keys_back(
     shelf.key("escape");
     assert_eq!(shelf.hands.shell.field(&shelf.hands.app), None, "Esc lets go of the field");
     assert_eq!(shelf.hands.shell.page(), PageId::Decks, "and of nothing else");
-}
-
-#[test]
-fn a_finger_on_nothing_lets_go_of_the_field_too() {
-    let mut shelf = Shelf::phone();
-    shelf.click("decks:find");
-    shelf.typed("MARSH");
-    assert_eq!(shelf.hands.shell.field(&shelf.hands.app), Some("MARSH"));
-    shelf.hands.tap((360.0, 1300.0));
-    assert_eq!(shelf.hands.shell.field(&shelf.hands.app), None, "and the tabs are back");
-    assert_eq!((shelf.hands.shell.page(), shelf.names()), (PageId::Decks, vec!["Marsh Choir".to_string()]));
 }
 
 #[test]
@@ -759,20 +748,13 @@ fn a_finger_that_moves_or_lifts_first_opens_no_menu() {
 }
 
 #[test]
-fn import_offers_a_file_and_what_was_copied() {
+fn import_is_a_menu_to_a_finger_and_the_file_picker_to_a_mouse() {
     let mut shelf = Shelf::phone();
     shelf.hands.tap(shelf.at("decks:import"));
-    assert_eq!(shelf.menu(), ["Paste a deck", "A .ydk or .ydkx file", "Scan a QR code", "A picture of a QR code"]);
+    assert_eq!(shelf.menu(), ["A .ydk or .ydkx file", "Scan a QR code", "A picture of a QR code"]);
     let mut shelf = Shelf::desk();
     shelf.click("decks:import");
-    assert_eq!(shelf.menu(), ["Open a deck file\u{2026}", "Paste a deck"]);
-    shelf.hands.app.menu = None;
-    shelf.hands.dispatch(Input::Key("v", true, false, false));
-    assert_eq!((shelf.asked(), shelf.hands.shell.page()), (vec![Ask::PasteDeck], PageId::Decks));
-    // The keys are a field's while it has them.
-    shelf.click("decks:find");
-    shelf.hands.dispatch(Input::Key("v", true, false, false));
-    assert_eq!(shelf.asked(), [Ask::PasteWords]);
+    assert_eq!((shelf.asked(), shelf.hands.shell.page()), (vec![Ask::ImportFile], PageId::Builder));
 }
 
 #[test]
@@ -1402,6 +1384,10 @@ fn a_deck_file_dropped_is_the_builders_next_deck_and_anything_else_says_why_not(
     let builder = &shelf.hands.app.builder;
     assert_eq!((builder.name.as_str(), builder.deck.main.len(), builder.deck.side.len()), ("Reed Boat", 2, 1));
     assert!(builder.history.can_undo(), "a step back from it");
+    // An older program's file, whose comment is not UTF-8: read as the Import dialog reads it.
+    shelf.hands.app.given("Clay Pot.ydk", b"#created by Jos\xe9\n#main\n900000003\n");
+    assert_eq!((shelf.hands.app.builder.name.as_str(), shelf.hands.app.builder.deck.main.len()), ("Clay Pot", 1));
+    shelf.hands.app.builder.undo();
     shelf.hands.app.given("notes.txt", b"#main\n900000003\n");
     shelf.hands.lay_out();
     assert!(shelf.noted("That is not a deck file or a picture Neue can read."));

@@ -10,6 +10,9 @@ package com.kaiharimoto.neue.duel
 interface DuelStore {
     suspend fun read(path: String): String?
 
+    /** Whether [path] is there: one that is, and that [read] says nothing of, could not be read just now, and is not empty. */
+    suspend fun exists(path: String): Boolean
+
     /** [path] read where the caller stands: a small file read while a prompt is built (a deck's combos). */
     fun readNow(path: String): String?
 
@@ -22,6 +25,17 @@ interface DuelStore {
     suspend fun list(folder: String, suffix: String): List<StoredFile>
 }
 
+/**
+ * [change] made to what [path] holds now and written in its place, through [decode] and [encode]; what was written, or null when
+ * the file is there and cannot be read, or not by this version, and is left as it is (B430). Under the table's own lock.
+ */
+suspend fun <T : Any> DuelStore.change(path: String, decode: (String) -> T?, none: T, encode: (T) -> String, change: (T) -> T): T? {
+    val text = read(path)
+    if (text == null && exists(path)) return null
+    val held = if (text == null) none else decode(text) ?: return null
+    return change(held).also { write(path, encode(it)) }
+}
+
 /** A file in a [DuelStore]: its [name] in its folder, its text, and when it was last written (ms). */
 class StoredFile(val name: String, val text: String, val modified: Long)
 
@@ -31,6 +45,7 @@ class MemoryDuelStore : DuelStore {
     private var clock = 0L
 
     override suspend fun read(path: String): String? = files[path]?.first
+    override suspend fun exists(path: String): Boolean = path in files
     override fun readNow(path: String): String? = files[path]?.first
     override suspend fun write(path: String, text: String) { files[path] = text to ++clock }
     override suspend fun delete(path: String) { files.remove(path) }

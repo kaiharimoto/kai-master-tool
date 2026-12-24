@@ -1,0 +1,919 @@
+//! A conversation that runs (`AiRun.kt`, `AiQueue.kt` and `AiContext.kt`'s summary in `:neue`, without their look): a message
+//! of the person's answered by a model that may call the app's tools, on a thread of its own, the conversation kept after
+//! every change.
+//!
+//! - **It is stopped at once, whatever it is doing.** [`Talk::stop`] settles the conversation itself, from what was heard so
+//!   far, and gives it back; the thread, wherever it waits, is told and says no more. So a stop never waits for a provider, a
+//!   tool or a program.
+//! - **What was sent stays as it was sent.** A conversation's instructions are frozen and its turns only added to; the oldest
+//!   are folded into a summary past most of the model's window, and what a turn was sent with is never written again.
+//! - **What the person queued** is taken between two steps, under the same lock a stop takes, so that nothing is taken after it.
+//! - The model, the tools and what stands beside a summary are handed in, so each is tested against a made-up other.
+
+use std::collections::VecDeque;
+use std::ops::ControlFlow;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::Duration;
+
+use neue_core::ai::agent_loop::{
+    self, AgentEvent, AgentLoop, BackendEvent, MAX_STEPS, ModelBackend, ToolRunner, TurnRequest,
+};
+use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, Role, ToolResult, Usage};
+use neue_core::ai::crew::crew_log::ROOT;
+use neue_core::ai::crew::{study_claims, taint};
+use neue_core::ai::providers::providers::{self, ConnectKind};
+use neue_core::ai::queued::Queued;
+use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::ai::tune_intensity::TuneIntensity;
+use neue_core::ai::vision::sight;
+use neue_core::ai::web::one_line;
+use neue_core::ai::{advisor, ai_tools, claude_tools, compaction, context_windows, providers::prices, tool_tiers};
+use neue_core::duel::ai::strength;
+use neue_core::kotlin;
+use neue_core::stored::generated::{AiConnection, AiPrefs};
+use neue_net::live::Stop;
+
+use crate::crews::carry_on::Answered;
+use crate::crews::running::Crews;
+use crate::helper::Looking;
+use crate::talks::Talks;
+use crate::traces::{Traces, Tracing};
+
+/// The messages the person sent while Ai works.
+pub trait Inbox: Send + Sync {
+    /// Those that may be read now, taken off the queue: from the front, up to the first with pictures. Called between two
+    /// steps and never after [`Talk::stop`] has returned; it must not wait for whoever may be stopping.
+    ///
+    /// Whoever holds the queue keeps what it gave until an [`AgentEvent::Appended`] turn with queued words says that they
+    /// stand in the conversation (Kotlin's `inFlight`): a command-line app may take seconds to say so, and a stop meanwhile
+    /// gives them back to the person's box.
+    fn take(&self) -> Vec<Queued>;
+}
+
+/// What a conversation needs of the app beside its model and its tools.
+pub trait Desk: Send {
+    /// `standingContext(s)`: what of the turns a summary stands for must not leave with them (the deck's guide, the scope's
+    /// notes), read afresh; empty when there is nothing.
+    fn standing(&self, session: &AiSession) -> String;
+}
+
+/// What is asked of a conversation.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Work {
+    /// The person's message, the conversation's last turn, answered.
+    #[default]
+    Answer,
+    /// The fact-check's correction asked for ([`crate::helper::kept`]). At the duel table it is a word to the player: it is
+    /// offered only the tools that look and talk, and any other is refused though it be called (the red team's R11).
+    Correction,
+    /// `compactNow(focus)`: its start summarised now, all but the last few exchanges.
+    Summary {
+        /// What the summary must keep, in the person's words.
+        focus: Option<String>,
+    },
+    /// `startFresh()`: all of it summed up, for a new conversation that holds that as its `summary` and this one's id as its
+    /// `carried_from`; on the desk what this one read from outside the app is the new one's too (`CrewReviews.carry`), which
+    /// whoever makes it sees to. It is told as [`Told::Summed`]; the conversation itself stays as it was, but for what the summary cost.
+    Fresh,
+}
+
+/// How a conversation's run is begun.
+pub struct Begin {
+    /// The conversation as it stands.
+    pub session: AiSession,
+    /// The connection it runs on, to its end.
+    pub connection: AiConnection,
+    /// The settings as they stand now.
+    pub prefs: AiPrefs,
+    /// The model, its requests ended by [`Self::stop`].
+    pub model: Box<dyn ModelBackend + Send>,
+    /// Ends the model's requests and whatever the tools wait for.
+    pub stop: Stop,
+    /// Every tool there is; which are offered is worked out here.
+    pub tools: Vec<ToolSpec>,
+    /// What runs them. A stop waits for no tool, so one may still run when the next run begins: it holds the same
+    /// [`Self::stop`], and looks at it before it changes anything.
+    pub runner: Box<dyn ToolRunner + Send>,
+    /// What stands beside a summary.
+    pub desk: Box<dyn Desk>,
+    /// What the person queues.
+    pub inbox: Arc<dyn Inbox>,
+    /// Called, from any thread, when [`Talk::next`] has something.
+    pub wake: Arc<dyn Fn() + Send + Sync>,
+    /// How strong Ai plays at the table (`DuelPrefs.aiStrength`).
+    pub strength: String,
+    /// The rounds a crew's profile gives its root, when the conversation has one.
+    pub rounds: Option<usize>,
+    /// What it is to do.
+    pub work: Work,
+}
+
+/// Why a run ended short.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    /// In words, for the person.
+    pub message: String,
+    /// Whether the login or the key is what is wrong.
+    pub auth: bool,
+}
+
+/// What a run tells, in order.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Told {
+    /// Something happened. An empty [`AgentEvent::Status`] says that the last one is over. A failure is not told here but at
+    /// [`Told::Over`].
+    Event(AgentEvent),
+    /// The conversation, whole and kept, each time it changed.
+    Session(Box<AiSession>),
+    /// What a conversation asked for [`Work::Fresh`] comes to, none when it could not be summed up.
+    Summed(Option<String>),
+    /// The last of a run that was not stopped.
+    Over {
+        /// What went wrong, when something did.
+        problem: Option<Problem>,
+        /// It stopped at its cap of rounds.
+        out_of_steps: bool,
+    },
+}
+
+/// Where conversations are kept and their runs traced.
+#[derive(Debug, Clone)]
+pub struct Talker {
+    talks: Talks,
+    traces: Traces,
+    crews: Option<Crews>,
+}
+
+/// A run under way. Let go of, it is stopped.
+pub struct Talk {
+    shared: Arc<Shared>,
+    stop: Stop,
+    reads_queue: bool,
+}
+
+impl std::fmt::Debug for Talk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Talk").finish_non_exhaustive()
+    }
+}
+
+struct Shared {
+    talks: Talks,
+    traces: Traces,
+    crews: Option<Crews>,
+    wake: Arc<dyn Fn() + Send + Sync>,
+    inbox: Arc<dyn Inbox>,
+    heard: Mutex<Heard>,
+}
+
+/// What was heard of a run so far: enough to settle it at any moment.
+struct Heard {
+    session: AiSession,
+    told: VecDeque<Told>,
+    /// The words written since the last turn of Ai's.
+    words: String,
+    thought: String,
+    seen: Vec<Activity>,
+    /// What this round's tools answered, and the call that runs now.
+    ran: Vec<ToolResult>,
+    running: Option<String>,
+    problem: Option<Problem>,
+    out_of_steps: bool,
+    over: bool,
+    trace: Option<Tracing>,
+    /// It is a crew's root that answers.
+    root: bool,
+}
+
+impl Talker {
+    /// Conversations kept in `talks`, traced in `traces`.
+    #[must_use]
+    pub fn new(talks: Talks, traces: Traces) -> Self {
+        Self { talks, traces, crews: None }
+    }
+
+    /// The same on a desk, where a conversation may have a crew: under a profile it is offered what that lets it reach and no
+    /// more, what it spends is the crew's budget's, and once it has answered the supervisor cues it on or its crew's run is
+    /// over. The person's Stop stops the crew too ([`Crews::stop`]), which whoever stops the conversation sees to.
+    #[must_use]
+    pub fn with_crews(mut self, crews: Crews) -> Self {
+        self.crews = Some(crews);
+        self
+    }
+
+    /// The conversations kept.
+    #[must_use]
+    pub fn talks(&self) -> &Talks {
+        &self.talks
+    }
+
+    /// The runs traced.
+    #[must_use]
+    pub fn traces(&self) -> &Traces {
+        &self.traces
+    }
+
+    /// `respond(start, connection)`: begins it.
+    ///
+    /// # Errors
+    ///
+    /// No thread could be begun.
+    pub fn begin(&self, begin: Begin) -> Result<Talk, String> {
+        let shared = Arc::new(Shared {
+            talks: self.talks.clone(),
+            traces: self.traces.clone(),
+            crews: self.crews.clone(),
+            wake: begin.wake.clone(),
+            inbox: begin.inbox.clone(),
+            heard: Mutex::new(Heard {
+                // Before its thread begins: one stopped at once ends its crew's run as well.
+                root: self.crews.is_some() && matches!(begin.work, Work::Answer | Work::Correction),
+                ..Heard::new(begin.session.clone())
+            }),
+        });
+        // As it was begun it is kept, so that the person's words are on the disk before anybody is asked.
+        self.talks.save(&begin.session);
+        let talk = Talk {
+            shared: shared.clone(),
+            stop: begin.stop.clone(),
+            reads_queue: matches!(begin.work, Work::Answer | Work::Correction) && begin.model.takes_queue_mid_run(),
+        };
+        let running = Running { shared, stop: begin.stop.clone() };
+        let run = thread::Builder::new().name("neue-ai-run".into()).spawn(move || running.all(begin));
+        match run {
+            Ok(_) => Ok(talk),
+            Err(why) => Err(format!("Ai could not begin: {why}")),
+        }
+    }
+}
+
+impl Talk {
+    /// What it has told since, the oldest first; none when there is nothing. It never waits.
+    #[must_use]
+    pub fn next(&self) -> Option<Told> {
+        self.shared.heard().told.pop_front()
+    }
+
+    /// `queueMidRun`: whether what is queued is read at its next step; otherwise it is the next message.
+    #[must_use]
+    pub fn reads_queue(&self) -> bool {
+        self.reads_queue
+    }
+
+    /// `stop()`: ends it now. The conversation as it is left, with the words so far and a result for every tool that was asked
+    /// for; none when it was over already. [`Self::next`] gives nothing after it.
+    pub fn stop(&self) -> Option<AiSession> {
+        let left = {
+            let mut heard = self.shared.heard();
+            if heard.over {
+                None
+            } else {
+                heard.told.clear();
+                self.shared.settled(&mut heard, true);
+                heard.told.clear();
+                Some((heard.session.clone(), heard.ended(true)))
+            }
+        };
+        self.stop.stop();
+        left.map(|(session, root)| {
+            self.shared.answered(&session, root);
+            session
+        })
+    }
+}
+
+impl Talk {
+    /// Changes the conversation under way (`clearToolResults`), as nobody else may: the run writes its own over any other.
+    /// Its turns so far are kept as they were for the model, which is sent what it was sent. Whether it is still under way.
+    pub fn change(&self, what: impl FnOnce(&mut AiSession)) -> bool {
+        let changed = self.shared.on(|shared, heard| {
+            what(&mut heard.session);
+            shared.commit(heard);
+        });
+        changed.is_continue()
+    }
+}
+
+impl Drop for Talk {
+    fn drop(&mut self) {
+        let _ = self.stop();
+    }
+}
+
+impl Heard {
+    /// How a crew's root ended its answer; none when it is no crew's.
+    fn ended(&self, stopped: bool) -> Option<Answered> {
+        self.root.then_some(Answered { out_of_steps: self.out_of_steps, stopped, failed: self.problem.is_some() })
+    }
+
+    fn new(session: AiSession) -> Self {
+        Self {
+            session,
+            told: VecDeque::new(),
+            words: String::new(),
+            thought: String::new(),
+            seen: Vec::new(),
+            ran: Vec::new(),
+            running: None,
+            problem: None,
+            out_of_steps: false,
+            over: false,
+            trace: None,
+            root: false,
+        }
+    }
+}
+
+impl Shared {
+    fn heard(&self) -> MutexGuard<'_, Heard> {
+        self.heard.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Its end told to its crew, once nobody holds what was heard.
+    fn answered(&self, session: &AiSession, root: Option<Answered>) {
+        if let (Some(crews), Some(how)) = (&self.crews, root) {
+            crews.root_answered(session, how);
+        }
+    }
+
+    /// `commit(next)`: the conversation as it is now, kept and told.
+    fn commit(&self, heard: &mut Heard) {
+        self.talks.save(&heard.session);
+        heard.told.push_back(Told::Session(Box::new(heard.session.clone())));
+    }
+
+    /// What a run that is not over does to what was heard; whether it goes on.
+    fn on(&self, what: impl FnOnce(&Self, &mut Heard)) -> ControlFlow<()> {
+        let mut heard = self.heard();
+        if heard.over {
+            return ControlFlow::Break(());
+        }
+        what(self, &mut heard);
+        drop(heard);
+        (self.wake)();
+        ControlFlow::Continue(())
+    }
+
+    fn tell(&self, event: AgentEvent) -> ControlFlow<()> {
+        self.on(|_, heard| heard.told.push_back(Told::Event(event)))
+    }
+
+    fn now(&self) -> i64 {
+        self.traces.clock().now()
+    }
+
+    /// `finish(token, runSession)`: what was written is kept, and no tool call is left without its result: the real one for a
+    /// call that ran, "interrupted" for the one running, "not run" for the rest. Once a run.
+    fn settled(&self, heard: &mut Heard, stopped: bool) {
+        let mut turns = Vec::new();
+        let partial = kotlin::trim(&heard.words).to_string();
+        if !partial.is_empty() {
+            let mut parts: Vec<Part> = heard.seen.drain(..).map(Part::Activity).collect();
+            parts.push(Part::of_text(&format!("{partial} \u{2026}")));
+            turns.push(ChatTurn::new(Role::Assistant, parts, self.now()));
+        }
+        let last = turns.last().or(heard.session.turns.last());
+        let asked = last.filter(|t| t.role == Role::Assistant).map(|t| t.tool_uses()).unwrap_or_default();
+        if !asked.is_empty() {
+            let answered = asked.into_iter().map(|call| {
+                let ran = heard.ran.iter().rev().find(|r| r.id == call.id);
+                let running = heard.running.as_deref() == Some(call.id.as_str());
+                Part::ToolResult(agent_loop::unanswered(call, ran, running, stopped))
+            });
+            let answered = ChatTurn::new(Role::User, answered.collect(), 0);
+            turns.push(answered);
+        }
+        if !turns.is_empty() {
+            heard.session.turns.extend(turns);
+            self.commit(heard);
+        }
+        heard.over = true;
+        if let Some(trace) = heard.trace.take() {
+            trace.end(stopped);
+        }
+    }
+
+    /// The loop's events, as `respond` collects them.
+    fn event(&self, event: AgentEvent) -> ControlFlow<()> {
+        self.on(|this, heard| {
+            if let Some(trace) = &heard.trace {
+                trace.event(&event);
+            }
+            let now = this.now();
+            match &event {
+                AgentEvent::Text(words) => heard.words += words,
+                AgentEvent::Reasoning(thought) => heard.thought += thought,
+                AgentEvent::Retrying => heard.thought.clear(),
+                AgentEvent::Session(id) => {
+                    heard.session.resume = Some(id.clone());
+                    this.commit(heard);
+                    return;
+                }
+                AgentEvent::ToolRunning(call) => heard.running = Some(call.id.clone()),
+                AgentEvent::ToolDone(result) => {
+                    heard.ran.push(result.clone());
+                    heard.running = None;
+                }
+                AgentEvent::ToolSeen { name, summary } => {
+                    heard.seen.push(Activity { name: name.clone(), summary: summary.clone(), is_error: false });
+                }
+                AgentEvent::Appended(turn) => {
+                    if turn.is_tool_results() {
+                        // A provider may give a later call an id it used before: its answer is not that one's.
+                        heard.ran.clear();
+                    }
+                    let turn = heard.appended(turn.clone());
+                    heard.told.push_back(Told::Event(AgentEvent::Appended(turn.clone())));
+                    heard.session.turns.push(turn);
+                    heard.session.updated_at = now;
+                    this.commit(heard);
+                    return;
+                }
+                AgentEvent::Round { usage, measured, .. } => {
+                    if *measured {
+                        heard.session.context = usage.window();
+                        this.commit(heard);
+                    }
+                }
+                AgentEvent::Done { usage, out_of_steps, .. } => {
+                    heard.session.usage = heard.session.usage.plus(usage);
+                    heard.out_of_steps = *out_of_steps;
+                    this.commit(heard);
+                }
+                AgentEvent::Failed { message, auth, .. } => {
+                    // A model that cannot see, sent a picture, says so in its own words: said plainly.
+                    let shown = heard.session.turns.iter().any(|t| !t.images().is_empty()) && sight::refused(message);
+                    let message = if shown { sight::REFUSED.to_string() } else { message.clone() };
+                    heard.problem = Some(Problem { message, auth: *auth });
+                    return;
+                }
+                AgentEvent::Status(_) | AgentEvent::Notice(_) => {}
+            }
+            heard.told.push_back(Told::Event(event));
+        })
+    }
+}
+
+impl Heard {
+    /// A turn as the conversation keeps it: what Ai thought, and what it did on the provider's side, before what it said.
+    fn appended(&mut self, mut turn: ChatTurn) -> ChatTurn {
+        let assistant = turn.role == Role::Assistant;
+        if assistant {
+            let thought = kotlin::trim(&self.thought).to_string();
+            let mut parts = Vec::new();
+            if !thought.is_empty() {
+                parts.push(Part::Reasoning(Reasoning { text: thought }));
+            }
+            parts.extend(self.seen.iter().cloned().map(Part::Activity));
+            parts.append(&mut turn.parts);
+            turn.parts = parts;
+            self.words.clear();
+            self.thought.clear();
+        }
+        // The person's words a command-line app read meanwhile leave its lines for the answer they lead to.
+        if assistant || turn.is_tool_results() {
+            self.seen.clear();
+        }
+        turn
+    }
+}
+
+/// `tuneCrew(start)`: a Fine Tuning self-study run as a crew, behind the person's switch: its conversation's crew holds it to
+/// Study's profile for its deck, and each run holds the study's claims on the board, so that a sleep, an exam or a worker on
+/// the deck never writes beside it. Let go of as it ends: this run's own claims, never a newer one's.
+struct Studies(Crews, String);
+
+impl Studies {
+    fn begin(crews: &Crews, session: &AiSession, prefs: &AiPrefs) -> Result<Option<Self>, String> {
+        static RUNS: AtomicU64 = AtomicU64::new(0);
+        let deck = session.deck_id.as_deref().filter(|deck| !kotlin::is_blank(deck));
+        let studies = prefs.study_as_crew && matches!(session.mode.as_str(), chat::MODE_STUDY | chat::MODE_PRINCIPLES);
+        let Some(deck) = deck.filter(|_| studies) else { return Ok(None) };
+        if crews.profile_of(&session.id).is_none() {
+            crews.begin(&session.id, &study_claims::tune_profile(deck))?;
+        }
+        let run = RUNS.fetch_add(1, Ordering::Relaxed);
+        let holder = format!("{}#{run}", study_claims::tune_holder(&session.id));
+        crews.job_began(&holder);
+        let held = Self(crews.clone(), holder);
+        let mut board = crews.board().lock().unwrap_or_else(PoisonError::into_inner);
+        let taken = board.look(&held.1, &study_claims::study(deck), &[]);
+        drop(board);
+        taken.map(|()| Some(held))
+    }
+}
+
+impl Drop for Studies {
+    fn drop(&mut self) {
+        self.0.release(&self.1);
+        self.0.job_ended(&self.1);
+    }
+}
+
+/// The run's own thread. However it ends, what it was heard of is settled.
+struct Running {
+    shared: Arc<Shared>,
+    stop: Stop,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let mut heard = self.shared.heard();
+        if heard.over {
+            return;
+        }
+        if thread::panicking() {
+            let message = "Ai's answer broke off in the app itself. What was said so far is kept.".to_string();
+            heard.problem = Some(Problem { message, auth: false });
+        }
+        self.shared.settled(&mut heard, false);
+        let (session, root) = (heard.session.clone(), heard.ended(false));
+        let over = Told::Over { problem: heard.problem.take(), out_of_steps: heard.out_of_steps };
+        heard.told.push_back(over);
+        drop(heard);
+        self.shared.answered(&session, root);
+        (self.shared.wake)();
+    }
+}
+
+/// `windowOf(connection)`: how much its model can read, in tokens.
+#[must_use]
+pub fn window(connection: &AiConnection) -> i32 {
+    let said = connection.window.filter(|w| *w > 0);
+    let local = providers::by_id(Some(&connection.provider)).is_some_and(|p| p.kind == ConnectKind::Local);
+    said.unwrap_or_else(|| context_windows::of(&connection.provider, &connection.model, local))
+}
+
+/// How hard a run thinks and how many rounds of tools it may take, by the conversation's mode (`respond`).
+#[must_use]
+pub fn pace(
+    session: &AiSession,
+    prefs: &AiPrefs,
+    connection: &AiConnection,
+    at_the_table: &str,
+    rounds: Option<usize>,
+) -> (String, usize) {
+    let provider = providers::by_id(Some(&connection.provider));
+    let intensity = TuneIntensity::of(Some(&prefs.tune_intensity));
+    let mode = session.mode.as_str();
+    let usual =
+        if kotlin::is_blank(&prefs.effort) { provider.map_or("", |p| p.default_effort) } else { prefs.effort.as_str() };
+    let effort = match mode {
+        chat::MODE_STUDY | chat::MODE_PRINCIPLES | chat::MODE_REFACTOR | chat::MODE_WRITE | chat::MODE_SEMINAR => {
+            intensity.effort()
+        }
+        chat::MODE_DUEL => strength::effort(at_the_table, provider.map_or(&[][..], |p| p.efforts), usual),
+        _ => usual,
+    };
+    let many = |n: i32| usize::try_from(n).unwrap_or(0);
+    let steps = match mode {
+        chat::MODE_STUDY | chat::MODE_PRINCIPLES | chat::MODE_REFACTOR => many(intensity.steps()),
+        // A book, or an hour's seminar, is many parts, each read up on first.
+        chat::MODE_WRITE | chat::MODE_SEMINAR => many(intensity.steps()) * 2,
+        chat::MODE_TUNE | chat::MODE_PROFILE => many(intensity.questions()) * 3 + 8,
+        chat::MODE_WORLD => MAX_STEPS * 2,
+        chat::MODE_EFFECTS => MAX_STEPS * 3,
+        chat::MODE_DUEL => strength::steps(at_the_table, MAX_STEPS),
+        _ => rounds.unwrap_or(MAX_STEPS),
+    };
+    // A matchup learned with the deck is a second study in the same run: half as many rounds again.
+    let matchup = match mode {
+        _ if session.against_id.is_none() || !chat::DECK_MODES.contains(&mode) => 0,
+        chat::MODE_TUNE => many(intensity.questions()) * 2,
+        _ => many(intensity.steps()) / 2,
+    };
+    (effort.to_string(), steps + matchup)
+}
+
+/// The tools a conversation of `mode` is offered: what its mode closes and what the person turned off left out.
+#[must_use]
+pub fn offered(tools: &[ToolSpec], mode: &str, prefs: &AiPrefs, connection: &AiConnection) -> Vec<ToolSpec> {
+    let claudes = claude_tools::names();
+    let named = |names: &[String], spec: &ToolSpec| names.contains(&spec.name);
+    let open: Vec<ToolSpec> = if mode == chat::MODE_DUEL {
+        // At the table, the table's alone: the rest cost every round thousands of tokens.
+        let table = ai_tools::duel();
+        tools.iter().filter(|t| named(&table, t) && !named(&claudes, t)).cloned().collect()
+    } else {
+        let barred = ai_tools::barred_in(mode);
+        tools.iter().filter(|t| !named(&barred, t) && !named(&claudes, t)).cloned().collect()
+    };
+    tool_tiers::offered(&open, prefs, Some(connection)).into_iter().cloned().collect()
+}
+
+impl Running {
+    fn all(self, begin: Begin) {
+        // Whether it was stopped is known by its end: nothing is told after a stop.
+        let _ = match begin.work.clone() {
+            Work::Answer | Work::Correction => self.answer(begin),
+            Work::Summary { focus } => self.compact(begin, focus.as_deref()),
+            Work::Fresh => self.fresh(begin),
+        };
+    }
+
+    /// `respond(…)`'s job.
+    fn answer(&self, begin: Begin) -> ControlFlow<()> {
+        let Begin { session, connection, prefs, mut model, tools, mut runner, desk, strength, rounds, work, .. } =
+            begin;
+        // A correction at the table looks and talks: it moves, peeks and watches nothing.
+        let words_only = work == Work::Correction && session.mode == chat::MODE_DUEL;
+        let budget = if model.runs_own_loop() { 0 } else { window(&connection) };
+        let crews = self.shared.crews.clone();
+        let _studies = match crews.as_ref().map(|crews| Studies::begin(crews, &session, &prefs)) {
+            Some(Err(why)) => {
+                let message = format!("The study waits: {why}.");
+                return self.shared.on(|_, heard| heard.problem = Some(Problem { message, auth: false }));
+            }
+            Some(Ok(studies)) => studies,
+            None => None,
+        };
+        let profile = crews.as_ref().and_then(|crews| crews.profile_of(&session.id));
+        if let Some(crews) = &crews {
+            // Working time on its crew's clock.
+            crews.root_busy(&session.id);
+        }
+        let rounds = profile.as_ref().map(|p| usize::try_from(p.sanitised().root_rounds()).unwrap_or(0)).or(rounds);
+        let (effort, steps) = pace(&session, &prefs, &connection, &strength, rounds);
+        if budget > 0 {
+            self.summarised(&connection, &mut *model, &*desk, &tools, budget, None)?;
+        }
+        // Set once: the same advisor on every later request of the conversation.
+        let answered = session.turns.iter().any(|t| t.role == Role::Assistant);
+        let priced = |m: &str| prices::of_connection(&connection.provider, connection.base_url.as_deref(), m).is_some();
+        let advisor = advisor::offer(
+            (&connection.provider, &connection.model),
+            &connection.advisor,
+            session.advisor.as_deref(),
+            &session.mode,
+            answered,
+            &priced,
+        );
+        if advisor.is_some() && advisor != session.advisor {
+            self.shared.on(|shared, heard| {
+                heard.session.advisor.clone_from(&advisor);
+                shared.commit(heard);
+            })?;
+        }
+        let ready = self.shared.heard().session.clone();
+        let words = ai_tools::duel_words();
+        let mut open = offered(&tools, &session.mode, &prefs, &connection);
+        open.retain(|t| !words_only || words.contains(&t.name));
+        // A crew's root is offered what its profile lets it reach: nothing outward where that tier is off, nothing that brings
+        // outside words in where it reads from inside alone. The host refuses the rest besides.
+        open.retain(|t| profile.as_ref().is_none_or(|p| p.offers_outward(t, &prefs, Some(&connection))));
+        let mut request = TurnRequest::new(&ready.system, self.shared.talks.hydrated(ready.sent()), open);
+        request.model.clone_from(&connection.model);
+        request.effort = effort;
+        request.resume = ready.resume;
+        request.server_web = profile.as_ref().map_or_else(
+            || tool_tiers::server_web(&prefs, Some(&connection)),
+            |profile| profile.server_web(&prefs, Some(&connection)),
+        );
+        request.advisor = advisor;
+
+        let mode = if session.mode.is_empty() { chat::MODE_CHAT } else { &session.mode };
+        self.traced(mode, &session.id, &connection)?;
+        let clock = self.shared.traces.clock();
+        let (inbox, waits) = (self.shared.clone(), self.stop.clone());
+        let mut agent = AgentLoop {
+            max_steps: steps,
+            now: Box::new(move || clock.now()),
+            sleep: Box::new(move |ms| {
+                // One stopped meanwhile finds it out at its next word.
+                let _ = waits.wait(Duration::from_millis(u64::try_from(ms).unwrap_or(0)));
+            }),
+            budget,
+            inbox: Some(Box::new(move || {
+                let heard = inbox.heard();
+                if heard.over { Vec::new() } else { inbox.inbox.take() }
+            })),
+            ..AgentLoop::default()
+        };
+        let mut model = Unstopped { model: &mut *model, shared: &self.shared };
+        let root = (crews.as_ref(), session.id.as_str(), &connection);
+        let mut emit = |event| self.root_event(root, event);
+        if words_only {
+            let refusal = |_: &str| {
+                "A correction is a word to the player: it moves, peeks and watches nothing on the table.".into()
+            };
+            let mut runner = Looking { runner: &mut *runner, open: words, refusal: &refusal, heard: &mut |_, _| {} };
+            return agent.run(&mut model, &mut runner, &request, &mut emit);
+        }
+        agent.run(&mut model, &mut *runner, &request, &mut emit)
+    }
+
+    /// An event of a conversation's own run, with what its crew hears of it.
+    fn root_event(
+        &self,
+        (crews, session, connection): (Option<&Crews>, &str, &AiConnection),
+        event: AgentEvent,
+    ) -> ControlFlow<()> {
+        let Some(crews) = crews else { return self.shared.event(event) };
+        let mut spent = None;
+        match &event {
+            // The provider's own web, or a command-line app's own reach, never passes through the app: the root that ran it is
+            // tainted by it, as an agent offered the provider's web is from its start.
+            AgentEvent::ToolSeen { name, summary } if taint::provider_reads(name) => {
+                let source = format!("{}: {name} {summary}", taint::PROVIDER_WEB);
+                let source = one_line::of(&source, one_line::MAX, false);
+                if let Err(why) = crews.reviews().outside().taint(session, ROOT, &[source]) {
+                    // What it writes after would be taken for its own: it goes no further.
+                    let message = format!("What it read from outside could not be written down. {why}");
+                    self.shared.event(AgentEvent::Failed { message, auth: false, retryable: true })?;
+                    return ControlFlow::Break(());
+                }
+            }
+            AgentEvent::Round { usage, .. } => spent = Some(usage.clone()),
+            _ => {}
+        }
+        self.shared.event(event)?;
+        // It spends from its crew's budget, read before its next tool: here, never on a thread of its own.
+        match spent.map(|spent| crews.root_spent(session, &spent, connection, &self.stop)) {
+            Some(Err(_)) => ControlFlow::Break(()),
+            _ => ControlFlow::Continue(()),
+        }
+    }
+
+    fn traced(&self, mode: &str, session: &str, connection: &AiConnection) -> ControlFlow<()> {
+        let trace = self.shared.traces.begin(mode, session, connection);
+        self.shared.on(|_, heard| heard.trace = Some(trace))
+    }
+
+    /// `startFresh()`'s job. A command-line app keeps its own history, which nothing here can sum up.
+    fn fresh(&self, begin: Begin) -> ControlFlow<()> {
+        let Begin { session, connection, mut model, .. } = begin;
+        let summary = if model.runs_own_loop() || session.turns.is_empty() {
+            None
+        } else {
+            let from = usize::try_from(session.summarized).unwrap_or(0);
+            self.summary(&session, &connection, &mut *model, (from, session.turns.len()), None)?
+        };
+        self.shared.on(|_, heard| heard.told.push_back(Told::Summed(summary)))
+    }
+
+    /// `compactNow(focus)`'s job.
+    fn compact(&self, begin: Begin, focus: Option<&str>) -> ControlFlow<()> {
+        let Begin { session, connection, mut model, tools, desk, .. } = begin;
+        if model.runs_own_loop() {
+            let provider = providers::by_id(Some(&connection.provider)).map_or("The command-line app", |p| p.label);
+            return self
+                .shared
+                .tell(AgentEvent::Notice(format!("{provider} keeps its own history and compacts it itself.")));
+        }
+        self.summarised(
+            &connection,
+            &mut *model,
+            &*desk,
+            &tools,
+            window(&connection),
+            Some(focus.unwrap_or_default()),
+        )?;
+        let summarised = self.shared.heard().session.summarized;
+        self.shared.tell(AgentEvent::Notice(if summarised > session.summarized {
+            format!("The start of the conversation was summarised: {summarised} messages in a few paragraphs.")
+        } else {
+            "There was not enough to summarise yet.".to_string()
+        }))
+    }
+
+    /// `summarizedIfLong(…)`: the conversation's oldest turns folded into a summary the model writes, once they no longer fit;
+    /// or now, with `forced`: what the person asked that it keep, if anything.
+    fn summarised(
+        &self,
+        connection: &AiConnection,
+        model: &mut dyn ModelBackend,
+        desk: &dyn Desk,
+        tools: &[ToolSpec],
+        budget: i32,
+        forced: Option<&str>,
+    ) -> ControlFlow<()> {
+        let session = self.shared.heard().session.clone();
+        let sent = session.sent();
+        // What the provider counted last, and the newest turns since, where there is a count.
+        let used = if session.context > 0 {
+            let newest = &sent[sent.len().saturating_sub(2)..];
+            i32::try_from(session.context).unwrap_or(i32::MAX).saturating_add(compaction::estimate("", newest, &[]))
+        } else {
+            compaction::estimate(&session.system, &sent, tools)
+        };
+        if forced.is_none() && f64::from(used) <= f64::from(budget) * compaction::SUMMARIZE_AT {
+            return ControlFlow::Continue(());
+        }
+        // As `toInt()` cuts it: a window is far within an `Int`.
+        let most = (f64::from(budget) * 0.3) as i32;
+        let keep = if forced.is_some() { most.min(used / 4) } else { most };
+        let from = usize::try_from(session.summarized).unwrap_or(0);
+        let Some(cut) = compaction::cut_at(&session.turns, keep, from).filter(|cut| *cut > from) else {
+            return ControlFlow::Continue(());
+        };
+        let Some(summary) = self.summary(&session, connection, model, (from, cut), forced)? else {
+            return ControlFlow::Continue(());
+        };
+        let standing = desk.standing(&session);
+        self.shared.on(|shared, heard| {
+            heard.session.summary = summary + &standing;
+            heard.session.summarized = i32::try_from(cut).unwrap_or(i32::MAX);
+            heard.session.context = 0;
+            shared.commit(heard);
+        })
+    }
+
+    /// `summarise(…)`: the turns `from..to` with what was summarised before, in the model's own words, a piece at a time with
+    /// the summary carried along; none when a piece could not be, rather than one with a hole in it.
+    fn summary(
+        &self,
+        session: &AiSession,
+        connection: &AiConnection,
+        model: &mut dyn ModelBackend,
+        (from, to): (usize, usize),
+        focus: Option<&str>,
+    ) -> ControlFlow<(), Option<String>> {
+        const DOING: &str = "Summarising the start of this conversation to fit";
+        let status = |words: String| self.shared.tell(AgentEvent::Status(words));
+        status(DOING.to_string())?;
+        let keep = focus.map(kotlin::trim).filter(|f| !f.is_empty());
+        let keep = keep.map(|f| format!("\n\nThe person asked that the summary keep: {f}")).unwrap_or_default();
+        let pieces = compaction::chunks(&session.turns[from.min(to)..to], compaction::TRANSCRIPT_MAX);
+        let mut carried = kotlin::trim(&session.summary).to_string();
+        for (n, piece) in pieces.iter().enumerate() {
+            if pieces.len() > 1 {
+                status(format!("{DOING} ({} of {})", n + 1, pieces.len()))?;
+            }
+            let earlier =
+                if kotlin::is_blank(&carried) { String::new() } else { format!("Summary so far: {carried}\n\n") };
+            let lines = compaction::transcript(piece, compaction::TRANSCRIPT_MAX);
+            let ask =
+                ChatTurn::user(&format!("{}{keep}\n\n{earlier}{lines}", compaction::SUMMARY_ASK), None, 0, Vec::new());
+            let mut request = TurnRequest::new(&session.system, vec![ask], Vec::new());
+            request.model.clone_from(&connection.model);
+            request.effort = "low".to_string();
+            // A run of its own in the traces: a summary costs time and tokens too.
+            self.traced("compact", &session.id, connection)?;
+            let mut said = String::new();
+            model.turn(&request, None, &mut |event| {
+                self.shared.on(|shared, heard| {
+                    if let Some(trace) = &heard.trace {
+                        trace.turn_event(&event);
+                    }
+                    let BackendEvent::Finished { turn, usage, text, .. } = event else { return };
+                    said = turn.map(|t| t.text()).filter(|t| !kotlin::is_blank(t)).unwrap_or(text);
+                    if let Some(usage) = usage {
+                        heard.session.usage = heard.session.usage.plus(&priced(usage, &heard.session, connection));
+                        shared.commit(heard);
+                    }
+                })
+            })?;
+            self.shared.on(|_, heard| {
+                if let Some(trace) = heard.trace.take() {
+                    trace.end(false);
+                }
+            })?;
+            if kotlin::is_blank(&said) {
+                status(String::new())?;
+                return ControlFlow::Continue(None);
+            }
+            carried = kotlin::trim(&said).to_string();
+        }
+        status(String::new())?;
+        ControlFlow::Continue(Some(carried).filter(|c| !c.is_empty()))
+    }
+}
+
+/// A model that is not asked once the run was stopped, as in the wait before another try.
+struct Unstopped<'a> {
+    model: &'a mut dyn ModelBackend,
+    shared: &'a Shared,
+}
+
+impl ModelBackend for Unstopped<'_> {
+    fn runs_own_loop(&self) -> bool {
+        self.model.runs_own_loop()
+    }
+
+    fn takes_queue_mid_run(&self) -> bool {
+        self.model.takes_queue_mid_run()
+    }
+
+    fn turn(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        if self.shared.heard().over {
+            return ControlFlow::Break(());
+        }
+        self.model.turn(request, inbox, emit)
+    }
+}
+
+/// What a summary spent, priced when the conversation's own rounds are: unpriced beside them it would count as nothing.
+fn priced(mut usage: Usage, session: &AiSession, connection: &AiConnection) -> Usage {
+    if usage.cost_usd.is_none() && session.usage.cost_usd.is_some() {
+        let price = prices::of_connection(&connection.provider, connection.base_url.as_deref(), &connection.model);
+        usage.cost_usd = price.map(|p| prices::cost(p, &usage));
+    }
+    usage
+}

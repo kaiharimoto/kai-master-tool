@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardLibrary
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardPreset
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperPaths
+import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSet
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
@@ -186,6 +187,126 @@ class MappersTest {
             back.deletePreset(saved[1].id)?.join()
             assertEquals(listOf("Negates"), back.presets.presets.map { it.name })
         }
+    }
+
+    /**
+     * B430: presets and a suite that are there and cannot be read as the deck is opened show as none; a change made then is
+     * refused and said while they cannot be read, and is made to what they hold once they can.
+     */
+    @Test
+    fun aChangeIsNeverWrittenOverPresetsOrASuiteThatCouldNotBeRead() = runBlocking {
+        val nobodys = File("/proc/self/mem")
+        if (!nobodys.exists()) return@runBlocking
+        val effects = dir()
+        val m = opened(effects)
+        withContext(Dispatchers.Main) {
+            m.savePreset("Negates")?.join()
+            m.putSet(StressSet(listOf(STONE)))?.join()
+        }
+        val files = listOf(MapperPaths.presets("pond"), MapperPaths.suite("pond")).map { File(effects, it) }
+        val held = files.map { it.readText() }
+        files.forEach { f ->
+            f.renameTo(File(f.path + ".aside"))
+            Files.createSymbolicLink(f.toPath(), nobodys.toPath())
+        }
+        val back = opened(effects)
+        withContext(Dispatchers.Main) {
+            assertEquals(emptyList(), back.presets.presets)
+            back.savePreset("Bodies")?.join()
+            assertTrue("nothing was written" in back.said.orEmpty(), back.said)
+            assertEquals(emptyList(), back.presets.presets, "what was not kept is not shown as kept")
+            back.said = null
+            back.putSet(StressSet(listOf(FROG)))?.join()
+            assertTrue("nothing was written" in back.said.orEmpty(), back.said)
+            assertEquals(emptyList(), back.suite.sets)
+        }
+        files.forEach { f ->
+            assertTrue(Files.isSymbolicLink(f.toPath()), "${f.name} is as it was")
+            f.delete()
+            File(f.path + ".aside").renameTo(f)
+        }
+        assertEquals(held, files.map { it.readText() })
+        withContext(Dispatchers.Main) {
+            back.savePreset("Bodies")?.join()
+            back.putSet(StressSet(listOf(FROG)))?.join()
+            assertEquals(listOf("Negates", "Bodies"), back.presets.presets.map { it.name })
+            assertEquals(2, back.suite.sets.size)
+        }
+        assertEquals(listOf("Negates", "Bodies"), opened(effects).presets.presets.map { it.name })
+        // One this version cannot read is left as it is too.
+        files.forEach { it.writeText("{ not this version's") }
+        val old = opened(effects)
+        withContext(Dispatchers.Main) {
+            old.savePreset("Mine")?.join()
+            old.putSet(StressSet(listOf(FROG)))?.join()
+            assertTrue("cannot read what it says" in old.said.orEmpty(), old.said)
+        }
+        assertEquals(listOf("{ not this version's", "{ not this version's"), files.map { it.readText() })
+    }
+
+    /** Critic A's: two changes on their way when the file cannot be read: neither is shown as kept afterwards. */
+    @Test
+    fun twoChangesNeitherKeptAreNotShown() = runBlocking {
+        val nobodys = File("/proc/self/mem")
+        if (!nobodys.exists()) return@runBlocking
+        val effects = dir()
+        val m = opened(effects)
+        withContext(Dispatchers.Main) { m.savePreset("Negates")?.join() }
+        val f = File(effects, MapperPaths.presets("pond"))
+        f.renameTo(File(f.path + ".aside"))
+        Files.createSymbolicLink(f.toPath(), nobodys.toPath())
+        withContext(Dispatchers.Main) {
+            val a = m.savePreset("One")
+            val b = m.savePreset("Two")
+            a?.join()
+            b?.join()
+            assertEquals(listOf("Negates"), m.presets.presets.map { it.name })
+        }
+    }
+
+    /** Critic A's: a change that cannot be written (a full disk) is not shown as kept, and is said. */
+    @Test
+    fun aPresetThatCannotBeWrittenIsNotShownAsKept() = runBlocking {
+        val effects = dir()
+        val m = opened(effects)
+        withContext(Dispatchers.Main) { m.savePreset("Negates")?.join() }
+        val f = File(effects, MapperPaths.presets("pond"))
+        // What it is written through cannot be written: a folder stands in its place.
+        val inTheWay = File(f.parentFile, ".${f.name}.tmp")
+        assertTrue(inTheWay.mkdirs())
+        withContext(Dispatchers.Main) {
+            m.said = null
+            m.savePreset("One")?.join()
+            assertEquals(listOf("Negates"), m.presets.presets.map { it.name })
+            assertTrue("could not be written" in m.said.orEmpty(), m.said)
+            assertTrue(inTheWay.delete())
+            m.savePreset("Two")?.join()
+            assertEquals(listOf("Negates", "Two"), m.presets.presets.map { it.name })
+        }
+        assertEquals(listOf("Negates", "Two"), opened(effects).presets.presets.map { it.name })
+    }
+
+    /** B439: what a sync brings while a run goes on is put together with what the run made, never written over. */
+    @Test
+    fun whatASyncBringsDuringARunIsKeptWithWhatTheRunMade() = runBlocking {
+        val effects = dir()
+        val m = opened(effects)
+        assertNotNull(withContext(Dispatchers.Main) { m.startStarters(deck, kit) }).join()
+        val f = File(effects, MapperPaths.library("pond", true))
+        val mine = assertNotNull(BoardLibrary.decode(f.readText()))
+        assertEquals(mine, withContext(Dispatchers.Main) { m.sides.getValue(true).library }, "what is held is what the file says")
+        val theirs = mine.copy(boards = mine.boards + mine.boards.first().copy(key = "zz-their-board"))
+        val job = withContext(Dispatchers.Main) {
+            val run = m.startHands(deck, kit, 40, 3L, true)
+            f.writeText(theirs.encode())
+            m.reload()
+            run
+        }
+        assertNotNull(job).join()
+        val kept = assertNotNull(BoardLibrary.decode(f.readText()))
+        assertTrue("zz-their-board" in kept.byKey, "the other device's board")
+        assertTrue(mine.boards.all { it.key in kept.byKey } && kept.boards.size > theirs.boards.size, "ours, and what the run found")
+        withContext(Dispatchers.Main) { assertTrue("zz-their-board" in m.sides.getValue(true).library.byKey, "on the page too") }
     }
 
     @Test

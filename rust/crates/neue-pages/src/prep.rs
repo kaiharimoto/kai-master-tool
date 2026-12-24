@@ -70,8 +70,6 @@ impl Tab {
 
 /// `ALL_VERSIONS`: the version filter's word for none.
 pub const ALL_VERSIONS: &str = "*";
-/// What an event is called until it is given its name.
-pub const NEW_EVENT: &str = "New event";
 /// `EventOdds.read`'s draws.
 const DRAWS: i32 = 4_000;
 
@@ -171,8 +169,13 @@ impl<K, V> Default for Memo<K, V> {
 }
 
 /// The document, and what is worked out from it.
+#[allow(clippy::struct_excessive_bools)] // Each a fact of the document or the page, read alone.
 pub struct Prep {
     doc: PrepDoc,
+    /// The document kept could not be read: nothing is written over it.
+    unread: bool,
+    /// The last write failed, and the person was told.
+    failed: bool,
     /// A typed change is still to be written, and whether the window was told since it was made.
     typed: bool,
     told: bool,
@@ -195,10 +198,13 @@ pub struct Prep {
 
 impl Held for Prep {
     fn make(app: &App) -> Self {
-        let read = app.library.as_ref().and_then(|library| prefs::prep(library).ok());
-        let doc = read.map_or_else(|| neue_core::kotlinx::constant("{}"), |read| read.value);
+        let read = app.library.as_ref().map(prefs::prep);
+        let unread = matches!(read, Some(Err(_)));
+        let doc = read.and_then(Result::ok).map_or_else(|| neue_core::kotlinx::constant("{}"), |read| read.value);
         Prep {
             doc,
+            unread,
+            failed: false,
             typed: false,
             told: false,
             tab: Tab::Plan,
@@ -253,8 +259,18 @@ impl Prep {
 
     fn write(&mut self, app: &mut App) {
         self.typed = false;
+        if self.unread {
+            app.note("Prep could not be read, so nothing is written over it. Open the app again to go on");
+            return;
+        }
         if let Some(Err(why)) = app.library.as_ref().map(|library| prefs::save_prep(library, &self.doc)) {
-            app.note(format!("Prep was not saved: {why:?}"));
+            // Said once, and still owed where only the disk refused it: the window tries again.
+            if !std::mem::replace(&mut self.failed, true) {
+                app.note(format!("Prep was not saved: {why}"));
+            }
+            (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
+        } else {
+            self.failed = false;
         }
     }
 
@@ -271,14 +287,11 @@ impl Prep {
     /// `newEvent`: a fortnight out, on the web and the deck in view.
     pub fn new_event(&mut self, app: &mut App) {
         let today = prep_plan::epoch_day(Some(&self.today())).unwrap_or(0);
-        // Never on the field of another event: a deck written on the one would be on the other too. That field can still be
-        // chosen by its name.
-        let taken = |id: &str| self.doc.events.iter().any(|e| e.web_id.as_deref() == Some(id));
-        let web = app.held::<Webs>().and_then(|webs| webs.selected().filter(|w| !taken(&w.id)).cloned());
+        let web = app.held::<Webs>().and_then(|webs| webs.selected().cloned());
         let starred = web.as_ref().and_then(|w| w.entries.iter().find(|e| e.mine)).map(|e| e.deck_id.clone());
         let event = PrepEvent {
             id: self.new_id("ev"),
-            name: NEW_EVENT.to_string(),
+            name: "New event".to_string(),
             date: prep_plan::iso_of(today + 14),
             web_id: web.map(|w| w.id),
             deck_id: starred.or_else(|| app.builder.deck_id.clone()),
@@ -301,11 +314,6 @@ impl Prep {
     /// `log(game)`: a game kept, with the opponent's list as it is now (`withOpponentCards`), so it is found again later.
     pub fn log(&mut self, app: &mut App, game: TestGame) {
         let game = with_opponent_cards(app, game);
-        self.commit(app, self.doc.record(game), false);
-    }
-
-    /// A game taken out a moment ago, back as it was kept.
-    pub fn put_back_game(&mut self, app: &mut App, game: TestGame) {
         self.commit(app, self.doc.record(game), false);
     }
 
@@ -402,14 +410,7 @@ impl Prep {
         self.odds.of(self.odds_key(app, id, web, event, version), || {
             let games = self.ledger(app, id, web).of_version(version);
             let entries = web.map(|w| w.entries.as_slice()).unwrap_or_default();
-            let mut read = event_odds::read(&games, entries, event, id, deck.map(|d| d.entry.name.as_str()), DRAWS);
-            // A deck no game was played against is known to the games by its id alone: it is said by its name.
-            if let Some(step) = read.next.as_mut().filter(|step| step.name == step.opponent)
-                && let Some(deck) = app.held::<Webs>().and_then(|webs| webs.deck(&step.opponent))
-            {
-                step.name.clone_from(&deck.entry.name);
-            }
-            read
+            event_odds::read(&games, entries, event, id, deck.map(|d| d.entry.name.as_str()), DRAWS)
         })
     }
 
@@ -475,7 +476,8 @@ impl Prep {
                 .filter_map(|(id, text)| {
                     let replay = DuelCodec::decode(&text)?;
                     let blank = neue_core::kotlin::is_blank(&replay.name);
-                    let steps = replay.entries.iter().filter(|e| e.seat.is_some()).count();
+                    // Every step, the deal's own included, as a review counts them.
+                    let steps = replay.entries.len();
                     let name = if blank { "Untitled duel".to_string() } else { replay.name };
                     Some((id, name, i32::try_from(steps).unwrap_or(i32::MAX)))
                 })
@@ -571,7 +573,7 @@ fn records(app: &App) -> Vec<Record> {
 
 /// The `.json` files of one of the preview's own folders, by their names, and what each says; one that cannot be read is
 /// passed by.
-pub(crate) fn files(app: &App, dir: &str) -> Vec<(String, String)> {
+pub fn files(app: &App, dir: &str) -> Vec<(String, String)> {
     let Some(root) = &app.folder else { return Vec::new() };
     let mut names = root.files(dir).unwrap_or_default();
     names.sort();

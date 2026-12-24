@@ -63,6 +63,54 @@ fn card(window: &Window, section: &str, at: usize) -> CardId {
     cards[at]
 }
 
+/// What is wrong with the board on a tablet `wide` by `tall` dp: a Side Deck card cut, or a switch short, off the window or
+/// over the cards.
+fn board_faults(wide: i32, tall: i32) -> Vec<String> {
+    let window = over(Form::Tablet, (wide * 2, tall * 2), 2.0, 1);
+    let at = |name: &str| window.hands.page.press_at(name).unwrap_or_default().map(|v| v / 2.0);
+    let first = at("siding:card:main:0");
+    let mut out = Vec::new();
+    for i in 0..15 {
+        let card = at(&format!("siding:card:side:{i}"));
+        if (card[2] - card[0] - (first[2] - first[0])).abs() > 1.0 || card[2] > wide as f32 {
+            out.push(format!(
+                "{wide} x {tall}: card {i} of the Side Deck at {card:?}, one of the Main Deck at {first:?}"
+            ));
+        }
+    }
+    for name in ["groups", "arranged:0", "arranged:1", "arranged:2", "extra"] {
+        let switch = at(&format!("siding:{name}"));
+        if switch[3] - switch[1] < 27.5 || switch[2] > wide as f32 || switch[3] > first[1] + 0.5 {
+            out.push(format!("{wide} x {tall}: {name} at {switch:?}, the first card at {first:?}"));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_tablet_s_board_shows_the_whole_side_deck_and_its_switches_clear_of_the_cards_at_every_width() {
+    let sizes = (760..=1_320).step_by(20).flat_map(|wide| [(wide, 800), (wide, 1_280)]);
+    let out: Vec<String> = sizes.flat_map(|(wide, tall)| board_faults(wide, tall)).collect();
+    assert!(out.is_empty(), "{} wrong:\n{}", out.len(), out.join("\n"));
+}
+
+#[test]
+fn the_coverage_is_reached_and_offers_each_plan_on_a_phone_either_way_up() {
+    for (size, tall) in [((1080, 1920), true), ((1920, 1080), false)] {
+        let mut window = over(Form::Phone { tall }, size, 3.0, 1);
+        window.hands.app.with(|webs: &mut Webs, _| webs.editor.selected = Some("coverage".to_string()));
+        window.settled();
+        let mut left = vec!["siding:choose", "siding:plan:0", "siding:plan:1"];
+        for step in 0..200 {
+            window.hands.app.scrolls.insert("scroll:siding:body".to_string(), step as f32 * 60.0);
+            window.hands.lay_out();
+            let whole = |at: [f32; 4]| at[3] - at[1] > 100.0 && at[2] - at[0] > 150.0 && at[2] <= size.0 as f32;
+            left.retain(|name| !window.hands.page.press_at(name).is_some_and(whole));
+        }
+        assert!(left.is_empty(), "{size:?}: {left:?} never stands whole");
+    }
+}
+
 #[test]
 fn a_deck_never_saved_is_asked_to_be_saved_and_then_sided() {
     let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
@@ -97,20 +145,6 @@ fn a_card_is_sided_out_and_in_for_the_turn_chosen_and_kept_in_the_deck() {
     // The deck itself is as it was.
     let deck = window.deck(&window.ids()[0]).entry.deck;
     assert_eq!((deck.main.len(), deck.side.len()), (40, 15));
-}
-
-#[test]
-fn the_deck_stays_where_it_is_as_the_first_card_is_sided() {
-    let mut window = siding(3);
-    for turn in 0..2 {
-        window.click(&format!("siding:turn:{turn}"));
-        let places = |window: &Window| ["siding:card:main:0", "siding:card:side:0"].map(|card| window.at(card));
-        let stood = places(&window);
-        window.click("siding:card:main:0");
-        assert_eq!(places(&window), stood, "the next click finds the card it was meant for");
-        window.click("siding:card:side:0");
-        assert_eq!(places(&window), stood);
-    }
 }
 
 #[test]
@@ -467,16 +501,22 @@ fn an_opponent_made_here_is_renamed_linked_to_a_deck_and_removed() {
     says(&window, "Decklist: A clock of mine");
     window.click("siding:unlink");
     assert_eq!(kept(&window).by_id(Some("m-river")).and_then(|m| m.deck_id.clone()), None);
+    let place = kept(&window).matchups.iter().position(|m| m.id == "m-river").expect("the matchup");
     window.click("siding:remove");
     window.settled();
     assert!(kept(&window).by_id(Some("m-river")).is_none());
     silent(&window, "vs River Clock");
-    // And back, off the note that said so.
-    if window.has("shell:note") {
-        window.click("shell:note");
-        window.settled();
-        assert_eq!(kept(&window).by_id(Some("m-river")), Some(&now));
-    }
+    // And back, off the note that said so, among the plans that came from another device since (B333).
+    let me = window.ids()[0].clone();
+    let mut came = kept(&window);
+    came.matchups.push(Matchup { id: "m-elsewhere".into(), name: "Elsewhere".into(), ..Matchup::default() });
+    let kept_so = window.hands.app.with(|webs: &mut Webs, app| webs.save_siding(app, &me, &came));
+    kept_so.expect("kept");
+    window.settled();
+    window.click("shell:note");
+    window.settled();
+    came.matchups.insert(place, now);
+    assert_eq!(kept(&window), came);
 }
 
 #[test]

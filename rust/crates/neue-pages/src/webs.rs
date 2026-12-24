@@ -6,6 +6,7 @@
 //! A deck's siding is in its own payload. An edit to the plan of the deck on the builder is written into the builder's copy
 //! as well, or its next save would write the old plan back.
 
+use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::deck::deck_groups_codec;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
@@ -81,6 +82,7 @@ impl Default for Editor {
 
 /// The webs, and the saved decks as they were last read.
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // Each is a fact of its own, read alone.
 pub struct Webs {
     library: WebLibrary,
     /// Every saved deck, a web's or not, the last changed first.
@@ -99,13 +101,23 @@ pub struct Webs {
     from: Option<Stamp>,
     /// How many times the webs or the decks were made anew here: what is worked out from them is worked out again then.
     pub revision: u64,
+    /// The webs kept could not be read: nothing is written over them.
+    unread: bool,
+    /// The last write failed, and the person was told.
+    failed: bool,
+    /// A web's typed name or notes are still to be written, and whether the window was told since they were.
+    typed: bool,
+    told: bool,
 }
 
 impl Held for Webs {
     fn make(app: &App) -> Self {
         let mut webs = Webs::default();
-        webs.library =
-            app.library.as_ref().and_then(|l| prefs::webs(l).ok()).map(|read| read.value).unwrap_or_default();
+        match app.library.as_ref().map(prefs::webs) {
+            Some(Ok(read)) => webs.library = read.value,
+            Some(Err(_)) => webs.unread = true,
+            None => {}
+        }
         webs.reread(app);
         webs
     }
@@ -174,10 +186,32 @@ impl Webs {
     }
 
     fn commit(&mut self, app: &mut App, next: WebLibrary) {
+        if self.hold(app, next) {
+            self.write(app);
+        }
+    }
+
+    /// The webs are `next` from now on, not written yet; not where those kept could not be read.
+    fn hold(&mut self, app: &mut App, next: WebLibrary) -> bool {
+        if self.unread {
+            app.note("The webs could not be read, so nothing is written over them. Open the app again to go on");
+            return false;
+        }
         self.library = next;
         self.revision += 1;
+        true
+    }
+
+    fn write(&mut self, app: &mut App) {
+        self.typed = false;
         if let Some(Err(why)) = app.library.as_ref().map(|library| prefs::save_webs(library, &self.library)) {
-            app.note(format!("The webs were not saved: {why:?}"));
+            // As Prep's: said once, and still owed where only the disk refused it.
+            if !std::mem::replace(&mut self.failed, true) {
+                app.note(format!("The webs were not saved: {why}"));
+            }
+            (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
+        } else {
+            self.failed = false;
         }
     }
 
@@ -188,6 +222,32 @@ impl Webs {
         web.updated_at_epoch_ms = now();
         let next = self.library.clone().with_web(web);
         self.commit(app, next);
+    }
+
+    /// `adopt`: a web as another device last saved it, in place of this device's or beside the rest.
+    pub(crate) fn adopt(&mut self, app: &mut App, web: DeckWeb) {
+        let next = self.library.clone().with_web(web);
+        self.commit(app, next);
+    }
+
+    /// `forget`: a web another device deleted, gone here too. Its decks stay in the library.
+    pub(crate) fn forget(&mut self, app: &mut App, id: &str) {
+        if self.library.by_id(Some(id)).is_some() {
+            let next = self.library.clone().remove(id);
+            self.commit(app, next);
+        }
+    }
+
+    /// The same for what is typed, written a moment after the last key ([`keep_typed`]): each write waits for the disk four
+    /// times.
+    fn edit_typed(&mut self, app: &mut App, id: &str, change: impl FnOnce(DeckWeb) -> DeckWeb) {
+        let Some(web) = self.library.by_id(Some(id)).cloned() else { return };
+        let mut web = change(web);
+        web.updated_at_epoch_ms = now();
+        let next = self.library.clone().with_web(web);
+        if self.hold(app, next) {
+            (self.typed, self.told) = (true, false);
+        }
     }
 
     /// `create`: a new web, opened.
@@ -206,12 +266,12 @@ impl Webs {
 
     /// `rename`.
     pub fn rename(&mut self, app: &mut App, web: &str, name: &str) {
-        self.edit(app, web, |w| DeckWeb { name: name.to_string(), ..w });
+        self.edit_typed(app, web, |w| DeckWeb { name: name.to_string(), ..w });
     }
 
     /// `setNotes`.
     pub fn set_notes(&mut self, app: &mut App, web: &str, notes: &str) {
-        self.edit(app, web, |w| DeckWeb { notes: notes.to_string(), ..w });
+        self.edit_typed(app, web, |w| DeckWeb { notes: notes.to_string(), ..w });
     }
 
     /// `star`: a deck of the web marked as one of the person's own.
@@ -221,7 +281,12 @@ impl Webs {
 
     /// `share`: a deck's share of the field, the person's own number.
     pub fn share(&mut self, app: &mut App, web: &str, deck: &str, share: Option<i32>) {
-        self.edit(app, web, |w| w.shared(deck, share, Some(deck_web::SOURCE_HAND)));
+        self.share_from(app, web, deck, share, Some(deck_web::SOURCE_HAND));
+    }
+
+    /// The same with where the number came from, when that was said.
+    pub(crate) fn share_from(&mut self, app: &mut App, web: &str, deck: &str, share: Option<i32>, from: Option<&str>) {
+        self.edit(app, web, |w| w.shared(deck, share, from));
     }
 
     /// `move`.
@@ -277,6 +342,9 @@ impl Webs {
     pub fn remove(&mut self, app: &mut App, web: &str, deck: &str) -> Kept<()> {
         self.edit(app, web, |w| w.without(deck));
         let gone = forget(app, deck);
+        if gone.is_ok() {
+            library::gone(app, deck);
+        }
         self.reread(app);
         gone
     }
@@ -291,7 +359,17 @@ impl Webs {
         let next = self.library.clone().remove(id);
         self.commit(app, next);
         self.selected = self.selected.take().filter(|s| s != id);
-        let gone = web.entries.iter().try_for_each(|e| forget(app, &e.deck_id));
+        // All of them out of the library first: the builder must not move from one of them to the next.
+        let (left, mut gone) = (web.entries.iter().map(|e| (&e.deck_id, forget(app, &e.deck_id))), Ok(()));
+        let left: Vec<_> = left.collect();
+        // Its notes go with it (`onDeleted`).
+        crate::tools::delete(app, &ai_memory::path(MemoryKind::Web, Some(id)));
+        for (deck, done) in left {
+            match done {
+                Ok(()) => library::gone(app, deck),
+                Err(why) => gone = gone.and(Err(why)),
+            }
+        }
         self.reread(app);
         gone
     }
@@ -334,24 +412,15 @@ impl Webs {
         let entry = &stored.entry;
         let extended = deck_siding::write(stored.extended.as_ref(), siding);
         decks::save(library, deck, &entry.name, &entry.deck, extended.as_ref(), &entry.notes, now())
-            .map_err(|why| format!("{why:?}"))?;
+            .map_err(|why| why.to_string())?;
         self.reread(app);
         Ok(())
-    }
-
-    /// The field a deck is sided against: the web it is in, else that of the event it is taken to.
-    pub fn field_of(&self, app: &App, deck: &str) -> Option<&DeckWeb> {
-        self.library.web_of(Some(deck)).or_else(|| {
-            let event = app.held::<crate::prep::Prep>()?.active()?;
-            let taken = event.deck_id.as_deref() == Some(deck);
-            self.library.by_id(event.web_id.as_deref()).filter(|_| taken)
-        })
     }
 
     /// `coverage`: a deck's Side Deck across its field: its web's other decks at their shares, then the opponents made by
     /// name, with no share, each with its saved plans.
     pub fn coverage(&self, app: &App, me: &StoredDeck) -> SideCoverage {
-        let web = self.field_of(app, &me.entry.id);
+        let web = self.library.web_of(Some(&me.entry.id));
         let siding = siding_of(app, me);
         let mut found: Vec<&str> = Vec::new();
         let mut field = Vec::new();
@@ -416,13 +485,30 @@ impl Webs {
         for (deck, (_, id)) in file.decks.iter().zip(&ids) {
             let extended = deck_siding::remap(deck.document.extended.as_ref(), &ids);
             decks::save(library, id, &deck.name, &deck.document.deck, extended.as_ref(), "", now())
-                .map_err(|why| format!("{why:?}"))?;
+                .map_err(|why| why.to_string())?;
             entries.push(deck_web::entry_of(id, deck.mine, deck.share));
         }
         let (name, size) = (file.name.clone(), entries.len());
         self.made(app, DeckWeb { id: new_id(), name: file.name, notes: file.notes, entries, ..empty_web() });
         self.reread(app);
         Ok(Some((name, size)))
+    }
+}
+
+/// Whether a web's name or notes were typed since this was last asked and are still to be written: the window writes them a
+/// moment after the last key ([`keep_typed`]), as it does what is typed on Prep.
+pub fn typed(app: &mut App) -> bool {
+    let fresh = app.held::<Webs>().is_some_and(|webs| webs.typed && !webs.told);
+    if fresh {
+        app.with(|webs: &mut Webs, _| webs.told = true);
+    }
+    fresh
+}
+
+/// What was typed written now: a moment after the last key, and as the window closes.
+pub fn keep_typed(app: &mut App) {
+    if app.held::<Webs>().is_some_and(|webs| webs.typed) {
+        app.with(|webs: &mut Webs, app| webs.write(app));
     }
 }
 
@@ -453,7 +539,7 @@ fn empty_web() -> DeckWeb {
 fn keep(app: &App, name: &str, deck: &Deck, extended: Option<&Object>, notes: &str) -> Kept<String> {
     let library = app.library.as_ref().ok_or(NO_LIBRARY)?;
     let id = new_id();
-    decks::save(library, &id, name, deck, extended, notes, now()).map_err(|why| format!("{why:?}"))?;
+    decks::save(library, &id, name, deck, extended, notes, now()).map_err(|why| why.to_string())?;
     Ok(id)
 }
 

@@ -13,6 +13,7 @@ use neue_core::siding::deck_siding::{SidePlan, Turn};
 use neue_core::stored::generated::{PrepDoc, PrepEvent, TestGame};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::Ask;
 use neue_pages::prep::{self, Prep, Tab};
 use neue_pages::shell::{Notes, PageId};
@@ -57,13 +58,10 @@ fn never(window: &Window, words: &str) {
     assert!(!window.mentions(words), "{words:?} is in {:#?}", window.said());
 }
 
-/// What the field called `name` holds, written over with `words`; with none, taken out by the key that does.
+/// What the field called `name` holds, written over with `words`.
 fn write(window: &mut Window, name: &str, words: &str) {
     window.click(name);
     window.hands.dispatch(Input::Query(words));
-    if words.is_empty() {
-        window.key("backspace");
-    }
     window.hands.lay_out();
 }
 
@@ -221,7 +219,6 @@ fn every_field_of_the_event_is_kept_as_it_is_typed_and_written_a_moment_later() 
     write(&mut window, "prep:in:rest", "");
     write(&mut window, "prep:in:rest-win", "");
     assert_eq!((event(&window).other_share, event(&window).other_win), (0, 50), "even, said or not");
-    window.key("escape");
     assert_eq!((field(&window, "prep:in:rest"), field(&window, "prep:in:rest-win")), (String::new(), "50".into()));
     never(&window, "of the room is decks");
     write(&mut window, "prep:in:due", " 2027-01-01 ");
@@ -255,8 +252,6 @@ fn every_field_of_the_event_is_kept_as_it_is_typed_and_written_a_moment_later() 
 fn an_empty_event_s_fields_say_what_they_want() {
     let mut window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Prep);
     window.click("prep:new");
-    // The name it is given is written over from the start, so clearing it takes a name typed and taken away.
-    write(&mut window, "prep:in:name", "x");
     for name in ["name", "date"] {
         write(&mut window, &format!("prep:in:{name}"), "");
     }
@@ -267,11 +262,11 @@ fn an_empty_event_s_fields_say_what_they_want() {
         ("tq", "2026-10-17"),
         ("tq", "64"),
         ("tq", "0"),
-        ("tq", "yyyy-mm-dd, from the event's page"),
+        ("tq", "2026-10-15"),
         ("tq", "Saturday 9:00, closes 9:45"),
         ("tq", "The venue, the prize support, who you are going with."),
         ("lq", "not required at Tier 1"),
-        ("lq", "55% of the room not said yet"),
+        ("lq", "a web on Format"),
         ("lq", "Konami's"),
         ("tq", "Its games stay in the log."),
     ]);
@@ -329,7 +324,7 @@ fn the_field_and_the_deck_are_chosen_from_menus_the_web_s_own_deck_first() {
     window.click("menu:prepfield:none");
     window.settled();
     assert_eq!((event(&window).web_id, event(&window).deck_id.as_deref()), (None, Some("z")), "the deck stays");
-    says(&window, "Give each deck of the field its share, and the match win to expect against it stands here");
+    says(&window, "Give the field's decks their shares on Format, and the match win to expect against it stands here");
     window.click("prep:field");
     assert_eq!(window.chosen(), ["None"]);
     window.click(&format!("menu:prepfield:{web}"));
@@ -362,7 +357,7 @@ fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
     window.is_set(&[
         ("l", "Your odds at this event"),
         ("T", "54%"),
-        ("t", "to win a match \u{b7} 33%\u{2013}71% \u{b7} 11 practice games"),
+        ("t", "33%\u{2013}71% \u{b7} 11 games"),
         ("t", "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
         ("tq", "10% of the room is decks the web does not hold, at 45%."),
         ("l", "Countdown"),
@@ -403,8 +398,8 @@ fn one_game_is_one_game_and_none_need_no_shares() {
     doc.games.truncate(1);
     window.prepare(doc.clone());
     window.settled();
-    says(&window, "\u{b7} 1 practice game");
-    never(&window, "1 practice games");
+    says(&window, "\u{b7} 1 game");
+    never(&window, "1 games");
     doc.events[0].other_share = 0;
     window.prepare(doc);
     window.settled();
@@ -608,11 +603,10 @@ fn the_practice_is_read_against_the_field() {
     says(&window, "Glass Heron \u{b7} second \u{b7} game 3 \u{b7} interrupted \u{b7} 12 min");
     says(&window, "too close to call (3 games)");
     says(&window, "Each rate with its games, and its 95% range under it; quiet under 5 games.");
-    // The newest first, twelve at most.
+    // The newest first.
     let said = window.said();
     let recent = said.iter().position(|s| s == "Recent games").expect("there");
     assert_eq!(said[recent + 1], "L");
-    assert_eq!(said[recent..].iter().filter(|s| *s == "Remove").count().max(12), 12);
 }
 
 #[test]
@@ -651,7 +645,7 @@ fn with_no_field_there_is_no_match_win_and_with_no_games_no_table() {
     window.prepare(doc.clone());
     window.settled();
     window.is_set(&[("t", "--"), ("tq", "Or another deck, by name")]);
-    says(&window, "Give each deck of the field its share on Plan and the match win to expect against it follows.");
+    says(&window, "Give the field's decks their shares on Format and the match win to expect against it follows.");
     let mut games: Vec<TestGame> = doc.games.drain(..).filter(|g| g.round.is_none()).collect();
     doc.events[0].deck_id = None;
     window.prepare(doc);
@@ -687,6 +681,8 @@ fn the_ledger_s_sources_versions_and_earlier_lists_are_each_a_press() {
         ("tq", "v1"),
         ("lq", "Opened"),
     ]);
+    let listed = window.hands.page.presses().iter().filter(|(p, _)| p.name.starts_with("prep:unlog:")).count();
+    assert_eq!(listed, 12, "the last twelve games, and no more");
     says(&window, "2 games from earlier lists counted: games against an older list of the same strategy");
     says(&window, "v2 \u{2192} v3: 33% (10\u{2013}70%) of 6 games \u{2192} 67% (21\u{2013}94%) of 3 games; +33 points");
     says(&window, "Ask the builder a question first (Opens: a starter in hand)");
@@ -932,13 +928,30 @@ fn on_a_phone_the_board_runs_down_the_page() {
     assert!(going("due now")[1] > going("Marsh Choir, going first")[1] + 20.0, "under its name");
 }
 
+#[test]
+fn on_an_upright_tablet_every_card_of_the_side_deck_can_be_pressed() {
+    let mut window = Window::over(Form::Tablet, (1600, 2560), 2.0, PageId::Builder);
+    demo::prep(&mut window.hands.app);
+    window.hands.app.with(|p: &mut Prep, _| p.tab = Tab::Drills);
+    window.go(PageId::Prep);
+    window.hands.app.scrolls.insert("scroll:prep".to_string(), 100_000.0);
+    window.hands.lay_out();
+    let side: Vec<f32> = (0..15)
+        .filter_map(|i| window.hands.page.press_at(&format!("siding:card:side:{i}")))
+        .map(|at| (at[2] - at[0]) / 2.0)
+        .collect();
+    let main = window.hands.page.press_at("siding:card:main:0").expect("a card");
+    let main = (main[2] - main[0]) / 2.0;
+    assert!(!side.is_empty() && side.iter().all(|w| (w - main).abs() < 1.0), "{main}: {side:?}");
+}
+
 /// A replay kept, and what a review of it said.
 fn reviewed(window: &Window) {
     let root = window.hands.app.folder.clone().expect("a folder");
     for dir in ["duel", "duel/replays", "duel/coach"] {
         root.create_dir(dir).expect("made");
     }
-    // Two steps by a seat, and the table's own, which a review does not count.
+    // Two steps by a seat, and the table's own, which a review counts too.
     let step = |seat: &str| format!(r#"{{"i":0,"at":0,{seat}"group":1,"action":{{"t":"draw"}}}}"#);
     let entries = [step(r#""seat":0,"#), step(""), step(r#""seat":0,"#)].join(",");
     let replay = format!(r#"{{"name":" ","entries":[{entries}]}}"#);
@@ -955,10 +968,10 @@ fn reviewed(window: &Window) {
         format!(r#"{{"replay":"{replay}","steps":{steps},"played":{played},"decisions":[{decisions}]}}"#)
     };
     let books = [
-        ("r1", book("r1", 2, one(4, "BLUNDER") + "," + &one(6, "INACCURACY"), 9)),
+        ("r1", book("r1", 3, one(4, "BLUNDER") + "," + &one(6, "INACCURACY"), 9)),
         ("r2", book("r2", 0, one(2, "MISTAKE"), 5)),
         ("gone", book("gone", 0, one(2, "MISTAKE"), 1)),
-        ("longer", book("r2", 3, one(8, "MISTAKE"), 1)),
+        ("longer", book("r2", 2, one(8, "MISTAKE"), 1)),
     ];
     for (name, text) in books {
         root.write(&format!("duel/coach/{name}.json"), text.as_bytes()).expect("kept");
@@ -1104,17 +1117,14 @@ fn the_checklist_is_ticked_a_line_at_a_time() {
         ("l", "Bring and do"),
         ("t", "Tokens, clearly labelled"),
         ("tq", "A die, a coin and counters"),
-        ("tm", "Done"),
-        ("tq", "Done"),
-        ("tm", "To do"),
-        ("tq", "To do"),
+        ("tm", "On"),
+        ("tq", "On"),
+        ("tm", "Off"),
+        ("tq", "Off"),
     ]);
-    stand(&window, &[("Bring and do", 272.0), ("Rounds", 1096.0)], &[("To do", 1064.0), ("odds said 70%", 1872.0)]);
+    stand(&window, &[("Bring and do", 272.0), ("Rounds", 1096.0)], &[("Off", 1064.0), ("said 70%", 1872.0)]);
     let told = |of: &str| caption(&window, &format!("prep:tick:{of}"));
-    assert_eq!(
-        [told("on:tokens"), told("off:tokens"), told("on:id"), told("off:id")],
-        ["It is done", "", "", "It is still to do"]
-    );
+    assert_eq!([told("on:tokens"), told("off:tokens"), told("on:id"), told("off:id")], ["Turn on", "", "", "Turn off"]);
     window.click("prep:tick:on:tokens");
     assert_eq!(kept(&window).events[0].checked, ["id", "dice", "tokens"]);
     window.click("prep:tick:off:id");
@@ -1129,13 +1139,14 @@ fn the_checklist_is_ticked_a_line_at_a_time() {
 #[test]
 fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
     let mut window = on(Tab::Day);
+    never(&window, "drawn and not counted");
     window.is_set(&[
         ("t", "2-1"),
         ("t", "3 of 7"),
         ("lq", "R1"),
         ("tm", "W"),
         ("t", "Marsh Choir \u{b7} 2\u{2013}1"),
-        ("lq", "odds said 70%"),
+        ("lq", "said 70%"),
         ("l", "Round 4"),
         ("lq", "report it within 5 minutes"),
         ("t", "6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
@@ -1197,7 +1208,7 @@ fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
 #[test]
 fn a_call_s_tip_says_how_many_games_were_behind_it() {
     let mut window = on(Tab::Day);
-    let said = window.hands.page.readings().into_iter().find(|r| r.value == "odds said 70%").expect("there").exact;
+    let said = window.hands.page.readings().into_iter().find(|r| r.value == "said 70%").expect("there").exact;
     window.point((f32::midpoint(said[0], said[2]), f32::midpoint(said[1], said[3])));
     window.hands.wait(2_000);
     let tips: Vec<String> = window.hands.page.presses().into_iter().filter_map(|(p, _)| p.tip.clone()).collect();
@@ -1626,243 +1637,38 @@ fn the_versions_are_offered_once_there_is_more_than_the_list_as_it_is() {
     assert!(window.has("prep:version:*") && window.has("prep:version:v2:earlier"));
 }
 
-// ---- The field, written where the event is ------------------------------------------------------------------------------
-
-fn typed(window: &mut Window, words: &str) {
-    window.hands.dispatch(Input::Typed(words));
-    window.hands.lay_out();
-}
-
-/// The event on no field at all, and no web anywhere.
-fn on_no_field() -> Window {
-    let mut window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
-    let deck = window.hands.app.builder.deck.clone();
-    let library = window.hands.app.library.as_ref().expect("a library");
-    neue_store::decks::save(library, "mine", "Made-up Lanterns", &deck, None, "", 5).expect("saved");
-    window.hands.app.with(|webs: &mut Webs, app| {
-        for web in webs.library().webs.clone() {
-            webs.delete(app, &web.id).expect("deleted");
+/// Every box that scrolls round a field shows its caret (`BringIntoView`), the page as well as the note.
+#[test]
+fn the_page_follows_a_note_that_grows_past_its_foot() {
+    let mut window = ready(Window::over(Form::Desk, (1280, 760), 1.0, PageId::Builder), Tab::Plan);
+    window.hands.app.scrolls.insert("scroll:prep".into(), 160.0);
+    window.settled();
+    window.click("prep:in:notes");
+    for line in ["one", "two", "three", "four", "five", "six", "seven", "eight"] {
+        window.typed(line);
+        window.key("enter");
+        window.hands.lay_out();
+        let boxes = window.hands.page.caret_in();
+        assert_eq!(boxes.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(), ["scroll:prep:in:notes", "scroll:prep"]);
+        for held in boxes {
+            let at = window.hands.app.scrolled(&held.name);
+            assert!(held.top >= at && held.foot <= at + held.room, "{line}: {held:?} at {at}");
         }
-    });
-    window.go(PageId::Prep);
-    window.click("prep:new");
-    window.hands.app.with(|prep: &mut Prep, app| {
-        let event = prep.active().cloned().expect("an event");
-        prep.put_event(app, PrepEvent { deck_id: Some("mine".into()), ..event }, true, false);
-    });
-    window.hands.lay_out();
-    window
-}
-
-fn field_of(window: &Window) -> Vec<(String, Option<i32>)> {
-    let webs = window.hands.app.held::<Webs>().expect("Webs");
-    let web = webs.library().by_id(event(window).web_id.as_deref());
-    let entries = web.map(|w| w.entries.clone()).unwrap_or_default();
-    entries.iter().map(|e| (webs.deck(&e.deck_id).expect("a deck").entry.name.clone(), e.share)).collect()
-}
-
-#[test]
-fn a_field_is_a_name_and_a_share_a_deck_and_no_list() {
-    let mut window = on_no_field();
-    assert!(!window.has("prep:field"), "no field kept on Format, so none to choose");
-    write(&mut window, "prep:in:name", "Made-up City Regional");
-    window.click("prep:in:foe");
-    for (name, share) in [("Made-up Herons", "30"), ("Made-up Kettles", "20"), ("Made-up Anchors", "10")] {
-        typed(&mut window, name);
-        window.key("enter");
-        typed(&mut window, share);
-        window.key("enter");
     }
-    let wanted = [("Made-up Herons", 30), ("Made-up Kettles", 20), ("Made-up Anchors", 10)];
-    assert_eq!(field_of(&window), wanted.map(|(name, share)| (name.to_string(), Some(share))));
-    says(&window, "40% of the room not said yet");
-    says(&window, "name only");
-    // The field is kept on Format too, under the event's name, and the odds stand.
-    let webs = window.hands.app.held::<Webs>().expect("Webs");
-    assert_eq!(webs.library().webs[0].name, "Made-up City Regional");
-    never(&window, "Give each deck of the field its share");
-    // Before any game, what to practise next is said by the deck's name and not by its id.
-    let next = window.said().into_iter().find(|said| said.starts_with("Practise next: ")).expect("a next step");
-    assert!(next.contains("against Made-up "), "{next}");
-    write(&mut window, "prep:in:rest", "40");
-    says(&window, "the whole room");
-}
-
-#[test]
-fn a_deck_named_with_the_mouse_is_added_by_its_word_and_never_twice() {
-    let mut window = on_no_field();
-    assert!(!window.has("prep:foe:add"));
-    window.click("prep:in:foe");
-    typed(&mut window, "Made-up Herons");
-    // A press elsewhere keeps what was typed.
-    window.click("prep:in:check-in");
-    assert_eq!(field(&window, "prep:in:foe"), "Made-up Herons");
-    window.click("prep:foe:add");
-    typed(&mut window, "25");
-    write(&mut window, "prep:in:foe", " made-up herons ");
-    window.click("prep:foe:add");
-    assert_eq!(field_of(&window), [("Made-up Herons".to_string(), Some(25))], "the one there, and its share kept");
-}
-
-#[test]
-fn a_name_goes_out_of_the_field_and_a_list_does_not() {
-    let mut window = on(Tab::Plan);
-    let before = field_of(&window);
-    window.click("prep:in:foe");
-    typed(&mut window, "Made-up Herons");
-    window.key("enter");
-    assert_eq!(field_of(&window).len(), before.len() + 1);
-    let presses = window.hands.page.presses();
-    let out: Vec<String> =
-        presses.iter().map(|(p, _)| p.name.clone()).filter(|name| name.starts_with("prep:foe:out:")).collect();
-    assert_eq!(out.len(), 1, "a deck with its cards is Format's to remove");
-    window.click(&out[0]);
-    assert_eq!(field_of(&window), before);
-}
-
-#[test]
-fn the_field_of_an_event_is_who_its_deck_is_sided_against() {
-    let mut window = on_no_field();
-    window.click("prep:in:foe");
-    typed(&mut window, "Made-up Herons");
-    window.key("enter");
-    let mine = event(&window).deck_id.expect("a deck");
-    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &mine, None));
-    window.go(PageId::Siding);
-    says(&window, "Made-up Herons");
-    never(&window, "No matchups yet.");
-    window.click("siding:back");
-    assert_eq!(window.hands.shell.page(), PageId::Prep, "back to the event it came from");
-}
-
-#[test]
-fn a_new_event_s_name_is_written_over_and_one_given_is_not() {
-    let mut window = on_no_field();
-    window.click("prep:in:name");
-    typed(&mut window, "Made-up City Regional");
-    assert_eq!(event(&window).name, "Made-up City Regional");
-    window.click("prep:in:date");
-    window.click("prep:in:name");
-    typed(&mut window, "s");
-    assert_eq!(event(&window).name, "Made-up City Regionals");
-}
-
-#[test]
-fn a_round_just_logged_is_taken_back_from_its_note() {
-    let mut window = on(Tab::Day);
-    let games = doc(&window).games;
-    window.click("prep:round:1");
-    assert_eq!(doc(&window).games.len(), games.len() + 1);
-    window.click("shell:note");
-    assert_eq!(doc(&window).games, games);
-}
-
-#[test]
-fn a_round_taken_out_comes_back_from_its_note() {
-    let mut window = on(Tab::Day);
-    let games = doc(&window).games;
-    let round = games.iter().find(|g| g.round.is_some()).expect("a round").clone();
-    window.click(&format!("prep:unlog:{}", round.id));
-    assert_eq!(doc(&window).games.len(), games.len() - 1);
-    let note = window.hands.app.notes.said().map(|n| n.words().to_string());
-    assert_eq!(note, Some(format!("Round {} removed", round.round.unwrap_or(0))));
-    window.click("shell:note");
-    assert!(doc(&window).games.contains(&round) && doc(&window).games.len() == games.len());
-}
-
-#[test]
-fn a_decklist_of_a_deck_that_is_not_legal_says_so_where_it_is_printed() {
-    let mut window = on_no_field();
-    window.hands.app.with(|prep: &mut Prep, _| prep.tab = Tab::Decklist);
-    window.hands.lay_out();
-    never(&window, "This deck is not legal on the day.");
-    // The same deck, a few cards short.
-    let mine = event(&window).deck_id.expect("a deck");
-    let library = window.hands.app.library.as_ref().expect("a library");
-    let mut stored = neue_store::decks::by_id(library, &mine).expect("read").expect("a deck");
-    stored.entry.deck.main.truncate(30);
-    neue_store::decks::save(library, &mine, "Made-up", &stored.entry.deck, None, "", 5).expect("saved");
-    window.hands.app.builder.deck.main.truncate(30);
-    window.hands.app.with(|webs: &mut Webs, app| webs.reread(app));
-    window.hands.lay_out();
-    says(&window, "This deck is not legal on the day.");
-    window.click("prep:pdf");
-    let note = window.hands.app.notes.said().map(|n| n.words().to_string());
-    assert_eq!(note.as_deref(), Some("This decklist is of a deck that is not legal on the day"));
-}
-
-#[test]
-fn a_new_event_has_a_field_of_its_own() {
-    let mut window = on_no_field();
-    window.click("prep:in:foe");
-    typed(&mut window, "Made-up Herons");
-    window.key("enter");
-    let first = event(&window);
-    assert!(first.web_id.is_some());
-    window.click("prep:new");
-    assert_eq!(event(&window).web_id, None, "not on the first event's");
-    window.click("prep:in:foe");
-    typed(&mut window, "Made-up Lanterns");
-    window.key("enter");
-    assert_eq!(field_of(&window), [("Made-up Lanterns".to_string(), None)]);
-    window.click(&format!("prep:event:{}", first.id));
-    assert_eq!(field_of(&window), [("Made-up Herons".to_string(), None)], "and the first is as it was");
-}
-
-#[test]
-fn a_date_that_is_none_is_said() {
-    let mut window = on_no_field();
-    for (date, said) in [("2027-01-062027-01-23", true), ("next week", true), ("2027-01-23", false), ("", false)] {
-        write(&mut window, "prep:in:date", date);
-        assert_eq!(window.mentions("not a date"), said, "{date:?}");
-    }
-}
-
-#[test]
-fn on_a_phone_the_rounds_follow_the_players_and_the_odds_the_field() {
-    let window = phone(Tab::Plan);
-    let top = |words: &str| {
-        let said = window.hands.page.readings();
-        said.iter().find(|r| r.value.starts_with(words)).unwrap_or_else(|| panic!("no {words}")).exact[1]
-    };
-    let order = ["Players", "7 rounds of Swiss", "The field", "Your odds at this event", "Everyone else", "Countdown"];
-    let tops = order.map(top);
-    assert!(tops.is_sorted(), "{order:?} at {tops:?}");
-    assert_eq!(window.said().iter().filter(|said| *said == "Your odds at this event").count(), 1);
-}
-
-#[test]
-fn a_finger_on_nothing_lets_a_field_go() {
-    let mut window = phone(Tab::Plan);
-    window.click("prep:in:name");
-    assert!(window.hands.shell.field(&window.hands.app).is_some());
-    let [_, top, _, foot] = window.hands.page.press_at("prep:in:name").expect("the field");
-    window.hands.tap((1075.0, foot + (foot - top) * 0.1));
-    assert!(window.hands.shell.field(&window.hands.app).is_none());
-}
-
-#[test]
-fn nothing_is_better_than_winning_every_round() {
-    let mut window = phone(Tab::Plan);
-    window.click("prep:in:players");
-    for _ in 0..4 {
-        window.key("backspace");
-    }
-    window.typed("250");
-    assert!(window.mentions("8-0 makes Top 8") && !window.mentions("8-0 or better"), "{:?}", window.said());
 }
 
 #[test]
 fn a_field_stays_in_sight_over_a_phones_keyboard() {
     let mut window = ready(Window::over(Form::Phone { tall: true }, (1080, 2400), 2.625, PageId::Builder), Tab::Plan);
     let keyboard = 950;
-    for field in ["prep:in:players", "prep:in:foe"] {
+    for field in ["prep:in:players", "prep:in:check-in", "prep:in:notes"] {
         // Low on the screen, where the keyboard comes up over it.
         let [_, top, ..] = window.hands.page.whole(field).expect("the field");
         window.hands.app.scrolls.insert("scroll:prep".into(), (top - 2000.0).max(0.0));
         window.settled();
         window.tap(field);
         assert!(window.hands.shell.field(&window.hands.app).is_some(), "{field}");
+        assert_eq!(window.hands.shell.many_lines(), field == "prep:in:notes");
         window.hands.app.ime = keyboard;
         window.settled();
         let [_, top, _, foot] = window.hands.page.whole(field).expect("the field");
@@ -1877,35 +1683,66 @@ fn a_field_stays_in_sight_over_a_phones_keyboard() {
     }
 }
 
+/// A tablet's keyboard lying down is taller than half the page (716 of 1336 pixels on the emulator's), and stands over the index,
+/// which stays as it is.
 #[test]
-fn a_date_and_a_figure_are_written_again_and_not_after_what_stood_there() {
-    let mut window = phone(Tab::Plan);
-    window.click("prep:in:players");
-    assert_eq!(event(&window).attendance, 96, "pressing it changes nothing");
-    window.typed("250");
-    assert_eq!(event(&window).attendance, 250);
-    window.click("prep:in:date");
-    let stood = event(&window).date;
-    assert!(window.says(&stood), "what stood there is still read");
-    window.key("escape");
-    assert_eq!(event(&window).date, stood);
-    window.click("prep:in:date");
-    window.typed("2027-01-23");
-    assert_eq!(event(&window).date, "2027-01-23");
-    // And taken out altogether.
-    window.key("escape");
-    window.click("prep:in:players");
-    window.key("backspace");
-    assert_eq!(event(&window).attendance, 0);
+fn a_keyboard_taller_than_half_the_page_leaves_the_field_whole_and_the_index_alone() {
+    let mut window = ready(Window::over(Form::Tablet, (2560, 1432), 2.0, PageId::Builder), Tab::Plan);
+    let index = |window: &Window| {
+        let presses = window.hands.page.presses();
+        let mut own: Vec<_> =
+            presses.into_iter().filter(|(press, r)| r[0] < 120.0 && press.name.starts_with("shell:")).collect();
+        own.sort_by(|a, b| a.0.name.cmp(&b.0.name));
+        own.into_iter().map(|(press, r)| (press.name.clone(), r.map(f32::round).map(|v| v as i32))).collect::<Vec<_>>()
+    };
+    for field in ["prep:in:check-in", "prep:in:notes"] {
+        window.hands.app.scrolls.remove("scroll:prep");
+        window.settled();
+        let [_, top, ..] = window.hands.page.whole(field).expect("the field");
+        window.hands.app.scrolls.insert("scroll:prep".into(), (top - 1_200.0).max(0.0));
+        window.settled();
+        let before = index(&window);
+        assert!(before.len() > 5, "{before:?}");
+        window.tap(field);
+        // It comes up in two steps, as one with a strip of its own does.
+        for keyboard in [600, 716] {
+            window.hands.app.ime = keyboard;
+            window.settled();
+            let [_, top, _, foot] = window.hands.page.whole(field).expect("the field");
+            assert!(top > 96.0 && foot <= (1432 - keyboard) as f32, "{field} at {top} to {foot} over {keyboard}");
+        }
+        assert_eq!(index(&window), before);
+        window.key("escape");
+        window.hands.app.ime = 0;
+        window.settled();
+    }
 }
 
+/// A page is drawn up by a finger wherever on it the finger comes down, on a row that goes across too.
 #[test]
-fn a_tablets_keyboard_over_more_than_half_the_page_is_cleared_too() {
-    let mut window = ready(Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Builder), Tab::Plan);
-    let keyboard = 880;
-    window.tap("prep:in:foe");
-    window.hands.app.ime = keyboard;
-    window.settled();
-    let [_, top, _, foot] = window.hands.page.whole("prep:in:foe").expect("the field");
-    assert!(top > 0.0 && foot <= (1600 - keyboard) as f32, "{top} to {foot}");
+fn a_finger_on_a_row_that_goes_across_still_draws_the_page_up() {
+    let mut window = ready(Window::over(Form::Phone { tall: true }, (1080, 2201), 2.625, PageId::Builder), Tab::Plan);
+    let most = window.hands.page.scroll("scroll:prep").expect("the page scrolls").1;
+    let across: Vec<_> = window.hands.page.targets("scroll:across:").into_iter().collect();
+    assert!(across.len() > 1);
+    // A short note is a box of its own that has nowhere to go.
+    let note = window.hands.page.whole("prep:in:notes").expect("the note")[1] as i32;
+    for start in [0, 300, 546, 700, note - 900, most - 250] {
+        for y in (300..1900).step_by(40) {
+            window.hands.app.scrolls.insert("scroll:prep".into(), start as f32);
+            window.settled();
+            for (phase, y) in [
+                (FingerPhase::Down, y),
+                (FingerPhase::Moved, y - 80),
+                (FingerPhase::Moved, y - 200),
+                (FingerPhase::Up, y - 200),
+            ] {
+                window.hands.finger(0, phase, (540.0, y as f32));
+                window.hands.clock += 60;
+            }
+            let at = window.hands.app.scrolled("scroll:prep");
+            assert!(at > start, "from {start} of {most} at {y}: {at}");
+            window.hands.clock += 1_000;
+        }
+    }
 }

@@ -91,7 +91,7 @@ private fun pictureIn(clip: ClipData): PickedFile? {
         val uri: Uri = clip.getItemAt(i).uri ?: continue
         val type = runCatching { resolver.getType(uri) }.getOrNull()
         if (type != null && !type.startsWith("image/")) continue
-        val bytes = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() ?: continue
+        val bytes = Platform.context.handed(uri, HandedFile.PICTURE) ?: continue
         val name = runCatching {
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null

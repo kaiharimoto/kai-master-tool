@@ -90,6 +90,7 @@ impl SyncEngine<'_> {
             base: base_by,
             remote,
             listed: None,
+            lengths: HashMap::new(),
             agreed: HashOrdered::of(base.0),
             report: SyncReport::default(),
         };
@@ -227,6 +228,8 @@ struct Pass<'a> {
     remote: HashMap<String, Version>,
     /// The contents the store holds, listed once and only when one is about to be sent.
     listed: Option<HashSet<String>>,
+    /// How long each of them is, where the store says.
+    lengths: HashMap<String, i64>,
     agreed: HashOrdered<Version>,
     report: SyncReport,
 }
@@ -239,6 +242,7 @@ impl Pass<'_> {
     fn holds(&mut self, hash: &str) -> Result<bool, SyncError> {
         if self.listed.is_none() {
             self.listed = Some(self.engine.store.list(BLOBS)?.into_iter().collect());
+            self.lengths = self.engine.store.lengths(BLOBS).unwrap_or_default();
         }
         Ok(self.listed.as_ref().is_some_and(|l| l.contains(hash)))
     }
@@ -290,8 +294,11 @@ impl Pass<'_> {
     }
 
     fn put_blob(&mut self, hash: &str, bytes: &[u8]) -> Result<(), SyncError> {
-        if !self.holds(hash)? {
+        // One that stands there short was cut off as it was sent: it is sent again.
+        let length = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
+        if !self.holds(hash)? || self.lengths.get(hash).is_some_and(|l| *l != length) {
             self.engine.store.write(&format!("{BLOBS}/{hash}"), bytes)?;
+            self.lengths.insert(hash.to_string(), length);
             self.listed.get_or_insert_default().insert(hash.to_string());
         }
         Ok(())
@@ -505,7 +512,11 @@ impl Pass<'_> {
 }
 
 /// Two copies made one by the item's rule; none when one side does not read, which is never merged into.
-fn joined(
+///
+/// # Errors
+///
+/// A document that cannot be written.
+pub fn joined(
     rule: ConflictRule,
     base: Option<&[u8]>,
     mine: &[u8],

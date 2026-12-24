@@ -12,20 +12,51 @@ use neue_core::stored::generated::NeuePreferences;
 
 /// What a source names to reach the site.
 const REACHES: &[&str] =
-    &["site_publish", "site_head", "SitePublish", "SiteHead", "SiteState", "core::site", "crate::site"];
+    &["site_publish", "site_head", "SitePublish", "SiteHead", "SiteState", "core::site", "crate::site", "pages::site"];
 
-/// The files that may: the site's own, the lane that asks it and that lane's lists. The dialog where the person says yes
-/// joins them by name when it is ported. Nothing under `ai/` ever does.
+/// The files that may: the site's own, the dialog where the person says yes and the settings where they update it and take it
+/// down, the lane that asks it and that lane's lists, and the memory guard's test, which waits for a made-up site taken down.
+/// Nothing under `ai/` ever does.
 const MAY: &[&str] = &[
     "neue-core/src/site/mod.rs",
+    "neue-core/src/site/git_blob.rs",
     "neue-core/src/site/site_head.rs",
     "neue-core/src/site/site_publish.rs",
+    "neue-core/tests/git_blob.rs",
+    "neue-host/tests/waits.rs",
     "neue-lanes/src/lib.rs",
     "neue-lanes/src/mutants/site.rs",
     "neue-lanes/src/site.rs",
     "neue-lanes/tests/coverage.rs",
     "neue-lanes/tests/site_law.rs",
+    "neue-lanes/tests/sync_pins.rs",
+    "neue-pages/src/pages/settings/site.rs",
+    "neue-pages/src/site.rs",
     "neue-pages/tests/guide_pins.rs",
+    "neue-pages/tests/site.rs",
+];
+
+/// The files that name one thing of it, and all they may name: with these taken out, nothing that reaches the site is left.
+const ONLY: &[(&str, &[&str])] = &[
+    // The check of a copied data folder reads `site/site.json` and writes it again beside it, in memory.
+    (
+        "neue-store/src/files.rs",
+        &["use neue_core::site::site_publish;", "site_publish::read(Some(t))", "site_publish::write(&"],
+    ),
+    // A deck deleted takes its guide down with it.
+    ("neue-pages/src/library.rs", &["crate::site::forget_deck(app, id);"]),
+    // A deck another device deleted leaves its guide up, and the person is told.
+    ("neue-pages/src/sync/window.rs", &["crate::site::deleted_elsewhere(app, id);"]),
+    // The reader's Publish asks the person, in a dialog.
+    ("neue-pages/src/reader/page.rs", &["crate::site::ask(app, &self.deck)"]),
+    // The settings page looks again whether the guide changed as it opens.
+    ("neue-pages/src/pages/settings/rows.rs", &["crate::site::refresh(app);"]),
+    // The window hears how it ended, and hands over the way there, which goes nowhere by itself.
+    ("neue-host/src/lib.rs", &["neue_pages::site::follow(&mut self.app);"]),
+    ("neue-app/src/main.rs", &["neue_pages::site::reached_by(app,"]),
+    ("neue-app/src/ways.rs", &["use neue_pages::site::Reach;"]),
+    ("neue-android/src/shell.rs", &["neue_pages::site::reached_by(&mut host.app,"]),
+    ("neue-android/src/ways.rs", &["use neue_pages::site::Reach;"]),
 ];
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -49,7 +80,13 @@ fn only_the_persons_own_way_reaches_the_site() {
     assert!(all.len() > 500, "read {} files", all.len());
     let mut found = Vec::new();
     for file in all {
-        let text = fs::read_to_string(&file).expect("a source file");
+        let mut text = fs::read_to_string(&file).expect("a source file");
+        for (name, only) in ONLY.iter().filter(|(name, _)| file.ends_with(name)) {
+            for allowed in *only {
+                assert_eq!(text.matches(allowed).count(), 1, "{name} names {allowed} once");
+                text = text.replace(allowed, "");
+            }
+        }
         if REACHES.iter().any(|word| text.contains(word)) {
             found.push(file.strip_prefix(&crates).expect("under the crates").to_string_lossy().replace('\\', "/"));
         }
@@ -57,6 +94,35 @@ fn only_the_persons_own_way_reaches_the_site() {
     found.retain(|f| !MAY.contains(&f.as_str()));
     assert!(found.is_empty(), "these reach the site: {found:?}");
     assert!(MAY.iter().all(|f| !f.contains("/ai/")), "Ai's code is named among them");
+}
+
+/// What puts a guide up, updates it or takes it down, and the one place that asks for each: a press of the person's.
+#[test]
+fn each_way_up_and_down_is_one_press() {
+    let pages = Path::new(env!("CARGO_MANIFEST_DIR")).join("../neue-pages/src");
+    let mut all = Vec::new();
+    sources(&pages, &mut all);
+    let texts: Vec<(String, String)> = all
+        .iter()
+        .map(|file| (file.to_string_lossy().replace('\\', "/"), fs::read_to_string(file).expect("a source file")))
+        .collect();
+    let asked = |word: &str| -> Vec<String> {
+        let each = texts.iter().flat_map(|(name, text)| std::iter::repeat_n(name.clone(), text.matches(word).count()));
+        each.collect()
+    };
+    for (word, place) in [
+        ("site::update(", "pages/settings/site.rs"),
+        ("site::take_down(", "pages/settings/site.rs"),
+        ("site.publish(app, &asking.deck)", "src/site.rs"),
+        ("site.publish(app, &deck)", "src/site.rs"),
+    ] {
+        let places = asked(word);
+        assert!(places.len() == 1 && places[0].ends_with(place), "{word}: {places:?}");
+    }
+    assert_eq!(asked("site.publish("), asked("site.publish(app, &"), "and there is no other");
+    // The dialog where the person says yes, asked for by the reader's Publish.
+    let asks = asked("site::ask(");
+    assert!(asks.len() == 1 && asks[0].ends_with("reader/page.rs"), "{asks:?}");
 }
 
 #[test]

@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool
 
+import com.kaiharimoto.mastertool.core.files.KeyScrub
 import com.kaiharimoto.neue.platform.CrashJournalWriter
 import android.app.Application
 import com.kaiharimoto.mastertool.core.async.Background
@@ -7,6 +8,7 @@ import com.kaiharimoto.mastertool.core.data.CardRepository
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
 import com.kaiharimoto.mastertool.core.data.DeckRepository
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
@@ -56,7 +58,7 @@ class MasterToolApplication : Application() {
         val crashFile = java.io.File(filesDir, CRASH_FILE)
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { crashFile.writeText(systemLine() + "\n\n" + error.stackTraceToString()) }
+            runCatching { crashFile.writeText(systemLine() + "\n\n" + KeyScrub.whole(error.stackTraceToString())) }
             // Kept in the crash journal too (Phase K, `K.md` §3½), under the app's files, as the desk keeps it under its data.
             runCatching {
                 val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "0.0.0-dev"
@@ -78,10 +80,12 @@ class MasterToolApplication : Application() {
             database = database,
             clock = System::currentTimeMillis,
             ioDispatcher = Dispatchers.IO,
+            unread = UnreadDocuments,
         )
         preferencesRepository = PreferencesRepository(
             database = database,
             ioDispatcher = Dispatchers.IO,
+            unread = UnreadDocuments,
         )
         updateChecker = UpdateChecker(
             api = GitHubReleaseApi(httpClient),

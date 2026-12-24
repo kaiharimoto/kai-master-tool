@@ -1,0 +1,107 @@
+# release-prep/installs
+
+The release's installs, updates, moved data, slower devices and crash reports (`docs/harness/briefs/rel-installs.md`).
+Nothing here is released, and no workflow was started.
+
+| Part | Where | State |
+| --- | --- | --- |
+| The switch (R8) | `docs/rust/R8.md` | Written. Six decisions in it are kai's |
+| Moving data | `docs/release/DATA.md`, `STORES.md`, `cargo xtask stores`, `neue-store`'s `adopt` and `files`, `neue-profile`'s `lock` | Done and tested with made-up homes |
+| The first start, and the way back | `neue-store`'s `adopt::{keep, put_back}` and `trial`; `neue-preview --move-check <copy>` | Tried on a made-up folder with a file in every store. Nothing in the app calls them, and the door to Kotlin's folder is shut. What is missing: `R8.md`, "What a folder must pass" |
+| Installers | `docs/release/INSTALLERS.md`, `SIGNING.md`, `rust/packaging/app/`, `.github/workflows/rust-switch-trial.yml` | Run 51529833857 passed on all five systems at `64c7eeb4`, both ways, the unattended update kept and put back. `8e220a7c` gives the Linux trial's app a limit; that has not run on CI |
+| Updates | `docs/release/UPDATES.md` | Done and tested, once against GitHub itself |
+| Slower devices | `docs/release/SLOW.md`, `rust/budgets.json`, `tools/rewrite/slow.sh` | See the page |
+| Crash reports | `docs/release/CRASHES.md`, `neue-host`'s `crash_report` | Done. Where a report goes is kai's to choose |
+
+**To run:** `gh workflow run rust-switch-trial.yml --ref <branch> -f version=1.90.0`.
+
+**CI should also** run `cargo xtask stores --check` when `app/**` changes, watch `OldDataTest.kt` and
+`MacScriptsExportTest.kt`, and set `NEUE_NEEDS_JAVA=1` for the Rust tests, so a missing Java fails them.
+
+**Decided.** The switch is proposed as 2.0.0 on both tracks. The week's build is 1.90.n and is never published. A crash's words
+never go in a report. A copied crash is the report, where Kotlin copies the whole trace.
+
+**Missing before the switch.** Rust has no reader for the ladder, the puzzles, and the Mapper's boards and suites, so `adopt`
+moves them unread (`STORES.md`, "none"). The diagnostics file has no Rust twin.
+
+# R7.10b: sync and Your site, running
+
+The slice of `docs/harness/briefs/r710b.md`, built on this branch as the lead asked. `docs/SYNC.md` is still the authority.
+
+| Part | Where | Held by |
+| --- | --- | --- |
+| The wall | `neue_core::sync::own_place` | `neue-core/tests/own_place.rs` |
+| A folder; Android's granted one | `neue_store::{folder_place, tree_place}`, `neue-android`'s `Places.java`, `ways.rs` | Their tests. The Java half was compiled and its signatures compared; **no device has run it** |
+| WebDAV, Drive and GitHub | `neue_net::places` | `neue-net/tests/places.rs`, a made-up server on a real socket |
+| The browser coming back | `neue_net::sign_in` | `tests/sign_in.rs` |
+| Passwords and tokens | `neue_store::secrets`; Android's Keystore through `Places.java` | `neue-store/tests/secrets.rs`; the Keystore as above |
+| The app's state as items | `neue_pages::sync::{items, seen, memory, shelf, window}` | `sync/tests.rs`: two devices, 196 pairs of edits, a cut at every step |
+| The centre | `neue_pages::sync::{centre, queue}` | `neue-pages/tests/sync.rs` |
+| Settings and the setup's step | `pages/settings/{forms, sync, site}.rs`, `start.rs` | The same, `tests/{site, start}.rs`, eight studio shots |
+| Your site | `neue_pages::{site, guide_page}` | `neue-pages/tests/site.rs`, `site_law.rs` |
+| The Kotlin lines read | | `neue-lanes/tests/sync_pins.rs`, 493 of them |
+
+**Decided**
+
+- The preview marks its places with `neue-rust-preview.txt`, and its devices' ids begin `rs-` (Kotlin's begin `d`). A place with any
+  other device's list, or with `blobs/` and no mark, is refused before a byte is written. R8 takes the wall away, after every
+  device has a Kotlin release with B198's mend (`R8.md`, "The last Kotlin release").
+- Plain `http` to a WebDAV server is refused unless it is on the local network.
+- B143 keeps Kotlin's answer. B144, B147, B183, B198 and B199 are mended here: what moved while a sync ran stops it, what cannot be
+  read or is not known is set aside in `sync/shelf` and never deleted, and a mark in the database and beside it says when the
+  two are not one.
+- On Android a file is written beside itself and renamed. Kotlin writes straight into it, so an app closed in the middle leaves half
+  a blob under its name, which no device writes again.
+- Google Drive stands among the choices and cannot be chosen; it comes with the switch.
+- Ctrl V now pastes words into every field. Before this it took only pictures.
+
+**Left out, and for whom**
+
+- **The reader** (R7.9a) is not here, so nothing opens Publish yet. It calls `site::ask(app, deck)` and joins `site_law.rs` by its
+  file; it calls `sync::{open_guide, close_guide, book_changed}` and shows `sync::{guide_status, guide_recoveries}` with its Review
+  copies. `sync::changed` is for anything written outside the database.
+- A guide with a home page of its own is refused in words: `GuideHomePage` has no Rust twin.
+- A guide's art packs (`guide-art/`) and Present's part of the status wait for those slices.
+
+# The Kotlin mends of sync (B198, B199, B643)
+
+| Commit | For | What |
+| --- | --- | --- |
+| `db930691` | the second patch | A sync agrees only what this device placed. A web, a Prep, settings or a deck that does not read replaces nothing |
+| `dceea999` | the second patch, if it is still open | The same commit's tests, which could fail by chance, and two holes in them closed |
+| `c94041bb` | the patch after | A stored document that does not read is kept in `backups/unread`, said in a note, never sent, and taken back from the other devices |
+| `d99f557d` | the patch after, on top of it | A deck's groups the same way: read before the sync reads what was agreed, and kept before a save writes over them |
+| `5bbd0f53`, `173a977b` | the patch after, the end of its line | B665, and notes where sync stopped or something could not be set aside. Read by reviewer B |
+
+Each old behaviour was put back alone, and each fails a test. All 739 tests of `:neue` pass on `173a977b` with no Android SDK
+(`tools/rewrite/neue-tests.sh --all`), and all 5,217 of `:core` on `d99f557d`. The APK's Kotlin on `173a977b` is CI's to compile.
+**No device has run any of this.**
+
+**What stays open.** A deck or a web that 1.3.2 agreed without reading, one sync before the update, still goes out as deleted: closing
+that costs a download at every deletion (reviewer B agrees). Where a deck's groups can be neither read nor kept (a full disk),
+a save writes its cards and leaves them, so groups edited then are not stored. While an item waits, the older device says nothing of it.
+
+**In Rust** what waits is on the shelf. An edit made here meanwhile stays, and Settings says how many wait. Once the app is brought
+up to date a deck is kept beside what came, settings and Prep are merged, and of anything else the later edit stands. Settings the app
+cannot save stop the sync, and so does a format that does not read here. A deck's groups that do not read are kept in `backups/unread`
+as the library is opened, and the deck is saved and synced as any other; where the file cannot be written nothing is saved over them, that is
+said, and New deck, an import or another deck leaves the edit on the builder.
+
+**Under way, 24 December.** Reviewer C has this branch to `4877688d` in `review/c`; `b0b8dc42` after it mends clippy. Merge `review/c`
+back once the lead has it. The switch trial's third run, 51508194202 on `f1078965`, passed on Windows, Linux,
+Android and the Apple silicon Mac, from Kotlin 1.3.2 to the Rust app and back, with made-up files as they were. The Intel Mac passed in the first run
+and had not ended in the third when this was written. In those runs the operator's unattended update was put back
+after 120 seconds, since the app called itself 0.0.0. It now has the version it is packaged as (`NEUE_VERSION` when `neue-app` is built), and on
+Linux here it said `1.90.0` in `operator/alive.json` a second after it opened, its server open. The trial now runs that update twice, the operator
+off (put back) and on (kept), and since critic A's reading the second also waits for the server, as an update asked for through the operator does. The quit file that holds Keep Neue running
+off is written in `rust-work/r68a` (`7f987c71`, not read yet), where Keep Neue running and the operator's own update and restart come too.
+`release-rust-preview.yml` could give `NEUE_VERSION` as well. On a Linux home with no `~/.local/share` the preview refuses its own folder and
+keeps nothing (`neue-profile`; the lead knows).
+The trial holds a runner's clean machine and not a person's.
+
+This branch has the lead's batch `bab2efbe`, which holds reviewer C's joining of R7.10b. That commit does not compile (Chessy's words met the
+large letters' `sp`): `a98a4d67` mends it. The phone remote is joined to sync: a desk takes its phones' letters in after each, a letter or an answer
+asks for one where sync goes by itself, and an open desk on the phone looks every ten seconds.
+
+The whole Rust check without Android passes with `b0b8dc42`: format, clippy, dependencies, stores, every lane, 1,489 tests, and 13 of 13 wrong
+ports of `store-rows`. What came after is being checked whole.

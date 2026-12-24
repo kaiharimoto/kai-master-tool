@@ -39,12 +39,23 @@ impl Held for OwnArt {
     }
 }
 
+/// The person's own pictures as they are kept, by the card each is of.
+pub(crate) fn files(app: &App) -> HashMap<i32, Vec<String>> {
+    app.held::<OwnArt>().map(|own| own.0.clone()).unwrap_or_default()
+}
+
 /// Every artwork `card` can be drawn with, as choices: the pool's passcodes, its own first, then the person's pictures of
 /// it as -1, -2 and on.
 pub fn choices(app: &App, card: &Card) -> Vec<i32> {
     let own = app.held::<OwnArt>().and_then(|own| own.0.get(&card.id.0)).map_or(0, Vec::len);
     let own = (1..=own).filter_map(|k| i32::try_from(k).ok()).map(|k| -k);
     card_art::arts(card).into_iter().map(|id| id.0).chain(own).collect()
+}
+
+/// The file of the person's own picture `choice` (-1, -2 and on) of `card`.
+pub(crate) fn file(app: &App, card: i32, choice: i32) -> Option<String> {
+    let at = usize::try_from(choice.checked_neg()?).ok()?.checked_sub(1)?;
+    app.held::<OwnArt>()?.0.get(&card)?.get(at).cloned()
 }
 
 /// The artwork chosen for `card`, one of `all`; its own when none is.
@@ -82,7 +93,7 @@ pub fn step(app: &mut App, card: &Card, by: i32) {
 }
 
 /// A picture's kind by its first bytes: a PNG, a JPEG or a WebP.
-fn kind(bytes: &[u8]) -> Option<&'static str> {
+pub(crate) fn kind(bytes: &[u8]) -> Option<&'static str> {
     match bytes {
         [0x89, b'P', b'N', b'G', ..] => Some("png"),
         [0xFF, 0xD8, ..] => Some("jpg"),
@@ -105,6 +116,7 @@ pub fn keep(app: &mut App, card: i32, bytes: &[u8], now: i64) -> Option<i32> {
     root.create_dir(&folder).ok()?;
     root.write(&file, bytes).ok()?;
     reread(app);
+    crate::sync::changed(app);
     let at = app.held::<OwnArt>()?.0.get(&card)?.iter().position(|kept| *kept == file)?;
     i32::try_from(at + 1).ok().map(|k| -k)
 }
@@ -158,6 +170,7 @@ pub fn ask_remove(app: &mut App, card: &Card) {
                 let _ = folder.remove_file(file);
             }
             reread(app);
+            crate::sync::changed(app);
         }),
     });
 }
@@ -196,7 +209,7 @@ pub(crate) fn dress(app: &mut App) -> bool {
             if !app.faces.has(id) {
                 let read = folder.read(file).ok().and_then(|bytes| faces::decode(id, &bytes).ok());
                 match read {
-                    Some(image) => app.faces.put(id, image),
+                    Some(image) => app.faces.put(id, faces::held(image)),
                     None => continue,
                 }
             }

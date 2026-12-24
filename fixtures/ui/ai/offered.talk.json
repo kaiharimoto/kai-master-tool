@@ -1,0 +1,52 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Write what the starters do."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "These are what the deck opens on."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "tool_result",
+      "id": "t-fx_request",
+      "name": "fx_request",
+      "content": "Offered.\nRequest card: {\"id\": \"made-up-offer\", \"what\": \"the starters of this deck\", \"write\": [900000001, 900000002, 900000003], \"repair\": [900000004], \"reused\": [900000005, 900000006], \"nothing\": [900000007], \"perCard\": 24000, \"measured\": true, \"measuredFrom\": 6, \"usd\": 0.42}",
+      "summary": "fx_request",
+      "isError": false
+     }
+    ],
+    "at": 1797975000000
+   }
+  ]
+ }
+}

@@ -53,12 +53,10 @@ fn listed(window: &Window) -> Vec<String> {
         .collect()
 }
 
-const ALL_DONE: [&str; 3] = ["look", "play", "decks"];
-
 const ALL: [&str; 11] = [
-    "Light or dark",
+    "Paper or ink",
     "What you play",
-    "Your first deck",
+    "Your decks",
     "Every device",
     "Ai",
     "Offline art",
@@ -69,74 +67,20 @@ const ALL: [&str; 11] = [
     "Seminars",
 ];
 
-/// Three steps and no more before the first card is seen; the rest waits in Settings.
 #[test]
-fn someone_new_is_asked_three_things_and_then_builds() {
+fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
     let mut window = desk();
     offered(&mut window, false);
-    assert_eq!(listed(&window), ALL[..3]);
-    window.is_set(&[("l", WELCOME), ("lq", "1 of 3"), ("T", "Welcome."), ("t", "Later"), ("tm", "Light or dark")]);
-    let place = |window: &Window| window.hands.page.press_at("start:next").expect("the way on")[1].to_bits();
-    let stands = place(&window);
-    for (at, title) in [(2, "What do you play?"), (3, "Your first deck")] {
-        window.click("start:next");
-        window.is_set(&[("lq", &format!("{at} of 3")), ("T", title)]);
-        assert!(!window.has("start:skip"), "Next is the one way on");
-        assert_eq!(place(&window), stands, "and it stays where it was");
-    }
-    assert!(window.says("Start building"));
-    window.click("start:next");
-    assert!(!start::open(&window.hands.app) && window.hands.shell.page() == PageId::Builder);
-    assert_eq!((done(&window), seen(&window).as_str()), (ALL_DONE.map(String::from).to_vec(), "0.4.0"));
-    offered(&mut window, true);
-    assert_eq!(listed(&window), ALL, "Settings offers them all");
-    assert!(!window.says("Welcome."));
-}
-
-#[test]
-fn enter_goes_on_and_a_step_of_the_list_is_gone_to() {
-    let mut window = desk();
-    offered(&mut window, false);
-    window.click("start:to:2");
-    assert!(window.says("3 of 3") && done(&window).is_empty());
-    window.click("start:to:0");
-    for at in 2..=3 {
-        window.key("enter");
-        assert!(window.says(&format!("{at} of 3")));
-    }
-    window.key("enter");
-    assert!(!start::open(&window.hands.app) && done(&window) == ALL_DONE);
-}
-
-#[test]
-fn a_copied_deck_is_pasted_from_the_setup_and_said_to_be_here() {
-    let mut window = desk();
-    offered(&mut window, false);
-    window.click("start:to:2");
-    window.click("start:paste");
-    window.hands.dispatch(Input::Key("v", true, false, false));
-    assert_eq!(window.asked(), [Ask::PasteDeck, Ask::PasteDeck]);
-    neue_pages::imports::pasted(&mut window.hands.app, "#main\n900000001\n900000002\n");
-    window.settled();
-    assert!(start::open(&window.hands.app) && window.says("\u{201c}Pasted deck\u{201d} is here: 2 cards."));
-}
-
-#[test]
-fn asked_for_whole_it_tells_of_everything_in_order_and_marks_only_what_is_here() {
-    let mut window = desk();
-    start::show(&mut window.hands.app, StartStep::ENTRIES.to_vec(), 0);
-    window.hands.app.take_unsaved();
-    window.settled();
     assert!(start::open(&window.hands.app));
     assert_eq!(listed(&window), ALL);
     window.is_set(&[("l", WELCOME), ("lq", "Setting up"), ("lq", "1 of 11"), ("T", "Welcome."), ("t", "Later")]);
-    window.is_set(&[("l", "01"), ("tm", "Light or dark"), ("lq", "02"), ("tq", "What you play")]);
+    window.is_set(&[("l", "01"), ("tm", "Paper or ink"), ("lq", "02"), ("tq", "What you play")]);
     assert!(!window.has("start:back") && !window.has("start:skip") && window.has("start:next"));
     assert_eq!(seen(&window), "", "it is seen once it is over, and no sooner");
     // Each in turn: what it is called over it, and what it says where its part is not here.
     let titles = [
         "What do you play?",
-        "Your first deck",
+        "Bring your decks",
         "Your decks on every device",
         "Meet Ai",
         "Every card's picture, offline",
@@ -149,9 +93,9 @@ fn asked_for_whole_it_tells_of_everything_in_order_and_marks_only_what_is_here()
     for (at, title) in (2..).zip(titles) {
         window.click("start:next");
         window.is_set(&[("lq", &format!("{at} of 11")), ("T", title)]);
-        assert!(!window.says("Welcome.") && window.has("start:back") && !window.has("start:skip"));
+        assert!(!window.says("Welcome.") && window.has("start:back") && window.has("start:skip"));
         let absent = window.says("Not in this version yet. The app you have now has it.");
-        assert_eq!(absent, at > 3, "{title}");
+        assert_eq!(absent, at > 4, "{title}");
         window.is_set(&[
             ("l", &format!("{:02}", at - 1)),
             ("t", ALL[at - 2]),
@@ -159,8 +103,8 @@ fn asked_for_whole_it_tells_of_everything_in_order_and_marks_only_what_is_here()
             ("tm", ALL[at - 1]),
         ]);
     }
-    assert!(window.says("Start building") && !window.says("Next"));
-    assert_eq!(done(&window), ["look", "play", "decks"], "one that is not here is offered when it comes");
+    assert!(window.says("Done") && !window.says("Next"));
+    assert_eq!(done(&window), ["look", "play", "decks", "sync"], "one that is not here is offered when it comes");
     let wakes = window.hands.shell.wakes(&window.hands.app, window.hands.clock + 60_000);
     assert_eq!(wakes, None, "nothing of it asks for a frame");
     window.click("start:next");
@@ -174,9 +118,18 @@ fn asked_for_whole_it_tells_of_everything_in_order_and_marks_only_what_is_here()
 
 #[test]
 fn someone_updating_hears_only_of_what_came_since() {
-    // What it is all of now came with the first version, so nothing is new; that version is simply seen.
     let mut window = desk();
     window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
+    offered(&mut window, false);
+    assert_eq!(listed(&window), ["Every device"], "sync came with 0.4.0");
+    window.click("start:skip");
+    assert_eq!((done(&window), seen(&window).as_str()), (vec!["sync".to_string()], "0.4.0"));
+    // With nothing new since, the version is simply seen.
+    let mut window = desk();
+    window.hands.app.update_settings(|s| {
+        s.start.seen = "0.3.9".into();
+        s.start.done.push("sync".into());
+    });
     window.hands.app.take_unsaved();
     offered(&mut window, false);
     assert!(!start::open(&window.hands.app));
@@ -192,12 +145,15 @@ fn someone_updating_hears_only_of_what_came_since() {
     let mut window = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Format);
     window.hands.app.version = "0.4.0".into();
     offered(&mut window, false);
-    assert_eq!(listed(&window), ["What you play"], "the look is for someone new, and there are decks");
+    assert_eq!(listed(&window), ["What you play", "Every device"], "the look is for someone new, and there are decks");
     assert!(window.says("New since you last opened it \u{b7} 0.4.0") && window.says("To set up"));
-    window.is_set(&[("lq", "1 of 1"), ("tm", "Done")]);
+    window.is_set(&[("lq", "1 of 2")]);
     assert!(!window.says("Welcome.") && !window.has("start:back"));
     window.click("start:skip");
-    assert_eq!((done(&window), seen(&window).as_str()), (vec!["play".to_string()], "0.4.0"));
+    window.is_set(&[("lq", "2 of 2"), ("tm", "Done")]);
+    window.click("start:skip");
+    let both = vec!["play".to_string(), "sync".to_string()];
+    assert_eq!((done(&window), seen(&window).as_str()), (both, "0.4.0"));
     assert_eq!(window.hands.shell.page(), PageId::Format, "and the page is where it was");
 }
 
@@ -205,7 +161,7 @@ fn someone_updating_hears_only_of_what_came_since() {
 fn someone_new_on_a_phone_hears_nothing_of_what_a_phone_never_has() {
     let mut window = sized(PHONE, (1080, 2400), 2.625);
     window.hands.app.android = true;
-    offered(&mut window, true);
+    offered(&mut window, false);
     assert!(window.says("1 of 7") && !window.says("Setting up"));
     let mut said = Vec::new();
     for _ in 0..7 {
@@ -221,7 +177,7 @@ fn someone_new_on_a_phone_hears_nothing_of_what_a_phone_never_has() {
 #[test]
 fn asked_for_again_it_offers_what_was_skipped_but_not_what_is_settled() {
     let mut window = desk();
-    offered(&mut window, true);
+    offered(&mut window, false);
     for _ in 0..11 {
         window.click("start:next");
     }
@@ -238,10 +194,10 @@ fn asked_for_again_it_offers_what_was_skipped_but_not_what_is_settled() {
         s.record.chosen = true;
     });
     offered(&mut window, true);
-    assert_eq!(listed(&window), ["Light or dark", "Your first deck", "Keys and voice", "The Lounge", "Seminars"]);
+    assert_eq!(listed(&window), ["Paper or ink", "Your decks", "Keys and voice", "The Lounge", "Seminars"]);
     window.click("start:next");
     window.click("start:back");
-    window.is_set(&[("lq", "1 of 5"), ("tm", "Light or dark")]);
+    window.is_set(&[("lq", "1 of 5"), ("tm", "Paper or ink")]);
     window.click("start:later");
     window.hands.app.update_settings(|s| {
         s.genesys = false;
@@ -251,7 +207,7 @@ fn asked_for_again_it_offers_what_was_skipped_but_not_what_is_settled() {
         s.world.python = true;
     });
     offered(&mut window, true);
-    let said = ["Light or dark", "Your first deck", "Bram", "Keys and voice", "The Lounge", "Seminars"];
+    let said = ["Paper or ink", "Your decks", "Bram", "Keys and voice", "The Lounge", "Seminars"];
     assert_eq!(listed(&window), said, "a day chosen is a list chosen");
 }
 
@@ -305,21 +261,20 @@ fn a_look_and_a_foil_are_chosen_there_and_then() {
     window.hands.app.update_settings(|s| s.foil = "holo".into());
     window.hands.app.take_unsaved();
     offered(&mut window, false);
-    window.is_set(&[("tm", "Light"), ("tq", "Dark"), ("tm", "Holographic"), ("tq", "Classic"), ("tq", "Off")]);
+    window.is_set(&[("tm", "Paper"), ("tq", "Ink"), ("tm", "Holographic"), ("tq", "Classic"), ("tq", "Off")]);
     window.click("start:theme:0");
     window.click("start:foil:0");
     assert!(!window.hands.app.unsaved(), "the ones in force change nothing");
     window.click("start:theme:1");
     assert_eq!(window.hands.app.settings().theme, NeueTheme::Ink);
-    window.is_set(&[("tm", "Dark"), ("tq", "Light")]);
+    window.is_set(&[("tm", "Ink"), ("tq", "Paper")]);
     window.click("start:foil:2");
     assert_eq!(window.hands.app.settings().foil, "off");
-    assert_eq!(window.why_not("start:foil:1").as_deref(), Some("Not in this version yet"));
     window.click("start:foil:1");
-    assert_eq!(window.hands.app.settings().foil, "off", "one that cannot be drawn cannot be chosen");
+    assert_eq!(window.hands.app.settings().foil, "classic");
     window.click("start:theme:0");
     assert_eq!(window.hands.app.settings().theme, NeueTheme::Paper);
-    assert!(window.says("1 of 3"), "a choice stays on its step");
+    assert!(window.says("1 of 11"), "a choice stays on its step");
 }
 
 #[test]
@@ -353,7 +308,7 @@ fn what_is_played_is_chosen_there_and_a_cap_typed() {
     window.click("start:play:2");
     window.click("rules:cap");
     window.click("start:next");
-    assert!(window.says("Your first deck") && window.hands.shell.field(&window.hands.app).is_none());
+    assert!(window.says("Bring your decks") && window.hands.shell.field(&window.hands.app).is_none());
 }
 
 #[test]
@@ -366,12 +321,14 @@ fn a_past_list_is_opened_on_the_builder_once_the_setup_is_over() {
         offered(&mut window, false);
         window.click("start:next");
         window.click("start:past");
-        assert!(window.says("3 of 3") && !legality(&window), "it goes on to the next step");
+        assert!(window.says("3 of 11") && !legality(&window), "it goes on to the next step");
         assert_eq!(done(&window), ["look", "play"]);
         if later {
             window.click("start:later");
         } else {
-            window.click("start:next");
+            for _ in 0..9 {
+                window.click("start:next");
+            }
         }
         window.settled();
         assert!(!start::open(&window.hands.app) && window.hands.shell.page() == PageId::Builder);
@@ -401,10 +358,10 @@ fn a_deck_is_brought_from_a_file_without_leaving_the_step() {
     assert!(!window.mentions("QR"), "there is no camera on a desk");
     window.click("start:import");
     assert_eq!(window.asked(), [Ask::ImportFile]);
-    assert!(start::open(&window.hands.app) && window.says("3 of 3"));
+    assert!(start::open(&window.hands.app) && window.says("3 of 11"));
     window.hands.app.android = true;
     window.settled();
-    assert!(window.mentions("Import can also scan a deck's QR code."));
+    assert!(window.mentions(", or scan a deck's QR code from Import."));
 }
 
 #[test]
@@ -491,7 +448,7 @@ fn a_finger_runs_a_step_up_and_a_row_across_whichever_way_it_goes() {
 #[test]
 fn a_phone_of_360_dp_holds_every_step_and_scrolls_a_row_too_long_for_it() {
     let mut window = sized(PHONE, (360, 640), 1.0);
-    offered(&mut window, true);
+    offered(&mut window, false);
     for at in 1..=11 {
         assert!(window.says(&format!("{at} of 11")), "{at}: {:?}", window.said());
         for read in window.hands.page.readings() {
@@ -514,23 +471,29 @@ fn a_phone_of_360_dp_holds_every_step_and_scrolls_a_row_too_long_for_it() {
     assert!(!start::open(&window.hands.app) && seen(&window) == "0.4.0");
 }
 
-/// Upright or lying down, the ways on stand at a phone's foot in one place, in sight before anything is scrolled; and what a
-/// finger does is told once the setup is over, where there are cards to touch.
 #[test]
-fn on_a_phone_the_ways_on_stand_at_the_foot() {
-    for (form, size) in [(PHONE, (390, 780)), (Form::Phone { tall: false }, (780, 390))] {
-        let mut window = sized(form, size, 1.0);
-        window.hands.app.android = true;
-        offered(&mut window, false);
-        assert!(!window.hands.app.introduce(), "nothing is told over the setup");
-        let stands = window.hands.page.press_at("start:next").expect("the way on");
-        assert!(stands[3] <= size.1 as f32 && stands[3] > size.1 as f32 - 40.0, "{stands:?}");
-        for _ in 0..2 {
-            window.tap("start:next");
-            let now = window.hands.page.press_at("start:next").expect("the way on");
-            assert_eq!((now[1].to_bits(), now[3].to_bits()), (stands[1].to_bits(), stands[3].to_bits()));
-        }
-        window.tap("start:next");
-        assert!(!start::open(&window.hands.app) && window.hands.app.introduce());
-    }
+fn a_place_to_sync_with_is_chosen_in_its_step() {
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Sync, StartStep::Play], 0);
+    window.settled();
+    window.click("settings:sync:place:1");
+    window.click("settings:sync:folder");
+    assert_eq!(std::mem::take(&mut window.hands.app.asked), [Ask::ChooseFolder]);
+    window.click("settings:sync:place:2");
+    window.click("settings:sync:user");
+    window.typed("rowan");
+    window.key("tab");
+    window.typed("word");
+    assert!(window.says("rowan") && window.says(&"\u{2022}".repeat(4)) && !window.says("word"));
+    window.click("settings:sync:name");
+    window.typed("Reed");
+    window.key("enter");
+    assert_eq!(window.hands.app.settings().sync.device_name, "Reed");
+    window.click("settings:sync:auto:off");
+    assert!(!window.hands.app.settings().sync.auto);
+    // What was typed and not kept goes with the step.
+    window.click("start:next");
+    window.click("start:back");
+    window.click("settings:sync:place:2");
+    assert!(!window.says("rowan") && window.says("User name"));
 }

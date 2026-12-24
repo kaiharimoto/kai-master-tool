@@ -75,7 +75,7 @@ pub const MUTANTS: &[Mutant] = &[
     wrong(
         "duel-layout",
         LAYOUT,
-        "let hand_top = max(field_bottom + g, height - hch * (1.0 - asked.cut(far_hand)));",
+        "let hand_top = max(field_bottom + g, height - hch * (1.0 - HAND_CUT));",
         "let hand_top = field_bottom + g;",
         "the near hand off the window's bottom edge",
     ),

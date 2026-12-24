@@ -49,6 +49,7 @@ import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.RequestFocusOnce
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.world.Worlds
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
@@ -123,7 +124,7 @@ internal fun LauncherContent(h: NeueHolders, phone: Boolean, close: () -> Unit) 
         if (needle.isEmpty()) emptyList() else buildList {
             BuiltInApp.entries.filter { needle in it.title.lowercase() }.forEach { b -> add(Found("App", b.title) { desk.open(b.ref) }) }
             desk.apps.filter { needle in it.title.lowercase() }.forEach { a -> add(Found("App", a.title) { desk.open(a.ref) }) }
-            world.list.filter { needle in it.title.lowercase() }.forEach { w -> add(Found("World", w.title) { world.saveEditor(); world.openWorld(w.id) }) }
+            world.list.filter { needle in it.title.lowercase() }.forEach { w -> add(Found("World", w.title) { world.turnTo(w.id) }) }
             world.open?.boards.orEmpty().filter { needle in it.title.lowercase() }.forEach { b -> add(Found("Page", b.title) { openAddress(h, WorldAddress.Board(b.id)) }) }
             world.files.filter { needle in it.lowercase() }.forEach { f -> add(Found("File", f) { openFile(h, f) }) }
         }.take(40)
@@ -160,7 +161,7 @@ internal fun LauncherContent(h: NeueHolders, phone: Boolean, close: () -> Unit) 
             Column {
                 (if (everyWorld) world.list else world.list.take(5)).forEach { w ->
                     WorldRow(w.title, if (w.id == world.open?.id) "open" else "${w.boards.size} pages", w.id == world.open?.id) {
-                        go { world.saveEditor(); world.openWorld(w.id) }
+                        go { world.turnTo(w.id) }
                     }
                 }
                 Row {
@@ -376,14 +377,10 @@ internal fun DeskDialogs(h: NeueHolders) {
     val desk = world.desk
     when (val d = desk.dialog) {
         null -> Unit
-        DeskDialog.NewFile -> NameDialog(desk, "New file", "A path in this world: notes.md, lib/hands.js", "", "Make") { name ->
-            world.launch {
-                world.write(name, "", WorldEvent.YOU).onSuccess { openFile(h, name.trim()) }
-            }
+        DeskDialog.NewFile -> NameDialog(world, "New file", "A path in this world: notes.md, lib/hands.js", "", "Make") { name ->
+            world.newFile(name).onSuccess { openFile(h, it) }
         }
-        is DeskDialog.Rename -> NameDialog(desk, "Rename ${d.path.substringAfterLast('/')}", "Its new path in this world", d.path, "Rename") { name ->
-            world.launch { world.rename(d.path, name) }
-        }
+        is DeskDialog.Rename -> NameDialog(world, "Rename ${d.path.substringAfterLast('/')}", "Its new path in this world", d.path, "Rename") { name -> world.rename(d.path, name) }
         is DeskDialog.Delete -> NuDialog(
             "Delete ${d.path.substringAfterLast('/')}?",
             onDismiss = { desk.dialog = null },
@@ -400,14 +397,19 @@ internal fun DeskDialogs(h: NeueHolders) {
 }
 
 @Composable
-private fun NameDialog(desk: WorldDeskState, title: String, hint: String, start: String, action: String, done: (String) -> Unit) {
+private fun NameDialog(world: Worlds, title: String, hint: String, start: String, action: String, done: suspend (String) -> Result<*>) {
+    val desk = world.desk
     var name by remember(title) { mutableStateOf(start) }
+    // Why the name was refused: the dialog stays, with what was typed, until it is another.
+    var refused by remember(title) { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
     RequestFocusOnce(focus)
     fun submit() {
         if (name.isBlank()) return
-        desk.dialog = null
-        done(name.trim())
+        world.launch {
+            done(name.trim()).onSuccess { desk.dialog = null }.onFailure { refused = it.message ?: "That name was not taken." }
+            Result.success(Unit)
+        }
     }
     NuDialog(
         title,
@@ -419,6 +421,7 @@ private fun NameDialog(desk: WorldDeskState, title: String, hint: String, start:
         },
     ) {
         // A path is words like any other field's (NEUE-UI §3, §6.11): the World's code face is gone from its chrome.
-        Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Path", focusRequester = focus, onSubmit = { submit() })
+        Field(name, { name = it; refused = null }, Modifier.fillMaxWidth(), label = "Path", focusRequester = focus, onSubmit = { submit() })
+        refused?.let { Words(it, Modifier.padding(top = 8.dp)) }
     }
 }

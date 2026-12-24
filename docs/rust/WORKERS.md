@@ -17,8 +17,11 @@ rules on code, tests and commits are for all of them.
   Ubuntu `libfontconfig-dev`, `libfreetype-dev` and `clang`. Kotlin's `:core` needs no Android SDK:
   `cd app && ./gradlew -Pmastertool.android=false :core:jvmTest`.
   Before the first Gradle run, `tools/rewrite/maven.sh`: Maven Central refuses a machine that asks for much (429).
-  For a page's reference pictures, `tools/rewrite/studio-setup.sh` once, then `tools/rust/page_shots.py <page> --out <folder>`:
-  draw your own, and look at each before it is committed. If the machine cannot, ask the lead, with your branch and the list.
+  `:neue`'s tests and a page's reference pictures need none either: `tools/rewrite/neue-tests.sh '*SomeTest'` and
+  `tools/rust/page_shots.py <page> --out <folder>`. kai accepted Google's Android SDK licence for these sessions
+  (`docs/harness/DECISIONS.md`, 24 December), so a slice with code for Android may fetch the SDK and the NDK from Google
+  (platform 36, build tools 35.0.0 and 36.0.0, NDK 27.3.13750724) and build and lint for it. Accept no other licence: that is
+  kai's. A slice with none needs neither.
 
 ## Read first, in this order
 
@@ -79,6 +82,8 @@ rules on code, tests and commits are for all of them.
 - **Files read by a test** may end their lines Windows' way there: only `rust/` and `fixtures/` keep their bytes.
 - **Do not edit** `docs/`, `CLAUDE.md` or `.github/`, but for your own [handoff note](handoff/README.md). If a Kotlin file outside `:core` must be pinned, add a pin as
   `rust/crates/neue-lanes/tests/ai_pins.rs` does, and tell the lead which paths CI must watch.
+- **Changed a line of Kotlin's?** `python3 -I tools/rewrite/pins.py` lists every pinned line that Kotlin no longer holds; the pin
+  tests stop at their first. For each, look whether Rust does what the new line does before the new line is pinned.
 - **Commits.** British spelling; the subject is one plain sentence. Name no model anywhere you push. End each message with
   the two attribution lines your session gives you.
 - **Checking results.** Never trust a piped exit code: look for `BUILD SUCCESSFUL`, and for `<failure` in the result files.

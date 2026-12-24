@@ -36,9 +36,9 @@ class DuelCombos(private val d: Duels) {
     fun combosNow(deckId: String): ComboBook =
         runCatching { d.store.readNow(ComboCodec.path(deckId))?.let(ComboCodec::decode) }.getOrNull() ?: ComboBook()
 
-    suspend fun saveCombos(deckId: String, book: ComboBook) {
-        d.io.withLock { d.store.write(ComboCodec.path(deckId), ComboCodec.encode(book)) }
-    }
+    /** [change] made to the combos kept with the deck, and what they are after it; null when they could not be read ([HELD]). */
+    suspend fun changeCombos(deckId: String, change: (ComboBook) -> ComboBook): ComboBook? =
+        d.io.withLock { d.store.change(ComboCodec.path(deckId), ComboCodec::read, ComboBook(), ComboCodec::encode, change) }
 
     /**
      * [steps] played on the table for [seat], checked whole first (nothing moves if a step cannot be
@@ -57,6 +57,7 @@ class DuelCombos(private val d: Duels) {
         if (guard) ComboRunner.reach(g.state, seat, plan)?.let { why ->
             return Duels.PlayReport("Nothing was played. $why: a player does not do that to a card they cannot see.", 0, false)
         }
+        val (duel, role) = g.header.id to d.network.role
         playing = true
         stopRequested = false
         // Ai's play-out marks its own moves only, never the person's made between its paced steps (1.0.85).
@@ -71,6 +72,11 @@ class DuelCombos(private val d: Duels) {
             // not ambient: a combo played out step by step, once
             for ((text, actions) in plan.steps) {
                 if (stopRequested) return report("Stopped by the person after $done of ${plan.steps.size} steps:")
+                // Checked on the duel it was asked for, and played there alone: a new duel, a replay or another's table opened
+                // between two steps gets none of it.
+                if (d.game?.header?.id != duel || d.replayer.replay != null || d.network.role != role) {
+                    return report("Stopped after $done of ${plan.steps.size} steps: another table was opened meanwhile, and the rest was not played there. What was played:")
+                }
                 val before = d.game?.cursor ?: 0
                 d.aiWatch.aiActing = byAi
                 val acted = try { d.act(actions, seat) } finally { d.aiWatch.aiActing = false }
@@ -87,5 +93,10 @@ class DuelCombos(private val d: Duels) {
             d.aiWatch.aiActing = byAi
         }
         return report("Played all ${plan.steps.size} steps:")
+    }
+
+    companion object {
+        /** Said when a deck's combos are there and could not be read, so a change to them was not made. */
+        const val HELD = "This deck's combos are there but could not be read just now, so nothing was written and they are as they were. Try again in a moment."
     }
 }

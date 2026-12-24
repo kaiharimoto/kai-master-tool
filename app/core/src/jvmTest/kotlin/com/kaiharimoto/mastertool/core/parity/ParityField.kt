@@ -17,6 +17,7 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.remote.DeckFormat
+import com.kaiharimoto.mastertool.core.remote.PlayerPages
 import com.kaiharimoto.mastertool.core.remote.TournamentDeck
 import com.kaiharimoto.mastertool.core.remote.TournamentDecks
 import com.kaiharimoto.mastertool.core.search.CardIndex
@@ -35,15 +36,19 @@ import kotlinx.serialization.json.put
  * R7.2b, the field, from tournament results.
  *
  * field-lists: a page of lists read, and a list's date, age and weight.
+ * player-pages: the site's pages of players and of one deck, read off their HTML, and a player's name as it is typed.
  * field-strategies: lists grouped into strategies, those no longer legal left out, and what the field interrupts with and sides.
  * strategy-ratios: a strategy's lists card by card with a list beside them, the list most agree on, and the strategy a deck is most like.
  * field-store: the field as it is kept on a device, and the name a day's is kept under.
  *
- * Cards, events and lists are made up. A double is its raw bits in hexadecimal.
+ * Cards, events and lists are made up. A double is its raw bits in hexadecimal. One a logarithm or a power had a part in (a
+ * list's weight, and every share, mean, chance and likeness weighed by it) is written `near`, for the last digit is each
+ * system's own; the runner declares the tolerance. What is decided from one, and the words that round it, are exact.
  */
 internal object ParityField {
     fun lanes(): List<ParityLane> = listOf(
         ParityLane("field-lists", "com.kaiharimoto.mastertool.core.remote.TournamentDecks", lists()),
+        ParityLane("player-pages", "com.kaiharimoto.mastertool.core.remote.PlayerPages", players()),
         ParityLane("field-store", "com.kaiharimoto.mastertool.core.ai.meta: FieldSnapshot, StoredList, FieldArchive (day, whole, name)", store()),
         ParityLane("strategy-ratios", "com.kaiharimoto.mastertool.core.ai.meta.StrategyRatios", ratios()),
         ParityLane("field-strategies", "com.kaiharimoto.mastertool.core.ai.meta: FieldBuilder, FieldShares.weigher, FieldLegality.check, FieldProfiles", strategies()),
@@ -52,6 +57,7 @@ internal object ParityField {
     private fun ask(op: String, put: JsonObjectBuilder.() -> Unit): JsonObject = buildJsonObject { put("op", op); put() }
     private fun strings(list: List<String?>): JsonArray = buildJsonArray { list.forEach { add(it?.let(::JsonPrimitive) ?: JsonNull) } }
     private fun bits(x: Double): String = "%016x".format(x.toRawBits())
+    private fun near(x: Double): JsonObject = buildJsonObject { put("near", bits(x)) }
     private fun cards(ids: List<CardId>): String = ids.joinToString(" ") { "${it.value}" }
 
     /** Every field of a list, in their order. */
@@ -98,7 +104,50 @@ internal object ParityField {
         val places = listOf("Winner", "1st", "1st Place", "first", "First Place", "21st", "winners", "Runner-Up", "Runner up", "runners", "2nd", "22nd", "Finalist", "Top 4", "Top 48", "3rd", "4th", "13th", "Top 8", "Top 80", "Top 16", "Top 32", "Top 64", "", "TOP 8", "semi_top 4", "(top 4)", "Top  8", "3rd/4th", "Top 16 \u00e91st")
         add(ParityCase("what a placement says", ask("places") { put("said", strings(places)) }, strings(places.map { bits(TournamentDecks.placementWeight(it)) })))
         val sizes = listOf(null, -5, 0, 1, 4, 5, 16, 32, 33, 64, 65, 100, 128, 500, 1000, 1781, 1782, 1783, 5000, 2147483647)
-        add(ParityCase("what a size says", ask("sizes") { put("said", strings(sizes.map { it?.toString() })) }, strings(sizes.map { bits(TournamentDecks.sizeWeight(it)) })))
+        add(ParityCase("what a size says", ask("sizes") { put("said", strings(sizes.map { it?.toString() })) }, JsonArray(sizes.map { near(TournamentDecks.sizeWeight(it)) })))
+    }
+
+    // -- players ---------------------------------------------------------------------------------------------------
+
+    /** What each page reads as: the players found, the career, the deck (its number 7), and whether it says that there is nobody. */
+    private fun read(html: String, landed: String): JsonArray = buildJsonArray {
+        fun said(e: Throwable) = buildJsonObject { put("throws", e.message) }
+        add(buildJsonArray { PlayerPages.search(html).forEach { add(strings(listOf(it.name, it.country, it.lastSeen, it.path))) } })
+        add(runCatching { PlayerPages.readCareer(html, landed) }.fold({ c ->
+            if (c == null) JsonNull else buildJsonArray {
+                add(c.name); add(c.country); add(strings(c.tally))
+                add(buildJsonArray { c.results.forEach { r -> add(buildJsonArray { add(r.date); add(r.placement); add(r.event); add(strings(r.archetypes)); add(r.deckNumber?.toString()); add(r.url) }) } })
+            }
+        }, ::said))
+        add(runCatching { PlayerPages.readDeck(html, landed, 7) }.fold({ d -> if (d == null) JsonNull else said(d) }, ::said))
+        add(buildJsonArray { add(PlayerPages.noMatches(html)); add(PlayerPages.notFound(html, landed)) })
+    }
+
+    private fun players(): List<ParityCase> = buildList {
+        fun cell(words: String) = "<span class=\"as-tablecell\" role=\"gridcell\">$words</span>"
+        fun row(href: String, vararg cells: String, rest: String = "") = "<a class=\"tournament_table_row\" role=\"row\" href=\"$href\">\n${cells.joinToString("\n") { cell(it) }}$rest</a>"
+        val flag = "<span class=\"country-flag flag-se\" title=\"Sweden\">\ud83c\uddf8\ud83c\uddea</span>"
+        val found = "<p>Tournament players matching 'an':</p>" + row("/tournaments/by-player/An+Example", "$flag An Example", "September 27th 2026") + row("/tournaments/by-player/An+Other", "<span class=\"country-flag\" title=\"Unknown country\">\u2753</span> An &amp; Other", "May 1st 2025") + row("/deck/x-9", "No player", "x") + row("/tournaments/by-player/Bare")
+        val badge = "<span class=\"badge badge-ygoprodeck\"><img src=\"x\">Lantern</span><span class=\"badge\">Marsh &amp; Choir</span><span class=\"badge\">Lantern</span><img class=\"archetype-tournament-img\" src=\"y\" title=\"Glass &quot;Heron&quot;\">"
+        val career = "<h1 class=\"x\">An  Example's Tournament Results</h1><p>Nationality: $flag</p><b><abbr title=\"t\">Tier 3+</abbr> events:</b> 1st x2, Top 8 x1<br><b><abbr>Tier 1</abbr> events:</b> none<div class=\"tournament_table_header\"></div>" +
+            row("/deck/lantern-parade-735623", "2026-09-27", "Winner", "Winter <b>Cup</b> &ndash; Harbour", rest = badge) + row("/tournament/winter-9", "2026-05-01", "Top 8", "Spring Cup") + row("https://elsewhere.example/deck/12/", "2025-01-01", "Top 4", "Old Cup", "more") + row("/deck/99999999999", "2025", "x", "y") + row("/deck/1", "two", "cells")
+        val deck = "<meta property=\"og:url\" content=\"https://ygoprodeck.com/deck/lantern-7\"><script>var deckname = \"Lantern \\\"Parade\\\" \\u00e9 \\ud83d\\ude00 a\\tb &amp; co\";\nvar maindeckjs = '[\"1\",\"1\",\"2\"]'; var extradeckjs='[\"5\"]';\nvar sidedeckjs = '[]';</script><p>Tournament: Winter Cup &ndash; September 27th 2026</p><p>Placement:\n Top 8</p><p>Creator: <a href=\"x\">An Example</a></p><p>Category: Genesys Meta Decks</p>"
+        val pages = listOf(
+            found, found.replace("An Example", "\u00c9l\u00e9a \ud835\udc00"), "<p>Tournament players matching 'x':</p>\n No results.", "<p>players matching</p><b>No results</b>", "", "x", "<h1>Not Found</h1>", "<h1> not  <b>found</b></h1>", "<h1>Somebody</h1>",
+            career, career.replace("'s Tournament", "\u2019s Tournament"), career.replace("Sweden", "UNKNOWN"), career.replace("Nationality:", ""), career.replace("as-tablecell", "a-cell"), career.replace("tournament_table_row", "row"), "<h1>A B Tournament Results</h1><div class=\"tournament_table_header\"></div>",
+            deck, deck.replace("Genesys", "OCG"), deck.replace("Category", "Kind"), deck.replace("&ndash; September 27th 2026", ""), deck.replace("Tournament:", "Event:").replace("Placement", "Place").replace("Creator", "By"), deck.replace("var deckname", "var name").replace("og:url", "og:title"),
+            deck.replace("\"1\"", "\"99999999999\""), deck.replace("maindeckjs = '[\"1\",\"1\",\"2\"]'", "maindeckjs = '[]'"), deck.replace("maindeckjs", "decklist"), deck.replace("sidedeckjs = '[]'", "sidedeckjs = '4294967296'"), deck.replace("Lantern \\\"Parade\\\" \\u00e9 \\ud83d\\ude00 a\\tb &amp; co", " "),
+            row("/tournaments/by-player/x", "$flag", "today") + row("/tournaments/by-player/y", "\u2013 !", "today"), deck.replace(" &ndash; ", "\u2013"), deck.replace(" &ndash; ", "\u2013Harbour \u2013 "),
+        )
+        fun ask(pages: List<Pair<String, String>>, name: String) = ParityCase(name, ask("pages") { put("pages", buildJsonArray { pages.forEach { (html, landed) -> add(strings(listOf(html, landed))) } }) }, buildJsonArray { pages.forEach { (html, landed) -> add(read(html, landed)) } })
+        add(ask(pages.map { it to "" } + (career to "https://ygoprodeck.com/not-found/") + (career to "https://ygoprodeck.com/tournaments/by-player/An+Example"), "pages read"))
+        val marks = listOf("<a class=\"tournament_table_row\" href=\"/deck/a-1\">", "</a>", cell(""), "<h1>", "</h1>", "Tournament Results", "'s", "&amp;", "&#8211;", " \u2013 ", "\\u0041", "\\", "\"", "'", "<p>", "</p>", "Unknown", "Not Found", "9999999999", "\n", "players matching", "No results")
+        ParityStir.texts("players", listOf(found, career, deck), marks).chunked(10).forEachIndexed { i, some -> add(ask(some.map { it to "" }, "shaken pages of players, ${i + 1}")) }
+        val names = listOf(
+            "An Example" to "An Example", "example an" to "An  EXAMPLE", "ex mple" to "An Example", "xample" to "An Example", "" to "An Example", "an" to null, "Jos\u00e9 \u0141uk" to "jose luk", "JOS\u00c9" to "Jos\u00e9", "\u0110\u1ed7 \u1ef4" to "do y", " a\tb  c " to "a b c", "\u0130" to "i\u0307", "a+b&c%" to "a+b&c%",
+            "\u5c71\u7530 -_.~" to "\u5c71\u7530 -_.~", "/deck/9" to "x", "http://x" to "x", "\ud83d\ude00 x" to "x", "stra\u00dfe" to "strasse", "\u1ea1\u1ea3\u1ebb\u1ec9\u1ecf\u1ee7\u1ef5" to "aaeiouy", "\u0149\u0127\u0135\u0137\u013a\u0155\u0175\u017a\u0165" to "nhjklrwzt",
+        )
+        add(ParityCase("names", ask("names") { put("names", buildJsonArray { names.forEach { (q, n) -> add(strings(listOf(q, n))) } }) }, buildJsonArray { names.forEach { (q, n) -> add(buildJsonArray { add(PlayerPages.names(q, n)); add(PlayerPages.fold(q)); add(PlayerPages.playerPath(q)); add(PlayerPages.encodeWord(q)); add(PlayerPages.absolute(q)) }) } }))
     }
 
     // -- strategies ------------------------------------------------------------------------------------------------
@@ -137,8 +186,8 @@ internal object ParityField {
     }
 
     internal fun json(d: TournamentDeck): JsonArray = said(d)
-    private fun copies(c: List<CardCopies>): JsonArray = strings(c.map { "${it.card.value} ${bits(it.share)} ${bits(it.mean)}" })
-    private fun opens(o: Opens): String = listOf(o.one5, o.two5, o.one6, o.two6).joinToString(" ", transform = ::bits)
+    private fun copies(c: List<CardCopies>): JsonArray = JsonArray(c.map { JsonArray(listOf(JsonPrimitive("${it.card.value}"), near(it.share), near(it.mean))) })
+    private fun opens(o: Opens): JsonArray = JsonArray(listOf(o.one5, o.two5, o.one6, o.two6).map(::near))
 
     private fun strategies(): List<ParityCase> = buildList {
         val index = CardIndex.build(POOL)
@@ -172,9 +221,9 @@ internal object ParityField {
                     val clusters = FieldBuilder.build(decks, top, cards, weigh)
                     val profile = FieldProfiles.of(clusters, cards, weigh)
                     add(ParityCase("$what, ${if (budget) "by event" else "by result"}${if (known) "" else ", as printed"}", put("build") { put("budget", budget); put("known", known); put("top", top) }, buildJsonObject {
-                        put("weights", strings(decks.map { bits(weigh(it)) }))
+                        put("weights", JsonArray(decks.map { near(weigh(it)) }))
                         put("clusters", buildJsonArray { clusters.forEach { c -> add(strings(listOf(c.name, "${c.share}", c.decks.joinToString(" ") { "${it.number}" }, "${c.representative.number}", cards(c.core)))) } })
-                        put("profiles", buildJsonArray { profile.strategies.forEach { s -> add(buildJsonArray { add(strings(listOf(s.name, "${s.share}", "${s.lists}", opens(s.opens)))); add(copies(s.handTraps)); add(copies(s.negates)); add(copies(s.side)) }) } })
+                        put("profiles", buildJsonArray { profile.strategies.forEach { s -> add(buildJsonArray { add(strings(listOf(s.name, "${s.share}", "${s.lists}"))); add(opens(s.opens)); add(copies(s.handTraps)); add(copies(s.negates)); add(copies(s.side)) }) } })
                         put("field", opens(profile.field)); put("interaction", copies(profile.interaction())); put("sided", copies(profile.sided()))
                     }))
                 }
@@ -197,7 +246,8 @@ internal object ParityField {
         val sets = listOf(
             Triple("none", emptyList(), of(listOf(1, 1, 2))), Triple("one list", listOf(list(1, listOf(1, 1, 1, 2, 9), listOf(41), listOf(51, 51))), of(listOf(1, 1001, 3), listOf(42), listOf(51))),
             Triple("two counts as common", listOf(list(1, listOf(1, 1, 1, 2)), list(2, listOf(1, 1, 2, 2))), of(listOf(1, 2, 2, 2))), Triple("a printing of its own", listOf(list(1, listOf(1, 1001, 2)), list(2, listOf(1001, 1002, 1002))), of(listOf(1001, 1, 1, 2))),
-            Triple("half the lists", listOf(list(1, listOf(1, 2, 2)), list(2, listOf(1, 3))), of(listOf(2, 4))), Triple("a tenth of the lists", (1..10).map { list(it, listOf(1, 1) + if (it == 4) listOf(7) else emptyList()) }, of(listOf(7, 1), emptyList(), listOf(8))),
+            // Events of four: their weight is the least there is, no logarithm's, so one list in ten is a tenth on every system.
+            Triple("half the lists", listOf(list(1, listOf(1, 2, 2)), list(2, listOf(1, 3))), of(listOf(2, 4))), Triple("a tenth of the lists", (1..10).map { list(it, listOf(1, 1) + if (it == 4) listOf(7) else emptyList(), players = 4) }, of(listOf(7, 1), emptyList(), listOf(8))),
             Triple("results weigh", listOf(list(1, listOf(1, 1, 5), placement = "Winner", players = 900), list(2, listOf(1, 6)), list(3, listOf(1, 6), placement = "Top 64", players = 8)), of(listOf(1, 5, 6))),
             Triple("a whole Main Deck", listOf(list(1, whole, (41..50) + (41..45), (51..55).flatMap { listOf(it, it, it) }), list(2, whole.take(45), (41..48).toList(), whole.take(12))), of(whole.take(40))),
             Triple("more than one of a section's cards elsewhere", List(3) { list(it, listOf(1, 1, 2, 2, 2, 3), emptyList(), listOf(1, 1, 2, 3, 3, 3)) }, of(listOf(1, 1, 1), emptyList(), listOf(2))),
@@ -210,7 +260,7 @@ internal object ParityField {
             val r = StrategyRatios.of("Made-up", lists, mine, resolve) { if (none) -1.0 else it.weight }
             fun said(rows: List<CardRatio>) = strings(rows.map { "${it.section.name} ${it.card.value}" })
             add(ParityCase("$what${if (mine == null) ", no list beside" else ""}${if (known) "" else ", as printed"}${if (none) ", no weight" else ""}", ask("ratios") { put("decks", buildJsonArray { lists.forEach { add(json(it)) } }); put("yours", json(mine)); put("known", known); put("none", none) }, buildJsonObject {
-                put("rows", strings(r.rows.map { "${it.section.name} ${it.card.value} ${bits(it.share)} ${bits(it.mean)} ${it.mode} ${it.yours} ${StrategyRatios.line(it, r.lists)}" })); put("missing", said(r.missing)); put("counts", said(r.counts)); put("techs", said(r.techs))
+                put("rows", JsonArray(r.rows.map { JsonArray(listOf(JsonPrimitive("${it.section.name} ${it.card.value} ${it.mode} ${it.yours} ${StrategyRatios.line(it, r.lists)}"), near(it.share), near(it.mean))) })); put("missing", said(r.missing)); put("counts", said(r.counts)); put("techs", said(r.techs))
                 put("consensus", json(r.consensus())); put("row", r.of(CardId(1), DeckSection.SIDE)?.let { JsonPrimitive("${it.mode} ${it.yours}") } ?: JsonNull)
             }))
         }
@@ -219,7 +269,7 @@ internal object ParityField {
             val clusters = FieldBuilder.build(decks, 12, resolve)
             val asked = listOf(of(emptyList()), of(listOf(1, 2, 3)), of(listOf(99))) + field(6, 71).map { it.deck }
             add(ParityCase("most like, $what${if (known) "" else ", as printed"}", ask("closest") { put("decks", buildJsonArray { decks.forEach { add(json(it)) } }); put("asked", buildJsonArray { asked.forEach { add(json(it)) } }); put("known", known) }, buildJsonArray {
-                asked.forEach { d -> add(StrategyRatios.closest(clusters, d, resolve)?.let { (c, x) -> JsonPrimitive("${clusters.indexOf(c)} ${bits(x)}") } ?: JsonNull) }
+                asked.forEach { d -> add(StrategyRatios.closest(clusters, d, resolve)?.let { (c, x) -> JsonArray(listOf(JsonPrimitive(clusters.indexOf(c)), near(x))) } ?: JsonNull) }
             }))
         }
     }

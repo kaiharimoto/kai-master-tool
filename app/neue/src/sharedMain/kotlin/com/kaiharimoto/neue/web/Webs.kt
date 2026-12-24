@@ -189,6 +189,9 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
     /** Hears a web deleted, so Ai's notes on it go too (1.0.43). */
     var onDeleted: (String) -> Unit = {}
 
+    /** Hears each deck deleted with its place in a web, once it is out of the table: all that is kept for it goes too (B426). */
+    var onDeckGone: suspend (String) -> Unit = {}
+
     /** A library deck copied into the web: the web's copy is its own, the library keeps the original. */
     fun addFromLibrary(webId: String, stored: StoredDeck, then: (String) -> Unit = {}) =
         add(webId, stored.entry.name, stored.toDocument()) { id ->
@@ -212,6 +215,7 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
         scope.launch {
             edit(webId) { it.without(deckId) }
             deps.deckRepository.delete(deckId)
+            onDeckGone(deckId)
             revision++
             then()
         }
@@ -225,6 +229,8 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
             if (selectedId == webId) selectedId = null
             web.deckIds.forEach { deps.deckRepository.delete(it) }
             onDeleted(webId)
+            // All of them out of the table first: the builder must not move from one of them to the next.
+            web.deckIds.forEach { onDeckGone(it) }
             revision++
             then()
         }
@@ -243,6 +249,14 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
 
     /** Every plan written this session, by deck: newer than any copy read before it was written. */
     private val written = androidx.compose.runtime.mutableStateMapOf<String, DeckSiding>()
+
+    /** Deck [id]'s plans, where they were written or came this session. */
+    fun plansOf(id: String): DeckSiding? = written[id]
+
+    /** [stored] put in the library from elsewhere, by sync or from a backup: its plan is the one there is now (B330). */
+    fun came(stored: StoredDeck) {
+        written[stored.entry.id] = SidingCodec.read(stored.extended)
+    }
 
     /** A deck's siding as it stands: written this session, else the builder's copy or the saved one. */
     fun sidingOf(stored: StoredDeck, state: DeckBuilderState): DeckSiding =

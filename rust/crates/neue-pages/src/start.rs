@@ -20,9 +20,10 @@ use skia_safe::textlayout::TextAlign;
 use crate::desk::Input;
 use crate::legality;
 use crate::menus::Ask;
+use crate::pages::SyncStep;
 use crate::parts::{self, Writing, Wrote};
 use crate::rules;
-use crate::shell::{After, App, Dialog, PageId, Stands};
+use crate::shell::{After, App, Dialog, Field, PageId, Stands};
 
 /// What it is told apart by among the dialogs; it is never drawn.
 const TITLE: &str = "Setup";
@@ -38,22 +39,11 @@ const IMPORT: &str = "start:import";
 const THEME: &str = "start:theme:";
 const FOIL: &str = "start:foil:";
 const PLAY: &str = "start:play:";
-const PASTE: &str = "start:paste";
-/// A step of the list beside it, by its place.
-const TO: &str = "start:to:";
-
-/// What someone new is asked before they have seen anything: enough to check a deck and to have one. The rest waits in
-/// Settings, which offers every step not done (`docs/usability/first-deck.md`).
-const FIRST: [StartStep; 3] = [StartStep::Look, StartStep::Play, StartStep::Decks];
-/// How tall a step's own part stands at least, in dp, so that the way on stays in one place from step to step.
-const BODY_TALL: f32 = 300.0;
 
 /// How wide a window is that lists the steps beside the one in hand, in dp.
 const WIDE: f32 = 840.0;
-/// Where a card's foil is as Kotlin's app has it, and why one of them cannot be chosen here.
+/// A card's foils (`Foils.all`), as each is kept and as it is called.
 const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"), ("off", "Off")];
-const CLASSIC: usize = 1;
-const NOT_HERE: &str = "Not in this version yet";
 /// Said in the place of the choice of a step whose part is not here.
 const ABSENT: &str = "Not in this version yet. The app you have now has it.";
 
@@ -61,6 +51,7 @@ const ABSENT: &str = "Not in this version yet. The app you have now has it.";
 fn arrived(step: StartStep) -> Option<&'static str> {
     match step {
         StartStep::Look | StartStep::Play | StartStep::Decks => Some("0.0.0"),
+        StartStep::Sync => Some("0.4.0"),
         _ => None,
     }
 }
@@ -100,10 +91,7 @@ fn nothing_seen() -> StartPrefs {
 pub fn offer(app: &mut App, again: bool) {
     let (state, kept) = (state(app), if again { nothing_seen() } else { app.settings().start.clone() });
     // A version nobody could have written is no reason not to open.
-    let mut due = steps::pending_in(&app.version, &kept, &state, arrived).unwrap_or_default();
-    if !again && steps::is_new(&app.settings().start, &state) {
-        due.retain(|step| FIRST.contains(step));
-    }
+    let due = steps::pending_in(&app.version, &kept, &state, arrived).unwrap_or_default();
     if due.is_empty() {
         seen(app);
     } else {
@@ -120,7 +108,7 @@ pub fn show(app: &mut App, steps: Vec<StartStep>, at: usize) {
     app.scrolls.remove(BODY);
     let cap = app.settings().genesys_cap.to_string();
     let at = at.min(steps.len() - 1);
-    app.open_dialog(Setup { steps, at, fresh, past: false, cap, writing: None, ended: false });
+    app.open_dialog(Setup { steps, at, fresh, past: false, cap, writing: None, sync: SyncStep::default() });
 }
 
 /// Whether it is up.
@@ -148,16 +136,16 @@ struct Setup {
     /// The Genesys cap as it is typed.
     cap: String,
     writing: Option<Writing>,
-    /// Whether Enter took the last step.
-    ended: bool,
+    /// What is written in Device sync's settings.
+    sync: SyncStep,
 }
 
 /// A step's words in the list beside it, and over it.
 fn said(step: StartStep, name: &str) -> (String, String) {
     let (short, title) = match step {
-        StartStep::Look => ("Light or dark", "Light or dark"),
+        StartStep::Look => ("Paper or ink", "Paper or ink"),
         StartStep::Play => ("What you play", "What do you play?"),
-        StartStep::Decks => ("Your first deck", "Your first deck"),
+        StartStep::Decks => ("Your decks", "Bring your decks"),
         StartStep::Sync => ("Every device", "Your decks on every device"),
         StartStep::Ai => return (name.to_string(), format!("Meet {name}")),
         StartStep::Art => ("Offline art", "Every card's picture, offline"),
@@ -179,6 +167,7 @@ impl Setup {
     /// setup is over.
     fn next(&mut self, app: &mut App) -> After {
         self.writing = None;
+        self.sync = SyncStep::default();
         let step = self.step();
         if here(step) && !app.settings().start.done.iter().any(|done| done == step.id()) {
             app.update_settings(|s| s.start.done.push(step.id().to_string()));
@@ -201,7 +190,9 @@ impl Setup {
 
     /// The cap's field, once the keys did something to it.
     fn took(&mut self, app: &mut App, input: &Input<'_>) -> bool {
-        let Some(writing) = &mut self.writing else { return false };
+        let Some(writing) = &mut self.writing else {
+            return self.step() == StartStep::Sync && self.sync.takes(app, input);
+        };
         match writing.takes(input) {
             Wrote::Nothing => return false,
             Wrote::Moved => {}
@@ -247,10 +238,10 @@ impl Sheet<'_> {
     }
 
     /// One of several words under what they are for (`Labelled` over `Choice.row`), each called `prefix` and its place.
-    fn choice(&self, label: &str, prefix: &str, words: &[&str], chosen: Option<usize>, never: Option<usize>) -> Node {
+    fn choice(&self, label: &str, prefix: &str, words: &[&str], chosen: Option<usize>) -> Node {
         let one = |(at, word): (usize, &&str)| {
             let on = chosen == Some(at);
-            let press = Press::new(format!("{prefix}{at}")).unless(never == Some(at), Some(NOT_HERE));
+            let press = Press::new(format!("{prefix}{at}"));
             self.kit.chosen_word(word, on, on).pressing(press)
         };
         let row = Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect());
@@ -288,17 +279,7 @@ impl Sheet<'_> {
             .outside(vec![Modifier::FillMaxHeight, Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(BODY))]);
         across.push(step.named(BODY).weighted(1.0, true));
         let across = Node::row(0, Bias::START, across).with(Modifier::FillMaxWidth);
-        let mut whole = vec![head, across.weighted(1.0, true)];
-        if !self.wide {
-            // On a phone the ways on stand at the foot, under the thumb and in sight however far the step is scrolled.
-            let ways = self.ways().outside(vec![
-                Modifier::WidthIn(0, self.px(600.0)),
-                Modifier::FillMaxWidth,
-                Modifier::Padding(self.px(16.0), self.px(4.0), self.px(16.0), self.px(16.0)),
-            ]);
-            whole.push(Node::stack((Bias::CENTER, Bias::START), vec![ways]).with(Modifier::FillMaxWidth));
-        }
-        Node::column(0, Bias::START, whole).with(Modifier::FillMaxSize)
+        Node::column(0, Bias::START, vec![head, across.weighted(1.0, true)]).with(Modifier::FillMaxSize)
     }
 
     /// The steps, the one in hand in medium, those done in ink and those to come quiet.
@@ -313,8 +294,7 @@ impl Sheet<'_> {
             let unit = self.px(tokens().grid.unit as f32);
             rows.push(
                 Node::row(self.px(12.0), Bias::CENTER, row)
-                    .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, unit, 0, unit)])
-                    .pressing(Press::new(format!("{TO}{i}")).caption(format!("Go to {words}"))),
+                    .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, unit, 0, unit)]),
             );
         }
         let pad = self.px(24.0);
@@ -336,16 +316,20 @@ impl Sheet<'_> {
             parts.push(self.ink("A few choices before you start. Each one can be changed later in Settings."));
         }
         parts.push(title(&said(setup.step(), &self.app.settings().ai.name).1, 3));
-        let mut body = self.body(setup.step());
-        if setup.fresh && self.wide {
-            // The first step says two lines more over its own.
-            let tall = if setup.at == 0 { BODY_TALL - 88.0 } else { BODY_TALL };
-            body = body.outside(vec![Modifier::HeightIn(self.px(tall), INFINITY)]);
+        parts.push(self.body(setup.step()));
+        let mut ways = Vec::new();
+        if setup.at > 0 {
+            ways.push(self.action(BACK, "Back", false).outside(vec![kit.flush_start()]));
         }
-        parts.push(body);
-        if self.wide {
-            parts.push(self.ways().outside(vec![Modifier::Padding(0, self.px(grid.line as f32 / 2.0), 0, 0)]));
+        ways.push(Node::space().weighted(1.0, true));
+        if setup.step() != StartStep::Look {
+            ways.push(self.action(SKIP, "Skip", false));
         }
+        let last = setup.at + 1 == setup.steps.len();
+        let on = ActionStyle { primary: true, goes: !last, ..ActionStyle::default() };
+        ways.push(kit.action(if last { "Done" } else { "Next" }, on).pressing(Press::new(NEXT)));
+        let ways = Node::row(self.px(8.0), Bias::CENTER, ways);
+        parts.push(ways.outside(vec![Modifier::Padding(0, self.px(grid.line as f32 / 2.0), 0, 0)]));
         let (across, down) = if self.wide { (48.0, 48.0) } else { (16.0, 24.0) };
         self.column(20.0, parts).outside(vec![
             Modifier::WidthIn(0, self.px(600.0)),
@@ -354,67 +338,26 @@ impl Sheet<'_> {
         ])
     }
 
-    /// The ways on: Back, Skip where there is one, and the next step.
-    fn ways(&self) -> Node {
-        let (kit, setup) = (self.kit, self.setup);
-        let mut ways = Vec::new();
-        if setup.at > 0 {
-            ways.push(self.action(BACK, "Back", false).outside(vec![kit.flush_start()]));
-        }
-        ways.push(Node::space().weighted(1.0, true));
-        if setup.step() != StartStep::Look && !setup.fresh {
-            ways.push(self.action(SKIP, "Skip", false));
-        }
-        let last = setup.at + 1 == setup.steps.len();
-        let on = ActionStyle { primary: true, goes: !last, ..ActionStyle::default() };
-        ways.push(
-            kit.action(
-                match (last, setup.fresh) {
-                    (true, true) => "Start building",
-                    (true, false) => "Done",
-                    _ => "Next",
-                },
-                on,
-            )
-            .pressing(Press::new(NEXT)),
-        );
-        Node::row(self.px(8.0), Bias::CENTER, ways)
-    }
-
     /// What a step says and what is chosen in it (`Body`).
     fn body(&self, step: StartStep) -> Node {
         match step {
             StartStep::Look => self.look(),
             StartStep::Play => self.play(),
             StartStep::Decks => {
-                let held = &self.app.builder.deck;
-                let mut parts = vec![if held.total_cards() == 0 {
-                    self.ink("Have a deck already? Bring it in now. If not, start with an empty one.")
-                } else {
-                    self.ink(&format!(
-                        "\u{201c}{}\u{201d} is here: {} cards.",
-                        self.app.builder.name,
-                        held.total_cards()
-                    ))
-                }];
-                let ways = vec![
-                    self.action(IMPORT, "Open a deck file\u{2026}", false),
-                    self.action(PASTE, "Paste a deck", false),
-                ];
-                let scans = if self.app.android { " Import can also scan a deck's QR code." } else { "" };
-                parts.push(self.quiet(&format!(
-                    "A .ydk file from another app or website. Or copy a deck's ydke code or its list of cards, then paste \
-                     it here.{scans}"
-                )));
-                parts.push(self.actions(ways));
-                if self.setup.fresh {
-                    parts.push(self.quiet(&format!(
-                        "Sync between devices, {} the assistant and the rest are in Settings, whenever you want them.",
-                        self.app.settings().ai.name
-                    )));
-                }
-                self.column(16.0, parts)
+                let scans = if self.app.android { ", or scan a deck's QR code from Import." } else { "." };
+                self.column(
+                    16.0,
+                    vec![
+                        self.ink(&format!(
+                            "Open a .ydk or .ydkx file from EDOPro, Master Duel exporters or YGOPRODeck{scans}"
+                        )),
+                        self.ink("Coming from another device? Set up sync next, and your decks arrive by themselves."),
+                        self.actions(vec![self.action(IMPORT, "Import a deck file", false)]),
+                    ],
+                )
             }
+            // As wide as the step's own column.
+            StartStep::Sync => self.setup.sync.draw(self.kit, self.app, self.px(600.0)),
             step => {
                 let mut said = self.told(step);
                 // As tall as the choice it stands for.
@@ -431,9 +374,9 @@ impl Sheet<'_> {
         self.column(
             16.0,
             vec![
-                self.ink("Black on white, or white on black for a dark room."),
-                self.choice("Look", THEME, &["Light", "Dark"], Some(theme), None),
-                self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil, Some(CLASSIC)),
+                self.ink("Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room."),
+                self.choice("Theme", THEME, &["Paper", "Ink"], Some(theme)),
+                self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil),
                 self.quiet("The foil is the light on a card's face; it follows the pointer, or the tilt of a phone."),
             ],
         )
@@ -455,7 +398,7 @@ impl Sheet<'_> {
             self.ink(
                 "The deck is checked against it as you build: which cards are out, and how many of each you may play.",
             ),
-            self.choice("Play", PLAY, &PlayChoice::ENTRIES.map(PlayChoice::label), chosen, None),
+            self.choice("Play", PLAY, &PlayChoice::ENTRIES.map(PlayChoice::label), chosen),
             self.quiet(words),
         ];
         if play == PlayChoice::Genesys {
@@ -483,11 +426,7 @@ impl Sheet<'_> {
     fn told(&self, step: StartStep) -> Vec<Node> {
         let name = &self.app.settings().ai.name;
         let words: Vec<String> = match step {
-            StartStep::Look | StartStep::Play | StartStep::Decks => Vec::new(),
-            StartStep::Sync => vec![format!(
-                "Decks, webs, Prep, settings, {name}'s notes and your own pictures on every device, through a place you \
-                 already have."
-            )],
+            StartStep::Look | StartStep::Play | StartStep::Decks | StartStep::Sync => Vec::new(),
             StartStep::Ai => vec![
                 "An assistant in the app that can do what you can: build and tune decks, read the latest tournament \
                  results, plan your siding, write a guide to your deck. It thinks with a model you connect: your Claude \
@@ -552,13 +491,14 @@ impl Dialog for Setup {
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         self.writing = None;
+        if self.step() == StartStep::Sync && self.sync.chose(app, name) {
+            return After::Stays;
+        }
         if let Some(theme) = at(name, THEME) {
             let theme = if theme == 0 { NeueTheme::Paper } else { NeueTheme::Ink };
             if app.settings().theme != theme {
                 app.update_settings(|s| s.theme = theme);
             }
-        } else if let Some(to) = at(name, TO) {
-            self.at = to.min(self.steps.len() - 1);
         } else if let Some((id, _)) = at(name, FOIL).and_then(|at| FOILS.get(at)) {
             if app.settings().foil != *id {
                 app.update_settings(|s| s.foil = (*id).to_string());
@@ -573,14 +513,16 @@ impl Dialog for Setup {
                     self.over(app);
                     return After::Closes;
                 }
-                BACK => self.at = self.at.saturating_sub(1),
+                BACK => {
+                    self.sync = SyncStep::default();
+                    self.at = self.at.saturating_sub(1);
+                }
                 SKIP | NEXT => return self.next(app),
                 PAST => {
                     self.past = true;
                     return self.next(app);
                 }
                 IMPORT => app.asked.push(Ask::ImportFile),
-                PASTE => app.asked.push(Ask::PasteDeck),
                 legality::CAP => self.writing = Some(Writing::new(legality::CAP, &self.cap, false)),
                 _ => {}
             }
@@ -598,28 +540,18 @@ impl Dialog for Setup {
     }
 
     fn key(&mut self, app: &mut App, key: &str) -> bool {
-        if self.writing.is_none() && key == "enter" {
-            self.ended = self.next(app) == After::Closes;
-            return true;
-        }
         self.took(app, &Input::Key(key, false, false, false))
-    }
-
-    fn ended(&self) -> bool {
-        self.ended
-    }
-
-    /// A deck pasted is brought in from any step.
-    fn pastes(&mut self, app: &mut App) -> bool {
-        app.asked.push(Ask::PasteDeck);
-        true
     }
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.took(app, &Input::Query(words))
     }
 
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change) || self.sync.edits(change)
+    }
+
     fn field(&self) -> Option<&str> {
-        self.writing.as_ref().map(|writing| writing.field.text())
+        self.writing.as_ref().map(|writing| writing.field.text()).or_else(|| self.sync.field())
     }
 }

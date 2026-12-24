@@ -1,20 +1,23 @@
 //! What is said of a newer version (`update/NeueUpdates.kt`, `NeueApp.kt`'s `UpdateDialog`): asked for as the app opens and
 //! by hand, on the preview's own track alone ([`Track::PREVIEW`]), its notes shown, and its page opened in the browser.
 //!
-//! Installing it is not here yet (R8), so nothing here offers to. How GitHub is asked is the window's to hand over
-//! ([`fetched_by`]); a scene and a test have no way to it, and it is never reached from one.
+//! Its installer is fetched and checked ([`installers`]) and opened by the system, by hand: putting it in place of the app
+//! that runs, as Kotlin's scripts do, waits for their port (R6.8a). How GitHub is asked is the window's to hand over
+//! ([`fetched_by`], [`installers_by`]); a scene and a test have no way to it, and it is never reached from one.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
 use neue_core::kotlin;
+use neue_core::update::download::Wanted;
 use neue_core::update::release_track::{CpuArch, DesktopOs, Release, Track, Update};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
+use crate::installers;
 use crate::menus::Ask;
 use crate::shell::{After, App, Dialog, Held};
 
@@ -26,6 +29,7 @@ const UNREACHED: &str = "Could not reach GitHub";
 /// The dialog's own names.
 const LATER: &str = "update:later";
 const PAGE: &str = "update:page";
+const INSTALL: &str = "update:install";
 const NOTES: &str = "scroll:dialog:update";
 /// How tall the notes stand before they scroll, in dp.
 const NOTES_TALL: f32 = 360.0;
@@ -36,8 +40,21 @@ pub type Fetch = Arc<dyn Fn() -> Result<Option<Release>, String> + Send + Sync>;
 /// What GitHub answered, and whether the person asked.
 type Told = (bool, Result<Option<Update>, String>);
 
+/// How far a download is, or how it ended.
+enum Came {
+    /// This much of a hundred is here.
+    Part(u64),
+    /// It is here under this name and checked, or why it is not.
+    Ended(Result<String, String>),
+}
+
 /// `NeueUpdates`.
 pub struct Updates {
+    /// How an installer is fetched; none for a scene and a test.
+    installs: Option<Arc<installers::Fetch>>,
+    /// How much of the installer is here, of a hundred, while it comes (`downloading`, `progress`).
+    coming: Option<u64>,
+    came: (Sender<Came>, Receiver<Came>),
     checking: bool,
     available: Option<Update>,
     /// One line for Settings: the last answer from GitHub.
@@ -49,13 +66,68 @@ pub struct Updates {
 impl Held for Updates {
     fn make(_: &App) -> Self {
         let status = "Not checked yet".to_string();
-        Updates { checking: false, available: None, status, fetch: None, told: channel() }
+        Updates {
+            installs: None,
+            coming: None,
+            came: channel(),
+            checking: false,
+            available: None,
+            status,
+            fetch: None,
+            told: channel(),
+        }
     }
 }
 
 /// GitHub is asked with `fetch` from now on.
 pub fn fetched_by(app: &mut App, fetch: Fetch) {
     app.with(|updates: &mut Updates, _| updates.fetch = Some(fetch));
+}
+
+/// An installer is fetched with `fetch` from now on.
+pub fn installers_by(app: &mut App, fetch: Arc<installers::Fetch>) {
+    app.with(|updates: &mut Updates, _| updates.installs = Some(fetch));
+}
+
+/// How much of the newer version's installer is here, of a hundred, while it comes.
+pub fn coming(app: &App) -> Option<u64> {
+    app.held::<Updates>()?.coming
+}
+
+/// What to fetch for the newer version, where this window can fetch it and GitHub said enough to check it by.
+fn wanted(app: &App) -> Option<Wanted> {
+    let updates = app.held::<Updates>().filter(|updates| updates.installs.is_some())?;
+    app.folder.as_ref()?;
+    Wanted::of(updates.available.as_ref()?.installer.as_ref()?).ok()
+}
+
+/// `install()`: the newer version's installer fetched and checked on a thread of its own, then opened.
+fn install(app: &mut App) {
+    let (Some(wanted), Some(root)) = (wanted(app), app.folder.clone()) else { return };
+    let waker = app.waker.clone();
+    app.with(|updates: &mut Updates, _| {
+        let Some(fetch) = updates.installs.clone().filter(|_| updates.coming.is_none()) else { return };
+        updates.coming = Some(0);
+        let tell = updates.came.0.clone();
+        let run = move || {
+            let mut last = 0;
+            let mut on_bytes = |here: u64| {
+                let part = here.saturating_mul(100) / wanted.size;
+                if part != last {
+                    last = part;
+                    let _ = tell.send(Came::Part(part));
+                    waker.wake();
+                }
+            };
+            let ended = installers::take(&root, &wanted, None, &*fetch, &mut on_bytes).map(|()| wanted.name.clone());
+            // The app may have closed; then there is no one to tell.
+            let _ = tell.send(Came::Ended(ended));
+            waker.wake();
+        };
+        if let Err(why) = thread::Builder::new().name("the installer".into()).spawn(run) {
+            let _ = updates.came.0.send(Came::Ended(Err(why.to_string())));
+        }
+    });
 }
 
 /// Whether GitHub is being asked.
@@ -116,9 +188,22 @@ pub fn follow(app: &mut App) -> bool {
         return false;
     }
     let told: Vec<Told> = app.with(|updates: &mut Updates, _| updates.told.1.try_iter().collect());
-    let any = !told.is_empty();
+    let came: Vec<Came> = app.with(|updates: &mut Updates, _| updates.came.1.try_iter().collect());
+    let any = !told.is_empty() || !came.is_empty();
     for (asked, answer) in told {
         answered(app, asked, answer);
+    }
+    for came in came {
+        let (coming, ended) = match came {
+            Came::Part(part) => (Some(part), None),
+            Came::Ended(ended) => (None, Some(ended)),
+        };
+        app.with(|updates: &mut Updates, _| updates.coming = coming);
+        match ended {
+            Some(Ok(name)) => app.asked.push(Ask::OpenInstaller(name)),
+            Some(Err(why)) => app.note(format!("The update was not downloaded: {why}.")),
+            None => {}
+        }
     }
     any
 }
@@ -193,13 +278,46 @@ pub fn system(version: &str) -> String {
     format!("Neue (Rust preview) {version} \u{b7} {} ({})", std::env::consts::OS, std::env::consts::ARCH)
 }
 
+/// `words` with each of `folders` (its path, and what is written for it) taken out, the longest first, whatever its case and
+/// whichever way its separators lean: a folder's path mostly holds the person's name. One of fewer than two parts (`/`,
+/// `C:\`) says nothing of anyone and stays. It is what `PathScrub` does for the diagnostics file.
+fn without_folders(words: &str, folders: &[(String, &str)]) -> String {
+    let mut forms: Vec<(String, &str)> = Vec::new();
+    for (path, stands) in folders {
+        let path = path.trim_end_matches(['/', '\\']);
+        if path.split(['/', '\\']).filter(|part| !part.is_empty()).count() < 2 {
+            continue;
+        }
+        let back = path.replace('/', "\\");
+        for form in [path.to_string(), path.replace('\\', "/"), back.replace('\\', "\\\\"), back] {
+            let form = form.to_ascii_lowercase();
+            if !forms.iter().any(|(had, _)| *had == form) {
+                forms.push((form, stands));
+            }
+        }
+    }
+    forms.sort_by_key(|(form, _)| std::cmp::Reverse(form.len()));
+    let mut out = words.to_string();
+    for (form, stands) in forms {
+        let mut rest = 0;
+        // Only ASCII changes its case here, so a place in one is the same place in the other.
+        while let Some(at) = out.to_ascii_lowercase().get(rest..).and_then(|low| low.find(&form)) {
+            out.replace_range(rest + at..rest + at + form.len(), stands);
+            rest += at + stands.len();
+        }
+    }
+    out
+}
+
 /// Where a new issue is written, the version and the system already in it (`Platform.reportIssue`). `trace`: a crash's, cut
-/// to what an address holds.
-pub fn issue(version: &str, trace: Option<&str>) -> String {
+/// to what an address holds. An issue is public, so the person's own `folders` are taken out of it first, which Kotlin
+/// does not do.
+pub fn issue(version: &str, trace: Option<&str>, folders: &[(String, &str)]) -> String {
     let mut body = "**What happened**\n\n\n**What you expected**\n\n\n---\n".to_string();
     body.push_str(&system(version));
     body.push('\n');
     if let Some(trace) = trace {
+        let trace = without_folders(trace, folders);
         body.push_str(&format!("\n```\n{}\n```\n", trace.chars().take(5000).collect::<String>()));
     }
     let title = if trace.is_some() { "Neue crash" } else { "Neue: " };
@@ -208,7 +326,7 @@ pub fn issue(version: &str, trace: Option<&str>) -> String {
 
 /// An issue begun in the browser.
 pub fn report(app: &mut App) {
-    let url = issue(&app.version, None);
+    let url = issue(&app.version, None, &[]);
     app.asked.push(Ask::Browse(url));
 }
 
@@ -223,8 +341,10 @@ impl Dialog for Newer {
 
     fn describes(&self, app: &App) -> Option<String> {
         let has = available(app).is_some_and(|update| update.installer.is_some());
-        let then = if has {
-            "Installing it from here is not in this version yet: its page has the installer."
+        let then = if wanted(app).is_some() {
+            "The installer downloads and opens."
+        } else if has {
+            "Its page has the installer."
         } else {
             "This release has no installer for this system yet."
         };
@@ -251,12 +371,21 @@ impl Dialog for Newer {
         Some(Node::stack((Bias::START, Bias::START), vec![words]).with(Modifier::FillMaxWidth))
     }
 
-    fn footer(&self, kit: &Kit, _app: &App) -> Vec<Node> {
-        let goes = ActionStyle { goes: true, primary: true, ..ActionStyle::default() };
-        vec![
+    fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        let installs = wanted(app).is_some();
+        let goes = ActionStyle { goes: true, primary: !installs, ..ActionStyle::default() };
+        let mut row = vec![
             kit.action("Later", ActionStyle::default()).pressing(Press::new(LATER)),
             kit.action("Release page", goes).pressing(Press::new(PAGE)),
-        ]
+        ];
+        if installs {
+            // How far it is stands on the action itself, which Kotlin says in a line of its own under the notes.
+            let here = coming(app).map(|part| format!("Downloading {part}%"));
+            let style = ActionStyle { primary: true, disabled: here.is_some(), ..ActionStyle::default() };
+            let press = Press::new(INSTALL).unless(here.is_some(), Some("Downloading"));
+            row.push(kit.action(here.as_deref().unwrap_or("Download"), style).pressing(press));
+        }
+        row
     }
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
@@ -265,6 +394,10 @@ impl Dialog for Newer {
                 if let Some(url) = available(app).map(|update| update.release.html_url.clone()) {
                     app.asked.push(Ask::Browse(url));
                 }
+                After::Stays
+            }
+            INSTALL => {
+                install(app);
                 After::Stays
             }
             _ => After::Closes,
@@ -283,11 +416,32 @@ mod tests {
 
     #[test]
     fn an_issue_says_the_version_and_no_trace_but_a_crash_s() {
-        let plain = issue("0.4.0", None);
+        let plain = issue("0.4.0", None, &[]);
         assert!(plain.starts_with(&format!("{REPOSITORY}/issues/new?labels=neue&title=Neue%3A%20&body=")), "{plain}");
         assert!(plain.contains(&encoded("\n---\nNeue (Rust preview) 0.4.0 \u{b7} ")) && !plain.contains("%60"));
-        let crash = issue("0.4.0", Some(&"x".repeat(6000)));
+        let crash = issue("0.4.0", Some(&"x".repeat(6000)), &[]);
         assert!(crash.starts_with(&format!("{REPOSITORY}/issues/new?labels=neue&title=Neue%20crash&body=")), "{crash}");
         assert!(crash.ends_with(&encoded(&format!("\n\n```\n{}\n```\n", "x".repeat(5000)))), "cut to 5,000");
+    }
+
+    #[test]
+    fn an_issue_names_none_of_the_person_s_folders() {
+        let folders = [
+            ("/home/someone".to_string(), "<home>"),
+            ("/home/someone/.local/share/neue".to_string(), "<data>"),
+            ("C:\\Users\\Some One\\".to_string(), "<home>"),
+            ("/".to_string(), "<root>"),
+        ];
+        let said = "at /home/someone/.local/share/neue/a.db, /HOME/Someone/x, C:\\Users\\Some One\\y, \
+                    \"C:\\\\Users\\\\some one\\\\z\", C:/Users/Some One/w and /etc/hosts \u{b7} \u{130}";
+        let told = without_folders(said, &folders);
+        assert_eq!(
+            told,
+            "at <data>/a.db, <home>/x, <home>\\y, \"<home>\\\\z\", <home>/w and /etc/hosts \u{b7} \u{130}"
+        );
+        // A folder whose name is in what stands for it ends all the same.
+        assert_eq!(without_folders("/a/b/a/b", &[("/a/b".to_string(), "</a/b>")]), "</a/b></a/b>");
+        let crash = issue("0.4.0", Some(said), &folders).to_lowercase();
+        assert!(!crash.contains("some"), "{crash}");
     }
 }

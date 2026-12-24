@@ -53,7 +53,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** A saved replay, as the library lists it. */
-data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?)
+data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?, /** Every step of its log, the deal's own included: what a review counts. */ val steps: Int = entries)
 
 /**
  * A replay open on the table: its record, where it stands ([at] entries played), and whether it is
@@ -343,6 +343,7 @@ class Duels(val store: DuelStore) {
     /** A result made away from the duel in play (an Ai vs Ai match's), kept with the rest. */
     fun keepResult(r: DuelResult) = records.keep(r)
     /** The duel in play looked at again: its result written when it has ended, taken away when the end was undone. */
+    val resultId: String? get() = game?.let { records.idOf(it) }
     fun noteResult() = records.note(game)
 
     /** A log line picked or let go; two at most, for a span. */
@@ -352,12 +353,10 @@ class Duels(val store: DuelStore) {
     }
 
     /** A span of the log kept as one of a deck's combos. */
-    fun saveSpan(deckId: String, name: String, needs: List<String>, steps: List<String>, done: (String) -> Unit) {
+    fun saveSpan(deckId: String, name: String, needs: List<String>, steps: List<String>, refused: (String) -> Unit = {}, done: (String) -> Unit) {
         scope.launch {
-            val book = combos(deckId)
             val combo = Combo("c${now()}", name, deckId, needs, steps, created = now())
-            saveCombos(deckId, book.copy(combos = book.combos + combo))
-            done(name)
+            if (changeCombos(deckId) { it.copy(combos = it.combos + combo) } == null) refused(DuelCombos.HELD) else done(name)
         }
     }
     var catalog: DuelCatalog = DuelCatalog.NONE
@@ -436,6 +435,7 @@ class Duels(val store: DuelStore) {
                 game = runCatching { DuelGame.of(record) }.getOrNull()
                 // A what-if keeps where it branched from across a restart (1.0.85).
                 if (game != null) replayer.origin = record.parent?.let { it to (record.parentAt ?: 0) }
+                network.readBack()
             }
         }
     }
@@ -445,6 +445,7 @@ class Duels(val store: DuelStore) {
         aiWatch.forgetTriggers(clearWatches = true)
         loaded = false
         game = null
+        network.dealt()
         load()
     }
 
@@ -452,9 +453,10 @@ class Duels(val store: DuelStore) {
         // A finished Ai vs Ai match being read is put away for the new duel (a running one stays on the table).
         match.close()
         game = DuelGame.start(header, now())
+        replayer.origin = null
+        network.dealt()
         shortcutPart.close()
         shortcutPart.resolveStrip = false
-        replayer.origin = null
         spot.closeSpotlight()
         replayer.closeReplay()
         bottom = 0
@@ -807,7 +809,7 @@ class Duels(val store: DuelStore) {
     var aiEngaged = false
 
     fun swap() {
-        if (network.role != null || match.live != null) return
+        if (networked || match.live != null) return
         val g = game ?: return
         if (g.state.solo) return
         if (aiEngaged) { problem = "Ai plays the other seat: sitting there would show you its hand."; return }
@@ -881,6 +883,8 @@ class Duels(val store: DuelStore) {
     enum class NetRole { HOST, GUEST }
 
     // Read through [network] each time, never bound once: the network is set after the table is made, and changes.
+    /** What is shown is two people's: a replay read while a table that was left lies under it is this screen's own. */
+    val networked: Boolean get() = network.role != null && !(network.left && replayer.replay != null)
     var role: NetRole? get() = network.role; set(v) { network.role = v }
     var netStatus: String? get() = network.netStatus; set(v) { network.netStatus = v }
     var netCode: String? get() = network.netCode; set(v) { network.netCode = v }
@@ -896,6 +900,16 @@ class Duels(val store: DuelStore) {
     fun dragActor(): Int? = network.dragActor()
     fun host(mine: SeatSetup) = network.host(mine)
     fun join(code: String, mine: SeatSetup) = network.join(code, mine)
+    /** Respond or Pass to a window at a networked table: to that table, whatever is on show over it (a replay). */
+    fun answerWindow(respond: Boolean) {
+        val answer = listOf(DuelAction.Answer(network.mySeat, respond))
+        when (network.role) {
+            NetRole.GUEST -> network.ask(answer)
+            NetRole.HOST -> network.hostAct(answer, network.mySeat)
+            null -> act(answer, network.mySeat)
+        }
+    }
+
     fun answerTakeBack(yes: Boolean) = network.answerTakeBack(yes)
     fun leave() = network.leave()
 
@@ -910,7 +924,7 @@ class Duels(val store: DuelStore) {
     fun deckOf(seat: Int): String? = combosPart.deckOf(seat)
     suspend fun combos(deckId: String): ComboBook = combosPart.combos(deckId)
     fun combosNow(deckId: String): ComboBook = combosPart.combosNow(deckId)
-    suspend fun saveCombos(deckId: String, book: ComboBook) = combosPart.saveCombos(deckId, book)
+    suspend fun changeCombos(deckId: String, change: (ComboBook) -> ComboBook): ComboBook? = combosPart.changeCombos(deckId, change)
     suspend fun playOut(steps: List<String>, seat: Int, paceMs: Long, viewer: Int? = seat, guard: Boolean = false): PlayReport =
         combosPart.playOut(steps, seat, paceMs, viewer, guard)
 
@@ -926,6 +940,7 @@ class Duels(val store: DuelStore) {
     fun reloadRulings() = houseRulings.reloadRulings()
     fun keepRuling(code: Int?, card: String?, text: String): HouseRuling = houseRulings.keepRuling(code, card, text)
     fun forgetRuling(id: String): Boolean = houseRulings.forgetRuling(id)
+    suspend fun rulingsSettled() = houseRulings.settled()
 
     private var tallyOf: Triple<DuelGame, Int?, Tally>? = null
 
@@ -1011,7 +1026,7 @@ class Duels(val store: DuelStore) {
         // A Lounge room watched (docs/LOUNGE.md): what the watcher chose to see of a table they were sent whole.
         network.watching -> network.watchSight
         // At a networked table each player sees through their own seat's eyes, whatever the hot-seat setting.
-        network.role != null -> setOf(network.mySeat)
+        networked -> setOf(network.mySeat)
         shown?.state?.solo == true -> setOf(0)
         prefs.knowledge == DuelPrefs.KNOW_SEAT -> setOf(bottom)
         else -> setOf(0, 1)

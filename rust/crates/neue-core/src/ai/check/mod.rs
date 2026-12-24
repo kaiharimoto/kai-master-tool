@@ -1,6 +1,5 @@
-//! `core/ai/check`: the fact-check pass is R6.1b's. Only the shape a conversation keeps its checks in is here
-//! ([`fact_check`]), since a stored conversation holds them.
+//! `core/ai/check`: the fact-check pass (1.0.58), and the shape a conversation keeps its checks in ([`fact_check`]).
 //!
-//! Parity lane: `ai-session`.
+//! Parity lanes: `ai-session`, `fact-check`.
 
 pub mod fact_check;

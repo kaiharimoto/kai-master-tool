@@ -10,6 +10,8 @@
 use std::collections::VecDeque;
 use std::sync::LazyLock;
 
+use subtle::ConstantTimeEq as _;
+
 use crate::ai::chat::{ToolResult, ToolUse};
 use crate::ai::compaction;
 use crate::ai::tool_spec::{ToolSpec, content_or_null};
@@ -210,10 +212,12 @@ pub fn list_print(list: &Object) -> String {
     format!("{h:016x}")
 }
 
-/// `McpServerCore.authorised(header, token)`: whether an `Authorization` value carries `token`.
+/// `McpServerCore.authorised(header, token)`: whether an `Authorization` value carries `token`, compared in a time that does
+/// not tell where the two differ.
 #[must_use]
 pub fn authorised(header: Option<&str>, token: &str) -> bool {
-    header.is_some_and(|h| kotlin::trim(h.strip_prefix("Bearer ").unwrap_or(h)) == token) && !token.is_empty()
+    let same = |h: &str| kotlin::trim(h.strip_prefix("Bearer ").unwrap_or(h)).as_bytes().ct_eq(token.as_bytes()).into();
+    header.is_some_and(same) && !token.is_empty()
 }
 
 static LOOPBACK: LazyLock<Regex> =
