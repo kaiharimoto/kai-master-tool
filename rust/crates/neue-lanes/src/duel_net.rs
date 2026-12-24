@@ -223,6 +223,15 @@ pub fn duel_wire(input: &Value) -> Value {
             };
             json!([asked(true), asked(false)].concat())
         }
+        "networked" => {
+            let read = |r: &Value| {
+                let record = DuelCodec::decode(r.as_str().expect("a record")).expect("a record");
+                net_replay::networked(&DuelGame::of(&record).expect("a game")).to_string()
+            };
+            let mut out: Vec<String> = list(input, "records").iter().map(read).collect();
+            out.extend([net_replay::LEFT.to_string(), net_replay::id(1_790_000_000_000)]);
+            json!(out)
+        }
         "paired" => {
             let one = |t: &Value| {
                 let at = |i: usize| t[i].as_str().expect("a word").to_string();

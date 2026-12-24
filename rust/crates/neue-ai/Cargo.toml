@@ -11,25 +11,27 @@ repository.workspace = true
 [dependencies]
 neue-core = { workspace = true }
 neue-net = { workspace = true }
+getrandom = { workspace = true }
 neue-profile = { workspace = true }
 # A page Ai reads says which charset its letters are in, and an old one is rarely UTF-8.
 encoding_rs = "0.8"
 # A picture's file is named by its own bytes, as Kotlin names it.
 sha1 = "0.11"
 
-[target.'cfg(unix)'.dependencies]
-rustix = { workspace = true }
+# Starting the command-line apps, which a phone or a tablet never does (`programs`).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+process-wrap = { workspace = true }
 
-[target.'cfg(windows)'.dependencies]
-win32job = { workspace = true }
+[target.'cfg(all(unix, not(target_os = "android")))'.dependencies]
+rustix = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
 
-# Plays Claude Code and Codex in the tests: neither is ever run here. It is in nothing that ships.
+# What stands in for a command-line app in the tests: neither is ever run there. No installer takes it.
 [[bin]]
 name = "neue-stand-in"
-path = "stand-in/main.rs"
+path = "stand_in/main.rs"
 test = false
 doc = false
 

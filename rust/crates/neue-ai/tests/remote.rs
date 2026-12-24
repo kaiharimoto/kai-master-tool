@@ -1,0 +1,817 @@
+//! `PhoneRemoteTest`, transcribed by name, against the desk's real door on this device; and the mail between a desk and a
+//! phone with no line, which Kotlin tests in part (`RemoteMailTest`, `MailSealTest`). Every name and key is made up.
+
+use std::collections::BTreeMap;
+use std::net::{IpAddr, Ipv4Addr};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use neue_ai::remote::phone_remote::{self, Keys, Phone, PhoneRemote};
+use neue_ai::remote::{Files, SYNCED_MOST, mail_desk};
+use neue_core::ai::remote::approval_key_plan::{self, ApprovalKeyPlan};
+use neue_core::ai::remote::remote_devices::{self, RemoteDevice};
+use neue_core::ai::remote::remote_feed::{self, Crew, Profile, Question, RemoteFeed, Task};
+use neue_core::ai::remote::remote_mail;
+use neue_core::ai::remote::remote_messages::{self, Answer, RemoteMessage, Schedule, Start, Stop};
+use neue_core::ai::remote::remote_notices::Notice;
+use neue_core::ai::remote::remote_pairing;
+use neue_net::identity::{self, Identity, Signs};
+use neue_net::remote_server::{self, RemoteServer};
+
+const HERE: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).expect("after 1970").as_millis() as i64
+}
+
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().expect("mine")
+}
+
+fn eventually(what: &str, so: impl Fn() -> bool) {
+    let until = Instant::now() + Duration::from_secs(15);
+    while !so() {
+        assert!(Instant::now() < until, "not in time: {what}");
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn made() -> Arc<Identity> {
+    Arc::new(Identity::make("made up", now()).expect("made"))
+}
+
+/// The phone's own files, or the desk's, or one synced folder both see.
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<BTreeMap<String, String>>>, Arc<AtomicBool>);
+
+impl Kept {
+    fn get(&self, path: &str) -> Option<String> {
+        held(&self.0).get(path).cloned()
+    }
+
+    fn put(&self, path: &str, text: &str) {
+        held(&self.0).insert(path.to_string(), text.to_string());
+    }
+
+    fn names(&self) -> Vec<String> {
+        held(&self.0).keys().cloned().collect()
+    }
+}
+
+impl Files for Kept {
+    fn read(&self, path: &str) -> Option<String> {
+        assert!(self.size(path).is_none_or(|n| n <= SYNCED_MOST), "{path} is read though it is too long");
+        self.get(path)
+    }
+
+    fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {
+        if self.1.load(Ordering::SeqCst) {
+            return Err("The disk is full.".into());
+        }
+        match text {
+            Some(text) => self.put(path, text),
+            None => drop(held(&self.0).remove(path)),
+        }
+        Ok(())
+    }
+
+    fn size(&self, path: &str) -> Option<u64> {
+        held(&self.0).get(path).map(|t| t.len() as u64)
+    }
+
+    fn list(&self, folder: &str) -> Vec<String> {
+        let under = format!("{folder}/");
+        self.names()
+            .iter()
+            .filter_map(|n| n.strip_prefix(&under))
+            .filter(|n| !n.contains('/'))
+            .map(String::from)
+            .collect()
+    }
+}
+
+/// `Keys`: software keys, and a prompt that keeps what it showed and answers as it is told.
+#[derive(Clone)]
+struct Prompt(Arc<Prompted>);
+
+struct Prompted {
+    yes: AtomicBool,
+    locked: AtomicBool,
+    shown: Mutex<Vec<String>>,
+    keys: Mutex<Option<(Arc<Identity>, Arc<Identity>)>>,
+    /// While there is one, the owner takes their time.
+    waits: Mutex<Option<Receiver<()>>>,
+}
+
+impl Keys for Prompt {
+    fn plan(&self) -> (ApprovalKeyPlan, Option<&'static str>) {
+        if self.0.locked.load(Ordering::SeqCst) {
+            (ApprovalKeyPlan::PerUseAny, None)
+        } else {
+            (ApprovalKeyPlan::Refuse, Some(approval_key_plan::NO_LOCK))
+        }
+    }
+
+    fn make(&self) -> Result<(), String> {
+        *held(&self.0.keys) = Some((made(), made()));
+        Ok(())
+    }
+
+    fn approval_public(&self) -> Option<Vec<u8>> {
+        held(&self.0.keys).as_ref().and_then(|k| k.1.public().ok())
+    }
+
+    fn tls(&self) -> Option<Arc<dyn Signs>> {
+        held(&self.0.keys).as_ref().map(|k| k.0.clone() as Arc<dyn Signs>)
+    }
+
+    fn sign(&self, words: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+        held(&self.0.shown).push(words.to_string());
+        if let Some(waits) = held(&self.0.waits).take() {
+            let _ = waits.recv_timeout(Duration::from_secs(20));
+        }
+        if !self.0.yes.load(Ordering::SeqCst) {
+            return Err("Not approved.".into());
+        }
+        let key = held(&self.0.keys).as_ref().map(|k| k.1.clone()).expect("paired");
+        key.sign(data)
+    }
+
+    fn forget(&self) {
+        *held(&self.0.keys) = None;
+    }
+}
+
+/// What the phone was told to show and to stay awake for.
+#[derive(Clone, Default)]
+struct Pocket {
+    noticed: Arc<Mutex<Vec<Notice>>>,
+    awake: Arc<AtomicBool>,
+    changes: Arc<AtomicUsize>,
+}
+
+impl Phone for Pocket {
+    fn notice(&self, notice: &Notice) {
+        held(&self.noticed).push(notice.clone());
+    }
+
+    fn keep_awake(&self, following: Option<(&str, &str)>) {
+        self.awake.store(following.is_some(), Ordering::SeqCst);
+    }
+
+    fn changed(&self) {
+        self.changes.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+#[derive(Default)]
+struct Told {
+    devices: Mutex<Vec<RemoteDevice>>,
+    applied: Mutex<Vec<RemoteMessage>>,
+    feed: Mutex<RemoteFeed>,
+}
+
+struct TheDesk(Arc<Told>);
+
+impl remote_server::Desk for TheDesk {
+    fn devices(&self) -> Vec<RemoteDevice> {
+        held(&self.0.devices).clone()
+    }
+
+    fn save(&self, devices: &[RemoteDevice]) -> Result<(), String> {
+        *held(&self.0.devices) = devices.to_vec();
+        Ok(())
+    }
+
+    fn profiles(&self) -> Vec<String> {
+        vec!["study".into()]
+    }
+
+    fn apply(&self, _: &RemoteDevice, message: &RemoteMessage) -> Result<String, String> {
+        held(&self.0.applied).push(message.clone());
+        Ok("done".into())
+    }
+
+    fn log(&self, _: &str) {}
+
+    fn feed(&self) -> String {
+        remote_feed::encode(&held(&self.0.feed)).expect("a feed")
+    }
+
+    fn now(&self) -> i64 {
+        now()
+    }
+}
+
+struct One {
+    who: Arc<Identity>,
+    told: Arc<Told>,
+    server: RemoteServer,
+    keys: Prompt,
+    files: Kept,
+    pocket: Pocket,
+    phone: PhoneRemote,
+}
+
+fn a_phone(files: &Kept) -> (Prompt, Pocket, PhoneRemote) {
+    let keys = Prompt(Arc::new(Prompted {
+        yes: AtomicBool::new(true),
+        locked: AtomicBool::new(true),
+        shown: Mutex::default(),
+        keys: Mutex::default(),
+        waits: Mutex::default(),
+    }));
+    let pocket = Pocket::default();
+    let name = Box::new(|| "Ai".to_string());
+    let phone = PhoneRemote::new(Box::new(keys.clone()), Box::new(files.clone()), Box::new(pocket.clone()), name);
+    (keys, pocket, phone)
+}
+
+impl One {
+    fn new() -> Self {
+        let (who, told, files) = (made(), Arc::<Told>::default(), Kept::default());
+        held(&told.feed).profiles = vec![Profile { name: "study".into(), minutes: 45 }];
+        let server = RemoteServer::new(who.clone(), Box::new(TheDesk(told.clone())));
+        server.start(HERE, 0).expect("open");
+        let (keys, pocket, phone) = a_phone(&files);
+        Self { who, told, server, keys, files, pocket, phone }
+    }
+
+    fn code(&self) -> String {
+        self.server.open_window(HERE).expect("a window")
+    }
+
+    fn paired() -> Self {
+        let one = Self::new();
+        one.phone.pair(&one.code(), "A made-up phone", 1).expect("paired");
+        one
+    }
+
+    fn shown(&self) -> Vec<String> {
+        held(&self.keys.0.shown).clone()
+    }
+
+    fn applied(&self) -> usize {
+        held(&self.told.applied).len()
+    }
+
+    fn note(&self) -> String {
+        self.phone.seen().note.unwrap_or_default()
+    }
+}
+
+fn stop() -> RemoteMessage {
+    RemoteMessage::Stop(Stop { conversation: "s1".into(), task: String::new() })
+}
+
+fn start() -> RemoteMessage {
+    RemoteMessage::Start(Start {
+        profile: "study".into(),
+        brief: "read the field".into(),
+        minutes: 45,
+        approval: None,
+        deck: String::new(),
+        deck_name: String::new(),
+        inside_only: false,
+    })
+}
+
+/// `aPhonePairsKeepsTheDeskAndApprovesWhatItWasShown`.
+#[test]
+fn a_phone_pairs_keeps_the_desk_and_approves_what_it_was_shown() {
+    let one = One::new();
+    let code = one.code();
+    assert_eq!(one.phone.pair(&code, "A made-up phone", 1), Ok(()));
+    let kept = one.files.get(phone_remote::PATH).expect("kept");
+    let read = remote_pairing::read(&code).expect("a code");
+    assert!(kept.contains(&read.desk_fingerprint) && !kept.contains(code.split(':').nth(3).expect("its secret")));
+    assert!(!kept.contains("door"), "nothing said of what it does not have: {kept}");
+    assert_eq!(one.phone.seen().desk.expect("a desk").fingerprint, identity::fingerprint(one.who.certificate()));
+
+    assert_eq!(one.phone.connect(), Ok(()));
+    assert!(one.phone.seen().connected);
+    // Stop grants nothing: no prompt, sent as it is.
+    assert!(one.phone.send(&stop(), now(), ""));
+    assert!(one.shown().is_empty());
+    // A start asks the owner with its own words, then is signed and done.
+    assert!(one.phone.send(&start(), now(), ""), "{}", one.note());
+    assert_eq!(one.shown(), [remote_messages::words(&start(), "Ai", "").expect("words")]);
+    // A yes to a question shows the question.
+    let yes = RemoteMessage::Answer(Answer {
+        conversation: "s1".into(),
+        question: "q1".into(),
+        reply: remote_messages::YES.into(),
+        approval: None,
+        print: "pq1".into(),
+    });
+    assert!(one.phone.send(&yes, now(), "Allow Ai to write to a made-up deck"));
+    assert_eq!(one.shown().last().map(String::as_str), Some("Allow Ai to write to a made-up deck?"));
+    assert_eq!((one.applied(), one.note().as_str(), one.phone.seen().busy), (3, "done", false));
+    // The page is told of each change, and clears what it was told.
+    let changes = one.pocket.changes.load(Ordering::SeqCst);
+    one.phone.note(None);
+    assert!(one.phone.seen().note.is_none() && one.pocket.changes.load(Ordering::SeqCst) > changes);
+    eventually("the feed", || one.phone.seen().feed.is_some_and(|f| f.profiles[0].name == "study"));
+    // Another start of the app finds the same desk.
+    let (.., again) = a_phone(&one.files);
+    assert_eq!(again.seen().desk, one.phone.seen().desk);
+    one.phone.disconnect();
+    assert!(!one.phone.send(&stop(), now(), "") && one.note() == "Not connected to the desk.");
+}
+
+/// `aNoAtThePromptSendsNothing`.
+#[test]
+fn a_no_at_the_prompt_sends_nothing() {
+    let one = One::paired();
+    one.phone.connect().expect("a line");
+    one.keys.0.yes.store(false, Ordering::SeqCst);
+    assert!(!one.phone.send(&start(), now(), ""));
+    assert_eq!((one.note().as_str(), one.applied(), one.phone.seen().connected), ("Not approved.", 0, true));
+    // The line is still good for the next.
+    one.keys.0.yes.store(true, Ordering::SeqCst);
+    let pause = Schedule { id: "w1".into(), op: "pause".into(), print: "p".into(), approval: None };
+    assert!(one.phone.send(&RemoteMessage::Schedule(pause), now(), ""), "{}", one.note());
+    // Refused by the desk: said so, and not done.
+    let mut other = start();
+    if let RemoteMessage::Start(m) = &mut other {
+        m.profile = "everything".into();
+    }
+    assert!(!one.phone.send(&other, now(), "") && one.note().starts_with("The desk refused: "));
+    // The desk gone: said so, and the line is no more.
+    one.server.close();
+    assert!(!one.phone.send(&stop(), now(), "") && one.note().starts_with("The desk did not answer ("));
+    assert!(!one.phone.seen().connected);
+    // Nor can it be called again, which the page says too.
+    let why = one.phone.connect().expect_err("nobody there");
+    assert!(why.starts_with("The desk did not answer (") && one.note() == why, "{why}");
+}
+
+/// `aWrongCodeOrAnUnpairedPhoneKeepsNothing`.
+#[test]
+fn a_wrong_code_or_an_unpaired_phone_keeps_nothing() {
+    let one = One::new();
+    assert!(one.phone.pair("NMT1:not ours", "x", 1).is_err());
+    let code = one.code();
+    let forged = code.replace(code.split(':').nth(3).expect("its secret"), &"00".repeat(16));
+    assert!(one.phone.pair(&forged, "x", 1).expect_err("refused").contains("proof"));
+    assert!(held(&one.keys.0.keys).is_none() && one.files.names().is_empty(), "the new keys are forgotten");
+    one.phone.pair(&one.code(), "x", 1).expect("paired");
+    one.phone.connect().expect("a line");
+    one.phone.unpair();
+    let seen = one.phone.seen();
+    assert!(one.files.names().is_empty() && seen.desk.is_none() && !seen.connected && held(&one.keys.0.keys).is_none());
+    assert_eq!(one.phone.connect(), Err("This phone is not paired with a desk.".into()));
+    // A phone with no lock is no remote.
+    assert_eq!(one.phone.refusal(), None);
+    one.keys.0.locked.store(false, Ordering::SeqCst);
+    assert_eq!(one.phone.refusal(), Some(approval_key_plan::NO_LOCK));
+}
+
+/// `aClosedRemoteFollowsARunAndSaysItsQuestionAndItsEnd`.
+#[test]
+fn a_closed_remote_follows_a_run_and_says_its_question_and_its_end() {
+    let one = One::paired();
+    let task = |state: &str, report: &str| Task {
+        id: "t1".into(),
+        role: "scout".into(),
+        state: state.into(),
+        report: report.into(),
+        progress: String::new(),
+    };
+    let crew = |over: bool, task: Task| Crew {
+        conversation: "c1".into(),
+        title: "Study the deck".into(),
+        tasks: vec![task],
+        over,
+        limit: String::new(),
+    };
+    let question = |id: &str, title: &str| Question {
+        conversation: "c1".into(),
+        id: id.into(),
+        who: "scout".into(),
+        title: title.into(),
+        detail: String::new(),
+        too_long: false,
+        print: String::new(),
+    };
+    held(&one.told.feed).crews = vec![crew(false, task("working", ""))];
+    one.phone.watched();
+    one.phone.connect().expect("a line");
+    eventually("the first feed", || one.phone.seen().feed.is_some_and(|f| !f.crews.is_empty()));
+    // Watched: a question is shown on the screen, never notified.
+    held(&one.told.feed).questions.push(question("q1", "May I write the guide?"));
+    eventually("the question on the screen", || one.phone.seen().feed.is_some_and(|f| !f.questions.is_empty()));
+    assert!(held(&one.pocket.noticed).is_empty() && !one.pocket.awake.load(Ordering::SeqCst));
+    // Closed while it goes: the line stays, and each new word is a notification.
+    one.phone.closed();
+    assert!(one.phone.seen().connected && one.pocket.awake.load(Ordering::SeqCst), "a run going keeps the line");
+    held(&one.told.feed).questions.push(question("q2", "Assume the side deck?"));
+    let noticed = |key: &str| held(&one.pocket.noticed).iter().filter(|n| n.key == key).count();
+    eventually("the new question told", || noticed("q:q2") == 1);
+    assert_eq!(noticed("q:q1"), 0, "what was already there is not news");
+    let over = RemoteFeed { crews: vec![crew(true, task("done", "Three lines checked."))], ..RemoteFeed::default() };
+    *held(&one.told.feed) = over;
+    eventually("the run's end told", || noticed("run:c1") == 1);
+    eventually("the line closed once nothing goes", || !one.phone.seen().connected);
+    assert!(!one.pocket.awake.load(Ordering::SeqCst) && noticed("run:c1") == 1);
+}
+
+/// Asked for twice at once, one line stands, and it is the one that is used.
+#[test]
+fn two_lines_opened_at_once_leave_one_that_works() {
+    let one = One::paired();
+    for _ in 0..10 {
+        let opening = [one.phone.clone(), one.phone.clone()].map(|phone| thread::spawn(move || phone.connect()));
+        for opened in opening {
+            assert_eq!(opened.join().expect("answered"), Ok(()));
+        }
+        assert!(one.phone.seen().connected && one.phone.send(&stop(), now(), ""), "{}", one.note());
+    }
+    assert_eq!(one.applied(), 10);
+}
+
+/// Opened again while a run goes, it is on the screen: nothing more is notified, and the line stays when the run is over.
+#[test]
+fn a_remote_opened_again_is_watched_and_not_notified() {
+    let one = One::paired();
+    let crew = |over: bool| Crew {
+        conversation: "c1".into(),
+        title: "Study the deck".into(),
+        tasks: Vec::new(),
+        over,
+        limit: String::new(),
+    };
+    held(&one.told.feed).crews = vec![crew(false)];
+    one.phone.watched();
+    one.phone.connect().expect("a line");
+    eventually("the first feed", || one.phone.seen().feed.is_some_and(|f| !f.crews.is_empty()));
+    one.phone.closed();
+    assert!(one.pocket.awake.load(Ordering::SeqCst) && !one.phone.seen().watching);
+    one.phone.watched();
+    assert!(!one.pocket.awake.load(Ordering::SeqCst) && one.phone.seen().watching);
+    held(&one.told.feed).crews = vec![crew(true)];
+    eventually("its end on the screen", || one.phone.seen().feed.is_some_and(|f| f.crews[0].over));
+    thread::sleep(Duration::from_millis(100));
+    assert!(one.phone.seen().connected && held(&one.pocket.noticed).is_empty());
+}
+
+/// Closed while nothing goes, the line is let go of; and while the owner thinks, at once, with nothing sent.
+#[test]
+fn a_line_let_go_of_while_the_owner_thinks_sends_nothing() {
+    let one = One::paired();
+    one.phone.connect().expect("a line");
+    one.phone.closed();
+    assert!(!one.phone.seen().connected);
+    one.phone.connect().expect("a line");
+    let (go, waits): (Sender<()>, _) = channel();
+    *held(&one.keys.0.waits) = Some(waits);
+    let sends = one.phone.clone();
+    let sending = thread::spawn(move || sends.send(&start(), now(), ""));
+    eventually("the prompt", || !one.shown().is_empty());
+    // Another is not sent meanwhile, and says nothing over the first.
+    assert!(one.phone.seen().busy && !one.phone.send(&stop(), now(), "") && one.phone.seen().note.is_none());
+    let began = Instant::now();
+    one.phone.disconnect();
+    assert!(began.elapsed() < Duration::from_secs(1));
+    go.send(()).expect("a yes, too late");
+    assert!(!sending.join().expect("answered"));
+    let seen = one.phone.seen();
+    assert!(!seen.connected && !seen.busy && one.applied() == 0);
+    assert!(!one.phone.send(&stop(), now(), "") && one.note() == "Not connected to the desk.", "it is not taken back");
+    // Opened anew while they think: the old line's end is not the new one's.
+    one.phone.connect().expect("a line again");
+    let (go, waits): (Sender<()>, _) = channel();
+    *held(&one.keys.0.waits) = Some(waits);
+    let sends = one.phone.clone();
+    let asked = one.shown().len();
+    let sending = thread::spawn(move || sends.send(&start(), now(), ""));
+    eventually("the prompt", || one.shown().len() > asked);
+    one.phone.connect().expect("a new line");
+    go.send(()).expect("a yes, too late");
+    assert!(!sending.join().expect("answered") && one.applied() == 0);
+    assert!(one.phone.seen().connected && one.phone.send(&stop(), now(), ""), "{}", one.note());
+    assert_eq!(held(&one.told.applied).drain(..).len(), 1);
+    // And their no, when it was let go of before they said it.
+    let (go, waits): (Sender<()>, _) = channel();
+    *held(&one.keys.0.waits) = Some(waits);
+    let sends = one.phone.clone();
+    let asked = one.shown().len();
+    let sending = thread::spawn(move || sends.send(&start(), now(), ""));
+    eventually("the prompt", || one.shown().len() > asked);
+    one.phone.disconnect();
+    one.keys.0.yes.store(false, Ordering::SeqCst);
+    go.send(()).expect("a no, too late");
+    assert!(!sending.join().expect("answered"));
+    one.keys.0.yes.store(true, Ordering::SeqCst);
+    assert!(!one.phone.send(&stop(), now(), "") && one.note() == "Not connected to the desk.", "it is not taken back");
+    one.phone.connect().expect("a line again");
+    assert!(one.phone.send(&stop(), now(), ""));
+}
+
+/// `aDeskPairedBeforeTheDoorReads`; and one that names its door is kept with it, and without it when it names none.
+#[test]
+fn a_desk_paired_before_the_door_reads() {
+    let files = Kept::default();
+    files.put(
+        phone_remote::PATH,
+        r#"{"address":"192.168.1.20","port":41000,"fingerprint":"ab","pairedAt":1760000000000}"#,
+    );
+    let desk = a_phone(&files).2.seen().desk.expect("it reads");
+    assert_eq!((desk.door.as_str(), desk.port, desk.paired_at), ("", 41000, 1_760_000_000_000));
+    // And one a later version wrote more of.
+    files.put(phone_remote::PATH, r#"{"address":"192.168.1.20","port":41000,"fingerprint":"ab","later":[1]}"#);
+    assert_eq!(a_phone(&files).2.seen().desk.map(|d| (d.port, d.paired_at)), Some((41000, 0)));
+    files.put(phone_remote::PATH, "{");
+    assert!(a_phone(&files).2.seen().desk.is_none());
+
+    let one = One::paired();
+    held(&one.told.feed).door = "wss://made-up.example/remote".into();
+    one.phone.connect().expect("a line");
+    let kept = || one.files.get(phone_remote::PATH).expect("kept");
+    eventually("its door kept", || kept().contains(r#""door":"wss://made-up.example/remote""#));
+    held(&one.told.feed).door = String::new();
+    eventually("and let go of", || !kept().contains("door"));
+}
+
+// ---- The mail ----
+
+#[derive(Default)]
+struct Mailed {
+    /// The files, for a desk that looks whether what it saw is written before it does anything.
+    files: Option<Kept>,
+    applied: Vec<(String, RemoteMessage)>,
+    shown: Vec<(String, String)>,
+    fails: bool,
+}
+
+impl mail_desk::Desk for Mailed {
+    fn profiles(&self) -> Vec<String> {
+        vec!["study".into()]
+    }
+
+    fn apply(&mut self, device: &RemoteDevice, message: &RemoteMessage) -> Result<String, String> {
+        if let Some(files) = &self.files {
+            let seen = files.get(remote_mail::SEEN).expect("written first");
+            assert!(seen.contains(&device.fingerprint), "{seen}");
+        }
+        self.applied.push((device.name.clone(), message.clone()));
+        if self.fails { Err("That question is no longer waiting.".into()) } else { Ok("Started.".into()) }
+    }
+
+    fn shown(&mut self) -> Vec<(String, String)> {
+        self.shown.clone()
+    }
+}
+
+/// A desk and a phone that share a folder and nothing else.
+struct Mail {
+    one: One,
+    /// What both see. The desk's own, and the phone's own, are in it too, under names of theirs alone.
+    folder: Kept,
+}
+
+impl Mail {
+    fn new() -> Self {
+        let one = One::paired();
+        let folder = one.files.clone();
+        folder.put(remote_devices::PATH, &remote_devices::write(&held(&one.told.devices)).expect("written"));
+        Self { one, folder }
+    }
+
+    fn take(&self, desk: &mut Mailed, now: i64) -> Result<bool, String> {
+        let who = self.one.who.clone();
+        mail_desk::take(&self.folder, desk, move || Ok(Box::new(Own(who))), now)
+    }
+
+    fn letters(&self) -> Vec<String> {
+        self.folder.names().into_iter().filter(|n| n.starts_with("mail/") && !n.starts_with("mail/desk/")).collect()
+    }
+}
+
+#[derive(Debug)]
+struct Own(Arc<Identity>);
+
+impl Signs for Own {
+    fn certificate(&self) -> &[u8] {
+        self.0.certificate()
+    }
+
+    fn sign(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+        self.0.sign(data)
+    }
+}
+
+#[test]
+fn a_letter_goes_through_sync_and_its_answer_comes_back() {
+    let mail = Mail::new();
+    let phone = &mail.one.phone;
+    let mut desk = Mailed::default();
+    let feed = RemoteFeed { profiles: vec![Profile { name: "study".into(), minutes: 30 }], ..RemoteFeed::default() };
+    desk.shown = vec![(remote_mail::FEED.into(), remote_feed::encode(&feed).expect("a feed"))];
+    assert_eq!(phone.synced(), Ok(None), "none was written yet");
+
+    assert!(phone.send_by_sync(&start(), now(), ""), "{}", mail.one.note());
+    // A stop too is signed: no line vouches for a file.
+    assert!(phone.send_by_sync(&stop(), now(), ""));
+    assert_eq!(mail.one.shown().len(), 2);
+    assert_eq!(mail.one.shown()[1], "Send this to your desk through sync?");
+    assert_eq!(mail.letters().len(), 2);
+
+    assert_eq!(mail.take(&mut desk, now()), Ok(true));
+    let who: Vec<&str> = desk.applied.iter().map(|(who, _)| who.as_str()).collect();
+    assert_eq!(
+        (who, desk.applied[0].1.clone(), desk.applied[1].1.clone()),
+        (vec!["A made-up phone"; 2], start(), stop())
+    );
+    let replies = phone.synced_replies();
+    let said: Vec<_> = replies.iter().map(|r| (r.seq, r.done, r.said.as_str())).collect();
+    assert_eq!(said, [(1, true, "Started."), (2, true, "Started.")]);
+    assert_eq!(phone.synced().map(|f| f.map(|f| f.profiles[0].minutes)), Ok(Some(30)));
+
+    // Seen again at the next sync: done once.
+    assert_eq!(mail.take(&mut desk, now()), Ok(false));
+    assert_eq!(desk.applied.len(), 2);
+    // Even when what was seen is lost: what was answered is not done again to be answered twice.
+    let answered = mail.folder.get(&remote_mail::replies(&print(&mail))).expect("answered");
+    mail.folder.write(remote_mail::SEEN, None).expect("written");
+    assert_eq!(mail.take(&mut desk, now()), Ok(false));
+    assert_eq!((desk.applied.len(), mail.folder.get(&remote_mail::replies(&print(&mail)))), (2, Some(answered)));
+
+    // The next letter clears those that were answered.
+    desk.fails = true;
+    assert!(phone.send_by_sync(&stop(), now(), ""));
+    assert_eq!(mail.letters().len(), 1);
+    assert_eq!(mail.take(&mut desk, now()), Ok(true));
+    let last = phone.synced_replies().pop().expect("a reply");
+    assert_eq!((last.seq, last.done, last.said.as_str()), (3, false, "Not done: That question is no longer waiting."));
+
+    // Busy while the owner thinks, as on a line.
+    let (go, waits): (Sender<()>, _) = channel();
+    *held(&mail.one.keys.0.waits) = Some(waits);
+    let (sends, asked) = (phone.clone(), mail.one.shown().len());
+    let sending = thread::spawn(move || sends.send_by_sync(&stop(), now(), ""));
+    eventually("the prompt", || mail.one.shown().len() > asked);
+    assert!(phone.seen().busy);
+    go.send(()).expect("a yes");
+    assert!(sending.join().expect("sent") && !phone.seen().busy);
+
+    // A phone with no desk writes none.
+    let (.., nobody) = a_phone(&Kept::default());
+    assert!(!nobody.send_by_sync(&stop(), now(), ""));
+    assert_eq!(nobody.seen().note.as_deref(), Some("This phone is not paired with a desk."));
+
+    // A no at the prompt writes nothing.
+    mail.one.keys.0.yes.store(false, Ordering::SeqCst);
+    assert!(!phone.send_by_sync(&start(), now(), "") && mail.one.note() == "Not approved.");
+    assert_eq!(mail.letters().len(), 1);
+}
+
+fn print(mail: &Mail) -> String {
+    identity::fingerprint(mail.one.keys.tls().expect("paired").certificate())
+}
+
+/// The desk stopped between doing a letter and answering it: it is not done again.
+#[test]
+fn a_letter_is_seen_before_it_is_done() {
+    let mail = Mail::new();
+    assert!(mail.one.phone.send_by_sync(&start(), now(), ""));
+    let mut desk = Mailed { files: Some(mail.folder.clone()), ..Mailed::default() };
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 1));
+    mail.folder.write(&remote_mail::replies(&print(&mail)), None).expect("written");
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(false), 1));
+}
+
+/// Two phones of one desk: each has numbers, letters and answers of its own.
+#[test]
+fn each_phone_has_its_own_letters_and_its_own_answers() {
+    let mail = Mail::new();
+    let theirs = Kept::default();
+    let (keys, _pocket, second) = a_phone(&theirs);
+    second.pair(&mail.one.code(), "Another made-up phone", 1).expect("paired");
+    mail.folder.put(remote_devices::PATH, &remote_devices::write(&held(&mail.one.told.devices)).expect("written"));
+    let mut desk = Mailed::default();
+    for _ in 0..3 {
+        assert!(mail.one.phone.send_by_sync(&stop(), now(), ""));
+        assert_eq!(mail.take(&mut desk, now()), Ok(true));
+    }
+    // The second's first, after the first's third.
+    assert!(second.send_by_sync(&start(), now(), ""));
+    let own = identity::fingerprint(keys.tls().expect("paired").certificate());
+    let at = remote_mail::path(&own, 1);
+    let letter = theirs.get(&at).expect("written");
+    // In the first's folder it speaks for nobody, though it is well signed.
+    let stray = remote_mail::path(&print(&mail), 4);
+    mail.folder.put(&stray, &letter);
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(false), 3));
+    mail.folder.write(&stray, None).expect("written");
+    mail.folder.put(&at, &letter);
+    assert_eq!(mail.take(&mut desk, now()), Ok(true));
+    let by: Vec<_> = desk.applied.iter().map(|(who, _)| who.as_str()).collect();
+    assert_eq!(by, ["A made-up phone", "A made-up phone", "A made-up phone", "Another made-up phone"]);
+    let replies = remote_mail::replies(&own);
+    theirs.put(&replies, &mail.folder.get(&replies).expect("answered"));
+    assert_eq!(second.synced_replies().iter().map(|r| r.seq).collect::<Vec<_>>(), [1]);
+    assert_eq!(mail.one.phone.synced_replies().iter().map(|r| r.seq).collect::<Vec<_>>(), [1, 2, 3]);
+}
+
+/// A disk that takes nothing: no letter is done that was not first written down as seen, none is said to be sent, and no
+/// desk is said to be paired.
+#[test]
+fn nothing_is_done_that_could_not_be_written_down() {
+    let mail = Mail::new();
+    assert!(mail.one.phone.send_by_sync(&start(), now(), ""));
+    mail.folder.1.store(true, Ordering::SeqCst);
+    let mut desk = Mailed::default();
+    assert_eq!(mail.take(&mut desk, now()), Err("The disk is full.".into()));
+    assert!(desk.applied.is_empty());
+    assert!(!mail.one.phone.send_by_sync(&stop(), now(), "") && mail.one.note() == "The disk is full.");
+    mail.folder.1.store(false, Ordering::SeqCst);
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 1));
+
+    let one = One::new();
+    one.files.1.store(true, Ordering::SeqCst);
+    assert_eq!(one.phone.pair(&one.code(), "x", 1), Err("The disk is full.".into()));
+    assert!(one.phone.seen().desk.is_none() && held(&one.keys.0.keys).is_none());
+}
+
+/// Letters nobody should do: changed, another's, old, in another phone's folder, too long; and a phone that is let go.
+#[test]
+fn a_letter_that_is_not_the_phones_is_not_done() {
+    let mail = Mail::new();
+    let phone = &mail.one.phone;
+    assert!(phone.send_by_sync(&start(), now(), ""));
+    let at = mail.letters().pop().expect("a letter");
+    let letter = mail.folder.get(&at).expect("written");
+    let mut desk = Mailed::default();
+
+    mail.folder.put(&at, &letter.replace("read the field", "read the feild"));
+    assert_eq!(mail.take(&mut desk, now()), Ok(true));
+    assert!(desk.applied.is_empty());
+    assert_eq!(
+        phone.synced_replies().pop().map(|r| (r.done, r.said)),
+        Some((false, "Refused: its signature is not this phone's".into()))
+    );
+
+    // Past any the phone writes: not read at all.
+    let long = "x".repeat(remote_mail::LETTER_BYTES + 1);
+    mail.folder.put(&at.replace("/1.json", "/2.json"), &long);
+    // Another's name on it.
+    mail.folder.put(&at.replace("/1.json", "/3.json"), &letter.replace(&print(&mail), &"0".repeat(64)));
+    assert_eq!(mail.take(&mut desk, now()), Ok(false));
+    assert!(desk.applied.is_empty());
+
+    // Old when it comes.
+    let mail = Mail::new();
+    assert!(mail.one.phone.send_by_sync(&start(), now() - remote_mail::MAX_AGE_MS - 1000, ""));
+    assert_eq!(mail.take(&mut desk, now()), Ok(true));
+    assert!(desk.applied.is_empty());
+
+    // Its phone let go of: nothing is even read, and nothing is written.
+    let mail = Mail::new();
+    assert!(mail.one.phone.send_by_sync(&start(), now(), ""));
+    mail.folder.write(remote_devices::PATH, None).expect("written");
+    let before = mail.folder.names();
+    let asked = mail_desk::take(&mail.folder, &mut desk, || panic!("nobody is paired"), now());
+    assert_eq!((asked, mail.folder.names()), (Ok(false), before));
+}
+
+/// What stands in the synced folder in the desk's name and is not the desk's.
+#[test]
+fn what_the_desk_did_not_seal_is_not_shown() {
+    let mail = Mail::new();
+    let (phone, folder) = (&mail.one.phone, &mail.folder);
+    let feed = remote_feed::encode(&RemoteFeed::default()).expect("a feed");
+    let path = remote_mail::FEED;
+    let other = made();
+    for planted in [
+        feed.clone(),
+        "{".into(),
+        identity::seal(&*other, path, &feed).expect("sealed"),
+        "x".repeat(SYNCED_MOST as usize + 1),
+    ] {
+        folder.put(path, &planted);
+        assert_eq!(phone.synced(), Err(phone_remote::NOT_SEALED));
+    }
+    folder.put(path, &identity::seal(&*mail.one.who, path, &feed).expect("sealed"));
+    assert_eq!(phone.synced(), Ok(Some(RemoteFeed::default())));
+
+    // Replies planted for the desk to take for its own, so that a letter would never be done.
+    let replies = remote_mail::replies(&print(&mail));
+    let planted = remote_mail::write_replies(&[remote_mail::Reply { seq: 1, at: 1, done: true, said: "Kept.".into() }])
+        .expect("words");
+    for planted in [
+        planted.clone(),
+        identity::seal(&*other, &replies, &planted).expect("sealed"),
+        "x".repeat(SYNCED_MOST as usize + 1),
+    ] {
+        folder.put(&replies, &planted);
+        assert!(phone.synced_replies().is_empty());
+    }
+    assert!(phone.send_by_sync(&start(), now(), ""));
+    let mut desk = Mailed::default();
+    assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 1));
+    assert_eq!(phone.synced_replies().len(), 1);
+}

@@ -25,8 +25,8 @@ class UnreachableTest {
     @Test
     fun otherFailuresKeepTheirOwnWords() {
         assertTrue(Unreachable.say(url, "connect timed out").startsWith("Could not connect to api.xiaomimimo.com"))
-        assertEquals("Could not reach $url: Broken pipe", Unreachable.say(url, "Broken pipe"))
-        assertEquals("Could not reach $url: no answer", Unreachable.say(url, null))
+        assertEquals("Could not reach api.xiaomimimo.com: Broken pipe", Unreachable.say(url, "Broken pipe"))
+        assertEquals("Could not reach api.xiaomimimo.com: no answer", Unreachable.say(url, null))
         assertEquals("localhost", Unreachable.host("http://localhost:11434/v1"))
     }
 
@@ -41,7 +41,7 @@ class UnreachableTest {
         assertTrue(Unreachable.of(site, Exception("Connect timeout has expired")).startsWith("Could not connect to ygoprodeck.com"))
         // The app's own refusals (error("…")) keep their words: they already say what happened.
         assertEquals("YGOPRODeck answered 503", Unreachable.of(site, IllegalStateException("YGOPRODeck answered 503")))
-        assertEquals("Could not reach $site: Broken pipe", Unreachable.of(site, Exception("Broken pipe")))
-        assertEquals("Could not reach $site: IllegalStateException", Unreachable.of(site, IllegalStateException()), "no words of its own: what it was")
+        assertEquals("Could not reach ygoprodeck.com: Broken pipe", Unreachable.of(site, Exception("Broken pipe")))
+        assertEquals("Could not reach ygoprodeck.com: IllegalStateException", Unreachable.of(site, IllegalStateException()), "no words of its own: what it was")
     }
 }

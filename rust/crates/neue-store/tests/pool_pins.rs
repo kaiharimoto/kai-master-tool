@@ -30,7 +30,7 @@ const PINS: &[(&str, &[&str])] = &[
             "onProgress(PoolProgress.Downloading(bytes, expected))",
             "onRead = { onProgress(PoolProgress.Reading) },",
             "return SyncResult.Failed(\"The card database returned no cards.\", current.cardCount)",
-            "withContext(ioDispatcher) { replaceAll(cards) { done -> onProgress(PoolProgress.Saving(done, cards.size)) } }",
+            "withContext(ioDispatcher) { patience.write { replaceAll(cards) { done -> onProgress(PoolProgress.Saving(done, cards.size)) } } }",
             "keep(PoolRecord(version = version, bytes = if (received > 0) received else record?.bytes ?: 0, misc = true))",
             "return SyncResult.Updated(cards.size, version)",
             // replaceAll's reports

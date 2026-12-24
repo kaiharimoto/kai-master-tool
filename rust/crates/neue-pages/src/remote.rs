@@ -1,0 +1,339 @@
+//! The remote as the window has it (`SettingsPage.kt`'s `RemoteRows`, `RemoteDoor.kt`): on a desk its door for paired phones,
+//! and on a phone the desk it is paired with. What listens and what calls is the window's to hand over ([`desk_by`],
+//! [`phone_by`]); a scene and a test have neither, and nothing here opens anything by itself.
+//!
+//! Ai turned off shuts the door at once, however it was turned off ([`follow`]).
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use neue_core::kotlin;
+
+use crate::library::now;
+use crate::qr::QrMatrix;
+use crate::shell::{App, Held};
+use crate::webs::Webs;
+use crate::work::{Came, Work};
+
+/// How often a code on show looks at how long it has left, in milliseconds.
+const SECOND: i64 = 1_000;
+
+/// What the desk's phones are told of the window, and what their messages are held to.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Now {
+    /// Whether Ai is on.
+    pub ai_on: bool,
+    /// The saved deck open in the builder: its id, its name, and the web it is in.
+    pub deck: Option<(String, String, Option<String>)>,
+    /// The Lounge's address.
+    pub address: String,
+}
+
+/// A phone paired with this desk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Paired {
+    /// What it calls itself.
+    pub name: String,
+    /// What it is known by.
+    pub fingerprint: String,
+    /// When it was last here; 0 for never.
+    pub last_seen: i64,
+}
+
+/// The desk's door (`RemoteDoor`). Asked on the window's own thread, so none of it waits for anybody.
+pub trait Desk: Send + Sync {
+    /// The window is as `now` says from here on.
+    fn told(&self, now: &Now);
+    /// `addresses()`: each network's words, and its address.
+    fn addresses(&self) -> Vec<(String, String)>;
+    /// `chosen(ai)`.
+    fn chosen(&self) -> Option<String>;
+    /// `choose(ai, address)`.
+    ///
+    /// # Errors
+    ///
+    /// It was not kept.
+    fn choose(&self, address: &str) -> Result<(), String>;
+    /// `open`.
+    fn is_open(&self) -> bool;
+    /// `open(ai)`.
+    ///
+    /// # Errors
+    ///
+    /// Why it is not open, in words.
+    fn open(&self) -> Result<(), String>;
+    /// `close()`.
+    fn close(&self);
+    /// `pairingCode()`.
+    ///
+    /// # Errors
+    ///
+    /// Why there is none, in words.
+    fn pairing_code(&self) -> Result<String, String>;
+    /// `windowLeft()`: the seconds a pairing code has left.
+    fn window_left(&self) -> i64;
+    /// `devices(ai)`.
+    fn devices(&self) -> Vec<Paired>;
+    /// `revoke(ai, fingerprint)`.
+    ///
+    /// # Errors
+    ///
+    /// It could not be forgotten, in words.
+    fn revoke(&self, fingerprint: &str) -> Result<(), String>;
+    /// `throughDoor(ai)`.
+    fn through_door(&self) -> bool;
+    /// `setThroughDoor(ai, on)`.
+    ///
+    /// # Errors
+    ///
+    /// Why it is not so, in words.
+    fn set_through_door(&self, on: bool) -> Result<(), String>;
+}
+
+/// The phone's side (`PhoneRemote`), as Settings shows it.
+pub trait Phone: Send + Sync {
+    /// `desk`: where the paired desk is, and since when.
+    fn desk(&self) -> Option<(String, i64)>;
+    /// `refusal()`: why this phone cannot be a remote.
+    fn refusal(&self) -> Option<String>;
+    /// A desk's code asked for, with the camera or from a picture: what is read comes to [`code_read`].
+    fn scan(&self, camera: bool);
+    /// `pair(text, phoneName, now)`: waits for the desk, so it is asked off the window's thread.
+    ///
+    /// # Errors
+    ///
+    /// Why it is not paired, in words.
+    fn pair(&self, code: &str, name: &str, now: i64) -> Result<(), String>;
+    /// `unpair()`.
+    fn unpair(&self);
+}
+
+/// What the desk's door last said of itself.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct View {
+    pub open: bool,
+    pub addresses: Vec<(String, String)>,
+    pub chosen: Option<String>,
+    pub through: bool,
+    pub devices: Vec<Paired>,
+}
+
+/// A code on show.
+pub(crate) struct Code {
+    pub picture: Rc<QrMatrix>,
+    /// The seconds it has left.
+    pub left: i64,
+    /// When that is looked at again, on the window's clock; none until it was told the time.
+    at: Option<i64>,
+}
+
+/// What the window holds of the remote.
+#[derive(Default)]
+pub struct Remote {
+    desk: Option<Arc<dyn Desk>>,
+    phone: Option<Arc<dyn Phone>>,
+    now: Option<Now>,
+    pub(crate) view: View,
+    pub(crate) code: Option<Code>,
+    pub(crate) problem: Option<String>,
+    /// What the phone's side was last told.
+    pub(crate) said: Option<String>,
+    pairing: Option<Work<Result<(), String>>>,
+}
+
+impl Held for Remote {
+    fn make(_: &App) -> Self {
+        Self::default()
+    }
+}
+
+/// `desk` is this window's door from now on.
+pub fn desk_by(app: &mut App, desk: Arc<dyn Desk>) {
+    app.with(|remote: &mut Remote, _| (remote.desk, remote.now) = (Some(desk), None));
+    follow(app);
+    reread(app);
+}
+
+/// `phone` is this device's side of a remote from now on.
+pub fn phone_by(app: &mut App, phone: Arc<dyn Phone>) {
+    app.with(|remote: &mut Remote, _| remote.phone = Some(phone));
+}
+
+pub(crate) fn held(app: &App) -> Option<&Remote> {
+    app.held::<Remote>()
+}
+
+/// This window's door, where it has one.
+pub(crate) fn desk(app: &App) -> Option<Arc<dyn Desk>> {
+    held(app)?.desk.clone()
+}
+
+/// This device's side of a remote, where it is one.
+pub(crate) fn phone(app: &App) -> Option<Arc<dyn Phone>> {
+    held(app)?.phone.clone()
+}
+
+/// The window told to its door when it is another than it was: first of all whether Ai is on, without which nothing listens.
+pub(crate) fn follow(app: &mut App) {
+    let Some(door) = desk(app) else { return };
+    let builder = &app.builder;
+    let deck = builder.deck_id.as_ref().map(|id| {
+        let web = app.held::<Webs>().and_then(|webs| webs.library().web_of(Some(id))).map(|web| web.id.clone());
+        (id.clone(), builder.name.clone(), web)
+    });
+    let settings = app.settings();
+    let now = Now { ai_on: settings.ai.enabled, deck, address: settings.lounge.address.clone() };
+    if held(app).is_some_and(|remote| remote.now.as_ref() == Some(&now)) {
+        return;
+    }
+    door.told(&now);
+    if !now.ai_on {
+        shut(app);
+    }
+    app.with(|remote: &mut Remote, _| remote.now = Some(now));
+}
+
+/// `RemoteDoor.close()`: nothing listens, and no code is on show.
+pub fn shut(app: &mut App) {
+    let Some(door) = desk(app) else { return };
+    door.close();
+    app.with(|remote: &mut Remote, _| remote.code = None);
+    reread(app);
+}
+
+/// What the door says of itself, read again.
+pub(crate) fn reread(app: &mut App) {
+    let Some(desk) = desk(app) else { return };
+    let view = View {
+        open: desk.is_open(),
+        addresses: desk.addresses(),
+        chosen: desk.chosen(),
+        through: desk.through_door(),
+        devices: desk.devices(),
+    };
+    app.with(|remote: &mut Remote, _| remote.view = view);
+}
+
+/// The settings turned from: what was said there is put down, and a code is not shown again.
+pub(crate) fn left(app: &mut App) {
+    if held(app).is_some() {
+        app.with(|remote: &mut Remote, _| (remote.code, remote.problem, remote.said) = (None, None, None));
+    }
+}
+
+/// Something asked of the door, and what came of it said until something else is.
+pub(crate) fn asked(app: &mut App, ask: impl FnOnce(&dyn Desk) -> Result<(), String>) {
+    let Some(desk) = desk(app) else { return };
+    let problem = ask(&*desk).err();
+    app.with(|remote: &mut Remote, _| remote.problem = problem);
+    reread(app);
+}
+
+/// `Pair a phone`: a code shown for one, until it is used or its time is up.
+pub(crate) fn pair(app: &mut App) {
+    let Some(desk) = desk(app) else { return };
+    let code =
+        desk.pairing_code().and_then(|text| QrMatrix::of(&text).ok_or("The code could not be drawn.".to_string()));
+    app.with(|remote: &mut Remote, _| match code {
+        Ok(picture) => {
+            remote.code = Some(Code { picture: Rc::new(picture), left: desk.window_left(), at: None });
+            remote.problem = None;
+        }
+        Err(why) => (remote.code, remote.problem) = (None, Some(why)),
+    });
+    reread(app);
+}
+
+/// When a code on show is next looked at; at once for one just shown, which was not told the time yet.
+pub(crate) fn next(app: &App) -> Option<i64> {
+    let code = held(app)?.code.as_ref()?;
+    Some(code.at.unwrap_or(i64::MIN))
+}
+
+/// Time passed, or a thread had something to say. Whether anything on show is another.
+pub(crate) fn tick(app: &mut App, time: i64) -> bool {
+    let told = paired(app);
+    if next(app).is_none_or(|at| time < at) {
+        return told;
+    }
+    let left = desk(app).map_or(0, |desk| desk.window_left());
+    let shows = app.with(|remote: &mut Remote, _| {
+        if left <= 0 {
+            remote.code = None;
+        } else if let Some(code) = &mut remote.code {
+            let was = std::mem::replace(&mut code.left, left);
+            code.at = Some(time + SECOND);
+            return was != left;
+        }
+        true
+    });
+    // Whoever paired meanwhile.
+    let had = held(app).map(|remote| remote.view.clone());
+    reread(app);
+    told || shows || held(app).map(|remote| &remote.view) != had.as_ref()
+}
+
+/// What a scan of a desk's code read: the phone is paired with it, off the window's thread.
+pub fn code_read(app: &mut App, texts: &[String]) {
+    let Some(phone) = phone(app) else { return };
+    let Some(code) = texts.iter().find(|text| text.starts_with("NMTR1:")).cloned() else {
+        return said(app, "That is not a code from Neue's Remote on a computer.");
+    };
+    let (name, waker) = (app.device.clone(), app.waker.clone());
+    app.with(|remote: &mut Remote, _| {
+        // One at a time: a pairing makes the phone's keys anew.
+        if remote.pairing.is_some() {
+            return;
+        }
+        remote.said = None;
+        match Work::begin("pairing", waker, move |_, tell| tell.say(phone.pair(&code, &name, now()))) {
+            Ok(work) => remote.pairing = Some(work),
+            Err(why) => remote.said = Some(why),
+        }
+    });
+}
+
+/// What the scan came to otherwise (`QrScan.NotFound`, `NoCamera`), said where it was asked for.
+pub fn said(app: &mut App, words: &str) {
+    app.with(|remote: &mut Remote, _| remote.said = Some(words.to_string()));
+}
+
+/// Whether the phone waits for a desk's answer.
+pub(crate) fn pairing(app: &App) -> bool {
+    held(app).is_some_and(|remote| remote.pairing.is_some())
+}
+
+/// What the desk answered a phone that would pair, once it has. Whether it did.
+fn paired(app: &mut App) -> bool {
+    if !pairing(app) {
+        return false;
+    }
+    app.with(|remote: &mut Remote, _| {
+        let Some(came) = remote.pairing.as_ref().and_then(Work::next) else { return false };
+        remote.said = match came {
+            Came::Found(Ok(())) => Some("Paired.".to_string()),
+            Came::Found(Err(why)) | Came::Died(why) => Some(why),
+            Came::Over => remote.said.take(),
+        };
+        remote.pairing = None;
+        true
+    })
+}
+
+/// `Unpair`, on the phone.
+pub(crate) fn unpair(app: &mut App) {
+    if let Some(phone) = phone(app) {
+        phone.unpair();
+        said(app, "Unpaired. Unpair it on the computer too, under Remote.");
+    }
+}
+
+/// `m:ss` of `left` seconds.
+pub(crate) fn clock(left: i64) -> String {
+    format!("{}:{:02}", left / 60, left % 60)
+}
+
+/// Whether the Lounge has an address.
+pub(crate) fn addressed(app: &App) -> bool {
+    !kotlin::is_blank(&app.settings().lounge.address)
+}

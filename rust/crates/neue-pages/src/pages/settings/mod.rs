@@ -5,7 +5,9 @@
 //! in this version yet keeps its place and says so, with nothing to press.
 //!
 //! - [`rows`]: every topic's settings, and what choosing one does.
+//! - [`remote`]: the phone remote's.
 
+mod remote;
 mod rows;
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
@@ -161,6 +163,7 @@ impl Settings {
             app.scrolls.remove(DETAIL);
         }
         (self.topic, self.family) = (topic, topic.family());
+        rows::turned(app);
     }
 
     /// The setting `found` opened over the search (`selectResult`), brought into view.
@@ -169,6 +172,7 @@ impl Settings {
         (self.topic, self.family) = (found.topic, found.topic.family());
         (self.opened, self.picking, self.at, self.writing) = (Some(found), false, None, None);
         self.bring = found.row.map(|row| format!("{ROW}{row}"));
+        rows::turned(app);
     }
 
     /// Whether there is anything of the navigator's to put away (`hasBack`).
@@ -299,8 +303,9 @@ impl Page for Settings {
         Outcome::done()
     }
 
-    fn input(&mut self, app: &mut App, _drawn: &Drawn<'_>, input: Input<'_>, _time: i64) -> Outcome {
+    fn input(&mut self, app: &mut App, _drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         match input {
+            Input::Tick => Outcome { redraw: crate::remote::tick(app, time), ..Outcome::default() },
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => self.keys(app, &input),
             // A press on the page itself lets go of the search.
             Input::Pressed(_, _, Button::Primary, _) => {
@@ -320,6 +325,14 @@ impl Page for Settings {
         let Some(name) = self.bring.take() else { return false };
         let list = if name.starts_with(RESULT) { RESULTS } else { DETAIL };
         bring(app, drawn, list, &name)
+    }
+
+    fn wakes(&self, app: &App) -> Option<i64> {
+        crate::remote::next(app)
+    }
+
+    fn close(&mut self, app: &mut App) {
+        crate::remote::left(app);
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {

@@ -14,6 +14,7 @@ mod pictures;
 mod place;
 mod pointer;
 mod pool;
+mod remote;
 mod report;
 mod shown;
 mod system;
@@ -32,6 +33,7 @@ use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, offline, start, updates};
+use neue_store::secrets::Secrets;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
@@ -457,6 +459,11 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The door for the person's paired phones: it is here, and listens to nothing until they open it.
+    if let Some(root) = app.folder.clone() {
+        let door = remote::Door::new(root.clone(), Secrets::new(root, None), crashes::event);
+        neue_pages::remote::desk_by(app, Arc::new(door));
+    }
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,

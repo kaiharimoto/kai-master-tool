@@ -1,0 +1,38 @@
+name: Check the new Android key
+
+# Opens the key kai has put in the `android-signing` environment and says its certificate's print, to be held against the
+# one kai's own computer said (docs/release/android-key.md). It signs nothing, releases nothing and keeps nothing.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: Say its print
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: android-signing
+    steps:
+      # No checkout: nothing of the repository's own runs beside the key.
+      - name: Open the key and say its certificate's print
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_NEW_KEYSTORE }}
+          PASS: ${{ secrets.ANDROID_NEW_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYTOOL="$JAVA_HOME_21_X64/bin/keytool"
+          FILE="$RUNNER_TEMP/new.p12"; trap 'rm -f "$FILE"' EXIT
+          [ -n "$KEYSTORE" ] || { echo "::error::ANDROID_NEW_KEYSTORE is empty"; exit 1; }
+          [ -n "$PASS" ] || { echo "::error::ANDROID_NEW_KEY_PASSWORD is empty"; exit 1; }
+          printf '%s' "$KEYSTORE" | base64 -d > "$FILE" 2>/dev/null || { echo "::error::ANDROID_NEW_KEYSTORE is not the file's base64: copy it again"; exit 1; }
+          "$KEYTOOL" -list -keystore "$FILE" -storepass:env PASS -alias neue-android > "$RUNNER_TEMP/said" 2>&1 \
+            || { echo "::error::The password does not open the file, or it holds no key named neue-android"; exit 1; }
+          grep -q PrivateKeyEntry "$RUNNER_TEMP/said" || { echo "::error::The file holds a certificate and not the key"; exit 1; }
+          PRINT="$("$KEYTOOL" -exportcert -keystore "$FILE" -storepass:env PASS -alias neue-android 2>/dev/null | sha256sum | cut -d' ' -f1)"
+          SHOWN="$(tr 'a-f' 'A-F' <<< "$PRINT" | sed 's/../&:/g; s/:$//')"
+          { echo "The key opens. Its certificate's SHA-256 is:"; echo; echo "    $SHOWN"; echo
+            echo "It must be the same as the one your own computer said."; } | tee "$GITHUB_STEP_SUMMARY"

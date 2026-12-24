@@ -43,7 +43,11 @@ class SyncEngine(
 
         // One inventory per pass, shared by sends, merges, active guide repairs and artwork.
         var listed: HashSet<String>? = null
-        suspend fun blobs(): HashSet<String> = listed ?: store.list(Sync.BLOBS).toHashSet().also { listed = it }
+        val lengths = HashMap<String, Long>()
+        suspend fun blobs(): HashSet<String> = listed ?: store.list(Sync.BLOBS).toHashSet().also {
+            listed = it
+            lengths += store.lengths(Sync.BLOBS).orEmpty()
+        }
         val agreed = HashMap(baseItems)
         var sent = 0
         var received = 0
@@ -71,17 +75,26 @@ class SyncEngine(
             return bytes
         }
 
-        suspend fun install(path: String, bytes: ByteArray?) {
+        suspend fun install(path: String, bytes: ByteArray?): Boolean =
             if (InboundPath.guideDeck(path) != null) local.applyGuide(path, bytes, snapshot[path]?.hash)
             else local.apply(path, bytes)
+
+        /**
+         * What this device did not place is not agreed, or its absence here would go out as a deletion (B198, B199). What it
+         * holds keeps the agreement it had, and what it does not hold has none, so both are offered again at every sync.
+         */
+        fun refuse(path: String) {
+            if (path !in snapshot) agreed.remove(path)
         }
 
         suspend fun send(path: String, bytes: ByteArray, at: Long): Version {
             val hash = Sha256.hex(bytes)
             val there = blobs()
-            if (hash !in there) {
+            // One that stands there short was cut off as it was sent: it is sent again.
+            if (hash !in there || (lengths[hash] ?: bytes.size.toLong()) != bytes.size.toLong()) {
                 store.write("${Sync.BLOBS}/$hash", bytes)
                 there += hash
+                lengths[hash] = bytes.size.toLong()
             }
             sent++
             return version(path, hash, at)
@@ -98,13 +111,16 @@ class SyncEngine(
             val hash = Sha256.hex(bytes)
             val copy = "${Sync.GUIDE_RECOVERY}/${path.substringAfterLast('/')}/$hash.json"
             if (copy in recoveries) return
-            if (snapshot[copy]?.hash != hash) local.apply(copy, bytes)
+            if (snapshot[copy]?.hash != hash && !local.apply(copy, bytes)) throw SyncException("Could not keep a copy of $path. Sync again.")
             if (agreed[copy]?.content != hash || hash !in blobs()) agreed[copy] = send(copy, bytes, clock())
             recoveries += copy
         }
 
         suspend fun take(path: String, v: Version, republish: Boolean = false) {
+            // Refused by its path alone, it is never downloaded.
+            if (!local.takes(path)) return refuse(path)
             val bytes = if (v.content == null) null else fetch(v)
+            if (bytes != null && !local.takes(path, bytes)) return refuse(path)
             val rule = local.rule(path)
             if (bytes != null && rule.isGuide && GuideMerge.read(rule, bytes) == null) {
                 val keep = if (path in snapshot) current(path) else null
@@ -116,7 +132,7 @@ class SyncEngine(
                 agreed[path] = send(path, keep, clock())
                 return
             }
-            install(path, bytes)
+            if (!install(path, bytes)) return refuse(path)
             if (bytes != null && path.startsWith("${Sync.GUIDE_RECOVERY}/") && path.endsWith("/${v.hash}.json")) recoveries += path
             received++
             agreed[path] = if (republish && bytes != null) send(path, bytes, clock()) else v
@@ -124,7 +140,7 @@ class SyncEngine(
 
         for (step in steps) {
             when (step) {
-                is SyncPlan.Step.Agree -> agreed[step.path] = step.version
+                is SyncPlan.Step.Agree -> if (step.path in snapshot || local.takes(step.path)) agreed[step.path] = step.version else refuse(step.path)
                 is SyncPlan.Step.Send -> {
                     val bytes = current(step.path)
                     val rule = local.rule(step.path)
@@ -133,15 +149,21 @@ class SyncEngine(
                     }
                     agreed[step.path] = send(step.path, bytes, step.at)
                 }
-                is SyncPlan.Step.Tombstone -> {
+                // An older build agreed what it never placed: that is not the person's deletion.
+                is SyncPlan.Step.Tombstone -> if (!local.takes(step.path)) refuse(step.path) else {
                     agreed[step.path] = version(step.path, "", clock(), deleted = true)
                     sent++
                 }
                 is SyncPlan.Step.Take -> take(step.path, step.version, step.republish)
                 is SyncPlan.Step.Conflict -> {
-                    conflicts++
                     val mine = current(step.path)
                     val theirs = fetch(step.remote)
+                    // Neither side is settled over one this device cannot read: both stay as they are.
+                    if (!local.takes(step.path, theirs)) {
+                        refuse(step.path)
+                        continue
+                    }
+                    conflicts++
                     when (val rule = local.rule(step.path)) {
                         ConflictRule.GUIDE_BOOK, ConflictRule.GUIDE_NOTES -> {
                             val base = step.base?.takeIf { it.content != null && it.hash in blobs() }?.let { fetch(it) }
@@ -150,7 +172,10 @@ class SyncEngine(
                                 recover(step.path, mine)
                                 recover(step.path, theirs)
                             }
-                            if (!result.bytes.contentEquals(mine)) install(step.path, result.bytes)
+                            if (!result.bytes.contentEquals(mine) && !install(step.path, result.bytes)) {
+                                refuse(step.path)
+                                continue
+                            }
                             agreed[step.path] = send(step.path, result.bytes, clock())
                             merged++
                         }
@@ -175,7 +200,10 @@ class SyncEngine(
                             } else if (result.contentEquals(theirs)) {
                                 take(step.path, step.remote, republish = step.base != baseItems[step.path])
                             } else {
-                                install(step.path, result)
+                                if (!install(step.path, result)) {
+                                    refuse(step.path)
+                                    continue
+                                }
                                 agreed[step.path] = send(step.path, result, clock())
                                 merged++
                             }

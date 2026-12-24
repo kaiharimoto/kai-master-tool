@@ -106,7 +106,7 @@ impl OpenAiBackend {
             // Refused here, before it was asked: in its own words, and not as an answer that did not read.
             why.message.clone().unwrap_or_default()
         } else {
-            unreachable::unreadable(unreachable::host(base), why)
+            unreachable::unreadable(&unreachable::host(base), why)
         };
         BackendEvent::Failed { message: self.kept_back(&said), auth: false, retryable: network }
     }

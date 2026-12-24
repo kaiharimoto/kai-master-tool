@@ -6,10 +6,17 @@
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
 //! person's cloud: sync is R6's, behind its own gate.
 //!
-//! Beside that way out and never through it, two people on one network duel at a table ([`table`]).
+//! Beside that way out and never through it, two people on one network duel at a table ([`table`]), and
+//! the app answers whoever it let in at a door of its own ([`door`]).
 
+pub mod door;
+pub mod door_relay;
+pub mod identity;
+mod line;
 pub mod live;
+pub mod phone_link;
 pub mod releases;
+pub mod remote_server;
 pub mod table;
 
 use std::io::Read;
