@@ -38,7 +38,7 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
 - **R7.11's screen reader walked again at 953c83eed**: all four walks can be made, hidden cards stay hidden. One fault left with its builder:
   an upright phone's drawer (Read it, the log) is no dialog, so its words come behind the reader's back. Then tell the lead it holds.
 - **R7.11's screen reader** read by ear for the lead (f4137606a): `docs/usability/by-ear.md`, twelve findings with its builder, the walk in
-  `docs/usability/patches/spoken_walk.rs`. The half does not hold yet: a test hand cannot be played by ear. Read the mends when they come.
+  `docs/usability/patches/spoken_walk.rs`. What was found first; the line above is newer.
 - **Android's kit:** kai has not been asked about Google's licence. This session took the NDK r27d from Google's site by hand on
   23 December and linted `neue-android` with it (f9304091 and before); no SDK, no `sdkmanager`, nothing recorded as accepted. It is left
   where it is and not used again until kai answers. No Android check has run here on anything after f9304091.
