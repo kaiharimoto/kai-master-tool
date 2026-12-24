@@ -484,7 +484,8 @@ fn a_disk_with_too_little_room_begins_no_take_and_one_that_fills_ends_it() {
     room.store(149_999_999, Ordering::SeqCst);
     t.pass(5_000);
     t.until("stopped", |t| t.takes().recording.is_none());
-    assert!(t.says("The disk is nearly full, so Take 1 was stopped and kept: 0:"), "{:?}", t.window.said());
+    // Said once it is written, which is done away from the window.
+    t.until("why it stopped", |t| t.says("The disk is nearly full, so Take 1 was stopped and kept: 0:"));
     let takes = t.kept();
     assert!(takes[0].finished && takes[0].duration_ms > 9_000);
 }

@@ -443,7 +443,7 @@ fn found(window: &mut Window) {
 }
 
 /// The desk's answer to the pairing, waited for by itself: work that ends wakes the window once more after its answer, and
-/// that wake may come as the next pairing waits.
+/// that wake may come as the next pairing waits, or as the phone knows its desk and the page has not heard so yet.
 fn answered(window: &mut Window) {
     let until = Instant::now() + Duration::from_secs(10);
     // A window drawn between the desk's answer and its telling shows the desk already, and no more "Pairing".
