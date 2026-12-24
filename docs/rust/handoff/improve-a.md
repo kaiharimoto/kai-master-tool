@@ -82,4 +82,5 @@ Not here: Kotlin refuses a reader's edit while a Heavy Swarm campaign writes the
 
 **Built, for reviewer C:** where a waiting entry came from is said when it is read, a commit in each language. The lead has the rest by message. `sound_pins` is red on this branch alone, by its own seminar warning
 (21) not yet taken; `guest_law` is red on the base too, by five functions of Ai's face and the setup.
-**Next:** `rust-work/r72a-decks`' parts, from `e01661192`; then Ai's seat (`at_table.rs`, a cue that fails) and the four of Kotlin's crews' operator tests that are not in Rust by name.
+**Next:** Kotlin's half of `release-prep/security`'s mend for a big deck, when it is pushed (critic A reads `r72a-decks`). Then the four of Kotlin's crews' operator tests that are not in Rust by name.
+Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mistake that got through there mends itself within the same input, so no test can see it; the line taken out whole is caught.
