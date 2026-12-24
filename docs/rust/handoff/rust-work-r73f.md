@@ -16,7 +16,7 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   plays what is not allowed, another page on show, the pairs, a phone, and every key and press of a player refused.
 - **The series between two versions of a deck is R7.5's**: `rust-work/r62-book` has it whole (`mapper/series.rs` and "Compare
   with…"), so the one written here went out again (54993ca6f).
-- **Over the wire:** `neue-app/src/seats_tests.rs`: two made-up servers on 127.0.0.1 play a match to its end through the window's
+- **Over the wire:** `neue-app/src/seats.rs`, its tests: two made-up servers on 127.0.0.1 play a match to its end through the window's
   own host, neither sent a name of the other's cards; and one that never answers is let go of when its time is up.
 - **Pictures:** seven of the studio's (`--duel-match=dialog|live|over`, `StudioMatch.kt` naming no real model over the made-up
   scene), drawn by `tools/rust/page_shots.py duel`, each looked at. The same match is played by both, so the logs, the dice and
