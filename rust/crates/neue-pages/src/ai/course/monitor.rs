@@ -71,13 +71,13 @@ fn drawn(m: &Monitor, decoded: &Decoded) -> Option<(Image, String)> {
     had.as_ref().map(|(of, image)| (image.clone(), of.caption.clone()))
 }
 
-fn reading(kit: &Kit, app: &App, m: &Monitor, beside: Option<(Image, String)>) -> Node {
+fn reading(kit: &Kit, app: &App, m: &Monitor, beside: Option<&(Image, String)>) -> Node {
     let Some(r) = &m.reading else {
         let none = "Nothing read yet. What the study opens appears here as it reads it.";
         return pane(vec![kit.label("Reading", false)], kit.words(none, false, true));
     };
     let mut over = vec![kit.label(&format!("Reading \u{b7} {}", r.place), false), title(kit, &r.title)];
-    if let Some((image, caption)) = &beside {
+    if let Some((image, caption)) = beside {
         over.push(picture(kit, image, caption));
         if !kotlin::is_blank(caption) {
             over.push(kit.words(caption, false, true));
@@ -174,7 +174,7 @@ impl Dialog for Watched {
             self.list.to(m.written.len().saturating_sub(1));
         }
         self.followed.set((self.followed.get().0, m.turned.1));
-        let (left, right) = (reading(kit, app, m, drawn(m, &self.picture)), writing(kit, m, &self.list));
+        let (left, right) = (reading(kit, app, m, drawn(m, &self.picture).as_ref()), writing(kit, m, &self.list));
         let most = |pane: Node, dp| pane.outside(vec![Modifier::HeightIn(0, kit.px(dp))]);
         let panes = if room >= kit.px(720.0) {
             let sides = vec![left.weighted(1.0, true), right.weighted(1.0, true)];

@@ -26,7 +26,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "study (engine, run, watch, tools, mod), tools::courses",
         "course/CourseStudies.kt",
-        "23f875261835555fa19bc6e15f816ce87a8f70e98c80e3a06ca36708a10a5f75",
+        "e5fd6d6c73277d0a11ff4975c7139403b18721ac2eac211f0b947da6f568c05e",
     ),
     ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
     ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),

@@ -222,7 +222,6 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
     ("wake(", "neue-operator/src/window.rs", 1, "the window is asked something"),
-    ("wake(", "neue-pages/src/ai/course/replays.rs", 1, "a replay is on the table, and the page is to turn to it"),
     ("wake(", "neue-pages/src/ai/crews/mod.rs", 1, "something of the crews that is shown is another"),
     (
         "wake(",
@@ -259,7 +258,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/study/engine.rs", 4, "a study read, wrote or asked something"),
     ("wake(", "neue-pages/src/study/exams.rs", 3, "an exam's turn was answered or marked"),
     ("wake(", "neue-pages/src/study/mod.rs", 1, "something done for a study ended"),
-    ("wake(", "neue-pages/src/study/shelf.rs", 1, "a replay came, or did not"),
+    (
+        "wake(",
+        "neue-pages/src/study/shelf.rs",
+        2,
+        "a replay is asked for, or is on the table and the page is to turn to it",
+    ),
     ("wake(", "neue-pages/src/sync/centre.rs", 3, "a sync asked something or ended, or more of its questions wait"),
     ("wake(", "neue-pages/src/tools/mod.rs", 2, "Ai asked for a tool, or stopped waiting for one"),
     ("wake(", "neue-pages/src/updates.rs", 3, "GitHub answered, or an installer came or could not"),

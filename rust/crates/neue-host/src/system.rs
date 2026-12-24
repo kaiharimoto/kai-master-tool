@@ -216,11 +216,7 @@ impl Host {
             | Ask::Web { from: From::File, .. }
                 if self.dialog =>
             {
-                if let Ask::KeepDocument { name, .. } = &asked
-                    && study::copies(&self.app, name)
-                {
-                    study::copied(&mut self.app, Some(NOT_SAVED.into()));
-                }
+                self.not_opened(&asked);
             }
             Ask::ImportFile => self.opening(system, Opens::Deck),
             Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
@@ -266,11 +262,7 @@ impl Host {
                 self.dialog = true;
                 system.save(Saves::Picture(missing), &name, png);
             }
-            Ask::KeepDocument { name, bytes } => {
-                self.dialog = true;
-                self.copying = study::copies(&self.app, &name);
-                system.save(Saves::Document, &name, bytes);
-            }
+            Ask::KeepDocument { name, bytes } => self.keeps(system, &name, bytes),
             Ask::KeepFile { name, from } => {
                 self.dialog = true;
                 system.keep(&name, from);
@@ -306,6 +298,20 @@ impl Host {
                 self.app.missing("Reading a deck's code");
             }
             Ask::Companion | Ask::Rotate | Ask::TakePhoto => {}
+        }
+    }
+
+    fn keeps(&mut self, system: &mut (dyn System + 'static), name: &str, bytes: Vec<u8>) {
+        (self.dialog, self.copying) = (true, study::copies(&self.app, name));
+        system.save(Saves::Document, name, bytes);
+    }
+
+    /// A dialog that does not open because another stands: a course's copy says it was kept nowhere.
+    fn not_opened(&mut self, asked: &Ask) {
+        if let Ask::KeepDocument { name, .. } = asked
+            && study::copies(&self.app, name)
+        {
+            study::copied(&mut self.app, Some(NOT_SAVED.into()));
         }
     }
 

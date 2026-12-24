@@ -1784,7 +1784,7 @@ fn a_course_is_studied_from_its_window() {
     assert!(w.says(&line) && !line.contains("stopped"), "{line}");
     w.click("ai:course:copy");
     settle(&mut w, &played, "the copy", |w| !w.hands.app.asked.is_empty());
-    assert!(matches!(&w.asked()[..], [Ask::KeepDocument { name, .. }] if name.ends_with(".html")));
+    assert!(matches!(&w.asked()[..], [Ask::KeepDocument { name, .. }] if name.strip_suffix(".html").is_some()));
 }
 
 /// Ai turned off closes the study's browser and stops it; on again, it goes on from where it was, and is shown and stopped.

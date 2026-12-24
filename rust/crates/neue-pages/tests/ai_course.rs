@@ -171,7 +171,9 @@ fn a_paused_course_says_where_it_is_and_what_is_kept() {
     until(&mut w, |w| !w.hands.app.asked.is_empty());
     let asked = w.asked();
     let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
-    assert!(name.ends_with(".html") && String::from_utf8_lossy(bytes).contains("Lanterns from the beginning"));
+    assert!(
+        name.strip_suffix(".html").is_some() && String::from_utf8_lossy(bytes).contains("Lanterns from the beginning")
+    );
     assert!(study::copies(&w.hands.app, name) && !study::copies(&w.hands.app, "deck.ydk"));
     study::copied(&mut w.hands.app, Some(format!("Saved {name}")));
     w.settled();
