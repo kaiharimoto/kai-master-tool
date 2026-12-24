@@ -114,6 +114,7 @@ internal object ParityLanes {
         { ParityAiWire.lanes() },
         { ParityAiTrace.lanes() },
         { ParityCrash.lanes() },
+        { listOf(ParityKeyScrub.lane()) },
         { ParityAiCatalogue.lanes() },
         { ParityAiSettings.lanes() },
         { ParityAiEvidence.lanes() },

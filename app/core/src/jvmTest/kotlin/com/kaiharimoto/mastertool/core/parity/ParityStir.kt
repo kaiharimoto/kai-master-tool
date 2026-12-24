@@ -26,7 +26,7 @@ internal object ParityStir {
      * reads as an address, a decimal outside a text.
      */
     fun lanes(): Sequence<ParityLane> = sequenceOf<() -> List<ParityLane>>(
-        ParityLanes::exchanged, ParitySearch::lanes, { listOf(ParityBackup.lane()) }, { listOf(ParitySyncMerges.lane()) }, ParitySync::lanes, ParitySyncEngine::lanes, ParitySyncCloud::lanes, ParitySite::lanes, ParityTrain::lanes, ParityStored::lanes, ParityCrash::lanes,
+        ParityLanes::exchanged, ParitySearch::lanes, { listOf(ParityBackup.lane()) }, { listOf(ParitySyncMerges.lane()) }, ParitySync::lanes, ParitySyncEngine::lanes, ParitySyncCloud::lanes, ParitySite::lanes, ParityTrain::lanes, ParityStored::lanes, ParityCrash::lanes, { listOf(ParityKeyScrub.lane()) },
         { ParityDuel.lanes().take(1) }, { ParityEffects.lanes().take(1) }, { ParityAiSession.lanes().take(1) }, ParityAiWire::lanes, { ParityAiTrace.lanes().take(1) }, ParityAiSeminar::lanes, ParityAiLab::lanes,
         ParityAiText::lanes, ParityAiMemory::lanes, ParityAiEvidence::lanes, ParityAiCourse::lanes, ParityAiCourseStudy::lanes, ParityAiExam::lanes,
         { listOf(ParityAiRules.lane(), ParityAiLineRead.lane(), ParityAiPlaybook.lane(), ParityAiSleep.lane()) },

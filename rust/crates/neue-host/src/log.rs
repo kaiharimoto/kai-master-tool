@@ -2,7 +2,8 @@
 //! that matters, so the next launch can tell a run that ended as a program should from one that did not. A log that stops
 //! with no "closed" was ended from outside, or crashed.
 //!
-//! Plain text, the app's own words, never a deck, a key or anything a page said: it is written to be sent.
+//! Plain text, the app's own words, never a deck, a key or anything a page said: it is written to be sent. What reads as
+//! a key or a login is left out of a line as it is written ([`key_scrub`]).
 //!
 //! Where it is not Kotlin's: a stamp is UTC's, as the crash journal's is ([`crate::crash`]), and there is no line a
 //! minute, since nothing this preview does runs long enough to need one; the memory and the hours come with R8.
@@ -11,6 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_core::crash::crash_entry::crash_journal::{self, LastRun};
+use neue_core::files::key_scrub;
 use neue_core::kotlin;
 use neue_pages::library::civil;
 use neue_profile::DataRoot;
@@ -89,8 +91,7 @@ impl Log {
 
     /// One thing that happened, now, on one line. Never fails and never panics: a crash's handler says its own here.
     pub fn event(&self, words: &str) {
-        let line: Vec<u16> = words.replace('\n', " ").encode_utf16().take(LINE).collect();
-        self.write(now(), &String::from_utf16_lossy(&line));
+        self.write(now(), &key_scrub::line(words, LINE));
     }
 
     /// The app closed as a program should.
@@ -183,6 +184,15 @@ mod tests {
         let (file, size) = (of().ino(), of().len());
         log.event("two");
         assert_eq!((of().ino(), of().len()), (file, size + "2026-12-21 10:00:00  two\n".len() as u64));
+    }
+
+    #[test]
+    fn a_line_is_kept_without_what_reads_as_a_key() {
+        let (_dir, root) = root();
+        let log = Log::started(root, "one");
+        log.event("no answer from https://page.example/a?key=madeup0123456789&x=1\nJSON input: {\"a\": \"made up\"}");
+        let said = log.last_lines().pop().expect("a line");
+        assert!(said.ends_with("a?key=<left out>&x=1 JSON input: <left out>"), "{said}");
     }
 
     #[test]

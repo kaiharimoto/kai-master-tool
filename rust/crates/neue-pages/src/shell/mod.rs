@@ -280,7 +280,7 @@ impl Shell {
         if ime > 0 {
             column.push(Node::space().with(Modifier::Height(ime)));
         } else if below > 0 {
-            column.push(rail::tabs(kit, self.on));
+            column.push(rail::tabs(kit, self.on, width));
         }
         let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
         let standing =

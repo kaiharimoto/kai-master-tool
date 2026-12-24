@@ -521,6 +521,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("crash/crash_entry.rs", "crash_journal"),
     ("crash/crash_status.rs", "crash_status"),
     ("crash/crash_status.rs", "release_notes_book"),
+    ("files/key_scrub.rs", "key_scrub"),
     ("data/card_mapper.rs", "card_mapper"),
     ("store/cards.rs", "cards"),
     ("store/guide_art.rs", "guide_art"),

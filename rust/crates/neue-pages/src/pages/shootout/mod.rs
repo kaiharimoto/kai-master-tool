@@ -87,7 +87,7 @@ impl Page for Shootout {
         let Some(sheet) = Sheet::of(kit, app, self) else { return Node::space() };
         let s = sheet.s;
         let mut above = Vec::new();
-        if !s.running() && parts::headed(kit, app, room) {
+        if !s.running() && parts::headed_under(kit, app, room, BAR_ROOM) {
             above.push(parts::head(kit, &sheet.subtitle(), None, sheet.head_actions()));
         } else if s.running() && sheet.phone {
             above.push(sheet.session_row());
@@ -116,7 +116,7 @@ impl Page for Shootout {
             };
             return Bar::Own { edge: None, items: Box::new(items), switches: true };
         }
-        if parts::headed(kit, app, room) {
+        if parts::headed_under(kit, app, room, BAR_ROOM) {
             return Bar::Claim(Claim::default());
         }
         Bar::Claim(Claim { subject: Some(sheet.subtitle()), actions: sheet.head_actions(), ..Claim::default() })
@@ -309,6 +309,8 @@ impl Page for Shootout {
 
 /// The window's width, in dp, under which its bar says less (`narrow`).
 const NARROW: f32 = 1500.0;
+/// The page's width, in dp, under which its deck, its opponent, Results and Trust stand on the page and not in the bar.
+const BAR_ROOM: f32 = 1000.0;
 
 const ANSWERS: [DeskAction; 5] = [
     DeskAction::ShootoutAnswer1,
