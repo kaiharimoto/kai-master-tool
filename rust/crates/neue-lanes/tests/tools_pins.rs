@@ -14,7 +14,7 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "e3480163f46f69cf75dfb7db5b6abe6c5e8697172f8c56248f90bdd35fa76ccd"),
+    ("tools (policy, mod)", "AiHost.kt", "cd23f8ccb0059f2768f91b52c813dab6d4e4b777010e6706dba967f263560c4d"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
@@ -36,7 +36,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::memory (how full it is)",
         "AiContext.kt",
-        "789bda3eeb08208a5c9059447740cbac0d9d96a4249a575ab839a86fb2e49c4c",
+        "ef82e661babc68690a8e594384524f6b93e39628f16a9af27434d39120ce4c1e",
     ),
     (
         "tools::numbers, tools::rulings, tools::outside",
@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "390f192e8771f2f4d422e203b5d12e9948b244e145a5d2752e9d90c2819829bf",
     ),
     ("tools::roles", "AiCodeTools.kt", "0f76cd30b254bd99fb3d923bea38ba187b5b37a8b02130c272aec279186a7083"),
-    ("tools::roles", "crew/AiCrewTools.kt", "22b2e44a638bf5cf9a9689e67b0a193e25f6ee167a8da9c7b734919718b36486"),
+    ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
     ("tools::duel", "AiDuel.kt", "6ff7530caac027fbfa1b0570b12aa5ac71c973daf779149d1eb97ef7e67c87ec"),
     (
         "tools::brain, tools::brains, tools::measure",

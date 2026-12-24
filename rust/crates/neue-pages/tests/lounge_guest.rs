@@ -13,7 +13,7 @@ use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
 use neue_core::duel::action::{DuelAction, GoFirst, OpeningRoll};
-use neue_core::duel::lounge::lounge_wire::{self, Create, Enter, LoungeWire, Ready, RoomSet, Sit};
+use neue_core::duel::lounge::lounge_wire::{self, Create, Enter, LoungeWire, Ready, RoomSet, Said, Side, Sit};
 use neue_core::duel::net::duel_wire::Wire;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -129,6 +129,16 @@ impl Browser {
         self.hands.page.press_at(name).is_some()
     }
 
+    /// Whether it stands there and cannot be pressed.
+    fn off(&self, name: &str) -> bool {
+        self.hands.page.presses().into_iter().find(|(press, _)| press.name == name).unwrap().0.off
+    }
+
+    /// How often this was sent to the host.
+    fn sent(&self, words: &str) -> usize {
+        self.asked.iter().filter(|a| matches!(a, Asks::Send(s) if s.contains(words))).count()
+    }
+
     fn press(&mut self, name: &str, button: Button) {
         let r = self.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}: {:?}", self.said()));
         let at = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
@@ -220,11 +230,12 @@ fn monsters(b: &Browser) -> Vec<i32> {
     b.hands.app.builder.cards.cards().iter().filter(|c| c.type_name == "Effect Monster").map(|c| c.id.0).collect()
 }
 
-/// Fourteen cards three times over, as a deck's text: forty and more, and legal.
+/// Forty of the cards, three at most of each, and two of what is left to side: legal.
 fn deck(b: &Browser) -> String {
     let some = monsters(b);
     let main: Vec<String> = (0..40).map(|i| some[i % some.len()].to_string()).collect();
-    format!("#main\n{}\n#extra\n!side\n", main.join("\n"))
+    let side: Vec<String> = (40..42).map(|i| some[i % some.len()].to_string()).collect();
+    format!("#main\n{}\n#extra\n!side\n{}\n", main.join("\n"), side.join("\n"))
 }
 
 /// The two of them at one room's table, Ash through the wire alone and ready; their duel is on.
@@ -330,7 +341,29 @@ fn a_friend_comes_in_makes_a_deck_and_duels_from_the_page() {
 fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     let (mut t, _door, mut b, ash) = dealt(DESK);
     roll(&mut t, &mut b, &ash);
+    // The browser's own keys are the table's while it is shown, and no longer; it is told once each time.
+    let holds = |b: &Browser| -> Vec<bool> {
+        b.asked.iter().filter_map(|a| if let Asks::HoldKeys(on) = a { Some(*on) } else { None }).collect()
+    };
+    assert_eq!(holds(&b), [true]);
+    let hand = |b: &Browser| b.duels().state().unwrap().seats[1].hand.len();
+    let was = hand(&b);
+    b.click("guest:screen:0");
+    b.hands.dispatch(Input::Key("d", false, false, false));
+    b.runs(&mut t);
+    assert_eq!((holds(&b), hand(&b)), (vec![true, false], was), "the lobby has no such key");
+    b.click("guest:screen:2");
+    b.runs(&mut t);
+    assert_eq!(holds(&b), [true, false, true]);
+    // Nothing is said into a line that is cut.
     b.cut(true);
+    b.click("guest:screen:0");
+    b.click("lounge:line");
+    b.types("into nowhere");
+    b.click("lounge:say");
+    b.runs(&mut t);
+    assert_eq!(b.sent("into nowhere"), 0);
+    b.click("guest:screen:2");
     assert!(b.says("your seat is kept for you"), "{:?}", b.said());
     b.reaches = false;
     for _ in 0..3 {
@@ -605,8 +638,12 @@ fn a_phone_has_the_table_and_its_log() {
     b.click("guest:concede");
     b.click("guest:log");
     assert!(b.duels().drawer.is_some() && !b.says("Concede the duel?"));
+    // The table has the room under both rows and no more.
+    assert!(b.has("duel:drawer:close"));
+    let lowest = b.hands.page.presses().into_iter().map(|(_, r)| r[3]).fold(0.0, f32::max);
+    assert!(lowest <= 2400.5, "{lowest}");
     b.click("guest:screen:0");
-    assert_eq!(b.screen(), Screen::Lobby);
+    assert!(b.screen() == Screen::Lobby && !b.has("duel:drawer:close"), "the log is over the table alone");
     b.click("guest:screen:2");
     assert!(b.duels().shown().is_some());
 }
@@ -642,10 +679,13 @@ fn a_take_back_is_the_others_to_answer_and_what_waits_is_said_once() {
 
 #[test]
 fn a_match_is_sided_from_the_lobby_and_the_next_game_begins() {
-    let (mut t, _door, mut b, ash) = seated(DESK, 3);
+    let (mut t, door, mut b, ash) = seated(DESK, 3);
     b.click("lounge:ready:0");
     b.runs(&mut t);
     roll(&mut t, &mut b, &ash);
+    b.click("guest:screen:0");
+    assert!(b.says("End the match") && !b.says("End the duel"), "{:?}", b.said());
+    b.click("guest:screen:2");
     b.click("guest:concede");
     b.click("guest:concede");
     b.runs(&mut t);
@@ -657,14 +697,38 @@ fn a_match_is_sided_from_the_lobby_and_the_next_game_begins() {
         b.runs(&mut t);
     }
     assert_eq!(b.screen(), Screen::Lobby);
-    assert!(b.says("You lost the last game: you choose"), "{:?}", b.said());
+    assert!(b.says("You lost the last game: you choose") && b.says("End the match"), "{:?}", b.said());
+    // One of the others sided: this one still has theirs to side.
+    let siding = |w| if let LoungeWire::Siding(s) = w { Some(s) } else { None };
+    let theirs = ash.told().0.into_iter().find_map(siding).unwrap();
+    assert!(!theirs.choose);
+    let (main, extra, side) = (theirs.main, theirs.extra, theirs.side);
+    ash.says(&LoungeWire::Side(Side { main, extra, side, first: None }));
+    b.runs(&mut t);
+    assert!(b.says("Side for game 2") && b.says("Ready for game 2"), "{:?}", b.said());
+    // Somebody who watches is told of both, and is given nothing to side.
+    let mut w = come_in_as(&mut t, &door, "Kim");
+    w.click("lounge:go:0");
+    w.runs(&mut t);
+    assert!(w.says("Siding for game 2. Ash is ready, Mira is siding.") && !w.has("lounge:side:done"), "{:?}", w.said());
+    // As it came there is nothing to undo; a card goes out, and another comes in for it.
+    let piles = |b: &Browser| [0, 1, 2].map(|p| (0..60).filter(|at| b.has(&format!("lounge:pile:{p}:{at}"))).count());
+    assert!(b.says("No changes") && b.off("lounge:side:undo") && !b.off("lounge:side:done"), "{:?}", b.said());
+    assert!(piles(&b) == [40, 0, 2] && !b.says("Extra deck"), "{:?} {:?}", piles(&b), b.said());
+    b.click("lounge:pile:0:0");
+    assert!(piles(&b) == [39, 0, 3] && b.says("1 out") && !b.off("lounge:side:undo"), "{:?}", b.said());
+    assert!(b.off("lounge:side:done") && b.says("Side card for card"), "{:?}", b.said());
+    b.click("lounge:pile:2:1");
+    assert!(piles(&b) == [40, 0, 2] && b.says("1 out \u{b7} 1 in") && !b.off("lounge:side:done"), "{:?}", b.said());
+    b.click("lounge:side:undo");
+    assert!(b.says("No changes") && b.off("lounge:side:undo"), "{:?}", b.said());
+    // Who goes first is the loser's to say, and what they say is what is played.
+    b.click("lounge:first:1");
     b.click("lounge:side:done");
     b.runs(&mut t);
-    assert!(
-        !b.says("Side for game 2") && b.says("Ready for game 2"),
-        "sided, there is nothing left to side: {:?}",
-        b.said()
-    );
+    assert!(!b.says("Side for game 2"), "sided, there is nothing left to side: {:?}", b.said());
+    let state = b.duels().state().unwrap();
+    assert_eq!((b.screen(), b.duels().my_seat(), state.active), (Screen::Table, 1, 0), "Ash goes first");
 }
 
 #[test]
@@ -673,11 +737,27 @@ fn what_stands_in_a_room_is_what_its_reader_may_do() {
     let mut w = come_in_as(&mut t, &door, "Kim");
     w.click("lounge:go:0");
     w.runs(&mut t);
+    b.runs(&mut t);
     // Only the host sends anyone away.
     for page in [&b, &w] {
         assert!(!page.says("Send away"), "{:?}", page.said());
     }
     assert!(b.has("lounge:stand") && !b.says("Ask to swap seats") && !w.has("lounge:stand"));
+    // Nor is the match anybody's to set but the one's who made the room, and the host's.
+    for page in [&b, &w] {
+        assert!(
+            !page.has("lounge:best:0") && !page.has("lounge:public:0") && page.says("One game"),
+            "{:?}",
+            page.said()
+        );
+        assert!(!page.has("lounge:end"), "there is nothing to end yet");
+        // Who sits and who looks on are told apart.
+        assert!(
+            page.says("at Locals") && page.says("watching Locals") && page.says("Watching: Kim"),
+            "{:?}",
+            page.said()
+        );
+    }
     // Which of the decks is chosen, and which cannot be.
     b.told(Answer::File("Empty.ydk".into(), "#main\n#extra\n!side\n13\n".into()));
     b.runs(&mut t);
@@ -713,6 +793,11 @@ fn what_stands_in_a_room_is_what_its_reader_may_do() {
         b.runs(&mut t);
         assert!(!b.says("Ash ask to swap") && b.duels().my_seat() == seat, "{answer}: {:?}", b.said());
     }
+    // Ash's connection goes: their seat is said to wait for them.
+    ash.house.gone(ash.id);
+    b.runs(&mut t);
+    assert!(b.says("Away: the seat waits for them"), "{:?}", b.said());
+    assert!(b.says("End the duel") && !b.says("End the match"), "{:?}", b.said());
     b.click("lounge:end");
     b.runs(&mut t);
     assert!(b.has("lounge:stand") && !b.says("To the table"), "{:?}", b.said());
@@ -774,4 +859,50 @@ fn an_empty_token_kept_is_none() {
     b.runs(&mut t);
     assert_eq!(b.client().member().map(|m| m.nick.as_str()), Some("Lee"));
     assert!(!b.kept[TOKEN].is_empty());
+}
+
+/// What is said in a room is that room's, and a code is taken only when it is one and can be sent.
+#[test]
+fn a_line_is_heard_where_it_was_said_and_a_code_is_taken_when_it_is_one() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    let line = |room: Option<&str>, text: &str| {
+        let said = Said { from: "x".into(), nick: "Lee".into(), text: text.into(), room: room.map(Into::into), at: 1 };
+        Answer::Heard(lounge_wire::encode(&LoungeWire::Said(said)).unwrap())
+    };
+    b.told(line(Some("elsewhere"), "for the others"));
+    b.told(line(None, "for the lobby"));
+    assert!(b.says("for the lobby") && !b.says("for the others"), "{:?}", b.said());
+
+    b.click("guest:screen:1");
+    b.click("decks:code");
+    b.types("not a code");
+    assert!(b.off("decks:add"));
+    b.enters();
+    b.runs(&mut t);
+    assert!(b.sent("not a code") == 0 && b.client().decks.is_empty(), "{:?}", b.said());
+    b.click("decks:code");
+    for _ in 0..10 {
+        b.hands.dispatch(Input::Key("backspace", false, false, false));
+    }
+    let id = neue_core::model::card::CardId(monsters(&b)[0]);
+    let deck = neue_core::model::deck::Deck { main: vec![id], extra: vec![], side: vec![] };
+    let code = neue_core::ydk::deck_exports::ydke_encode(&deck);
+    b.types(&code);
+    assert!(!b.off("decks:add"));
+    // Away, it waits in its field.
+    b.reaches = false;
+    b.cut(true);
+    b.runs(&mut t);
+    assert!(b.off("decks:add"), "{:?}", b.said());
+    b.click("decks:add");
+    b.runs(&mut t);
+    assert_eq!(b.sent("ydke"), 0);
+    b.reaches = true;
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(!b.off("decks:add") && b.client().decks.is_empty(), "{:?}", b.said());
+    b.click("decks:add");
+    b.runs(&mut t);
+    assert_eq!((b.client().decks.len(), b.client().decks[0].main), (1, 1), "{:?}", b.said());
 }
