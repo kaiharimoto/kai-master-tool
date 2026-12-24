@@ -142,7 +142,9 @@ impl Effects {
                         }
                     };
                     let one = entries.first().filter(|_| matches!(does, Does::Card(_))).cloned();
-                    entries.into_iter().for_each(|entry| self.puts(entry));
+                    for entry in entries {
+                        self.puts(entry);
+                    }
                     self.say(ticket, &words.unwrap_or_default(), one);
                 }
                 Came::Died(why) => self.say(ticket, &format!("It could not be compiled: {why}"), None),

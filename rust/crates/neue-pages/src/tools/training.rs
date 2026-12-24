@@ -51,14 +51,14 @@ fn trainer<R>(app: &mut App, does: impl FnOnce(&mut Training, &mut App) -> R) ->
 }
 
 /// `then`, once `ready` says so.
-fn once(ready: impl Fn(&mut App) -> bool + 'static, then: impl FnOnce(&mut App) -> Go + 'static) -> Go {
+fn once(ready: impl Fn(&mut App) -> bool + 'static, then: impl FnOnce(&mut App) -> Go + 'static) -> Reply {
     let mut then = Some(then);
-    Ok(Reply::Waits(Box::new(move |app| {
+    Reply::Waits(Box::new(move |app| {
         if !ready(app) {
             return Poll::Pending;
         }
         then.take().map_or(Poll::Pending, |then| Poll::Ready(go(then(app))))
-    })))
+    }))
 }
 
 /// The written effects read, so that a round maps what plays.
@@ -147,7 +147,7 @@ fn described(
     }
     if let Some(p) = t.progress.as_ref().filter(|_| running) {
         let far = if p.total > 0 { format!(" {} of {}", p.done, p.total) } else { String::new() };
-        let _ = write!(out, "\nNow: {}{far} {}", train_loop::words(&p.phase), p.words);
+        let _ = write!(out, "\nNow: {}{far} {}", train_loop::words(p.phase), p.words);
     }
     if open {
         let _ = write!(out, "\nThe round's curves: {}", train_words::curves(&t.curves));
@@ -212,7 +212,7 @@ fn start(app: &mut App, i: &Object) -> Go {
         }
     });
     let ready = |app: &mut App| effects_read(app) && trainer(app, |t, _| t.checking.is_none());
-    once(ready, |app| {
+    Ok(once(ready, |app| {
         trainer(app, |t, app| t.start(app, AI))?;
         let name = &app.builder.name;
         let name = if kotlin::is_blank(name) { "the deck" } else { name };
@@ -224,7 +224,7 @@ fn start(app: &mut App, i: &Object) -> Go {
             "Started a training round",
         )
         .into())
-    })
+    }))
 }
 
 fn pause(app: &mut App) -> Go {
@@ -249,12 +249,16 @@ fn tune(app: &mut App, i: &Object) -> Go {
         );
     }
     let i = i.clone();
+    let of = id.clone();
     Ok(read(app, id, move |app, (state, _, _)| {
+        if app.builder.deck_id.as_ref() != Some(&of) {
+            return Err("Another deck was opened meanwhile, so nothing was changed. Ask again.".into());
+        }
         let (config, problems) = train_tools::tuned(&state.config, &i);
         let why = tool_spec::string(&i, "why").unwrap_or_default();
         let set = trainer(app, |t, app| t.tune(app, &config, AI, why));
         let set = set.ok_or("The run's state could not be read: nothing was changed.")?;
-        let problems: String = problems.iter().map(|p| format!(" {p}")).collect();
+        let problems = problems.iter().fold(String::new(), |all, p| all + " " + p);
         let limits = trainer_link::LIMITS;
         Ok(Answer::ok(
             format!("The next round trains with {} (each held inside {limits}). The batch and minutes stay the plan's.{problems}", set.json()),
@@ -271,12 +275,14 @@ fn gate(app: &mut App, i: &Object) -> Go {
     // Its files are read first: which network waits is there.
     trainer(app, |t, app| t.open(app, false));
     let ready = |app: &mut App| effects_read(app) && trainer(app, |t, _| !t.reading());
-    once(ready, |app| {
+    Ok(once(ready, |app| {
+        let gates = trainer(app, |t, _| t.ladder.gates.len());
         trainer(app, |t, app| t.gate(app, AI))?;
-        once(
+        Ok(once(
             |app| trainer(app, |t, _| !t.running() && !t.reading()),
-            |app| {
-                trainer(app, |t, _| match t.ladder.last_gate() {
+            move |app| {
+                // One paused or broken off leaves no verdict, and an earlier network's is not its own (B441).
+                trainer(app, |t, _| match t.ladder.last_gate().filter(|_| t.ladder.gates.len() > gates) {
                     Some(last) => {
                         let did = if last.promote { "passed the gate" } else { "did not pass" };
                         Ok(Answer::ok(train_words::gate(last), format!("Network {} {did}", last.candidate)).into())
@@ -284,6 +290,6 @@ fn gate(app: &mut App, i: &Object) -> Go {
                     None => Err(t.said.clone().unwrap_or_else(|| "The gate kept nothing.".into())),
                 })
             },
-        )
-    })
+        ))
+    }))
 }

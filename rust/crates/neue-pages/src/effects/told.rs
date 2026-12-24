@@ -53,8 +53,8 @@ pub(crate) fn outcome(e: &FxEntry, pool: &CardIndex) -> String {
     out
 }
 
-fn counted(of: impl Iterator<Item = FxStatus> + Clone) -> String {
-    let count = |status: FxStatus| of.clone().filter(|s| *s == status).count();
+fn counted(of: &[(i32, FxStatus)]) -> String {
+    let count = |status: FxStatus| of.iter().filter(|(_, s)| *s == status).count();
     let said = FxStatus::ENTRIES.iter().map(|s| (count(*s), s)).filter(|(n, _)| *n > 0);
     said.map(|(n, s)| format!("{n} {}", s.words())).collect::<Vec<_>>().join("; ")
 }
@@ -68,8 +68,7 @@ pub(crate) fn library(shelf: &Shelf, pool: &CardIndex) -> String {
     if all.is_empty() {
         return "The library of written effects is empty. A card's effect is lib/effects/<passcode>.js in any world, written with fx.*; fx_check compiles and checks it.".into();
     }
-    let mut out =
-        format!("The library holds {} card{}: {}.", all.len(), many(all.len()), counted(all.iter().map(|(_, s)| *s)));
+    let mut out = format!("The library holds {} card{}: {}.", all.len(), many(all.len()), counted(&all));
     if !shelf.over.is_empty() {
         let _ = write!(out, " {} more are past the cap of {MOST_SCRIPTS} and not read.", shelf.over.len());
     }
@@ -119,11 +118,7 @@ pub(crate) fn deck(shelf: &Shelf, pool: &CardIndex, called: &str, codes: &[i32])
         }
     }
     let rows: Vec<(i32, FxStatus)> = distinct.into_iter().map(|c| (c, shelf.status(pool, c))).collect();
-    let mut out = format!(
-        "{called}: {} distinct cards in the Main and Extra Deck. {}.",
-        rows.len(),
-        counted(rows.iter().map(|(_, s)| *s))
-    );
+    let mut out = format!("{called}: {} distinct cards in the Main and Extra Deck. {}.", rows.len(), counted(&rows));
     for (card, status) in rows {
         let _ = write!(out, "\n- {} ({card}): {}", name(pool, card), status.words());
     }

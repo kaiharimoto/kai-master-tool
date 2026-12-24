@@ -577,27 +577,29 @@ impl Host {
             None
         };
         let knowledge = taint::KNOWLEDGE_READS.contains(&name).then_some(Read::Knowledge);
-        if let Some(agent) = j.agent() {
-            for read in read.iter().chain(&knowledge) {
-                self.crews.read(&agent.crew, &agent.task, read).map_err(unkept)?;
-            }
-            if !answer.is_error && !j.before.is_empty() {
-                let by = Wrote::Agent(agent);
-                self.crews.wrote(app, by, name, &answer.summary, &j.before, j.book.as_ref()).map_err(undone)?;
-            }
-        } else if let Some(root) = &j.root {
-            // What Claude's own call reads goes to Claude, never into the panel's conversation.
-            if j.caller.operator.is_none() {
-                for read in read.iter().chain(&knowledge) {
-                    self.crews.read(root, crew_log::ROOT, read).map_err(unkept)?;
-                }
-            }
-            if !answer.is_error && !j.before.is_empty() {
-                let by = Wrote::Root(root);
-                self.crews.wrote(app, by, name, &answer.summary, &j.before, j.book.as_ref()).map_err(undone)?;
+        let (by, crew, task) = match (j.agent(), &j.root) {
+            (Some(agent), _) => (Wrote::Agent(agent), agent.crew.as_str(), agent.task.as_str()),
+            (None, Some(root)) => (Wrote::Root(root), root.as_str(), crew_log::ROOT),
+            (None, None) => return Ok(()),
+        };
+        // What Claude's own call reads goes to Claude, never into the panel's conversation.
+        let into = j.agent().is_some() || j.caller.operator.is_none();
+        let mut reads = read.iter().chain(&knowledge).filter(|_| into);
+        let unread = reads.find_map(|read| self.crews.read(crew, task, read).err());
+        if answer.is_error || j.before.is_empty() {
+            return unread.map_or(Ok(()), |why| Err(unkept(why)));
+        }
+        // What was written is put in the review all the same, or nobody could take it back.
+        let (summary, before, book) = (&answer.summary, &j.before, j.book.as_ref());
+        match unread {
+            None => self.crews.wrote(app, by, name, summary, before, book).map_err(undone),
+            Some(why) => {
+                self.crews.wrote_unsure(app, by, name, summary, before, book).map_err(undone)?;
+                Err(format!(
+                    "{name} was done, and waits in the swarm's review for the person, but what it read could not be written down, so it is not given here: {why} Say so in your report."
+                ))
             }
         }
-        Ok(())
     }
 
     // ---- what a call touches ---------------------------------------------------------------------------------------

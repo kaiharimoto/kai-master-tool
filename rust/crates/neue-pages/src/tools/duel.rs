@@ -917,14 +917,18 @@ fn ruling(d: &mut Duels, app: &App, i: &Object) -> Said {
             };
             let code = found.as_ref().map(|(code, _)| *code).filter(|code| *code != 0);
             let card = found.map(|(_, name)| name).or_else(|| q.map(String::from));
-            let r = d.keep_ruling(code, card, text);
+            let r = d.keep_ruling(code, card, text).map_err(Why::Fail)?;
             let about = r.card.map(|c| format!("{c}: ")).unwrap_or_default();
             Ok(Answer::ok(format!("Kept house ruling {}: {about}{}", r.id, r.text), "Kept a house ruling"))
         }
         Some("delete") => {
             let Some(id) = string(i, "id") else { return fail("Which ruling? Give its id (list shows them).") };
+            if !d.rulings.rulings.iter().any(|r| r.id == id) {
+                return fail(d.rulings_held().map_or_else(|| format!("No house ruling {id}."), String::from));
+            }
             if !d.forget_ruling(id) {
-                return fail(format!("No house ruling {id}."));
+                let why = d.unsaid.pop();
+                return fail(why.unwrap_or_else(|| "It could not be taken out just now.".into()));
             }
             Ok(Answer::ok(format!("Forgot house ruling {id}."), "Forgot a house ruling"))
         }

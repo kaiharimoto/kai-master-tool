@@ -80,6 +80,23 @@ pub trait Crews {
         before: &Before,
         book: Option<&BookWrite>,
     ) -> Result<(), String>;
+    /// The same, of a write whose own reading could not be kept ([`Crews::read`] failed): it waits for the person's Keep whatever
+    /// its task is known to have read.
+    ///
+    /// # Errors
+    ///
+    /// It could not be kept, in words, as of any write.
+    fn wrote_unsure(
+        &mut self,
+        app: &App,
+        by: Wrote<'_>,
+        tool: &str,
+        summary: &str,
+        before: &Before,
+        book: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        self.wrote(app, by, tool, summary, before, book)
+    }
 }
 
 /// What one call of `reader_guide` wrote (`BookWrite`), for the review: the book as it read it and as it left it, and the deck the

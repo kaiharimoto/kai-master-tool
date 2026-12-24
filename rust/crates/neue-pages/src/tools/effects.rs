@@ -14,6 +14,7 @@ use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec;
 use neue_core::duel::ai::combos::{self, ComboBook};
 use neue_core::duel::effects::fx_asks::{FxOffer, WRITING_STARTS, cost_words};
+use neue_core::duel::effects::fx_check::FxReport;
 use neue_core::duel::effects::fx_library::{self, FOLDER, PERSON};
 use neue_core::duel::effects::fx_suggest::{self, Suggesting};
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
@@ -42,9 +43,9 @@ impl Group for EffectsTools {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
         let string = |key: &str| tool_spec::string(i, key).map(String::from);
         Some(go(match name {
-            "fx_state" => state(desk.app, string("card"), string("deck_id")),
+            "fx_state" => Ok(state(desk.app, string("card"), string("deck_id"))),
             "fx_check" => check(desk, string("card")),
-            "fx_request" => request(desk, i),
+            "fx_request" => Ok(request(desk, i)),
             "fx_target" => target(desk.app, i),
             _ => return None,
         }))
@@ -101,8 +102,8 @@ fn codes(deck: &Deck) -> Vec<i32> {
 
 // ---- reading and checking ----------------------------------------------------------------------------------------------
 
-fn state(app: &mut App, word: Option<String>, id: Option<String>) -> Go {
-    Ok(read(app, move |app| {
+fn state(app: &mut App, word: Option<String>, id: Option<String>) -> Reply {
+    read(app, move |app| {
         let shelf = app.held::<Effects>().ok_or("The library could not be read.")?.shelf().clone();
         let pool = &app.builder.cards;
         if let Some(word) = word {
@@ -116,7 +117,7 @@ fn state(app: &mut App, word: Option<String>, id: Option<String>) -> Go {
         let (name, deck, _) = deck(app, Some(&id))?;
         let said = told::deck(&shelf, pool, &name, &codes(&deck));
         Ok(Answer::ok(said, format!("Read {name}'s written effects")).into())
-    }))
+    })
 }
 
 fn check(desk: &mut Desk<'_>, word: Option<String>) -> Go {
@@ -153,7 +154,7 @@ fn check(desk: &mut Desk<'_>, word: Option<String>) -> Go {
                     told::printed(&card)
                 );
             }
-            let broken = entry.compile_error.is_some() || entry.report.as_ref().is_some_and(|r| r.broken());
+            let broken = entry.compile_error.is_some() || entry.report.as_ref().is_some_and(FxReport::broken);
             let did = format!("Checked {}'s written effect: {}", card.name, entry.status().words());
             Poll::Ready(Answer { is_error: broken, ..Answer::ok(said, did) }.into())
         })))
@@ -244,12 +245,12 @@ const SCOPES: [&str; 3] = ["group", "combo", "suggested"];
 /// Cards suggested at most.
 const SUGGESTED: usize = 12;
 
-fn request(desk: &mut Desk<'_>, i: &Object) -> Go {
+fn request(desk: &mut Desk<'_>, i: &Object) -> Reply {
     let words = tool_spec::strings(i, "cards");
     let string = |key: &str| tool_spec::string(i, key).map(String::from);
     let (id, scope, asked) = (string("deck_id"), string("scope"), string("name"));
     let crew = desk.caller.agent.clone();
-    Ok(read(desk.app, move |app| {
+    read(desk.app, move |app| {
         let (mut cards, mut unknown) = (Vec::new(), Vec::new());
         for word in &words {
             match card(app, word) {
@@ -299,7 +300,7 @@ fn request(desk: &mut Desk<'_>, i: &Object) -> Go {
             Some(agent) if n > 0 => Ok(Reply::Offers(Box::new((agent, offer, offered)))),
             _ => Ok(offered.into()),
         }
-    }))
+    })
 }
 
 /// What an offer comes to for a crew's agent: as its crew's profile says of writing effects (`underProfile`).
@@ -383,7 +384,7 @@ fn target(app: &mut App, i: &Object) -> Go {
         let of = id.clone();
         Ok(file(app, &of, None, move |app, doc| match (remove, asked, all) {
             (Some(remove), ..) => taken_away(app, &id, called, &doc, &remove),
-            (None, None, None) => listed(app, &called, &doc),
+            (None, None, None) => Ok(listed(app, &called, &doc)),
             (None, asked, all) => put(app, &id, called, (&cards, &doc), (&asked.unwrap_or_default(), all)),
         }))
     }))
@@ -406,11 +407,11 @@ fn taken_away(app: &mut App, id: &str, called: String, doc: &GoldfishDoc, asked:
     }))
 }
 
-fn listed(app: &App, called: &str, doc: &GoldfishDoc) -> Go {
+fn listed(app: &App, called: &str, doc: &GoldfishDoc) -> Reply {
     let did = format!("Read {called}'s goldfish targets");
     if doc.targets.is_empty() {
         let said = format!("{called} has no goldfish targets yet: name one with name and all.");
-        return Ok(Answer::ok(said, did).into());
+        return Answer::ok(said, did).into();
     }
     let one = |t: &EndBoard| {
         let whose = if t.by == AI { "Ai's" } else { "yours" };
@@ -421,7 +422,7 @@ fn listed(app: &App, called: &str, doc: &GoldfishDoc) -> Go {
         "{called}'s goldfish targets:\n{}\nRun one with world_tool goldfish {{\"target\": \"<its name>\"}}.",
         all.join("\n")
     );
-    Ok(Answer::ok(said, did).into())
+    Answer::ok(said, did).into()
 }
 
 fn put(

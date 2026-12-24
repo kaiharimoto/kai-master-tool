@@ -73,7 +73,7 @@ fn status(w: &Window, card: i32) -> FxStatus {
     w.hands.app.held::<Effects>().expect("read").status(&w.hands.app, card)
 }
 
-fn entry<'a>(w: &'a Window, card: i32) -> Option<&'a fx_library::FxEntry> {
+fn entry(w: &Window, card: i32) -> Option<&fx_library::FxEntry> {
     w.hands.app.held::<Effects>()?.shelf().entry(&w.hands.app.builder.cards, card)
 }
 
