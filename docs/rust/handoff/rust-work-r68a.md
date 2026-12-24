@@ -49,7 +49,7 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     line in `guard.rs`'s `blockers`, or the memory guard would cut it short (reviewer B).
 - **Decided for the operating half**:
   - An inbox file that is there and does not read (`inbox.jsonl`, `channel.json`) holds all that acts, says so once in the log and
-    is never written over; it is read again by whoever asks next (reviewer B). Kotlin takes it as no messages.
+    is never written over; it is read again by whoever asks next (reviewer B).
   - A call that acts is written in the app's log as it begins, by its tool and what it was asked, and in the operator's own
     log once it has ended, as Kotlin does. A second line in the operator's log would be counted twice by the digest.
   - A window that began something and is slow is waited for a minute more, and then said not to be known. Kotlin says of
