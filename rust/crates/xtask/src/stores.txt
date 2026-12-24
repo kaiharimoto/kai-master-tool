@@ -312,6 +312,7 @@ updates/notes.json | The notes of the releases read | format | neue-core/src/cra
 updates/neue-master-tool-* | The installers kept to go back with, and their scripts | none
   neue/operator/DeskLaunch.jvm.kt : @Unattended.UPDATES neue-restart.cmd neue-restart.sh neue-rollback.cmd neue-rollback.sh neue-update.cmd neue-update.sh
   neue/operator/OperatorUnattended.kt : @Unattended.UPDATES
+  neue/update/NeueUpdates.kt : @Unattended.UPDATES
 updates/class-archive.json, class-archive-off | The JVM's archive of the app: nothing the Rust app has | device
   neue/platform/ClassArchiveCare.kt : @"updates" @ClassArchive.OFF_FILE class-archive.json
 operator/log.jsonl, inbox.jsonl, channel.json, ... | What Claude did at this desk, and what was said | none
