@@ -93,6 +93,8 @@ pub enum Slot {
     Pick(i32),
     /// A card in a guide's picture: which picture, and which of its cards.
     Guide(u32, usize),
+    /// A card on a slide of Present: where the slide stands, and its passcode.
+    Slide(u8, i32),
     /// The card opened large.
     Viewer,
     /// A row of the search pop-out, by passcode, and the card read beside them.
@@ -146,6 +148,8 @@ pub struct Faces {
     fetched: bool,
     /// The picture each card is drawn with where that is not its own, by the card's passcode (`LocalArts`).
     worn: HashMap<i32, i32>,
+    /// Cards nothing in the window draws whose pictures are wanted all the same: a video's ([`Faces::also`]).
+    also: Vec<i32>,
     /// The person's own pictures, each a file: its place here is its number ([`Faces::own`]).
     own: Vec<String>,
     /// When each picture kept was last drawn, by [`Faces::settle`]'s count.
@@ -320,6 +324,16 @@ impl Faces {
         self.wanted.or(self.large.get()).filter(|passcode| !self.has_whole(*passcode) && !self.failed(whole(*passcode)))
     }
 
+    /// The pictures of `passcodes` wanted from now on as if each were drawn in every frame; of none, no more.
+    pub fn also(&mut self, passcodes: Vec<i32>) {
+        self.also = passcodes;
+    }
+
+    /// The picture of `passcode` as its file decodes, when it is here.
+    pub fn original(&self, passcode: i32) -> Option<Image> {
+        self.originals.get(&passcode).cloned()
+    }
+
     /// The whole original of `passcode`, when it is here.
     pub fn whole(&self, passcode: i32) -> Option<Image> {
         self.whole.as_ref().filter(|(p, _)| *p == passcode).map(|(_, image)| image.clone())
@@ -374,7 +388,9 @@ impl Faces {
     /// of a card no longer drawn is forgotten, as Compose forgets a box's state with the box, so drawn again it is asked
     /// for again; and past [`KEPT`] pictures, the ones drawn longest ago are let go.
     pub fn settle(&mut self) -> Vec<i32> {
-        let (order, now) = std::mem::take(self.drawn.get_mut());
+        let (mut order, mut now) = std::mem::take(self.drawn.get_mut());
+        // What something being made waits for is wanted as if it were drawn.
+        order.extend(self.also.iter().filter(|passcode| now.insert(**passcode)));
         self.on = now;
         let on_screen: HashSet<i32> = self.on.union(&self.beside).copied().collect();
         self.settled += 1;

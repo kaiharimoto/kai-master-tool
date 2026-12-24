@@ -6,14 +6,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.siding.DeckSiding
 import com.kaiharimoto.mastertool.core.siding.Matchup
 import com.kaiharimoto.mastertool.core.siding.SidingCodec
+import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.pages.SidingPage
 import com.kaiharimoto.neue.theme.NuLook
@@ -25,11 +28,28 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import kotlin.test.assertNotNull
 
 /** B333: the Siding page open while another device's plans come goes on from those, and its next edit leaves them be. */
 @OptIn(ExperimentalTestApi::class)
 class SidingOfAnotherDeviceTest {
+    /** The first matchup removed, another device's plans come, and the note's Undo pressed: what stands then. */
+    private fun undone(h: NeueHolders, kept: (DeckSiding) -> StoredDeck, plans: () -> DeckSiding): List<String> {
+        runComposeUiTest {
+            setContent {
+                NuTheme(NuLook.LIGHT) { Box(Modifier.size(1600.dp, 1000.dp)) { SidingPage(h.webs, h.builder, h.neue, 0, onSave = {}) } }
+            }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Remove").fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithText("Remove")[0].performClick()
+            waitUntil(timeoutMillis = 10_000) { plans().matchups.map { it.name } == listOf("Marsh") }
+            val came = kept(DeckSiding(plans().matchups + Matchup(id = "r", name = "Reed")))
+            runOnIdle { h.webs.came(came) }
+            runOnIdle { assertNotNull(h.neue.note).onAction() }
+            waitUntil(timeoutMillis = 10_000) { plans().matchups.any { it.name == "Lantern" } }
+        }
+        return plans().matchups.map { it.name }
+    }
+
     @Test
     fun anEditAfterAnotherDevicesPlansCameKeepsThem() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -54,6 +74,7 @@ class SidingOfAnotherDeviceTest {
                 waitUntil(timeoutMillis = 10_000) { plans().matchups.any { m -> "Side the reeds" in listOf(m.note, m.first.note, m.second.note) } }
             }
             assertEquals(listOf("Lantern", "Marsh"), plans().matchups.map { it.name })
+            assertEquals(listOf("Lantern", "Marsh", "Reed"), undone(h, ::kept, ::plans))
         } finally {
             scope.cancel()
         }

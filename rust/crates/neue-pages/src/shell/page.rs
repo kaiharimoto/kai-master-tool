@@ -163,6 +163,29 @@ pub struct Claim {
     pub actions: Vec<Node>,
 }
 
+/// The pointer over a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Pointer {
+    /// The app's own triangle.
+    #[default]
+    Triangle,
+    /// The system's arrow (`CursorMode.NATIVE`), under a mark of the page's own.
+    System,
+    /// None.
+    Hidden,
+}
+
+/// A window of a page's own beside the app's: the slides, while this one is the presenter's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Beside {
+    /// What it is called.
+    pub title: &'static str,
+    /// Whether it covers another screen, with no frame, and the keys stay here; else it is an ordinary one.
+    pub covers: bool,
+    /// The pointer over it.
+    pub pointer: Pointer,
+}
+
 /// A page's own rows in a phone's More (`phoneMenu`).
 #[derive(Default)]
 pub struct More {
@@ -236,6 +259,35 @@ pub trait Page {
     fn over(&self, _kit: &Kit, _app: &App, _window: (i32, i32)) -> Vec<Node> {
         Vec::new()
     }
+
+    /// Whether it has the whole window, and what it draws [`over`](Page::over) it is all there is but the dialogs, the menus and the
+    /// notes: a presentation being shown.
+    fn fills(&self, _app: &App) -> bool {
+        false
+    }
+
+    /// The pointer over what it draws.
+    fn pointer(&self, _app: &App) -> Pointer {
+        Pointer::Triangle
+    }
+
+    /// The window it has beside the app's, while it wants one.
+    fn beside(&self, _app: &App) -> Option<Beside> {
+        None
+    }
+
+    /// That window, so many pixels wide and high.
+    fn beside_drawn(&self, _kit: &Kit, _app: &App, _size: (i32, i32)) -> Node {
+        Node::space()
+    }
+
+    /// A pointer or a finger on that window, so many pixels large; a key there is this window's.
+    fn beside_input(&mut self, _app: &mut App, _input: Input<'_>, _size: (i32, i32)) -> Outcome {
+        Outcome::default()
+    }
+
+    /// That window was closed by the person.
+    fn beside_closed(&mut self, _app: &mut App) {}
 
     /// Something of its own was pressed, by its name.
     fn chose(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _name: &str) -> Outcome {
@@ -336,6 +388,12 @@ pub trait Page {
 
     /// Puts away `what`, which it said was there to put away.
     fn unwind(&mut self, _app: &mut App, _what: Unwind) {}
+
+    /// Back would turn to the builder: the page puts away something inside it instead, an editor back to its library. Whether
+    /// it did. Esc never asks.
+    fn leaves(&mut self, _app: &mut App) -> bool {
+        false
+    }
 
     /// One of the desk's actions the window does not answer itself (`run(action)`), and whether it was its
     /// ([`Outcome::handled`]). The page on show is asked first, then the others in the index's order; one that answers from

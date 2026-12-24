@@ -18,6 +18,8 @@ use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::kotlinx;
+use neue_core::present::present_model::{Presentation, Slide};
+use neue_core::present::record::take::Take;
 use neue_core::site::site_publish;
 use neue_core::stored::generated::AiConnection;
 use neue_core::sync::http::{Answer as Back, Http, Request, Unreached};
@@ -38,6 +40,9 @@ use neue_pages::desk::{Button, Input};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::matches::{self, MatchChoice};
 use neue_pages::pages::duel::net::Role;
+use neue_pages::present::holder::Presentations;
+use neue_pages::present::render::Progress;
+use neue_pages::present::takes::{self, Rendering, Takes};
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::site::{self, Reach};
@@ -46,6 +51,9 @@ use neue_pages::world::Worlds;
 use neue_pages::{backups, updates};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
+use neue_takes::camera::{Camera, Woken};
+use neue_takes::capture::Capture;
+use neue_takes::microphone::Microphone;
 
 struct Desk {
     _dir: tempfile::TempDir,
@@ -427,10 +435,48 @@ impl crews::Campaigns for Busy {
     fn keep_awake(&self, _: bool) {}
 }
 
+/// A computer with no camera and no microphone: a take records the slides.
+struct Slides;
+
+impl Capture for Slides {
+    fn cameras(&self, _: &dyn Fn() -> bool) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+    fn camera(&self, _: Option<&str>, _: Woken, _: &dyn Fn() -> bool) -> Result<Camera, String> {
+        Err("none".into())
+    }
+    fn microphones(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn microphone(&self, _: Option<&str>, _: Woken, _: &dyn Fn() -> bool) -> Result<Microphone, String> {
+        Err("none".into())
+    }
+}
+
+fn records(desk: &mut Desk) {
+    takes::recorded_with(desk.app(), Arc::new(Slides));
+    desk.app().with(|present: &mut Presentations, _| {
+        present.create(Presentation { slides: vec![Slide::new("one")], ..Presentation::new("p", "A made-up talk") });
+    });
+    desk.app().go(PageId::Present, None);
+    desk.host.dispatch(Input::Tick);
+    desk.host.lay_out();
+    for key in ["f5", "r"] {
+        assert!(blockers(desk.app()).is_empty(), "a show alone is not waited for, as in Kotlin");
+        desk.host.dispatch(Input::Key(key, false, false, false));
+    }
+}
+
+fn renders(desk: &mut Desk) {
+    let video = Rendering::standing(desk.app(), Take::new("t", "p"), Progress::default()).expect("one on its way");
+    desk.app().with(|takes: &mut Takes, _| takes.rendering = Some(video));
+    assert!(desk.host.keeps_screen_on(), "nor does a phone's screen sleep under it");
+}
+
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 18] = [
+const BEGUN: [(&str, Begins); 20] = [
     ("Ai is answering in the panel", answers),
     ("swarm ", |desk| works(desk, 1, 0)),
     ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
@@ -459,6 +505,8 @@ const BEGUN: [(&str, Begins); 18] = [
         desk.app().go(PageId::Duel, None);
         desk.app().with(|d: &mut Duels, _| d.pairs.playing = Some("a series".into()));
     }),
+    ("a take recording or rendering", records),
+    ("a take recording or rendering", renders),
     ("a backup", |desk| backups::back_up(desk.app())),
     ("a sync", syncs),
     ("your site being updated", takes_the_site_down),
@@ -509,7 +557,7 @@ fn kotlin_sources() -> BTreeMap<PathBuf, String> {
 
 /// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
 /// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 16] = [
+const NOT_HERE: [(&str, Not); 15] = [
     ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
     ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
     ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
@@ -531,7 +579,6 @@ const NOT_HERE: [(&str, Not); 16] = [
     ("the ladder", Not::Said("ai/trust.rs", r#""The app's own search, on its ladder", reading(not_here)"#)),
     ("the Lounge is open", Not::Named("LoungeCenter.kt")),
     ("a seminar recording", Not::Said("ai/seminar/start.rs", r#"app.missing("Recording a seminar")"#)),
-    ("a take recording or rendering", Not::Named("TakeLibrary.kt")),
 ];
 
 fn crates() -> PathBuf {
