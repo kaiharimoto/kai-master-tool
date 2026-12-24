@@ -78,11 +78,14 @@ class CliQueueTest {
     /** An app that never says a word never read the queue, so nothing is taken from it. */
     @Test
     fun whatIsQueuedStaysQueuedWhenTheAppNeverBegins() = runBlocking {
-        val fake = program("silent")
-        var asked = 0
-        val events = withTimeout(20_000) { backend(fake).turn(request.copy(inbox = { asked++; listOf(Queued("Keep three")) })).toList() }
-        assertIs<BackendEvent.Failed>(events.single())
-        assertEquals(0, asked)
+        // It ends at once, at its first line, or after the lines with which it says that nobody is signed in.
+        for (mode in listOf("silent", "refused", "signed-out")) {
+            var asked = 0
+            val events = withTimeout(20_000) { backend(program(mode)).turn(request.copy(inbox = { asked++; listOf(Queued("Keep three")) })).toList() }
+            assertIs<BackendEvent.Failed>(events.last(), mode)
+            assertTrue(events.none { it is BackendEvent.Delivered }, "$mode $events")
+            assertEquals(0, asked, mode)
+        }
     }
 
     /** A conversation it no longer knows is begun again, with what was queued and shown as delivered before that was plain. */
@@ -142,6 +145,13 @@ private object CliQueueFixture {
             System.err.println("Invalid API key")
             kotlin.system.exitProcess(1)
         }
+        val refusal = """{"type":"result","subtype":"success","is_error":true,"result":"Invalid API key"}"""
+        if (args.first() == "refused") {
+            println(refusal)
+            System.out.flush()
+            Thread.sleep(700)
+            return
+        }
         if (args.first() == "lost" && "--resume" !in args) {
             File("again.txt").writeText(first)
             println("""{"type":"result","subtype":"success","result":"ok"}""")
@@ -149,10 +159,20 @@ private object CliQueueFixture {
         }
         println("""{"type":"system","subtype":"init","session_id":"s1","model":"claude-fable-5-2","mcp_servers":[]}""")
         System.out.flush()
+        if (args.first() == "signed-out") {
+            Thread.sleep(400)
+            println("""{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Invalid API key · Please run /login"}]}}""")
+            System.out.flush()
+            Thread.sleep(400)
+            println(refusal)
+            return
+        }
         if (args.first() == "auth") {
             System.err.println("Invalid API key · Please run /login")
             kotlin.system.exitProcess(1)
         }
+        println("""{"type":"stream_event","event":{"type":"message_start","message":{}}}""")
+        System.out.flush()
         check(checkNotNull(input.readLine()).contains("Keep three Ash Blossom"))
         if (args.first() == "lost") {
             System.err.println("No conversation found with session ID: old")

@@ -115,4 +115,15 @@ class AnthropicTakeoverTest {
             assertTrue(!no.retryable && !no.auth && no.message.startsWith("Anthropic answered 400: "), no.message)
         }
     }
+
+    /** A refusal inside a call is taken over by nobody, and leaves its input cut short: nothing is run, and the words stay. */
+    @Test
+    fun aRefusalInsideACallKeepsTheAnswerAndRunsNothing() {
+        for (advisor in listOf(null, "claude-opus-5-5")) {
+            answer = stream("refusal", words("Half"), """{"type":"tool_use","id":"t1","name":"undo","input":{}}""" to """{"type":"input_json_delta","partial_json":"{\"a\": \"b"}""")
+            val done = assertIs<BackendEvent.Finished>(said(request(advisor, ChatTurn.user("Hi"))).last(), "$advisor")
+            assertEquals(StopReason.REFUSAL, done.stop)
+            assertEquals("Half", done.turn!!.text)
+        }
+    }
 }

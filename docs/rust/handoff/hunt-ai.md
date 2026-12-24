@@ -34,7 +34,8 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 - **Mended since, for the patch after 1.3.3**, oldest first: `c3984401`, `8743abd9` with `89421833` (B422), `bce1470d` (B423, B424) with
   `881d5130`, `bc23615b` (B632), `116cec60` (B631), and the one that names calls (B425). B424 and
   `c3984401` are in Rust too; the rest of Rust's is with the builders of R6.7b, who follow
-  `core/ai/wire/FallbackBlocks.kt`.
+  `core/ai/wire/FallbackBlocks.kt`. No real takeover has been seen yet, only one from a server of the test's own: the
+  first will show whether Anthropic takes the block back without its `trigger`.
 - **Checks of these.** `:neue:jvmTest` whole (694) and the Android compile, on all of it. `:core:jvmTest` whole, before B425 alone; `WireTest` after it. 75 of 75 wrong ports of `ai-wire` and
   `html-text`. The takeover and the overload against a server of the test's own, on both of Anthropic's wires.
 - **Next:** R6.7b as it grows.
