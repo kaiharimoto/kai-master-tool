@@ -294,7 +294,7 @@ fn siding(sheet: &Sheet<'_>, width: i32) -> Node {
         Some(score) => lines.extend(checked(sheet, drill, score)),
     }
     lines.push(Node::space().with(Modifier::Height(sheet.px(tokens().grid.line as f32 / 2.0))));
-    lines.push(kit.label("How each plan is going", false));
+    lines.push(kit.section("How each plan is going"));
     lines.extend(all.iter().map(|p| going(sheet, p)));
     sheet.column(14.0, lines)
 }
@@ -414,7 +414,7 @@ fn mistake(sheet: &Sheet<'_>, found: &Mistakes) -> Node {
         }));
     }
     lines.push(Node::space().with(Modifier::Height(sheet.px(tokens().grid.line as f32 / 2.0))));
-    lines.push(kit.label("How your mistakes are going", false));
+    lines.push(kit.section("How your mistakes are going"));
     lines.extend(found.items.iter().map(|item| {
         let stat = prep.stat(&item.key).filter(|s| s.seen != 0);
         let standing = stat.map_or_else(

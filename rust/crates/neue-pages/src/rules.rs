@@ -154,10 +154,14 @@ pub(crate) fn ask_day(app: &mut App, day: &str) {
 /// The rules a deck is checked by on `day`, a date: the builder's own choice, Genesys or not, with that day's list
 /// (`legalityRules` over a copy of the settings, as Prep asks it). None while the lists are being read.
 pub(crate) fn on_day(app: &App, day: &str) -> Option<DeckRules> {
-    let (settings, format) = (app.settings(), app.builder.format);
+    of_day(app, day, app.builder.format, app.settings().genesys)
+}
+
+/// [`on_day`] in a format of one's own.
+pub(crate) fn of_day(app: &App, day: &str, format: Format, genesys: bool) -> Option<DeckRules> {
     let rules = DeckRules { format, as_of: Some(day.to_string()), ..DeckRules::default() };
-    if settings.genesys {
-        return Some(DeckRules { genesys_cap: Some(settings.genesys_cap), ..rules });
+    if genesys {
+        return Some(DeckRules { genesys_cap: Some(app.settings().genesys_cap), ..rules });
     }
     let lists = app.held::<Banlists>()?.of(format)?;
     Some(match in_force(app, format, lists, day) {

@@ -54,7 +54,10 @@ object FxMarks {
 
     /** The marks as stored; an unreadable file reads as none (the marks are a light confirmation, never a gate). */
     fun decode(text: String?): FxPlayed =
-        text?.let { runCatching { json.decodeFromString(FxPlayed.serializer(), it) }.getOrNull() } ?: FxPlayed()
+        text?.let(::read) ?: FxPlayed()
+
+    /** What [text] says, or null when this version cannot read it: never to be written over as if it held nothing (B430). */
+    fun read(text: String): FxPlayed? = runCatching { json.decodeFromString(FxPlayed.serializer(), text) }.getOrNull()
 
     /** [p] with each of [uses] kept once more, at [at]: one use of a card counts once however many of its effects it used. */
     fun mark(p: FxPlayed, uses: List<FxPlayedUse>, at: Long): FxPlayed {

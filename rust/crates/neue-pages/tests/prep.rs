@@ -951,7 +951,7 @@ fn reviewed(window: &Window) {
     for dir in ["duel", "duel/replays", "duel/coach"] {
         root.create_dir(dir).expect("made");
     }
-    // Two steps by a seat, and the table's own, which a review does not count.
+    // Two steps by a seat, and the table's own, which a review counts too.
     let step = |seat: &str| format!(r#"{{"i":0,"at":0,{seat}"group":1,"action":{{"t":"draw"}}}}"#);
     let entries = [step(r#""seat":0,"#), step(""), step(r#""seat":0,"#)].join(",");
     let replay = format!(r#"{{"name":" ","entries":[{entries}]}}"#);
@@ -968,10 +968,10 @@ fn reviewed(window: &Window) {
         format!(r#"{{"replay":"{replay}","steps":{steps},"played":{played},"decisions":[{decisions}]}}"#)
     };
     let books = [
-        ("r1", book("r1", 2, one(4, "BLUNDER") + "," + &one(6, "INACCURACY"), 9)),
+        ("r1", book("r1", 3, one(4, "BLUNDER") + "," + &one(6, "INACCURACY"), 9)),
         ("r2", book("r2", 0, one(2, "MISTAKE"), 5)),
         ("gone", book("gone", 0, one(2, "MISTAKE"), 1)),
-        ("longer", book("r2", 3, one(8, "MISTAKE"), 1)),
+        ("longer", book("r2", 2, one(8, "MISTAKE"), 1)),
     ];
     for (name, text) in books {
         root.write(&format!("duel/coach/{name}.json"), text.as_bytes()).expect("kept");

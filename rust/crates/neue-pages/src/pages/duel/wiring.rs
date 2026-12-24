@@ -236,7 +236,12 @@ pub(super) fn dismiss(app: &App, duels: &mut Duels) -> bool {
     } else if d.picked.take().is_some() {
     } else if d.verbs_shown() {
         d.show_verbs(false);
-    } else if d.playing.is_some() {
+    } else if d.matches.running() {
+        // A match watched: Esc is Stop while it runs, then the way back to the person's own duel.
+        d.matches.stop();
+    } else if d.spectating() {
+        d.close_match();
+    } else if d.plays_out() {
         d.stop_playing();
     } else if !d.selection.is_empty() || d.selecting {
         d.clear_selection();
@@ -266,7 +271,8 @@ pub(super) fn dismisses(d: &Duels) -> bool {
         || d.verbs_shown()
         || d.strip.is_some()
         || d.picked.is_some()
-        || d.playing.is_some()
+        || d.spectating()
+        || d.plays_out()
         || !d.selection.is_empty()
         || d.selecting
         || d.replay.is_some()
@@ -416,6 +422,16 @@ fn enter(app: &mut App, d: &mut Duels) -> Asked {
         say(app, "Empty. Shift Enter picks a card up; Enter here puts it down.");
     }
     Asked::Nothing
+}
+
+/// A screen reader's press on a place of the table: the arrows are put there, and Enter does what it does there.
+pub(super) fn enter_at(app: &mut App, d: &mut Duels, slot: FocusSlot) {
+    // It asked for the card, not for the verb or the link a menu open now stands on.
+    d.show_verbs(false);
+    d.chain_menu = None;
+    d.sel_cursor = None;
+    d.focus_on(app, Some(slot));
+    enter(app, d);
 }
 
 /// The card picked up put down at the focus.

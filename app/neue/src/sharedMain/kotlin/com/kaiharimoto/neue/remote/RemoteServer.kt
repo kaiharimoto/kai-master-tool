@@ -326,7 +326,11 @@ class RemoteServer(
                 else -> pair(fp, reader, writer) { synchronized(lock) { slots.ended(s) } }
             }
         } catch (e: Exception) {
-            if (e !is SocketException) log(RemoteDevices.logLine(null, accepted = false, why = "the connection failed: ${e.javaClass.simpleName}"))
+            if (e !is SocketException) {
+                val why = "the connection failed: ${e.javaClass.simpleName}"
+                // A paired phone's own is said each time; anybody else's as a refusal is, so that no stranger fills the log.
+                if (synchronized(lock) { slots.isProved(s) }) log(RemoteDevices.logLine(null, accepted = false, why = why)) else said(why)
+            }
         } finally {
             if (fp.isNotEmpty()) {
                 live[fp]?.remove(s)
