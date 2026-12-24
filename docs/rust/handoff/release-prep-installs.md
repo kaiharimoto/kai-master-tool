@@ -45,7 +45,7 @@ The slice of `docs/harness/briefs/r710b.md`, built on this branch as the lead as
 - The preview marks its places with `neue-rust-preview.txt`, and its devices' ids begin `rs-` (Kotlin's begin `d`). A place with any
   other device's list, or with `blobs/` and no mark, is refused before a byte is written. R8 takes the wall away, after every
   device has a Kotlin release with B198's mend (`R8.md`, "The last Kotlin release").
-- Plain `http` to a WebDAV server is refused unless it is on the local network. Kotlin sends the password.
+- Plain `http` to a WebDAV server is refused unless it is on the local network.
 - B143 keeps Kotlin's answer. B144, B147, B183, B198 and B199 are mended here: what moved while a sync ran stops it, what cannot be
   read or is not known is set aside in `sync/shelf` and never deleted, and a mark in the database and beside it says when the
   two are not one.
