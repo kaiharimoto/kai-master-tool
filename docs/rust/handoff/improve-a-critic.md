@@ -411,4 +411,7 @@ The script fails now when disks are lost (planted: 644). `rust-power-cut.yml` ha
 **hunt/pages `38eccd29d` and `0aafe6e81`** (B347): not yet. A short word heard is looked for with `lastIndexOf` and found inside what was typed
 since, which is overwritten: "I play I, In short" with "I draw" heard becomes "I play I, I drawn short".
 
-Expected: hunt/duel's Reveal line, r62-book's line in `undo`, B347 again, then B456, B457, B756 and B348.
+**r62-book `7d250c103`**, **B756** (`8f91fb24d` Kotlin, `ca8221a8e` Rust) and **B348** (`be427d431` Kotlin, `9f8f46058` Rust): yes. Should for
+B348: Talk pressed while the model is fetched for the duel leaves talk mode on with nobody listening.
+
+Expected: hunt/duel's Reveal line, B347 again, then B456 and B457.
