@@ -1,0 +1,188 @@
+//! Critic A's attacks on the move of a person's data: `neue_store::start` and `adopt`.
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use neue_core::model::deck::Deck;
+use neue_profile::DataRoot;
+use neue_store::start::{self, Began};
+use neue_store::{check, decks, schema};
+use rusqlite::Connection;
+
+fn put(folder: &Path, path: &str, bytes: &[u8]) {
+    let to = folder.join(path);
+    fs::create_dir_all(to.parent().unwrap()).unwrap();
+    fs::write(to, bytes).unwrap();
+}
+
+fn everything(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let (mut out, mut all) = (BTreeMap::new(), vec![folder.to_path_buf()]);
+    while let Some(at) = all.pop() {
+        for e in fs::read_dir(at).unwrap().map(Result::unwrap) {
+            if e.file_type().unwrap().is_dir() { all.push(e.path()) } else { out.insert(e.path().strip_prefix(folder).unwrap().into(), fs::read(e.path()).unwrap()); }
+        }
+    }
+    out
+}
+
+fn home(folder: &Path, last: &str, files: usize) -> DataRoot {
+    let mut db = Connection::open(folder.join(check::DATABASE)).unwrap();
+    schema::bring_up(&mut db).unwrap();
+    decks::save(&db, "d1", "First", &Deck::default(), None, "", 1).unwrap();
+    drop(db);
+    for i in 0..files {
+        put(folder, &format!("ai/decks/f{i}.md"), format!("kept {i}\n").repeat(400).as_bytes());
+    }
+    put(folder, "backups/last-version.txt", last.as_bytes());
+    DataRoot::open_taken_at(folder).unwrap()
+}
+
+fn used(root: &DataRoot, v: &str) { root.write("backups/last-version.txt", v.as_bytes()).unwrap(); }
+fn names(folder: &Path) -> Vec<String> {
+    let db = neue_store::read_copy(&folder.join(check::DATABASE)).unwrap();
+    decks::all(&db).unwrap().iter().map(|d| d.entry.name.clone()).collect()
+}
+
+/// Asked for, then the Kotlin app used for weeks instead: the next start here must not put the old data over that.
+#[test]
+fn a_way_back_asked_for_long_ago_is_not_taken_over_newer_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = home(dir.path(), "1.3.3", 1);
+    let Ok(Began::Kept(kept)) = start::begin(&root, "2.0.0") else { panic!() };
+    used(&root, "2.0.0");
+    start::ask_back(&root, &kept.place).unwrap();
+    // The person installs the Kotlin app again instead, and goes on in it.
+    used(&root, "1.3.3");
+    let db = Connection::open(dir.path().join(check::DATABASE)).unwrap();
+    decks::save(&db, "d2", "Weeks of work", &Deck::default(), None, "", 9).unwrap();
+    drop(db);
+    let began = start::begin(&root, "2.0.1");
+    eprintln!("{began:?}");
+    assert!(names(dir.path()).contains(&"Weeks of work".to_string()), "gone from sight: {:?}", names(dir.path()));
+}
+
+/// Something stands where a kept file goes: nothing was changed, and the app must open again some time.
+#[test]
+fn a_way_back_that_cannot_begin_does_not_shut_the_app_for_good() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = home(dir.path(), "1.3.3", 2);
+    let Ok(Began::Kept(kept)) = start::begin(&root, "2.0.0") else { panic!() };
+    used(&root, "2.0.0");
+    fs::remove_file(dir.path().join("ai/decks/f1.md")).unwrap();
+    put(dir.path(), "ai/decks/f1.md/inside.txt", b"a folder now");
+    start::ask_back(&root, &kept.place).unwrap();
+    let before = everything(dir.path());
+    let said: Vec<_> = (0..4).map(|_| start::begin(&root, "2.0.0")).collect();
+    eprintln!("{said:?}\nchanged: {}", everything(dir.path()) != before);
+    assert!(said.iter().any(Result::is_ok), "it never opens again");
+}
+
+/// Somebody new on this app: their second start has nothing of the Kotlin app's to keep.
+#[test]
+fn somebody_new_is_not_told_that_their_old_data_was_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = DataRoot::open_taken_at(dir.path()).unwrap();
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+    drop(neue_store::open(&root).unwrap());
+    root.create_dir("backups").unwrap();
+    used(&root, "2.0.0");
+    let again = start::begin(&root, "2.0.0");
+    assert!(matches!(again, Ok(Began::AsEver)), "{again:?}");
+}
+
+/// A file the person may only read (`chmod 444`, Windows' read-only): run as somebody who is not root.
+#[test]
+fn a_file_that_may_only_be_read_is_kept_and_put_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = home(dir.path(), "1.3.3", 2);
+    let f = dir.path().join("ai/decks/f1.md");
+    let mut may = fs::metadata(&f).unwrap().permissions();
+    may.set_readonly(true);
+    fs::set_permissions(&f, may).unwrap();
+    let began = start::begin(&root, "2.0.0");
+    assert!(began.is_ok(), "{began:?}");
+}
+
+/// One file nobody here may read: which one is said.
+#[test]
+fn a_file_that_cannot_be_read_is_named() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = home(dir.path(), "1.3.3", 2);
+    fs::set_permissions(dir.path().join("ai/decks/f1.md"), fs::Permissions::from_mode(0)).unwrap();
+    match start::begin(&root, "2.0.0") {
+        Ok(_) => eprintln!("root reads anything"),
+        Err(why) => assert!(why.to_string().contains("f1.md"), "{why}"),
+    }
+}
+
+#[test]
+fn child() {
+    let Ok(folder) = std::env::var("ATTACK_HOME") else { return };
+    let _ = start::begin(&DataRoot::open_taken_at(Path::new(&folder)).unwrap(), "2.0.0");
+}
+
+fn killed(folder: &Path, after: std::time::Duration) -> bool {
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "child"]).env("ATTACK_HOME", folder).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+    std::thread::sleep(after);
+    let over = child.try_wait().unwrap().is_some();
+    let _ = child.kill();
+    let _ = child.wait();
+    !over
+}
+
+/// The way back ended at any moment, some times over, then left to finish.
+#[test]
+fn a_way_back_killed_anywhere_loses_nothing() {
+    const FILES: usize = 250;
+    let mut cut = 0;
+    for round in 0..60u64 {
+        let dir = tempfile::tempdir().unwrap();
+        let root = home(dir.path(), "1.3.3", FILES);
+        let Ok(Began::Kept(kept)) = start::begin(&root, "2.0.0") else { panic!() };
+        used(&root, "2.0.0");
+        let db = Connection::open(dir.path().join(check::DATABASE)).unwrap();
+        decks::save(&db, "d2", "Since", &Deck::default(), None, "", 9).unwrap();
+        drop(db);
+        for i in 0..FILES { put(dir.path(), &format!("ai/decks/f{i}.md"), format!("since {i}\n").repeat(400).as_bytes()); }
+        put(dir.path(), "ai/new.md", b"new since");
+        start::ask_back(&root, &kept.place).unwrap();
+        for k in 0..3u64 { cut += u64::from(killed(dir.path(), std::time::Duration::from_micros(3_000 + (round * 7_919 + k * 13_337) % 70_000))); }
+        let done = start::begin(&root, "2.0.0");
+        assert!(done.is_ok(), "{done:?}");
+        assert_eq!(names(dir.path()), ["First"], "round {round}");
+        let all = everything(dir.path());
+        for i in 0..FILES {
+            assert!(all[&PathBuf::from(format!("ai/decks/f{i}.md"))].starts_with(b"kept"), "round {round}: {i}");
+            let since = format!("since {i}\n").repeat(400);
+            assert!(all.iter().any(|(p, b)| p.starts_with("backups") && !p.to_string_lossy().contains(".making") && *b == since.as_bytes()), "round {round}: what stood at {i} is lost");
+        }
+        assert_eq!(all[&PathBuf::from("ai/new.md")], b"new since");
+        let left: Vec<_> = all.keys().filter(|p| p.to_string_lossy().contains(".putting") || p.to_string_lossy().contains(".making")).collect();
+        assert!(left.is_empty(), "round {round}: {left:?}");
+        let sides = fs::read_dir(dir.path().join("backups")).unwrap().map(Result::unwrap).filter(|e| e.file_name().to_string_lossy().starts_with("replaced"))
+            .filter(|e| e.path().join(check::DATABASE).exists() && names(&e.path()).contains(&"Since".to_string())).count();
+        assert!(sides >= 1, "round {round}: the database that stood there is lost");
+    }
+    eprintln!("cut off {cut} times of 180");
+}
+
+/// The first keeping, the same.
+#[test]
+fn a_keeping_killed_anywhere_leaves_the_data_and_one_whole_copy() {
+    let mut cut = 0;
+    for round in 0..60u64 {
+        let dir = tempfile::tempdir().unwrap();
+        let root = home(dir.path(), "1.3.3", 250);
+        let data = |all: BTreeMap<PathBuf, Vec<u8>>| all.into_iter().filter(|(p, _)| !p.starts_with("backups")).collect::<Vec<_>>();
+        let before = data(everything(dir.path()));
+        for k in 0..3u64 { cut += u64::from(killed(dir.path(), std::time::Duration::from_micros(3_000 + (round * 7_919 + k * 13_337) % 40_000))); }
+        let _ = start::begin(&root, "2.0.0").unwrap();
+        assert!(data(everything(dir.path())) == before, "round {round}: the data changed");
+        assert_eq!(start::kept(&root).len(), 1, "round {round}");
+        start::ask_back(&root, &start::kept(&root)[0]).unwrap();
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::PutBack(b)) if b.put == 0), "round {round}: a copy that is not whole");
+    }
+    eprintln!("cut off {cut} times of 180");
+}

@@ -288,3 +288,5 @@ security session's.
 - **09:20 UTC.** `hunt/pages` `ed755e743` (B333, Kotlin): yes, sent. The lead's list now: `hunt/ai`'s B439 when named; R7.10d (`rust-work/r67b-apps`); then
   `rust-work/r64b-studying` at `4c8efdc90` (the panel's run with the tools and crews): what a crew's profile lets its root reach, the mark on a root whose
   provider read the web itself, and whether anything can press Start or Keep but the person.
+- **09:26 UTC.** Yes, sent: `hunt/ai` at `8ba59af47` (B439). The data's move, `release-prep/installs` `e38a9b5f2..2bdf8b146`: **not yet**, no door is open to it, so nothing
+  is at risk. `tools/improve/attack_move.rs` (goes in `neue-store/tests`; two of its tests need a user who is not root) shows five faults; its two killing tests pass.
