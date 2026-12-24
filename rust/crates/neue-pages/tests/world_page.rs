@@ -2365,24 +2365,20 @@ fn on_disk(w: &Window, id: &str) -> String {
     std::fs::read_to_string(at).expect("the file")
 }
 
-/// `B323`.
+/// `B323`: the window is asked to keep the deck (`Outcome::save`) from another page alone.
 #[test]
 fn ctrl_s_saves_the_file_and_not_the_deck() {
     let mut w = desk();
     long(&mut w);
     let (id, text) = typed_into(&mut w);
-    let decks = w.kept().len();
-    w.hands.app.builder.dirty = true;
-    ctrl(&mut w, "s");
+    let save = |w: &mut Window| w.hands.dispatch(Input::Key("s", true, false, false));
+    assert!(!save(&mut w).save, "the deck is not what is being written");
     w.settled();
     assert_eq!(on_disk(&w, &id), text);
     assert!(!world(&mut w, |x, _| x.edited));
-    assert!(w.hands.app.builder.dirty && w.kept().len() == decks, "the deck is not what was being written");
-    // The keys stay in the file, and on another page the same key is the deck's.
+    // The keys stay in the file.
     w.typed("more ");
     assert!(world(&mut w, |x, _| x.editor_text.contains("// mine more ")));
     w.go(PageId::Decks);
-    ctrl(&mut w, "s");
-    w.settled();
-    assert!(!w.hands.app.builder.dirty);
+    assert!(save(&mut w).save);
 }
