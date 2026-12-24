@@ -13,7 +13,7 @@ use neue_core::world::desk::avatar_status;
 use neue_core::world::instruments;
 use neue_core::world::world::{AI, Board, EventKind, RunRecord, WorldEvent, YOU};
 use neue_core::world::world_api::{Limits as Door, Shown, Unanswered, WorldApi};
-use neue_core::world::world_codec::{LANG_JS, LANG_PY, safe};
+use neue_core::world::world_codec::{LANG_JS, LANG_PY, lang, safe};
 use neue_core::world::world_limits::{self, Collector, RUN_OUTPUT};
 use neue_core::world::world_prelude;
 use neue_script::{Ears, Host, Limits, Script, python};
