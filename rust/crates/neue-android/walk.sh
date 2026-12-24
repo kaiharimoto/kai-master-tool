@@ -956,7 +956,7 @@ adb shell run-as "$pkg" cat "$(take_folder)/take.json" > "$out/take.json" 2>/dev
 note "- the take: camera.frames $(taken camera.frames) bytes, audio.wav $(taken audio.wav) bytes; $(tr -d '\n ' < "$out/take.json" | cut -c1-300)"
 if [ "$(taken camera.frames)" -gt 20000 ]; then pass "the camera's pictures are in the take"; else fail "the take has no pictures of the camera"; fi
 if [ "$(taken audio.wav)" -gt 200000 ]; then pass "the microphone's sound is in the take"; else fail "the take has no sound, or too little of eleven seconds"; fi
-# A finished take says nothing of it, as Kotlin's writer leaves out what is the default; one that was cut off says false.
+# A take is finished unless its file says that it is not.
 if ! grep -q '"finished": *false' "$out/take.json" && grep -q '"MARK"' "$out/take.json"; then pass "the take is finished, its chapter in it"; else fail "the take is not finished, or has no chapter"; fi
 
 n=$(count NeueTakes)
@@ -969,8 +969,8 @@ cexpect "$n" NeueTakes 'video [0-9]+ ended: [1-9][0-9]* pictures *$' 600 "the vi
 if wait_named say:Share 30; then pass "the take offers its video"; else fail "no Share on the take"; fi
 shot 37-rendered
 video=$(adb shell run-as "$pkg" ls "$(take_folder)" 2>/dev/null | tr -d '\r' | grep '\.mp4$' | head -1)
-# Named by the shell on the phone: a name with a space in it does not come through `run-as` in quotes.
-adb exec-out "run-as $pkg sh -c 'cat $(take_folder)/*.mp4'" > "$out/take.mp4" 2>/dev/null
+# Its name has a space in it, so the phone's own shell finds it; as letters, which no shell between changes.
+adb shell "run-as $pkg sh -c 'base64 $(take_folder)/*.mp4'" 2>/dev/null | base64 -di > "$out/take.mp4" 2>/dev/null
 if [ "$(stat -c %s "$out/take.mp4")" -gt 20000 ] && head -c 12 "$out/take.mp4" | grep -q ftyp; then
   pass "the video is an MP4 of $(stat -c %s "$out/take.mp4") bytes"
 else
@@ -980,12 +980,14 @@ if command -v ffprobe > /dev/null; then
   ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames,duration -of compact "$out/take.mp4" > "$out/take-probe.txt" 2>&1
   if grep -q 'codec_name=h264' "$out/take-probe.txt" && grep -q 'codec_name=aac' "$out/take-probe.txt"; then pass "it holds pictures and sound: $(tr '\n' ' ' < "$out/take-probe.txt")"; else fail "it does not hold both pictures and sound: $(tr '\n' ' ' < "$out/take-probe.txt")"; fi
 else
-  note "- not checked: no ffprobe on this computer to read the video with"
+  # Without it, the names of its two tracks' kinds as the file's own index has them.
+  if grep -aq avc1 "$out/take.mp4" && grep -aq mp4a "$out/take.mp4"; then pass "it holds pictures and sound (H.264 and AAC)"; else fail "it does not hold both pictures and sound"; fi
 fi
 n=$(count NeueAsk)
 tap_name say:Share
 cexpect "$n" NeueAsk 'video: to the share sheet' 20 "the video handed to the share sheet"
 if wait_top 'intentresolver|ChooserActivity|ResolverActivity' 15; then pass "the share sheet is on top: $(top | cut -c1-160)"; else fail "no share sheet on top: $(top | cut -c1-160)"; fi
+sleep 3
 shot 38-share-video
 adb shell input keyevent KEYCODE_BACK
 sleep 2

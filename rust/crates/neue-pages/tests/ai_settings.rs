@@ -85,7 +85,8 @@ fn off_nothing_of_it_is_left_and_what_ran_is_stopped() {
     assert!(w.says("Off: nothing of the assistant shows anywhere in the app. Turn it on to set it up."));
     press(&mut w, "settings:ai:on:on");
     assert!(prefs(&w).enabled && w.has("ai:badge"));
-    assert!(w.mentions("Ai is on: in the bar, on Ctrl I, beside every page."), "{:?}", w.said());
+    let key = if cfg!(target_os = "macos") { "\u{2318}I" } else { "Ctrl I" };
+    assert!(w.mentions(&format!("Ai is on: in the bar, on {key}, beside every page.")), "{:?}", w.said());
 }
 
 #[test]
