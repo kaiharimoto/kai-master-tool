@@ -39,10 +39,10 @@ impl Ways for Desk {
         Carrier::web_dav(address).map(|carrier| Box::new(carrier) as Box<dyn Http>)
     }
 
-    /// The preview is not registered with Google and asks for no registration: it comes with the switch, with
-    /// [`Carrier::drive`] for its way there.
+    /// Where this build is registered with Google; elsewhere it is said that it comes.
     fn drive(&self) -> Option<Drive> {
-        None
+        let (id, secret) = sign_in::registration()?;
+        Some(Drive { http: Box::new(Carrier::drive()), id, secret })
     }
 
     fn come_back(&self, page: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
@@ -79,6 +79,6 @@ mod tests {
         assert_eq!(desk.folder_label(&below), Path::new("~").join("Cloud").join("Neue").display().to_string());
         let beside = format!("{}-other", home.display().to_string().trim_end_matches(['/', '\\']));
         assert_eq!(desk.folder_label(&beside), beside);
-        assert!(desk.drive().is_none());
+        assert_eq!(desk.drive().is_some(), sign_in::registration().is_some());
     }
 }

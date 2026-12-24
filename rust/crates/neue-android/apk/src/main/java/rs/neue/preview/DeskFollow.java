@@ -15,13 +15,13 @@ import android.util.Log;
 
 /**
  * The paired desk followed while the app is out of sight ({@code AiWorkService.kt}, its part for the remote): a foreground
- * service that keeps the process and its line alive, with a partial wake lock for a screen that goes off, under a notification
+ * service that keeps the process and its line alive (and the sign-in's, while the browser is up), with a partial wake lock for a screen that goes off, under a notification
  * that says so; and a notification when the desk asks something or a run of its ends. It stops the moment nothing is
  * followed. What each says is Rust's ({@code src/remote.rs}), which starts and stops it.
  */
 public final class DeskFollow extends Service {
     private static final String LOG = "NeueRemote";
-    private static final String CHANNEL_FOLLOWING = "desk-following";
+    private static final String CHANNEL_FOLLOWING = "at-work";
     private static final String CHANNEL_REMOTE = "remote";
     private static final int FOLLOWING = 7301;
     private static final int REMOTE = 7400;
@@ -167,10 +167,10 @@ public final class DeskFollow extends Service {
         NotificationManager manager = manager(context);
         if (manager.getNotificationChannel(channel) == null) {
             NotificationChannel made = following
-                    ? new NotificationChannel(channel, "Following your desk", NotificationManager.IMPORTANCE_LOW)
+                    ? new NotificationChannel(channel, "Out of sight", NotificationManager.IMPORTANCE_LOW)
                     : new NotificationChannel(channel, "Your desk", NotificationManager.IMPORTANCE_DEFAULT);
             made.setDescription(following
-                    ? "Shown while this phone follows a run on your computer with the app out of sight."
+                    ? "Shown while this phone follows a run on your computer, or waits for a sign-in, with the app out of sight."
                     : "While this phone follows a run on your computer: a question it asks, and a run that finished.");
             manager.createNotificationChannel(made);
         }
