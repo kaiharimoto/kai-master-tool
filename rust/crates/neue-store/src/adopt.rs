@@ -197,6 +197,7 @@ fn writable(path: &Path) -> io::Result<()> {
         may.set_mode(may.mode() | 0o200);
     }
     #[cfg(not(unix))]
+    #[allow(clippy::permissions_set_readonly_false)] // The lint is about Unix, where it lets everybody write.
     may.set_readonly(false);
     fs::set_permissions(path, may)
 }

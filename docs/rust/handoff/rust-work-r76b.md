@@ -88,11 +88,10 @@ error, and look-behind and named groups are read.
 - Thoughts: `thoughts.rs` draws what `world/talk.rs` holds (`Talk`).
 - The Browser: `world/browser.rs`, `pages/world/{browser,pages,tabs}.rs`.
 
-**Where Ai comes in** (R7.8): it fills `Worlds::talk` as it works and gives `Worlds::ai` something that answers `WorldAi` (`ask`,
-`new_topic`). Until then a question says Ai is not here, and its words stay in the line. An answer's words are set plainly by
-`pages/world/words.rs`; `rust-work/r713`'s `Sheet::blocks` takes its place, and with it the asides in
-`tests/common/{decks,worlds}.rs` that say R7.8b go. Until then a conversation that is under way is asked on the plain line and not
-on the panel's composer, and the cards an answer names are words.
+**Where Ai comes in**: `ai/in_world.rs` fills `Worlds::talk` as the panel's run works and answers `WorldAi`. With nobody to answer,
+a question says Ai is not here, and its words stay in the line. Words are drawn as an answer's are
+(`Sheet::blocks`, through `pages/world/words.rs`), in Thoughts, an app's Markdown, the Library's documents and a board's words.
+Of what Ai wrote and what came from outside, a card's name opens the card by a press; links and code are words alone.
 
 **Decided**
 
@@ -152,12 +151,64 @@ on the panel's composer, and the cards an answer names are words.
 - Kotlin's tests: `FollowEndTest`, `WorldsTest`, `WorldTest`, `AvatarStatusTest`. Lanes written again: `world-boards`,
   `world-status`.
 
+## R6.7g, the tools of Ai's that run a model
+
+**R7.6c is `a02fbf3f1`**, and not this branch's end.
+
+- **The seam.** `neue_core::ai::helping`: `Models` is whoever can reach a model, `Asker` the conversation as it stood, `Ending`
+  the end of a helper's work. The pages reach no network, so `neue_pages::tools::helpers::Helpers` holds an `Arc<dyn Models>`
+  and `neue_ai::helping::Reaching` answers it.
+- **It is joined** in the desk's window (`neue-app/src/talk.rs`, `helps`), before the crews' tools, which so answer `delegate` and
+  `consult` there, and is what Shootout asks (`App::models`). A phone has it when its run does.
+- **The box for a video's key** (`ai/video_key.rs`, `Card`) stands under an answer whose video had none, and goes once a key works.
+  A key written by a soft keyboard lost its dots' protection in the panel's fields (`hands::said`); it is a key still.
+- **How a call goes.** Each helper has a thread; its own tools are asked of the window like a run's, in the name of the agent or
+  the study that asked. A call withdrawn ends the helper, its request and the tool it waits for.
+- **Done**: `delegate`, `consult`, `watch_video`, as they run where no crew does. `code_propose`, `code_admit`, `code_run`,
+  `code_apply` (`tools/code.rs`), and the critic (`Models::critic`), who lets nothing in when there is no connection, on Codex, when
+  the package is too long to read whole, when the model or its tool server fails, and when it gives no verdict of its own.
+- **A package runs only as this device admitted it**, by its file's hash, and reads cards, decks and lists: no file of a world's.
+- **A package taken back or out of use** leaves its numbers stale: after a review's Undo, and as each message begins. The rest of
+  Kotlin's `recheckGuide`, which asks a stale number again, is still to come.
+- **`code_apply` puts a classifier's reading only.** A target is refused in words until the goldfish and the Mapper are here.
+- **Shootout** (`shootout/asks.rs`): the deck read before any hand, and Ai's exam on a calibration set, each a question by
+  itself (`Models::question`): one tool, nothing of a conversation, over with the first answer that reads. A page asks through
+  `App::models`; while it is none, the page says so as before.
+- **On the desk each of Shootout's questions is a task of a crew of Shootout's own** (`neue-ai/src/judged.rs`), as in Kotlin: seen
+  among the crews, one at a time, stopped by the crew's Stop.
+- **The exam is blind.** With a hand goes only what was known before it was answered: earlier hands, the model as it stood before
+  the set, and the rubric only if its file is older. It is refused on Codex. Another deck or target ends it, where Kotlin goes
+  on; begun again, it asks what is left. The kept answers name no session, where Kotlin gives them the page's.
+- **`world_app`** (`tools/world_app.rs`): every action, and `world_state` tells the live apps and what they threw. Held to 39 new
+  calls of Kotlin's in `fixtures/tools/world.json`. The exporter now starts an app whose window is open, as the page does, and
+  leaves out `state.json`, whose moment is the clock's.
+- **The World's conversation** (`ai/in_world.rs`): what is asked on its page is the panel's run's to answer, in a conversation of
+  the World's, and Thoughts and the avatar's plate say what comes. The avatar's face itself is R7.8e's.
+- **Judging** (`shootout/judging.rs`): beside the person (apprentice, supervised), Ai is asked as the hand is shown, from what was
+  known then; an answer that comes after theirs is still put beside it. Alone, it takes at most twelve hands of the kinds it
+  earned between two of theirs, and gives a share back blind. Each answer is a trial of Ai's own kind, never the person's.
+  An answer owed to a deck the page has left is let go of, where Kotlin still keeps it.
+- **Pictures**: four new ones of the studio's (`ai-supervised`, `-phone`, `ai-judging`, `ai-sitting`), as they are but for Ai's
+  mark (R7.8). The apprentice's question has none: Kotlin's demo writes a real card's short name in it. Its words are tested.
+- **"Is it better?"** (`shootout/ablation.rs`): begun by the second press alone, refused on Codex; its answers go to a file of their own
+  and make no trial. Runs that cannot be read are not written over, where Kotlin does. Another deck ends it.
+- **The rubric's interview** (`ai/interview.rs`): a lesson as Learn About You is, reviewed at its end (`ai/review.rs`). It stays
+  about its matchup wherever the page turns, and Undo takes back Ai's rules alone. In Kotlin the page then shows the interview's
+  rubric as its own, and Undo takes a rule the person wrote meanwhile with Ai's.
+- **The memory guard** waits for Ai's exam and for "Is it better?" (`neue-host/src/guard.rs`).
+- It stands on the lead's `3a6c30903` with `rust-work/r710a-sync` (`a313fc357`), whose lessons' review it uses.
+- **Apart from Kotlin**: a helper runs on the connection its answer began on, and the person's limits are read of that one too.
+  Kotlin runs it on the one chosen now, and reads the limits of the first.
+
 ## Rows for BUGS.md
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
+| | In a Shootout session, after Ai judged hands alone, the short question about a surprising answer does not show: the page says "Choosing a hand" until Enter or Esc closes the question nobody saw. Read from the code. | `neue/shootout/Shootouts.kt:461`, `:662`; `ShootoutPage.kt:283` | Open in Kotlin. Rust shows the question |
+| | While Ai judges Shootout hands alone, the session cannot be stopped: Esc and Stop do nothing for up to twelve of its requests. Read from the code. | `neue/shootout/Shootouts.kt:457-468`, `:924` | Open in Kotlin. Rust stops, and lets go of the request |
 | | In a World, renaming the file open in the Editor loses what was typed and not yet saved: the new file is written from the disk and the Editor then reads that. Read from the code. | `neue/world/Worlds.kt:425`, `:433` | Open in Kotlin. Rust keeps what was typed |
 | | An app's state written after the app was deleted makes its folder again, with the state alone in it. The next app made under that name begins with the old one's state. It needs a write that is late: one already under way as the app is deleted, or its window closed after a sync took the app away. Read from the code. | `app/core/src/jvmMain/.../core/world/apps/AppStore.kt:99-102`; called at `neue/world/apps/WorldApps.kt:369`, `:377` | Open in Kotlin. Rust refuses the write |
 | | Stop does nothing to an instrument that is running in a World: it runs to its end, and nothing else can run until then. Read from the code. | `neue/world/Worlds.kt:638-669` | Open in Kotlin. Rust gives it up at once |
 | | A page of a file in the World's Browser, and a document in its Library, go on showing the old text after the file was changed. Leaving the tab and coming back mends the first. Read from the code. | `neue/world/browser/BrowserPages.kt` (`FilePage`), `neue/world/library/WorldLibrary.kt` | Open in Kotlin. Rust reads both again |
+| | While Shootout's interview is on and the page turns to another opponent, the page shows and judges by the interview's rubric as if it were that opponent's; and Undo all at its end takes out a rule the person added by hand meanwhile. Read from the code. | `neue/shootout/Shootouts.kt:119-125`, `:738`, `:760`; `neue/ai/AiTuning.kt:75` | Open in Kotlin. Rust does neither |
 | | Letters typed quickly into a line an app of Ai's follows are lost, when its answer to an earlier one arrives after them. Read from the code. | `neue/world/apps/AppWindow.kt` (`AppInput`) | Open in both |

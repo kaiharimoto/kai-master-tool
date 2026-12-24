@@ -118,6 +118,11 @@ pub(crate) fn version_in_use(store: &Store) -> SearchVersion {
     search_version::in_use(&search_version::all(&read.collect::<Vec<_>>()))
 }
 
+/// The same, of the app's own folder.
+pub(crate) fn version_of(app: &App) -> SearchVersion {
+    version_in_use(&Store::new(app.folder.clone()))
+}
+
 /// The review made, a decision at a time, until it is done or asked to stop; it is written here, so a window gone since loses
 /// none of it.
 fn review(input: Input, asked: &Asked, tell: &Tell<Told>) {
@@ -298,6 +303,9 @@ impl Duels {
 
     /// What the review has told since it was last asked. Whether it told anything.
     pub(super) fn hear_the_review(&mut self) -> bool {
+        if crate::GUESTS_ALONE {
+            return false;
+        }
         let mut heard = false;
         while let Some(came) = self.reviews.running.as_ref().and_then(|r| r.work.next()) {
             heard = true;

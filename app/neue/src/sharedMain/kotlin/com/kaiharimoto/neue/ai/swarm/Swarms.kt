@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.neue.ai.sleepView
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.UnreadableFile
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
@@ -151,6 +152,15 @@ class Swarms(private val h: NeueHolders) {
     }
 
     fun journal(campaign: String): List<JournalEntry> = KeepJournal.read(ai.files.read(SwarmPaths.journal(campaign)))
+
+    /** [journal], for the law: [UnreadableFile] when it is there and cannot be read, or no line of it says anything. */
+    fun journalToJudge(campaign: String): List<JournalEntry> {
+        val path = SwarmPaths.journal(campaign)
+        val text = ai.files.readToChange(path)
+        val all = KeepJournal.read(text)
+        if (all.isEmpty() && !text.isNullOrBlank()) throw UnreadableFile(path, again = false)
+        return all
+    }
 
     private fun append(e: JournalEntry) {
         synchronized(fileLock) { SwarmFiles.append(file(SwarmPaths.journal(e.campaign)), KeepJournal.line(e)) }

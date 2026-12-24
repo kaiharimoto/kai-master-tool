@@ -6,13 +6,12 @@ import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** A video on a made-up page that goes on by itself: what was heard before it did stays, and nothing of the next page comes. */
 class VideoPlayTest {
     /** A page whose video is [ends] turns long, and which is another from turn [leaves] on. */
-    private class Course(val ends: Int, val leaves: Int, val breaks: Boolean = false) :
+    private class Course(val ends: Int, val leaves: Int, val breaks: Boolean = false, val silent: IntRange = 0..0) :
         WebSurface by (Proxy.newProxyInstance(WebSurface::class.java.classLoader, arrayOf(WebSurface::class.java)) { _, m, _ -> error("not asked: ${m.name}") } as WebSurface) {
         var turn = 0
         val gone get() = turn >= leaves
@@ -21,6 +20,7 @@ class VideoPlayTest {
         override suspend fun video(): WebSurface.Video {
             turn++
             if (breaks && turn == leaves) error("The page went as it was asked.")
+            if (turn in silent) error("It is loading.")
             return if (gone) WebSurface.Video(duration = 60.0, time = 1.0) else WebSurface.Video(duration = ends.toDouble(), time = turn.toDouble(), ended = turn >= ends)
         }
 
@@ -60,8 +60,12 @@ class VideoPlayTest {
 
     @Test
     fun aFaultOfThePageItselfIsSaid() {
-        val on = Course(ends = 9, leaves = 4, breaks = true)
-        assertFailsWith<IllegalStateException> { runBlocking { VideoPlay(on, { true }, 0, 5_000, 1).play(20_000, 1.0, { _, _ -> }, { }, { }) } }
-        assertFalse(on.turn > 4)
+        // One turn unanswered is asked again, and what was heard stays.
+        val once = play(Course(ends = 5, leaves = 99, silent = 3..3))
+        assertTrue(once.played.ended)
+        assertEquals("this 1;this 2;this 4;this 5;this 5;", once.heard)
+        val on = Course(ends = 9, leaves = 99, silent = 3..9)
+        assertFailsWith<IllegalStateException> { play(on) }
+        assertEquals(4, on.turn)
     }
 }

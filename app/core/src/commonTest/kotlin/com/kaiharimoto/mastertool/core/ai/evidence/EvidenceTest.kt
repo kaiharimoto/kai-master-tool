@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.seminar.SeminarEvent
 import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.Compaction
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
@@ -54,6 +55,16 @@ class EvidenceTest {
         assertEquals("deckA", proof.deck, "hand odds depend on the deck")
         assertTrue("Aluber" in proof.input)
         assertEquals(Proven.Status.CHECKED, v.proven.status)
+    }
+
+    /** B217: a picture among a round's answers made all it had read prove nothing, and the round the person's to cut at. */
+    @Test
+    fun aRoundWithAPictureInItIsStillToolAnswers() {
+        val seen = turns[2].copy(parts = turns[2].parts + Part.Image("images/made-up.png", "image/png"))
+        assertTrue(seen.isToolResults)
+        assertIs<Evidence.Verdict.Proved>(Evidence.judge("Opens a starter 74.2% of the time.", Evidence.sources(turns.take(2) + seen), "deckA", 1))
+        assertEquals(3, Compaction.cutAt(turns.take(2) + seen + turns[3], 0), "never cut between a call and its answer")
+        assertTrue(!ChatTurn.user("", images = listOf(Part.Image("images/made-up.png", "image/png"))).isToolResults, "a picture the person sent is theirs")
     }
 
     @Test
