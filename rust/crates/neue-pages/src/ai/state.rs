@@ -276,8 +276,9 @@ pub struct AiState {
     pub(super) compacts: Option<Compact>,
     /// The connection it is answered on and its setting, as they were when it began.
     answers_on: Option<(String, String)>,
-    /// Conversations whose run was stopped where Claude had spoken, for Claude to be told of.
-    cut: Vec<AiSession>,
+    /// Conversations whose run was stopped where Claude had spoken, for Claude to be told of; without its words once
+    /// everything is forgotten.
+    cut: Vec<(String, Option<AiSession>)>,
     waker: Option<Waker>,
     /// A check of the last answer is under way.
     checking: bool,
@@ -434,6 +435,8 @@ impl AiState {
     /// shown.
     pub(super) fn forgets(&mut self) {
         self.stop();
+        // Claude hears that a turn of its has ended, and not a word of what is forgotten.
+        self.cut.iter_mut().for_each(|(_, left)| *left = None);
         // What it learned is deleted, not offered.
         self.lesson = None;
         if let Some(run) = &mut self.run {
@@ -814,7 +817,7 @@ impl AiState {
         // Claude is told of it by the window, which is not at hand here.
         let session = self.session.as_ref().filter(|s| s.id == id && self.does.0.speaks());
         if let Some(session) = session.filter(|s| s.turns.iter().any(|turn| turn.by == operator_words::BY)) {
-            self.cut.push(session.clone());
+            self.cut.push((id.clone(), Some(session.clone())));
             if let Some(waker) = &self.waker {
                 waker.wake();
             }
@@ -899,8 +902,8 @@ impl AiState {
     /// Reads what the run has said since the last tick. Whether any of it is drawn.
     pub fn hear(app: &mut App) -> bool {
         app.with(|ai: &mut AiState, app| {
-            for left in std::mem::take(&mut ai.cut) {
-                super::claude::ended(app, &left.id, Some(&left), true, None);
+            for (id, left) in std::mem::take(&mut ai.cut) {
+                super::claude::ended(app, &id, left.as_ref(), true, None);
             }
             let mut heard = false;
             while let Some(told) = ai.run.as_mut().filter(|_| ai.answering.is_some()).and_then(|run| run.next()) {

@@ -8,6 +8,7 @@ use neue_core::ai::tool_spec;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::operator::operator_codes;
+use neue_core::stored::generated::AiPrefs;
 use neue_pages::ai::claude;
 
 use super::{Operated, late, shell_refusal, trimmed};
@@ -18,6 +19,14 @@ use crate::window::Late;
 const SAY_CAP: usize = 4_000;
 
 const BUSY: &str = "Ai is answering in the panel now: one speaker at a time. desk_wait for its answer, then speak.";
+
+/// Whether Claude may talk with Ai as its settings stand.
+fn talks(ai: &AiPrefs) -> Result<(), String> {
+    if !ai.enabled {
+        return Err("Ai is off in this app.".to_string());
+    }
+    shell_refusal(ai, "Talking with Ai", &[]).map_or(Ok(()), Err)
+}
 
 impl Center {
     pub(super) fn say(&self, input: &Object) -> Operated {
@@ -30,13 +39,7 @@ impl Center {
         // Its hold is written before Ai answers: with nowhere to write it, no turn is taken.
         let unread = self.letters().unread();
         let may = self.window().does(move |host| {
-            let ai = &host.app.settings().ai;
-            if !ai.enabled {
-                return Err("Ai is off in this app.".to_string());
-            }
-            if let Some(why) = shell_refusal(ai, "Talking with Ai", &[]) {
-                return Err(why);
-            }
+            talks(&host.app.settings().ai)?;
             if let Some(why) = unread {
                 return Err(format!("Not said: {why}"));
             }
@@ -96,7 +99,8 @@ impl Center {
         }
         let answers = id.clone();
         let begun = self.window().does(move |host| {
-            let begun = claude::answers(&mut host.app, &answers);
+            // Asked again: the person may have turned Ai off since, or chosen a connection with a shell of its own.
+            let begun = talks(&host.app.settings().ai).and_then(|()| claude::answers(&mut host.app, &answers));
             host.invalidate();
             begun
         });
