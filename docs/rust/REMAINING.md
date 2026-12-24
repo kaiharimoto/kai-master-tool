@@ -117,7 +117,7 @@ Then the pages.
 | ☑ | R7.13 The builder's search pop-out, card lists, sets of groups, the groups in numbers, the deck that leans, and the phone's preview on the desk | `neue/builder` | R7.1a |
 | ☑ | [R7.14](R7.md#r714-the-apps-own-health) The app's own health: the minute line, the report, frame times, resting, keeping awake and memory | `neue/platform`, `perf` | R7.1a |
 | ☑ | [R7.2c](R7.md#r72c-every-cards-full-size-picture) The library of every card's full-size picture, its download and its row in Settings, and a card shown full screen, turning with the hand | `neue/art/ArtLibrary`, `builder/Showcase` | R7.2a |
-| ☐ | R7.8f Ai's face on the window: the bar, the panel, the box and each place Kotlin puts its mark; Chessy's ways in and her settings; the first setup's steps for Ai, the pictures, the World and the camera | `neue/ai/avatar`, `chessy`, `start` | R7.8e, R7.12 |
+| ☑ | R7.8f Ai's face on the window: the bar, the panel, the box and each place Kotlin puts its mark; Chessy's ways in and her settings; the first setup's steps for Ai, the pictures, the World and the camera | `neue/ai/avatar`, `chessy`, `start` | R7.8e, R7.12 |
 | ☐ | R7.8g Every button that begins a conversation of its own kind, and a change Ai proposes, applied | `neue/ai`, `reader`, `present`, `shootout` | R7.8b, the panel's run |
 | ☑ | R7.8h Ai answering on a phone and a tablet, and at work out of sight ([brief](../harness/briefs/r78h.md)) | `neue/ai` (`androidMain`), `androidApp` | R7.8b, the panel's run |
 | ☑ | R7.8i A course studied from its window: begun, paused, stopped, its exam, its review, its copy and its replays ([brief](../harness/briefs/r78i.md)) | `neue/ai/course` | R6.7e, R7.8b |
@@ -130,11 +130,9 @@ one takes its words away.
 
 | What says so | With |
 | --- | --- |
-| Ai's face in the bar, the panel and the box, drawn since R7.8e and put nowhere; who answers, cat mode, the takeover and petting's sounds in Settings; the setup's steps for Ai and the World, the camera and offline art | R7.8f, `usability/practice`, built, being read |
 | Shootout's supervised and apprentice sessions, Ai's reading of the deck, judging the hands again | `improve/a`'s half of R7.8g |
 | Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c`, built, to be brought onto the newest base |
 | Ai at a room's table in the Lounge, and its row in Settings; reading a player's conversation in a match | `rust-work/r62-book` |
-| Seminars recorded, learnt from and written out; their language and speech model; speaking, talk mode, speaking a command; the setup's steps for voice and seminars; *Data folder* on Android | `rust-work/r712`, built, being read |
 | The lab: two books side by side, a trial's chapter kept | R7.8j, `rust-work/r710a-sync` |
 | An exam on a phone | `rust-work/r76b` |
 | The operator's door: its hostname, its test, its address | `rust-work/r68a` |
@@ -149,7 +147,7 @@ there; one said anew needs a line there and an owner here. Empty, the app says i
 ## R8, the switch
 
 1. ☑ The speed pass on the engine and search ([R4](R4.md)). Whether to add the allocator it tried is still to be decided.
-2. Every item each stage's page leaves "for later", closed or decided, and "not in this version yet" said nowhere in the app, which a
+2. Every item each stage's page leaves "for later", closed or decided ([the list](LATER.md)), and "not in this version yet" said nowhere in the app, which a
    test holds.
 3. The copy check of the plan's §3 on a copy of kai's data, run by kai.
 4. The installers, the APK under the app's own identity, and a way back to the Kotlin app.

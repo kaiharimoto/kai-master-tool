@@ -905,6 +905,17 @@ decisions are at the top of each section, each with its date (UTC).
   Ai's own code goes through it, and reviewer C's test of that agent holds it.
 - **The two builds of a goldfish's target asked from outside its page both stay**: one waits by a ticket, one by a channel, each with its
   own tests.
-- **In the Lounge, a player cut off for more than their three minutes may still sit again** after watching. kai answered for one who leaves; the
-  other is put to them as a question. So is another watcher, who has seen both hands and takes an empty seat while the duel goes on: both apps let
-  them, as they always did, and kai's answer said nothing of it.
+- **In the Lounge the rule reaches everybody who has seen both hands** (decided by the lead, kai having left open questions to the sessions): a player
+  cut off for longer than their three minutes counts as having left, and a watcher who has seen both hands of the duel under way may not take an
+  empty seat in it. Back within three minutes keeps the seat, a room whose watchers see no hand is as it was, and the next duel is anybody's. It goes
+  out with kai's own answer about a player who leaves.
+- **The jobs of neue-v1.3.5 that were asked for again** (24 December, run 51636039632): the Apple silicon Mac's alone, which had never been given a
+  machine. The other three installers had built.
+- **With the person's own marks asked for, a guide's file still leaves out which checklist items they ticked and which hands they missed** (B169): the
+  switch names highlights and notes, and nothing else goes out under it.
+- **The allocator stays the system's until after the switch** ([LATER](../rust/LATER.md)). Another one saved about a fifth of the engine's time, but it
+  would stand under every byte, and the pass for speed has been made.
+- **The foil on an Apple silicon Mac may differ in a pixel whose middle is under 1/4096 of a pixel from a line where foil ends**, three a picture at
+  most. The bound of two stays for every other pixel: the difference is how that processor rounds inside Skia, and nothing drawn changes.
+- **What Kotlin waits for before it restarts is all here** (R7.12 and R7.8's last windows): `neue-host/tests/waits.rs` holds the list to Kotlin's whole,
+  with no exception left.
