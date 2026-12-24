@@ -408,6 +408,11 @@ impl Mappers {
         self.begin_reading(app, id, None);
     }
 
+    /// Its files are being read.
+    pub fn is_reading(&self) -> bool {
+        self.reading.is_some()
+    }
+
     /// `reload()`, after a sync or a restore: the files read again and put together with what is held here. A run under way
     /// keeps its own, and writes them after.
     pub fn reload(&mut self, app: &App) {

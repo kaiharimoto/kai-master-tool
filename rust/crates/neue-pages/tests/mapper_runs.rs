@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use common::mapper::{
@@ -12,7 +13,10 @@ use common::window::Window;
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::goldfish::kit;
 use neue_core::duel::mapper::board_library::{self, BoardEntry, BoardLibrary};
+use neue_core::duel::mapper::board_query::BoardPreset;
 use neue_core::duel::mapper::board_read::BoardTraits;
+use neue_core::duel::mapper::compare::ablation::{self, Copies};
+use neue_core::duel::mapper::compare::version_compare::MapCache;
 use neue_core::duel::mapper::mapper::{self as core, MapperSetup};
 use neue_core::duel::mapper::mapper_files;
 use neue_core::duel::mapper::starter_table;
@@ -384,4 +388,177 @@ fn a_run_draws_nothing_while_it_finds_nothing() {
     starters(&mut w);
     assert!(!w.hands.dispatch(Input::Tick).redraw, "nothing is owed once a run is over");
     assert!(mapper(&w).progress().is_some_and(|p| p.done == p.total));
+}
+
+/// One run at a time, whatever is asked: each says which goes on, and leaves what is on show as it was.
+#[test]
+fn whatever_is_asked_during_a_run_says_which_goes_on() {
+    let all: Vec<i32> = fx_ref::all_scripts().iter().map(|s| s.card).collect();
+    let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Builder, &all);
+    opened(&mut w);
+    assert!(on(&mut w, |m, app, deck| m.start_starters(app, deck, false)), "{}", said(&w));
+    let running = mapper(&w).running().cloned().expect("a run");
+    assert_eq!((running.kind, running.deck_id.as_str(), running.first), (Kind::Starters, DECK, false));
+    let progress = mapper(&w).progress().expect("a run");
+    assert!(progress.done == 0 && progress.total > 1, "how much there is to map is known at once");
+    let set = StressSet::new(vec![WARD]);
+    let asks: [(&str, &dyn Fn(&mut Window) -> bool); 4] = [
+        ("hands", &|w| on(w, |m, app, deck| m.start_hands(app, deck, 5, true))),
+        ("stress", &|w| on(w, |m, app, deck| m.start_stress(app, deck, &set, &[]))),
+        ("compare", &|w| on(w, |m, app, deck| m.start_compare(app, deck, deck, "Nothing", &Ask::Any))),
+        ("without", &|w| on(w, |m, app, deck| m.start_without(app, deck, &Ask::Any))),
+    ];
+    for (what, ask) in asks {
+        on(&mut w, |m, _, _| m.said = None);
+        assert!(!ask(&mut w), "{what}");
+        assert_eq!(said(&w), "Mapping the starters already.", "{what}");
+    }
+    assert!(!on(&mut w, |m, app, deck| m.start_check(app, deck, true)));
+    assert!(!on(&mut w, |m, app, deck| m.start_ratios(app, deck, Vec::new(), &Ask::Any, None, 400)));
+    assert_eq!(said(&w), "Mapping the starters already.");
+    assert!(mapper(&w).compared().is_none() && mapper(&w).without().is_none() && mapper(&w).ratios().is_none());
+    // Another deck opened meanwhile has boards of its own, and what was mapped goes to the deck it was mapped for.
+    until(&mut w, "a starter mapped", |w| mapper(w).progress().is_some_and(|p| p.done > 0));
+    app(&mut w).builder.deck_id = Some("other".into());
+    opened(&mut w);
+    on(&mut w, |m, _, _| m.stop());
+    over_with(&mut w);
+    on(&mut w, |m, _, _| m.first = false);
+    assert_eq!((mapper(&w).deck_id(), mapper(&w).side().library.boards.len()), (Some("other"), 0));
+    assert!(mapper(&w).side().starters.is_none());
+    app(&mut w).builder.deck_id = Some(DECK.into());
+    opened(&mut w);
+    let side = mapper(&w).side();
+    let table = side.starters.as_ref().expect("a table");
+    assert!(!side.library.first && !side.library.boards.is_empty() && !table.first && table.stopped);
+    let deck = goldfish_deck(&w.hands.app);
+    let kit = w.hands.app.held::<neue_pages::effects::Effects>().expect("read").kit(&w.hands.app);
+    let of = (table.deck_id.as_str(), &table.deck, &table.library, table.seed, table.pairs);
+    assert_eq!(of, (DECK, &deck.fingerprint, &core::scripts(&deck, &kit), 1, true));
+    assert!(table.ms > 0 && table.at > 1_700_000_000_000);
+    assert_eq!(table.moves, table.rows.iter().map(|row| i64::from(row.moves)).sum::<i64>());
+    on(&mut w, |m, _, _| m.first = true);
+    assert!(mapper(&w).side().library.boards.is_empty(), "going first was not mapped");
+}
+
+/// Each engine card is measured without a copy of it, a row as each is done.
+#[test]
+fn each_card_is_measured_without_a_copy_of_it() {
+    let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Builder, &[SCOUT, WARD]);
+    opened(&mut w);
+    let ask = Ask::Interruptions(1);
+    assert!(on(&mut w, |m, app, deck| m.start_without(app, deck, &ask)), "{}", said(&w));
+    let shown = mapper(&w).without().expect("on show");
+    let print = goldfish_deck(&w.hands.app).fingerprint;
+    assert_eq!((&shown.print, shown.first, shown.rows.len(), shown.hands), (&print, true, 0, 300));
+    assert_eq!(shown.ask, ask.name());
+    let total = mapper(&w).progress().expect("a run").total;
+    over_with(&mut w);
+    let kit = w.hands.app.held::<neue_pages::effects::Effects>().expect("read").kit(&w.hands.app);
+    let set = ablation::Settings { first: true, seed: 1, hands: 300, budget: RUN_BUDGET, stop: Rc::new(|| false) };
+    let deck = goldfish_deck(&w.hands.app);
+    let own = ablation::engine(&deck, Copies::One, &ask.read(), &kit, &mut MapCache::default(), &set);
+    let rows = &mapper(&w).without().expect("on show").rows;
+    assert_eq!((rows.len(), own.len()), (total, total));
+    for (row, own) in rows.iter().zip(&own) {
+        assert_eq!((row.card, row.worth().to_bits()), (own.card, own.worth().to_bits()));
+    }
+    assert_eq!(said(&w), format!("Measured {total} of {total} cards without them, on 300 hands each."));
+}
+
+/// What the library is asked: a bound in the place of the one there was, a card on one list or none, and whose question it is.
+#[test]
+fn a_question_takes_the_place_of_the_last() {
+    let mut w = desk();
+    starters(&mut w);
+    let best = mapper(&w).side().library.boards.iter().max_by(|a, b| {
+        let of = |e: &BoardEntry| e.traits.get("interruptions").unwrap_or(0.0);
+        of(a).total_cmp(&of(b))
+    });
+    let best = best.expect("a board").clone();
+    on(&mut w, |m, _, _| {
+        m.bound("interruptions", 9);
+        m.bound("removal", 9);
+        m.bound("height", 3);
+        m.at_least(&best);
+    });
+    let heads: Vec<String> = mapper(&w).query().filters.iter().map(|f| f.head.clone()).collect();
+    let once: std::collections::BTreeSet<&String> = heads.iter().collect();
+    assert_eq!(once.len(), heads.len(), "one bound a trait: {heads:?}");
+    assert!(heads.contains(&"height".to_string()), "what it says nothing of stands");
+    let of = mapper(&w).query().filters.iter().find(|f| f.head == "interruptions").and_then(|f| f.min);
+    assert_eq!(of, best.traits.get("interruptions").filter(|v| *v > 0.0).or(Some(9.0)));
+    on(&mut w, |m, _, _| {
+        m.card(SCOUT, true);
+        m.card(LAMP, false);
+        m.neither(SCOUT);
+        m.neither(LAMP);
+        m.card(WARD, true);
+    });
+    assert_eq!((mapper(&w).query().uses.as_slice(), mapper(&w).query().avoids.len()), (&[WARD][..], 0));
+    // Ai's preset, asked again by the person, is theirs, and says no more why.
+    let ais = BoardPreset {
+        id: "p1".into(),
+        name: "Ai's".into(),
+        by: "ai".into(),
+        why: "because".into(),
+        ..BoardPreset::default_preset()
+    };
+    on(&mut w, |m, _, _| {
+        m.set_query(ais.clone());
+        m.ask(&ais);
+    });
+    let q = mapper(&w).query();
+    assert_eq!((q.id.as_str(), q.name.as_str(), q.by.as_str(), q.why.as_str()), ("", "", board_query::PERSON, ""));
+    assert_eq!(q.weights, ais.weights);
+}
+
+/// The preset put on screen is the one the deck opens with, another day; one deleted leaves a question of the person's own be.
+#[test]
+fn the_preset_last_chosen_is_the_one_a_deck_opens_with() {
+    let mut w = desk();
+    for (name, head) in [("One", "negates"), ("Two", "removal")] {
+        on(&mut w, |m, _, _| m.weigh(head, 3.0));
+        assert!(on(&mut w, |m, _, _| m.save_preset(name)));
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    let ids: Vec<String> = mapper(&w).presets().presets.iter().map(|p| p.id.clone()).collect();
+    let chosen = |w: &Window| mapper_files::decode_presets(&kept(w, "presets.json")).expect("presets").chosen;
+    assert_eq!(chosen(&w), ids[1]);
+    on(&mut w, |m, _, _| m.choose_preset(&ids[0]));
+    assert_eq!((mapper(&w).query().name.as_str(), chosen(&w)), ("One", ids[0].clone()));
+    on(&mut w, |m, _, _| m.choose_preset("nobody's"));
+    assert_eq!(mapper(&w).query().id, ids[0]);
+    on(&mut w, |m, app, _| m.open(app, None));
+    opened(&mut w);
+    assert_eq!(mapper(&w).query().id, ids[0]);
+    assert!(on(&mut w, |m, _, _| m.delete_preset(&ids[1])));
+    assert_eq!(mapper(&w).query().id, ids[0], "another's going changes nothing");
+    // Read again after a sync, what is being asked stands.
+    on(&mut w, |m, app, _| {
+        m.weigh("negates", 7.0);
+        m.reload(app);
+    });
+    until(&mut w, "the files again", |w| !mapper(w).is_reading());
+    assert_eq!(mapper(&w).query().weights.0.iter().find(|(h, _)| h == "negates").map(|(_, v)| *v), Some(7.0));
+}
+
+/// The set shown is the one last put there, the first when it is taken out; a set another is shown beside goes and changes nothing.
+#[test]
+fn a_set_taken_out_leaves_the_one_on_show() {
+    let mut w = desk();
+    let (ward, lamp) = (StressSet::new(vec![WARD]), StressSet::new(vec![LAMP]));
+    on(&mut w, |m, _, _| {
+        assert!(m.put_set(&ward) && m.put_set(&lamp));
+        assert_eq!(m.shown_set().map(StressSet::key), Some(lamp.key()));
+        assert!(m.remove_set(&ward.key()));
+        assert_eq!(m.stress_set.as_deref(), Some(&*lamp.key()));
+        assert!(m.put_set(&ward));
+        assert!(m.remove_set(&ward.key()));
+        assert!(m.stress_set.is_none());
+        assert_eq!(m.shown_set().map(StressSet::key), Some(lamp.key()));
+    });
+    // With no deck open there is nowhere to keep one.
+    on(&mut w, |m, app, _| m.open(app, None));
+    assert!(!on(&mut w, |m, _, _| m.put_set(&ward) || m.remove_set(&lamp.key()) || m.save_preset("Mine")));
 }
