@@ -44,6 +44,8 @@ import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.prep.ledger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -155,7 +157,11 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         if (!ai.prefs.codeProofs) Evidence.codeOff(next) else next
     }
 
-    private suspend fun memory(action: String, scope: String, text: String?, old: String?, study: StudyRun? = null, pinned: String? = null, agent: List<ChatTurn>? = null): MetaAnswer {
+    /** A note written: one at a time, from the file read to the file written (B429), so two at once both stay. */
+    private suspend fun memory(action: String, scope: String, text: String?, old: String?, study: StudyRun? = null, pinned: String? = null, agent: List<ChatTurn>? = null): MetaAnswer =
+        writes.withLock { memoryAlone(action, scope, text, old, study, pinned, agent) }
+
+    private suspend fun memoryAlone(action: String, scope: String, text: String?, old: String?, study: StudyRun? = null, pinned: String? = null, agent: List<ChatTurn>? = null): MetaAnswer {
         // A course study keeps to the deck's guide: no notes on the person, no lessons of Ai's from someone else's words.
         if (study != null && scope != "guide") return fail("A course study writes the deck's guide only.")
         // An agent's write lands where its claim was judged (the review of 7e31419e), whatever is open now.
@@ -568,6 +574,9 @@ internal suspend fun swarmWritesOnDesk(ai: AiState, deckId: String): Boolean {
     if (remote.feed == null && System.currentTimeMillis() - swarm.at > SWARM_FEED_FRESH_MS) return false
     return swarm.campaigns.any { it.deck == deckId && it.state == Campaign.RUNNING }
 }
+
+/** Held while a note is written ([AiMemoryTools.memory]): the panel, a study and a crew's agents each write from a thread of their own. */
+private val writes = Mutex()
 
 /** How long a synced Heavy Swarm feed is believed: ten sync rounds of the desk's (every three minutes). */
 private const val SWARM_FEED_FRESH_MS = 30L * 60_000L
