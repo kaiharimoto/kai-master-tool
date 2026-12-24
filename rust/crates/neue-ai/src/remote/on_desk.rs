@@ -117,7 +117,7 @@ fn told(said: Result<String, Stopped>) -> String {
 
 impl Swarm for Swarms {
     fn shown(&self) -> SwarmFeed {
-        self.shown_feed()
+        self.shown_feed().unwrap_or_default()
     }
 
     fn feed(&self) -> SwarmFeed {

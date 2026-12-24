@@ -350,7 +350,7 @@ impl Crews {
     /// # Errors
     ///
     /// It could not begin: its tools, its model or its transcript were not to be had.
-    pub(super) fn agent(&self, task: &Task, conversation: &str, agent: Agent) -> Result<Outcome, String> {
+    pub(super) fn agent(&self, task: &Task, (conversation, era): (&str, u64), agent: Agent) -> Result<Outcome, String> {
         let (shared, work) = (&self.0, &task.work);
         if let Some(parent) = agent.inherits {
             shared.reviews.outside().inherit(conversation, &work.task, &[parent]);
@@ -384,7 +384,7 @@ impl Crews {
 
         // Its conversation: taken up from its transcript when resumed; else its brief, which is the agent that started it
         // speaking and never the person: never evidence of a number.
-        let (file, era) = (Self::transcript_file(conversation, &work.task), shared.era.load(Ordering::SeqCst));
+        let file = Self::transcript_file(conversation, &work.task);
         let start = if agent.resumed {
             interrupted(self.transcript(conversation, &work.task).ok_or("Its transcript could not be read.")?)
         } else {

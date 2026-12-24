@@ -15,6 +15,7 @@ pub mod running;
 pub mod schedule_runs;
 pub mod schedules;
 pub mod seat;
+pub mod start;
 pub mod tools;
 pub mod tray;
 

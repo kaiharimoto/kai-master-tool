@@ -188,19 +188,28 @@ impl Swarms {
 
     /// `start(deck, web, name, decides, writes)`: a campaign started by the person's click on the start card. One a deck: its
     /// running one is given back instead. `decides` and `writes` are the orders they set there; none, the panel's first.
+    ///
+    /// # Errors
+    ///
+    /// An order they set has nobody in it. Kotlin starts on the panel's own instead, which they had not chosen.
     pub fn start(
         &self,
         (deck, web, name): (&str, &str, &str),
         decides: Option<Vec<RouteStep>>,
         writes: Option<Vec<RouteStep>>,
-    ) -> Campaign {
+    ) -> Result<Campaign, String> {
         let is_its = |c: &Campaign| c.deck == deck && self.view(&c.id).state != STOPPED;
         if let Some(there) = self.all_campaigns().into_iter().find(is_its) {
-            return there;
+            return Ok(there);
+        }
+        let empty = |order: &Option<Vec<RouteStep>>| order.as_ref().is_some_and(Vec::is_empty);
+        if empty(&decides) {
+            return Err("Choose at least one connection that decides.".to_string());
+        }
+        if empty(&writes) {
+            return Err("Choose at least one connection that writes.".to_string());
         }
         let now = self.now();
-        let decides = decides.filter(|o| !o.is_empty());
-        let writes = writes.filter(|o| !o.is_empty());
         let c = Campaign {
             name: if kotlin::is_blank(name) { "Campaign" } else { name }.to_string(),
             web: web.to_string(),
@@ -219,7 +228,7 @@ impl Swarms {
         let said = CampaignEntry { why: campaign::START_WORDS.to_string(), ..self.entry(kinds::MADE) };
         self.append(&c.id, said);
         self.run(&c.id);
-        c
+        Ok(c)
     }
 
     /// `pause(id)`.

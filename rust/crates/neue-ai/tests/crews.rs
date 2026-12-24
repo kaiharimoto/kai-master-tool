@@ -12,16 +12,22 @@ use std::time::{Duration, Instant};
 use crew_room::{Room, answered, answers, call, connection, held, plain, round, until, used};
 use neue_ai::crews::agent::{CrewRun, INTERRUPTED};
 use neue_ai::crews::asked::{Ask, Studied};
+use neue_ai::crews::reviews::Follows;
 use neue_ai::crews::running::study_crew;
+use neue_ai::remote::on_desk::Begins;
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::chat::{self, ChatTurn, Part, Role, ToolResult};
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_fold::{self, TaskState};
+use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_log::{self, CrewEntry, ROOT};
+use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::crew_rules::CrewBounds;
+use neue_core::ai::crew::routes::SEEN_PATH;
 use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::{study_claims, taint};
+use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::tool_tiers::{self, ALLOW, ASK, OFF};
 use neue_core::ai::{ai_tools, chat::MODE_PRINCIPLES};
 use neue_core::kotlinx::{self, Config};
@@ -926,4 +932,95 @@ fn a_brief_is_never_the_persons_words() {
     let _ = room.tool("s", "agent_wait", "{}");
     let kept = turns(&room.read("s/t1/session.json").expect("kept"));
     assert_eq!((kept[0].by.as_str(), kept[0].person_words().len()), ("agent:root", 0));
+}
+
+struct Window {
+    busy: AtomicBool,
+    begun: Mutex<Vec<(String, String)>>,
+}
+
+impl Follows for Window {
+    fn playbook(&self, _: &Playbook) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn with_book(&self, _: &str, step: &mut dyn FnMut()) {
+        step();
+    }
+
+    fn undone(&self, _: &CrewWrite) {}
+}
+
+impl Begins for Window {
+    fn begin(&self, brief: &str, profile: &RunProfile) -> Result<(), String> {
+        if self.busy.load(Ordering::SeqCst) {
+            return Err("Ai answers now: start it once the answer is in.".to_string());
+        }
+        held(&self.begun).push((brief.to_string(), profile.name.clone()));
+        Ok(())
+    }
+}
+
+/// A start that is refused as it is pressed says why, and nothing of it is kept; the routes are read again as it is pressed.
+#[test]
+fn a_start_is_refused_in_words_and_its_routes_are_read_again() {
+    let room = Room::new();
+    let window = Window { busy: AtomicBool::new(true), begun: Mutex::default() };
+    let form = |kind: &str| Fields {
+        brief: "find the lists".into(),
+        preset: run_profile::LOOK_ONLY.into(),
+        kind: kind.into(),
+        minutes: "20".into(),
+        dollars: "2".into(),
+        write_effects: ASK.into(),
+        deck: None,
+        deck_web: None,
+        effects_cards: String::new(),
+        inside_only: false,
+    };
+    let start = |kind: &str| room.crews.start_swarm(&form(kind), &window);
+    assert!(start(run_profile::CLOCK).is_err_and(|why| why.starts_with("Ai answers now")));
+    assert!(room.read(&format!("../{SEEN_PATH}")).is_none(), "nothing began");
+    window.busy.store(false, Ordering::SeqCst);
+    // Its made-up model has no price: no dollars could be counted.
+    assert!(start(run_profile::DOLLARS).is_err_and(|why| why.contains("has no price the app knows")));
+    let profile = start(run_profile::CLOCK).expect("started");
+    assert_eq!(*held(&window.begun), [("find the lists".to_string(), profile.name.clone())]);
+    let now = || room.crews.routed().expect("a connection");
+    assert_eq!(room.crews.routes_moved(&profile.name, &now()), []);
+    // The panel's model moved since: said beside the next start.
+    held(&room.desk.prefs).connections[0].model = "another".into();
+    let moved = room.crews.routes_moved(&profile.name, &now());
+    assert_eq!(moved.len(), 3);
+    assert_eq!(moved[0], ("scout".to_string(), "scripted".to_string(), "another".to_string()));
+    // A role whose route comes to nothing now starts nothing, whatever the dialog showed.
+    held(&room.desk.prefs).routes = RoutePrefs { preset: "balanced".into(), ..plain("{}") };
+    let why = now().unrouted().expect("no list to choose from");
+    assert!(why.starts_with("The scouts' model: "), "{why}");
+    assert_eq!(start(run_profile::CLOCK), Err(why));
+    held(&room.desk.prefs).connections.clear();
+    assert_eq!(start(run_profile::CLOCK), Err("Set up a connection first.".to_string()));
+    assert_eq!(held(&window.begun).len(), 1);
+}
+
+/// A crew opened again after a restart is shown as its log left it at once, before anything more happens to it.
+#[test]
+fn a_crew_opened_again_is_shown_as_its_log_left_it() {
+    let mut room = Room::new();
+    let hold = Stop::new();
+    let h = hold.clone();
+    room.mind(move |_, _, stop| {
+        while !h.stopped() && !stop.wait(Duration::from_millis(5)) {}
+        vec![answers("Late")]
+    });
+    assert!(!room.tool("s-left", "agent_spawn", r#"{"role":"scout","brief":"look"}"#).is_error);
+    until("asked", || !held(&room.desk.made).is_empty());
+    let old = room.crews.clone();
+    room.again();
+    assert_eq!(room.crews.shown("s-left"), None, "not read yet");
+    let _ = room.crews.of("s-left");
+    until("shown", || room.crews.shown("s-left").is_some());
+    assert_eq!(room.crews.shown("s-left").expect("shown").tasks[0].state, TaskState::Stopped);
+    old.stop("s-left");
+    hold.stop();
 }

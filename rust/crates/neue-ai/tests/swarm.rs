@@ -896,8 +896,8 @@ fn an_order_the_person_set_is_the_whole_list_of_who_decides() {
     bed.brains.book("deck-mix", Vec::new());
     bed.prefs(|p| p.connections = vec![connection("cc"), connection("ds")]);
     let step = |id: &str| Some(vec![RouteStep::new(id, "")]);
-    let c = bed.swarms.start(("deck-mix", "", " "), step("cc"), step("ds"));
-    assert_eq!(bed.swarms.start(("deck-mix", "", "Again"), None, None).id, c.id, "one a deck");
+    let c = bed.swarms.start(("deck-mix", "", " "), step("cc"), step("ds")).expect("started");
+    assert_eq!(bed.swarms.start(("deck-mix", "", "Again"), None, None).expect("started").id, c.id, "one a deck");
     bed.swarms.stop(&c.id);
     let decides = |id: &str| bed.swarms.keeper_candidates(id).into_iter().map(|w| w.connection).collect::<Vec<_>>();
     assert_eq!(decides(&c.id), ["cc"]);
@@ -907,6 +907,26 @@ fn an_order_the_person_set_is_the_whole_list_of_who_decides() {
     // With no order set, everyone set up here may decide, the panel's first.
     let other = bed.campaign("deck-any");
     assert_eq!(decides(&other.id), ["cc", "ds"]);
+    // One with nobody in it starts nothing: never the panel's own in its place.
+    let nobody = |decides, writes| bed.swarms.start(("deck-none", "", ""), decides, writes).expect_err("nobody");
+    assert!(
+        nobody(Some(Vec::new()), None).ends_with("decides.") && nobody(None, Some(Vec::new())).ends_with("writes.")
+    );
+    assert!(bed.swarms.all_campaigns().iter().all(|c| c.deck != "deck-none"));
+}
+
+/// The journal as it is shown: the newest, every held one whatever its age, and how many there are in all.
+#[test]
+fn the_journal_says_how_many_it_does_not_show_and_hides_no_held_one() {
+    let bed = bed();
+    for n in 1..=6 {
+        let outcome = if n == 1 { JournalOutcome::Held } else { JournalOutcome::Kept };
+        let campaign = if n % 2 == 0 { "c2" } else { "c1" };
+        bed.line(&JournalEntry::new(n, i64::from(n), campaign, &format!("d{n}"), outcome));
+    }
+    let decided = bed.swarms.decided(2);
+    assert_eq!(decided.shown.iter().map(|e| e.n).collect::<Vec<_>>(), [6, 5, 1]);
+    assert_eq!((decided.all, decided.counts[0].1, decided.counts[2].1), (6, 5, 1));
 }
 
 /// A whole campaign: a cycle begun, its lanes filled, its units' drafts kept, its two chapters in the guide, and Stop ending
@@ -923,7 +943,7 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
         Play { title: format!("Hold lantern {next}"), ..principle(&format!("principle-{next}")) }
     });
     bed.room.mind(|_, request, _| all_minds(request));
-    let c = bed.swarms.start((deck, "web-1", "Whole"), None, None);
+    let c = bed.swarms.start((deck, "web-1", "Whole"), None, None).expect("started");
     until("a draft kept", || bed.outcomes(&c.id).contains(&JournalOutcome::Kept));
     until("a unit's end", || bed.swarms.log(&c.id).iter().any(|e| e.kind == kinds::UNIT_ENDED));
     let log = bed.swarms.log(&c.id);
@@ -955,7 +975,7 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     until("the first is over", || bed.room.crews.all_working().is_empty());
     *held(&working) = false;
     bed.brains.book("deck-long", Vec::new());
-    let other = bed.swarms.start(("deck-long", "", "Long"), None, None);
+    let other = bed.swarms.start(("deck-long", "", "Long"), None, None).expect("started");
     until("a unit at work", || bed.swarms.view(&other.id).running().any(|u| !u.crew.is_empty()) && *held(&working));
     let began = Instant::now();
     bed.swarms.stop(&other.id);
@@ -979,7 +999,7 @@ fn a_campaign_cut_off_at_any_line_is_taken_up_once() {
     bed.brains.book(deck, Vec::new());
     writes(&bed, || principle("principle-40"));
     bed.room.mind(|_, request, _| all_minds(request));
-    let c = bed.swarms.start((deck, "", "Cut"), None, None);
+    let c = bed.swarms.start((deck, "", "Cut"), None, None).expect("started");
     until("a unit's end", || bed.swarms.log(&c.id).iter().any(|e| e.kind == kinds::UNIT_ENDED));
     bed.swarms.pause(&c.id);
     bed.closed();
@@ -1060,7 +1080,7 @@ fn a_refused_key_hands_the_unit_over_and_a_missing_model_pauses() {
         held(&seen).push_back(request.history[0].text());
         all_minds(request)
     });
-    let c = bed.swarms.start((deck, "", "Out"), None, None);
+    let c = bed.swarms.start((deck, "", "Out"), None, None).expect("started");
     let kind = |kind: &str| bed.swarms.log(&c.id).into_iter().filter(|e| e.kind == kind).collect::<Vec<_>>();
     until("handed over", || !kind(kinds::HANDOVER).is_empty() && !kind(kinds::REQUEUED).is_empty());
     bed.swarms.stop(&c.id);
@@ -1077,7 +1097,7 @@ fn a_refused_key_hands_the_unit_over_and_a_missing_model_pauses() {
         let message = "HTTP 404: model not found".to_string();
         vec![BackendEvent::Failed { message, auth: false, retryable: false }]
     });
-    let c = bed.swarms.start((deck, "", "Gone"), None, None);
+    let c = bed.swarms.start((deck, "", "Gone"), None, None).expect("started");
     until("paused", || bed.swarms.view(&c.id).state == PAUSED);
     let why = bed.swarms.log(&c.id).into_iter().rfind(|e| e.kind == kinds::PAUSED).expect("a line").why;
     assert!(why.starts_with("paused: ") && why.contains("404"), "{why}");

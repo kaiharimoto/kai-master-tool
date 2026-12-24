@@ -43,7 +43,7 @@
     (`Told::Session`); `stop` gives it back as the stop left it, at once; `Told::Over` ends a run that was not stopped;
     `Begin` takes the settings of that moment. The queue is taken between steps and never after a stop.
   - Done: **Anthropic's wire** (`neue-core/src/ai/wire/anthropic*.rs`, `jackson.rs`; `neue-ai/src/anthropic.rs`), with the
-    advisor's. Lanes `anthropic-request` (484 cases) and `anthropic-stream` (1,431). `:core`'s tests compile Neue's own
+    advisor's. Lanes `anthropic-request` (479 cases) and `anthropic-stream` (1,431). `:core`'s tests compile Neue's own
     `AnthropicBackend.kt` and `AnthropicAdvisor.kt` as they stand (a task in `app/core/build.gradle.kts`), with the official
     library as a test's dependency; the library's own request and reading are what is recorded, its client replaced by one
     that reads and writes memory (`MadeUpAnthropic.kt`). So nothing here needs Google's Maven or a network.
@@ -167,7 +167,16 @@ A cloud worker ported what was left of Ai's harness that needs no page, no socke
 - Left of this slice: `CrewTrialRunTest` (its asking is the Test scores', R6.7e), `StudyCrewProofTest` and
   `WorkerPinnedTest`, whose hosts are `rust-work/r67c`'s; whole crews played by both languages with equal logs, which needs
   `:neue`'s tests and so an Android SDK; mistakes planted over `crews/`; what `r78c-wiring.md` (critic A) asks beyond Kotlin.
-- **R6.7b's own hash** is `a002146f9`: `f97ea20fb` with the lead's `f0505c472` merged and Anthropic's lanes asked five more
+- **R6.7b's own hash** is `4472d03b1`: `f97ea20fb` with the lead's `f0505c472` merged and Anthropic's lanes asked five more
   ways another model takes over (six wrong ports had got through). It is in this branch's history, and R6.7d stands on it.
 - **An undo of a guide's write** reads the book again once it holds it (`Follows::with_book`, `BookLocks` in Kotlin): the
   window gives that lock, and Heavy Swarm's `Home::with_book` must be the same one.
+- **What R7.8c's screens asked** (`improve/a-critic`, `r78c-wiring.md`), done beyond Kotlin: `Crews::start_swarm(form, window)`
+  resolves the routes again as Start is pressed and answers in words when nothing began (`Crews::routed`, `routes_moved` for the
+  dialog); a campaign's empty order is refused; `Swarms::decided(most)` gives every held decision whatever its age and how many
+  there are in all; `Swarms::shown_feed()` is none until the first is read; a crew opened again is shown as its log left it at
+  once. `tests/person_law.rs` names who may call Start, Keep, Undo, an answer and a schedule's yes: **a screen that calls one
+  joins its list**.
+- **Forgetting everything** while an agent was just beginning could leave its transcript behind, about one run in eight here
+  (Kotlin reads the run's number at the same late moment): what a forgotten crew writes goes as its task ends.
+

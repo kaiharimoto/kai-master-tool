@@ -21,6 +21,21 @@ use super::review::CLASS_KIND;
 use super::study::waits;
 use super::{Swarms, held};
 
+/// What was decided, as the journal lists it: `waiting` lines are said and decide nothing, so none is here.
+const KINDS: [JournalOutcome; 4] =
+    [JournalOutcome::Kept, JournalOutcome::Undone, JournalOutcome::Held, JournalOutcome::Refused];
+
+/// The advisor's journal as it is shown ([`Swarms::decided`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Decided {
+    /// What is shown, the newest first.
+    pub shown: Vec<JournalEntry>,
+    /// How many stand in all: more than `shown` says so.
+    pub all: usize,
+    /// How many of each kind, of all of them.
+    pub counts: [(JournalOutcome, usize); 4],
+}
+
 fn count(n: usize) -> i32 {
     i32::try_from(n).unwrap_or(i32::MAX)
 }
@@ -158,10 +173,11 @@ impl Swarms {
         out
     }
 
-    /// `shownFeed()`: for the window's thread: the last one read, and another read started off it, one at a time. What a phone
-    /// signs is checked against [`Self::feed`], never against this.
+    /// `shownFeed()`: for the window's thread: the last one read, and another read started off it, one at a time; none until the
+    /// first is read, which is not the same as nothing there. What a phone signs is checked against [`Self::feed`], never
+    /// against this.
     #[must_use]
-    pub fn shown_feed(&self) -> SwarmFeed {
+    pub fn shown_feed(&self) -> Option<SwarmFeed> {
         if !self.0.reading.swap(true, Ordering::SeqCst) {
             let own = self.clone();
             self.off_the_window("the feed", move || {
@@ -170,7 +186,24 @@ impl Swarms {
                 own.0.home.changed();
             });
         }
-        held(&self.0.feed).clone().unwrap_or_else(|| SwarmFeed { at: self.now(), ..SwarmFeed::default() })
+        held(&self.0.feed).clone()
+    }
+
+    /// `standing`, as the advisor's journal shows it: every campaign's decisions as they stand, the newest first, `most` of them
+    /// and every one that is held whatever its age, with how many there are of each kind. Kotlin shows the newest 200 and leaves
+    /// an older held one out of reach.
+    #[must_use]
+    pub fn decided(&self, most: usize) -> Decided {
+        let mut all: Vec<JournalEntry> = Vec::new();
+        for campaign in self.campaign_ids() {
+            all.extend(keep_journal::standing(&self.journal(&campaign)).into_iter().cloned());
+        }
+        all.sort_by_key(|e| std::cmp::Reverse(e.at));
+        let of = |outcome: JournalOutcome| all.iter().filter(|e| e.outcome == outcome).count();
+        let counts = KINDS.map(|outcome| (outcome, of(outcome)));
+        let count = all.len();
+        let shown = all.into_iter().enumerate().filter(|(at, e)| *at < most || e.outcome == JournalOutcome::Held);
+        Decided { shown: shown.map(|(_, e)| e).collect(), all: count, counts }
     }
 
     /// `orders()`: the failover orders saved on the desk, by name: what a phone may name. Connections only, never a key.

@@ -305,6 +305,10 @@ impl Hosting {
     fn tell(&self, shared: &Shared) {
         self.telling.store(false, Ordering::SeqCst);
         if shared.era.load(Ordering::SeqCst) != self.era {
+            // Forgotten while a task of it still worked: what that wrote meanwhile goes too, once the task has ended.
+            if !held(&shared.open).contains_key(&self.conversation) {
+                shared.files.remove_folder(&folder(&self.conversation));
+            }
             return;
         }
         let entries = held(&self.entries).clone();
@@ -388,7 +392,7 @@ impl Works for Host {
         drop(jobs);
         let Some(shared) = hosting.shared.upgrade() else { return Err("The app is closing.".to_string()) };
         match job {
-            Job::Agent(agent) => Crews(shared).agent(task, &hosting.conversation, *agent),
+            Job::Agent(agent) => Crews(shared).agent(task, (&hosting.conversation, hosting.era), *agent),
             Job::Code(work) => work(task),
         }
     }
@@ -670,7 +674,13 @@ impl Crews {
                 Self(shared).ring();
             }
         });
+        let taken_up = !made.history.is_empty();
         let crew = Crew::new(made, Arc::new(Host(hosting.clone())), self.0.traces.clock(), ring)?;
+        // Shown as its log left it from the start, and not only once something more happens to it.
+        if taken_up && !hosting.telling.swap(true, Ordering::SeqCst) {
+            let (hosting, shared) = (hosting.clone(), self.0.clone());
+            self.0.keeper.put(move || hosting.tell(&shared));
+        }
         Ok(Open { crew, profile, hosting })
     }
 }

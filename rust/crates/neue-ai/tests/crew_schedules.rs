@@ -143,7 +143,9 @@ fn forgetting_everything_takes_this_desks_schedules_and_its_crews_only() {
     room.crews.forget();
     room.crews.settle();
     assert_eq!(room.crews.schedules().read(), [theirs], "the other desk's kept");
-    assert!(!room.root.file_path("ai/crews").expect("a path").exists());
+    // Its agent may still have been beginning: whatever it wrote goes as it ends.
+    let left = || std::fs::read_dir(room.root.file_path("ai/crews").expect("a path")).map_or(0, Iterator::count);
+    until("nothing of its crews is left", || left() == 0);
     assert_ne!(room.crews.schedules().desk().expect("an id"), was, "a new desk after");
 }
 
