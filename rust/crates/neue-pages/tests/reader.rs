@@ -894,19 +894,22 @@ fn a_card_whose_picture_is_not_here_is_fetched_before_a_file_is_written() {
 fn a_second_file_asked_for_while_one_is_made_is_not_heard() {
     let mut reading = Reading::desk();
     let deck = reading.deck.clone();
-    exports::deliver(&mut reading.hands.app, &deck, exports::Kind::Json);
-    exports::deliver(&mut reading.hands.app, &deck, exports::Kind::Html);
+    exports::deliver(&mut reading.hands.app, &deck, exports::Kind::Json, false);
+    exports::deliver(&mut reading.hands.app, &deck, exports::Kind::Html, false);
     assert!(matches!(reading.made(), Some(Ask::KeepDocument { name, .. }) if name.contains(".json")));
     assert_eq!(exports::making(&reading.hands.app), None);
 }
 
-/// The person's marks go out with the page and the print, as Kotlin's do, and with nothing else; what they suggest of the
-/// guide goes out with none.
+/// The person's marks go out with the page and the print where they asked for them, and with nothing else; what they suggest
+/// of the guide goes out with none (B169).
 #[test]
-fn marks_leave_with_a_page_and_a_print_alone_and_a_suggestion_with_nothing() {
+fn marks_leave_with_a_page_and_a_print_alone_where_asked_for_and_a_suggestion_with_nothing() {
+    const SWITCH: &str = "tools:marks";
     let kinds = ["PDF", "HTML", "Slide PDF", "JSON"];
     let mut reading = Reading::desk();
     reading.click(page::TOOLS);
+    // Nothing to ask where there are none.
+    assert!(!reading.has(SWITCH));
     let plain = kinds.map(|words| reading.kept(words).1);
     let deck = reading.deck.clone();
     let suggested = r#"{"version":1,"passes":[{"id":"p","name":"A private pass","at":1,"savedAt":1}],"items":[{"id":"s",
@@ -917,13 +920,26 @@ fn marks_leave_with_a_page_and_a_print_alone_and_a_suggestion_with_nothing() {
     for (words, plain) in kinds.iter().zip(&plain) {
         assert!(reading.kept(words).1 == *plain, "{words} says something of what is suggested");
     }
-    let marks = r#"{"version":1,"marks":[{"block":"start/why","note":"A private note","highlight":true,"at":5}]}"#;
+    let marks = r#"{"version":1,"marks":[{"block":"start/why","note":"Zanzibar","highlight":true,"at":5}]}"#;
     shelf::write(&reading.hands.app, &book_notes::path(&deck), marks).expect("written");
     shelf::changed(&mut reading.hands.app);
-    reading.settle();
+    reading.click("tools:close");
+    reading.click(page::TOOLS);
+    // Off as it opens: each file is the one made of a guide with no marks, to the byte.
+    assert!(reading.has(SWITCH));
+    for (words, plain) in kinds.iter().zip(&plain) {
+        assert!(reading.kept(words).1 == *plain, "{words} says something of the person's marks");
+    }
+    reading.click(SWITCH);
     for ((words, plain), goes) in kinds.iter().zip(&plain).zip([true, true, false, false]) {
         assert_eq!(reading.kept(words).1 != *plain, goes, "{words}");
     }
+    assert!(String::from_utf8_lossy(&reading.kept("HTML").1).contains("Zanzibar"));
+    // And off again the next time.
+    reading.click("tools:close");
+    reading.click(page::TOOLS);
+    let again = reading.kept("HTML").1 == plain[1];
+    assert!(again, "the switch was still on");
 }
 
 /// Kotlin's print is told of the Extra and Side Decks of the deck on the builder alone.

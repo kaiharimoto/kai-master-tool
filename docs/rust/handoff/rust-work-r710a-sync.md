@@ -128,6 +128,15 @@ as Kotlin's does; that is a fault of both, left as it is.
 - **Next.** The builder's search and the deck's name taking `Field` through `Page::edits`, once the pages' hunter's work on it
   (`5bf9465f7`) is on the lead's branch. The rest of `usability/first-deck` is redesign and waits.
 
+## B169: a guide's file without the person's marks (24 December)
+
+- **In both apps**: `BookNotes.onFile` says whether a file would have any, `forFile(asked)` what it carries. The switch is `ExportMarks` in
+  Guide tools, off each time it opens. Ticks and graded hands go with it, but alone do not bring it out.
+- **The only way out is Guide tools.** The Library, Decks and Export's menu save no guide. The JSON holds no mark and no writing style, so it
+  is as it was; it does hold planned chapters, which the PDF and the HTML leave out.
+- **Open guide** still shows the marks: it is the person's own look, in their own browser.
+- **Held by** `GuideFileMarksTest`, `BookNotesTest`, `guide_marks.rs`, `reader.rs`, and two new pictures of the reader (`tools-marked`).
+
 ## For `R7.md`
 
 ### R7.7c: deck profiles made from a guide

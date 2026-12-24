@@ -1389,7 +1389,7 @@ impl Dialog for Reader {
                     self.scroll_to(app, 0);
                 }
             }
-            TOOLS => app.open_dialog(tools::Tools::new(self, drawn)),
+            TOOLS => app.open_dialog(tools::Tools::new(app, self, drawn)),
             name => self.asked(app, name),
         }
         After::Stays

@@ -42,11 +42,15 @@ pub struct Tools {
     authoring: bool,
     suggesting: bool,
     stale: bool,
+    /// Whether there are highlights or notes of the person's to ask about.
+    marked: bool,
+    /// Whether they are to be in the file: off each time this opens.
+    marks: bool,
 }
 
 impl Tools {
     /// For `reader`'s guide, in the window as it is.
-    pub fn new(reader: &Reader, drawn: &Drawn<'_>) -> Self {
+    pub fn new(app: &App, reader: &Reader, drawn: &Drawn<'_>) -> Self {
         let wide = drawn.size.0 as f32 / drawn.density;
         Tools {
             deck: reader.deck.clone(),
@@ -57,8 +61,18 @@ impl Tools {
             authoring: reader.authoring(),
             suggesting: reader.suggesting,
             stale: reader.stale(),
+            marked: reader.book.as_ref().is_some_and(|book| exports::has_marks(app, &reader.deck, book)),
+            marks: false,
         }
     }
+}
+
+/// `ExportMarks`: whether the PDF and the HTML carry the person's own highlights and notes.
+fn include(kit: &Kit, on: bool) -> Node {
+    let words = "Include my highlights and notes";
+    let press = Press::labelled(MARKS, words).caption(if on { "Turn off" } else { "Turn on" });
+    let row = vec![kit.words(words, false, false).weighted(1.0, true), kit.toggle(on, words, false).pressing(press)];
+    Node::row(0, Bias::CENTER, row).with(Modifier::FillMaxWidth)
 }
 
 impl Dialog for Tools {
@@ -120,7 +134,11 @@ impl Dialog for Tools {
             if self.compact {
                 export.push(act("Publish", PUBLISH, opens));
             }
-            column.push(group(if self.compact { "Export and publish" } else { "Export" }, export));
+            let mut export = group(if self.compact { "Export and publish" } else { "Export" }, export);
+            if self.marked {
+                export.children.insert(1, include(kit, self.marks));
+            }
+            column.push(export);
         }
         column.push(sync_status(kit, app, &self.deck));
         Some(Node::column(kit.px(tokens().grid.line as f32), Bias::START, column).with(Modifier::FillMaxWidth))
@@ -133,7 +151,11 @@ impl Dialog for Tools {
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         let kept = name.strip_prefix(KEEP).and_then(|words| Kind::ALL.iter().find(|(_, of, _)| *of == words));
         if let Some((kind, ..)) = kept {
-            exports::deliver(app, &self.deck, *kind);
+            exports::deliver(app, &self.deck, *kind, self.marks);
+            return After::Stays;
+        }
+        if name == MARKS {
+            self.marks = !self.marks;
             return After::Stays;
         }
         if name == SYNC_NOW {
@@ -151,6 +173,8 @@ impl Dialog for Tools {
 }
 
 const KEEP: &str = "tools:keep:";
+/// Its switch for the person's highlights and notes.
+const MARKS: &str = "tools:marks";
 const PROFILE: &str = "tools:profile";
 /// The reader's Sync now.
 pub(super) const SYNC_NOW: &str = "reader:sync-now";

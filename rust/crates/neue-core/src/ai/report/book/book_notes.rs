@@ -213,6 +213,22 @@ impl BookNotes {
         next
     }
 
+    /// `onFile(book)`: whether a file made of `book`, as it leaves the app, has a highlight or a note to leave out. A mark
+    /// on a part a rewrite took out is on no file, and a stepper's frame goes with its stepper.
+    #[must_use]
+    pub fn on_file(&self, book: &GuideBook) -> bool {
+        let ids = guide_book::block_ids(book);
+        let part = |m: &Mark| m.block.split_once("/frame/").map_or(m.block.as_str(), |(part, _)| part).to_string();
+        let said = |m: &Mark| m.highlight || !kotlin::is_blank(&m.note);
+        self.marks.iter().any(|k| said(&k.mark) && ids.contains(&part(&k.mark)))
+    }
+
+    /// `forFile(asked)`: what a guide saved as a file carries of the person's, which is nothing unless they asked for it.
+    #[must_use]
+    pub fn for_file(self, asked: bool) -> Self {
+        if asked { self } else { Self::default() }
+    }
+
     /// `orphans(book)`: the marks on a block a rewrite took out. They wait, never dropped.
     #[must_use]
     pub fn orphans(&self, book: &GuideBook) -> Vec<&Mark> {
