@@ -1268,7 +1268,7 @@ impl Reader {
 }
 
 /// `deckCovers`: each kept deck's first cover card, by its name in lower case.
-fn covers(app: &App) -> HashMap<String, String> {
+pub(super) fn covers(app: &App) -> HashMap<String, String> {
     let all = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
     let cards = &app.builder.cards;
     let of = |stored: StoredDeck| {

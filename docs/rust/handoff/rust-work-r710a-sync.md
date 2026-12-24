@@ -1,5 +1,21 @@
 # `rust-work/r710a-sync`: slice R7.8d (Ai's setup, settings, memory and documents), after R7.11
 
+## R7.8j, the lab from its window
+
+- **Settings** says what runs and what was said last, and stops it (`pages/settings/lab.rs`). The trials are read by the lab's own hands now
+  (`lab/shown.rs`), away from the window and again whenever it does or says another thing.
+- **The pick** (`ai/lab/pick.rs`) goes through `Labs::pick`, which refuses picks that are there and do not read. **Open both side by side** makes the two
+  pages as the reader makes a guide's (`reader::exports::beside`) and has the system open `lab/pick/<trial>-<pair>/index.html`. **Keep** and **Undo** put a
+  chapter in the guide and take it out, under the book's lock; why not is said in the dialog.
+- **`desk_lab`** is answered by `lab::desk::run(app, input)`, on the window's thread, and is **not served yet**: the operating half is on
+  `rust-work/r68a`, which this base has not got. Three lines join it in `neue-operator/src/operate/mod.rs`: `names::LAB` in `served()`; in `once`,
+  `names::LAB => { let input = input.clone(); self.in_window(move |host| neue_pages::lab::desk::run(&mut host.app, &input)) }`; and that file's name in
+  `lab_law.rs`'s allowed list only if it names the lab in another way.
+- **`recheckGuide`** is `ai/recheck.rs`. Stale numbers are marked as Ai begins to answer with their deck open, and as the exam gives the guide to its model.
+  Whoever brings the guide into a conversation (`guideBlock`, not here yet) takes `recheck::read`. Two things are stricter than Kotlin's: what comes is
+  written on the ledger as it is by then, and not at all where the deck changed meanwhile. The reader says nothing while it works, as in Kotlin.
+- **Kotlin's own**: a contradicted entry's note quotes the first line with a number in it, which for `hand_odds` is the heading ("3 in 40") and not the odds.
+
 ## The foil's drawing (R7.11's), 24 December
 
 Measured, mended and in `docs/release/SLOW.md`. The cards kept (`light.rs`, `Kept`) go by paintings and not layouts, at most 64 MB; an upright card is read back out

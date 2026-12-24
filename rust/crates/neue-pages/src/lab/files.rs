@@ -13,6 +13,8 @@ use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::kotlinx::{self, Typed};
 use neue_profile::DataRoot;
 
+use crate::ai::stored::to_change;
+
 /// The lab's files.
 #[derive(Clone)]
 pub(super) struct Files {
@@ -137,6 +139,17 @@ impl Files {
 
     pub fn picks(&self, trial: &str) -> Vec<Pick> {
         decoded(self.read(&LabPaths::picks(trial))).unwrap_or_default()
+    }
+
+    /// The same to be written back; none where they are there and do not read, which are then never written over.
+    pub fn picks_to_change(&self, trial: &str) -> Option<Vec<Pick>> {
+        let read = |text: &str| decoded(Some(text.to_string())).unwrap_or_default();
+        to_change(&self.root, &Self::at(&LabPaths::picks(trial)), read)
+    }
+
+    /// Where the file at `path` is, for the system to open.
+    pub fn place(&self, path: &str) -> Result<std::path::PathBuf, String> {
+        self.root.file_path(&Self::at(path)).map_err(|why| why.to_string())
     }
 
     pub fn judged(&self, trial: &str) -> Vec<Judged> {

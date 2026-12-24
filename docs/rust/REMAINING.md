@@ -141,7 +141,6 @@ version yet"), so that nothing is left at the end that nobody was building. A sl
 | The reader's own page in the Library, a player's conversation in a match, a tool of a connected app | R7.10d and R7.3f |
 | A course studied, its exam and its copy; a replay added | R7.8i, `rust-work/r76b` |
 | Seminars recorded, learnt from and written out | `rust-work/r712` |
-| The lab: two books side by side, a trial's chapter kept | R7.8j, `rust-work/r710a-sync` |
 | "Start when you log in" | R6.8b with `rust-work/r68a` |
 | The ladder's own section, and agents together against one | `rust-work/r713` |
 | Any answer of Ai's on a phone or a tablet, Sleep there, and what else only the desk's window hands the app | R7.8h, `rust-work/r67b-apps` |

@@ -997,6 +997,53 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "ai::recheck",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTuning.kt",
+        &[
+            "private fun AiState.guideEntries(deckId: String): List<String> {",
+            "val entries = files.read(AiMemory.path(MemoryKind.GUIDE, deckId))?.let { AiMemory.parse(it).entries }.orEmpty()",
+            "if (entries.isEmpty()) return emptyList()",
+            "var ledger = Ledger.read(files.read(Ledger.path(deckId)))",
+            "if (deckId == h.builder.deckId && ledger.isNotEmpty()) {",
+            "val marked = Ledger.staleAgainst(",
+            "ledger, Ledger.fingerprint(h.builder.deck, h.builder.index::byId), library = h.effects.trust().library(deckCodes()),",
+            "also = setOf(Ledger.fingerprintV1(h.builder.deck)),",
+            "files.write(Ledger.path(deckId), Ledger.write(marked))",
+            "if (ledger.any { it.status == Proven.Status.STALE }) recheckGuide(deckId)",
+            "return Ledger.annotate(entries, ledger)",
+            "fun AiState.recheckGuide(deckId: String) {",
+            "val ledger = Ledger.read(files.read(Ledger.path(deckId)))",
+            "val print = Ledger.fingerprint(h.builder.deck, h.builder.index::byId)",
+            "val next = ledger.map entry@{ p ->",
+            "if (p.status != Proven.Status.STALE || p.proofs.any { it.deck.isNotEmpty() && it.tool !in Evidence.RERUNNABLE }) return@entry p",
+            "if (p.proofs.any { it.code.isNotEmpty() }) return@entry p",
+            "val again = mutableListOf<String>()",
+            "for (proof in p.proofs.filter { it.deck.isNotEmpty() }) again += withContext(Dispatchers.Default) { rerun(proof, deckId) } ?: return@entry p",
+            "val kept = p.proofs.filter { it.deck.isEmpty() }",
+            "val missing = Numbers.unsourced(",
+            "again + kept.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.excerpt },",
+            "bare = kept.filter { it.tool in Numbers.BARE_TOOLS }.map { it.excerpt },",
+            "val now = System.currentTimeMillis()",
+            "status = Proven.Status.CHECKED, checkedAt = now, note = \"\",",
+            "else it.copy(deck = print, at = now, library = if (it.library.isEmpty()) \"\" else Evidence.libraryOf(again.getOrElse(k++) { \"\" }).ifEmpty { it.library })",
+            "p.copy(status = Proven.Status.CONTRADICTED, checkedAt = now, note = \"the check now says: \" + again.joinToString(\" / \") { it.lines().firstOrNull { l -> Numbers.values(l).isNotEmpty() }.orEmpty().take(160) })",
+            "val held = if (!prefs.codeProofs) Evidence.codeOff(next) else next",
+            "if (held != ledger && deckId == h.builder.deckId) files.write(Ledger.path(deckId), Ledger.write(held))",
+            "AiCodeTools.restale(this@recheckGuide, deckId)",
+            "private suspend fun AiState.rerun(proof: Proof, deckId: String): String? {",
+            "val input = runCatching { Json.parseToJsonElement(proof.input).jsonObject }.getOrNull() ?: return null",
+            "val asked = when (proof.tool) {",
+            "\"hand_odds\" -> input[\"deck_id\"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() && it != deckId }?.let { input }",
+            "?: JsonObject(input + (\"deck_id\" to JsonPrimitive(deckId)))",
+            "\"expected_winrate\", \"matchup_matrix\" -> input",
+            "val name = input[\"name\"]?.jsonPrimitive?.contentOrNull ?: return null",
+            "val args = (input[\"args\"] as? JsonObject) ?: JsonObject(emptyMap())",
+            "val withDeck = if (\"deck\" in args) args else JsonObject(args + (\"deck\" to JsonPrimitive(deckId)))",
+            "runCatching { Instruments.run(name, withDeck, WorldSnapshot.of(h)).lines.joinToString(\"\\n\") }.getOrNull()",
+            "else -> host.run(Part.ToolUse(\"recheck-${System.nanoTime()}\", proof.tool, asked)).takeIf { !it.isError }?.content",
+        ],
+    ),
+    (
         "ai::review (what a lesson began from, what it changed, and each of its undoings) and ai::tune (Learn About You begun)",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiTuning.kt",
         &[
@@ -1070,5 +1117,5 @@ fn the_kotlin_lines_ai_s_setup_and_dialogs_are_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 959, "pinned lines were lost: {held}");
+    assert!(held >= 1000, "pinned lines were lost: {held}");
 }

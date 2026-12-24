@@ -1,21 +1,28 @@
 //! The harness lab on screen: its settings and the person's pick. The budget is what the person typed and nothing else's to
-//! change; a pick is one tap's, the sides never named, and nothing reaches the guide from here yet.
+//! change; a pick is one tap's, the sides never named, and a chapter reaches the guide by the person's own tap alone.
 
 mod common;
 
 use common::ai::{Made, called, open};
+use common::studies;
 use common::window::Window;
+use neue_core::ai::evidence::ledger;
 use neue_core::ai::lab::lab_judge::Pick;
 use neue_core::ai::lab::lab_log::{self, LabEvent};
 use neue_core::ai::lab::lab_trial::LabPaths;
+use neue_core::ai::report::book::guide_book;
 use neue_core::ai::{ai_settings, ai_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::json::{Element, parse};
 use neue_core::kotlinx;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::LabPrefs;
 use neue_pages::builder::Form;
+use neue_pages::lab::{self as harness, Labs};
+use neue_pages::menus::Ask;
 use neue_pages::shell::PageId;
-use serde_json::Value;
+use neue_store::decks;
+use serde_json::{Value, json};
 
 const TALL: (Form, (i32, i32), f32) = (Form::Desk, (1920, 2400), 1.0);
 const RUN: &str = "settings:lab:run";
@@ -67,6 +74,7 @@ fn runs(w: &mut Window) {
 
 fn shown() -> (Window, Made) {
     let (mut w, made) = open(TALL);
+    studies::lab(&mut w);
     runs(&mut w);
     (w, made)
 }
@@ -171,6 +179,8 @@ fn picks(w: &Window) -> Vec<Pick> {
     kotlinx::decode(&text, &LabPaths::JSON).expect("picks")
 }
 
+/// The made-up trial's deck's own guide.
+const GUIDE: &str = "ai/guides/made-up.book.json";
 const COMPARE: &str = "settings:lab:compare:paper";
 
 #[test]
@@ -181,8 +191,6 @@ fn a_pair_is_picked_by_one_tap_and_its_ways_are_never_named() {
     assert!(w.says("Which book teaches better?") && w.says("Pair 1") && w.mentions("2 to compare."));
     let over: Vec<String> = w.said().into_iter().skip_while(|said| said != "Which book teaches better?").collect();
     assert!(!over.iter().any(|said| said.contains("baseline") || said.contains("short")), "{over:?}");
-    w.click("ai:lab:read");
-    assert!(w.mentions("Reading two books side by side"));
     w.click("ai:lab:reads:left");
     w.click("ai:lab:why");
     w.typed("Clearer");
@@ -204,10 +212,11 @@ fn a_pair_is_picked_by_one_tap_and_its_ways_are_never_named() {
     // The books chosen offer the chapters their runs wrote, never the one they were handed.
     until(&mut w, |w| called(w, "ai:lab:keep:").len() == 4);
     assert!(!w.says("The old start"));
+    // Its deck is no deck here: nothing is written, and the dialog says why.
     let keep = called(&w, "ai:lab:keep:")[0].clone();
     w.click(&keep);
-    assert!(w.mentions("A trial's chapter in your guide"));
-    assert_eq!(kept(&w, "lab/kept.jsonl"), None, "nothing reaches the guide yet");
+    assert!(w.says("The deck is gone."), "{:?}", w.said());
+    assert_eq!((kept(&w, "lab/kept.jsonl"), kept(&w, GUIDE)), (None, None));
     w.click("ai:lab:close");
     assert!(!w.has(COMPARE) && w.says("picked \u{b7} paper \u{b7} pair 1 \u{b7} a book chosen"));
 }
@@ -228,7 +237,7 @@ fn a_chapter_kept_already_says_so() {
     let mut w = asked("lab-picked");
     w.click(COMPARE);
     assert!(w.says("Pair 2") && w.mentions("1 to compare."));
-    assert_eq!(called(&w, "ai:lab:keep:"), ["ai:lab:keep:01-short:Going second, short"]);
+    assert_eq!(called(&w, "ai:lab:keep:"), ["ai:lab:keep:01-short:c1"]);
     assert!(w.has("ai:lab:undo:01-short:What to side") && w.says("Kept"));
 }
 
@@ -243,4 +252,150 @@ fn a_run_that_does_not_count_makes_no_pair() {
     runs(&mut w);
     until(&mut w, |w| w.says("Trial paper"));
     assert!(w.mentions(": 1 pairs of books"), "{:?}", w.said());
+}
+
+/// The made-up trial's deck kept, and the trial made of it as it is.
+fn with_deck(w: &Window) {
+    let (deck, cards) = (w.hands.app.builder.deck.clone(), w.hands.app.builder.cards.clone());
+    let print = ledger::fingerprint(&deck, Some(&|id| cards.by_id(id)));
+    let library = w.hands.app.library.as_ref().expect("a library");
+    decks::save(library, "made-up", "Lanterns", &deck, None, "", 1).expect("kept");
+    for path in ["lab/trials/paper/trial.json", "lab/trials/paper/snapshot.json"] {
+        let text = kept(w, path).expect("the trial");
+        write(w, path, &text.replacen('{', &format!("{{\"deckPrint\": \"{print}\", "), 1));
+    }
+}
+
+fn chapters(w: &Window) -> Vec<String> {
+    let book = guide_book::read(kept(w, GUIDE).as_deref()).expect("a guide");
+    book.chapters.into_iter().map(|c| c.title).collect()
+}
+
+#[test]
+fn a_chapter_is_put_in_the_guide_and_taken_out_by_the_persons_own_tap() {
+    let mut w = asked("lab");
+    with_deck(&w);
+    let own = r#"{"title": "Lanterns", "chapters": [{"id": "mine", "title": "Mine", "summary": "Kept."}]}"#;
+    write(&w, GUIDE, own);
+    w.click(COMPARE);
+    w.click("ai:lab:right");
+    until(&mut w, |w| called(w, "ai:lab:keep:").len() == 2);
+    let keep = called(&w, "ai:lab:keep:")[0].clone();
+    w.click(&keep);
+    until(&mut w, |w| !called(w, "ai:lab:undo:").is_empty());
+    assert!(w.says("Kept"), "{:?}", w.said());
+    assert_eq!(chapters(&w).len(), 2, "{:?}", chapters(&w));
+    let undo = called(&w, "ai:lab:undo:")[0].clone();
+    // What the person wrote in it since is never lost.
+    let was = kept(&w, GUIDE).expect("the guide");
+    let title = undo.rsplit(':').next().expect("a title").to_string();
+    let theirs = was.replace(&format!("\"{title}\""), &format!("\"{title}!\""));
+    write(&w, GUIDE, &theirs);
+    w.click(&undo);
+    assert!(w.mentions("since you kept it: Undo would lose that"), "{:?}", w.said());
+    assert_eq!(kept(&w, GUIDE), Some(theirs));
+    write(&w, GUIDE, &was);
+    w.click(&undo);
+    until(&mut w, |w| called(w, "ai:lab:undo:").is_empty());
+    assert_eq!(chapters(&w), ["Mine"]);
+    assert!(!w.mentions("since you kept it"), "what was said goes with it");
+}
+
+#[test]
+fn a_pairs_books_are_opened_side_by_side_with_nothing_that_names_them() {
+    let mut w = asked("lab");
+    w.click(COMPARE);
+    w.asked();
+    w.click("ai:lab:read");
+    // Asked for again while they are made, once is enough.
+    w.click("ai:lab:read");
+    let mut shown = Vec::new();
+    for _ in 0..2_000 {
+        w.settled();
+        shown.extend(w.asked());
+        if !shown.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let [Ask::Show(page)] = &shown[..] else { panic!("{} asked: {:?}", shown.len(), w.said()) };
+    assert!(page.ends_with("lab/pick/paper-0/index.html"), "{page:?}");
+    let read = |name: &str| kept(&w, &format!("lab/pick/paper-0/{name}.html")).expect("a page");
+    let (left, right, index) = (read("left"), read("right"), read("index"));
+    assert!(index.contains("Left") && index.contains("Right") && !index.contains("baseline"));
+    assert!(left != right && [&left, &right].iter().all(|page| !page.contains("The old start")), "their own alone");
+    assert!(left.contains("Going second") && right.contains("Going second"));
+    // A book that is gone is said in the dialog.
+    let gone = "lab/trials/paper/runs/00-baseline/book.json";
+    write(&w, gone, "{");
+    w.click("ai:lab:read");
+    assert!(w.says("The left book is missing.") || w.says("The right book is missing."), "{:?}", w.said());
+}
+
+#[test]
+fn a_trial_that_runs_is_stopped_from_settings() {
+    let (mut w, _) = shown();
+    assert!(!w.has("settings:lab:stop"));
+    w.hands.app.with(|labs: &mut Labs, _| labs.as_if = true);
+    w.settled();
+    assert!(w.has("settings:lab:stop"), "shown as it begins");
+    w.click("settings:lab:stop");
+    w.hands.app.with(|labs: &mut Labs, _| labs.as_if = false);
+    w.settled();
+    assert!(!w.has("settings:lab:stop") && w.says("Nothing running"));
+}
+
+// ---- desk_lab, Claude's one door at the desk -----------------------------------------------------------------------------
+
+fn desk(w: &mut Window, input: &Value) -> Result<String, String> {
+    let Ok(Element::Object(input)) = parse(&input.to_string()) else { panic!("an object") };
+    harness::desk::run(&mut w.hands.app, &input)
+}
+
+#[test]
+fn claude_at_the_desk_judges_blind_and_never_picks_or_allows() {
+    let mut w = asked("lab");
+    let before = lab(&w);
+    let mut asks = |input: Value| desk(&mut w, &input);
+    let refused = asks(json!({"op": "pick", "trial": "paper"})).expect_err("no such op");
+    assert!(refused.starts_with("No op pick"), "{refused}");
+    let status = asks(json!({"op": "status"})).expect("said");
+    assert!(status.starts_with("Lab: nothing running") && status.contains("kai has not allowed trials"), "{status}");
+    assert!(asks(json!({"op": "variants"})).expect("said").starts_with("baseline"));
+    let trials = asks(json!({"op": "trials"})).expect("said");
+    assert!(
+        trials.contains("paper \u{b7} baseline against short \u{b7} 2 pairs") && trials.contains("4 of 4 runs counted")
+    );
+    let why = asks(json!({"op": "start", "trial": "paper"})).expect_err("not allowed");
+    assert!(why.contains("kai has not allowed trials"), "{why}");
+    assert_eq!(asks(json!({"op": "stop"})).expect("said"), "Nothing of the lab is running.");
+    // The measures are not read while a reading is owed, and no arm is named before the verdict.
+    let owed = asks(json!({"op": "results", "trial": "paper"})).expect_err("owed");
+    assert!(owed.starts_with("Your blind readings of trial paper are still owed"), "{owed}");
+    let next = asks(json!({"op": "judge_next", "trial": "paper"})).expect("a pair");
+    assert!(next.starts_with("Trial paper, pair 0, reading 1 of 2.") && next.contains("===== RIGHT ====="));
+    assert!(!next.contains("00-") && !next.contains("01-"), "{next}");
+    let judge = |pair: i32, ask: i32| json!({"op": "judge", "trial": "paper", "pair": pair, "ask": ask, "teaches": "left", "reads": "tie", "why": "Clearer"});
+    let why = asks(judge(1, 1)).expect_err("another is owed");
+    assert_eq!(why, "The reading owed is pair 0, ask 1: judge what judge_next handed over, in its order.");
+    let kept = asks(judge(0, 1)).expect("kept");
+    assert!(kept.contains("Left was ") && kept.contains("baseline") && kept.contains("short"), "{kept}");
+    // The measures read, no more is judged of it; and nothing is decided without the person's pick.
+    let results = asks(json!({"op": "results", "trial": "paper", "unblind": true})).expect("read");
+    assert!(results.contains("Runs:\n00 baseline (pair 0): done"), "{results}");
+    for asked in [judge(0, 2), json!({"op": "judge_next", "trial": "paper"})] {
+        let why = asks(asked).expect_err("no longer blind");
+        assert!(why.starts_with("You read trial paper's measures"), "{why}");
+    }
+    let adopt =
+        json!({"op": "decide", "trial": "paper", "variant": "short", "decision": "adopt", "evidence": "It is."});
+    assert!(asks(adopt).expect_err("no pick").starts_with("Not written: "));
+    assert_eq!(asks(json!({"op": "results", "trial": "gone"})).expect_err("none"), "No trial gone.");
+    assert_eq!((kept_picks(&w), lab(&w)), ("[]".to_string(), before), "the person's alone");
+    w.hands.app.android = true;
+    assert_eq!(desk(&mut w, &json!({"op": "status"})).expect_err("a desk's"), "The harness lab is the desk's alone.");
+}
+
+fn kept_picks(w: &Window) -> String {
+    kept(w, "lab/trials/paper/picks.json").expect("picks")
 }

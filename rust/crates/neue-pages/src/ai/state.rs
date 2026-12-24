@@ -32,6 +32,7 @@ use super::in_world::InWorld;
 use super::joined;
 use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
+use super::recheck;
 use super::review::Lesson;
 use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Problem, Run, Told, Work};
@@ -552,6 +553,8 @@ impl AiState {
         if let Some(deck) = app.builder.deck_id.clone() {
             // A ledger that cannot be read now is looked at again with the next message.
             let _ = helpers::restale(app, &deck);
+            // Nor with a number of another deck's as this one's: it is worked out again out of sight.
+            recheck::marked(app, &deck);
         }
         let id = session.id.clone();
         self.answers_on = Some((connection.id.clone(), connection.model.clone()));

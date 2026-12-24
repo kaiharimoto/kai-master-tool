@@ -17,7 +17,9 @@ use neue_core::kotlin;
 use neue_core::kotlinx;
 
 use super::bench::Bench;
+use super::files::Files;
 use super::{Labs, names, run, stored, table};
+use crate::reader::shelf;
 use crate::shell::App;
 use crate::study::halt::held;
 use crate::tools;
@@ -52,14 +54,24 @@ fn asked(chapter: &Chapter, had: Option<&Chapter>) -> Result<Object, String> {
     Ok(input)
 }
 
+/// `adoptable(trial, run)`.
+pub(super) fn adoptable(files: &Files, trial: &str, run: &str) -> Vec<Chapter> {
+    let (Some(snap), Some(book)) = (files.snapshot(trial), files.book(trial, run)) else { return Vec::new() };
+    lab_start::added(guide_book::read(snap.book.as_deref()).as_ref(), &book)
+}
+
 impl Bench {
     /// The guide written, only while it is still `text`; whether it was.
-    fn writes_guide(app: &App, path: &str, text: Option<&str>, book: &GuideBook) -> Result<bool, String> {
-        if tools::read_file(app, path).as_deref() != text {
-            return Ok(false);
+    fn writes_guide(app: &mut App, path: &str, text: Option<&str>, book: &GuideBook) -> Result<bool, String> {
+        let written = guide_book::write(book).map_err(|why| why.what)?;
+        let kept = app.books.with(|| {
+            let same = tools::read_file(app, path).as_deref() == text;
+            if same { tools::write_file(app, path, &written).map(|()| true) } else { Ok(false) }
+        })?;
+        if kept {
+            shelf::changed(app);
         }
-        tools::write_file(app, path, &guide_book::write(book).map_err(|why| why.what)?)?;
-        Ok(true)
+        Ok(kept)
     }
 }
 
@@ -67,9 +79,7 @@ impl Labs {
     /// `adoptable(trial, run)`: the chapters `run` wrote that its starting book did not have.
     #[must_use]
     pub fn adoptable(&self, trial: &str, run: &str) -> Vec<Chapter> {
-        let Some(files) = self.bench.as_ref().map(|b| &b.files) else { return Vec::new() };
-        let (Some(snap), Some(book)) = (files.snapshot(trial), files.book(trial, run)) else { return Vec::new() };
-        lab_start::added(guide_book::read(snap.book.as_deref()).as_ref(), &book)
+        self.bench.as_ref().map(|b| adoptable(&b.files, trial, run)).unwrap_or_default()
     }
 
     /// `kept()`: the trials' chapters the person kept, and undid, in order.
