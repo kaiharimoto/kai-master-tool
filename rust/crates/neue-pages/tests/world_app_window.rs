@@ -668,7 +668,8 @@ fn an_app_s_lines_are_worked_as_every_field_is_and_one_that_is_live_tells_its_ap
         let name = of(&w, "field", id);
         w.works_as_a_field(&name);
     }
-    assert!(heard(&mut w).iter().any(|e| e.contains("told") && e.contains("reed pond")));
+    // At most eight times a second: of letters typed one upon another the first is told (the rest: B339).
+    assert!(heard(&mut w).contains(&"told change \"r\"".to_string()));
 }
 
 #[test]
