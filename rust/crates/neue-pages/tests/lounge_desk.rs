@@ -312,6 +312,17 @@ fn a_token_is_kept_and_taken_away(t: &mut Table, secrets: &Secrets) {
 }
 
 #[test]
+fn its_dialog_does_not_open_it_without_a_passcode() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    let secrets = Secrets::new(t.window.hands.app.folder.clone().unwrap(), None);
+    center::opened_by(&mut t.window.hands.app, Box::new(Door::default()), secrets);
+    t.click("duel:bar:new");
+    t.click("duel:setup:where:3");
+    let open = t.window.hands.page.presses().into_iter().find(|(press, _)| press.name == "loungedesk:open").unwrap().0;
+    assert!(open.off && open.reason.as_deref() == Some("Set a passcode first"));
+}
+
+#[test]
 fn it_is_set_up_in_the_settings() {
     let mut t = Table::bare(Form::Desk, (1920, 2400), 1.0);
     let door = Door::default();
@@ -370,6 +381,10 @@ fn it_is_set_up_in_the_settings() {
     std::thread::sleep(Duration::from_millis(5_100));
     t.window.settled();
     assert!(t.window.says("Install cloudflared") || !cfg!(target_os = "linux"), "{:?}", t.window.said());
+    if cfg!(target_os = "linux") {
+        t.window.click("settings:lounge:install");
+        assert!(matches!(t.window.hands.app.asked.pop(), Some(Ask::Copy { text, .. }) if text.contains("cloudflared")));
+    }
     door.0.lock().unwrap().studio = false;
 
     // Tested before it is open, it says so; open, its own door is known.
@@ -379,13 +394,31 @@ fn it_is_set_up_in_the_settings() {
     assert_eq!(door.0.lock().unwrap().opened, [(47380, true)]);
     assert_eq!(client(&t).member().unwrap().nick, "Host");
     let line = door.0.lock().unwrap().tunnel.as_ref().unwrap().0.clone();
+    let tunnel = |t: &mut Table, said: &str| {
+        line(said);
+        tick(t);
+        center(t).tunnel.clone().unwrap_or_default()
+    };
+    assert_eq!(tunnel(&mut t, "2026 ERR no way out"), "Connecting\u{2026} (no way out)");
+    for refused in ["2026 ERR Unauthorized: Failed to get tunnel", "Invalid tunnel secret"] {
+        assert_eq!(tunnel(&mut t, "2026 ERR no way out"), "Connecting\u{2026} (no way out)");
+        assert_eq!(tunnel(&mut t, refused), "Cloudflare refused the token: paste it again");
+    }
     line("INF Registered tunnel connection connIndex=0");
     line("INF nothing for the person");
     tick(&mut t);
     assert_eq!(center(&t).tunnel.as_deref(), Some("Connected: friends can come in at https://duel.example"));
     t.window.click("settings:lounge:test");
-    until(&mut t, "the check", |t| center(t).check.is_some());
+    // While it runs it is said to, with no second one to begin; its end is drawn as it comes.
+    assert!(t.window.says("Testing") && !t.window.has("settings:lounge:test"), "{:?}", t.window.said());
+    let begun = Instant::now();
+    while center(&t).check.is_none() {
+        assert!(begun.elapsed() < Duration::from_secs(20), "the check never came");
+        std::thread::sleep(Duration::from_millis(5));
+        t.window.hands.dispatch(Input::Tick);
+    }
     assert!(t.window.says("Reached") && t.window.says("Friends can reach this Lounge at https://duel.example."));
+    assert!(tunnel(&mut t, "2026 ERR one of four went").starts_with("Connected"), "one line of four is no end");
     let ended = door.0.lock().unwrap().tunnel.as_ref().unwrap().1.clone();
     ended(1);
     tick(&mut t);
