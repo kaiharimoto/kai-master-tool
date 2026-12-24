@@ -8,6 +8,7 @@ $Kotlin = Resolve-Path $Kotlin; $Rust = Resolve-Path $Rust
 $folder = "$env:LOCALAPPDATA\NeueMasterTool"
 $exe = "$folder\NeueMasterTool.exe"
 $data = "$env:APPDATA\NeueMasterTool"
+$rustData = "$env:APPDATA\NeueRsPreview"
 $work = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\switch"
 
 function Say($words) { Write-Host $words; Add-Content $Report "- $words" }
@@ -74,7 +75,7 @@ function Check($version, $isKotlin, $what) {
 # One of the Kotlin app's own scripts, with the trial's paths in place of the runner's, run as the app runs it.
 function Run-Script($name, $new, $kept, $version, $from) {
   $text = Get-Content -Raw "$Scripts\$name"
-  $text = $text.Replace('@DIR@\@IMAGE@.exe', $exe).Replace('@DIR@\new.msi', $new).Replace('@DIR@\kept.msi', $kept).Replace('@DIR@', "$work")
+  $text = $text.Replace('@DIR@\alive.json', "$rustData\operator\alive.json").Replace('@DIR@\@IMAGE@.exe', $exe).Replace('@DIR@\new.msi', $new).Replace('@DIR@\kept.msi', $kept).Replace('@DIR@', "$work")
   $text = $text.Replace('@IMAGE@', 'NeueMasterTool').Replace('9.9.9', $version).Replace('9.9.8', $from)
   Set-Content -NoNewline -Encoding ascii "$work\$name" $text
   $run = Start-Process cmd -ArgumentList '/c', "$work\$name" -WindowStyle Hidden -PassThru
@@ -114,13 +115,26 @@ $ended = Install $Kotlin '/passive' 'back'
 if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended on the way back" }
 Check $old $true 'The Kotlin app back over it, by its installer alone'
 
-# The operator's update: until the Rust app says it is alive as Kotlin does, the script itself puts the Kotlin app back.
-Run-Script 'update.cmd' $Rust $Kotlin $new $old
-Get-Content "$work\update.log" | ForEach-Object { Say "the update's log: ``$_``" }
-$last = Get-Content "$work\update.log" | Select-Object -Last 1
-if ($last -match "alive $new") { Check $new $false 'The operator''s update, kept' }
-elseif ($last -match "rolled back $new to $old") { Check $old $true 'The operator''s update, put back since the new app did not say it was alive' }
-else { Fail "the operator's update ended with: $last" }
+# The operator's update. An app says it is alive only while the operator is on; until R8's wall is gone the Rust app says so in a
+# folder of its own, so that is where the script is sent to look. Silent, it is put back; heard, it is kept.
+function Operator($how) {
+  python "$PSScriptRoot\switch-operator.py" "$rustData\neue-rs-store.db" $how
+  if ($LASTEXITCODE -ne 0) { Fail "the operator could not be turned $how" }
+}
+function Update($how, $expected) {
+  Operator $how
+  Remove-Item "$work\update.log" -ErrorAction SilentlyContinue
+  Run-Script 'update.cmd' $Rust $Kotlin $new $old
+  Get-Content "$work\update.log" | ForEach-Object { Say "the update's log, the operator $how`: ``$_``" }
+  $last = Get-Content "$work\update.log" | Select-Object -Last 1
+  if ($last -notmatch $expected) { Fail "the operator's update, the operator $how, ended with: $last" }
+}
+Update 'off' "rolled back $new to $old"
+Check $old $true 'The operator''s update of an app that does not say it is alive, put back'
+Close-Neue
+Update 'on' "alive $new"
+Check $new $false 'The operator''s update of one that does, kept'
+Say "What it said: ``$(Get-Content "$rustData\operator\alive.json")``"
 Close-Neue
 
 # A failed install leaves the app that was there: the new installer cut short.

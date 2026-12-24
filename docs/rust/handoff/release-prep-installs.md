@@ -89,8 +89,12 @@ said, and New deck, an import or another deck leaves the edit on the builder.
 **Under way, 24 December.** Reviewer C has this branch to `4877688d` in `review/c`; `b0b8dc42` after it mends clippy. Merge `review/c`
 back once the lead has it. The switch trial's third run, 51508194202 on `f1078965`, passed on Windows, Linux,
 Android and the Apple silicon Mac, from Kotlin 1.3.2 to the Rust app and back, with made-up files as they were. The Intel Mac passed in the first run
-and had not ended in the third when this was written. The operator's unattended update is put back after 120 seconds on Windows and the Mac, since the
-Rust app does not say it is alive yet: that has to come before the switch. The trial holds a runner's clean machine and not a person's.
+and had not ended in the third when this was written. In those runs the operator's unattended update was put back
+after 120 seconds, since the app called itself 0.0.0. It now has the version it is packaged as (`NEUE_VERSION` when `neue-app` is built), and on
+Linux here it said `1.90.0` in `operator/alive.json` a second after it opened, its server open. The trial now runs that update twice, the operator
+off (put back) and on (kept): **not run yet**. Still to come before the switch: the quit file that holds Keep Neue running off
+(proposed to R6.8b's session), and `release-rust-preview.yml` could give `NEUE_VERSION` too.
+The trial holds a runner's clean machine and not a person's.
 
 This branch has the lead's batch `bab2efbe`, which holds reviewer C's joining of R7.10b. That commit does not compile (Chessy's words met the
 large letters' `sp`): `a98a4d67` mends it. The phone remote is joined to sync: a desk takes its phones' letters in after each, a letter or an answer

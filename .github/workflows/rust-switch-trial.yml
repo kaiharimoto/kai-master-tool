@@ -3,7 +3,8 @@
 # Macs, Linux and an Android emulator, with made-up data. It releases nothing: the installers are kept as artifacts.
 #
 # The Rust program in them still keeps to a data folder of its own (the wall in neue-profile), so nobody's decks are opened by
-# one of these builds, and the operator's update is expected to be put back until the Rust app says it is alive as Kotlin does.
+# one of these builds. On Windows and the Macs the operator's update runs twice: put back where the new app does not say it is
+# alive, and kept where it does.
 name: Try the switch to the Rust app
 
 on:
@@ -116,7 +117,7 @@ jobs:
       - name: Build the app
         working-directory: rust
         run: |
-          cargo build --locked --release --package neue-app
+          NEUE_VERSION="$VERSION" cargo build --locked --release --package neue-app
           cargo xtask exchange --write "$RUNNER_TEMP/exchange"
 
       - name: Package it
