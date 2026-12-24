@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::window::Window;
@@ -10,11 +11,12 @@ use neue_core::ai::chat::{self, AiSession, ChatTurn, ToolResult, ToolUse};
 use neue_core::ai::course::replay_library;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::RunProfile;
-use neue_core::ai::playbook::playbook::{self, Kind, Play, Playbook};
+use neue_core::ai::evidence::evidence::Source;
+use neue_core::ai::playbook::playbook::{self, Check, Kind, Play, Playbook};
 use neue_core::json::{Element, parse};
 use neue_pages::builder::Form;
 use neue_pages::shell::App;
-use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
+use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Drafting, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Caller, Host, Study};
 
 const HOUR: i64 = 3_600_000;
@@ -854,4 +856,136 @@ fn notes_are_taken_added_to_and_held_to_their_sections_by_the_step_whose_they_ar
     assert_eq!(kept.summary, "Took notes on replay 1");
     let blank = asked_by(&mut w, studying(None), "replay_notes", r#"{"replay":1,"notes":"  "}"#);
     assert!(blank.is_error, "{}", blank.content);
+}
+
+/// A Heavy Swarm unit's draft, as a list of what it was handed.
+#[derive(Default)]
+struct Unit(Mutex<Vec<String>>, String);
+
+impl Drafting for Unit {
+    fn deck(&self) -> &str {
+        &self.1
+    }
+    fn overlay(&self, stored: &Playbook) -> Playbook {
+        let own = Play::new("principle-90", Kind::Principle, "Its own draft");
+        Playbook { entries: stored.entries.iter().cloned().chain([own]).collect(), ..stored.clone() }
+    }
+    fn drafted(&self, _: &Playbook, after: &Playbook, changed: &[String], _: &[Source]) -> Result<(), String> {
+        let titles = changed.iter().filter_map(|id| after.entry(id)).map(|p| format!("drafted {}", p.title));
+        self.0.lock().expect("held").extend(titles);
+        Ok(())
+    }
+    fn ran(&self, p: &Play, (ok, verdict, _): (bool, &str, &str), _: Option<Check>, _: i64) -> Result<(), String> {
+        self.0.lock().expect("held").push(format!("ran {} {ok} {verdict}", p.id));
+        Ok(())
+    }
+    fn saw(&self, ids: &[String], stored: &Playbook) {
+        let kept = ids.iter().filter(|id| stored.entry(id).is_some()).map(|id| format!("saw {id}"));
+        self.0.lock().expect("held").extend(kept);
+    }
+}
+
+/// Crews that have this unit at work.
+struct Studies(Arc<Unit>);
+
+impl Crews for Studies {
+    fn unit(&self, _: &App, crew: &str) -> Option<Arc<dyn Drafting>> {
+        (crew == "swarm-1").then(|| self.0.clone() as Arc<dyn Drafting>)
+    }
+    fn profile_of(&self, conversation: &str) -> Option<RunProfile> {
+        NoCrews.profile_of(conversation)
+    }
+    fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>> {
+        NoCrews.before_root_tool(conversation)
+    }
+    fn claims_of(&self, agent: &Agent) -> Vec<Claim> {
+        NoCrews.claims_of(agent)
+    }
+    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
+        NoCrews.ask(agent, tool, title, detail)
+    }
+    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
+        NoCrews.snapshot(app, tool, needs)
+    }
+    fn outside_of(&self, app: &App, crew: &str, task: &str) -> Vec<String> {
+        NoCrews.outside_of(app, crew, task)
+    }
+    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<(), String> {
+        NoCrews.read(crew, task, read)
+    }
+    fn wrote(
+        &mut self,
+        app: &App,
+        by: Wrote<'_>,
+        tool: &str,
+        summary: &str,
+        before: &Before,
+        book: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        NoCrews.wrote(app, by, tool, summary, before, book)
+    }
+    fn wrote_unsure(
+        &mut self,
+        app: &App,
+        by: Wrote<'_>,
+        tool: &str,
+        summary: &str,
+        before: &Before,
+        book: Option<&BookWrite>,
+    ) -> Result<(), String> {
+        NoCrews.wrote_unsure(app, by, tool, summary, before, book)
+    }
+}
+
+/// `AiLearn.run`'s half for a unit: it reads what is kept with its own drafts on top, its writes are drafts and the playbook stays
+/// as it is, and it keeps to its deck.
+#[test]
+fn a_heavy_swarm_unit_writes_drafts_and_never_the_playbook() {
+    let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
+    neue_pages::library::save_builder(&mut w.hands.app).expect("the deck is kept");
+    let deck = w.hands.app.builder.deck_id.clone().expect("a deck");
+    let kept =
+        Playbook { entries: vec![Play::new("principle-1", Kind::Principle, "Kept")], next: 2, ..Playbook::new(&deck) };
+    let before = playbook::write(&kept).expect("written");
+    put(&w, &format!("ai/playbooks/{deck}.json"), &before);
+    let unit = Arc::new(Unit(Mutex::default(), deck.clone()));
+    let own = unit.clone();
+    w.hands.app.with(|host: &mut Host, _| host.crews = Box::new(Studies(own)));
+    let caller = || {
+        let agent = Agent {
+            crew: "swarm-1".into(),
+            task: "t1".into(),
+            role: neue_core::ai::crew::agent_role::named(Some("worker")).expect("a role"),
+            mode: chat::MODE_CHAT.into(),
+            connection: None,
+            turns: Vec::new(),
+        };
+        Caller { agent: Some(agent), ..Caller::default() }
+    };
+    let mut ask = |tool: &str, input: &str| asked_by(&mut w, caller, tool, input);
+    let found = ask("playbook_search", "{}");
+    assert!(found.content.contains("Its own draft") && found.content.contains("Kept"), "{}", found.content);
+    let one = |kind: &str, title: &str| {
+        format!(
+            r#"{{"op":"add","entry":{{"kind":"{kind}","title":"{title}","body":"Hold it for their starter, and never for their second monster.","situation":"They open.","choice":"Hold it.","why":"It stops more.","sources":["Ai's own study"]}}}}"#
+        )
+    };
+    let wrote = ask("playbook_write", &one("principle", "Hold the lantern"));
+    assert!(!wrote.is_error && wrote.content.contains("A draft for the advisor's Keep"), "{}", wrote.content);
+    for (tool, input, why) in [
+        ("playbook_write", one("decision", "Hold or play"), "cannot run its check yet"),
+        ("playbook_write", r#"{"op":"remove","id":"principle-1"}"#.to_string(), "left to the person and Sleep"),
+        ("playbook_read", r#"{"deck_id":"another","ids":["principle-1"]}"#.to_string(), " alone."),
+    ] {
+        let said = ask(tool, &input);
+        assert!(said.is_error && said.content.contains(why), "{}", said.content);
+    }
+    let ran = ask("playbook_check", r#"{"ids":["principle-90","line-7"]}"#);
+    assert!(!ran.is_error && ran.content.contains("No entry line-7."), "{}", ran.content);
+    assert_eq!(
+        *unit.0.lock().expect("held"),
+        ["saw principle-1", "drafted Hold the lantern", "ran principle-90 false unread"]
+    );
+    let now = w.hands.app.folder.clone().expect("a folder").read(&format!("ai/playbooks/{deck}.json")).expect("it");
+    assert_eq!(String::from_utf8(now).expect("text"), before, "the playbook is as it was");
 }
