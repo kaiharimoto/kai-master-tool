@@ -492,7 +492,7 @@ impl App {
             operator.follow(&mut self.host);
         }
         if let Some(guard) = &mut self.guard {
-            self.again |= self.host.start_again(guard, &memory::read());
+            self.again |= self.host.start_again(guard, memory::read);
         }
         if self.again {
             event_loop.exit();
@@ -929,7 +929,7 @@ mod tests {
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
-            "self.again |= self.host.start_again(guard, &memory::read());",
+            "self.again |= self.host.start_again(guard, memory::read);",
             "operator.follow(&mut self.host);",
         ] {
             assert_eq!(own().matches(line).count(), 1, "{line}");
