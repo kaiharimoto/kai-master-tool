@@ -48,10 +48,12 @@ missing=$(ldd "$exe" | grep 'not found' || true)
 say "every library the program needs is there"
 
 # Opened for the first time on a computer that has the Kotlin app's folder and not yet the preview's.
-apt-get install -y -q --no-install-recommends xvfb xauth > /dev/null
+apt-get install -y -q --no-install-recommends xvfb xauth procps > /dev/null
 library=$home/.local/share/neue-rs-preview/neue-rs-store.db
-env -u XDG_DATA_HOME HOME="$home" xvfb-run -a "$exe" > "$home/said.txt" 2>&1 &
+env -u XDG_DATA_HOME HOME="$home" timeout -k 5 90 xvfb-run -a "$exe" > "$home/said.txt" 2>&1 &
 for _ in $(seq 60); do [ -f "$library" ] && break; sleep 1; done
+sleep 5
+open=$(pgrep -f "^$exe" || true)
 pkill -f "^$exe" || true
 wait || true
 if [ ! -f "$library" ]; then
@@ -59,6 +61,7 @@ if [ ! -f "$library" ]; then
   ls -la "$home/.local/share"
   fail "the Rust app was opened and kept no library in a minute"
 fi
+[ -n "$open" ] || { cat "$home/said.txt"; fail "the Rust app kept its library and then closed by itself"; }
 [ "$(sums)" = "$before" ] || fail "opening the Rust app changed the data"
 say "The Rust app opened beside the Kotlin app's folder, and has a library of its own"
 
