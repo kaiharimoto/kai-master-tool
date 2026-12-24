@@ -451,12 +451,16 @@ pub struct Host {
     pub talk: Talk,
     /// The crews.
     pub crews: Box<dyn Crews>,
+    /// Which of the conversation's changes [`Host::talk`] has it as.
+    pub(crate) seen_at: u64,
     groups: Vec<Box<dyn Group>>,
     calls: Calls,
     running: Vec<Running>,
     /// What the person is asked, the oldest first; one at a time.
     asked: VecDeque<(u64, Asked)>,
     asks: u64,
+    /// Those of them that no tool asks (`AiState.ask`, called by a crew): who is told, and whether they still wait.
+    owed: Vec<(u64, Sender<bool>, Arc<AtomicBool>)>,
 }
 
 impl Held for Host {
@@ -496,12 +500,21 @@ impl Host {
         Host {
             talk: Talk::default(),
             crews: Box::new(NoCrews),
+            seen_at: 0,
             groups,
             calls: Calls::default(),
             running: Vec::new(),
             asked: VecDeque::new(),
             asks: 0,
+            owed: Vec::new(),
         }
+    }
+
+    /// `AiState.ask(Confirm(title, detail, action))` for one that is no tool: `to` is told what the person says. The card goes
+    /// unanswered once `gone` is set.
+    pub(crate) fn confirms(&mut self, app: &mut App, asked: Asked, to: Sender<bool>, gone: Arc<AtomicBool>) {
+        let id = self.ask(app, asked);
+        self.owed.push((id, to, gone));
     }
 
     /// One more group, tried before the others, so that it may stand in for one of theirs: what runs a model is given by
@@ -533,6 +546,14 @@ impl Host {
 
     /// The person's answer to the ask called `id`; to one that is gone, nothing.
     pub fn say(&mut self, app: &mut App, id: u64, said: Said) {
+        if let Some(at) = self.owed.iter().position(|(ask, ..)| *ask == id) {
+            self.asked.retain(|(ask, _)| *ask != id);
+            let (_, to, gone) = self.owed.remove(at);
+            if !gone.load(Ordering::Acquire) {
+                let _ = to.send(said == Said::Confirmed(true));
+            }
+            return;
+        }
         let Some(at) = self.running.iter().position(|r| matches!(&r.stage, Stage::Asks(ask, _) if *ask == id)) else {
             return;
         };
@@ -590,7 +611,11 @@ impl Host {
                 self.talk.tool = None;
             }
         }
-        !away.is_empty()
+        let given_up = |(_, _, gone): &(u64, Sender<bool>, Arc<AtomicBool>)| gone.load(Ordering::Acquire);
+        let (left, waits): (Vec<_>, Vec<_>) = std::mem::take(&mut self.owed).into_iter().partition(given_up);
+        self.owed = waits;
+        self.asked.retain(|(ask, _)| !left.iter().any(|(id, ..)| id == ask));
+        !away.is_empty() || !left.is_empty()
     }
 
     fn begin(&mut self, app: &mut App, call: ToolUse, caller: Caller, to: To, gone: Arc<AtomicBool>) {
