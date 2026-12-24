@@ -511,9 +511,10 @@ fn read_back(app: &mut App, from: kept_pages::From) {
 }
 
 /// The library that is open now is another than the window has shown: everything read from it, and what was owed let go of. A
-/// duel in play stays on its table.
+/// duel in play stays on its table; without one, the duel left in play there is on it.
 pub fn another_library(app: &mut App) {
-    read_back(app, kept_pages::From::Sync);
+    let plays = app.held::<Duels>().is_some() && app.with(|duels: &mut Duels, _| duels.beside_anothers());
+    read_back(app, if plays { kept_pages::From::Sync } else { kept_pages::From::Backup });
 }
 
 /// For a test: what is asked for from now on is done before it returns, by `clock`.
