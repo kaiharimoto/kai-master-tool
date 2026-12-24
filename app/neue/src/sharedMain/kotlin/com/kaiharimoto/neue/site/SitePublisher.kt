@@ -66,6 +66,12 @@ class SitePublisher(private val h: NeueHolders) {
 
     private val scope = Background.scope("the site", Dispatchers.Main)
 
+    /** What the site is reached by; a test puts its own. */
+    internal var client: () -> HttpClient = { HttpClientFactory.create() }
+
+    /** The decks deleted since the app opened: a guide of one never stays up, one on its way up when it was deleted too. */
+    private val gone = mutableSetOf<String>()
+
     /** Why nothing can be published yet, in words, or null when the site is set up. */
     val problem: String?
         get() = SitePublish.repoProblem(state.repo) ?: SitePublish.branchProblem(state.branch)
@@ -120,7 +126,7 @@ class SitePublisher(private val h: NeueHolders) {
         val markHash = Sha256.hex(mark.joinToString("\n") { (name, bytes) -> name + " " + Sha256.hex(bytes) })
         val names = listOf(SitePublish.PAGE) + if (markHash != s.assetsHash) SiteHead.ASSETS else emptyList()
         val ours = mark.associate { (name, bytes) -> name to blobSha(bytes) }
-        val http: HttpClient = HttpClientFactory.create()
+        val http = client()
         try {
             val there = names.associateWith { name ->
                 val r = http.get(SitePublish.contentsUrl(s.repo, name, s.branch)) { SitePublish.headers(token).forEach { (k, v) -> header(k, v) } }
@@ -186,11 +192,30 @@ class SitePublisher(private val h: NeueHolders) {
      * longer reach it to take it down.
      */
     fun forgetDeck(id: String) {
-        if (state.deck != id) return
-        if (ready) takeDown() else save(state.copy(deck = "", title = ""))
+        gone += id
+        if (asking == id) asking = null
+        // Whatever is under way is let finish: it may be this very guide going up.
+        if (working == null) downIfGone()
     }
 
-    private fun run(what: String, body: suspend () -> String) {
+    /**
+     * The guide that is up taken down when its deck is gone. Where it cannot be (no token, no network), the person is told, and
+     * Settings › Your site keeps its Take down: what is still up is never forgotten (B426).
+     */
+    private fun downIfGone() {
+        if (state.deck.isBlank() || state.deck !in gone) return
+        val title = state.title
+        val stillUp = "“$title” is still up on your site, though its deck is gone. Take it down in Settings › Your site."
+        problem?.let {
+            said = "$stillUp $it"
+            h.neue.note = Note("$stillUp $it", lastsMs = 12_000)
+            return
+        }
+        run("Taking it down…", failed = stillUp) { takeDownNow() }
+    }
+
+    /** [failed] is said first when, once it is over, the guide of a deck that is gone is still up. */
+    private fun run(what: String, failed: String? = null, body: suspend () -> String) {
         if (working != null) return
         working = what
         scope.launch {
@@ -204,9 +229,12 @@ class SitePublisher(private val h: NeueHolders) {
             } finally {
                 working = null
             }
-            said = words
-            h.neue.note = Note(words)
+            val out = if (failed != null && state.deck in gone) "$failed $words" else words
+            said = out
+            h.neue.note = Note(out, lastsMs = if (out == words) 6_000 else 12_000)
             refresh()
+            // Deleted while its guide went up; one that would not come down is not tried again by itself.
+            if (failed == null) downIfGone()
         }
     }
 
@@ -267,7 +295,7 @@ class SitePublisher(private val h: NeueHolders) {
         if (state.address.isNotBlank() || problem != null) return
         val token = SecretStore.get(SitePublish.TOKEN) ?: return
         val s = state
-        val http: HttpClient = HttpClientFactory.create()
+        val http = client()
         try {
             val cname = http.get(SitePublish.contentsUrl(s.repo, "CNAME", s.branch)) { SitePublish.headers(token).forEach { (k, v) -> header(k, v) } }
             if (cname.status.value == 200) {
@@ -285,7 +313,7 @@ class SitePublisher(private val h: NeueHolders) {
         problem?.let { return it }
         val token = SecretStore.get(SitePublish.TOKEN) ?: return "Save a token first (Settings › Your site)."
         val s = state
-        val http: HttpClient = HttpClientFactory.create()
+        val http = client()
         try {
             fun HttpRequestBuilder.signed() = SitePublish.headers(token).forEach { (k, v) -> header(k, v) }
             val there = http.get(SitePublish.contentsUrl(s.repo, path, s.branch)) { signed() }

@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.deckGone
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
@@ -16,7 +17,6 @@ import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.WorldCodec
 import androidx.compose.runtime.snapshotFlow
-import com.kaiharimoto.neue.versions.forgetVersions
 import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.first
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
@@ -59,7 +59,6 @@ import com.kaiharimoto.mastertool.core.deck.PlayChoice
 import com.kaiharimoto.mastertool.core.deck.RejectionReason
 import com.kaiharimoto.mastertool.core.duel.ai.Secrets
 import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.library.StartingDeck
 import com.kaiharimoto.mastertool.core.model.Attribute
 import com.kaiharimoto.mastertool.core.model.BanStatus
 import com.kaiharimoto.mastertool.core.model.Card
@@ -849,22 +848,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         val s = stored(id) ?: return fail("No deck $id.")
         if (OperatorDeckLaw.operating()) OperatorDeckLaw.deleting(h, id)?.let { return fail(it) }
         h.deps.deckRepository.delete(id)
-        if (neue.prefs.defaultDeckId == id || id in neue.prefs.covers) {
-            neue.update { it.copy(defaultDeckId = it.defaultDeckId?.takeIf { d -> d != id }, covers = it.covers - id) }
-        }
-        // Everything Ai learned about the deck goes with it: one list (W.1a, DeckLearning).
-        ai.forgetDeckLearning(id)
-        h.shootout.forgetDeck(id)
-        h.effects.forgetDeck(id)
-        if (h.mapperStarted) h.mapper.forgetDeck(id)
-        h.forgetVersions(id)
-        // A guide of it on the person's site comes down with it (§4φ): only ever down, never up.
-        h.site.forgetDeck(id)
-        if (state.deckId == id) {
-            val next = StartingDeck.pick(h.deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId)
-            if (next != null) state.load(next) else state.newDeck()
-        }
-        h.decksReload++
+        h.deckGone(id)
         return ok("Deleted “${s.entry.name}”.", "Deleted “${s.entry.name}”")
     }
 

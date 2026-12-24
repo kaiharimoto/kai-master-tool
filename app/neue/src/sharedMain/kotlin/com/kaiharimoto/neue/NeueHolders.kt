@@ -98,6 +98,11 @@ class NeueHolders(
     /** Only the desktop preview has a parent. Its navigation, gestures and focus belong to its own window. */
     internal val desktop: NeueHolders? = null,
 ) {
+    init {
+        // A deck deleted by way of its web is deleted as any other is; the phone preview shares the desk's webs.
+        if (desktop == null) webs.onDeckGone = { deckGone(it) }
+    }
+
     internal val phoneView: NeueHolders by lazy {
         check(desktop == null)
         NeueHolders(deps, builder, layout, neue.phoneState(), NeueDrag(builder), updates, art, shots, webs, prep, this)
