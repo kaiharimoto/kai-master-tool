@@ -13,8 +13,8 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use android_activity::input::{
-    ImeOptions, InputEvent, InputType, KeyAction, KeyEvent, MotionAction, MotionEvent, TextInputAction, TextInputState,
-    TextSpan, ToolType,
+    Axis, ImeOptions, InputEvent, InputType, KeyAction, KeyEvent, MotionAction, MotionEvent, TextInputAction,
+    TextInputState, TextSpan, ToolType,
 };
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use neue_core::companion::session::{RoundInstant, round_time};
@@ -23,6 +23,7 @@ use neue_core::motion::lean_pose::LeanPose;
 use neue_host::companion::Matches;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
+use neue_kit::text::Caret;
 use neue_kit::tokens::Look;
 use neue_pages::builder::Form;
 use neue_pages::companion::{Ask, Companion, Field, Page};
@@ -40,11 +41,13 @@ fn bytes(colour: Color) -> [u8; 4] {
 }
 
 use crate::asks::{self, Asks, what};
+use crate::buttons::{self, Buttons};
 use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
 use crate::handed::{self, Screen};
 use crate::log::{
     self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
+    say_walk,
 };
 use crate::panics::Provoked;
 use crate::{crashes, keys, platform, text};
@@ -75,6 +78,10 @@ fn now() -> i64 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Keys {
     Search,
+    /// A page's own, of one line or of several.
+    Page {
+        lines: bool,
+    },
     Palette,
     Dialog,
     Companion(Field),
@@ -96,8 +103,9 @@ impl Keys {
             Keys::Dialog | Keys::Companion(Field::FindDeck) => {
                 (text, TextInputAction::Done, ImeOptions::IME_FLAG_NO_FULLSCREEN)
             }
+            Keys::Page { lines: false } => (text, TextInputAction::Done, ImeOptions::IME_FLAG_NO_FULLSCREEN),
             // Many lines: the keyboard's Enter is a new one.
-            Keys::Companion(Field::Notes) => (
+            Keys::Page { lines: true } | Keys::Companion(Field::Notes) => (
                 text | InputType::TYPE_TEXT_FLAG_MULTI_LINE | InputType::TYPE_TEXT_FLAG_CAP_SENTENCES,
                 TextInputAction::None,
                 ImeOptions::IME_FLAG_NO_FULLSCREEN | ImeOptions::IME_FLAG_NO_ENTER_ACTION,
@@ -131,14 +139,14 @@ struct Shell {
     /// The field that had the keys at the last look, which the soft keyboard was asked for, and the text and the caret, in
     /// bytes, the input method was last known to hold.
     typing: Option<Keys>,
-    held: (String, usize),
+    held: (String, (usize, usize)),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
     tilting: bool,
     /// The soft keyboard as Java last said it.
     keyboard: i32,
     /// The mouse button held, while one is.
-    button: Option<desk::Button>,
+    buttons: Buttons,
     /// The deck's save last seen: changed and not yet saved.
     dirty: bool,
     /// The activity is gone: the loop ends.
@@ -173,7 +181,7 @@ pub fn run(app: &AndroidApp) {
         crashes::opened(root);
         say(CRASH, &crashes::journal_said());
     }
-    let fonts = match Fonts::new() {
+    let fonts = match Fonts::for_a_person() {
         Ok(fonts) => fonts,
         Err(why) => {
             say(START, &format!("the fonts did not load: {why}"));
@@ -211,14 +219,16 @@ pub fn run(app: &AndroidApp) {
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = env!("CARGO_PKG_VERSION").to_string();
     host.app.waker.bind(platform::wake);
+    host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     given(&mut host, root.as_ref());
+    let asks = Asks::after(host.app.folder.as_ref());
     let mut shell = Shell {
         app: app.clone(),
         host,
         root,
-        asks: Asks::default(),
+        asks,
         gl: None,
         target: None,
         surfaces: 0,
@@ -229,14 +239,16 @@ pub fn run(app: &AndroidApp) {
         said: String::new(),
         layouts: 0,
         typing: None,
-        held: (String::new(), 0),
+        held: (String::new(), (0, 0)),
         screen: None,
         tilting: false,
         keyboard: -1,
-        button: None,
+        buttons: Buttons::default(),
         dirty: false,
         gone: false,
     };
+    // `GameActivity` hands on a pointer's place alone unless it is asked for more.
+    app.enable_motion_axis(Axis::Vscroll);
     while !shell.gone {
         let timeout = shell.next_look();
         app.poll_events(Some(timeout), |event| shell.event(event));
@@ -369,12 +381,12 @@ impl Shell {
                 // Leaving the app saves the deck (`MainActivity.onStop`, touch swarm rec 5): a tablet is put down and
                 // killed in the background, and nothing warns.
                 self.save("the activity stopped");
-                self.host.keep_settings();
+                self.host.closing();
                 say(LIFE, &format!("stopped; deck main {}", self.host.app.builder.deck.main.len()));
             }
             MainEvent::Destroy => {
                 self.save("the activity is destroyed");
-                self.host.keep_settings();
+                self.host.closing();
                 say(LIFE, "destroyed");
                 self.gone = true;
             }
@@ -392,6 +404,9 @@ impl Shell {
         }
         if self.host.app.builder.search_focused {
             self.host.app.builder.let_go_of_search();
+            self.host.invalidate();
+        }
+        if self.host.companion.is_none() && self.host.shell.let_go_of_field(&mut self.host.app) {
             self.host.invalidate();
         }
         if let Some(open) = &mut self.host.companion
@@ -518,6 +533,16 @@ impl Shell {
                     self.host.dispatch(Input::Key("enter", false, false, false));
                     InputStatus::Handled
                 }
+                // A page's own field is ended as Enter ends it at a desk: the deck expected is added, and its share asked for.
+                InputEvent::TextAction(action) if matches!(self.typing, Some(Keys::Page { .. })) => {
+                    say(IME, &format!("the keyboard's own key: {action:?}; the page's field is done"));
+                    let done = self.measure().map(|_| self.host.dispatch(Input::Key("enter", false, false, false)));
+                    // A field Enter does nothing in, as the one that finds a deck, lets go (`ImeAction.Search`).
+                    if !done.is_some_and(|outcome| outcome.handled) {
+                        self.let_go_of_keys();
+                    }
+                    InputStatus::Handled
+                }
                 InputEvent::TextAction(action) => {
                     say(IME, &format!("the keyboard's own key: {action:?}; the field lets go"));
                     self.let_go_of_keys();
@@ -594,7 +619,7 @@ impl Shell {
             }
         }
         if let Some(name) = self.host.take_pressed() {
-            say(COMPANION, &format!("pressed {name}: {}", self.companion_said()));
+            say_walk(COMPANION, || format!("pressed {name}: {}", self.companion_said()));
         }
     }
 
@@ -609,14 +634,27 @@ impl Shell {
             MotionAction::HoverMove | MotionAction::Move => Input::Moved(x, y),
             MotionAction::HoverExit => Input::Left,
             MotionAction::Down | MotionAction::ButtonPress => {
-                let button = if buttons.secondary() { desk::Button::Secondary } else { desk::Button::Primary };
-                self.button = Some(button);
+                let Some(button) = self.buttons.pressed(buttons.secondary()) else { return InputStatus::Handled };
                 self.host.dispatch(Input::Moved(x, y));
                 Input::Pressed(x, y, button, shift)
             }
             MotionAction::Up | MotionAction::ButtonRelease => {
-                let Some(button) = self.button.take() else { return InputStatus::Handled };
+                let Some(button) = self.buttons.released() else { return InputStatus::Handled };
                 Input::Released(x, y, button)
+            }
+            MotionAction::Cancel => {
+                // The button is let go of without a click: kept, it would swallow the next one whole.
+                self.buttons.released();
+                let app = &mut self.host.app;
+                app.desk.cut_off(&mut app.builder);
+                self.host.invalidate();
+                Input::Left
+            }
+            MotionAction::Scroll => {
+                let up = pointer.axis_value(Axis::Vscroll);
+                let Some(wheel) = buttons::wheel(up, shift) else { return InputStatus::Unhandled };
+                self.host.dispatch(Input::Moved(x, y));
+                Input::Wheel(wheel)
             }
             _ => return InputStatus::Unhandled,
         };
@@ -636,10 +674,14 @@ impl Shell {
             }
             return InputStatus::Handled;
         }
+        let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
+        if key.action() == KeyAction::Up {
+            let outcome = self.host.dispatch(Input::LetGo(Some(name)));
+            return if outcome.handled { InputStatus::Handled } else { InputStatus::Unhandled };
+        }
         if key.action() != KeyAction::Down {
             return InputStatus::Unhandled;
         }
-        let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
         if self.measure().is_none() {
             return InputStatus::Unhandled;
         }
@@ -649,7 +691,7 @@ impl Shell {
             _ => Input::Again(name, ctrl, shift, alt),
         };
         let outcome = self.host.dispatch(input);
-        say(KEY, &format!("{name} ctrl {ctrl} shift {shift} alt {alt}: {outcome:?}"));
+        say_walk(KEY, || format!("{name} ctrl {ctrl} shift {shift} alt {alt}: {outcome:?}"));
         if outcome.handled { InputStatus::Handled } else { InputStatus::Unhandled }
     }
 
@@ -662,18 +704,18 @@ impl Shell {
     /// The input method's state: the search's whole text, and what of it is still composing.
     fn text(&mut self, state: &TextInputState) -> InputStatus {
         let composing = state.compose_region.and_then(|span| text::byte_span(&state.text, (span.start, span.end)));
-        say(
-            IME,
-            &format!(
+        say_walk(IME, || {
+            format!(
                 "state: text {:?} selection {}..{} composing {}",
                 state.text,
                 state.selection.start,
                 state.selection.end,
                 state.compose_region.map_or("none".to_owned(), |s| format!("{}..{}", s.start, s.end))
-            ),
-        );
+            )
+        });
         let caret = text::byte(&state.text, state.selection.end);
-        self.held = (state.text.clone(), caret);
+        let from = text::byte(&state.text, state.selection.start);
+        self.held = (state.text.clone(), (from.min(caret), from.max(caret)));
         if self.host.companion.is_some() {
             if !self.host.companion_typed(&state.text, caret, composing) {
                 say(IME, "the field keeps what it held");
@@ -683,7 +725,7 @@ impl Shell {
         if self.host.shell.field(&self.host.app).is_none() || self.measure().is_none() {
             return InputStatus::Handled;
         }
-        self.host.dispatch(Input::Query(&state.text));
+        self.host.written(&state.text, Caret { at: caret, from });
         if self.host.app.builder.search_focused && self.host.app.builder.composing != composing {
             self.host.app.builder.composing = composing;
             self.host.invalidate();
@@ -691,19 +733,23 @@ impl Shell {
         InputStatus::Handled
     }
 
-    /// The field with the keys, its text and its caret, in bytes.
-    fn keys(&self) -> Option<(Keys, &str, usize)> {
+    /// The field with the keys, its text and what is chosen of it, in bytes: from the caret to itself where nothing is.
+    fn keys(&mut self) -> Option<(Keys, &str, (usize, usize))> {
+        let caret = self.host.caret();
         if let Some(open) = &self.host.companion {
-            return open.field.map(|field| (Keys::Companion(field), open.text(), open.caret));
+            return open.field.map(|field| (Keys::Companion(field), open.text(), (open.caret, open.caret)));
         }
         let app = &self.host.app;
         let text = self.host.shell.field(app)?;
         let keys = match () {
             () if app.palette.is_some() => Keys::Palette,
             () if app.dialog_open() => Keys::Dialog,
+            () if !app.builder.search_focused => Keys::Page { lines: self.host.shell.many_lines() },
             () => Keys::Search,
         };
-        Some((keys, text, text.len()))
+        // The search's caret is always at its end.
+        let caret = caret.map_or((text.len(), text.len()), |c| (c.at.min(c.from), c.at.max(c.from)));
+        Some((keys, text, caret))
     }
 
     /// The soft keyboard asked for as a field takes the keys, and put away as it lets go; and the input method told what
@@ -721,14 +767,17 @@ impl Shell {
         if fresh {
             // The field's editor and its text, then the keyboard asked for outright: winit's way asks only implicitly,
             // which Android may decline (the trial).
-            let (kind, action, options) = keys.editor();
+            let (kind, action, mut options) = keys.editor();
+            // The keyboard reads its own key's work from the options alone (`EditorInfo.imeOptions`): the action by itself is
+            // for a key with words of the app's. Without it the key is a new line, which a field of one line drops (B322).
+            options.set_action(action);
             self.app.set_ime_editor_info(kind, action, options);
         }
         if fresh || (self.held.0.as_str(), self.held.1) != (text.as_str(), caret) {
-            let at = text::units(&text[..caret.min(text.len())]);
+            let unit = |byte: usize| text::units(&text[..byte.min(text.len())]);
             self.app.set_text_input_state(TextInputState {
                 text: text.clone(),
-                selection: TextSpan { start: at, end: at },
+                selection: TextSpan { start: unit(caret.0), end: unit(caret.1) },
                 compose_region: None,
             });
             self.held = (text, caret);
@@ -746,7 +795,7 @@ impl Shell {
         named(&mut self.host);
         if handed::take_companion() {
             self.host.open_companion();
-            say(COMPANION, &format!("opened by its shortcut: {}", self.companion_said()));
+            say_walk(COMPANION, || format!("opened by its shortcut: {}", self.companion_said()));
         }
         if let Some(pose) = handed::take_lean() {
             self.host.leaned(pose);
@@ -934,6 +983,10 @@ impl Shell {
         if let Err(why) = gl.present(target) {
             say(FRAME, &why);
         }
+        // The walk's alone: it says what is searched for, and counting the results is work for every frame.
+        if !log::is_watched() {
+            return;
+        }
         let s = &self.host.app.builder;
         let (shown, matched) = s.results();
         say(
@@ -968,12 +1021,17 @@ impl Shell {
     /// one line), so a layout is said in numbered lines of [`LAYOUT_LINE`] characters at most, and closed by a line
     /// with its form and the pool's cards a finger can still add, which the walk reads first.
     fn say_layout(&mut self, left: i32, top: i32) {
+        if !log::is_watched() {
+            return;
+        }
         let Some(laid) = self.host.laid() else { return };
         let page = &laid.placed;
         let mut names: BTreeSet<String> = BTreeSet::new();
         let mut parts = Vec::new();
-        for prefix in ["field:", "dock:", "action:", "menu:", "pool", "wheel:", "pane:", "card:", "c:", "s:", "shell:"]
-        {
+        for prefix in [
+            "field:", "dock:", "action:", "menu:", "pool", "wheel:", "pane:", "card:", "c:", "s:", "shell:", "prep:",
+            "place:",
+        ] {
             let pressed = page.presses().into_iter().filter(|(press, _)| press.name.starts_with(prefix));
             let pressed = pressed.map(|(press, r)| (press.name.clone(), r));
             for (name, r) in page.targets(prefix).into_iter().chain(pressed) {
@@ -1004,12 +1062,13 @@ impl Shell {
         addable.sort_unstable();
         let addable: Vec<String> = addable.iter().map(ToString::to_string).collect();
         let ends = format!(
-            "form {} page {}x{} at {},{}; addable={}",
+            "form {} page {}x{} at {},{}; keyboard {}; addable={}",
             state.form.name(),
             laid.size.0,
             laid.size.1,
             left,
             top,
+            self.host.app.ime,
             addable.join(",")
         );
         let whole = format!("{ends} {}", parts.join(" "));

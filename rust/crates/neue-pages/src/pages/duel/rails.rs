@@ -6,12 +6,13 @@ use neue_core::duel::state::{CardInst, DuelState};
 use neue_core::duel::text::words;
 use neue_core::duel::verbs::DuelVerb;
 use neue_core::input::desk_shortcuts::{self, DeskAction, DeskScope};
+use neue_core::kotlin;
 use neue_core::layout::duel_layout::CARD_RATIO;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use skia_safe::textlayout::TextAlign;
 
-use super::chrome::{action, chip, glyph, over, over_words};
+use super::chrome::{action, chip, glyph, key_of, over, over_words};
 use super::duels::{Aim, Duels};
 use super::marks;
 use super::table::{View, line_of};
@@ -28,6 +29,7 @@ pub(super) const BAND_TOP: f32 = 4.0;
 const AFTER: &str = "New duel starts another; Undo takes it back.";
 pub(super) const KEYS: &str = "duel:keys";
 pub(super) const DETACH: &str = "duel:detach:";
+pub(super) const SHORTCUT: &str = "duel:use:";
 pub(super) const FORGET: &str = "duel:ruling:";
 pub(super) const LIFT: &str = "duel:lock:";
 pub(super) const GO_ON: &str = "duel:ask:yes";
@@ -114,6 +116,9 @@ fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
             Node::column(kit.px(6.0), Bias::START, parts)
         }));
     }
+    if sees {
+        out.extend(shortcuts_of(v, inst.uid));
+    }
     if sees && inst.code != 0 {
         for r in v.duels.rulings.for_code(inst.code) {
             let said = Node::column(0, Bias::START, vec![kit.label("Ruling", false), kit.words(&r.text, false, false)]);
@@ -134,6 +139,31 @@ fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
     }
     if v.duels.attaching == Some(inst.uid) {
         out.push(kit.words("Now click the monster it goes under. Esc to stop.", false, true));
+    }
+    out
+}
+
+/// A card's written effects by their short names: what each needs, and why the rules refuse it now where they do.
+fn shortcuts_of(v: &View<'_>, uid: i32) -> Vec<Node> {
+    let kit = v.kit;
+    let options = v.duels.options(uid);
+    if options.is_empty() {
+        return Vec::new();
+    }
+    let key = key_of(DeskAction::DuelShortcut);
+    let mut out = vec![kit.label(&format!("Shortcut \u{b7} {}", options.len()), false)];
+    for (i, o) in options.iter().enumerate() {
+        if o.legal {
+            let words = if o.verified { o.label.clone() } else { format!("{} \u{b7} unverified", o.label) };
+            let key = key.as_deref().filter(|_| i == 0);
+            out.push(chip(kit, format!("{SHORTCUT}{i}"), &words, key, false, true));
+        } else {
+            let why = o.why.as_deref().unwrap_or("not now");
+            out.push(line_of(kit, &format!("{}: {why} \u{b7} by hand: Activate", o.label), false, true, 2));
+        }
+        if !kotlin::is_blank(&o.needs) {
+            out.push(kit.nu_text(&o.needs, Role::Label, kit.colors.quiet, Some(2), TextAlign::Left));
+        }
     }
     out
 }
@@ -277,6 +307,11 @@ pub(super) fn over_bar(kit: &Kit, networked: bool, s: &DuelState, end: (Option<i
 pub(super) fn chose(app: &mut App, duels: &mut Duels, name: &str) -> bool {
     if let Some(uid) = name.strip_prefix(DETACH).and_then(|n| n.parse().ok()) {
         duels.verb(app, uid, DuelVerb::Detach, Aim::default());
+    } else if let Some(i) = name.strip_prefix(SHORTCUT).and_then(|n| n.parse::<usize>().ok()) {
+        let used = duels.reading(app).and_then(|uid| Some((uid, duels.options(uid).get(i)?.effect.clone())));
+        if let Some((uid, effect)) = used {
+            duels.use_shortcut(app, uid, Some(&effect));
+        }
     } else if let Some(id) = name.strip_prefix(FORGET) {
         duels.forget_ruling(id);
     } else if let Some(id) = name.strip_prefix(LIFT).and_then(|n| n.parse().ok()) {

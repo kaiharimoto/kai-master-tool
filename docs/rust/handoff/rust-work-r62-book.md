@@ -5,7 +5,7 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
 - **Done.** The files, each held by one Kotlin wrote (lane `duel-stores`): `duel/ladder.json` by `ladder::decode`,
   `duel/puzzles/*.json` by `map_puzzle::decode`, and in `effects/mapper/<deck>/` the library by `board_library::decode`, the run
   by `mapper::decode_run`, the starter table by `mapper_files::decode_starters`, the presets by `mapper_files::decode_presets`
-  and the suite by `stress_suite::decode`: what `xtask/src/stores.txt` is to name once its list is on the lead's branch. A kept
+  and the suite by `stress_suite::decode`: as `xtask/src/stores.txt` now names them. A kept
   line made again (lane `mapper-replay`). The holder, `neue-pages/src/mapper/`: every run of `Mappers.kt` on a thread of its own.
 - **The page**, `neue-pages/src/pages/mapper/`: the library at its densities and as a map, the weights, the board and the
   starters, held to 14 of the studio's pictures (`fixtures/ui/mapper/`, whose `effects/` are the studio's own scripts compiled).
@@ -13,9 +13,10 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
   "Compare with…", "Search the ratios" and simulated series (`mapper/series.rs`), which Siding's "Play them out" uses too.
   28 pictures now (`stress/` and `puzzles/` beside `effects/` are what the studio made for them).
 - **A kept line** opens on the duel's page as an unsaved replay, and *Teach Ai* keeps one that still plays, with its proof.
-- **The Effects app** (`Alt 8`, `pages/effects/`, holder `effects/`) stands on World's page alone until R7.6 brings the desktop:
-  `pages/effects/mod.rs`'s `body` is what a window of it draws. The library, the open deck's cards to write with the cost, a
-  warning accepted or taken back, "Effect as code" beside a card in the builder and the duel. Every ask says it is R7.8's.
+- **The Effects app** (`Alt 8`, `pages/effects/`, holder `effects/`) is a window of World's desktop: `pages/effects/mod.rs`'s
+  `Program`, which `pages/world` holds and hands its presses and its typing. The library, the open deck's cards to write with the cost, a
+  warning accepted or taken back, "Effect as code" beside a card in the builder and the duel, and in the card opened large, which the
+  shell now draws over every page. Every ask says it is R7.8's.
   Its files' readers: `effects/asked.json` and `played.json` by `Shelf::read`, `effects/<card>.review.json` by
   `FxReview::decode`, `effects/goldfish/<deck>.json` by `GoldfishDoc::read`, `duel/combos/<deck>.json` by `ComboBook::read`.
 - **The goldfish** (`effects/goldfish.rs`, `pages/effects/{goldfish,target}.rs`): boards made and edited, a run with its Stop, a
@@ -28,8 +29,7 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
   Python: `NEUE_TRAINER_PYTHON=<python> cargo test --release -p neue-prior --test whole -- --nocapture`.
 - **Held to Kotlin's source**: `neue-lanes/tests/mapper_pins.rs` (1,077 lines of the 21 files outside `:core`) and
   `duel_words.rs`, which now reads every sentence of this slice too.
-- **Next.** Nothing of the slice: it is with its reviewer. `stores.txt` once `release-prep/installs` is on the lead's
-  branch: the readers are named above.
+- **Next.** Nothing of the slice: it is with its reviewer.
 - **Checks.** `mapper_runs` for the holder, `mapper`, `mapper_tabs`, `training` and `mapper_shots` for the page; `effects`,
   `goldfish` and `effects_shots` for the Effects app; both lanes with their wrong ports; coverage and stale.
 - **Decisions.** A library that changed on disk while a run went on is put together with the run's, and one that stopped
@@ -56,9 +56,9 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
   own file, 2,153 of them. 816 got past at the last count (947 and 207 never reached before the tests they showed the need of,
   715 and 101 after). Most of what is left is a style, a default, a number of the page's layout, or the words of a fault.
   One was a fault of ours: a series that was stopped played its match on to the end. It ends between two moves now.
-- **Left out.** Everything Ai does here (R7.8): writing an effect, `mapper_*` and `train_*`. The Effects app stands on
-  World's page until the desktop (R7.6b) takes `pages/effects/mod.rs`'s `body`. "Effect as code" in the card opened large.
-  A combo's "Write its cards" (R7.3d).
+- **Left out.** Everything Ai does here (R7.8): writing an effect, `mapper_*` and `train_*`. A combo's "Write its cards" (R7.3d).
+- **Found as the Effects app moved into its window**: a window as large as the desktop has a line round it that ours cut off,
+  over the page's bar and the taskbar. The desktop is no longer clipped, as Kotlin's is not.
 - **For whoever sits Ai at the table (R7.8)**: Kotlin's `SearchSeat.stop()` has no caller. What should call it is the page left,
   a replay or another duel opened, and the app closing; here the search is let go of at each.
 

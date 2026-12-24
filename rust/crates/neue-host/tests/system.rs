@@ -2,14 +2,17 @@
 //! what it was asked and is answered by hand.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use neue_host::system::{Answer, Opens, Pasted, Saves, System, is_page};
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
+use neue_kit::text::Caret;
 use neue_pages::art_crop::ArtCrop;
+use neue_pages::desk::Input;
 use neue_pages::menus::{Ask, From};
+use neue_pages::reader::shelf::Books;
 use neue_pages::shell::PageId;
 use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
@@ -19,6 +22,7 @@ use neue_profile::DataRoot;
 struct Asked {
     said: Vec<String>,
     clipboard: Option<Result<Option<Pasted>, String>>,
+    words: Option<Result<Option<String>, String>>,
     refuses: bool,
     shown: usize,
 }
@@ -40,10 +44,24 @@ impl System for Toy {
     fn paste(&mut self) -> Result<Option<Pasted>, String> {
         self.0.borrow_mut().clipboard.take().unwrap_or(Ok(None))
     }
+    fn words(&mut self) -> Result<Option<String>, String> {
+        self.0.borrow_mut().words.take().unwrap_or(Ok(None))
+    }
     fn browse(&mut self, url: &str) -> Result<(), String> {
         let mut asked = self.0.borrow_mut();
         asked.said.push(format!("browse {url}"));
         if asked.refuses { Err("there is no browser".into()) } else { Ok(()) }
+    }
+    fn install(&mut self, file: &Path) -> Result<(), String> {
+        let mut asked = self.0.borrow_mut();
+        let name = file.file_name().expect("a file").to_string_lossy().into_owned();
+        asked.said.push(format!("install {name}"));
+        if asked.refuses { Err("there is no installer".into()) } else { Ok(()) }
+    }
+    fn show(&mut self, folder: &DataRoot, file: &str) -> Result<(), String> {
+        let page = folder.read(file).map_err(|why| why.to_string())?;
+        self.0.borrow_mut().said.push(format!("show {file}: {}", String::from_utf8_lossy(&page)));
+        Ok(())
     }
     fn reveal(&mut self, _folder: &DataRoot) -> Result<(), String> {
         let mut asked = self.0.borrow_mut();
@@ -294,4 +312,132 @@ fn words_with_nothing_to_say_are_copied_in_silence() {
     ask(&mut host, Ask::Copy { text: "a trace".into(), said: String::new() });
     assert_eq!(asked.borrow().said, ["copy a trace"]);
     assert_eq!(host.lay_out().expect("laid out").placed.readings().len(), before, "no note stands");
+}
+
+/// `B309`: the words of a field go to the clipboard, and the clipboard's into it.
+#[test]
+fn words_are_copied_out_of_a_field_and_pasted_into_it() {
+    let (mut host, asked) = scene();
+    let key = |host: &mut Host, key: &'static str| {
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        host.dispatch(Input::Key(key, true, false, false));
+        host.answer_asks();
+    };
+    key(&mut host, "k");
+    host.dispatch(Input::Typed("lantern"));
+    for of in ["a", "c"] {
+        key(&mut host, of);
+    }
+    assert_eq!(asked.borrow().said, ["copy lantern"]);
+    let field = |host: &Host| host.shell.field(&host.app).expect("the palette's").to_string();
+    asked.borrow_mut().words = Some(Ok(Some("marsh\r\nchoir\n".into())));
+    key(&mut host, "v");
+    assert_eq!(field(&host), "marsh choir", "in place of what was chosen");
+    // Nothing there, and one that will not be read.
+    key(&mut host, "v");
+    asked.borrow_mut().words = Some(Err("it is held".into()));
+    key(&mut host, "v");
+    assert_eq!(field(&host), "marsh choir");
+    assert!(says(&mut host, "The clipboard could not be read: it is held"));
+}
+
+#[test]
+fn a_guide_s_page_is_written_to_the_preview_s_folder_with_its_tuner_and_one_of_them_opened() {
+    let (mut host, asked) = scene();
+    let page =
+        |html: &str, tuner: bool| Ask::OpenGuide { html: html.into(), finish: Some("<p>Tune</p>".into()), tuner };
+    ask(&mut host, page("<p>One</p>", false));
+    assert!(asked.borrow().said.is_empty());
+    assert!(says(&mut host, "This window keeps nothing, so there is no page to open"));
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    host.app.folder = Some(root.clone());
+    ask(&mut host, page("<p>One</p>", false));
+    ask(&mut host, page("<p>Two</p>", true));
+    ask(&mut host, Ask::OpenGuide { html: "<p>Three</p>".into(), finish: None, tuner: true });
+    let shown = ["0/guide.html: <p>One</p>", "1/tuner.html: <p>Tune</p>", "2/guide.html: <p>Three</p>"];
+    assert_eq!(asked.borrow().said, shown.map(|page| format!("show guide-preview/{page}")));
+    // Both are there, and a later one took nothing from an earlier.
+    for (file, words) in
+        [("0/guide.html", "<p>One</p>"), ("0/tuner.html", "<p>Tune</p>"), ("1/guide.html", "<p>Two</p>")]
+    {
+        assert_eq!(root.read(&format!("guide-preview/{file}")).expect("the page"), words.as_bytes(), "{file}");
+    }
+}
+
+/// A fetcher that writes down what is wanted of it.
+struct Wants(Rc<RefCell<Vec<i32>>>);
+
+impl neue_host::Pictures for Wants {
+    fn may_ask(&self, _url: &str) -> bool {
+        true
+    }
+    fn want(&mut self, cards: Vec<(i32, String)>) {
+        *self.0.borrow_mut() = cards.into_iter().map(|(passcode, _)| passcode).collect();
+    }
+}
+
+/// A guide's file waits for the pictures of cards no page draws (`library.ensure`), and is told of those nobody can get.
+#[test]
+fn a_picture_something_being_made_waits_for_is_fetched_though_no_page_draws_it() {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    let mut loaded =
+        builder::load(&builder::Source::Scene(folder.display().to_string())).unwrap_or_else(|why| panic!("{why}"));
+    // One with an address, one with none, and neither with a picture here.
+    let mut cards = loaded.app.builder.cards.cards().to_vec();
+    let (with, none) = (900_009_001, 900_009_002);
+    for (id, url) in [(with, Some("https://pictures.invalid/a.jpg".to_string())), (none, None)] {
+        let mut card = cards[0].clone();
+        (card.id, card.name) = (neue_core::model::card::CardId(id), format!("Made-up Stranger {id}"));
+        (card.image_url_small, card.image_url) = (url, None);
+        cards.push(card);
+    }
+    loaded.app.builder.cards = std::sync::Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    let wanted = Rc::new(RefCell::new(Vec::new()));
+    let pictures: Box<dyn neue_host::Pictures> = Box::new(Wants(Rc::clone(&wanted)));
+    let mut host = Host::new(Fonts::new().expect("the fonts"), loaded, Some(pictures), Box::new(|_| {}));
+    host.set_window(1600, 900, 1.0);
+    host.lay_out();
+    assert!(!wanted.borrow().contains(&with), "nothing draws it");
+    host.app.faces.need(vec![with, none]);
+    assert_eq!(host.app.faces.owed(), [with, none]);
+    // Asked for as the window is next laid out, as the press that began it has it be.
+    host.set_window(1601, 900, 1.0);
+    host.lay_out();
+    assert!(wanted.borrow().contains(&with) && !wanted.borrow().contains(&none), "{:?}", wanted.borrow());
+    assert_eq!(host.app.faces.owed(), [with]);
+    host.picture(with, None);
+    host.lay_out();
+    assert!(host.app.faces.owed().is_empty() && !wanted.borrow().contains(&with));
+}
+
+#[test]
+fn artwork_is_chosen_by_its_kinds_and_handed_to_the_editor_that_asked() {
+    let (mut host, asked) = scene();
+    ask(&mut host, Ask::ChooseArt);
+    let kinds = r#"["png", "webp", "jpg", "jpeg", "html", "zip"]"#;
+    assert_eq!(asked.borrow().said, [format!("open Art: Choose artwork, HTML or an art pack {kinds}")]);
+    host.answered(Answer::Opened(Opens::Art, "dusk.png".into(), Ok(vec![1, 2, 3])));
+    let picked = host.app.with(|books: &mut Books, _| books.picked.take());
+    assert_eq!(picked, Some(("dusk.png".to_string(), vec![1, 2, 3])));
+}
+
+/// `B309`: an input method says all of a field and where its caret is, and is told where a hand has put it since.
+#[test]
+fn an_input_method_and_the_field_agree_on_the_caret() {
+    let (mut host, _asked) = scene();
+    assert_eq!(host.caret(), None, "nothing has the keys");
+    host.dispatch(Input::Key("k", true, false, false));
+    let at = |at: usize| Caret { at, from: at };
+    host.written("marsh choir", at(5));
+    assert_eq!(host.caret(), Some(at(5)));
+    host.dispatch(Input::Typed("y"));
+    assert_eq!(host.shell.field(&host.app), Some("marshy choir"));
+    // The same words, and some of them chosen.
+    host.written("marshy choir", Caret { at: 12, from: 7 });
+    assert_eq!(host.caret(), Some(Caret { at: 12, from: 7 }));
+    host.dispatch(Input::Key("left", false, false, false));
+    assert_eq!(host.caret(), Some(at(7)));
+    host.written("ab", at(9));
+    assert_eq!(host.caret(), Some(at(2)), "never past its end");
 }

@@ -1,6 +1,5 @@
-//! The Effects app (`EffectsApp.kt`, `Alt 8`): the library of written effects, what of the open deck to have written, and the
-//! goldfish on it. It is a window of Ai World's in Kotlin; the rest of that computer is not here yet, so it stands on World's
-//! page alone, and says so at its foot.
+//! The Effects app (`EffectsApp.kt`, `Alt 8`), a window of Ai World's: the library of written effects, what of the open deck to
+//! have written, and the goldfish on it. The desktop draws the window; what is in it and what a press on it does is here.
 //!
 //! Having an effect written is the person's own ask and Ai's work, which is not in this version (R7.8): every press that asks
 //! for it says that, and changes nothing.
@@ -11,23 +10,25 @@ mod library;
 mod target;
 
 use neue_core::duel::effects::goldfish::goldfish_browse::HandPick;
-use neue_core::input::back_chain::{BackFlags, Unwind};
-use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
+use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node};
 use neue_kit::tokens::tokens;
 
-use crate::desk::{Input, Outcome};
+use crate::desk::Input;
 use crate::effects::goldfish::GoldfishRuns;
 use crate::effects::{Effects, Tab, coverage};
 use crate::parts::{Writing, Wrote};
-use crate::shell::{App, Bar, Claim, Command, Drawn, Page, PageId, Room};
+use crate::shell::{App, Drawn, PageId};
+use crate::world::on_worlds;
 
 /// What every part of the page is drawn with.
 type Sheet<'a> = crate::pages::sheet::Sheet<'a, Effects>;
 
+/// What each of its own presses begins with, but the goldfish's and the coverage's.
+const OWN: &str = "effects:";
 const TAB: &str = "effects:tab:";
 const SCOPE: &str = "effects:scope";
 const CARD: &str = "effects:card:";
@@ -46,24 +47,24 @@ const WHY: &str = "effects:in:why:";
 /// How far in from the window's sides the app stands, in dp.
 const INSIDE: f32 = 16.0;
 /// The scrolling box.
-const BODY: &str = "scroll:effects";
+pub(super) const BODY: &str = "scroll:effects";
 
 /// `effectsSummary(h)`.
-fn summary(app: &App) -> String {
+pub(super) fn summary(app: &App) -> String {
     match app.held::<Effects>().map_or(0, |e| e.shelf().entries().len()) {
         0 => "No effects written yet".to_string(),
         n => format!("{n} card{} written as code", if n == 1 { "" } else { "s" }),
     }
 }
 
-/// `EffectsApp`: the window's body, as wide as its window.
-fn body(kit: &Kit, app: &App, writing: Option<&Writing>, room: Room) -> Node {
+/// `EffectsApp`: the window's body, `width` pixels wide.
+fn body(kit: &Kit, app: &App, writing: Option<&Writing>, width: i32) -> Node {
     let Some(sheet) = Sheet::of(kit, app, writing) else { return Node::space() };
     let e = sheet.m;
     let at = usize::from(e.pane.tab == Tab::Goldfish);
     let mut parts = vec![sheet.flush(sheet.choice_row(Some(at), &["Library", "Goldfish"], TAB))];
     match e.pane.tab {
-        Tab::Goldfish => parts.push(sheet.goldfish(room.width)),
+        Tab::Goldfish => parts.push(sheet.goldfish(width)),
         Tab::Library => {
             if !app.settings().ai.enabled {
                 parts.push(sheet.words("Ai is off: the library below is read, and nothing new can be asked for."));
@@ -75,12 +76,11 @@ fn body(kit: &Kit, app: &App, writing: Option<&Writing>, room: Room) -> Node {
             }
             let b = &app.builder.deck;
             if b.main.len() + b.extra.len() + b.side.len() > 0 {
-                parts.push(sheet.deck_section(room.width - 2 * kit.px(INSIDE)));
+                parts.push(sheet.deck_section(width - 2 * kit.px(INSIDE)));
                 // Two lines between the deck and the library, where a rule stood.
                 parts.push(sheet.gap(tokens().grid.line as f32));
             }
             parts.push(sheet.library_section());
-            parts.push(sheet.quiet("The rest of Ai World is not in this version yet. The app you have now has it."));
         }
     }
     let pad = kit.px(INSIDE);
@@ -88,10 +88,11 @@ fn body(kit: &Kit, app: &App, writing: Option<&Writing>, room: Room) -> Node {
     sheet.scrolled(column, BODY).outside(vec![Modifier::FillMaxWidth])
 }
 
-/// The page: what is being written on it.
+/// The program: what is being written in its window.
 #[derive(Default)]
-pub(super) struct EffectsPage {
-    writing: Option<Writing>,
+pub(super) struct Program {
+    /// The field that has the keys.
+    pub writing: Option<Writing>,
     /// The last result put on show and the hands last listed, brought into sight as each came.
     brought: (u32, Option<HandPick>),
 }
@@ -234,72 +235,33 @@ fn wrote(app: &mut App, writing: &mut Option<Writing>, input: &Input<'_>) -> boo
     true
 }
 
-/// The app on `tab`, from wherever it was asked for.
-fn show(app: &mut App, tab: Tab) {
+/// The app on `tab`, from wherever it was asked for (`Effects.show`).
+pub(super) fn show(app: &mut App, tab: Tab) {
     app.go(PageId::World, None);
+    on_worlds(app, |w, _| w.desk.open(&BuiltInApp::Effects.app()));
     app.with(|e: &mut Effects, _| e.pane.tab = tab);
 }
 
-impl Page for EffectsPage {
-    fn id(&self) -> PageId {
-        PageId::World
+/// Whether the press called `name` is of this window.
+pub(super) fn owns(name: &str) -> bool {
+    [OWN, goldfish::FISH, coverage::COVERAGE].iter().any(|own| name.starts_with(own))
+}
+
+impl Program {
+    /// The window's body, `width` pixels wide.
+    pub fn body(&self, kit: &Kit, app: &App, width: i32) -> Node {
+        body(kit, app, self.writing.as_ref(), width)
     }
 
-    fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
-        body(kit, app, self.writing.as_ref(), room)
-    }
-
-    fn bar<'a>(&'a self, _kit: &'a Kit, app: &'a App, _room: Room) -> Bar<'a> {
-        Bar::Claim(Claim { subject: Some("Effects".to_string()), detail: Some(summary(app)), ..Claim::default() })
-    }
-
-    fn phone_bar(&self, kit: &Kit, _app: &App, _room: f32) -> Option<Node> {
-        Some(kit.title("Effects", false))
-    }
-
-    fn commands(&self, _app: &App, here: bool) -> Vec<Command> {
-        let mut rows = vec![
-            Command::new("World", "New world", |app: &mut App| app.missing("\u{201c}New world\u{201d}")),
-            Command::new("World", "Goldfish: how often the open deck reaches an end board", |app: &mut App| {
-                show(app, Tab::Goldfish);
-            }),
-        ];
-        if here {
-            let label = "Effects: the written effects, and asking for more";
-            rows.push(Command::action("World", label, DeskAction::WorldAppEffects));
-        }
-        rows
-    }
-
-    fn open(&mut self, app: &mut App, _about: Option<&str>) {
+    /// Its window opened: nothing is being written in it, and only what comes from now on is brought into sight.
+    pub fn open(&mut self, app: &mut App) {
         self.writing = None;
         app.with(|e: &mut Effects, _| e.pane.whys = Vec::new());
         self.brought = app.with(|g: &mut GoldfishRuns, _| (g.reveal, g.picked));
     }
 
-    fn close(&mut self, _app: &mut App) {
-        self.writing = None;
-    }
-
-    fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
-        self.writing.as_ref().map(|w| w.field.text())
-    }
-
-    fn scope(&self, _app: &App, context: &mut DeskContext) {
-        context.on_world = true;
-    }
-
-    fn unwinds(&self, _app: &App, flags: &mut BackFlags) {
-        flags.focus = self.writing.is_some();
-    }
-
-    fn unwind(&mut self, _app: &mut App, what: Unwind) {
-        if what == Unwind::Focus {
-            self.writing = None;
-        }
-    }
-
-    fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+    /// The deck it reads and what it brings into sight, once drawn. Whether that changed what is drawn.
+    pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let mut changed = app.with(|e: &mut Effects, app| e.read_deck(app));
         changed |= app.with(|g: &mut GoldfishRuns, app| g.read_deck(app));
         if app.held::<Effects>().is_none_or(|e| e.pane.tab != Tab::Goldfish) {
@@ -315,29 +277,18 @@ impl Page for EffectsPage {
         changed
     }
 
-    fn input(&mut self, app: &mut App, _drawn: &Drawn<'_>, input: Input<'_>, _time: i64) -> Outcome {
-        match input {
-            Input::Pressed(..) if self.writing.take().is_some() => Outcome::done(),
-            _ if wrote(app, &mut self.writing, &input) => Outcome::done(),
-            _ => Outcome::default(),
-        }
+    /// Typing, and the editing keys, for its field. Whether they were its.
+    pub fn typed(&mut self, app: &mut App, input: &Input<'_>) -> bool {
+        wrote(app, &mut self.writing, input)
     }
 
-    fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    /// A press of its own.
+    pub fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) {
         self.writing = None;
         if name.starts_with(FIELD) {
             self.writing = Some(Writing::new(name, &kept(app, name).unwrap_or_default(), false));
-        } else if !chose(app, drawn, name) {
-            return Outcome::default();
+        } else {
+            chose(app, drawn, name);
         }
-        Outcome::done()
-    }
-
-    fn run(&mut self, app: &mut App, _drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
-        if action != DeskAction::WorldAppEffects {
-            return Outcome::default();
-        }
-        app.go(PageId::World, None);
-        Outcome::done()
     }
 }

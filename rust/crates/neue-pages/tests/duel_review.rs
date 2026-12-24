@@ -603,7 +603,7 @@ fn a_review_guesses_from_the_field_that_was_read() {
     let card = cards.iter_mut().find(|c| c.id.0 == trap).expect("a card of the deck");
     card.description =
         format!("(Quick Effect): You can discard this card; negate the activation. {}", card.description);
-    t.window.hands.app.builder.cards = std::sync::Arc::new(CardIndex::build(cards));
+    t.window.hands.app.builder.cards = CardIndex::build(cards).into();
     field_read(&mut t);
     t.click("duel:replay:review");
     until(&mut t, "the review", |t| !t.duel().reviewing());

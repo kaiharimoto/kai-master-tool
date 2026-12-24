@@ -24,7 +24,7 @@ pub fn effects(t: &Table) -> PathBuf {
 /// The bench's first deck against its second, at the first turn's Main Phase 1; `seed` deals it.
 pub fn dealt(seed: i64, form: Form, size: (i32, i32), density: f32) -> Table {
     let mut t = Table::bare(form, size, density);
-    t.window.hands.app.builder.cards = std::sync::Arc::new(CardIndex::build(fx_ref::cards()));
+    t.window.hands.app.builder.renew_pool(CardIndex::build(fx_ref::cards()));
     std::fs::create_dir_all(effects(&t)).expect("a folder");
     for script in fx_ref::all_scripts() {
         std::fs::write(effects(&t).join(format!("{}.json", script.card)), FxCodec::encode(&script)).expect("written");

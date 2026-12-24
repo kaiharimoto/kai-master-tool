@@ -9,12 +9,16 @@ use neue_core::duel::effects::goldfish::goldfish_browse::HandPick;
 use neue_core::duel::effects::goldfish::goldfish_result::{self, GoldfishDoc, GoldfishResult, HandEnd};
 use neue_core::duel::effects::goldfish::target_draft::{BoardPlace, NeedKind, Needed, TargetDraft};
 use neue_core::stored::generated::AiConnection;
+use neue_core::world::desk::app_ref::BuiltInApp;
+use neue_core::world::desk::desk_model::DeskOp;
 use neue_pages::effects::goldfish::{Editing, GoldfishRuns, Shown};
 use neue_pages::effects::{Effects, Shelf, Tab, goldfish_deck};
-use neue_pages::shell::App;
+use neue_pages::shell::{App, PageId};
+use neue_pages::world::Worlds;
 
 use super::decks::{DAY, Shot, folder_of, settle};
 use super::frame::Framed;
+use super::window::Window;
 
 /// The card the studio's end boards want on the field.
 const LANTERN: i32 = 900_000_001;
@@ -27,6 +31,25 @@ pub fn stock(app: &mut App, folder: &str) {
         let name = file.file_name().into_string().expect("a name");
         root.write(&format!("effects/{name}"), &std::fs::read(file.path()).expect("a script")).expect("written");
     }
+}
+
+/// World turned to, and the app's window open on its desktop, as large as that is.
+pub fn open(w: &mut Window) {
+    w.go(PageId::World);
+    on_the_desk(&mut w.hands.app);
+    w.settled();
+}
+
+/// Its window over World's desktop, as large as that is where there is more than one.
+fn on_the_desk(app: &mut App) {
+    let key = BuiltInApp::Effects.id().to_string();
+    let phone = app.builder.form.phone();
+    app.with(|worlds: &mut Worlds, _| {
+        worlds.desk.open(&BuiltInApp::Effects.app());
+        if !phone {
+            worlds.desk.apply(&DeskOp::ToggleMaximise { app: key, at: 0 });
+        }
+    });
 }
 
 /// The library read here and now.
@@ -48,7 +71,7 @@ pub fn connection() -> AiConnection {
 /// `studioEffects`.
 pub fn demo(app: &mut App, shot: &Shot) {
     let Some(how) = shot.arg("effects") else { return };
-    app.update_settings(|s| s.ai.connections = vec![connection()]);
+    app.update_settings(|s| (s.ai.enabled, s.ai.connections) = (true, vec![connection()]));
     // The note that the deck was saved has gone by the time the studio's picture is made.
     app.builder.toast = None;
     stock(app, "library");
@@ -112,9 +135,15 @@ fn fish(app: &mut App, how: &str) {
     app.with(|e: &mut Effects, _| e.pane.tab = Tab::Goldfish);
 }
 
-/// What the studio does once the goldfish is on show: a board opened, or a run seen through and its hands listed.
+/// What the studio does once World's page is on show: the app's window opened, and with the goldfish a board opened, or a run seen through and its hands listed.
 pub fn over_page(framed: &mut Framed, shot: &Shot) {
-    let Some(how) = shot.arg("effects").filter(|how| how.starts_with("goldfish")) else { return };
+    let Some(how) = shot.arg("effects") else { return };
+    settle(framed);
+    on_the_desk(&mut framed.app);
+    settle(framed);
+    if !how.starts_with("goldfish") {
+        return;
+    }
     while !framed.app.held::<GoldfishRuns>().is_some_and(GoldfishRuns::read) {
         std::thread::sleep(Duration::from_millis(2));
         settle(framed);

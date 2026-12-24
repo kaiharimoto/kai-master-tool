@@ -1,0 +1,283 @@
+//! `WorldSnapshot.kt`: the app as a world's scripts read it, taken once as a run starts. Plain values, so a script's thread
+//! reads them while the app goes on changing its own. A deck's combos, a goldfish's targets and the world's own files are
+//! read from the folder on that thread, when they are asked for.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use neue_core::cards::banlists::BanlistHistory;
+use neue_core::deck::deck_groups_codec;
+use neue_core::duel::ai::combos::{self, Combo, ComboBook};
+use neue_core::duel::effects::fx_library::FOLDER;
+use neue_core::duel::effects::fx_trust::FxTrust;
+use neue_core::duel::effects::goldfish::goldfish::{DESK_HANDS, PHONE_HANDS};
+use neue_core::duel::effects::goldfish::goldfish_result::{self, GoldfishDoc};
+use neue_core::duel::fork::{DuelFork, Source};
+use neue_core::duel::log::{DuelCodec, DuelGame};
+use neue_core::model::card::{Card, CardId, Format};
+use neue_core::model::deck::DeckEntry;
+use neue_core::prep::test_stats;
+use neue_core::search::card_filter::CardFilter;
+use neue_core::search::card_index::CardIndex;
+use neue_core::search::search_query::SearchScope;
+use neue_core::stored::generated::TestGame;
+use neue_core::world::goldfish_instrument::GoldfishHost;
+use neue_core::world::world_api::WorldHost;
+use neue_core::world::world_codec::safe;
+use neue_profile::DataRoot;
+use neue_script::Host;
+
+use crate::banlists::{self, Banlists};
+use crate::builder::Form;
+use crate::pages::duel::duels::Duels;
+use crate::pages::duel::store::CURRENT;
+use crate::prep::Prep;
+use crate::shell::App;
+use crate::webs::Webs;
+use crate::{effects, library};
+
+/// A folder of the app's own, as a script's `ygo.use` reaches it.
+#[derive(Debug, Clone)]
+pub(super) struct Mounted {
+    pub prefix: String,
+    pub dir: String,
+    /// The paths it lets a world read.
+    pub listed: Vec<String>,
+}
+
+/// `WorldSnapshot`.
+pub(super) struct WorldSnapshot {
+    index: Arc<CardIndex>,
+    open: Option<DeckEntry>,
+    library: Vec<DeckEntry>,
+    groups: HashMap<String, Vec<(String, Vec<i32>)>>,
+    games: Vec<TestGame>,
+    shares: Vec<(String, i32)>,
+    bans: [Option<BanlistHistory>; 2],
+    region: Format,
+    day: String,
+    fork: Fork,
+    root: Option<DataRoot>,
+    /// The world's own files, `world/<id>/files`.
+    files: Option<String>,
+    mounts: Vec<Mounted>,
+    phone: bool,
+}
+
+/// The pool shared with the scripts, copied once for as long as it stays the pool.
+#[derive(Default)]
+pub(super) struct SharedPool(Option<(Read, Arc<CardIndex>)>);
+
+/// Which reading of the pool it was: where it stands, how large it is, and how often one was read before it, since a new one may
+/// stand where the last did.
+type Read = (*const Card, usize, u64);
+
+impl SharedPool {
+    fn of(&mut self, cards: &CardIndex, loads: u64) -> Arc<CardIndex> {
+        let read = (cards.cards().as_ptr(), cards.size(), loads);
+        match &self.0 {
+            Some((was, pool)) if *was == read => Arc::clone(pool),
+            _ => {
+                let pool = Arc::new(cards.clone());
+                self.0 = Some((read, Arc::clone(&pool)));
+                pool
+            }
+        }
+    }
+}
+
+/// The app read now for a script of the world whose files are in `files`.
+pub(super) fn take(app: &mut App, pool: &mut SharedPool, files: Option<String>, mounts: Vec<Mounted>) -> Host {
+    for region in [Format::Tcg, Format::Ocg] {
+        if region == app.builder.format || app.held::<Banlists>().is_some_and(|b| b.of(region).is_some()) {
+            banlists::ask(app, region);
+        }
+    }
+    let bans = [Format::Tcg, Format::Ocg].map(|region| {
+        let lists = app.held::<Banlists>().and_then(|b| b.of(region));
+        lists.and_then(|l| l.history.as_deref().cloned())
+    });
+    let (stored, web) = app.with(|webs: &mut Webs, app| {
+        webs.follow(app);
+        let event = app.with(|prep: &mut Prep, _| prep.active().and_then(|e| e.web_id.clone()));
+        let web = event.and_then(|id| webs.library().webs.iter().find(|w| w.id == id).cloned());
+        (webs.saved().to_vec(), web)
+    });
+    let b = &app.builder;
+    let open_id = b.deck_id.clone().unwrap_or_else(|| "open".to_string());
+    let mut groups: HashMap<String, Vec<(String, Vec<i32>)>> = HashMap::new();
+    for deck in &stored {
+        groups.insert(deck.entry.id.clone(), named(&deck_groups_codec::read(deck.extended.as_ref())));
+    }
+    groups.insert(open_id.clone(), named(&b.groups));
+    let prep = app.held::<Prep>();
+    let mine = prep.and_then(Prep::active).and_then(|e| e.deck_id.clone());
+    let own = stored.iter().find(|d| Some(&d.entry.id) == mine.as_ref()).map(|d| d.entry.name.as_str());
+    // A real round is a match's result, and never a first game of practice.
+    let logged = prep.map(|p| p.doc().games.iter().filter(|g| g.round.is_none()).cloned().collect::<Vec<_>>());
+    let games = test_stats::mirrored(&logged.unwrap_or_default(), mine.as_deref(), &Vec::from_iter(own));
+    let open = (!b.deck.is_empty()).then(|| DeckEntry {
+        id: open_id,
+        name: b.name.clone(),
+        deck: b.deck.clone(),
+        created_at: 0,
+        updated_at: 0,
+        notes: String::new(),
+    });
+    Arc::new(WorldSnapshot {
+        index: pool.of(&b.cards, b.loads),
+        open,
+        library: stored.into_iter().map(|d| d.entry).collect(),
+        groups,
+        games,
+        shares: test_stats::field(web.as_ref().map_or(&[], |w| &w.entries)),
+        bans,
+        region: b.format,
+        day: b.today.clone(),
+        fork: fork(app),
+        root: app.folder.clone(),
+        files,
+        mounts,
+        phone: matches!(b.form, Form::Phone { .. }),
+    })
+}
+
+/// Each group's name and the cards in it, in the deck's own order.
+fn named(groups: &deck_groups_codec::StoredGroups) -> Vec<(String, Vec<i32>)> {
+    let g = &groups.groups;
+    let of = |id: &str| g.assignments.iter().filter(|(_, group)| group == id).map(|(card, _)| card.0).collect();
+    let mut out: Vec<(String, Vec<i32>)> = Vec::new();
+    for group in g.ordered() {
+        // Two groups of one name are one, the later's cards, as Kotlin's map has it.
+        match out.iter_mut().find(|(name, _)| *name == group.name) {
+            Some((_, cards)) => *cards = of(&group.id),
+            None => out.push((group.name.clone(), of(&group.id))),
+        }
+    }
+    out
+}
+
+/// The duel in play, for a script to fork. A table is this thread's alone, so its record is handed over as it would be
+/// written, and the script's thread makes of it the one thing a script is given: what the seat Ai would hold sees.
+struct Fork {
+    kept: Duel,
+    seat: i32,
+    knows: String,
+}
+
+enum Duel {
+    /// There is none, or it is two people's.
+    None,
+    /// The page's, as it stands.
+    Told(String),
+    /// The one left on disk, read when a script asks.
+    Left,
+}
+
+fn fork(app: &App) -> Fork {
+    let prefs = &app.settings().duel;
+    let kept = match app.held::<Duels>() {
+        Some(duels) if duels.networked() => Duel::None,
+        Some(duels) => duels
+            .game
+            .as_ref()
+            .and_then(|g| DuelCodec::encode(&g.record("", None, None, 0)).ok())
+            .map_or(Duel::None, Duel::Told),
+        None => Duel::Left,
+    };
+    Fork { kept, seat: prefs.ai_seat, knows: prefs.ai_knowledge.clone() }
+}
+
+impl WorldSnapshot {
+    fn text(&self, path: &str) -> Option<String> {
+        self.root.as_ref()?.read(path).ok().map(|bytes| neue_core::kotlin::decode_to_string(&bytes))
+    }
+}
+
+impl WorldHost for WorldSnapshot {
+    fn card_by_id(&self, id: i32) -> Option<&Card> {
+        self.index.by_id(CardId(id))
+    }
+    fn card_named(&self, name: &str) -> Option<&Card> {
+        self.index.by_name(name)
+    }
+    fn search(&self, query: &str, limit: i32) -> Vec<&Card> {
+        let limit = usize::try_from(limit).unwrap_or(0);
+        self.index.search(query, &CardFilter::default(), SearchScope::Names, limit, || false).cards
+    }
+    fn deck(&self, id: Option<&str>) -> Option<DeckEntry> {
+        match id {
+            None => self.open.clone(),
+            Some(id) => self.open.iter().chain(&self.library).find(|d| d.id == id).cloned(),
+        }
+    }
+    fn decks(&self) -> Vec<DeckEntry> {
+        self.library.clone()
+    }
+    fn pool(&self) -> &[Card] {
+        self.index.cards()
+    }
+    fn groups(&self, deck: &str) -> Vec<(String, Vec<i32>)> {
+        self.groups.get(deck).cloned().unwrap_or_default()
+    }
+    fn games(&self) -> Vec<TestGame> {
+        self.games.clone()
+    }
+    fn combos(&self, deck: &str) -> Vec<Combo> {
+        self.text(&format!("duel/{}", combos::path(deck))).map(|t| ComboBook::decode(&t).combos).unwrap_or_default()
+    }
+    fn field(&self, _: Option<&str>) -> Vec<(String, i32)> {
+        self.shares.clone()
+    }
+    fn file(&self, path: &str) -> Option<String> {
+        let safe = safe(path)?;
+        match self.mounts.iter().find(|m| safe.starts_with(&m.prefix)) {
+            Some(m) => {
+                let rel = &safe[m.prefix.len()..];
+                m.listed.iter().any(|l| l == rel).then(|| self.text(&format!("{}/{rel}", m.dir))).flatten()
+            }
+            None => self.text(&format!("{}/{safe}", self.files.as_deref()?)),
+        }
+    }
+    fn banlists(&self, region: Format) -> Option<&BanlistHistory> {
+        self.bans[usize::from(region == Format::Ocg)].as_ref()
+    }
+    fn format(&self) -> Format {
+        self.region
+    }
+    fn today(&self) -> Option<String> {
+        Some(self.day.clone())
+    }
+    fn now(&self) -> i64 {
+        library::now()
+    }
+    fn live_duel(&self) -> Option<Source> {
+        let text = match &self.fork.kept {
+            Duel::None => return None,
+            Duel::Told(text) => text.clone(),
+            Duel::Left => self.text(&format!("duel/{CURRENT}"))?,
+        };
+        let game = DuelGame::of(&DuelCodec::decode(&text)?).ok()?;
+        // A networked table's seats are two people's: its entries say so, on disk too.
+        if game.entries.iter().any(|e| e.by.as_ref().is_some_and(|by| by.net)) {
+            return None;
+        }
+        let seat = if game.state.solo { 0 } else { self.fork.seat };
+        DuelFork::source(&game, seat, &self.fork.knows).ok()
+    }
+    fn goldfish(&self) -> Option<&dyn GoldfishHost> {
+        Some(self)
+    }
+}
+
+impl GoldfishHost for WorldSnapshot {
+    fn trust(&self) -> FxTrust {
+        effects::trust(self.root.as_ref(), &self.index)
+    }
+    fn doc(&self, deck: &str) -> GoldfishDoc {
+        GoldfishDoc::decode(self.text(&format!("{FOLDER}/{}", goldfish_result::path(deck))).as_deref())
+    }
+    fn default_hands(&self) -> i32 {
+        if self.phone { PHONE_HANDS } else { DESK_HANDS }
+    }
+}

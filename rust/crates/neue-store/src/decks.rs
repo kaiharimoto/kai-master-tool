@@ -59,6 +59,15 @@ pub enum SaveError {
     Payload(json::EncodingError),
 }
 
+impl std::fmt::Display for SaveError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Sqlite(why) => write!(f, "{why}"),
+            Self::Payload(_) => write!(f, "a number kept with it cannot be written"),
+        }
+    }
+}
+
 impl From<rusqlite::Error> for SaveError {
     fn from(error: rusqlite::Error) -> Self {
         Self::Sqlite(error)

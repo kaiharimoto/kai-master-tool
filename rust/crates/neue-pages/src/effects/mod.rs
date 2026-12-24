@@ -45,8 +45,29 @@ fn text(root: &DataRoot, name: &str) -> Option<String> {
     String::from_utf8(root.read(&format!("{FOLDER}/{name}")).ok()?).ok()
 }
 
+/// The cards the files of the folder are for, in order, and those past the most it holds.
+fn listed(names: &[String]) -> (Vec<i32>, Vec<i32>) {
+    let mut cards = Vec::new();
+    for name in names {
+        let card = source_of(name).or_else(|| compiled_of(name)).or_else(|| review_of(name));
+        cards.extend(card.filter(|card| !cards.contains(card)));
+    }
+    fx_library::capped(&cards)
+}
+
+/// The cards the files of the folder are for, as many as a library holds.
+pub fn kept(names: &[String]) -> Vec<i32> {
+    listed(names).0
+}
+
 /// `readOne`: a card as the library holds it, checked against the pool.
-fn entry(root: &DataRoot, names: &[String], card: i32, pool: &CardIndex, canonical: &dyn Fn(i32) -> i32) -> FxEntry {
+pub fn entry(
+    root: &DataRoot,
+    names: &[String],
+    card: i32,
+    pool: &CardIndex,
+    canonical: &dyn Fn(i32) -> i32,
+) -> FxEntry {
     let there = |name: String| if names.contains(&name) { text(root, &name) } else { None };
     let mut entry = FxEntry::new(card);
     entry.source_hash = there(fx_library::js(card)).map(|source| FxCodec::short(&source));
@@ -86,12 +107,7 @@ impl Shelf {
         let Some(root) = root else { return Shelf::default() };
         let canonical = |code: i32| pool.by_id(CardId(code)).map_or(code, |c| c.id.0);
         let names = root.list(FOLDER).unwrap_or_default();
-        let mut cards = Vec::new();
-        for name in &names {
-            let card = source_of(name).or_else(|| compiled_of(name)).or_else(|| review_of(name));
-            cards.extend(card.filter(|card| !cards.contains(card)));
-        }
-        let (kept, over) = fx_library::capped(&cards);
+        let (kept, over) = listed(&names);
         let entries: Vec<(i32, FxEntry)> =
             kept.iter().map(|c| (*c, entry(root, &names, *c, pool, &canonical))).collect();
         let there = |name: &str| names.iter().any(|n| n == name);
@@ -147,16 +163,25 @@ impl Recipe {
 
     /// The kit. A card of the pool is read when it is first asked for.
     pub fn kit(&self) -> GoldfishKit {
+        GoldfishKit::shared(self.trust(), &self.pool)
+    }
+
+    /// What of the library is played by itself (`FxTrust`).
+    pub fn trust(&self) -> FxTrust {
         let index = self.pool.clone();
         let canonical = move |code: i32| index.by_id(CardId(code)).map_or(code, |c| c.id.0);
-        let trust = FxTrust::new(self.shelf.entries.clone(), self.shelf.played.clone(), Rc::new(canonical));
-        GoldfishKit::shared(trust, &self.pool)
+        FxTrust::new(self.shelf.entries.clone(), self.shelf.played.clone(), Rc::new(canonical))
     }
 }
 
 /// `goldfishKit()` for one search, the library read here.
 pub fn kit(root: Option<&DataRoot>, pool: &Arc<CardIndex>) -> GoldfishKit {
     Recipe::of(Arc::new(Shelf::read(root, pool)), pool.clone()).kit()
+}
+
+/// [`Recipe::trust`] of the library read here.
+pub fn trust(root: Option<&DataRoot>, pool: &Arc<CardIndex>) -> FxTrust {
+    Recipe::of(Arc::new(Shelf::read(root, pool)), pool.clone()).trust()
 }
 
 /// The Effects app's tabs (`EffectsTab`).

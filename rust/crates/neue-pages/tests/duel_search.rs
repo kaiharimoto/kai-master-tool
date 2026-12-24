@@ -9,11 +9,12 @@ use common::bench::{self, until};
 use common::table::{Table, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction};
-use neue_core::duel::effects::fx_engine::{self, First, FxMove, FxPlay};
+use neue_core::duel::effects::fx_engine::{self, Decision, First, FxMove, FxPlay};
 use neue_core::duel::effects::fx_state::FxTable;
 use neue_core::duel::effects::{fx_fold, fx_ref};
 use neue_core::duel::log::{DuelCodec, DuelGame};
 use neue_core::duel::provenance::Provenance;
+use neue_core::duel::search::deciders;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
@@ -146,9 +147,10 @@ fn the_dialog_sets_how_it_plays() {
     assert!(idle(&t));
     t.click("duel:bar:table");
     t.choose("Ai and combos\u{2026}");
-    for press in ["seat:0", "player:1", "knows:2", "strength:2", "pace:3", "itself", "draws"] {
+    for press in ["seat:0", "player:1", "knows:2", "strength:2", "pace:3", "itself:on"] {
         t.click(&format!("duel:ai:{press}"));
     }
+    t.click("duel:combo:draw:off");
     let duel = &t.window.hands.app.settings().duel;
     assert_eq!((duel.ai_seat, duel.ai_player.as_str(), duel.ai_knowledge.as_str()), (0, "search", "full"));
     assert_eq!((duel.ai_strength.as_str(), duel.ai_pace, duel.ai_plays, duel.auto_draw), ("max", 900, true, false));
@@ -287,7 +289,7 @@ fn it_throws_its_own_dice_and_goes_first_when_it_wins() {
         t.pass(500);
         while t.state().opening.as_ref().is_some_and(|o| o.winner.is_none()) {
             if t.state().opening.as_ref().is_some_and(|o| o.waits_on(0)) {
-                t.duels(|d, app| assert!(d.throw_dice(app, 0)));
+                t.duels(|d, app| assert!(d.throw_dice(app, 0, None)));
             }
             t.pass(1_500);
         }
@@ -323,10 +325,9 @@ fn a_library_with_nothing_in_it_is_enough_to_end_a_turn() {
     assert_eq!(results.len(), 1);
 }
 
-/// A choice of the person's inside one of its moves is the Shortcut window's to ask. Until that is here the move is left
-/// unmade, which is said, and the table is as it was: nothing is chosen for the person.
-#[test]
-fn a_choice_of_the_persons_is_never_made_for_them() {
+/// A table where one of the search's moves comes to a choice of the person's: its card is on the chain, to destroy the
+/// person's, whose own effect is then theirs to use or not. The search is at the first seat and the person at the second.
+fn asking() -> Table {
     let lane = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/parity/search-moves.json");
     let lane: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(lane).expect("the lane")).expect("JSON");
@@ -337,7 +338,6 @@ fn a_choice_of_the_persons_is_never_made_for_them() {
     let mut t = bench::desk(7);
     settled(&mut t, true);
     t.window.hands.app.update_settings(|s| s.duel.ai_seat = 0);
-    // Its card is on the chain already, to destroy the person's, whose own effect is then the person's to use or not.
     let game = DuelGame::of(&record).expect("a duel");
     let facts = fx_ref::facts();
     let book = fx_ref::book(&facts);
@@ -352,11 +352,150 @@ fn a_choice_of_the_persons_is_never_made_for_them() {
     t.duels(|d, _| (d.game, d.bottom) = (Some(linked), 1));
     assert_eq!(t.state().chain.len(), 1);
     t.duels(|d, app| assert!(d.pass(app)));
-    let was = t.log();
-    until(&mut t, "the question", |t| t.note().contains("the Shortcut window asks") && idle(t));
-    assert_eq!((t.log(), t.state().chain.len()), (was, 1), "the move is left unmade");
-    t.pass(2_000);
-    assert!(idle(&t), "and it is not asked again and again");
+    t
+}
+
+/// The question put to the person, once it stands.
+fn asked(t: &mut Table) {
+    until(t, "the question", |t| t.duel().choosing().is_some_and(|c| c.another));
+}
+
+/// A choice of the person's inside one of its moves is theirs to make, in the Shortcut window: until they do nothing moves,
+/// and their answer is the move's.
+#[test]
+fn a_choice_of_the_persons_is_asked_in_their_window() {
+    for (answer, used) in [("y", true), ("n", false)] {
+        let mut t = asking();
+        let was = t.log();
+        asked(&mut t);
+        let choosing = t.duel().choosing().expect("a question");
+        let Decision::YesNo { effect: Some(of), .. } = &choosing.question else { panic!("{choosing:?}") };
+        let (uid, chooser) = (of.uid, choosing.chooser());
+        assert_eq!((chooser, t.state().card(uid).map(|c| c.owner)), (1, Some(1)), "the person's own card's");
+        // It waits for as long as they think, and asks for no frame meanwhile.
+        t.pass(10_000);
+        assert_eq!(t.log(), was);
+        assert!(t.duel().search.thinking && t.duel().choosing().is_some());
+        let hands = &t.window.hands;
+        assert_eq!(hands.shell.wakes(&hands.app, hands.clock), None);
+        // Nothing of theirs is started over it, and a word said does not take it away.
+        let mine = t.hand(1).first().copied().unwrap_or(uid);
+        t.duels(|d, app| assert!(!d.use_shortcut(app, mine, None)));
+        assert!(t.note().contains("waits on your choice"), "{}", t.note());
+        t.duels(|d, app| d.say(app, "Let me see"));
+        assert!(t.duel().choosing().is_some_and(|c| c.another));
+        let from = t.entries();
+        t.key(answer);
+        assert!(t.duel().choosing().is_none());
+        until(&mut t, "its move", |t| t.entries() > from);
+        // Used it goes on the chain; not used, that is written.
+        let chained =
+            |e: &&neue_core::duel::log::DuelEntry| matches!(&e.action, DuelAction::ChainAdd(c) if c.uid == Some(uid));
+        let game = t.duel().game.as_ref().expect("a duel");
+        assert_eq!(game.entries[from..].iter().any(|e| chained(&e)), used, "{answer}");
+        assert_eq!(t.log().contains("not used"), !used, "{answer}");
+        let (_, by) = made(&t, from).into_iter().next().expect("a move");
+        assert_eq!((by.by.as_str(), by.engine.as_deref()), (Provenance::AI, Some("search-v0")));
+        // It is the search's move, and no use the person is marked to have made.
+        assert!(!t.window.dir.path().join("data/effects/played.json").exists());
+    }
+}
+
+/// Esc lets it go: the first the effect allows is taken, which Kotlin takes too.
+#[test]
+fn a_choice_let_go_of_is_the_first_its_effect_allows() {
+    let mut t = asking();
+    asked(&mut t);
+    let first = deciders::first(&t.duel().choosing().expect("a question").question);
+    let from = t.entries();
+    t.key("slash");
+    t.key("escape");
+    assert!(t.duel().choosing().is_some(), "what is typed goes first");
+    t.key("escape");
+    assert!(t.duel().choosing().is_none());
+    until(&mut t, "its move", |t| t.entries() > from);
+    // The whole of that move, and nothing of what it goes on to.
+    let of = |t: &Table| {
+        let entries = &t.duel().game.as_ref().expect("a duel").entries[from..];
+        entries.iter().filter(|e| e.group == entries[0].group).map(|e| format!("{:?}", e.action)).collect::<Vec<_>>()
+    };
+    let let_go = of(&t);
+    let mut t = asking();
+    asked(&mut t);
+    t.duels(|d, app| assert!(d.answer_choice(app, &first)));
+    until(&mut t, "its move", |t| t.entries() > from);
+    assert_eq!(of(&t), let_go);
+}
+
+/// The table gone from under the question takes it away, and it is asked again on the table as it is then: something of the
+/// person's made under it, the page left, another duel.
+#[test]
+fn a_choice_goes_with_the_table_it_was_asked_on() {
+    let gone = |t: &Table| t.duel().choosing().is_none();
+    let mut t = asking();
+    asked(&mut t);
+    let had = t.entries();
+    t.duels(|d, app| assert!(d.act(app, &[DuelAction::Lp(action::Lp { seat: 1, delta: -500, set: None })], Some(1))));
+    assert!(gone(&t), "it may be another question now");
+    asked(&mut t);
+    assert_eq!(t.entries(), had + 1);
+    t.window.go(PageId::Decks);
+    assert!(gone(&t) && idle(&t));
+    t.window.go(PageId::Duel);
+    asked(&mut t);
+    // Asked no more to play by itself, so that what stands on the new duel is the old move's doing or nothing.
+    t.window.hands.app.update_settings(|s| s.duel.ai_plays = false);
+    let header = common::table::header(&t.window);
+    t.duels(|d, app| d.start(app, &header));
+    assert!(gone(&t));
+    until(&mut t, "it stops", idle);
+    assert!(gone(&t) && !t.log().contains("search-v0"), "and nothing of that move is made there");
+}
+
+/// It plays on whatever of the person's stands over the table: the box a move is typed into, a dialog, their own Shortcut's
+/// window. One it was not yet cued for waits for that window alone (`poke`).
+#[test]
+fn it_plays_on_under_the_persons_windows() {
+    let mut t = seated(7);
+    slowly(&mut t);
+    end_and_look(&mut t);
+    t.key("slash");
+    assert!(t.duel().spot.open.is_some());
+    until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
+    assert!(t.duel().spot.open.is_some(), "and the box stands");
+    t.key("escape");
+    end(&mut t);
+    t.click("duel:bar:table");
+    t.choose("Ai and combos\u{2026}");
+    until(&mut t, "its second turn's end", |t| t.state().turn == 5 && idle(t));
+    assert!(t.window.hands.app.dialog_open());
+    t.key("escape");
+}
+
+/// While the person is at a Shortcut of their own the search is not cued, and it is as that window shuts.
+#[test]
+fn it_waits_for_a_shortcut_of_the_persons_to_be_done() {
+    let mut t = seated(7);
+    // Its effects were written into the folder after the page was first shown: it looks again as it comes back.
+    t.window.go(PageId::Decks);
+    t.window.go(PageId::Duel);
+    until(&mut t, "the effects", |t| t.duel().shortcuts().is_some());
+    let theirs = t.held(1, true, 0);
+    t.put(theirs, zone(1, ZoneKind::Monster, 2));
+    let uid = t
+        .hand(0)
+        .into_iter()
+        .find(|uid| t.duel().options(*uid).iter().any(|o| o.legal))
+        .unwrap_or_else(|| panic!("{:?}", t.hand(0).iter().map(|u| t.duel().options(*u)).collect::<Vec<_>>()));
+    t.duels(|d, app| assert!(d.use_shortcut(app, uid, None), "{:?}", d.problem));
+    assert!(t.duel().choosing().is_some_and(|c| !c.another), "{}", t.note());
+    end(&mut t);
+    t.pass(1_000);
+    assert!(idle(&t) && t.state().turn == 2, "it is not cued yet");
+    while t.duel().choosing().is_some() {
+        t.key("escape");
+    }
+    until(&mut t, "its turn's end", |t| t.state().turn == 3 && idle(t));
 }
 
 /// What it leaves of the person's: whose the next move is, and where that move is to go in the log.
@@ -429,7 +568,8 @@ fn it_waits_between_its_moves() {
             game.entries[from..].iter().filter(|e| e.fx.is_some()).map(|e| e.group).collect();
         (begun.elapsed().as_millis(), u128::try_from(groups.len()).expect("a few"))
     };
-    let (quick, _) = took(0);
+    // The quicker of two: a machine busy during one of them says nothing of the search's own time.
+    let quick = took(0).0.min(took(0).0);
     let (slow, moves) = took(400);
     assert!(moves > 0 && slow >= quick / 2 + moves * 400, "{moves} moves in {slow} ms, {quick} at once");
 }
@@ -489,24 +629,28 @@ fn the_dialog_says_what_is_chosen_and_what_it_means() {
         assert_eq!(t.window.hands.app.settings().duel.ai_pace, ms);
         t.window.is_set(&[("tm", words)]);
     }
-    for (name, field) in [("itself", "Takes its seat's turns by itself"), ("draws", "Draw for each turn's player")] {
-        let caption = |t: &Table| {
+    for (name, field) in
+        [("duel:ai:itself:", "Takes its seat's turns by itself"), ("duel:combo:draw:", "Draw for each turn's player")]
+    {
+        let captions = |t: &Table| {
             let presses = t.window.hands.page.presses();
-            let (press, _) = presses.iter().find(|(p, _)| p.name == format!("duel:ai:{name}")).expect("there");
-            press.caption.clone().expect("a caption")
-        };
-        let on = |t: &Table| {
-            let duel = &t.window.hands.app.settings().duel;
-            if name == "itself" { duel.ai_plays } else { duel.auto_draw }
+            ["on", "off"].map(|way| {
+                let (press, _) = presses.iter().find(|(p, _)| p.name == format!("{name}{way}")).expect("there");
+                assert_eq!(press.label.as_deref(), Some(field));
+                press.caption.clone()
+            })
         };
         for _ in 0..2 {
-            assert_eq!(caption(&t), if on(&t) { "Turn off" } else { "Turn on" }, "{field}");
-            t.click(&format!("duel:ai:{name}"));
+            let duel = &t.window.hands.app.settings().duel;
+            let on = if name.starts_with("duel:ai:") { duel.ai_plays } else { duel.auto_draw };
+            let words = if on { [None, Some("Turn off")] } else { [Some("Turn on"), None] };
+            assert_eq!(captions(&t).each_ref().map(Option::as_deref), words, "{field}");
+            t.click(&format!("{name}{}", if on { "off" } else { "on" }));
         }
     }
-    t.click("duel:ai:draws");
+    t.click("duel:combo:draw:off");
     assert!(t.window.mentions("Each turn starts in the Draw Phase with nothing drawn"), "{:?}", t.window.said());
-    t.click("duel:ai:draws");
+    t.click("duel:combo:draw:on");
     assert!(t.window.mentions("pauses the draw until Ai has answered."));
     t.click("duel:ai:player:0");
     t.window.is_set(&[("tm", "Play this turn, Ai")]);

@@ -17,7 +17,7 @@ use crate::faces::{self, Shown, Slot};
 use crate::shell::App;
 
 /// What its own presses begin with.
-const COVERAGE: &str = "coverage:";
+pub(crate) const COVERAGE: &str = "coverage:";
 const WHICH: &str = "coverage:which";
 const CARD: &str = "coverage:card:";
 pub(crate) const WRITE: &str = "coverage:write";

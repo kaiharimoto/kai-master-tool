@@ -4,11 +4,13 @@
 //! (`Copies`, `CardWorth`) and its artwork (`ArtSwitch`). With no card read, what the part is for, in words.
 
 use neue_core::ai::meta::strategy_ratios;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::kotlin;
 use neue_core::model::card::{Attribute, Card, CardCategory};
 use neue_core::model::card_identity;
 use neue_core::model::deck::DeckSection;
+use neue_core::search::card_filter::CardFilter;
 use neue_core::shootout::model::ratings::Estimate;
 use neue_core::shootout::model::trial::Stratum;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -17,16 +19,20 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::builder::{BuilderState, CARD_RATIO, SCROLL_REACH, flow};
+use crate::art_crop::ArtCrop;
+use crate::builder::{BuilderState, CARD_RATIO, CARD_SCROLL, SCROLL_REACH, flow, section_word};
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups;
-use crate::own_art::Artwork;
+use crate::lists;
+use crate::own_art::{self, Artwork};
+use crate::questions;
+use crate::shell::{App, Drawn, Menu, Row, keys};
 
 /// `CARD_PART_CARD`: the card part's card, its words standing from 16 past it.
 const CARD: f32 = 140.0;
 
 /// `attributeWords`: an attribute as the inspector says it.
-fn attribute_words(a: Attribute) -> &'static str {
+pub(crate) fn attribute_words(a: Attribute) -> &'static str {
     match a {
         Attribute::Dark => "Dark",
         Attribute::Light => "Light",
@@ -74,38 +80,50 @@ fn figure(kit: &Kit, label: &str, value: &str) -> Node {
     Node::column(0, Bias::START, vec![kit.label(label, false), lines(kit, value, Role::Text, false, 1)])
 }
 
-/// `Fold`: a section of the part with its name over it and `−` while it is open, and what it holds under it.
-fn fold(kit: &Kit, title: &str, content: Node) -> Node {
+/// `Fold`: a section of the part with its name over it and `−` while it is open, and what it holds under it; `+` and nothing
+/// while a press on its name keeps it shut.
+fn fold(kit: &Kit, state: &BuilderState, (title, key): (&str, &str), content: impl FnOnce() -> Node) -> Node {
     let unit = tokens().grid.unit as f32;
-    let head =
-        Node::row(0, Bias::CENTER, vec![kit.label(title, false).weighted(1.0, true), kit.label("\u{2212}", true)])
-            .with(Modifier::FillMaxWidth)
-            .with(Modifier::Padding(0, kit.px(unit * 3.0), 0, 0))
-            .with(Modifier::Height(kit.px(tokens().grid.line as f32)));
+    let open = !state.prefs.folded.iter().any(|shut| shut == key);
+    let mark = kit.label(if open { "\u{2212}" } else { "+" }, true);
+    let press = Press::new(format!("{FOLD}{key}")).caption(if open { "Fold" } else { "Unfold" });
+    // Kotlin's head is pressed on its line alone, under the paper over it.
+    let head = Node::row(0, Bias::CENTER, vec![kit.label(title, false).weighted(1.0, true), mark])
+        .with(Modifier::FillMaxWidth)
+        .with(Modifier::Height(kit.px(tokens().grid.line as f32)))
+        .outside(vec![Modifier::Padding(0, kit.px(unit * 3.0), 0, 0), Modifier::Press(press)]);
+    if !open {
+        return Node::column(0, Bias::START, vec![head]).with(Modifier::FillMaxWidth);
+    }
+    let content = content();
     let body = Node::stack((Bias::START, Bias::START), vec![content])
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Padding(0, 0, 0, kit.px(unit * 2.0)));
     Node::column(0, Bias::START, vec![head, body]).with(Modifier::FillMaxWidth)
 }
 
-/// `Amount`: `−  3  +` for a count of copies, each glyph read by what it does.
-fn amount(kit: &Kit, count: usize, max: usize) -> Node {
+/// `Amount`: `−  3  +` for a count of copies, each glyph read by what it does and pressed as `name` and its sign.
+fn amount(kit: &Kit, name: &str, count: usize, max: usize) -> Node {
     let line = kit.px(tokens().grid.line as f32);
     let value = kit.nu_text(&count.to_string(), Role::Text, kit.colors.ink, Some(1), TextAlign::Center);
     Node::row(
         0,
         Bias::CENTER,
         vec![
-            kit.glyph("\u{2212}", count == 0, false).with(Modifier::Describes("Remove one".into())),
+            kit.glyph("\u{2212}", count == 0, false).pressing(
+                Press::labelled(format!("{name}:less"), "Remove one").unless(count == 0, Some("None to remove")),
+            ),
             value.with(Modifier::WidthIn(line, INFINITY)),
-            kit.glyph("+", count >= max, false).with(Modifier::Describes("Add one".into())),
+            kit.glyph("+", count >= max, false).pressing(
+                Press::labelled(format!("{name}:more"), "Add one").unless(count >= max, Some("No more allowed")),
+            ),
         ],
     )
 }
 
 /// `Copies`: the copies in the deck against the card's limit, a stepper for each section it can go in, the chance of
-/// opening it, and the group it is in.
-fn copies(kit: &Kit, state: &BuilderState, card: &Card) -> Node {
+/// opening it, and the group it is in. What of it is pressed is called `own` and its part, as in [`chose`].
+pub(crate) fn copies(kit: &Kit, state: &BuilderState, own: &str, card: &Card) -> Node {
     let unit = tokens().grid.unit as f32;
     let home = card.required_section();
     let limit = state.rules().copy_limit(card);
@@ -124,21 +142,15 @@ fn copies(kit: &Kit, state: &BuilderState, card: &Card) -> Node {
             ),
         ],
     )];
-    let canonical = card_identity::canonical(card.id, |id| state.cards.by_id(id));
     for section in [home, DeckSection::Side] {
-        let count = state
-            .deck
-            .section(section)
-            .iter()
-            .filter(|id| card_identity::canonical(**id, |id| state.cards.by_id(id)) == canonical)
-            .count();
+        let count = state.copies_in(card, section);
         let max = (count + limit).saturating_sub(total).max(count).min(3);
         children.push(Node::row(
             0,
             Bias::CENTER,
             vec![
                 kit.words(&format!("{} deck", section.display_name()), false, false).weighted(1.0, true),
-                amount(kit, count, max),
+                amount(kit, &format!("{own}copies:{}", section_word(section)), count, max),
             ],
         ));
     }
@@ -162,7 +174,8 @@ fn copies(kit: &Kit, state: &BuilderState, card: &Card) -> Node {
         let current = groups::group_of(groups, card.id)
             .and_then(|id| groups.groups.iter().find(|g| g.id == id))
             .map_or("No group".to_string(), |g| g.name.clone());
-        let menu = kit.choice_menu(&current).with(Modifier::Describes("group".into()));
+        let press = Press::new(format!("{own}group")).caption("Choose the group");
+        let menu = kit.choice_menu(&current).outside(vec![Modifier::Describes("group".into()), Modifier::Press(press)]);
         children.push(Node::row(
             kit.px(unit * 3.0),
             Bias::CENTER,
@@ -172,6 +185,17 @@ fn copies(kit: &Kit, state: &BuilderState, card: &Card) -> Node {
     Node::column(kit.px(unit * 3.0), Bias::START, children).with(Modifier::FillMaxWidth)
 }
 
+/// The column's own Hide, wherever its first line ends.
+pub(crate) fn hidden(kit: &Kit) -> Node {
+    let press = Press::new(HIDE)
+        .caption("Hide the column")
+        .tip("Hide the column", keys(DeskAction::ToggleInspector).as_deref());
+    kit.action("Hide", ActionStyle::default()).pressing(press)
+}
+
+/// The side column put away.
+pub const HIDE: &str = "column:hide";
+
 /// The side column's card part (`CardPart`), `width` pixels wide, the column's Hide at the end of its first line when it
 /// holds the card alone.
 pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hide: bool) -> Node {
@@ -180,12 +204,8 @@ pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hid
     let mut children = Vec::new();
     if hide {
         children.push(
-            Node::row(
-                0,
-                Bias::CENTER,
-                vec![Node::space().weighted(1.0, true), kit.action("Hide", ActionStyle::default())],
-            )
-            .with(Modifier::FillMaxWidth),
+            Node::row(0, Bias::CENTER, vec![Node::space().weighted(1.0, true), hidden(kit)])
+                .with(Modifier::FillMaxWidth),
         );
     }
     match state.inspected() {
@@ -197,8 +217,9 @@ pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hid
     }
     // `fillMaxSize().verticalScroll(…)`: what the card says laid out whole, the column's height of it shown.
     Node::column(kit.px(unit * 2.0), Bias::START, children)
+        .with(Modifier::Named(CARD_SCROLL.into()))
         .with(Modifier::FillMaxSize)
-        .with(Modifier::VerticalScroll(kit.px(SCROLL_REACH)))
+        .with(Modifier::VerticalScrolled(kit.px(SCROLL_REACH), state.scrolled.get().card))
 }
 
 /// What the part says of `card`, in its order.
@@ -255,45 +276,168 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
         says.push(lines(kit, &numbers.join("  "), Role::Text, false, 1));
     }
     let text = if kotlin::is_blank(&card.description) { "No card text." } else { &card.description };
-    // What it is filed under, each a question: its race, its attribute and its archetype.
-    let mut tags = Vec::new();
-    if let Some(race) = &card.race {
-        tags.push(kit.tag(race, false, None));
-    }
-    if card.category() == CardCategory::Monster {
-        tags.push(kit.tag(attribute_words(card.attribute), false, None));
-    }
-    if let Some(archetype) = &card.archetype {
-        tags.push(kit.tag(archetype, false, None));
-    }
-    // `CardWorth`: Cards like this, and for a Main Deck card its column of Shootout's numbers and the 41st card's paired run, offered while the Main Deck holds one or two copies of it.
-    let mut worth = vec![copies(kit, state, card)];
-    worth.extend(of_the_field(state, card).map(|line| kit.words(&line, false, false)));
-    worth.push(kit.action("Cards like this", ActionStyle::default()));
-    worth.extend(state.on_the_lists(card).map(|line| kit.words(&format!("On the lists: {line}"), false, false)));
-    if card.required_section() == DeckSection::Main {
-        let lookup = |id| state.cards.by_id(id);
-        let canonical = card_identity::canonical(card.id, lookup);
-        let held = state.deck.main.iter().filter(|id| card_identity::canonical(**id, lookup) == canonical).count();
-        let more =
-            (1..=2).contains(&held).then(|| kit.action("One more copy, on the same hands", ActionStyle::default()));
-        let judged = state.judged.as_ref().map(|judged| judged_worth(kit, judged, canonical.0)).unwrap_or_default();
-        worth.push(Node::column(kit.px(6.0), Bias::START, judged.into_iter().chain(more).collect()));
-    }
-    let in_deck = Node::column(kit.px(16.0), Bias::START, worth);
     let art = art_switch(kit, art, state.form.touch());
     let mut folds = vec![
-        fold(kit, "Details", Node::column(kit.px(12.0), Bias::START, vec![flow(kit.px(6.0), column, tags)])),
-        fold(kit, "In the deck", in_deck),
+        fold(kit, state, ("Details", "details"), || tags(kit, INSPECT, card, column)),
+        fold(kit, state, ("In the deck", "deck"), || in_the_deck(kit, state, card)),
     ];
-    folds.extend(state.written.as_ref().map(|w| fold(kit, "Effect as code", w.node(kit, &state.cards, card))));
-    folds.push(fold(kit, "Artwork", art));
+    let written = state.written.as_ref();
+    folds.extend(written.map(|w| fold(kit, state, ("Effect as code", "effects"), || w.node(kit, &state.cards, card))));
+    folds.push(fold(kit, state, ("Artwork", "art"), || art));
     vec![
         Node::row(0, Bias::START, vec![face, beside]),
         Node::column(kit.px(unit), Bias::START, says),
         kit.words(text, false, false),
         Node::column(0, Bias::START, folds).outside(vec![Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
     ]
+}
+
+/// What a card is filed under, each a question (`CardTags`): its race, its attribute and its archetype, a press on one
+/// searching the pool by it.
+pub(crate) fn tags(kit: &Kit, own: &str, card: &Card, width: i32) -> Node {
+    let tag = |part: &str, words: &str| {
+        kit.tag(words, false, None).pressing(Press::new(format!("{own}{part}")).caption("Search"))
+    };
+    let mut tags = Vec::new();
+    tags.extend(card.race.as_ref().map(|race| tag("race", race)));
+    if card.category() == CardCategory::Monster {
+        tags.push(tag("attribute", attribute_words(card.attribute)));
+    }
+    tags.extend(card.archetype.as_ref().map(|archetype| tag("archetype", archetype)));
+    Node::column(kit.px(12.0), Bias::START, vec![flow(kit.px(6.0), width, tags)])
+}
+
+/// The card in this deck: its copies, the deck's questions at a copy fewer and one more, and what it is worth (`CardWorth`):
+/// how the field plays it, the cards like it, its history on the lists, Shootout's numbers for it, and the 41st card's
+/// paired run, offered while the Main Deck holds one or two copies.
+fn in_the_deck(kit: &Kit, state: &BuilderState, card: &Card) -> Node {
+    let mut worth = vec![copies(kit, state, INSPECT, card)];
+    worth.extend(questions::in_this_deck(kit, state, card));
+    worth.extend(of_the_field(state, card).map(|line| kit.words(&line, false, false)));
+    worth.push(kit.action("Cards like this", ActionStyle::default()).pressing(Press::new(format!("{INSPECT}like"))));
+    worth.extend(state.on_the_lists(card).map(|line| kit.words(&format!("On the lists: {line}"), false, false)));
+    if card.required_section() == DeckSection::Main {
+        let lookup = |id| state.cards.by_id(id);
+        let canonical = card_identity::canonical(card.id, lookup);
+        let held = state.deck.main.iter().filter(|id| card_identity::canonical(**id, lookup) == canonical).count();
+        let more = (1..=2).contains(&held).then(|| {
+            kit.action("One more copy, on the same hands", ActionStyle::default())
+                .pressing(Press::new(format!("{INSPECT}one-more")))
+        });
+        let judged = state.judged.as_ref().map(|judged| judged_worth(kit, judged, canonical.0)).unwrap_or_default();
+        worth.push(Node::column(kit.px(6.0), Bias::START, judged.into_iter().chain(more).collect()));
+    }
+    Node::column(kit.px(16.0), Bias::START, worth)
+}
+
+/// What the presses of the side column's card begin with; the card opened large and the pop-out have words of their own.
+pub(crate) const INSPECT: &str = "inspect:";
+/// A fold of it, open or shut.
+const FOLD: &str = "inspect:fold:";
+
+/// Something of a card read beside the deck pressed: `name` begins with `own`. Whether it was one of them.
+pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, (own, name): (&str, &str), card: &Card) -> bool {
+    let art = match name {
+        ART_BACK => Some(-1),
+        ART_ON => Some(1),
+        _ => None,
+    };
+    if let Some(by) = art {
+        own_art::step(app, card, by);
+        return true;
+    }
+    let part = match (name, name.strip_prefix(own)) {
+        (ART_REMOVE, _) => {
+            own_art::ask_remove(app, card);
+            return true;
+        }
+        (ART_OWN, _) => {
+            ArtCrop::open(app, card, None);
+            return true;
+        }
+        (_, Some(part)) => part,
+        (_, None) => return false,
+    };
+    // A question asked of the pool: the card's own word for it, and nothing else asked.
+    let by = match part {
+        "race" => card.race.clone().map(|race| CardFilter { races: vec![race], ..CardFilter::NONE }),
+        "attribute" => Some(CardFilter { attributes: vec![card.attribute], ..CardFilter::NONE }),
+        "archetype" => card.archetype.clone().map(|name| CardFilter { archetypes: vec![name], ..CardFilter::NONE }),
+        _ => None,
+    };
+    if let Some(filter) = by {
+        app.builder.set_filter(filter);
+        return true;
+    }
+    match part {
+        "group" => app.menu = Some(group_menu(app, drawn.under_choice(name), card)),
+        "like" => {
+            let state = &app.builder;
+            let find = |id| state.cards.by_id(id);
+            let canonical = card_identity::canonical(card.id, find);
+            let every = [&state.deck.main, &state.deck.extra, &state.deck.side];
+            let held = every.into_iter().flatten().any(|id| card_identity::canonical(*id, find) == canonical);
+            lists::show_like(app, vec![card.clone()], format!("Like {}", card.name), held.then_some(card));
+        }
+        "one-more" => app.missing("\u{201c}One more copy, on the same hands\u{201d}"),
+        _ => {
+            if let Some(key) = part.strip_prefix("fold:") {
+                let folded = &mut app.builder.prefs.folded;
+                match folded.iter().position(|shut| shut == key) {
+                    Some(at) => drop(folded.remove(at)),
+                    None => folded.push(key.to_string()),
+                }
+                return true;
+            }
+            let Some((place, sign)) = part.strip_prefix("copies:").and_then(|part| part.split_once(':')) else {
+                return false;
+            };
+            let sections = [DeckSection::Main, DeckSection::Extra, DeckSection::Side];
+            let Some(section) = sections.into_iter().find(|s| section_word(*s) == place) else { return false };
+            let count = app.builder.copies_in(card, section) as i32;
+            app.builder.set_count(card, section, if sign == "more" { count + 1 } else { count - 1 });
+        }
+    }
+    true
+}
+
+/// The group a card is in, chosen (`Choice.menu`): none, or each by its name.
+fn group_menu(app: &App, at: (f32, f32), card: &Card) -> Menu {
+    let groups = &app.builder.groups.groups;
+    let current = groups.group_of(card.id);
+    let put = |id: Option<String>, name: &str| {
+        let (key, card) = (id.clone().unwrap_or_else(|| "none".into()), card.id);
+        let chosen = id.as_deref() == current;
+        Row::new(key, name, move |app: &mut App| app.builder.assign_card_to_group(card, id.as_deref())).chosen(chosen)
+    };
+    let mut rows = vec![put(None, "No group")];
+    rows.extend(groups.ordered().into_iter().map(|group| put(Some(group.id.clone()), &group.name)));
+    Menu::new("group", at, rows)
+}
+
+/// The card's name, what it is, where it stands and its figures (`CardHeading`), the figures further apart when `large`.
+pub(crate) fn heading(kit: &Kit, state: &BuilderState, card: &Card, large: bool) -> Node {
+    let standing = state.rules().standing(card, &state.today);
+    let mut said = vec![
+        kit.nu_text(&card.name, Role::Title, kit.colors.ink, Some(3), TextAlign::Left),
+        lines(kit, &card.type_name, Role::Label, true, 2),
+        lines(kit, &standing.words, Role::Label, !standing.blocked, 2),
+    ];
+    if card.category() == CardCategory::Monster {
+        let number = |v: Option<i32>| v.map_or("?".to_string(), |v| v.to_string());
+        let rank = if card.frame_type.contains("xyz") { "Rank" } else { "Level" };
+        let mut figures = Vec::new();
+        figures.extend(card.level.map(|level| kit.figure(rank, &level.to_string())));
+        figures.extend(card.link_value.map(|link| kit.figure("Link", &link.to_string())));
+        figures.push(kit.figure("ATK", &number(card.atk)));
+        if card.link_value.is_none() {
+            figures.push(kit.figure("DEF", &number(card.def)));
+        }
+        figures.extend(card.pendulum_scale.map(|scale| kit.figure("Scale", &scale.to_string())));
+        let row = Node::row(kit.px(if large { 40.0 } else { 28.0 }), Bias::START, figures);
+        said.push(row.outside(vec![Modifier::Padding(0, kit.px(4.0), 0, 0)]));
+    }
+    Node::column(kit.px(8.0), Bias::START, said)
 }
 
 /// Shootout's number per copy in each situation the person's hands have rated, with one more copy's; nothing for a card they
@@ -355,7 +499,7 @@ pub const ART_OWN: &str = "art:own";
 
 /// Which of a card's artworks is drawn, and a step either way (`ArtSwitch`). On a finger's screen taking a picture off is
 /// not beside the arrows.
-fn art_switch(kit: &Kit, art: Artwork, touch: bool) -> Node {
+pub(crate) fn art_switch(kit: &Kit, art: Artwork, touch: bool) -> Node {
     let unit = tokens().grid.unit as f32;
     let opens = ActionStyle { opens: true, ..ActionStyle::default() };
     let counted = if art.of > 1 { format!("{} / {}", art.at, art.of) } else { "1".to_string() };

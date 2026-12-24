@@ -7,6 +7,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use common::effects::open;
 use common::mapper::{DECK, KNIGHT, SCOUT, WRITTEN, app, never, over, says, until};
 use common::window::Window;
 use neue_core::duel::effects::goldfish::end_board::{BoardCond, EndBoard, board_cond};
@@ -47,7 +48,7 @@ fn page(form: Form, size: (i32, i32), density: f32, text: Option<&str>) -> Windo
         fs::create_dir_all(file(&w).parent().expect("a folder")).expect("a folder");
         fs::write(file(&w), text).expect("written");
     }
-    w.go(PageId::World);
+    open(&mut w);
     w.click("effects:tab:1");
     until(&mut w, "the deck's file", |w| runs(w).read());
     w.settled();
@@ -410,7 +411,7 @@ fn what_is_asked_twice_is_done_once() {
 fn a_file_that_cannot_be_written_is_said() {
     let mut w = over(Form::Desk, (1920, 3000), 1.0, PageId::Builder, &WRITTEN);
     fs::write(w.dir.path().join("data/effects/goldfish"), "no folder").expect("written");
-    w.go(PageId::World);
+    open(&mut w);
     w.click("effects:tab:1");
     until(&mut w, "the deck's file", |w| runs(w).read());
     app(&mut w).with(|g: &mut GoldfishRuns, app| g.put_target(app, scout()));

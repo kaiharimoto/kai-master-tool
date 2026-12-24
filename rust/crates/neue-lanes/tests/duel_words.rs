@@ -55,7 +55,7 @@ const FILES: [&str; 41] = [
 
 /// What this app says and Kotlin does not: a file left as it is, a write that failed, a thread that died, what is not here yet,
 /// and a stranger's or another duel's moves refused. Each hole of a sentence is `{}`.
-const OWN: [&str; 78] = [
+const OWN: [&str; 75] = [
     "Fine: {} points of win chance given up at most",
     "That replay could not be deleted: {}",
     "its log does not write",
@@ -82,15 +82,13 @@ const OWN: [&str; 78] = [
     "Your seat could not be kept, should the app close: {}",
     "The host sent a table that cannot be drawn: {}",
     "The search was stopped.",
-    "Search's move puts a choice to you, which the Shortcut window asks: it is not in this version yet, so the move is left \
-     unmade.",
     "It does not write.",
     "The table does not stand still.",
     "The search could not be asked: {}",
     "It does not read.",
     "{} itself at the table is not in this version yet. Search plays the seat without it.",
-    "Combos are not in this version yet.",
     "Its source has changed since it was compiled, which this version does not do yet.",
+    "a guest's hello",
     "it ended without a word",
     "no thread could be started: {}",
     "The playbook could not be written: {}",
@@ -129,9 +127,7 @@ const OWN: [&str; 78] = [
     "{} more are past the most the library holds, and are not read.",
     "{} could not be read. It is left as it is, and nothing is written over it.",
     "The library could not be read: {}",
-    "The rest of Ai World is not in this version yet. The app you have now has it.",
     "Asking Ai about an effect",
-    "“New world”",
     "The hand could not be dealt: {}",
     "≥ 2 interruptions",
     "≥ 3 interruptions",

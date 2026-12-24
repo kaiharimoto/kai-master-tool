@@ -230,6 +230,10 @@ fn a_guest_is_dealt_a_duel_of_its_own_and_sent_all_of_it() {
     CHANCE.set(77);
     arrives(&mut t);
     assert!(t.duel().shown().is_none() && said().is_empty(), "nothing before the code");
+    // One who goes without it was never here.
+    ends(&mut t);
+    assert_eq!(t.duel().net.status.as_deref(), Some("Waiting for someone to join"));
+    arrives(&mut t);
     let hello = hello(&t);
     say(&mut t, &Wire::Hello(hello.clone()));
     let all = said();
@@ -300,20 +304,48 @@ fn a_seat_is_nobody_elses() {
         assert_eq!(t.duel().net.peer.as_deref(), Some("Sam"));
     }
     assert_eq!(t.duel().game.as_ref().expect("a duel").header.id, id);
-    // Another duel of the host's own: the table is left, its guest is told, and nothing more of theirs is heard.
+    // Another duel of the host's own: the guest is told at once, and what it still sends is nothing's to answer.
     arrives(&mut t);
-    let back = Hello { token: Some(token), ..hello(&t) };
+    let back = Hello { token: Some(token.clone()), ..hello(&t) };
     say(&mut t, &Wire::Hello(back));
     let _ = said();
     let other = common::table::header(&t.window);
     t.duels(|d, app| d.start(app, &other));
-    assert!(matches!(said()[..], [Some(Wire::Bye), None]), "they are told");
-    assert!(!t.duel().networked() && t.duel().net.code.is_none());
+    assert_eq!(words(), [Some(spelt(&Wire::Bye)), None]);
+    assert_eq!((t.duel().net.role, t.duel().net.code.is_none()), (None, true), "the table is this screen's own again");
     let was = t.log();
     say(&mut t, &intent(5, lp(1, -100)));
     assert_eq!(t.log(), was);
-    t.duels(|d, app| assert!(d.act(app, &[lp(0, -1)], Some(0))));
-    assert!(said().is_empty(), "nor is it told what is on the table now");
+    t.played("lp -1");
+    assert_eq!(words(), [], "nor is it told what is on the table now");
+    // Its token is no seat at a table opened after.
+    hosts(&mut t);
+    arrives(&mut t);
+    let back = Hello { token: Some(token.clone()), ..hello(&t) };
+    say(&mut t, &Wire::Hello(back));
+    assert_ne!(welcomed(&said()).token, token);
+}
+
+/// The code comes first on every link, not only on the first: after a guest is gone, whoever finds the door says it too.
+#[test]
+fn each_link_says_the_code_before_anything_else() {
+    let (mut t, _) = seated(duel_wire::OFF);
+    let from = t.entries();
+    let asks = Wire::TakeBack(TakeBack { ask: true, yes: false });
+    // Were it heard, the host's next move would wait for an answer.
+    let waits = Wire::SetWindows(SetWindows { windows: duel_wire::ALWAYS.into() });
+    for unasked in [waits, intent(1, lp(1, -100)), asks] {
+        ends(&mut t);
+        arrives(&mut t);
+        // The host's own move meanwhile is not told to whoever stands at the door.
+        t.duels(|d, app| assert!(d.act(app, &[lp(0, -1)], Some(0))));
+        assert!(said().is_empty());
+        let before = t.log();
+        say(&mut t, &unasked);
+        assert_eq!(words(), rejected("The code is not this table's."));
+        assert_eq!((t.log(), t.duel().net.asked), (before, None));
+    }
+    assert_eq!(t.entries(), from + 3, "only the host's own moves were made");
 }
 
 #[test]
@@ -470,9 +502,10 @@ fn a_puzzle_is_saved_from_no_table_of_two_devices() {
     assert_ne!(refusal(&t).as_deref(), theirs);
 }
 
-/// A table left leaves nothing of itself but the duel as it stood: not its code, its asking nor its seat.
+/// A table left keeps the duel at the seat it was played from, and nothing of the link: not its code, its asking nor the
+/// guest's seat.
 #[test]
-fn a_table_left_is_forgotten() {
+fn a_table_left_keeps_its_seat_and_no_link() {
     let (mut t, token) = seated(duel_wire::OFF);
     say(&mut t, &Wire::TakeBack(TakeBack { ask: true, yes: false }));
     let _ = said();
@@ -481,9 +514,9 @@ fn a_table_left_is_forgotten() {
     let last = said();
     assert!(matches!(last[..], [Some(Wire::Update(_)), Some(Wire::Bye), None]), "{last:?}");
     let net = &t.duel().net;
-    assert_eq!((net.asked, net.remote_waiting), (None, None));
-    assert!(net.code.is_none() && net.gone && t.duel().left() && !t.duel().can_leave());
+    assert_eq!((net.role, net.asked, net.remote_waiting), (Some(Role::Host), None, None));
     assert_eq!((net.status.as_deref(), net.peer.as_deref()), (Some("You left this table"), Some("Sam")));
+    assert!(net.code.is_none() && t.duel().left());
     hosts(&mut t);
     arrives(&mut t);
     let back = Hello { token: Some(token.clone()), ..hello(&t) };

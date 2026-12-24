@@ -12,7 +12,9 @@ import com.kaiharimoto.mastertool.core.world.desk.Edge
 import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
 import com.kaiharimoto.mastertool.core.world.desk.WorldNotices
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.world.desk.DeskDialog
 import com.kaiharimoto.neue.world.desk.WorldDeskState
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,12 +31,17 @@ import kotlinx.coroutines.swing.Swing
  *   `--world-status=writing|running|instrument|reading|thinking|pleased|worried|waiting` (`--world-turn-clock=off`: the taskbar
  *   without the turn's seconds, for the rest measure) the avatar stands where that
  *   work is and wears its status (§5.7): its plate, its face, its sign, and the waiting ring;
+ * - `apps`, `large`, `bare`: two apps of Ai's on the desktop with an icon picked, a file too long to type in, and windows
+ *   with nothing in them, for the Rust rewrite's fixtures;
  * - `launcher`, `notices`, `switcher`: the launcher open, a toast and the tray's count, the strip of windows.
  */
 internal suspend fun studioDesk(h: NeueHolders, scene: String, map: Map<String, String>, clock: FrameClock) {
     val world = h.world
     val desk = world.desk
     val now = WorldDeskState.now()
+    // `--world-names=made-up`: no real card's or deck's name in the picture, for the Rust rewrite's fixtures.
+    val madeUp = map["world-names"] == "made-up"
+    val guide = if (madeUp) "Pond guide" else "Labrynth guide"
     fun open(app: BuiltInApp) = desk.apply(DeskOp.Open(app.ref, WorldDeskState.now(), WorldEvent.YOU))
 
     /** [app]'s window moved and sized as a hand would, through the reducer: [x], [y], [w], [hh] as fractions of the desktop. */
@@ -72,6 +79,38 @@ internal suspend fun studioDesk(h: NeueHolders, scene: String, map: Map<String, 
                     desk.notify(WorldNotices.newPages(2, browserInFront = false))
                 }
             }
+            clock.run(40)
+        }
+        "apps" -> {
+            fun app(slug: String, manifest: String) = File(world.openRoot, "apps/$slug").let { at ->
+                at.mkdirs()
+                File(at, "app.json").writeText(manifest)
+                File(at, "main.js").writeText("app.view = function () { return []; };\n")
+            }
+            app("odds", """{"name":"Lantern odds","kind":"calculator","monogram":"LO","by":"ai","version":2,"created":1,"size":{"w":420,"h":300}}""")
+            app("tides", """{"name":"Tide table with a long name","by":"you","version":1,"created":2}""")
+            desk.refreshApps()
+            world.refreshListing()
+            desk.selectedIcon = BuiltInApp.EDITOR.id
+            open(BuiltInApp.FILES)
+            place(BuiltInApp.FILES, 0.4, 0.1, 0.4, 0.7)
+            clock.run(40)
+        }
+        "large" -> {
+            world.write("big.js", (1..80_000).joinToString("\n") { "var line$it = $it;" }, WorldEvent.YOU)
+            world.showFile("big.js")
+            open(BuiltInApp.EDITOR)
+            place(BuiltInApp.EDITOR, 0.2, 0.1, 0.6, 0.7)
+            clock.run(40)
+        }
+        "bare" -> {
+            world.showFile(null)
+            open(BuiltInApp.FILES)
+            place(BuiltInApp.FILES, 0.1, 0.05, 0.25, 0.6)
+            open(BuiltInApp.TERMINAL)
+            place(BuiltInApp.TERMINAL, 0.4, 0.55, 0.5, 0.4)
+            open(BuiltInApp.EDITOR)
+            place(BuiltInApp.EDITOR, 0.4, 0.05, 0.5, 0.45)
             clock.run(40)
         }
         "working" -> {
@@ -127,16 +166,16 @@ internal suspend fun studioDesk(h: NeueHolders, scene: String, map: Map<String, 
                         avatar.pose(title, title, 1.0, "Writing openings.js", BuiltInApp.EDITOR.id, writing)
                     }
                     "reading" -> {
-                        desk.arriveNow(BuiltInApp.LIBRARY.ref, AiDoes.Read(BuiltInApp.LIBRARY.ref, "Labrynth guide"))
+                        desk.arriveNow(BuiltInApp.LIBRARY.ref, AiDoes.Read(BuiltInApp.LIBRARY.ref, guide))
                         clock.run(90)
                         val body = stand(BuiltInApp.LIBRARY.id, Anchor.BODY) ?: stand(BuiltInApp.LIBRARY.id, Anchor.TITLE) ?: caret
-                        avatar.pose(body, body, 1.0, "Reading Labrynth guide", BuiltInApp.LIBRARY.id, AvatarStatus.of(AiDoes.Read(BuiltInApp.LIBRARY.ref, "Labrynth guide")))
+                        avatar.pose(body, body, 1.0, "Reading $guide", BuiltInApp.LIBRARY.id, AvatarStatus.of(AiDoes.Read(BuiltInApp.LIBRARY.ref, guide)))
                     }
                     "waiting" -> {
                         desk.open(BuiltInApp.THOUGHTS.ref)
                         place(BuiltInApp.THOUGHTS, 0.62, 0.04, 0.34, 0.8)
                         clock.run(60)
-                        h.ai.pretendAsking("Keep the third Ash Blossom, or cut it for a Droll?", listOf("Keep it", "Cut it"))
+                        h.ai.pretendAsking(if (madeUp) "Keep the third Lantern, or cut it for a Heron?" else "Keep the third Ash Blossom, or cut it for a Droll?", listOf("Keep it", "Cut it"))
                         clock.run(30)
                         val at = stand(BuiltInApp.THOUGHTS.id, Anchor.COMPOSER) ?: stand(BuiltInApp.THOUGHTS.id, Anchor.TITLE) ?: caret
                         avatar.pose(at, at, 1.0, "Waiting on you", BuiltInApp.THOUGHTS.id, AvatarStatus.WAITING)
@@ -160,6 +199,23 @@ internal suspend fun studioDesk(h: NeueHolders, scene: String, map: Map<String, 
             println("[neue-studio] avatar: ${avatar.describe()}")
             println("[neue-studio] avatar: at ${avatar.at} asleep ${avatar.asleep} home $home icon $editorIcon caret ${stand(BuiltInApp.EDITOR.id, Anchor.CARET)}")
         }
+    }
+    // `--world-over=launcher|tray|new|rename|delete|switcher`: what stands over the scene.
+    map["world-over"]?.let { over ->
+        when (over) {
+            "launcher" -> desk.launcherOpen = true
+            "tray" -> {
+                desk.notify(WorldNotices.runFinished("openings.js", 4_240, 3, now, terminalInFront = false))
+                desk.notify(WorldNotices.windowClosed("Tide table"))
+                desk.notify(WorldNotices.runFailed("hands.js", "ReferenceError: a name that is not defined, said at some length so that it goes on to a second line and past it as well", now))
+                desk.trayOpen = true
+            }
+            "new" -> desk.dialog = DeskDialog.NewFile
+            "rename" -> desk.dialog = DeskDialog.Rename("lib/hands.js")
+            "delete" -> desk.dialog = DeskDialog.Delete("lib/hands.js")
+            "switcher" -> desk.phoneSwitcher = true
+        }
+        clock.run(40)
     }
     println("[neue-studio] desk: ${desk.desk.windows.size} windows, front ${desk.desk.front}, ai ${desk.desk.ai}, avatar ${desk.avatar.status}")
 }

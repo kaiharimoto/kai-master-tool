@@ -15,6 +15,7 @@ mod sheet;
 mod shootout;
 mod siding;
 mod unported;
+pub mod world;
 
 use crate::shell::{Page, PageId};
 pub use mapper::{save_puzzle, show_compare, show_line, show_ratios};
@@ -39,7 +40,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         //
         Box::<duel::Duel>::default(),
         //
-        Box::<effects::EffectsPage>::default(),
+        Box::<world::World>::default(),
         //
         Box::<shootout::Shootout>::default(),
         //

@@ -93,7 +93,7 @@ impl ComboBook {
         Self::read(text).unwrap_or_default()
     }
 
-    /// The same, none of what does not read: so nothing is written over a file that is there.
+    /// The same, none where the text is no book: a file that cannot be read is told from an empty one, and left alone.
     #[must_use]
     pub fn read(text: &str) -> Option<Self> {
         kotlinx::decode(text, &JSON).ok()

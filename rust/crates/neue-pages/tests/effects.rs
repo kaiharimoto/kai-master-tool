@@ -6,7 +6,7 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 
-use common::effects::{connection, stock};
+use common::effects::{connection, open, stock};
 use common::mapper::{app, never, says, until};
 use common::window::Window;
 use neue_core::deck::deck_groups::DeckGroup;
@@ -34,7 +34,7 @@ fn over(form: Form, size: (i32, i32), density: f32, change: impl FnOnce(&mut Win
     stock(app(&mut w), "library");
     app(&mut w).builder.deck_id = Some("demo".into());
     change(&mut w);
-    w.go(PageId::World);
+    open(&mut w);
     until(&mut w, "the library", |w| w.hands.app.held::<Effects>().is_some_and(|e| e.loaded));
     w.settled();
     w
@@ -206,7 +206,7 @@ fn a_warning_is_accepted_with_why_and_taken_back() {
 #[test]
 fn a_file_that_does_not_read_is_said_and_left() {
     let broken = b"{\"version\":1,\"card\":";
-    let mut w = over(Form::Desk, (1920, 1080), 1.0, |w| {
+    let mut w = over(Form::Desk, (1920, 1400), 1.0, |w| {
         for name in ["900000001.review.json", "asked.json", "played.json"] {
             fs::write(files(w).join(name), broken).expect("written");
         }
@@ -239,12 +239,20 @@ fn a_card_opens_and_an_empty_library_says_how_one_begins() {
     });
     says(&w, "No card's effect is written yet. Ask for one above, from a card's Write its effect, or in the chat.");
     never(&w, "The open deck");
-    says(&w, "No effects written yet");
+}
+
+/// A phone's one line about the app, in the list of what is open.
+#[test]
+fn a_phone_says_how_many_are_written() {
+    let mut w = over(Form::Phone { tall: true }, (1080, 2400), 2.625, |_| ());
+    w.tap("world:dock:switch");
+    says(&w, "3 cards written as code");
 }
 
 #[test]
 fn the_app_opens_from_the_palette_s_rows() {
     let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    w.go(PageId::World);
     w.hands.app.run(DeskAction::WorldAppEffects);
     w.settled();
     assert!(w.has("effects:tab:0"));
@@ -294,7 +302,7 @@ fn a_card_is_what_its_files_say_it_is() {
     let shelf = read(&w);
     assert_eq!((shelf.entries().len(), shelf.over.len()), (fx_library::MOST_SCRIPTS, 5));
     app(&mut w).with(|e: &mut Effects, _| e.give(shelf));
-    w.go(PageId::World);
+    open(&mut w);
     says(&w, "5 more are past the most the library holds, and are not read.");
 }
 
