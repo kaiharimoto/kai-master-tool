@@ -15,6 +15,7 @@
 //! How a picture is fetched is the app's to hand over ([`Ways`]); it is kept in the app's own folder, under [`FOLDER`].
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::io;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -25,7 +26,7 @@ use neue_core::model::card_art;
 use neue_core::model::deck::DeckSection;
 use neue_core::offline::{self, ArtCount};
 use neue_core::search::card_index::CardIndex;
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, Refusal};
 use skia_safe::Image;
 
 use crate::faces;
@@ -195,6 +196,7 @@ impl State {
 pub struct Library {
     ways: Arc<dyn Ways>,
     root: DataRoot,
+    keeps: Keeps,
     manners: Manners,
     state: Mutex<State>,
     woken: Condvar,
@@ -216,16 +218,29 @@ fn is_picture(bytes: &[u8]) -> bool {
     bytes.len() >= LEAST && bytes.starts_with(&[0xff, 0xd8])
 }
 
-/// What a picture that could not be kept stands for, as the system says it: "No space left on device", "There is not enough
-/// space on the disk".
-fn unkept(why: &str) -> &'static str {
-    if kotlin::contains_ignore_case(why, "space") { FULL } else { AWAY }
+/// What a picture that could not be kept stands for: by the system's number for it, for its words are in the person's
+/// language, and by those words alone, for the path beside them may have any in it.
+fn unkept(why: &Refusal) -> &'static str {
+    let Refusal::Io { error, .. } = why else { return AWAY };
+    let number = error.rsplit_once("(os error ").and_then(|(_, n)| n.strip_suffix(')')?.parse().ok());
+    let full = number.is_some_and(|n| {
+        matches!(io::Error::from_raw_os_error(n).kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded)
+    });
+    if full || kotlin::contains_ignore_case(error, "space") { FULL } else { AWAY }
 }
+
+/// Keeps a picture in the data folder.
+type Keeps = fn(&DataRoot, &str, &[u8]) -> Result<(), Refusal>;
 
 impl Library {
     /// The library in `root`, its folder read on a thread of its own. It fetches nothing until it is enabled and told of cards.
     pub fn open(root: DataRoot, ways: Arc<dyn Ways>, manners: Manners, waker: Waker) -> Arc<Self> {
-        let library = Arc::new(Library { ways, root, manners, state: Mutex::default(), woken: Condvar::new(), waker });
+        Self::keeping(root, DataRoot::write, ways, manners, waker)
+    }
+
+    fn keeping(root: DataRoot, keeps: Keeps, ways: Arc<dyn Ways>, manners: Manners, waker: Waker) -> Arc<Self> {
+        let library =
+            Arc::new(Library { ways, root, keeps, manners, state: Mutex::default(), woken: Condvar::new(), waker });
         let (reads, tells) = (Arc::clone(&library), Arc::clone(&library));
         begins("the art library's folder", move || reads.scans());
         begins("the art library's news", move || tells_of(&tells));
@@ -422,8 +437,8 @@ impl Library {
             nowhere();
             return Ok(None);
         };
-        if let Err(why) = self.root.write(&at(id), &bytes) {
-            return Err(unkept(&why.to_string()));
+        if let Err(why) = (self.keeps)(&self.root, &at(id), &bytes) {
+            return Err(unkept(&why));
         }
         let mut state = self.held();
         state.is_here(id);
@@ -727,13 +742,81 @@ fn work_of(told: &Told) -> (i32, bool, Option<&'static str>) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
     use super::*;
+
+    fn refused(path: &str, error: &str) -> Refusal {
+        Refusal::Io { path: path.into(), error: error.into() }
+    }
 
     #[test]
     fn a_full_disk_is_told_from_everything_else() {
-        assert_eq!(unkept("No space left on device (os error 28)"), FULL);
-        assert_eq!(unkept("There is not enough Space on the disk. (os error 112)"), FULL);
-        assert_eq!(unkept("Permission denied (os error 13)"), AWAY);
+        let of = |error: &str| unkept(&refused("/home/kim/workspace/data", error));
+        assert_eq!(of("No space left on device (os error 28)"), FULL);
+        assert_eq!(of("There is not enough Space on the disk. (os error 112)"), FULL);
+        assert_eq!(of("Permission denied (os error 13)"), AWAY, "whatever the folder is called");
+        assert_eq!(of("it went"), AWAY);
+        // In another language, by its number alone.
+        let number = if cfg!(windows) { 112 } else { 28 };
+        assert_eq!(of(&format!("Auf dem Medium ist kein Platz mehr (os error {number})")), FULL);
+        assert_eq!(unkept(&Refusal::Outside { path: "/home/kim/space".into() }), AWAY);
+    }
+
+    /// A made-up server that has every picture, and counts how often it is asked.
+    #[derive(Default)]
+    struct Has(AtomicUsize);
+
+    impl Ways for Has {
+        fn may_ask(&self, _: &str) -> bool {
+            true
+        }
+
+        fn picture(&self, _: &str) -> Result<Option<Vec<u8>>, String> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(Some([vec![0xff, 0xd8], vec![0; LEAST]].concat()))
+        }
+
+        fn free(&self) -> bool {
+            true
+        }
+    }
+
+    /// A full disk ends all four threads, each at the picture it could not keep: none asks for it, or for another, again and
+    /// again. Once there is room and the person asks, it goes on with every one of them.
+    #[test]
+    fn a_full_disk_ends_the_four_threads() {
+        static FULL_NOW: AtomicBool = AtomicBool::new(true);
+        let keeps: Keeps = |root, path, bytes| {
+            let full = FULL_NOW.load(Ordering::SeqCst);
+            if full { Err(refused(path, "No space left on device (os error 28)")) } else { root.write(path, bytes) }
+        };
+        let folder = DataRoot::scratch().expect("a folder");
+        let has = Arc::new(Has::default());
+        // Had one of them waited to try again, it would have within the test.
+        let manners = Manners { pace: Duration::ZERO, again: Duration::from_millis(20) };
+        let ways = Arc::clone(&has) as Arc<dyn Ways>;
+        let library = Library::keeping(folder.root().clone(), keeps, ways, manners, Waker::default());
+        let card =
+            |i| Card { id: CardId(900_000_001 + i), image_url: Some("https://a.example/a".into()), ..Card::default() };
+        library.enable(true);
+        library.catalogue(&Arc::new(CardIndex::build((0..12).map(card).collect())));
+        let until = |what: &str, is: &dyn Fn(&State) -> bool| {
+            let began = Instant::now();
+            while !is(&library.held()) {
+                assert!(began.elapsed() < Duration::from_secs(20), "never: {what}");
+                thread::sleep(Duration::from_millis(5));
+            }
+        };
+        until("none goes on", &|state| state.going == 0);
+        thread::sleep(Duration::from_millis(200));
+        assert_eq!(has.0.load(Ordering::SeqCst), WORKERS, "each asked once");
+        let told = library.told();
+        assert_eq!((told.running, told.problem, told.count.have), (false, Some(FULL), 0));
+        FULL_NOW.store(false, Ordering::SeqCst);
+        library.download_all();
+        until("whole", &|state| state.have == 12);
+        assert_eq!(library.told().problem, None);
     }
 
     #[test]
