@@ -36,7 +36,7 @@ fn server(words: &'static str, ends: bool) -> (String, Receiver<String>) {
     let door = TcpListener::bind("127.0.0.1:0").expect("a port");
     let at = format!("http://{}/v1", door.local_addr().expect("its address"));
     let (told, asked) = channel();
-    thread::spawn(move || {
+    let serve = move || {
         let mut open = Vec::new();
         for who in door.incoming() {
             let Ok(mut who) = who else { return };
@@ -64,7 +64,8 @@ fn server(words: &'static str, ends: bool) -> (String, Receiver<String>) {
                 open.push(who);
             }
         }
-    });
+    };
+    thread::Builder::new().name("a model's server".into()).spawn(serve).expect("a thread");
     (at, asked)
 }
 
