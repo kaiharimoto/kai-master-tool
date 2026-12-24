@@ -276,3 +276,16 @@ the calls it makes. What only a device says: that the Files app shows it, opens 
 - **On the phone the take was whole**: the walk read *finished* where the file leaves out what is as usual, and a video's name with a
   space in it. Both were put right in `fae51c124`, and the run at `2f3e2c70f` passed there.
 - Not tried on Android: the next walk on the tablet says whether it holds.
+
+# The Lounge's page over its limit (the same branch, by the lead's order of 24 December)
+
+`a7d8cf092` stands on `5c349adf5` by itself; the merge after it joins that base to this branch.
+- **What had come in**: `Shell::input` minded Ai at the table (`at_table::mind`) for every window, and that led to `tools::Host` and
+  every group of tools, so to the World, the Mapper, Shootout, Present and SQLite. Lesser ways in: the answer to a question
+  (`ai::joined::answers`), `mapper::follow`, the original pictures, a review, the search seat, a turn solved, a puzzle, Prep's log.
+- **What was done**: each asks `GUESTS_ALONE` where it begins, and `Duels::ai_at_table` is never so for a guest. Sent: 8,636,275
+  bytes before, 4,256,516 after, 4,328,378 with this branch's hearing and seminars. The limit is as it was.
+- **The test**: `neue-lanes/tests/guest_law.rs` reads the source. A function the shell calls by its path in `input`, `act`, `hears`,
+  `follow` or `settle` begins with the guard or is named there with why; so do the named doors at the table. It does not see a
+  method, nor what a page of the table's newly draws: the size in CI still says that.
+- `tools/lounge/walk-rust.sh` passed here on the smaller page. `LOUNGE-PAGE.md` is the lead's, and does not name these parts yet.
