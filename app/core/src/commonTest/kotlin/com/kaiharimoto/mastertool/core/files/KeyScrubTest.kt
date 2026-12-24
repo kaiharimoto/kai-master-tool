@@ -18,7 +18,7 @@ class KeyScrubTest {
     fun keysAndLoginsAreLeftOut() {
         listOf(
             "sk-$made", "sk-ant-api03-$made", "xai-$made", "gsk_$made", "ghp_$made", "github_pat_$made", "AIza$made", "ya29.$made",
-            "GOCSPX-$made", "eyJ$made.$made.$made", "1//0$made", "Authorization: Bearer $made", "authorization=Basic $made",
+            "GOCSPX-$made", "eyJ$made.$made.$made", "eyJ$made.$made.$made.$made.$made", "eyJmadeup" + ".a".repeat(20) + made, "1//0$made", "Authorization: Bearer $made", "authorization=Basic $made",
             "x-goog-api-key: $made", "https://page.example/a?key=$made&x=1", "https://some:$made@page.example/dav", "client_secret=$made",
             """{"access_token":"$made","expires_in":3600}""", """{"refresh_token" : "$made"}""", """{\"password\":\"$made\"}""",
             """{"connection:c1":"$made"}""", """{"operator:token":"$made","sync:webdav":"$made"}""", "Failed to parse literal '$made' as an int",
@@ -102,8 +102,16 @@ class KeyScrubTest {
             val took = measureTime { KeyScrub.scrub(line) }
             assertTrue(took.inWholeMilliseconds < 3_000, "$piece took $took")
         }
-        // A name or password past the bounds, with nothing in it an address could not hold.
-        for (text in listOf("https://${"n".repeat(300)}:$made@page.example", "https://me:${"p".repeat(1_500)}$made@page.example")) gone(text)
+        // A long name or password is left out whole, whatever it holds.
+        for (long in listOf("p/", "@p", "p:")) for (text in listOf("https://me:${long.repeat(1_500)}$made@page.example/a", "https://${"n".repeat(3_000)}:$made@page.example", "x://b/https://me:$made/${long.repeat(1_500)}@page.example"))
+            gone(text)
+        assertEquals("https://${KeyScrub.PLACE}@page.example/a", KeyScrub.scrub("https://me:${"p/@".repeat(1_500)}@page.example/a"))
+        // A log's line is cut before it is gone over, and says no more than it may.
+        assertEquals(600, KeyScrub.line("word ".repeat(100_000), 600).length)
+        gone(KeyScrub.line("password=$made\nnext ".repeat(10_000), 600))
+        assertEquals("said ", KeyScrub.line("said https://me:$made${"p".repeat(5_000)}@page.example", 600))
+        assertEquals(KeyScrub.PLACE, KeyScrub.line("https://me:$made${"p".repeat(5_000)}@page.example", 600))
+        assertEquals("a b", KeyScrub.line("a\nb", 9))
     }
 
     @Test
