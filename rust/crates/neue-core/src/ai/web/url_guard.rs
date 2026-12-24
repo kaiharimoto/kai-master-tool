@@ -4,7 +4,6 @@
 //!
 //! Parity lane: `web-guard`.
 
-
 use crate::kotlin;
 
 const LOCAL_SUFFIXES: [&str; 6] = [".localhost", ".local", ".internal", ".lan", ".home.arpa", ".localdomain"];
