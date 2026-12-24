@@ -100,9 +100,7 @@ jobs:
           echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
       - name: Build the preview
-        env:
-          NEUE_VERSION: ${{ env.VERSION }}
-        run: cargo build --locked --release --package neue-app
+        run: NEUE_VERSION="$VERSION" cargo build --locked --release --package neue-app
 
       - name: FFmpeg, which films and draws a take
         run: packaging/ffmpeg.sh ${{ matrix.ffmpeg }} "$RUNNER_TEMP/ffmpeg"

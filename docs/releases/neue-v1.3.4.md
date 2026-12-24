@@ -15,6 +15,9 @@
 
 ## Ai
 
+- **Studying a course is safer.** The page is checked again at the moment Ai presses or reads anything in it, so a page that moves by itself cannot take the study somewhere else. Please update before you study another course.
+- A lesson whose page changed while it was being read is read again, and what was kept of it before stays until then.
+- Claude at your desk is told when a write it wanted to keep is not there or was decided already, and when the window did not answer in time.
 - Ai is told the Mapper run it asked for, whichever deck the page shows by then.
 - A line Ai is playing out stops when you open another duel, a replay or a table with another player.
 - Two notes written at the same moment are both kept.

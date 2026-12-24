@@ -1,7 +1,7 @@
 # The Rust app's release
 
-What the workflow that publishes the Rust app has to do, and [the workflow itself, as a draft](rust-release.yml). The draft lies here
-and not in `.github/`, so nothing can start it. The lead puts it there when R8 begins ([the switch](../rust/R8.md)). It has never run.
+What the workflow that publishes the Rust app has to do, and [the workflow itself](../../.github/workflows/rust-release.yml). It is
+started by hand alone, and without `publish` it ends before anything is released. It has never run ([the switch](../rust/R8.md)).
 
 **One run makes both releases**: `neue-v<version>` with the four desktop packages, always a pre-release, and `v<version>` with the APK, which
 is what `/releases/latest` names. Kotlin has a workflow for each. Here one version number stands on both tracks, and a desk and a tablet that

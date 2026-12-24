@@ -31,12 +31,17 @@ const PINS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorKeys.kt",
+        &[
+            "if (text.length <= BLOCK) return Withheld.keys(text, secrets)",
+            "val whole = secrets.filter { it.length >= Withheld.SHORTEST }.fold(text) { t, s -> t.replace(s, Withheld.KEY) }",
+            "append(Withheld.keys(whole.substring(at, till), secrets))",
+        ],
+    ),
+    (
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorHost.kt",
         &[
             r#"private fun page(text: String, input: JsonObject): String = OperatorPaging.page(scrub(text), ToolArgs.int(input, "offset") ?: 0)"#,
-            "if (text.length <= BLOCK) return Withheld.keys(text, secrets)",
-            "val whole = secrets.filter { it.length >= Withheld.SHORTEST }.fold(text) { t, s -> t.replace(s, WITHHELD) }",
-            "append(Withheld.keys(whole.substring(at, till), secrets))",
             "[refused: keys or logins]",
             "[a link, not followed]",
             "[leads elsewhere, not opened]",
