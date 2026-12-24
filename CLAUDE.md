@@ -1128,6 +1128,8 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
 - **A deck's brain** (Phase W, `docs/phases/W.md`).
   - **One list.** `core/ai/DeckLearning` is the one list of a deck's AI files. Deletion, copy, the Library and Forget
     everything read it, and a new per-deck store joins it (`DeckLearningTest`).
+  - **One way out.** Every deletion of a deck, by the person, by Ai or with its web, goes through `NeueHolders.deckGone`
+    (`neue/DeckGone.kt`): what is kept for the deck goes with it, its guide on the site comes down, and the builder leaves it.
   - **Sync.** The playbook and the evidence ledger merge by entry (`ConflictRule.PLAYBOOK`/`LEDGER`,
     `SyncMerges.playbook`/`ledger`), never newest-file-wins.
   - **States.** An item's state is `BrainItems`', computed from the stores (wave 1's `Play.check`, the ledger) and never
