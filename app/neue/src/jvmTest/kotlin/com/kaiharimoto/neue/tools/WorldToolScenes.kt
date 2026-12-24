@@ -10,6 +10,9 @@ import com.kaiharimoto.mastertool.core.world.WorldEvent
 import com.kaiharimoto.mastertool.core.world.apps.AppCodec
 import com.kaiharimoto.mastertool.core.world.apps.AppManifest
 import com.kaiharimoto.mastertool.core.world.apps.AppPaths
+import com.kaiharimoto.mastertool.core.world.desk.BrowserTabs
+import com.kaiharimoto.mastertool.core.world.desk.Desk
+import com.kaiharimoto.mastertool.core.world.desk.DeskCodec
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.tools.DeckToolScenes.BEGAN
 import com.kaiharimoto.neue.tools.DeckToolScenes.DAY
@@ -71,7 +74,36 @@ object WorldToolScenes {
         call("world_show", "action" to "put", "kind" to "chart", "body" to input("type" to "bar", "title" to "Bars", "labels" to listOf("a", "b"), "series" to listOf(input("name" to "s", "values" to listOf(1, 2)))), "id" to "b-chart"), call("world_show", "action" to "put", "kind" to "hologram", "body" to "x"), call("world_show", "action" to "put", "kind" to "markdown"), call("world_show", "action" to "put", "body" to "x"),
         call("world_show", "action" to "remove"), call("world_show", "action" to "remove", "id" to "b-said"), call("world_show", "action" to "remove", "id" to "b-said"), call("world_show", "action" to "remove", "id" to "b-old"), call("world_state"),
     ))
+    private val bare = on("nothing made yet", null, emptyMap(), calls = listOf(
+        call("world_state"), call("world_read", "path" to "a.js"), call("world_open", "address" to "world://home"), call("world_open", "address" to "a.js"), call("world_open", "address" to "files"),
+        call("world_tool", "name" to "openings", "args" to input("conditions" to listOf("Starters>=1"))), call("world_tool", "name" to "nothing of ours"), call("world_state"),
+    ))
+    private val lamps = input("conditions" to listOf("Starters>=1"))
+    private val shut = on("worlds kept and none open", "w-gone", calls = listOf(
+        call("world_state"), call("world_state", "world_id" to "w-two"), call("world_read", "path" to "lab/count.js"), call("world_open", "address" to "world://home"), call("world_open", "address" to "world://boards/b-odds"), call("world_open", "address" to "lab/count.js"),
+        call("world_tool", "name" to "openings", "args" to lamps), call("world_tool", "name" to "nothing of ours"), call("world_run", "code" to "1"), call("world_show", "action" to "put", "kind" to "markdown", "body" to "x"), call("world_write", "path" to "a.js", "text" to "1"),
+        call("world_new", "world_id" to "w-one"), call("world_new", "title" to "Blank", "scope" to "  "), call("world_new", "scope" to " Open "), call("world_new", "scope" to "deck:deck-tide  "), call("world_new", "scope" to "web:web-1 "), call("world_state"),
+    ))
+    private val long = "a word and another, ".repeat(20)
+    private val runsLong = listOf(true to long, false to long, true to "short").mapIndexed { n, (ok, text) ->
+        WorldEvent(BEGAN + n, WorldEvent.Kind.RUN, WorldEvent.AI, "lab/count.js", text = "Ran it $n", run = RunRecord("js", "lab/count.js", ok = ok, ms = 4, out = text, err = if (ok) "" else text))
+    }
+    private val edge = World("w-edge", "Edges", null, BEGAN, BEGAN + 9, listOf(board.copy(id = "b-blank", note = "  "), board), open = "lab/count.js")
+    private val tabs = Desk(tabs = BrowserTabs().open("world://boards/b-odds", BEGAN, WorldEvent.AI).let { it.copy(tabs = it.tabs.map { t -> t.copy(kept = true) }) }.open("world://home", BEGAN, WorldEvent.AI), turn = 4)
+    // What each engine says of a script it cannot read is its own: only what a script throws itself is asked.
+    private val edges = on("a world at its edges", "w-edge", python = true, page = Page.DECKS, files = kept(edge, "README.md" to "# Edges\n", "lab/count.js" to "print(1)\n", "browser" to "a file by an app's name") + mapOf(
+        "world/w-edge/log.jsonl" to runsLong.joinToString("") { WorldCodec.line(it) + "\n" }, "world/w-edge/desk.json" to DeskCodec.encode(tabs),
+        "world/w-edge/${AppPaths.manifest("blank")}" to AppCodec.encode(AppManifest("blank", "Blank", description = "  ", created = BEGAN, updated = BEGAN)), "world/w-edge/${AppPaths.code("blank")}" to "// blank\n",
+        "world/w-edge/${AppPaths.manifest("next")}" to AppCodec.encode(AppManifest("next", "Next", created = BEGAN + 1, updated = BEGAN + 1)), "world/w-edge/${AppPaths.code("next")}" to "// next\n",
+    ), calls = listOf(
+        call("world_state"), call("world_open", "address" to "  library "), call("world_open", "address" to "Thoughts"), call("world_open", "address" to " lab/count.js "), call("world_open", "address" to "world://apps/blank"), call("world_open", "address" to "world://boards/b-blank"), call("world_state"),
+        call("world_write", "path" to "lab/count.js", "edits" to listOf(input("find" to long, "replace" to ""))), call("world_write", "path" to "lab/count.js", "edits" to listOf(input("find" to "print", "replace" to "print"), input("find" to "gone", "replace" to ""))),
+        call("world_write", "path" to "lab/same.txt", "text" to "abab, ababa"), call("world_write", "path" to "lab/same.txt", "edits" to listOf(input("find" to "ababa", "replace" to "x"))), call("world_write", "path" to "lab/same.txt", "text" to "ababa"), call("world_write", "path" to "lab/same.txt", "edits" to listOf(input("find" to "aba", "replace" to "x"))),
+        call("world_read", "path" to "lab/count.js", "from" to 1), call("world_read", "path" to "lab/count.js", "from" to 0),
+        call("world_run", "code" to "throw new Error('it broke')"), call("world_run", "code" to "print('a'); throw new Error('${"far ".repeat(90)}')"), call("world_run", "code" to "while (true) {}", "seconds" to 1),
+        call("world_show", "action" to "put", "kind" to "hologram", "body" to "x"), call("world_state"),
+    ))
     private val odd = on("words that are none", "w-odd", calls = misshapen(*every))
 
-    val scenes = listOf(odd, none, looking, writing, running, showing)
+    val scenes = listOf(odd, none, looking, writing, running, showing, bare, shut, edges)
 }
