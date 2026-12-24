@@ -55,7 +55,9 @@
   (`neue-host/tests/waits.rs`), which then asks for its line in `guard.rs` and how it is begun in `BEGUN`.
 - **B549 to B551**: a phone lies down on Present; a library whose drive went and came back is opened again, and one changed elsewhere
   meanwhile is read and never written over; what came in a sync that is cut off is remembered. Tried by killing the app at random in
-  80 syncs. The walk's take (`walk.sh` 20b) has not run yet: read it on the next base's CI.
+  80 syncs. The walk's take (`walk.sh` 20b) ran on a phone in
+  run 51585046637: recorded, rendered and shared. Its two failures were the script's own (a default that is not written, a space in the
+  video's name), mended and not run since.
 - **The tests on a Mac** (B552 to B555; run 51563847025 failed 22 there): four were the app's own faults, the others asked for Linux's keys,
   its letters or a disk that copies by writing. With `cfg!(target_os = "macos")` in `neue-pages` made `true` for a run here, nothing of the
   keys is left. A Mac has yet to answer.
