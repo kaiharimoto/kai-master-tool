@@ -226,7 +226,6 @@ fn the_studys_browser_reads_a_guide_and_presses_what_reveals_it() {
     assert_eq!(b.here().expect_err("closed"), "The browser was closed.");
 }
 
-/// The button comes up where it went down or presses nothing: a page that moved under it is read again, and never clicked.
 /// On a busy computer the guide's own picture was once being received again as it was asked for, and was lost without a word.
 #[test]
 fn a_picture_still_on_its_way_is_waited_for() {
@@ -238,6 +237,7 @@ fn a_picture_still_on_its_way_is_waited_for() {
     assert_eq!(late.as_deref(), Some(PICTURE.as_bytes()));
 }
 
+/// The button comes up where it went down or presses nothing: a page that moved under it is read again, and never clicked.
 #[test]
 fn a_page_that_moves_as_it_is_pressed_is_not_pressed() {
     let Some(program) = chrome() else { return };
