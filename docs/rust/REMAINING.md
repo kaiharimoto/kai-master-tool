@@ -119,6 +119,7 @@ Then the pages.
 | ☑ | [R7.8i](R7.md#r78i-a-course-studied-from-its-window) A course studied from its window: begun, paused, stopped, its exam, its review, its copy and its replays ([brief](../harness/briefs/r78i.md)) | `neue/ai/course` | R6.7e, R7.8b |
 | ☐ | R7.15 The last doors: every place that still says "not in this version yet" though its work has joined, a crew's agent of Ai's own code, a key for a seat of Ai against Ai, the Data folder on Android; and the list of such places as a test that only shrinks | `neue/*` | the rest |
 | ☑ | [R7.8j](R7.md#r78j-the-lab-from-its-window-and-a-stale-number-worked-out-again) The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
+| ☑ | [R7.8k](R7.md#r78k-test-scores-own-work-the-ladder-the-playbooks-series-and-agents-together) Test scores' own work: the ladder and its two tools, the playbook's series, and agents together against one | `neue/ai`, `duel` | R6.6b, R7.8b |
 
 **What the app still says it has not got.** Counted from the app's own words ("is not in this version yet"), again on 24 December 2026 as
 the last buttons joined: six places, down from 38 four hours before. Nothing is left at the end that nobody was building. A slice that

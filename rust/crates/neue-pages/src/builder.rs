@@ -344,6 +344,8 @@ pub struct BuilderState {
     pub(crate) judged: Option<crate::shootout::Judged>,
     /// The library of written effects, for the card read beside the deck, while Ai is on.
     pub(crate) effect: Option<crate::effects::card::Written>,
+    /// What words of the window are chosen, for the card read beside the deck.
+    pub(crate) chosen: Option<crate::shell::choosing::Choice>,
     /// The card pool, shared with the threads that read it.
     pub cards: Arc<CardIndex>,
     /// How many pools were read after the first.
@@ -549,6 +551,7 @@ impl BuilderState {
             like: None,
             judged: None,
             effect: None,
+            chosen: None,
             cards: Arc::new(CardIndex::build(cards)),
             loads: 0,
             deck,
