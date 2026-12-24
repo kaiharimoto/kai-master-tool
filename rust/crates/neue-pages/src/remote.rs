@@ -223,7 +223,7 @@ pub fn phone_by(app: &mut App, phone: Arc<dyn Phone>) {
     follow(app);
 }
 
-pub(crate) use panel::open as open_desk;
+pub use panel::open as open_desk;
 
 pub(crate) fn held(app: &App) -> Option<&Remote> {
     app.held::<Remote>()

@@ -19,7 +19,7 @@ use super::lobby::{Lobby, Went};
 use crate::desk::Input;
 use crate::menus::Ask;
 use crate::pages::duel::duels::Duels;
-use crate::shell::{After, App, Dialog, Drawn, Menu, PageId, Row};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, PageId, Row};
 
 const TITLE: &str = "The Lounge";
 const DONE: &str = "loungedesk:done";
@@ -264,6 +264,10 @@ impl Dialog for Desk {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         app.with(|client: &mut Client, _| self.lobby.takes(client, &Input::Query(words)))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        self.lobby.edits(change)
     }
 
     fn field(&self) -> Option<&str> {

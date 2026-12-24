@@ -323,11 +323,11 @@ fn engine(desk: &mut Desk) -> GoldfishDeck {
     desk.root.create_dir("effects").expect("a folder");
     let script = fx_ref::all_scripts().into_iter().find(|s| s.card == SCOUT).expect("the scout's");
     desk.root.write(&format!("effects/{SCOUT}.json"), FxCodec::encode(&script).as_bytes()).expect("written");
-    let deck = &bench::decks()[0];
+    let scouts = &bench::decks()[0];
     let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
     let b = &mut desk.app().builder;
     b.cards = Arc::new(CardIndex::build(fx_ref::cards()));
-    b.deck = Deck { main: ids(&deck.main), extra: ids(&deck.extra), ..Deck::default() };
+    b.deck = Deck { main: ids(&scouts.main), extra: ids(&scouts.extra), ..Deck::default() };
     b.deck_id = Some("example-scouts".into());
     desk.app().with(|_: &mut Effects, _| ());
     desk.until(|app| app.held::<Effects>().is_some_and(|e| e.loaded));

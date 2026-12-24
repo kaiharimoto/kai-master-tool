@@ -975,7 +975,7 @@ fn watch(d: &mut Duels, app: &App, i: &Object) -> Said {
                 own: active == ai_seat(d, app),
             };
             let w = duel_triggers::make(&asked).map_err(Why::Fail)?;
-            if d.watch_count() >= 12 {
+            if d.all_watches() >= 12 {
                 return fail(format!("You have 12 watches; clear some first.\n{}", listed(d)));
             }
             let kept = d.leave_watch(w);

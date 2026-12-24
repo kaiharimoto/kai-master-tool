@@ -362,7 +362,7 @@ impl Page for Settings {
             // A press on the page itself lets go of the field with the keys.
             Input::Pressed(_, _, Button::Primary, _) => {
                 let was =
-                    self.writing.take().is_some() | self.forms.let_go(app) | lounge::lets_go(app) | lab::lets_go(app);
+                    self.writing.take().is_some() | self.forms.let_go(app) | lab::lets_go(app) | lounge::lets_go(app);
                 Outcome { redraw: was, ..Outcome::default() }
             }
             _ => Outcome::default(),
@@ -402,7 +402,7 @@ impl Page for Settings {
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         let written = || self.writing.as_ref().map(|writing| writing.field.text()).or_else(|| self.forms.field());
-        lab::field(app).or_else(written).or_else(|| lounge::field(app))
+        lab::field(app).or_else(|| lounge::field(app)).or_else(written)
     }
 
     fn unwinds(&self, _app: &App, flags: &mut BackFlags) {

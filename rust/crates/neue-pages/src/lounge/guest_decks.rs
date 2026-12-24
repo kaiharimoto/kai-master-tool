@@ -21,7 +21,7 @@ use super::lobby::legal_mark;
 use crate::desk::Input;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::{self, Writing, Wrote, written};
-use crate::shell::{App, Room};
+use crate::shell::{App, Field, Room};
 
 const UPLOAD: &str = "decks:upload";
 const NEW: &str = "decks:new";
@@ -320,6 +320,11 @@ impl Decks {
         if let Some(text) = e.text() {
             client.ask(LoungeWire::DeckSave(DeckSave { id: e.id, name: e.name, text, library: None }));
         }
+    }
+
+    /// The field that has the keys handed to `change`: its caret, or what is chosen of it. Whether one had.
+    pub(super) fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     /// Whether a field of it has the keys, and what it says.

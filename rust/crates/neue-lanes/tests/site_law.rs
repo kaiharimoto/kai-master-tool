@@ -22,6 +22,7 @@ const MAY: &[&str] = &[
     "neue-core/src/site/site_head.rs",
     "neue-core/src/site/site_publish.rs",
     "neue-core/tests/git_blob.rs",
+    "neue-host/tests/waits.rs",
     "neue-lanes/src/lib.rs",
     "neue-lanes/src/mutants/site.rs",
     "neue-lanes/src/site.rs",

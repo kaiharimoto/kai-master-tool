@@ -27,8 +27,8 @@ use crate::faces::Faces;
 use crate::pages::duel::Duel;
 use crate::pages::duel::duels::{Drawer, Duels};
 use crate::pages::duel::room::SIGHTS;
-use crate::parts::{Writing, Wrote, written};
-use crate::shell::{App, Drawn, Held, Page, PageId, Room, Shell};
+use crate::parts::{self, Writing, Wrote, written};
+use crate::shell::{App, Drawn, Field, Held, Page, PageId, Room, Shell};
 
 /// What is kept in the browser: who this friend is, their name, whose hands they watch, and the duel's own settings.
 pub const TOKEN: &str = "lounge.token";
@@ -729,6 +729,12 @@ impl Page for GuestPage {
     fn wakes(&self, app: &App) -> Option<i64> {
         let table = Self::at_table(app).then(|| self.duel.wakes(app)).flatten();
         table.into_iter().chain(app.held::<Guest>().and_then(|guest| guest.decks.due())).min()
+    }
+
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        Self::with(app, |guest, _, _| {
+            parts::edits(&mut guest.writing, change) || guest.decks.edits(change) || guest.lobby.edits(change)
+        }) || Self::at_table(app) && self.duel.edits(app, change)
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
