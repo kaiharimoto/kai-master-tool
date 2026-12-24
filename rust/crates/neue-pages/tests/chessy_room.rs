@@ -474,6 +474,12 @@ fn what_holds_still_of_her_room_and_its_drawer_is_kotlins() {
     window.hands.app.update_settings(|s| s.ai.chessy_gifts.0 = given.to_vec());
     let mut window = out(window);
     holds(&mut window, "chessy-room-parts.png", &ROOM);
+    // The rug under her is shaded, all the way to its end.
+    let mut surface = surfaces::raster_n32_premul(window.hands.size).expect("a surface");
+    surface.canvas().clear(Color::WHITE);
+    window.hands.page.paint(surface.canvas());
+    let rug = surface.peek_pixels().expect("its pixels").get_color((1_268, 889));
+    assert!(rug.r() < 246 && rug.g() < 246, "{rug:?}");
     let count =
         window.hands.page.readings().into_iter().find(|r| r.value.starts_with("3/")).expect("how many are given");
     assert!(count.bounds.y > 880, "under the chest, on the floor: {:?}", count.bounds);
