@@ -132,7 +132,8 @@ impl Shell {
         {
             return if took { Outcome::done() } else { Outcome::default() };
         }
-        if app.covered() {
+        // A letter for Ai's box is no key of the page's beside it: the window types it next.
+        if app.covered() || hands::field(app).is_some() {
             return Outcome::default();
         }
         self.shown_mut().input(app, drawn, input, time)

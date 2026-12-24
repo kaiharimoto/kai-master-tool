@@ -37,6 +37,8 @@ fn a_new_name_is_typed_in_the_bar_and_the_letters_are_no_shortcuts() {
     let (x, y) = middle(&at, NAME);
     click(&mut at, (x, y));
     assert_eq!(at.shell.field(&at.app), Some(was.as_str()));
+    // The press put the caret where it was.
+    at.dispatch(Input::Key("end", false, false, false));
     for letter in ["g", "z", " ", "2"] {
         // A window gives the key first, then its words where nothing took the key.
         if !at.dispatch(Input::Key(if letter == " " { "space" } else { letter }, false, false, false)).handled {
