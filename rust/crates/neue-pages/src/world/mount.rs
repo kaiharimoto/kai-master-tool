@@ -8,8 +8,11 @@ pub trait WorldMount {
     /// The name its paths begin with, `lib/effects/`.
     fn prefix(&self) -> &str;
 
+    /// The app as it stands, before a world is used: a folder that goes with the deck on the builder follows it.
+    fn follow(&self, _app: &App) {}
+
     /// Where its files live, in the app's folder.
-    fn dir(&self) -> &str;
+    fn dir(&self) -> String;
 
     /// Whether `rel`, a path under its name, may be read through a world.
     fn readable(&self, rel: &str) -> bool;

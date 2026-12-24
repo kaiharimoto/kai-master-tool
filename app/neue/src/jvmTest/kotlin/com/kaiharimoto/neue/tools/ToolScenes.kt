@@ -172,7 +172,7 @@ private class Said(private val whole: File?, private val near: Boolean) {
 
     fun text(raw: String): String {
         val named = MADE.replace(raw) { m -> ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
-        return MOMENT.replace(MAPPED.replace(TOOK.replace(named, "$1<n>"), "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
+        return MOMENT.replace(MAPPED.replace(TOOK.replace(HASHED.replace(named, "\"<hash>\""), "$1<n>"), "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */
@@ -190,6 +190,8 @@ private class Said(private val whole: File?, private val near: Boolean) {
         val TOOK = Regex("""(\bin |"ms":)\d+(?= ms\b|[,}])""")
         /** And how long the Mapper did. */
         val MAPPED = Regex("""(engine moves in )[\d.]+(?= s\b)""")
+        /** The hash a package of Ai's is let in by: of its file, which says when it was written. */
+        val HASHED = Regex(""""[0-9a-f]{64}"(?=:\s*\{\s*"gates")""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }

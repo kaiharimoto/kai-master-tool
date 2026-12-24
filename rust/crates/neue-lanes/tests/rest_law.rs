@@ -83,6 +83,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-app/src/talk.rs", 1, "for a Stop, while a model reads a package of Ai's own code, until it has"),
     (
         "neue-core/src/duel/mapper/map_work.rs",
         1,

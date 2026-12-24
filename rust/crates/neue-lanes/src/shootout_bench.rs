@@ -924,7 +924,7 @@ fn said(
         let mine = shootout_results::trials_behind(&log.trials, &behind(v), &by);
         // The bench's own way asks the same, but for the classes.
         if !matches!(behind(v), Behind::Pattern(..)) {
-            assert_eq!(b.behind(&log.trials, &behind(v)), mine);
+            assert_eq!(b.behind(&log.trials, &behind(v), &[]), mine);
         }
         each(&mine, |t| json!(t.id))
     });

@@ -12,6 +12,7 @@
 mod banlist;
 mod brain;
 mod brains;
+pub mod code;
 mod courses;
 pub mod crews;
 mod decks;
@@ -500,6 +501,7 @@ impl Held for Host {
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
             Box::new(roles::Roles),
+            Box::new(code::Code),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();

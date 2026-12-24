@@ -6,9 +6,12 @@
 //! - **The command-line apps** reach the app through its tools' server, and wait for it with them.
 
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use neue_ai::anthropic::AnthropicBackend;
+use neue_ai::critic::Critic;
 use neue_ai::offers;
 use neue_ai::open_ai::OpenAiBackend;
 use neue_ai::talk::{self, Desk, Talk, Talker, Work};
@@ -16,6 +19,9 @@ use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
 use neue_core::ai::agent_loop::{ModelBackend, Thrown, ToolRunner};
 use neue_core::ai::chat::{AiSession, Part, Role, ToolResult, ToolUse};
+use neue_core::ai::code::admission::Admission;
+use neue_core::ai::code::code_critic::Verdict;
+use neue_core::ai::code::code_package::CodePackage;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::persona;
 use neue_core::ai::prompt::prompt_builder::{self, Setup};
@@ -31,6 +37,7 @@ use neue_pages::ai::AiState;
 use neue_pages::ai::run::{Answer, Begin, Inbox, Problem, Run, Told};
 use neue_pages::ai::setup::secret_name;
 use neue_pages::shell::App;
+use neue_pages::tools::code::{self, Stopped, judged_by};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
@@ -45,11 +52,46 @@ const MISSING: &str = "In this version of the app you have no tools, whatever yo
 /// Ai answers in `app`'s panel from now on, its conversations kept in `root` and its keys with the app's others.
 pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets) {
     let clock = Arc::new(Here { ahead: app.zone });
-    let talker = Talker::new(Talks::new(root.clone()), Traces::new(root.clone(), clock));
+    let (talker, traces) = {
+        let traces = Traces::new(root.clone(), clock);
+        (Talker::new(Talks::new(root.clone()), traces.clone()), traces)
+    };
     app.with(|ai: &mut AiState, _| {
         ai.reaches(Arc::new(machine::Here), Some(secrets.clone()));
-        ai.runs_on(Box::new(Desktop { root, talker, secrets, talk: None }));
+        ai.runs_on(Box::new(Desktop { root, talker, secrets: secrets.clone(), talk: None }));
     });
+    let version = app.version.clone();
+    // A command-line app's own tools are not served here yet, so its model is refused in `model`'s words, and the package with it.
+    let models =
+        Box::new(move |connection: &AiConnection, _: Option<&_>, stop: &Stop| model(connection, &secrets, stop));
+    judged_by(app, Arc::new(Judge(Critic { models, traces, version })));
+}
+
+/// How often a package's critic looks at whether the call was let go of.
+const LOOK: Duration = Duration::from_millis(100);
+
+/// The critic of Ai's code, asked through the person's own connections.
+struct Judge(Critic);
+
+impl code::Critic for Judge {
+    fn judge(&self, p: &CodePackage, a: &Admission, connection: &AiConnection, stopped: &Stopped) -> Verdict {
+        let stop = Stop::new();
+        thread::scope(|scope| {
+            // Its end is heard as this is let go of, however it ends.
+            let (over, ends) = channel::<()>();
+            let ask = stop.clone();
+            scope.spawn(move || {
+                while ends.recv_timeout(LOOK) == Err(RecvTimeoutError::Timeout) {
+                    if stopped() {
+                        return ask.stop();
+                    }
+                }
+            });
+            let verdict = self.0.judge(p, a, connection, &stop);
+            drop(over);
+            verdict
+        })
+    }
 }
 
 /// The desk's clock, and how far its day is ahead of UTC.

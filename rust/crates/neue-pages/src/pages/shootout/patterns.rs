@@ -9,14 +9,32 @@ use neue_core::shootout::bench::shootout_results::{Behind, ShootoutResults};
 use neue_core::shootout::bench::shootout_words as words;
 use neue_core::shootout::model::ratings::Estimate;
 use neue_core::shootout::model::trial::Stratum;
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 
 use super::results::{ALPHA, PROSE};
 use super::{Sheet, charts, nought, of};
+use crate::shell::{App, Menu, Row};
+use crate::shootout::Shootouts;
 
 /// The patterns' name column and what parts two situations, in dp.
 const NAME: f32 = 260.0;
 const APART: f32 = 16.0;
+
+/// Which classifier the patterns are also read by.
+pub(super) const BY_CODE: &str = "shootout:by-code";
+const NONE: &str = "None";
+
+/// The deck's classifiers, and none.
+pub(super) fn code_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
+    let s = app.held::<Shootouts>()?;
+    let row = |of: Option<&String>| {
+        let own = of.cloned();
+        let does = move |app: &mut App| app.with(|s: &mut Shootouts, app| s.group_by_code(app, own.clone()));
+        Row::new(of.map_or("", |name| name), of.map_or(NONE, |name| name), does).chosen(s.by_code.as_ref() == of)
+    };
+    let rows = std::iter::once(None).chain(s.classifiers.iter().map(Some)).map(row).collect();
+    Some(Menu::new("shootoutcode", at, rows))
+}
 
 /// A family's words over its rows.
 fn family_words(family: PatternFamily, alone: bool) -> &'static str {
@@ -53,8 +71,17 @@ impl Sheet<'_> {
             self.title("Opening patterns", 1),
             self.quiet(&about).outside(vec![Modifier::WidthIn(0, self.px(PROSE))]),
         ];
-        // A classifier of Ai's own joins them with Ai's code.
-        if r.patterns.is_empty() {
+        if self.ai && !self.s.classifiers.is_empty() {
+            let chosen = self.s.by_code.as_deref().unwrap_or(NONE);
+            let menu = self.choice_menu(chosen, BY_CODE, "classifier", Modifier::WidthIn(0, INFINITY));
+            page.push(self.row(8.0, vec![self.words("Also by Ai's code"), menu]));
+            page.push(self.words(&format!(
+                "A classifier {} wrote, admitted on this computer, sorts each hand; its classes are read off the same fit as \
+                 the rest. A reading of its own: it never moves a card's rating.",
+                crate::pages::duel::ai_name(self.app)
+            )));
+        }
+        if r.patterns.is_empty() && r.class_patterns.is_empty() {
             page.push(self.quiet("No pattern is common enough to read yet."));
         } else {
             page.push(self.pattern_table(r, shown, alone));
@@ -64,6 +91,8 @@ impl Sheet<'_> {
 
     fn pattern_table(&self, r: &ShootoutResults, shown: &[Stratum], alone: bool) -> Node {
         let called = patterns::called(&r.patterns, ALPHA);
+        // A classifier's classes are called apart, by a Holm family of their own.
+        let classes_called = patterns::called(&r.class_patterns, ALPHA);
         let said = shown.iter().filter_map(|of| patterns::headline(&r.patterns, *of, &called, alone));
         let mut page: Vec<Node> = said.map(|said| self.words(&said)).collect();
         if !self.phone && shown.len() > 1 {
@@ -77,14 +106,16 @@ impl Sheet<'_> {
             let down = Modifier::Padding(0, self.px(4.0), 0, 0);
             page.push(Node::row(0, Bias::END, head).outside(vec![Modifier::FillMaxWidth, down]));
         }
-        for family in [PatternFamily::Kind, PatternFamily::Role, PatternFamily::Mix] {
-            let rows: Vec<&PatternRow> = r.patterns.iter().filter(|row| row.pattern.family == family).collect();
+        for family in [PatternFamily::Kind, PatternFamily::Role, PatternFamily::Mix, PatternFamily::Class] {
+            let of_code = family == PatternFamily::Class;
+            let (all, called) = if of_code { (&r.class_patterns, &classes_called) } else { (&r.patterns, &called) };
+            let rows: Vec<&PatternRow> = all.iter().filter(|row| row.pattern.family == family).collect();
             if rows.is_empty() {
                 continue;
             }
             let label = self.kit.label(family_words(family, alone), false);
             let mut lines = vec![label.outside(vec![Modifier::Padding(0, self.px(8.0), 0, self.px(4.0))])];
-            lines.extend(rows.into_iter().map(|row| self.pattern_line(row, shown, &called, alone)));
+            lines.extend(rows.into_iter().map(|row| self.pattern_line(row, shown, called, alone)));
             page.push(self.column(0.0, lines));
         }
         self.column(10.0, page)

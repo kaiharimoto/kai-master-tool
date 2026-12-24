@@ -1,3 +1,18 @@
+# rust-work/r62-book: Ai's own code (`code_propose`, `code_run`, `code_admit`, `code_apply`)
+
+- **Where it lives.** `neue-pages/src/tools/code/`: `library.rs` (versions, the admissions by hash, a run) and `mod.rs` (the four
+  tools, the sandbox that reads cards and decks alone, `lib/deck/` in the worlds, an agent package's role). The critic is
+  `neue-ai/src/critic.rs`, handed in by `neue-app/src/talk.rs`; with none handed in, a package is refused.
+- **Its answers** are Kotlin's: `CodeToolScenes.kt` writes `fixtures/tools/code.json` (82 calls), `ais_own_code` asks them again.
+  `tools/code/tests.rs` is `CodeLibraryTest.kt`'s part, `neue-ai/tests/critic.rs` every end of the critic that is not a pass.
+- **Shootout** sorts its opening hands by a classifier let in here ("Also by Ai's code").
+- **A package out of use** takes its numbers with it: at a new version, and as a crew's write to the library is undone.
+- **Waits for its callers.** The guide's recheck (`recheckGuide`, `AiTuning.kt:203`) and a series' own prior
+  (`PlaybookSeries.kt:79`) are not in Rust yet; the panel runs Ai with no tools, so these four are reached through the host only;
+  and `agent_role` has nobody that starts a crew with it.
+- **Differences from Kotlin.** A records' file that cannot be read is never written over. The Mapper's small files are asked for
+  once, not three times.
+
 # rust-work/r62-book: R7.5, Gameplay Mapper, the effects and training
 
 In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what R7.3e left is below it.

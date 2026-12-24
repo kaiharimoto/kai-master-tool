@@ -4,8 +4,10 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use neue_core::ai::code::code_tools;
 use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PENDING, PLAYBOOK, UNDONE};
 use neue_core::ai::crew::review_targets;
+use neue_core::ai::evidence::ledger;
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
 use super::outside::Outside;
@@ -25,7 +27,7 @@ pub trait Follows: Send + Sync {
     /// `BookLocks.with(deck)`: `step` run while nothing else writes the deck's guide book.
     fn with_book(&self, deck: &str, step: &mut dyn FnMut());
 
-    /// A write was taken back: the reader's book is another, or a package's numbers are stale.
+    /// A write was taken back: the reader's book is another, or a deck's ledger is.
     fn undone(&self, write: &CrewWrite);
 }
 
@@ -254,7 +256,17 @@ impl Reviews {
                 });
                 undone?;
             }
-            _ => self.files.write(&w.path, core::undo_file(w, stands.as_deref())?.as_deref())?,
+            _ => {
+                self.files.write(&w.path, core::undo_file(w, stands.as_deref())?.as_deref())?;
+                // The code library's manifest put back: numbers of a package no longer in use go stale. The write is undone
+                // whether or not they can be marked.
+                if let Some(deck) = w.resource.strip_prefix("brain:") {
+                    let read = |path: &str| kept(&*self.files, path).ok().flatten();
+                    if let Some(next) = code_tools::restaled(deck, &read) {
+                        let _ = self.files.write(&ledger::path(deck), Some(&next));
+                    }
+                }
+            }
         }
         follows.undone(w);
         self.decide(conversation, &all, n, (UNDONE, ""))

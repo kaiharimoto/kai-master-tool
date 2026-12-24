@@ -128,6 +128,11 @@ impl<'b, 'c> Table<'b, 'c> {
         (self.run, self.versus) = (None, None);
     }
 
+    /// The deck's classifiers of Ai's own, admitted here.
+    pub fn classifiers(&self, deck: &str) -> Vec<String> {
+        crate::tools::code::classifiers(&self.root, deck)
+    }
+
     /// The log written whole: why it could not be, in words.
     pub fn save(&self) -> Option<String> {
         let text = match shootout_log::encode(self.kept()) {

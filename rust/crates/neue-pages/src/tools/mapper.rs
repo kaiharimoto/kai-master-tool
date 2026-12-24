@@ -101,7 +101,7 @@ fn names(pool: &Arc<CardIndex>) -> impl Fn(i32) -> String + 'static {
     move |code| pool.by_id(CardId(code)).map_or_else(|| format!("#{code}"), |card| card.name.clone())
 }
 
-fn card(app: &App, word: &str) -> Option<i32> {
+pub(super) fn card(app: &App, word: &str) -> Option<i32> {
     match card_words::resolve(word, &app.builder.cards) {
         Resolved::Found { card, .. } => Some(card.id.0),
         Resolved::Unknown { .. } => None,
