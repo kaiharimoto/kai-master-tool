@@ -978,6 +978,60 @@ fn a_sound_is_brought_to_16_khz_whole_and_once() {
     assert!(has(&root, "seminar-audio/convert-deck/no.raw.wav"));
 }
 
+/// The library has the deck again under its own id, as a restored backup or a sync leaves it.
+fn deck_again(w: &mut Window) {
+    let app = &mut w.hands.app;
+    let deck = Deck { main: vec![cards()[1].id], ..Deck::default() };
+    let (id, name) = (DECK.to_string(), "Lanterns".to_string());
+    let entry = DeckEntry { id, name, deck, created_at: 1, updated_at: 1, notes: String::new() };
+    decks::put(app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+    assert!(library::load(app, DECK));
+    w.settled();
+}
+
+/// A deck deleted and brought back in the same run is taught as any other (B344).
+#[test]
+fn a_deck_that_came_back_is_taught_and_nothing_of_it_is_lost() {
+    for undone in [true, false] {
+        let desk = Desk::new(Some(voice()));
+        let mut w = records(&desk);
+        library::delete(&mut w.hands.app, DECK).expect("deleted");
+        assert!(!its(&w).recording());
+        if undone {
+            w.hands.app.builder.undo();
+            w.settled();
+            assert_eq!(w.hands.app.builder.deck_id.as_deref(), Some(DECK));
+        } else {
+            deck_again(&mut w);
+        }
+        desk.pass(1_000);
+        with(&mut w, Seminars::start);
+        until(&mut w, "the sound", |w| raw(w).is_some_and(|long| long > 44));
+        // What was discarded with the deck is let go of by now, and takes nothing of this one with it.
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(working(&w).is_some(), "a working copy at once");
+        desk.pass(61_000);
+        with(&mut w, Seminars::stop);
+        until(&mut w, "the word", |w| w.said().iter().any(|said| said == "Seminar kept: 1:01"));
+        let s = one(&root(&w), DECK);
+        assert_eq!(s.duration_ms, 61_000);
+        let left: Vec<String> = kept(&root(&w)).into_keys().filter(|path| a_sound(path)).collect();
+        assert_eq!(left, [format!("seminar-audio/{DECK}/{}.wav", s.id)]);
+    }
+    // One that a backup brought back is written out, and what it says is kept.
+    let desk = Desk::new(None);
+    let mut w = window(&desk);
+    spoken(&w, "s7", 3);
+    with(&mut w, |s, app| s.delete(app, DECK, "s7", false));
+    library::delete(&mut w.hands.app, DECK).expect("deleted");
+    deck_again(&mut w);
+    spoken(&w, "s7", 3);
+    *desk.ear.lock().unwrap() = Ear::Ready;
+    writes_out(&mut w, "s7", false);
+    quiet(&mut w);
+    assert_eq!(one(&root(&w), DECK).transcription.state, DONE);
+}
+
 /// A sound deleted as it is made small stays deleted, with its deck, with its seminar or alone (B345).
 #[test]
 fn a_sound_deleted_as_it_is_made_small_is_not_put_back() {

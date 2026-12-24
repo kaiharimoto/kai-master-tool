@@ -140,6 +140,21 @@ impl Files {
         held(&self.gone).insert(format!("{deck}/{}", id.unwrap_or_default()));
     }
 
+    /// The deck is there again under its own id, by Undo, a backup or another device: its seminars are written as any other's,
+    /// the one of `id` too where that is kept again.
+    pub(super) fn comes_back(&self, deck: &str, id: Option<&str>) {
+        let mut gone = held(&self.gone);
+        gone.remove(&format!("{deck}/"));
+        if let Some(id) = id {
+            gone.remove(&format!("{deck}/{id}"));
+        }
+    }
+
+    /// Whether a seminar of that id was ever kept or deleted here: another never takes its id.
+    pub(super) fn knows(&self, deck: &str, id: &str) -> bool {
+        self.there(&text_of(deck, id)) || held(&self.silenced).contains(&format!("{deck}/{id}"))
+    }
+
     /// Its sound is deleted, whoever is still writing it.
     pub(super) fn silences(&self, deck: &str, id: &str) {
         held(&self.silenced).insert(format!("{deck}/{id}"));

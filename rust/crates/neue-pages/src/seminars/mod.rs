@@ -245,7 +245,8 @@ impl Seminars {
         let now = files.ways.now();
         let mut salt = 0;
         let mut id = seminar::id(now, salt);
-        while files.root.size(&files::text_of(&deck, &id)).is_ok() {
+        files.comes_back(&deck, None);
+        while files.knows(&deck, &id) {
             salt += 1;
             id = seminar::id(now, salt);
         }
@@ -477,6 +478,8 @@ impl Seminars {
             Ear::Ready => {}
         }
         let Some(s) = files.read(deck, id) else { return };
+        // Kept again since it was deleted, from a backup or another device.
+        files.comes_back(deck, Some(id));
         let wanted = Wanted {
             deck: deck.into(),
             id: id.into(),
