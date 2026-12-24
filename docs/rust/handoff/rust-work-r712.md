@@ -131,6 +131,8 @@ the SHA-1 it gives beside them, but nothing in the repository vouched for them b
 **Decided.** The desk writes `camera.frames`, not `camera.mkv`: FFmpeg hands each picture over as a JPEG with its length
 (`-f mpjpeg`), and Kotlin's desk reads that file already. Kotlin's `camera.mkv` still has to be read.
 
-**Done**: `neue-takes`, with the camera's file and the sound's (`frames.rs`, `sound.rs`).
-**Next**: the program found and run, the camera and its list of devices, the microphone through `neue-sound`; then the bar, the
-render and Android, as the brief has them.
+**Done**: `neue-takes`: the camera's file and the sound's (`frames.rs`, `sound.rs`), a camera that is open (`camera.rs`), and
+FFmpeg found, run, and asked for a system's cameras and their pictures (`program.rs`). `tests/by_hand.rs` asks the real FFmpeg:
+`NEUE_FFMPEG=<its folder> cargo test -p neue-takes --test by_hand -- --ignored`.
+**Next**: the microphone, through `neue-sound` (it opens the system's own at 16 kHz; a take wants a named one at 48); then the
+bar, the render (Kotlin's `camera.mkv` read too) and Android, as the brief has them. The program's folder is the app's to say.
