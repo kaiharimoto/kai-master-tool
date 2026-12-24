@@ -334,22 +334,16 @@ fn said(turn: &ChatTurn) -> String {
 }
 
 /// `ClaudeStream.begun`: whether a line of Claude Code's is its model's answer: a word of one as it comes, or a whole message
-/// that does not itself ask for a login. Its `init` is not: it may write that before it finds that nobody is signed in.
+/// of the model's. Its `init` is not, which it may write before it finds that nobody is signed in; nor is a message of its own
+/// (`<synthetic>`), in which it says so, or that a plan's limit is reached.
 fn begins(line: &str) -> bool {
     let Ok(Element::Object(said)) = json::parse_strict(line) else { return false };
-    let is =
-        |o: &Object, kind: &str| matches!(o.get("type"), Some(Element::Primitive { content, .. }) if content == kind);
-    if is(&said, "stream_event") {
+    let is = |o: &Object, key: &str, what: &str| matches!(o.get(key), Some(Element::Primitive { content, .. }) if content == what);
+    if is(&said, "type", "stream_event") {
         return true;
     }
-    if !is(&said, "assistant") {
-        return false;
-    }
-    let content = said.get("message").and_then(Element::as_object).and_then(|m| m.get("content"));
-    let Some(Element::Array(content)) = content else { return false };
-    !content.iter().filter_map(Element::as_object).filter(|block| is(block, "text")).any(
-        |block| matches!(block.get("text"), Some(Element::Primitive { content, .. }) if claude::looks_like_auth(content)),
-    )
+    let message = said.get("message").and_then(Element::as_object);
+    is(&said, "type", "assistant") && message.is_some_and(|m| !is(m, "model", "<synthetic>"))
 }
 
 /// The pictures of conversations, in Ai's folder.
@@ -399,21 +393,31 @@ impl ModelBackend for CliBackend {
 mod tests {
     use super::begins;
 
+    /// `claudeCodeHasBegunOnceItsModelAnswersAndNotByItsOwnWords`.
     #[test]
-    fn only_the_models_answer_begins_one() {
-        let says = |content: &str| format!(r#"{{"type":"assistant","message":{{"content":{content}}}}}"#);
+    fn claude_code_has_begun_once_its_model_answers_and_not_by_its_own_words() {
+        let says = |model: &str, content: &str| {
+            format!(r#"{{"type":"assistant","message":{{"model":"{model}","content":{content}}}}}"#)
+        };
         assert!(begins(r#"{"type":"stream_event","event":{"type":"message_start"}}"#));
-        assert!(begins(&says(r#"[{"type":"text","text":"Noted."}]"#)));
-        assert!(begins(&says(r#"[{"type":"tool_use","name":"made_up","input":{}}]"#)));
-        for not in [
-            says(r#"[{"type":"text","text":"Please run /login"}]"#),
-            says(r#""words""#),
-            r#"{"type":"assistant"}"#.to_string(),
-            r#"{"type":"system","subtype":"init"}"#.to_string(),
-            r#"{"type":"result","result":"Noted."}"#.to_string(),
-            "no event".to_string(),
+        for answer in [
+            r#"[{"type":"text","text":"Noted."}]"#,
+            r#"[{"type":"tool_use","name":"made_up","input":{}}]"#,
+            r#"[{"type":"text","text":"You would log in there."}]"#,
+            "[]",
+            r#""words""#,
         ] {
-            assert!(!begins(&not), "{not}");
+            assert!(begins(&says("made-up-1", answer)), "{answer}");
+            assert!(!begins(&says("<synthetic>", answer)), "{answer}");
+        }
+        assert!(begins(r#"{"type":"assistant","message":{}}"#));
+        for not in [
+            r#"{"type":"assistant"}"#,
+            r#"{"type":"system","subtype":"init"}"#,
+            r#"{"type":"result","result":"Noted."}"#,
+            "no event",
+        ] {
+            assert!(!begins(not), "{not}");
         }
     }
 }

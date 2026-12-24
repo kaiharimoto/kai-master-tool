@@ -288,8 +288,8 @@ impl PhoneRemote {
     /// Why it is not, in words, which are the page's note too.
     pub fn connect(&self) -> Result<(), String> {
         let desk = self.seen().desk.ok_or(NOT_PAIRED)?;
-        self.disconnect();
-        let turn = self.state().turn;
+        // The turn is this call's own: of two at once, only the later keeps its line.
+        let turn = self.let_go();
         let shown = || -> Shown {
             let own = Arc::downgrade(&self.0);
             Box::new(move |feed| {
@@ -326,7 +326,11 @@ impl PhoneRemote {
             }
             Err(why) => {
                 let why = unreachable(&why);
-                self.note(Some(why.clone()));
+                self.change(|s| {
+                    if s.turn == turn {
+                        s.seen.note = Some(why.clone());
+                    }
+                });
                 Err(why)
             }
         }
@@ -334,16 +338,22 @@ impl PhoneRemote {
 
     /// `disconnect()`: at once, though a message is on the line.
     pub fn disconnect(&self) {
-        let (link, closes) = self.change(|s| {
+        self.let_go();
+    }
+
+    /// The line let go of, and the turn that begins with it. It is closed outside the state's lock, which the page waits for.
+    fn let_go(&self) -> u64 {
+        let (turn, link, closes) = self.change(|s| {
             s.turn += 1;
             (s.seen.connected, s.following) = (false, false);
-            (s.link.take(), s.closes.take())
+            (s.turn, s.link.take(), s.closes.take())
         });
         if let Some(closes) = closes {
             closes.close();
         }
         drop(link);
         self.0.phone.keep_awake(None);
+        turn
     }
 
     /// `send(m, now, asked)`: `message` sent, and whether the desk did it. When it grants something the owner's prompt shows

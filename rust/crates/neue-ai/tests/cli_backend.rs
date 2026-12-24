@@ -191,7 +191,9 @@ fn a_queue_is_left_alone_until_the_app_has_begun() {
     let login = r#"out {"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Please run /login"}]}}"#;
     let refused = r#"out {"type":"result","subtype":"success","is_error":true,"result":"Please run /login"}"#;
     // It ends without a line; its first line is the refusal; it says who it is, and only then finds that nobody is signed in.
-    let gone: [&[&str]; 4] = [
+    let limit = r#"out {"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"You've hit your limit"}]}}"#;
+    let gone: [&[&str]; 5] = [
+        &["line first", INIT, "sleep 700", limit, "sleep 700", refused],
         &["sleep 700", "err Please run /login", "exit 1"],
         &[refused, "sleep 700"],
         &["line first", INIT, "sleep 700", login, "sleep 700", refused],

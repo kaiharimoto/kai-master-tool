@@ -1064,7 +1064,7 @@ fn a_paired_phone_talks_signed_through_the_door_without_the_passcode() {
     eventually("shown", || feeds.lock().expect("mine").iter().any(|f| f.profiles[0].name.len() == long.len()));
     // What the door is told is a way through and nothing of the phone's.
     let asked = asked.lock().expect("mine").join("");
-    assert!(asked.starts_with("GET /remote HTTP/1.1\r\nHost: 127.0.0.1\r\n") && !asked.contains("Origin"), "{asked}");
+    assert!(asked.starts_with("GET /remote HTTP/1.1\r\nHost: 127.0.0.1:") && !asked.contains("Origin"), "{asked}");
     for asks in ["Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Version: 13"] {
         assert!(asked.contains(&format!("\r\n{asks}\r\n")), "{asked}");
     }

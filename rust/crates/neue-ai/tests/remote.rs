@@ -419,6 +419,20 @@ fn a_closed_remote_follows_a_run_and_says_its_question_and_its_end() {
     assert!(!one.pocket.awake.load(Ordering::SeqCst) && noticed("run:c1") == 1);
 }
 
+/// Asked for twice at once, one line stands, and it is the one that is used.
+#[test]
+fn two_lines_opened_at_once_leave_one_that_works() {
+    let one = One::paired();
+    for _ in 0..10 {
+        let opening = [one.phone.clone(), one.phone.clone()].map(|phone| thread::spawn(move || phone.connect()));
+        for opened in opening {
+            assert_eq!(opened.join().expect("answered"), Ok(()));
+        }
+        assert!(one.phone.seen().connected && one.phone.send(&stop(), now(), ""), "{}", one.note());
+    }
+    assert_eq!(one.applied(), 10);
+}
+
 /// Opened again while a run goes, it is on the screen: nothing more is notified, and the line stays when the run is over.
 #[test]
 fn a_remote_opened_again_is_watched_and_not_notified() {

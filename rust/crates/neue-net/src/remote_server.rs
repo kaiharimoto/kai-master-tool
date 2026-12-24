@@ -429,8 +429,8 @@ fn serve(place: &Place, config: &Arc<ServerConfig>, socket: TcpStream) {
         Err(why) => {
             // One that only went away again is not worth a line.
             match why.kind() {
-                io::ErrorKind::InvalidData => its.log("the connection failed: SSLHandshakeException"),
-                io::ErrorKind::TimedOut => its.log("the connection failed: SocketTimeoutException"),
+                io::ErrorKind::InvalidData => its.said("the connection failed: SSLHandshakeException"),
+                io::ErrorKind::TimedOut => its.said("the connection failed: SocketTimeoutException"),
                 _ => {}
             }
             return;
