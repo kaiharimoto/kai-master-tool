@@ -67,12 +67,13 @@ impl HeardWords {
     fn heard(&mut self, text: &str, caret: usize, words: &str) -> (String, usize) {
         let words = kotlin::trim(words);
         let touched = text != self.left;
+        // By where it was edited and never by looking for them: a short word heard may stand in what was typed too.
         let stands = if self.put.is_empty() {
             None
-        } else if touched {
-            text.rfind(&self.put)
-        } else {
+        } else if text.starts_with(&self.left[..self.at + self.put.len()]) {
             Some(self.at)
+        } else {
+            text.ends_with(&self.left[self.at..]).then(|| text.len() - (self.left.len() - self.at))
         };
         let (from, to, gap) = match stands {
             Some(at) => (at, at + self.put.len(), ""),
@@ -582,6 +583,12 @@ mod tests {
             ("", vec![("|", "draw", "draw|"), ("draw it|", "draw a card", "draw a card it|")]),
             ("", vec![("|", "draw", "draw|"), ("other|", "draw a card", "other| draw a card")]),
             ("kept  ", vec![("kept  |", "", "kept  |")]),
+            ("", vec![("|", "a", "a|"), ("a banana|", "a card", "a card banana|")]),
+            (
+                "I play ",
+                vec![("I play |", "I", "I play I|"), ("I play I, In short|", "I draw", "I play I draw, In short|")],
+            ),
+            ("", vec![("|", "a", "a|"), ("what a|", "a card", "what a card|")]),
         ] {
             let mut words = HeardWords::over(stood);
             for (now, heard, then) in steps {
