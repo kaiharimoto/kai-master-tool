@@ -167,3 +167,8 @@ pub fn print(picture: Option<skia_safe::Image>, size: (i32, i32)) -> Node {
     }));
     Node::space().outside(vec![Modifier::Width(size.0), Modifier::Height(size.1), Modifier::Draw(draw)])
 }
+
+/// The camera's picture over a whole box, cropped to it, and mirrored or not (`CameraPicture`).
+pub fn film(picture: skia_safe::Image, mirror: bool) -> Painter {
+    painter(move |canvas, w, h| super::camera::film(canvas, &picture, (w, h), mirror))
+}

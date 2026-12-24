@@ -323,6 +323,11 @@ impl App {
         self.going = Some((page, about));
     }
 
+    /// Whether another page is about to be turned to.
+    pub(crate) fn goes(&self) -> bool {
+        self.going.is_some()
+    }
+
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
     pub fn run(&mut self, action: DeskAction) {
         self.doing.push(action);
@@ -334,7 +339,8 @@ impl App {
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
-        let presented = present::holder::follow(self) | present::takes::follow(self);
+        let presented =
+            present::holder::follow(self) | present::takes::follow(self) | crate::pages::present::show_takes(self);
         field::beside(self) || ruled || read || judged || presented
     }
 

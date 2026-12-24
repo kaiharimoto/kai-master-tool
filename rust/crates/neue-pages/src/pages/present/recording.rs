@@ -61,7 +61,8 @@ pub(super) fn bar(kit: &Kit, app: &App, idle: bool) -> Option<Node> {
             } else {
                 let paused = own.phase == Phase::Paused;
                 let camera = takes.camera.as_ref().filter(|_| own.pictures).and_then(|camera| camera.error());
-                let says = kit.words(&light(own, camera), !paused, paused).outside(vec![
+                let says = kit.words(&light(own, camera), !paused, paused);
+                let says = Node::stack((Bias::START, Bias::CENTER), vec![says]).outside(vec![
                     Modifier::HeightIn(kit.line(), neue_kit::layout::INFINITY),
                     Modifier::Press(Press::new(LIGHT).caption(if paused { "Carry on" } else { "Pause" }).with_menu()),
                     Modifier::Padding(kit.px(8.0), 0, kit.px(8.0), 0),

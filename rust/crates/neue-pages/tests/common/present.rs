@@ -2,6 +2,7 @@
 //! (`--present=demo`, `NeueStudio.kt`), and what of the editor and the show is put on it (`PresentStudio.kt`).
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -10,16 +11,21 @@ use neue_core::present::edit::present_edits::{self, Beginning};
 use neue_core::present::edit::slide_zoom::SlideZoom;
 use neue_core::present::edit::snap::Guide;
 use neue_core::present::present_model::{Element, Presentation, Slide};
+use neue_core::present::record::synthetic_camera::{self, HEIGHT, WIDTH};
+use neue_core::present::record::take::{Take, TakeEvent};
+use neue_core::present::record::take_paths;
 use neue_core::present::stage::slide_camera;
 use neue_core::present::stage::webcam_layout::{Box, WebcamZone};
 use neue_core::present::themes;
 use neue_pages::desk::Input;
 use neue_pages::present::holder::{Presentations, Tab};
 use neue_pages::present::service::Source;
-use neue_pages::present::takes;
-use neue_takes::camera::{Camera, Woken};
+use neue_pages::present::takes::{self, Phase, Takes};
+use neue_takes::camera::{Camera, Next, Woken};
 use neue_takes::capture::Capture;
-use neue_takes::microphone::Microphone;
+use neue_takes::microphone::{self, Microphone};
+use neue_takes::store::Store;
+use skia_safe::{AlphaType, ColorType, EncodedImageFormat};
 
 use super::decks::{DAY, Shot, settle};
 use super::frame::Framed;
@@ -96,7 +102,10 @@ pub fn put(shot: &Shot, framed: &mut Framed) {
     }
     // The studio's are with Ai off.
     framed.app.update_settings(|s| s.ai.enabled = false);
-    takes::recorded_with(&mut framed.app, Arc::new(NoDevices));
+    let recorded = shot.arg("present-record");
+    let devices: Arc<dyn Capture> =
+        if recorded.is_some() { Arc::new(Still(moment(shot))) } else { Arc::new(NoDevices) };
+    takes::recorded_with(&mut framed.app, devices);
     let p = demo(shot, framed);
     let slides: Vec<String> = p.slides.iter().map(|slide| slide.id.clone()).collect();
     on(framed, |present, _| {
@@ -135,6 +144,9 @@ pub fn put(shot: &Shot, framed: &mut Framed) {
         }
         Some(mode @ ("play" | "overview" | "notes" | "console")) => show(shot, framed, mode),
         _ => {}
+    }
+    if let Some(what) = recorded {
+        take(shot, framed, what, &slides);
     }
     settle(framed);
 }
@@ -214,4 +226,139 @@ fn show(shot: &Shot, framed: &mut Framed, mode: &str) {
     }
     // As long as the studio's own clock has run by its picture: a second and a half.
     framed.dispatch_at(Input::Tick, 2_500);
+}
+
+/// The studio's camera, stopped at the picture its shot has, and its silent microphone.
+struct Still(i32);
+
+impl Capture for Still {
+    fn cameras(&self, _: &dyn Fn() -> bool) -> Result<Vec<String>, String> {
+        Ok(vec!["Synthetic camera".into()])
+    }
+
+    fn camera(&self, _: Option<&str>, woken: Woken, _: &dyn Fn() -> bool) -> Result<Camera, String> {
+        let argb = synthetic_camera::frame(self.0, 30, WIDTH, HEIGHT).expect("a picture");
+        let info = skia_safe::ImageInfo::new((WIDTH, HEIGHT), ColorType::BGRA8888, AlphaType::Opaque, None);
+        let pixels = skia_safe::Data::new_copy(&synthetic_camera::bgra(&argb));
+        let picture = skia_safe::images::raster_from_data(&info, pixels, WIDTH as usize * 4).expect("a picture");
+        // The studio's comes as it is made, so nothing of it is lost here either.
+        let whole = picture.encode(None, EncodedImageFormat::PNG, None).expect("a png").as_bytes().to_vec();
+        let mut given = Some(whole);
+        let source = move || {
+            std::thread::sleep(Duration::from_millis(5));
+            given.take().map_or(Next::Waiting, Next::Picture)
+        };
+        Camera::new("Synthetic camera", std::boxed::Box::new(source), woken).map_err(|why| why.to_string())
+    }
+
+    fn microphones(&self) -> Vec<String> {
+        vec!["Silence".into()]
+    }
+
+    fn microphone(&self, _: Option<&str>, woken: Woken) -> Result<Microphone, String> {
+        Microphone::new(microphone::silent(), woken).map_err(|why| why.to_string())
+    }
+}
+
+/// Which of the camera's pictures the studio's shot has: its number is in the cells across its top.
+fn moment(shot: &Shot) -> i32 {
+    match shot.name.as_str() {
+        "countdown" => 279,
+        "bar" => 375,
+        "paused" => 422,
+        "setup-lying" => 188,
+        _ => 187,
+    }
+}
+
+/// What the threads bring taken in until `done`.
+fn until(framed: &mut Framed, what: &str, done: impl Fn(&Takes) -> bool) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !framed.app.held::<Takes>().is_some_and(&done) {
+        assert!(Instant::now() < end, "never {what}");
+        framed.app.follow_rules();
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    settle(framed);
+}
+
+/// A take as `studioRecord` leaves it: its devices chosen, five seconds of it recorded, or kept and shown.
+fn take(shot: &Shot, framed: &mut Framed, what: &str, slides: &[String]) {
+    if what == "setup" {
+        if shot.name == "setup-lying" {
+            // The menu is taller than a phone lying down, and its last row a scroll away: by the takes' own way there.
+            framed.run(DeskAction::PresentTakes);
+            framed.press("present:foot:0:0");
+        } else {
+            framed.press("present:bar:ways");
+            framed.press("menu:ways:devices");
+        }
+        until(framed, "open", |takes| {
+            takes.newest().is_some() && takes.devices.as_ref().is_some_and(|own| own.level().is_some())
+        });
+        return;
+    }
+    // Two clicks on from where the show began.
+    if matches!(what, "takes" | "rendering") {
+        on(framed, |present, _| present.turn_to(Some(&slides[4])));
+        kept(shot, framed);
+        settle(framed);
+        framed.run(DeskAction::PresentTakes);
+        until(framed, "read", |takes| !takes.busy() && !takes.takes.is_empty());
+        return;
+    }
+    let now = Arc::new(AtomicI64::new(0));
+    let clock = Arc::clone(&now);
+    takes::timed_by(&mut framed.app, Arc::new(move || clock.load(Ordering::SeqCst)));
+    framed.run(DeskAction::PresentRecord);
+    until(framed, "ready", |takes| {
+        takes.newest().is_some() && takes.recording.as_ref().is_some_and(|own| own.phase != Phase::Counting(None))
+    });
+    framed.dispatch_at(Input::Tick, 5_000);
+    let clicks = if what == "countdown" { 0 } else { 2 };
+    for click in 1..=clicks {
+        framed.run(DeskAction::PresentNext);
+        framed.dispatch_at(Input::Tick, 5_000 + click * 1_500);
+    }
+    // As long as the studio's had run by its picture.
+    let long = match shot.name.as_str() {
+        "countdown" => 6_300,
+        "bar" => 11_300,
+        _ => 5_300,
+    };
+    now.store(long, Ordering::SeqCst);
+    if what == "paused" {
+        framed.run(DeskAction::PresentRecord);
+    }
+    framed.dispatch_at(Input::Tick, 10_000);
+}
+
+/// 24 December 2026.
+const DAWN: i64 = 1_798_070_400_000;
+
+/// A take of five seconds with a camera, a sound and three moves, on this machine's disk.
+fn kept(shot: &Shot, framed: &mut Framed) {
+    // When the studio recorded its own: at so many minutes past two, the day they were shot.
+    let minutes = match shot.name.as_str() {
+        "takes" => 34,
+        "takes-lying" => 65,
+        _ => 35,
+    };
+    let began = DAWN + (2 * 60 + minutes) * 60_000;
+    let of = framed.app.held::<Presentations>().and_then(|present| present.open()).cloned().expect("the talk");
+    let store = Store::new(framed.app.folder.clone().expect("a folder"));
+    let id = take_paths::id(began, 0);
+    store.begin(&of, &id).expect("begun");
+    let go = |at: i64, slide: i32| TakeEvent { slide, ..TakeEvent::new(at, TakeEvent::GO) };
+    let take = Take {
+        name: "Take 1".into(),
+        started_at: began,
+        duration_ms: 5_300,
+        events: vec![go(0, 2), go(1_500, 3), go(3_000, 4)],
+        camera: Some(Take::CAMERA_FRAMES.into()),
+        audio: Some(Take::AUDIO.into()),
+        ..Take::new(&id, &of.id)
+    };
+    store.write(&take).expect("written");
+    std::fs::write(store.place(&of.id, &id, Take::AUDIO).expect("a place"), vec![0; 1_200_000]).expect("written");
 }

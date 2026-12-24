@@ -169,6 +169,16 @@ impl Shot {
                 )
             }
             "search-phone" if self.page == "duel" => Some(vec![still([0, 130, 1080, 2400])]),
+            // Over a show: the bar of a take, and the camera in its zone but for its edge. The slide is other shots'. The studio is too slow
+            // for its own count-in, so that one records already.
+            "countdown" | "bar" | "paused" if self.page == "takes" => {
+                Some(vec![still([16, 16, 330, 48]), still([1388, 772, 1892, 1052])])
+            }
+            // The page behind stands as the show's end left it, its list of slides scrolled on.
+            "takes" | "takes-dark" => Some(vec![still([576, 400, 1344, 680])]),
+            "takes-lying" => Some(vec![still([192, 124, 2208, 972])]),
+            "setup" if self.page == "takes" => Some(vec![still([656, 72, 1264, 1008])]),
+            "setup-lying" => Some(vec![still([402, 36, 1998, 1044])]),
             // The library of replays stands so too; and Ai's face beside its name over its games comes with Ai (R7.8a), so that
             // line is not judged.
             "records" | "records-dark" if self.page == "duel" => {
@@ -229,13 +239,6 @@ impl Shot {
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
-            // What is said of the camera where a take can be recorded, which it cannot be here yet.
-            "editor" | "editor-dark" if self.page == "present" => vec![[1600, 464, 1904, 564]],
-            "editor-material" => vec![[960, 464, 1264, 564]],
-            "theme" => vec![[1600, 1022, 1904, 1080]],
-            "zoomed" => vec![[1600, 464, 1904, 564]],
-            "picked" => vec![[1600, 424, 1904, 524]],
-            "camera" => vec![[1600, 324, 1904, 424]],
             // Its day is the one it was shot on.
             "library" if self.page == "present" => vec![[24, 364, 199, 384]],
             "editor-tablet" if self.page == "present" => vec![[1920, 1240, 2532, 1530]],

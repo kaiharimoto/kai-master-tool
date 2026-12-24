@@ -170,6 +170,7 @@ impl Asks {
                 | Ask::PastePicture
                 | Ask::KeepPicture { .. }
                 | Ask::KeepDocument { .. }
+                | Ask::KeepFile { .. }
                 | Ask::ChooseTalk
                 | Ask::ChooseBackup => {
                     host.app.missing(match &asked {
@@ -179,6 +180,7 @@ impl Asks {
                         }
                         Ask::KeepDocument { name, .. } if !name.ends_with(".pdf") => "Saving a file elsewhere",
                         Ask::KeepDocument { .. } => "Saving a document",
+                        Ask::KeepFile { .. } => "Sharing a video",
                         Ask::ChooseTalk => "Choosing a presentation's file",
                         Ask::ChooseBackup => "Choosing a backup's file",
                         _ => "Choosing a picture",
@@ -190,7 +192,7 @@ impl Asks {
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
                 // Settings has no such row on Android.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder => {}
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::Show(_) => {}
             }
         }
         let answers = std::mem::take(&mut *lock(&ANSWERS));

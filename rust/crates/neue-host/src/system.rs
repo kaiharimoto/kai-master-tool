@@ -6,6 +6,8 @@
 //! asked for between two events ([`Host::answer_asks`]) and what it ended with arrives as an event of its own
 //! ([`Host::answered`]).
 
+use std::path::{Path, PathBuf};
+
 use neue_pages::menus::{Ask, From};
 use neue_pages::{backups, imports, webs};
 use neue_profile::DataRoot;
@@ -123,6 +125,12 @@ pub trait System {
     /// Where to keep `bytes`, offered as `name`, asked for, and they written there.
     fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>);
 
+    /// The same of a copy of the file at `from`, as a document's; it is copied as it is and never held whole.
+    fn keep(&mut self, name: &str, from: PathBuf);
+
+    /// The file or the folder at `path`, one of the app's own, opened by the system, or why it could not be.
+    fn show(&mut self, path: &Path) -> Result<(), String>;
+
     /// Words put on the clipboard, or why they could not be.
     fn copy(&mut self, words: &str) -> Result<(), String>;
 
@@ -167,6 +175,8 @@ impl Host {
                 Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
                     self.export(&name, &bytes);
                 }
+                Ask::KeepFile { .. } => self.app.missing("Saving a copy"),
+                Ask::Show(_) => self.app.missing("Opening a file"),
                 Ask::ImportFile
                 | Ask::ChoosePicture
                 | Ask::ChooseTalk
@@ -191,6 +201,7 @@ impl Host {
             | Ask::Keep { .. }
             | Ask::KeepPicture { .. }
             | Ask::KeepDocument { .. }
+            | Ask::KeepFile { .. }
             | Ask::Web { from: From::File, .. }
                 if self.dialog => {}
             Ask::ImportFile => self.opening(system, Opens::Deck),
@@ -221,6 +232,15 @@ impl Host {
             Ask::KeepDocument { name, bytes } => {
                 self.dialog = true;
                 system.save(Saves::Document, &name, bytes);
+            }
+            Ask::KeepFile { name, from } => {
+                self.dialog = true;
+                system.keep(&name, from);
+            }
+            Ask::Show(path) => {
+                if let Err(why) = system.show(&path) {
+                    self.app.note(format!("It could not be opened: {why}"));
+                }
             }
             Ask::Copy { text, said } => match system.copy(&text) {
                 Ok(()) if said.is_empty() => {}

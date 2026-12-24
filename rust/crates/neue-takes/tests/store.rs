@@ -60,3 +60,39 @@ fn a_presentations_takes_go_with_it_and_no_others() {
     assert_eq!((store.of("p").len(), store.of("q").len()), (0, 1));
     assert!(store.delete("../../..", "x").is_err(), "nothing outside the folder is taken away");
 }
+
+#[test]
+fn a_video_is_one_by_its_name_and_its_kind() {
+    let dir = DataRoot::scratch().expect("a folder");
+    let store = Store::new(dir.root().clone());
+    store.begin(&Presentation::new("p", "A made-up talk"), "t").expect("begun");
+    let says = |name: &str| Take { rendered: Some(name.into()), ..take("t", 1, true) };
+    for (name, is) in [("Take 1.mp4", true), ("Take 1.webm", true), ("Take 1.exe", false), ("mp4", false)] {
+        std::fs::write(store.place("p", "t", name).expect("a place"), "x").expect("written");
+        assert_eq!(store.video(&says(name)).is_some(), is, "{name}");
+    }
+    std::fs::write(dir.root().file_path("up.mp4").expect("a place"), "x").expect("written");
+    for name in ["../../../../up.mp4", "..\\up.mp4", "gone.mp4", ""] {
+        assert_eq!(store.video(&says(name)), None, "{name}");
+    }
+    assert_eq!(store.video(&take("t", 1, true)), None);
+}
+
+#[test]
+fn takes_cut_off_are_offered_once_and_only_those() {
+    let dir = DataRoot::scratch().expect("a folder");
+    let store = Store::new(dir.root().clone());
+    for (of, id, at, finished) in
+        [("p", "a", 1, false), ("p", "b", 2, true), ("q", "c", 3, false), ("q", "d", 4, false)]
+    {
+        store.begin(&Presentation::new(of, "A made-up talk"), id).expect("begun");
+        let rendered = (id == "d").then(|| "Take.mp4".to_string());
+        store.write(&Take { presentation_id: of.into(), rendered, ..take(id, at, finished) }).expect("written");
+    }
+    let ids = |takes: Vec<Take>| takes.into_iter().map(|take| take.id).collect::<Vec<_>>();
+    assert_eq!(ids(store.cut_off()), ["c", "a"], "neither one that is whole nor one a video was made of");
+    assert!(store.cut_off().is_empty());
+    // Another start of the app reads the same, and the takes are as they were.
+    assert!(Store::new(dir.root().clone()).cut_off().is_empty());
+    assert_eq!(ids(store.of("p")), ["b", "a"]);
+}

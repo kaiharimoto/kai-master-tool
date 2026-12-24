@@ -26,6 +26,7 @@ use std::rc::Rc;
 use neue_core::present::present_model::{Fill, Presentation, Slide};
 
 use crate::present::holder::Presentations;
+use crate::present::takes::Takes;
 use crate::shell::App;
 
 /// A tab, by its place.
@@ -35,8 +36,16 @@ const TABS: &str = "scroll:across:present:tabs";
 const PANEL: &str = "scroll:present:props";
 
 /// What the camera is for, said while it cannot be recorded here.
-const CAMERA_NOTE: &str = "Your camera stands here in a take recorded with the desktop app. Recording with OBS? Choose Green \
-                           screen in the Theme tab.";
+/// What the camera's zone is for, where a take can be recorded and where none can (`CAMERA_NOTE`).
+fn camera_note(app: &App) -> &'static str {
+    if app.held::<Takes>().is_some_and(Takes::can) {
+        "Your camera stands here while you present, and in the video when you record a take (Ways to present\u{2026} \u{203a} \
+         Record a take)."
+    } else {
+        "Your camera stands here in a take recorded with the desktop app. Recording with OBS? Choose Green screen in the Theme \
+         tab."
+    }
+}
 
 /// The panel, `width` by `height` pixels.
 pub(super) fn draw(kit: &Kit, seen: &Seen<'_>, (width, height): (i32, i32)) -> Node {

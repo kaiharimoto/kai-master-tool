@@ -55,6 +55,10 @@ pub(super) struct Foot<S> {
     pub label: String,
     /// The one to press.
     pub primary: bool,
+    /// It opens something over this.
+    pub opens: bool,
+    /// What a pointer resting on it is told, and its key.
+    pub tip: Option<String>,
     /// Why it cannot be now.
     pub off: Option<String>,
     /// What it does; the dialog closes unless it says otherwise. None only closes it.
@@ -63,12 +67,23 @@ pub(super) struct Foot<S> {
 
 impl<S> Foot<S> {
     pub(super) fn new(label: &str, deed: Option<fn(&Kept<S>, &mut App) -> After>) -> Self {
-        Foot { label: label.to_string(), primary: false, off: None, deed }
+        Foot { label: label.to_string(), primary: false, opens: false, tip: None, off: None, deed }
     }
 
     /// Not to be pressed while there is a reason.
     pub(super) fn unless(mut self, off: Option<&str>) -> Self {
         self.off = off.map(str::to_string);
+        self
+    }
+
+    /// It opens something over this.
+    pub(super) fn opens(mut self) -> Self {
+        self.opens = true;
+        self
+    }
+
+    pub(super) fn tip(mut self, words: String) -> Self {
+        self.tip = Some(words);
         self
     }
 
@@ -114,6 +129,9 @@ pub(super) trait Asks: Sized + 'static {
         themes::of(themes::NEUE)
     }
 
+    /// Enter in its field.
+    fn entered(&mut self, _app: &mut App) {}
+
     /// A picture the system's picker or the clipboard gave. Whether it was for this.
     fn given(&mut self, _app: &mut App, _picture: &[u8]) -> bool {
         false
@@ -140,7 +158,10 @@ impl<S: Asks> Asked<S> {
         match self.writing.as_mut().map_or(Wrote::Nothing, |writing| writing.takes(input)) {
             Wrote::Nothing => return false,
             Wrote::Moved => {}
-            Wrote::Done => self.writing = None,
+            Wrote::Done => {
+                self.writing = None;
+                self.kept.0.borrow_mut().entered(app);
+            }
             Wrote::Changed => {
                 let Some(writing) = &self.writing else { return true };
                 let (name, text) = (writing.name.clone(), writing.field.text().to_string());
@@ -194,9 +215,11 @@ impl<S: Asks> Dialog for Asked<S> {
         let feet = self.kept.0.borrow().foot(app);
         let each = feet.iter().enumerate().map(|(i, foot)| {
             let off = foot.off.is_some();
-            let style = ActionStyle { primary: foot.primary, disabled: off, ..ActionStyle::default() };
-            kit.action(&foot.label, style)
-                .pressing(Press::new(format!("{FOOT}{}:{i}", S::LAYER)).unless(off, foot.off.as_deref()))
+            let style =
+                ActionStyle { primary: foot.primary, opens: foot.opens, disabled: off, ..ActionStyle::default() };
+            let press = Press::new(format!("{FOOT}{}:{i}", S::LAYER)).unless(off, foot.off.as_deref());
+            let press = foot.tip.iter().fold(press, Press::caption);
+            kit.action(&foot.label, style).pressing(press)
         });
         each.collect()
     }

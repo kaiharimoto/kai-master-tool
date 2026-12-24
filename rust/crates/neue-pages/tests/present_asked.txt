@@ -74,8 +74,8 @@ _ Rehearse timings | Keeps each slide's time: shows it
 _ Present for OBS | From here in a separate slides window: shows it
 Slides in a window: off | Use a separate slides window for every show: slides in a window
 _ Record a take | R: shows it
-Takes… | Ctrl Alt R: says "The takes recorded is not in this version yet. The app you have now has it."
-Camera and microphone…: says "Recording a take is not in this version yet. The app you have now has it."
+Takes… | Ctrl Alt R: asks; + Off | Takes of deck deck profile | A take is your show as you gave it: every click, your camera and your voice. Render one to make the video — the slides are drawn again, to the pixel, with your camera in its zone. Takes stay on this computer: they are never synced or backed up. | No takes yet. Record presents from this slide and counts you in; R pauses and carries on, M marks a chapter, Shift R stops and keeps the take, and Esc ends the show. | Camera and microphone | Record a take
+Camera and microphone…: asks; + Your camera while presenting | Your camera while presenting | On | Off | Shown in its zone, recording or not. | Done
 == words
 Where it always is | the Theme tab's place: the camera picked
 Big on this slide: the camera picked; one.camera nothing > "CUSTOM"; one.cameraBox nothing > there; one.cameraBox.h nothing > 800.0; one.cameraBox.w nothing > 1100.0; one.cameraBox.x nothing > 96.0; one.cameraBox.y nothing > 140.0

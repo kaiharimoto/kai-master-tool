@@ -14,7 +14,7 @@ use neue_core::present::stage::webcam_layout::{WebcamZone, preset_name};
 
 use super::super::form::{Form, Hold};
 use super::super::menus;
-use super::{CAMERA_NOTE, Of, on_all, on_slide, percent, quiet, sentence, stops, words};
+use super::{Of, camera_note, on_all, on_slide, percent, quiet, sentence, stops, words};
 use crate::present::holder::Presentations;
 use crate::present::{actions, module_data};
 use crate::shell::App;
@@ -222,7 +222,8 @@ impl Of<'_> {
         let press = if self.touch() { "Tap" } else { "Click" };
         let line = format!(
             "{press} the camera on the slide to drag it where it should stand here; the rest of the slide makes room. \
-             {CAMERA_NOTE}"
+             {}",
+            camera_note(self.app)
         );
         let menu = form.menu(NAME, options);
         form.part(NAME, None, vec![menu, quiet(&line)]);

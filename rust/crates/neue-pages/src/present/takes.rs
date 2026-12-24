@@ -9,6 +9,8 @@
 //! that chooses them. Each is let go of when the last who wanted it is done.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
@@ -17,7 +19,7 @@ use neue_core::present::present_model::Presentation;
 use neue_core::present::record::take::Take;
 use neue_core::present::record::take_clock::TakeClock;
 use neue_core::present::record::take_log::{PresenterView, TakeLog};
-use neue_core::present::record::take_paths;
+use neue_core::present::record::{chapters, take_paths};
 use neue_core::stored::generated::RecordPrefs;
 use neue_takes::camera::{Camera, Moment, Woken};
 use neue_takes::capture::Capture;
@@ -29,6 +31,7 @@ use skia_safe::{Data, Image};
 use super::holder::Presentations;
 use super::show::{Blank, Playing};
 use crate::library::now;
+use crate::menus::Ask;
 use crate::shell::{App, Held, Note};
 use crate::sound::Sound;
 use crate::work::{Came, Work};
@@ -91,12 +94,35 @@ struct Begun {
     microphone: Option<Microphone>,
 }
 
+/// What a take's folder holds.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Files {
+    /// The room it takes, in bytes.
+    pub size: u64,
+    /// Its video, while there is one.
+    pub video: Option<String>,
+}
+
+impl Files {
+    fn of(store: &Store, take: &Take) -> Self {
+        Files { size: store.size(take), video: store.video(take) }
+    }
+}
+
 /// What a thread did.
 enum Done {
     /// The takes of a presentation, read.
-    Read(String, Vec<Take>),
+    Read(String, Vec<(Take, Files)>),
+    /// Those the app ended on while they recorded, each with what it is a take of.
+    CutOff(Vec<(Take, String)>),
     /// A take kept, or not and why: its last word, once its files are closed.
-    Kept(Result<Take, String>, bool),
+    Kept(Result<Box<(Take, Files)>, String>, bool),
+    /// Words to be put on the clipboard, and what is said then.
+    Copied(String, &'static str),
+    /// The cameras there are, or why they cannot be said.
+    Cameras(Result<Vec<String>, String>),
+    /// The microphones.
+    Microphones(Vec<String>),
     /// Something that failed, in words.
     Failed(String),
     /// The room left, asked while a take records.
@@ -105,6 +131,52 @@ enum Done {
 
 type Opening = Work<Result<Camera, String>>;
 
+/// A device wanted.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+enum Wish {
+    /// None is.
+    #[default]
+    None,
+    /// The system's own.
+    Own,
+    /// The one of this name.
+    Named(String),
+}
+
+impl Wish {
+    /// What the settings call it, where one is wanted at all.
+    fn of(name: Option<&String>, wanted: bool) -> Self {
+        if wanted { name.map_or(Wish::Own, |name| Wish::Named(name.clone())) } else { Wish::None }
+    }
+}
+
+/// The camera and the microphone being chosen (`RecordDevices`): what there is, and the one of each that is open to be seen and
+/// heard, for as long as whoever shows them holds what [`choose_devices`] gave.
+#[derive(Default)]
+pub struct Devices {
+    /// The cameras there are; none until they are found.
+    pub cameras: Option<Result<Vec<String>, String>>,
+    /// The microphones.
+    pub microphones: Option<Vec<String>>,
+    /// The one that is heard.
+    pub ear: Option<Microphone>,
+    /// Why none is.
+    pub ear_problem: Option<String>,
+    opening: Option<Work<Result<Microphone, String>>>,
+    /// The camera and the microphone last asked for, by what the settings call them. One that fails is not asked for again.
+    asked: (Wish, Wish),
+    /// What was last drawn of them.
+    drawn: (u64, Option<i32>),
+    held: Weak<()>,
+}
+
+impl Devices {
+    /// How loud it is, in hundredths; none until the microphone is open.
+    pub fn level(&self) -> Option<i32> {
+        self.ear.as_ref().filter(|ear| ear.open()).map(|ear| (ear.level() * 100.0) as i32)
+    }
+}
+
 /// `TakeLibrary`.
 pub struct Takes {
     capture: Option<Arc<dyn Capture>>,
@@ -112,6 +184,8 @@ pub struct Takes {
     steady: Steady,
     /// The takes of `shown_for`, the newest first.
     pub takes: Vec<Take>,
+    /// What each has in its folder, by its id, once that is read.
+    pub files: HashMap<String, Files>,
     /// Whose they are.
     pub shown_for: Option<String>,
     /// The one being recorded.
@@ -128,8 +202,10 @@ pub struct Takes {
     busy: Vec<Work<Done>>,
     /// Takes made in the show under way: they are shown when it ends.
     made: usize,
-    /// The Takes dialog is wanted: whoever draws it opens it.
+    /// The Takes dialog is wanted on this presentation: whoever draws it opens it.
     pub asked_for: Option<String>,
+    /// The devices being chosen, while they are.
+    pub devices: Option<Devices>,
 }
 
 impl Held for Takes {
@@ -140,6 +216,7 @@ impl Held for Takes {
             store: app.folder.clone().map(Store::new),
             steady: Arc::new(move || i64::try_from(begun.elapsed().as_millis()).unwrap_or(i64::MAX)),
             takes: Vec::new(),
+            files: HashMap::new(),
             shown_for: None,
             recording: None,
             camera: None,
@@ -151,13 +228,21 @@ impl Held for Takes {
             busy: Vec::new(),
             made: 0,
             asked_for: None,
+            devices: None,
         }
     }
 }
 
-/// From now on takes are recorded with `capture`.
+/// From now on takes are recorded with `capture`. One the app ended on while it recorded is offered, once.
 pub fn recorded_with(app: &mut App, capture: Arc<dyn Capture>) {
-    app.with(|takes: &mut Takes, _| takes.capture = Some(capture));
+    app.with(|takes: &mut Takes, app| {
+        takes.capture = Some(capture);
+        let Some(store) = takes.store.clone() else { return };
+        takes.begin(app, "takes: cut off", move || {
+            let named = |take: Take| store.frozen(&take).map(|p| (take, p.name));
+            Some(Done::CutOff(store.cut_off().into_iter().filter_map(named).collect()))
+        });
+    });
 }
 
 /// The same, on a clock of the caller's: a test's.
@@ -264,8 +349,26 @@ impl Takes {
         self.shown_for = Some(presentation.to_string());
         let (Some(store), id) = (self.store.clone(), presentation.to_string()) else { return };
         self.begin(app, "takes: read", move || {
-            let takes = store.of(&id);
+            let takes = store.of(&id).into_iter().map(|take| {
+                let files = Files::of(&store, &take);
+                (take, files)
+            });
+            let takes = takes.collect();
             Some(Done::Read(id, takes))
+        });
+    }
+
+    /// `copyChapters`: a take's chapters as a video site reads them, off the presentation as it was.
+    pub fn copy_chapters(&mut self, app: &App, id: &str) {
+        let Some(store) = self.store.clone() else { return };
+        let Some(take) = self.takes.iter().find(|take| take.id == id).cloned() else { return };
+        self.begin(app, "takes: chapters", move || {
+            let p = store.frozen(&take)?;
+            let text = chapters::text(&chapters::of(&p, &take.events, take.duration_ms));
+            let none = "No chapters: YouTube needs at least three, each ten seconds or more. Slide titles and sections name \
+                        them, and M marks one while recording.";
+            let some = "Chapters copied: paste them into the video's description";
+            Some(if kotlin::is_blank(&text) { Done::Failed(none.into()) } else { Done::Copied(text, some) })
         });
     }
 
@@ -374,6 +477,80 @@ impl Takes {
         self.opening = None;
         true
     }
+}
+
+/// The devices to be chosen from, looked for: they are, until what this gives is let go of.
+pub fn choose_devices(app: &mut App) -> Rc<()> {
+    let token = Rc::new(());
+    app.with(|takes: &mut Takes, app| {
+        takes.devices = Some(Devices { held: Rc::downgrade(&token), ..Devices::default() });
+        let Some(capture) = takes.capture.clone() else { return };
+        let (cameras, microphones) = (Arc::clone(&capture), capture);
+        takes.begin(app, "the cameras", move || Some(Done::Cameras(cameras.cameras(&|| true))));
+        takes.begin(app, "the microphones", move || Some(Done::Microphones(microphones.microphones())));
+    });
+    token
+}
+
+/// The devices chosen opened to be seen and heard, and let go of when nobody chooses any more. Whether anything drawn changed.
+fn follow_devices(takes: &mut Takes, app: &App) -> bool {
+    let Some(mut own) = takes.devices.take() else { return false };
+    if own.held.strong_count() == 0 {
+        takes.release_camera(app, "setup");
+        takes.begin(app, "a microphone closes", move || {
+            drop((own.ear, own.opening));
+            None
+        });
+        return true;
+    }
+    let prefs = &app.settings().record;
+    let some = matches!(&own.cameras, Some(Ok(names)) if !names.is_empty());
+    let camera = Wish::of(prefs.camera.as_ref(), some);
+    if some && own.asked.0 != camera {
+        takes.want_camera(app, "setup", prefs.camera.as_deref());
+        own.asked.0 = camera;
+    }
+    let some = own.microphones.as_ref().is_some_and(|names| !names.is_empty()) && !prefs.muted;
+    let ear = Wish::of(prefs.microphone.as_ref(), some);
+    let mut changed = own.asked.1 != ear;
+    if changed {
+        own.asked.1.clone_from(&ear);
+        own.ear_problem = None;
+        let (old, waker, capture) = ((own.ear.take(), own.opening.take()), app.waker.clone(), takes.capture.clone());
+        let opens = Work::begin("a microphone opens", app.waker.clone(), move |_, tell| {
+            drop(old);
+            let name = match &ear {
+                Wish::None => return,
+                Wish::Own => None,
+                Wish::Named(name) => Some(name.as_str()),
+            };
+            if let Some(capture) = capture {
+                tell.say(capture.microphone(name, Arc::new(move || waker.wake())));
+            }
+        });
+        match opens {
+            Ok(work) => own.opening = Some(work),
+            Err(why) => own.ear_problem = Some(why),
+        }
+    }
+    if let Some(came) = own.opening.as_ref().and_then(Work::next) {
+        own.opening = None;
+        changed = true;
+        match came {
+            Came::Found(Ok(ear)) => own.ear = Some(ear),
+            Came::Found(Err(why)) | Came::Died(why) => own.ear_problem = Some(why),
+            Came::Over => {}
+        }
+    }
+    if let Some(why) = own.ear.as_ref().and_then(Microphone::error).filter(|_| own.ear_problem.is_none()) {
+        own.ear_problem = Some(why);
+        changed = true;
+    }
+    let picture = takes.camera.as_ref().and_then(|camera| camera.picture()).map_or(0, |picture| picture.number);
+    let drawn = (picture, own.level());
+    changed |= std::mem::replace(&mut own.drawn, drawn) != drawn;
+    takes.devices = Some(own);
+    changed
 }
 
 /// R, the Record button and the light: a take begun over the show under way, put off while it counts in, paused, and carried on
@@ -549,7 +726,13 @@ fn kept(store: &Store, mut own: Recording, camera: Option<&Camera>, now: i64, th
     if !store.sounds(&take) {
         take.audio = None;
     }
-    Some(Done::Kept(store.write(&take).map(|()| take), then_show))
+    Some(Done::Kept(
+        store.write(&take).map(|()| {
+            let files = Files::of(store, &take);
+            Box::new((take, files))
+        }),
+        then_show,
+    ))
 }
 
 /// The show over (`showEnded`): a take under way is kept and shown, or those it made are.
@@ -599,6 +782,12 @@ impl Takes {
     }
 }
 
+/// `words` said, with the takes of the presentation `of` a press away.
+fn shows(words: String, of: String) -> Note {
+    let shows = move |app: &mut App| app.with(|takes: &mut Takes, _| takes.asked_for = Some(of.clone()));
+    Note::new(words).with("Takes", shows).lasting(10_000)
+}
+
 /// When a take under way is next looked at: its count, its clock and what is to be written down. None when there is none.
 pub fn wakes(app: &App) -> Option<i64> {
     let takes = app.held::<Takes>()?;
@@ -624,16 +813,17 @@ pub fn length(app: &App) -> i64 {
 pub fn follow(app: &mut App) -> bool {
     if app
         .held::<Takes>()
-        .is_none_or(|takes| takes.recording.is_none() && takes.busy.is_empty() && takes.opening.is_none())
+        .is_none_or(|t| t.recording.is_none() && t.busy.is_empty() && t.opening.is_none() && t.devices.is_none())
     {
         return false;
     }
     let (changed, notes) = app.with(|takes: &mut Takes, app| {
         let mut notes = Vec::new();
         let opened = takes.follow_camera();
-        let did = takes.follow_threads(&mut notes);
+        let did = takes.follow_threads(app, &mut notes);
         let taken = takes.follow_recording(app, &mut notes);
-        (opened || did || taken, notes)
+        let chosen = follow_devices(takes, app);
+        (opened || did || taken || chosen, notes)
     });
     let spoke = !notes.is_empty();
     for note in notes {
@@ -648,13 +838,13 @@ pub fn follow(app: &mut App) -> bool {
 }
 
 impl Takes {
-    fn follow_threads(&mut self, notes: &mut Vec<Note>) -> bool {
+    fn follow_threads(&mut self, app: &mut App, notes: &mut Vec<Note>) -> bool {
         let mut changed = false;
         for work in std::mem::take(&mut self.busy) {
             let mut over = false;
             while let Some(came) = work.next() {
                 match came {
-                    Came::Found(done) => changed |= self.did(done, notes),
+                    Came::Found(done) => changed |= self.did(app, done, notes),
                     Came::Died(why) => notes.push(Note::new(format!("Something of a take's ended early: {why}"))),
                     Came::Over => {
                         over = true;
@@ -669,26 +859,47 @@ impl Takes {
         changed
     }
 
-    fn did(&mut self, done: Done, notes: &mut Vec<Note>) -> bool {
+    fn did(&mut self, app: &mut App, done: Done, notes: &mut Vec<Note>) -> bool {
         match done {
             Done::Read(of, takes) => {
                 let ours = self.shown_for.as_ref() == Some(&of);
                 if ours {
-                    self.takes = takes;
+                    self.files = takes.iter().map(|(take, files)| (take.id.clone(), files.clone())).collect();
+                    self.takes = takes.into_iter().map(|(take, _)| take).collect();
                 }
                 return ours;
             }
-            Done::Kept(Ok(take), then_show) => {
+            Done::CutOff(cut) => {
+                let Some((take, of)) = cut.first() else { return false };
+                let words = match cut.len() {
+                    1 => {
+                        format!("The app closed while {} of {of} was recording. What it wrote down is kept", take.name)
+                    }
+                    n => format!("The app closed while {n} takes were recording. What they wrote down is kept"),
+                };
+                notes.push(shows(words, take.presentation_id.clone()));
+            }
+            Done::Copied(text, said) => app.asked.push(Ask::Copy { text, said: said.into() }),
+            Done::Cameras(names) => {
+                if let Some(devices) = &mut self.devices {
+                    devices.cameras = Some(names);
+                }
+            }
+            Done::Microphones(names) => {
+                if let Some(devices) = &mut self.devices {
+                    devices.microphones = Some(names);
+                }
+            }
+            Done::Kept(Ok(kept), then_show) => {
+                let (take, files) = *kept;
+                self.files.insert(take.id.clone(), files);
                 let of = take.presentation_id.clone();
                 if then_show {
                     self.asked_for = Some(of);
                 } else {
                     self.made += 1;
                     let length = take_paths::length(take.duration_ms);
-                    let words = format!("{} kept: {length}. Render it from Takes", take.name);
-                    let shows =
-                        move |app: &mut App| app.with(|takes: &mut Takes, _| takes.asked_for = Some(of.clone()));
-                    notes.push(Note::new(words).with("Takes", shows).lasting(10_000));
+                    notes.push(shows(format!("{} kept: {length}. Render it from Takes", take.name), of));
                 }
                 self.put(take);
             }
@@ -782,6 +993,6 @@ pub fn closing(app: &mut App) {
         for work in std::mem::take(&mut takes.busy) {
             while !matches!(work.wait(), Came::Over | Came::Died(_)) {}
         }
-        (takes.opening, takes.camera) = (None, None);
+        (takes.opening, takes.camera, takes.devices) = (None, None, None);
     });
 }

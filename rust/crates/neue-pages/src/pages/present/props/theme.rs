@@ -12,9 +12,11 @@ use neue_core::present::stage::webcam_layout::preset_name;
 use neue_core::present::themes;
 use neue_core::present::themes::slide_fonts;
 
+use super::super::devices;
 use super::super::form::{Form, Hold};
-use super::{CAMERA_NOTE, Of, on_all, percent, quiet, words};
+use super::{Of, camera_note, on_all, percent, quiet, words};
 use crate::present::holder::Presentations;
+use crate::present::takes::Takes;
 
 impl Of<'_> {
     pub(super) fn theme(&self, form: &mut Form) {
@@ -114,7 +116,8 @@ impl Of<'_> {
         if !zone.enabled {
             return form.part("Webcam", Some("the slides make room for it"), holds);
         }
-        let line = format!("{CAMERA_NOTE} A slide can move or hide it: its Slide tab, or drag it on the slide.");
+        let line =
+            format!("{} A slide can move or hide it: its Slide tab, or drag it on the slide.", camera_note(self.app));
         holds.push(quiet(&line));
         let own = zone.clone();
         let presets = words(
@@ -172,6 +175,10 @@ impl Of<'_> {
             put(app, WebcamZone { mirror, ..own.clone() });
         });
         form.alone(vec![mirror]);
+        if self.app.held::<Takes>().is_some_and(Takes::can) {
+            let devices = form.word("Camera and microphone", devices::open).opens();
+            form.alone(vec![Hold::Flow(vec![devices])]);
+        }
         let name = |fill: &str| match fill {
             WebcamZone::FILL_CHROMA => "Green screen".to_string(),
             WebcamZone::FILL_NONE => "Clear".to_string(),

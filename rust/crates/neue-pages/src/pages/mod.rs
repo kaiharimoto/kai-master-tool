@@ -8,7 +8,7 @@ mod decks;
 pub mod duel;
 mod format;
 mod prep;
-mod present;
+pub(crate) mod present;
 mod settings;
 mod shootout;
 mod siding;

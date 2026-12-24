@@ -5,6 +5,8 @@
 //! What only the window can do is an [`Ask`], left on the app for it: a system's pickers and its camera, the Duel
 //! Companion, and the way the screen turns.
 
+use std::path::PathBuf;
+
 use neue_core::ai::evidence::ledger::fingerprint;
 use neue_core::deck::deck_versions::{self, DeckVersion};
 use neue_core::deck::play_choice::PlayChoice;
@@ -78,6 +80,16 @@ pub enum Ask {
         /// What it holds.
         bytes: Vec<u8>,
     },
+    /// A copy of a file of the app's own kept where the person says, called `name` until they say otherwise (`deliverCopy`): for
+    /// one too large to be held whole.
+    KeepFile {
+        /// Its name.
+        name: String,
+        /// The app's own.
+        from: PathBuf,
+    },
+    /// A video or a folder of the app's own opened by the system (`Platform.open`): a desk's alone.
+    Show(PathBuf),
     /// Words put on the clipboard (`copy`), and what is said once they are.
     Copy {
         /// The words.

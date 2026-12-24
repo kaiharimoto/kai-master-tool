@@ -67,6 +67,8 @@ pub(super) enum Voice {
     Line,
     Label,
     Medium,
+    /// The same on one line.
+    Name,
     Quiet,
     Title,
 }
@@ -98,8 +100,13 @@ pub(super) enum Wide {
 pub(super) const AT_THE_LEAST: &str = "At the least";
 pub(super) const AT_THE_MOST: &str = "At the most";
 
+/// What is drawn in a room so many pixels wide.
+type Drawing = Rc<dyn Fn(&Kit, &App, i32) -> Node>;
+
 /// One line or block of a part.
 pub(super) enum Hold {
+    /// Something of the page's own.
+    Drawn(Drawing),
     Say(String, Voice),
     Flow(Vec<Word>),
     /// Every option in view, by its act.
@@ -191,6 +198,12 @@ impl Word {
     /// It asks before it acts.
     pub(super) fn opens(mut self) -> Self {
         self.style.opens = true;
+        self
+    }
+
+    /// The one to press.
+    pub(super) fn first(mut self, first: bool) -> Self {
+        self.style.primary = first;
         self
     }
 
@@ -566,6 +579,8 @@ impl Sheet<'_> {
         match hold {
             Hold::Say(words, Voice::Title) => kit.title(words, false),
             Hold::Say(words, Voice::Line) => self.cut(words, false, false, 1),
+            Hold::Drawn(drawing) => drawing(kit, self.app, width),
+            Hold::Say(words, Voice::Name) => self.cut(words, true, false, 1),
             Hold::Say(words, Voice::Label) => kit.label(words, false),
             Hold::Say(words, Voice::Medium) => kit.words(words, true, false),
             Hold::Say(words, voice) => kit.words(words, false, *voice == Voice::Quiet),

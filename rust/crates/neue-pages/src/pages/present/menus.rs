@@ -353,13 +353,13 @@ pub(super) fn ways(app: &App, present: &Presentations, at: (f32, f32)) -> Menu {
     ];
     rows.extend(super::show::ways(app, present));
     let able = app.held::<Takes>().is_some_and(Takes::can);
-    let not_yet = |key: &str, words: &str, what: &'static str| Row::new(key, words, |app: &mut App| app.missing(what));
     rows.extend([
         keyed(Row::new("record", "Record a take", super::recording::record), DeskAction::PresentRecord)
             .unless(!able, "Recording is not on this device")
             .apart(true),
-        keyed(not_yet("takes", "Takes\u{2026}", "The takes recorded"), DeskAction::PresentTakes),
-        not_yet("devices", "Camera and microphone\u{2026}", "Recording a take"),
+        keyed(Row::new("takes", "Takes\u{2026}", super::taken::open), DeskAction::PresentTakes),
+        Row::new("devices", "Camera and microphone\u{2026}", super::devices::open)
+            .unless(!able, "Recording is not on this device"),
     ]);
     Menu::new("ways", at, rows)
 }

@@ -9,6 +9,7 @@ mod canvas;
 mod cards;
 mod colour;
 mod console;
+mod devices;
 mod editor;
 mod export;
 mod form;
@@ -24,6 +25,7 @@ mod recording;
 mod review;
 mod show;
 mod sorter;
+mod taken;
 mod words;
 
 use std::sync::Arc;
@@ -45,6 +47,7 @@ use crate::present::service::Made;
 use crate::present::{actions, archive, service};
 use crate::shell::{App, Beside, Drawn, Held, Page, PageId, Pointer, Room};
 use editor::Editor;
+pub(crate) use taken::follow as show_takes;
 
 /// How a show is begun.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

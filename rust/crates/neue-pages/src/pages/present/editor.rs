@@ -16,7 +16,7 @@ use std::sync::Arc;
 use super::canvas::{self, Canvas};
 use super::sorter::{self, Carry};
 use super::words::Words;
-use super::{Start, bar, form, menus, props, recording};
+use super::{Start, bar, form, menus, props, recording, taken};
 use crate::desk::{Button, Input};
 use crate::fingers::FingerPhase;
 use crate::menus::Ask;
@@ -406,7 +406,7 @@ impl Editor {
             DeskAction::PresentZoomOut => edit(app, &|p| p.zoom_step(false)),
             DeskAction::PresentZoomFit => edit(app, &|p| p.zoom_by(None)),
             DeskAction::PresentRecord => recording::record(app),
-            DeskAction::PresentTakes => app.missing("The takes recorded"),
+            DeskAction::PresentTakes => taken::open(app),
             _ => return false,
         }
         true

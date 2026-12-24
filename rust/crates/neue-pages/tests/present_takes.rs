@@ -13,6 +13,7 @@ use neue_core::present::present_model::{Element, Para, RunStyle, Slide};
 use neue_core::present::record::take::{Take, TakeEvent};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::menus::Ask;
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::takes::{self, Phase, Takes};
 use neue_pages::shell::PageId;
@@ -31,6 +32,8 @@ struct MadeUp {
     refuses: Mutex<Option<String>>,
     /// Which was asked for.
     asked: Mutex<Vec<Option<String>>>,
+    /// The same of the microphones.
+    heard: Mutex<Vec<Option<String>>>,
 }
 
 struct Held(Arc<AtomicUsize>);
@@ -58,7 +61,7 @@ fn picture() -> Vec<u8> {
 
 impl Capture for MadeUp {
     fn cameras(&self, _: &dyn Fn() -> bool) -> Result<Vec<String>, String> {
-        Ok(vec!["Made-up eye".into()])
+        Ok(vec!["Made-up eye".into(), "Second eye".into()])
     }
 
     fn camera(&self, name: Option<&str>, woken: Woken, _: &dyn Fn() -> bool) -> Result<Camera, String> {
@@ -76,10 +79,11 @@ impl Capture for MadeUp {
     }
 
     fn microphones(&self) -> Vec<String> {
-        vec!["Made-up ear".into()]
+        vec!["Made-up ear".into(), "Second ear".into()]
     }
 
-    fn microphone(&self, _: Option<&str>, woken: Woken) -> Result<Microphone, String> {
+    fn microphone(&self, name: Option<&str>, woken: Woken) -> Result<Microphone, String> {
+        self.heard.lock().expect("free").push(name.map(str::to_string));
         let (held, mut open) = (Held::new(&self.microphones), false);
         let ear = move || {
             let _ = &held;
@@ -179,6 +183,41 @@ impl Table {
         self.window.mentions(words)
     }
 
+    /// A press on what says `words`, the newest of them.
+    fn press(&mut self, words: &str) {
+        let found =
+            self.window.hands.page.readings().into_iter().rfind(|r| r.value == words && r.exact[0] < r.exact[2]);
+        let [left, top, right, bottom] =
+            found.unwrap_or_else(|| panic!("nothing says {words}: {:?}", self.window.said())).exact;
+        self.window.click_at((f32::midpoint(left, right), f32::midpoint(top, bottom)), Button::Primary);
+        self.window.settled();
+    }
+
+    /// A take of `ms` recorded and shown, its slides turned to at the moments of `clicks`.
+    fn taken(&mut self, ms: i64, clicks: &[i64]) -> Take {
+        self.window.key("f5");
+        self.record();
+        let mut now = 0;
+        for at in clicks {
+            self.pass(at - now);
+            self.window.key("right");
+            now = *at;
+        }
+        self.pass(ms - now);
+        self.window.key("escape");
+        let take = self.kept().remove(0);
+        self.until("shown", |t| t.says("Takes of "));
+        take
+    }
+
+    fn held(&self) -> (usize, usize) {
+        (self.devices.cameras.load(Ordering::SeqCst), self.devices.microphones.load(Ordering::SeqCst))
+    }
+
+    fn store(&self) -> Store {
+        Store::new(self.window.hands.app.folder.clone().expect("a folder"))
+    }
+
     fn place(&self, take: &Take, file: &str) -> std::path::PathBuf {
         let store = Store::new(self.window.hands.app.folder.clone().expect("a folder"));
         store.place(&take.presentation_id, &take.id, file).expect("a place")
@@ -235,7 +274,7 @@ fn a_take_is_the_show_as_it_was_given() {
     assert_eq!(t.devices.cameras.load(Ordering::SeqCst), 1);
     t.window.key("escape");
     t.until("the camera let go of", |t| t.devices.cameras.load(Ordering::SeqCst) == 0);
-    assert!(t.takes().asked_for.is_some(), "the takes made are shown");
+    t.until("the takes made are shown", |t| t.says("Takes of ") && t.says("Take 1"));
 }
 
 #[test]
@@ -277,7 +316,7 @@ fn the_shows_end_keeps_the_take_and_shows_it() {
     t.window.key("escape");
     let takes = t.kept();
     assert_eq!((takes.len(), takes[0].duration_ms, takes[0].camera.as_deref()), (1, 2_500, None));
-    assert_eq!(t.takes().asked_for.as_ref(), Some(&takes[0].presentation_id));
+    t.until("shown", |t| t.says("Takes of ") && t.says("Take 1"));
 }
 
 #[test]
@@ -342,6 +381,8 @@ fn a_presentation_deleted_takes_its_takes_with_it() {
     t.pass(1_500);
     t.window.key("escape");
     let of = t.kept()[0].presentation_id.clone();
+    t.until("shown", |t| t.says("Takes of "));
+    t.window.key("escape");
     t.window.click("present:bar:back");
     t.window.click(&format!("present:more:{of}"));
     t.window.click("menu:presentation:delete");
@@ -370,4 +411,187 @@ fn the_live_camera_stands_in_its_zone_and_not_when_it_is_not_wanted() {
     t.window.key("f5");
     t.pass(300);
     assert!(!red(&t) && t.devices.asked.lock().expect("free").is_empty());
+}
+
+#[test]
+fn a_take_is_named_copied_from_shown_in_its_folder_and_deleted_from_its_dialog() {
+    let mut t = table(true);
+    let take = t.taken(35_000, &[12_000, 23_000]);
+    assert!(t.says("0:35") && t.says("camera \u{b7} sound \u{b7} 3 clicks \u{b7} "), "{:?}", t.window.said());
+    assert!(t.says("not rendered yet") && !t.says("The app closed while") && !t.window.says("Play"));
+    // Its name: Enter and Done both take it, and one of spaces changes nothing.
+    for (keys, name) in [(true, "The opening"), (false, "The opening, again")] {
+        t.press("Rename");
+        t.press("Take 1");
+        t.window.hands.dispatch(Input::Query(name));
+        if keys {
+            t.window.key("enter");
+        } else {
+            t.press("Done");
+        }
+        t.until("written", |t| !t.takes().busy());
+        assert_eq!(t.store().of(&take.presentation_id)[0].name, name);
+        assert!(t.window.says(name) && !t.window.says("Done"));
+        t.window.hands.app.with(|takes: &mut Takes, app| takes.rename(app, &take.id, "Take 1"));
+        t.until("as it was", |t| !t.takes().busy() && t.window.says("Take 1"));
+    }
+    t.press("Rename");
+    t.press("Take 1");
+    t.window.hands.dispatch(Input::Query("  "));
+    t.window.key("enter");
+    t.until("written", |t| !t.takes().busy());
+    assert_eq!(t.store().of(&take.presentation_id)[0].name, "Take 1");
+    t.window.asked();
+    t.press("Copy chapters");
+    t.until("copied", |t| !t.window.hands.app.asked.is_empty());
+    let [Ask::Copy { text, said }] = &t.window.asked()[..] else { panic!("no words") };
+    assert_eq!(text, "0:00 Opening\n0:12 Slide two\n0:23 Slide three");
+    assert_eq!(said, "Chapters copied: paste them into the video's description");
+    t.press("Show in folder");
+    let folder = t.place(&take, Take::FILE).parent().expect("a folder").to_path_buf();
+    assert_eq!(t.window.asked(), [Ask::Show(folder.clone())]);
+    // Its delete asks first, over the takes, which stay.
+    t.press("Delete");
+    assert!(t.says("Delete Take 1?") && t.says("go from this computer. The presentation stays."));
+    t.press("Keep it");
+    assert!(folder.exists() && t.window.says("Take 1"));
+    t.press("Delete");
+    t.press("Delete the take");
+    t.until("gone", |_| !folder.exists());
+    assert!(t.says("No takes yet.") && t.says("Takes of "));
+}
+
+#[test]
+fn a_take_with_few_chapters_says_why_there_are_none() {
+    let mut t = table(false);
+    t.taken(3_000, &[]);
+    t.press("Copy chapters");
+    t.until("said", |t| t.says("No chapters: YouTube needs at least three"));
+    assert!(t.window.asked().is_empty());
+}
+
+#[test]
+fn a_video_is_played_and_kept_by_its_takes_name_and_no_other_file_is() {
+    let mut t = table(false);
+    let take = t.taken(2_000, &[]);
+    let of = take.presentation_id.clone();
+    let with = |t: &mut Table, file: &str| {
+        let path = t.place(&take, "video.mp4").with_file_name(file);
+        std::fs::write(&path, vec![0; 2_000_000]).expect("written");
+        let codec = Some("h264_mf".to_string());
+        let next = Take { name: "A/B".into(), rendered: Some(file.into()), rendered_codec: codec, ..take.clone() };
+        t.store().write(&next).expect("written");
+        t.window.hands.app.with(|takes: &mut Takes, app| takes.load(app, &of));
+        t.until("read", |t| !t.takes().busy());
+        path
+    };
+    let path = with(&mut t, "A B.mp4");
+    assert!(t.says("2 MB \u{b7} video: H.264 MP4") && t.window.says("Render again"), "{:?}", t.window.said());
+    t.press("Play");
+    t.press("Save a copy\u{2026}");
+    assert_eq!(t.window.asked(), [Ask::Show(path.clone()), Ask::KeepFile { name: "A B.mp4".into(), from: path }]);
+    with(&mut t, "A B.exe");
+    assert!(t.says("not rendered yet") && !t.window.says("Play") && t.window.says("Render"));
+}
+
+#[test]
+fn a_take_the_app_ended_on_is_offered_once() {
+    let mut t = table(false);
+    let take = t.taken(8_000, &[4_000]);
+    t.window.key("escape");
+    let cut = Take { finished: false, ..take.clone() };
+    // The store that wrote it finished passes an earlier word over: this is another start of the app.
+    t.store().write(&cut).expect("written");
+    t.window.click("present:bar:back");
+    t.window.go(PageId::Decks);
+    let capture = || Arc::new(MadeUp::default()) as Arc<dyn Capture>;
+    takes::recorded_with(&mut t.window.hands.app, capture());
+    let words = "The app closed while Take 1 of ";
+    t.until("offered", |t| t.says(words) && t.says("What it wrote down is kept"));
+    t.press("Takes");
+    t.until("shown", |t| t.says("Takes of ") && t.says("The app closed while this take was recording"));
+    assert_eq!(t.window.hands.shell.page(), PageId::Present);
+    assert_eq!(present(&t.window).open().expect("open").id, take.presentation_id);
+    t.window.key("escape");
+    t.pass(20_000);
+    takes::recorded_with(&mut t.window.hands.app, capture());
+    t.until("looked", |t| !t.takes().busy());
+    assert!(!t.says(words));
+}
+
+#[test]
+fn the_camera_and_the_microphone_are_seen_heard_and_let_go_of() {
+    let mut t = table(true);
+    assert_eq!(t.held(), (0, 0));
+    t.window.click("present:bar:ways");
+    t.window.click("menu:ways:devices");
+    t.until("both open", |t| t.held() == (1, 1) && t.takes().newest().is_some() && t.says("Speak: the figure follows"));
+    let devices = Arc::clone(&t.devices);
+    let asked = move || (devices.asked.lock().expect("free").clone(), devices.heard.lock().expect("free").clone());
+    assert_eq!(asked(), (vec![None], vec![None]), "the system's own, asked for once");
+    // The picture, mirrored or not, in its room, and a level that is one.
+    assert!(t.window.says("Made-up eye\u{2026}") && t.window.says("Made-up ear\u{2026}"), "{:?}", t.window.said());
+    assert!(t.window.said().iter().any(|said| said.ends_with(" %") && said != "0 %"), "{:?}", t.window.said());
+    let red = t.window.picture().as_chunks::<4>().0.iter().filter(|p| p[0].abs_diff(200) < 12 && p[1] < 60).count();
+    assert!(red.abs_diff(560 * 315) < 3_000, "{red}");
+    // Another of each: the last is let go of first.
+    t.press("Made-up eye\u{2026}");
+    t.window.click("menu:prop:1");
+    t.press("Made-up ear\u{2026}");
+    t.window.click("menu:prop:1");
+    t.until("the others", |t| t.held() == (1, 1) && asked().0.len() == 2 && t.says("Speak:") && !t.takes().opens());
+    assert_eq!(asked(), (vec![None, Some("Second eye".into())], vec![None, Some("Second ear".into())]));
+    // The figures below, and what is kept of all of it.
+    for words in ["5 seconds", "60"] {
+        t.press(words);
+    }
+    let toggles: Vec<String> = t
+        .window
+        .hands
+        .page
+        .presses()
+        .iter()
+        .map(|(press, _)| press.name.clone())
+        .filter(|n| n.starts_with("present:asked:1:"))
+        .collect();
+    t.window.click(toggles.last().expect("the last one"));
+    t.window.click("present:foot:1:0");
+    let record = t.window.hands.app.settings().record.clone();
+    assert_eq!((record.camera.as_deref(), record.microphone.as_deref()), (Some("Second eye"), Some("Second ear")));
+    assert_eq!((record.countdown, record.fps, record.live_camera, record.chosen), (5, 60, false, true));
+    t.until("let go of", |t| t.held() == (0, 0));
+}
+
+#[test]
+fn the_devices_are_let_go_of_however_their_dialog_goes() {
+    let mut t = table(true);
+    let opened = |t: &mut Table| {
+        t.window.click("present:bar:ways");
+        t.window.click("menu:ways:devices");
+        t.until("both open", |t| t.held() == (1, 1) && t.says("Speak:"));
+    };
+    opened(&mut t);
+    t.window.key("escape");
+    t.until("closed", |t| t.held() == (0, 0));
+    opened(&mut t);
+    t.window.go(PageId::Decks);
+    t.until("closed", |t| t.held() == (0, 0));
+    t.window.go(PageId::Present);
+    opened(&mut t);
+    // Muted, the microphone is let go of while the camera stays.
+    t.window.hands.app.update_settings(|settings| settings.record.muted = true);
+    t.until("muted", |t| t.held() == (1, 0) && t.says("No sound: a take records the slides and your camera."));
+    neue_pages::present::holder::closing(&mut t.window.hands.app);
+    t.until("the app ends", |t| t.held() == (0, 0));
+}
+
+#[test]
+fn a_camera_that_is_refused_is_said_and_not_asked_for_again_and_again() {
+    let mut t = table(true);
+    *t.devices.refuses.lock().expect("free") = Some("Made-up eye would not open: busy".into());
+    t.window.click("present:bar:ways");
+    t.window.click("menu:ways:devices");
+    t.until("said", |t| t.says("Made-up eye would not open: busy") && t.says("Speak:"));
+    t.pass(1_000);
+    assert_eq!(t.devices.asked.lock().expect("free").len(), 1);
 }

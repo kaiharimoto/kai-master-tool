@@ -124,6 +124,43 @@ impl Store {
         files.iter().filter_map(|file| self.root.size(file).ok()).sum()
     }
 
+    /// `video(take)`: the name of the video last rendered from it, when it is there. The take's file says which, and a file's
+    /// word is not to be opened as anything: a plain name in the take's own folder, and a video by its kind.
+    #[must_use]
+    pub fn video(&self, take: &Take) -> Option<String> {
+        let name = take.rendered.as_ref()?;
+        let kind = name.rsplit_once('.').map(|(_, kind)| kind);
+        let video = !name.contains(['/', '\\']) && matches!(kind, Some("mp4" | "webm"));
+        video.then(|| self.size_of(take, name))?.map(|_| name.clone())
+    }
+
+    /// Where a take's files are.
+    ///
+    /// # Errors
+    ///
+    /// A place outside the data folder.
+    pub fn folder_of(&self, take: &Take) -> Result<PathBuf, String> {
+        self.root.file_path(&Self::folder(&take.presentation_id, &take.id)).map_err(said)
+    }
+
+    /// The takes the app ended on while they recorded, no video made of them and not offered before, the newest first; from now
+    /// on they are offered.
+    #[must_use]
+    pub fn cut_off(&self) -> Vec<Take> {
+        const OFFERED: &str = "offered";
+        let mut cut = Vec::new();
+        for presentation in self.root.list("present").unwrap_or_default() {
+            for take in self.of(&presentation).into_iter().filter(|take| !take.finished && take.rendered.is_none()) {
+                let mark = format!("{}/{OFFERED}", Self::folder(&presentation, &take.id));
+                if self.root.size(&mark).is_err() && self.root.write(&mark, b"").is_ok() {
+                    cut.push(take);
+                }
+            }
+        }
+        cut.sort_by_key(|take| std::cmp::Reverse(take.started_at));
+        cut
+    }
+
     /// `delete(take)`: its folder and all in it.
     ///
     /// # Errors
