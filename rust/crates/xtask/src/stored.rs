@@ -6,13 +6,19 @@
 //! `fixtures/parity/stored-schema.json`: each property's key, type, and default as Kotlin encodes it. A property added
 //! to Kotlin moves the fixture, and `--check` (run in CI by the parity job's tests) then says the file is behind.
 //!
+//! `cargo xtask stored --against <tag or file>…` holds a Kotlin release to the port: what its own serializers write, as that
+//! release's fixture records it, is read by the port's types, key by key. The Rust app never saves over a row that holds a key
+//! it does not know, so a key it lacks is a person's every later change to that row lost (`docs/rust/R8.md`, "The last Kotlin
+//! release"). A tag must be here (`git fetch origin tag <tag>`).
+//!
 //! A default that reads another property is not in a serializer: those few are written in [`COMPUTED`], and the
 //! `stored-docs` lane finds one that is missing, as it moves when the property it reads is set.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use serde_json::Value;
 
@@ -29,6 +35,9 @@ const FIXTURE: &str = "stored-schema.json";
 /// over the fields already settled.
 const COMPUTED: &[(&str, &str, &str)] =
     &[("com.kaiharimoto.mastertool.core.prefs.NeuePreferences", "phoneOverview", "phone_card_size == \"STANDARD\"")];
+
+/// Defaults changed on purpose since a release that stored nothing for them, by class and key: what [`lacking`] passes over.
+const CHANGED: &[(&str, &str)] = &[];
 
 /// Kotlin types the port already declares by hand, by serial name: the generator names them rather than declaring
 /// them again. Each must read and write as kotlinx does (`kotlinx_enum!`).
@@ -52,7 +61,11 @@ const KEYWORDS: &[&str] = &[
 /// An argument it does not take, a fixture it cannot read or holds what the generator does not take, or with
 /// `--check`, a file that is not what the fixture makes.
 pub fn run(args: &[String]) -> Result<(), String> {
-    let args = Args::read("stored", args, &[("--check", Takes::Nothing), ("--from", Takes::One)])?;
+    let args = Args::read(
+        "stored",
+        args,
+        &[("--check", Takes::Nothing), ("--from", Takes::One), ("--against", Takes::Several)],
+    )?;
     let root = repository();
     let folder = args.one("--from").map_or_else(|| root.join("fixtures/parity"), PathBuf::from);
     let fixture = folder.join(FIXTURE);
@@ -60,12 +73,25 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let lane: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", fixture.display()))?;
     let written = generate(&lane)?;
     let target = root.join(GENERATED);
-    if args.has("--check") {
+    let releases = args.several("--against").unwrap_or_default();
+    if args.has("--check") || !releases.is_empty() {
         let found = fs::read_to_string(&target).map_err(|e| format!("{GENERATED}: {e}"))?;
         if found != written {
             return Err(format!("{GENERATED} is not what {FIXTURE} makes: run `cargo xtask stored` and commit it"));
         }
         println!("stored: {GENERATED} is what the fixture makes");
+        for release in releases {
+            let theirs = of_release(&root, release)?;
+            let lacks = lacking(&theirs, &lane).map_err(|e| format!("{release}: {e}"))?;
+            if !lacks.is_empty() {
+                return Err(format!(
+                    "{release} stores what the port does not read as it does. Join Kotlin's change and its fixture, and run \
+                     `cargo xtask stored`:\n  {}",
+                    lacks.join("\n  ")
+                ));
+            }
+            println!("stored: the port knows every key {release} stores");
+        }
     } else {
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
@@ -74,6 +100,103 @@ pub fn run(args: &[String]) -> Result<(), String> {
         println!("stored: wrote {GENERATED}");
     }
     Ok(())
+}
+
+/// The lane's fixture as a release holds it: at its tag, or a file of it.
+fn of_release(root: &Path, release: &str) -> Result<Value, String> {
+    let bytes = if Path::new(release).is_file() {
+        fs::read(release).map_err(|e| format!("{release}: {e}"))?
+    } else {
+        let at = format!("refs/tags/{release}:fixtures/parity/{FIXTURE}");
+        let shown =
+            Command::new("git").arg("-C").arg(root).args(["show", &at]).output().map_err(|e| format!("git: {e}"))?;
+        if !shown.status.success() {
+            return Err(format!("{release}: no {FIXTURE} at that tag: {}", String::from_utf8_lossy(&shown.stderr)));
+        }
+        shown.stdout
+    };
+    serde_json::from_slice(&bytes).map_err(|e| format!("{release}: {e}"))
+}
+
+/// A fixture's classes and enums, each once with what is asked of it.
+type Declared<'a> = BTreeMap<&'a str, &'a Value>;
+
+/// The documents, classes, defaults and enums a fixture declares, by name.
+fn declared(lane: &Value) -> Result<(Declared<'_>, Declared<'_>, Declared<'_>, Declared<'_>), String> {
+    let (mut docs, mut classes, mut defaults, mut enums) =
+        (Declared::new(), Declared::new(), Declared::new(), Declared::new());
+    for case in lane["cases"].as_array().filter(|cases| !cases.is_empty()).ok_or("the fixture has no cases")? {
+        let input = &case["input"];
+        let doc = input["doc"].as_str().ok_or("a case without a document")?;
+        let of = input["classes"].as_array().ok_or("a case without classes")?;
+        // The first class is the document's own.
+        docs.insert(doc, &of.first().ok_or("a document without a class")?["name"]);
+        for class in of {
+            let name = class["name"].as_str().ok_or("a class without a name")?;
+            classes.insert(name, &class["elements"]);
+            defaults.insert(name, &case["expect"]["defaults"][name]);
+        }
+        for e in input["enums"].as_array().ok_or("a case without enums")? {
+            enums.insert(e["name"].as_str().ok_or("an enum without a name")?, &e["entries"]);
+        }
+    }
+    Ok((docs, classes, defaults, enums))
+}
+
+/// What a release (`theirs`) stores that the port (`ours`) would not read as the release does, a line each: a document, class,
+/// key or enum entry the port lacks, a type that is another, a key the release may leave out and the port asks for, and a
+/// default that is another (Kotlin writes no value that is the default, so the port would read its own instead).
+///
+/// # Errors
+///
+/// Either is not the lane's fixture.
+pub fn lacking(theirs: &Value, ours: &Value) -> Result<Vec<String>, String> {
+    let (their_docs, their_classes, their_defaults, their_enums) = declared(theirs)?;
+    let (docs, classes, defaults, enums) = declared(ours)?;
+    let mut lacks = Vec::new();
+    for (doc, root) in their_docs {
+        match docs.get(doc) {
+            None => lacks.push(format!("the document {doc}")),
+            Some(own) if *own != root => lacks.push(format!("the document {doc} is a {root}, here a {own}")),
+            Some(_) => {}
+        }
+    }
+    let parsed = |of: &Declared<'_>, name: &str| -> Result<Value, String> {
+        let text = of.get(name).and_then(|text| text.as_str()).ok_or_else(|| format!("{name} without defaults"))?;
+        serde_json::from_str(text).map_err(|e| format!("{name}'s defaults: {e}"))
+    };
+    for (name, elements) in their_classes {
+        let Some(own) = classes.get(name) else {
+            lacks.push(format!("the class {name}"));
+            continue;
+        };
+        let own = own.as_array().ok_or("a class without elements")?;
+        let (theirs, ours) = (parsed(&their_defaults, name)?, parsed(&defaults, name)?);
+        for element in elements.as_array().ok_or("a class without elements")? {
+            let key = element["name"].as_str().ok_or("a property without a name")?;
+            let Some(here) = own.iter().find(|here| here["name"] == element["name"]) else {
+                lacks.push(format!("{name}: the key {key}"));
+                continue;
+            };
+            if here["type"] != element["type"] {
+                lacks.push(format!("{name}.{key} is {}, here {}", element["type"], here["type"]));
+            } else if element["optional"] == true && here["optional"] != true {
+                lacks.push(format!("{name}.{key} may be left out there, and not here"));
+            } else if element["optional"] == true && theirs[key] != ours[key] && !CHANGED.contains(&(name, key)) {
+                lacks.push(format!("{name}.{key} left out is {}, here {}", theirs[key], ours[key]));
+            }
+        }
+    }
+    for (name, entries) in their_enums {
+        let Some(own) = enums.get(name).and_then(|own| own.as_array()) else {
+            lacks.push(format!("the enum {name}"));
+            continue;
+        };
+        for entry in entries.as_array().ok_or("an enum without entries")?.iter().filter(|entry| !own.contains(entry)) {
+            lacks.push(format!("{name}: the entry {entry}"));
+        }
+    }
+    Ok(lacks)
 }
 
 /// The Rust name of a Kotlin class or enum: the port's own where it has one, else the parts of its serial name that
@@ -299,4 +422,80 @@ pub fn generate(lane: &Value) -> Result<String, String> {
     }
     head.push_str("use crate::{kotlinx_class, kotlinx_enum};\n");
     Ok(head + &out)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// A made-up document with one class of one key and an enum.
+    fn schema(elements: &Value, defaults: &Value, entries: &Value) -> Value {
+        json!({ "cases": [{
+            "input": {
+                "doc": "made.up",
+                "classes": [{ "name": "a.Made", "elements": elements }],
+                "enums": [{ "name": "a.Kind", "entries": entries }],
+            },
+            "expect": { "defaults": { "a.Made": defaults.to_string() } },
+        }] })
+    }
+
+    fn element(name: &str, kind: &str, optional: bool) -> Value {
+        json!({ "name": name, "optional": optional, "type": { "kind": kind, "nullable": false } })
+    }
+
+    #[test]
+    fn a_release_is_read_when_the_port_knows_all_of_it_and_more() {
+        let theirs = schema(&json!([element("one", "INT", true)]), &json!({ "one": 1 }), &json!(["A"]));
+        let more = json!([element("two", "INT", true), element("one", "INT", true)]);
+        let ours = schema(&more, &json!({ "two": 2, "one": 1 }), &json!(["B", "A"]));
+        assert_eq!(lacking(&theirs, &ours), Ok(vec![]));
+        assert_eq!(lacking(&ours, &theirs), Ok(vec!["a.Made: the key two".into(), "a.Kind: the entry \"B\"".into()]));
+    }
+
+    #[test]
+    fn a_type_a_default_and_a_key_asked_for_are_told_apart() {
+        let theirs = schema(&json!([element("one", "INT", true)]), &json!({ "one": 1 }), &json!([]));
+        let first = |elements: Value, defaults: Value| {
+            lacking(&theirs, &schema(&elements, &defaults, &json!([]))).expect("read").join("; ")
+        };
+        assert!(first(json!([element("one", "LONG", true)]), json!({ "one": 1 })).contains("LONG"));
+        assert_eq!(
+            first(json!([element("one", "INT", true)]), json!({ "one": 5 })),
+            "a.Made.one left out is 1, here 5"
+        );
+        assert!(first(json!([element("one", "INT", false)]), json!({ "one": 1 })).contains("may be left out"));
+    }
+
+    #[test]
+    fn a_document_or_class_that_is_not_here_is_said_and_an_empty_fixture_is_no_pass() {
+        let theirs = schema(&json!([]), &json!({}), &json!([]));
+        let mut ours = theirs.clone();
+        ours["cases"][0]["input"]["doc"] = json!("another");
+        ours["cases"][0]["input"]["classes"][0]["name"] = json!("a.Other");
+        ours["cases"][0]["input"]["enums"] = json!([]);
+        assert_eq!(
+            lacking(&theirs, &ours),
+            Ok(vec!["the document made.up".into(), "the class a.Made".into(), "the enum a.Kind".into()])
+        );
+        assert!(lacking(&json!({ "cases": [] }), &theirs).is_err());
+        assert!(lacking(&json!({}), &theirs).is_err());
+    }
+
+    /// The port's own fixture is read by itself, and each of its keys is missed when it is taken away.
+    #[test]
+    fn every_key_of_the_settings_is_missed_when_it_is_taken_away() {
+        let text = fs::read_to_string(repository().join("fixtures/parity").join(FIXTURE)).expect("the fixture");
+        let theirs: Value = serde_json::from_str(&text).expect("read");
+        assert_eq!(lacking(&theirs, &theirs), Ok(vec![]));
+        let keys = theirs["cases"][0]["input"]["classes"][0]["elements"].as_array().expect("keys").len();
+        assert!(keys > 50, "{keys}");
+        for at in 0..keys {
+            let mut ours = theirs.clone();
+            ours["cases"][0]["input"]["classes"][0]["elements"].as_array_mut().expect("keys").remove(at);
+            assert_eq!(lacking(&theirs, &ours).expect("read").len(), 1);
+        }
+    }
 }

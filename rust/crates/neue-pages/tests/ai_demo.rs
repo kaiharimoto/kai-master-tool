@@ -130,3 +130,20 @@ fn a_picture_of_a_scene_is_written_out_whole() {
     assert!(w.says("6 of 7") && w.says(SCENES[5].activity[2]) && w.mentions("Tap one, or say it in your own words."));
     assert_eq!(hands::wakes(&w.hands.app), None);
 }
+
+/// "What can you do?" chosen in the palette opens the panel on it, whether the panel stood there or not.
+#[test]
+fn the_palette_plays_it_too() {
+    for stood in [true, false] {
+        let (mut w, made) = open(DESK);
+        hands::set_open(&mut w.hands.app, stood);
+        w.settled();
+        assert_eq!(w.has("ai:box"), stood);
+        w.hands.dispatch(Input::Key("k", true, false, false));
+        w.typed("what can you do");
+        w.key("enter");
+        w.hands.lay_out();
+        assert!(hands::open(&w.hands.app) && w.says(SCENES[0].title) && !w.has("ai:box"), "{:?}", w.said());
+        assert!(made.0.borrow().begun.is_empty());
+    }
+}

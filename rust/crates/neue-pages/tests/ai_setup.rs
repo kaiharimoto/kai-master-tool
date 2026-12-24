@@ -11,7 +11,7 @@ use common::window::Window;
 use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_kit::reader::{Does, What};
-use neue_pages::ai::setup::{Ran, Ways, secret_field, secret_name};
+use neue_pages::ai::setup::{Ran, Ways, secret_name};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
@@ -35,8 +35,10 @@ struct Machine {
     no_terminal: bool,
     device: bool,
     asked: Vec<String>,
-    /// How long it takes to answer, in milliseconds.
-    slow: u64,
+    /// It keeps its answers back until the test lets them go.
+    holds: bool,
+    /// How many questions it has been asked and has not answered.
+    open: usize,
 }
 
 #[derive(Clone, Default)]
@@ -47,8 +49,16 @@ impl Fake {
         does(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    fn waits(&self) {
-        std::thread::sleep(std::time::Duration::from_millis(self.has(|m| m.slow)));
+    /// `does` answered once the test lets it be.
+    fn answers<R>(&self, does: impl FnOnce(&mut Machine) -> R) -> R {
+        self.has(|m| m.open += 1);
+        while self.has(|m| m.holds) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        self.has(|m| {
+            m.open -= 1;
+            does(m)
+        })
     }
 }
 
@@ -86,8 +96,7 @@ impl Ways for Fake {
         })
     }
     fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String> {
-        self.waits();
-        self.has(|m| {
+        self.answers(|m| {
             m.asked.push(format!("models {} {key} {}", provider.id, base.unwrap_or("-")));
             m.models.clone().unwrap_or_else(|| Err("nobody there".into()))
         })
@@ -99,8 +108,7 @@ impl Ways for Fake {
         })
     }
     fn watches(&self, key: &str) -> Result<String, String> {
-        self.waits();
-        self.has(|m| {
+        self.answers(|m| {
             m.asked.push(format!("watches {key}"));
             m.models.clone().unwrap_or_else(|| Err("nobody there".into())).map(|models| models[0].clone())
         })
@@ -150,7 +158,7 @@ impl Setup {
 
     /// Waits until the page says `words`.
     fn until(&mut self, words: &str) {
-        for _ in 0..400 {
+        for _ in 0..8_000 {
             self.w.settled();
             if self.w.mentions(words) {
                 return;
@@ -160,9 +168,24 @@ impl Setup {
         panic!("never {words:?}: {:?}", self.w.said());
     }
 
-    /// Long enough for whatever a slow machine was asked to have come, and to have been read.
+    /// The made-up machine has been asked, and is not answering.
+    fn is_asked(&self) {
+        for _ in 0..20_000 {
+            if self.fake.has(|m| m.open > 0) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        panic!("nothing was asked: {:?}", self.w.said());
+    }
+
+    /// Whatever the machine was asked is answered, and has been read.
     fn after_all(&mut self) {
-        std::thread::sleep(std::time::Duration::from_millis(SLOW + 150));
+        self.fake.has(|m| m.holds = false);
+        while self.fake.has(|m| m.open > 0) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
         for _ in 0..10 {
             self.w.settled();
         }
@@ -220,8 +243,6 @@ impl Setup {
     }
 }
 
-/// How long a slow machine takes, in milliseconds.
-const SLOW: u64 = 250;
 const PLAN: &str = "I pay for Claude or ChatGPT";
 const BY_KEY: &str = "I have an API key";
 const LOCAL: &str = "Run it on my own machine";
@@ -267,9 +288,9 @@ fn a_key_is_typed_once_kept_in_its_store_and_never_seen_again() {
     let mut s = Setup::desk();
     s.to(BY_KEY, "OpenAI");
     s.on("Your API key");
-    assert!(!secret_field(&s.w.hands.app));
+    assert!(!s.w.hides());
     s.write(2, KEY);
-    assert!(secret_field(&s.w.hands.app), "a soft keyboard is to learn nothing of it");
+    assert!(s.w.hides(), "a soft keyboard is to learn nothing of it");
     s.nowhere(KEY);
     assert!(s.w.mentions(&"\u{2022}".repeat(KEY.len())));
     // Shown while it is typed, on the person's own press, and still read as dots.
@@ -573,7 +594,7 @@ fn the_key_for_videos_is_tried_kept_and_never_seen_again() {
     s.w.click("ai:video:key");
     s.w.hands.dispatch(Input::Query(&format!(" {KEY} ")));
     s.w.settled();
-    assert!(secret_field(&s.w.hands.app), "a soft keyboard is to learn nothing of it");
+    assert!(s.w.hides(), "a soft keyboard is to learn nothing of it");
     s.nowhere(KEY);
     assert!(s.w.says(&"\u{2022}".repeat(KEY.len())), "and no space about it: {:?}", s.w.said());
     // Refused, in words that say it back: they are said without it, and nothing is kept.
@@ -588,7 +609,7 @@ fn the_key_for_videos_is_tried_kept_and_never_seen_again() {
     s.until("Saved: videos will be watched with gemini-9.9-flash.");
     assert_eq!(s.secrets.get("video:gemini").as_deref(), Some(KEY));
     assert!(!s.w.mentions("\u{2022}") && s.w.says("Saved. Type another to change it"));
-    assert!(!secret_field(&s.w.hands.app) && s.w.mentions("Ai watches it with this key"));
+    assert!(!s.w.hides() && s.w.mentions("Ai watches it with this key"));
     s.nowhere(KEY);
     s.press("Remove the key");
     assert!(s.w.says("Removed.") && s.secrets.get("video:gemini").is_none());
@@ -856,11 +877,11 @@ fn a_server_s_step_asks_for_a_key_only_where_one_may_be_wanted_and_shows_an_addr
     assert!(s.w.has("ai:setup:field:2"));
     // Put away while the key has the keys, they are the page's again.
     s.write(2, KEY);
-    assert!(secret_field(&s.w.hands.app));
+    assert!(s.w.hides());
     s.press("Not now");
     hands::set_open(&mut s.w.hands.app, true);
     s.w.settled();
-    assert!(!secret_field(&s.w.hands.app));
+    assert!(!s.w.hides());
 }
 
 #[test]
@@ -958,12 +979,13 @@ fn only_the_key_for_videos_that_was_tried_is_ever_kept() {
         let mut s = Setup::desk();
         hands::open_settings(&mut s.w.hands.app);
         s.w.settled();
-        s.fake.has(|m| (m.models, m.slow) = (Some(Ok(vec!["gemini-9.9-flash".into()])), SLOW));
+        s.fake.has(|m| (m.models, m.holds) = (Some(Ok(vec!["gemini-9.9-flash".into()])), true));
         s.w.click("ai:video:key");
         s.w.hands.dispatch(Input::Query(KEY));
         s.w.settled();
         s.press("Save the key");
         assert!(s.w.says("Trying"));
+        s.is_asked();
         s
     };
     let mut s = trying();
@@ -979,13 +1001,16 @@ fn only_the_key_for_videos_that_was_tried_is_ever_kept() {
     // One removed while another is tried is not put back by it.
     s.w.click("ai:video:key");
     s.w.hands.dispatch(Input::Query(KEY));
+    s.fake.has(|m| m.holds = true);
     s.press("Save the key");
+    s.is_asked();
     s.press("Remove the key");
     s.after_all();
     assert_eq!(s.secrets.get("video:gemini"), None);
     // Left alone, it is kept.
     let mut s = trying();
     s.after_all();
+    s.until("Saved: ");
     assert_eq!(s.secrets.get("video:gemini").as_deref(), Some(KEY));
 }
 
@@ -996,8 +1021,9 @@ fn what_a_check_finds_is_of_what_stood_in_the_fields_as_it_was_asked() {
         s.to(BY_KEY, neue_core::ai::providers::providers::COMPATIBLE.label);
         s.press("DeepSeek");
         s.write(2, KEY);
-        s.fake.has(|m| (m.models, m.slow) = (Some(Ok(vec!["paper-lamp-2".into()])), SLOW));
+        s.fake.has(|m| (m.models, m.holds) = (Some(Ok(vec!["paper-lamp-2".into()])), true));
         s.press("Try the key");
+        s.is_asked();
         s
     };
     // The key changed, the address changed, another service pressed, and the step left: none goes on by itself.
@@ -1023,7 +1049,7 @@ fn what_a_check_finds_is_of_what_stood_in_the_fields_as_it_was_asked() {
     }
     let mut s = trying();
     s.after_all();
-    s.on("Choose a model");
+    s.until("Choose a model");
 }
 
 #[test]
@@ -1158,4 +1184,39 @@ fn a_service_set_up_again_keeps_the_limit_and_the_advisor_its_connection_had_and
     assert_eq!(ai.connections.len(), 1);
     assert_eq!((&ai.connections[0].ceiling, ai.connections[0].advisor.as_str()), (&limit, "a-lamp"));
     assert!(!ai.always_allow, "it was not asked for");
+}
+
+#[test]
+fn the_models_of_the_connection_before_are_not_offered_for_the_one_chosen_after() {
+    let mut s = Setup::desk();
+    s.w.hands.app.update_settings(|set| {
+        let at = |id: &str| Some(format!("https://{id}.example.com/v1"));
+        set.ai.connections = vec![
+            saved("one", "compatible", "One", "lantern-1", at("one").as_deref()),
+            saved("two", "compatible", "Two", "kettle-1", at("two").as_deref()),
+        ];
+        set.ai.active = Some("one".into());
+    });
+    s.fake.has(|m| m.models = Some(Ok(vec!["lantern-1".into(), "lantern-2".into()])));
+    hands::open_settings(&mut s.w.hands.app);
+    s.until("2 offered");
+    s.w.click("ai:quick:model");
+    assert!(s.w.menu().iter().any(|row| row == "lantern-2"), "{:?}", s.w.menu());
+    s.w.key("escape");
+    // The other's own list is slow to come, and then does not.
+    s.fake.has(|m| (m.models, m.holds) = (Some(Err("nobody there".into())), true));
+    s.w.hands.app.update_settings(|set| set.ai.active = Some("two".into()));
+    s.w.settled();
+    s.is_asked();
+    for _ in 0..2 {
+        assert!(!s.w.mentions("2 offered") && !s.w.mentions("lantern-2"), "{:?}", s.w.said());
+        if s.w.has("ai:quick:model") {
+            s.w.click("ai:quick:model");
+            assert!(!s.w.menu().iter().any(|row| row.starts_with("lantern")), "{:?}", s.w.menu());
+            s.w.key("escape");
+        }
+        s.after_all();
+    }
+    let asked = s.asked();
+    assert!(asked.last().is_some_and(|last| last.ends_with("https://two.example.com/v1")), "{asked:?}");
 }

@@ -240,7 +240,7 @@ fn kept(
     Ok(said.join("\n"))
 }
 
-fn bench(app: &App, deck: &str) -> Result<Bench, String> {
+pub(crate) fn bench(app: &App, deck: &str) -> Result<Bench, String> {
     let cards = learn::deck_of(app, deck)?;
     Ok(Bench {
         root: app.folder.clone(),
@@ -255,7 +255,7 @@ fn bench(app: &App, deck: &str) -> Result<Bench, String> {
 }
 
 /// `matchupRecords(deck, matchups)`: each measured by the person's own games against it.
-fn by_games(app: &mut App, deck: &str, matchups: &[Play]) -> Measured {
+pub(crate) fn by_games(app: &mut App, deck: &str, matchups: &[Play]) -> Measured {
     let games = games(app, deck);
     let mut out = Measured::default();
     for p in matchups {

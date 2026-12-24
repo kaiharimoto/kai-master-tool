@@ -7,19 +7,38 @@ Nothing here is released, and no workflow was started.
 | --- | --- | --- |
 | The switch (R8) | `docs/rust/R8.md` | Written. Six decisions in it are kai's |
 | Moving data | `docs/release/DATA.md`, `STORES.md`, `cargo xtask stores`, `neue-store`'s `adopt` and `files`, `neue-profile`'s `lock` | Done and tested with made-up homes |
-| The first start, and the way back | `neue-store`'s `adopt::{keep, put_back}` and `trial`; `neue-preview --move-check <copy>` | Tried on a made-up folder with a file in every store. Nothing in the app calls them, and the door to Kotlin's folder is shut. What is missing: `R8.md`, "What a folder must pass" |
-| Installers | `docs/release/INSTALLERS.md`, `SIGNING.md`, `rust/packaging/app/`, `.github/workflows/rust-switch-trial.yml` | Run 51529833857 passed on all five systems at `64c7eeb4`, both ways, the unattended update kept and put back. `8e220a7c` gives the Linux trial's app a limit; that has not run on CI |
+| The first start, and the way back | `neue-store`'s `adopt`, `start` and `trial`; `neue-app`'s `main`; Settings › Backups; `neue-preview --move-check <copy>` | Built and tried on made-up folders, at a desk's size and a phone's. The door to Kotlin's folder is shut in every build. What is missing: `R8.md`, "What a folder must pass" |
+| Installers | `docs/release/INSTALLERS.md`, `SIGNING.md`, `rust/packaging/app/`, `.github/workflows/rust-switch-trial.yml` | Run 51529833857 passed on all five systems at `64c7eeb4`, both ways, the unattended update kept and put back. Run 51573951938, at `fe032db4`, tries it again with FFmpeg in every package |
 | Updates | `docs/release/UPDATES.md` | Done and tested, once against GitHub itself |
 | Slower devices | `docs/release/SLOW.md`, `rust/budgets.json`, `tools/rewrite/slow.sh` | See the page |
+| The release | `docs/release/rust-release.md`, its draft `rust-release.yml`, `tools/release/start.sh` | A plan and a draft. Never run; its first trial (1.90.0, nothing published) is the lead's to start |
 | Crash reports | `docs/release/CRASHES.md`, `neue-host`'s `crash_report` | Done. Where a report goes is kai's to choose |
 
 **To run:** `gh workflow run rust-switch-trial.yml --ref <branch> -f version=1.90.0`.
+
+**CI should also** hold the newest Kotlin release of each track to the port, in `rust.yml`'s Linux job and in `rust-release.yml`'s
+`version` job. It passes for `neue-v1.3.3` and `v1.5.9`:
+
+```sh
+for track in neue-v v; do
+  tag=$(git ls-remote --tags origin "$track[0-9]*" | sed -nE "s#.*refs/tags/($track[0-9]+\.[0-9]+\.[0-9]+)\$#\1#p" | sort -V | tail -1)
+  git fetch --depth 1 origin tag "$tag"
+  (cd rust && cargo xtask stored --against "$tag")
+done
+```
+
+It fails on a document, class, key, enum entry or type the port lacks, and on a default that is another: Kotlin leaves a default
+out of what it writes, so the port would read its own.
 
 **CI should also** run `cargo xtask stores --check` when `app/**` changes, watch `OldDataTest.kt` and
 `MacScriptsExportTest.kt`, and set `NEUE_NEEDS_JAVA=1` for the Rust tests, so a missing Java fails them.
 
 **Decided.** The switch is proposed as 2.0.0 on both tracks. The week's build is 1.90.n and is never published. A crash's words
 never go in a report. A copied crash is the report, where Kotlin copies the whole trace.
+
+**A data folder that is away** (B550's cousin, at the first start). A folder taken over that is not there stops the start before
+the lock: it says which folder and to bring the drive back, and makes nothing (`start::is_there`). A system that leaves an empty
+folder where the drive was mounted cannot be told from somebody new when the data folder is that very place.
 
 **Missing before the switch.** Rust has no reader for the ladder, the puzzles, and the Mapper's boards and suites, so `adopt`
 moves them unread (`STORES.md`, "none"). The diagnostics file has no Rust twin.

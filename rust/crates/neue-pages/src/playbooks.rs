@@ -5,6 +5,7 @@ use neue_core::ai::playbook::playbook::{self, Kind, Playbook};
 use neue_core::ai::playbook::playbook_edits::{self, Draft};
 use neue_core::ai::playbook::playbook_search;
 use neue_core::kotlin;
+use neue_profile::DataRoot;
 
 use crate::library::now;
 use crate::shell::App;
@@ -71,12 +72,20 @@ pub(crate) fn keep(app: &App, deck: &str, drafts: &[Draft]) -> String {
 /// `AiLearn.save(book)`: the playbook, and the same in words beside it, for the Library and for `recall`.
 pub(crate) fn save(app: &App, book: &Playbook) -> Result<(), String> {
     let Some(root) = &app.folder else { return Ok(()) };
+    save_in(root, book, &deck_name(app, &book.deck_id))
+}
+
+/// [`save`], for whoever has no window: into the data folder `root`, the deck called `name` in the words beside it.
+///
+/// # Errors
+///
+/// It could not be written.
+pub fn save_in(root: &DataRoot, book: &Playbook, name: &str) -> Result<(), String> {
     let text = playbook::write(book).map_err(|why| why.what)?;
     let file = file(&book.deck_id);
     let folder = file.rsplit_once('/').map_or(FOLDER, |(folder, _)| folder);
     root.create_dir(folder).map_err(|why| why.to_string())?;
     root.write(&file, text.as_bytes()).map_err(|why| why.to_string())?;
     let beside = format!("{}.md", file.trim_end_matches(".json"));
-    let name = deck_name(app, &book.deck_id);
-    root.write(&beside, words(book, &name).as_bytes()).map_err(|why| why.to_string())
+    root.write(&beside, words(book, name).as_bytes()).map_err(|why| why.to_string())
 }

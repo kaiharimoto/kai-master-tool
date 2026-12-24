@@ -54,8 +54,13 @@ use crate::log::{
 use crate::panics::Provoked;
 use crate::reader::{self, Reader};
 use crate::remote::Follows;
-use crate::{crashes, keys, platform, remote_keys, takes, text, voice, ways};
+use crate::{crashes, keys, platform, remote_keys, spoken, takes, text, voice, ways};
 
+/// The version it was packaged as (`build.gradle.kts`), which an update is held against; the workspace's own where it was not.
+const VERSION: &str = match option_env!("NEUE_VERSION") {
+    Some(version) if !version.is_empty() => version,
+    _ => env!("CARGO_PKG_VERSION"),
+};
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
 /// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
 const SEED: &str = "seed";
@@ -90,6 +95,8 @@ enum Keys {
     },
     Palette,
     Dialog,
+    /// A field that holds a key or a password, whoever's it is.
+    Secret,
     Companion(Field),
 }
 
@@ -110,6 +117,12 @@ impl Keys {
                 (text, TextInputAction::Done, ImeOptions::IME_FLAG_NO_FULLSCREEN)
             }
             Keys::Page { lines: false } => (text, TextInputAction::Done, ImeOptions::IME_FLAG_NO_FULLSCREEN),
+            // Dots here, and a key the keyboard learns nothing of, offers nowhere and sends to nobody (`KeyboardType.Password`).
+            Keys::Secret => (
+                text | InputType::TYPE_TEXT_VARIATION_PASSWORD | InputType::TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+                TextInputAction::Done,
+                ImeOptions::IME_FLAG_NO_FULLSCREEN | ImeOptions::IME_FLAG_NO_PERSONALIZED_LEARNING,
+            ),
             // Many lines: the keyboard's Enter is a new one.
             Keys::Page { lines: true } | Keys::Companion(Field::Notes) => (
                 text | InputType::TYPE_TEXT_FLAG_MULTI_LINE | InputType::TYPE_TEXT_FLAG_CAP_SENTENCES,
@@ -225,7 +238,7 @@ pub fn run(app: &AndroidApp) {
         Box::new(fetch::Pictures::start(Arc::clone(root))) as Box<dyn neue_host::Pictures>
     });
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
-    host.app.version = env!("CARGO_PKG_VERSION").to_string();
+    host.app.version = VERSION.to_string();
     host.app.waker.bind(platform::wake);
     host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
@@ -435,7 +448,9 @@ impl Shell {
     /// Whatever field has the keys lets go of them; what it holds stays. The palette's and a dialog's stay open, and are
     /// asked about again by a finger on the field.
     fn let_go_of_keys(&mut self) {
-        if self.typing.is_some_and(|keys| matches!(keys, Keys::Palette | Keys::Dialog)) {
+        // A key's field is a dialog's or a page's: of the page's the keys are let go of below, as any other's.
+        let over = self.typing == Some(Keys::Secret) && self.host.app.dialog_open();
+        if over || self.typing.is_some_and(|keys| matches!(keys, Keys::Palette | Keys::Dialog)) {
             self.app.hide_soft_input(false);
             return;
         }
@@ -573,7 +588,7 @@ impl Shell {
                     InputStatus::Handled
                 }
                 // A page's own field is ended as Enter ends it at a desk: the deck expected is added, and its share asked for.
-                InputEvent::TextAction(action) if matches!(self.typing, Some(Keys::Page { .. })) => {
+                InputEvent::TextAction(action) if matches!(self.typing, Some(Keys::Page { .. } | Keys::Secret)) => {
                     say(IME, &format!("the keyboard's own key: {action:?}; the page's field is done"));
                     let done = self.measure().map(|_| self.host.dispatch(Input::Key("enter", false, false, false)));
                     // A field Enter does nothing in, as the one that finds a deck, lets go (`ImeAction.Search`).
@@ -653,7 +668,7 @@ impl Shell {
     fn pressed(&mut self) {
         if let Some(name) = self.host.shell.take_chosen() {
             say(TOUCH, &format!("pressed {name}"));
-            if self.keyboard == 0 && matches!(self.typing, Some(Keys::Palette | Keys::Dialog)) {
+            if self.keyboard == 0 && matches!(self.typing, Some(Keys::Palette | Keys::Dialog | Keys::Secret)) {
                 self.typing = None;
             }
         }
@@ -743,7 +758,12 @@ impl Shell {
     /// The input method's state: the search's whole text, and what of it is still composing.
     fn text(&mut self, state: &TextInputState) -> InputStatus {
         let composing = state.compose_region.and_then(|span| text::byte_span(&state.text, (span.start, span.end)));
+        let hides = self.host.companion.is_none() && self.host.shell.hides(&mut self.host.app);
+        // Never what a key or a password is.
         say_walk(IME, || {
+            if hides {
+                return "state: a key or a password".to_owned();
+            }
             format!(
                 "state: text {:?} selection {}..{} composing {}",
                 state.text,
@@ -778,9 +798,11 @@ impl Shell {
         if let Some(open) = &self.host.companion {
             return open.field.map(|field| (Keys::Companion(field), open.text(), (open.caret, open.caret)));
         }
+        let hides = self.host.shell.hides(&mut self.host.app);
         let app = &self.host.app;
         let text = self.host.shell.field(app)?;
         let keys = match () {
+            () if hides => Keys::Secret,
             () if app.palette.is_some() => Keys::Palette,
             () if app.dialog_open() => Keys::Dialog,
             () if !app.builder.search_focused => Keys::Page { lines: self.host.shell.many_lines() },
@@ -1105,8 +1127,21 @@ impl Shell {
         let mut names: BTreeSet<String> = BTreeSet::new();
         let mut parts = Vec::new();
         for prefix in [
-            "field:", "dock:", "action:", "menu:", "pool", "wheel:", "pane:", "card:", "c:", "s:", "shell:", "prep:",
+            "field:",
+            "dock:",
+            "action:",
+            "menu:",
+            "pool",
+            "wheel:",
+            "pane:",
+            "card:",
+            "c:",
+            "s:",
+            "shell:",
+            "prep:",
             "place:",
+            "present:",
+            "presentnew:",
         ] {
             let pressed = page.presses().into_iter().filter(|(press, _)| press.name.starts_with(prefix));
             let pressed = pressed.map(|(press, r)| (press.name.clone(), r));
@@ -1122,6 +1157,10 @@ impl Shell {
                 }
             }
         }
+        parts.extend(spoken::on(page).into_iter().map(|(name, r)| {
+            let [l, t, r, b] = r.map(|at| at as i32);
+            format!("{name}={},{},{},{}", l + left, t + top, r + left, b + top)
+        }));
         // The pool's cards in view a finger can still add to the Main Deck: copies left, and the Main Deck theirs.
         let state = &self.host.app.builder;
         let (results, _) = state.results();

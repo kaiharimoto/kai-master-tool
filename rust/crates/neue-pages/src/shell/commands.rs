@@ -76,7 +76,6 @@ fn assistant(app: &App) -> Vec<Command> {
     let name = app.assistant();
     let act = |label: String, action| Command::action(name, label, action);
     let does = |label: String, does: fn(&mut App)| Command::new(name, label, does);
-    let missing = |label: String, what: &'static str| Command::new(name, label, move |app: &mut App| app.missing(what));
     vec![
         act(format!("{name}: open or close"), DeskAction::AiPanel),
         act(format!("{name}: speak to it"), DeskAction::AiVoice),
@@ -100,7 +99,7 @@ fn assistant(app: &App) -> Vec<Command> {
             .also(&["write this deck's reader's guide", "player\u{2019}s guide"]),
         does(format!("{name}: learn about you"), hands::learn_about),
         does(format!("{name}: your profile"), hands::open_profile),
-        missing(format!("{name}: what can you do?"), "Ai's show of what it can do"),
+        does(format!("{name}: what can you do?"), hands::show_what),
     ]
 }
 

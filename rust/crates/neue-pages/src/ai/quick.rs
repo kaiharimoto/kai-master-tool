@@ -464,10 +464,6 @@ impl Dialog for Quick {
         self.writing.as_ref().map(|w| w.field.text())
     }
 
-    fn secret(&self) -> bool {
-        self.writing.as_ref().is_some_and(|writing| writing.name == video_key::FIELD)
-    }
-
     fn lives(&mut self, app: &mut App, _: bool, _: i64) -> bool {
         // A model or a connection chosen from a menu is what the fields say next.
         let (typed, window) = said(app.settings().ai.connection());
@@ -477,7 +473,7 @@ impl Dialog for Quick {
             (self.typed, self.window) = (typed, window);
         }
         let (heard, kept) = self.video.hear(app);
-        if kept && self.secret() {
+        if kept && self.writing.as_ref().is_some_and(|writing| writing.name == video_key::FIELD) {
             self.writing = None;
         }
         self.offered.lives(app) || changed || heard

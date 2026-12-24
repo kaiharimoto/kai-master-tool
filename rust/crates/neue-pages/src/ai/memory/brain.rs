@@ -17,10 +17,14 @@ use skia_safe::textlayout::TextAlign;
 
 use super::super::lazy::Lazy;
 use super::on_disk;
+use super::sleep::Sleeping;
 use crate::effects;
+use crate::parts::Writing;
 use crate::shell::App;
 use crate::work::{Came, Work};
 
+/// Under this many dp the pane is a phone's.
+const NARROW: f32 = 600.0;
 /// The box the entries scroll in.
 pub(super) const ITEMS: &str = "scroll:dialog:memory:items";
 /// What the person has asked an effect for (`FxAsks`).
@@ -28,6 +32,9 @@ const ASKED: &str = "effects/asked.json";
 
 /// What is known of a deck, read away from the window.
 pub(super) struct Brain {
+    deck: String,
+    /// Sleep on it; none where this app has none.
+    pub sleep: Option<Sleeping>,
     items: Option<Result<Vec<BrainItem>, String>>,
     work: Option<Work<Result<Vec<BrainItem>, String>>>,
     list: Lazy,
@@ -69,22 +76,36 @@ fn items(root: &DataRoot, deck: &str, prints: &[String], cards: Vec<Card>) -> Re
 impl Brain {
     /// What is known of `deck`, being read.
     pub fn of(app: &App, deck: &str) -> Self {
+        let (own, sleep) = (deck.to_string(), Sleeping::of(app, deck));
+        let mut brain = Brain { deck: own, sleep, items: None, work: None, list: Lazy::default() };
+        brain.look(app);
+        brain
+    }
+
+    /// Everything known read again; what was read before stands until it has come.
+    fn look(&mut self, app: &App) {
+        let deck = self.deck.as_str();
         let Some(root) = app.folder.clone() else {
-            return Brain { items: Some(Ok(Vec::new())), work: None, list: Lazy::default() };
+            self.items = Some(Ok(Vec::new()));
+            return;
         };
         let (deck, prints, cards) = (deck.to_string(), prints(app, deck), app.builder.cards.cards().to_vec());
         let work = Work::begin("What Ai knows", app.waker.clone(), move |_, tell| {
             tell.say(items(&root, &deck, &prints, cards));
         });
         match work {
-            Ok(work) => Brain { items: None, work: Some(work), list: Lazy::default() },
-            Err(why) => Brain { items: Some(Err(why)), work: None, list: Lazy::default() },
+            Ok(work) => self.work = Some(work),
+            Err(why) => self.items = Some(Err(why)),
         }
     }
 
     /// What was read taken. Whether anything was.
-    pub fn hears(&mut self) -> bool {
-        let Some(came) = self.work.as_ref().and_then(Work::next) else { return false };
+    pub fn hears(&mut self, app: &App) -> bool {
+        let (slept, moved) = self.sleep.as_mut().map_or((false, false), Sleeping::hears);
+        if moved {
+            self.look(app);
+        }
+        let Some(came) = self.work.as_ref().and_then(Work::next) else { return slept };
         self.items = Some(match came {
             Came::Found(items) => items,
             Came::Died(why) => Err(why),
@@ -114,7 +135,7 @@ impl Brain {
     }
 
     /// It in `size` pixels.
-    pub fn draw(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
+    pub fn draw(&self, kit: &Kit, app: &App, (width, height): (i32, i32), writing: Option<&Writing>) -> Node {
         let name = app.assistant();
         let said = |words: &str| kit.words(words, false, true).with(Modifier::HeightIn(height, INFINITY));
         let items = match &self.items {
@@ -129,16 +150,39 @@ impl Brain {
         let about = format!(
             "Only checked is proven: a run of the app proved it on the deck as it is. Said is {name}'s or a source's word."
         );
-        let mut parts = vec![
-            kit.label(&of.join(" \u{b7} "), false),
-            kit.words(&about, false, true),
-            kit.words("Sleep, which tidies what it knows, is not in this version yet.", false, true),
-        ];
+        let narrow = (width as f32) < NARROW * kit.density;
+        let over = || {
+            let mut parts = vec![kit.label(&of.join(" \u{b7} "), false), kit.words(&about, false, true)];
+            match &self.sleep {
+                Some(sleep) => parts.extend(sleep.draw(kit, app, writing, narrow)),
+                None => {
+                    parts.push(kit.words(
+                        "Sleep, which tidies what it knows, is not in this version yet.",
+                        false,
+                        true,
+                    ));
+                }
+            }
+            parts
+        };
+        let reviewed = self.sleep.as_ref().and_then(Sleeping::reviewed);
+        let rows = reviewed.map_or(items.len(), |record| record.ops.len() + 1);
+        let row = |at: usize| match reviewed {
+            Some(record) => Sleeping::row(kit, record, at),
+            None => Brain::row(kit, &items[at]),
+        };
+        // On a narrow window what stands over the list goes with it as it scrolls, or nothing of the list would be in sight.
+        if narrow {
+            let head = || Node::column(kit.px(10.0), Bias::START, over());
+            let all = |at: usize| at.checked_sub(1).map_or_else(head, row);
+            return self.list.draw((kit, ITEMS), (width, height), (rows + 1, kit.px(8.0)), all);
+        }
+        let mut parts = over();
         let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(width, 0) };
         let gap = kit.px(10.0);
         let taken: i32 = parts.iter().map(|part| measure(part, within).bounds.height + gap).sum();
         let size = (width, (height - taken).max(kit.px(60.0)));
-        parts.push(self.list.draw((kit, ITEMS), size, (items.len(), kit.px(8.0)), |at| Brain::row(kit, &items[at])));
+        parts.push(self.list.draw((kit, ITEMS), size, (rows, kit.px(8.0)), row));
         Node::column(gap, Bias::START, parts)
     }
 }

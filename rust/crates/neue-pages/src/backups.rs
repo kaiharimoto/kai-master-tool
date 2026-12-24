@@ -22,15 +22,18 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
+use neue_store::adopt::Stops;
 use neue_store::backup::{self as store, Backup, Made, Restored};
 use neue_store::prefs;
+use neue_store::start::{self, Began};
 
+use crate::builder::Form;
 use crate::kept_pages;
 use crate::library::{self, civil};
 use crate::menus::Ask;
 use crate::own_art;
 use crate::pages::duel::duels::Duels;
-use crate::shell::{After, App, Dialog, Held, Waker};
+use crate::shell::{After, App, Dialog, Held, Note, Waker};
 use crate::webs::{self, Webs};
 use crate::{prep, world};
 
@@ -44,6 +47,11 @@ const BACKING_UP: &str = "Backing up";
 const RESTORING: &str = "Restoring";
 const LEAVE_FIRST: &str = "Leave the table first: a backup is not put back while a duel is open to another device";
 const NOT_MADE: &str = "The backup could not be made";
+
+/// Where what was kept of the Kotlin app's data is put back, as a note says it.
+const KEPT_IN: &str = "Settings \u{203a} Backups";
+/// How long a note of a few lines stays.
+const READ_IN: i64 = 30_000;
 
 /// The dialog's own names.
 const CANCEL: &str = "restore:cancel";
@@ -67,6 +75,8 @@ enum Told {
     Changed,
     /// Said.
     Note(String),
+    /// Said for long enough to be read twice.
+    Lasting(String),
     /// One made to be kept elsewhere.
     Exported(String, Vec<u8>),
     /// A backup's decks and files put back: its settings documents are the window's to put in place, and what to say then.
@@ -362,6 +372,111 @@ pub fn opened(app: &mut App) {
     }
 }
 
+/// What this start did with the Kotlin app's data before anything was read ([`neue_store::start`]), said once the window is open.
+/// After a first start every file is looked at too, away from the window, and what does not read is said.
+pub fn began(app: &mut App, began: &Began) {
+    let said = match began {
+        Began::AsEver => return,
+        Began::Gone => "The file with your decks is not in the data folder, though Neue was used here, so this is an empty Neue. If the \
+                        file may come back, close Neue and wait for it. If not, Settings \u{203a} Backups can restore your decks."
+            .to_string(),
+        Began::Kept(kept) => {
+            let links = match kept.links {
+                0 => String::new(),
+                1 => " What one link in the data folder leads to is not in the copy.".to_string(),
+                links => format!(" What {links} links in the data folder lead to is not in the copy."),
+            };
+            let is_kept = format!("Everything as it was is kept too, in {KEPT_IN}.{links}");
+            let decks = match kept.held.decks.len() {
+                0 => "Your settings are here.".to_string(),
+                1 => "Your deck is here.".to_string(),
+                many => format!("Your {many} decks are here."),
+            };
+            app.notes.say(Note::new(format!("This is the new Neue. {decks} {is_kept}")).lasting(READ_IN));
+            // One note takes the place of another, so this one says again where the copy is.
+            begin(app, None, move |work| {
+                let unread = start::unread(&work.root);
+                if !unread.is_empty() {
+                    work.say(Told::Lasting(format!("{}. {is_kept}", unread_words(&unread))));
+                }
+            });
+            return;
+        }
+        Began::PutBack(back) => {
+            let aside =
+                back.aside.as_ref().map_or(String::new(), |aside| format!(" What they replaced is kept in {aside}."));
+            format!("Your decks, settings and files are as they were before the new Neue.{aside}")
+        }
+        Began::NotPutBack(Stops::Midway(why)) => format!(
+            "Not everything could be put back: {why}. What was kept is in the data folder's backups/before-\u{2026}, and what it \
+             replaced in backups/replaced."
+        ),
+        Began::NotPutBack(why) => format!("Nothing was put back, and everything is as it was: {}", why_not(why)),
+    };
+    app.notes.say(Note::new(said).lasting(READ_IN));
+}
+
+/// Why what was kept could not be put back, as it is said.
+fn why_not(why: &Stops) -> String {
+    match why {
+        Stops::Damaged(_) | Stops::Newer(_) => "the kept copy is damaged. A backup may hold what you need.".to_string(),
+        Stops::Nothing => "the kept copy is not there.".to_string(),
+        Stops::Io(why) => format!("{why}."),
+        why => why.to_string(),
+    }
+}
+
+/// The files that do not read, counted by the folder they lie in.
+fn unread_words(unread: &[(String, usize)]) -> String {
+    let files: usize = unread.iter().map(|(_, files)| files).sum();
+    let folders: Vec<&str> = unread.iter().map(|(folder, _)| folder.as_str()).collect();
+    let folders = folders.join(", ");
+    match files {
+        1 => format!("One file could not be read and was left as it is, in {folders}"),
+        _ => format!("{files} files could not be read and were left as they are, in {folders}"),
+    }
+}
+
+/// What was kept of the Kotlin app's data, for its row in Settings: its words, and whether the next start puts it back; none
+/// where nothing was.
+pub fn before_words(app: &App) -> Option<(String, bool)> {
+    let root = app.folder.as_ref()?;
+    let place = start::kept(root).pop()?;
+    let from = match start::version_of(&place) {
+        "earlier" => "an earlier Neue".to_string(),
+        version => format!("Neue {version}"),
+    };
+    let asked = start::is_asked(root);
+    let words = if asked {
+        format!("Everything as {from} left it goes back the next time Neue opens. Close it and open it again.")
+    } else {
+        // Android installs an older app only once the newer is removed, and its data with it.
+        let going_back = if app.builder.form == Form::Desk {
+            "To go back to that Neue you need only install it: it reads the decks you have now."
+        } else {
+            "Do not remove this Neue to go back to that one: removing it deletes your decks."
+        };
+        format!(
+            "Everything as {from} left it, kept the first time this Neue opened. Put it back only if something is wrong with \
+             your decks. {going_back}"
+        )
+    };
+    Some((words, asked))
+}
+
+/// What was kept, put back: asked of the person first.
+pub fn ask_before(app: &mut App) {
+    app.open_dialog(PuttingBack);
+}
+
+/// The next start leaves everything as it is after all.
+pub fn not_before(app: &mut App) {
+    let Some(root) = app.folder.clone() else { return };
+    if let Err(why) = start::ask_no_more(&root) {
+        app.note(why.to_string());
+    }
+}
+
 /// `backUpNow()`.
 pub fn back_up(app: &mut App) {
     begin(app, Some(BACKING_UP), |work| {
@@ -434,10 +549,11 @@ pub fn follow(app: &mut App) -> bool {
             Told::Working(doing) => app.with(|backups: &mut Backups, _| backups.working = doing),
             Told::Changed => reread(app),
             Told::Note(words) => app.note(words),
+            Told::Lasting(words) => app.notes.say(Note::new(words).lasting(READ_IN)),
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes }),
             Told::Restored(backup, said) => {
                 let settings = put_settings(app, &backup);
-                read_back(app);
+                read_back(app, kept_pages::From::Backup);
                 let connect = store::to_connect(&backup, app.settings());
                 app.note(match settings {
                     Ok(left) => {
@@ -484,7 +600,7 @@ fn in_words(entry: &str) -> Option<&'static str> {
 
 /// Everything a restore may have changed read from where it is kept. What was still owed of the settings is let go: they
 /// are the ones that were kept.
-fn read_back(app: &mut App) {
+fn read_back(app: &mut App, from: kept_pages::From) {
     let Some(library) = &app.library else { return };
     let (stored, classic) = (prefs::neue_ui(library), prefs::classic_ui(library));
     if let Ok(stored) = stored {
@@ -503,11 +619,18 @@ fn read_back(app: &mut App) {
     app.with(|prep: &mut prep::Prep, app| *prep = prep::Prep::make(app));
     webs::reread(app);
     own_art::reread(app);
-    kept_pages::read_again(app, |_| true, kept_pages::From::Backup);
+    kept_pages::read_again(app, |_| true, from);
     if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
         library::load(app, &id);
     }
     app.follow_rules();
+}
+
+/// The library that is open now is another than the window has shown: everything read from it, and what was owed let go of. A
+/// duel in play stays on its table; without one, the duel left in play there is on it.
+pub fn another_library(app: &mut App) {
+    let plays = app.held::<Duels>().is_some() && app.with(|duels: &mut Duels, _| duels.beside_anothers());
+    read_back(app, if plays { kept_pages::From::Sync } else { kept_pages::From::Backup });
 }
 
 /// For a test: what is asked for from now on is done before it returns, by `clock`.
@@ -518,6 +641,55 @@ pub fn at_once(app: &mut App, clock: fn() -> i64) {
 /// For a test: `clock` is the time to them, and a thread that asks for it waits for as long as `clock` does.
 pub fn timed(app: &mut App, clock: fn() -> i64) {
     app.with(|backups: &mut Backups, _| backups.clock = clock);
+}
+
+/// Whether everything is to be put back as the Kotlin app left it.
+struct PuttingBack;
+
+const BEFORE_CANCEL: &str = "before:cancel";
+const BEFORE_YES: &str = "before:yes";
+
+impl Dialog for PuttingBack {
+    fn title(&self, _app: &App) -> String {
+        "Put everything back as it was?".into()
+    }
+
+    fn describes(&self, _app: &App) -> Option<String> {
+        Some(
+            "Your decks and settings go back to how they were before this Neue first opened, and so does each file that was \
+             there then. Decks made or changed since are set aside in the data folder. Files made since stay. It happens the \
+             next time Neue opens."
+                .into(),
+        )
+    }
+
+    fn width(&self) -> f32 {
+        560.0
+    }
+
+    fn body(&self, _kit: &Kit, _app: &App, _room: i32) -> Option<Node> {
+        None
+    }
+
+    fn footer(&self, kit: &Kit, _app: &App) -> Vec<Node> {
+        vec![
+            kit.action("Cancel", ActionStyle::default()).pressing(Press::new(BEFORE_CANCEL)),
+            kit.action("Put back", ActionStyle::default()).pressing(Press::new(BEFORE_YES)),
+        ]
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        if name == BEFORE_YES
+            && let Some(root) = app.folder.clone()
+        {
+            let asked = start::kept(&root).pop().ok_or(Stops::Nothing).and_then(|place| start::ask_back(&root, &place));
+            app.note(match asked {
+                Ok(()) => "Close Neue and open it again to put everything back".to_string(),
+                Err(why) => format!("Nothing will be put back: {}", why_not(&why)),
+            });
+        }
+        After::Closes
+    }
 }
 
 /// The backups to restore from (`BackupsSection`'s dialog).

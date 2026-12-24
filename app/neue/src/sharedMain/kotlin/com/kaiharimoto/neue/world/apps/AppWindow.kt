@@ -91,7 +91,7 @@ private fun num(d: Double): JsonPrimitive = if (d == Math.floor(d) && kotlin.mat
 private fun fmt(d: Double): String = if (d == Math.floor(d) && kotlin.math.abs(d) < 1e15) d.toLong().toString() else "%.2f".format(d)
 
 /** What a widget sends: the window's [send], with the widget's id. */
-private class Sender(val app: String, val send: (id: String, type: String, value: JsonElement) -> Unit, val live: (id: String, value: JsonElement, done: Boolean) -> Unit)
+private class Sender(val app: String, val send: (id: String, type: String, value: JsonElement) -> Unit, val live: (id: String, value: JsonElement, done: Boolean) -> Unit, val waits: () -> Boolean)
 
 /** The id a widget's events carry, for the avatar to walk to it (`world_app press`, §5.2). */
 private fun idOf(n: UiNode): String? = when (n) {
@@ -124,15 +124,8 @@ fun AppWindow(h: NeueHolders, slug: String, modifier: Modifier = Modifier) {
         Sender(
             app = com.kaiharimoto.mastertool.core.world.desk.AppRef.Made(slug).key,
             send = { id, type, value -> apps.send(host, id, type, value) },
-            live = { id, value, done ->
-                val now = System.currentTimeMillis()
-                if (done) {
-                    host.live.release(id)
-                    apps.send(host, id, UiEvent.CHANGE, value)
-                } else if (host.live.admit(id, now)) {
-                    apps.send(host, id, UiEvent.CHANGE, value)
-                }
-            },
+            live = { id, value, done -> apps.sendLive(host, id, value, done) },
+            waits = { !host.idle },
         )
     }
     Column(modifier.fillMaxSize()) {
@@ -356,10 +349,25 @@ private fun AppButton(h: NeueHolders, n: UiNode.Button, s: Sender) {
     )
 }
 
+/** What an app's field says, and the app's own value it was last set against. */
+private class Line(var seen: String) {
+    var text by mutableStateOf(seen)
+
+    /** The app's value taken; a number that is the one written stays as it is written ("1." on the way to "1.5"). */
+    fun follow(n: UiNode.Input) {
+        seen = n.value
+        if (!n.number || n.value.toDoubleOrNull() != text.trim().toDoubleOrNull()) text = n.value
+    }
+}
+
 /** A field committed with Enter or on leaving it; a [UiNode.Input.live] one sends as it is typed. Never a password. */
 @Composable
 private fun AppInput(n: UiNode.Input, s: Sender) {
-    var text by remember(n.id, n.value) { mutableStateOf(n.value) }
+    val line = remember(n.id) { Line(n.value) }
+    // What the app makes of the line is the line's, once it has heard all of it: an answer to its first letters never takes
+    // back the ones typed since (B339).
+    if (n.value != line.seen && !(n.live && s.waits())) line.follow(n)
+    var text by line::text
     fun value(t: String): JsonElement? = if (!n.number) JsonPrimitive(t) else t.trim().toDoubleOrNull()?.let { d ->
         num(d.coerceIn(n.min ?: Double.NEGATIVE_INFINITY, n.max ?: Double.POSITIVE_INFINITY))
     }
@@ -371,6 +379,7 @@ private fun AppInput(n: UiNode.Input, s: Sender) {
             text,
             { t ->
                 text = t
+                line.seen = n.value
                 if (n.live) value(t)?.let { s.live(n.id, it, false) }
             },
             Modifier.fillMaxWidth(),

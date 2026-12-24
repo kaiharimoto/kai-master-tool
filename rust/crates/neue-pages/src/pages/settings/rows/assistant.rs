@@ -122,7 +122,12 @@ const PETS: Switch = Switch {
     read: |app| app.settings().ai.pet_sound,
     write: |app, on| app.update_settings(|s| s.ai.pet_sound = on),
 };
-pub(super) const SWITCHES: [Switch; 8] = [ON, CODE, INSIGHTS, RETRIEVAL, COOLING, CAT, HORN, PETS];
+const STUDIES: Switch = Switch {
+    name: "settings:ai:studies:",
+    read: |app| app.settings().ai.study_as_crew,
+    write: |app, on| app.update_settings(|s| s.ai.study_as_crew = on),
+};
+pub(super) const SWITCHES: [Switch; 9] = [ON, CODE, INSIGHTS, RETRIEVAL, COOLING, STUDIES, CAT, HORN, PETS];
 
 /// The provider of the connection in use, where it is one this version knows.
 fn provider(ai: &AiPrefs) -> Option<&'static Provider> {
@@ -407,6 +412,9 @@ impl Sheet<'_> {
                 self.row(label, &about(label, &name), None, Node::column(0, Bias::START, used));
                 continue;
             }
+            if self.running(label, &about(label, &name)) {
+                continue;
+            }
             if label != "Test scores" {
                 self.not_here(label, &about(label, &name));
                 continue;
@@ -490,11 +498,14 @@ impl Sheet<'_> {
         if self.app.android {
             return;
         }
-        self.not_here(
+        let studies = self.toggle(&STUDIES);
+        self.row(
             "Studies as swarms",
             "A course study or a self-study runs as a swarm of its own, held to its deck (and its course) and kept from \
              writing beside a sleep, an exam or another swarm on that deck. What it writes is the same. Off, studies run as \
              before.",
+            None,
+            studies,
         );
         self.swarm("Heavy Swarm");
         if self.app.settings().ai.heavy_swarm {
@@ -511,7 +522,7 @@ impl Sheet<'_> {
     }
 }
 
-/// What a setting of the runs' whose part is not here yet is for.
+/// What a setting of the runs' is for.
 fn about(label: &str, name: &str) -> String {
     match label {
         "Usage" => format!(
