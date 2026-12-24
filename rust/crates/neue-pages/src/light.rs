@@ -84,6 +84,11 @@ impl Lies {
         let [a, b, c, d] = turned.map(f32::to_bits);
         (Lies([a, b, c, d, part[0].to_bits(), part[1].to_bits()]), (whole.0 as i32, whole.1 as i32))
     }
+
+    /// Whether it lies as it was laid out, on whole pixels.
+    pub(crate) fn upright(self) -> bool {
+        self.0 == [1.0f32, 0.0, 0.0, 1.0, 0.0, 0.0].map(f32::to_bits)
+    }
 }
 
 /// A face as it came out, and where its corner is from the whole pixel its card's lies in.
@@ -253,7 +258,7 @@ impl Lights {
         if self.leans.borrow().iter().all(|(other, _)| *other != slot) {
             return Foil::Here;
         }
-        let of = Key { light: None, ..*key };
+        let of = Key { light: None, lies: Lies::default(), ..*key };
         let mut sheets = self.sheets.borrow_mut();
         let turn = u32::try_from(sheets.len()).unwrap_or(0) % SHEET;
         let Some(sheet) = sheets.iter_mut().find(|sheet| sheet.slot == slot) else {

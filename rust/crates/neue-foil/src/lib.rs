@@ -3,8 +3,7 @@
 //! same arithmetic compiled, eight pixels at a time. Every function is the shader's of the same name, in its words; where the
 //! two part it is by a rounding, which neue-pages holds them to (`foil.rs`, `the_processor_s_foil_is_the_shader_s`).
 //!
-//! Nothing here knows Skia: it is handed the shader's uniforms, where a picture's pixels lie on the card, and which of them
-//! are wanted.
+//! Nothing here knows Skia: it is handed the shader's uniforms, and where a picture's pixels lie on the card.
 
 use std::f32::consts::{LN_2, TAU};
 
@@ -43,32 +42,34 @@ pub struct Uniforms {
     pub sheet: bool,
 }
 
-/// A picture's pixels, a row after another: where its corner is on what is drawn on, and how wide it is.
+/// A picture's pixels, a row after another: where its corner is on what is drawn on, and how wide and high it is.
 #[derive(Debug, Clone, Copy)]
 pub struct Place {
     /// The first pixel's place.
     pub at: (i32, i32),
-    /// Pixels a row.
-    pub width: usize,
+    /// Pixels a row, and rows.
+    pub size: (usize, usize),
 }
 
-/// `foil` over the pixels of `place` that `wanted` has a number for, a byte a pixel, each as red, green, blue and alpha,
-/// premultiplied; the others are clear. `back` takes a place on what is drawn on to one on the card, by rows, perspective and
-/// all.
-pub fn shade(foil: &Uniforms, back: &[f32; 9], place: Place, wanted: &[u8]) -> Vec<u8> {
-    let mut out = vec![0u8; wanted.len() * 4];
+/// `foil` over the pixels of `place`, each as red, green, blue and alpha, premultiplied. The ones it does not come near are
+/// clear: inside the print and the artwork, and beyond the card. `back` takes a place on what is drawn on to one on the card,
+/// by rows, perspective and all.
+pub fn shade(foil: &Uniforms, back: &[f32; 9], place: Place) -> Vec<u8> {
+    let (width, height) = place.size;
+    let mut out = vec![0u8; width * height * 4];
+    let near = Near::of(foil, reach(back, place));
     let mut batch = Batch::default();
-    if place.width == 0 {
-        return out;
-    }
-    for (row, line) in wanted.chunks(place.width).enumerate() {
+    for row in 0..height {
         let y = (place.at.1 + row as i32) as f32 + 0.5;
         let start = [back[1] * y + back[2], back[4] * y + back[5], back[7] * y + back[8]];
-        for (column, _) in line.iter().enumerate().filter(|(_, wanted)| **wanted > 0) {
+        for column in 0..width {
             let x = (place.at.0 + column as i32) as f32 + 0.5;
             let whole = back[6] * x + start[2];
             let at = [(back[0] * x + start[0]) / whole, (back[3] * x + start[1]) / whole];
-            let pixel = (row * place.width + column) * 4;
+            if !near.holds(at) {
+                continue;
+            }
+            let pixel = (row * width + column) * 4;
             match foil.at(at) {
                 Pixel::Ink(alpha) => out[pixel + 3] = byte(alpha),
                 Pixel::Foil(point) => {
@@ -82,6 +83,60 @@ pub fn shade(foil: &Uniforms, back: &[f32; 9], place: Place, wanted: &[u8]) -> V
     }
     batch.shade(foil, &mut out);
     out
+}
+
+/// How far a pixel reaches across the card, either way: twice what an edge through it needs.
+fn reach(back: &[f32; 9], place: Place) -> f32 {
+    let on = |x: f32, y: f32| {
+        let whole = back[6] * x + back[7] * y + back[8];
+        [(back[0] * x + back[1] * y + back[2]) / whole, (back[3] * x + back[4] * y + back[5]) / whole]
+    };
+    let (left, top) = (place.at.0 as f32, place.at.1 as f32);
+    let (right, bottom) = (left + place.size.0 as f32, top + place.size.1 as f32);
+    let mut most = 0.0f32;
+    for (x, y) in [(left, top), (right, top), (left, bottom), (right, bottom)] {
+        let here = on(x, y);
+        for there in [on(x + 1.0, y + 1.0), on(x + 1.0, y - 1.0)] {
+            most = most.max((there[0] - here[0]).abs()).max((there[1] - here[1]).abs());
+        }
+    }
+    most
+}
+
+/// Where the foil is, and a pixel round it: rectangles one inside the other, left, top, right and bottom, foil between the
+/// first two and the last two.
+struct Near {
+    card: [f32; 4],
+    print: [f32; 4],
+    frame: [f32; 4],
+    art: [f32; 4],
+}
+
+const NOWHERE: [f32; 4] = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+
+fn inside(at: [f32; 2], [left, top, right, bottom]: [f32; 4]) -> bool {
+    at[0] > left && at[0] < right && at[1] > top && at[1] < bottom
+}
+
+impl Near {
+    fn of(foil: &Uniforms, reach: f32) -> Near {
+        let within = |[left, top, right, bottom]: [f32; 4], by: f32| [left + by, top + by, right - by, bottom - by];
+        let card = [0.0, 0.0, foil.size[0], foil.size[1]];
+        let near = Near { card: within(card, -reach), print: NOWHERE, frame: NOWHERE, art: NOWHERE };
+        if foil.sheet {
+            return near;
+        }
+        let near = Near { print: within(card, foil.band + foil.line + reach), ..near };
+        if foil.art_bevel <= 0.0 {
+            return near;
+        }
+        let frame = within(foil.art, -foil.line - reach);
+        Near { frame, art: within(foil.art, foil.art_bevel + foil.line + reach), ..near }
+    }
+
+    fn holds(&self, at: [f32; 2]) -> bool {
+        inside(at, self.card) && (!inside(at, self.print) || (inside(at, self.frame) && !inside(at, self.art)))
+    }
 }
 
 fn byte(x: f32) -> u8 {
@@ -225,12 +280,13 @@ impl Batch {
         }
         let mut colour = foiled(&self.x, &self.y, foil);
         for channel in &mut colour {
-            for i in 0..LANES {
-                let light = channel[i] * self.dimmed[i];
-                let light = light + (self.rim[i] - light) * self.over[i];
+            let points = self.dimmed.iter().zip(&self.rim).zip(&self.over);
+            for (light, ((dimmed, rim), over)) in channel.iter_mut().zip(points) {
+                let lit = *light * dimmed;
+                let lit = lit + (rim - lit) * over;
                 // `finish`: a soft shoulder instead of a clip.
-                let light = light / (1.0 + 0.3 * light);
-                channel[i] = (light * 1.15).min(1.0) * 255.0 + 0.5;
+                let lit = lit / (1.0 + 0.3 * lit);
+                *light = (lit * 1.15).min(1.0) * 255.0 + 0.5;
             }
         }
         for (i, pixel) in self.pixel.iter().enumerate().take(self.count) {
@@ -301,15 +357,15 @@ fn spectrum(over: &Lane, order: f32, much: f32, out: &mut Three) {
     let (mut x, mut edge): (Lane, Lane) = ([0.0; LANES], [0.0; LANES]);
     for i in 0..LANES {
         let w = order * over[i];
-        x[i] = ((w - 400.0) / 300.0).max(0.0).min(1.0);
-        let (a, b) = (((w - 380.0) / 40.0).max(0.0).min(1.0), ((w - 680.0) / 80.0).max(0.0).min(1.0));
+        x[i] = ((w - 400.0) / 300.0).clamp(0.0, 1.0);
+        let (a, b) = (((w - 380.0) / 40.0).clamp(0.0, 1.0), ((w - 680.0) / 80.0).clamp(0.0, 1.0));
         edge[i] = much * (a * a * (3.0 - 2.0 * a)) * (1.0 - b * b * (3.0 - 2.0 * b));
     }
     for (k, channel) in out.iter_mut().enumerate() {
         for i in 0..LANES {
             let (a, b) = (C1[k] * (x[i] - X1[k]), C2[k] * (x[i] - X2[k]));
-            let one = (1.0 - a * a - Y1[k]).max(0.0).min(1.0);
-            let two = (1.0 - b * b - Y2[k]).max(0.0).min(1.0);
+            let one = (1.0 - a * a - Y1[k]).clamp(0.0, 1.0);
+            let two = (1.0 - b * b - Y2[k]).clamp(0.0, 1.0);
             channel[i] += (one + two) * edge[i];
         }
     }
@@ -354,15 +410,22 @@ mod tests {
     }
 
     #[test]
-    fn only_what_is_wanted_is_shaded() {
-        let foil =
+    fn the_foil_is_the_border_and_the_frame_and_a_sheet_is_all_of_it() {
+        let border =
             Uniforms { size: [40.0, 58.0], band: 1.6, groove: 3.0, bevel: 1.5, line: 1.0, ..Uniforms::default() };
-        let mut wanted = vec![0u8; 40 * 58];
-        (wanted[0], wanted[41]) = (1, 255);
+        let framed = Uniforms { art: [8.0, 12.0, 32.0, 40.0], art_bevel: 2.0, ..border };
         let same = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
-        let out = shade(&foil, &same, Place { at: (0, 0), width: 40 }, &wanted);
-        let shaded: Vec<usize> = out.chunks(4).enumerate().filter(|(_, p)| p[3] > 0).map(|(i, _)| i).collect();
-        assert_eq!(shaded, [0, 41]);
-        assert!(shade(&foil, &same, Place { at: (0, 0), width: 0 }, &[]).is_empty());
+        let place = Place { at: (-2, 0), size: (44, 58) };
+        let alphas = |foil: &Uniforms| {
+            let out = shade(foil, &same, place);
+            move |x: usize, y: usize| out[((y * 44) + x + 2) * 4 + 3]
+        };
+        let (bare, frame, sheet) = (alphas(&border), alphas(&framed), alphas(&Uniforms { sheet: true, ..border }));
+        assert_eq!((bare(0, 0), bare(39, 57), bare(20, 30), bare(9, 20)), (255, 255, 0, 0));
+        assert_eq!((frame(0, 0), frame(9, 20), frame(20, 30)), (255, 255, 0));
+        assert_eq!((sheet(0, 0), sheet(20, 30)), (255, 255));
+        // Beyond the card there is none.
+        assert_eq!(shade(&border, &same, place)[3], 0);
+        assert!(shade(&border, &same, Place { at: (0, 0), size: (0, 0) }).is_empty());
     }
 }

@@ -18,12 +18,12 @@ use skia_safe::canvas::SrcRectConstraint;
 use skia_safe::textlayout::TextAlign;
 use skia_safe::{
     AlphaType, ColorType, CubicResampler, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, PaintStyle, RoundOut,
-    SamplingOptions, surfaces,
+    SamplingOptions, images, surfaces,
 };
 
 use crate::decode;
 use crate::foil::{self, Mask, Shine, Style};
-use crate::light::{Foil, Key, Lies, Lights};
+use crate::light::{Drawn, Foil, Key, Lies, Lights};
 
 /// The width of the full-size original (`ORIGINAL_WIDTH`).
 const ORIGINAL_WIDTH: i32 = 813;
@@ -619,6 +619,15 @@ pub(crate) fn picture(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: 
     }))
 }
 
+/// What is on `canvas` in a box `size` pixels from the corner `at`.
+fn read(canvas: &skia_safe::Canvas, at: (i32, i32), size: (i32, i32)) -> Option<Image> {
+    let info = ImageInfo::new(size, ColorType::N32, AlphaType::Premul, None);
+    let row = info.min_row_bytes();
+    let mut pixels = vec![0; info.compute_byte_size(row)];
+    let there = canvas.read_pixels(&info, &mut pixels, row, at);
+    there.then(|| images::raster_from_data(&info, Data::new_copy(&pixels), row)).flatten()
+}
+
 /// A picture that wears foil, as it is painted: whose it is, how it shines, and the light on it.
 struct Foiled {
     lights: Rc<Lights>,
@@ -635,8 +644,10 @@ struct Foiled {
 }
 
 impl Foiled {
-    /// The card over `bounds`: `print` and the foil on it, under the light on it now. One whose light stands still is drawn once
-    /// on a sheet of its own, as it lies on the screen, and put down from it after; a graphics chip has nothing to save by it.
+    /// The card over `bounds`: `print` and the foil on it, under the light on it now. The processor keeps one whose light stands
+    /// still as it came out, and only puts it down again. One upright and whole is drawn where it is and read back, since Skia
+    /// rounds a scaled picture's pixels by where on the page it stands; one that is cut off or turned is drawn on a sheet of its
+    /// own first. A graphics chip has nothing to save by either.
     fn draw(&self, canvas: &skia_safe::Canvas, bounds: Rect, print: impl Fn(&skia_safe::Canvas, Rect)) {
         let place = skia_rect(bounds);
         let mut seen = canvas.local_clip_bounds().unwrap_or_default();
@@ -660,25 +671,38 @@ impl Foiled {
             shine: self.shine,
             lies,
         };
-        if !(raster && still && !matrix.has_perspective()) || seen.is_empty() {
+        if !raster || matrix.has_perspective() || seen.is_empty() {
             self.stamped(canvas, bounds, (light, &key, raster), print);
             return;
         }
-        let kept = self.lights.kept(self.slot, &key).or_else(|| {
+        let kept = still.then(|| self.lights.kept(self.slot, &key)).flatten();
+        let keep = |drawn: &Drawn| {
+            if still {
+                self.lights.keep(self.slot, key, drawn.clone());
+            }
+        };
+        if kept.is_none() && lies.upright() && seen == place {
+            self.stamped(canvas, bounds, (light, &key, raster), print);
+            if still && let Some(image) = read(canvas, corner, key.size) {
+                keep(&(image, (0, 0)));
+            }
+            return;
+        }
+        let drawn = kept.or_else(|| {
             let mut on = matrix;
             on.post_translate((-corner.0 as f32, -corner.1 as f32));
             let within: skia_safe::IRect = on.map_rect(place).0.round_out();
             let mut surface = surfaces::raster_n32_premul(within.size())?;
             surface.canvas().translate((-within.left, -within.top)).concat(&on);
             self.stamped(surface.canvas(), bounds, (light, &key, raster), &print);
-            let sheet = (surface.image_snapshot(), (within.left, within.top));
-            self.lights.keep(self.slot, key, sheet.clone());
-            Some(sheet)
+            let drawn = (surface.image_snapshot(), (within.left, within.top));
+            keep(&drawn);
+            Some(drawn)
         });
-        let Some((sheet, at)) = kept else { return };
+        let Some((image, at)) = drawn else { return };
         canvas.save();
         canvas.reset_matrix();
-        canvas.draw_image(&sheet, (corner.0 + at.0, corner.1 + at.1), None);
+        canvas.draw_image(&image, (corner.0 + at.0, corner.1 + at.1), None);
         canvas.restore();
     }
 
@@ -714,8 +738,7 @@ impl Foiled {
             };
             match sheet {
                 Some(sheet) => {
-                    let smooth = SamplingOptions::from(FilterMode::Linear);
-                    canvas.draw_image_with_sampling_options(&sheet, (0.0, 0.0), smooth, None);
+                    foil::put_down(canvas, &sheet, (size.0 as f32, size.1 as f32), self.frame.as_ref());
                 }
                 None => stamp(canvas),
             }
