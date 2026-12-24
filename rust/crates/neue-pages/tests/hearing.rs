@@ -436,3 +436,41 @@ fn whoever_is_being_read_aloud_stops_before_ai_listens() {
         drop(table);
     }
 }
+
+/// Ai is off and M was pressed: what the table reads aloud from then on is left to it.
+#[test]
+fn with_ai_off_nothing_stops_the_table_s_own_words() {
+    let (mut t, mouth) = table();
+    let w = &mut t.window;
+    w.hands.app.update_settings(|s| s.ai.enabled = false);
+    w.hands.dispatch(M);
+    until(w, "listened to", |_| listens(&mouth, 1));
+    mouth.hears(Heard::Final("nothing at all".into()));
+    until(w, "nobody listens", |_| mouth.kept().open == 0);
+    w.settled();
+    let before = mouth.kept().hushes;
+    for _ in 0..5 {
+        w.hands.clock += 100;
+        w.hands.dispatch(Input::Tick);
+    }
+    assert_eq!(mouth.kept().hushes, before);
+}
+
+/// An answer is read aloud with talk mode over: nobody listens, so only the press itself can stop it.
+#[test]
+fn an_answer_being_read_stops_as_m_goes_down() {
+    let (mut t, mouth) = table();
+    let w = &mut t.window;
+    let made = connected(&mut w.hands.app);
+    hearing_talks(w, &mouth);
+    mouth.kept().reads = 1;
+    mouth.hears(Heard::Final("And then?".into()));
+    until(w, "sent", |_| made.0.borrow().begun.len() == 1);
+    lands(&made, "A long answer.");
+    until(w, "read aloud", |w| hearing::aloud(&w.hands.app));
+    until(w, "nobody listens", |_| mouth.kept().open == 0);
+    neue_pages::ai::hands::lets_go(&mut w.hands.app);
+    w.hands.clock += 1_000;
+    w.hands.dispatch(M);
+    assert!(!hearing::aloud(&w.hands.app) && !hearing::talking(&w.hands.app));
+}

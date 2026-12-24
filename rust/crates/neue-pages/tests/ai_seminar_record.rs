@@ -324,6 +324,26 @@ fn one_the_app_ends_on_is_recovered_at_the_next_start() {
     assert!(seminar_recovery::interrupted(&r.kept()[0]) && r.kept()[0].duration_ms == 8_000);
 }
 
+/// Sound is written a second at a time: the last of it goes down as the app closes, before it is let go.
+#[test]
+fn the_last_words_before_the_app_closes_are_in_the_recording() {
+    let mut r = Room::new();
+    r.begins();
+    let beside = format!("seminar-audio/{}", r.deck);
+    let raw = |w: &Window| {
+        let root = w.hands.app.folder.as_ref().expect("a folder");
+        let names = root.list(&beside).unwrap_or_default();
+        let name = names.iter().find(|name| name.ends_with(".raw.wav"))?;
+        root.size(&format!("{beside}/{name}")).ok()
+    };
+    until(&mut r.w, "its sound begun", |w| raw(w).is_some());
+    r.w.settled();
+    std::thread::sleep(std::time::Duration::from_millis(120));
+    assert_eq!(raw(&r.w), Some(44), "not a second of it yet");
+    seminars::shut(&mut r.w.hands.app);
+    assert!(raw(&r.w).expect("its sound") > 44);
+}
+
 #[test]
 fn the_working_copy_is_written_every_twenty_seconds() {
     let mut r = Room::new();

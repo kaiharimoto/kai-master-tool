@@ -162,6 +162,7 @@ mod tests {
     use neue_core::ai::seminar::seminar;
     use neue_core::ai::seminar::seminar_listening::Raw;
     use neue_profile::DataRoot;
+    use neue_sound::mic::{Mic, Owner};
 
     use super::{Heard, Line, Sound};
     use crate::seminars::files::Files;
@@ -210,6 +211,30 @@ mod tests {
 
         fn now(&self) -> i64 {
             0
+        }
+    }
+
+    #[test]
+    fn whoever_listened_shuts_the_microphone_before_it_is_opened() {
+        let folder = DataRoot::scratch().expect("a folder");
+        let files = Arc::new(Files::new(folder.root().clone(), Arc::new(Here)));
+        let mic = Mic::default();
+        let (_ai, listening) = mic.take(Owner::Ai).expect("free");
+        let (_seminar, turn) = mic.take(Owner::Seminar).expect("taken over");
+        let work = Work::begin("a test's sound", Waker::default(), move |asked, tell| {
+            let line = Line::default();
+            Sound { files: &files, line: &line, deck: "a", id: "s1", microphone: None }.records(
+                Some(turn),
+                asked,
+                tell,
+            );
+        });
+        let work = work.expect("begun");
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        assert!(work.next().is_none(), "it waits");
+        drop(listening);
+        while work.next().is_none() {
+            std::thread::yield_now();
         }
     }
 

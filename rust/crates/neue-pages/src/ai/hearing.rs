@@ -282,7 +282,10 @@ pub(super) fn off(app: &mut App) {
         app.with(|h: &mut Hearing, app| {
             (h.talk, h.speaking, h.mouth, h.level) = (false, None, Mouth::Shut, 0.0);
             h.coming = h.coming.take().filter(|coming| coming.for_duel);
-            h.hush(app);
+            // Asked again at every tick while Ai is off, so only its own reading is stopped: the table goes on saying its moves.
+            if h.reading.is_some() {
+                h.hush(app);
+            }
         });
     }
 }
