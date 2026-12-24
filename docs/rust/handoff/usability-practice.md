@@ -35,11 +35,7 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   `Page::typing`, `App::ime`). Take that way and drop the one here, but keep `walk.sh` step 8b and the tests.
 - **The walk** on e8afdcca (run 51438204458): the phone passed all 163 checks, 8b among them. The tablet failed 8b alone: its keyboard
   is more than half the page, and the room given up was capped at half. Mended (`LEAST` in `shell/mod.rs`); the walk wants one more run.
-- **Reviewing R7.6c** (`rust-work/r76b`, session_01Sk61mTuaFAC2jxAZwu5ryi) for the lead. **Not yet yes.** Read whole at 23c233ae5 beside
-  Kotlin, its tests and pins pass there, 30 mistakes planted and 20 caught, and at ebc2f4a7f three of five findings are mended and it was used
-  by hand in the release build. Asked for: a press kept when its app's window is closed before the answer; "Working" drawn while an app is at
-  it (the page's tick never says so); tests for a press on a screen that changed, and for a networked duel with no move in it.
-  Then: read those mends, write "R7.6c" in `docs/rust/R7.md`, one message to the lead.
+- **R7.6c reviewed: yes at 74b61816f** (`rust-work/r76b`; the branch goes on past it with other work). Its record is in `docs/rust/R7.md`.
 - **R7.11's screen reader holds at 431080b57**, on the page's own words and with no real reader run; the lead is told.
 - **R7.11's screen reader** read by ear for the lead (f4137606a): `docs/usability/by-ear.md`, twelve findings with its builder, the walk in
   `docs/usability/patches/spoken_walk.rs`. What was found first; the line above is newer.
