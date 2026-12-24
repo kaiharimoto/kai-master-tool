@@ -42,9 +42,11 @@
 - **B332** (what is typed to Ai reached the page) and **B333** (Kotlin's Siding kept a copy of the plans) are mended and with their readers.
 - **Red on the lead's 6bb918979, not from here**: `grouping`, `naming`, `duel_link` (a guest's take-back), `tools` (the world), `sync_pins`,
   `tools_pins`. The lead is told.
-- **Next**: the lead's next base; then every test that writes in a field through `Hands::typed` (`window_ways`, `two_at_once`, `gestures`,
-  `webs` and `works_with` still hand whole words over); then each test file twenty times under load again (five rounds of the last
-  such run found nothing more); then a last pass.
+- **Typing in tests** is `Hands::typed`, a key first and then its letter. `Input::Typed` by itself is left where a test means just that:
+  words handed over at once, a letter that is nobody's, and `naming`, which the lead is mending.
+- **Passed by critic A**: B699 and B332. B333 (Kotlin) is with r72a-decks' session.
+- **Next**: the lead's next base; then each test file twenty times under load again (five rounds of the last such run found nothing
+  more); then a last pass.
 - **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
   beside it, and passed alone and in the whole file after. It leans on real time somewhere.
 - **Android's Java** (`NeueActivity`, the clipboard) was compiled against `android.jar` alone here; the APK's own build has not been run.
