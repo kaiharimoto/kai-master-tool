@@ -83,7 +83,8 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
     stop it (R7.8b, `Studies::reopen`); the review and the saved copy wait in the app for the panel.
   - *On the base with the crews, Sleep and Heavy Swarm* (`fe032db40`): today's app judges a page and a press as this one does, and
     both run one press script. A player that writes its place in the address is watched to its end, `here` and a turn that is not
-    answered are asked once more, and the study's page is brought in front of a tab that opened late before a picture. The tests
+    answered are asked once more. The study's page is never brought to the front: that takes the
+    keyboard from whoever sits there. The tests
     for the mistakes the review planted are in `study.rs`, `seminars.rs`, `neue-ai/tests/scores.rs`, `lounge_guest.rs` and
     `lounge_desk.rs`.
     `StudyFixtureTest`'s made-up browser was changed to the new `WebSurface` and **not compiled here** (no Android SDK).

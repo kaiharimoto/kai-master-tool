@@ -638,14 +638,8 @@ impl Browser {
         pause(Duration::from_millis(700), &self.stop)
     }
 
-    /// The study's page in front: one that a press opened late stands over it, and a page behind another is never drawn.
-    fn in_front(&self) -> Asked<()> {
-        self.send("Page.bringToFront", &json!({})).map(drop)
-    }
-
     /// `screenshot()`: the page as the browser shows it, a PNG.
     pub fn screenshot(&self) -> Asked<Vec<u8>> {
-        self.in_front()?;
         let shot = self.send("Page.captureScreenshot", &json!({ "format": "png" }))?;
         shot["data"].as_str().and_then(unbase64).ok_or_else(|| "No picture.".into())
     }
@@ -738,7 +732,6 @@ impl Browser {
         }
         let clip = json!({ "x": x.max(0.0), "y": y.max(0.0), "width": wide, "height": tall, "scale": scale });
         let asked = json!({ "format": "jpeg", "quality": 75, "clip": clip });
-        self.in_front()?;
         let shot = self.send("Page.captureScreenshot", &asked)?;
         Ok(shot["data"].as_str().and_then(unbase64))
     }
