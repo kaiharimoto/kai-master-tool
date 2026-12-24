@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use neue_core::ai::providers::providers::plain_http_allowed;
 use neue_core::ai::report::book::guide_book;
 use neue_core::kotlin;
 use neue_core::stored::generated::SyncPrefs;
@@ -195,6 +196,8 @@ pub struct SyncCenter {
     last: Option<SyncReport>,
     /// How many edits here wait for an app that reads what came for them.
     waits: usize,
+    /// Whether the person was told that sync stopped for its server's address.
+    told_address: bool,
     problem: Option<String>,
     /// Whether the password or the sign-in the settings speak of is kept here.
     signed: bool,
@@ -228,6 +231,7 @@ impl Held for SyncCenter {
             running: false,
             last: None,
             waits: 0,
+            told_address: false,
             problem: None,
             signed: false,
             connecting: false,
@@ -496,7 +500,12 @@ impl SyncCenter {
                     SyncError::Said(words) => words,
                     SyncError::Fault(why) => format!("Sync could not finish: {why}"),
                 };
-                if ended.request == Request::Manual {
+                // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it
+                // is said once, whoever asked.
+                let p = Self::prefs(app);
+                let stopped = p.service == WEB_DAV && !plain_http_allowed(&p.webdav_url) && !self.told_address;
+                self.told_address |= stopped;
+                if ended.request == Request::Manual || stopped {
                     app.note(words.clone());
                 }
                 self.problem = Some(words);
