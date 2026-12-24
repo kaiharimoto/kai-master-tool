@@ -101,6 +101,7 @@ pub struct Told {
 type Wanted = (i32, Option<String>);
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // Each is a fact of its own, and none follows from another.
 struct State {
     enabled: bool,
     /// Whether the folder was read.

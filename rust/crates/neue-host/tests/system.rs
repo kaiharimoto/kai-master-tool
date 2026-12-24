@@ -474,7 +474,7 @@ fn a_card_drawn_from_its_original_asks_for_no_small_picture() {
     let began = std::time::Instant::now();
     let mut width = 1600;
     while !host.app.faces.has_sharp(id.0) {
-        assert!(began.elapsed() < std::time::Duration::from_secs(60), "never drawn from it");
+        assert!(began.elapsed() < std::time::Duration::from_mins(1), "never drawn from it");
         std::thread::sleep(std::time::Duration::from_millis(5));
         host.tick();
         width = 3201 - width;

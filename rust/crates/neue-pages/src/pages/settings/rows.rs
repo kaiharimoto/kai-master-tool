@@ -570,7 +570,8 @@ impl Sheet<'_> {
             let words = if art.running { "Downloading" } else { "Downloaded" };
             does.push(kit.working(words, Some(&format!("{}%", count.percent()))));
         }
-        if !whole && !(on && art.running && art.problem.is_none()) {
+        let goes = on && art.running && art.problem.is_none();
+        if !whole && !goes {
             does.push(self.action(ALL_ART, "Download all", ActionStyle::default(), None));
         }
         // A folder is a desk's to open: Android has nothing to hand one to.
