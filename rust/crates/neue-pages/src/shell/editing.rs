@@ -53,6 +53,14 @@ impl Shell {
         caret
     }
 
+    /// Whether the field that has the keys holds a key or a password, whoever's it is: a soft keyboard learns nothing of it, and
+    /// no log says what is typed.
+    pub fn hides(&mut self, app: &mut App) -> bool {
+        let mut hides = false;
+        self.edits(app, &mut |field| hides = field.hides());
+        hides
+    }
+
     /// The caret put where an input method has it, and what it has chosen. Whether that is another place.
     pub fn put_caret(&mut self, app: &mut App, to: Caret) -> bool {
         let mut moved = false;

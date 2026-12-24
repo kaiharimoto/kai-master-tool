@@ -217,7 +217,6 @@ pub extern "system" fn Java_rs_neue_preview_Rust_keys<'local>(
 
 /// `Keys.shut(bytes)`, or `Keys.open(bytes)`: what the Android Keystore makes of them; none when it would not, with nothing
 /// said of why, since a word of it could be a word of theirs.
-#[allow(dead_code)] // The store of keys asks it (`neue-store`'s `Seal`), and comes with the branch it is on.
 pub fn keystore(open: bool, bytes: &[u8]) -> Option<Vec<u8>> {
     let (vm, keys) = (JavaVM::singleton().ok()?, KEYS.get()?);
     let how = if open { jni_str!("open") } else { jni_str!("shut") };
@@ -231,6 +230,15 @@ pub fn keystore(open: bool, bytes: &[u8]) -> Option<Vec<u8>> {
         env.convert_byte_array(&made).map(Some)
     });
     made.ok().flatten()
+}
+
+/// `Keys.lost()`: whether the Keystore answered and holds no key of the app's. One that would not answer has lost nothing.
+pub fn keystore_lost() -> bool {
+    let (Ok(vm), Some(keys)) = (JavaVM::singleton(), KEYS.get()) else { return false };
+    let lost = vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
+        env.call_static_method(keys, jni_str!("lost"), jni_sig!("()Z"), &[])?.z()
+    });
+    lost.unwrap_or(false)
 }
 
 /// `Rust.watched(debuggable)`: whether the device's log may say what is typed and where everything stands.
@@ -871,15 +879,4 @@ pub fn tree_delete(tree: &str, id: &str) -> Result<(), String> {
         env.call_method(places, jni_str!("delete"), jni_sig!("(Ljava/lang/String;Ljava/lang/String;)V"), &given)?;
         Ok(())
     })
-}
-
-/// These shut (`shut`) or opened with the Keystore's key.
-pub fn sealed(given: &[u8], shut: bool) -> Result<Vec<u8>, String> {
-    let made = places(|env, places| {
-        let given = env.byte_array_from_slice(given)?;
-        let name = if shut { jni_str!("shut") } else { jni_str!("open") };
-        let made = env.call_method(places, name, jni_sig!("([B)[B"), &[JValue::Object(&given)])?.l()?;
-        bytes(env, made)
-    })?;
-    made.ok_or_else(|| "the system did not answer".to_string())
 }
