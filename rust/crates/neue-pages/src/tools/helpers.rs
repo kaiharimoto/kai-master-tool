@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::task::Poll;
 
+use neue_core::ai::crew::agent_role::AgentRole;
 use neue_core::ai::helping::{Asker, Ending, Models, Watched};
 use neue_core::ai::memory::persona;
 use neue_core::ai::tool_spec;
@@ -17,6 +18,7 @@ use neue_core::json::Object;
 use neue_core::kotlin;
 
 pub(crate) use super::code::restale;
+use super::crews::Waits;
 use super::{Answer, Caller, Calls, Desk, Group, Reply, Runner, code, files, must, units};
 use crate::work::{Came, Work};
 
@@ -89,6 +91,22 @@ impl Helpers {
         does: impl FnOnce(&dyn Models, &Asker, &mut Runner, &Ending) -> Option<T> + Send + 'static,
         mut says: impl FnMut(&mut crate::shell::App, T) -> Reply + 'static,
     ) -> Result<Reply, String> {
+        let mut came = self.work(desk, name, does)?;
+        Ok(Reply::Waits(Box::new(move |app| {
+            came(app).map(|came| match came {
+                Ok(came) => says(app, came),
+                Err(why) => Reply::Threw(why),
+            })
+        })))
+    }
+
+    /// `does` on a thread of its own, and what it came to, or why it came to nothing.
+    pub(super) fn work<T: Send + 'static>(
+        &self,
+        desk: &mut Desk<'_>,
+        name: &str,
+        does: impl FnOnce(&dyn Models, &Asker, &mut Runner, &Ending) -> Option<T> + Send + 'static,
+    ) -> Result<Waits<Result<T, String>>, String> {
         let by = asker(desk)?;
         let ending = Ending::default();
         let ends = Ends(ending.clone());
@@ -108,15 +126,30 @@ impl Helpers {
                 tell.say(came);
             }
         })?;
-        Ok(Reply::Waits(Box::new(move |app| {
+        Ok(Box::new(move |_| {
             let _ = &ends;
             match work.next() {
                 None => Poll::Pending,
-                Some(Came::Found(came)) => Poll::Ready(says(app, came)),
-                Some(Came::Died(why)) => Poll::Ready(Reply::Threw(why)),
-                Some(Came::Over) => Poll::Ready(Reply::Threw("it was stopped".into())),
+                Some(Came::Found(came)) => Poll::Ready(Ok(came)),
+                Some(Came::Died(why)) => Poll::Ready(Err(why)),
+                Some(Came::Over) => Poll::Ready(Err("it was stopped".into())),
             }
-        })))
+        }))
+    }
+
+    /// `agentRole(library, role)`: the role an agent package of a deck's `library` is, its gates and the critic run here first where this
+    /// device has not admitted it, or why it is not to be had.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be begun.
+    pub fn agent_role(
+        &self,
+        desk: &mut Desk<'_>,
+        library: &str,
+        asked: &str,
+    ) -> Result<Waits<Result<AgentRole, String>>, String> {
+        code::agent_role(self, desk, library, asked)
     }
 
     fn delegate(&self, desk: &mut Desk<'_>, i: &Object) -> Result<Reply, String> {

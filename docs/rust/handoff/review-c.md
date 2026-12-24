@@ -36,4 +36,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   and `aafb79a15`. A preset not written is mended here already, as `9f7e2b18b` does it.
 - **Joined on the lead's base of 11:20 UTC** (`fe032db40`), with sound, takes, Present and the crews. Present is in sync now: its
   last edit is written before a sync or a backup begins, what came is read again, and *On another device* says what sync knows.
-- **Next**: one whole gate over all of it, then what the lead gives.
+- **R7.15, the last doors**, mine to build and reviewer B's to read: `9820831bf`, then an agent of Ai's own code and a key for a seat of
+  Ai vs Ai, which security reads too. The record is in [R7](../R7.md).
+- **Next**: the lead's next base merged, its lines out of `not_here_yet.rs`, then what Ai learned of its deck for a seat of a match, with
+  `at_table.rs`'s `table_guide` of `rust-work/r78a`.

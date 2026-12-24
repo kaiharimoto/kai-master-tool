@@ -139,7 +139,8 @@ version yet"), so that nothing is left at the end that nobody was building. A sl
 | High-resolution art, and a card's *Full screen* | R7.2c, `rust-work/r72a-decks` |
 | Fine Tuning's lessons, writing the guide and a pass over it from the reader, updating it from a review, Shootout's interview, supervised and apprentice sessions, Ai's reading of the deck, judging the hands again, learning from a seminar | R7.8g, `improve/a`; applying a proposal, a drill's position and "what can you do?" are joined |
 | The player's guide and the siding guide; Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c` |
-| A player's conversation in a match, a key for a seat's connection, a tool of a connected app | R7.3f |
+| A player's conversation in a match, a tool of a connected app | R7.3f |
+| What Ai learned of its own deck, for a seat of Ai vs Ai: said nowhere in the app, but a series "without its brain" compares two equal seats until it is here | R7.15, once `rust-work/r78a` has joined |
 | A course studied, its exam and its copy; a replay added | R7.8i, `rust-work/r76b` |
 | Seminars recorded, learnt from and written out | `rust-work/r712` |
 | The lab: two books side by side, a trial's chapter kept | R7.8j, `rust-work/r710a-sync` |
@@ -149,7 +150,7 @@ version yet"), so that nothing is left at the end that nobody was building. A sl
 | The Lounge from the duel's menu and its setup; the setup's step for it | R7.10c |
 | Speaking, talk mode, Speaking a command; the setup's steps for voice and seminars | `rust-work/r712` |
 | The operator's door: its hostname, its test, its address | R6.8b |
-| *Data folder* on Android, which wants the folder lent to the Files app | nobody yet |
+| *Data folder* on Android, which wants the folder lent to the Files app | `rust-work/r712`'s builder |
 | *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. R8 takes the two rows away |
 
 `neue-pages/tests/not_here_yet.rs` holds every one of them, by its file and its words. A slice that brings one takes its line out

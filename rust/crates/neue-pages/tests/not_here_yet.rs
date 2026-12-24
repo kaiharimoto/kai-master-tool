@@ -11,8 +11,6 @@ use neue_core::kotlin::trim;
 const SAID: &[(&str, &str)] = &[
     ("neue-android/src/asks.rs", "Choosing a presentation's file"),
     ("neue-app/src/brains.rs", "Starting at login is not in this version yet"),
-    ("neue-app/src/crew_tools.rs", "Not started: agents of Ai's own code are not in this version of the app yet"),
-    ("neue-app/src/seats.rs", "keeping a key for {} is not in this version yet"),
     ("neue-pages/src/ai/course/replays.rs", "Adding a replay"),
     ("neue-pages/src/ai/course/strip.rs", "Saving a copy of a course"),
     ("neue-pages/src/ai/course/strip.rs", "Studying a course"),

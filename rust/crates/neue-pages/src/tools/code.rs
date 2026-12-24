@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 use neue_core::ai::code::admission::{self, Admission, Ran};
 use neue_core::ai::code::code_package::{self, CodePackage};
-use neue_core::ai::code::{code_critic, code_reading, code_tools, package_harness};
+use neue_core::ai::code::{agent_recipe, code_critic, code_reading, code_tools, package_harness};
+use neue_core::ai::crew::agent_role::AgentRole;
 use neue_core::ai::evidence::{evidence, ledger};
 use neue_core::ai::helping::{Asker, Ending, Models};
 use neue_core::ai::tool_spec;
@@ -23,6 +24,7 @@ use neue_core::model::deck::DeckEntry;
 use neue_core::world::world_api::WorldHost;
 use neue_script::{Ears, Host, Limits, Script};
 
+use super::crews::Waits;
 use super::helpers::Helpers;
 use super::{Answer, Desk, Reply, files, units};
 use crate::library::now;
@@ -346,6 +348,60 @@ fn admits(helpers: &Helpers, desk: &mut Desk<'_>, library: &str, name: &str) -> 
     })
 }
 
+/// A package run on `args`, away from the window.
+fn once(kept: &Kept, args: &str, host: &Host, ending: &Ending) -> Ran {
+    sandboxed(host, &package_harness::run(&kept.p.main, args, package_harness::SEED), RUN_MS, ending)
+}
+
+/// `agentRole(library, role)`: "agent:<name>", the recipe its admitted file answers with. Starting one is a write, so one this
+/// device has not admitted is put to its gates and the critic here first, and is no agent where they refuse it.
+pub(super) fn agent_role(
+    helpers: &Helpers,
+    desk: &mut Desk<'_>,
+    library: &str,
+    asked: &str,
+) -> Result<Waits<Result<AgentRole, String>>, String> {
+    let kept =
+        Arc::new(in_use(desk.app, library, kotlin::trim(asked.strip_prefix(agent_recipe::PREFIX).unwrap_or(asked)))?);
+    let judging = admitted_here(desk.app, &kept).is_none().then(|| Judging {
+        p: kept.p.clone(),
+        host: host(desk),
+        phone: desk.app.builder.form.phone(),
+    });
+    let (on, host, its) = (connection(desk), host(desk), kept.clone());
+    let mut work = helpers.work(desk, "an agent of Ai's code", move |models, by, _, ending| {
+        let judged = match judging {
+            Some(judging) => Some(judging.admit(models, &Asker { connection: on, ..by.clone() }, ending)?),
+            None => None,
+        };
+        // One refused is never run.
+        let runs = judged.as_ref().is_none_or(Admission::passed);
+        Some((judged, runs.then(|| once(&its, "{}", &host, ending))))
+    })?;
+    Ok(Box::new(move |app| {
+        work(app).map(|came| {
+            let (judged, ran) = came?;
+            if let Some(a) = &judged {
+                keep(app, &kept, a)?;
+                if !a.passed() {
+                    return Err(format!("{} is not admitted on this device: {}.", kept.called(), failed(a)));
+                }
+            }
+            recipe(&kept, &ran.ok_or("It did not run.")?)
+        })
+    }))
+}
+
+/// The role in what an agent package answered.
+fn recipe(kept: &Kept, ran: &Ran) -> Result<AgentRole, String> {
+    let ran = came(kept, ran)?;
+    let (name, kind) = (&ran.p.name, &ran.p.kind);
+    if kind != "agent" {
+        return Err(format!("{name} is a {kind}, not an agent."));
+    }
+    Ok(agent_recipe::read(ran.answer.as_ref())?.role(name, &ran.p.summary))
+}
+
 /// `CodeLibrary.Ran`: what came of a package's run.
 struct Came {
     p: CodePackage,
@@ -374,13 +430,13 @@ fn ran(
         );
         return Ok(Answer::fail(why).into());
     }
-    let args = if kotlin::is_blank(args) { "{}" } else { args };
-    let script = package_harness::run(&kept.p.main, args, package_harness::SEED);
-    let (host, library) = (host(desk), library.to_string());
+    let args = if kotlin::is_blank(args) { "{}" } else { args }.to_string();
+    let (kept, host, library) = (Arc::new(kept), host(desk), library.to_string());
+    let its = kept.clone();
     helpers.away(
         desk,
         "a package of code",
-        move |_, _, _, ending| Some(sandboxed(&host, &script, RUN_MS, ending)),
+        move |_, _, _, ending| Some(once(&its, &args, &host, ending)),
         move |app, out| match came(&kept, &out) {
             Err(why) => Answer::fail(why).into(),
             Ok(came) => says(app, &library, came).into(),

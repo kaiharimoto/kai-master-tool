@@ -849,8 +849,8 @@ fn reaching_out(
     sounding(app);
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
-    if let Some(root) = app.folder.clone() {
-        seats::sit(app, root);
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
+        seats::sit(app, root, secrets.clone());
     }
     // Ai, in the panel, and its crews; and both doors, each listening to nothing until the person opens it: the one for their
     // paired phones, which reaches the crews, and the Lounge's, which also carries a phone from outside to it while they have
