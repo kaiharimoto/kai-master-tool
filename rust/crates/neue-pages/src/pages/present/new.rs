@@ -491,7 +491,7 @@ impl Dialog for New {
         let mut does = vec![kit.action("Blank presentation", ActionStyle::default()).pressing(Press::new(BLANK))];
         let ai = &app.settings().ai;
         if ai.enabled {
-            let words = format!("Build with {}", ai.name);
+            let words = format!("Build with {}", app.assistant());
             does.push(kit.action(&words, style(false, none)).pressing(Press::new(WITH_AI).unless(none, off)));
         }
         does.push(kit.action("Make the profile", style(true, none)).pressing(Press::new(MAKE).unless(none, off)));
@@ -513,7 +513,7 @@ impl Dialog for New {
             BLANK => return self.make(app, true),
             MAKE => return self.make(app, false),
             WITH_AI => {
-                let ai = app.settings().ai.name.clone();
+                let ai = app.assistant().to_string();
                 app.missing(&format!("Building a presentation with {ai}"));
                 return After::Stays;
             }

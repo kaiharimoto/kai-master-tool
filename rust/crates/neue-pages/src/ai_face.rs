@@ -175,13 +175,13 @@ fn marks(canvas: &Canvas, shapes: &[Vec<(Path, f32)>], list: &MarkList, u: f32, 
     }
 }
 
-/// A square `size` dp a side that `frame` is drawn in, said as `words`.
-fn boxed(kit: &Kit, size: f32, words: String, frame: Rc<AvatarFrame>, glyph: bool) -> Node {
+/// A square `size` dp a side that `frame` is drawn in as it is when it is painted, said as `words`.
+fn boxed(kit: &Kit, size: f32, words: String, frame: Rc<RefCell<Rc<AvatarFrame>>>, glyph: bool) -> Node {
     let wide = kit.px(size);
     let paint = Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
         let saved = canvas.save();
         canvas.translate((r.x as f32, r.y as f32));
-        draw(canvas, (r.width as f32, r.height as f32), &frame, glyph);
+        draw(canvas, (r.width as f32, r.height as f32), &frame.borrow(), glyph);
         canvas.restore_to_count(saved);
     }));
     Node::space().outside(vec![
@@ -202,7 +202,7 @@ pub fn mark(kit: &Kit, size: f32, expression: Expression, name: &str) -> Node {
     let glyph = size < GLYPH_BELOW_DP;
     let mut rig = AvatarRig::new(glyph, 7, false);
     rig.show(expression);
-    let frame = Rc::new(rig.step(0.4, f32::NAN, f32::NAN, 0.0).clone());
+    let frame = Rc::new(RefCell::new(Rc::new(rig.step(0.4, f32::NAN, f32::NAN, 0.0).clone())));
     boxed(kit, size, name.to_string(), frame, glyph)
 }
 
@@ -225,21 +225,23 @@ pub struct LiveFace {
     rested: Option<i64>,
     /// Its middle in the window and its width, in pixels, once it has been laid out.
     stands: Option<[f32; 3]>,
-    drawn: RefCell<Option<Rc<AvatarFrame>>>,
+    /// The face as it stands, which what is laid out draws whenever it is painted.
+    drawn: Rc<RefCell<Rc<AvatarFrame>>>,
 }
 
 impl LiveFace {
     /// A face `size` dp wide whose blinks come as `seed` has them.
     pub fn new(size: f32, seed: i32) -> Self {
         let glyph = size < GLYPH_BELOW_DP;
+        let rig = AvatarRig::new(glyph, seed, false);
         LiveFace {
-            rig: AvatarRig::new(glyph, seed, false),
+            drawn: Rc::new(RefCell::new(Rc::new(rig.frame().clone()))),
+            rig,
             size,
             glyph,
             last: None,
             rested: None,
             stands: None,
-            drawn: RefCell::new(None),
         }
     }
 
@@ -299,15 +301,13 @@ impl LiveFace {
                 break;
             }
         }
-        self.drawn.replace(None);
+        self.drawn.replace(Rc::new(self.rig.frame().clone()));
         true
     }
 
     /// The face as it stands, said as `name` and what it wears.
     pub fn node(&self, kit: &Kit, name: &str) -> Node {
-        let mut drawn = self.drawn.borrow_mut();
-        let frame = drawn.get_or_insert_with(|| Rc::new(self.rig.frame().clone())).clone();
-        boxed(kit, self.size, said(name, self.rig.expression()), frame, self.glyph)
+        boxed(kit, self.size, said(name, self.rig.expression()), self.drawn.clone(), self.glyph)
     }
 }
 

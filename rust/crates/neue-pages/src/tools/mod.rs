@@ -74,9 +74,6 @@ use crews::{Agent, BookWrite, Crews, NoCrews, Waits};
 /// `AiState.PHASE`: the release phase of the tools offered.
 const PHASE: i32 = 3;
 
-/// `CHESSY_NAME`.
-const CHESSY: &str = "Chessy";
-
 /// A tool's answer (`MetaAnswer`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Answer {
@@ -227,6 +224,27 @@ pub struct Within {
     pub in_crew: bool,
 }
 
+/// A tool shown at its work on the panel.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Worked {
+    /// It began.
+    Began {
+        /// Its name.
+        tool: String,
+        /// Its input.
+        input: Object,
+        /// What it does, in words.
+        line: String,
+    },
+    /// It ended.
+    Ended {
+        /// What came of it, in words.
+        summary: String,
+        /// Whether it failed.
+        failed: bool,
+    },
+}
+
 /// The conversation on the panel, as the tools read it and what they tell it (`AiState`).
 #[derive(Debug, Default)]
 #[allow(clippy::struct_excessive_bools)] // Each is its own fact, as in Kotlin's `AiState`.
@@ -245,6 +263,8 @@ pub struct Talk {
     pub tool: Option<String>,
     /// Whether something was found just now, which lights up the face.
     pub found: bool,
+    /// The tools shown as they began and ended since its face last looked: Chessy's copies stand beside their work.
+    pub worked: Vec<Worked>,
     /// What the tools did, for a model that runs its own loop.
     pub activity: Vec<Activity>,
     /// `compactNow`: that the start is to be summed up once the answer is done, and what the summary must keep.
@@ -339,8 +359,7 @@ impl Desk<'_> {
 }
 
 pub(crate) fn name(app: &App) -> String {
-    let prefs = &app.settings().ai;
-    if prefs.persona == "chessy" { CHESSY.to_string() } else { prefs.name.clone() }
+    app.assistant().to_string()
 }
 
 /// `does` done away from the window on a thread called `name`, and its answer when it is there.
@@ -657,6 +676,7 @@ impl Host {
             if run.judged.shown {
                 self.talk.working = None;
                 self.talk.tool = None;
+                self.talk.worked.push(Worked::Ended { summary: "Stopped".into(), failed: true });
             }
         }
         let given_up = |(_, _, gone): &(u64, Sender<bool>, Arc<AtomicBool>)| gone.load(Ordering::Acquire);

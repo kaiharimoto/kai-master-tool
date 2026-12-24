@@ -8,6 +8,7 @@ use std::task::Poll;
 
 use common::window::Window;
 use neue_core::ai::asked::{Asked, Said};
+use neue_core::ai::avatar::expression::Expression;
 use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
@@ -18,6 +19,7 @@ use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::AiConnection;
+use neue_pages::ai::face::worn;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, Read, Waits, Wrote};
@@ -727,9 +729,10 @@ fn the_panel_is_told_what_runs() {
         assert!(u.host(|h| h.talk.working.is_none() && h.talk.tool.is_none()));
     }
     let found = |u: &mut Under, name: &str, input: &str| {
-        u.host(|h| h.talk.found = false);
+        // Its face takes it from here, and wears it for a moment.
+        u.w.hands.wait(1_300);
         u.panel(name, input);
-        u.host(|h| h.talk.found)
+        worn(&u.w.hands.app) == Expression::Found
     };
     assert!(found(&mut u, "search_cards", "{}") && found(&mut u, "web_search", r#"{"query":"x"}"#));
     assert!(

@@ -76,7 +76,7 @@ fn assistant(app: &App) -> Vec<Command> {
     if !hands::enabled(app) {
         return Vec::new();
     }
-    let name = &app.settings().ai.name;
+    let name = app.assistant();
     let act = |label: String, action| Command::action(name, label, action);
     let does = |label: String, does: fn(&mut App)| Command::new(name, label, does);
     vec![
@@ -262,7 +262,7 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
             .hint("Life points, timer and cards"),
     );
     if hands::enabled(app) {
-        let name = app.settings().ai.name.clone();
+        let name = app.assistant().to_string();
         rows.push(Row::new("ai", name.clone(), |app: &mut App| hands::set_open(app, true)).hint("Your assistant"));
         rows.push(Row::new("ai-brain", format!("Look into {name}"), hands::look_into).hint("What it knows"));
         rows.push(Row::new("ai-scores", format!("{name}'s test scores"), hands::open_scores).hint("Known answers"));

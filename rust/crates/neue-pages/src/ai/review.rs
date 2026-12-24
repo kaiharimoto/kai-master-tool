@@ -270,7 +270,7 @@ impl Review {
 
 impl Dialog for Review {
     fn title(&self, app: &App) -> String {
-        format!("What {} learned", app.settings().ai.name)
+        format!("What {} learned", app.assistant())
     }
 
     fn describes(&self, _: &App) -> Option<String> {

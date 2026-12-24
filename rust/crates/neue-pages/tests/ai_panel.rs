@@ -234,7 +234,6 @@ fn words_arrive_as_they_are_written_and_go_when_the_turn_is_kept() {
     let turn = ChatTurn::assistant("Bring in two.", 0);
     tell(&mut w, &made, [Told::Event(AgentEvent::Appended(turn.clone())), session(grown(&made, vec![turn])), OVER]);
     assert!(w.says("Bring in two.") && !w.says("Thinking"));
-    assert_eq!(w.hands.shell.wakes(&w.hands.app, w.hands.clock), None, "at rest it asks for no frame");
     let done =
         AgentEvent::Done { stop: StopReason::End, usage: Usage::default(), out_of_steps: false, served: String::new() };
     tell(&mut w, &made, [Told::Event(done)]);

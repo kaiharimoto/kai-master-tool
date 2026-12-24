@@ -248,10 +248,13 @@ impl Sheet<'_> {
                 self.faint(&if n == 1 { "1 move".to_string() } else { format!("{n} moves") }),
             ];
             if ai.enabled && !e.stale && m.deck_id().is_some() {
-                let tip = format!("Teach {} this line: it joins the deck's playbook, with the engine's proof", ai.name);
+                let tip = format!(
+                    "Teach {} this line: it joins the deck's playbook, with the engine's proof",
+                    self.app.assistant()
+                );
                 let press = Press::new(format!("{TEACH}{i}")).tip(&tip, None).unless(waiting.is_some(), waiting);
                 let style = neue_kit::kit::ActionStyle { disabled: waiting.is_some(), ..PLAIN };
-                row.push(self.kit.action(&format!("Teach {}", ai.name), style).pressing(press));
+                row.push(self.kit.action(&format!("Teach {}", self.app.assistant()), style).pressing(press));
             }
             let opening = m.opening() == Some(l);
             let style = neue_kit::kit::ActionStyle { primary: i == 0, ..if opening { PLAIN } else { GOES } };

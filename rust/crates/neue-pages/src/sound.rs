@@ -5,6 +5,7 @@
 //! A page keeps what it is given, a [`Listening`], a [`Reading`] or a [`Playing`], and lets it go to end it at once. Whatever
 //! is heard comes with the window's own ticks, as the rest of its work does.
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use neue_core::ai::voice::voice_model::VoiceModel;
@@ -12,6 +13,7 @@ use neue_sound::mic::{Hold, Mic, Owner};
 use neue_sound::speaker::{self, NoSpeaker, Playing, Speaker};
 use neue_sound::{Ask, Heard, Voice};
 
+use crate::chessy::sounds::{self, Fill, Speakers, Stream};
 use crate::shell::{App, Held, Waker};
 use crate::work::{Came, Work};
 
@@ -32,8 +34,29 @@ impl Held for Sound {
 pub fn sound_over(app: &mut App, voice: Arc<dyn Voice>, speaker: Arc<dyn Speaker>) {
     app.with(|sound: &mut Sound, _| {
         sound.voice = Some(voice);
-        sound.speaker = speaker;
+        sound.speaker = Arc::clone(&speaker);
     });
+    app.with(|speakers: &mut Speakers, _| speakers.0 = Some(Rc::new(Through(speaker))));
+}
+
+/// The same speaker as Chessy sounds by.
+struct Through(Arc<dyn Speaker>);
+
+impl sounds::Speaker for Through {
+    fn stream(&self, rate: u32, fill: Fill) -> Box<dyn Stream> {
+        Box::new(speaker::stream(self.0.as_ref(), rate, fill))
+    }
+}
+
+impl Stream for Playing {
+    fn stop(&self) {
+        Playing::stop(self);
+    }
+
+    fn heard(&self) -> Option<i64> {
+        let heard = i64::try_from(Playing::heard(self).as_millis()).ok();
+        heard.filter(|_| !self.over())
+    }
 }
 
 /// The app ends: whoever listens is let go of, and nothing more is read aloud.

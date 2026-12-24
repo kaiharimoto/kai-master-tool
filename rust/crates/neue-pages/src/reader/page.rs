@@ -332,7 +332,7 @@ impl Reader {
         let books = app.held::<Books>();
         let place = books.and_then(|b| b.places.get(&deck)).cloned().unwrap_or_default();
         let mut reader = Reader {
-            writer: app.settings().ai.name.clone(),
+            writer: app.assistant().to_string(),
             suggestions: Suggestions::new(app, &deck),
             deck,
             faces: type_of_books(),
@@ -546,7 +546,7 @@ impl Reader {
 
     /// What Ai is called.
     pub fn assistant(&self, app: &App) -> String {
-        app.settings().ai.name.clone()
+        app.assistant().to_string()
     }
 
     /// Whether a chapter was written on an older deck and its numbers are to say so.

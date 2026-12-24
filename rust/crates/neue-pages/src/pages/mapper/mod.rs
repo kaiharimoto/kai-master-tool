@@ -1108,7 +1108,7 @@ fn preset_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     rows.extend(all.iter().map(|p| {
         let id = p.id.clone();
         let does = move |app: &mut App| app.with(|m: &mut Mappers, _| m.choose_preset(&id));
-        Row::new(&p.id, library::preset_words(p, &app.settings().ai.name), does).chosen(p.id == q.id)
+        Row::new(&p.id, library::preset_words(p, app.assistant()), does).chosen(p.id == q.id)
     }));
     Some(Menu::new("mapperpreset", at, rows))
 }

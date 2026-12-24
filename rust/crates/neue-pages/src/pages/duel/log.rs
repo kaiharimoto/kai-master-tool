@@ -23,6 +23,7 @@ use super::duels::Duels;
 use super::line::Ran;
 use super::rails::turn_tally;
 use super::table::{View, line_of};
+use crate::ai::{face, hands};
 use crate::parts::{Writing, written};
 use crate::shell::{App, Drawn};
 
@@ -303,6 +304,8 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
             .into_iter()
             // Combos are played at the person's own table, never into a match being watched.
             .chain([if watching { Node::space() } else { action(kit, COMBOS, "Combos", opens, None) }])
+            // And Ai's face, which opens it here: the bar has no room for it.
+            .chain(hands::enabled(v.app).then(|| face::badge(kit, v.app, face::At::Log, 28.0, hands::LOG)))
             .collect(),
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);

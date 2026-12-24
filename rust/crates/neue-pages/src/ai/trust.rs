@@ -302,7 +302,7 @@ impl Trust {
         head.extend(beside.into_iter().flatten());
         let mut parts = vec![Node::row(kit.px(12.0), Bias::CENTER, head).with(Modifier::FillMaxWidth)];
         if set.checker {
-            let name = &app.settings().ai.name;
+            let name = app.assistant();
             let about = format!(
                 "The pass that checks {name}'s answers after it replies (Settings \u{203a} Ai \u{203a} Fact-check)."
             );
@@ -448,7 +448,7 @@ impl Trust {
 
     /// What is measured with no connection, the `n`th part from one.
     fn sections(&self, kit: &Kit, app: &App, n: usize) -> Vec<Node> {
-        let name = &app.settings().ai.name;
+        let name = app.assistant();
         let reading = |words: &str| vec![kit.words(words, false, true)];
         let not_here = "Not in this version yet. The app you have now has it.";
         let plain = |words: &[String]| words.iter().map(|words| kit.words(words, false, false)).collect::<Vec<_>>();
@@ -578,7 +578,7 @@ fn cost_words(app: &App, set: &EvalSet, run: &EvalRun, provider: &str) -> String
 
 impl Dialog for Trust {
     fn title(&self, app: &App) -> String {
-        format!("How {} scores on questions with known answers", app.settings().ai.name)
+        format!("How {} scores on questions with known answers", app.assistant())
     }
 
     fn describes(&self, _: &App) -> Option<String> {

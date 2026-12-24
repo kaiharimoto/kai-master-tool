@@ -345,8 +345,9 @@ fn what_it_is_doing_is_said_beside_its_face() {
         let mut s = moded(mode);
         s.id = id;
         show(&mut w, s);
-        let line = w.said().into_iter().find_map(|said| said.strip_prefix("(\u{30fb}_\u{30fb})").map(str::to_string));
-        line.expect("the line")
+        // After the face in type, whichever it wears.
+        let line = w.said().into_iter().find(|said| said.starts_with('(') && said.contains("  ")).expect("the line");
+        line[line.find("  ").expect("a line of both")..].to_string()
     };
     assert_eq!(says("chat"), "  thinking");
     assert_eq!(says(MODE_STUDY), "  studying the deck");
@@ -354,7 +355,8 @@ fn what_it_is_doing_is_said_beside_its_face() {
     assert_eq!(says(MODE_REFACTOR), "  refactoring the guide");
     assert_eq!(says(MODE_WRITE), "  writing the guide");
     let (mut w, _) = open(DESK);
-    assert!(w.says("(\u{30fb}_\u{30fb})"), "at rest it says nothing");
+    w.settled();
+    assert!(w.says("(\u{ff3e}_\u{2212})\u{2606}"), "it only winks: {:?}", w.said());
     let problem = Some(Problem { message: "No.".into(), auth: false });
     w.hands.app.with(|ai: &mut AiState, _| ai.stand(Standing { problem, ..Standing::default() }));
     w.settled();
@@ -966,7 +968,7 @@ fn a_face_has_its_room_on_a_desk_and_on_a_phone() {
             hands::lets_go(&mut w.hands.app);
         }
         w.settled();
-        let all = w.hands.page.readings().into_iter().filter(|r| r.value == "Ai, idle");
+        let all = w.hands.page.readings().into_iter().filter(|r| r.value.starts_with("Ai, "));
         all.map(|r| r.exact[2] - r.exact[0]).next_back().expect("the box's")
     };
     assert!((wide(DESK, true) - 44.0).abs() < 0.6);

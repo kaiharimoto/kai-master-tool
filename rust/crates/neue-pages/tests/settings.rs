@@ -9,6 +9,7 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::settings::settings_catalog::{self as catalog, SettingsFamily, SettingsTopic};
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_pages::builder::Form;
+use neue_pages::chessy::takeover::Takeovers;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
 use neue_pages::offline::{self, Job};
@@ -297,7 +298,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::Display, 0),
         (SettingsTopic::Connections, 0),
         (SettingsTopic::Permissions, 0),
-        (SettingsTopic::Teaching, 4),
+        (SettingsTopic::Teaching, 2),
         (SettingsTopic::Memory, 0),
         (SettingsTopic::Runs, 6),
     ];
@@ -305,6 +306,27 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         turn(&mut window, topic);
         assert_eq!(said(&window), many, "{}", topic.title());
     }
+}
+
+#[test]
+fn who_answers_is_chosen_there_and_her_own_settings_come_with_her() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Teaching);
+    let ai = |window: &Window| window.hands.app.settings().ai.clone();
+    let hers = ["Cat mode", "Petting sounds"];
+    assert!(window.says("Takeover") && window.says("Play it") && !hers.iter().any(|row| window.says(row)));
+    window.is_set(&[("tm", "Ai"), ("tq", "Chessy")]);
+    window.click("settings:ai:persona:1");
+    assert!(ai(&window).persona == "chessy" && hers.iter().all(|row| window.says(row)));
+    window.click("settings:ai:cat:on");
+    window.click("settings:ai:pets:off");
+    window.click("settings:ai:horn:off");
+    let now = ai(&window);
+    assert_eq!((now.cat_mode, now.pet_sound, now.takeover_sound), (true, false, false));
+    window.click("settings:ai:persona:0");
+    assert_eq!(ai(&window).persona, "ai");
+    window.click("settings:ai:takeover");
+    assert!(window.hands.app.held::<Takeovers>().is_some_and(Takeovers::is_on));
 }
 
 #[test]
