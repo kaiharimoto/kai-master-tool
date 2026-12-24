@@ -2,6 +2,7 @@
 
 pub mod html_text;
 pub mod one_line;
+pub mod redirect;
 pub mod reply_cache;
 pub mod search_results;
 pub mod untrusted;

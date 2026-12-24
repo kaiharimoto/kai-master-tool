@@ -19,6 +19,7 @@ use neue_profile::DataRoot;
 
 use crate::log::{ASK, say};
 use crate::platform;
+use crate::remote;
 use crate::whose::Whose;
 
 /// `NeueActivity.ask`'s numbers: what Rust asks of Java.
@@ -45,6 +46,10 @@ pub mod what {
     pub const SCREEN: i32 = 10;
     /// A page in the browser.
     pub const BROWSE: i32 = 11;
+    /// Words to the clipboard; the second are the note said once they are there.
+    pub const COPY: i32 = 12;
+    /// The words on the clipboard, for the field that has the keys. They are never said in the log.
+    pub const WORDS: i32 = 13;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -160,24 +165,30 @@ impl Asks {
                 Ask::Keep { name, text } => ask(app, what::CREATE_DOCUMENT, &name, &text),
                 Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
                 Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &name, &text),
-                // The clipboard is Java's, and nothing there is asked for it yet.
-                Ask::Copy { .. } => {
-                    host.app.missing("Copying a deck");
-                    host.invalidate();
-                }
+                Ask::Copy { text, said } => ask(app, what::COPY, &text, &said),
+                Ask::PasteWords => ask(app, what::WORDS, "", ""),
                 // A picture's bytes have no way through Java yet: words alone do.
                 Ask::ChoosePicture
                 | Ask::PastePicture
                 | Ask::KeepPicture { .. }
                 | Ask::KeepDocument { .. }
-                | Ask::ChooseBackup => {
+                | Ask::ChooseBackup
+                | Ask::ChooseArt
+                | Ask::ChooseFindings
+                | Ask::OpenGuide { .. } => {
                     host.app.missing(match &asked {
                         Ask::KeepPicture { .. } => "Sharing the deck's picture",
                         Ask::KeepDocument { name, .. } if name.ends_with(neue_core::backup::EXTENSION) => {
                             "Saving a backup elsewhere"
                         }
-                        Ask::KeepDocument { .. } => "Saving the decklist",
+                        Ask::KeepDocument { name, .. } if name.starts_with("neue-diagnostics-") => {
+                            "Saving the diagnostics file"
+                        }
+                        Ask::KeepDocument { .. } => "Saving a document",
                         Ask::ChooseBackup => "Choosing a backup's file",
+                        Ask::ChooseFindings => "Choosing a file of findings",
+                        Ask::ChooseArt => "Choosing artwork",
+                        Ask::OpenGuide { .. } => "Opening the guide's page",
                         _ => "Choosing a picture",
                     });
                     host.invalidate();
@@ -186,9 +197,15 @@ impl Asks {
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
-                // Settings has no such row on Android.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder => {}
+                // Settings has no such row on Android. Nor does the app fetch an installer here yet.
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::OpenInstaller(_) => {}
             }
+        }
+        // The remote's own scan, which reads a desk's code and no deck.
+        if let Some(camera) = remote::asked() {
+            self.asked_by(host, Whose::Remote);
+            self.reading = None;
+            ask(app, if camera { what::SCAN_CAMERA } else { what::SCAN_PICTURE }, "", "");
         }
         let answers = std::mem::take(&mut *lock(&ANSWERS));
         let changed = !answers.is_empty();
@@ -208,12 +225,29 @@ impl Asks {
                 }
                 host.pinned(asked);
             }
+            Answer::Ended { ask: what::COPY, outcome: ended, name, text } => {
+                let copied = ended == outcome::DONE;
+                say(ASK, if copied { "copied" } else { "not copied" });
+                match copied {
+                    true if name.is_empty() => {}
+                    true => host.app.note(name),
+                    false => host.app.note(format!("It could not be copied: {text}")),
+                }
+            }
+            Answer::Ended { ask: what::WORDS, outcome: ended, text, .. } => {
+                say(ASK, &format!("the clipboard's words: {} characters", text.chars().count()));
+                match ended {
+                    outcome::DONE => host.pasted(&text),
+                    outcome::FAILED => host.app.note(format!("The clipboard could not be read: {text}")),
+                    _ => {}
+                }
+            }
             Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text }
                 if !matches!(self.whose, Whose::Builder) =>
             {
                 let into = match self.whose.taken(host.app.folder.as_ref()) {
                     Whose::Web(id) => Some(id),
-                    Whose::Builder | Whose::WebFile => None,
+                    Whose::Builder | Whose::WebFile | Whose::Remote => None,
                 };
                 say(ASK, &format!("document: {name} read for a web, {} characters", text.chars().count()));
                 webs::file(&mut host.app, into.as_deref(), &name, &text);
@@ -231,6 +265,24 @@ impl Asks {
                 );
                 host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
             }
+            Answer::Codes { ask: from, texts } if matches!(self.whose, Whose::Remote) => {
+                self.whose.taken(host.app.folder.as_ref());
+                // Never what it says: a desk's code is a secret while it is good.
+                say(ASK, &format!("codes: {} read from the {} for the remote", texts.len(), source(from)));
+                neue_pages::remote::code_read(&mut host.app, &texts);
+            }
+            Answer::Ended { ask: from @ (what::SCAN_CAMERA | what::SCAN_PICTURE), outcome: ended, .. }
+                if matches!(self.whose, Whose::Remote) =>
+            {
+                self.whose.taken(host.app.folder.as_ref());
+                let how = match ended {
+                    outcome::CANCELLED => remote::Ended::PutAway,
+                    outcome::NO_CAMERA => remote::Ended::NoCamera,
+                    _ => remote::Ended::NotFound,
+                };
+                say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
+                remote::ended(&mut host.app, how);
+            }
             Answer::Codes { ask: from, texts } => {
                 say(ASK, &format!("codes: {} read from the {}", texts.len(), source(from)));
                 let reading = self.reading.get_or_insert_with(Reading::default);
@@ -242,8 +294,7 @@ impl Asks {
                         host.invalidate();
                         return;
                     }
-                    neue_pages::library::keep_before_another(&mut host.app);
-                    let said = imports::code(&mut host.app.builder, &whole);
+                    let said = imports::scanned(&mut host.app, &whole);
                     say(ASK, &format!("codes: a whole deck's code from the {}: {said} {}", source(from), counts(host)));
                     host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
                 } else {
@@ -300,6 +351,8 @@ fn source(what: i32) -> &'static str {
         what::TILT => "tilt",
         what::SCREEN => "screen",
         what::BROWSE => "page",
+        what::COPY => "copy",
+        what::WORDS => "clipboard",
         _ => "an ask",
     }
 }

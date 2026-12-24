@@ -2,10 +2,18 @@
 //! `CrashFingerprint` reads it as Kotlin's own. Pure, so the host's tests hold it; the hooks that use it are each window's.
 
 use std::backtrace::Backtrace;
+use std::panic::PanicHookInfo;
 
 use neue_core::crash::crash_entry::crash_fingerprint;
 
 use crate::frames;
+use crate::log;
+
+/// What a panic says, with none of the text it was about ([`log::unquoted`]): the crash's file, the journal and the log are
+/// sent, and none of them holds a word of the person's.
+pub fn said(info: &PanicHookInfo<'_>) -> String {
+    log::unquoted(info.payload_as_str().unwrap_or("a panic with no words"))
+}
 
 /// The frame a panic's place is: a file of the workspace's crates written as a frame of the app's own packages
 /// (`com.kaiharimoto.rs.<crate>.<module>(<file>:<line>)`), so the fingerprint reads it as it reads Kotlin's own frames;

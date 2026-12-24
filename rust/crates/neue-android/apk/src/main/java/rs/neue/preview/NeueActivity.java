@@ -1,6 +1,8 @@
 package rs.neue.preview;
 
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -85,6 +87,8 @@ public final class NeueActivity extends GameActivity {
     static final int TILT = 9;
     static final int SCREEN = 10;
     static final int BROWSE = 11;
+    static final int COPY = 12;
+    static final int WORDS = 13;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -158,6 +162,8 @@ public final class NeueActivity extends GameActivity {
         tilt = new Tilt(this);
         boolean ready = Rust.initNet(getApplicationContext());
         Say.line("NeueNet", "the platform verifier " + (ready ? "is ready" : "is not ready: requests will fail"));
+        Rust.phoneKeys(PhoneKeys.class, getApplicationContext());
+        PhoneKeys.here(this);
         openDocument = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
                 uri -> off(() -> document(uri, OPEN_DOCUMENT)));
         openPicture = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
@@ -256,6 +262,12 @@ public final class NeueActivity extends GameActivity {
         if (tilt != null) {
             tilt.front(true);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        PhoneKeys.gone(this);
+        super.onDestroy();
     }
 
     @Override
@@ -428,6 +440,15 @@ public final class NeueActivity extends GameActivity {
                     case BROWSE:
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(first)));
                         break;
+                    case COPY:
+                        clipboard().setPrimaryClip(ClipData.newPlainText("Neue Master Tool", first));
+                        Rust.answered(COPY, DONE, second, "");
+                        break;
+                    case WORDS:
+                        ClipData clip = clipboard().getPrimaryClip();
+                        CharSequence words = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+                        Rust.answered(WORDS, words == null ? CANCELLED : DONE, "", words == null ? "" : words.toString());
+                        break;
                     default:
                         Log.w(ASK, "no ask " + what);
                 }
@@ -440,6 +461,10 @@ public final class NeueActivity extends GameActivity {
                 Rust.answered(what, FAILED, "", e.toString());
             }
         });
+    }
+
+    private ClipboardManager clipboard() {
+        return (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
     }
 
     /** A deck file the picker answered: its name and its words to Rust ({@code readDeckFile}); none, put away. */

@@ -24,7 +24,7 @@ use crate::library;
 use crate::menus::{Ask, From};
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::Prep;
-use crate::shell::{App, Bar, Claim, Confirm, Drawn, Menu, Page, PageId, Room, Row};
+use crate::shell::{App, Bar, Claim, Confirm, Drawn, Field, Menu, Page, PageId, Room, Row};
 use crate::webs::{self, View, Webs};
 
 /// The webs' page.
@@ -101,6 +101,18 @@ impl Page for Format {
         self.writing = None;
         webs::keep_typed(app);
         self.hovered = None;
+    }
+
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {

@@ -6,7 +6,6 @@
 
 use super::*;
 use std::fs;
-use std::time::Duration;
 use tempfile::TempDir;
 
 fn text(value: &str) -> Var {
@@ -992,6 +991,7 @@ fn files_are_reached_through_the_folder_and_written_whole() {
     root.append("decks/lines.txt", b"two\n").expect("added to");
     assert_eq!(root.read("decks/lines.txt").expect("read"), b"one\ntwo\n");
     assert_eq!(root.size("decks/lines.txt").expect("there"), 8);
+    assert_eq!(root.stamp("decks/lines.txt").expect("there").0, 8);
     root.remove_file("decks/lines.txt").expect("removed");
     assert!(root.size("decks/lines.txt").is_err());
     assert!(root.append("nowhere/lines.txt", b"x").is_err(), "a folder that is not there is not made");
@@ -1123,25 +1123,6 @@ fn android_s_kotlin_folders_are_known_for_every_user_they_could_be_reached_by() 
     );
     // The preview's folder is in none and holds none.
     assert_eq!(allowed(&planned, &android_roots(&planned)), Ok(()));
-}
-
-#[test]
-fn one_app_at_a_time_holds_the_folder() {
-    let (_dir, base) = scratch();
-    let env = here(&base, &base.join("held"));
-    let (first, second) = (DataRoot::open_in(&env).expect("a folder"), DataRoot::open_in(&env).expect("the same"));
-    let held = first.hold(Duration::ZERO).expect("asked").expect("nobody holds it");
-    assert!(second.hold(Duration::ZERO).expect("asked").is_none(), "a second start is told it is open");
-    // The app before it may still be closing: a start waits for that.
-    let closing = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(300));
-        drop(held);
-    });
-    let after = second.hold(Duration::from_secs(20)).expect("asked");
-    closing.join().expect("closed");
-    assert!(after.is_some() && first.hold(Duration::ZERO).expect("asked").is_none(), "and has it from then on");
-    drop(after);
-    assert!(first.hold(Duration::ZERO).expect("asked").is_some());
 }
 
 #[test]

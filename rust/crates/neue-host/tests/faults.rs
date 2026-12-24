@@ -263,6 +263,7 @@ fn a_large_pool_is_searched_once_the_typing_stops_or_something_acts_on_what_was_
         ..Card::default()
     };
     host.app.builder.renew_pool(CardIndex::build((0..3_000).map(card).collect()));
+    host.app.builder.away = Some(host.app.waker.clone());
     host.app.builder.search_focused = true;
     let matched = |host: &Host| host.app.builder.results().1;
     host.lay_out();
@@ -271,9 +272,12 @@ fn a_large_pool_is_searched_once_the_typing_stops_or_something_acts_on_what_was_
     host.dispatch(Input::Query("even"));
     host.lay_out();
     assert_eq!(matched(&host), 3_000, "what was found before stands while it is typed");
-    let next = host.tick().expect("it is to be searched");
-    std::thread::sleep(next.saturating_duration_since(std::time::Instant::now()) + Duration::from_millis(2));
-    host.tick();
+    let begun = std::time::Instant::now();
+    while matched(&host) == 3_000 {
+        assert!(begun.elapsed() < Duration::from_mins(1), "it is never searched");
+        std::thread::sleep(Duration::from_millis(5));
+        host.tick();
+    }
     assert_eq!(matched(&host), 1_500);
     host.dispatch(Input::Query("even lantern 2998"));
     // A press meanwhile is on the card that is drawn.
@@ -401,7 +405,7 @@ fn a_save_by_hand_that_failed_is_not_made_later_unasked() {
     drop(other);
 }
 
-/// A restore while a duel is played with another device: the duel and the line to it stay, and the rulings are the restored.
+/// No backup is put back while a duel is played with another device, and what else writes its files leaves the duel and its line.
 #[test]
 fn a_restore_during_a_duel_across_the_network_leaves_the_duel_and_its_line() {
     use neue_pages::pages::duel::{duels::Duels, net::Role};
@@ -412,6 +416,7 @@ fn a_restore_during_a_duel_across_the_network_leaves_the_duel_and_its_line() {
     neue_pages::backups::export(&mut host.app);
     let asked = host.take_window_asks();
     let [neue_pages::menus::Ask::KeepDocument { bytes, .. }] = &asked[..] else { panic!("one backup") };
+    let rulings = root.read("duel/rulings.json").expect("kept");
     let first = host.app.held::<Duels>().expect("made").rulings.rulings[0].id.clone();
     host.app.with(|d: &mut Duels, _| {
         d.forget_ruling(&first);
@@ -425,6 +430,11 @@ fn a_restore_during_a_duel_across_the_network_leaves_the_duel_and_its_line() {
         root.write(file, b"not one").expect("written");
     }
     neue_pages::backups::restore(&mut host.app, bytes.clone());
+    assert!(says(&mut host, "Leave the table first"));
+    assert_eq!(host.app.held::<Duels>().expect("kept").rulings.rulings.len(), 0, "nothing was put back");
+    // What else writes those files, as a sync does, leaves the duel and its line too.
+    root.write("duel/rulings.json", &rulings).expect("written");
+    host.app.with(|d: &mut Duels, app| d.reload(app));
     let duels = host.app.held::<Duels>().expect("kept");
     assert_eq!((duels.net.role, duels.chat.as_str()), (Some(Role::Host), "written and not sent"));
     assert_eq!(duels.rulings.rulings.len(), 1, "the ruling is back");

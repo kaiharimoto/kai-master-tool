@@ -110,7 +110,8 @@ pub fn card_target(name: &str, bounds: [f32; 4]) -> CursorTarget {
 }
 
 /// `refresh`'s caption: what the pointer at `at` over `target` (named `hook` on the page; in pixels, the page `density`
-/// pixels a dp) says, placed anew only for another target, other words, or a pointer a whole line from where `last` was.
+/// pixels a dp) says, placed anew only for another target, other words, a target that has moved, or a pointer a whole line
+/// from where `last` was.
 pub fn caption(
     last: Option<&Caption>,
     (hook, target): (&str, Option<&CursorTarget>),
@@ -129,14 +130,17 @@ pub fn caption(
     });
     let words = triangle_cursor::caption(mode, dp.as_ref(), None, tip).ok().flatten()?.shown();
     let by_pointer = triangle_cursor::by_pointer(mode, dp.as_ref());
-    if let Some(last) = last.filter(|l| l.words == words && l.hook == hook)
+    let foot = target.filter(|_| !by_pointer).map(|t| t.bounds).map(|b| [b.x, b.y, b.x + b.w, b.y + b.h]);
+    let last = last.filter(|l| l.hook == hook);
+    if let Some(last) = last.filter(|l| l.words == words && l.foot == foot)
         && !(by_pointer
             && triangle_cursor::stepped(last.at.0 / density, last.at.1 / density, at.0 / density, at.1 / density))
     {
         return Some(last.clone());
     }
+    // At a target's foot it starts where the pointer came in, wherever the target has gone since.
+    let at = last.filter(|l| foot.is_some() && l.foot.is_some()).map_or(at, |l| l.at);
     let over_art = target.is_some_and(|t| t.emphasis);
-    let foot = target.filter(|_| !by_pointer).map(|t| t.bounds).map(|b| [b.x, b.y, b.x + b.w, b.y + b.h]);
     Some(Caption { hook: hook.to_string(), words, at, quiet: mode == CursorMode::No, over_art, foot })
 }
 
@@ -249,6 +253,23 @@ mod tests {
         );
         // Over nothing to press, nothing is said.
         assert!(caption(Some(&first), ("", None), None, (10.0, 10.0), 1.0).is_none());
+    }
+
+    #[test]
+    fn a_caption_goes_with_a_target_that_moves_under_a_still_pointer() {
+        let field = |top: f32, bottom: f32| CursorTarget {
+            caption: Some("Edit".to_string()),
+            ..CursorTarget::new(CursorMode::Pointer, CursorBox { x: 100.0, y: top, w: 80.0, h: bottom - top })
+        };
+        let (before, after) = (field(100.0, 120.0), field(112.0, 132.0));
+        let first = caption(None, ("field", Some(&before)), None, (130.0, 115.0), 1.0).expect("a caption");
+        assert_eq!((first.foot, first.at), (Some([100.0, 100.0, 180.0, 120.0]), (130.0, 115.0)));
+        let kept = caption(Some(&first), ("field", Some(&before)), None, (170.0, 110.0), 1.0).expect("kept");
+        assert_eq!(kept.at, first.at, "along its target it stays where the pointer came in");
+        let moved = caption(Some(&first), ("field", Some(&after)), None, (170.0, 115.0), 1.0).expect("moved");
+        assert_eq!((moved.foot, moved.at), (Some([100.0, 112.0, 180.0, 132.0]), first.at), "at its foot, where it is");
+        let other = caption(Some(&first), ("next", Some(&after)), None, (170.0, 115.0), 1.0).expect("another's");
+        assert_eq!(other.at, (170.0, 115.0));
     }
 
     #[test]

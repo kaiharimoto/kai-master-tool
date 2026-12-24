@@ -6,8 +6,11 @@
 //! asked for between two events ([`Host::answer_asks`]) and what it ended with arrives as an event of its own
 //! ([`Host::answered`]).
 
+use neue_kit::text::Caret;
 use neue_pages::menus::{Ask, From};
-use neue_pages::{backups, imports, webs};
+use neue_pages::reader::shelf::Books;
+use neue_pages::shell::pasting;
+use neue_pages::{backups, imports, installers, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
@@ -24,6 +27,10 @@ pub enum Opens {
     Picture,
     /// A backup, to restore from.
     Backup,
+    /// Artwork for a guide's home.
+    Art,
+    /// What a review of a guide found.
+    Findings,
 }
 
 impl Opens {
@@ -33,6 +40,8 @@ impl Opens {
             Opens::Deck | Opens::Web(_) => "Import deck",
             Opens::Picture => "Choose a picture for this card",
             Opens::Backup => "Choose a backup to restore",
+            Opens::Findings => "Import review findings",
+            Opens::Art => "Choose artwork, HTML or an art pack",
         }
     }
 
@@ -42,6 +51,8 @@ impl Opens {
             Opens::Deck | Opens::Web(_) => &["ydk", "ydkx", "ydkw"],
             Opens::Picture => &neue_pages::own_art::EXTENSIONS,
             Opens::Backup => &[neue_core::backup::EXTENSION, "zip"],
+            Opens::Findings => &["json"],
+            Opens::Art => &["png", "webp", "jpg", "jpeg", "html", "zip"],
         }
     }
 
@@ -50,7 +61,8 @@ impl Opens {
     pub fn most(&self) -> u64 {
         const MEGABYTE: u64 = 1024 * 1024;
         match self {
-            Opens::Deck | Opens::Web(_) | Opens::Picture => 64 * MEGABYTE,
+            Opens::Deck | Opens::Web(_) | Opens::Picture | Opens::Findings => 64 * MEGABYTE,
+            Opens::Art => 128 * MEGABYTE,
             Opens::Backup => 4 * 1024 * MEGABYTE,
         }
     }
@@ -124,11 +136,19 @@ pub trait System {
     /// The picture on the clipboard, none when there is none, or why it could not be looked at.
     fn paste(&mut self) -> Result<Option<Pasted>, String>;
 
+    /// The words on the clipboard, none when there are none, or why it could not be looked at.
+    fn words(&mut self) -> Result<Option<String>, String>;
+
     /// The address `url` opened in the system's browser, or why it could not be.
     fn browse(&mut self, url: &str) -> Result<(), String>;
 
     /// The preview's own folder shown in the system's file manager, or why it could not be.
     fn reveal(&mut self, folder: &DataRoot) -> Result<(), String>;
+
+    /// The installer at `file`, one the app fetched and checked, opened as a double-click opens it, or why it could not be.
+    fn install(&mut self, file: &std::path::Path) -> Result<(), String>;
+    /// The page `file` of the preview's own folder opened in the system's browser, or why it could not be.
+    fn show(&mut self, folder: &DataRoot, file: &str) -> Result<(), String>;
 }
 
 /// Whether `url` is one a browser may be handed: a page on the web, over an encrypted connection. What a release or a
@@ -156,28 +176,14 @@ impl Host {
     }
 
     fn answer(&mut self, asked: Ask, system: Option<&mut (dyn System + 'static)>) {
-        let Some(system) = system else {
-            match asked {
-                Ask::Keep { name, text } => self.export(&name, text.as_bytes()),
-                Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
-                    self.export(&name, &bytes);
-                }
-                Ask::ImportFile | Ask::ChoosePicture | Ask::ChooseBackup | Ask::Web { from: From::File, .. } => {
-                    self.app.note("Drop the file on the window: there is no file dialog here");
-                }
-                Ask::Copy { .. } => self.app.missing("Copying a deck"),
-                Ask::PastePicture => self.app.missing("Pasting a picture"),
-                Ask::DataFolder => self.app.missing("Opening the data folder"),
-                Ask::Browse(url) => self.app.note(url),
-                _ => self.app.missing("Reading a deck's code"),
-            }
-            return;
-        };
+        let Some(system) = system else { return self.unanswered(asked) };
         match asked {
             // One dialog at a time, as Kotlin's hold the window while they stand.
             Ask::ImportFile
             | Ask::ChoosePicture
             | Ask::ChooseBackup
+            | Ask::ChooseArt
+            | Ask::ChooseFindings
             | Ask::Keep { .. }
             | Ask::KeepPicture { .. }
             | Ask::KeepDocument { .. }
@@ -187,11 +193,26 @@ impl Host {
             Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
             Ask::ChooseBackup => self.opening(system, Opens::Backup),
+            Ask::ChooseArt => self.opening(system, Opens::Art),
+            Ask::ChooseFindings => self.opening(system, Opens::Findings),
+            Ask::OpenGuide { html, finish, tuner } => self.show_guide(system, &html, finish.as_deref(), tuner),
             Ask::DataFolder => {
                 let shown = self.app.folder.as_ref().map(|folder| system.reveal(folder));
                 if let Some(Err(why)) = shown {
                     self.app.note(format!("The data folder could not be opened: {why}"));
                 }
+            }
+            Ask::OpenInstaller(name) => {
+                let file = self.app.folder.as_ref().map(|folder| folder.file_path(&installers::file(&name)));
+                let opened = match file {
+                    Some(Ok(file)) => system.install(&file),
+                    Some(Err(why)) => Err(why.to_string()),
+                    None => Err("this window has no folder of its own".to_string()),
+                };
+                self.app.note(match opened {
+                    Ok(()) => "The installer is open. Close Neue, then go on in it.".to_string(),
+                    Err(why) => format!("The installer could not be opened: {why}"),
+                });
             }
             Ask::Browse(url) => {
                 let opened = if is_page(&url) { system.browse(&url) } else { Err("it is no web page".to_string()) };
@@ -224,6 +245,10 @@ impl Host {
                 Ok(None) => self.app.note("There is no picture on the clipboard."),
                 Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
             },
+            Ask::PasteWords => match system.words() {
+                Ok(words) => self.pasted(&words.unwrap_or_default()),
+                Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
+            },
             // A finger's: a desk offers none of them.
             Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
                 self.app.missing("Reading a deck's code");
@@ -232,14 +257,83 @@ impl Host {
         }
     }
 
+    /// What was asked with no system to ask: what is written out goes to the preview's own folder, and the rest is said.
+    fn unanswered(&mut self, asked: Ask) {
+        match asked {
+            Ask::Keep { name, text } => self.export(&name, text.as_bytes()),
+            Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
+                self.export(&name, &bytes);
+            }
+            Ask::OpenGuide { html, .. } => self.export("guide.html", html.as_bytes()),
+            Ask::ImportFile
+            | Ask::ChoosePicture
+            | Ask::ChooseBackup
+            | Ask::ChooseArt
+            | Ask::ChooseFindings
+            | Ask::Web { from: From::File, .. } => {
+                self.app.note("Drop the file on the window: there is no file dialog here");
+            }
+            Ask::Copy { .. } => self.app.missing("Copying a deck"),
+            Ask::PastePicture => self.app.missing("Pasting a picture"),
+            Ask::PasteWords => self.app.missing("Pasting words"),
+            Ask::DataFolder => self.app.missing("Opening the data folder"),
+            Ask::Browse(url) => self.app.note(url),
+            Ask::OpenInstaller(_) => self.app.missing("Opening an installer"),
+            _ => self.app.missing("Reading a deck's code"),
+        }
+    }
+
+    /// What the field that has the keys says now, as an input method holds it: all of it, and its caret in it, as byte offsets.
+    pub fn written(&mut self, words: &str, caret: Caret) {
+        self.dispatch(neue_pages::desk::Input::Query(words));
+        if self.shell.put_caret(&mut self.app, caret) {
+            self.invalidate();
+        }
+    }
+
+    /// Where the caret of the field that has the keys stands (`Shell::caret`).
+    pub fn caret(&mut self) -> Option<Caret> {
+        self.shell.caret(&mut self.app)
+    }
+
+    /// Words from the clipboard typed where the keys are.
+    pub fn pasted(&mut self, words: &str) {
+        for part in pasting(words, self.shell.many_lines() && !self.app.covered()) {
+            self.dispatch(part.input());
+        }
+    }
+
     fn opening(&mut self, system: &mut (dyn System + 'static), what: Opens) {
         self.dialog = true;
         system.open(what);
     }
 
+    /// A guide's page written to the preview's own folder with its artwork's tuner beside it, and one of them opened in the
+    /// browser. The last few have a folder each, so a later one never takes the tuner an open page links to.
+    fn show_guide(&mut self, system: &mut dyn System, html: &str, finish: Option<&str>, tuner: bool) {
+        const FOLDER: &str = "guide-preview";
+        const KEPT: usize = 8;
+        let Some(root) = self.app.folder.clone() else {
+            self.app.note("This window keeps nothing, so there is no page to open");
+            return;
+        };
+        let folder = format!("{FOLDER}/{}", self.guides % KEPT);
+        self.guides += 1;
+        let (page, studio) = (format!("{folder}/guide.html"), format!("{folder}/tuner.html"));
+        let written = root.create_dir(&folder).and_then(|()| root.write(&page, html.as_bytes()));
+        let written = written.and_then(|()| finish.map_or(Ok(()), |finish| root.write(&studio, finish.as_bytes())));
+        let opened = if tuner && finish.is_some() { &studio } else { &page };
+        let shown = written.map_err(|why| why.to_string()).and_then(|()| system.show(&root, opened));
+        if let Err(why) = shown {
+            self.app.note(format!("The guide could not be opened: {why}"));
+        }
+    }
+
     /// How a dialog ended: the file opened made the builder's deck or a card's picture, or the one written said so.
     pub fn answered(&mut self, answer: Answer) {
         self.dialog = false;
+        // Whoever closed it is there.
+        self.app.ambient.input(self.now());
         match answer {
             Answer::Closed => return,
             Answer::Opened(_, name, Err(why)) => self.app.note(format!("{name} could not be read: {why}")),
@@ -252,6 +346,9 @@ impl Host {
             }
             Answer::Opened(Opens::Picture, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),
+            Answer::Opened(Opens::Art | Opens::Findings, name, Ok(bytes)) => {
+                self.app.with(|books: &mut Books, _| books.picked = Some((name, bytes)));
+            }
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
             Answer::Saved(Saves::Picture(0) | Saves::Document, name, Ok(())) => self.app.note(format!("Saved {name}")),
             Answer::Saved(Saves::Picture(missing), name, Ok(())) => {

@@ -17,6 +17,10 @@ import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -27,6 +31,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -301,5 +306,50 @@ class WireTest {
         val messages = OpenAiWire.messages("", history)
         assertEquals(2, messages.size, messages.toString())
         assertTrue("null" !in messages.toString(), messages.toString())
+    }
+
+    private fun finished(vararg lines: String) = OpenAiStream().let { s -> lines.forEach { s.line(it) }; assertIs<BackendEvent.Finished>(s.finish()) }
+
+    /** A connection closed half way: no `[DONE]` came, and no reason to have finished. */
+    @Test
+    fun anAnswerCutOffHalfWayIsNotTakenAsWhole() {
+        val half = """data: {"choices":[{"delta":{"content":"Half an ans"}}]}"""
+        assertEquals(StopReason.MAX_TOKENS, finished(half).stop)
+        assertEquals(StopReason.END, finished(half, "data: [DONE]").stop)
+        assertEquals(StopReason.END, finished(half, """data: {"choices":[{"finish_reason":"stop","delta":{}}]}""").stop)
+    }
+
+    @Test
+    fun aCallCutOffBeforeItsArgumentsIsNotRunWithNone() {
+        fun call(at: Int, name: String) = """data: {"choices":[{"delta":{"tool_calls":[{"index":$at,"id":"c$at","function":{"name":"$name","arguments":""}}]}}]}"""
+        fun broken(vararg lines: String) = finished(*lines).turn!!.toolUses.map { OpenAiStream.BROKEN_ARGS in it.input }
+        val length = """data: {"choices":[{"finish_reason":"length","delta":{}}]}"""
+        // The one before it was over when the next began.
+        assertEquals(listOf(false, true), broken(call(0, "app_state"), call(1, "undo")))
+        assertEquals(listOf(true), broken(call(0, "undo"), length, "data: [DONE]"))
+        assertEquals(listOf(false), broken(call(0, "undo"), "data: [DONE]"))
+        assertEquals(listOf(false), broken(call(0, "undo"), """data: {"choices":[{"finish_reason":"tool_calls","delta":{}}]}"""))
+    }
+
+    /** A server that keeps the connection open after its last word held the answer back for ten minutes, then lost it. */
+    @Test
+    fun anAnswerEndsAtItsLastWordThoughTheConnectionStaysOpen() = runBlocking {
+        val open = ByteChannel(autoFlush = true)
+        open.writeStringUtf8("data: {\"choices\":[{\"finish_reason\":\"stop\",\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: [DONE]\n\n")
+        val engine = MockEngine { respond(open, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/event-stream")) }
+        val backend = OpenAiChatBackend(HttpClientFactory.create(engine), OpenAiEndpoint("https://example.test/v1"))
+        val events = withTimeout(20_000) { backend.turn(TurnRequest("s", listOf(ChatTurn.user("x")), emptyList())).toList() }
+        assertEquals("Hello", assertIs<BackendEvent.Finished>(events.last()).turn!!.text)
+    }
+
+    /** A name counted from the start at each launch stood twice in a conversation carried on after a restart. */
+    @Test
+    fun aCallThatCameWithoutANameIsNamedOnceForGood() {
+        val line = """data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"app_state","arguments":"{}"}}]}}]}"""
+        val ids = List(50) { finished(line, "data: [DONE]").turn!!.toolUses.single().id }
+        assertEquals(50, ids.toSet().size)
+        assertTrue(ids.all { Regex("[A-Za-z0-9_-]{1,40}").matches(it) }, ids.first())
+        assertNotEquals(OpenAiStream.callId("a", 1), OpenAiStream.callId("b", 1))
+        assertTrue(ids.none { it == "call_1" })
     }
 }

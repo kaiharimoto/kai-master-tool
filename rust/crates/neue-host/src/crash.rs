@@ -25,7 +25,7 @@ use neue_pages::menus::Ask;
 use neue_pages::shell::Note;
 use neue_profile::DataRoot;
 
-use crate::log;
+use crate::{crash_report, log};
 
 /// What the app was in the middle of, for a crash's entry (`CrashScene`): the page in view and what ran. A crash's
 /// handler asks it on a thread of its own and waits at most [`CrashScene::WAIT`].
@@ -269,16 +269,17 @@ pub fn loop_trace(root: &DataRoot, last: Option<&crash_journal::LastRun>) -> Opt
     Some(if kotlin::is_blank(&newest.trace) { newest.headline } else { newest.trace })
 }
 
-/// `crashNote(trace)`: the note a crash last time leaves, its headline said, with the trace to copy.
+/// `crashNote(trace)`: the note a crash last time leaves, its headline said, with a report to copy. Kotlin copies the trace
+/// itself; what is copied here is what somebody may be sent ([`crash_report`]), and the whole trace stays in its file.
 pub fn note(trace: &str) -> Note {
     let mut words = kotlin::lines(trace).into_iter().map(kotlin::trim).filter(|line| !line.is_empty());
     let headline = words.nth(1).map_or_else(|| "an error".to_string(), |line| take_units(line, 160));
     let said = format!(
         "Neue closed after an error last time: {headline}. The trace is in last-crash.txt and the crash journal."
     );
-    let trace = trace.to_string();
-    Note::new(said).lasting(20_000).with("Copy trace", move |app| {
-        app.asked.push(Ask::Copy { text: trace.clone(), said: String::new() });
+    let report = crash_report::named(trace);
+    Note::new(said).lasting(20_000).with("Copy report", move |app| {
+        app.asked.push(Ask::Copy { text: report.clone(), said: String::new() });
     })
 }
 

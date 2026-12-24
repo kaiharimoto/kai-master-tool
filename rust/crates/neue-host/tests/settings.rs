@@ -10,7 +10,7 @@ use neue_core::data::pool_sync::PoolCheck;
 use neue_core::input::desk_shortcuts::{self, DeskAction};
 use neue_core::stored::generated::{PrepDoc, PrepProfile, WindowBounds};
 use neue_host::pool::Ended;
-use neue_host::{Host, builder, crash, seed};
+use neue_host::{Host, builder, crash, crash_report, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
@@ -124,7 +124,7 @@ fn the_pool_is_asked_after_and_fetched_from_settings_and_how_it_went_is_told_the
 }
 
 #[test]
-fn a_crash_last_time_is_said_in_a_note_with_its_trace_to_copy() {
+fn a_crash_last_time_is_said_in_a_note_with_a_report_to_copy() {
     let (_dir, root) = root();
     let mut host = open(&root);
     let long = format!("{}\u{1f0cf}", "x".repeat(159));
@@ -135,12 +135,15 @@ fn a_crash_last_time_is_said_in_a_note_with_its_trace_to_copy() {
     // A pair cut in half is no letter: what fits before it is said.
     assert!(said.contains(&"x".repeat(159)) && !said.contains("and more"), "{said}");
     assert!(said.starts_with("Neue closed after an error last time: x") && said.contains("last-crash.txt"), "{said}");
-    let copy = page.iter().find(|r| r.value == "Copy trace").expect("its action").bounds;
+    let copy = page.iter().find(|r| r.value == "Copy report").expect("its action").bounds;
     let (x, y) = (copy.x as f32 + 4.0, copy.y as f32 + 4.0);
     host.dispatch(Input::Pressed(x, y, neue_pages::desk::Button::Primary, false));
     host.dispatch(Input::Released(x, y, neue_pages::desk::Button::Primary));
     let copied = host.take_window_asks();
-    assert!(matches!(&copied[..], [Ask::Copy { text, said }] if *text == trace && said.is_empty()), "{copied:?}");
+    assert!(
+        matches!(&copied[..], [Ask::Copy { text, said }] if *text == crash_report::named(&trace) && !text.contains("xx") && said.is_empty()),
+        "{copied:?}"
+    );
     assert!(!says(&mut host, "closed after an error"), "and the note goes");
     host.app.notes.say(crash::note("only one line"));
     host.invalidate();

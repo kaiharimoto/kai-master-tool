@@ -572,7 +572,7 @@ fn records(app: &App) -> Vec<Record> {
 
 /// The `.json` files of one of the preview's own folders, by their names, and what each says; one that cannot be read is
 /// passed by.
-pub(crate) fn files(app: &App, dir: &str) -> Vec<(String, String)> {
+pub fn files(app: &App, dir: &str) -> Vec<(String, String)> {
     let Some(root) = &app.folder else { return Vec::new() };
     let mut names = root.files(dir).unwrap_or_default();
     names.sort();

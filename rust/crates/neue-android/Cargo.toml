@@ -14,6 +14,7 @@ repository.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+neue-ai = { workspace = true }
 neue-core = { workspace = true }
 neue-host = { workspace = true }
 neue-kit = { workspace = true }
@@ -42,6 +43,7 @@ libc = "0.2"
 neue-net = { workspace = true }
 
 [dev-dependencies]
+neue-net = { workspace = true }
 neue-profile = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
 

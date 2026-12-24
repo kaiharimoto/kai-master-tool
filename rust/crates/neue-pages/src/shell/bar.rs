@@ -13,6 +13,7 @@ use super::app::App;
 use super::page::{Bar, Claim, Page, PageId, Room};
 use super::palette::keys;
 use super::{FULL, MORE, PLACE, UPDATE, WORK};
+use crate::operator;
 
 /// The window's widths, in dp, under which the bar says less (`narrow`), and stands closer (`tight`).
 const NARROW: f32 = 1500.0;
@@ -92,6 +93,7 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
         after.push(kit.action(&words, UPDATES).pressing(press));
     }
     gap(&mut after);
+    after.extend(operator::badge(kit, app));
     // Ai's badge stands here once it is brought over (R7.8).
     if switches {
         // The arrow points out of the window, and back into it once it fills the screen.

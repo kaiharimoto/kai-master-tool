@@ -24,6 +24,8 @@
 #![deny(clippy::as_conversions)]
 
 pub mod ai;
+pub mod audio;
+pub mod background;
 pub mod backup;
 pub mod board;
 pub mod cards;
@@ -46,6 +48,7 @@ pub mod motion;
 pub mod offline;
 pub mod operator;
 pub mod pdf;
+pub mod perf;
 pub mod prep;
 pub mod present;
 pub mod remote;

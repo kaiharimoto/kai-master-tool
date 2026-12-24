@@ -210,8 +210,7 @@ pub const PRUNE_KEEP: usize = 6;
 /// `AgentLoop.TOGETHER`: the most calls of one round run at the same time.
 pub const TOGETHER: usize = 4;
 /// `AgentLoop.CUT_ANSWER`.
-pub const CUT_ANSWER: &str =
-    "The answer was cut off at the model's length limit: it is not complete. Say \u{201c}go on\u{201d} for the rest.";
+pub const CUT_ANSWER: &str = "The answer was cut off, at the model's length limit or by the connection: it is not complete. Say \u{201c}go on\u{201d} for the rest.";
 /// `AgentLoop.CUT_CALLS`.
 pub const CUT_CALLS: &str = "The answer was cut off at the model's length limit while asking for tools: they were not run. Say \u{201c}go on\u{201d} to try again.";
 
@@ -397,7 +396,7 @@ impl AgentLoop {
             }
             let calls: Vec<ToolUse> =
                 turn.as_ref().map(|t| t.tool_uses().into_iter().cloned().collect()).unwrap_or_default();
-            // Cut off at the model's length limit: said, so a cut answer never passes for a whole one.
+            // Cut off, at the model's length limit or by the connection: said, so a cut answer never passes for a whole one.
             if stop == StopReason::MaxTokens && !own_loop {
                 emit(AgentEvent::Notice(if calls.is_empty() { CUT_ANSWER } else { CUT_CALLS }.to_string()))?;
             }
