@@ -476,12 +476,28 @@ fun AiState.keepReview() {
 }
 
 /**
+ * [does], a click's own write; one refused because the file could not be read ([UnreadableFile]) is said in a note, and the
+ * app carries on. Whether it was done.
+ */
+internal inline fun AiState.orSaid(does: () -> Unit): Boolean = try {
+    does()
+    true
+} catch (e: UnreadableFile) {
+    h.neue.note = com.kaiharimoto.neue.Note(e.message.orEmpty(), lastsMs = 10_000)
+    false
+}
+
+/** Whether [path] is there and cannot be read, which is then said: an undo would take it for empty, and take it away. */
+private fun AiState.outOfReach(path: String): Boolean = files.unreadable(path).also { if (it) orSaid { throw UnreadableFile(path) } }
+
+/**
  * One entry of the review put back (Phase W, W.1b): an entry [added] taken out of [path], or a removed one returned, and
  * nothing else in the file touched. The review lists it no longer, so Undo all never puts it back twice. Memory files and
  * the reader's guide, a chapter at a time ([BookReview.revert], 2026-12-08); a skill is not made of entries.
  */
 fun AiState.undoEntry(path: String, entry: String, added: Boolean) {
     if (!entryWise(path)) return
+    if (outOfReach(path)) return
     val text = if (isBook(path)) {
         BookReview.revert(reviewBefore[path], files.read(path), entry, added)
     } else {
@@ -511,6 +527,8 @@ private fun isBook(path: String) = path.endsWith(".book.json")
 fun AiState.undoReview() {
     val listed = review.orEmpty()
     val changed = listed.map { it.path }.distinct()
+    // All of them or none: one that cannot be read is not an empty one, and the review waits to be undone whole.
+    if (changed.any(::outOfReach)) return
     changed.forEach { path ->
         if (isBook(path)) {
             // A chapter at a time, as Undo on each would: a chapter someone else wrote meanwhile stays.
@@ -587,7 +605,7 @@ internal fun AiState.reflect(finished: AiSession) {
             val n = MemoryReview.count(changes)
             h.neue.note = com.kaiharimoto.neue.Note("$name remembered $n thing${if (n == 1) "" else "s"} from that conversation", "Undo", lastsMs = 10_000) {
                 // Its own entries taken back, one by one: never a whole file put back, never a waiting review touched.
-                changes.forEach { c -> MemoryReview.revert(files.read(c.path), c)?.let { files.write(c.path, it) } ?: files.delete(c.path) }
+                if (changes.none { outOfReach(it.path) }) changes.forEach { c -> MemoryReview.revert(files.read(c.path), c)?.let { files.write(c.path, it) } ?: files.delete(c.path) }
             }
         }
     }
@@ -608,8 +626,8 @@ fun AiState.foldIntoWeb(deckId: String, deckName: String, webId: String) {
     val deck = AiMemory.parse(deckNotes)
     if (deck.entries.isEmpty()) return
     val webName = h.webs.library.byId(webId)?.name ?: "the web"
-    val web = files.memory(MemoryKind.WEB, webId, webName)
-    files.save(MemoryKind.WEB, webId, AiMemory.fold(web, deck, deckName))
+    // The web's notes out of reach: the deck has joined it all the same, and its own notes stay where they are.
+    orSaid { files.save(MemoryKind.WEB, webId, AiMemory.fold(files.memoryToChange(MemoryKind.WEB, webId, webName), deck, deckName)) }
 }
 
 /**

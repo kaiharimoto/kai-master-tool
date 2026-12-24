@@ -20,6 +20,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
 import com.kaiharimoto.neue.ai.AiCodeTools
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.UnreadableFile
 import com.kaiharimoto.neue.ai.BookLocks
 import com.kaiharimoto.neue.ai.bookChanged
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -228,6 +229,7 @@ class CrewReviews(private val ai: AiState) {
         val w = all.firstOrNull { it.n == n && it.pending } ?: return@synchronized "That write is decided already."
         // Later writes to the same file go first: an undo takes back one write, as it was made.
         if (all.any { CrewReview.after(w, it) }) return@synchronized "A later write to the same place waits: decide it first."
+        if (ai.files.unreadable(w.path)) return@synchronized UnreadableFile(w.path).message
         val now = ai.files.read(w.path)
         val refused: String? = when (w.kind) {
             CrewWrite.MEMORY -> {

@@ -55,7 +55,8 @@ internal fun AiState.playbook(deckId: String): Playbook? {
 }
 
 /** [deckId]'s playbook as stored, every check as kept: what a write starts from (never the read view above). */
-internal fun AiState.playbookStored(deckId: String): Playbook? = PlaybookCodec.read(files.read(PlaybookPaths.of(deckId)), deckId)
+internal fun AiState.playbookStored(deckId: String): Playbook? =
+    PlaybookPaths.of(deckId).takeIf { !files.unreadable(it) }?.let { PlaybookCodec.read(files.read(it), deckId) }
 
 /**
  * The learning tools (mastery, 1.1.43, `LearnTools`): the deck's playbook searched, read and written, and every course
@@ -125,7 +126,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     internal fun save(book: Playbook) {
         files.write(PlaybookPaths.of(book.deckId), PlaybookCodec.write(book))
         // The playbook in words beside it: what the Library shows the person, and what `recall` searches.
-        files.write(PlaybookPaths.of(book.deckId).removeSuffix(".json") + ".md", words(book))
+        files.write(PlaybookPaths.of(book.deckId).removeSuffix(".json") + ".md", words(book), whole = true)
     }
 
     /**

@@ -30,6 +30,9 @@ fun AiState.keepProposal(p: Proposal) {
     proposalsRevision++
 }
 
+/** The person's answer to [p], kept; one that could not be is said in a note, its card as it was. */
+fun AiState.answerProposal(p: Proposal) = orSaid { keepProposal(p) }
+
 /** Every deck's proposals, read now (G2.3: the suggestions scored across them all). */
 fun AiState.allProposals(): List<Proposal> =
     files.file(ProposalPaths.FOLDER).listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") }

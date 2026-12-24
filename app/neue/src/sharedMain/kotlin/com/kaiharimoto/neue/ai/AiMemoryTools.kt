@@ -124,6 +124,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
      * was, keeps that number's proof. A failure is the refusal, in words for Ai.
      */
     private suspend fun proveGuide(deckId: String, before: List<String>, after: List<String>, replaced: String?, study: StudyRun? = null, agent: List<ChatTurn>? = null): Result<List<Proven>> = runCatching {
+        if (ai.files.unreadable(Ledger.path(deckId))) throw UnreadableFile(Ledger.path(deckId))
         val was = Ledger.read(ai.files.read(Ledger.path(deckId)))
         // The guide's own deck's print, open in the builder or not (the review of 7e31419e): a proof made off the builder's
         // deck — a pinned Fine Tuning run, a study — must still go stale when that deck changes.
@@ -170,7 +171,8 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         val (kind, id, name) = pinnedTarget ?: memoryTarget(scope, study = study) ?: return fail(
             if (scope == "web") "No web is in scope: the open deck is in no web, and none is on screen." else "Save the deck first; a deck never saved has no notes or guide yet.",
         )
-        val doc = ai.files.memory(kind, id, name)
+        // A file that is there and cannot be read is not an empty one: nothing is written over it (B428).
+        val doc = try { ai.files.memoryToChange(kind, id, name) } catch (e: UnreadableFile) { return fail(e.message.orEmpty()) }
         val inWebForDeck = scope == "deck" && kind == MemoryKind.WEB
         val entry = text?.let { if (inWebForDeck && !it.startsWith("[")) "[${state.deckName}] $it" else it }
         val write = when (action) {
@@ -228,7 +230,11 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
      */
     private suspend fun memoryRead(scope: String, id: String?, query: String?, label: String?, from: Int?, count: Int?, study: StudyRun? = null): MetaAnswer {
         val (kind, fid, name) = memoryTarget(scope, id, study) ?: return fail("Nothing in scope for $scope.")
-        val doc = withContext(Dispatchers.IO) { ai.files.memory(kind, fid, name) }
+        val doc = try {
+            withContext(Dispatchers.IO) { ai.files.memoryToChange(kind, fid, name) }
+        } catch (e: UnreadableFile) {
+            return fail("${e.message} Never take it for empty.")
+        }
         val title = doc.preamble.firstOrNull { it.startsWith("# ") }?.removePrefix("# ")?.trim() ?: AiMemory.title(kind, name)
         val text = withContext(Dispatchers.Default) { MemoryQuery.read(doc, title, query, label, from, count) }
         val how = when {
