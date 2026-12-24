@@ -38,5 +38,8 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
   first will show whether Anthropic takes the block back without its `trigger`.
 - **Checks of these.** `:neue:jvmTest` whole (694) and the Android compile, on all of it. `:core:jvmTest` whole, before B425 alone; `WireTest` after it. 75 of 75 wrong ports of `ai-wire` and
   `html-text`. The takeover and the overload against a server of the test's own, on both of Anthropic's wires.
+- **Android's SDK on this machine is not to be used.** `studio-setup.sh` was run here on 23 December and recorded its
+  licence as accepted, which only kai may do. Every `:neue` run above, to `4003b803`, was made with it and stands. From
+  then on `:neue` and the Android build come from CI, started by the lead; `:core` and Rust go on here.
 - **Next:** R6.7b as it grows.
 - **Decided:** Kotlin's own faults are listed and copied, not mended, but for those the lead asked for.
