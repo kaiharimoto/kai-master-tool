@@ -28,6 +28,9 @@ pub struct DeckGroups {
     pub fitted: Vec<CardId>,
 }
 
+/// The order colours are given in: green, cyan, violet and magenta before red and amber, which read as faults.
+const COLORS: [i32; 6] = [2, 3, 4, 5, 0, 1];
+
 impl DeckGroups {
     /// `isEmpty`: no group and no card in one.
     #[must_use]
@@ -51,6 +54,87 @@ impl DeckGroups {
     #[must_use]
     pub fn group_of(&self, id: CardId) -> Option<&str> {
         self.assigned(id).filter(|group| self.groups.iter().any(|g| g.id == *group))
+    }
+
+    /// `byId`.
+    #[must_use]
+    pub fn by_id(&self, id: &str) -> Option<&DeckGroup> {
+        self.groups.iter().find(|g| g.id == id)
+    }
+
+    /// `upsert`: `group` in the place of the one with its id, at the end of the stored order.
+    #[must_use]
+    pub fn upsert(&self, group: DeckGroup) -> Self {
+        let mut out = self.clone();
+        out.groups.retain(|g| g.id != group.id);
+        out.groups.push(group);
+        out
+    }
+
+    /// `remove`: the group gone and its cards free; and the Fitted order with it, which Kotlin does not carry over.
+    #[must_use]
+    pub fn remove(&self, id: &str) -> Self {
+        let groups = self.groups.iter().filter(|g| g.id != id).cloned().collect();
+        let assignments = self.assignments.iter().filter(|(_, group)| group != id).cloned().collect();
+        Self { groups, assignments, fitted: Vec::new() }
+    }
+
+    /// `reorder`: the group moved to `to` among the others as they are shown, all of them numbered anew.
+    #[must_use]
+    pub fn reorder(&self, id: &str, to: i32) -> Self {
+        let mut groups: Vec<DeckGroup> = self.ordered().into_iter().cloned().collect();
+        let Some(from) = groups.iter().position(|g| g.id == id) else { return self.clone() };
+        let moved = groups.remove(from);
+        groups.insert(usize::try_from(to).unwrap_or(0).min(groups.len()), moved);
+        for (at, group) in (0..).zip(&mut groups) {
+            group.order = at;
+        }
+        Self { groups, ..self.clone() }
+    }
+
+    /// `nextColor` of six: the least used, those that mean nothing elsewhere first.
+    #[must_use]
+    pub fn next_color(&self) -> i32 {
+        let used = |color: i32| self.groups.iter().filter(|g| g.color == color).count();
+        COLORS.into_iter().min_by_key(|color| used(*color)).unwrap_or(0)
+    }
+
+    /// `assign`: `id` in `group`, or in none; one that is not there changes nothing.
+    pub(super) fn assign(&mut self, id: CardId, group: Option<&str>) {
+        let given = self.assignments.iter().position(|(card, _)| *card == id);
+        match (group, given) {
+            (None, Some(at)) => drop(self.assignments.remove(at)),
+            (Some(group), given) if self.by_id(group).is_some() => match given {
+                // As a map: a card given again keeps its place.
+                Some(at) => self.assignments[at].1 = group.to_string(),
+                None => self.assignments.push((id, group.to_string())),
+            },
+            _ => {}
+        }
+    }
+
+    /// `assignCard`: `id` in `group` (in none, for none) with every other printing of its card among `ids` and those
+    /// already given, so a card leaves a group whole.
+    #[must_use]
+    pub fn assign_card(
+        &self,
+        id: CardId,
+        group: Option<&str>,
+        ids: &[CardId],
+        canonical: impl Fn(CardId) -> CardId,
+    ) -> Self {
+        let card = canonical(id);
+        let given: Vec<CardId> = self.assignments.iter().map(|(card, _)| *card).collect();
+        let mut out = self.clone();
+        let mut done: Vec<CardId> = Vec::new();
+        let others = ids.iter().chain(&given).copied().filter(|other| canonical(*other) == card);
+        for printing in std::iter::once(id).chain(others) {
+            if !done.contains(&printing) {
+                out.assign(printing, group);
+                done.push(printing);
+            }
+        }
+        out
     }
 
     /// `projectedOnto`: the assignments spread over every printing in `ids`: one with none of its own takes the one its card

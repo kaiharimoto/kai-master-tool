@@ -39,7 +39,7 @@ pub(super) fn plan(sheet: &Sheet<'_>, width: i32) -> Node {
         } else {
             "Link this matchup to a decklist (Link a decklist, beside its name) to see how it sides against you."
         };
-        let mut parts = vec![kit.label("How they side against you", false), kit.words(line, false, true)];
+        let mut parts = vec![kit.section("How they side against you"), kit.words(line, false, true)];
         parts.extend(drafted(sheet, width - 2 * pad));
         parts
     };

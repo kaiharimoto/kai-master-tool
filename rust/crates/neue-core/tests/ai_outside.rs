@@ -611,3 +611,117 @@ fn an_events_budget_is_shared_and_a_trend_is_presence_in_two_windows() {
     assert!(low < -50.0 && high > -50.0 && high < 0.0 && row.moved(), "{low}..{high}");
     assert_eq!(trend.banlists, ["2026-09-01"], "only the list between the windows is marked");
 }
+
+/// `HtmlTextTest.duckDuckGoResults`, on a page of our own in the shape of its fixture: an advertisement first, then
+/// results through the redirect, one address twice, and what is said of each in a link and in a `div`.
+#[test]
+fn a_searchs_page_is_read_without_its_advertisements() {
+    use neue_core::ai::web::search_results;
+    let page = r#"<a name="top"></a><div class="result result--ad "><a class="result__a" href="https://duckduckgo.com/y.js?ad_domain=example.org">Buy Newts</a></div>
+<div class="result"><h2><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fpond%2Dnewt&amp;rut=6a4f">Pond Newt - a guide</a></h2>
+<a class="result__snippet" href="//x">&quot;<b>Pond</b> Newt&quot; is a Level 1 monster&hellip;</a></div>
+<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fpond%2Dnewt&amp;rut=ffff">Pond Newt (again)</a></div>
+<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.net%2Fdeck%3Fsort%3Dnew%26page%3D2">Newts &amp; Combos</a>
+<div class="result__snippet">The <b>Newt</b> engine&#39;s best extenders &#x2014; updated daily.</div></div>"#;
+    let hits = search_results::duck_duck_go(page, 8);
+    let said: Vec<[&str; 3]> = hits.iter().map(|h| [&*h.title, &*h.url, &*h.snippet]).collect();
+    assert_eq!(
+        said,
+        [
+            ["Pond Newt - a guide", "https://example.org/pond-newt", "\"Pond Newt\" is a Level 1 monster\u{2026}"],
+            [
+                "Newts & Combos",
+                "https://example.net/deck?sort=new&page=2",
+                "The Newt engine's best extenders \u{2014} updated daily."
+            ],
+        ]
+    );
+    assert_eq!(search_results::duck_duck_go(page, 1).len(), 1);
+    assert!(!search_results::blocked(page));
+}
+
+/// `HtmlTextTest.duckDuckGoChallengeIsBlockedNotEmpty`.
+#[test]
+fn a_challenge_is_told_from_a_search_that_found_nothing() {
+    use neue_core::ai::web::search_results;
+    let page = r#"<a name="top"></a><form action="//duckduckgo.com/anomaly.js?q=x"><div class="anomaly-modal__mask"></div></form>"#;
+    assert!(search_results::duck_duck_go(page, 8).is_empty() && search_results::blocked(page));
+}
+
+/// `HtmlTextTest.percentDecoding`.
+#[test]
+fn percent_decoding() {
+    use neue_core::ai::web::search_results::{percent_decode, resolve};
+    assert_eq!(percent_decode("https%3A%2F%2Fa.b%2Fc%20d%3Fe%3Df%26g"), "https://a.b/c d?e=f&g");
+    assert_eq!(percent_decode("%E8%9B%87%E7%9C%BC"), "\u{86c7}\u{773c}");
+    assert_eq!(percent_decode("100% a+b %zz"), "100% a+b %zz");
+    let through = "//duckduckgo.com/l/?uddg=https%3A%2F%2Fx.org%2Fp&amp;rut=1";
+    assert_eq!(resolve(through).as_deref(), Some("https://x.org/p"));
+    assert_eq!(resolve("//x.org/p").as_deref(), Some("https://x.org/p"));
+    assert_eq!(resolve("/html/?q=next"), None);
+}
+
+/// One save is written at a time: a second is not handed out while the first is on its way, and what was put meanwhile is
+/// the newest when it is.
+#[test]
+fn a_save_waits_for_the_one_being_written() {
+    let mut w = LatestWrites::default();
+    assert!(w.put("a", 1));
+    assert_eq!(w.take_next(), Some(("a", 1)));
+    assert!(!w.put("b", 2) && !w.put("a", 3) && !w.put("a", 4));
+    assert_eq!(w.take_next(), None);
+    w.written();
+    assert_eq!([w.take_next(), w.take_next()], [Some(("b", 2)), None]);
+    w.written();
+    assert_eq!(w.take_next(), Some(("a", 4)));
+    w.written();
+    assert!(w.settled() && w.take_next().is_none());
+}
+
+/// `HtmlTextTest.scriptsStylesAndCommentsAreDropped`.
+#[test]
+fn scripts_styles_and_comments_are_dropped() {
+    use neue_core::ai::web::html_text;
+    let html = r#"<html><head><title>Rulings &amp; more</title><style>body { color: red }</style>
+<script>var x = "<p>not text</p>";</script></head>
+<body><header>Site</header><!-- a comment <p>hidden</p> -->
+<script type="text/javascript">
+  document.write('<div>gone</div>');
+</script>
+<noscript>Enable JavaScript</noscript>
+<svg viewBox="0 0 10 10"><title>icon</title><path d="M0 0"/></svg>
+<p>Kept.</p></body></html>"#;
+    assert_eq!(html_text::text(html, 12_000), "Rulings & more\n\nSite\n\nKept.");
+}
+
+/// `HtmlTextTest.listsHeadingsAndTables`, `titleIsReadOrNull` and `brokenMarkupNeverThrows`.
+#[test]
+fn a_page_keeps_its_shape_and_its_title() {
+    use neue_core::ai::web::html_text::{text, title};
+    const MOST: usize = 12_000;
+    let html = "<body>\n<h1>Pond</h1>\n<p>A   theme of\n   Level 1 monsters.<br>Second line.</p>\n<h2>Key <em>cards</em></h2>\n<ul>\n  <li>Pond Newt</li>\n  <li><a href=\"/oak\">Pond Heron</a></li>\n</ul>\n<h3>Ratios</h3>\n<table>\n  <tr><th>Card</th><th>Copies</th></tr>\n  <tr><td>Newt</td><td>3</td></tr>\n</table>\n<h4>Small heading</h4>\n<div>Footer</div>\n</body>";
+    let wanted = "# Pond\n\nA theme of Level 1 monsters.\nSecond line.\n\n## Key cards\n\n- Pond Newt\n- Pond Heron\n\n### Ratios\n\nCard | Copies\nNewt | 3\n\nSmall heading\n\nFooter";
+    assert_eq!(text(html, MOST), wanted);
+    let named = title("<head><title>\n  Pond &mdash; a wiki\n</title></head>");
+    assert_eq!(named.as_deref(), Some("Pond \u{2014} a wiki"));
+    assert_eq!([title("<p>No title</p>"), title("<title>  </title>")], [None, None]);
+    assert_eq!(text("<title>Deck</title><h1>Deck</h1><p>Body</p>", MOST), "# Deck\n\nBody");
+    assert_eq!(text("a < b <i>and</i> c", MOST), "a < b and c");
+    assert_eq!(text("<p>open<script>never closed", MOST), "open");
+    assert_eq!(text("<div class=\"a>b\">x</div", MOST), "x");
+}
+
+/// `HtmlTextTest.longPagesKeepHeadAndTail`.
+#[test]
+fn a_long_page_keeps_its_head_and_its_tail() {
+    use neue_core::ai::web::html_text::text;
+    let words = (1..=3000).map(|n| format!("word{n}")).collect::<Vec<_>>().join(" ");
+    let said = text(&format!("<p>{words}</p>"), 2000);
+    assert!(said.chars().count() <= 2000 && said.starts_with("word1 word2 ") && said.ends_with("word3000"));
+    let (head, rest) = said.split_once("\n\n[\u{2026} ").expect("a mark");
+    let (cut, tail) = rest.split_once(" characters cut \u{2026}]\n\n").expect("a mark");
+    assert!(head.split(' ').chain(tail.split(' ')).all(|w| w[4..].parse::<u32>().is_ok()), "every word is whole");
+    assert_eq!(words.len() - cut.parse::<usize>().expect("a count"), head.len() + tail.len());
+    assert!((200..=300).contains(&tail.len()));
+    assert_eq!(text("<p>short</p>", 2000), "short");
+}

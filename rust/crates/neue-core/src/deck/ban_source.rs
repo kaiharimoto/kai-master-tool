@@ -2,8 +2,8 @@
 
 use crate::model::card::{BanStatus, Card, Format};
 
-/// `BanSource`: a card's status on some list.
-pub trait BanSource {
+/// `BanSource`: a card's status on some list, read on whichever thread searches the pool.
+pub trait BanSource: Send + Sync {
     /// The card's status.
     fn status_of(&self, card: &Card) -> BanStatus;
 

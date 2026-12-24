@@ -1,0 +1,113 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "open": "desk",
+ "desk": {
+  "feed": {
+   "questions": [],
+   "reviews": [],
+   "crews": [],
+   "profiles": [],
+   "schedules": [],
+   "deck": "made-up",
+   "deckName": "Paper lanterns",
+   "swarm": {
+    "campaigns": [
+     {
+      "id": "c1",
+      "name": "Paper lanterns",
+      "deck": "made-up",
+      "state": "running",
+      "running": 2,
+      "queued": 3,
+      "waiting": 4,
+      "held": 1,
+      "spot": [
+       2
+      ],
+      "spend": "Today: $3.5 of your $150 line",
+      "counts": {
+       "kept": 7,
+       "undone": 2
+      },
+      "targets": [
+       {
+        "id": "goal",
+        "words": "How the deck opens"
+       },
+       {
+        "id": "side",
+        "words": "What to side against tin"
+       }
+      ]
+     },
+     {
+      "id": "c2",
+      "name": "Tin kettles",
+      "deck": "other",
+      "state": "paused"
+     }
+    ],
+    "journal": [
+     {
+      "campaign": "c1",
+      "n": 1,
+      "title": "One lantern opens the whole board",
+      "outcome": "kept",
+      "by": "the advisor",
+      "sure": 4,
+      "reasons": [
+       "The line runs to its end."
+      ]
+     },
+     {
+      "campaign": "c1",
+      "n": 2,
+      "title": "Always open on the bell",
+      "outcome": "undone",
+      "by": "the advisor",
+      "sure": 2,
+      "outside": true
+     },
+     {
+      "campaign": "c1",
+      "n": 3,
+      "title": "The kettle after the lantern",
+      "outcome": "held",
+      "by": "the advisor",
+      "sameModel": true,
+      "reasons": [
+       "Two entries say the opposite.",
+       "It names no board."
+      ]
+     }
+    ],
+    "drafts": [
+     {
+      "campaign": "c1",
+      "draft": "d9",
+      "title": "Against tin, going second",
+      "outcome": "waiting"
+     }
+    ],
+    "classes": [
+     {
+      "cls": "line",
+      "words": "Lines are waiting for you: three were turned in a row.",
+      "paused": true,
+      "campaign": "c1"
+     }
+    ],
+    "orders": [
+     "Paper first"
+    ]
+   }
+  },
+  "note": "Done."
+ }
+}

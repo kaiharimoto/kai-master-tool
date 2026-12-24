@@ -75,12 +75,12 @@ pub const SHOTS: &[Shot] = &[
     desk("menu"),
     desk("dialog"),
     desk("dialog-dark"),
-    Shot { name: "narrow", size: (860, 720), density: 1.0, touch: false, judged: &[[0, 0, 860, 48]], behind: None },
-    finger("phone", (1080, 2400), 2.625, &[[0, 0, 1080, 126], [0, 2253, 1080, 2400]]),
+    Shot { name: "narrow", size: (860, 720), density: 1.0, touch: false, judged: &[[0, 0, 860, 720]], behind: None },
+    finger("phone", (1080, 2400), 2.625, &[[0, 0, 1080, 2400]]),
     Shot { behind: Some("phone"), ..finger("phone-menu", (1080, 2400), 2.625, &[[198, 0, 1080, 2400]]) },
-    finger("phone-lying", (2400, 1080), 2.625, &[[0, 0, 2400, 126], [0, 126, 147, 1080]]),
-    finger("phone-360", (720, 1560), 2.0, &[[0, 0, 720, 96], [0, 1448, 720, 1560]]),
-    finger("tablet", (2560, 1600), 2.0, &[[0, 0, 2560, 96], [0, 96, 112, 1600]]),
+    finger("phone-lying", (2400, 1080), 2.625, &[[0, 0, 2400, 1080]]),
+    finger("phone-360", (720, 1560), 2.0, &[[0, 0, 720, 1560]]),
+    finger("tablet", (2560, 1600), 2.0, &[[0, 0, 2560, 1600]]),
     Shot { behind: Some("tablet"), ..finger("tablet-help", (2560, 1600), 2.0, &[[336, 145, 2224, 1456]]) },
 ];
 
@@ -127,7 +127,7 @@ impl Shot {
 
     /// The window in the shot's state.
     pub fn framed(&self) -> Framed {
-        let mut app = super::scene();
+        let mut app = super::studio_scene();
         let (width, height) = self.size;
         app.builder.form = Form::of(width as f32 / self.density, height as f32 / self.density, self.touch);
         let mut framed = Framed { app, shell: Shell::new(), size: self.size, density: self.density };
@@ -222,12 +222,20 @@ impl Framed {
 
     /// The window drawn with the pointer at `at`, as the studio's are where a mouse was played.
     pub fn pointed(&self, at: Option<(f32, f32)>) -> Picture {
+        self.captioned(at, false)
+    }
+
+    /// The same, with what the pointer is told of what it rests on beside it.
+    pub fn captioned(&self, at: Option<(f32, f32)>, says: bool) -> Picture {
         let kit = self.kit();
         let mut placed = self.lay_out();
         let info = ImageInfo::new(self.size, ColorType::N32, AlphaType::Premul, None);
         let mut surface = surfaces::raster(&info, None, None).expect("a surface");
         let material = (self.app.look().0 == Look::Material).then(|| &self.app.settings().material);
         WindowGround::default().paint(surface.canvas(), &kit, material, self.size, &mut placed);
+        if let Some(caption) = self.shell.caption(&self.app).filter(|_| says) {
+            cursor::draw_caption(surface.canvas(), &kit, caption, self.size);
+        }
         if let Some(at) = at {
             cursor::draw_triangle(surface.canvas(), &kit, at, false);
         }

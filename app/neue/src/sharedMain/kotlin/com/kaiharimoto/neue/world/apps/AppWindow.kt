@@ -182,8 +182,7 @@ fun AppWindow(h: NeueHolders, slug: String, modifier: Modifier = Modifier) {
 /** Opens the app's code in the Editor, at [line] where a call failed. */
 internal fun showCode(h: NeueHolders, slug: String, line: Int? = null) {
     val world = h.world
-    world.saveEditor()
-    world.showFile(WorldApps.codePath(slug))
+    world.openHere(WorldApps.codePath(slug))
     world.apps.windows.open(com.kaiharimoto.mastertool.core.world.desk.BuiltInApp.EDITOR.ref, WorldEvent.YOU)
     if (line != null) h.neue.note = Note("The error is at line $line")
 }

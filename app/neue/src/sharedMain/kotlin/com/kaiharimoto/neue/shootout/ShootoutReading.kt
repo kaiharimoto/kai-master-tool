@@ -154,10 +154,11 @@ class ShootoutReading internal constructor(private val s: Shootouts, private val
         val guidePath = AiMemory.path(MemoryKind.GUIDE, deck)
         val ledgerPath = Ledger.path(deck)
         s.scope.launch {
-            val (oldGuide, oldLedger) = withContext(Dispatchers.IO) {
-                val guide = files.read(guidePath)
-                val ledger = files.read(ledgerPath)
-                val doc = files.memory(MemoryKind.GUIDE, deck, s.deckName)
+            val (oldGuide, oldLedger) = saying { withContext(Dispatchers.IO) {
+                // Both read before either is written; one that cannot be read is not an empty one (B523).
+                val guide = files.readToChange(guidePath)
+                val ledger = files.readToChange(ledgerPath)
+                val doc = files.memoryToChange(MemoryKind.GUIDE, deck, s.deckName)
                 val kept = doc.entries.filterNot { ShootoutWriteUp.isOurs(it, b.opponentName) }
                 val next = doc.copy(entries = kept + chosen.map { it.text })
                 files.write(guidePath, next.render())
@@ -166,16 +167,28 @@ class ShootoutReading internal constructor(private val s: Shootouts, private val
                 chosen.forEach { proven = Ledger.put(proven, it.proven(now)) }
                 files.write(ledgerPath, Ledger.write(proven))
                 guide to ledger
-            }
+            } } ?: return@launch
             h.neue.note = Note("${chosen.size} line${if (chosen.size == 1) "" else "s"} written into the guide of ${s.deckName}, each with its proof.", action = "Undo", lastsMs = 10_000) {
                 s.scope.launch {
-                    withContext(Dispatchers.IO) {
-                        if (oldGuide == null) files.delete(guidePath) else files.write(guidePath, oldGuide)
-                        if (oldLedger == null) files.delete(ledgerPath) else files.write(ledgerPath, oldLedger)
-                    }
+                    saying {
+                        withContext(Dispatchers.IO) {
+                            files.readToChange(guidePath)
+                            files.readToChange(ledgerPath)
+                            files.putBack(guidePath, oldGuide)
+                            files.putBack(ledgerPath, oldLedger)
+                        }
+                    } ?: return@launch
                     h.neue.note = Note("The guide is as it was.")
                 }
             }
         }
+    }
+
+    /** [does], or null and why, said to the person, when the guide or its proofs could not be read or written. */
+    private suspend fun <T : Any> saying(does: suspend () -> T): T? = try {
+        does()
+    } catch (e: java.io.IOException) {
+        h.neue.note = Note("The guide could not be written: ${e.message}")
+        null
     }
 }

@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# The switch on a Mac, there and back, with the real images and the Kotlin app's own scripts (docs/release/INSTALLERS.md):
+#   switch-mac.sh <the Kotlin .dmg> <the Rust .dmg> <MacScriptsExportTest's folder> <a report to write>
+# It installs and runs Neue in /Applications, so it runs only on a machine made to be thrown away: NEUE_THROWAWAY=1.
+set -euo pipefail
+[ "${NEUE_THROWAWAY:-}" = 1 ] || { echo "NEUE_THROWAWAY=1 says this machine may be changed"; exit 2; }
+kotlin=$1 rust=$2 scripts=$3 report=$4
+app=/Applications/NeueMasterTool.app
+data="$HOME/Library/Application Support/NeueMasterTool"
+rust_data="$HOME/Library/Application Support/NeueRsPreview"
+work=$(mktemp -d)
+
+say() { echo "$*"; echo "- $*" >> "$report"; }
+fail() { say "**FAILED: $***"; exit 1; }
+plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$2/Contents/Info.plist"; }
+is_kotlin() { [ -d "$app/Contents/runtime" ]; }
+sums() { (cd "$data" && find . -type f -name 'made-up*' -print0 | sort -z | xargs -0 shasum -a 256); }
+close() { pkill -f "$app/Contents/MacOS/" || true; sleep 3; }
+version_in() {
+  local at; at=$(mktemp -d)
+  hdiutil attach -quiet -nobrowse -readonly -mountpoint "$at" "$1"
+  plist CFBundleShortVersionString "$at/NeueMasterTool.app"
+  hdiutil detach -quiet "$at"
+}
+run() { # <script> <image>
+  sed -e "s#@DIR@/alive.json#$rust_data/operator/alive.json#g" -e "s#@DMG@#$2#g" -e "s#@APP@#$app#g" -e "s#@DIR@#$work#g" -e "s#@VERSION@#$new#g" -e "s#@FROM@#$old#g" "$scripts/$1" > "$work/$1"
+  sh "$work/$1"
+}
+check() { # <version> <kotlin|rust> <what>
+  [ "$(plist CFBundleShortVersionString "$app")" = "$1" ] || fail "$3: version $(plist CFBundleShortVersionString "$app"), not $1"
+  [ "$(plist CFBundleIdentifier "$app")" = com.kaiharimoto.neue ] || fail "$3: another bundle's id"
+  if is_kotlin; then [ "$2" = kotlin ] || fail "$3: the Kotlin app is still there"; else [ "$2" = rust ] || fail "$3: not the Kotlin app"; fi
+  [ "$(ls -d /Applications/NeueMasterTool*.app* | wc -l | tr -d ' ')" = 1 ] || fail "$3: $(ls -d /Applications/NeueMasterTool*)"
+  codesign --verify --strict "$app" 2> /dev/null || fail "$3: the bundle's seal is broken"
+  [ "$(sums)" = "$before" ] || fail "$3: a person's files changed"
+  say "$3: version $1, one app, its seal whole, a person's files as they were"
+}
+
+old=$(version_in "$kotlin") new=$(version_in "$rust")
+mkdir -p "$data/duel/replays"
+echo '{"made":"up"}' > "$data/duel/replays/made-up.json"
+before=$(sums)
+
+at=$(mktemp -d)
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$at" "$kotlin"
+ditto "$at/NeueMasterTool.app" "$app"
+hdiutil detach -quiet "$at"
+check "$old" kotlin "Kotlin installed"
+
+run manual.sh "$rust"
+check "$new" rust "The Rust app over it, by the Install button's own script"
+sleep 10
+pgrep -f "$app/Contents/MacOS/" > /dev/null || fail "the Rust app was not left open"
+for _ in $(seq 60); do [ -f "$rust_data/neue-rs-store.db" ] && break; sleep 1; done
+if [ ! -f "$rust_data/neue-rs-store.db" ]; then
+  echo "What the app was doing, and what it says when it is run by hand:"
+  sample "$(pgrep -f "$app/Contents/MacOS/" | head -1)" 2 2> /dev/null | head -80 || true
+  ls -la "$HOME/Library/Application Support" "$rust_data" 2>&1 || true
+  close
+  for program in "$app"/Contents/MacOS/*; do "$program" & done
+  sleep 20
+  close
+  fail "the Rust app is open and has kept no library in a minute"
+fi
+say "The Rust app is open, and has a library of its own"
+close
+
+run manual.sh "$kotlin"
+check "$old" kotlin "The Kotlin app back over it, by the same script"
+sleep 5
+close
+
+# The operator's update. An app says it is alive only while the operator is on; until R8's wall is gone the Rust app says so in a
+# folder of its own, so that is where the script is sent to look. Silent, it is put back; heard, it is kept.
+update() { # <on|off> <script> <how it is to end>
+  python3 "$(dirname "$0")/switch-operator.py" "$rust_data/neue-rs-store.db" "$1" || fail "the operator could not be turned $1"
+  rm -f "$work/update.log"
+  run "$2" "$rust"
+  sed "s/^/the update, the operator $1: /" "$work/update.log" | while read -r line; do say "$line"; done
+  tail -1 "$work/update.log" | grep -q "$3" || fail "the operator's update, the operator $1, did not end with: $3"
+}
+update off update.sh "rolled back $new to $old"
+check "$old" kotlin "The operator's update of an app that does not say it is alive, put back"
+sleep 5
+close
+# As a desk really asks for it: through the operator, so its server was open, and the script waits for the new one's too.
+update on update-served.sh "alive $new"
+check "$new" rust "The operator's update of one that does, kept"
+say "What it said: \`$(cat "$rust_data/operator/alive.json")\`"
+close
+
+# What a stranger's Mac thinks of a downloaded one. Said, not judged: neither app is signed today.
+at=$(mktemp -d)
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$at" "$rust"
+ditto "$at/NeueMasterTool.app" "$work/NeueMasterTool.app"
+hdiutil detach -quiet "$at"
+xattr -w com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;" "$work/NeueMasterTool.app"
+say "Gatekeeper on the downloaded app (macOS $(sw_vers -productVersion)): \`$(spctl --assess --type execute --verbose=2 "$work/NeueMasterTool.app" 2>&1 | tr '\n' ' ' || true)\`"
+rm -rf "$app"

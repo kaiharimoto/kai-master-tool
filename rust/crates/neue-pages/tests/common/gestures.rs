@@ -104,7 +104,7 @@ pub struct Driver {
 
 impl Driver {
     pub fn new(script: &Script) -> Self {
-        let mut app = super::scene();
+        let mut app = super::studio_scene();
         let kit = super::kit_in(Look::Light);
         let shell = Shell::new();
         // Settled as it opens, as the studio's scene is before its flags.
@@ -129,9 +129,23 @@ impl Driver {
         self.shell.settle(&mut self.app, &Drawn { placed: &placed, size, density });
     }
 
+    /// So many frames, each given the page only when it asked for one, and the last whether it did or not.
     fn frames(&mut self, n: i64) {
-        self.nanos += n * FRAME_NANOS;
-        self.input(Input::Tick);
+        let mut placed = self.laid_out();
+        for left in (0..n).rev() {
+            self.nanos += FRAME_NANOS;
+            let now = self.nanos / 1_000_000;
+            if left > 0 && self.shell.wakes(&self.app, now).is_none_or(|at| at > now) {
+                continue;
+            }
+            // The page is laid out again only where the frame says it is another.
+            let drawn = Drawn { placed: &placed, size: (super::WIDTH, super::HEIGHT), density: self.kit.density };
+            if self.shell.input(&mut self.app, &drawn, Input::Tick, now).redraw {
+                placed = self.laid_out();
+                let drawn = Drawn { placed: &placed, size: (super::WIDTH, super::HEIGHT), density: self.kit.density };
+                self.shell.settle(&mut self.app, &drawn);
+            }
+        }
     }
 
     /// `x,y` as fractions of the page, in its pixels: as the studio reads them.

@@ -169,8 +169,13 @@ impl<K, V> Default for Memo<K, V> {
 }
 
 /// The document, and what is worked out from it.
+#[allow(clippy::struct_excessive_bools)] // Each a fact of the document or the page, read alone.
 pub struct Prep {
     doc: PrepDoc,
+    /// The document kept could not be read: nothing is written over it.
+    unread: bool,
+    /// The last write failed, and the person was told.
+    failed: bool,
     /// A typed change is still to be written, and whether the window was told since it was made.
     typed: bool,
     told: bool,
@@ -193,10 +198,13 @@ pub struct Prep {
 
 impl Held for Prep {
     fn make(app: &App) -> Self {
-        let read = app.library.as_ref().and_then(|library| prefs::prep(library).ok());
-        let doc = read.map_or_else(|| neue_core::kotlinx::constant("{}"), |read| read.value);
+        let read = app.library.as_ref().map(prefs::prep);
+        let unread = matches!(read, Some(Err(_)));
+        let doc = read.and_then(Result::ok).map_or_else(|| neue_core::kotlinx::constant("{}"), |read| read.value);
         Prep {
             doc,
+            unread,
+            failed: false,
             typed: false,
             told: false,
             tab: Tab::Plan,
@@ -251,8 +259,18 @@ impl Prep {
 
     fn write(&mut self, app: &mut App) {
         self.typed = false;
+        if self.unread {
+            app.note("Prep could not be read, so nothing is written over it. Open the app again to go on");
+            return;
+        }
         if let Some(Err(why)) = app.library.as_ref().map(|library| prefs::save_prep(library, &self.doc)) {
-            app.note(format!("Prep was not saved: {why:?}"));
+            // Said once, and still owed where only the disk refused it: the window tries again.
+            if !std::mem::replace(&mut self.failed, true) {
+                app.note(format!("Prep was not saved: {why}"));
+            }
+            (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
+        } else {
+            self.failed = false;
         }
     }
 
@@ -458,7 +476,8 @@ impl Prep {
                 .filter_map(|(id, text)| {
                     let replay = DuelCodec::decode(&text)?;
                     let blank = neue_core::kotlin::is_blank(&replay.name);
-                    let steps = replay.entries.iter().filter(|e| e.seat.is_some()).count();
+                    // Every step, the deal's own included, as a review counts them.
+                    let steps = replay.entries.len();
                     let name = if blank { "Untitled duel".to_string() } else { replay.name };
                     Some((id, name, i32::try_from(steps).unwrap_or(i32::MAX)))
                 })
@@ -554,7 +573,7 @@ fn records(app: &App) -> Vec<Record> {
 
 /// The `.json` files of one of the preview's own folders, by their names, and what each says; one that cannot be read is
 /// passed by.
-pub(crate) fn files(app: &App, dir: &str) -> Vec<(String, String)> {
+pub fn files(app: &App, dir: &str) -> Vec<(String, String)> {
     let Some(root) = &app.folder else { return Vec::new() };
     let mut names = root.files(dir).unwrap_or_default();
     names.sort();

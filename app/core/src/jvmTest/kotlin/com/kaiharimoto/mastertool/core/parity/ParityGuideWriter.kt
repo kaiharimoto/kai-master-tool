@@ -77,12 +77,12 @@ internal object ParityGuideWriter {
     private val asked = ArrayList<String>()
 
     /** [inputs] each run on [book]: one case. */
-    private fun runs(cases: MutableList<ParityCase>, name: String, book: String, inputs: List<String>, setting: Setting = full, sources: List<String> = emptyList(), calculated: List<String> = emptyList()) {
+    private fun runs(cases: MutableList<ParityCase>, name: String, book: String, inputs: List<String>, setting: Setting = full, sources: List<String> = emptyList(), calculated: List<String> = emptyList(), heard: List<String> = emptyList()) {
         val b = GuideBook.read(book)!!
         if (book == base && !name.startsWith("shaken")) asked += inputs
         cases += ParityCase(name, buildJsonObject {
-            put("op", "runs"); put("book", book); put("inputs", strs(inputs)); put("setting", setting.json()); put("sources", strs(sources)); put("calculated", strs(calculated)); put("stats", ParityGuide.statsJson())
-        }, buildJsonArray { inputs.forEach { i -> add(thrown { answer(ReaderGuideTool.run(b, obj(i), setting.context(), { sources }, { calculated }), b) }) } })
+            put("op", "runs"); put("book", book); put("inputs", strs(inputs)); put("setting", setting.json()); put("sources", strs(sources)); put("calculated", strs(calculated)); put("heard", strs(heard)); put("stats", ParityGuide.statsJson())
+        }, buildJsonArray { inputs.forEach { i -> add(thrown { answer(ReaderGuideTool.run(b, obj(i), setting.context(), { sources }, { calculated }, { heard }), b) }) } })
     }
 
     private val base = """{"title":"Made-up deck","subtitle":"Someone, Top 8","bigIdea":"Set and pass.","updatedAt":5,"notesHash":"notes-1","deckPrint":"print-1","readerTheme":"dark","writingStyle":" Plain <words>. ","keyTagline":{"template":"custom","text":"Wins","value":"9"},
@@ -138,6 +138,8 @@ internal object ParityGuideWriter {
             "\"chapter\":\"x\"", "\"chapter\":{}", "\"chapter\":{\"title\":\"T\"}", "\"chapter\":{\"title\":\"T\",\"sections\":[{\"title\":\"S\"}]}", "\"chapter\":{\"title\":[]}", "\"chapter\":{\"title\":\"T\",\"sections\":5}", "\"base\":\"x\"",
             chapter("""{"type":"text","text":"It opens 61% of the time."}"""), chapter("""{"type":"text","text":"It wins 61% of games."}""", "Lessons") + ",\"base\":\"$lessons\"", chapter("""{"type":"text","text":"It opens 12.5% and 1 in 3 and 12.5%."}"""), chapter("""{"type":"text","text":"It opens 12.5% (estimate)."}"""), chapter("""{"type":"text","text":"It opens 77% of hands."}"""), chapter("""{"type":"text","text":"It is 0.42 likely."}"""),
         ).map { action("write_chapter", it) }, sources = listOf("Opened: 77.0%"), calculated = listOf("0.42"))
+        val marked = """{"title":"T","chapters":[{"id":"a","title":"A","sections":[{"id":"a/s","title":"S","blocks":[{"type":"text","id":"a/s/1","text":"It wins 57% (estimate)."},{"type":"text","id":"a/s/2","text":"They say 58% (per Ann)."},{"type":"text","id":"a/s/3","text":"It opens 59%."}]}]}]}"""
+        runs(cases, "whose number it is", marked, listOf("It wins 57%.", "It wins 57% (estimate).", "They say 58%.", "They say 58% (per Ann).", "It opens 59%.", "A page says 61%.", "A page says 61% (per the page).", "A page says 62% (per the page).", "It wins 57 percent.").map { action("replace_block", """"id":"a","block":"a/s/3","with":{"type":"text","text":"$it"}""") }, heard = listOf("61%"))
         for (v in listOf("1.2.14", "1.2.15", "1.3.99", "1.4.91", "v1.4.92", "2.0.0", "1.5.0", "1.2", "source", "0.4.92")) runs(cases, "a build of $v", base, listOf(chapter(good), chapter("""{"type":"text","text":"x"}""")).map { action("write_chapter", it) } + action("replace_block", """"id":"why","block":"why/a/1","with":{"type":"text","text":"x"}"""), Setting(MAIN, full.extra, v))
         runs(cases, "a build past an Int", base, listOf(action("write_chapter", chapter("""{"type":"text","text":"x"}"""))), Setting(MAIN, full.extra, "1.99999999999.1"))
     }

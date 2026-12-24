@@ -39,6 +39,11 @@ impl Held for OwnArt {
     }
 }
 
+/// The person's own pictures as they are kept, by the card each is of.
+pub(crate) fn files(app: &App) -> HashMap<i32, Vec<String>> {
+    app.held::<OwnArt>().map(|own| own.0.clone()).unwrap_or_default()
+}
+
 /// Every artwork `card` can be drawn with, as choices: the pool's passcodes, its own first, then the person's pictures of
 /// it as -1, -2 and on.
 pub fn choices(app: &App, card: &Card) -> Vec<i32> {
@@ -105,6 +110,7 @@ pub fn keep(app: &mut App, card: i32, bytes: &[u8], now: i64) -> Option<i32> {
     root.create_dir(&folder).ok()?;
     root.write(&file, bytes).ok()?;
     reread(app);
+    crate::sync::changed(app);
     let at = app.held::<OwnArt>()?.0.get(&card)?.iter().position(|kept| *kept == file)?;
     i32::try_from(at + 1).ok().map(|k| -k)
 }
@@ -158,6 +164,7 @@ pub fn ask_remove(app: &mut App, card: &Card) {
                 let _ = folder.remove_file(file);
             }
             reread(app);
+            crate::sync::changed(app);
         }),
     });
 }
@@ -196,7 +203,7 @@ pub(crate) fn dress(app: &mut App) -> bool {
             if !app.faces.has(id) {
                 let read = folder.read(file).ok().and_then(|bytes| faces::decode(id, &bytes).ok());
                 match read {
-                    Some(image) => app.faces.put(id, image),
+                    Some(image) => app.faces.put(id, faces::held(image)),
                     None => continue,
                 }
             }

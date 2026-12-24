@@ -1115,8 +1115,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done: Vec<ToolResult> = batch.iter().map(|call| self.run_one(tools, call)).collect();\n                for result in done {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
-        to: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                    let result = self.run_one(tools, call);\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
+        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done = match batch.as_slice() {\n                    [call] => vec![tools.run(call)],\n                    calls => tools.run_together(calls),\n                };\n                for result in batch.iter().zip(done).map(|(call, done)| self.held(call, done)) {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
+        to: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                    let result = self.held(call, tools.run(call));\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
         what: "each call of a run said and run before the next is said",
     },
     Mutant {
@@ -1368,8 +1368,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "self.error = Some(message.map_or_else(|| json::to_text(e), str::to_string));",
-        to: "self.error = Some(json::to_text(e));",
+        from: "message.map_or_else(|| json::to_text(e), str::to_string)",
+        to: "json::to_text(e)",
         what: "an error said as its JSON, not its message",
     },
     Mutant {
@@ -1445,7 +1445,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "                            Some(a @ Element::Object(_)) => slot.args.push_str(&json::to_text(a)),\n",
+        from: "                            Some(a @ Element::Object(_)) => slot.args.push_str(&whole(&json::to_text(a))),\n",
         to: "",
         what: "arguments sent as an object dropped",
     },
@@ -1641,8 +1641,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: WITHHELD,
-        from: "filter(|k| k.len() >= SHORTEST)",
-        to: "filter(|k| k.len() > SHORTEST)",
+        from: "filter(|s| kotlin::length(s) >= SHORTEST)",
+        to: "filter(|s| kotlin::length(s) > SHORTEST)",
         what: "a key of eight characters left in",
     },
     // ---- ai-trace ------------------------------------------------------------------------------------------------------

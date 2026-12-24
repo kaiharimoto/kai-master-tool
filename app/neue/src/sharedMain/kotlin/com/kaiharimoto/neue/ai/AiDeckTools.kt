@@ -1,6 +1,6 @@
 package com.kaiharimoto.neue.ai
 
-import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
+import com.kaiharimoto.neue.deckGone
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
@@ -17,7 +17,6 @@ import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.WorldCodec
 import androidx.compose.runtime.snapshotFlow
-import com.kaiharimoto.neue.versions.forgetVersions
 import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.first
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
@@ -60,7 +59,6 @@ import com.kaiharimoto.mastertool.core.deck.PlayChoice
 import com.kaiharimoto.mastertool.core.deck.RejectionReason
 import com.kaiharimoto.mastertool.core.duel.ai.Secrets
 import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.library.StartingDeck
 import com.kaiharimoto.mastertool.core.model.Attribute
 import com.kaiharimoto.mastertool.core.model.BanStatus
 import com.kaiharimoto.mastertool.core.model.Card
@@ -743,7 +741,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         state.setCards(a.deck, "${p.title}: ${a.done.take(3).joinToString(", ")}. Save to keep it.")
         neue.go(Page.BUILDER)
         val byId = index::byId.takeIf { index.cards.isNotEmpty() }
-        ai.keepProposal(p.copy(state = Proposal.APPLIED, decidedAt = System.currentTimeMillis(), fromPrint = DeckVersions.print(before, byId), toPrint = DeckVersions.print(a.deck, byId)))
+        ai.orSaid { ai.keepProposal(p.copy(state = Proposal.APPLIED, decidedAt = System.currentTimeMillis(), fromPrint = DeckVersions.print(before, byId), toPrint = DeckVersions.print(a.deck, byId))) }
         return "Applied: ${a.done.joinToString("; ")}" + if (a.problems.isNotEmpty()) " (${a.problems.joinToString(" ")})" else ""
     }
 
@@ -856,22 +854,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         val s = stored(id) ?: return fail("No deck $id.")
         if (OperatorDeckLaw.operating()) OperatorDeckLaw.deleting(h, id)?.let { return fail(it) }
         h.deps.deckRepository.delete(id)
-        if (neue.prefs.defaultDeckId == id || id in neue.prefs.covers) {
-            neue.update { it.copy(defaultDeckId = it.defaultDeckId?.takeIf { d -> d != id }, covers = it.covers - id) }
-        }
-        // Everything Ai learned about the deck goes with it: one list (W.1a, DeckLearning).
-        ai.forgetDeckLearning(id)
-        h.shootout.forgetDeck(id)
-        h.effects.forgetDeck(id)
-        if (h.mapperStarted) h.mapper.forgetDeck(id)
-        h.forgetVersions(id)
-        // A guide of it on the person's site comes down with it (§4φ): only ever down, never up.
-        h.site.forgetDeck(id)
-        if (state.deckId == id) {
-            val next = StartingDeck.pick(h.deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId)
-            if (next != null) state.load(next, KeepFirst.NEVER) else state.newDeck(KeepFirst.NEVER)
-        }
-        h.decksReload++
+        h.deckGone(id)
         return ok("Deleted “${s.entry.name}”.", "Deleted “${s.entry.name}”")
     }
 
@@ -972,9 +955,12 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             kept(changed)
             return ok("$key is now false.", "Set $key to false")
         }
-        neue.update { next }
+        // Set on the settings as they are now (B427): the person may have changed another while they were asked.
+        var fits = true
+        neue.update { now -> AiSettings.set(now, key, value).getOrElse { fits = false; now } }
+        if (!fits) return fail("$key was not set: it no longer fits the settings, which were changed meanwhile. Read them again with get_settings.")
         kept(changed)
-        val shown = AiSettings.flatten(next)[key] ?: value
+        val shown = AiSettings.flatten(neue.prefs)[key] ?: value
         return ok("$key is now $shown.", "Set $key to $shown")
     }
 

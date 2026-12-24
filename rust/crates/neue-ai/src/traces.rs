@@ -1,0 +1,183 @@
+//! `AiTraces.kt`: every run of Ai's, kept for this launch and written a line a run into `ai/traces/<day>.jsonl`, the days
+//! past two weeks deleted. This device's alone, and never a word of the conversation: when it ran, which tools, how long,
+//! what it cost.
+
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use neue_core::ai::agent_loop::{AgentEvent, BackendEvent};
+use neue_core::ai::trace::run_trace::{self, RunTrace, RunTracer};
+use neue_core::stored::generated::AiConnection;
+use neue_profile::DataRoot;
+
+/// Where they are, in the data folder.
+const FOLDER: &str = "ai/traces";
+/// `AiTraces.MAX`: how many of this launch's are kept at hand.
+const MOST: usize = 200;
+
+/// The clock a run is dated by.
+pub trait Clock: Send + Sync {
+    /// Now, epoch ms.
+    fn now(&self) -> i64;
+    /// Today here, `YYYY-MM-DD`.
+    fn today(&self) -> String;
+}
+
+/// The traces of a data folder.
+#[derive(Clone)]
+pub struct Traces(Arc<Book>);
+
+struct Book {
+    root: DataRoot,
+    clock: Arc<dyn Clock>,
+    held: Mutex<Held>,
+}
+
+#[derive(Default)]
+struct Held {
+    recent: Vec<RunTrace>,
+    live: Vec<(u64, RunTracer)>,
+    begun: u64,
+    /// The day the old ones were last looked for.
+    pruned: String,
+}
+
+impl std::fmt::Debug for Traces {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Traces").finish_non_exhaustive()
+    }
+}
+
+/// A run under way, traced. One let go of without an end was stopped.
+#[derive(Debug)]
+pub struct Tracing {
+    book: Traces,
+    id: Option<u64>,
+}
+
+impl Traces {
+    /// Those of `root`, by `clock`.
+    #[must_use]
+    pub fn new(root: DataRoot, clock: Arc<dyn Clock>) -> Self {
+        Self(Arc::new(Book { root, clock, held: Mutex::default() }))
+    }
+
+    /// The clock they are dated by.
+    #[must_use]
+    pub fn clock(&self) -> Arc<dyn Clock> {
+        self.0.clock.clone()
+    }
+
+    fn held(&self) -> MutexGuard<'_, Held> {
+        self.0.held.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `tracedFor(ai, mode, session, connection)`: a run begun. Every run of Ai's goes through this.
+    #[must_use]
+    pub fn begin(&self, mode: &str, session: &str, connection: &AiConnection) -> Tracing {
+        let now = self.0.clock.now();
+        let id = format!("{session}-{now}");
+        let tracer = RunTracer::new(&id, session, mode, &connection.provider, &connection.model, now);
+        let mut held = self.held();
+        held.begun += 1;
+        let id = held.begun;
+        held.live.push((id, tracer));
+        Tracing { book: self.clone(), id: Some(id) }
+    }
+
+    /// This launch's runs, the newest last.
+    #[must_use]
+    pub fn recent(&self) -> Vec<RunTrace> {
+        self.held().recent.clone()
+    }
+
+    /// The runs under way, what they spent so far counted.
+    #[must_use]
+    pub fn live(&self) -> Vec<RunTrace> {
+        self.held().live.iter().map(|(_, tracer)| tracer.live()).collect()
+    }
+
+    /// `read(days)`: the runs of the last `days` days on this device, the oldest first; a line that does not read is passed by.
+    #[must_use]
+    pub fn read(&self, days: usize) -> Vec<RunTrace> {
+        let mut files = self.0.root.list(FOLDER).unwrap_or_default();
+        files.retain(|name| name.strip_suffix(".jsonl").is_some());
+        files.sort();
+        let from = files.len().saturating_sub(days);
+        let texts = files[from..].iter().filter_map(|name| self.0.root.read(&format!("{FOLDER}/{name}")).ok());
+        texts.flat_map(|bytes| run_trace::read(&String::from_utf8_lossy(&bytes))).collect()
+    }
+
+    fn keep(&self, trace: RunTrace) {
+        let today = self.0.clock.today();
+        let mut held = self.held();
+        // Written while it is held: two runs ending together never run their lines into each other.
+        if let Ok(line) = run_trace::line(&trace) {
+            let root = &self.0.root;
+            let file = format!("{FOLDER}/{}", run_trace::file(&today));
+            let _ = root.create_dir(FOLDER).and_then(|()| root.append(&file, format!("{line}\n").as_bytes()));
+            if held.pruned != today {
+                let all = root.list(FOLDER).unwrap_or_default();
+                let names: Vec<&str> = all.iter().map(String::as_str).collect();
+                for old in run_trace::stale(&names, &today) {
+                    let _ = root.remove_file(&format!("{FOLDER}/{old}"));
+                }
+                held.pruned = today;
+            }
+        }
+        held.recent.push(trace);
+        let over = held.recent.len().saturating_sub(MOST);
+        held.recent.drain(..over);
+    }
+}
+
+impl Tracing {
+    fn with(&self, what: impl FnOnce(&mut RunTracer, i64)) {
+        let now = self.book.0.clock.now();
+        let mut held = self.book.held();
+        if let Some((_, tracer)) = held.live.iter_mut().find(|(id, _)| Some(*id) == self.id) {
+            what(tracer, now);
+        }
+    }
+
+    /// The loop's event, its words passed over.
+    pub fn event(&self, event: &AgentEvent) {
+        self.with(|tracer, now| run_trace::feed(tracer, event, now));
+    }
+
+    /// A backend's event, of a turn asked of it alone.
+    pub fn turn_event(&self, event: &BackendEvent) {
+        self.with(|tracer, _| match event {
+            BackendEvent::Finished { usage, served, .. } => {
+                tracer.served(served);
+                if let Some(usage) = usage {
+                    tracer.round(usage);
+                }
+            }
+            BackendEvent::Failed { message, .. } => tracer.failed(message),
+            _ => {}
+        });
+    }
+
+    /// It is over, by itself or stopped.
+    pub fn end(mut self, stopped: bool) {
+        self.over(stopped);
+    }
+
+    fn over(&mut self, stopped: bool) {
+        let Some(id) = self.id.take() else { return };
+        let now = self.book.0.clock.now();
+        let tracer = {
+            let mut held = self.book.held();
+            held.live.iter().position(|(live, _)| *live == id).map(|at| held.live.remove(at).1)
+        };
+        if let Some(mut tracer) = tracer {
+            self.book.keep(tracer.finish(now, stopped));
+        }
+    }
+}
+
+impl Drop for Tracing {
+    fn drop(&mut self) {
+        self.over(true);
+    }
+}

@@ -614,13 +614,20 @@ impl Duels {
     /// `takeBack(seat)`: a seat's last move undone, when it is that seat's.
     fn take_back(&mut self, app: &App, seat: i32) {
         let Some(g) = self.game.as_ref().filter(|g| self.is_theirs(g)) else { return };
-        let Some(last) = g.cursor.checked_sub(1).and_then(|k| g.entries.get(k)) else { return };
-        if last.seat != Some(seat) || !g.can_undo() {
-            self.problem = Some("The last move is not theirs to take back".into());
+        if g.last_move().and_then(|e| e.seat) != Some(seat) {
+            // Whoever asked hears why, as a guest of the Lounge does.
+            let reason = "The last move is not theirs to take back".to_string();
+            if seat == 0 {
+                self.problem = Some(reason);
+            } else {
+                self.net.say(&Wire::Refused(Refused { seq: 0, reason }));
+            }
             return;
         }
-        match g.undo() {
+        match g.undo_move() {
             Ok(game) => {
+                // Words said since the move stay, before it now: the guest is sent the log from there again.
+                self.net.sent_to = self.net.sent_to.min(game.shared_with(g));
                 self.changed(game);
                 self.save();
                 self.send_update(app, None);
@@ -827,8 +834,8 @@ impl Duels {
     /// The link's end, which the other side made or the network did.
     fn link_ended(&mut self) {
         self.net.link = None;
-        // Whoever never gave the code was nobody at the table.
-        if self.net.role == Some(Role::Host) && !self.net.greeted {
+        // Whoever never gave the code was not at the table, and did not leave it.
+        if self.net.role == Some(Role::Host) && !std::mem::take(&mut self.net.greeted) {
             return;
         }
         self.says(match self.net.role {
@@ -897,9 +904,15 @@ impl Duels {
         self.net.waits_since = None;
     }
 
-    /// Respond, or Pass, to a window that waits on this player.
+    /// `answerWindow(respond)`: Respond, or Pass, to a window that waits on this player: to that table, whatever is on show
+    /// over it (a replay).
     pub(super) fn respond(&mut self, app: &App, respond: bool) {
         let seat = self.my_seat();
-        self.act(app, &[DuelAction::Answer(action::Answer { seat, respond })], Some(seat));
+        let answer = [DuelAction::Answer(action::Answer { seat, respond })];
+        match self.net.role {
+            Some(Role::Guest) => self.ask_the_host(&answer),
+            Some(Role::Host) => self.host_acts(app, &answer, seat),
+            None => self.act(app, &answer, Some(seat)),
+        };
     }
 }

@@ -94,7 +94,7 @@ struct Input {
 }
 
 /// `searchPrior(read)`: what a seat's unseen cards are guessed from: the field's hand traps as last read; none before.
-pub(super) fn field_of(app: &App) -> Option<(Vec<(i32, f64)>, String)> {
+pub(crate) fn field_of(app: &App) -> Option<(Vec<(i32, f64)>, String)> {
     let read = app.held::<Field>()?.read()?;
     let cards = read.profile.interaction();
     let chances = cards.iter().map(|c| (c.card.0, (c.share * c.mean / DECK).clamp(0.0, 1.0)));
@@ -102,12 +102,12 @@ pub(super) fn field_of(app: &App) -> Option<(Vec<(i32, f64)>, String)> {
 }
 
 /// The same as the search takes it.
-pub(super) fn prior_of(cards: Vec<(i32, f64)>) -> Prior {
+pub(crate) fn prior_of(cards: Vec<(i32, f64)>) -> Prior {
     if cards.is_empty() { Prior::Blank } else { Prior::Interaction(cards) }
 }
 
 /// `Ladders.inUse`: the search that plays and judges, of the built-in versions and the files.
-pub(super) fn version_in_use(store: &Store) -> SearchVersion {
+pub(crate) fn version_in_use(store: &Store) -> SearchVersion {
     let files = store.list(search_version::FOLDER, ".json").into_iter().filter(|f| f.name.starts_with("value-"));
     let read = files.filter_map(|f| {
         match store.read(&format!("{}/{}", search_version::FOLDER, f.name), search_version::decode) {
@@ -236,6 +236,14 @@ impl Duels {
         }
     }
 
+    /// `reload()`: read again, where they were read. One under way is written beside them as it ends.
+    pub(super) fn read_reviews_again(&mut self) {
+        if std::mem::take(&mut self.reviews.read) {
+            (self.reviews.books, self.reviews.unread) = (Vec::new(), Vec::new());
+            self.load_reviews();
+        }
+    }
+
     /// A replay's review.
     pub fn review_of(&self, id: &str) -> Option<&ReviewBook> {
         self.reviews.books.iter().find(|b| b.replay == id)
@@ -316,13 +324,17 @@ impl Duels {
 
     /// `months()`: the person's misplays by month, over every review kept; only months with a decision judged.
     pub fn misplays(&self, app: &App) -> Vec<Month> {
+        self.months(app).into_iter().filter(|m| m.decisions > 0).collect()
+    }
+
+    /// The same, a month of nothing judged too.
+    pub(crate) fn months(&self, app: &App) -> Vec<Month> {
         let month = |at: i64| {
             let (year, month, _) = civil((at + (app.zone)(at)).div_euclid(86_400_000));
             format!("{year:04}-{month:02}")
         };
         let person = |_: &ReviewBook, j: &Judged| j.by.as_deref() == Some(Provenance::PERSON);
-        let months = misplay_rate::by_month(&self.reviews.books, &person, &month);
-        months.into_iter().filter(|m| m.decisions > 0).collect()
+        misplay_rate::by_month(&self.reviews.books, &person, &month)
     }
 
     /// The deck Ai played in a review, the seat it played and the deck across, when it played any of it.

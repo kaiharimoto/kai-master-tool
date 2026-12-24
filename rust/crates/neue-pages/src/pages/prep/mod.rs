@@ -18,6 +18,7 @@ use neue_core::stored::generated::{DeckWeb, PrepEvent, TestGame};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
@@ -25,7 +26,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::desk::{Input, Outcome};
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::{self, Prep as Kept, Tab};
-use crate::shell::{App, Bar, Claim, Drawn, Page, PageId, Room};
+use crate::shell::{App, Bar, Claim, Drawn, Field, Page, PageId, Room};
 use crate::webs::Webs;
 
 const NEW: &str = "prep:new";
@@ -37,7 +38,7 @@ const FIELD: &str = "prep:in:";
 /// The page's scrolling box, the list of events' and the tabs' where they run off a phone.
 const BODY: &str = "scroll:prep";
 const EVENTS: &str = "scroll:prep:events";
-const TABS: &str = "scroll:prep:tabs";
+const TABS: &str = "scroll:across:prep:tabs";
 
 /// Sizes in dp: the page's edges on the desk and on a phone, between its parts, and where two columns stand side by side.
 const ACROSS: f32 = 24.0;
@@ -91,6 +92,18 @@ impl Page for Prep {
 
     fn close(&mut self, _app: &mut App) {
         *self = Prep::default();
+    }
+
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
@@ -341,25 +354,27 @@ impl<'a> Sheet<'a> {
             .with(Modifier::FillMaxWidth)
     }
 
-    /// A field called `name`, on a line of its own.
-    fn field(&self, name: &str, placeholder: &str) -> Node {
+    /// A field called `name`, on a line of its own; `called` the words that stand over it, which are its name to a reader.
+    fn field(&self, name: &str, called: &str, placeholder: &str) -> Node {
         let kept = self.page.kept(self.app, name).unwrap_or_default();
         let (said, caret) = parts::written(self.page.writing.as_ref(), name, &kept);
         let field = self.kit.field_typed(said, None, placeholder, caret, None);
-        field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(name))]).named(name)
+        let is = Modifier::Is(Box::new(Is::a(What::Field).called(called)));
+        field.outside(vec![Modifier::FillMaxWidth, is, Modifier::Press(Press::field(name))]).named(name)
     }
 
     /// The same for a few figures, 96 dp wide on a control's line.
-    fn dense(&self, name: &str, placeholder: &str) -> Node {
+    fn dense(&self, name: &str, called: &str, placeholder: &str) -> Node {
         let kept = self.page.kept(self.app, name).unwrap_or_default();
         let (said, caret) = parts::written(self.page.writing.as_ref(), name, &kept);
         let field = self.kit.dense_typed(said, placeholder, caret);
-        field.outside(vec![Modifier::Width(self.px(96.0)), Modifier::Press(Press::field(name))]).named(name)
+        let is = Modifier::Is(Box::new(Is::a(What::Field).called(called)));
+        field.outside(vec![Modifier::Width(self.px(96.0)), is, Modifier::Press(Press::field(name))]).named(name)
     }
 
     /// The same, no wider than a deck's name wants.
     fn named_deck(&self, name: &str, placeholder: &str) -> Node {
-        self.field(name, placeholder).outside(vec![Modifier::WidthIn(0, self.px(360.0))])
+        self.field(name, placeholder, placeholder).outside(vec![Modifier::WidthIn(0, self.px(360.0))])
     }
 
     fn quiet(&self, words: &str) -> Node {
@@ -444,7 +459,10 @@ impl<'a> Sheet<'a> {
         let said: Vec<String> = said.into_iter().flatten().collect();
         let mut lines = Vec::new();
         if self.phone {
-            lines.push(kit.nu_text(untitled(&e.name), Role::Title, kit.colors.ink, Some(2), TextAlign::Left));
+            lines.push(
+                kit.nu_text(untitled(&e.name), Role::Title, kit.colors.ink, Some(2), TextAlign::Left)
+                    .is(Is::a(What::Heading)),
+            );
         }
         lines.push(kit.nu_text(&said.join(" \u{b7} "), Role::Label, kit.colors.ink, Some(2), TextAlign::Left));
         Node::column(self.unit(1), Bias::START, lines)
@@ -453,7 +471,7 @@ impl<'a> Sheet<'a> {
     /// The events down the left, how far off each is.
     fn events(&self, width: i32) -> Node {
         let kit = self.kit;
-        let mut lines = vec![kit.label("Events", false)];
+        let mut lines = vec![kit.section("Events")];
         for e in &self.prep.doc().events {
             let open = e.id == self.event.id;
             let mut row = vec![

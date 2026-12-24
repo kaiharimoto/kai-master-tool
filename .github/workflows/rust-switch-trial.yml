@@ -1,0 +1,233 @@
+# The switch, tried (docs/rust/R8.md steps 5 and 6, docs/release/INSTALLERS.md): the newest Kotlin release installed, the Rust
+# app put over it under the same names by the Kotlin app's own update scripts, and the Kotlin app put back. On Windows, both
+# Macs, Linux and an Android emulator, with made-up data. It releases nothing: the installers are kept as artifacts.
+#
+# The Rust program in them still keeps to a data folder of its own (the wall in neue-profile), so nobody's decks are opened by
+# one of these builds. On Windows and the Macs the operator's update runs twice: put back where the new app does not say it is
+# alive, and kept where it does.
+name: Try the switch to the Rust app
+
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'rust/packaging/app/**'
+      - 'tools/rewrite/switch-*'
+      - 'tools/rewrite/slow.sh'
+      - 'rust/budgets.json'
+      - '.github/workflows/rust-switch-trial.yml'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The version the Rust app is given, above the Kotlin one and never published'
+        default: '1.90.0'
+      android:
+        description: 'Try Android too'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-switch-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION: ${{ inputs.version || '1.90.0' }}
+  NEUE_THROWAWAY: '1'
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  kotlin:
+    name: The Kotlin app's newest installers and its scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      desk: ${{ steps.newest.outputs.desk }}
+      apk: ${{ steps.newest.outputs.apk }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: newest
+        run: |
+          newest() { gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName --jq '.[].tagName' | grep -E "^$1[0-9]+\.[0-9]+\.[0-9]+$" | sort -V | tail -1; }
+          desk=$(newest neue-v) apk=$(newest v)
+          test -n "$desk" && test -n "$apk"
+          test "$(printf '%s\n%s\n' "${desk#neue-v}" "$VERSION" | sort -V | tail -1)" = "$VERSION" || { echo "$VERSION is not above $desk"; exit 1; }
+          echo "desk=$desk" >> "$GITHUB_OUTPUT"; echo "apk=$apk" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: The update scripts, as this Kotlin writes them
+        working-directory: app
+        run: |
+          ./gradlew -Pmastertool.android=false :core:jvmTest --rerun --tests '*WindowsScriptsExportTest' --tests '*MacScriptsExportTest'
+          test -s core/build/windows-scripts/update.cmd && test -s core/build/mac-scripts/update.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kotlin-update-scripts
+          path: |
+            app/core/build/windows-scripts
+            app/core/build/mac-scripts
+
+  desk:
+    name: Desk (${{ matrix.name }})
+    needs: kotlin
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest there is: a program asks for the C library of the system it was built on, or a newer one.
+          - { name: linux, os: ubuntu-22.04, installer: '*.deb' }
+          # WiX v3 is on the 2022 image.
+          - { name: windows, os: windows-2022, installer: '*.msi' }
+          - { name: macos-arm64, os: macos-15, installer: '*-arm64.dmg' }
+          - { name: macos-x64, os: macos-15-intel, installer: '*-x64.dmg' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+
+      - name: Skia's Linux link libraries
+        if: matrix.name == 'linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev
+
+      - name: The program's icon and version
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          $rc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\rc.exe" | Sort-Object FullName | Select-Object -Last 1
+          $sdk = $rc.Directory.Parent.Name
+          $include = "${env:ProgramFiles(x86)}\Windows Kits\10\Include\$sdk"
+          $major, $minor, $patch = $env:VERSION.Split('.')
+          & $rc.FullName /nologo /I "$include\um" /I "$include\shared" "/dMAJOR=$major" "/dMINOR=$minor" "/dPATCH=$patch" /fo "$env:RUNNER_TEMP\neue.res" rust\packaging\app\windows\neue.rc
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "NEUE_WINDOWS_RESOURCE=$env:RUNNER_TEMP\neue.res" >> $env:GITHUB_ENV
+
+      - name: Build the app
+        working-directory: rust
+        run: |
+          NEUE_VERSION="$VERSION" cargo build --locked --release --package neue-app
+          cargo xtask exchange --write "$RUNNER_TEMP/exchange"
+
+      - name: Package it
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          name="neue-master-tool-$VERSION"
+          case ${{ matrix.name }} in
+            linux) rust/packaging/app/linux/package.sh rust/target/release/neue-preview "$VERSION" "$RUNNER_TEMP/out/$name.deb" ;;
+            macos-*) rust/packaging/app/macos/package.sh rust/target/release/neue-preview "$VERSION" "$RUNNER_TEMP/out/$name-${{ matrix.name == 'macos-arm64' && 'arm64' || 'x64' }}.dmg" ;;
+            windows) pwsh rust/packaging/app/windows/package.ps1 -Exe "$(cygpath -w rust/target/release/neue-preview.exe)" -Version "$VERSION" -Out "$(cygpath -w "$RUNNER_TEMP/out/$name.msi")" ;;
+          esac
+          ls -l "$RUNNER_TEMP/out"
+
+      # One core, two gigabytes and no graphics card (docs/release/SLOW.md).
+      - name: On a slow computer
+        if: matrix.name == 'linux'
+        run: |
+          (cd rust && cargo build --locked --release --package neue-host --example slow)
+          tools/rewrite/slow.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-app-${{ matrix.name }}
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+          retention-days: 1
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kotlin-update-scripts
+          path: ${{ runner.temp }}/scripts
+
+      - name: There and back
+        run: |
+          gh release download "${{ needs.kotlin.outputs.desk }}" --repo "$GITHUB_REPOSITORY" --pattern '${{ matrix.installer }}' --dir "$RUNNER_TEMP/kotlin"
+          kotlin=$(ls "$RUNNER_TEMP"/kotlin/*) rust=$(ls "$RUNNER_TEMP"/out/*) report="$RUNNER_TEMP/report.md"
+          { echo "## ${{ matrix.name }}: ${{ needs.kotlin.outputs.desk }} to $VERSION and back"; } > "$report"
+          ended=0
+          case ${{ matrix.name }} in
+            linux)
+              # The Kotlin package asks for libraries by the names Ubuntu 24.04 gave them, so it goes on nothing older. The Rust one
+              # is tried alone on this older system, and the two against each other on that one.
+              { sudo apt-get install -y -q "$rust" > /dev/null && test -x /opt/neue-master-tool/bin/NeueMasterTool && ! ldd /opt/neue-master-tool/bin/NeueMasterTool | grep 'not found' &&
+                sudo apt-get remove -y -q neue-master-tool > /dev/null && echo "- The Rust package alone on Ubuntu 22.04: installed, every library there, removed" >> "$report"; } || ended=1
+              docker run --rm -e NEUE_THROWAWAY=1 -v "$PWD:$PWD:ro" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w "$PWD" ubuntu:24.04 \
+                bash -c 'apt-get update -q > /dev/null && exec tools/rewrite/switch-linux.sh "$@"' switch "$kotlin" "$rust" "$report" || ended=$? ;;
+            macos-*) tools/rewrite/switch-mac.sh "$kotlin" "$rust" "$RUNNER_TEMP/scripts/mac-scripts" "$report" || ended=$? ;;
+            windows) pwsh tools/rewrite/switch-windows.ps1 -Kotlin "$(cygpath -w "$kotlin")" -Rust "$(cygpath -w "$rust")" -Scripts "$(cygpath -w "$RUNNER_TEMP/scripts/windows-scripts")" -Database "$(cygpath -w "$RUNNER_TEMP/exchange/rust-wrote.db")" -Report "$(cygpath -w "$report")" || ended=$? ;;
+          esac
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          exit $ended
+
+  android:
+    name: Android (emulator)
+    if: ${{ github.event_name == 'push' || inputs.android }}
+    needs: kotlin
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # The versions rust-android.yml builds the preview with.
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.3.13750724'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Install the pinned toolchain and cargo-ndk
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android,x86_64-linux-android --no-self-update
+          cd rust && cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: The APK under the Kotlin one's id and key
+        working-directory: rust/crates/neue-android
+        run: |
+          gradle -p apk assembleTakesOver -PneueTakesOver="$VERSION" --console=plain 2>&1 | tee build.log
+          grep -q 'BUILD SUCCESSFUL' build.log
+          mkdir -p "$RUNNER_TEMP/out"
+          cp apk/build/outputs/apk/takesOver/*.apk "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk"
+          # The certificate release.yml holds every published APK to.
+          expected=$(sed -n 's/^ *EXPECTED_SHA256: //p' "$GITHUB_WORKSPACE/.github/workflows/release.yml")
+          test -n "$expected"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk" | grep -q "$expected"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-app-android
+          path: ${{ runner.temp }}/out/*.apk
+          # Signed with the app's own key: no longer than the trial needs it.
+          retention-days: 1
+
+      - name: The Kotlin APK
+        run: gh release download "${{ needs.kotlin.outputs.apk }}" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --output kotlin.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: There, and what the way back meets
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/rewrite/switch-android.sh kotlin.apk "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk" "$GITHUB_STEP_SUMMARY"

@@ -89,6 +89,18 @@ impl Window {
         press.off.then(|| press.reason.clone().unwrap_or_default())
     }
 
+    /// Everything to press whose name begins with `of`: the rest of its name, then what it does, is called, says of itself and
+    /// why it is off.
+    pub fn does(&self, of: &str) -> Vec<String> {
+        let one = |p: &neue_kit::press::Press| {
+            let name = p.name.strip_prefix(of)?;
+            let said = [("", &p.caption), ("called ", &p.label), ("tip ", &p.tip), ("why ", &p.reason)];
+            let said = said.iter().filter_map(|(is, words)| Some(format!(" | {is}{}", words.as_ref()?)));
+            Some(format!("{name}{}", said.collect::<Vec<_>>().concat()))
+        };
+        self.hands.page.presses().into_iter().filter_map(|(p, _)| one(p)).collect()
+    }
+
     pub fn point(&mut self, at: (f32, f32)) {
         self.hands.dispatch(Input::Moved(at.0, at.1));
     }
@@ -115,8 +127,10 @@ impl Window {
         self.hands.clock += 1_000;
     }
 
+    /// Words typed a letter at a time as the window hands them over: each its key first, and the letter only where nothing took
+    /// the key.
     pub fn typed(&mut self, words: &str) {
-        self.hands.dispatch(Input::Typed(words));
+        self.hands.typed(words);
     }
 
     pub fn key(&mut self, key: &str) {
@@ -125,6 +139,17 @@ impl Window {
 
     pub fn alt(&mut self, key: &str) {
         self.hands.dispatch(Input::Key(key, false, false, true));
+    }
+
+    /// The field called `name` worked as every field is: all of it chosen and typed over, taken back and done again, a click
+    /// in it that keeps what may be taken back, a word cut, and one brought in. What it said before is said again after.
+    pub fn works_as_a_field(&mut self, name: &str) {
+        self.works_with(name, "reed pond");
+    }
+
+    /// The same with `words` typed: what a field for a number or a day takes.
+    pub fn works_with(&mut self, name: &str, words: &str) {
+        self.hands.works_with(name, words);
     }
 
     /// Every word in sight.
@@ -250,6 +275,15 @@ impl Window {
         let (width, height) = self.hands.size;
         let mut page = self.hands.shell.lay_out(&self.hands.kit, &self.hands.app, width, height);
         painted((width, height), |canvas| page.paint(canvas))
+    }
+
+    /// The pixels of `area` as it is drawn.
+    pub fn cut(&self, area: [i32; 4]) -> Vec<u8> {
+        let width = self.hands.size.0;
+        let all = self.picture();
+        let row =
+            |y: i32| all[((y * width + area[0]) * 4) as usize..((y * width + area[2]) * 4) as usize].iter().copied();
+        (area[1]..area[3]).flat_map(row).collect()
     }
 
     /// The darkest point of `area`, from ink at 0 to paper at 255.

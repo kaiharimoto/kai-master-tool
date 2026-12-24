@@ -1,0 +1,166 @@
+//! The page as the system's own accessibility is handed it, and what a screen reader asks through it.
+
+use std::path::PathBuf;
+
+use accesskit::{Action, ActionData, ActionRequest, Node, NodeId, Role, Toggled, TreeId, TreeUpdate};
+use neue_host::{Host, builder};
+use neue_kit::fonts::Fonts;
+use neue_pages::desk::Input;
+
+fn scene() -> Host {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    let loaded =
+        builder::load(&builder::Source::Scene(folder.display().to_string())).unwrap_or_else(|why| panic!("{why}"));
+    let mut host = Host::new(Fonts::new().expect("the fonts"), loaded, None, Box::new(|_| {}));
+    host.set_window(1600, 900, 1.0);
+    host.set_focused(true);
+    host.lay_out();
+    host
+}
+
+/// What stands on the page with `role`, by the start of its name.
+fn found(page: &TreeUpdate, role: Role, name: &str) -> (NodeId, Node) {
+    let there = page.nodes.iter().find(|(_, node)| {
+        node.role() == role && node.label().or(node.value()).is_some_and(|label| label.starts_with(name))
+    });
+    let names = || page.nodes.iter().map(|(_, node)| (node.role(), node.label().or(node.value()))).collect::<Vec<_>>();
+    there.unwrap_or_else(|| panic!("no {role:?} called {name}: {:?}", names())).clone()
+}
+
+fn ask(host: &mut Host, target_node: NodeId, action: Action, data: Option<ActionData>) {
+    host.asked_by_reader(&ActionRequest { action, target_tree: TreeId::ROOT, target_node, data });
+    host.lay_out();
+}
+
+#[test]
+fn a_page_is_told_when_it_changes_and_only_to_a_reader_that_listens() {
+    let mut host = scene();
+    assert!(host.telling().is_none(), "nobody listens");
+    host.listens(true);
+    let page = host.telling().expect("the page");
+    assert!(host.telling().is_none(), "the same page twice");
+    let root = page.tree.as_ref().expect("a tree").root;
+    let window = &page.nodes.iter().find(|(id, _)| *id == root).expect("its root").1;
+    assert_eq!((window.role(), window.label()), (Role::Window, Some("Builder")));
+    assert_eq!(page.focus, root, "the keys are on nothing yet");
+    // Every node is some other's child once, and every child is told.
+    let mut children: Vec<NodeId> = page.nodes.iter().flat_map(|(_, node)| node.children().to_vec()).collect();
+    let told = children.len();
+    children.sort_by_key(|id| id.0);
+    children.dedup();
+    assert_eq!((told, children.len()), (page.nodes.len() - 1, page.nodes.len() - 1));
+    assert!(children.iter().all(|id| page.nodes.iter().any(|(own, _)| own == id)));
+    host.dispatch(Input::Key("tab", false, false, false));
+    let after = host.telling().expect("the keys moved");
+    assert_ne!(after.focus, root);
+    assert!(after.nodes.iter().any(|(id, _)| *id == after.focus));
+    host.listens(false);
+    host.dispatch(Input::Key("tab", false, false, false));
+    assert!(host.telling().is_none(), "the reader left");
+}
+
+#[test]
+fn a_card_a_switch_a_field_and_a_list_are_said_and_answer() {
+    let mut host = scene();
+    host.listens(true);
+    let page = host.telling().expect("the page");
+    let (list, node) = page
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == Role::ListBox && node.supports_action(Action::ScrollDown))
+        .expect("a list there is more of")
+        .clone();
+    assert!(node.size_of_set().is_some_and(|of| of > node.children().len()), "it says how many there are of it all");
+    assert_eq!((node.scroll_y(), node.supports_action(Action::ScrollUp)), (Some(0.0), false));
+    let first = &page.nodes.iter().find(|(id, _)| *id == node.children()[0]).expect("its first").1;
+    assert_eq!(
+        (first.role(), first.position_in_set()),
+        (Role::ListBoxOption, Some(0)),
+        "counted from 0, as AccessKit counts"
+    );
+    // What a right-click does is an action of its own, by its name.
+    assert!(first.supports_action(Action::CustomAction) && !first.custom_actions()[0].description.is_empty());
+    let cards = |host: &Host| host.app.builder.deck.main.len() + host.app.builder.deck.extra.len();
+    let had = cards(&host);
+    // Looked at, a card is not picked out: only a press does that.
+    assert!(!first.supports_action(Action::ScrollIntoView));
+    ask(&mut host, node.children()[0], Action::Focus, None);
+    assert!(host.app.builder.selection.is_none() && host.app.builder.inspected().is_none());
+    ask(&mut host, node.children()[0], Action::CustomAction, Some(ActionData::CustomAction(9)));
+    assert_eq!(cards(&host), had, "no such action");
+    ask(&mut host, node.children()[0], Action::CustomAction, Some(ActionData::CustomAction(1)));
+    assert_eq!(cards(&host), had + 1, "a right-click adds it");
+
+    ask(&mut host, list, Action::ScrollDown, None);
+    let moved = host.telling().expect("the list moved");
+    let node = &moved.nodes.iter().find(|(id, _)| *id == list).expect("the list").1;
+    assert!(node.scroll_y() > Some(0.0) && node.supports_action(Action::ScrollUp));
+    ask(&mut host, list, Action::ScrollUp, None);
+    let node = host.tell().nodes.into_iter().find(|(id, _)| *id == list).expect("the list").1;
+    assert_eq!(node.scroll_y(), Some(0.0));
+
+    let (field, node) = found(&moved, Role::TextInput, "Search");
+    assert!(node.supports_action(Action::SetValue));
+    ask(&mut host, field, Action::SetValue, Some(ActionData::Value("zzzz".into())));
+    assert_eq!(host.app.builder.query, "zzzz");
+    let page = host.tell();
+    assert_eq!((page.focus, found(&page, Role::TextInput, "Search").1.value()), (field, Some("zzzz")));
+
+    let (groups, node) = found(&page, Role::Switch, "Groups");
+    assert_eq!(node.toggled(), Some(Toggled::False));
+    ask(&mut host, groups, Action::Click, None);
+    assert_eq!(found(&host.tell(), Role::Switch, "Groups").1.toggled(), Some(Toggled::True));
+}
+
+#[test]
+fn a_menu_stands_alone_and_what_is_off_is_not_done() {
+    let mut host = scene();
+    host.listens(true);
+    let (export, node) = found(&host.telling().expect("the page"), Role::Button, "Export");
+    assert!(node.has_popup().is_some() && !node.is_disabled());
+    assert!(node.supports_action(Action::ScrollIntoView) && !node.supports_action(Action::SetValue));
+    ask(&mut host, export, Action::Click, None);
+    let page = host.tell();
+    let menu = page.nodes.iter().find(|(_, node)| node.role() == Role::Menu).expect("a menu");
+    assert!(menu.1.is_modal());
+    assert!(page.nodes.iter().all(|(id, _)| *id != export), "nothing under it is told");
+    ask(&mut host, export, Action::Click, None);
+    assert!(host.tell().nodes.iter().any(|(_, node)| node.role() == Role::Menu), "nor heard");
+    host.dispatch(Input::Key("escape", false, false, false));
+    host.lay_out();
+    let page = host.tell();
+    let (id, off) = found(&page, Role::Button, "Redo");
+    assert!(off.is_disabled(), "nothing was undone yet");
+    assert!(!off.supports_action(Action::Click), "{:?}", off.label());
+    let was = host.app.builder.deck.clone();
+    ask(&mut host, id, Action::Click, None);
+    assert_eq!(host.app.builder.deck, was);
+}
+
+#[test]
+fn the_companion_is_told_and_kept_by_a_reader_alone() {
+    let mut host = scene();
+    host.set_window(824, 1680, 2.0);
+    host.app.builder.form = neue_pages::builder::Form::Phone { tall: true };
+    host.listens(true);
+    host.telling();
+    host.open_companion();
+    let page = host.telling().expect("the companion, once it covers the page");
+    let window = page.nodes.iter().find(|(id, _)| Some(*id) == page.tree.as_ref().map(|tree| tree.root));
+    assert_eq!(window.expect("its root").1.label(), Some("Duel Companion"));
+    let names: Vec<_> =
+        page.nodes.iter().filter(|(_, n)| n.supports_action(Action::Click)).map(|(_, n)| n.label()).collect();
+    assert!(names.iter().all(|name| name.is_some_and(|name| !name.is_empty())), "{names:?}");
+    // The clock's dialog, by its words.
+    let (timer, _) = found(&page, Role::Button, "Time");
+    ask(&mut host, timer, Action::Click, None);
+    let page = host.telling().expect("a dialog");
+    let dialog = page.nodes.iter().find(|(_, node)| node.role() == Role::Dialog).expect("a dialog");
+    assert!(dialog.1.is_modal() && page.nodes.iter().all(|(id, _)| *id != timer), "it keeps the reader inside it");
+    let (minutes, node) = found(&page, Role::TextInput, "");
+    assert_eq!(node.value(), Some("50"));
+    ask(&mut host, minutes, Action::SetValue, Some(ActionData::Value("40".into())));
+    assert_eq!(host.companion.as_ref().map(|open| open.minutes.as_str()), Some("40"));
+    let page = host.telling().expect("the field's words");
+    assert_eq!((page.focus, found(&page, Role::TextInput, "").1.value()), (minutes, Some("40")));
+}

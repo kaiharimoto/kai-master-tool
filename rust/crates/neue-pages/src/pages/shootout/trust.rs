@@ -15,12 +15,13 @@ use neue_core::shootout::teach::trust::{BARS, KindTrust};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
 use super::{GOES, OPENS, PLAIN, PRIMARY, Sheet, Shootout, charts, results, teach};
 use crate::library::fixed;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Menu, Row, Stands};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row, Stands};
 use crate::shootout::Shootouts;
 
 const SOLO: &str = "trust:solo:";
@@ -451,7 +452,9 @@ impl Dialog for Rubric {
             ));
         }
         inside.extend(entries.iter().enumerate().map(|(i, entry)| {
-            let row = vec![sheet.words(entry).weighted(1.0, true), sheet.act("Remove", PLAIN, format!("{REMOVE}{i}"))];
+            let is = Is::a(What::Button).called(format!("Remove: {entry}"));
+            let remove = sheet.act("Remove", PLAIN, format!("{REMOVE}{i}")).is(is);
+            let row = vec![sheet.words(entry).weighted(1.0, true), remove];
             sheet.row(unit * 3.0, row).with(Modifier::FillMaxWidth)
         }));
         let (said, caret) = parts::written(self.writing.as_ref(), DRAFT, &self.draft);
@@ -530,6 +533,10 @@ impl Dialog for Rubric {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.wrote(app, &crate::desk::Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

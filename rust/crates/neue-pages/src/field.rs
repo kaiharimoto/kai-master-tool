@@ -24,7 +24,7 @@ use neue_core::remote::tournament_decks::{self, DeckFormat, TournamentDeck};
 use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
-use crate::banlists::Fetch;
+use crate::banlists::{self, Fetch};
 use crate::library::now;
 use crate::shell::{App, Held};
 use crate::tournaments;
@@ -115,9 +115,19 @@ impl Held for Field {
 
 /// The cards of `cards` that the lists name, by every printing: what a thread needs of the pool.
 fn named(cards: &CardIndex, decks: &[TournamentDeck]) -> CardIndex {
+    of_pool(cards, decks.iter().flat_map(|d| codes(&d.deck)))
+}
+
+/// Every card of a deck, a copy at a time.
+pub(crate) fn codes(deck: &Deck) -> impl Iterator<Item = &CardId> {
+    deck.main.iter().chain(&deck.extra).chain(&deck.side)
+}
+
+/// The cards of `cards` with these codes, each once.
+pub(crate) fn of_pool<'a>(cards: &CardIndex, ids: impl Iterator<Item = &'a CardId>) -> CardIndex {
     let mut seen: Vec<CardId> = Vec::new();
     let mut out: Vec<Card> = Vec::new();
-    for id in decks.iter().flat_map(|d| d.deck.main.iter().chain(&d.deck.extra).chain(&d.deck.side)) {
+    for id in ids {
         if let Some(card) = cards.by_id(*id).filter(|card| !seen.contains(&card.id)) {
             seen.push(card.id);
             out.push(card.clone());
@@ -291,6 +301,78 @@ impl Field {
         let (closest, alike) = strategy_ratios::closest(&read.clusters, deck, &find)?;
         Some((StrategyRatios::of(&closest.name, &closest.decks, Some(deck), &find, &weigh), alike))
     }
+}
+
+/// What the site's pages are read with, on whichever thread wants them.
+#[derive(Clone)]
+pub(crate) struct Site {
+    fetch: Option<Fetch>,
+    texts: Arc<Mutex<Texts>>,
+    clock: fn() -> i64,
+    pause: Duration,
+}
+
+impl Site {
+    /// `fetched(url)`: what a page says, or why it was not read, in words.
+    pub fn text(&self, url: &str) -> Result<String, String> {
+        let Some(fetch) = &self.fetch else { return Err(unreachable::of(url, &banlists::offline())) };
+        text(fetch, &self.texts, url, self.clock, self.pause)
+    }
+
+    /// `page(tier, page)`: a page of a tier's lists, newest first.
+    pub fn page(&self, tier: i32, page: i32) -> Result<Vec<TournamentDeck>, String> {
+        tournament_decks::parse(&self.text(&tournaments::page_url(tier, page))?, tier)
+    }
+
+    /// The time it goes by.
+    pub fn now(&self) -> i64 {
+        (self.clock)()
+    }
+
+    /// Another address found to say `body` too, so that it is not asked for again.
+    pub fn also(&self, url: &str, body: &str) {
+        let mut texts = self.texts.lock().unwrap_or_else(PoisonError::into_inner);
+        texts.insert(url.to_string(), (self.now(), body.to_string()));
+    }
+}
+
+/// The site, as the field reads it.
+pub(crate) fn site(app: &mut App) -> Site {
+    app.with(|field: &mut Field, _| Site {
+        fetch: field.fetch.clone(),
+        texts: Arc::clone(&field.texts),
+        clock: field.clock,
+        pause: field.pause,
+    })
+}
+
+/// `keep(s, read)`: a field just read made the latest, and archived by its day with every list found, legal or not.
+pub(crate) fn keep(app: &mut App, s: FieldSnapshot, read: &[TournamentDeck]) {
+    app.with(|field: &mut Field, app| {
+        field.archive(&s.whole(read));
+        field.loaded = true;
+        field.write(DIR, FILE, &s);
+        field.adopt(app, s);
+    });
+}
+
+/// `archive(s)`.
+pub(crate) fn archive(app: &mut App, s: &FieldSnapshot) {
+    app.with(|field: &mut Field, _| field.archive(s));
+}
+
+/// `archived()`: the fields kept by day, their files' names.
+pub(crate) fn archived(app: &App) -> Vec<String> {
+    let dir = format!("{DIR}/{}/", field_store::FOLDER);
+    let files = app.folder.as_ref().and_then(|root| root.files(dir.trim_end_matches('/')).ok()).unwrap_or_default();
+    files.iter().filter_map(|path| path.strip_prefix(&dir).map(String::from)).collect()
+}
+
+/// `archived(key)`: one of them read back; none when it does not read.
+pub(crate) fn archived_as(app: &App, key: &field_store::Key) -> Option<FieldSnapshot> {
+    let file = field_store::name(&key.day, &key.format, key.tier, key.days);
+    let bytes = app.folder.as_ref()?.read(&format!("{DIR}/{}/{file}", field_store::FOLDER)).ok()?;
+    field_store::decode(&String::from_utf8(bytes).ok()?)
 }
 
 /// From now on the lists are asked for by `fetch`, `pause` between two requests; a kept field is read when it is wanted.

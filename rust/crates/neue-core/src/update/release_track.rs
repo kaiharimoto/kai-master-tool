@@ -37,6 +37,8 @@ pub struct ReleaseAsset {
     pub url: String,
     /// Its size.
     pub size_bytes: i64,
+    /// Its SHA-256 as GitHub says it (`sha256:…`), which Kotlin does not read; none where GitHub said none.
+    pub digest: Option<String>,
 }
 
 /// The systems Neue is packaged for, and the installer each takes (`DesktopOs`).
@@ -189,7 +191,7 @@ impl Track {
 }
 
 /// Whether `name` ends in `ending`, in any letter case (`endsWith(…, ignoreCase = true)`).
-fn ends_in(name: &str, ending: &str) -> bool {
+pub(super) fn ends_in(name: &str, ending: &str) -> bool {
     let from = name.len().checked_sub(ending.len());
     from.and_then(|from| name.get(from..)).is_some_and(|end| kotlin::equals_ignore_case(end, ending))
 }

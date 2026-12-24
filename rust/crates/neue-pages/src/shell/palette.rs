@@ -7,6 +7,7 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::VEIL;
@@ -145,7 +146,8 @@ impl Palette {
                 Modifier::Padding(0, kit.px(height as f32 / kit.density * 0.15), 0, 0),
                 Modifier::Width(wide),
                 Modifier::Press(Press::hold()),
-            ]);
+            ])
+            .is(Is::a(What::Dialog).called("Commands"));
         Node::stack((Bias::CENTER, Bias::START), vec![column])
             .with(Modifier::FillMaxSize)
             .outside(vec![Modifier::Ground(Ground::Veil(kit.colors.veil)), Modifier::Press(Press::new(VEIL))])
@@ -169,8 +171,9 @@ impl Palette {
                 words,
             ];
             cells.extend(row.hint.as_ref().map(|hint| kit.label(hint, true)));
+            let is = Is::a(What::Item).called(format!("{}, {}", row.label, row.group)).place(i, self.rows.len());
             let caption = if row.group == "Cards" { "Add" } else { "Run" };
-            out.push(Node::row(kit.px(16.0), Bias::CENTER, cells).outside(vec![
+            out.push(Node::row(kit.px(16.0), Bias::CENTER, cells).is(is).outside(vec![
                 Modifier::FillMaxWidth,
                 Modifier::HeightIn(line, INFINITY),
                 Modifier::Press(Press::new(format!("{ROW}{i}")).caption(caption)),

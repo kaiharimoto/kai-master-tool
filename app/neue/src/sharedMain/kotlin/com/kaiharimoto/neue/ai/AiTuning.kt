@@ -74,7 +74,17 @@ private fun AiState.snapshot(): Map<String, String?> {
         // The Shootout rubric an interview writes (Phase S stage 3): reviewed like the guide.
         if (h.shootoutStarted) h.shootout.interviewing?.let { add(Shootouts.reviewPath(it)) }
     }
-    return paths.associateWith { files.read(it) }
+    // One that cannot be read is said so, never taken for one that is not there: Undo would delete it (B523).
+    return paths.associateWith { path -> try { files.readToChange(path) } catch (e: UnreadableFile) { UNREAD } }
+}
+
+/** What a snapshot holds for a file that could not be read when it was taken: no text any file has. */
+private const val UNREAD = "\u0000unread"
+
+/** [before] and [after] less the files either could not read: what changed in those is not known, so it is not listed. */
+private fun bothRead(before: Map<String, String?>, after: Map<String, String?>): Pair<Map<String, String?>, Map<String, String?>> {
+    val lost = (before.keys + after.keys).filterTo(HashSet()) { before[it] == UNREAD || after[it] == UNREAD }
+    return (before - lost) to (after - lost)
 }
 
 /**
@@ -84,9 +94,9 @@ private fun AiState.snapshot(): Map<String, String?> {
  */
 fun AiState.saveByHand(path: String, loaded: String?, text: String) {
     val isMemory = path.endsWith(".md") && !Skills.isPath(path)
-    val now = files.read(path)
+    val now = files.readToChange(path)
     files.write(path, if (isMemory) MemoryReview.merge(loaded, now, text) else text)
-    val baseline = tuneBefore ?: return
+    val baseline = tuneBefore?.takeIf { it[path] != UNREAD } ?: return
     tuneBefore = baseline + (path to if (isMemory) MemoryReview.merge(loaded, baseline[path], text) else text)
 }
 
@@ -125,7 +135,7 @@ internal fun AiState.reference(deckId: String): String {
     return buildString {
         append("\n")
         book?.let { b -> append("\nIts playbook holds ${b.size} entries — lines card by card, decisions, card roles, matchups: playbook_search, then playbook_read, before you answer how to play it.") }
-        if (courses.isNotEmpty()) append("\nStudied for it: " + courses.joinToString { it.label } + " — course_search and course_open read it, chapter and replay, as the reference it is.")
+        if (courses.isNotEmpty()) append("\nStudied for it: ${courses.size} course${if (courses.size == 1) "" else "s"} (${courses.joinToString { it.id }}) — course_search and course_open read it, chapter and replay, as the reference it is.")
     }
 }
 
@@ -444,8 +454,8 @@ private fun AiState.sayFilled() {
     notice = words
 }
 
-private fun AiState.offerReview(before: Map<String, String?>) {
-    val after = snapshot()
+private fun AiState.offerReview(was: Map<String, String?>) {
+    val (before, after) = bothRead(was, snapshot())
     // A book is JSON, not entries: its change is told a chapter at a time, and undone the same way (BookReview).
     val books = (before.keys + after.keys).filter(::isBook).distinct().mapNotNull { path ->
         val (added, removed) = BookReview.diff(before[path], after[path])
@@ -476,34 +486,21 @@ fun AiState.keepReview() {
 }
 
 /**
- * [does], a click's own write; one refused because the file could not be read ([UnreadableFile]) is said in a note, and the
- * app carries on. Whether it was done.
- */
-internal inline fun AiState.orSaid(does: () -> Unit): Boolean = try {
-    does()
-    true
-} catch (e: UnreadableFile) {
-    h.neue.note = com.kaiharimoto.neue.Note(e.message.orEmpty(), lastsMs = 10_000)
-    false
-}
-
-/** Whether [path] is there and cannot be read, which is then said: an undo would take it for empty, and take it away. */
-private fun AiState.outOfReach(path: String): Boolean = files.unreadable(path).also { if (it) orSaid { throw UnreadableFile(path) } }
-
-/**
  * One entry of the review put back (Phase W, W.1b): an entry [added] taken out of [path], or a removed one returned, and
  * nothing else in the file touched. The review lists it no longer, so Undo all never puts it back twice. Memory files and
  * the reader's guide, a chapter at a time ([BookReview.revert], 2026-12-08); a skill is not made of entries.
  */
 fun AiState.undoEntry(path: String, entry: String, added: Boolean) {
     if (!entryWise(path)) return
-    if (outOfReach(path)) return
-    val text = if (isBook(path)) {
-        BookReview.revert(reviewBefore[path], files.read(path), entry, added)
-    } else {
-        MemoryReview.revert(files.read(path), MemoryChange(path, if (added) listOf(entry) else emptyList(), if (added) emptyList() else listOf(entry)))
-    }
-    if (text == null) files.delete(path) else files.write(path, text)
+    orSaid {
+        val now = files.readToChange(path)
+        val text = if (isBook(path)) {
+            BookReview.revert(reviewBefore[path], now, entry, added)
+        } else {
+            MemoryReview.revert(now, MemoryChange(path, if (added) listOf(entry) else emptyList(), if (added) emptyList() else listOf(entry)))
+        }
+        files.putBack(path, text)
+    } ?: return
     if (isBook(path)) bookChanged()
     val left = review.orEmpty().map { c ->
         if (c.path != path) c else c.copy(added = if (added) c.added - entry else c.added, removed = if (added) c.removed else c.removed - entry)
@@ -523,29 +520,46 @@ private fun isBook(path: String) = path.endsWith(".book.json")
  * Everything the review lists put back as it was: a memory file entry by entry ([MemoryReview.revert]), so what anyone
  * else wrote to it meanwhile stays (1.1.52: the whole file was put back, and a study's review undid days of other edits);
  * the reader's guide a chapter at a time ([BookReview.revert]), for the same reason; a skill whole, as it is not entries.
+ * A file that cannot be read just now is left as it is and stays in the review, to be undone again.
  */
 fun AiState.undoReview() {
     val listed = review.orEmpty()
     val changed = listed.map { it.path }.distinct()
-    // All of them or none: one that cannot be read is not an empty one, and the review waits to be undone whole.
-    if (changed.any(::outOfReach)) return
-    changed.forEach { path ->
-        if (isBook(path)) {
-            // A chapter at a time, as Undo on each would: a chapter someone else wrote meanwhile stays.
-            val text = listed.filter { it.path == path }.flatMap { c -> c.added.map { it to true } + c.removed.map { it to false } }
-                .fold(files.read(path)) { text, (entry, added) -> BookReview.revert(reviewBefore[path], text, entry, added) }
-            if (text == null) files.delete(path) else files.write(path, text)
-        } else if (Skills.isPath(path)) {
-            reviewBefore[path]?.let { files.write(path, it) } ?: files.delete(path)
-        } else {
-            val text = listed.filter { it.path == path }.fold(files.read(path)) { text, change -> MemoryReview.revert(text, change) }
-            if (text == null) files.delete(path) else files.write(path, text)
-        }
+    val left = changed.filter { path -> orSaid { putBack(path, listed) } == null }
+    if (changed.any { it.endsWith(".book.json") && it !in left }) bookChanged()
+    if (left.isNotEmpty()) {
+        review = listed.filter { it.path in left }
+        return
     }
-    if (changed.any { it.endsWith(".book.json") }) bookChanged()
     review = null
     reviewBefore = emptyMap()
     endReport = null
+}
+
+/** What the review lists of one file taken back. */
+private fun AiState.putBack(path: String, listed: List<MemoryChange>) {
+    val now = files.readToChange(path)
+    val text = if (isBook(path)) {
+        // A chapter at a time, as Undo on each would: a chapter someone else wrote meanwhile stays.
+        listed.filter { it.path == path }.flatMap { c -> c.added.map { it to true } + c.removed.map { it to false } }
+            .fold(now) { text, (entry, added) -> BookReview.revert(reviewBefore[path], text, entry, added) }
+    } else if (Skills.isPath(path)) {
+        reviewBefore[path]
+    } else {
+        listed.filter { it.path == path }.fold(now) { text, change -> MemoryReview.revert(text, change) }
+    }
+    files.putBack(path, text)
+}
+
+/**
+ * [does], a press's own write, or null when a file it needs is there and could not be read ([UnreadableFile]): said in a note,
+ * and the app carries on.
+ */
+internal inline fun <T : Any> AiState.orSaid(does: () -> T): T? = try {
+    does()
+} catch (e: UnreadableFile) {
+    h.neue.note = com.kaiharimoto.neue.Note(e.message.orEmpty(), lastsMs = 10_000)
+    null
 }
 
 /**
@@ -595,7 +609,7 @@ internal fun AiState.reflect(finished: AiSession) {
         val run = ToolRunner { call ->
             if (call.name.removePrefix("mcp__neue__") in names) {
                 val pre = snapshot()
-                host.run(call).also { changes = changes + MemoryReview.diff(pre, snapshot()) }
+                host.run(call).also { changes = changes + bothRead(pre, snapshot()).let { (was, now) -> MemoryReview.diff(was, now) } }
             } else {
                 Part.ToolResult(call.id, call.name, "${call.name} is not used after a conversation: only memory.", isError = true)
             }
@@ -605,7 +619,7 @@ internal fun AiState.reflect(finished: AiSession) {
             val n = MemoryReview.count(changes)
             h.neue.note = com.kaiharimoto.neue.Note("$name remembered $n thing${if (n == 1) "" else "s"} from that conversation", "Undo", lastsMs = 10_000) {
                 // Its own entries taken back, one by one: never a whole file put back, never a waiting review touched.
-                if (changes.none { outOfReach(it.path) }) changes.forEach { c -> MemoryReview.revert(files.read(c.path), c)?.let { files.write(c.path, it) } ?: files.delete(c.path) }
+                changes.forEach { c -> orSaid { files.putBack(c.path, MemoryReview.revert(files.readToChange(c.path), c)) } }
             }
         }
     }
@@ -639,7 +653,8 @@ fun AiState.carryLearning(from: String, to: String) {
     if (from == to) return
     fun copy(fromPath: String, toPath: String, change: (String) -> String = { it }) {
         val text = files.read(fromPath) ?: return
-        if (files.read(toPath) == null) files.write(toPath, change(text))
+        // There, whether or not it reads: the copy has its own already.
+        if (!files.file(toPath).exists()) files.write(toPath, change(text))
     }
     // One list (W.1a, DeckLearning.carried); what names its deck is rewritten to the copy.
     DeckLearning.carried(from, to).forEach { (f, t) ->

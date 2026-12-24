@@ -136,6 +136,9 @@ fn catalog(input: &Value) -> Vec<String> {
         let hits = many(hits.iter().map(|h| format!("{} {}", h.doc.path, h.offset)));
         out.push(format!("{} {} {hits}", cat.scoped(s).len(), know.list(s).len()));
     }
+    for d in know.list(None).iter().take(6) {
+        out.push(format!("{} {} {} {} {} {}", d.path, d.kind, d.scope, d.title, d.bytes, d.updated));
+    }
     let reads =
         [("ai/SOUL.md", 0), ("ai/SOUL.md", 9), ("ai/SOUL.md", 900), ("ai/credentials.json", 0), ("../SOUL.md", 0)];
     for (at, from) in reads {
@@ -496,7 +499,11 @@ pub fn ai_cli(input: &Value) -> Value {
         "claude" => {
             let mut s = ClaudeStream::default();
             let lines = words(input, "lines");
-            let mut out: Vec<String> = lines.iter().map(|l| many(s.line(l).iter().map(heard))).collect();
+            let mut out: Vec<String> = Vec::new();
+            for line in &lines {
+                let told = many(s.line(line).iter().map(heard));
+                out.push(told + if s.begun() { " begun" } else { "" });
+            }
             out.push(format!("{} {}", or_null(s.finished().map(heard)), s.model_served()));
             json!(out)
         }

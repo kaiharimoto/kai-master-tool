@@ -95,6 +95,23 @@ fn a_tablet_s_board_shows_the_whole_side_deck_and_its_switches_clear_of_the_card
 }
 
 #[test]
+fn the_coverage_is_reached_and_offers_each_plan_on_a_phone_either_way_up() {
+    for (size, tall) in [((1080, 1920), true), ((1920, 1080), false)] {
+        let mut window = over(Form::Phone { tall }, size, 3.0, 1);
+        window.hands.app.with(|webs: &mut Webs, _| webs.editor.selected = Some("coverage".to_string()));
+        window.settled();
+        let mut left = vec!["siding:choose", "siding:plan:0", "siding:plan:1"];
+        for step in 0..200 {
+            window.hands.app.scrolls.insert("scroll:siding:body".to_string(), step as f32 * 60.0);
+            window.hands.lay_out();
+            let whole = |at: [f32; 4]| at[3] - at[1] > 100.0 && at[2] - at[0] > 150.0 && at[2] <= size.0 as f32;
+            left.retain(|name| !window.hands.page.press_at(name).is_some_and(whole));
+        }
+        assert!(left.is_empty(), "{size:?}: {left:?} never stands whole");
+    }
+}
+
+#[test]
 fn a_deck_never_saved_is_asked_to_be_saved_and_then_sided() {
     let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
     window.go(PageId::Siding);

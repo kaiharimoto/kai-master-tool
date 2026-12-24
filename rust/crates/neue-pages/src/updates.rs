@@ -1,20 +1,23 @@
 //! What is said of a newer version (`update/NeueUpdates.kt`, `NeueApp.kt`'s `UpdateDialog`): asked for as the app opens and
 //! by hand, on the preview's own track alone ([`Track::PREVIEW`]), its notes shown, and its page opened in the browser.
 //!
-//! Installing it is not here yet (R8), so nothing here offers to. How GitHub is asked is the window's to hand over
-//! ([`fetched_by`]); a scene and a test have no way to it, and it is never reached from one.
+//! Its installer is fetched and checked ([`installers`]) and opened by the system, by hand: putting it in place of the app
+//! that runs, as Kotlin's scripts do, waits for their port (R6.8a). How GitHub is asked is the window's to hand over
+//! ([`fetched_by`], [`installers_by`]); a scene and a test have no way to it, and it is never reached from one.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
 use neue_core::kotlin;
+use neue_core::update::download::Wanted;
 use neue_core::update::release_track::{CpuArch, DesktopOs, Release, Track, Update};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
+use crate::installers;
 use crate::menus::Ask;
 use crate::shell::{After, App, Dialog, Held};
 
@@ -26,6 +29,7 @@ const UNREACHED: &str = "Could not reach GitHub";
 /// The dialog's own names.
 const LATER: &str = "update:later";
 const PAGE: &str = "update:page";
+const INSTALL: &str = "update:install";
 const NOTES: &str = "scroll:dialog:update";
 /// How tall the notes stand before they scroll, in dp.
 const NOTES_TALL: f32 = 360.0;
@@ -36,8 +40,21 @@ pub type Fetch = Arc<dyn Fn() -> Result<Option<Release>, String> + Send + Sync>;
 /// What GitHub answered, and whether the person asked.
 type Told = (bool, Result<Option<Update>, String>);
 
+/// How far a download is, or how it ended.
+enum Came {
+    /// This much of a hundred is here.
+    Part(u64),
+    /// It is here under this name and checked, or why it is not.
+    Ended(Result<String, String>),
+}
+
 /// `NeueUpdates`.
 pub struct Updates {
+    /// How an installer is fetched; none for a scene and a test.
+    installs: Option<Arc<installers::Fetch>>,
+    /// How much of the installer is here, of a hundred, while it comes (`downloading`, `progress`).
+    coming: Option<u64>,
+    came: (Sender<Came>, Receiver<Came>),
     checking: bool,
     available: Option<Update>,
     /// One line for Settings: the last answer from GitHub.
@@ -49,13 +66,68 @@ pub struct Updates {
 impl Held for Updates {
     fn make(_: &App) -> Self {
         let status = "Not checked yet".to_string();
-        Updates { checking: false, available: None, status, fetch: None, told: channel() }
+        Updates {
+            installs: None,
+            coming: None,
+            came: channel(),
+            checking: false,
+            available: None,
+            status,
+            fetch: None,
+            told: channel(),
+        }
     }
 }
 
 /// GitHub is asked with `fetch` from now on.
 pub fn fetched_by(app: &mut App, fetch: Fetch) {
     app.with(|updates: &mut Updates, _| updates.fetch = Some(fetch));
+}
+
+/// An installer is fetched with `fetch` from now on.
+pub fn installers_by(app: &mut App, fetch: Arc<installers::Fetch>) {
+    app.with(|updates: &mut Updates, _| updates.installs = Some(fetch));
+}
+
+/// How much of the newer version's installer is here, of a hundred, while it comes.
+pub fn coming(app: &App) -> Option<u64> {
+    app.held::<Updates>()?.coming
+}
+
+/// What to fetch for the newer version, where this window can fetch it and GitHub said enough to check it by.
+fn wanted(app: &App) -> Option<Wanted> {
+    let updates = app.held::<Updates>().filter(|updates| updates.installs.is_some())?;
+    app.folder.as_ref()?;
+    Wanted::of(updates.available.as_ref()?.installer.as_ref()?).ok()
+}
+
+/// `install()`: the newer version's installer fetched and checked on a thread of its own, then opened.
+fn install(app: &mut App) {
+    let (Some(wanted), Some(root)) = (wanted(app), app.folder.clone()) else { return };
+    let waker = app.waker.clone();
+    app.with(|updates: &mut Updates, _| {
+        let Some(fetch) = updates.installs.clone().filter(|_| updates.coming.is_none()) else { return };
+        updates.coming = Some(0);
+        let tell = updates.came.0.clone();
+        let run = move || {
+            let mut last = 0;
+            let mut on_bytes = |here: u64| {
+                let part = here.saturating_mul(100) / wanted.size;
+                if part != last {
+                    last = part;
+                    let _ = tell.send(Came::Part(part));
+                    waker.wake();
+                }
+            };
+            let ended = installers::take(&root, &wanted, None, &*fetch, &mut on_bytes).map(|()| wanted.name.clone());
+            // The app may have closed; then there is no one to tell.
+            let _ = tell.send(Came::Ended(ended));
+            waker.wake();
+        };
+        if let Err(why) = thread::Builder::new().name("the installer".into()).spawn(run) {
+            let _ = updates.came.0.send(Came::Ended(Err(why.to_string())));
+        }
+    });
 }
 
 /// Whether GitHub is being asked.
@@ -116,9 +188,22 @@ pub fn follow(app: &mut App) -> bool {
         return false;
     }
     let told: Vec<Told> = app.with(|updates: &mut Updates, _| updates.told.1.try_iter().collect());
-    let any = !told.is_empty();
+    let came: Vec<Came> = app.with(|updates: &mut Updates, _| updates.came.1.try_iter().collect());
+    let any = !told.is_empty() || !came.is_empty();
     for (asked, answer) in told {
         answered(app, asked, answer);
+    }
+    for came in came {
+        let (coming, ended) = match came {
+            Came::Part(part) => (Some(part), None),
+            Came::Ended(ended) => (None, Some(ended)),
+        };
+        app.with(|updates: &mut Updates, _| updates.coming = coming);
+        match ended {
+            Some(Ok(name)) => app.asked.push(Ask::OpenInstaller(name)),
+            Some(Err(why)) => app.note(format!("The update was not downloaded: {why}.")),
+            None => {}
+        }
     }
     any
 }
@@ -256,8 +341,10 @@ impl Dialog for Newer {
 
     fn describes(&self, app: &App) -> Option<String> {
         let has = available(app).is_some_and(|update| update.installer.is_some());
-        let then = if has {
-            "Installing it from here is not in this version yet: its page has the installer."
+        let then = if wanted(app).is_some() {
+            "The installer downloads and opens."
+        } else if has {
+            "Its page has the installer."
         } else {
             "This release has no installer for this system yet."
         };
@@ -284,12 +371,21 @@ impl Dialog for Newer {
         Some(Node::stack((Bias::START, Bias::START), vec![words]).with(Modifier::FillMaxWidth))
     }
 
-    fn footer(&self, kit: &Kit, _app: &App) -> Vec<Node> {
-        let goes = ActionStyle { goes: true, primary: true, ..ActionStyle::default() };
-        vec![
+    fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        let installs = wanted(app).is_some();
+        let goes = ActionStyle { goes: true, primary: !installs, ..ActionStyle::default() };
+        let mut row = vec![
             kit.action("Later", ActionStyle::default()).pressing(Press::new(LATER)),
             kit.action("Release page", goes).pressing(Press::new(PAGE)),
-        ]
+        ];
+        if installs {
+            // How far it is stands on the action itself, which Kotlin says in a line of its own under the notes.
+            let here = coming(app).map(|part| format!("Downloading {part}%"));
+            let style = ActionStyle { primary: true, disabled: here.is_some(), ..ActionStyle::default() };
+            let press = Press::new(INSTALL).unless(here.is_some(), Some("Downloading"));
+            row.push(kit.action(here.as_deref().unwrap_or("Download"), style).pressing(press));
+        }
+        row
     }
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
@@ -298,6 +394,10 @@ impl Dialog for Newer {
                 if let Some(url) = available(app).map(|update| update.release.html_url.clone()) {
                     app.asked.push(Ask::Browse(url));
                 }
+                After::Stays
+            }
+            INSTALL => {
+                install(app);
                 After::Stays
             }
             _ => After::Closes,

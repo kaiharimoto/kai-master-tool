@@ -1,0 +1,34 @@
+// The program's icon and its version, as Windows shows them. Built by the release's workflow with rc.exe:
+//   rc /dMAJOR=2 /dMINOR=0 /dPATCH=0 /fo neue.res neue.rc
+// and linked into the program through NEUE_WINDOWS_RESOURCE (crates/neue-app/build.rs).
+#include <winver.h>
+#define TEXT_(x) #x
+#define TEXT(x) TEXT_(x)
+#define VERSION_TEXT TEXT(MAJOR) "." TEXT(MINOR) "." TEXT(PATCH)
+
+1 ICON "../../../../app/neue/icons/neue-ai.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION MAJOR,MINOR,PATCH,0
+PRODUCTVERSION MAJOR,MINOR,PATCH,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "CompanyName", "kaiharimoto"
+      VALUE "FileDescription", "Neue Master Tool"
+      VALUE "FileVersion", VERSION_TEXT
+      VALUE "InternalName", "NeueMasterTool"
+      VALUE "OriginalFilename", "NeueMasterTool.exe"
+      VALUE "ProductName", "Neue Master Tool"
+      VALUE "ProductVersion", VERSION_TEXT
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

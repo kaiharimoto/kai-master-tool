@@ -57,6 +57,8 @@ class PhoneRemoteTest {
         var tlsId: DeskCertificate.Made? = null
         var approval: KeyPair? = null
 
+        /** What happens while a line opens. */
+        var opening: () -> Unit = {}
         override fun plan() = ApprovalKeyPlan.PER_USE_ANY
         override fun make(): String? {
             tlsId = DeskCertificate.make("Kai's phone")
@@ -66,6 +68,7 @@ class PhoneRemoteTest {
         override fun approvalPublic() = approval?.public?.encoded?.let { Base64.getEncoder().encodeToString(it) }
         override fun certFingerprint() = tlsId?.fingerprint
         override fun tls(deskFingerprint: String): SSLContext {
+            opening()
             val id = tlsId!!
             val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("me", id.keys.private, CharArray(0), arrayOf(id.certificate)) }
             val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, CharArray(0)) }
@@ -169,6 +172,48 @@ class PhoneRemoteTest {
         until("the run's end told") { noticed.any { it.key == "run:c1" } }
         until("the line closed once nothing goes") { !phone.connected }
         assertEquals(1, noticed.count { it.key == "run:c1" })
+    }
+
+    /** B538: a line that ends by itself is said, and the closed remote that followed it follows nothing. */
+    @Test
+    fun aLineThatEndsByItselfIsSaidAndNoLongerFollowed(): Unit = runBlocking {
+        assertNull(phone.pair(code(), "A phone", 1L))
+        feedNow = RemoteFeed(crews = listOf(RemoteFeed.Crew("c1", "Study the deck", listOf(RemoteFeed.Task("t1", "scout", "working")))))
+        assertNull(phone.connect())
+        suspend fun until(cond: () -> Boolean) = withTimeout(20_000) { while (!cond()) delay(50) }
+        until { phone.feed?.crews?.isNotEmpty() == true }
+        phone.closed()
+        assertTrue(phone.connected, "a run going keeps the line")
+        server.close()
+        until { !phone.connected }
+        until { phone.note != null }
+        assertTrue("ended" in phone.note.orEmpty(), phone.note)
+    }
+
+    /** Let go of while it was opening, a line does not come back once it is open. */
+    @Test
+    fun aLineLetGoOfAsItOpensStaysGone(): Unit = runBlocking {
+        assertNull(phone.pair(code(), "A phone", 1L))
+        keys.opening = { phone.disconnect() }
+        phone.connect()
+        assertEquals(false, phone.connected)
+        keys.opening = {}
+        assertNull(phone.connect())
+        assertTrue(phone.connected, "and the next one is")
+        phone.disconnect()
+    }
+
+    /** One let go of by the phone ended by nobody else's doing: nothing is said of it. */
+    @Test
+    fun aLineLetGoOfIsNotSaidToHaveEnded(): Unit = runBlocking {
+        assertNull(phone.pair(code(), "A phone", 1L))
+        repeat(10) {
+            assertNull(phone.connect())
+            phone.disconnect()
+        }
+        delay(500)
+        assertNull(phone.note)
+        assertEquals(false, phone.connected)
     }
 
     /** A desk this phone paired with before the door (2026-12): it reads, reached on the home network only. */

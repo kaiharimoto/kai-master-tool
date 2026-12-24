@@ -10,13 +10,14 @@ use neue_core::siding::opponent_guess;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::{EDIT, LINK, LOOSE, REMOVE, Sheet, UNLINK, keep, read};
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog};
+use crate::shell::{After, App, Dialog, Field};
 use crate::webs::{self, Webs};
 
 /// A face over the plans, in dp.
@@ -37,7 +38,8 @@ pub(super) fn header(sheet: &Sheet<'_>) -> Node {
         row.push(Node::row(kit.px(3.0), Bias::START, faces.collect()));
     }
     let name = format!("vs {}", model.name());
-    let mut said = vec![kit.nu_text(&name, Role::Title, kit.colors.ink, Some(2), TextAlign::Left)];
+    let mut said =
+        vec![kit.nu_text(&name, Role::Title, kit.colors.ink, Some(2), TextAlign::Left).is(Is::a(What::Heading))];
     let made = model.opponent().is_none() && model.matchup().is_some();
     let linked = model.linked().map(|d| d.entry.name.clone());
     if made {
@@ -290,6 +292,10 @@ impl Dialog for Opponent {
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         let wrote = self.writing.as_mut().map_or(Wrote::Nothing, |w| w.takes(&crate::desk::Input::Query(words)));
         self.wrote(app, wrote)
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

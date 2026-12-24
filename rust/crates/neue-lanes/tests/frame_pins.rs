@@ -68,7 +68,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f)",
             "private val TABS = listOf(Page.BUILDER, Page.DECKS, Page.SIDING, Page.FORMAT, Page.PREP, Page.SHOOTOUT, Page.SETTINGS)",
             "Tab(page, neue.page == page, Modifier.fillMaxWidth().height(48.dp), compact = true) { neue.go(page) }",
-            // Rust's half is on hunt/platform, not here yet: e415ad763 (B533).
             "val most = minOf(fittedLetters(TABS.map { it.title }, maxWidth - TAB_GAP * TABS.size), PHONE_TABS / TAB_WORDS)",
             "val letters = if (asked <= 1f) asked else most.coerceAtLeast(1f)",
             "val gap = if (letters <= 1f) NuGrid.gutter.value else ((maxWidth.value - words.sum()) / TABS.size).coerceIn(0f, NuGrid.gutter.value)",
@@ -248,7 +247,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "NuDialog(title, onDismiss, width = 896.dp, description = description, scrolls = false) {",
             "Box(Modifier.heightIn(max = 520.dp)) {",
             "Column(Modifier.padding(end = 12.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(24.dp)) {",
-            // Rust's half is on hunt/platform, not here yet: 83e4e41c9 (B535). So for each line of the help down to the rows.
             "private val HELP_COLUMN = 230.dp",
             "private val HELP_APART = 40.dp",
             "val beside = ((maxWidth + HELP_APART) / (HELP_COLUMN * LocalDensity.current.fontScale + HELP_APART)).toInt().coerceIn(1, most)",

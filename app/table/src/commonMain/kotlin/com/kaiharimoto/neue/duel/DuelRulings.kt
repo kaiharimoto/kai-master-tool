@@ -3,10 +3,13 @@ package com.kaiharimoto.neue.duel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.data.Changes
 import com.kaiharimoto.mastertool.core.duel.HouseRuling
 import com.kaiharimoto.mastertool.core.duel.HouseRulingBook
 import com.kaiharimoto.mastertool.core.duel.HouseRulingCodec
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -22,8 +25,9 @@ class DuelRulings(private val d: Duels) {
         if (rulingsRead) return
         rulingsRead = true
         d.scope.launch {
-            val text = d.store.read(HouseRulingCodec.PATH)
-            if (text != null) rulings = HouseRulingCodec.decode(text)
+            // Under the files' own lock, or a ruling just kept would be counted twice.
+            val book = d.io.withLock { d.store.read(HouseRulingCodec.PATH) }?.let(HouseRulingCodec::read) ?: return@launch
+            rulings = changes.known(book)
         }
     }
 
@@ -35,22 +39,45 @@ class DuelRulings(private val d: Duels) {
 
     fun keepRuling(code: Int?, card: String?, text: String): HouseRuling {
         val r = HouseRuling("r${Duels.now()}", text, code, card, Duels.now())
-        rulings = rulings.add(r)
-        writeRulings()
+        change { it.add(r) }
         return r
     }
 
     fun forgetRuling(id: String): Boolean {
         if (rulings.rulings.none { it.id == id }) return false
-        rulings = rulings.remove(id)
-        writeRulings()
+        change { it.remove(id) }
         return true
     }
 
-    private fun writeRulings() {
-        val book = rulings
-        d.scope.launch {
-            d.io.withLock { d.store.write(HouseRulingCodec.PATH, HouseRulingCodec.encode(book)) }
+    /** The rulings as they were last known kept, with what was agreed since. */
+    private val changes = Changes(HouseRulingBook())
+    private var writing: Job? = null
+
+    /** Once the last change is kept, or was not and is off the screen again with [Duels.problem] saying why. */
+    suspend fun settled() {
+        writing?.join()
+    }
+
+    /** Made on screen at once, and to what the file holds now: rulings that could not be read are never written over (B430). */
+    private fun change(to: (HouseRulingBook) -> HouseRulingBook) {
+        rulings = changes.make(to)
+        writing = d.scope.launch {
+            var why = HELD
+            val kept = try {
+                d.io.withLock { d.store.change(HouseRulingCodec.PATH, HouseRulingCodec::read, HouseRulingBook(), HouseRulingCodec::encode, to) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                why = REFUSED
+                null
+            }
+            rulings = if (kept == null) changes.dropped(listOf(to)) else changes.known(kept, listOf(to))
+            if (kept == null) d.problem = why
         }
+    }
+
+    private companion object {
+        const val HELD = "The house rulings are there but could not be read just now, so nothing was written and they are as they were. Try again in a moment."
+        const val REFUSED = "The house rulings could not be written just now, so they are as they were. Try again in a moment."
     }
 }

@@ -1,0 +1,76 @@
+//! `OperatorCrashesTest`, by name: the fingerprints with their status from a release's notes, and an entry whole, paged.
+
+mod desk;
+
+use desk::{FakeDesk, SECRET, ask, number_after, tools};
+use neue_core::crash::crash_entry::{CrashEntry, GUARD, crash_fingerprint};
+use neue_core::crash::crash_status::release_notes_book;
+use neue_core::operator::operator_tools as names;
+use neue_operator::desk::Desk;
+
+fn crash(version: &str, at: i64, method: &str, lines: usize) -> CrashEntry {
+    let line = at % 97;
+    let trace = format!(
+        "java.lang.IllegalStateException: boom\n\tat com.kaiharimoto.neue.X.{method}(X.kt:{line})\n\tat \
+         java.lang.Thread.run(Thread.java:1)"
+    );
+    let print = crash_fingerprint::of_trace(&trace).expect("a print");
+    let mut e = neue_core::kotlinx::decode::<CrashEntry>(
+        &format!(r#"{{"kind":"caught","at":{at},"version":"{version}"}}"#),
+        &neue_core::kotlinx::Config::DEFAULT,
+    )
+    .expect("an entry");
+    (e.trace, e.fingerprint, e.id, e.headline) = (trace, print.key, print.id, "boom".to_string());
+    e.log = (1..=lines).map(|n| format!("log line {n} {}", "x".repeat(100))).collect();
+    e
+}
+
+#[test]
+fn the_list_says_fixed_back_and_new() {
+    let desk = FakeDesk::new();
+    let (fixed, back, fresh) =
+        (crash("1.2.15", 1_000, "fixed", 10), crash("1.2.15", 2_000, "back", 10), crash("1.2.16", 3_000, "fresh", 10));
+    let all = [&fixed, &crash("1.2.16", 1_500, "fixed", 10), &back, &crash("1.2.18", 4_000, "back", 10), &fresh];
+    for e in all {
+        neue_host::crash::write(desk.data(), e);
+    }
+    let notes = format!("- Fixes crash {}\n- Fixes crash {}", fixed.id, back.id);
+    desk.write(release_notes_book::PATH, release_notes_book::encode(&[("1.2.17".to_string(), notes)]));
+    let tools = tools(&desk);
+    let list = ask(&tools, names::CRASHES, "{}").content;
+    for said in [
+        format!("{} \u{b7} fixed in v1.2.17", fixed.id),
+        format!("{} \u{b7} back in v1.2.18 (fixed in v1.2.17)", back.id),
+        format!("{} \u{b7} new", fresh.id),
+        "v1.2.15 \u{d7}1, v1.2.16 \u{d7}1".to_string(),
+        "3 fingerprints, 5 crashes".to_string(),
+    ] {
+        assert!(list.contains(&said), "{said}: {list}");
+    }
+    // What the memory guard wrote is beside them, and is no crash.
+    neue_host::crash::write(desk.data(), &CrashEntry { kind: GUARD.to_string(), ..crash("1.2.18", 5_000, "guard", 1) });
+    let list = ask(&tools, names::CRASHES, "{}").content;
+    assert!(list.contains("4 fingerprints, 5 crashes kept and 1 memory-guard notes"), "{list}");
+}
+
+#[test]
+fn an_entry_comes_back_whole_and_paged() {
+    let desk = FakeDesk::new();
+    let big = CrashEntry { page: format!("pasted {SECRET}"), ..crash("1.2.16", 5_000, "big", 200) };
+    neue_host::crash::write(desk.data(), &big);
+    let tools = tools(&desk);
+    let of = |more: &str| ask(&tools, names::CRASHES, &format!(r#"{{"fingerprint":"{}"{more}}}"#, big.id)).content;
+    let first = of("");
+    assert!(first.contains(&format!("Fingerprint {}", big.id)) && first.contains("Trace:"), "{first}");
+    let next = number_after(&first, "offset=").expect("another page");
+    let second = of(&format!(r#","offset":{next}"#));
+    assert!(second.contains("log line 200"));
+    assert!(ask(&tools, names::CRASHES, r#"{"fingerprint":"nope"}"#).is_error);
+    assert!(!(first + &second).contains(SECRET));
+}
+
+#[test]
+fn no_crashes_says_so() {
+    let desk = FakeDesk::new();
+    assert!(ask(&tools(&desk), names::CRASHES, "{}").content.contains("No crashes kept"));
+}

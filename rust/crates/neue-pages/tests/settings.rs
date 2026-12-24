@@ -13,7 +13,7 @@ use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
 use neue_pages::offline::{self, Job};
 use neue_pages::shell::PageId;
-use neue_pages::{backups, start};
+use neue_pages::{backups, diagnostics, start};
 use std::sync::{Arc, Mutex};
 
 const PHONE: Form = Form::Phone { tall: true };
@@ -180,14 +180,14 @@ fn every_topic_holds_its_settings_in_kotlins_order() {
         (SettingsTopic::Navigation, &["Zen by itself", "Index"]),
         (SettingsTopic::Pool, &["Pool columns", "Search card text"]),
         (SettingsTopic::Pictures, &["Screenshot"]),
-        (SettingsTopic::Connections, &["Assistant", "Connection", "Chat settings", "Reasoning"]),
+        (SettingsTopic::Connections, &["Assistant", "Connection", "Reasoning", "Chat settings"]),
         (SettingsTopic::Permissions, &["Changes", "Deleting", "Outside the app"]),
         (
             SettingsTopic::Teaching,
             &[
                 "Who answers",
-                "Name",
                 "Takeover",
+                "Name",
                 "Seminars",
                 "Seminar speech model",
                 "Seminar language",
@@ -282,27 +282,22 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let mut window = desk();
     let absent = "Not in this version yet. The app you have now has it.";
     let said = |window: &Window| window.said().iter().filter(|said| *said == absent).count();
-    let whole = [
-        (SettingsTopic::Connections, 4),
-        (SettingsTopic::Permissions, 3),
-        (SettingsTopic::Teaching, 7),
-        (SettingsTopic::Memory, 7),
-        (SettingsTopic::Runs, 11),
-        (SettingsTopic::Sync, 1),
-        (SettingsTopic::Lounge, 9),
-        (SettingsTopic::Operator, 11),
-        (SettingsTopic::Site, 4),
-    ];
+    let whole = [(SettingsTopic::Lounge, 9), (SettingsTopic::Operator, 11)];
     for (topic, many) in whole {
         turn(&mut window, topic);
         assert_eq!((said(&window), pressable(&window)), (many, Vec::new()), "{}", topic.title());
     }
     let partly = [
-        (SettingsTopic::CardTreatment, 1),
-        (SettingsTopic::Navigation, 1),
+        (SettingsTopic::CardTreatment, 0),
+        (SettingsTopic::Navigation, 0),
         (SettingsTopic::Offline, 1),
-        (SettingsTopic::Diagnostics, 4),
+        (SettingsTopic::Diagnostics, 2),
         (SettingsTopic::Display, 0),
+        (SettingsTopic::Connections, 0),
+        (SettingsTopic::Permissions, 0),
+        (SettingsTopic::Teaching, 4),
+        (SettingsTopic::Memory, 1),
+        (SettingsTopic::Runs, 6),
     ];
     for (topic, many) in partly {
         turn(&mut window, topic);
@@ -351,7 +346,7 @@ fn what_a_setting_takes_brings_its_own_with_it() {
     assert!(!rows(&window).contains(&"Cat mode".to_string()));
     window.hands.app.update_settings(|s| s.ai.persona = "chessy".into());
     window.settled();
-    assert_eq!(rows(&window)[..5], ["Who answers", "Name", "Cat mode", "Takeover", "Petting sounds"]);
+    assert_eq!(rows(&window)[..5], ["Who answers", "Cat mode", "Takeover", "Petting sounds", "Name"]);
     turn(&mut window, SettingsTopic::Sync);
     for (service, shown) in [
         ("folder", vec!["Sync", "Folder", "This device", "Status"]),
@@ -373,12 +368,9 @@ fn what_a_setting_takes_brings_its_own_with_it() {
     window.settled();
     assert!(rows(&window).contains(&"Sleep".to_string()));
     turn(&mut window, SettingsTopic::Connections);
-    assert_eq!(
-        rows(&window),
-        ["Assistant", "Connection", "Chat settings", "Thinking", "Reasoning", "Advisor on connection"]
-    );
+    assert_eq!(rows(&window), ["Assistant", "Connection", "Thinking", "Reasoning", "Chat settings"]);
     turn(&mut window, SettingsTopic::Permissions);
-    assert_eq!(rows(&window).last().map(String::as_str), Some("Limit on connection"));
+    assert_eq!(rows(&window).first().map(String::as_str), Some("Limit on Anthropic"));
 }
 
 // ---- What is chosen ---------------------------------------------------------------------------------------------------
@@ -406,13 +398,25 @@ fn a_look_is_worn_the_moment_it_is_chosen() {
 fn every_choice_of_words_changes_its_own_setting_alone() {
     type Change = fn(&mut NeuePreferences);
     let mut window = desk();
-    let choices: [(SettingsTopic, &str, Change, &str, &str); 11] = [
+    let choices: [(SettingsTopic, &str, Change, &str, &str); 17] = [
         (SettingsTopic::Display, "settings:contrast:1", |s| s.contrast = "high".into(), "High", "Standard"),
         (SettingsTopic::Display, "settings:contrast:0", |s| s.contrast = "standard".into(), "Standard", "High"),
         (SettingsTopic::CardTreatment, "settings:foil:0", |s| s.foil = "holo".into(), "Holographic", "Classic"),
         (SettingsTopic::CardTreatment, "settings:foil:2", |s| s.foil = "off".into(), "Off", "Holographic"),
+        (SettingsTopic::CardTreatment, "settings:foil:1", |s| s.foil = "classic".into(), "Classic", "Holographic"),
+        (
+            SettingsTopic::CardTreatment,
+            "settings:names:1",
+            |s| s.foil_names = "outline".into(),
+            "Foil, outlined",
+            "Foil",
+        ),
+        (SettingsTopic::CardTreatment, "settings:names:2", |s| s.foil_names = "printed".into(), "Printed", "Foil"),
+        (SettingsTopic::CardTreatment, "settings:names:0", |s| s.foil_names = "foil".into(), "Foil", "Printed"),
         (SettingsTopic::Navigation, "settings:pinned:1", |s| s.rail_pinned = true, "Pinned", "Auto-hide"),
         (SettingsTopic::Navigation, "settings:pinned:0", |s| s.rail_pinned = false, "Auto-hide", "Pinned"),
+        (SettingsTopic::Navigation, "settings:zen:on", |s| s.auto_zen = true, "On", "Off"),
+        (SettingsTopic::Navigation, "settings:zen:off", |s| s.auto_zen = false, "Off", "On"),
         (SettingsTopic::Pictures, "settings:shot:1", |s| s.shot_style = "list".into(), "List", "Picture"),
         (SettingsTopic::Pictures, "settings:shot:0", |s| s.shot_style = "picture".into(), "Picture", "List"),
         (SettingsTopic::CardTreatment, "settings:marks:on", |s| s.limit_marks = true, "On", "Off"),
@@ -479,18 +483,6 @@ fn a_switch_is_its_two_words_on_a_desk_and_its_whole_row_under_a_finger() {
     assert!(window.hands.app.settings().foil_tilt);
     window.tap("settings:tilt:off");
     assert!(!window.hands.app.settings().foil_tilt && !window.hands.app.settings().limit_marks);
-}
-
-#[test]
-fn a_choice_that_is_not_here_says_why_and_is_not_made() {
-    let mut window = desk();
-    turn(&mut window, SettingsTopic::CardTreatment);
-    assert_eq!(window.why_not("settings:foil:1").as_deref(), Some("Not in this version yet"));
-    let was = window.hands.app.settings().clone();
-    assert_eq!(chosen(&mut window, "settings:foil:1"), was);
-    window.point(window.at("settings:foil:1"));
-    let caption = window.hands.shell.caption(&window.hands.app).map(|caption| caption.words.clone());
-    assert_eq!(caption.as_deref(), Some("Not in this version yet"), "said beside the pointer");
 }
 
 #[test]
@@ -621,6 +613,17 @@ fn an_issue_the_data_folder_and_the_setup_are_opened_from_here() {
 }
 
 #[test]
+fn the_phone_s_preview_is_opened_and_closed_by_its_one_row() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Diagnostics);
+    assert!(window.hands.app.preview.is_none() && !window.has("settings:phone-turned"));
+    window.click("settings:phone");
+    assert!(window.hands.app.preview.is_some() && window.has("settings:phone-turned"));
+    window.click("settings:phone");
+    assert!(window.hands.app.preview.is_none() && !window.has("settings:phone-turned"));
+}
+
+#[test]
 fn a_backup_is_begun_exported_and_restored_from_the_same_row() {
     let mut window = desk();
     backups::at_once(&mut window.hands.app, || 1_797_893_759_000);
@@ -632,6 +635,99 @@ fn a_backup_is_begun_exported_and_restored_from_the_same_row() {
     assert!(matches!(&window.asked()[..], [Ask::KeepDocument { name, .. }] if name.ends_with(".nmtbackup")));
     window.click("settings:backup:restore");
     assert!(window.says("Restore a backup"));
+}
+
+/// The file is gathered away from the window, holds the page of what it is and the app's own files, and nothing of the
+/// person's: a conversation, a key, a deck's name and this computer's folders are planted beside them, and looked for.
+#[test]
+fn the_diagnostics_file_is_gathered_said_and_handed_over() {
+    let mut window = desk();
+    let folder = window.hands.app.folder.clone().expect("a folder");
+    let put = |place: &str, text: &str| {
+        folder.create_dir(place.rsplit_once('/').expect("a folder").0).expect("made");
+        folder.write(place, text.as_bytes()).expect("written");
+    };
+    put("logs/neue.log", &format!("started\nthe art library \u{b7} {}/art/1.jpg: no space\n", folder.describe()));
+    let tool = |name: &str, ms: u32| format!(r#"{{"name":"{name}","ms":{ms}}}"#);
+    let tools = [tool("quick", 1_000), tool("slow", 4_000), tool("slower", 5_000), tool("middling", 2_000)].join(",");
+    let runs = [
+        format!(r#"{{"id":"r1","served":"model-b","tools":[{tools}]}}"#),
+        r#"{"id":"r2","failure":"x"}"#.to_string(),
+        r#"{"id":"r3"}"#.to_string(),
+    ];
+    put("ai/traces/2026-12-21.jsonl", &runs.join("\n"));
+    put("ai/sessions/s1.json", "planted-words");
+    put("secrets/key", "planted-key");
+    window.keep("d9", "planted-deck", &[0], None);
+    // A clock on the wall that always says 22:55 on the 21st.
+    window.hands.app.zone = |now| 1_797_893_759_000 - now;
+    window.hands.app.memory = Some(std::sync::Arc::new(|| "process resident 9 MB".to_string()));
+    window.hands.app.update_settings(|settings| {
+        let one = |id: &str, model: &str| {
+            format!(r#"{{"id":"{id}","provider":"openai","label":"planted-label","model":"{model}"}}"#)
+        };
+        let list = format!("[{},{}]", one("a", "model-a"), one("b", ""));
+        settings.ai.connections =
+            neue_core::kotlinx::decode(&list, &neue_core::kotlinx::Config::DEFAULT).expect("connections");
+        settings.ai.active = Some("b".to_string());
+    });
+    turn(&mut window, SettingsTopic::Diagnostics);
+    assert!(window.says("Save the file"));
+    window.click("settings:diagnostics");
+    assert!(diagnostics::working(&window.hands.app).is_some());
+    window.settled();
+    assert!(window.says("Gathering"), "{:?}", window.said());
+    // Asked for again meanwhile it is still the one.
+    window.click("settings:diagnostics");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while diagnostics::working(&window.hands.app).is_some() {
+        assert!(std::time::Instant::now() < until, "it never came");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let asked = window.hands.app.asked.len();
+        let came = diagnostics::follow(&mut window.hands.app);
+        let over = diagnostics::working(&window.hands.app).is_none();
+        assert_eq!(came, over || window.hands.app.asked.len() > asked, "the window is drawn again for what came");
+    }
+    assert!(!diagnostics::follow(&mut window.hands.app), "nothing more comes of it");
+    let asked = window.asked();
+    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    assert_eq!(name, "neue-diagnostics-2026-12-21-2255.zip");
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("a zip");
+    let mut texts = Vec::new();
+    for at in 0..zip.len() {
+        let mut one = zip.by_index(at).expect("an entry");
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut one, &mut text).expect("words");
+        texts.push((one.name().expect("a name").into_owned(), text));
+    }
+    let names: Vec<&str> = texts.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["about.txt", "logs/neue.log", "traces/2026-12-21.jsonl"]);
+    let about: Vec<&str> = texts[0].1.lines().collect();
+    assert!(about[0].starts_with("Neue (Rust preview) 0.4.0"), "{about:?}");
+    assert_eq!(about[1], "Memory: process resident 9 MB");
+    assert_eq!(about[2], "Written: 2026-12-21 22:55");
+    assert_eq!(about[3], "Ai: openai \u{b7} its default model");
+    assert_eq!(about[4], "Connection 1: openai \u{b7} model-a");
+    assert_eq!(about[5], "Connection 2: openai \u{b7} its default model (in use)");
+    assert_eq!(about[6], "Models that answered, two weeks: model-b");
+    assert!(about[7].starts_with("Ai's runs, two weeks: "), "{about:?}");
+    let slowest: Vec<&str> = about[8].split(" \u{b7} ").collect();
+    assert!(slowest.len() == 3 && slowest[0].starts_with("Slowest tools: slower 1"), "{about:?}");
+    assert_eq!(about[9], "Ai's runs that failed: 1");
+    assert!(texts[1].1.contains("the art library \u{b7} <data>/art/1.jpg"), "{texts:?}");
+    let all: String = texts.iter().map(|(_, text)| text.as_str()).collect();
+    assert!(!all.contains("planted") && !all.contains(&folder.describe()), "{all}");
+}
+
+/// A made-up scene keeps nothing, and says so rather than doing nothing.
+#[test]
+fn a_window_with_no_folder_has_nothing_to_send() {
+    let mut window = desk();
+    window.hands.app.folder = None;
+    diagnostics::save(&mut window.hands.app);
+    assert!(diagnostics::working(&window.hands.app).is_none());
+    let said = window.hands.app.notes.said().map(neue_pages::shell::Note::words);
+    assert_eq!(said, Some("This window keeps nothing, so there is nothing to send"));
 }
 
 // ---- The search -------------------------------------------------------------------------------------------------------
@@ -1014,7 +1110,7 @@ fn a_tablet_and_a_phone_have_what_is_theirs() {
     assert_eq!(rows(&window), ["Diagnostics", "Data folder"]);
     assert!(window.mentions("In the Files app") && !window.has("settings:data"));
     turn(&mut window, SettingsTopic::Teaching);
-    assert_eq!(rows(&window), ["Who answers", "Name", "Takeover"]);
+    assert_eq!(rows(&window), ["Who answers", "Takeover", "Name"]);
     turn(&mut window, SettingsTopic::Memory);
     assert!(!rows(&window).iter().any(|row| row == "Heavy Swarm" || row == "Studies as swarms"));
     turn(&mut window, SettingsTopic::Runs);
@@ -1043,4 +1139,19 @@ fn the_words_of_a_key_are_the_keys_own() {
         key(DeskAction::ZoomOut)
     );
     assert!(window.says(&help), "{:?}", window.said());
+}
+
+#[test]
+fn material_s_motion_is_a_switch_of_its_own_and_no_other_look_s() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Display);
+    assert!(!rows(&window).contains(&"Motion".to_string()));
+    window.hands.app.update_settings(|s| s.look = Some("material".into()));
+    window.hands.lay_out();
+    assert!(rows(&window).contains(&"Motion".to_string()));
+    assert!(window.hands.app.settings().material_motion, "it moves until the person says");
+    for (name, on) in [("settings:motion:off", false), ("settings:motion:on", true)] {
+        let expected = with(window.hands.app.settings(), |s| s.material_motion = on);
+        assert_eq!(chosen(&mut window, name), expected);
+    }
 }

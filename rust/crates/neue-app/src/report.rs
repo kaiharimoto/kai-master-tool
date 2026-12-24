@@ -2,6 +2,7 @@
 //! started: nothing of the app is read or drawn until Continue is pressed. What it draws is
 //! [`neue_host::crash_screen`]'s, which knows neither the kit nor the theme.
 
+use neue_host::crash_report;
 use neue_host::crash_screen::{CrashScreen, SIZE, TITLE, Verb};
 use neue_host::system::System;
 use neue_pages::updates;
@@ -31,9 +32,14 @@ pub struct Report {
 }
 
 impl Report {
-    /// The report of `trace`, from the preview `version`.
-    pub fn new(trace: String, version: &str) -> Self {
-        Report { screen: CrashScreen::new(trace), shown: None, at: (-1.0, -1.0), version: version.to_string() }
+    /// The report of `trace`, from the preview `version`: what is shown is what Copy and Report take, and no more.
+    pub fn new(trace: &str, version: &str) -> Self {
+        Report {
+            screen: CrashScreen::new(crash_report::named(trace)),
+            shown: None,
+            at: (-1.0, -1.0),
+            version: version.to_string(),
+        }
     }
 
     /// Its window opened. Whether there is one.
@@ -112,5 +118,15 @@ fn folders() -> Vec<(String, &'static str)> {
 fn tell(done: Result<(), String>) {
     if let Err(why) = done {
         eprintln!("{TITLE}: {why}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// What the window shows is all that Copy and Report can take: never the trace itself.
+    #[test]
+    fn the_window_shows_the_report_and_not_the_trace() {
+        let shown = super::Report::new("Neue 1.0.0\n\npanic: a deck called Made-up Harbour", "1.0.0").screen.trace;
+        assert!(shown.contains("(its words stay on this device)") && !shown.contains("Harbour"), "{shown}");
     }
 }

@@ -25,8 +25,13 @@ pub struct Press {
     pub text: bool,
     /// Whether a right-click, or a finger held on it, opens a menu of its own (`onContextMenu`).
     pub menu: bool,
+    /// Whether its page has the press itself, as it goes down and until it comes up, and not its name alone as it comes up:
+    /// what is dragged, or pressed twice. It is in the way of what is under it, and its captions are said, as for any other.
+    pub handed: bool,
     /// Whether it is a card, or stands on one: its caption is by the pointer, paper edged in ink (`emphasis`).
     pub emphasis: bool,
+    /// Whether what is on it is the page's own hands' to answer, and nothing under it is pressed through it.
+    pub hands: bool,
 }
 
 impl Press {
@@ -45,6 +50,12 @@ impl Press {
         Press { shows_words: true, ..Press::default() }
     }
 
+    /// Nothing to press itself: the page's own hands answer whatever is done on it (a card, a wheel, a press past a layer),
+    /// and what stands under it hears none of it.
+    pub fn to_hands() -> Self {
+        Press { hands: true, ..Press::hold() }
+    }
+
     /// A field called `name`: a press puts the keys in it.
     pub fn field(name: impl Into<String>) -> Self {
         Press { name: name.into(), shows_words: true, text: true, ..Press::default() }
@@ -61,6 +72,13 @@ impl Press {
     #[must_use]
     pub fn with_menu(mut self) -> Self {
         self.menu = true;
+        self
+    }
+
+    /// Handed to its page, which follows the hand on it.
+    #[must_use]
+    pub fn handed(mut self) -> Self {
+        self.handed = true;
         self
     }
 

@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.GuideBudget
 import com.kaiharimoto.mastertool.core.ai.memory.GuideRewrite
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryDoc
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryQuery
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryReview
@@ -126,8 +127,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
      * was, keeps that number's proof. A failure is the refusal, in words for Ai.
      */
     private suspend fun proveGuide(deckId: String, before: List<String>, after: List<String>, replaced: String?, study: StudyRun? = null, agent: List<ChatTurn>? = null): Result<List<Proven>> = runCatching {
-        if (ai.files.unreadable(Ledger.path(deckId))) throw UnreadableFile(Ledger.path(deckId))
-        val was = Ledger.read(ai.files.read(Ledger.path(deckId)))
+        val was = Ledger.read(ai.files.readToChange(Ledger.path(deckId)))
         // The guide's own deck's print, open in the builder or not (the review of 7e31419e): a proof made off the builder's
         // deck — a pinned Fine Tuning run, a study — must still go stale when that deck changes.
         val deck = if (deckId == state.deckId) Ledger.fingerprint(state.deck, index::byId)
@@ -159,9 +159,14 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
 
     /** A note written: one at a time, from the file read to the file written (B429), so two at once both stay. */
     private suspend fun memory(action: String, scope: String, text: String?, old: String?, study: StudyRun? = null, pinned: String? = null, agent: List<ChatTurn>? = null): MetaAnswer =
-        writes.withLock { memoryAlone(action, scope, text, old, study, pinned, agent) }
+        writes.withLock {
+            // Begun again when the file changed while the note was judged: the person's own save, an undo, Sleep.
+            repeat(AGAIN) { memoryOnce(action, scope, text, old, study, pinned, agent)?.let { return@withLock it } }
+            fail("The file kept changing while this was written: nothing was written. Try again.")
+        }
 
-    private suspend fun memoryAlone(action: String, scope: String, text: String?, old: String?, study: StudyRun? = null, pinned: String? = null, agent: List<ChatTurn>? = null): MetaAnswer {
+    /** One try at [memory]: null when what it was worked out from is no longer what the file says, and nothing was written. */
+    private suspend fun memoryOnce(action: String, scope: String, text: String?, old: String?, study: StudyRun? = null, pinned: String? = null, agent: List<ChatTurn>? = null): MetaAnswer? {
         // A course study keeps to the deck's guide: no notes on the person, no lessons of Ai's from someone else's words.
         if (study != null && scope != "guide") return fail("A course study writes the deck's guide only.")
         // An agent's write lands where its claim was judged (the review of 7e31419e), whatever is open now.
@@ -178,7 +183,8 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             if (scope == "web") "No web is in scope: the open deck is in no web, and none is on screen." else "Save the deck first; a deck never saved has no notes or guide yet.",
         )
         // A file that is there and cannot be read is not an empty one: nothing is written over it (B428).
-        val doc = try { ai.files.memoryToChange(kind, id, name) } catch (e: UnreadableFile) { return fail(e.message.orEmpty()) }
+        val began = try { ai.files.readToChange(AiMemory.path(kind, id)) } catch (e: UnreadableFile) { return fail(e.message.orEmpty()) }
+        val doc = began?.let(AiMemory::parse) ?: MemoryDoc.blank(AiMemory.title(kind, name))
         val inWebForDeck = scope == "deck" && kind == MemoryKind.WEB
         val entry = text?.let { if (inWebForDeck && !it.startsWith("[")) "[${state.deckName}] $it" else it }
         val write = when (action) {
@@ -211,7 +217,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         }
         return when (write) {
             is MemoryWrite.Done -> {
-                ai.files.save(kind, id, write.doc)
+                if (!ai.files.writeOver(AiMemory.path(kind, id), began, write.doc.render())) return null
                 if (ledger != null && id != null) ai.files.write(Ledger.path(id), Ledger.write(ledger))
                 // A study's own change to the guide, written down: its review lists what the study wrote, and Undo all takes
                 // back that and nothing else (1.1.52: it put back the whole guide as it was days before).
@@ -395,7 +401,12 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         )
         // One path for every call (ReaderGuideTool): a chapter's numbers held to the facts, the conversation's checks and the
         // notes on the deck, then the action; a scripted model in the tests takes the same one.
-        val evidence by lazy { Evidence.sources(said(null, agent)) }
+        // A number of Ai's own code vouches only while its package is admitted on this device, as in the guide (`proveGuide`).
+        val held by lazy {
+            Evidence.forBook(Evidence.sources(said(null, agent)), ai.files.memory(MemoryKind.GUIDE, deckId, aboutName).entries) { src ->
+                ai.prefs.codeProofs && AiCodeTools.admittedSource(ai.files::read, deckId, src.content)
+            }
+        }
         val reviewNotes = if (ToolArgs.string(i, "action") == ReaderGuideTool.REVIEW_QUEUE) {
             val notesPath = BookNotes.path(deckId)
             val saved = ai.files.read(notesPath)
@@ -404,8 +415,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         } else null
         val result = ReaderGuideTool.run(
             book, i, ctx, reviewNotes = reviewNotes,
-            sources = { evidence.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + ai.files.entries(MemoryKind.GUIDE, deckId) },
-            calculated = { evidence.filter { it.tool in Numbers.BARE_TOOLS }.map { it.content } },
+            sources = { held.sources }, calculated = { held.calculated }, heard = { held.heard },
         )
         if (!result.ok) return fail(result.message)
         if (result.book != book) {
@@ -574,6 +584,9 @@ internal suspend fun swarmWritesOnDesk(ai: AiState, deckId: String): Boolean {
     if (remote.feed == null && System.currentTimeMillis() - swarm.at > SWARM_FEED_FRESH_MS) return false
     return swarm.campaigns.any { it.deck == deckId && it.state == Campaign.RUNNING }
 }
+
+/** How often a note is worked out afresh before it is said that the file will not hold still. */
+private const val AGAIN = 6
 
 /** Held while a note is written ([AiMemoryTools.memory]): the panel, a study and a crew's agents each write from a thread of their own. */
 private val writes = Mutex()

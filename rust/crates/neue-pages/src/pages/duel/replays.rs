@@ -44,6 +44,8 @@ pub struct ReplayInfo {
     pub saved: i64,
     /// How many of its entries are somebody's.
     pub entries: usize,
+    /// Every step of its log, the deal's own included: what a review counts.
+    pub steps: usize,
 
     /// The decks that met, or who sat.
     pub decks: String,
@@ -194,6 +196,7 @@ fn info(id: String, r: &DuelRecord, modified: i64) -> ReplayInfo {
         name: if kotlin::is_blank(&r.name) { UNTITLED.to_string() } else { r.name.clone() },
         saved: if r.saved > 0 { r.saved } else { modified },
         entries: r.entries.iter().filter(|e| e.seat.is_some()).count(),
+        steps: r.entries.len(),
         decks: if kotlin::is_blank(&named) { joined(seats.iter().map(|s| s.name.as_str()).collect()) } else { named },
         parent: r.parent.clone(),
     }
@@ -265,8 +268,22 @@ impl Duels {
         true
     }
 
+    /// `keepReplay(name, game)`: a game that was never the person's kept in the library.
+    pub(super) fn keep_game(&mut self, name: &str, game: &DuelGame) {
+        let now = self.now();
+        let mut at = now;
+        while matches!(self.store.read(&format!("{FOLDER}/r{at}{ENDS}"), |_| Some(())), Kept::Read(()) | Kept::Unread) {
+            at += 1;
+        }
+        self.write_replay(&format!("r{at}"), &game.record(name, None, None, now));
+        self.load_replays();
+    }
+
     fn on_the_table(&mut self, replay: Replay) {
         self.load_reviews();
+        // A line half typed, or a question half answered, was for the duel in play.
+        self.close_spotlight();
+        self.close_choice();
         self.replay = Some(replay);
         self.turned();
         self.clear_selection();

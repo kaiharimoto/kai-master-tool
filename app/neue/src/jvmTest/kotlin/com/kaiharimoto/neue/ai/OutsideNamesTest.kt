@@ -35,6 +35,9 @@ class OutsideNamesTest {
         assertTrue(title in contents.content && contents.content.startsWith("<") && contents.content.trimEnd().endsWith(">"), contents.content)
         val none = ask("course_search", "deck_id" to "deck-names", "query" to "xylophone")
         assertFalse(course.title in none.content, none.content)
+        // Nor does a prompt say them as the app's own words.
+        val block = h.ai.reference("deck-names")
+        assertTrue(course.id in block && course.title !in block, block)
         h.ai.files.delete(CoursePaths.course(course.id))
     }
 }

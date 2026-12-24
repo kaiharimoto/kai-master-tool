@@ -1,8 +1,10 @@
 package com.kaiharimoto.neue.pages
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,7 +12,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
@@ -108,18 +109,14 @@ internal fun SideChoiceDialog(h: NeueHolders, me: StoredDeck, close: () -> Unit)
                 } else {
                     Labelled("The Side Deck, ${s.cards.size}") {
                         s.side.forEach { x ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Words("${x.copies}×")
-                                Words(name(x.card), Modifier.weight(1f), maxLines = 1)
-                                Words(
-                                    if (x.kept) "kept from your Side Deck"
-                                    else x.worth.groupBy { it.opponent }.entries.joinToString(" · ") { (o, ws) ->
-                                        val w = ws.maxBy { it.n }
-                                        "${ch.names[o] ?: o} ${points(w.points)} (${points(w.low)} to ${points(w.high)})"
-                                    },
-                                    quiet = true,
-                                )
-                            }
+                            ChosenRow(
+                                x.copies, name(x.card),
+                                if (x.kept) "kept from your Side Deck"
+                                else x.worth.groupBy { it.opponent }.entries.joinToString(" · ") { (o, ws) ->
+                                    val w = ws.maxBy { it.n }
+                                    "${ch.names[o] ?: o} ${points(w.points)} (${points(w.low)} to ${points(w.high)})"
+                                },
+                            )
                         }
                     }
                     Labelled("The plans") {
@@ -158,6 +155,18 @@ internal fun SideChoiceDialog(h: NeueHolders, me: StoredDeck, close: () -> Unit)
 
 /** Seed pairs a suggestion is played out on. */
 private const val PAIRS = 8
+
+/** How many, the card, and what it rests on: at the end of the card's line, or on lines of its own where that has no room. */
+@Composable
+internal fun ChosenRow(copies: Int, card: String, rests: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Words("${copies}×")
+        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+            Words(card, Modifier.padding(end = 10.dp), maxLines = 1)
+            Words(rests, quiet = true)
+        }
+    }
+}
 
 private fun points(x: Double): String = x.roundToInt().let { if (it > 0) "+$it" else if (it < 0) "−${-it}" else "0" }
 

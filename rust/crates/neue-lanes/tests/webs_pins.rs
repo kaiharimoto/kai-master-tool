@@ -70,7 +70,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "reason = \"The web has no decks\",",
             "Action(\"Delete web\", { onDelete(web) }, opens = true)",
             "NotesField(web.notes, { webs.setNotes(web.id, it) }, placeholder = \"Notes about the room: what is popular, what people side, what to expect.\")",
-            // Rust's half is on hunt/platform, not here yet: ec458efdd (B528).
             "FlowRow(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(bottom = 8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {",
             "view == WebView.MATCHUPS -> \"How each of your decks sides against the field.\"",
             "view == WebView.EVENT -> \"Where the event is won or lost: your match win against each deck, and what each costs you.\"",
@@ -78,7 +77,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "else -> \"Star the decks you play; click one to open it in the builder.\"",
             "\"No decks in this web yet.\",",
             "\"Import the decks you expect to face, or copy yours in from the library. Each is a deck of its own, editable in the builder.\",",
-            // Rust's half is on hunt/platform, not here yet: df61de8d1 (B81).
             "val wide = ((maxWidth + TILES) / (160.dp + TILES)).toInt().coerceAtLeast(1)",
             "columns = GridCells.Adaptive(208.dp),",
             "horizontalArrangement = Arrangement.spacedBy(TILES),",
@@ -120,7 +118,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "\"None of these decks is marked as yours.\",",
             "\"Star the decks you play — the ☆ on a tile — and how each sides against the field is listed here.\",",
             "val opponents = decks.filter { it.entry.id != me.entry.id }",
-            // Rust's half is on hunt/platform, not here yet: df61de8d1 (B81).
             "Column((if (scrolls) Modifier.fillMaxSize().verticalScroll(scroll) else Modifier.fillMaxWidth()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {",
             "FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {",
             "if (mine.size > 1) mine.forEach { d -> Tag(\"★ ${d.entry.name}\", d.entry.id == me.entry.id, { asId = d.entry.id }, caption = \"Side as\") }",
@@ -198,7 +195,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "opponents.forEach { o -> Tag(o.entry.name, false, { selected = o.entry.id }, count = marks(siding.against(o.entry.id, o.entry.name)), caption = \"Side\") }",
             "loose.forEach { m -> Tag(m.name, false, { selected = \"m:${m.id}\" }, count = marks(m), caption = \"Side\") }",
             "Tag(\"Coverage\", true, {}, caption = \"Open\")",
-            // Rust's half is on hunt/platform, not here yet: 5d62db3b7 (B531).
             "coverage, state, phone = true, onWrite = write, modifier = modifier, choose = holders?.let { { choosing = true } },",
             "Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {",
             ".padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 12.dp),",
@@ -343,7 +339,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "NeueCard(card, Modifier.fillMaxSize(), format = state.format, limits = state.limits, foil = \"off\", dimmed = marked && !strong, marker = marker)",
             "Label(\"#${id.value}\", Modifier.align(Alignment.Center), quiet = true)",
             "CountMark(note, Modifier.align(Alignment.TopStart).padding(2.dp), outline = true)",
-            // Rust's half is on hunt/platform, not here yet: 652f78e61 (B530).
             "val word = if (strong) \"In\" else \"Out\"",
             "WithLetters(fittedLetters(listOf(word), width - 8.dp, least = 0.5f)) { CountMark(word, outline = !strong) }",
         ],
@@ -360,9 +355,11 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "footer = { Action(\"Close\", close) },",
             "ch == null -> Words(\"Reading the evidence…\", quiet = true)",
             "Labelled(\"The Side Deck, ${s.cards.size}\") {",
-            "Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {",
-            "Words(\"${x.copies}×\")",
-            "Words(name(x.card), Modifier.weight(1f), maxLines = 1)",
+            "Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {",
+            "Words(\"${copies}×\")",
+            "FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {",
+            "Words(card, Modifier.padding(end = 10.dp), maxLines = 1)",
+            "Words(rests, quiet = true)",
             "if (x.kept) \"kept from your Side Deck\"",
             "\"${ch.names[o] ?: o} ${points(w.points)} (${points(w.low)} to ${points(w.high)})\"",
             "Labelled(\"The plans\") {",
@@ -380,7 +377,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "fun name(id: CardId) = state.index.byId(id)?.name ?: \"#${id.value}\"",
             "val phone = phone || maxWidth < 640.dp",
-            // Rust's half is on hunt/platform, not here yet: 5d62db3b7 (B531), as the wrapped row of Plan below.
             "Column(Modifier.fillMaxSize().verticalScroll(scroll)) {",
             "Modifier.fillMaxWidth().padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 16.dp),",
             "verticalArrangement = Arrangement.spacedBy(14.dp),",
