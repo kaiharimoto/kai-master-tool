@@ -17,6 +17,8 @@ waited for something is gone through in order, and after each the disk is writte
   file-n     what one file was given since its last sync is lost, all else is there
   torn-n     half of what one file was given since then is there
 
+It never loses two names together with others kept: lost-n takes one away, alone-n leaves one, names and least take them all.
+
 Into <out>: blobs/<sum>, states/<n> (a line each: sum, path), states.tsv (state, step, kind, the call) and rules.txt: every name given
 to a file whose bytes had not been waited for, and every name whose folder never was."""
 import hashlib

@@ -80,3 +80,27 @@ jobs:
           said=$(grep -ho 'power cut: [^<]*' app/neue/build/test-results/jvmTest/*PowerCutTest.xml)
           test -n "$said"
           echo "$said" >> "$GITHUB_STEP_SUMMARY"
+
+  cost:
+    name: What a save costs on a Mac's disk
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+
+      # Each save waits for the drive itself there, and is made on the window's thread.
+      - name: A hundred of each
+        run: |
+          set -o pipefail
+          cargo test -p neue-store --test save_cost --locked -- --ignored --nocapture | tee cost.txt
+          grep '^save cost: ' cost.txt >> "$GITHUB_STEP_SUMMARY"

@@ -1412,7 +1412,7 @@ impl DataRoot {
             let _ = fs::remove_file(&temporary);
             io(&target, &error)
         })?;
-        names_settled(&target);
+        let _ = names_settled(&target);
         Ok(())
     }
 
@@ -1437,7 +1437,7 @@ impl DataRoot {
         let (from, to) = (self.inside(from)?, self.inside(to)?);
         let whole = fs::OpenOptions::new().write(true).open(&from).and_then(|file| file.sync_all());
         whole.and_then(|()| fs::rename(&from, &to)).map_err(|error| io(&to, &error))?;
-        names_settled(&to);
+        let _ = names_settled(&to);
         Ok(())
     }
 
@@ -1461,7 +1461,7 @@ impl DataRoot {
             io::Write::write_all(&mut file, &whole)?;
             file.sync_all()?;
             if new {
-                names_settled(&target);
+                let _ = names_settled(&target);
             }
             Ok(())
         };
@@ -1505,7 +1505,7 @@ impl DataRoot {
             so_far.push_str(part);
             let path = self.inside(&so_far)?;
             match make_private(&path) {
-                Ok(()) => names_settled(&path),
+                Ok(()) => drop(names_settled(&path)),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => {}
                 Err(error) => return Err(io(&path, &error)),
             }
@@ -1592,8 +1592,8 @@ impl DataRoot {
             return Err(io(&to, &io::ErrorKind::AlreadyExists.into()));
         }
         fs::rename(&from, &to).map_err(|error| io(&from, &error))?;
-        names_settled(&to);
-        names_settled(&from);
+        let _ = names_settled(&to);
+        let _ = names_settled(&from);
         Ok(())
     }
 
@@ -1601,21 +1601,39 @@ impl DataRoot {
     pub fn remove_file(&self, relative: &str) -> Result<(), Refusal> {
         let path = self.inside(relative)?;
         fs::remove_file(&path).map_err(|error| io(&path, &error))?;
-        names_settled(&path);
+        let _ = names_settled(&path);
         Ok(())
     }
 }
 
 /// The names in the folder `path` lies in waited for, where the system lets a folder be: until then a power cut may take back a name
-/// that was given, or bring back one that was removed, though the file itself is on the disk. Windows has no such call, and keeps its
-/// names in order by itself. A share that refuses it is no failure: what was asked for is done.
-pub fn names_settled(path: &Path) {
+/// that was given, or bring back one that was removed, though the file itself is on the disk. Windows has no such call for a
+/// program to make, and some shares refuse it: neither is a failure.
+///
+/// # Errors
+///
+/// The disk's own refusal.
+pub fn names_settled(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
-    if let Some(folder) = path.parent().and_then(|folder| fs::File::open(folder).ok()) {
-        let _ = folder.sync_all();
+    if let Some(folder) = path.parent() {
+        return folder_settled(folder);
     }
     #[cfg(not(unix))]
     let _ = path;
+    Ok(())
+}
+
+/// A folder waited for, by the same rule.
+///
+/// # Errors
+///
+/// The same.
+#[cfg(unix)]
+pub fn folder_settled(folder: &Path) -> io::Result<()> {
+    match fs::File::open(folder).and_then(|folder| folder.sync_all()) {
+        Err(error) if matches!(error.kind(), io::ErrorKind::InvalidInput | io::ErrorKind::Unsupported) => Ok(()),
+        other => other,
+    }
 }
 
 /// [`identified`] on `path`, or, when it is not there yet, on the nearest folder above it that is.

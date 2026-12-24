@@ -30,7 +30,9 @@ wrong=0
 started() {
     NEUE_CUT="$1" NEUE_CUT_KIND=$2 run every_disk_is_started
     cut -f5 "$1/went.tsv" | sed 's/ at backups.*//' | sort | uniq -c | sort -rn
-    if cut -f5 "$1/went.tsv" | grep -qE '^(LOST|STOPPED|LEFT)'; then wrong=1; fi
+    # By one program reading the file to its end: in a pipe that ends at the first match the count of what was lost would be lost too.
+    [ "$(awk -F'\t' '$5 ~ /^(LOST|STOPPED|LEFT)/ {n++} END {print n + 0}' "$1/went.tsv")" = 0 ] || wrong=1
+    [ "$(wc -l <"$1/went.tsv")" = "$(wc -l <"$1/states.tsv")" ] || { echo "power-cut: not every disk was started" >&2; wrong=1; }
 }
 for step in first back; do
     if [ $step = back ]; then NEUE_CUT_STEP=ask NEUE_CUT="$work" run one_step; fi
