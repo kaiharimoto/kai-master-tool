@@ -779,9 +779,9 @@ fn hosted(
     };
     let (runs, writes) = reached.unzip();
     let crews_there = runs.clone().map(|runs| Arc::new(desk_crews::AtDesk(runs)) as Arc<dyn CrewRuns>);
-    let operator = tunnel.zip(secrets).and_then(|(tunnel, secrets)| {
-        operator::begin(&mut host.app, proxy, secrets, tunnel, (writes, crews_there))
-    });
+    let operator = tunnel
+        .zip(secrets)
+        .and_then(|(tunnel, secrets)| operator::begin(&mut host.app, proxy, secrets, tunnel, (writes, crews_there)));
     if let Some(runs) = runs {
         if let Some(operator) = &operator {
             let center = operator.center();

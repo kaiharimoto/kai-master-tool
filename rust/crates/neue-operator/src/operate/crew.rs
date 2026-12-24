@@ -43,7 +43,11 @@ impl Center {
         // What begins a run waits for the person to turn Ai on; a stop, an answer and a review never do.
         if RUNS.contains(&op) {
             self.in_window(|host| {
-                if host.app.settings().ai.enabled { Ok(String::new()) } else { Err("Ai is off in this app.".to_string()) }
+                if host.app.settings().ai.enabled {
+                    Ok(String::new())
+                } else {
+                    Err("Ai is off in this app.".to_string())
+                }
             })?;
         }
         match op {

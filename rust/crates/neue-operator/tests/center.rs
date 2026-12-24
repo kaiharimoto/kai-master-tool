@@ -781,6 +781,7 @@ fn settings_test_knocks_from_outside_and_a_quiet_tunnel_is_tested_by_itself() {
         tunnel: Some(programs.tunnel(&place.secrets)),
         knocks: round,
         crews: None,
+        runs: None,
         changed: Box::new(|| {}),
     });
     let found = |words: &str| {
