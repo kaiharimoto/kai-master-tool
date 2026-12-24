@@ -11,8 +11,9 @@ code or its test is there, not that I saw it work. Faults have [their own list](
 
 ## Open: nobody has it, or nobody has said so
 
-Most serious first, by the numbers they were first given. Closed since: 1, 3, 5, 6, 14, 17, 20 and 21. On 24 December the lead gave 2 and 4 to
-`rust-work/r62-book`, 7 and 8 to `hunt/duel`, 10 to `review/c`, 11 and 16 to `hunt/ai`, and 19 to `rust-work/r67c`.
+Most serious first, by the numbers they were first given. Closed since: 1, 3, 5, 6, 9, 11, 14, 16, 17, 20
+and 21. On 24 December the lead gave 2 and 4 to `rust-work/r62-book`, 7 and 8 to `hunt/duel`, 10 to `review/c`, and 19 to
+`rust-work/r67c`.
 
 | | What | Said in | What it would take | Week? |
 | --- | --- | --- | --- | --- |
@@ -20,11 +21,9 @@ Most serious first, by the numbers they were first given. Closed since: 1, 3, 5,
 | 4 | **Reading a player's conversation** after a match of Ai against Ai. `neue-pages/src/pages/duel/match_bar.rs:158` says it is not here. REMAINING gives it to R7.10d and R7.3f, and both are done. | REMAINING, the table of words | Small: a page that shows a kept conversation, which the panel already draws | Yes, said |
 | 7 | **Duels save on the window's own thread**, the whole log at each move: 11 ms at 1,000 entries (`neue-pages/src/pages/duel/duels.rs` `save`; B203's second half). R7.3c wanted it measured before R8. | R7.3c, "Differences" | Small to middling: written on a thread, the newest last, and owed as the app closes | Yes |
 | 8 | **Searching the pool holds the window** for 45 to 58 ms (B515's second half), more on a phone. | `handoff/hunt-platform.md` | Middling: the search on a thread of its own | Yes |
-| 11 | **The phone walk's own failure in Kotlin** (`aPhoneHeldUpright`, the switch to English text), never explained. The last Kotlin release needs that walk green. | R1; IMPROVEMENTS 87 | Unknown. Its next failing log says what the window held | Yes |
 | 12 | *Drawing* and *Memory at rest* in Settings say they are not here, and have nothing to choose. R8 is to take the two rows away. | R7.1b; REMAINING | Minutes: `neue-pages/src/pages/settings/rows.rs:659-668` and its list | Yes |
 | 13 | Windows does not tell the app that it is shutting down, so the next start may say the last one never closed, and the record of crashes counts one. | R7.14 | Small: a hidden window that hears the end of the session, tried on Windows | Yes, said, or the week's "no crash" row misleads |
 | 15 | A picture dragged in from a web browser as a link is not taken for a card's own art. Kotlin takes it (`Pictures.jvm.kt`). | R7.2a | Not possible yet: the window's library (winit 0.30) hands on files alone, on every system. Copied and pasted, or saved and dropped, it is taken | Yes |
-| 16 | A letter from the phone that was done, but whose answer could not be written, is not done again, and the phone hears nothing. | R6.7f | Small: the answer is owed, and tried again | Yes |
 | 18 | A script of a World whose one step is long goes on after Stop until the engine looks again. Kotlin's too. | R7.6b | Large: the engine in a process of its own | Yes |
 | 19 | The crash's trace cannot be picked out by dragging, nor most words that are no answer of Ai's. They are copied whole. | R7.1b; `handoff/rust-work-r710d.md` | Middling, in the kit | Yes |
 
@@ -33,8 +32,6 @@ Most serious first, by the numbers they were first given. Closed since: 1, 3, 5,
 - A stop during a summary and a slash command, by the names Kotlin's `AiQueueTest` has (`handoff/rust-work-r713.md`).
 - The full disk that ends the four threads which fetch pictures (R7.2c). Tickets, kept sessions, a let-go phone's nonces, a pairing's
   place and a closed server, in the phone's remote (R6.7f).
-- Three spots of Ai's puzzles: how far a combination reaches, whom an only-attacking player attacks, and the optimization's words
-  (R6.7a). Its builder said that it would add the other three; I did not find by name whether it did.
 - The logic of the builder that R3 lists without a lane. It is pinned (`neue-lanes/tests/builder_pins.rs`, `decks_pins.rs`) and
   held by pictures, not asked case by case. The same for `neue_pages::phone` (R5).
 - Mistakes planted in review that nobody has read again: 865 in Ai's tools (R6.7c), some 816 in the Mapper's pages (R7.5) and those of
@@ -95,6 +92,9 @@ fallbacks of a window with no model, which the app itself never shows.
 | R2: a Heavy Swarm campaign left out of a restored backup | `neue-store/src/backup.rs` `put_logs`, with its test |
 | R2: a backup made by Rust, restored by Kotlin, by hand only | `tools/rewrite/backup.sh` |
 | R2: that every shape `OldDataTest` holds is read | `neue-store/tests/old_shapes.rs` |
+| R6.7a: the six spots no lane asked about | Three were there: `ai-sleep`, `ai-writes` and `ai-mcp` notice the mistake when it is planted. The puzzles' two are 65 new cases of `ai-puzzles`, with three wrong ports; the optimization's words are a test in `optimizations.rs` |
+| R6.7f: a letter from the phone that was done, whose answer could not be written: the answer is owed, and said at the next sync | `neue-ai/src/remote/mail_desk.rs` `OWED`, with four tests in `neue-ai/tests/remote.rs` |
+| R1: the phone walk's own failure in Kotlin (`aPhoneHeldUpright`). The walk read an old picture of the window, not the app: it lets go of that picture since 21 December, and no walk has failed there again | IMPROVEMENTS 87; `clearCache` in `NeueSmokeTest.kt` |
 | R7.8g: on a phone, a guide edited while the desk's campaign writes it | `neue-pages/src/remote.rs` `desk_writes`, `neue-pages/tests/desk_writes.rs` |
 | R6.1b: `LatestWrites` | `neue-core/src/ai/latest_writes.rs` |
 | R6.2: who may write a suggestion, held as a law | `neue-pages/tests/reader.rs:1512` |
