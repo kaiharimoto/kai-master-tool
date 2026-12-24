@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.neue.ai.AiFiles
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 
 /**
@@ -24,9 +25,10 @@ object UnreadDocuments : Unread {
     internal var folder: () -> File = { File(Platform.dataDir, "backups/unread") }
 
     /** Whether one could not be kept since the app was opened: sync waits then, and nothing is written over it. */
-    @Volatile
-    var lost = false
-        private set
+    val lost: Boolean get() = losing.value
+
+    /** [lost] as it changes: said to the person, for whom what is changed in such a deck's groups is not stored. */
+    val losing = MutableStateFlow(false)
 
     @Synchronized
     override fun keep(name: String, text: String): Boolean {
@@ -37,7 +39,7 @@ object UnreadDocuments : Unread {
             if (!file.isFile || !file.readBytes().contentEquals(bytes)) AiFiles(folder()).write(file.name, text)
             file.readBytes().contentEquals(bytes)
         }.getOrDefault(false)
-        if (!kept) lost = true
+        if (!kept) losing.value = true
         return kept
     }
 
@@ -72,10 +74,14 @@ object UnreadDocuments : Unread {
         return "The app could not read ${each.joinToString(", ")}, and goes on without them. Nothing was deleted: what was stored is kept in ${folder().path}. $back"
     }
 
+    /** Said where one could be neither read nor kept ([losing]). */
+    const val NOT_KEPT = "Something in your library could not be read, and there was no room to set it aside. It is left as it is, so changes to it, " +
+        "or to that deck's groups and siding, are not saved, and sync waits. Free some space, then open the app again."
+
     private const val SETTINGS = "your settings"
 
     /** As the app is opened again, for a test. */
     internal fun reset() {
-        lost = false
+        losing.value = false
     }
 }

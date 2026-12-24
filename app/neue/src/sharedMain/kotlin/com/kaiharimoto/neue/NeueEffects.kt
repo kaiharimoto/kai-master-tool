@@ -75,6 +75,9 @@ fun NeueEffects(h: NeueHolders) {
             if (waits) neue.note = Note("Another program is using your library. What you change is saved once it lets go", lastsMs = 20_000)
         }
     }
+    LaunchedEffect(Unit) {
+        UnreadDocuments.losing.collect { losing -> if (losing) neue.note = Note(UnreadDocuments.NOT_KEPT, lastsMs = 30_000) }
+    }
     // A document of the person's that did not read was set aside, whole (B643): said once, with where it is.
     LaunchedEffect(Unit) {
         snapshotFlow { neue.ready && h.webs.loaded && h.prep.loaded }.first { it }

@@ -157,7 +157,8 @@ class WebDavStore(
 
         /** Said, in Settings' status, of an address the password would cross the internet to unencrypted. */
         const val NOT_ENCRYPTED = "Sync has stopped: this server's address is not encrypted, so others could read your password on its way. " +
-            "Change it under Settings › Sync to one that starts with https://, or to a server on your own network, such as http://192.168.1.20. " +
+            "Change it under Settings › Sync to one that starts with https://. A server on your own network can be given by its number, " +
+            "as in http://192.168.1.20, or by its .local name, as in http://nas.local. " +
             "Your decks and what is on the server stay as they are."
         private const val SENT_ON = "The server sends this device on to an address that is not encrypted, so it was not followed. Check the server's own https setting."
         private val PROPFIND = HttpMethod("PROPFIND")
