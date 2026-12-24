@@ -32,7 +32,7 @@
 | The meta (`AiMeta`), with `PlayerPages` in the core (lane `player-pages`) | done |
 | Prep and predictions (`AiPrep`, `AiPredict`), and a deck's brain read (`tools/brain.rs`) | done |
 | Shootout's five tools (`AiShootoutTools`) | done, but a hand judged and a deck read by Ai, which run a model, and the interview |
-| The Mapper | needs its page (R7.5): not a holder of it is here |
+| The Mapper (`tools/mapper.rs`), its puzzles, two versions compared, the ratios | done, on R7.5's holder (`Mappers::asked_as`); simulated matches (`match_request`, `match_results`) next |
 | Effects, the goldfish, training | need the Effects app and the Mapper's page |
 | The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (Test scores') and simulated matches (the Mapper's) |
 | Present | needs its page: no holder of it is here |
@@ -79,6 +79,8 @@
   Kotlin does neither the first time (below).
 
 **Faults in Kotlin found on the way**
+- `mapper_solve` does not wait for the written effects: the first puzzle solved after the app opens is searched with none, and may keep a
+  weaker line, or say that there is none. The port waits.
 - `ask_user` in a duel's conversation hides Ai's hidden cards only once the table has been given the pool (the Duel page or a table
   tool does so): before that, a question that names one shows it to the person.
 - `session_search` with a blank `query` ends in a `NullPointerException`, said to Ai as such.

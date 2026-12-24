@@ -275,7 +275,8 @@ impl Device {
     }
 
     fn reached(&mut self, drive: bool) {
-        let (back, held, ending, said) = (Arc::clone(&self.back), Arc::clone(&self.held), Arc::clone(&self.ending), Arc::clone(&self.said));
+        let (back, held, ending, said) =
+            (Arc::clone(&self.back), Arc::clone(&self.held), Arc::clone(&self.ending), Arc::clone(&self.said));
         let ways = Test { made: self.made.clone(), drive, back, held, ending, said };
         let secrets = Secrets::new(self.app().folder.clone().expect("a folder"), None);
         sync::reached_by(self.app(), Arc::new(ways), secrets);

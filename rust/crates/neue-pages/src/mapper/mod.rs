@@ -246,6 +246,8 @@ pub struct Mappers {
     ratios: Option<Ratios>,
     /// Maps kept as long as the app runs by what they depend on, so a version compared once costs nothing the next time.
     cache: Arc<Mutex<MapCache>>,
+    /// What the run being begun is to take, the runs' own unless a tool asks for others.
+    sizes: runs::Sizes,
     running: Option<Running>,
     progress: Option<Progress>,
     doing: Option<Work<Doing>>,
@@ -307,6 +309,7 @@ impl Held for Mappers {
             without: None,
             ratios: None,
             cache: Arc::default(),
+            sizes: runs::Sizes::default(),
             running: None,
             progress: None,
             doing: None,
@@ -584,7 +587,21 @@ impl Mappers {
 
     /// `stressReport(key, first)`: the last run of a set since the app opened.
     pub fn stress_report(&self, key: &str) -> Option<&Report> {
-        self.stressed.get(&(key.to_string(), self.first))
+        self.stress_report_going(key, self.first)
+    }
+
+    /// The same, of the side going first or second.
+    pub(crate) fn stress_report_going(&self, key: &str, first: bool) -> Option<&Report> {
+        self.stressed.get(&(key.to_string(), first))
+    }
+
+    /// `read(id)` and `readPresets(id)`: any deck's files, to be read on whichever thread asks.
+    pub(crate) fn reader(&self, id: &str) -> impl FnOnce() -> ([Side; 2], MapperPresets) + Send + use<> {
+        let (store, id) = (self.store.clone(), id.to_string());
+        move || {
+            let files = read(&store, &id);
+            (files.sides, files.presets)
+        }
     }
 
     // ---- what is on show --------------------------------------------------------------------------------------------
@@ -781,6 +798,18 @@ impl Mappers {
         let by = board_query::PERSON.to_string();
         let kept = BoardPreset { id, name: name.to_string(), by, why: String::new(), ..self.query.clone() };
         let next = MapperPresets { chosen: kept.id.clone(), ..presets.put(kept.clone()) };
+        let saved = self.set_presets(next);
+        if saved {
+            self.query = kept;
+        }
+        saved
+    }
+
+    /// `putAiPreset(p)`: a query of Ai's kept as its own preset, and put on screen. Whether it was.
+    pub(crate) fn put_ai_preset(&mut self, p: BoardPreset) -> bool {
+        let id = if p.id.is_empty() { format!("ai{}", now()) } else { p.id.clone() };
+        let kept = BoardPreset { id, by: board_query::AI.to_string(), ..p };
+        let next = MapperPresets { chosen: kept.id.clone(), ..self.files.presets.put(kept.clone()) };
         let saved = self.set_presets(next);
         if saved {
             self.query = kept;

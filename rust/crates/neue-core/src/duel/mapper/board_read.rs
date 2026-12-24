@@ -6,6 +6,7 @@
 //!
 //! Parity lanes: `search-value`, `mapper-run`.
 
+use crate::kotlin::java_hash_map::JavaHash;
 use crate::kotlinx_class;
 use std::collections::BTreeMap;
 
@@ -179,6 +180,26 @@ kotlinx_class! {
         "handInterruptions" => pub hand_interruptions: i32 = 0,
         /// `through`: what the board's best line plays through, by an interruption set's key; absent is not tested.
         "through" => pub through: BTreeMap<String, i32> = BTreeMap::new(),
+    }
+}
+
+impl JavaHash for &BoardTraits {
+    /// The data class's own: each field's hash in turn, the map's the sum of its entries'.
+    fn java_hash(self) -> i32 {
+        let through = self.through.iter().fold(0_i32, |sum, (k, v)| sum.wrapping_add(k.as_str().java_hash() ^ v));
+        let fields = [
+            self.interruptions,
+            self.negates,
+            self.removal,
+            self.bodies,
+            self.set,
+            self.hand,
+            self.gy,
+            self.banished,
+            self.hand_interruptions,
+            through,
+        ];
+        fields.into_iter().fold(0_i32, |h, field| h.wrapping_mul(31).wrapping_add(field))
     }
 }
 

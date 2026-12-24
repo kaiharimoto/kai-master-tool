@@ -8,7 +8,7 @@ mod decks;
 pub mod duel;
 mod effects;
 mod format;
-mod mapper;
+pub(crate) mod mapper;
 mod prep;
 pub(crate) mod rows;
 mod settings;

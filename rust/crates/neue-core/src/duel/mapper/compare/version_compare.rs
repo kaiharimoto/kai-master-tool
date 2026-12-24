@@ -2,8 +2,8 @@
 //! versions of a deck, hand k of each dealt from the same keys, compared hand by hand, stopping once the answer is
 //! known; with the coverage guard that refuses a comparison the scripts would bias, and the cache of maps.
 //!
-//! The maps are the setup's crew's ([`super::super::map_work`]), the same answers however many there are. The kinds of board each version reached are a Kotlin `HashSet` read as a
-//! set; here they are kept in the order first met, and a reader that lists them sorts them.
+//! The maps are the setup's crew's ([`super::super::map_work`]), the same answers however many there are. The kinds of board
+//! each version reached are a Kotlin `HashSet`, and are given in its order: what lists the first few of them lists the same.
 //!
 //! Parity lane: `mapper-compare`.
 
@@ -14,6 +14,7 @@ use std::rc::Rc;
 use crate::duel::effects::goldfish::deck::{GoldfishDeck, GoldfishReduce};
 use crate::duel::effects::goldfish::hands;
 use crate::duel::effects::goldfish::kit::{BLANK, GoldfishKit};
+use crate::kotlin::java_hash_map::JavaHashMap;
 
 use super::super::board_query::BoardPreset;
 use super::super::board_read::BoardTraits;
@@ -374,9 +375,9 @@ pub struct Comparison {
     pub rechecked: i32,
     /// `guard`.
     pub guard: Option<Check>,
-    /// `kindsA`, in the order first met.
+    /// `kindsA`, in Kotlin's set's order.
     pub kinds_a: Vec<BoardTraits>,
-    /// `kindsB`, in the order first met.
+    /// `kindsB`, in Kotlin's set's order.
     pub kinds_b: Vec<BoardTraits>,
     /// `held`.
     pub held: i32,
@@ -541,6 +542,15 @@ struct Side<'k> {
     moves: i64,
     kinds: Vec<BoardTraits>,
     stressed: i32,
+}
+
+/// What a `HashSet` they were added to one after another would go through them in.
+fn in_a_set(kinds: &[BoardTraits]) -> Vec<BoardTraits> {
+    let mut set: JavaHashMap<&BoardTraits, ()> = JavaHashMap::new();
+    for kind in kinds {
+        set.put(kind, ());
+    }
+    set.iter().map(|(kind, ())| (*kind).clone()).collect()
 }
 
 impl<'k> Side<'k> {
@@ -955,8 +965,8 @@ pub fn run_telling(
         ms: 0,
         rechecked,
         guard: Some(guard),
-        kinds_a: side_a.kinds,
-        kinds_b: side_b.kinds,
+        kinds_a: in_a_set(&side_a.kinds),
+        kinds_b: in_a_set(&side_b.kinds),
         held,
         stressed_a: side_a.stressed,
         stressed_b: side_b.stressed,
