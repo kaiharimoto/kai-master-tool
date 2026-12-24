@@ -17,6 +17,7 @@ use neue_pages::menus::{Ask, From};
 use neue_pages::{sync, webs};
 use neue_profile::DataRoot;
 
+use crate::limits;
 use crate::log::{ASK, say};
 use crate::platform;
 use crate::remote;
@@ -66,6 +67,8 @@ pub mod outcome {
     pub const NOT_FOUND: i32 = 3;
     /// It failed, said why in the words.
     pub const FAILED: i32 = 4;
+    /// The file is larger than its kind may be ([`crate::limits`]).
+    pub const TOO_LARGE: i32 = 5;
 }
 
 /// What Java said, waiting for the app's thread.
@@ -202,12 +205,7 @@ impl Asks {
                 // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
                 // Settings has no such row on Android. Nor does the app fetch an installer here yet.
                 // The soft keyboard pastes by itself.
-                Ask::Companion
-                | Ask::Rotate
-                | Ask::Web { .. }
-                | Ask::DataFolder
-                | Ask::OpenInstaller(_)
-                | Ask::PasteWords => {}
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::OpenInstaller(_) => {}
             }
         }
         // The remote's own scan, which reads a desk's code and no deck.
@@ -219,9 +217,52 @@ impl Asks {
         let answers = std::mem::take(&mut *lock(&ANSWERS));
         let changed = !answers.is_empty();
         for answer in answers {
-            self.take(app, host, answer);
+            match answer {
+                Answer::Ended { ask, outcome: outcome::TOO_LARGE, .. } => self.too_large(host, ask),
+                other => self.take(app, host, other),
+            }
         }
         changed
+    }
+
+    /// A file larger than its kind may be. Whoever handed it over, the person chose it, and is told.
+    fn too_large(&mut self, host: &mut Host, from: i32) {
+        let picture = from == what::SCAN_PICTURE;
+        if picture {
+            self.reading = None;
+        }
+        if from != what::HANDED {
+            self.whose.taken(host.app.folder.as_ref());
+        }
+        say(ASK, &format!("{}: too large", source(from)));
+        host.app.note(limits::refused(picture));
+        host.invalidate();
+    }
+
+    /// Codes read by the camera or out of a picture: the deck they make once every part of it is there.
+    fn codes(&mut self, app: &AndroidApp, host: &mut Host, from: i32, texts: &[String]) {
+        say(ASK, &format!("codes: {} read from the {}", texts.len(), source(from)));
+        let reading = self.reading.get_or_insert_with(Reading::default);
+        if let Some(whole) = reading.read(texts) {
+            self.reading = None;
+            if let Whose::Web(into) = self.whose.taken(host.app.folder.as_ref()) {
+                say(ASK, "codes: a whole deck's code, for a web");
+                webs::code(&mut host.app, &into, &whole);
+                host.invalidate();
+                return;
+            }
+            let said = imports::scanned(&mut host.app, &whole);
+            say(ASK, &format!("codes: a whole deck's code from the {}: {said} {}", source(from), counts(host)));
+            host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+        } else {
+            let more = reading.more();
+            say(ASK, &format!("codes: {more}"));
+            host.app.builder.say(more);
+            // A picture holds what a camera sweeps: another is asked for until the parts are whole.
+            if from == what::SCAN_PICTURE {
+                ask(app, what::SCAN_PICTURE, "", "");
+            }
+        }
     }
 
     fn take(&mut self, app: &AndroidApp, host: &mut Host, answer: Answer) {
@@ -292,30 +333,7 @@ impl Asks {
                 say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
                 remote::ended(&mut host.app, how);
             }
-            Answer::Codes { ask: from, texts } => {
-                say(ASK, &format!("codes: {} read from the {}", texts.len(), source(from)));
-                let reading = self.reading.get_or_insert_with(Reading::default);
-                if let Some(whole) = reading.read(&texts) {
-                    self.reading = None;
-                    if let Whose::Web(into) = self.whose.taken(host.app.folder.as_ref()) {
-                        say(ASK, "codes: a whole deck's code, for a web");
-                        webs::code(&mut host.app, &into, &whole);
-                        host.invalidate();
-                        return;
-                    }
-                    let said = imports::scanned(&mut host.app, &whole);
-                    say(ASK, &format!("codes: a whole deck's code from the {}: {said} {}", source(from), counts(host)));
-                    host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
-                } else {
-                    let more = reading.more();
-                    say(ASK, &format!("codes: {more}"));
-                    host.app.builder.say(more);
-                    // A picture holds what a camera sweeps: another is asked for until the parts are whole.
-                    if from == what::SCAN_PICTURE {
-                        ask(app, what::SCAN_PICTURE, "", "");
-                    }
-                }
-            }
+            Answer::Codes { ask: from, texts } => self.codes(app, host, from, &texts),
             // A chooser put away is no news.
             Answer::Ended { ask: what::CHOOSE_FOLDER, outcome: outcome::CANCELLED, .. } => say(ASK, "folder: put away"),
             // Its address may name a folder of the person's: the log says that one was chosen and no more.
