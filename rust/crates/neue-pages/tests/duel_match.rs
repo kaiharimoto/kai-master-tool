@@ -832,3 +832,17 @@ fn a_series_is_begun_from_the_dialog_the_seat_at_the_bottom_first() {
     over(&mut t);
     assert!(!t.duel().pairs.running());
 }
+
+/// On a phone the bar that says who won leaves the table in sight, and offers no Undo of a match that is only watched.
+#[test]
+fn a_match_that_is_over_leaves_its_table_in_sight_on_a_phone() {
+    let mut p = within_reach(Form::Phone { tall: true }, (720, 1280), [Plays::Script; 2]);
+    assert_eq!(matches::start(&mut p.t.window.hands.app, &choice(rules())), None);
+    over(&mut p.t);
+    p.t.window.settled();
+    assert!(
+        p.t.window.mentions("wins the duel") && !p.t.window.mentions("Undo takes it back"),
+        "{:?}",
+        p.t.window.said()
+    );
+}
