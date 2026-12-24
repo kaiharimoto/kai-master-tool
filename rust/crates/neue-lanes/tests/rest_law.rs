@@ -22,18 +22,59 @@ const WAKES: &[(&str, &str)] = &[
     ("neue-pages/src/shell/page.rs", "none, unless the page says"),
 ];
 
-/// The files with a thread that waits by the clock, and why it draws nothing and ends.
-const SLEEPS: &[(&str, &str)] = &[
-    ("neue-android/src/fetch.rs", "between two requests, no faster than the site allows"),
-    ("neue-app/src/pictures.rs", "between two requests, no faster than the site allows"),
-    ("neue-host/src/awake.rs", "once, for the system to say it holds the request"),
-    ("neue-host/src/crash.rs", "once, for what was on show as the app crashed"),
-    ("neue-host/src/health.rs", "a line a minute in the log, for as long as the app runs"),
-    ("neue-net/src/table.rs", "once, for a duel's last words to go out before the socket closes"),
-    ("neue-pages/src/banlists.rs", "between two requests, no faster than the site allows"),
-    ("neue-pages/src/field.rs", "between two requests, no faster than the site allows"),
-    ("neue-pages/src/pages/duel/net.rs", "once, for a guest to say who it is"),
-    ("neue-pages/src/pages/duel/search_seat.rs", "for the app's own player's answer, until it comes or is stopped"),
+/// The files with a thread that waits by the clock, how many waits each holds, and why it draws nothing and ends.
+const SLEEPS: &[(&str, usize, &str)] = &[
+    ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
+    ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
+    ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
+    ("neue-net/src/door.rs", 1, "a moment, only when the system would not let a connection in"),
+    ("neue-net/src/live.rs", 1, "before a request is made again, unless it is stopped first"),
+    ("neue-net/src/table.rs", 1, "once, for a duel's last words to go out before the socket closes"),
+    ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
+    ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
+    ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
+    ("neue-profile/src/lock.rs", 1, "for another app on the same folder to close, as this one starts"),
+];
+
+/// The words of a wait by the clock, however they are brought in.
+const WAITS: &[&str] = &[
+    "sleep(",
+    "sleep_until(",
+    "recv_timeout(",
+    "recv_deadline(",
+    "wait_timeout(",
+    "wait_timeout_while(",
+    "wait_timeout_ms(",
+    "park_timeout(",
+];
+
+/// The files that ask the window for a frame, that send its loop an event, and that wake it for a page: how many times, and
+/// what for.
+const ASKS: &[(&str, &str, usize, &str)] = &[
+    ("request_redraw(", "neue-app/src/main.rs", 1, "when something drawn changed, and somebody can see it"),
+    ("request_redraw(", "neue-app/src/report.rs", 1, "the crash report's own window, when its page changed"),
+    (
+        "send_event(",
+        "neue-app/src/main.rs",
+        7,
+        "the pool, a picture, a dialog, a minute, a stop, a wake, the Mac's menu",
+    ),
+    ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
+    ("wake(", "neue-android/src/handed.rs", 4, "the system handed something over"),
+    ("wake(", "neue-android/src/platform.rs", 7, "the system handed something over"),
+    ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
+    ("wake(", "neue-pages/src/backups.rs", 1, "a backup ended"),
+    ("wake(", "neue-pages/src/banlists.rs", 2, "a list came"),
+    ("wake(", "neue-pages/src/field.rs", 2, "the field came"),
+    ("wake(", "neue-pages/src/pages/duel/net.rs", 3, "the other player's table said something"),
+    ("wake(", "neue-pages/src/shell/waker.rs", 1, "where it is"),
+    ("wake(", "neue-pages/src/shootout/worker.rs", 2, "a fit ended"),
+    ("wake(", "neue-pages/src/updates.rs", 1, "GitHub answered"),
+    ("wake(", "neue-pages/src/work.rs", 2, "something done beside the window ended"),
+    ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
 ];
 
 /// The crates that are the app; a lane, a test and the build's own tools never run with a window open.
@@ -96,6 +137,35 @@ fn held_to(named: &[(&str, &str)], words: &[&str]) {
     assert_eq!(found, named, "the files with {words:?}, and the ones this law names with what ends them");
 }
 
+/// How many times `code` calls one of `words`, each a whole word: `sleep(` is one in `thread::sleep(` and none in
+/// `asleep(`.
+fn calls(code: &str, words: &[&str]) -> usize {
+    let whole = |at: usize| !code[..at].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
+    words.iter().map(|word| code.match_indices(word).filter(|(at, _)| whole(*at)).count()).sum()
+}
+
+/// The files that call one of `words`, and how many times.
+fn counted(words: &[&str]) -> Vec<(String, usize)> {
+    let mut found: Vec<(String, usize)> =
+        shipped().into_iter().map(|(name, code)| (name, calls(&code, words))).filter(|(_, n)| *n > 0).collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn only_what_is_named_asks_the_window_for_anything() {
+    for word in ["request_redraw(", "send_event(", "wake(", "set_control_flow("] {
+        let named = ASKS.iter().filter(|(of, _, _, _)| *of == word).map(|(_, name, n, _)| ((*name).to_string(), *n));
+        assert_eq!(counted(&[word]), named.collect::<Vec<_>>(), "{word}");
+    }
+}
+
+#[test]
+fn a_wait_is_seen_however_it_is_brought_in() {
+    assert_eq!(calls("use std::thread::sleep;\nloop { sleep(MOMENT); come.recv_deadline(at); }", WAITS), 2);
+    assert_eq!(calls("asleep(1); fn sleeps() {}", WAITS), 0);
+}
+
 #[test]
 fn only_what_is_named_asks_for_a_tick() {
     held_to(WAKES, &["fn wakes("]);
@@ -103,7 +173,12 @@ fn only_what_is_named_asks_for_a_tick() {
 
 #[test]
 fn only_what_is_named_sleeps_and_looks_again() {
-    held_to(SLEEPS, &["thread::sleep(", ".recv_timeout(", ".wait_timeout(", "park_timeout("]);
+    let named: Vec<(String, usize)> = SLEEPS.iter().map(|(name, n, _)| ((*name).to_string(), *n)).collect();
+    assert_eq!(
+        counted(WAITS),
+        named,
+        "the waits by the clock in each file, and the ones this law names with what ends them"
+    );
 }
 
 #[test]

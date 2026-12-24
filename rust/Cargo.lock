@@ -1200,6 +1200,7 @@ dependencies = [
  "neue-pages",
  "neue-profile",
  "neue-store",
+ "rusqlite",
  "rustc-demangle",
  "skia-safe",
  "tempfile",

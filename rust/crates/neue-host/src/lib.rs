@@ -179,6 +179,12 @@ pub struct Host {
     metered: Option<Instant>,
 }
 
+/// Whether the builder's deck has changes a library would take: one with nothing in it that was never saved has none.
+pub(crate) fn owes_deck(app: &App) -> bool {
+    let builder = &app.builder;
+    builder.dirty && (builder.deck_id.is_some() || builder.deck.total_cards() > 0)
+}
+
 impl Host {
     /// The builder as `loaded` opened it, asking `pictures` for its cards' pictures, and saying what goes wrong
     /// through `say`.
@@ -798,8 +804,7 @@ impl Host {
     /// was never saved, or starting afresh would put an empty one in the library.
     pub fn save(&mut self) {
         self.save_at = None;
-        let builder = &self.app.builder;
-        if builder.dirty && (builder.deck_id.is_some() || builder.deck.total_cards() > 0) {
+        if owes_deck(&self.app) {
             self.write_deck();
         }
     }

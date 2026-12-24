@@ -10,7 +10,8 @@
 //! At most two of its restarts in six hours; past that it only says so. Nothing here asks for a frame. On Android there is
 //! none: the system ends an app for memory itself.
 //!
-//! Where it is not Kotlin's: there is no collector's heap to tell apart from the rest, so all of the process counts as what
+//! Where it is not Kotlin's: a deck Auto save could not write keeps the app from starting again as one with Auto save off does,
+//! and minutes that waited together end it once; there is no collector's heap to tell apart from the rest, so all of the process counts as what
 //! may rise; and Material's ground is still here, so there is no motion of its to hold.
 
 use std::sync::Arc;
@@ -25,15 +26,17 @@ use neue_pages::shell::{App, Note};
 use neue_pages::{backups, deck_files};
 use neue_profile::DataRoot;
 
-use crate::Host;
 use crate::crash;
 use crate::health::Memory;
 use crate::log::{self, Log};
+use crate::{Host, owes_deck};
 
 /// What it says to the run after one it ended (`MARKER`).
 const MARKER: &str = "operator/guard-restart.txt";
 /// Where a deck with unsaved changes is copied.
 const RECOVERED: &str = "recovered";
+/// The deck has changes that are kept nowhere.
+const UNSAVED: &str = "unsaved changes to the deck";
 const RESTARTED: &str = "memory-guard: restarted";
 /// The most of its words in the journal, in UTF-16 units.
 const HEADLINE: usize = 500;
@@ -47,6 +50,8 @@ pub struct Guard {
     rise: MemoryRise,
     /// Whether it said that the memory rises.
     rose: bool,
+    /// Whether it said that the app is to end: the minutes still on their way to it say nothing more.
+    ended: bool,
 }
 
 impl Guard {
@@ -58,7 +63,15 @@ impl Guard {
         let mut restarts: Vec<i64> = crash::entries(&log.root()).iter().filter(|e| mine(e)).map(|e| e.at).collect();
         restarts.sort_unstable();
         let memory = memory_guard::Memory { restarts, ..memory_guard::Memory::default() };
-        Self { log, version: version.into(), system: system.into(), memory, rise: MemoryRise::default(), rose: false }
+        Self {
+            log,
+            version: version.into(),
+            system: system.into(),
+            memory,
+            rise: MemoryRise::default(),
+            rose: false,
+            ended: false,
+        }
     }
 
     /// Its words in the log and in the crash journal, where they are no crash.
@@ -95,8 +108,8 @@ pub fn blockers(app: &App) -> Vec<String> {
     if backups::working(app).is_some() {
         out.push("a backup");
     }
-    if app.builder.dirty && !app.builder.prefs.auto_save {
-        out.push("unsaved changes to the deck");
+    if owes_deck(app) && !app.builder.prefs.auto_save {
+        out.push(UNSAVED);
     }
     out.into_iter().map(str::to_string).collect()
 }
@@ -118,12 +131,25 @@ impl Host {
     /// A minute gone by with `read` the memory now: what the guard makes of it. Whether the app is to end and start again
     /// now; everything it would have kept is kept already.
     pub fn guard(&mut self, guard: &mut Guard, read: &Memory) -> bool {
+        if guard.ended {
+            return true;
+        }
         let (Some(process), Some(physical)) = (read.process().map(mb), read.total.map(mb)) else { return false };
         let commit = read.commit;
         let limits = memory_guard::limits(physical, commit.map(|(limit, _)| mb(limit)));
         let left = commit.and_then(|(_, left)| left).map(mb);
         let page = self.shell.page().title();
-        let running = blockers(&self.app);
+        // Whoever is choosing a file is there, though the window hears nothing of it.
+        let idle = !self.dialog && self.app.ambient.since(self.now()) >= memory_guard::IDLE_MS;
+        if idle && process >= limits.restart_mb && self.app.builder.prefs.auto_save {
+            // Kotlin takes a deck for saved where Auto save is on. One still owed after so long is one its write failed for:
+            // it is tried again, and where it fails again the deck is as unsaved as it is with Auto save off.
+            self.save();
+        }
+        let mut running = blockers(&self.app);
+        if idle && owes_deck(&self.app) && self.app.builder.prefs.auto_save {
+            running.push(UNSAVED.to_string());
+        }
         if guard.rise.add(process, 0) && !std::mem::replace(&mut guard.rose, true) {
             let words = format!(
                 "The app's memory rose {} MB a minute for {} minutes: now {process} MB",
@@ -133,7 +159,6 @@ impl Host {
             guard.journal("memory-guard: rising", &words, page, running.clone());
         }
         let now = log::now();
-        let idle = self.app.ambient.since(self.now()) >= memory_guard::IDLE_MS;
         let scene = Scene { idle, busy: !running.is_empty() };
         let act = memory_guard::decide(process, limits, scene, &guard.memory, now, left);
         guard.memory = memory_guard::after(&guard.memory, act, now);
@@ -162,7 +187,7 @@ impl Host {
                 false
             }
             Act::Restart => {
-                self.before_starting_again(guard, &said, memory_guard::past_ceiling(process, limits, left));
+                self.before_starting_again(guard, &said);
                 true
             }
         }
@@ -174,16 +199,17 @@ impl Host {
             return false;
         }
         let said = format!("{} GB", fixed(read.process().map_or(0, mb) as f64 / 1_024.0, 1));
-        self.before_starting_again(guard, &said, true);
+        self.before_starting_again(guard, &said);
         true
     }
 
-    /// Everything kept, a copy of unsaved work where `recover`, and what happened written down for the next run and the journal.
-    fn before_starting_again(&mut self, guard: &mut Guard, grown: &str, recover: bool) {
+    /// Everything kept, a copy of a deck with unsaved changes with it, and what happened written down for the next run and the
+    /// journal.
+    fn before_starting_again(&mut self, guard: &mut Guard, grown: &str) {
         let root = guard.log.root();
         let now = log::now();
         let (stamp, minute) = stamps(now, (self.app.zone)(now));
-        let copy = (recover && self.app.builder.dirty).then(|| recovered(&self.app, &root, &stamp)).flatten();
+        let copy = owes_deck(&self.app).then(|| recovered(&self.app, &root, &stamp)).flatten();
         self.keep_settings();
         let kept = |name: &String| format!(" Your unsaved deck was kept as {name} in the recovered folder.");
         let words = format!(
@@ -196,6 +222,7 @@ impl Host {
         let kept = if copy.is_some() { ", unsaved deck kept in the recovered folder" } else { "" };
         let running = blockers(&self.app);
         guard.journal(RESTARTED, &format!("Restarted at {grown}{kept}"), self.shell.page().title(), running);
+        guard.ended = true;
     }
 
     /// What a guard's restart left for this run, said once (`restartedNote`).
