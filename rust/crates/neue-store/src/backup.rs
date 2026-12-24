@@ -291,6 +291,13 @@ fn put(root: &DataRoot, name: &str, data: &[u8]) -> Result<(), Refusal> {
     root.write(name, data)
 }
 
+/// Whether `name` cannot be put back for what is here: a file stands where a folder of it would, or a folder where it would.
+/// One such entry never stops the rest from coming back.
+fn in_the_way(root: &DataRoot, name: &str) -> bool {
+    let is = |path: &str, dir: bool| root.file_path(path).is_ok_and(|at| if dir { at.is_dir() } else { at.is_file() });
+    is(name, true) || name.match_indices('/').any(|(at, _)| is(&name[..at], false))
+}
+
 /// `BackupCenter.restore`, after the "Before restoring" backup the caller makes with [`write`]: every entry put back
 /// by its name at `now`, nothing made since deleted. For a folder nobody has open: an app that holds the settings documents
 /// itself puts back [`restore_work`] away from its window, and [`restore_settings`] on it.
@@ -319,6 +326,9 @@ pub fn restore_work(
     put_logs(root, backup, now, &mut done)?;
     for (name, data) in backup.entries() {
         match paths::route(name) {
+            paths::Route::Ai | paths::Route::File | paths::Route::AiCampaign if in_the_way(root, name) => {
+                done.left.push((name.to_string(), "something else of its name is here".to_string()));
+            }
             paths::Route::Deck => match text(data).and_then(backup::deck) {
                 Some(deck) if save_deck(connection, &deck, now)? => done.decks += 1,
                 Some(_) => {
@@ -356,6 +366,10 @@ fn put_logs(root: &DataRoot, backup: &Backup, now: i64, done: &mut Restored) -> 
         let Some(id) = name.split('/').nth(2) else { continue };
         let log = format!("ai/{}/{id}/log.jsonl", swarm_paths::ROOT);
         if !own && (backup.get(&log).is_some() || root.read(&log).is_ok()) {
+            continue;
+        }
+        // It is said where the rest are put back.
+        if in_the_way(root, &log) {
             continue;
         }
         let was = if own { String::from_utf8_lossy(data) } else { Cow::Borrowed("") };
