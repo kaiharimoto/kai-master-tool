@@ -117,6 +117,8 @@ on the panel's composer, and the cards an answer names are words.
 - A page is never held to the 1,120 dp it is meant to be at the most (`browser/BrowserPages.kt`, `PageColumn` and `HomePage`):
   `fillMaxSize` comes before `widthIn`.
 - A thought read as it comes stays open once it is kept, where Thoughts says it folds (`ai/AiChat.kt`, `ReasoningView`).
+- The Browser's tips say `Alt ←` and `Ctrl T` on a Mac too, where the keys are others (`browser/`). Here they are read off the
+  keyboard's table.
 
 ## Rows for BUGS.md
 
