@@ -7,7 +7,9 @@ import com.kaiharimoto.mastertool.core.data.Changes
 import com.kaiharimoto.mastertool.core.duel.HouseRuling
 import com.kaiharimoto.mastertool.core.duel.HouseRulingBook
 import com.kaiharimoto.mastertool.core.duel.HouseRulingCodec
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -49,18 +51,33 @@ class DuelRulings(private val d: Duels) {
 
     /** The rulings as they were last known kept, with what was agreed since. */
     private val changes = Changes(HouseRulingBook())
+    private var writing: Job? = null
+
+    /** Once the last change is kept, or was not and is off the screen again with [Duels.problem] saying why. */
+    suspend fun settled() {
+        writing?.join()
+    }
 
     /** Made on screen at once, and to what the file holds now: rulings that could not be read are never written over (B430). */
     private fun change(to: (HouseRulingBook) -> HouseRulingBook) {
         rulings = changes.make(to)
-        d.scope.launch {
-            val kept = d.io.withLock { d.store.change(HouseRulingCodec.PATH, HouseRulingCodec::read, HouseRulingBook(), HouseRulingCodec::encode, to) }
+        writing = d.scope.launch {
+            var why = HELD
+            val kept = try {
+                d.io.withLock { d.store.change(HouseRulingCodec.PATH, HouseRulingCodec::read, HouseRulingBook(), HouseRulingCodec::encode, to) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                why = REFUSED
+                null
+            }
             rulings = if (kept == null) changes.dropped(listOf(to)) else changes.known(kept, listOf(to))
-            if (kept == null) d.problem = HELD
+            if (kept == null) d.problem = why
         }
     }
 
     private companion object {
         const val HELD = "The house rulings are there but could not be read just now, so nothing was written and they are as they were. Try again in a moment."
+        const val REFUSED = "The house rulings could not be written just now, so they are as they were. Try again in a moment."
     }
 }

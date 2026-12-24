@@ -276,8 +276,11 @@ class Mappers(private val effectsDir: File) {
         return scope.launch {
             try {
                 of.known(work.withLock { withContext(Dispatchers.IO) { change(FileToChange.read(f, name, decode) ?: none).also { atomic(f, encode(it)) } } }, listOf(change))
-            } catch (e: UnreadableFile) {
-                said = e.message
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // One that could not be read, or written (a full disk): not kept, so not shown as kept.
+                said = if (e is UnreadableFile) e.message else "That could not be written just now (is the disk full?), so it was not kept. Try again in a moment."
                 of.dropped(listOf(change))
             }
             show(of)

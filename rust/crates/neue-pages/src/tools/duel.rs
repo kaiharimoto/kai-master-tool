@@ -46,9 +46,9 @@ use super::decks::stored;
 use super::{Answer, Desk, Group, Reply, duel_words};
 use crate::effects;
 use crate::library::{civil, now};
+use crate::pages::duel::Duels;
 use crate::pages::duel::setup;
 use crate::pages::duel::with_ai::{Line, Opponent};
-use crate::pages::duel::{Duels, HELD};
 use crate::shell::{App, PageId};
 use crate::work::{Asked as Stop, Came, Work};
 
@@ -914,8 +914,11 @@ fn ruling(d: &mut Duels, app: &App, i: &Object) -> Said {
             };
             let code = found.as_ref().map(|(code, _)| *code).filter(|code| *code != 0);
             let card = found.map(|(_, name)| name).or_else(|| q.map(String::from));
-            // Rulings that could not be read are never written over (B430).
-            let Some(r) = d.keep_ruling(code, card, text) else { return fail(HELD) };
+            // Rulings that could not be read are never written over (B430), and one refused by the disk is not kept (B438).
+            let r = match d.keep_ruling(code, card, text) {
+                Ok(r) => r,
+                Err(why) => return fail(why),
+            };
             let about = r.card.map(|c| format!("{c}: ")).unwrap_or_default();
             Ok(Answer::ok(format!("Kept house ruling {}: {about}{}", r.id, r.text), "Kept a house ruling"))
         }
@@ -925,7 +928,7 @@ fn ruling(d: &mut Duels, app: &App, i: &Object) -> Said {
                 return fail(format!("No house ruling {id}."));
             }
             if !d.forget_ruling(id) {
-                return fail(HELD);
+                return fail(d.last_unsaid().unwrap_or("The ruling could not be forgotten."));
             }
             Ok(Answer::ok(format!("Forgot house ruling {id}."), "Forgot a house ruling"))
         }

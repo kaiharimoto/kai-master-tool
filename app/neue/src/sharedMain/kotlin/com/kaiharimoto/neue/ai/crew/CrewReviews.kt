@@ -128,8 +128,8 @@ class CrewReviews(private val ai: AiState) {
 
     /**
      * What [task] read from outside the app so far, or nothing: its real reads, as on 1.2.20, which crew review and Heavy Swarm
-     * read. A record that cannot be read is tainted for every task (the review of G2, C(c)), with what it read since. Where the conversation began is
-     * not here: that is [unknownOf], Claude's alone.
+     * read. A record that cannot be read is tainted for every task (the review of G2, C(c)), with what it read since. Where the
+     * conversation began is not here: that is [unknownOf], Claude's alone.
      */
     fun outsideOf(conversation: String, task: String): List<String> {
         val (all, more) = known(conversation)
