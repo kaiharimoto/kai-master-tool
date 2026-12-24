@@ -1,0 +1,178 @@
+package rs.neue.preview;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+import android.util.Log;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * The paired desk followed while the app is out of sight ({@code AiWorkService.kt}, its part for the remote): a foreground
+ * service that keeps the process and its line alive, with a partial wake lock for a screen that goes off, under a notification
+ * that says so; and a notification when the desk asks something or a run of its ends. It stops the moment nothing is
+ * followed. What each says is Rust's ({@code src/remote.rs}), which starts and stops it.
+ */
+public final class DeskFollow extends Service {
+    private static final String LOG = "NeueRemote";
+    private static final String CHANNEL_FOLLOWING = "desk-following";
+    private static final String CHANNEL_REMOTE = "remote";
+    private static final int FOLLOWING = 7301;
+    private static final int REMOTE_BASE = 7400;
+    private static final String TITLE = "title";
+    private static final String LINE = "line";
+    private static final String STOP = "stop";
+
+    /** The longest a wake lock is held, whatever happens. */
+    private static final long MAX_HOLD_MS = 30 * 60 * 1000L;
+
+    /** Whether the service was started and not yet stopped. */
+    private static boolean on;
+
+    /** Each question and run its own notification for as long as the process lives: never two keys on one id. */
+    private static final Map<String, Integer> IDS = new HashMap<>();
+
+    private PowerManager.WakeLock lock;
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null || STOP.equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        Notification notice =
+                made(this, intent.getStringExtra(TITLE), intent.getStringExtra(LINE), CHANNEL_FOLLOWING);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(FOLLOWING, notice, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            } else {
+                startForeground(FOLLOWING, notice);
+            }
+        } catch (RuntimeException e) {
+            // Refused by the system (from the background, or past its day's hours): the line lasts as long as it is let.
+            Log.w(LOG, "the desk is followed without a service: " + e);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (lock == null) {
+            PowerManager power = getSystemService(PowerManager.class);
+            lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "neue:desk");
+        }
+        if (!lock.isHeld()) {
+            lock.acquire(MAX_HOLD_MS);
+        }
+        return START_NOT_STICKY;
+    }
+
+    /** Android 15 limits such a service's day; at its limit, it lets go rather than being stopped. */
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        stopSelf();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (lock != null && lock.isHeld()) {
+            lock.release();
+        }
+        lock = null;
+        // Stopped by the system as well as by the app: the next start must be a foreground one.
+        synchronized (DeskFollow.class) {
+            on = false;
+        }
+        super.onDestroy();
+    }
+
+    /** The desk is followed from now on, said as {@code title} and {@code line}: begun only from the foreground. */
+    static synchronized void follow(Context context, String title, String line) {
+        Intent intent = new Intent(context, DeskFollow.class).putExtra(TITLE, title).putExtra(LINE, line);
+        try {
+            // Once it runs, new words are an update to its notification; the first start must be a foreground one.
+            if (on) {
+                context.startService(intent);
+            } else {
+                context.startForegroundService(intent);
+            }
+            on = true;
+        } catch (RuntimeException e) {
+            Log.w(LOG, "the desk is followed without a service: " + e);
+        }
+    }
+
+    /** Nothing is followed any more. */
+    static synchronized void letGo(Context context) {
+        if (!on) {
+            return;
+        }
+        on = false;
+        Intent intent = new Intent(context, DeskFollow.class);
+        try {
+            context.startService(new Intent(intent).setAction(STOP));
+        } catch (RuntimeException e) {
+            context.stopService(intent);
+        }
+    }
+
+    /** One notification a {@code key}, so a later word on the same takes its place. */
+    static synchronized void notice(Context context, String key, String title, String line) {
+        Integer id = IDS.get(key);
+        if (id == null) {
+            id = REMOTE_BASE + IDS.size();
+            IDS.put(key, id);
+        }
+        try {
+            manager(context).notify(id, made(context, title, line, CHANNEL_REMOTE));
+        } catch (RuntimeException e) {
+            Log.w(LOG, "a notice was not shown: " + e);
+        }
+    }
+
+    private static NotificationManager manager(Context context) {
+        return context.getSystemService(NotificationManager.class);
+    }
+
+    private static Notification made(Context context, String title, String line, String channel) {
+        boolean following = CHANNEL_FOLLOWING.equals(channel);
+        NotificationManager manager = manager(context);
+        if (manager.getNotificationChannel(channel) == null) {
+            NotificationChannel made = following
+                    ? new NotificationChannel(channel, "Following your desk", NotificationManager.IMPORTANCE_LOW)
+                    : new NotificationChannel(channel, "Your desk", NotificationManager.IMPORTANCE_DEFAULT);
+            made.setDescription(following
+                    ? "Shown while this phone follows a run on your computer with the app out of sight."
+                    : "While this phone follows a run on your computer: a question it asks, and a run that finished.");
+            manager.createNotificationChannel(made);
+        }
+        Intent front = new Intent(context, StartActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent open = PendingIntent.getActivity(
+                context, 0, front, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder notice = new Notification.Builder(context, channel)
+                .setSmallIcon(R.drawable.ic_stat_ai)
+                .setContentTitle(title)
+                .setContentText(line)
+                .setStyle(new Notification.BigTextStyle().bigText(line))
+                .setContentIntent(open)
+                .setOngoing(following)
+                .setAutoCancel(!following)
+                .setOnlyAlertOnce(true)
+                .setCategory(following ? Notification.CATEGORY_PROGRESS : Notification.CATEGORY_MESSAGE);
+        if (following && Build.VERSION.SDK_INT >= 31) {
+            notice.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        }
+        return notice.build();
+    }
+}

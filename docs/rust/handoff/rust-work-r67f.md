@@ -27,15 +27,16 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
     door" on and both doors are open. On top of `hunt/duel`, so it is joined after it; `lounge/phones.rs` holds the two together.
   - `neue-pages/src/remote/panel.rs` and `swarm.rs`: the phone's page (`RemotePanel`, `SwarmPanel`), opened from Settings. Every
     press is called by what it is on, and a print is worked out from the feed the page drew. R7.8c leaves both to this branch.
+  - `DeskFollow.java`: with the page closed, a foreground service keeps the line while something goes on the desk, and a
+    notification says when it asks or a run ends, naming nothing (`AiWorkService.kt`'s part for the remote; Ai's own answers
+    out of sight are not in it). It brings four permissions, which the Android check now counts. Written by reading: no
+    compiler here has seen the Java, nor `remote_keys.rs` and `shell.rs`.
 - **Waits for others.**
   - R6.7d (`rust-work/r64b-studying`), which owns `neue-ai/src/crews/` from here on: `standing::Runs`, in place of `NoneRuns`: the crews on show, their questions, start, stop, cancel and Heavy Swarm.
     Until then a phone that starts one is told that it does not run in this version yet. `desk::remember` is called as the
     person starts a crew. Undoing a book's write takes the book's lock in Kotlin, and there is none here yet.
   - R7.10b: after a sync, `mail_desk::take(files, &mut RemoteDesk::new(…), …)`; when it says that something was answered, sync
     again.
-  - Android's notices of a run that asks or ends while the page is closed, and the phone held awake meanwhile
-    (`phone_remote::Phone`'s `notice` and `keep_awake`), which `neue-android/src/remote.rs` does not do yet: a line followed with
-    the page closed lasts as long as Android leaves the app.
   - R7.10b again: a letter written asks for no sync, and a sync that brings the desk's feed does not have an open page read it
     again: it reads as it opens, as the line comes or goes, and after each letter.
   - R7.8d: the switch that turns Ai off.

@@ -1,7 +1,8 @@
 //! This phone as a remote of the person's desk (`PhoneRemote` as `NeueRoot` makes it), handed to the window's settings: its
 //! desk and its keys, the scan of a desk's code asked for, and what the scan came to. Nothing calls out until a code was read.
-//! No notice is shown yet, nor is the phone held awake, so a line followed with the page closed goes with the app.
+//! With its page closed the desk is followed while something goes there, and the phone says when it asks or a run ends.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_ai::remote::ai_files::AiFiles;
@@ -40,18 +41,37 @@ pub fn asked() -> Option<bool> {
     lock(&ASKED).take()
 }
 
+/// How the phone follows a desk out of sight.
+#[derive(Debug, Clone, Copy)]
+pub struct Follows {
+    /// The app kept alive while a desk is followed, said by a title and a line; or no longer.
+    pub follow: fn(Option<(&str, &str)>),
+    /// A notification by its key, its title and its line.
+    pub notice: fn(&str, &str, &str),
+}
+
 /// What the remote asks of the phone it runs on.
 struct Here {
     waker: Waker,
-    log: fn(&str),
+    follows: Follows,
+    /// The app is kept alive now: letting go is asked at every turn, and done once.
+    held: AtomicBool,
 }
 
 impl phone_remote::Phone for Here {
-    fn notice(&self, _: &Notice) {
-        (self.log)("remote: a notice, which this version does not show");
+    /// Only what kind of word it is: a question's title and a run's report name decks and cards, and a lock screen shows a
+    /// notification to whoever looks. They are read in the app.
+    fn notice(&self, notice: &Notice) {
+        let title = if notice.key.starts_with("run:") { "A run finished" } else { "Your desk asks" };
+        (self.follows.notice)(&notice.key, title, "Open Your desk in Neue to read it.");
     }
 
-    fn keep_awake(&self, _: Option<(&str, &str)>) {}
+    fn keep_awake(&self, following: Option<(&str, &str)>) {
+        // Said again only where it begins or ends: the words are the same while it lasts.
+        if self.held.swap(following.is_some(), Ordering::SeqCst) != following.is_some() {
+            (self.follows.follow)(following);
+        }
+    }
 
     fn changed(&self) {
         self.waker.wake();
@@ -125,11 +145,12 @@ impl Phone for Pocket {
     }
 }
 
-/// `app`'s remote from now on: this phone, whose files are `root`'s and whose keys are `keys`; `log` is the device's.
-pub fn joined(app: &mut App, root: DataRoot, keys: Box<dyn Keys>, log: fn(&str)) {
+/// `app`'s remote from now on: this phone, whose files are `root`'s and whose keys are `keys`; `follows` is how it
+/// follows its desk out of sight.
+pub fn joined(app: &mut App, root: DataRoot, keys: Box<dyn Keys>, follows: Follows) {
     let name = Arc::<Mutex<String>>::default();
     let said = Arc::clone(&name);
-    let here = Here { waker: app.waker.clone(), log };
+    let here = Here { waker: app.waker.clone(), follows, held: AtomicBool::new(false) };
     let remote =
         PhoneRemote::new(keys, Box::new(AiFiles::new(root)), Box::new(here), Box::new(move || lock(&said).clone()));
     remote::phone_by(app, Arc::new(Pocket { remote, name }));
@@ -178,13 +199,46 @@ mod tests {
         fn forget(&self) {}
     }
 
+    static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    const SAYS: Follows = Follows {
+        follow: |following| lock(&SAID).push(format!("{following:?}")),
+        notice: |key, title, line| lock(&SAID).push(format!("{key}: {title}. {line}")),
+    };
+
+    #[test]
+    fn a_desk_is_followed_once_and_a_notice_names_nothing() {
+        let here = Here { waker: Waker::default(), follows: SAYS, held: AtomicBool::new(false) };
+        let phone: &dyn phone_remote::Phone = &here;
+        phone.keep_awake(None);
+        for _ in 0..2 {
+            phone.keep_awake(Some(("Following", "a line")));
+        }
+        phone.keep_awake(None);
+        phone.keep_awake(None);
+        for key in ["q:1", "run:s1"] {
+            let (title, line) = ("A made-up secret".to_string(), "of a made-up deck".to_string());
+            phone.notice(&Notice { key: key.into(), title, line });
+        }
+        let open = "Open Your desk in Neue to read it.";
+        assert_eq!(
+            *lock(&SAID),
+            [
+                r#"Some(("Following", "a line"))"#.to_string(),
+                "None".into(),
+                format!("q:1: Your desk asks. {open}"),
+                format!("run:s1: A run finished. {open}"),
+            ]
+        );
+    }
+
     #[test]
     fn a_scan_asked_for_is_begun_once() {
         let folder = DataRoot::scratch().expect("a folder");
         let remote = PhoneRemote::new(
             Box::new(NoKeys),
             Box::new(AiFiles::new(folder.root().clone())),
-            Box::new(Here { waker: Waker::default(), log: |_| {} }),
+            Box::new(Here { waker: Waker::default(), follows: SAYS, held: AtomicBool::new(false) }),
             Box::new(String::new),
         );
         let pocket = Pocket { remote, name: Arc::default() };
