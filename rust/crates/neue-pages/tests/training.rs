@@ -232,7 +232,11 @@ fn nothing_is_run_until_the_person_switches_it_on() {
     w.click("mapper:train:probe");
     looked(&mut w);
     assert_eq!(made.0.probes.load(Ordering::SeqCst), 2);
-    // Turned to again, a Python is looked for once and the machine is not measured again.
+    // Nothing is looked for again by itself, whatever tab is shown meanwhile.
+    w.key("l");
+    w.key("n");
+    w.settled();
+    assert_eq!(made.0.said.lock().expect("said").len(), 2);
     w.click("mapper:train:off");
     assert!(!app(&mut w).settings().mapper_train.on);
     assert!(w.why_not("mapper:train:start").is_some());
@@ -286,6 +290,44 @@ fn the_plan_is_the_probe_s_until_the_person_sets_their_own() {
     );
     w.click("mapper:train:tier:0");
     assert!(app(&mut w).settings().mapper_train.plan.is_none());
+}
+
+/// The app opened with the switch on: a Python is looked for as the tab is shown, once, and a machine measured before is not again.
+#[test]
+fn switched_on_before_it_looks_once_as_the_tab_is_shown() {
+    let made = Made::default();
+    let mut w = over(Form::Desk, (1920, 1600), 1.0, PageId::Builder, &WRITTEN);
+    train_over(app(&mut w), Arc::new(made.clone()));
+    let probe = HardwareProbe {
+        device: "cpu".into(),
+        device_name: String::new(),
+        memory_bytes: 8 << 30,
+        cpu_cores: 4,
+        torch: "9.9".into(),
+        steps_per_s: 3.0,
+    };
+    app(&mut w).update_settings(|s| {
+        (s.mapper_train.on, s.mapper_train.probe) = (true, Some(probe));
+        s.world.python_path = "/the/world/python".into();
+    });
+    w.go(PageId::Mapper);
+    opened(&mut w);
+    assert!(made.0.said.lock().expect("said").is_empty(), "nothing before the tab is shown");
+    w.key("n");
+    until(&mut w, "Python", |w| training(w).missing.is_some() && training(w).checking.is_none());
+    w.settled();
+    assert_eq!(
+        *made.0.said.lock().expect("said"),
+        ["python \"/the/world/python\""],
+        "the World's, where none is typed"
+    );
+    assert_eq!(made.0.probes.load(Ordering::SeqCst), 0);
+    // One that is gone when it is looked for again is gone from the page.
+    made.0.none.store(true, Ordering::SeqCst);
+    w.click("mapper:train:find");
+    looked(&mut w);
+    assert!(training(&w).python.is_none() && training(&w).missing.is_none());
+    says(&w, "No Python 3 found at /the/world/python.");
 }
 
 // ---- a round ------------------------------------------------------------------------------------------------------------
@@ -353,6 +395,96 @@ fn a_round_is_paused_between_two_steps_gone_on_with_and_ends_at_the_gate() {
     w.click("mapper:train:network:0");
     assert_eq!(training(&w).chosen, None, "the hand-written order has none");
     assert!(train(&w).join("rounds/1/checkpoint.pt").exists(), "the newest round's is kept");
+}
+
+/// A network that waited at the gate as the app closed is judged when the person asks, and nothing else is.
+#[test]
+fn a_network_that_waits_is_judged_when_it_is_asked() {
+    let made = Made::default();
+    let mut w = on_switched(&made);
+    small(&mut w);
+    assert!(!w.has("mapper:train:judge"));
+    w.click("mapper:train:start");
+    rested(&mut w);
+    let trained = |made: &Made| made.0.said.lock().expect("said").iter().filter(|s| s.starts_with("train")).count();
+    assert_eq!(trained(&made), 1);
+    let refused = app(&mut w).with(|t: &mut Training, app| t.gate(app, "person"));
+    assert_eq!(refused, Err("No network waits for the gate: a round ends there by itself.".into()));
+    // As the files are when the app closed before the verdict.
+    let state = fs::read_to_string(train(&w).join("loop.json")).expect("kept");
+    let state = state.replace(r#""phase":"idle""#, r#""phase":"gating""#);
+    let state =
+        if state.contains(r#""phase":"gating""#) { state } else { state.replacen('{', r#"{"phase":"gating","#, 1) };
+    let mut state = train_loop::decode_state(&state).expect("reads");
+    state.candidate = 1;
+    fs::write(train(&w).join("loop.json"), state.encode().expect("a state")).expect("written");
+    let mut ladder =
+        train_ladder::decode(&fs::read_to_string(train(&w).join("ladder.json")).expect("kept")).expect("reads");
+    ladder.gates.clear();
+    fs::write(train(&w).join("ladder.json"), ladder.encode().expect("a ladder")).expect("written");
+    let to = |w: &mut Window, deck: Option<&str>| {
+        app(w).builder.deck_id = deck.map(String::from);
+        w.settled();
+    };
+    to(&mut w, Some("other"));
+    until(&mut w, "the other's", |w| training(w).deck_id() == Some("other") && !training(w).reading());
+    says(&w, "No round yet");
+    let refused = app(&mut w).with(|t: &mut Training, app| t.gate(app, "person"));
+    assert!(refused.is_err(), "the other deck has none");
+    to(&mut w, Some(DECK));
+    until(&mut w, "its own", |w| training(w).state.phase == "gating");
+    says(&w, "Judge the candidate");
+    w.click("mapper:train:judge");
+    assert!(training(&w).running());
+    let refused = app(&mut w).with(|t: &mut Training, app| t.gate(app, "person"));
+    assert_eq!(refused, Err("A round is running: it ends at the gate by itself.".into()));
+    rested(&mut w);
+    assert_eq!(trained(&made), 1, "nothing is trained again");
+    let ladder =
+        train_ladder::decode(&fs::read_to_string(train(&w).join("ladder.json")).expect("kept")).expect("reads");
+    assert_eq!(ladder.gates.len(), 1);
+    let kept = self::state(&w).expect("kept");
+    assert_eq!(kept.phase, "idle");
+    assert!(
+        kept.log.iter().any(|n| n.by == "person" && n.what == "Asked the gate to judge network 1"),
+        "{:?}",
+        kept.log
+    );
+    // With no deck of the library's there is nothing to train or to judge.
+    to(&mut w, None);
+    let refused = app(&mut w).with(|t: &mut Training, app| (t.start(app, "person"), t.gate(app, "person")));
+    assert_eq!(
+        refused,
+        (Err("Save the deck first: its training is kept with it.".into()), Err("Save the deck first.".into()))
+    );
+}
+
+/// A round goes on whatever deck is opened, over its own files; the one opened meanwhile is read once it has ended.
+#[test]
+fn a_round_goes_on_as_another_deck_is_opened() {
+    let made = Made::default();
+    made.0.slow.store(true, Ordering::SeqCst);
+    let mut w = on_switched(&made);
+    small(&mut w);
+    w.click("mapper:train:start");
+    until(&mut w, "its first steps", |w| training(w).curves.steps.len() == 2);
+    let refused = app(&mut w).with(|t: &mut Training, app| t.start(app, "person"));
+    assert_eq!(refused, Err("A round is running already.".into()));
+    app(&mut w).builder.deck_id = Some("other".into());
+    w.settled();
+    assert!(training(&w).running() && training(&w).deck_id() == Some(DECK), "the round on show is the one that runs");
+    assert_eq!(training(&w).curves.steps.len(), 2);
+    app(&mut w).with(|t: &mut Training, _| t.pause("ai"));
+    until(&mut w, "the other's", |w| training(w).deck_id() == Some("other") && !training(w).reading());
+    assert!(!training(&w).running() && training(&w).curves.steps.is_empty() && training(&w).said.is_none());
+    says(&w, "No round yet");
+    let kept = state(&w).expect("kept");
+    assert_eq!((kept.deck_id.as_str(), kept.phase.as_str()), (DECK, "training"));
+    assert!(kept.log.iter().any(|n| n.by == "ai" && n.what == "Paused the round"), "{:?}", kept.log);
+    assert!(
+        !w.dir.path().join("data/effects/mapper/other/train").exists(),
+        "nothing is written for a deck not trained"
+    );
 }
 
 #[test]

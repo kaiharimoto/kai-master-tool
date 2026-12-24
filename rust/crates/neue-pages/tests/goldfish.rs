@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use common::mapper::{DECK, KNIGHT, SCOUT, WRITTEN, app, never, over, says, until};
 use common::window::Window;
-use neue_core::duel::effects::goldfish::end_board::EndBoard;
+use neue_core::duel::effects::goldfish::end_board::{BoardCond, EndBoard, board_cond};
 use neue_core::duel::effects::goldfish::goldfish::GoldfishSetup;
 use neue_core::duel::effects::goldfish::goldfish_browse::{self as browse, HandPick};
 use neue_core::duel::effects::goldfish::goldfish_result::{GoldfishDoc, HandEnd};
@@ -432,4 +432,81 @@ fn a_result_is_brought_into_sight_on_a_phone() {
     let at = w.hands.page.whole("goldfish:result").expect("the result");
     let view = w.hands.page.whole("scroll:effects").expect("the page");
     assert!((at[1] - view[1]).abs() <= 1.0, "{at:?} in {view:?}");
+}
+
+/// Each choice above the run is the run's, and each number of its result opens the hands it counts.
+#[test]
+fn a_run_is_made_as_it_was_chosen_and_each_number_opens_its_own_hands() {
+    let mut w = tall(Some(&with(&scout())));
+    assert!(w.has("goldfish:hands:0") && !w.has("goldfish:hands:4"), "four to choose from");
+    w.click("goldfish:hands:0");
+    w.click("goldfish:first:1");
+    let seed = runs(&w).seed_text.clone();
+    w.click("goldfish:reroll");
+    assert!(runs(&w).seed_text != seed && runs(&w).seed() > 0);
+    w.click("goldfish:run");
+    ran(&mut w);
+    let r = runs(&w).shown.clone().expect("a result").result;
+    assert_eq!((r.first, i64::from(r.hands), r.seed), (false, 500, runs(&w).seed()));
+    says(&w, "going second");
+    for (name, pick, n) in [
+        ("reached", HandPick::End(HandEnd::Reached), r.reached),
+        ("no-line", HandPick::End(HandEnd::NoLine), r.no_line),
+        ("undecided", HandPick::End(HandEnd::Undecided), r.undecided),
+        ("held", HandPick::HeldUnknown, r.held_unknown),
+        ("touched", HandPick::TouchedUnknown, r.touched_unknown),
+    ] {
+        assert_eq!(browse::hands(&r, pick).len(), usize::try_from(n).expect("a count"), "{name}");
+        if w.has(&format!("goldfish:pick:{name}")) {
+            w.click(&format!("goldfish:pick:{name}"));
+            assert_eq!(runs(&w).picked, Some(pick), "{name}");
+            w.click("goldfish:put-away");
+        } else {
+            assert_eq!(n, 0, "{name} is offered when it counts any");
+        }
+    }
+    // A count of the person's own stands among the four.
+    app(&mut w).with(|g: &mut GoldfishRuns, _| g.hands = Some(777));
+    w.settled();
+    assert!(w.has("goldfish:hands:4"));
+    says(&w, "777");
+}
+
+/// What of a board the editor cannot draw it keeps as it was written, until the person takes it out; Ai's becomes theirs.
+#[test]
+fn a_board_keeps_what_the_editor_cannot_draw() {
+    let board = scout();
+    let BoardCond::Controls(once) = board.all[0].clone() else { panic!("a card on the field") };
+    // The same card asked for twice over: one section shows it once.
+    let deep = BoardCond::Controls(board_cond::Matched { n: 3, ..once });
+    let ais = EndBoard {
+        by: "ai".into(),
+        name: "Ai's own".into(),
+        all: [board.all.clone(), vec![deep.clone()]].concat(),
+        ..board
+    };
+    let mut w = tall(Some(&with(&ais)));
+    w.click("goldfish:edit:t1");
+    says(&w, "Edit end board");
+    says(&w, "named this one. Saved here, it is yours.");
+    says(&w, "Also, as written");
+    w.click("goldfish:need:0:0+");
+    w.click("goldfish:save");
+    until(&mut w, "the board kept", |w| doc(w).targets.first().is_some_and(|t| t.by == "person"));
+    let kept = doc(&w).targets[0].clone();
+    assert_eq!((kept.id.as_str(), kept.name.as_str()), ("t1", "Ai's own"));
+    assert!(kept.all.contains(&deep), "{:?}", kept.all);
+    w.settled();
+    w.click("goldfish:edit:t1");
+    never(&w, "Saved here, it is yours.");
+    w.click("goldfish:unkeep:0");
+    never(&w, "Also, as written");
+    // A name is a hundred and twenty characters at most.
+    app(&mut w).with(|g: &mut GoldfishRuns, _| g.editing.as_mut().expect("editing").draft.name = String::new());
+    w.settled();
+    w.click("effects:in:board");
+    w.typed(&"n".repeat(130));
+    assert_eq!(runs(&w).editing.as_ref().expect("editing").draft.name.len(), 120);
+    w.click("goldfish:save");
+    until(&mut w, "the board kept", |w| !doc(w).targets[0].all.contains(&deep));
 }

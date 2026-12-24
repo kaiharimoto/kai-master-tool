@@ -12,6 +12,7 @@ use common::mapper::{
     said, says, until,
 };
 use common::window::Window;
+use neue_core::duel::action::DuelAction;
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::mapper::puzzle::map_puzzle;
 use neue_core::duel::mapper::stress::stress_suite::{self, StressSet};
@@ -326,6 +327,99 @@ fn what_cannot_be_saved_as_a_puzzle_says_why() {
     assert!(!w.hands.app.dialog_open() && puzzle_files(&w).is_empty());
 }
 
+/// The hand of a seat the person does not see is not kept by a puzzle: the seat that Ai or the search plays, and one whose
+/// cards are face down on this screen.
+#[test]
+fn a_seat_that_is_not_the_person_s_is_not_saved_from() {
+    let mut w = at_the_table();
+    let refusal = |w: &Window| neue_pages::mapper::puzzles::save_refusal(&w.hands.app);
+    assert_eq!(refusal(&w), None);
+    let turn = |w: &mut Window| {
+        app(w).with(|d: &mut Duels, app| {
+            let seat = Some(d.shown().expect("a duel").state.active);
+            assert!(d.act(app, &[DuelAction::EndTurn], seat));
+        });
+    };
+    app(&mut w).update_settings(|s| {
+        s.ai.enabled = true;
+        s.duel.ai_plays = true;
+        s.duel.ai_player = "search".into();
+        s.duel.ai_seat = 1;
+    });
+    turn(&mut w);
+    let ai = w.hands.app.settings().ai.name.clone();
+    assert_eq!(refusal(&w), Some(format!("It is {ai}'s turn, and its hand is its own.")));
+    let goal = map_puzzle::decode(&puzzle_text()).expect("a puzzle").goal;
+    assert!(!neue_pages::mapper::puzzles::save(app(&mut w), goal, "Example"), "the way in is the same door");
+    assert!(puzzle_files(&w).is_empty());
+    app(&mut w).update_settings(|s| s.duel.ai_seat = 0);
+    assert!(refusal(&w).is_none_or(|why| !why.contains(&ai)), "the seat across is the person's now");
+}
+
+/// A puzzle as the studio wrote one.
+fn puzzle_text() -> String {
+    let file = common::decks::folder_of("mapper").join("puzzles").join("set-p12.json");
+    std::fs::read_to_string(file).expect("a puzzle")
+}
+
+#[test]
+fn a_puzzle_deleted_while_it_is_solved_comes_back_from_nowhere() {
+    let mut w = at_the_table();
+    for name in ["  Example first ", "Example second"] {
+        save(&mut w, "no-answers", name);
+        w.click("puzzle:save");
+        w.go(PageId::Duel);
+    }
+    w.go(PageId::Mapper);
+    until(&mut w, "the effects", |w| w.hands.app.held::<neue_pages::effects::Effects>().is_some_and(|e| e.loaded));
+    let ids: Vec<String> = puzzles(&w).all().iter().map(|p| p.id.clone()).collect();
+    assert_eq!(puzzles(&w).all()[1].title, "Example first");
+    let puzzles_do = |w: &mut Window, does: &dyn Fn(&mut Puzzles, &mut neue_pages::shell::App)| {
+        app(w).with(|z: &mut Puzzles, app| does(z, app));
+    };
+    puzzles_do(&mut w, &|z, app| {
+        z.selected = Some(ids[1].clone());
+        z.solve(app, &ids[0]);
+        assert!(!z.stopping());
+        z.delete(&ids[1]);
+        assert!(!z.stopping(), "another's going does not stop it");
+        assert!(z.selected.is_none());
+        z.selected = Some(ids[0].clone());
+        z.delete(&ids[0]);
+        assert!(z.stopping() && z.selected.is_none());
+    });
+    until(&mut w, "the end", |w| puzzles(w).solving().is_none());
+    assert!(!puzzles(&w).stopping() && puzzles(&w).problem.is_none(), "{:?}", puzzles(&w).problem);
+    assert!(puzzles(&w).all().is_empty() && puzzle_files(&w).is_empty(), "its answer is kept for nobody");
+}
+
+/// An answer stands for the effects it was found with: once one of them is another, it is said to be of before.
+#[test]
+fn an_answer_is_of_the_effects_it_was_found_with() {
+    let mut w = at_the_table();
+    save(&mut w, "bodies", "Example");
+    w.click("puzzle:count:1");
+    w.click("puzzle:save");
+    until(&mut w, "the effects", |w| w.hands.app.held::<neue_pages::effects::Effects>().is_some_and(|e| e.loaded));
+    w.click("mapper:puzzle:solve");
+    until(&mut w, "an answer", |w| puzzles(w).solving().is_none());
+    let stale = |w: &Window| {
+        let z = puzzles(w);
+        z.stale(&w.hands.app, z.chosen().expect("one"))
+    };
+    assert!(!stale(&w));
+    let used = puzzles(&w).chosen().and_then(|p| p.answer.clone()).expect("answered");
+    assert!(!used.effects.is_empty() && !used.verdict.is_empty());
+    let folder = data(&w).join("effects");
+    let scripts: Vec<PathBuf> = std::fs::read_dir(&folder).expect("a library").flatten().map(|f| f.path()).collect();
+    for script in scripts.iter().filter(|f| f.extension().is_some_and(|e| e == "json")) {
+        std::fs::remove_file(script).expect("gone");
+    }
+    app(&mut w).with(|e: &mut neue_pages::effects::Effects, app| e.load(app));
+    until(&mut w, "the library again", |w| stale(w));
+    says(&w, "effects changed");
+}
+
 // ---- comparisons ----------------------------------------------------------------------------------------------------
 
 #[test]
@@ -590,6 +684,18 @@ fn every_match_of_a_series_is_kept_as_it_ends() {
     let kept = series_compare::decode(&std::fs::read_to_string(file).expect("kept")).expect("reads");
     assert_eq!(kept, run);
     assert!(run.played() >= 2);
+    // What it was of: both versions by name and print, the field's decks and what of each the engine plays.
+    assert_eq!(id, format!("s{}", run.at));
+    assert_eq!(Some(&run.deck), w.hands.app.builder.deck_id.as_ref());
+    assert!(run.name_a != run.name_b && run.print_a != run.print_b && !run.print_b.is_empty());
+    assert!(run.label.contains(&w.hands.app.builder.cards.by_id(CardId(PAWN)).expect("one").name), "{}", run.label);
+    let of: Vec<&str> = run.coverage.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(of, [run.name_a.as_str(), run.name_b.as_str(), run.opponents[0].name.as_str()]);
+    assert_eq!((run.opponents.len(), run.opponents[0].share.to_bits()), (1, 1.0_f64.to_bits()));
+    assert!(run.version.starts_with("search-") && !run.strength.is_empty() && run.pairs == 4);
+    // Another is not begun while one plays, nor over a finished one's file.
+    app(&mut w).with(|s: &mut Series, _| s.stop());
+    assert!(!w.hands.app.held::<Series>().expect("held").stopping(), "nothing plays: there is nothing to stop");
     says(&w, &format!("{} of 16 matches, search ", run.played()));
     // Each is the match its seed and its opener give, whoever played it.
     let seeds = neue_core::duel::matches::series::match_series::seeds(4, 1_000_003);

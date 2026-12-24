@@ -336,6 +336,11 @@ impl Training {
         self.deck_id.as_deref()
     }
 
+    /// Its files are being read.
+    pub fn reading(&self) -> bool {
+        self.reading.is_some()
+    }
+
     /// The first of the deck's files that is there and does not read.
     pub fn unread(&self) -> Option<&str> {
         self.unread.as_deref()
