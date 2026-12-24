@@ -37,6 +37,9 @@ const LINES: &str = "scroll:dialog:ai:seminar";
 struct Seminars {
     entries: Vec<Entry>,
     reading: Option<Work<Vec<Entry>>>,
+    /// Whether they have been read, and whether that ended before its end.
+    read: bool,
+    died: bool,
     /// The one it was opened on, until it is read.
     asked: Option<String>,
     /// The one that is asked about once more before it goes, by its deck and its id.
@@ -57,8 +60,16 @@ pub fn read(app: &mut App, id: &str) {
 }
 
 fn show(app: &mut App, asked: Option<String>) {
-    let mut seminars =
-        Seminars { entries: Vec::new(), reading: None, asked, confirming: None, open: None, place: Rc::default() };
+    let mut seminars = Seminars {
+        entries: Vec::new(),
+        reading: None,
+        read: false,
+        died: false,
+        asked,
+        confirming: None,
+        open: None,
+        place: Rc::default(),
+    };
     seminars.reread(app);
     app.open_dialog(seminars);
 }
@@ -225,7 +236,11 @@ impl Dialog for Seminars {
             return Some(self.reader(kit, s, lines));
         }
         let mut parts = Vec::new();
-        if self.entries.is_empty() {
+        if self.died {
+            parts.push(kit.words("The seminars could not be read.", false, false));
+        } else if !self.read && self.reading.is_some() {
+            parts.push(kit.words("Reading them\u{2026}", false, true));
+        } else if self.entries.is_empty() {
             let name = &app.settings().ai.name;
             let none = format!("None yet. Record one from here, the palette, or {name}'s panel.");
             parts.push(kit.words(&none, false, false));
@@ -301,8 +316,12 @@ impl Dialog for Seminars {
     }
 
     fn lives(&mut self, _: &mut App, _: bool, _: i64) -> bool {
-        let Some(Came::Found(entries)) = self.reading.as_ref().and_then(Work::next) else { return false };
-        self.entries = entries;
+        match self.reading.as_ref().and_then(Work::next) {
+            Some(Came::Found(entries)) => (self.entries, self.died) = (entries, false),
+            Some(Came::Died(_)) => self.died = true,
+            _ => return false,
+        }
+        self.read = true;
         let asked = self.asked.take();
         if let Some(s) = self.entries.iter().map(|e| &e.seminar).find(|s| asked.as_ref() == Some(&s.id)).cloned() {
             self.opens(s);

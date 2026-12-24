@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -45,6 +46,13 @@ class PhoneLink private constructor(
     private val inbox = Channel<JsonObject>(Channel.UNLIMITED)
     private var nonce: String? = null
 
+    /** Told once when the line is over, and at once where it is already (B538): the desk ended it, or the network did. */
+    private val over = CompletableDeferred<Unit>()
+
+    fun whenOver(does: () -> Unit) {
+        over.invokeOnCompletion { does() }
+    }
+
     /** The desk's answer to one message: what it said it did, or why it refused. */
     data class Reply(val ok: String?, val refused: String?)
 
@@ -60,6 +68,7 @@ class PhoneLink private constructor(
                 }
             } finally {
                 inbox.close()
+                over.complete(Unit)
             }
         }
     }

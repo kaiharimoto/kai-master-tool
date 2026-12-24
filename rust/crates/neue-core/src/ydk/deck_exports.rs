@@ -28,7 +28,6 @@ pub fn base64(bytes: &[u8]) -> String {
 
 /// Kotlin's `Base64.Default.decode`, or none where it throws: the standard alphabet only, padding required, the
 /// bits under the padding zero, nothing after it, no whitespace.
-#[must_use]
 pub fn unbase64(text: &str) -> Option<Vec<u8>> {
     let bytes = text.as_bytes();
     if !bytes.len().is_multiple_of(4) {

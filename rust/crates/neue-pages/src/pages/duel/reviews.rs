@@ -236,6 +236,14 @@ impl Duels {
         }
     }
 
+    /// `reload()`: read again, where they were read. One under way is written beside them as it ends.
+    pub(super) fn read_reviews_again(&mut self) {
+        if std::mem::take(&mut self.reviews.read) {
+            (self.reviews.books, self.reviews.unread) = (Vec::new(), Vec::new());
+            self.load_reviews();
+        }
+    }
+
     /// A replay's review.
     pub fn review_of(&self, id: &str) -> Option<&ReviewBook> {
         self.reviews.books.iter().find(|b| b.replay == id)

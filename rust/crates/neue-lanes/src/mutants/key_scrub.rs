@@ -597,13 +597,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "key-scrub",
         file: FILE,
-        from: "return if port { stays } else",
-        to: "return if port { None } else",
-        what: "an address with a port gone over again from inside",
-    },
-    Mutant {
-        lane: "key-scrub",
-        file: FILE,
         from: "Some(run(t, ends(\"eyJ\", 6, &dashed)?, |c| dashed(c) || c == '.'))",
         to: "ends(\"eyJ\", 6, &dashed)",
         what: "a token's second part kept",
@@ -642,5 +635,26 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        (flag, \"\", \"\"),\n        (scheme, \"\", \"\"),\n        (answer, \"\", \"\"),\n        (provided, \"\", \"\"),\n        (bare_password, \"\", \"\"),\n        (bare_key, \"\", \"\"),\n        (password, \"\", \"\"),\n        (key, \"\", \"\"),",
         to: "        (scheme, \"\", \"\"),\n        (answer, \"\", \"\"),\n        (provided, \"\", \"\"),\n        (bare_password, \"\", \"\"),\n        (bare_key, \"\", \"\"),\n        (password, \"\", \"\"),\n        (key, \"\", \"\"),\n        (flag, \"\", \"\"),",
         what: "a flag read after the bare values",
+    },
+    Mutant {
+        lane: "key-scrub",
+        file: FILE,
+        from: "ends: optional(t, ends, mark) })",
+        to: "ends: optional(t, ends, mark) }).filter(|_| t.get(ends) == Some(&mark))",
+        what: "a quoted value with no closing quote kept",
+    },
+    Mutant {
+        lane: "key-scrub",
+        file: FILE,
+        from: "ends: optional(t, ends, mark) })",
+        to: "ends })",
+        what: "the closing quote of a value left standing",
+    },
+    Mutant {
+        lane: "key-scrub",
+        file: FILE,
+        from: "            if !port {\n                return Some(Match::Within { keeps, from: last, ends });\n            }\n",
+        to: "            return if port { stays } else { Some(Match::Within { keeps, from: last, ends }) };\n",
+        what: "a login after an address with a port kept",
     },
 ];

@@ -42,7 +42,8 @@ pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
         let judged = |part: Part| past(&theirs, &shifted(&drawn, part.moved), part.at, true);
         return parts.into_iter().filter_map(judged).map(|why| format!("{}: {why}", shot.name)).collect();
     }
-    let asides = shot.aside();
+    let alone = shot.ours_alone();
+    let asides: Vec<_> = shot.aside().into_iter().chain(alone.iter().copied()).collect();
     let edge = milli([size.0, size.1, size.0, size.1]);
     let shows = |r: &Read| {
         let placed = shot.page != "ai" || !UNPLACED[..1].contains(&r.1.as_str());
@@ -58,6 +59,9 @@ pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
         all
     };
     let (mut kotlin, mut rust) = (read(from(semantics)), read(from(ours(&scene.framed.lay_out()))));
+    let had = rust.len();
+    rust.retain(|r| !alone.iter().any(|a| holds(milli(*a), r.2)));
+    assert!(rust.len() < had || alone.is_empty(), "{}: nothing is ours alone", shot.name);
     if let Some(name) = shot.behind() {
         let theirs = read(semantics_at(&frame::folder().join(format!("{name}.semantics.jsonl"))).into_iter().collect());
         let ours = read(ours(&shot.without("start").scene().framed.lay_out()));

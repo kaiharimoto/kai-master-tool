@@ -45,3 +45,5 @@ mod reader;
 pub mod remote_keys;
 #[cfg(target_os = "android")]
 mod shell;
+#[cfg(target_os = "android")]
+mod ways;

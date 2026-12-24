@@ -125,6 +125,13 @@ impl Fonts {
         wide.clone()
     }
 
+    /// The same fonts, and for a letter none of them has the system's own: for content alone, which may be written in any
+    /// letters (Chessy's emoticons, somebody's own words). What chrome draws never asks the system.
+    #[must_use]
+    pub fn reaching(&self) -> Self {
+        self.clone().widened()
+    }
+
     /// A file's typeface.
     pub fn face(&self, file: &str) -> Option<&Typeface> {
         self.kept.faces.get(file)

@@ -12,6 +12,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use neue_core::ai::chessy::chessy_crew::{GROUPS as GROUPS_SPOT, INSPECTOR};
 use neue_core::ai::meta::strategy_ratios::StrategyRatios;
 use neue_core::data::pool_sync;
 use neue_core::deck::deck_groups_codec::StoredGroups;
@@ -46,6 +47,7 @@ use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use crate::carry::Carry;
+use crate::chessy::crew;
 use crate::dock::{self, Sliding};
 use crate::drafting::Swatches;
 use crate::edits::History;
@@ -1338,8 +1340,10 @@ fn side_column(
 ) -> Node {
     match holds {
         Holds::GroupsAndCard => groups_and_card(kit, state, faces, (width, height), true),
-        Holds::Groups => panel::groups(kit, state, true).outside(vec![state.zen.quiet()]),
-        Holds::Card => inspector::card_part(kit, state, faces, width, true),
+        Holds::Groups => {
+            panel::groups(kit, state, true).outside(vec![state.zen.quiet()]).named(crew::spot(GROUPS_SPOT))
+        }
+        Holds::Card => inspector::card_part(kit, state, faces, width, true).named(crew::spot(INSPECTOR)),
         Holds::Ai => docked((width, height)),
         Holds::None => Node::space(),
     }
@@ -1354,7 +1358,7 @@ pub(crate) fn groups_and_card(
     (width, height): (i32, i32),
     hide: bool,
 ) -> Node {
-    let groups = panel::groups(kit, state, hide).outside(vec![state.zen.quiet()]);
+    let groups = panel::groups(kit, state, hide).outside(vec![state.zen.quiet()]).named(crew::spot(GROUPS_SPOT));
     // Twelve lines and a blank of `GROUPS_PART`.
     let part = kit.px(GROUPS_PART);
     let mut parts = if state.form.touch() {
@@ -1369,7 +1373,7 @@ pub(crate) fn groups_and_card(
                 .with(Modifier::Height(part)),
         ]
     };
-    let card = inspector::card_part(kit, state, faces, width, false);
+    let card = inspector::card_part(kit, state, faces, width, false).named(crew::spot(INSPECTOR));
     parts.push(card.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
     Node::column(0, Bias::START, parts).with(Modifier::FillMaxSize)
 }

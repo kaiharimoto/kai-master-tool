@@ -5,6 +5,13 @@
 use std::fs;
 use std::path::Path;
 
+/// The way to the place a person syncs through: their own server, or Google Drive.
+const PLACES: &str = "places.rs";
+
+/// Where a sign-in comes back to: the one other file that listens.
+const SIGN_IN: &str = "sign_in.rs";
+
+/// Two people's table on their own network, whose sockets are the standard library's: the one file that opens any.
 /// Two people's table on their own network, whose sockets are the standard library's.
 const TABLE: &str = "table.rs";
 
@@ -21,7 +28,7 @@ const REMOTE: [&str; 3] = ["remote_server.rs", "phone_link.rs", "line.rs"];
 const RELAY: &str = "door_relay.rs";
 
 fn source() -> String {
-    read(|name| ![TABLE, LIVE, DOOR, RELAY].contains(&name) && !REMOTE.contains(&name))
+    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, DOOR, RELAY].contains(&name) && !REMOTE.contains(&name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -63,6 +70,36 @@ fn every_request_is_one_get_made_after_the_host_list() {
     assert!(at.is_sorted(), "each address is looked at before it is asked: {at:?}");
     let made = src.matches(" asked(").count() + src.matches("crate::asked(").count();
     assert_eq!(made, 4, "the request itself, and the three places that make it");
+}
+
+#[test]
+fn a_sync_asks_its_own_place_alone_and_says_nothing_of_it() {
+    let places = read(|name| name == PLACES);
+    let code = places.split("#[cfg(test)]").next().expect("the code");
+    assert_eq!(code.matches("agent.run(").count(), 1, "one request, in one place");
+    for word in
+        [".call()", ".send_empty(", "ureq::get", "ureq::post", "Agent::new", "TcpStream", "println", "eprintln", "log("]
+    {
+        assert!(!code.contains(word), "{word}");
+    }
+    let send = &code[code.find("fn send(").expect("send")..];
+    assert!(send.find("if !self.may(&url)") < send.find("self.once("), "the address is looked at before it is asked");
+    assert!(send.find("sent_on(").expect("sent on") < send.find("trusted &= self.may(&url)").expect("looked at"));
+    // Nothing that went wrong is told but that nothing came back: `ureq`'s own words can hold an address.
+    assert!(
+        !code.contains("to_string())?") && !code.contains("|e|") && !code.contains("|why|"),
+        "a request's fault is said"
+    );
+}
+
+#[test]
+fn a_sign_in_comes_back_to_this_device_alone() {
+    let sign_in = read(|name| name == SIGN_IN);
+    assert_eq!(sign_in.matches("TcpListener::bind").count(), 1);
+    assert!(sign_in.contains("IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)"));
+    for word in ["UNSPECIFIED", "TcpStream::connect", "ureq", "agent("] {
+        assert!(!sign_in.contains(word), "{word}");
+    }
 }
 
 #[test]

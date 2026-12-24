@@ -98,6 +98,7 @@ public final class NeueActivity extends GameActivity {
     static final int BACKUP = 15;
     static final int GIVE = 16;
     static final int WORDS = 17;
+    static final int CHOOSE_FOLDER = 18;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -135,6 +136,7 @@ public final class NeueActivity extends GameActivity {
     private int choosing;
     private ActivityResultLauncher<Intent> scanCode;
     private ActivityResultLauncher<String> createDocument;
+    private ActivityResultLauncher<Uri> openTree;
     /** What the export the picker answers is to hold. */
     private String exportContent;
     /** A debug build's export: written to this file of the app's, as the picker's answer would be. */
@@ -180,6 +182,7 @@ public final class NeueActivity extends GameActivity {
             readers.addAccessibilityStateChangeListener(reading);
             Rust.reading(readers.isEnabled());
         }
+        Rust.places(new Places(this));
         boolean ready = Rust.initNet(getApplicationContext());
         Say.line("NeueNet", "the platform verifier " + (ready ? "is ready" : "is not ready: requests will fail"));
         Rust.phoneKeys(PhoneKeys.class, getApplicationContext());
@@ -205,6 +208,7 @@ public final class NeueActivity extends GameActivity {
         });
         createDocument = registerForActivityResult(new ActivityResultContracts.CreateDocument(MIME_TYPE),
                 uri -> off(() -> export(uri)));
+        openTree = registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), this::folder);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         if (getIntent() != null && getIntent().getBooleanExtra("neue.seed", false) && debuggable()) {
             seedScene();
@@ -502,6 +506,9 @@ public final class NeueActivity extends GameActivity {
                         ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
                         off(() -> pasted(clip));
                         break;
+                    case CHOOSE_FOLDER:
+                        openTree.launch(null);
+                        break;
                     case COPY:
                         getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Neue Master Tool", first));
                         Rust.answered(COPY, DONE, "", "");
@@ -628,6 +635,22 @@ public final class NeueActivity extends GameActivity {
         }
         String name = displayName(uri);
         Rust.answered(what, DONE, name != null ? name : "deck.ydk", new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    /** The folder the picker granted, the app's to read and write after a restart ({@code pickTree}); none, put away. */
+    private void folder(Uri uri) {
+        if (uri == null) {
+            Rust.answered(CHOOSE_FOLDER, CANCELLED, "", "");
+            return;
+        }
+        try {
+            getContentResolver().takePersistableUriPermission(uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (RuntimeException e) {
+            // A provider that keeps no grant: the folder is the app's until it ends, and is then asked for again.
+            Say.line(ASK, "the folder's grant was not kept: " + e.getClass().getSimpleName());
+        }
+        Rust.answered(CHOOSE_FOLDER, DONE, uri.toString(), "");
     }
 
     /** A picture the picker answered: the codes in it to Rust ({@code scanQr(PICTURE)}); none found, said so. */

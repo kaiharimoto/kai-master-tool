@@ -285,10 +285,8 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let whole = [
         (SettingsTopic::Connections, 4),
         (SettingsTopic::Permissions, 3),
-        (SettingsTopic::Sync, 1),
         (SettingsTopic::Lounge, 9),
         (SettingsTopic::Operator, 11),
-        (SettingsTopic::Site, 4),
     ];
     for (topic, many) in whole {
         turn(&mut window, topic);

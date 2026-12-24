@@ -54,6 +54,7 @@ pub use waker::Waker;
 
 use crate::ai::panel;
 use crate::builder::Form;
+use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
 use crate::fingers::FingerPhase;
 use crate::operator;
@@ -80,7 +81,7 @@ const THEME: &str = "shell:theme";
 /// A phone's More, which is the window's there and a narrow builder's own on a tablet.
 const MORE: &str = crate::menus::MORE;
 /// What a page's place in the index starts with.
-const TURN: &str = "shell:go:";
+pub(crate) const TURN: &str = "shell:go:";
 
 /// What a press on `page`'s place in the index is called.
 fn turn(page: PageId) -> String {
@@ -196,6 +197,15 @@ impl Shell {
     /// What the field that has the keys says: the palette's, the newest dialog's, or the page's. None while none has them:
     /// a phone puts its keyboard away then.
     pub fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        // It keeps its words and its caret while Chessy breaks in, and none of the keys.
+        if stage::plays(app) {
+            return None;
+        }
+        self.own_field(app)
+    }
+
+    /// The same under whatever Chessy covers it with.
+    fn own_field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         match (&app.palette, app.dialogs.last()) {
             (Some(palette), _) => Some(palette.field.text()),
             (None, Some(dialog)) => dialog.field(),
@@ -350,10 +360,12 @@ impl Shell {
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
         layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
         layers.extend(meter::draw(kit, app));
-        if layers.len() == 1 {
-            return layers.remove(0);
-        }
-        Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize)
+        layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
+        let window = match layers.len() {
+            1 => layers.remove(0),
+            _ => Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize),
+        };
+        stage::over(kit, app, window, (width, height))
     }
 
     /// The window laid out.
@@ -365,6 +377,12 @@ impl Shell {
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
         self.hands.now = time;
+        if stage::takes_the_keyboard(app) {
+            self.let_go_of_field(app);
+        }
+        if let Some(outcome) = self.on_stage(app, drawn, input, time) {
+            return outcome;
+        }
         // A key that acts on what was found acts on what the search says now. A press does not: it is on a card that is
         // drawn, found by the search before, and one still looked for changes nothing under it.
         let searched = self.on == PageId::Builder && acts(input) && app.builder.catch_up();
@@ -427,6 +445,7 @@ impl Shell {
                     app.with_dialog(|dialog, app| (dialog::After::Stays, dialog.tick(app, time))).unwrap_or_default();
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
                 // A run ends whatever page is on show.
                 outcome.redraw |= crate::world::hear(app);
@@ -535,6 +554,7 @@ impl Shell {
             dialog,
             menu,
             light,
+            stage::wakes(app, time),
             zen,
             operator::next(app),
             app.top_dialog().and_then(Dialog::wakes),

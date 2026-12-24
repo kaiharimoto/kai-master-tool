@@ -179,7 +179,8 @@ impl Shell {
                 *key = ("delete", false, false, false);
                 None
             }
-            "v" if ctrl && !shift => self.edits(app, &mut |_| ()).then(|| {
+            // The Builder's search has no caret to move, and is pasted into all the same.
+            "v" if ctrl && !shift => (self.edits(app, &mut |_| ()) || self.field(app).is_some()).then(|| {
                 app.asked.push(Ask::PasteWords);
                 Outcome::done()
             }),

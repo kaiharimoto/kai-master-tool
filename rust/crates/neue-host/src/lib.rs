@@ -60,7 +60,7 @@ use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::phone_preview::{self, Beside, Viewport};
 use neue_pages::shell::{App, Drawn, PageId, SETTLES, Shell};
-use neue_pages::{backups, diagnostics, operator, prep, updates, webs, world};
+use neue_pages::{backups, diagnostics, operator, prep, sync, updates, webs, world};
 use neue_store::prefs::{self, SaveError};
 use skia_safe::{Canvas, Image};
 
@@ -148,6 +148,8 @@ struct Other {
     /// Whether a screen reader listens to it, and was told of its page as it stands.
     heard: (bool, bool),
     redraw: bool,
+    /// Whether nobody can see it: one may be covered while the other is looked at.
+    hidden: bool,
     companion: Option<Companion>,
     pressed: Option<String>,
     shown: Option<i64>,
@@ -291,6 +293,7 @@ impl Host {
         std::mem::swap(&mut self.read, &mut other.heard.0);
         std::mem::swap(&mut self.heard_whole, &mut other.heard.1);
         std::mem::swap(&mut self.redraw, &mut other.redraw);
+        std::mem::swap(&mut self.hidden, &mut other.hidden);
         std::mem::swap(&mut self.companion, &mut other.companion);
         std::mem::swap(&mut self.pressed, &mut other.pressed);
         std::mem::swap(&mut self.shown, &mut other.shown);
@@ -324,6 +327,7 @@ impl Host {
                     ground,
                     heard: (false, false),
                     redraw: true,
+                    hidden: false,
                     companion: None,
                     pressed: None,
                     shown: None,
@@ -347,6 +351,9 @@ impl Host {
                     phone.shell.go(&mut phone.app, PageId::Builder, None);
                 });
                 self.other = None;
+                if self.hidden {
+                    self.app.ambient.gone();
+                }
                 self.app.faces.alone();
                 self.invalidate();
             }
@@ -404,7 +411,10 @@ impl Host {
             return;
         }
         if hidden {
-            self.app.ambient.gone();
+            // What moves by itself keeps one clock for both windows: it stops when neither can be seen.
+            if self.other.as_ref().is_none_or(|other| other.hidden) {
+                self.app.ambient.gone();
+            }
         } else {
             self.app.ambient.input(self.now());
             self.redraw = true;
@@ -1148,11 +1158,17 @@ impl Host {
             // with; each may ask the window for
             // something.
             let (backed_up, checked) = (backups::follow(&mut self.app), updates::follow(&mut self.app));
+            // A guide went up, came down or did not.
+            let sited = neue_pages::site::follow(&mut self.app);
             let at_desk = operator::follow(&mut self.app);
-            if diagnostics::follow(&mut self.app) || backed_up || checked || at_desk {
+            if diagnostics::follow(&mut self.app) || backed_up || checked || sited || at_desk {
                 self.follow();
                 self.invalidate();
             }
+        }
+        if open && sync::follow(&mut self.app) {
+            self.follow();
+            self.invalidate();
         }
         if open && (woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
             self.dispatch(Input::Tick);
@@ -1178,9 +1194,11 @@ impl Host {
         let moves = self.ground_moves(now);
         let step =
             self.ground.due(nanos(now), moves).map(|due| Instant::now() + Duration::from_nanos(due.unsigned_abs()));
+        let due = sync::wait(&self.app).filter(|_| open).map(|wait| Instant::now() + wait);
         let meter = self.meter_tick();
         tick.into_iter()
             .chain(step)
+            .chain(due)
             .chain(self.save_at)
             .chain(self.keep_at)
             .chain(beside)
