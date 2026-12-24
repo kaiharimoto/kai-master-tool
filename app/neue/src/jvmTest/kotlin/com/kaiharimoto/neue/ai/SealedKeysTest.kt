@@ -18,10 +18,13 @@ class SealedKeysTest {
 
     /** Turns every byte over, and refuses to open for now ([busy]) or for good ([gone]). */
     private class Turned(var busy: Boolean = false, var gone: Boolean = false, var shuts: Boolean = true) : KeySeal {
+        /** How often yet it says that it has nothing to open with, though it has. */
+        var away = 0
+
         override fun shut(plain: ByteArray): ByteArray = if (shuts) turned(plain) else throw IOException("made-up-key-1 is not shut")
         override fun open(kept: ByteArray): ByteArray = when {
             busy -> throw IOException("made-up-key-1 is not opened")
-            gone -> throw KeySeal.NeverOpened()
+            gone || away-- > 0 -> throw KeySeal.NeverOpened()
             else -> turned(kept)
         }
         private fun turned(of: ByteArray) = ByteArray(of.size) { of[it].toInt().inv().toByte() }
@@ -64,6 +67,15 @@ class SealedKeysTest {
         assertContentEquals(before, file.readBytes())
         seal.shuts = true
         assertEquals("made-up-key-1", keys.get("ai:one"))
+    }
+
+    @Test
+    fun aSystemThatSaysOnceThatItHasNoKeyIsAskedAgain() {
+        keys.put("ai:one", "made-up-key-1")
+        seal.away = 1
+        assertTrue(keys.put("ai:two", "made-up-key-2").isSuccess)
+        assertEquals(setOf("made-up-key-1", "made-up-key-2"), keys.values().toSet())
+        assertEquals(listOf("credentials.bin"), file.parentFile.list()?.toList(), "nothing is set aside")
     }
 
     @Test

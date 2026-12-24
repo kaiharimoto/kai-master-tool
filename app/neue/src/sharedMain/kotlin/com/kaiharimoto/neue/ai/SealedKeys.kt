@@ -46,14 +46,20 @@ class SealedKeys(private val file: File, private val seal: KeySeal) {
 
     @Synchronized
     private fun change(change: (Map<String, String>) -> Map<String, String>): Result<Unit> = runCatching {
-        val read = read()
+        // Asked twice before anything is set aside: an older Android says that it has no key while its Keystore is away.
+        val read = read().let { if (it.exceptionOrNull() is KeySeal.NeverOpened) read() else it }
         val all = read.getOrElse { if (it is KeySeal.NeverOpened) emptyMap() else throw IOException("$UNREAD, so it was not written") }
         val sealed = seal.shut(JsonObject(change(all).mapValues { JsonPrimitive(it.value) }).toString().toByteArray())
         file.parentFile?.mkdirs()
         val temp = File(file.parentFile, SecretFiles.TEMP)
-        temp.writeBytes(sealed)
-        if (read.isFailure && !file.renameTo(aside())) throw IOException("The old keys file could not be kept aside, so nothing was written")
-        if (!temp.renameTo(file)) throw IOException("The keys file could not be written")
+        // On the disk before it takes the other's place, so that a power cut leaves one of the two.
+        temp.outputStream().use { it.write(sealed); it.fd.sync() }
+        val aside = if (read.isFailure) aside() else null
+        if (aside != null && !file.renameTo(aside)) throw IOException("The old keys file could not be kept aside, so nothing was written")
+        if (!temp.renameTo(file)) {
+            aside?.renameTo(file)
+            throw IOException("The keys file could not be written")
+        }
     }
 
     /** Beside it, over none that was kept before. */
