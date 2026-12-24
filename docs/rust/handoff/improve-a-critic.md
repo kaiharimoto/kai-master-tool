@@ -398,4 +398,9 @@ once Reveal and Attach are refused again on the other player's Deck, one line in
 28 Kotlin tests, `duel_net`, `duel_saves`, `lounge_host`, two lanes, one test of the window. Of two planted mistakes the save's was caught;
 that a refusal says nothing of what the card is has no test.
 
-Expected: r62-book's move of the data.
+**r62-book `fe6d68298`** (the data's move in a power cut): not yet, one must in the harness. `power-cut.sh` ends with 0 though many disks are
+lost: under `pipefail`, `cut | grep -q` is false once `cut` dies of SIGPIPE. Shown by a planted mistake with 1,364 lost disks. The mends
+themselves: right, nothing lost in the plain, hot and wal homes here, and three other plants were caught. Should: a slow disk against the
+update's 120 seconds, the Mac's flushes on the window's thread, and a real error before the library is put back.
+
+Expected: r62-book's next hash.
