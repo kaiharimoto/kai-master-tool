@@ -138,6 +138,30 @@ impl Hands {
     pub(super) fn pointer(&self) -> Option<(f32, f32)> {
         self.pointer
     }
+
+    /// A finger counted among those on the glass, and what it does kept for a tap of several together.
+    pub(super) fn counts(&mut self, finger: Finger) {
+        let (id, at) = (finger.id, (finger.x, finger.y));
+        let own = self.tap.downs.iter().find(|(down, ..)| *down == id).map(|(.., from)| *from);
+        match finger.phase {
+            FingerPhase::Down => {
+                if self.on.is_empty() {
+                    self.tap = Tap::default();
+                }
+                self.on.push(id);
+                self.tap.downs.push((id, finger.time, at));
+            }
+            FingerPhase::Moved => {
+                let gone = own.map_or(0.0, |from| (from.0 - at.0).hypot(from.1 - at.1));
+                self.tap.travel = self.tap.travel.max(gone);
+            }
+            FingerPhase::Up => {
+                self.on.retain(|other| *other != id);
+                self.tap.ups.extend(own.map(|_| (id, finger.time)));
+            }
+            FingerPhase::Cancelled => (self.on, self.tap) = (Vec::new(), Tap::default()),
+        }
+    }
 }
 
 impl Shell {
@@ -620,13 +644,9 @@ impl Shell {
         if let Some(outcome) = self.gripping(app, drawn, finger).or_else(|| self.holding_on(app, drawn, finger)) {
             return outcome;
         }
+        self.hands.counts(finger);
         match finger.phase {
             FingerPhase::Down => {
-                if self.hands.on.is_empty() {
-                    self.hands.tap = Tap::default();
-                }
-                self.hands.on.push(finger.id);
-                self.hands.tap.downs.push((finger.id, finger.time, at));
                 if self.hands.on.len() == 1 {
                     app.tapped = Tapped { down: finger.time, up: finger.time, at };
                     outcome = self.touch(app, drawn, finger, time);
@@ -642,9 +662,6 @@ impl Shell {
                 }
             }
             FingerPhase::Moved => {
-                if let Some((_, _, from)) = self.hands.tap.downs.iter().find(|(id, ..)| *id == finger.id) {
-                    self.hands.tap.travel = self.hands.tap.travel.max((from.0 - at.0).hypot(from.1 - at.1));
-                }
                 self.hands.rests.take_if(|(_, from, _)| (from.0 - at.0).hypot(from.1 - at.1) > slop);
                 self.swipes(app, drawn, finger, slop, time, &mut outcome);
                 if self.run_along(app, drawn, finger, slop, time, &mut outcome) {
@@ -652,17 +669,11 @@ impl Shell {
                 }
             }
             FingerPhase::Up => {
-                self.hands.on.retain(|id| *id != finger.id);
                 self.hands.rests = None;
-                if self.hands.tap.downs.iter().any(|(id, ..)| *id == finger.id) {
-                    self.hands.tap.ups.push((finger.id, finger.time));
-                }
             }
             FingerPhase::Cancelled => {
-                self.hands.on = Vec::new();
                 self.hands.down = None;
                 (self.hands.list, self.hands.rests) = (None, None);
-                self.hands.tap = Tap::default();
             }
         }
         if self.hands.page {
@@ -950,6 +961,15 @@ impl Shell {
             return outcome;
         }
         self.hands.down = None;
+        outcome.with(self.tapped_together(app, drawn, slop));
+        outcome
+    }
+
+    /// The last finger up: two tapped together undo and three redo, whatever each was on (`MultiTap`).
+    pub(super) fn tapped_together(&mut self, app: &mut App, drawn: &Drawn<'_>, slop: f32) -> Outcome {
+        if !self.hands.on.is_empty() {
+            return Outcome::default();
+        }
         let tap = std::mem::take(&mut self.hands.tap);
         let downs: Vec<i64> = tap.downs.iter().map(|(_, at, _)| *at).collect();
         let ups: Vec<i64> = tap
@@ -962,9 +982,9 @@ impl Shell {
             && let Some(gesture) = two_finger::classify_taps(&downs, &ups, tap.travel, slop)
             && let Some(row) = desk_touch::WINDOW.iter().find(|row| row.gesture == gesture)
         {
-            outcome.with(self.run(app, drawn, row.action));
+            return self.run(app, drawn, row.action);
         }
-        outcome
+        Outcome::default()
     }
 
     /// The page's field let go, where one has the keys and nothing stands over the page: Esc's work, for a

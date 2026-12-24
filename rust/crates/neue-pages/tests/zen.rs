@@ -831,3 +831,35 @@ fn z_puts_away_what_is_open_over_the_builder_and_an_empty_deck_has_none() {
     hands.wait(1_000);
     assert!(!hands.app.immersive() && hands.app.zen.phase() == ZenPhase::Awake);
 }
+
+#[test]
+fn fingers_tapped_together_undo_and_redo_in_deep_zen_and_wake_nothing() {
+    let mut hands = Hands::on(common::scene(), Form::Tablet, (2560, 1600), 2.0);
+    let before = hands.main();
+    let at = hands.middle("card:main:7");
+    hands.double_tap(at, at);
+    assert_eq!(hands.main(), before - 1);
+    key(&mut hands, "f11");
+    painted(&mut hands);
+    key(&mut hands, "z");
+    hands.wait(3_000);
+    assert!(hands.app.zen.deep());
+    let tapped = |hands: &mut Hands, fingers: i32, held: i64, gone: f32| {
+        let at = |id: i32| (900.0 + 150.0 * id as f32, 800.0);
+        (0..fingers).for_each(|id| _ = hands.finger(id, FingerPhase::Down, at(id)));
+        hands.clock += held;
+        if gone > 0.0 {
+            hands.finger(0, FingerPhase::Moved, (at(0).0 - gone, at(0).1));
+        }
+        (0..fingers).for_each(|id| _ = hands.finger(id, FingerPhase::Up, at(id)));
+        hands.wait(1_000);
+        (hands.main(), hands.app.zen.phase())
+    };
+    let deep = |main: usize| (main, ZenPhase::Deep);
+    assert_eq!(tapped(&mut hands, 1, 60, 0.0), deep(before - 1), "one finger is the garden's");
+    assert_eq!(tapped(&mut hands, 2, 600, 0.0), deep(before - 1), "two resting on it");
+    assert_eq!(tapped(&mut hands, 2, 60, 90.0), deep(before - 1), "two going apart");
+    assert_eq!(tapped(&mut hands, 2, 60, 0.0), deep(before), "two tapped undo");
+    assert!(hands.app.zen.layer.rect_of(0).is_some());
+    assert_eq!(tapped(&mut hands, 3, 60, 0.0), deep(before - 1), "three redo");
+}
