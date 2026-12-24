@@ -178,6 +178,7 @@ class SitePublisher(private val h: NeueHolders) {
     /** Reads again whether the guide that is up has changed since: Settings calls it as it opens. */
     suspend fun refresh() {
         val s = state
+        orphan = s.deck.isNotBlank() && h.deps.deckRepository.byId(s.deck) == null
         behind = s.deck.isNotBlank() && SitePublish.behind(s, book(s.deck)?.updatedAt ?: 0)
     }
 
@@ -186,6 +187,7 @@ class SitePublisher(private val h: NeueHolders) {
         if (working != null) return
         // A deck that came back (from a backup, or another device) goes up as any other: this click is the later word.
         gone -= deckId
+        goneElsewhere -= deckId
         run("Publishing…") { publishNow(deckId) }
     }
 
@@ -201,6 +203,32 @@ class SitePublisher(private val h: NeueHolders) {
         if (asking == id) asking = null
         // Whatever is under way is let finish: it may be this very guide going up.
         if (working == null) downIfGone()
+    }
+
+    /** Whether the guide that is up is of a deck this device no longer has. Read by [refresh]. */
+    var orphan by mutableStateOf(false)
+        private set
+
+    /** The decks another device deleted, as sync brought it: said once, since [orphan] says it in Settings from then on. */
+    private val goneElsewhere = mutableSetOf<String>()
+
+    /**
+     * The deck [id] was deleted on another device, and that arrived here (B678). What is up stays up: nobody at this device
+     * asked for it to come down. The person is told, with where to take it down.
+     */
+    fun deletedElsewhere(id: String) {
+        goneElsewhere += id
+        if (asking == id) asking = null
+        if (working == null) tellOrphan()
+    }
+
+    private fun tellOrphan() {
+        val id = state.deck
+        if (id.isBlank() || !goneElsewhere.remove(id)) return
+        orphan = true
+        val words = "“${state.title}” is still up on your site, though its deck was deleted on another device. Take it down in Settings › Your site if you want it gone."
+        said = words
+        h.neue.note = Note(words, lastsMs = 12_000)
     }
 
     /**
@@ -240,6 +268,7 @@ class SitePublisher(private val h: NeueHolders) {
             refresh()
             // Deleted while its guide went up; one that would not come down is not tried again by itself.
             if (failed == null) downIfGone()
+            if (working == null) tellOrphan()
         }
     }
 
@@ -266,11 +295,13 @@ class SitePublisher(private val h: NeueHolders) {
             save(state.copy(bookAt = book.updatedAt))
             return "Already up to date at ${SitePublish.shownAt(state)}."
         }
-        // Written down before it is sent: an answer that is lost, or an error after the page was taken, leaves a guide that may
-        // be up, and what may be up must be there to be taken down. Only a plain refusal means nothing changed.
+        // Written down as it is sent, no sooner: an answer that is lost, or an error after the page was taken, leaves a guide that
+        // may be up, and what may be up must be there to be taken down. A plain refusal means nothing changed, and so does a
+        // network that was not there to ask: what was up still is, and is still the one named.
         val was = state
-        save(was.copy(deck = deckId, title = title, pageHash = ""))
-        upload(page.encodeToByteArray(), SitePublish.message(title))?.let { refused ->
+        upload(page.encodeToByteArray(), SitePublish.message(title)) {
+            save(state.copy(deck = deckId, title = title, pageHash = ""))
+        }?.let { refused ->
             save(state.copy(deck = was.deck, title = was.title, pageHash = was.pageHash))
             return refused
         }
@@ -320,8 +351,11 @@ class SitePublisher(private val h: NeueHolders) {
         }
     }
 
-    /** Writes [page] to the repository's [path] (`index.html`), over the one there; the problem in words, or null. */
-    private suspend fun upload(page: ByteArray, message: String, path: String = SitePublish.PAGE): String? {
+    /**
+     * Writes [page] to the repository's [path] (`index.html`), over the one there; the problem in words, or null. [sending] is
+     * told as the file goes out: from then on it may be there, whatever the answer.
+     */
+    private suspend fun upload(page: ByteArray, message: String, path: String = SitePublish.PAGE, sending: () -> Unit = {}): String? {
         problem?.let { return it }
         val token = SecretStore.get(SitePublish.TOKEN) ?: return "Save a token first (Settings › Your site)."
         val s = state
@@ -335,6 +369,7 @@ class SitePublisher(private val h: NeueHolders) {
                 else -> return SitePublish.failure(there.status.value, there.bodyAsText(), s)
             }
             val body = SitePublish.putBody(message, page, s.branch, sha).toString()
+            sending()
             val put = http.put(SitePublish.contentsUrl(s.repo, path)) {
                 signed()
                 setBody(TextContent(body, ContentType.Application.Json))

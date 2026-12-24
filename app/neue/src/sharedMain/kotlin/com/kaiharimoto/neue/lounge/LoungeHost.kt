@@ -41,6 +41,8 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -111,7 +113,9 @@ class LoungeHost(
 
     fun open(out: (LoungeWire) -> Unit, close: () -> Unit = {}): Session {
         if (ticker == null) {
-            members = readMembers()
+            val kept = readMembers()
+            membersHeld = kept == null
+            members = kept.orEmpty()
             ticker = scope.launch {
                 // not ambient: off the frame thread: the Lounge's quarter-minute tick to its guests while the door is open
                 while (isActive) {
@@ -249,6 +253,7 @@ class LoungeHost(
         seen.remove(who)
         away.remove(who)
         members = members.filter { it.id != who }
+        if (membersHeld) kicked += who
         writeMembers()
     }
 
@@ -799,10 +804,27 @@ class LoungeHost(
 
     private val membersFile get() = File(dir, "members.json")
 
-    private fun readMembers(): List<KeptMember> =
-        runCatching { json.decodeFromString(ListSerializer(KeptMember.serializer()), membersFile.readText()) }.getOrDefault(emptyList())
+    /** The members' file was there and not read as the door opened: [members] was begun without it (B430). */
+    private var membersHeld = false
+
+    /** Who was asked to leave while it was: not to be let back in by it. */
+    private val kicked = HashSet<String>()
+
+    /** Null when the file is there and cannot be read. */
+    private fun readMembers(): List<KeptMember>? = try {
+        FileToChange.read(membersFile, membersFile.name) { runCatching { json.decodeFromString(ListSerializer(KeptMember.serializer()), it) }.getOrDefault(emptyList()) }.orEmpty()
+    } catch (e: UnreadableFile) {
+        null
+    }
 
     private fun writeMembers() {
+        if (membersHeld) {
+            // Still not to be read: left as it is, and the next visitor asks again.
+            val kept = readMembers() ?: return
+            members = kept.filter { k -> k.id !in kicked && members.none { it.id == k.id } } + members
+            membersHeld = false
+            kicked.clear()
+        }
         runCatching {
             dir.mkdirs()
             val temp = File(dir, "members.json.tmp")
