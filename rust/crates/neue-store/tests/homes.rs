@@ -824,6 +824,23 @@ fn used(root: &DataRoot, version: &str) {
     root.write("backups/last-version.txt", version.as_bytes()).expect("written");
 }
 
+/// A phone's process outlives its window: a first start that could not keep the data is made again when the window is, and never passed by.
+#[test]
+fn a_first_start_that_stopped_is_made_again_in_the_same_process() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let root = taken(dir.path(), "1.3.3");
+    let done = std::sync::Mutex::new(false);
+    let library = dir.path().join(check::DATABASE);
+    let whole = fs::read(&library).expect("read");
+    fs::write(&library, b"no library").expect("written");
+    for _ in 0..2 {
+        assert!(start::begin_once(&root, "2.0.0", &done).is_err(), "it stops as often as it is opened");
+    }
+    fs::write(&library, whole).expect("written");
+    assert!(matches!(start::begin_once(&root, "2.0.0", &done), Ok(Began::Kept(_))), "and keeps the data once it can");
+    assert!(matches!(start::begin_once(&root, "2.0.0", &done), Ok(Began::AsEver)), "then it is open");
+}
+
 #[test]
 fn a_start_keeps_what_the_kotlin_app_left_and_only_that() {
     let dir = tempfile::tempdir().expect("a scratch folder");

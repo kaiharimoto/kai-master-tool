@@ -79,7 +79,7 @@ pub enum NetError {
 impl std::fmt::Display for NetError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            NetError::Refused(url) => write!(f, "{url} is not one of the preview's hosts, so it was not asked"),
+            NetError::Refused(url) => write!(f, "{url} is not one of this app's hosts, so it was not asked"),
             NetError::Failed(why) => write!(f, "the request failed: {why}"),
             NetError::Status(code) => write!(f, "the request failed: http status: {code}"),
             NetError::Unreadable(why) => write!(f, "the answer did not read: {why}"),
@@ -297,7 +297,7 @@ mod tests {
         assert!(allowed("https://ygoprodeck.com/api/decks/getDecks.php?tournament=tier-2&offset=0"));
         assert!(allowed("https://yugipedia.com/api.php?action=query"));
         let refused = text("https://example.com/").expect_err("no other host");
-        assert!(refused.illegal_state && refused.message.expect("said").contains("not one of the preview's hosts"));
+        assert!(refused.illegal_state && refused.message.expect("said").contains("not one of this app's hosts"));
         for refused in [
             "http://db.ygoprodeck.com/api/v7/cardinfo.php",
             "https://db.ygoprodeck.com.evil.example/",

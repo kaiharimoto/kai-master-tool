@@ -8,9 +8,9 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use android_activity::input::{
@@ -313,19 +313,19 @@ struct Waited {
     gone: bool,
 }
 
-/// The first start's work on a folder taken over ([`neue_store::start::begin`]), once in the life of a process: an activity made anew
-/// in one that runs finds the data open. The copy can take longer than Android lets an app say nothing, so it is made on a thread
+/// The first start's work on a folder taken over, done once in the life of a process and tried again until it is
+/// ([`neue_store::start::begin_once`]): an activity made anew finds the data open, or is told again why it is not. The copy can take longer than Android lets an app say nothing, so it is made on a thread
 /// of its own, and what the system says meanwhile is heard here and kept in `waited`.
 fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Result<Began, String> {
-    static DONE: AtomicBool = AtomicBool::new(false);
-    if !root.taken() || DONE.swap(true, Ordering::SeqCst) {
+    static DONE: Mutex<bool> = Mutex::new(false);
+    if !root.taken() {
         return Ok(Began::AsEver);
     }
     let (tell, ended) = mpsc::channel();
     let kept = root.clone();
     let run = move || {
         // The activity may be gone; the data is kept all the same.
-        let _ = tell.send(neue_store::start::begin(&kept, VERSION).map_err(|why| why.to_string()));
+        let _ = tell.send(neue_store::start::begin_once(&kept, VERSION, &DONE).map_err(|why| why.to_string()));
         platform::wake();
     };
     std::thread::Builder::new().name("the first start".into()).spawn(run).map_err(|why| why.to_string())?;

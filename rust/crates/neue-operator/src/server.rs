@@ -38,8 +38,8 @@ use crate::tools::{Tools, Who};
 use crate::words::take;
 use crate::{icons, tools};
 
-/// What the server calls itself: never the shipping app's own name, whose place this preview does not take.
-pub const NAME: &str = "neue-desk-preview";
+/// What the server calls itself: the app's own name where this is the app, and never in the preview, which does not take its place.
+pub const NAME: &str = if SWITCHED { "neue-desk" } else { "neue-desk-preview" };
 /// `MAX_BODY`.
 pub const MAX_BODY: usize = 1024 * 1024;
 /// `MAX_SESSION`: the longest session id kept; a longer header is cut, never trusted.

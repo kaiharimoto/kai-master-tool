@@ -557,7 +557,7 @@ impl Tools {
                 if prefs.door { "open" } else { "shut" }
             ),
             format!("Read: {tools}"),
-            "Operate, as kai: nothing in this preview yet; the shipping app's own operator does".to_string(),
+            "Operate, as kai: nothing in this version yet".to_string(),
             format!(
                 "Limits: pages of {} characters \u{b7} desk_wait at most {} s here, {} s through the tunnel \u{b7} {WAITS} \
                  waits at once",

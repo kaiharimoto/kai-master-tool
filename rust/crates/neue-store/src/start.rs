@@ -6,6 +6,7 @@
 //! It is a start's work because nothing else has the files open then. Whoever calls it holds the folder already.
 
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 
 use neue_core::kotlin;
 use neue_profile::{DataRoot, Refusal};
@@ -110,6 +111,22 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
         return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
     }
     keep(root, version)
+}
+
+/// [`begin`] in a process that may be opened more than once, as Android's is: once it has succeeded, `done` says so and the data is open
+/// already. One that stopped is tried again, since nothing was kept; and two at once wait for each other.
+///
+/// # Errors
+///
+/// As [`begin`]'s, at every try until one succeeds.
+pub fn begin_once(root: &DataRoot, version: &str, done: &Mutex<bool>) -> Result<Began, Stops> {
+    let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
+    if *done {
+        return Ok(Began::AsEver);
+    }
+    let began = begin(root, version)?;
+    *done = true;
+    Ok(began)
 }
 
 /// The folder, and the library, which on Android lies in another.
