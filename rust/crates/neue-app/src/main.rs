@@ -12,6 +12,7 @@
 mod crashes;
 mod icon;
 mod keys;
+mod machine;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
@@ -22,6 +23,7 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
+mod seats;
 mod shown;
 #[cfg(test)]
 mod soak;
@@ -42,6 +44,7 @@ use neue_host::health::Memory;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
+use neue_pages::ai::setup::secret_field;
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
@@ -59,8 +62,12 @@ use crate::shown::Shown;
 
 /// The window's title: the preview's own name, never the Kotlin app's.
 const TITLE: &str = "Neue (Rust preview)";
-/// The preview's own version.
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version it was packaged as, which an update's script looks for in `alive.json`; the workspace's own where it was not
+/// packaged.
+const VERSION: &str = match option_env!("NEUE_VERSION") {
+    Some(version) if !version.is_empty() => version,
+    _ => env!("CARGO_PKG_VERSION"),
+};
 
 /// How long a start waits for another that is closing before it says that Neue is open. Kotlin waits twenty seconds and then
 /// leaves without a word (BUGS B24); an update's script starts this only once the old app has ended.
@@ -270,9 +277,15 @@ impl App {
         if !self.measure() {
             return Outcome::default();
         }
+        let typing_a_key = secret_field(&self.host.app);
         let outcome = self.host.dispatch(input);
-        // `NEUE_PREVIEW_TRACE=1`: every input but a move, and what it did, said on the terminal.
-        if self.trace && !matches!(input, Input::Moved(..) | Input::Tick) {
+        // `NEUE_PREVIEW_TRACE=1`: every input but a move, and what it did, said on the terminal; never what goes into the
+        // field a connection's key is typed in, asked before it is sent and after it, since Tab and Enter leave the field.
+        if self.trace
+            && !typing_a_key
+            && !secret_field(&self.host.app)
+            && !matches!(input, Input::Moved(..) | Input::Tick)
+        {
             eprintln!("{TITLE}: {input:?} -> {outcome:?}");
         }
         self.ask_frame();
@@ -482,7 +495,7 @@ impl App {
                 }
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
-                if self.trace {
+                if self.trace && !secret_field(&self.host.app) {
                     eprintln!("{TITLE}: key {:?} text {:?}", event.physical_key, event.text);
                 }
                 let m = self.modifiers;
@@ -709,6 +722,10 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The models of two seats that play each other, their conversations kept in the preview's folder.
+    if let Some(root) = app.folder.clone() {
+        seats::sit(app, root);
+    }
     // The door for the person's paired phones: it is here, and listens to nothing until they open it.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         let door = remote::Door::new(root, secrets.clone(), crashes::event);
@@ -725,8 +742,8 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
     // Ai, in the panel.
-    if let Some(root) = app.folder.clone() {
-        talk::answers(app, root);
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
+        talk::answers(app, root, secrets.clone());
     }
     updates::installers_by(
         app,
@@ -760,6 +777,8 @@ struct Preview {
     #[cfg(target_os = "macos")]
     bar: Option<menu::MenuBar>,
     failed: bool,
+    /// The system asked the app to stop.
+    stopped: bool,
 }
 
 impl Preview {
@@ -830,6 +849,7 @@ impl ApplicationHandler<AppEvent> for Preview {
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: AppEvent) {
         if matches!(event, AppEvent::Stopped) {
+            self.stopped = true;
             event_loop.exit();
             return;
         }
@@ -839,6 +859,11 @@ impl ApplicationHandler<AppEvent> for Preview {
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
+        let again = self.app.as_ref().is_some_and(|app| app.again);
+        if !(again || self.stopped || self.failed) {
+            crashes::quitting();
+        }
         if let Some(app) = &mut self.app {
             app.closing();
         }
@@ -853,13 +878,21 @@ fn main() -> std::process::ExitCode {
     if let [flag, folder] = args.as_slice()
         && flag == "--copy-check"
     {
-        return copy_check(folder);
+        return said(neue_store::check::verdict(std::path::Path::new(folder)));
+    }
+    // The move and the way back, tried on such a copy (`docs/rust/R8.md`).
+    if let [flag, folder] = args.as_slice()
+        && flag == "--move-check"
+    {
+        return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
     let source = match args.as_slice() {
         [] => builder::Source::Own,
         [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
         _ => {
-            eprintln!("usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder>]");
+            eprintln!(
+                "usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
+            );
             return std::process::ExitCode::FAILURE;
         }
     };
@@ -906,6 +939,7 @@ fn main() -> std::process::ExitCode {
         #[cfg(target_os = "macos")]
         bar: None,
         failed: false,
+        stopped: false,
     };
     match event_loop.run_app(&mut preview) {
         Ok(()) if preview.failed => std::process::ExitCode::FAILURE,
@@ -947,9 +981,9 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
     });
 }
 
-/// The copy check on `folder`, its lines printed, passing or not.
-fn copy_check(folder: &str) -> std::process::ExitCode {
-    match neue_store::check::verdict(std::path::Path::new(folder)) {
+/// What a check on a folder said, its lines printed, passing or not.
+fn said(verdict: Result<Vec<String>, Vec<String>>) -> std::process::ExitCode {
+    match verdict {
         Ok(said) => {
             for line in said {
                 println!("{line}");
@@ -1005,6 +1039,15 @@ mod tests {
     }
 
     #[test]
+    fn only_the_persons_quit_is_written_down() {
+        let exiting = own().split("    fn exiting(").nth(1).expect("it ends");
+        let (before, after) = exiting.split_once("crashes::quitting();").expect("it says so");
+        assert!(before.contains("if !(again || self.stopped || self.failed) {") && after.contains("app.closing();"));
+        assert!(own().contains("self.stopped = true;\n            event_loop.exit();"));
+        assert_eq!(own().matches("crashes::quitting()").count(), 1);
+    }
+
+    #[test]
     fn the_keys_have_one_store() {
         // Two stores on one folder each read the file and write it whole: a key kept through one could be lost to the other.
         let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -1012,6 +1055,8 @@ mod tests {
         let of = |text: &str| {
             text.split("#[cfg(test)]\nmod tests").next().unwrap_or_default().matches("Secrets::new(").count()
         };
+        // A file of tests makes stores of its own, on folders of its own.
+        let files = files.filter(|path| !path.to_string_lossy().ends_with("_tests.rs"));
         let made: usize = files.filter_map(|path| std::fs::read_to_string(path).ok()).map(|text| of(&text)).sum();
         assert_eq!(made, 1);
     }

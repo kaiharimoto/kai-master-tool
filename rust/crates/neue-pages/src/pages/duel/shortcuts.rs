@@ -254,7 +254,7 @@ impl Duels {
         if let Some((_, _, now)) = memo.as_ref().filter(|(t, r, _)| (*t, *r) == (turn, of)) {
             return now.clone();
         }
-        let game = self.shown().filter(|_| self.replay.is_none());
+        let game = self.shown().filter(|_| self.replay.is_none() && !self.spectating());
         let now = self
             .effects
             .written()
@@ -435,7 +435,7 @@ impl Duels {
         self.problem.clone_from(&r.note);
         self.show_verbs(false);
         // The person's own use: not one of Ai's, nor one made while a combo plays.
-        if self.acting.is_none() && self.playing.is_none() {
+        if self.acting.is_none() && !self.plays_out() {
             self.played(before.as_deref(), r);
         }
         true

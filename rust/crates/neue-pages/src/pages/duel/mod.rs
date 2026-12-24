@@ -28,6 +28,7 @@ use crate::shell::{App, Bar, Command, Drawn, Field, Hold, Menu, Page, PageId, Ro
 
 mod around;
 mod bar;
+pub mod brain_pairs;
 mod charts;
 mod chrome;
 mod combos;
@@ -43,6 +44,9 @@ pub mod line;
 mod log;
 mod marks;
 pub(crate) use marks::set_tag;
+mod match_bar;
+mod match_dialog;
+pub mod matches;
 pub mod net;
 mod online;
 mod opening;
@@ -56,7 +60,7 @@ pub mod reviews;
 mod scene;
 pub mod search_seat;
 mod seat_dialog;
-mod setup;
+pub(crate) mod setup;
 mod shortcut_window;
 pub mod shortcuts;
 pub mod solve;
@@ -65,9 +69,11 @@ pub mod store;
 mod table;
 pub mod voice;
 mod wiring;
+pub(crate) mod with_ai;
 
 use dice::Dice;
-use duels::{Drawer, Duels};
+use duels::Drawer;
+pub use duels::Duels;
 use glide::Glides;
 use hands::{Hands, Who};
 use scene::{Hit, Scene};
@@ -682,6 +688,7 @@ impl Duel {
             }
             bar::LOG => app.update_settings(|s| s.duel.log_shown = !s.duel.log_shown),
             bar::FULL => app.run(DeskAction::Immersive),
+            _ if match_bar::chose(app, duels, name) => {}
             around::TEST => setup::test_hand(app, duels),
             _ => return false,
         }
@@ -743,8 +750,7 @@ impl Page for Duel {
             rows.push(bar);
         } else if app.builder.form.phone() {
             rows = bar::phone_rows(kit, app, duels);
-            let both = [bar::PHONE_ROWS.0, bar::PHONE_ROWS.1];
-            used = both.iter().take(rows.len()).map(|h| kit.px(*h)).sum();
+            used = rows.iter().map(|row| measure(row, Constraints::up_to(room.width, INFINITY)).bounds.height).sum();
         }
         // On a phone the networked table has a row of its own.
         let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| online::bar(kit, d, None));
@@ -1037,3 +1043,29 @@ impl Page for Duel {
         self.dice.get_mut().forget();
     }
 }
+
+/// What the pool says of a duel's cards, and of no other.
+struct Named(std::collections::HashMap<i32, Option<neue_core::duel::verbs::DuelCardInfo>>);
+
+impl neue_core::duel::verbs::DuelCatalog for Named {
+    fn info(&self, code: i32) -> Option<neue_core::duel::verbs::DuelCardInfo> {
+        self.0.get(&code).cloned().flatten()
+    }
+}
+
+/// The table as it stands with what its cards are called, when Ai's words are read across it: a duel for two on this device
+/// alone.
+pub(crate) fn seen_by_both(app: &mut App) -> Option<SeenByBoth> {
+    use neue_core::duel::verbs::DuelCatalog as _;
+    app.with(|duels: &mut Duels, app| {
+        let state =
+            duels.game.as_ref().filter(|g| duels.net.role.is_none() && !g.state.solo).map(|g| g.state.clone())?;
+        let pool = duels.pool(app);
+        let known = state.cards.values().map(|c| (c.code, pool.info(c.code))).collect();
+        Some((state, std::rc::Rc::new(Named(known)) as _))
+    })
+}
+
+/// A table, and what its cards are called.
+pub(crate) type SeenByBoth =
+    (std::rc::Rc<neue_core::duel::state::DuelState>, std::rc::Rc<dyn neue_core::duel::verbs::DuelCatalog>);

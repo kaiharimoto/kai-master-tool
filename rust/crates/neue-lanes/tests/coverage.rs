@@ -36,6 +36,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("motion/desk_lean.rs", "LeanField"),
     ("settings/card_lists.rs", "card_lists"),
     // R6.7b, reaching a model and the web.
+    ("remote/player_pages.rs", "player_pages"),
     ("ai/web/redirect.rs", "redirect"),
     ("ai/wire/fallback_blocks.rs", "fallback_blocks"),
     ("ai/wire/anthropic.rs", "anthropic"),
@@ -1495,6 +1496,12 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
+    ("ai/crew/routes.rs", "capital", "`routes::route_words` begins a family's name by it, which crew-routes asks"),
+    ("ydk/deck_exports.rs", "unbase64", "`deck_exports::ydke_decode` reads each part by it, which ydke asks"),
+    // R7.8d, the documents Ai keeps.
+    ("ai/report/session_report.rs", "profile", "`profile_coverage::of` reads the profile by it, in its own lane"),
+    ("ai/report/session_report.rs", "split", "`session_report::parse` sorts each entry by it"),
     // R6.7b, reaching a model and the web.
     ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
     ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
@@ -1516,6 +1523,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("motion/zen.rs", "in_java_order", "ints_in_java_order is asked by every lane that walks a HashMap of Ints"),
     ("motion/zen.rs", "snap", "ZenArrangement::drop is where it settles, which zen-cards asks"),
     ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
+    // R6.7c, Ai's tools.
+    ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",
@@ -2342,7 +2351,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
     ),
     ("ai/report/book/guide_book.rs", "blocks", "what every part of a guide is found by, from hero to its review"),
-    ("ydk/deck_exports.rs", "base64", "ydke_encode writes a deck through it, which the lane ydke asks"),
     ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
@@ -2952,6 +2960,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/calc/calc.rs", "LARGEST", "choose, at_least and at_most refuse a count past it"),
     ("ai/chat.rs", "of_context", "ChatTurn::user puts the page and AiSession::sent the summary through it"),
     ("ai/tool_tiers.rs", "lang", "runs_python reads a path's language through it, which ai-tiers' calls ask"),
+    (
+        "ai/tool_tiers.rs",
+        "runs_in",
+        "runs_python and the operator's tool_refusal read a path through it, which ai-tiers and operator-reach ask",
+    ),
     ("ai/trace/run_trace.rs", "feed", "Traced::event feeds every event of a traced run through it"),
     ("ai/trace/run_trace.rs", "served", "feed and Traced::turn_event keep the model said to answer through it"),
     ("ai/trace/run_trace.rs", "retry", "feed counts every retry through it"),
@@ -3356,6 +3369,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("update/download.rs", "Wanted", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),
     ("store/adopt.rs", "adopt", "../neue-store/tests/homes.rs"),
+    ("store/trial.rs", "trial", "../neue-store/tests/homes.rs"),
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
     ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
     ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),
@@ -3365,6 +3379,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("store/tree_place.rs", "TreePlace", "../neue-store/tests/tree_place.rs"),
     ("site/git_blob.rs", "git_blob", "../neue-core/tests/git_blob.rs"),
     ("site/git_blob.rs", "sha", "../neue-core/tests/git_blob.rs"),
+    ("sha1.rs", "sha1", "../neue-core/tests/sha1.rs"),
+    ("sha1.rs", "of", "../neue-core/tests/sha1.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
 ];
@@ -3527,12 +3543,14 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let runners =
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
-    // releases the preview asks after, the backups its window makes and restores, the library it opens on, and a guide's artwork.
+    // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
+    // keeps, and a guide's artwork.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
         ("neue-net/src", "releases.rs"),
         ("neue-pages/src", "backups.rs"),
+        ("neue-pages/src", "ai/setup.rs"),
         ("neue-host/src", "builder.rs"),
         ("neue-pages/src", "reader/editors.rs"),
         ("neue-pages/src", "reader/page.rs"),

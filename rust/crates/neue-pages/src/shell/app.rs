@@ -2,7 +2,8 @@
 //! pictures, what stands over the page, and what one page keeps for another to read.
 
 use std::any::{Any, TypeId};
-use std::collections::{HashMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use neue_core::data::pool_sync::PoolProgress;
@@ -82,6 +83,9 @@ pub struct App {
     pub library: Option<Database>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
     pub folder: Option<DataRoot>,
+    /// Ai's files whose last read failed, though they are there (`AiFiles.unread`): what is made of nothing is not written over
+    /// one.
+    pub(crate) unread: RefCell<BTreeSet<String>>,
     /// Whether a file is held over the window, to be dropped on it.
     pub dropping: bool,
     /// The modifiers held now.
@@ -153,6 +157,8 @@ pub struct App {
     going: Option<(PageId, Option<String>)>,
     /// The desk's actions asked for from a menu, a dialog or the palette, in order.
     doing: Vec<DeskAction>,
+    /// The page on show, as the window last turned to it.
+    pub(super) on: PageId,
 }
 
 /// What of the app is one window's own: the hands, and everything open over its page.
@@ -215,6 +221,7 @@ impl App {
             faces,
             library: None,
             folder: None,
+            unread: RefCell::default(),
             shares: false,
             dropping: false,
             holding: Holding::default(),
@@ -249,6 +256,7 @@ impl App {
             out: HashSet::new(),
             going: None,
             doing: Vec::new(),
+            on: PageId::Builder,
         }
     }
 
@@ -397,6 +405,21 @@ impl App {
         self.going = Some((page, about));
     }
 
+    /// The page on show, or the one asked for that the window is about to turn to (`neue.page`).
+    pub fn page(&self) -> PageId {
+        self.going.as_ref().map_or(self.on, |(page, _)| *page)
+    }
+
+    /// Whether something was asked for that the window has not done yet: a page to turn to, or one of the desk's actions.
+    pub(crate) fn owes(&self) -> bool {
+        self.going.is_some() || !self.doing.is_empty()
+    }
+
+    /// What was being changed when it broke down is let go of, and made again from what is kept when it is next asked for.
+    pub(crate) fn mend(&mut self) {
+        self.out = HashSet::new();
+    }
+
     /// The page it is about to turn to.
     pub fn going(&self) -> Option<PageId> {
         self.going.as_ref().map(|(page, _)| *page)
@@ -449,6 +472,11 @@ impl App {
     pub fn given(&mut self, name: &str, bytes: &[u8]) {
         self.dropping = false;
         if own_art::is_picture(bytes) {
+            // Ai's panel takes it where it stands open: its head says so while one is carried over the window.
+            if crate::ai::pictures::takes(self) {
+                crate::ai::pictures::attach(self, name, bytes);
+                return;
+            }
             let took = self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, bytes)));
             match (took, self.builder.inspected().cloned()) {
                 (Some(_), _) => {}
@@ -569,7 +597,7 @@ impl App {
 
     /// Whether a phone's page is under Ai, which has the whole screen there (`aiSheet`).
     pub(super) fn under_ai(&self) -> bool {
-        self.builder.form.phone() && crate::ai::hands::open(self)
+        (self.builder.form.phone() && crate::ai::hands::open(self)) || crate::ai::hands::setting_up(self)
     }
 
     /// The page asked for since this was last asked.

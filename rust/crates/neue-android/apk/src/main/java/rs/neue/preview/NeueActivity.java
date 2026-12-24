@@ -1,5 +1,6 @@
 package rs.neue.preview;
 
+import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -7,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
 import android.content.res.AssetManager;
@@ -39,6 +41,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.google.androidgamesdk.GameActivity;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -76,6 +79,7 @@ public final class NeueActivity extends GameActivity {
         // Loaded before GameActivity loads it, so the natives below answer from the first key and inset.
         System.loadLibrary("neue_android");
         Rust.loadedNow();
+        Rust.keys(Keys.class);
     }
 
     /** What Rust asks ({@code src/asks.rs}'s {@code what}). */
@@ -98,6 +102,7 @@ public final class NeueActivity extends GameActivity {
     static final int GIVE = 16;
     static final int WORDS = 17;
     static final int CHOOSE_FOLDER = 18;
+    static final int PHOTO = 19;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -107,6 +112,8 @@ public final class NeueActivity extends GameActivity {
     static final int FAILED = 4;
     /** A file larger than its kind may be ({@link Rust#most}), or than this device can hold. */
     static final int TOO_LARGE = 5;
+    /** Its words where the file is under its limit and there is no memory for it ({@code src/limits.rs}). */
+    static final String NO_MEMORY = "no memory";
 
     /** What a debug build's walk provokes ({@code src/panics.rs}'s {@code Provoked}). */
     private static final int PANIC = 1;
@@ -138,6 +145,8 @@ public final class NeueActivity extends GameActivity {
     private ActivityResultLauncher<Intent> scanCode;
     private ActivityResultLauncher<String> createDocument;
     private ActivityResultLauncher<Uri> openTree;
+    private ActivityResultLauncher<String> askCamera;
+    private ActivityResultLauncher<Uri> takePicture;
     /** What the export the picker answers is to hold. */
     private String exportContent;
     /** A debug build's export: written to this file of the app's, as the picker's answer would be. */
@@ -210,6 +219,14 @@ public final class NeueActivity extends GameActivity {
         createDocument = registerForActivityResult(new ActivityResultContracts.CreateDocument(MIME_TYPE),
                 uri -> off(() -> export(uri)));
         openTree = registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), this::folder);
+        askCamera = registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+            if (granted) {
+                photo();
+            } else {
+                Rust.answered(PHOTO, CANCELLED, "", "");
+            }
+        });
+        takePicture = registerForActivityResult(new ActivityResultContracts.TakePicture(), taken -> off(() -> photographed(taken)));
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         if (getIntent() != null && getIntent().getBooleanExtra("neue.seed", false) && debuggable()) {
             seedScene();
@@ -502,6 +519,14 @@ public final class NeueActivity extends GameActivity {
                         ClipData clip = clipboard().getPrimaryClip();
                         off(() -> pasted(clip));
                         break;
+                    case PHOTO:
+                        // Held by the manifest for the scanner, so it is asked for first: the camera's own app refuses without it.
+                        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                            photo();
+                        } else {
+                            askCamera.launch(Manifest.permission.CAMERA);
+                        }
+                        break;
                     case CHOOSE_FOLDER:
                         openTree.launch(null);
                         break;
@@ -550,6 +575,51 @@ public final class NeueActivity extends GameActivity {
             Rust.answered(what, TOO_LARGE, "", "");
         } else {
             Rust.answered(what, FAILED, name, "it is larger than this device can hold");
+        }
+    }
+
+    /** Where a photo is written: one place, so an activity made again under the camera still finds it. */
+    private File photoFile() throws IOException {
+        return new File(shared(), "photo.jpg");
+    }
+
+    /** The device's own camera opened, its photo for Ai to see ({@code MainActivity.photo}). */
+    private void photo() {
+        try {
+            File file = photoFile();
+            if (file.exists() && !file.delete()) {
+                throw new IOException("the last photo stands there");
+            }
+            takePicture.launch(FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file));
+        } catch (IOException | RuntimeException e) {
+            Say.line(ASK, "the camera was not opened: " + e.getClass().getSimpleName());
+            Rust.answered(PHOTO, CANCELLED, "", "");
+        }
+    }
+
+    /** The photo, turned upright as it is decoded ({@code faces::decode}); none taken, put away. It is kept nowhere here. */
+    private void photographed(boolean taken) {
+        try {
+            File file = photoFile();
+            byte[] bytes = null;
+            if (taken && file.length() > 0) {
+                try (InputStream in = new FileInputStream(file)) {
+                    bytes = Whole.read(in, Rust.most(true));
+                }
+                if (bytes == null) {
+                    Rust.answered(PHOTO, TOO_LARGE, "", "");
+                }
+            } else {
+                Rust.answered(PHOTO, CANCELLED, "", "");
+            }
+            if (bytes != null) {
+                Rust.picked(PHOTO, "photo.jpg", bytes);
+            }
+            if (file.exists() && !file.delete()) {
+                Say.line(ASK, "the photo was not deleted");
+            }
+        } catch (IOException e) {
+            Rust.answered(PHOTO, FAILED, "photo.jpg", "the photo could not be read");
         }
     }
 
@@ -647,7 +717,7 @@ public final class NeueActivity extends GameActivity {
         } catch (IOException e) {
             Rust.answered(what, FAILED, "", "the file could not be read");
         } catch (OutOfMemoryError e) {
-            Rust.answered(what, TOO_LARGE, "", "");
+            Rust.answered(what, TOO_LARGE, "", NO_MEMORY);
         }
     }
 
@@ -678,6 +748,9 @@ public final class NeueActivity extends GameActivity {
             bytes = bytes(uri, Rust.most(true));
         } catch (IOException e) {
             Rust.answered(SCAN_PICTURE, FAILED, "", "the picture could not be read");
+            return;
+        } catch (OutOfMemoryError e) {
+            Rust.answered(SCAN_PICTURE, TOO_LARGE, "", NO_MEMORY);
             return;
         }
         if (bytes == null) {
@@ -715,7 +788,7 @@ public final class NeueActivity extends GameActivity {
         try {
             byte[] kept = bytes(Uri.fromFile(exportFile()), Long.MAX_VALUE);
             return kept != null ? new String(kept, StandardCharsets.UTF_8) : null;
-        } catch (IOException e) {
+        } catch (IOException | OutOfMemoryError e) {
             return null;
         }
     }
@@ -774,7 +847,7 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
-    /** What {@code uri} holds; null where that is more than {@code most} bytes, or than this device can hold. */
+    /** What {@code uri} holds; null where that is more than {@code most} bytes. One this device cannot hold is thrown. */
     private byte[] bytes(Uri uri, long most) throws IOException {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) {

@@ -172,7 +172,8 @@ class BackupCenter(private val h: NeueHolders) {
                     // Before the decks' branch: a version is never restored as a deck (Phase G, G.8).
                     name.startsWith("${DeckVersions.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
                     name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.getOrNull()?.let { d ->
-                        h.deps.deckRepository.save(d.id, d.name, Deck(d.main.map(::CardId), d.extra.map(::CardId), d.side.map(::CardId)), d.extended, d.notes)
+                        val stored = h.deps.deckRepository.save(d.id, d.name, Deck(d.main.map(::CardId), d.extra.map(::CardId), d.side.map(::CardId)), d.extended, d.notes)
+                        withContext(Dispatchers.Main) { h.webs.came(stored) }
                         decks++
                     }
                     name.startsWith("ai/") && safe(name) -> put(File(h.ai.files.root, name.removePrefix("ai/")), Restores.file(name, data))
@@ -370,9 +371,9 @@ class BackupCenter(private val h: NeueHolders) {
     private fun safe(name: String) = InboundPath.safe(name) != null
 
     companion object {
-        private const val LEAVE_FIRST = "Leave the table first: a backup is not put back while a duel is open to another device"
         /** A manifest is a few lines. */
         private const val MANIFEST_MOST = 1024 * 1024
+        private const val LEAVE_FIRST = "Leave the table first: a backup is not put back while a duel is open to another device"
         private const val NEUE = "prefs/neue.ui.json"
         private const val LAYOUT = "prefs/deckbuilder.ui.json"
         private const val WEBS = "prefs/neue.webs.json"

@@ -573,7 +573,10 @@ impl Dialog for Profile {
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         match name {
             CANCEL => return After::Closes,
-            PROFILE => app.missing("Your profile"),
+            PROFILE => {
+                super::hands::open_profile(app);
+                return After::Closes;
+            }
             START => app.missing("An interview about you"),
             _ => self.intensity = chosen_intensity(name).unwrap_or(self.intensity),
         }

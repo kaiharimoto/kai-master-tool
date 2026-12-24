@@ -5,8 +5,6 @@ import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpHeaders
-import io.ktor.http.URLBuilder
-import io.ktor.http.takeFrom
 
 /**
  * Which addresses `web_fetch` may read: public https pages, and nothing on the person's own
@@ -21,13 +19,12 @@ import io.ktor.http.takeFrom
  * - not `localhost` or a name only a home or office network answers (`.local`, `.lan`,
  *   `.internal`, `.home.arpa`, `.localdomain`);
  * - no private, loopback, link-local, shared, multicast or reserved IPv4 address, in any of
- *   the forms a resolver accepts (`2130706433`, `0x7f.1`, `0177.0.0.1`);
- * - no IPv6 loopback, unspecified, unique-local, link-local, site-local or multicast address,
- *   nor one that carries a refused IPv4 address inside it (`::ffff:127.0.0.1`).
+ *   the forms a resolver accepts (`2130706433`, `0x7f.1`, `0177.0.0.1`), and no address in numbers but one written plainly;
+ * - an IPv6 address only where public pages are given one (`2000::/3`, less the blocks set
+ *   aside inside it), and none that carries a refused IPv4 address (`::ffff:127.0.0.1`).
  *
- * What a string cannot see: a public name whose DNS answers with a private address (DNS
- * rebinding). Covering that means checking the address the connection actually opens, which
- * the HTTP engine does not expose cheaply; the risk left is a page that runs its own DNS.
+ * What a string cannot see is where a name leads. Whatever opens the connection asks
+ * [addressRefused] of the very address it is about to open, however that was written, and opens no refused one.
  */
 object UrlGuard {
     /** Why [url] may not be read, in plain words, or null when it may. */
@@ -57,11 +54,15 @@ object UrlGuard {
         val name = host.lowercase().trimEnd('.')
         if (name.isEmpty()) return "That address has no host: “$u”."
         if (name == "localhost" || LOCAL_SUFFIXES.any { name.endsWith(it) }) return local(u)
+        // A label in the xn-- form that ends in a hyphen codes no letter, and no page has one.
+        if (name.split('.').any { it.startsWith("xn--") && it.endsWith("-") }) return "That address's host is not a readable name: “$u”."
         // A host whose last label is a number is an IPv4 address to every resolver, in whatever spelling.
         val last = name.substringAfterLast('.')
         if (last.isNotEmpty() && (last.all { it in '0'..'9' } || (last.startsWith("0x") && last.drop(2).all { it in HEX }))) {
             val v4 = ipv4(name) ?: return "That address's host is not a readable number: “$u”."
-            return ipv4Refusal(v4, u)
+            if (v4Refused(v4)) return local(u)
+            // Programs differ on every other spelling (is 010 eight or ten?): only the one they agree on is read.
+            return if (host == plain(v4)) null else "Write the numbers of the address's host plainly, as in 8.8.8.8: “$u”."
         }
         return null
     }
@@ -83,9 +84,41 @@ object UrlGuard {
             val r = client.get(at, block)
             val location = r.headers[HttpHeaders.Location]
             if (r.status.value !in 300..399 || location.isNullOrBlank()) return@runCatching r
-            at = URLBuilder(at).takeFrom(location).buildString()
+            at = resolved(at, location)
         }
         error("Too many redirects from “$url”.")
+    }
+
+    /**
+     * Where a page at [at] sends its reader with [location], as RFC 3986 (5.2) resolves it: the query and the fragment are
+     * the new address's own, or none. Only one that names no path and no query is the same page, its query with it.
+     */
+    internal fun resolved(at: String, location: String): String {
+        val to = location.trim()
+        if (SCHEME.containsMatchIn(to)) return to
+        val base = at.trim().substringBefore('#')
+        val scheme = base.substringBefore("://", "https")
+        if (to.startsWith("//")) return "$scheme:$to"
+        val rest = base.substringAfter("://")
+        val authority = rest.takeWhile { it != '/' && it != '?' }
+        val path = rest.drop(authority.length).substringBefore('?')
+        val site = "$scheme://$authority"
+        if (to.isEmpty() || to.startsWith("#")) return base + to
+        if (to.startsWith("?")) return site + path.ifEmpty { "/" } + to
+        val own = to.takeWhile { it != '?' && it != '#' }
+        val whole = if (own.startsWith("/")) own else path.substringBeforeLast('/', "") + "/" + own
+        return site + straight(whole) + to.drop(own.length)
+    }
+
+    private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
+
+    /** [path], which begins with `/`, with its `.` and `..` taken as the steps they are. */
+    private fun straight(path: String): String {
+        val steps = path.drop(1).split('/')
+        val out = mutableListOf<String>()
+        for (s in steps) when (s) { "." -> Unit; ".." -> out.removeLastOrNull(); else -> out += s }
+        if (steps.last() == "." || steps.last() == "..") out += ""
+        return "/" + out.joinToString("/")
     }
 
     private fun local(u: String) = "That address is on this computer or its own network, which Ai may not read: “$u”."
@@ -119,6 +152,8 @@ object UrlGuard {
         return digits.toLongOrNull(radix)?.takeIf { it <= 0xFFFFFFFFL }
     }
 
+    private val BENCHMARKING = 0xC6120000L to 15
+
     /** The IPv4 blocks no web page lives in, as (first address, prefix length). */
     private val REFUSED_V4 = listOf(
         0x00000000L to 8, // "this network"
@@ -128,34 +163,61 @@ object UrlGuard {
         0xA9FE0000L to 16, // link-local, and the cloud's metadata service
         0xAC100000L to 12, // private
         0xC0000000L to 24, // IETF protocol assignments
+        0xC0000200L to 24, // documentation
+        0xC0586300L to 24, // the old 6to4 relays
         0xC0A80000L to 16, // private
-        0xC6120000L to 15, // benchmarking
+        BENCHMARKING,
+        0xC6336400L to 24, // documentation
+        0xCB007100L to 24, // documentation
         0xE0000000L to 3, // multicast, reserved and broadcast: 224.0.0.0 and up
     )
 
-    private fun v4Refused(a: Long): Boolean = REFUSED_V4.any { (base, bits) -> (a ushr (32 - bits)) == (base ushr (32 - bits)) }
+    private fun within(a: Long, block: Pair<Long, Int>): Boolean = (a ushr (32 - block.second)) == (block.first ushr (32 - block.second))
 
-    private fun ipv4Refusal(a: Long, u: String): String? = if (v4Refused(a)) local(u) else null
+    private fun v4Refused(a: Long): Boolean = REFUSED_V4.any { within(a, it) }
+
+    /**
+     * Whether a name that was looked up to these [bytes] (four or sixteen, first byte first) may not be connected to. The
+     * benchmarking block is let through here alone: some VPN and proxy programs answer every name with an address of it
+     * and carry the connection themselves, and nothing on a home network has one.
+     */
+    fun addressRefused(bytes: ByteArray): Boolean {
+        val b = bytes.map { it.toInt() and 0xFF }
+        return when (b.size) {
+            4 -> b.fold(0L) { all, one -> (all shl 8) or one.toLong() }.let { v4Refused(it) && !within(it, BENCHMARKING) }
+            16 -> v6Refused(b.chunked(2) { (high, low) -> (high shl 8) or low })
+            else -> true
+        }
+    }
+
+    private fun plain(a: Long): String = listOf(24, 16, 8, 0).joinToString(".") { (a shr it and 0xFF).toString() }
 
     private fun ipv6Refusal(host: String, u: String): String? {
         if ('%' in host) return "An IPv6 address with a zone is refused: “$u”."
         val g = ipv6(host.lowercase()) ?: return "That address's IPv6 host is not readable: “$u”."
-        val embedded = (g[6].toLong() shl 16) or g[7].toLong()
+        return if (v6Refused(g)) local(u) else null
+    }
+
+    /** Whether the address of these eight groups is one no public page has, or carries a refused IPv4 one. */
+    private fun v6Refused(g: List<Int>): Boolean {
+        val last = v4Refused((g[6].toLong() shl 16) or g[7].toLong())
         return when {
-            g.all { it == 0 } -> local(u) // ::
-            g.take(7).all { it == 0 } && g[7] == 1 -> local(u) // ::1
-            (g[0] and 0xFE00) == 0xFC00 -> local(u) // fc00::/7, unique-local
-            (g[0] and 0xFFC0) == 0xFE80 -> local(u) // fe80::/10, link-local
-            (g[0] and 0xFFC0) == 0xFEC0 -> local(u) // fec0::/10, the old site-local
-            (g[0] and 0xFF00) == 0xFF00 -> local(u) // ff00::/8, multicast
-            // An IPv4 address inside: mapped (::ffff:a.b.c.d), compatible (::a.b.c.d), NAT64 (64:ff9b::a.b.c.d).
-            g.take(5).all { it == 0 } && (g[5] == 0xFFFF || g[5] == 0) -> ipv4Refusal(embedded, u)
-            g[0] == 0x64 && g[1] == 0xFF9B && g.subList(2, 6).all { it == 0 } -> ipv4Refusal(embedded, u)
+            // An IPv4 address inside: mapped (::ffff:a.b.c.d), compatible (::a.b.c.d, and :: and ::1 with it), NAT64 (64:ff9b::a.b.c.d).
+            g.take(5).all { it == 0 } && (g[5] == 0xFFFF || g[5] == 0) -> last
+            g[0] == 0x64 && g[1] == 0xFF9B && g.subList(2, 6).all { it == 0 } -> last
+            // Every other public address is in 2000::/3: the rest is a network's own, multicast, or set aside.
+            (g[0] and 0xE000) != 0x2000 -> true
+            g[0] == 0x2001 && g[1] < 0x200 -> true // 2001::/23, protocols' own: Teredo and its like
+            g[0] == 0x2001 && g[1] == 0xDB8 -> true // documentation
+            g[0] == 0x3FFF && g[1] < 0x1000 -> true // 3fff::/20, documentation
             // 6to4 (2002:a.b.c.d::/48) carries one in its second and third groups.
-            g[0] == 0x2002 -> ipv4Refusal((g[1].toLong() shl 16) or g[2].toLong(), u)
-            else -> null
+            g[0] == 0x2002 -> v4Refused((g[1].toLong() shl 16) or g[2].toLong()) || (tunnelled(g) && last)
+            else -> tunnelled(g) && last
         }
     }
+
+    /** ISATAP: an address whose second half is `0:5efe:a.b.c.d`, or `200:5efe:a.b.c.d`. */
+    private fun tunnelled(g: List<Int>): Boolean = (g[4] and 0xFDFF) == 0 && g[5] == 0x5EFE
 
     /** [host] as eight 16-bit groups, with `::` and a dotted IPv4 tail, or null when it is not an IPv6 address. */
     internal fun ipv6(host: String): List<Int>? {
@@ -169,7 +231,7 @@ object UrlGuard {
                 if (i == pieces.lastIndex && '.' in p) {
                     // A dotted IPv4 tail, strictly four decimal parts: two groups.
                     val bytes = p.split('.')
-                    if (bytes.size != 4 || bytes.any { b -> b.isEmpty() || b.length > 3 || !b.all { it in '0'..'9' } || b.toInt() > 255 }) return null
+                    if (bytes.size != 4 || bytes.any { b -> b.isEmpty() || b.length > 3 || !b.all { it in '0'..'9' } || (b.length > 1 && b[0] == '0') || b.toInt() > 255 }) return null
                     val v = bytes.map { it.toInt() }
                     out += (v[0] shl 8) or v[1]
                     out += (v[2] shl 8) or v[3]

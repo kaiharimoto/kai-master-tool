@@ -21,7 +21,7 @@ use crate::menus::{self, Ask, IMPORT, MORE};
 use crate::parts::{self, Writing, Wrote};
 use crate::questions::{self, QUESTION};
 use crate::sets::{self, SETS};
-use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
+use crate::shell::{App, Bar, Drawn, Field, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
 use crate::{drafting, library, lists, own_art, panel, panes, reader, rules, shot, slides, studio, viewer};
 
@@ -159,7 +159,10 @@ impl Page for Builder {
                 app.builder.let_go_of_search();
                 self.writing = Some(Writing::new(NAME, &app.builder.name, false));
             }
-            SEARCH => app.builder.focus_search(),
+            SEARCH => {
+                app.builder.composing = None;
+                app.builder.focus_search();
+            }
             panel::MORE => {
                 let at = drawn.placed.press_at(panel::MORE).unwrap_or_default();
                 app.menu = Some(slides::menu(app, (at[0], at[3])));
@@ -281,6 +284,20 @@ impl Page for Builder {
             return Some(i64::MIN);
         }
         app.desk.wakes().into_iter().chain(app.builder.swatches.wakes()).min()
+    }
+
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        let state = &mut app.builder;
+        if let Some(writing) = &mut self.writing {
+            change(&mut writing.field);
+        } else if state.filling.field().is_some() {
+            state.filling.edits(change);
+        } else if state.search_focused {
+            change(state.search());
+        } else {
+            return false;
+        }
+        true
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {

@@ -1,7 +1,7 @@
 //! What the hands and the keys do in any field that has the keys, wherever it stands (`BasicTextField`): the caret put where a
 //! press is, words chosen by a drag, a double-click or Shift, and the clipboard. Here the caret alone is moved
 //! ([`Page::edits`](super::Page::edits)); what changes the words goes on as typing and as a plain key, which is where a page or a
-//! dialog keeps them. The Builder's search has hands of its own.
+//! dialog keeps them.
 
 use super::Shell;
 use super::app::App;
@@ -13,7 +13,7 @@ use crate::menus::Ask;
 use neue_kit::text::Caret;
 
 /// How long after a press another on the same field is a double-click (`ViewConfiguration.doubleTapTimeoutMillis`).
-const DOUBLE_MS: i64 = 300;
+pub(super) const DOUBLE_MS: i64 = 300;
 
 /// A press in a field.
 #[derive(Debug, Clone, PartialEq)]
@@ -46,8 +46,7 @@ impl Shell {
         self.shown_mut().edits(app, change)
     }
 
-    /// Where the caret of the field that has the keys stands, and what is chosen in it. None where none has them, and for the
-    /// Builder's search, whose caret is always at its end.
+    /// Where the caret of the field that has the keys stands, and what is chosen in it. None where none has them.
     pub fn caret(&mut self, app: &mut App) -> Option<Caret> {
         let mut caret = None;
         self.edits(app, &mut |field| caret = Some(field.caret()));
@@ -83,10 +82,10 @@ impl Shell {
         self.edits(app, &mut |field| match (before, times) {
             (Some(from), _) => {
                 field.put(from, false);
-                field.put(byte, true);
+                field.put_drawn(byte, true);
             }
-            (None, 1) => field.put(byte, false),
-            (None, 2) => field.mark_word(byte),
+            (None, 1) => field.put_drawn(byte, false),
+            (None, 2) => field.mark_drawn(byte),
             (None, _) => field.mark(),
         });
         self.pressing = Some(Pressing { name: name.to_string(), times, at, time, held: true });
@@ -102,6 +101,21 @@ impl Shell {
         })?
     }
 
+    /// The keys given to the field called `name` by a press. One that had them already is the same field: what was typed in it
+    /// may still be taken back, though its page begins it anew.
+    pub(super) fn give_keys(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        let mut was = None;
+        // The caret of a long text may stand where nothing is laid out: the page says whose keys they are.
+        if drawn.placed.caret_inside(name) || !app.covered() && self.shown_mut().typing() == Some(name) {
+            self.edits(app, &mut |field| was = Some(field.clone()));
+        }
+        let outcome = self.choose(app, drawn, name);
+        if let Some(was) = was {
+            self.edits(app, &mut |field| field.goes_on_from(was.clone()));
+        }
+        outcome
+    }
+
     /// The pointer moved with the button held since a press in a field: its words chosen as far as `at`. Whether there was one.
     pub(super) fn drag_field(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<Outcome> {
         let pressing = self.pressing.as_ref().filter(|p| p.held)?;
@@ -114,7 +128,7 @@ impl Shell {
         if let Some(byte) = byte {
             self.edits(app, &mut |field| {
                 let was = field.caret();
-                field.put(byte, true);
+                field.put_drawn(byte, true);
                 moved = field.caret() != was;
             });
         }
@@ -179,9 +193,9 @@ impl Shell {
                 *key = ("delete", false, false, false);
                 None
             }
-            // The Builder's search has no caret to move, and is pasted into all the same.
-            "v" if ctrl && !shift => (self.edits(app, &mut |_| ()) || self.field(app).is_some()).then(|| {
-                app.asked.push(Ask::PasteWords);
+            "v" if ctrl && !shift => self.edits(app, &mut |_| ()).then(|| {
+                let ai = crate::ai::hands::in_the_box(app) && !app.covered();
+                app.asked.push(if ai { Ask::PasteForAi } else { Ask::PasteWords });
                 Outcome::done()
             }),
             "z" | "y" if ctrl && !(name == "y" && (mac || shift)) => {

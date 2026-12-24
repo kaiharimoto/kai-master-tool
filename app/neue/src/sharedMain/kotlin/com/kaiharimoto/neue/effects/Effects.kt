@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.data.Changes
 import com.kaiharimoto.mastertool.core.duel.effects.FxAsked
 import com.kaiharimoto.mastertool.core.duel.effects.FxAsks
 import com.kaiharimoto.mastertool.core.duel.effects.FxCheck
@@ -41,6 +42,9 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.world.WorldEvent
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import com.kaiharimoto.neue.world.WorldMount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -145,15 +149,49 @@ class Effects(val dir: File, val cacheDir: File) {
         // The asked list travels with the library (a sync or a restore may bring a newer one). Read under the work's lock, so
         // never half-written, and taken only when no edit made here is still on its way to the disk — or a reload that
         // raced a go would put back the list from before it.
-        val edits = withContext(Dispatchers.Main) { askedEdits }
-        val list = work.withLock { withContext(Dispatchers.IO) { FxAsks.decode(file(FxPaths.ASKED).takeIf { it.isFile }?.let { f -> runCatching { f.readText() }.getOrNull() }) } }
-        withContext(Dispatchers.Main) { if (askedEdits == edits && askedSaved >= askedEdits) asked = list }
+        askedShelf.read()
         // The "played by you" marks travel the same way (Phase D step 4), under the same care.
-        val playedEditsNow = withContext(Dispatchers.Main) { playedEdits }
-        val marks = work.withLock { withContext(Dispatchers.IO) { FxMarks.decode(file(FxPaths.PLAYED).takeIf { it.isFile }?.let { f -> runCatching { f.readText() }.getOrNull() }) } }
-        withContext(Dispatchers.Main) { if (playedEdits == playedEditsNow && playedSaved >= playedEdits) played = marks }
+        playedShelf.read()
         publish(read.first, read.second, index)
     }
+
+    /**
+     * One document of the library's own that is changed here: what it holds is shown with the changes still on their way made to
+     * it ([Changes]), and each change is made to what the file holds then. While the file is there and cannot be read it is left
+     * as it is, and the changes wait: the next one, or the next reading, asks again (B430).
+     */
+    private inner class Shelf<T : Any>(private val name: String, private val none: T, private val decode: (String) -> T?, private val encode: (T) -> String, private val show: (T) -> Unit) {
+        private val changes = Changes(none)
+
+        private fun held(): T? = try {
+            FileToChange.read(file(name), "effects/$name", decode) ?: none
+        } catch (e: UnreadableFile) {
+            DiagnosticLog.event("the effects: $name could not be read, so it is left as it is")
+            null
+        }
+
+        /** On the main thread. */
+        fun change(to: (T) -> T) {
+            show(changes.make(to))
+            scope.launch(Dispatchers.IO) {
+                work.withLock {
+                    val todo = withContext(Dispatchers.Main) { changes.waiting }
+                    if (todo.isEmpty()) return@withLock
+                    val whole = todo.fold(held() ?: return@withLock) { doc, change -> change(doc) }
+                    write(file(name), encode(whole))
+                    withContext(Dispatchers.Main) { show(changes.known(whole, todo)) }
+                }
+            }
+        }
+
+        suspend fun read() = work.withLock {
+            val now = withContext(Dispatchers.IO) { held() } ?: return@withLock
+            withContext(Dispatchers.Main) { show(changes.known(now)) }
+        }
+    }
+
+    private val askedShelf = Shelf(FxPaths.ASKED, FxAsked(), FxAsks::read, FxAsks::encode) { asked = it }
+    private val playedShelf = Shelf(FxPaths.PLAYED, FxPlayed(), FxMarks::read, FxMarks::encode) { played = it }
 
     private fun readAll(index: CardIndex): Pair<Map<Int, FxEntry>, List<Int>> {
         val names = dir.listFiles().orEmpty().filter { it.isFile }.map { it.name }
@@ -391,10 +429,9 @@ class Effects(val dir: File, val cacheDir: File) {
      */
     fun go(request: FxRequest, by: String): FxRequest? {
         val r = request.copy(cards = canonicalAll(request.cards))
-        val next = FxAsks.go(asked, r, by) ?: return null
-        asked = next
+        if (FxAsks.go(asked, r, by) == null) return null
+        askedShelf.change { FxAsks.go(it, r, by) ?: it }
         revision++
-        saveAsked()
         return r
     }
 
@@ -406,9 +443,8 @@ class Effects(val dir: File, val cacheDir: File) {
         val r = request.copy(cards = canonicalAll(request.cards))
         val (next, words) = FxAsks.goProfile(asked, r, crew, budget)
         if (next == null) return false to words
-        asked = next
+        askedShelf.change { FxAsks.goProfile(it, r, crew, budget).first ?: it }
         revision++
-        saveAsked()
         return true to words
     }
 
@@ -421,11 +457,7 @@ class Effects(val dir: File, val cacheDir: File) {
     /** Ai began [card] (its first write). */
     private fun began(card: Int) {
         if (!FxAsks.asked(asked, card)) return
-        val next = FxAsks.started(asked, card)
-        if (next != asked) {
-            asked = next
-            saveAsked()
-        }
+        if (FxAsks.started(asked, card) != asked) askedShelf.change { FxAsks.started(it, card) }
     }
 
     /**
@@ -436,48 +468,21 @@ class Effects(val dir: File, val cacheDir: File) {
         val a = authoring?.takeIf { it.session == session } ?: return
         val canon = canonical(pool())(card)
         if (!FxAsks.asked(asked, canon)) return
-        asked = FxAsks.spent(asked, canon, a.meter.since(spent), a.price, a.model)
+        val since = a.meter.since(spent)
+        askedShelf.change { FxAsks.spent(it, canon, since, a.price, a.model) }
         revision++
-        saveAsked()
     }
 
     /** The effects session [session]'s run ended: the cards it never reached stay asked, marked not started (D.md §3.6). */
     fun ended(session: String) {
         val a = authoring?.takeIf { it.session == session } ?: return
         authoring = null
-        val next = FxAsks.stopped(asked, a.request.id)
-        if (next != asked) {
-            asked = next
-            saveAsked()
-        }
+        if (FxAsks.stopped(asked, a.request.id) != asked) askedShelf.change { FxAsks.stopped(it, a.request.id) }
     }
 
     /** What to write first for a deck ([FxSuggest]): never a card already written. */
     fun suggest(main: List<Int>, extra: List<Int>, combos: List<Collection<Int>>, engine: Collection<Int>, limit: Int = 12): List<FxSuggest.Pick> =
         FxSuggest.of(main, extra, combos, engine, ::status, canonical(pool()), limit)
-
-    /** Edits to [asked] made here (on the main thread), and how many of them have reached the disk. */
-    private var askedEdits = 0
-
-    @Volatile
-    private var askedSaved = 0
-
-    /** The newest list to write, with its edit's number: each save writes the newest, so saves landing out of order never go back. */
-    @Volatile
-    private var askedPending: Pair<String, Int>? = null
-
-    private fun saveAsked() {
-        askedPending = FxAsks.encode(asked) to ++askedEdits
-        scope.launch(Dispatchers.IO) {
-            work.withLock {
-                val (text, n) = askedPending ?: return@withLock
-                if (n > askedSaved) {
-                    write(file(FxPaths.ASKED), text)
-                    askedSaved = n
-                }
-            }
-        }
-    }
 
     // ---- The goldfish (Phase D step 4, D.md §5, §11) ---------------------------------------------------------------------
 
@@ -491,28 +496,10 @@ class Effects(val dir: File, val cacheDir: File) {
     /** A use the person made at the table kept ([kept]) or its group undone: the marks follow. On the main thread. */
     fun played(uses: List<FxPlayedUse>, kept: Boolean, at: Long = System.currentTimeMillis()) {
         if (uses.isEmpty()) return
-        val next = if (kept) FxMarks.mark(played, uses, at) else FxMarks.unmark(played, uses)
-        if (next == played) return
-        played = next
-        playedPending = FxMarks.encode(next) to ++playedEdits
-        scope.launch(Dispatchers.IO) {
-            work.withLock {
-                val (text, n) = playedPending ?: return@withLock
-                if (n > playedSaved) {
-                    write(file(FxPaths.PLAYED), text)
-                    playedSaved = n
-                }
-            }
-        }
+        val next = { marks: FxPlayed -> if (kept) FxMarks.mark(marks, uses, at) else FxMarks.unmark(marks, uses) }
+        // Marks not read yet may hold what is taken back.
+        if (next(played) != played || !kept) playedShelf.change(next)
     }
-
-    private var playedEdits = 0
-
-    @Volatile
-    private var playedSaved = 0
-
-    @Volatile
-    private var playedPending: Pair<String, Int>? = null
 
     /**
      * What the goldfish trusts now ([FxTrust], D.md §11): the library's entries — UNTESTED and WARNED used, broken,
@@ -533,25 +520,34 @@ class Effects(val dir: File, val cacheDir: File) {
         GoldfishCodec.decode(file(GoldfishCodec.path(deckId)).takeIf { it.isFile }?.let { f -> runCatching { f.readText() }.getOrNull() })
             .let { if (it.deck.isEmpty()) it.copy(deck = deckId) else it }
 
-    /** [deckId]'s goldfish file changed by [change] and written, one change at a time; the file as written. */
-    suspend fun updateGoldfish(deckId: String, change: (GoldfishDoc) -> GoldfishDoc): GoldfishDoc {
+    /**
+     * [deckId]'s goldfish file changed by [change] and written, one change at a time; the file as written, or null when it is
+     * there and cannot be read, and is left as it is ([GOLDFISH_HELD], B430).
+     */
+    suspend fun updateGoldfish(deckId: String, change: (GoldfishDoc) -> GoldfishDoc): GoldfishDoc? {
         val next = work.withLock {
             withContext(Dispatchers.IO) {
-                val now = goldfish(deckId)
+                val path = GoldfishCodec.path(deckId)
+                val read = try {
+                    FileToChange.read(file(path), "effects/$path", GoldfishCodec::read) ?: GoldfishDoc()
+                } catch (e: UnreadableFile) {
+                    return@withContext null
+                }
+                val now = if (read.deck.isEmpty()) read.copy(deck = deckId) else read
                 val d = change(now)
                 if (d != now) write(file(GoldfishCodec.path(deckId)), GoldfishCodec.encode(d))
                 d
             }
         }
-        withContext(Dispatchers.Main) { goldfishRevision++ }
+        if (next != null) withContext(Dispatchers.Main) { goldfishRevision++ }
         return next
     }
 
     /** A target named for [deckId] (the person's from the pane, Ai's from `fx_target`): put in, replacing one of its id. */
-    suspend fun putTarget(deckId: String, target: EndBoard): GoldfishDoc = updateGoldfish(deckId) { GoldfishCodec.putTarget(it, target) }
+    suspend fun putTarget(deckId: String, target: EndBoard): GoldfishDoc? = updateGoldfish(deckId) { GoldfishCodec.putTarget(it, target) }
 
     /** A result the person kept. */
-    suspend fun keepResult(deckId: String, result: GoldfishResult): GoldfishDoc = updateGoldfish(deckId) { GoldfishCodec.keep(it, result) }
+    suspend fun keepResult(deckId: String, result: GoldfishResult): GoldfishDoc? = updateGoldfish(deckId) { GoldfishCodec.keep(it, result) }
 
     /** A deck deleted: its goldfish file goes with it (D.md §6), and its mapper folder (M.md §7), `train/` too. */
     fun forgetDeck(deckId: String) {
@@ -632,5 +628,8 @@ class Effects(val dir: File, val cacheDir: File) {
     companion object {
         /** `<data>/effects` and `<data>/fxcache` under [data]. */
         fun under(data: File): Effects = Effects(File(data, FxPaths.FOLDER), File(data, FxPaths.CACHE))
+
+        /** Said when a deck's goldfish file is there and could not be read, so a change to it was not made. */
+        const val GOLDFISH_HELD = "This deck's goldfish targets and results are there but could not be read just now, so nothing was written and they are as they were. Try again in a moment."
     }
 }

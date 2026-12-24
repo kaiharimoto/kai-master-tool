@@ -568,7 +568,7 @@ fun neueMain(args: Array<String>) {
             }
             // --duel-match=dialog|live|over: Ai vs Ai (`docs/phases/C.md` §6) — the start dialog, a match being watched (the second
             // seat mid-turn), or one played to its end; scripted players through the real referee, no model called.
-            map["duel-match"]?.let { studioMatch(h, it, clock) }
+            map["duel-match"]?.let { studioMatch(h, it, clock, madeUp = sceneDir != null) }
             // --duel-solve=dialog|replay: Solve this turn (Phase E, E.2) on the dealt duel's turn 2 — the dialog, or its line as a replay.
             map["duel-solve"]?.let { studioSolve(h, it, clock) }
             // --lounge=closed|open: the Lounge's dialog on the Duel page (docs/LOUNGE.md) — before it is opened, or open with a
@@ -2640,7 +2640,7 @@ private fun studioCombos(h: NeueHolders) {
             Combo("c2", "Going second, into a full board", "studio", listOf(away), listOf("summon $away to m3"), created = 2),
         ),
     )
-    runBlocking { h.duel.saveCombos("studio", lines) }
+    runBlocking { h.duel.changeCombos("studio") { lines } }
 }
 
 /** `--duel-dice-frames=N`: how many frames into the near seat's throw a flying shot is taken. */

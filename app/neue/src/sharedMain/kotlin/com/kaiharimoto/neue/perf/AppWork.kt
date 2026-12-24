@@ -22,18 +22,32 @@ fun NeueHolders.restartBlockers(): List<String> = buildList {
     if (ai.talkMode) add("talk mode")
     if (ai.aloud) add("Ai is speaking aloud")
     if (ai.voiceDownload != null) add("the speech model is downloading")
+    if (ai.evalProgress != null) add("Ai's test scores")
+    if (labStarted && lab.busyRunning) add("a trial of the lab")
     if (mapperStarted && mapper.busy) add("a Gameplay Mapper run")
     if (trainingStarted && training.running) add("the Mapper's training")
-    if (shootoutStarted && shootout.thinking) add("a Shootout fit")
+    if (effectsStarted && effects.goldfishRuns.busy) add("a goldfish run")
+    if (shootoutStarted) {
+        if (shootout.thinking) add("a Shootout fit")
+        if (shootout.teach.examRunning) add("Ai's exam on Shootout's hands")
+        if (shootout.ablation.running) add("Ai judging Shootout's hands again")
+    }
+    if (worldStarted && world.running != null) add("a script of Ai World")
     if (duelStarted) {
         if (duel.role != null && duel.network.canLeave) add("a duel over the network")
         if (runCatching { duel.match.running }.getOrDefault(false)) add("an Ai vs Ai match")
     }
+    if (reviewsStarted && reviews.running != null) add("a review of a duel")
+    if (seriesStarted && series.running != null) add("simulated matches")
+    if (playbookSeriesStarted && playbookSeries.running) add("the playbook's series")
+    if (brainPairsStarted && brainPairs.running) add("a series with the brain and without")
+    if (ladderStarted && ladder.running) add("the ladder")
     if (runCatching { lounge.open }.getOrDefault(false)) add("the Lounge is open")
     if (seminars.recording) add("a seminar recording")
     if (presentStarted && (present.takes.recording != null || present.takes.rendering != null)) add("a take recording or rendering")
     if (runCatching { backups.working != null }.getOrDefault(false)) add("a backup")
     if (runCatching { sync.running }.getOrDefault(false)) add("a sync")
+    if (siteStarted && site.working != null) add("your site being updated")
     if (updates.downloading) add("an update downloading")
     if (builder.dirty && !neue.prefs.autoSave) add("unsaved changes to the deck")
 }

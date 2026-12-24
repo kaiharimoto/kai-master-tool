@@ -68,6 +68,8 @@ fn a_group_is_named_where_it_stands_and_kept_as_its_field_is_left() {
     let before = steps(&mut w);
     let field = named(NAME, &group);
     w.click(&field);
+    // The caret is where the press was.
+    w.key("end");
     w.typed(" in two");
     w.typed(" words");
     w.settled();

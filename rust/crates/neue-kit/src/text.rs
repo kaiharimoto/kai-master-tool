@@ -274,9 +274,14 @@ pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> 
 /// Where the part of `words` that is chosen stands in `paragraph`, from its top left, and the colour behind it.
 pub fn chosen(words: &Words, paragraph: &Paragraph) -> Option<(Vec<[f32; 4]>, Color)> {
     let ((from, to), colour) = words.chosen.filter(|((from, to), _)| from < to)?;
-    let range = units_before(&words.text, from)..units_before(&words.text, to);
+    Some((boxes(&words.text, paragraph, (from, to)), colour))
+}
+
+/// The boxes, one a line, of the bytes `from..to` of `text` in `paragraph`, from its top left.
+pub(crate) fn boxes(text: &str, paragraph: &Paragraph, (from, to): (usize, usize)) -> Vec<[f32; 4]> {
+    let range = units_before(text, from)..units_before(text, to);
     let boxes = paragraph.get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight);
-    Some((boxes.iter().map(|b| [b.rect.left, b.rect.top, b.rect.width(), b.rect.height()]).collect(), colour))
+    boxes.iter().map(|b| [b.rect.left, b.rect.top, b.rect.width(), b.rect.height()]).collect()
 }
 
 /// How much taller than its role's line Compose draws the line of a one-line field with nothing in it: 21 pixels for 20, 43

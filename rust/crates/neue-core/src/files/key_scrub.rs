@@ -389,7 +389,11 @@ fn word(t: Text<'_>, at: usize, w: &str) -> Option<usize> {
 /// The same whatever the case of its letters, each put into capitals and back as Java does; `w` in small letters.
 fn any_case(t: Text<'_>, at: usize, w: &str) -> Option<usize> {
     let end = at + w.len();
-    let small = |c: char| kotlin::lowercase_code_point(kotlin::uppercase_code_point(u32::from(c)));
+    // An ASCII letter's answer is known without the tables, and a long line asks for millions of them.
+    let small = |c: char| match c {
+        '\0'..='\x7f' => u32::from(c.to_ascii_lowercase()),
+        _ => kotlin::lowercase_code_point(kotlin::uppercase_code_point(u32::from(c))),
+    };
     let stands = t.get(at..end)?.iter().zip(w.chars()).all(|(c, w)| *c == w || small(*c) == u32::from(w));
     stands.then_some(end)
 }
@@ -485,11 +489,17 @@ mod tests {
             " ",
             "\u{301}",
         ];
-        for piece in pieces {
-            let line = piece.repeat(100_000 / piece.len());
+        let took = |piece: &str, length: usize| {
+            let line = piece.repeat(length / piece.len());
             let began = Instant::now();
             assert!(!scrub(&line).is_empty());
-            assert!(began.elapsed() < Duration::from_secs(3), "{piece} took {:?}", began.elapsed());
+            began.elapsed()
+        };
+        for piece in pieces {
+            // A slow machine is slow at both lengths. Gone over once, eight times the line is eight times the time; read again
+            // from each beginning, it is sixty-four.
+            let (short, long) = (took(piece, 12_500), took(piece, 100_000));
+            assert!(long < 24 * short + Duration::from_millis(100), "{piece} took {short:?}, and then {long:?}");
         }
     }
 }

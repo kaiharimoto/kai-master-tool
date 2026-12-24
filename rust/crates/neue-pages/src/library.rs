@@ -364,7 +364,7 @@ pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
 }
 
 /// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version, and takes its
-/// Shootout's hands and its guide with what Ai learned. The goldfish's runs, the Mapper's library and the combos go too in
+/// Shootout's hands and, while Ai is on, what Ai learned of it. The goldfish's runs, the Mapper's library and the combos go too in
 /// Kotlin; each joins here with its page.
 pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
@@ -382,6 +382,9 @@ pub(crate) fn carry(app: &App, from: &str, to: &str) {
     record(root, &saved, cards);
     shelf::carry(app, from, to);
     crate::shootout::carry(app, from, to);
+    if app.settings().ai.enabled {
+        crate::tools::carry_learning(app, from, to);
+    }
 }
 
 /// The cards chosen for a deck's cover (`prefs.covers`).
@@ -413,6 +416,14 @@ pub fn set_covers(app: &mut App, id: &str, cards: Option<Vec<i32>>) {
 pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
     let library = app.library.as_ref().ok_or("there is no library")?;
     decks::delete(library, id).map_err(|why| why.to_string())?;
+    gone(app, id);
+    Ok(())
+}
+
+/// `deckGone`: the deck called `id` is out of the library, whichever way it left: deleted there, by Ai at the person's word, out
+/// of its web or with it (B426). Everything kept for it goes too, and the builder never stays on it, where the next save would
+/// bring it back.
+pub(crate) fn gone(app: &mut App, id: &str) {
     forget(app, id);
     let settings = app.settings();
     if settings.default_deck_id.as_deref() == Some(id) || settings.covers.0.iter().any(|(deck, _)| deck == id) {
@@ -430,16 +441,16 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
             app.builder.new_deck();
         }
     }
-    Ok(())
 }
 
-/// Everything kept for a deck deleted with it: its versions, its Shootout's hands, what Ai learned about it by the one list
-/// (`DeckLearning`), its guide with it, and that guide on the person's site. The goldfish's and the Mapper's join with their pages.
+/// Everything kept for a deck deleted with it: its Shootout's hands, its versions, and all that Ai learned of it, from the one
+/// list ([`crate::tools::forget_deck`]), its guide with it, and that guide on the person's site.
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
     shelf::forget(app, id);
     crate::site::forget_deck(app, id);
     let Some(root) = &app.folder else { return };
+    crate::tools::forget_deck(root, id);
     for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);

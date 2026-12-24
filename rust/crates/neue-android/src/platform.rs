@@ -196,6 +196,41 @@ pub extern "system" fn Java_rs_neue_preview_Rust_started<'local>(
     .resolve::<LogErrorAndDefault>();
 }
 
+/// `Keys.java`'s class, held from when the library was loaded: a thread of Rust's own finds only the system's classes.
+static KEYS: OnceLock<Global<JClass<'static>>> = OnceLock::new();
+
+/// `Rust.keys(Keys.class)`: who shuts the person's keys away.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_keys<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    keys: JClass<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let _ = KEYS.set(env.new_global_ref(keys)?);
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `Keys.shut(bytes)`, or `Keys.open(bytes)`: what the Android Keystore makes of them; none when it would not, with nothing
+/// said of why, since a word of it could be a word of theirs.
+#[allow(dead_code)] // The store of keys asks it (`neue-store`'s `Seal`), and comes with the branch it is on.
+pub fn keystore(open: bool, bytes: &[u8]) -> Option<Vec<u8>> {
+    let (vm, keys) = (JavaVM::singleton().ok()?, KEYS.get()?);
+    let how = if open { jni_str!("open") } else { jni_str!("shut") };
+    let made = vm.attach_current_thread(|env| -> jni::errors::Result<Option<Vec<u8>>> {
+        let bytes = env.byte_array_from_slice(bytes)?;
+        let made = env.call_static_method(keys, how, jni_sig!("([B)[B"), &[JValue::Object(&bytes)])?.l()?;
+        if made.is_null() {
+            return Ok(None);
+        }
+        let made = JByteArray::cast_local(env, made)?;
+        env.convert_byte_array(&made).map(Some)
+    });
+    made.ok().flatten()
+}
+
 /// `Rust.watched(debuggable)`: whether the device's log may say what is typed and where everything stands.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_watched(_env: *mut c_void, _class: *mut c_void, debuggable: u8) {

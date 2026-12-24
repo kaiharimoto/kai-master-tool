@@ -92,7 +92,13 @@ impl Duels {
                 }
             }
             Parsed::Ruling { code, card, text } => {
-                let r = self.keep_ruling(code, card, &text);
+                let r = match self.keep_ruling(code, card, &text) {
+                    Ok(r) => r,
+                    Err(why) => {
+                        self.problem = Some(why);
+                        return self.refused();
+                    }
+                };
                 let of = r.card.map(|card| format!("{card} \u{2014} ")).unwrap_or_default();
                 let note = action::Note { text: format!("House ruling: {of}{}", r.text), seat: Some(bottom) };
                 self.do_one(app, DuelAction::Note(note));
@@ -158,7 +164,7 @@ impl Duels {
     /// the steps made stay made, and what is left is the line still to make.
     fn many(&mut self, app: &App, parts: &[Moves], lines: &[String]) -> Ran {
         let bottom = Some(self.bottom);
-        if let Some(at) = self.insert_after.filter(|_| !self.networked() && self.playing.is_none()) {
+        if let Some(at) = self.insert_after.filter(|_| !self.networked() && !self.plays_out()) {
             let flat: Vec<DuelAction> = parts.iter().flat_map(|p| p.actions.iter().cloned()).collect();
             if flat.iter().any(|a| !a.social()) {
                 self.insert_after = None;

@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.update.Release
+import com.kaiharimoto.mastertool.core.update.ReleaseAsset
 import com.kaiharimoto.mastertool.ui.update.AppUpdater
 import com.kaiharimoto.mastertool.ui.update.InstallOutcome
 import io.ktor.client.HttpClient
@@ -50,7 +52,8 @@ class AndroidAppUpdater(
             return InstallOutcome.NeedsInstallPermission
         }
 
-        val file = runCatching { download(url, onProgress) }
+        val asset = release.assets.firstOrNull { it.url == url } ?: return InstallOutcome.Failed("That release has no APK.")
+        val file = runCatching { download(asset, onProgress) }
             .getOrElse { error ->
                 return InstallOutcome.Failed(error.message ?: "Download failed.")
             }
@@ -72,9 +75,9 @@ class AndroidAppUpdater(
         }
     }
 
-    private suspend fun download(url: String, onProgress: (Float?) -> Unit): File =
+    private suspend fun download(asset: ReleaseAsset, onProgress: (Float?) -> Unit): File =
         withContext(Dispatchers.IO) {
-            val response: HttpResponse = client.get(url) {
+            val response: HttpResponse = client.get(asset.url) {
                 onDownload { received, total ->
                     // The server does not always send a length; report
                     // indeterminate rather than inventing a percentage.
@@ -87,6 +90,8 @@ class AndroidAppUpdater(
             }
 
             val bytes = response.readRawBytes()
+            // Nothing is handed to the installer but the very bytes GitHub published.
+            asset.problem(Sha256.hex(bytes))?.let { error(it) }
 
             // Cleared each time so a failed download cannot be installed later.
             val directory = File(activity.cacheDir, UPDATE_DIRECTORY).apply {

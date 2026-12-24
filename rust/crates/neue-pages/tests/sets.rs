@@ -100,7 +100,8 @@ fn a_set_is_renamed_by_enter_or_its_button_and_never_to_nothing() {
     w.click("menu:sets:rename");
     assert!(w.says("Rename the set") && w.says("A name for this way of grouping the deck"));
     assert_eq!(w.hands.shell.field(&w.hands.app), Some("Set 1"), "its field has the keys, and what it is called");
-    (0..5).for_each(|_| w.key("backspace"));
+    w.hands.chooses("a set's name");
+    (0..7).for_each(|_| w.key("backspace"));
     assert_eq!(w.why_not("set:done").as_deref(), Some("Give it a name"));
     w.typed("  ");
     w.key("enter");

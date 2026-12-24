@@ -7,6 +7,7 @@ use common::table::{MOMENT, Table, header};
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::record::duel_results::{self, DuelResult};
 use neue_pages::builder::Form;
+use neue_pages::pages::duel::records::Records;
 use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
 
@@ -172,10 +173,21 @@ fn a_duel_between_known_decks_is_a_practice_game_on_prep_once_and_undo_takes_it_
     assert_eq!((game.opponent.as_str(), game.deck_id.as_deref(), game.result.as_str()), ("b", Some("a"), "W"));
     assert_eq!((game.source.as_deref(), game.note.as_str()), (Some("self"), "From the Duel page, turn 1"));
     assert_eq!(game.opening.as_ref().map(Vec::len), Some(5));
-    // Undone and conceded again, it is the same duel: logged once.
+    // Undone it is no game; and conceded by the other seat, the same duel's one game says so.
     t.duels(|d, app| d.undo(app));
+    assert!(games(&mut t).is_empty());
     concede(&mut t, 0);
-    assert_eq!(games(&mut t).len(), 1);
+    let results = |t: &mut Table| games(t).iter().map(|g| g.result.clone()).collect::<Vec<_>>();
+    assert_eq!(results(&mut t), ["L"]);
+    // Still on the table when the page comes up afresh, it is not another.
+    t.duels(|d, _| d.records = Records::default());
+    assert_eq!(results(&mut t), ["L"]);
+    // Nor another deck's, looked at from the other chair by an app that knows nothing of it.
+    t.duels(|d, app| d.swap(app));
+    t.duels(|d, _| d.records = Records::default());
+    let whose = |t: &mut Table| games(t).iter().map(|g| (g.deck_id.clone(), g.result.clone())).collect::<Vec<_>>();
+    assert_eq!(t.bottom(), 1);
+    assert_eq!(whose(&mut t), [(Some("a".to_string()), "L".to_string())]);
     // The note's Undo, on another duel.
     let mut t = known();
     t.duels(|d, app| d.swap(app));
