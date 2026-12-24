@@ -193,10 +193,13 @@ impl Ways for Played {
             self.0.note("waits", Vec::new());
             return halt.rest(ms);
         }
-        if self.0.given["hears"].is_string() {
+        let slow = self.0.given["slow"] == true && ms <= 1_000;
+        // A video's turn is a second of the clock in Kotlin's app whatever is not waited for there, and its pictures are taken
+        // by it: here it passes without anybody waiting.
+        if self.0.given["hears"].is_string() || (ms == 1_000 && !slow) {
             self.0.seen.lock().unwrap().late += ms;
         }
-        if self.0.given["slow"] == true && ms <= 1_000 { halt.rest(ms) } else { !halt.stopped() }
+        if slow { halt.rest(ms) } else { !halt.stopped() }
     }
 }
 

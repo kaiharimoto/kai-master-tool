@@ -218,8 +218,8 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
 - **A phone** has the engine too, with Kotlin's words for what only the desk does. An exam there says it is not here yet. Its few
   lines in `neue-android` are not compiled: there is no Android SDK here.
 - A list of added replays that does not read is not written over, as an added one is put in it or taken out.
-- **A fixture put back**: `567df4996` wrote `fixtures/study/played.json` anew on a slow run, and the scene "videos that cannot be
-  watched" then held a second picture, which Kotlin takes once four real seconds have passed. That line is Kotlin's earlier one.
+- **The study's test moves its clock through a video**: Kotlin's app waits a real second each turn of one (`VideoPlay.kt`), so a
+  picture falls due every fourth turn and `567df4996`'s recording holds two. The port asks the same; only the test's clock stood still.
 - **Not here**: a video without captions is not heard (no voice model that listens yet), and a lesson of Fine Tuning is another
   slice's.
 
