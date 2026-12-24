@@ -2,24 +2,21 @@
 
 **Part**: R6.7, R6.8, R7.6, R7.8, R7.12 and R7.14 ([the brief](../../harness/briefs/review-b.md)).
 
-- **Machine**: JDK 21, Rust 1.97, the Android NDK 27.3.13750724 under `/opt/android-sdk` with `cargo-ndk`. A new container has
-  to put the last two back. Maven answers 429 at times: wait a minute or more and run Kotlin again.
-- **In hand**: the gate on the lead's `6df27d6`, its Rust half only (Kotlin's half there was not proven). Then R6.7a's small mistakes, by `tools/mistakes`, over
-  `git diff 24d8aed90 origin/rust-work/r64b-studying -- rust/crates/neue-core/src`.
-- **R6.7a read beside Kotlin so far**: the tiers, the MCP server, both command-line apps, the web's guard and envelope, one
-  line, spend, the advisor, the video reader, the Library, Test scores' grading, trust words, trials and optimizations.
-  Not read: the puzzles' table and texts, the pictures' names.
-- **Found in R6.7a**
-  1. `ai/video` reads three answers with `json::parse`, which takes a key without quotes. Kotlin's `Json` there refuses it, so
-     such an answer is an error in Kotlin and an answer in Rust (`gemini_video.rs` `read` and `names`, `you_tube.rs`
-     `title_of`). Small. To be mended here with a case.
-  2. `SearchResults.duckDuckGo`, `blocked` and `resolve` are not ported; `search_results.rs` says they are the web tools'
-     slice. R6.7b's brief does not name them: its builder is to be told.
-- **The last digits, the lead's first job**: `ai-predict`, `author-exam`, `field-lists`, `strategy-ratios`, `field-strategies`,
-  `harness-lab`, `world-layout`, `shootout-sim`, `shootout-teach` and `lab-book` hold on another system's maths, with every
-  inexact result moved and with one in five. Their fixtures are written. **Their wrong ports are still running.** `field-words`
-  is mended in the lead's batch; `ai-trials` is only in R6.7a and is to be done when that lands (its `p`, `perPass` and
-  ranges are texts). `ulp.sh` runs both strengths, and `gate.sh` fails on either.
-- **First when it comes**: the patch of the Kotlin app, `release-prep/patch` and `hunt/kotlin-patch`. Its findings go by message
-  only, never in a file or a commit. `main` is ahead of the rewrite's copy of the app: see which one it is written on.
-- **Next**: run the mistakes, mend 1, and take the first slice reported.
+- **Machine**: JDK 21 and Rust 1.97. Android's SDK licence waits for kai: do not install the SDK or accept it. `:core`'s tests
+  run without it (`-Pmastertool.android=false`, `ANDROID_HOME` unset); the lead starts CI for `:neue`'s tests. Maven answers
+  429 at times: wait a minute or more and run Kotlin again.
+- **Desktop 1.3.2 and Android 1.5.8**: built from `0bb9bc0bd` with my word. All of `:core` passed on it (5,217).
+- **`hunt/ai`'s Rust half**: passed at `f20cfe420` merged with this branch (333 lanes with 0 differing, wrong ports 423 of 423 in
+  eleven lanes, tests, clippy, fmt). Its later Kotlin is critic A's.
+- **Next, in the lead's order** (24 December, 07:30 UTC)
+  1. R7.8e passed at `e5ec29429` and is joined; its record is in [R7.md](../R7.md#r78e-ais-face-chessy-and-the-takeover-drawn).
+  2. R6.7b passed at `4472d03b1` and is joined; its record is in [R6.md](../R6.md#r67b-reaching-a-model).
+  3. B669 to B672 passed in Kotlin at `a5d084e74`. The Rust half is read; its tests need a run once it is merged.
+  4. R6.8b, the operator, on `rust-work/r68a`: its builder sends the hash. `guard.rs`'s wait for an open Lounge and a running
+     sync (`544967056`) is read and passes; its two tests are to be run with the slice. R6.7e is r72a-decks' to read.
+- **For the patch after, passed** (oldest first): `255b103b1`, `e858d328a`; `c94041bb6`, `d99f557dd`, `5bbd0f53e`, `173a977bd`;
+  `c4a161be5` (B318); the Kotlin of `52f57b6f7` (B521: CI must compile it). `:neue` whole passed on `173a977bd` (739, its builder's
+  run). **By reading only, not run**: `4a916a78d` with `4a1f42808` and `61e9a2288`; `4767850be`, `22237b55c`, `cca6c4c32`,
+  `3d7115195`, `f605df4e4`, `05087b535`.
+- **Small, still open from R6.7a**: `ai/video` reads three answers with `json::parse`, which takes a key without quotes, where
+  Kotlin refuses it (`gemini_video.rs` `read` and `names`, `you_tube.rs` `title_of`).

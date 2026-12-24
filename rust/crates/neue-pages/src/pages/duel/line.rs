@@ -130,10 +130,10 @@ impl Duels {
                 if let (Some(seat), Some(pile)) = (ui.seat, ui.pile)
                     && self.strip != Some((seat, pile))
                 {
-                    self.open_pile(app, seat, pile);
+                    self.open_pile(seat, pile);
                 }
             }
-            UiKind::Close => self.close_strip(app),
+            UiKind::Close => self.close_strip(),
             UiKind::Read => self.inspected = ui.uid,
             UiKind::Cue => {
                 // No Ai at the table: "pass" and "no response" with a chain open pass priority across it.
@@ -158,7 +158,7 @@ impl Duels {
     /// the steps made stay made, and what is left is the line still to make.
     fn many(&mut self, app: &App, parts: &[Moves], lines: &[String]) -> Ran {
         let bottom = Some(self.bottom);
-        if let Some(at) = self.insert_after.filter(|_| !self.networked() && self.playing.is_none()) {
+        if let Some(at) = self.insert_after.filter(|_| !self.networked() && !self.plays_out()) {
             let flat: Vec<DuelAction> = parts.iter().flat_map(|p| p.actions.iter().cloned()).collect();
             if flat.iter().any(|a| !a.social()) {
                 self.insert_after = None;

@@ -125,7 +125,7 @@ fn wide(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
         Node::space(),
         inspector::copies(kit, &app.builder, OWN, card),
         Node::space(),
-        kit.label("Do", false),
+        kit.section("Do"),
         does(kit, &entries(app, card)),
     ];
     let said = Node::column(kit.px(20.0), Bias::START, said).outside(vec![
@@ -171,7 +171,7 @@ fn tall(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
         picture,
         set(fit.size),
         Node::space(),
-        kit.label("Do", false),
+        kit.section("Do"),
         does(kit, &entries(app, card)),
         Node::space(),
         art(kit, app, card),

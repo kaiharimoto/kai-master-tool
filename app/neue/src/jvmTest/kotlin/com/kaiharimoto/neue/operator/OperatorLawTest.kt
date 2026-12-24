@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.mastertool.core.operator.SightNode
+import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.AiSettings
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.Part
@@ -128,6 +131,55 @@ class OperatorLawTest {
         // The refused folder is named, never opened.
         assertTrue("[refused" in answers[1].content && "credentials.json" !in answers[1].content.substringAfter("secrets/").substringBefore("\n"))
         Unit
+    }
+
+    /** What of a kept value may turn up: a part of one that is a document, and one that a cut goes through. */
+    @Test
+    fun aPartOfAKeptValueIsWithheldToo() {
+        val token = "madeup-" + ('a'..'z').joinToString("") + "-0123456789"
+        // One as short as this is looked for whole.
+        val short = "kept-k9x2q7w4z1b"
+        val desk = object : OperatorDesk by FakeDesk() {
+            override fun secrets() = listOf("""{"refresh":"$token","account":"someone"}""", short)
+            override suspend fun tree() = Result.success(SightNode("button", "n".repeat(110) + " " + short, "d".repeat(113) + short))
+        }
+        val host = OperatorHost(desk)
+        fun ask(name: String, vararg args: Pair<String, JsonPrimitive>) = runBlocking { host.call(Part.ToolUse("t", name, JsonObject(args.toMap()))).content }
+        // Any eight of its characters in a row.
+        fun clean(words: String) = assertTrue((token.windowed(8) + short.windowed(8)).none { it in words }, words.take(400))
+        java.io.File(desk.data, "ai/notes.md").writeText("Sent $token by mistake.\n" + "A line of words.\n".repeat(40_000) + "And again: $token\nend")
+        val read = ask(OperatorTools.READ, "path" to JsonPrimitive("ai/notes.md"))
+        assertTrue("by mistake" in read, read.take(200)); clean(read)
+        val end = ask(OperatorTools.READ, "path" to JsonPrimitive("ai/notes.md"), "tail" to JsonPrimitive(2))
+        assertTrue("And again" in end && "end" in end, end); clean(end)
+        assertTrue("nnn" in ask(OperatorTools.TREE)); clean(ask(OperatorTools.TREE))
+        // As an address writes it, and as JSON does.
+        java.io.File(desk.data, "ai/notes.md").writeText("a=${short.replace("-", "%2D")} b=${short.replace("k", "\\u006b")} end")
+        ask(OperatorTools.READ, "path" to JsonPrimitive("ai/notes.md")).let { assertTrue("end" in it, it); assertFalse("k9x2q7w4" in it || "9x2q7w4z1b" in it, it) }
+        // The end of a file of one line, begun inside a key.
+        for (last in listOf("", "\n")) {
+            java.io.File(desk.data, "ai/notes.md").writeText(short + "x".repeat(4 * 1024 * 1024 - 9 - last.length) + last)
+            ask(OperatorTools.READ, "path" to JsonPrimitive("ai/notes.md"), "tail" to JsonPrimitive(5)).let {
+                assertTrue("xxxx" in it, it.take(300)); assertFalse(short.takeLast(9) in it, it.take(300))
+            }
+        }
+        // A crew's words are cut at 80 to 600 characters: the key lies over each of them.
+        for (cut in listOf(80, 120, 140, 160, 200, 300, 600)) for (key in listOf(token, short)) {
+            val words = "x".repeat(cut - 13) + " " + key
+            val entries = listOf(
+                CrewEntry(1, 1_000, "t1", kind = CrewEntry.SPAWNED, text = words, role = "worker", parent = "root", steps = 40),
+                CrewEntry(2, 1_100, "t1", kind = CrewEntry.STARTED),
+                CrewEntry(3, 1_200, "t1", kind = CrewEntry.PROGRESS, text = words),
+                CrewEntry(4, 1_300, "t1", kind = CrewEntry.REPORT, text = words),
+                CrewEntry(5, 1_400, "t1", kind = CrewEntry.ENDED, state = CrewEntry.FAILED, text = words),
+            )
+            java.io.File(desk.data, "ai/crews/c1/log-1000.jsonl").writeText(entries.joinToString("\n") { CrewLog.line(it) } + "\n")
+            clean(ask(OperatorTools.RUNS))
+            clean(ask(OperatorTools.RUNS, "id" to JsonPrimitive("c1")).also { assertTrue("brief: xxx" in it, it) })
+            clean(ask(OperatorTools.RUNS, "id" to JsonPrimitive("c1"), "brief" to JsonPrimitive(true)))
+            clean(ask(OperatorTools.STATUS))
+            clean(ask(OperatorTools.DIGEST))
+        }
     }
 
     /**

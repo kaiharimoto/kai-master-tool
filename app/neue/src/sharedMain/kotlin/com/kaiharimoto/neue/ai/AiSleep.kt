@@ -53,7 +53,7 @@ internal suspend fun AiState.sleepView(deck: String): Pair<BrainView, (BrainView
     val r = brainRead(deck) ?: return null
     val marks = SleepCodec.marks(files.read(SleepPaths.marks(deck))) ?: return null
     val archive = SleepCodec.archive(files.read(SleepPaths.archive(deck))) ?: return null
-    if (files.isUnread(SleepPaths.marks(deck)) || files.isUnread(SleepPaths.archive(deck))) return null
+    if (files.unreadable(SleepPaths.marks(deck)) || files.unreadable(SleepPaths.archive(deck))) return null
     val read: (BrainView) -> Pair<BrainView, List<BrainItem>> = { v ->
         val items = r.items(v.book, v.guide, v.ledger, v.checks)
         v.copy(states = items.associate { it.id to it.state }, sources = v.book.entries.associate { "p:${it.id}" to BrainItems.sourceOf(it) }) to items
@@ -89,6 +89,11 @@ private suspend fun AiState.lightNow(deck: String): SleepRecord {
     return record
 }
 
+/** What [sleepDecide] may write over, as each says now; [UnreadableFile] when one is there and cannot be read. */
+private fun AiState.brainFiles(deck: String): List<String?> =
+    listOf(AiMemory.path(MemoryKind.GUIDE, deck), Ledger.path(deck), PlaybookPaths.of(deck), SleepPaths.marks(deck), SleepPaths.archive(deck), BrainChecks.path(deck))
+        .map(files::readToChange)
+
 /**
  * The person's Keep or Undo on op [op] of sleep [n]: held to the gate again against the brain as it is now, written whole
  * (the playbook with its words, the marks, the archive) and the op's status kept. The new record, or why not.
@@ -97,6 +102,7 @@ internal suspend fun AiState.sleepDecide(deck: String, n: Int, op: Int, keep: Bo
     val record = SleepCodec.record(files.read(SleepPaths.record(deck, n))) ?: error("That sleep is gone.")
     if (n != sleeps(deck).maxOfOrNull { it.n }) error("Only the latest sleep's changes can be kept or undone: the ones before are folded in.")
     val o = record.ops.firstOrNull { it.n == op } ?: error("That change is not in the sleep.")
+    val was = brainFiles(deck)
     val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
     val now = System.currentTimeMillis()
     val after = withContext(Dispatchers.Default) {
@@ -107,11 +113,13 @@ internal suspend fun AiState.sleepDecide(deck: String, n: Int, op: Int, keep: Bo
             SleepOps.undo(v, o).getOrThrow()
         }
     }
+    // One change over several files: every one within reach, and as it was when the change was worked out, or none is written.
+    if (brainFiles(deck) != was) error("The deck's brain changed while this was worked out: nothing was written. Try again.")
     // A distil's or reword's guide (the review of 7e31419e): written beside the marks and forwards it goes with, or a kept
     // distil's forwards would point at entries the guide never held, and every later Keep would be refused.
     if (after.guide != view.guide) {
         val path = AiMemory.path(MemoryKind.GUIDE, deck)
-        val doc = files.known(path)?.let { AiMemory.parse(it) } ?: MemoryDoc(emptyList(), emptyList())
+        val doc = files.readToChange(path)?.let { AiMemory.parse(it) } ?: MemoryDoc(emptyList(), emptyList())
         files.write(path, doc.copy(entries = after.guide).render())
     }
     if (after.ledger != view.ledger) files.write(Ledger.path(deck), Ledger.write(after.ledger))

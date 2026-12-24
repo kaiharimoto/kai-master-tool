@@ -16,7 +16,7 @@ actual object LoungeDoor {
     private var server: LoungeServer? = null
     private var tunnel: Process? = null
 
-    actual fun open(host: LoungeHost, prefs: LoungePrefs, passcodeHash: () -> String?, pool: () -> List<Card>, original: (Int) -> File?, artCache: File): String? {
+    actual fun open(host: LoungeHost, prefs: LoungePrefs, passcodeHash: () -> Result<String?>, pool: () -> List<Card>, original: (Int) -> File?, artCache: File): String? {
         close()
         val s = LoungeServer(
             host, passcodeHash, pool, original, artCache, page = { path -> page(path) }, door = UUID.randomUUID().toString(),

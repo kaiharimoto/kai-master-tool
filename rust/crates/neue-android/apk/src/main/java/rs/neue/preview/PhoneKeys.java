@@ -1,9 +1,11 @@
 package rs.neue.preview;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.os.Build;
@@ -126,6 +128,35 @@ final class PhoneKeys {
 
     static int api() {
         return Build.VERSION.SDK_INT;
+    }
+
+    /** The desk followed out of sight ({@link DeskFollow}), asked by this class as everything of the remote's is. */
+    static void follow(Context context, String title, String line) {
+        new Handler(Looper.getMainLooper()).post(() -> askNoticesOnce(context));
+        DeskFollow.follow(context, title, line);
+    }
+
+    /** Nothing is followed any more. */
+    static void letGo(Context context) {
+        DeskFollow.letGo(context);
+    }
+
+    /** What the desk asks, or that a run ended: one notification a {@code key}. */
+    static void notice(Context context, String key, String title, String line) {
+        DeskFollow.notice(context, key, title, line);
+    }
+
+    /** Notifications, asked for once (Android 13), the first time a desk is followed. It is followed whatever the answer. */
+    private static void askNoticesOnce(Context context) {
+        ComponentActivity activity = on.get();
+        if (Build.VERSION.SDK_INT < 33 || activity == null) {
+            return;
+        }
+        SharedPreferences kept = context.getSharedPreferences("neue.android", Context.MODE_PRIVATE);
+        if (!kept.getBoolean("askedNotifications", false)) {
+            kept.edit().putBoolean("askedNotifications", true).apply();
+            activity.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 0);
+        }
     }
 
     private static KeyStore store() throws GeneralSecurityException {

@@ -7,6 +7,7 @@ use common::table::{MOMENT, Table, header};
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::record::duel_results::{self, DuelResult};
 use neue_pages::builder::Form;
+use neue_pages::pages::duel::records::Records;
 use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
 
@@ -73,7 +74,7 @@ fn a_what_if_is_kept_under_an_id_of_its_own_and_marked() {
     let mut t = Table::desk();
     concede(&mut t, 0);
     t.duels(|d, app| assert!(d.save_replay(app, "")));
-    t.duels(|d, app| assert!(d.open_replay(app, &format!("r{MOMENT}"), Some(0))));
+    t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(0))));
     assert_eq!(files(&t), ["made-up.json"], "a replay on the table ends nothing");
     t.duels(|d, _| d.branch());
     assert_eq!(files(&t), ["made-up.json"], "the duel branched from stays as it ended");
@@ -179,11 +180,11 @@ fn a_duel_between_known_decks_is_a_practice_game_on_prep_once_and_undo_takes_it_
     let results = |t: &mut Table| games(t).iter().map(|g| g.result.clone()).collect::<Vec<_>>();
     assert_eq!(results(&mut t), ["L"]);
     // Still on the table when the page comes up afresh, it is not another.
-    t.duels(|d, _| d.records = neue_pages::pages::duel::records::Records::default());
+    t.duels(|d, _| d.records = Records::default());
     assert_eq!(results(&mut t), ["L"]);
     // Nor another deck's, looked at from the other chair by an app that knows nothing of it.
     t.duels(|d, app| d.swap(app));
-    t.duels(|d, _| d.records = neue_pages::pages::duel::records::Records::default());
+    t.duels(|d, _| d.records = Records::default());
     let whose = |t: &mut Table| games(t).iter().map(|g| (g.deck_id.clone(), g.result.clone())).collect::<Vec<_>>();
     assert_eq!(t.bottom(), 1);
     assert_eq!(whose(&mut t), [(Some("a".to_string()), "L".to_string())]);

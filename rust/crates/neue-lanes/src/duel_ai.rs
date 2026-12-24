@@ -427,7 +427,6 @@ fn hosted(g: &mut DuelGame, k: i64, step: &Value, cards: &dyn DuelCatalog) -> Re
         by: by.as_ref(),
         fx: &fx,
         engine: flag("engine"),
-        aside: flag("aside"),
     };
     let r = duel_host::act(g, int(step, "seat"), &actions_in(field(step, "do")), &how)?;
     *g = r.game;
@@ -436,7 +435,7 @@ fn hosted(g: &mut DuelGame, k: i64, step: &Value, cards: &dyn DuelCatalog) -> Re
     for viewer in [None, Some(0), Some(1)] {
         lines.push(lines_json(&duel_host::lines(g, from, viewer, cards)?));
     }
-    Ok(json!({ "problem": r.problem, "looked": duel_host::looked(g), "window": window, "lines": lines }))
+    Ok(json!({ "problem": r.problem, "window": window, "lines": lines }))
 }
 
 /// `duel-table`.

@@ -291,7 +291,7 @@ impl Dialog for Library {
         } else if let Some(id) = name.strip_prefix(DELETE) {
             told(app, |duels, _| duels.delete_replay(id));
         } else if let Some(id) = name.strip_prefix(WATCH)
-            && told(app, |duels, app| duels.open_replay(app, id, None))
+            && told(app, |duels, _| duels.open_replay(id, None))
         {
             return After::Closes;
         }

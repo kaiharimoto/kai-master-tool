@@ -25,7 +25,6 @@ use neue_core::duel::effects::fx_facts::FxFacts;
 use neue_core::duel::effects::fx_scribe::FactsCatalog;
 use neue_core::duel::house_rulings::{self, HouseRuling, HouseRulingBook};
 use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, DuelRecord};
-use neue_core::duel::net::duel_host;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::replay::replays::ReplayUnit;
 use neue_core::duel::replay::{past, replays};
@@ -56,6 +55,7 @@ use super::solve::Solver;
 use super::spotlight::{LINES, Spot, read_lines};
 use super::store::{CURRENT, Kept, Store};
 use super::voice::Voice;
+use super::with_ai::WithAi;
 use crate::library::now;
 use crate::shell::{App, Held};
 
@@ -145,6 +145,8 @@ pub struct Aim {
 pub(super) enum Acting {
     /// By its own hand: the dice it throws, and who it lets go first.
     Hand,
+    /// By its own hand, and it is a look at a hidden card.
+    Peek,
     /// By the app's own search, of this name.
     Engine(String),
 }
@@ -171,6 +173,8 @@ pub struct Duels {
     pub net: Net,
     /// The app's own search in Ai's seat.
     pub search: SearchSeat,
+    /// What Ai has at the table.
+    pub ai: WithAi,
     /// The move being made is Ai's.
     pub(super) acting: Option<Acting>,
     /// The seat drawn at the bottom of the table: the one acting, at one screen for two.
@@ -313,6 +317,18 @@ impl Held for Duels {
 }
 
 impl Duels {
+    /// The library, the results, the reviews and the rulings read again: a sync may have put others in their place. The duel
+    /// in play does not travel.
+    pub(crate) fn read_again(&mut self, app: &App) {
+        let fresh = Duels::make(app);
+        self.rulings = fresh.rulings;
+        self.unread.retain(|file| *file != house_rulings::PATH);
+        self.unread.extend(fresh.unread.iter().filter(|file| **file == house_rulings::PATH));
+        self.load_replays();
+        self.read_results_again();
+        self.read_reviews_again();
+    }
+
     /// A table with nothing on it.
     pub fn new(store: Store) -> Self {
         Duels {
@@ -324,6 +340,7 @@ impl Duels {
             solver: Solver::default(),
             net: Net::default(),
             search: SearchSeat::default(),
+            ai: WithAi::default(),
             acting: None,
             bottom: 0,
             selection: Vec::new(),
@@ -469,6 +486,7 @@ impl Duels {
             Err(thrown) => return self.refuse(thrown.what),
         };
         self.replay = None;
+        self.ai.forget();
         self.changed(game);
         self.origin = None;
         self.dealt();
@@ -524,17 +542,19 @@ impl Duels {
         };
         let (net, prefs) = (self.networked(), &app.settings().duel);
         // The seat Ai holds, and what it may know, while it sits here.
-        let sits = !net && (self.searched_seat(app).is_some() || acting.is_some());
+        let sits = !net && app.settings().ai.enabled && (prefs.ai_plays || acting.is_some());
         Provenance {
             by: who.to_string(),
-            ai_seat: sits.then_some(prefs.ai_seat),
+            // At one player's table the only seat is the first.
+            ai_seat: sits.then_some(if self.state().is_some_and(|s| s.solo) { 0 } else { prefs.ai_seat }),
             ai_knows: sits.then(|| prefs.ai_knowledge.clone()),
             eyes: (!net).then(|| prefs.knowledge.clone()),
             net,
             engine: match acting {
                 Some(Acting::Engine(name)) => Some(name.clone()),
-                Some(Acting::Hand) | None => None,
+                Some(Acting::Hand | Acting::Peek) | None => None,
             },
+            peek: matches!(acting, Some(Acting::Peek)),
             ..Provenance::default()
         }
     }
@@ -563,7 +583,7 @@ impl Duels {
         // Insert here takes the person's next move only, never a step of a combo.
         if let Some(at) = self.insert_after
             && !self.networked()
-            && self.playing.is_none()
+            && !self.plays_out()
             && actions.iter().any(|a| !a.social())
         {
             self.insert_after = None;
@@ -923,56 +943,23 @@ impl Duels {
         self.strip = None;
     }
 
-    /// The host's own Deck laid open at a table of two devices: they see its order and the other player does not see them look, so
-    /// the log says it, and shutting it shuffles.
-    fn searches(&self, open: Option<(i32, PileKind)>) -> bool {
-        open == Some((self.my_seat(), PileKind::Deck)) && self.hosts() && !self.left() && self.replay.is_none()
-    }
-
     /// `openPile(seat, kind)`: a pile laid open, or shut when it was.
-    pub fn open_pile(&mut self, app: &App, seat: i32, kind: PileKind) {
+    pub fn open_pile(&mut self, seat: i32, kind: PileKind) {
         if self.strip == Some((seat, kind)) {
-            self.close_strip(app);
-            return;
-        }
-        if self.searches(self.strip) {
-            self.close_strip(app);
-        }
-        self.strip = Some((seat, kind));
-        self.strip_row = 0;
-        if self.searches(self.strip) {
-            let note = action::Note { text: duel_host::LOOKS.into(), seat: Some(seat) };
-            self.act(app, &[DuelAction::Note(note)], Some(seat));
+            self.close_strip();
+        } else {
+            self.strip = Some((seat, kind));
+            self.strip_row = 0;
         }
     }
 
     /// `closeStrip()`: a Deck looked through leaves "Shuffle Deck" standing by it for a few seconds.
-    pub fn close_strip(&mut self, app: &App) {
+    pub fn close_strip(&mut self) {
         let Some((seat, kind)) = self.strip.take() else { return };
         self.pile_shut();
-        if self.searches(Some((seat, kind))) {
-            // Whatever the table waits on, what was seen is not left lying in its order.
-            self.shuffle_seen(app, seat);
-        } else if kind == PileKind::Deck {
+        if kind == PileKind::Deck {
             self.offer_shuffle = Some((seat, self.now() + SHUFFLE_OFFER_MS));
         }
-    }
-
-    /// Something else is put on the table: the host's own Deck, laid open, is shut as its cross shuts it.
-    pub(super) fn end_look(&mut self, app: &App) {
-        if self.searches(self.strip) {
-            self.close_strip(app);
-        }
-        self.strip = None;
-    }
-
-    /// "Shuffle and close" over an open Deck: shutting the host's own at a table of two shuffles it already.
-    pub(super) fn shuffle_and_close(&mut self, app: &App) {
-        if !self.searches(self.strip) {
-            self.shuffle(app, self.strip.map_or(self.bottom, |(seat, _)| seat));
-            self.strip = None;
-        }
-        self.close_strip(app);
     }
 
     /// What a moment that has passed leaves. Whether anything drawn went.

@@ -21,7 +21,6 @@ use neue_core::duel::net::hello_gate::HelloGate;
 use neue_core::duel::net::net_replay;
 use neue_core::duel::net::pair_code::{self, Table};
 use neue_core::duel::provenance::Provenance;
-use neue_core::duel::state::PileKind;
 use neue_core::kotlin;
 
 use super::duels::Duels;
@@ -377,11 +376,6 @@ impl Duels {
         self.problem = Some(words);
     }
 
-    /// Whether it is the host's side.
-    pub(super) fn hosts(&self) -> bool {
-        self.net.role == Some(Role::Host)
-    }
-
     /// `mySeat`: this player's seat at it: the host sits at 0, the guest at 1.
     pub fn my_seat(&self) -> i32 {
         self.net.room.as_ref().map_or(i32::from(self.net.guest()), |room| room.seat().unwrap_or(0))
@@ -471,7 +465,6 @@ impl Duels {
     fn host_hears(&mut self, app: &App, wire: &Wire) {
         match wire {
             Wire::Hello(hello) => self.greet(app, hello),
-            // The code comes before anything else.
             _ if !self.net.greeted => {
                 let reason = "The code is not this table's.".to_string();
                 self.net.hang_up(Some(&Wire::Rejected(Rejected { reason })));
@@ -481,7 +474,11 @@ impl Duels {
                     self.net.say(&Wire::Refused(Refused { seq: intent.seq, reason }));
                 }
             }
-            Wire::TakeBack(asked) if asked.ask => self.net.asked = Some(1),
+            Wire::TakeBack(asked) if asked.ask => {
+                if self.game.as_ref().is_some_and(|g| self.is_theirs(g)) {
+                    self.net.asked = Some(1);
+                }
+            }
             // Honoured only as the answer to the host's own ask.
             Wire::TakeBack(answer) if answer.yes => {
                 if std::mem::take(&mut self.net.host_asked) {
@@ -556,7 +553,7 @@ impl Duels {
         let actions = duel_host::resolve(&g.state, 1, g.header.seed, &intent.actions())?;
         // The guest's own move, written as the guest's: the log keeps whose seat was whose.
         let by = Provenance { by: Provenance::GUEST.to_string(), ..self.provenance(app) };
-        let next = self.host_act_on(app, g, &actions, 1, (intent.force, false), &by)?;
+        let next = self.host_act_on(app, g, &actions, 1, intent.force, &by)?;
         self.changed(next);
         self.save();
         self.send_update(app, None);
@@ -574,12 +571,12 @@ impl Duels {
         game: &DuelGame,
         actions: &[DuelAction],
         seat: i32,
-        (force, aside): (bool, bool),
+        force: bool,
         by: &Provenance,
     ) -> Result<DuelGame, String> {
         let mine = &app.settings().duel.windows;
         let windows = [Some(mine.as_str()), Some(self.net.guest_windows.as_str())];
-        let how = How { windows, force, at: self.now(), by: Some(by), aside, ..How::default() };
+        let how = How { windows, force, at: self.now(), by: Some(by), ..How::default() };
         let acted = duel_host::act(game, seat, actions, &how).map_err(|thrown| thrown.what.to_string())?;
         acted.problem.map_or(Ok(acted.game), Err)
     }
@@ -592,7 +589,7 @@ impl Duels {
         }
         let Some(g) = &self.game else { return false };
         let force = std::mem::take(&mut self.net.force_next);
-        let made = self.host_act_on(app, g, actions, seat, (force, false), &self.provenance(app));
+        let made = self.host_act_on(app, g, actions, seat, force, &self.provenance(app));
         // A move made after asking to take back the last one: the ask is over.
         if actions.iter().any(|a| !a.social()) {
             self.net.host_asked = false;
@@ -610,24 +607,6 @@ impl Duels {
                 true
             }
         }
-    }
-
-    /// The host's own Deck, looked through, shuffled: aside of the turn, so nothing that waits is answered or asked by it.
-    pub(super) fn shuffle_seen(&mut self, app: &App, seat: i32) {
-        let Some(g) = &self.game else { return };
-        match self.shuffled_aside(app, g, seat) {
-            Err(why) => self.problem = Some(why),
-            Ok(game) => {
-                self.changed(game);
-                self.save();
-                self.send_update(app, None);
-            }
-        }
-    }
-
-    fn shuffled_aside(&self, app: &App, g: &DuelGame, seat: i32) -> Result<DuelGame, String> {
-        let shuffle = DuelAction::Shuffle(action::Shuffle { seat, pile: PileKind::Deck, salt: 0 });
-        self.host_act_on(app, g, &[shuffle], seat, (false, true), &self.provenance(app))
     }
 
     /// The table as the guest's seat sees it now, with the lines it has not had.
@@ -648,14 +627,7 @@ impl Duels {
     /// `takeBack(seat)`: a seat's last move undone, when it is that seat's.
     fn take_back(&mut self, app: &App, seat: i32) {
         let Some(g) = self.game.as_ref().filter(|g| self.is_theirs(g)) else { return };
-        // The shuffle after the host's look is nobody's move: the one before it is what was asked about.
-        let mut at = g.clone();
-        let mut seen = false;
-        while duel_host::looked(&at) {
-            let Ok(before) = at.undo_move() else { break };
-            (at, seen) = (before, true);
-        }
-        if at.last_move().and_then(|e| e.seat) != Some(seat) {
+        if g.last_move().and_then(|e| e.seat) != Some(seat) {
             // Whoever asked hears why, as a guest of the Lounge does.
             let reason = "The last move is not theirs to take back".to_string();
             if seat == 0 {
@@ -665,9 +637,7 @@ impl Duels {
             }
             return;
         }
-        // And the Deck's order, which the host saw, does not come back with it.
-        let undone = at.undo_move().map_err(|thrown| thrown.what.to_string());
-        match undone.and_then(|game| if seen { self.shuffled_aside(app, &game, 0) } else { Ok(game) }) {
+        match g.undo_move() {
             Ok(game) => {
                 // Words said since the move stay, before it now: the guest is sent the log from there again.
                 self.net.sent_to = self.net.sent_to.min(game.shared_with(g));
@@ -675,7 +645,7 @@ impl Duels {
                 self.save();
                 self.send_update(app, None);
             }
-            Err(why) => self.problem = Some(why),
+            Err(thrown) => self.problem = Some(thrown.what.to_string()),
         }
     }
 

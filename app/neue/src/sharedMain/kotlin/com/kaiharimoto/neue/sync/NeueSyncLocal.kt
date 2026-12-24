@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.sync.InboundPath
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
 import com.kaiharimoto.mastertool.core.sync.SyncStore
 import com.kaiharimoto.mastertool.core.sync.SyncedDeck
@@ -20,6 +21,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.GuideArtwork
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.mastertool.core.present.record.TakePaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -70,6 +72,25 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
     var guideArt = GuideArtTransfers()
         private set
 
+    /** What was set aside as not reading ([ready]): what was agreed is of the library that had these, and no more of them. */
+    private var aside: List<String>? = null
+
+    /**
+     * Reads everything stored that may turn out not to read, before what was agreed is (`SyncMemory`): what the app shows in
+     * its place is not the person's, and against the old agreement it would go out as their edit or their deletion (B643).
+     */
+    suspend fun ready() {
+        h.deps.deckRepository.all()
+        aside = UnreadDocuments.names()
+        readable()
+    }
+
+    /** Stops the sync where something does not read and could not be kept, or was found since [ready]. */
+    private fun readable() {
+        if (UnreadDocuments.lost) throw SyncException("Something in your library does not read, and could not be set aside. Free some space, open the app again, then sync.")
+        if (aside != null && aside != UnreadDocuments.names()) throw SyncException("Something in your library does not read, and was set aside. Sync again to bring it back.")
+    }
+
     override suspend fun snapshot(): Map<String, LocalItem> {
         val out = HashMap<String, LocalItem>()
         h.deps.deckRepository.all().forEach { d ->
@@ -78,6 +99,7 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         fun noted(path: String, bytes: ByteArray) {
             out[path] = LocalItem(Sha256.hex(bytes), seen.at(path, Sha256.hex(bytes))) { bytes }
         }
+        readable()
         noted(SyncedPrefs.PATH, SyncedPrefs.extract(h.neue.prefs))
         noted(SyncedPrefs.FORMAT_PATH, SyncedPrefs.extractFormat(h.layout.preferences))
         if (h.webs.loaded) h.webs.library.webs.forEach { w ->
@@ -134,8 +156,11 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
                 val id = SyncedDeck.idOf(path) ?: return false
                 // The open deck's unsaved edits are not written under, nor its deletion taken; it is offered again.
                 if (editing(id)) return false
-                if (bytes == null) h.deps.deckRepository.delete(id)
-                else {
+                if (bytes == null) {
+                    h.deps.deckRepository.delete(id)
+                    // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
+                    withContext(Dispatchers.Main) { h.site.deletedElsewhere(id) }
+                } else {
                     val d = SyncedDeck.read(bytes) ?: return false
                     h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes)
                 }
@@ -271,6 +296,8 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         if (!root.isDirectory) return emptyList()
         return root.walkTopDown()
             .onEnter { it == root || !it.name.startsWith(".") }
+            // A folder that cannot be looked into is not an empty one: its files would read as deleted here.
+            .onFail { f, _ -> throw SyncException("A folder on this device could not be read: ${f.name}. Sync again.") }
             .filter { it.isFile && !it.name.startsWith(".") && !it.name.endsWith(".tmp") }
             .map { it.relativeTo(root).invariantSeparatorsPath }
             .filter { known(prefix + it) && keep(it) }

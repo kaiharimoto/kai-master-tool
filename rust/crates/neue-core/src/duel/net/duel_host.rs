@@ -18,7 +18,7 @@ use crate::duel::provenance::Provenance;
 use crate::duel::reach::DuelReach;
 use crate::duel::rules::{self, Outcome};
 use crate::duel::shortcuts::NO_SHORTCUTS;
-use crate::duel::state::{DuelState, PileKind, ResponseWindow};
+use crate::duel::state::{DuelState, ResponseWindow};
 use crate::duel::text::words::{self, seat_name};
 use crate::duel::verbs::DuelCatalog;
 use crate::duel::view::{DuelSight, DuelView};
@@ -43,19 +43,6 @@ pub struct How<'a> {
     pub fx: &'a [Option<FxTag>],
     /// `engine`: a move the engine made at a table on this computer; elsewhere its tags are refused.
     pub engine: bool,
-    /// `aside`: the shuffle after a look: no move of the turn's, so it waits on no window, answers none and opens none.
-    pub aside: bool,
-}
-
-/// `DuelHost.looked(game)`: whether the newest move is the shuffle that ends the host's look through their own Deck: a take-back
-/// passes over it, and the Deck is shuffled again after, so the order seen never comes back.
-#[must_use]
-pub fn looked(game: &DuelGame) -> bool {
-    let talk = |a: &DuelAction| DuelGame::is_talk(a);
-    let mut back = game.entries.get(game.floor..game.cursor).unwrap_or_default().iter().rev().map(|e| &e.action);
-    let Some(DuelAction::Shuffle(end)) = back.find(|a| !talk(a)) else { return false };
-    let said = |a: &DuelAction| matches!(a, DuelAction::Note(n) if n.text == LOOKS && n.seat == Some(end.seat));
-    end.pile == PileKind::Deck && back.take_while(|a| talk(a)).any(said)
 }
 
 fn refused(game: &DuelGame, why: String) -> Acted {
@@ -71,7 +58,7 @@ pub fn act(game: &DuelGame, seat: i32, actions: &[DuelAction], how: &How<'_>) ->
     if !how.engine && how.fx.iter().any(Option::is_some) {
         return Ok(refused(game, NO_SHORTCUTS.to_string()));
     }
-    let table_moves = !how.aside && actions.iter().any(|a| !a.social() && !matches!(a, DuelAction::Answer(_)));
+    let table_moves = actions.iter().any(|a| !a.social() && !matches!(a, DuelAction::Answer(_)));
     let window = game.state.window.as_ref();
     if let Some(w) = window.filter(|w| w.opener == seat && table_moves && !how.force) {
         let who = seat_name(&game.state, w.responder);
@@ -87,7 +74,7 @@ pub fn act(game: &DuelGame, seat: i32, actions: &[DuelAction], how: &How<'_>) ->
     }
     let other = 1_i32.wrapping_sub(seat);
     let setting = usize::try_from(other).ok().and_then(|i| how.windows.get(i).copied().flatten());
-    if !how.aside && !s.solo && duel_wire::opens(actions, setting.unwrap_or(duel_wire::OFF)) {
+    if !s.solo && duel_wire::opens(actions, setting.unwrap_or(duel_wire::OFF)) {
         s.window = Some(ResponseWindow {
             opener: seat,
             responder: other,

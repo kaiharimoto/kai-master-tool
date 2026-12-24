@@ -188,9 +188,9 @@ fn form(sheet: &Sheet<'_>) -> Node {
     let starred = |id: &str| sheet.web.is_some_and(|w| w.entry(id).is_some_and(|e| e.mine));
     let mine = sheet.mine.map_or_else(|| "None".to_string(), |d| named(d, starred(&d.entry.id)));
     let rest = vec![
-        sheet.dense(REST, "0"),
+        sheet.dense(REST, "The rest of the room, percent", "0"),
         sheet.words("% of the room, at"),
-        sheet.dense(REST_WIN, "50"),
+        sheet.dense(REST_WIN, "Match win against the rest, percent", "50"),
         sheet.words("% match win"),
     ];
     let method = METHODS.iter().position(|(method, _)| *method == e.decklist).unwrap_or(0);
@@ -200,13 +200,13 @@ fn form(sheet: &Sheet<'_>) -> Node {
     let gap = sheet.px(8.0);
     let lines = vec![
         sheet.head("Event", None),
-        sheet.field(NAME, "Regional, YCS, locals\u{2026}"),
+        sheet.field(NAME, "Event", "Regional, YCS, locals\u{2026}"),
         sheet.head("Date", Some(days.as_deref().unwrap_or("yyyy-mm-dd"))),
-        sheet.field(DATE, "2026-10-17"),
+        sheet.field(DATE, "Date", "2026-10-17"),
         sheet.head("Tier", Some("Konami's")),
         sheet.sideways("scroll:across:prep:tier", sheet.choice(tier, &TIERS, TIER)),
         sheet.head("Players", Some("expected")),
-        sheet.field(PLAYERS, "64"),
+        sheet.field(PLAYERS, "Players", "64"),
         sheet.head("The field", Some("a web on Format")),
         menu(web, WEB, "field"),
         sheet.head(
@@ -228,9 +228,9 @@ fn form(sheet: &Sheet<'_>) -> Node {
         sheet.head("Decklist", Some(required)),
         sheet.choice(Some(method), &METHODS.map(|(_, words)| words), METHOD),
         sheet.head("Decklist due", Some("as the organiser wrote it")),
-        sheet.field(DUE, "2026-10-15"),
+        sheet.field(DUE, "Decklist due", "2026-10-15"),
         sheet.head("Check-in", None),
-        sheet.field(CHECK_IN, "Saturday 9:00, closes 9:45"),
+        sheet.field(CHECK_IN, "Check-in", "Saturday 9:00, closes 9:45"),
         sheet.head("Notes", None),
         parts::notes(kit, sheet.app, NOTES, notes, "The venue, the prize support, who you are going with."),
         Node::row(
@@ -246,7 +246,7 @@ fn form(sheet: &Sheet<'_>) -> Node {
 /// "Your odds at this event" (`OddsBox`): the match win, the cut, and the next games.
 fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     let kit = sheet.kit;
-    let mut lines = vec![kit.label("Your odds at this event", false)];
+    let mut lines = vec![kit.section("Your odds at this event")];
     let Some(i) = r.interval else {
         let words = "Give the field's decks their shares on Format, and the match win to expect against it stands here \
                      with its range.";
@@ -301,14 +301,14 @@ fn readings(sheet: &Sheet<'_>) -> Option<Node> {
         return None;
     }
     read.sort_by(|a, b| kotlin::compare(&a.name, &b.name));
-    let mut lines = vec![sheet.kit.label("Readings of Ai's code \u{b7} not part of your odds", false)];
+    let mut lines = vec![sheet.kit.section("Readings of Ai's code \u{b7} not part of your odds")];
     lines.extend(read.iter().map(|r| sheet.words(&r.words())));
     Some(sheet.column(4.0, lines))
 }
 
 fn countdown(sheet: &Sheet<'_>) -> Node {
     let kit = sheet.kit;
-    let mut lines = vec![kit.label("Countdown", false)];
+    let mut lines = vec![kit.section("Countdown")];
     let milestones = prep_plan::milestones(sheet.event, &sheet.today);
     if milestones.is_empty() {
         lines.push(sheet.quiet("Give the event a date (yyyy-mm-dd) to count down to."));
@@ -330,7 +330,7 @@ fn countdown(sheet: &Sheet<'_>) -> Node {
 
 fn policy_box(sheet: &Sheet<'_>) -> Node {
     let (kit, e) = (sheet.kit, sheet.event);
-    let mut lines = vec![kit.label("What the policy means for it", false)];
+    let mut lines = vec![kit.section("What the policy means for it")];
     if e.attendance > 0 {
         let swiss = policy::swiss(e.tier, e.attendance);
         let days = if swiss.two_days() {
@@ -353,7 +353,7 @@ fn policy_box(sheet: &Sheet<'_>) -> Node {
 /// Whether the deck is ready to register (`ReadyBox`), by the rules of the event's own day.
 fn ready(sheet: &Sheet<'_>) -> Node {
     let (kit, app, e) = (sheet.kit, sheet.app, sheet.event);
-    let mut lines = vec![kit.label("Ready to register", false)];
+    let mut lines = vec![kit.section("Ready to register")];
     let Some(mine) = sheet.mine else {
         let words = "Choose your deck, and it is checked here: its legality on the day and every siding plan.";
         lines.push(sheet.quiet(words));

@@ -61,12 +61,19 @@ fn the_shipped_way_never_names_the_lab() {
         "::lab::",
         "Labs",
     ];
-    // Its module, its tick, the app that opens and shuts it, and the policy its reads go by.
+    // Its module, its tick, the app that opens and shuts it, the policy its reads go by, its windows, and what Claude at the
+    // person's desk reads of it.
     let allowed = [
         "neue-core/src/ai/mod.rs",
         "neue-pages/src/shell/mod.rs",
         "neue-app/src/main.rs",
         "neue-pages/src/tools/policy.rs",
+        "neue-pages/src/ai/hands.rs",
+        "neue-pages/src/ai/lab/mod.rs",
+        "neue-pages/src/ai/lab/pick.rs",
+        "neue-pages/src/pages/settings/lab.rs",
+        "neue-core/src/operator/operator_lock.rs",
+        "neue-core/src/operator/operator_tools.rs",
     ];
     let found = say(&names, &allowed);
     let words_alone = |name: &String| {
@@ -98,7 +105,8 @@ fn ai_can_neither_start_read_nor_grade_a_trial() {
 
 #[test]
 fn the_budget_the_pick_and_the_keep_are_the_persons_tap_alone() {
-    // Their windows come with R7: the settings' section and the pick's dialog, each to be allowed here by its name.
-    let found = say(&["set_budget(", ".keep_draft(", ".undo_draft(", "labs.pick("], &[]);
+    // The settings' section sets the budget; the World's editor keeps a draft of its own.
+    let allowed = ["neue-pages/src/pages/settings/lab.rs", "neue-pages/src/pages/world/mod.rs"];
+    let found = say(&["set_budget(", ".keep_draft(", ".undo_draft(", "labs.pick("], &allowed);
     assert!(found.is_empty(), "the person's alone, called from elsewhere: {found:?}");
 }

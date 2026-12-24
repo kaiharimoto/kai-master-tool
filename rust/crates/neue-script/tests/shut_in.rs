@@ -11,6 +11,7 @@ use common::{Library, host, library};
 use neue_core::json;
 use neue_core::world::apps::app_runner::{AppCall, AppCode, Failed};
 use neue_core::world::apps::ui_node::{PRESS, UiEvent};
+use neue_core::world::apps::ui_tree::UiTree;
 use neue_script::app::JsApp;
 use neue_script::{Ears, Host, Limits, Ran, Script, run};
 
@@ -324,4 +325,73 @@ fn the_words_of_an_error_are_cut() {
     }
     let r = bound("throw 'x'.repeat(3000)", Limits::default());
     assert_eq!(r.err, "x".repeat(3000), "one of a common length is whole");
+}
+
+/// The app `slug` with `view` as the body of its `view(s)`, drawn once.
+fn drawn(slug: &str, view: &str) -> AppCall<UiTree> {
+    let source =
+        format!("function init() {{ return {{}}; }}\nfunction view(s) {{ {view} }}\nfunction on(s, e) {{ return s; }}");
+    JsApp::default().view(&AppCode { slug: slug.to_string(), version: 1, source }, "{}", &host(library()))
+}
+
+/// What an app prints is kept out of the engine, whose memory is what is bounded: each line has its first letters alone.
+#[test]
+fn what_an_app_prints_is_kept_to_so_many_letters_a_line() {
+    let view = format!(
+        "{BIG} var t = big('\u{4e16}', 1000000); for (var i = 0; i < 200; i++) print(i, t); return ui.text('x');"
+    );
+    let AppCall::Ok { printed, .. } = drawn("loud", &view) else { panic!("it did not run") };
+    assert_eq!(printed.len(), 200);
+    assert!(
+        printed.iter().all(|line| (19_990..=20_000).contains(&line.len())),
+        "{:?}",
+        printed.first().map(String::len)
+    );
+    assert!(printed[7].starts_with("7 \u{4e16}") && printed[7].ends_with('\u{4e16}'), "no letter is cut in two");
+    // One line of many long words is no more than that either, and takes no time to say.
+    let began = Instant::now();
+    let view =
+        format!("{BIG} var l = new Array(8).fill(big('x', 4000000)); print.apply(null, l); return ui.text('x');");
+    let AppCall::Ok { printed, .. } = drawn("wide", &view) else { panic!("it did not run") };
+    assert_eq!(printed.iter().map(String::len).collect::<Vec<_>>(), [20_000]);
+    assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
+    let AppCall::Ok { printed, .. } = drawn("few", "print('a', 1, null, ''); return ui.text('x');") else { panic!() };
+    assert_eq!(printed, ["a 1 null "]);
+}
+
+#[test]
+fn a_script_prints_no_more_at_once_than_the_door_takes() {
+    let began = Instant::now();
+    let r = bound(
+        &format!("{BIG} print.apply(null, new Array(8).fill(big('x', 4000000))); print('after')"),
+        Limits::default(),
+    );
+    assert!(r.ok && r.cut, "{}", r.err);
+    assert_eq!(r.out, "after\n");
+    assert!(began.elapsed() < Duration::from_secs(10), "{:?}", began.elapsed());
+}
+
+/// A screen far past what is drawn is refused before it is copied out of the engine or read.
+#[test]
+fn a_screen_far_too_large_is_refused_before_it_is_read() {
+    let many = "var row = new Array(1000).fill(0); return { t: 'col', c: new Array(20000).fill(row) };";
+    let why = failed(drawn("many", many));
+    assert_eq!(why.error, "the screen is more than 16 MB. Show less at once.");
+    let parts = "return { t: 'col', c: new Array(1000001).fill(0) };";
+    assert_eq!(failed(drawn("parts", parts)).error, "the screen is more than 1000 thousand parts. Show less at once.");
+    let state = format!("{BIG} return {{ t: big('x', 30000000) }};");
+    let why = failed(JsApp::default().on(&app("state", &state), "{}", &press(), &host(library())));
+    assert!(why.error.starts_with("the state would be 29296 KB;"), "{}", why.error);
+    assert!(matches!(drawn("fits", "return { t: 'col', c: new Array(900000).fill(0) };"), AppCall::Ok { .. }));
+}
+/// A board is kept out of the engine until the run is over, so what all of them hold is bounded and not each alone.
+#[test]
+fn the_boards_of_a_run_hold_so_much_together() {
+    let code = "var t = big('x', 10 * 1024 * 1024), said = 'all'; for (var i = 0; i < 6; i++) { \
+        try { ygo.show.table({ columns: ['a'], rows: [[t]] }) } catch (e) { said = i + ' ' + e.message; break } } \
+        ygo.show.stat({ value: '1', label: 'small' }); said";
+    let r = bound(&format!("{BIG} {code}"), Limits::default());
+    let words = "4 ygo: the boards of a run hold at most 48 MB together. Show less.";
+    assert_eq!((r.value.as_deref(), r.err.as_str()), (Some(words), ""));
+    assert_eq!(r.shown.len(), 5, "a small one still has room");
 }

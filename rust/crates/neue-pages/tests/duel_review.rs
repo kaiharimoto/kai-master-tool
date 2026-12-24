@@ -34,7 +34,7 @@ fn on_disk(t: &Table) -> ReviewBook {
 /// The replay kept and on the table, standing at its end.
 fn watched(t: &mut Table) {
     t.duels(|d, app| assert!(d.save_replay(app, "Reviewed")));
-    t.duels(|d, app| assert!(d.open_replay(app, &format!("r{MOMENT}"), Some(usize::MAX))));
+    t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(usize::MAX))));
 }
 
 /// A turn ended at once on the ladder's cards. The end is among the ways the search weighs where nothing in the hand would be
@@ -111,7 +111,7 @@ fn a_review_stopped_is_kept_as_far_as_it_went_and_leaving_the_page_stops_it() {
     assert!(t.window.mentions("Reviewed: nothing judged"), "{:?}", t.window.said());
     t.key("escape");
     std::fs::remove_file(book_file(&t)).expect("removed");
-    t.duels(|d, app| d.open_replay(app, &format!("r{MOMENT}"), None));
+    t.duels(|d, _| d.open_replay(&format!("r{MOMENT}"), None));
     t.click("duel:replay:review");
     t.window.go(PageId::Decks);
     let begun = std::time::Instant::now();
@@ -263,7 +263,7 @@ fn a_review_that_cannot_be_read_is_left_and_not_made_again_over_it() {
     hands.app.folder = folder;
     t.window.hands = hands;
     t.window.go(PageId::Duel);
-    t.duels(|d, app| assert!(d.open_replay(app, &format!("r{MOMENT}"), None)));
+    t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), None)));
     t.click("duel:replay:review");
     assert!(t.note().contains("cannot be read by this version"), "{}", t.note());
     assert!(!t.duel().reviewing());
@@ -400,7 +400,7 @@ fn a_review_says_what_it_was_made_of() {
     neue_pages::field::load(&mut t.window.hands.app);
     t.window.go(PageId::Duel);
     t.duels(|d, _| d.clock = || MOMENT + 5);
-    t.duels(|d, app| assert!(d.open_replay(app, &format!("r{MOMENT}"), Some(usize::MAX))));
+    t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), Some(usize::MAX))));
     assert!(t.window.says("Review again"), "{:?}", t.window.said());
     t.click("duel:replay:review");
     let begun = t.window.said().iter().any(|w| w == "Reviewing");
@@ -564,16 +564,16 @@ fn each_replay_has_a_review_of_its_own() {
     );
     std::fs::write(book_file(&t).with_file_name("two.json"), book).expect("written");
     t.duels(|d, _| d.reviews = neue_pages::pages::duel::reviews::Reviews::default());
-    t.duels(|d, app| assert!(d.open_replay(app, &format!("r{MOMENT}"), None)));
+    t.duels(|d, _| assert!(d.open_replay(&format!("r{MOMENT}"), None)));
     assert!(t.window.says("Teach Ai 2"));
-    t.duels(|d, app| assert!(d.open_replay(app, "two", None)));
+    t.duels(|d, _| assert!(d.open_replay("two", None)));
     assert!(t.window.says("Teach Ai 1"), "{:?}", t.window.said());
     // One never reviewed is not said to be edited since.
     std::fs::copy(replays.join("two.json"), replays.join("three.json")).expect("copied");
-    t.duels(|d, app| assert!(d.open_replay(app, "three", None)));
+    t.duels(|d, _| assert!(d.open_replay("three", None)));
     assert!(t.window.says("Review") && fresh(&t));
     t.click("duel:replay:review");
-    t.duels(|d, app| assert!(d.open_replay(app, "two", None)));
+    t.duels(|d, _| assert!(d.open_replay("two", None)));
     if t.duel().reviewing() {
         assert!(!t.window.says("Reviewing"), "the review under way is the other's");
     }

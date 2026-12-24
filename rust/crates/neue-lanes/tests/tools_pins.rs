@@ -14,20 +14,7 @@ use neue_parity::sha256_hex;
 const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
-///
-/// The prior a playbook's series may be played with comes with Ai's code (`PlaybookSeries`' `priorOf`, R6.7d), and the table's
-/// "What the search scores on the puzzles" (`AiEval`) with the window that shows it.
-///
-/// `openPair` of the lab's comes with the dialog it is opened from (R7).
-///
-/// `BookWrite` in the last two, a guide's text before and after for the review of a crew's write, comes with the crews (R6.7d).
 const PINS: &[(&str, &str, &str)] = &[
-    (
-        "tools::brained (state, search, read)",
-        "AiBrainTools.kt",
-        "dafb9ac666ab2aad585311d57abb62c0c8320aa79f6d8135070a53b637dd75c9",
-    ),
-    ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
     ("tools (policy, mod)", "AiHost.kt", "c9fb596ed9641aeb26638028d979b05e4ef91b39204727cefda5dbca258639c4"),
     (
         "tools (decks, edits, settings)",
@@ -35,34 +22,25 @@ const PINS: &[(&str, &str, &str)] = &[
         "a673c6ceab2597dc5eb1c8a9db59219626aeec725eab757bc151b873bb321f52",
     ),
     ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
+    ("study::shelf", "course/ReplayShelf.kt", "76646b7c58c7012b623d59074920ad03f36cc67a4a3836ec4ab28d61a53aafab"),
     (
-        "tools::learn, but playbook_check",
-        "AiLearn.kt",
-        "d229201c77077ffc3d18815464e1154d50a015f2480eabcc22a7fce209dd6218",
-    ),
-    (
-        "tools::learn (Shelf), study::shelf",
-        "course/ReplayShelf.kt",
-        "84ff549b49991a1faaf54ffc74b21090ea8e88e91a0e14bc22ad9f208901a249",
-    ),
-    (
-        "study (engine, run, watch, tools, mod)",
+        "study (engine, run, watch, tools, mod), tools::courses",
         "course/CourseStudies.kt",
-        "e157ebef93fa53cdd0e019955d17869f9c80912ef743801e03ebd88464675617",
+        "bc7ce3fde86a5a634aebe036d6cae6c2c949c0c359bfa6e63dffb992ffe0411c",
     ),
     ("study::step (Its)", "course/StudyRun.kt", "cfa205cb428e751e1a6048d01e31d4d86d156328b90b2f25f02ebd3d5f2a02c9"),
     ("study::step", "course/StudyStep.kt", "7a630da15c185def135fea2ada18779a694e46513035c3729896d3689932c821"),
     ("study::monitor", "course/StudyMonitor.kt", "3f67a10c2d4205233349b711bd33eff9bc2468f23a3012ad12e2d0f3ab0ae52d"),
-    ("study::exams", "course/CourseExams.kt", "fed03c6af6e6579649e77b30b10dfa084b68451c9909f3d8accc57a32d70140f"),
+    ("study::exams", "course/CourseExams.kt", "518da3220cf7b4d022779ec6c7d879f10525ddf1a7e2b539ae983c32c15bc326"),
     ("study::shelf (play)", "course/ReplayPlay.kt", "249d54ea2a7b9252d4d285655ca460762f7be0d292e0fb9ecb0eb148dfbf0714"),
     (
         "lab (mod, bench, files, judged, guide), run::Walk",
         "lab/Labs.kt",
-        "9d757b54ebdf41a53ed536cda6c778576c069eed7659a8b470b5f6bfa4772ace",
+        "2c13e2530e19ce9a78d8a42697c1949c60712dfa4dba883ef63118b54822050f",
     ),
     ("lab::run", "lab/LabRun.kt", "2e13870522c4eb6b371d88ce73fefd03d7a7a0e956c6534d09c51b5e4dc31fed"),
     ("lab::host", "lab/LabHost.kt", "c8aa8d61c95e1f9b173395c0ff14c8c6faa2d0eeafc2ef65268d73460dc9a9e4"),
-    ("neue-ai scores", "AiEval.kt", "b1508c58017613ba7d675961a4bedb077fd64d4d6420cd6d972f7fba10616b8e"),
+    ("neue-ai scores", "AiEval.kt", "c90fb43bc9f82bd63651b2302dfcdeb0ca0146c85d89018b3dd6e5590900c496"),
     ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
     ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
     ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
@@ -111,9 +89,45 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiBanlist.kt",
         "25b52f1a2d502c3fd45f775a03c22e11a05905a10c7a964d2527482988726f56",
     ),
-    ("tools::prep", "AiPrep.kt", "d252e94fb9cd521df96a61751c6d42117a63880bf40ba8e0b48a630f6f70511c"),
+    ("tools::prep", "AiPrep.kt", "007a0eb01fa6ad065b5ab1e33e87f68e2d984d16addb537245ddda67dc5577d3"),
     ("tools::predict", "AiPredict.kt", "0d7e10ecc55ec15dfbf340b7e0a72cc7cf213030a214230f89405ec0bbf545bc"),
     ("tools::shootout", "AiShootout.kt", "4785f1045b4eaf76e870fdc8579a031e7d3406745a1842472c0945143e1c67fd"),
+    ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
+    ("tools::world", "AiWorld.kt", "822b54432eed19ffad8cf900858a3d510949fefa78d4c87e19d6a86746072cb4"),
+    (
+        "tools::world (world_open, world_read; world_app is R7.6c's)",
+        "AiWorldApps.kt",
+        "c2a6226fd8472103d214d85dccb645e99d28904ae6ac24143943c3a9db7013e7",
+    ),
+    (
+        "tools::world (what is on the desktop)",
+        "../world/apps/DeskWords.kt",
+        "a3d6d7ceb902c7aaa7fe8ed5e7616d0e2e436d3a9c2c2a45bec0d07ac102906d",
+    ),
+    ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
+    ("tools::roles", "AiCodeTools.kt", "0bb9e81ad6045622d3935fd9c6f3a0f34087eb37dd492f67291c13845c2bc596"),
+    ("tools::roles", "crew/AiCrewTools.kt", "f54b438ded1f175c325e6031df087dd8b3dfcfb0296b691c34dc25a56dfa5903"),
+    ("tools::duel", "AiDuel.kt", "7f74c114fef1f47ca9bd3b54ae27892173783efdcc634c41a6da93d5c6f207c3"),
+    (
+        "tools::brain, tools::brains, tools::measure",
+        "AiBrainTools.kt",
+        "dafb9ac666ab2aad585311d57abb62c0c8320aa79f6d8135070a53b637dd75c9",
+    ),
+    (
+        "tools::learn, playbooks (save)",
+        "AiLearn.kt",
+        "d229201c77077ffc3d18815464e1154d50a015f2480eabcc22a7fce209dd6218",
+    ),
+    (
+        "tools::learn (replays)",
+        "course/ReplayShelf.kt",
+        "76646b7c58c7012b623d59074920ad03f36cc67a4a3836ec4ab28d61a53aafab",
+    ),
+    (
+        "tools::duel_words",
+        "core/duel/search/SearchVersion.kt",
+        "9c1f484cb5cb87ec1841d490ae323b8ca126e5cda8b9a0361c5849d67c07df5f",
+    ),
     ("tools::meta", "AiMeta.kt", "5ccf03572864e3d2b59b4766784f9405f1df3e536b452e34ec971545eba800d3"),
     (
         "tools::past",

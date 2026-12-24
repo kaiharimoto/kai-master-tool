@@ -31,7 +31,7 @@ pub(super) struct Pressing {
 pub(super) type Chord<'a> = (&'a str, bool, bool, bool);
 
 impl Shell {
-    /// The field that has the keys handed to `change`: the palette's, the newest dialog's or the page's.
+    /// The field that has the keys handed to `change`: the palette's, the newest dialog's, Ai's panel's or the page's.
     fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
         if let Some(open) = &mut app.palette {
             change(&mut open.field);
@@ -39,6 +39,9 @@ impl Shell {
         }
         if let Some(had) = app.with_dialog(|dialog, _| (After::Stays, dialog.edits(change))) {
             return had;
+        }
+        if crate::ai::hands::edits(app, change) {
+            return true;
         }
         self.shown_mut().edits(app, change)
     }
@@ -99,6 +102,21 @@ impl Shell {
         })?
     }
 
+    /// The keys given to the field called `name` by a press. One that had them already is the same field: what was typed in it
+    /// may still be taken back, though its page begins it anew.
+    pub(super) fn give_keys(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+        let mut was = None;
+        // The caret of a long text may stand where nothing is laid out: the page says whose keys they are.
+        if drawn.placed.caret_inside(name) || !app.covered() && self.shown_mut().typing() == Some(name) {
+            self.edits(app, &mut |field| was = Some(field.clone()));
+        }
+        let outcome = self.choose(app, drawn, name);
+        if let Some(was) = was {
+            self.edits(app, &mut |field| field.goes_on_from(was.clone()));
+        }
+        outcome
+    }
+
     /// The pointer moved with the button held since a press in a field: its words chosen as far as `at`. Whether there was one.
     pub(super) fn drag_field(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<Outcome> {
         let pressing = self.pressing.as_ref().filter(|p| p.held)?;
@@ -144,7 +162,7 @@ impl Shell {
                     field.moved(name, words, shift);
                 })
                 .then(Outcome::done),
-            "up" | "down" if self.many_lines() && !app.covered() && !ctrl => {
+            "up" | "down" if (self.many_lines() || crate::ai::hands::in_the_box(app)) && !app.covered() && !ctrl => {
                 let [x, y, wide, tall] = drawn.placed.caret_place()?;
                 let y = if name == "up" { y - tall / 2.0 } else { y + tall * 1.5 };
                 let field = drawn.placed.caret_name()?;
@@ -176,7 +194,8 @@ impl Shell {
                 *key = ("delete", false, false, false);
                 None
             }
-            "v" if ctrl && !shift => self.edits(app, &mut |_| ()).then(|| {
+            // The Builder's search has no caret to move, and is pasted into all the same.
+            "v" if ctrl && !shift => (self.edits(app, &mut |_| ()) || self.field(app).is_some()).then(|| {
                 app.asked.push(Ask::PasteWords);
                 Outcome::done()
             }),
@@ -228,9 +247,14 @@ pub enum Pasting {
 impl Pasting {
     /// As the window is told of it.
     pub fn input(&self) -> Input<'_> {
+        self.input_with(false)
+    }
+
+    /// The same where Enter sends what is written, and only with Shift begins another line.
+    pub fn input_with(&self, shift: bool) -> Input<'_> {
         match self {
             Pasting::Words(words) => Input::Typed(words),
-            Pasting::Enter => Input::Key("enter", false, false, false),
+            Pasting::Enter => Input::Key("enter", false, shift, false),
         }
     }
 }

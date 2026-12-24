@@ -74,8 +74,8 @@ interface TableNet {
     /** A guest's moves, sent to the host; false when they could not be. */
     fun ask(actions: List<DuelAction>): Boolean
 
-    /** The host's own moves at a networked table; [aside], the shuffle after a look (`DuelHost.act`). */
-    fun hostAct(actions: List<DuelAction>, seat: Int, aside: Boolean = false): Boolean
+    /** The host's own moves at a networked table. */
+    fun hostAct(actions: List<DuelAction>, seat: Int): Boolean
 
     /** Asks the other player to let this one take back its last move. */
     fun askTakeBack()
@@ -101,6 +101,6 @@ class OfflineNet(private val problem: (String) -> Unit = {}) : TableNet {
     override fun answerTakeBack(yes: Boolean) = Unit
     override fun leave() = Unit
     override fun ask(actions: List<DuelAction>): Boolean = false
-    override fun hostAct(actions: List<DuelAction>, seat: Int, aside: Boolean): Boolean = false
+    override fun hostAct(actions: List<DuelAction>, seat: Int): Boolean = false
     override fun askTakeBack() = Unit
 }

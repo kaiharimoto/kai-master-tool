@@ -238,8 +238,9 @@ impl Swarm for Campaigns {
         self.does(("class", campaign, class, op))
     }
 
-    fn go(&self, campaign: &str, to: Go) {
+    fn go(&self, campaign: &str, to: Go) -> Result<(), String> {
         self.does(("go", campaign, to));
+        Ok(())
     }
 }
 

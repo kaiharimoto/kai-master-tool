@@ -132,7 +132,10 @@ fn command(kit: &Kit, short: bool) -> Node {
     }
     Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![
         Modifier::HeightIn(kit.line(), INFINITY),
-        Modifier::Press(Press::new(COMMAND).caption("Type a command")),
+        Modifier::Press(Press {
+            label: Some("Type a command".into()),
+            ..Press::new(COMMAND).caption("Type a command")
+        }),
     ])
 }
 
@@ -197,7 +200,7 @@ fn missing(key: &str, label: &str, what: &'static str) -> Row {
 /// Whose cards a watcher of a room looks at.
 fn sights(duels: &Duels) -> Vec<Row> {
     let row = |(i, (words, _)): (usize, &(&str, &[i32]))| {
-        let watches = move |app: &mut App| app.with(|duels: &mut Duels, _| duels.watches(i));
+        let watches = move |app: &mut App| app.with(|duels: &mut Duels, _| duels.sees_as(i));
         Row::new(format!("sight{i}"), *words, watches).chosen(duels.watch_sight() == i)
     };
     if duels.watching() { super::room::SIGHTS.iter().enumerate().map(row).collect() } else { Vec::new() }

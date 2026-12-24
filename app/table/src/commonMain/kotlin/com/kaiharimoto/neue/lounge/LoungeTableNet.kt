@@ -76,7 +76,7 @@ class LoungeTableNet(
         return true
     }
 
-    override fun hostAct(actions: List<DuelAction>, seat: Int, aside: Boolean): Boolean = ask(actions)
+    override fun hostAct(actions: List<DuelAction>, seat: Int): Boolean = ask(actions)
 
     override fun askTakeBack() {
         if (seat == null) return

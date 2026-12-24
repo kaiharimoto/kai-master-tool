@@ -353,12 +353,10 @@ class Duels(val store: DuelStore) {
     }
 
     /** A span of the log kept as one of a deck's combos. */
-    fun saveSpan(deckId: String, name: String, needs: List<String>, steps: List<String>, done: (String) -> Unit) {
+    fun saveSpan(deckId: String, name: String, needs: List<String>, steps: List<String>, refused: (String) -> Unit = {}, done: (String) -> Unit) {
         scope.launch {
-            val book = combos(deckId)
             val combo = Combo("c${now()}", name, deckId, needs, steps, created = now())
-            saveCombos(deckId, book.copy(combos = book.combos + combo))
-            done(name)
+            if (changeCombos(deckId) { it.copy(combos = it.combos + combo) } == null) refused(DuelCombos.HELD) else done(name)
         }
     }
     var catalog: DuelCatalog = DuelCatalog.NONE
@@ -822,19 +820,11 @@ class Duels(val store: DuelStore) {
         strip = null
     }
 
-    /**
-     * The host's own Deck laid open at a table of two devices: they see its order and the other player does not see them look,
-     * so the log says it, and shutting it shuffles.
-     */
-    private fun searches(open: Pair<Int, PileKind>?): Boolean =
-        open == network.mySeat to PileKind.DECK && network.role == NetRole.HOST && !network.left && replayer.replay == null
-
     fun openPile(seat: Int, kind: PileKind) {
-        if (strip == seat to kind) { closeStrip(); return }
-        if (searches(strip)) closeStrip()
-        strip = seat to kind
-        stripRow = 0
-        if (searches(strip)) act(DuelAction.Note(DuelHost.LOOKS, seat), seat)
+        if (strip == seat to kind) closeStrip() else {
+            strip = seat to kind
+            stripRow = 0
+        }
     }
 
     /**
@@ -847,23 +837,7 @@ class Duels(val store: DuelStore) {
         strip = null
         // A card focused in the pile: the focus goes back to the pile, shut (1.0.87).
         focusPart.pileShut()
-        if (searches(open)) {
-            // Whatever the table waits on, what was seen is not left lying in its order.
-            network.hostAct(listOf(DuelAction.Shuffle(open.first, PileKind.DECK)), open.first, aside = true)
-        } else if (open.second == PileKind.DECK) offerShuffle = open.first to now() + SHUFFLE_OFFER_MS
-    }
-
-    /** Something else is put on the table: the host's own Deck, laid open, is shut as its ✕ shuts it. */
-    fun endLook() {
-        if (searches(strip)) closeStrip()
-        strip = null
-    }
-
-    /** "Shuffle and close" over an open Deck: shutting the host's own at a table of two shuffles it already. */
-    fun shuffleAndClose(seat: Int) {
-        if (searches(strip)) { closeStrip(); return }
-        act(DuelAction.Shuffle(seat, PileKind.DECK), seat)
-        strip = null
+        if (open.second == PileKind.DECK) offerShuffle = open.first to now() + SHUFFLE_OFFER_MS
     }
 
     private var saveJob: Job? = null
@@ -950,7 +924,7 @@ class Duels(val store: DuelStore) {
     fun deckOf(seat: Int): String? = combosPart.deckOf(seat)
     suspend fun combos(deckId: String): ComboBook = combosPart.combos(deckId)
     fun combosNow(deckId: String): ComboBook = combosPart.combosNow(deckId)
-    suspend fun saveCombos(deckId: String, book: ComboBook) = combosPart.saveCombos(deckId, book)
+    suspend fun changeCombos(deckId: String, change: (ComboBook) -> ComboBook): ComboBook? = combosPart.changeCombos(deckId, change)
     suspend fun playOut(steps: List<String>, seat: Int, paceMs: Long, viewer: Int? = seat, guard: Boolean = false): PlayReport =
         combosPart.playOut(steps, seat, paceMs, viewer, guard)
 

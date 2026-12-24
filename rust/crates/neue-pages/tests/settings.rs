@@ -282,23 +282,18 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let mut window = desk();
     let absent = "Not in this version yet. The app you have now has it.";
     let said = |window: &Window| window.said().iter().filter(|said| *said == absent).count();
-    let whole = [
-        (SettingsTopic::Connections, 4),
-        (SettingsTopic::Permissions, 3),
-        (SettingsTopic::Teaching, 7),
-        (SettingsTopic::Memory, 7),
-        (SettingsTopic::Runs, 11),
-        (SettingsTopic::Sync, 1),
-        (SettingsTopic::Operator, 11),
-        (SettingsTopic::Site, 4),
-    ];
+    let whole = [(SettingsTopic::Connections, 4), (SettingsTopic::Permissions, 3), (SettingsTopic::Operator, 11)];
     for (topic, many) in whole {
         turn(&mut window, topic);
         assert_eq!((said(&window), pressable(&window)), (many, Vec::new()), "{}", topic.title());
     }
     let partly = [
-        (SettingsTopic::CardTreatment, 1),
-        (SettingsTopic::Navigation, 1),
+        // Its Heavy Swarm is here, and so is the harness lab; the seminars, but for what their voice needs.
+        (SettingsTopic::Teaching, 5),
+        (SettingsTopic::Memory, 6),
+        (SettingsTopic::Runs, 8),
+        (SettingsTopic::CardTreatment, 0),
+        (SettingsTopic::Navigation, 0),
         (SettingsTopic::Offline, 1),
         // What Ai may spend at the rooms' tables stands below the window's foot.
         (SettingsTopic::Lounge, 0),
@@ -407,13 +402,25 @@ fn a_look_is_worn_the_moment_it_is_chosen() {
 fn every_choice_of_words_changes_its_own_setting_alone() {
     type Change = fn(&mut NeuePreferences);
     let mut window = desk();
-    let choices: [(SettingsTopic, &str, Change, &str, &str); 11] = [
+    let choices: [(SettingsTopic, &str, Change, &str, &str); 17] = [
         (SettingsTopic::Display, "settings:contrast:1", |s| s.contrast = "high".into(), "High", "Standard"),
         (SettingsTopic::Display, "settings:contrast:0", |s| s.contrast = "standard".into(), "Standard", "High"),
         (SettingsTopic::CardTreatment, "settings:foil:0", |s| s.foil = "holo".into(), "Holographic", "Classic"),
         (SettingsTopic::CardTreatment, "settings:foil:2", |s| s.foil = "off".into(), "Off", "Holographic"),
+        (SettingsTopic::CardTreatment, "settings:foil:1", |s| s.foil = "classic".into(), "Classic", "Holographic"),
+        (
+            SettingsTopic::CardTreatment,
+            "settings:names:1",
+            |s| s.foil_names = "outline".into(),
+            "Foil, outlined",
+            "Foil",
+        ),
+        (SettingsTopic::CardTreatment, "settings:names:2", |s| s.foil_names = "printed".into(), "Printed", "Foil"),
+        (SettingsTopic::CardTreatment, "settings:names:0", |s| s.foil_names = "foil".into(), "Foil", "Printed"),
         (SettingsTopic::Navigation, "settings:pinned:1", |s| s.rail_pinned = true, "Pinned", "Auto-hide"),
         (SettingsTopic::Navigation, "settings:pinned:0", |s| s.rail_pinned = false, "Auto-hide", "Pinned"),
+        (SettingsTopic::Navigation, "settings:zen:on", |s| s.auto_zen = true, "On", "Off"),
+        (SettingsTopic::Navigation, "settings:zen:off", |s| s.auto_zen = false, "Off", "On"),
         (SettingsTopic::Pictures, "settings:shot:1", |s| s.shot_style = "list".into(), "List", "Picture"),
         (SettingsTopic::Pictures, "settings:shot:0", |s| s.shot_style = "picture".into(), "Picture", "List"),
         (SettingsTopic::CardTreatment, "settings:marks:on", |s| s.limit_marks = true, "On", "Off"),
@@ -480,18 +487,6 @@ fn a_switch_is_its_two_words_on_a_desk_and_its_whole_row_under_a_finger() {
     assert!(window.hands.app.settings().foil_tilt);
     window.tap("settings:tilt:off");
     assert!(!window.hands.app.settings().foil_tilt && !window.hands.app.settings().limit_marks);
-}
-
-#[test]
-fn a_choice_that_is_not_here_says_why_and_is_not_made() {
-    let mut window = desk();
-    turn(&mut window, SettingsTopic::CardTreatment);
-    assert_eq!(window.why_not("settings:foil:1").as_deref(), Some("Not in this version yet"));
-    let was = window.hands.app.settings().clone();
-    assert_eq!(chosen(&mut window, "settings:foil:1"), was);
-    window.point(window.at("settings:foil:1"));
-    let caption = window.hands.shell.caption(&window.hands.app).map(|caption| caption.words.clone());
-    assert_eq!(caption.as_deref(), Some("Not in this version yet"), "said beside the pointer");
 }
 
 #[test]
@@ -707,7 +702,7 @@ fn the_diagnostics_file_is_gathered_said_and_handed_over() {
         let mut one = zip.by_index(at).expect("an entry");
         let mut text = String::new();
         std::io::Read::read_to_string(&mut one, &mut text).expect("words");
-        texts.push((one.name().to_string(), text));
+        texts.push((one.name().expect("a name").into_owned(), text));
     }
     let names: Vec<&str> = texts.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["about.txt", "logs/neue.log", "traces/2026-12-21.jsonl"]);
@@ -1148,4 +1143,19 @@ fn the_words_of_a_key_are_the_keys_own() {
         key(DeskAction::ZoomOut)
     );
     assert!(window.says(&help), "{:?}", window.said());
+}
+
+#[test]
+fn material_s_motion_is_a_switch_of_its_own_and_no_other_look_s() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Display);
+    assert!(!rows(&window).contains(&"Motion".to_string()));
+    window.hands.app.update_settings(|s| s.look = Some("material".into()));
+    window.hands.lay_out();
+    assert!(rows(&window).contains(&"Motion".to_string()));
+    assert!(window.hands.app.settings().material_motion, "it moves until the person says");
+    for (name, on) in [("settings:motion:off", false), ("settings:motion:on", true)] {
+        let expected = with(window.hands.app.settings(), |s| s.material_motion = on);
+        assert_eq!(chosen(&mut window, name), expected);
+    }
 }

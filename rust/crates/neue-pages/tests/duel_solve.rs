@@ -85,7 +85,7 @@ fn it_is_asked_from_the_menu_and_from_a_replays_step() {
     assert!(!t.window.says("Solve this turn") && t.duel().solver.found.is_none());
     t.duels(|d, app| assert!(d.save_replay(app, "Bench")));
     let id = format!("r{}", common::table::MOMENT);
-    t.duels(|d, app| assert!(d.open_replay(app, &id, Some(0))));
+    t.duels(|d, _| assert!(d.open_replay(&id, Some(0))));
     assert_eq!(
         t.window.why_not("duel:replay:solve").as_deref(),
         Some("A turn is solved from a Main Phase: it is the Draw Phase.")

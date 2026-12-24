@@ -58,12 +58,24 @@ pub trait Crews {
     fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>>;
     /// `reviews.snapshot`: the files a write may change, as they are.
     fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Before;
-    /// `reviews.outsideOf`: what a task read from outside the app, or was handed by one that had.
-    fn outside_of(&self, crew: &str, task: &str) -> Vec<String>;
+    /// `reviews.outsideOf`: what a task read from outside the app, and what it was handed by those that did.
+    fn outside_of(&self, app: &App, crew: &str, task: &str) -> Vec<String>;
     /// `reviews.taint`, `inherit` and `launder`, as a tool that answered calls for ([`Read`]).
     fn read(&mut self, crew: &str, task: &str, read: &Read);
     /// `reviews.wrote` and `wroteRoot`: a write with its undo, for the review; by an agent, or by the crew's root.
-    fn wrote(&mut self, app: &App, by: Wrote<'_>, tool: &str, summary: &str, before: &Before);
+    fn wrote(&mut self, app: &App, by: Wrote<'_>, tool: &str, summary: &str, before: &Before, book: Option<&BookWrite>);
+}
+
+/// What one call of `reader_guide` wrote (`BookWrite`), for the review: the book as it read it and as it left it, and the deck the
+/// call was judged on, so that a deck opened meanwhile never becomes the one written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BookWrite {
+    /// The deck.
+    pub deck: String,
+    /// The book as it was read; none where there was none.
+    pub before: Option<String>,
+    /// The book as it was left; none while nothing is written.
+    pub after: Option<String>,
 }
 
 /// Who wrote.
@@ -113,11 +125,11 @@ impl Crews for NoCrews {
         Vec::new()
     }
 
-    fn outside_of(&self, _: &str, _: &str) -> Vec<String> {
+    fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
         Vec::new()
     }
 
     fn read(&mut self, _: &str, _: &str, _: &Read) {}
 
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before) {}
+    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
 }

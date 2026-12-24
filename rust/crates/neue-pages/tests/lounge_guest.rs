@@ -20,7 +20,7 @@ use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
-use neue_pages::lounge::center::{self, PASSCODE};
+use neue_pages::lounge::center::{self, Center, PASSCODE};
 use neue_pages::lounge::client::Client;
 use neue_pages::lounge::guest::{self, Answer, Asks, Guest, NICK, Screen, TOKEN};
 use neue_pages::pages::duel::duels::Duels;
@@ -373,15 +373,120 @@ fn a_browser_that_was_here_before_needs_no_name() {
     let mut again = Browser::open(&door, DESK.0, DESK.1, DESK.2, kept);
     again.runs(&mut t);
     assert_eq!(again.client().member().unwrap().nick, "Mira");
-    // A token nobody knows any more, and no name beside it: a name is asked for, and the token let go of.
+    // A token nobody knows any more, and no name beside it: a name is asked for, and another token given for it.
     let kept = HashMap::from([(TOKEN, "f".repeat(32))]);
     let mut stranger = Browser::open(&door, DESK.0, DESK.1, DESK.2, kept);
     stranger.runs(&mut t);
-    assert!(stranger.says("Your name here") && !stranger.kept.contains_key(TOKEN), "{:?}", stranger.said());
+    assert!(stranger.says("Your name here") && stranger.kept[TOKEN] == "f".repeat(32), "{:?}", stranger.said());
     stranger.types("Lee");
     stranger.click("guest:join");
     stranger.runs(&mut t);
     assert_eq!(stranger.client().member().unwrap().nick, "Lee");
+    assert_ne!(stranger.kept[TOKEN], "f".repeat(32));
+}
+
+/// Away until no place is held, and the name taken meanwhile: another name, and the same decks.
+#[test]
+fn a_refused_name_keeps_the_way_back_to_ones_decks() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    let text = deck(&b);
+    b.told(Answer::File("Mine.ydk".into(), text));
+    b.runs(&mut t);
+    let theirs = b.client().decks.clone();
+    assert_eq!(theirs.len(), 1);
+    let (me, kept) = (b.client().me.clone(), b.kept[TOKEN].clone());
+    b.cut(true);
+    // The Lounge is closed and opened again while they are away, and another comes in under the name.
+    let app = &mut t.window.hands.app;
+    app.with(|center: &mut Center, app| center.close(app));
+    app.with(|center: &mut Center, app| center.open(app));
+    let other = Friend::at(&door, 77, "Mira");
+    t.window.hands.dispatch(Input::Tick);
+    assert!(other.told().0.iter().any(|w| matches!(w, LoungeWire::Welcome(_))));
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    // A name is asked for, with nothing said of a seat kept.
+    assert!(b.says("Your name here") && !b.says("your seat is kept"), "{:?}", b.said());
+    assert_eq!(b.kept[TOKEN], kept);
+    b.click("guest:nick");
+    b.types("2");
+    b.enters();
+    b.runs(&mut t);
+    assert_eq!((b.client().member().unwrap().nick.as_str(), &b.client().me), ("Mira2", &me));
+    assert_eq!(b.client().decks, theirs);
+}
+
+#[test]
+fn another_passcode_since_is_asked_for_when_joining_again() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    b.reaches = false;
+    b.let_in = false;
+    b.cut(true);
+    for _ in 0..40 {
+        b.runs(&mut t);
+        if b.says("Join again") {
+            break;
+        }
+        b.told(Answer::Time);
+    }
+    b.click("guest:again");
+    b.runs(&mut t);
+    assert!(b.has("guest:code"), "{:?}", b.said());
+    b.reaches = true;
+    b.click("guest:code");
+    b.types("made-up");
+    b.enters();
+    b.runs(&mut t);
+    assert_eq!(b.client().member().map(|m| m.nick.as_str()), Some("Mira"), "with no name asked: {:?}", b.said());
+    // A computer that says nothing has not asked for a passcode.
+    b.told(Answer::Me(0));
+    assert!(b.says("kai's computer did not answer") && b.has("guest:again"), "{:?}", b.said());
+}
+
+/// What was changed in a deck is lost by no answer and by no silence.
+#[test]
+fn a_deck_stays_open_until_it_is_kept() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    b.click("guest:screen:1");
+    let folder = t.window.hands.app.folder.clone().unwrap().file_path("lounge/decks").unwrap();
+    let mine = folder.join(b.client().me.clone().unwrap());
+    b.click("decks:new");
+    let name = b.hands.app.builder.cards.by_id(neue_core::model::card::CardId(monsters(&b)[0])).unwrap().name.clone();
+    b.click("decks:find");
+    b.types(&name);
+    b.click("decks:take:0");
+    // It cannot be written: that is said, over the deck as it stands.
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(&mine, "in the way").unwrap();
+    b.click("decks:save");
+    b.runs(&mut t);
+    assert!(b.has("decks:card:0:0") && b.says("The deck could not be kept"), "{:?}", b.said());
+    std::fs::remove_file(&mine).unwrap();
+    // The connection goes: nothing is sent into nowhere, and nothing is let go of.
+    b.reaches = false;
+    b.cut(true);
+    b.runs(&mut t);
+    b.click("decks:save");
+    b.runs(&mut t);
+    assert!(b.has("decks:card:0:0"), "{:?}", b.said());
+    b.told(Answer::File("Another.ydk".into(), "#main\n1\n".into()));
+    assert!(b.says("bring Another again"), "{:?}", b.said());
+    b.reaches = true;
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.client().decks.is_empty() && b.has("decks:card:0:0"));
+    // Sent, and changed before the answer came: kept as it was sent, and still open, as that deck.
+    b.click("decks:save");
+    b.click("decks:take:0");
+    b.runs(&mut t);
+    assert!(b.has("decks:card:0:1") && b.client().decks.len() == 1, "{:?}", b.said());
+    b.click("decks:save");
+    b.runs(&mut t);
+    assert!(!b.has("decks:card:0:0") && b.has("decks:edit:0"), "{:?}", b.said());
+    assert_eq!((b.client().decks.len(), b.client().decks[0].main), (1, 2));
 }
 
 #[test]

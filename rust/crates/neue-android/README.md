@@ -78,11 +78,13 @@ llvm-readelf -n apk/build/rustSymbols/x86_64/libneue_android.so    # its build i
 llvm-symbolizer --obj=apk/build/rustSymbols/x86_64/libneue_android.so 0xcd1f70 0xce0ee0   # each frame's pc
 ```
 
-`Tombstone.java` uses nothing of Android's, and is held on any JVM:
+`Tombstone.java` and `Whole.java` use nothing of Android's, and are held on any JVM:
 
 ```bash
 javac -d /tmp/checks apk/src/main/java/rs/neue/preview/Tombstone.java apk/checks/rs/neue/preview/TombstoneCheck.java
 java -cp /tmp/checks rs.neue.preview.TombstoneCheck
+javac -d /tmp/checks apk/src/main/java/rs/neue/preview/Whole.java apk/checks/rs/neue/preview/WholeCheck.java
+java -cp /tmp/checks rs.neue.preview.WholeCheck
 ```
 
 ## The walk

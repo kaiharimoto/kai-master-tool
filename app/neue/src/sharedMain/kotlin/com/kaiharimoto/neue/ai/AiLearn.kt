@@ -55,10 +55,8 @@ internal fun AiState.playbook(deckId: String): Playbook? {
 }
 
 /** [deckId]'s playbook as stored, every check as kept: what a write starts from (never the read view above). */
-internal fun AiState.playbookStored(deckId: String): Playbook? {
-    val text = files.read(PlaybookPaths.of(deckId))
-    return if (files.isUnread(PlaybookPaths.of(deckId))) null else PlaybookCodec.read(text, deckId)
-}
+internal fun AiState.playbookStored(deckId: String): Playbook? =
+    try { PlaybookCodec.read(files.readToChange(PlaybookPaths.of(deckId)), deckId) } catch (e: UnreadableFile) { null }
 
 /**
  * The learning tools (mastery, 1.1.43, `LearnTools`): the deck's playbook searched, read and written, and every course
@@ -128,7 +126,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     internal fun save(book: Playbook) {
         files.write(PlaybookPaths.of(book.deckId), PlaybookCodec.write(book))
         // The playbook in words beside it: what the Library shows the person, and what `recall` searches.
-        files.write(PlaybookPaths.of(book.deckId).removeSuffix(".json") + ".md", words(book))
+        files.write(PlaybookPaths.of(book.deckId).removeSuffix(".json") + ".md", words(book), whole = true)
     }
 
     /**
@@ -461,7 +459,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         val held = heldOut(deck)
         val docs = courses.flatMap { c -> docs(c, if (many) "${c.id}: " else "", held) }
         val hits = CourseSearch.search(docs, query, limit)
-        if (hits.isEmpty()) return ok("Nothing in ${courses.joinToString { it.label }} matches “$query”.", "Searched the course")
+        if (hits.isEmpty()) return ok("Nothing in the courses studied for this deck matches “$query”.", "Searched the course")
         val text = hits.joinToString("\n") { "${it.ref}${if (it.title.isNotBlank()) " (${it.title.take(60)})" else ""}, line ${it.line}: ${it.excerpt}" } +
             "\n(course_open with the ref reads it whole.)"
         return ok(Untrusted.wrap(courses.first().label, text), "Searched the course: ${hits.size} found")
@@ -473,11 +471,12 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             ?: return fail("No course has been studied for ${deckName(deck)}.")
         val r = ref.substringAfter("${c.id}:").trim().lowercase()
         if (r == "contents" || r.isBlank()) {
-            return ok(buildString {
+            // Its chapters' titles and its replays' players are other people's words, as the course's own are.
+            return ok(Untrusted.wrap("${c.label}, its contents", buildString {
                 appendLine("${c.label}${if (c.author.isNotBlank()) " by ${c.author}" else ""} — ${c.chapters.size} chapters, ${c.studied.size} replays.")
                 c.chapters.forEach { appendLine("ch. ${it.n} ${it.title}" + if (it.state == Chapter.State.NOTED) " (noted)" else "") }
                 c.studied.forEach { appendLine("replay ${it.n} (ch. ${it.chapter}) ${it.players}") }
-            }.trim(), "Read the course's contents")
+            }.trim()), "Read the course's contents")
         }
         val notes = r.endsWith("notes")
         val n = Regex("""\d+""").find(r)?.value?.toIntOrNull() ?: return fail("Name a chapter (ch. 4) or a replay (replay 12), or contents.")

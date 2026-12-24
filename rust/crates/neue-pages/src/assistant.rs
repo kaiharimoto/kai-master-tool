@@ -185,6 +185,12 @@ mod tests {
     use neue_kit::tokens::{Look, tokens};
 
     #[test]
+    fn she_is_drawn_from_a_hundred_and_four_dp_and_never_smaller() {
+        assert!(Assistant::new(chessy::MIN, 1, true).due().is_some(), "she moves");
+        assert!(Assistant::new(chessy::MIN - 0.5, 1, true).due().is_none(), "her line does not");
+    }
+
+    #[test]
     fn her_line_has_every_letter_in_the_code_family() {
         let fonts = Fonts::new().expect("the fonts");
         for file in [MONO, MONO_MEDIUM] {

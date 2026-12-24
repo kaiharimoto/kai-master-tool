@@ -562,7 +562,7 @@ fn what_lies_in_a_replay_or_under_it_lies_still_and_a_step_onto_a_throw_plays_it
     let second = throws(&mut t);
     assert_ne!(first, second);
     let far = Some(usize::MAX);
-    now(&mut t, |d, app| assert!(d.open_replay(app, &id, far)));
+    now(&mut t, |d, _| assert!(d.open_replay(&id, far)));
     assert_eq!(lying(&t, 0, false), first);
     assert!(!in_the_air(&mut t), "it lay there when the replay was opened");
     // The die is a record: no hand and no key throws it.
@@ -600,7 +600,7 @@ fn a_replay_of_the_opening_roll_shows_no_dice_and_asks_for_no_frames() {
     t.key("shift r");
     t.still();
     let id = kept(&mut t);
-    now(&mut t, |d, app| assert!(d.open_replay(app, &id, Some(usize::MAX))));
+    now(&mut t, |d, _| assert!(d.open_replay(&id, Some(usize::MAX))));
     for on in [false, true] {
         now(&mut t, |d, _| d.step(ReplayUnit::Group, on));
         assert_eq!(asks_soon(&mut t), None);

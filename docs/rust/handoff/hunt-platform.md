@@ -17,13 +17,34 @@
 - **Settings, Decks, Format and Siding on a finger's screens**: every control measured, scrolled to, on phones of 360 and 411 dp, one lying
   down, and a tablet both ways up, with ordinary letters and Android's largest (twice as big). Settings' every topic and Decks hold;
   Format (B81, B528) and Siding (B525, B529 to B531) do not. Everything on the four pages was then pressed at every size and what opened was
-  measured: no dialog loses a control, but the menus and the tabs lose words with the largest letters (B532, B533). Not opened: a siding
-  plan's own menus, and dialogs that need a kept deck on Decks.
+  measured: no dialog loses a control, but the menus and the tabs lose words with the largest letters (B532, B533). A siding plan's own menus and
+  the dialogs that need a kept deck on Decks were opened later (below).
 - **On this branch for a reader**, Kotlin and Rust in commits of their own: B525 to B533 and B81. Kotlin alone: B523, B621. Rust alone: B534.
-- **The log's scrubber** (`neue-core/src/files/key_scrub.rs`, lane `key-scrub`) is ported from `836f583c3` and agrees with Kotlin on some 19,500
-  shaken lines; 74 of 74 wrong ports are caught. Kotlin's four commits for it go together (`c128d6912`, `7a283b76f`, `686e7075c`, `836f583c3`).
+- **The log's scrubber** (`neue-core/src/files/key_scrub.rs`, lane `key-scrub`) is ported from `e858d328a`, Kotlin's form after the release,
+  and agrees with it on 984 cases of shaken lines. The release has the form before it (`114c9a20b`), ported in `af85ed9d0`.
 - **When a Kotlin page is mended**, run `cargo test -p neue-lanes` too: its lists of pinned lines (`tests/*_pins.rs`) fail until they are put right.
-- **Next**: a siding plan's own menus and the dialogs that need a kept deck on Decks, with the largest letters.
+- **Joined**: the lead took this branch whole at `8de056f3e`. What is after it is for the next batch.
+- **Android's SDK and NDK are used here again** since kai accepted Google's licence (24 December, 04:22 UTC; no other licence is covered). B537's
+  `AiWorkService.kt` and the walk's own code compile here; CI must still walk them.
+- **After the join**: B536 to B540, Kotlin and Rust in commits of their own; the lead's branch is merged in here on 24 December. B537 is Android's alone: it
+  compiles, and CI must walk it. B538 in Rust is r67b-apps' (`Ends` in `phone_remote.rs`).
+- **rust-work/r67b-apps** (R6.7f's Android half) read: yes at `4d1926dff`. One of its tests flakes (two tests writing one list), told to its session.
+- **The first-run gestures hint over the card viewer** is Kotlin's too: `Toasts` stand over `CardViewer` in `NeueApp.kt`. Left as it is.
+- **R7.14** read from the platform's side: B541 to B543, mended, passed by critic A. The whole Rust suite but `neue-android` passes on the merged branch.
+- **B540 and the phone's locks** passed by the security session; its three small things after that are mended in Kotlin, with tests for a line cut off
+  half way and for a line let go of as it opens. `DeskFollow.java` at `8a3d4ac63` compiles against Android 36 on its own; the preview's whole APK does
+  not build here (its certificate library's repository is refused, and there is no Android target for Rust), so lint is CI's.
+- **Checked with the largest letters**: *Siding as*, *Choose for the field…* and the coverage's plans are reached whole on a phone either way up; no
+  dialog on Decks with kept decks cuts anything but a long deck's own name. Nothing to mend.
+- **The whole Kotlin suite** (785 tests) passes at `e2b844df7`.
+- **The platform's loose ends before the switch** (the lead's five): a home with no `~/.local/share` (B163, the security session's own mend taken in);
+  a limit on what another app hands over on Android (B544); the pictures held to 512 MB (B545); a held key's two ways of ending pinned by the
+  shells' lines, and what they do was tested already; the search's copy of the card library is `rust-work/r62-book`'s, done there and not touched here.
+- **rust-work/r712 on Android** (recording and rendering, `aff36f90c`): read and built, findings with its builder. The debug APK builds here without
+  rustls-platform-verifier's Java part, whose repository is refused: such an APK proves the build, the permissions and the sizes, and reaches no network.
+- **B544 in Kotlin** is mended for the patch after 1.3.3 (`platform/HandedFile.kt`); it compiles for Android and has not been tried on a device.
+- **Next**: the lead's change to `NeueSmokeTest`'s notification prompt, to be read when its hash comes; then, once r712 and Ai's panel are on the base,
+  how heavy the preview is on a slow tablet: start to first deck, frames at rest, memory after an hour of turning pages. Open here: B515, B546, B547.
 - **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505); the wheel over the pool

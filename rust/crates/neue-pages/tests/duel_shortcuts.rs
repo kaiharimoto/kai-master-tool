@@ -326,7 +326,7 @@ fn an_unseen_card_is_refused_in_the_same_words_whatever_is_written_for_it() {
 #[test]
 fn over_a_replay_no_shortcut_is_used() {
     let mut t = desk(true);
-    t.duels(|d, app| shortcut::put_away_and_open(d, app));
+    t.duels(|d, _| shortcut::put_away_and_open(d));
     let was = t.entries();
     assert!(!t.duels(|d, app| d.use_shortcut(app, uid::HERALD, None)));
     let why = t.note();
@@ -356,7 +356,7 @@ fn a_use_asked_for_here_is_not_made_on_a_table_another_app_joined() {
 #[test]
 fn a_replay_opened_while_it_asks_lets_the_use_go() {
     let mut t = called(true, "call");
-    t.duels(|d, app| shortcut::put_away_and_open(d, app));
+    t.duels(|d, _| shortcut::put_away_and_open(d));
     assert!(t.duel().replay.is_some() && t.duel().choosing().is_none());
     assert!(!stands(&t, "duel:shortcut"));
 }

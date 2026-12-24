@@ -1,0 +1,38 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Compare them, and the matchups."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Here is how they compare.\n\n| Card | Why |\n| --- | --- |\n| [[Made-up Lantern]] | Finds the first play and still works from the hand going second. |\n| [[Made-up Heron]] | Answers one effect without a card set first. |\n\n| Matchup | First | Second | Share |\n| --- | --- | --- | ---: |\n| Paper | Hold the kettle | Heron, Compass | 22% |\n| Glass | Lantern early | Orchard | 18% |\n\n| Card | Copies | Role | Opens | Dead going second | Side out against |\n| --- | ---: | --- | ---: | --- | --- |\n| [[Made-up Orchard]] | 3 | Starter | 34% | No | Nothing |\n| [[Made-up Ledger]] | 3 | Engine | 34% | Sometimes | Glass |\n\nThe last is too wide, so it reads a row at a time."
+     }
+    ],
+    "at": 1797975000000
+   }
+  ]
+ }
+}

@@ -435,7 +435,7 @@ impl Duels {
         self.problem.clone_from(&r.note);
         self.show_verbs(false);
         // The person's own use: not one of Ai's, nor one made while a combo plays.
-        if self.acting.is_none() && self.playing.is_none() {
+        if self.acting.is_none() && !self.plays_out() {
             self.played(before.as_deref(), r);
         }
         true
@@ -503,7 +503,7 @@ impl Duels {
             return;
         }
         if self.strip.is_some() {
-            return self.close_strip(app);
+            return self.close_strip();
         }
         if c.another {
             self.answer_another(None);
@@ -573,13 +573,13 @@ impl Duels {
     }
 
     /// `tablePile(seat, kind)`: a pile pressed on the table: laid open when it holds a candidate.
-    pub fn choose_pile(&mut self, app: &App, seat: i32, kind: PileKind) -> bool {
+    pub fn choose_pile(&mut self, seat: i32, kind: PileKind) -> bool {
         let Some((q, s)) = self.choosing().and_then(Choosing::cards).zip(self.state()) else { return false };
         let in_it = |u: &i32| matches!(s.place_of(*u), Some(Place::Pile(p)) if p.seat == seat && p.kind == kind);
         if matches!(kind, PileKind::Deck | PileKind::Hand) || !q.among.iter().any(in_it) {
             return false;
         }
-        self.open_pile(app, seat, kind);
+        self.open_pile(seat, kind);
         true
     }
 

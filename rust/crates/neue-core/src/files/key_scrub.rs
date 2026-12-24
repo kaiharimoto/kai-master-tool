@@ -127,13 +127,13 @@ fn quoted(t: Text<'_>, at: usize) -> Option<Match> {
     Some(Match::Out { keeps: from, ends: frame.unwrap_or_else(|| run(t, from, |c| c != '\n')) })
 }
 
-/// The number or word a reader quotes after its error.
+/// What a reader was given, quoted after its error: to its closing quote, or to its line's end where a cut took that.
 fn literal(t: Text<'_>, at: usize) -> Option<Match> {
     let said = ["for input", "parse literal", "input string:"].iter().find_map(|w| any_case(t, at, w))?;
     let from = optional(t, said, ' ');
     let mark = *t.get(from).filter(|c| matches!(c, '\'' | '"'))?;
     let ends = run(t, from + 1, |c| c != mark && c != '\n');
-    (t.get(ends) == Some(&mark)).then_some(Match::Out { keeps: from, ends: ends + 1 })
+    Some(Match::Out { keeps: from, ends: optional(t, ends, mark) })
 }
 
 /// A member of the keys file itself, whose names are `connection:…`, `sync:…` and the like.
@@ -339,8 +339,8 @@ fn shapes(t: Text<'_>, at: usize) -> Option<Match> {
 }
 
 /// The first name and password in an address, or in several run together, that stand before a host: to the last `@`, since the
-/// password may hold a `/` or an `@` of its own; `https://host:8443/@name` has a port and a path and is left (`login`). The run
-/// goes to the first space, quote or bracket, and is read once.
+/// password may hold a `/` or an `@` of its own; `https://host:8443/@name` has a port and a path, and one
+/// after it may have a login. The run goes to the first space, quote or bracket, and is read once.
 fn login(t: Text<'_>, at: usize) -> Option<Match> {
     let first = word(t, at, "://")?;
     let ends = least(t, first, 1, |c| !is_space(c) && !matches!(c, '"' | '\'' | '<' | '>'))?;
@@ -355,7 +355,10 @@ fn login(t: Text<'_>, at: usize) -> Option<Match> {
         if t[stop] == ':' {
             let digits = run(t, stop + 1, |c| c.is_ascii_digit());
             let port = (1..=5).contains(&(digits - stop - 1)) && digits < last && t[digits] == '/';
-            return if port { stays } else { Some(Match::Within { keeps, from: last, ends }) };
+            // One with a port has no login of its own; one after it may.
+            if !port {
+                return Some(Match::Within { keeps, from: last, ends });
+            }
         }
         let Some(next) = (stop..ends).find(|at| word(t, *at, "://").is_some_and(|end| end <= ends)) else {
             return stays;
@@ -386,7 +389,11 @@ fn word(t: Text<'_>, at: usize, w: &str) -> Option<usize> {
 /// The same whatever the case of its letters, each put into capitals and back as Java does; `w` in small letters.
 fn any_case(t: Text<'_>, at: usize, w: &str) -> Option<usize> {
     let end = at + w.len();
-    let small = |c: char| kotlin::lowercase_code_point(kotlin::uppercase_code_point(u32::from(c)));
+    // An ASCII letter's answer is known without the tables, and a long line asks for millions of them.
+    let small = |c: char| match c {
+        '\0'..='\x7f' => u32::from(c.to_ascii_lowercase()),
+        _ => kotlin::lowercase_code_point(kotlin::uppercase_code_point(u32::from(c))),
+    };
     let stands = t.get(at..end)?.iter().zip(w.chars()).all(|(c, w)| *c == w || small(*c) == u32::from(w));
     stands.then_some(end)
 }

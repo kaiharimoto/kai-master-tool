@@ -434,9 +434,9 @@ fn over_a_replay_and_with_no_duel_nothing_is_heard() {
     let (mut t, ear) = desk();
     t.window.hands.app.update_settings(|s| s.duel.voice_confirm = false);
     t.key("m");
-    t.duels(|d, app| {
+    t.duels(|d, _| {
         let game = d.game.clone().expect("a duel");
-        assert!(d.open_game(app, "a replay", &game));
+        assert!(d.open_game("a replay", &game));
     });
     let had = t.entries();
     ear.tells(&mut t, Heard::Words("draw a card".into()));

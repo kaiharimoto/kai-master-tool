@@ -120,6 +120,8 @@ fn a_turn_recorded_is_kept_by_the_cards_names_and_plays_again_against_another_sh
         )
     );
     t.click(FIELD);
+    t.window.hands.chooses("a combo's name");
+    (0..2).for_each(|_| t.window.key("backspace"));
     t.window.typed("Going first");
     t.click(RECORD);
     assert_eq!(t.note(), "Kept “Going first”: 2 steps");
@@ -251,7 +253,7 @@ fn a_step_that_cannot_be_done_is_said_before_anything_moves() {
     t.duels(|d, app| {
         d.save_replay(app, "Kept");
         let id = d.library.replays[0].id.clone();
-        assert!(d.open_replay(app, &id, None));
+        assert!(d.open_replay(&id, None));
     });
     run(&mut t);
     assert_eq!(t.note(), "Opening line: A replay is open on the table; close it first.");
@@ -309,7 +311,7 @@ fn a_table_that_changed_under_a_combo_stops_it_and_says_what_was_done() {
         t.duels(|d, app| {
             if replay {
                 let id = d.library.replays[0].id.clone();
-                assert!(d.open_replay(app, &id, None));
+                assert!(d.open_replay(&id, None));
             } else {
                 d.start(app, &next);
             }
@@ -377,7 +379,7 @@ fn over_a_replay_with_no_duel_behind_it_the_builders_deck_shows_its_combos() {
         d.save_replay(app, "Kept");
         let id = d.library.replays[0].id.clone();
         d.game = None;
-        assert!(d.open_replay(app, &id, None));
+        assert!(d.open_replay(&id, None));
     });
     open(&mut t);
     assert_eq!(about(&t, "1 steps"), "1 steps · needs Something");

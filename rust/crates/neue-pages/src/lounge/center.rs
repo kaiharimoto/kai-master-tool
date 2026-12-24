@@ -45,6 +45,8 @@ const HERE: u64 = 0;
 const WAITING: usize = 64;
 /// How much is heard at a time, before the window is drawn again.
 const AT_ONCE: usize = 32;
+/// And for how long, whatever is asked: what is over it waits for the next frame.
+const HEARS_FOR: Duration = Duration::from_millis(8);
 /// How often the Lounge looks at the clock: for seats held too long, and for a game's end to stand.
 const TICK: Duration = Duration::from_secs(5);
 /// How long what this computer was seen to have is taken as it was.
@@ -352,16 +354,19 @@ impl Center {
         Ok(())
     }
 
-    /// `setTunnelToken(token)`: whatever was pasted, the token alone is kept; nothing pasted takes it away.
+    /// `setTunnelToken(token)`: whatever was pasted, the token alone is kept; nothing pasted changes nothing.
     ///
     /// # Errors
     ///
     /// Why it could not be kept, in words.
     pub fn set_token(&mut self, pasted: &str) -> Result<(), String> {
         let Some(secrets) = &self.secrets else { return Err("There is no Lounge on this device".into()) };
-        let token = if kotlin::is_blank(pasted) { String::new() } else { tunnel_token::extract(pasted) };
-        if token.is_empty() { secrets.remove(TUNNEL) } else { secrets.put(TUNNEL, &token) }?;
-        self.has_token = !token.is_empty();
+        let token = tunnel_token::extract(pasted);
+        // Nothing pasted is nothing to keep, and no reason to lose the one there is.
+        if !token.is_empty() {
+            secrets.put(TUNNEL, &token)?;
+            self.has_token = true;
+        }
         Ok(())
     }
 
@@ -511,7 +516,8 @@ impl Center {
     /// What was told since, answered. Whether anything is another thing to look at.
     fn hear(&mut self, app: &mut App) -> bool {
         let mut heard = self.hear_the_work();
-        for k in 0..=AT_ONCE {
+        let begun = Instant::now();
+        for k in 1..=AT_ONCE {
             let Ok((number, told)) = self.told.try_recv() else { break };
             let Some(open) = self.open.as_mut().filter(|open| open.number == number) else { continue };
             match told {
@@ -539,8 +545,9 @@ impl Center {
                     heard = true;
                 }
             }
-            if k == AT_ONCE {
+            if k == AT_ONCE || begun.elapsed() >= HEARS_FOR {
                 app.waker.wake();
+                break;
             }
         }
         self.settle(app) || heard
@@ -621,9 +628,9 @@ fn around(app: &mut App, does: impl FnOnce(&Around<'_>)) {
             let found = rules.validate(deck, find, &builder.today).issues.into_iter();
             found.filter(|issue| issue.severity == IssueSeverity::Error).map(|issue| issue.message).collect()
         };
-        let words = rules.words();
+        let (words, mark) = (rules.words(), builder.rules_mark());
         let checked = (builder.cards.size() > 0).then_some((words.as_str(), &check as &dyn Fn(&Deck) -> Vec<String>));
-        does(&Around { now: now(), catalog: &duels.pool(app), cards: Some(&find), rules: checked });
+        does(&Around { now: now(), catalog: &duels.pool(app), cards: Some(&find), rules: checked, mark });
     });
 }
 

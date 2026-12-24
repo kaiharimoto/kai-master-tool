@@ -71,7 +71,7 @@ pub fn stand_at(app: &mut App, d: &mut Duels, shot: &str) {
         "target" => {
             d.use_shortcut(app, uid::HERALD, Some("sweep"));
             take(d, &[uid::SENTRY]);
-            d.open_pile(app, 1, PileKind::Gy);
+            d.open_pile(1, PileKind::Gy);
         }
         "order" => {
             d.use_shortcut(app, uid::TOLL, None);
@@ -115,9 +115,9 @@ pub fn written_too(d: &mut Duels, card: i32, like: i32) {
 }
 
 /// The duel in play opened as a replay to watch.
-pub fn put_away_and_open(d: &mut Duels, app: &App) {
+pub fn put_away_and_open(d: &mut Duels) {
     let game = d.game.clone().expect("a duel");
-    assert!(d.open_game(app, "The one in play", &game));
+    assert!(d.open_game("The one in play", &game));
 }
 
 /// Whether each link resolves as it is made, whoever sits there.

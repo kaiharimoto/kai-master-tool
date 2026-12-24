@@ -21,26 +21,51 @@ fn said(root: &DataRoot, path: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&root.read(path).ok()?).into_owned())
 }
 
-/// `files.read(path)`.
+/// `files.read(path)`: what it says; none when it is not there, and when it could not be read, which [`known`] tells apart.
 pub(crate) fn read(app: &App, path: &str) -> Option<String> {
-    said(app.folder.as_ref()?, &format!("{FOLDER}/{path}"))
+    let text = said(app.folder.as_ref()?, &format!("{FOLDER}/{path}"));
+    let mut unread = app.unread.borrow_mut();
+    if text.is_none() && there(app, path) {
+        unread.insert(path.to_string());
+    } else {
+        unread.remove(path);
+    }
+    text
 }
 
-/// `files.known(path)`: its words, none only when it is not there.
-///
-/// # Errors
-///
-/// It is there and could not be read: what would be made of it is not known, and nothing is written over it.
+/// `files.isUnread(path)`: whether it is there and its last read failed.
+pub(crate) fn is_unread(app: &App, path: &str) -> bool {
+    app.unread.borrow().contains(path)
+}
+
+/// `files.known(path)`: what it says, none only when it is not there; refused when it is there and could not be read.
 pub(crate) fn known(app: &App, path: &str) -> Result<Option<String>, String> {
-    match read(app, path) {
-        None if there(app, path) => Err(unread(path)),
-        text => Ok(text),
+    let text = read(app, path);
+    if text.is_none() && is_unread(app, path) { Err(unread(path)) } else { Ok(text) }
+}
+
+/// `FileUnread`.
+pub(crate) fn unread(path: &str) -> String {
+    format!("ai/{path} could not be read just now, so nothing is written over it. Try again.")
+}
+
+/// `orSay { … }`: a file that could not be read is said to the person, and what stood on it goes on without; anything else that
+/// went wrong is the call's.
+pub(super) fn or_say(app: &mut App, path: &str, did: Result<(), String>) -> Result<(), String> {
+    match did {
+        Err(why) if is_unread(app, path) => {
+            app.note(why);
+            Ok(())
+        }
+        did => did,
     }
 }
 
-/// `FileUnread`, of a path in Ai's folder.
-pub(crate) fn unread(path: &str) -> String {
-    format!("ai/{path} could not be read just now, so nothing is written over it. Try again.")
+/// `playbookStored(deck)`: a deck's playbook as it is kept, an empty one when it has none; none when it could not be read.
+pub(crate) fn playbook(app: &App, deck: &str) -> Option<Playbook> {
+    let path = playbook::path(deck);
+    let text = read(app, &path);
+    if is_unread(app, &path) { None } else { playbook::read(text.as_deref(), deck) }
 }
 
 /// Whether a file of Ai's is there, read or not.
@@ -61,9 +86,17 @@ pub(super) fn beside(app: &App, path: &str) -> Option<String> {
     said(app.folder.as_ref()?, path)
 }
 
-/// `files.write(path, text)`: never over a file that is there and cannot be read.
+/// `files.write(path, text)`: made from what was read there, so refused when that read failed.
 pub(crate) fn write(app: &App, path: &str, text: &str) -> Result<(), String> {
-    known(app, path)?;
+    if is_unread(app, path) && there(app, path) {
+        return Err(unread(path));
+    }
+    overwrite(app, path, text)
+}
+
+/// `files.overwrite(path, text)`: whatever is there; for what is new and whole, never for what was made from the old words.
+pub(super) fn overwrite(app: &App, path: &str, text: &str) -> Result<(), String> {
+    app.unread.borrow_mut().remove(path);
     let Some(root) = &app.folder else { return Err("there is no folder to keep it in".into()) };
     let path = format!("{FOLDER}/{path}");
     let dir = path.rsplit_once('/').map_or(FOLDER, |(dir, _)| dir);
@@ -104,7 +137,7 @@ pub(super) fn all(app: &App, dir: &str) -> Vec<String> {
 
 /// `carryLearning(from, to)`: a deck copied takes what Ai learned of it, its guide, its reader's guide and its reports, where
 /// the copy has none of its own; what names its deck is written for the copy.
-pub fn carry_learning(app: &App, from: &str, to: &str) {
+pub(crate) fn carry_learning(app: &App, from: &str, to: &str) {
     if from == to {
         return;
     }

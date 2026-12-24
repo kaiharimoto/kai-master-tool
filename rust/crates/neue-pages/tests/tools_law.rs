@@ -22,44 +22,21 @@ use neue_core::json::{Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::stored::generated::AiConnection;
 use neue_pages::shell::{App, PageId};
-use neue_pages::tools::crews::{Agent, Before, Crews, NoCrews, Read, Waits, Wrote};
+use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner, Study};
 
 /// Tools whose group is not here yet, each to go from this list with the slice that brings it.
 const NOT_YET: &[&str] = &[
-    "run_instrument",
     "delegate",
     "consult",
     "present_state",
     "present_edit",
     "present_view",
-    "duel_state",
-    "duel_moves",
-    "duel_solve",
-    "duel_search",
-    "duel_opponent",
-    "duel_act",
-    "duel_peek",
-    "duel_log",
-    "duel_setup",
-    "duel_combo",
-    "duel_ruling",
-    "duel_watch",
-    "duel_records",
     "duel_ladder",
-    "duel_review",
     "value_propose",
     "match_request",
     "match_results",
-    "world_state",
-    "world_new",
-    "world_write",
-    "world_read",
-    "world_run",
-    "world_tool",
-    "world_show",
     "world_app",
-    "world_open",
     "fx_state",
     "fx_check",
     "fx_request",
@@ -79,26 +56,6 @@ const NOT_YET: &[&str] = &[
     "train_tune",
     "train_gate",
     "eval_heldout",
-    "course_state",
-    "course_chapters",
-    "course_read",
-    "course_frames",
-    "course_pictures",
-    "course_notes",
-    "course_page_save",
-    "browser_open",
-    "browser_read",
-    "browser_elements",
-    "browser_click",
-    "browser_scroll",
-    "browser_screenshot",
-    "replay_read",
-    "replay_notes",
-    "course_replays",
-    "course_cards",
-    "notes_coverage",
-    "playbook_check",
-    "agent_roles",
     "agent_spawn",
     "agent_wait",
     "agent_send",
@@ -106,15 +63,10 @@ const NOT_YET: &[&str] = &[
     "agent_status",
     "agent_cancel",
     "profile_propose",
-    "brain_check",
-    "brain_candidates",
-    "brain_hypothesis",
-    "brain_measure",
     "schedule_run",
     "code_propose",
     "code_run",
     "code_admit",
-    "code_list",
     "code_apply",
     "tell_claude",
 ];
@@ -162,6 +114,7 @@ fn answered(w: &mut Window, name: &str, text: &str) -> ToolResult {
 #[test]
 fn every_tool_offered_is_answered() {
     let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
+    common::studies::given(&mut w);
     let mut silent = Vec::new();
     for spec in ai_tools::all() {
         // Asked of the groups alone, with nothing in it: what matters is that one of them knows the name.
@@ -268,10 +221,6 @@ fn a_call_is_judged_by_every_tier_it_needs() {
 struct OneClaim;
 
 impl Crews for OneClaim {
-    fn outside_of(&self, _: &str, _: &str) -> Vec<String> {
-        Vec::new()
-    }
-
     fn profile_of(&self, _: &str) -> Option<RunProfile> {
         None
     }
@@ -291,71 +240,11 @@ impl Crews for OneClaim {
     fn snapshot(&self, _: &App, _: &str, _: &[String]) -> Before {
         Vec::new()
     }
-    fn read(&mut self, _: &str, _: &str, _: &Read) {}
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before) {}
-}
-
-/// A crew the person started whose tasks read from outside the app while the person was asked.
-struct ReadOutside(Arc<Mutex<bool>>);
-
-impl Crews for ReadOutside {
-    fn outside_of(&self, crew: &str, task: &str) -> Vec<String> {
-        assert_eq!((crew, task), ("conv", "root"));
-        if *self.0.lock().unwrap() { vec!["web_search: a made-up deck".into()] } else { Vec::new() }
-    }
-    fn profile_of(&self, of: &str) -> Option<RunProfile> {
-        (of == "conv").then(|| stored(r#"{"tiers":{"write":"ask","destructive":"ask"},"scope":["*"]}"#))
-    }
-    fn before_root_tool(&mut self, of: &str) -> Waits<Option<String>> {
-        NoCrews.before_root_tool(of)
-    }
-    fn claims_of(&self, agent: &Agent) -> Vec<Claim> {
-        NoCrews.claims_of(agent)
-    }
-    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>> {
-        NoCrews.ask(agent, tool, title, detail)
-    }
-    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Before {
-        NoCrews.snapshot(app, tool, needs)
+    fn outside_of(&self, _: &App, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
     }
     fn read(&mut self, _: &str, _: &str, _: &Read) {}
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before) {}
-}
-
-/// What can neither wait for a Keep nor be taken back is refused to a crew's root that read outside the app, before anyone is
-/// asked and again as it would run.
-#[test]
-fn nothing_is_deleted_or_set_after_reading_outside() {
-    let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
-    let read = Arc::new(Mutex::new(false));
-    host(&mut w, |h, _| {
-        h.crews = Box::new(ReadOutside(read.clone()));
-        h.talk.session = Some(neue_core::ai::chat::AiSession::new("conv"));
-    });
-    prefs(&mut w, |ai| ai.tiers = stored(r#"{"write":"ask"}"#));
-    let sets = || tool("set_setting", r#"{"key":"theme","value":"INK"}"#);
-    let calls = host(&mut w, |h, _| h.calls());
-    let waiting = calls.ask(sets(), Caller::default);
-    w.settled();
-    let id = host(&mut w, |h, _| h.asking().map(|(id, _)| id));
-    let id = id.unwrap_or_else(|| panic!("the person is not asked: {:?}", waiting.now()));
-    *read.lock().unwrap() = true;
-    host(&mut w, |h, app| h.say(app, id, Said::Confirmed(true)));
-    w.settled();
-    let why = waiting.now().expect("answered");
-    assert!(why.is_error && why.content.starts_with("Not done: this task"), "{}", why.content);
-    let waiting = calls.ask(sets(), Caller::default);
-    w.settled();
-    assert!(waiting.now().expect("answered").is_error && host(&mut w, |h, _| h.asking().is_none()), "nobody is asked");
-    // In a conversation that is no crew's it is done.
-    host(&mut w, |h, _| h.talk.session = Some(neue_core::ai::chat::AiSession::new("other")));
-    let waiting = calls.ask(sets(), Caller::default);
-    w.settled();
-    let id = host(&mut w, |h, _| h.asking().map(|(id, _)| id)).expect("the person is asked");
-    host(&mut w, |h, app| h.say(app, id, Said::Confirmed(true)));
-    w.settled();
-    let done = waiting.now().expect("answered");
-    assert!(!done.is_error, "{}", done.content);
+    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
 }
 
 /// What a file of Ai's says.

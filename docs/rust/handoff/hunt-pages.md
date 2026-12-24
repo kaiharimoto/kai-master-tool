@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B323.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B327.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -26,10 +26,18 @@
   came after it, and have not been walked.
 - **B624** is here with critic A's points answered: Rust's from `improve/keep-before-rust` with three more tests, and Kotlin's three
   commits (`ece2aa7e9`, `9648200ca`, `5d9e491d1`), of which only the last is new; it goes on top of `improve/keep-before`.
-- **Next**: the duel's Spotlight (R7.3d, `pages/duel/spotlight.rs`), once the lead's branch has it; the lead settles its conflicts
-  with this branch, so it is not merged here. It keeps its line as text and a caret of its own (`State::cursor`), and nothing of
-  what is chosen or undone. The mend: `Spot` keeps a `Field` beside the open line, made again when the line is another's words;
-  `Duel::edits` hands that one over while the box is open and tells the box through `spot_wrote`; `spot_typed` and `spot_key` use it.
+- **The World's desktop** (R7.6b) is read: 830 random runs of 80 steps at eight sizes, long names and 130 % by eye. B323 to B325. B324 is
+  mended in both apps by the lead's leave (`keepEditor`, `keep_editor`). B326 is too. Not looked at: the boards (nothing shows them until R7.6c).
+- **The guide's reader**: about 830 random runs of 60 steps at six sizes, marking and editing on. Nothing stopped it; suggestions never
+  changed the guide, and marks went only by their own controls. `suggestions.rs`, `shelf.rs` and `editing.rs` are read with no fault found.
+- `tools.rs`, `editors.rs`, `reviews.rs` and `exports.rs` are read. B327 came of it, mended, and B328, open in both. The branch has the lead's `f0505c472`.
+- **Settings as joined since** (sync, Your site, the operator, the remote) is read: B329, mended. The tests' hands type a key at a
+  time now (`Hands::typed`), as `neue-app` hands keys over, and every test of `neue-pages` but the pictures' passed so.
+- **Tests that waver** (the lead's ask): each file run five times over, eight at once on four cores. Two went by the real clock and
+  are mended: the ring round Ai, and `duel_search`'s table turned off. `shootout` and `chessy_held` are only slow under such load.
+- **Next**: the same run on the mended tests, twenty times; then a last pass over what the lead joins next.
+- **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
+  beside it, and passed alone and in the whole file after. It leans on real time somewhere.
 - **Android's Java** (`NeueActivity`, the clipboard) was compiled against `android.jar` alone here; the APK's own build has not been run.
 - **Checks run at `778846094`**: every test of `neue-kit`, `neue-host` and `neue-pages`; clippy on those and `neue-app`;
   `cargo fmt --check`. Not run: the whole gate, the lanes, clippy for Android (one word changed in `neue-android/src/shell.rs`).

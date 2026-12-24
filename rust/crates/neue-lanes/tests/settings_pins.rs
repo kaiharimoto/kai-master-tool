@@ -194,6 +194,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "sync = here.sync, start = here.start, window = here.window, operator = here.operator,",
             "world = here.world, lounge = here.lounge, mapperTrain = here.mapperTrain, record = here.record, lab = here.lab,",
+            "renderer = here.renderer, restGiveBack = here.restGiveBack,",
             "alwaysAllow = here.alwaysAllow && restored.alwaysAllow,",
         ],
     ),

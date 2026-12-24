@@ -19,6 +19,7 @@ mod ai_servers;
 mod ai_tools;
 mod anthropic;
 mod builder_pieces;
+mod card_sets;
 mod chessy;
 mod coach;
 mod course;
@@ -67,6 +68,7 @@ mod learn_sleep;
 mod library;
 mod lounge;
 mod mapper;
+mod material_time;
 mod operator;
 mod petting;
 mod phone;
@@ -97,6 +99,7 @@ mod world_avatar;
 mod world_desk;
 mod world_pages;
 mod world_study;
+mod zen;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
 /// `mutants/`, so work on two areas at once adds to two files.
@@ -183,6 +186,9 @@ pub const SETS: &[&[Mutant]] = &[
     sync_cloud::MUTANTS,
     site::MUTANTS,
     train::MUTANTS,
+    zen::MUTANTS,
+    card_sets::MUTANTS,
+    material_time::MUTANTS,
     face::MUTANTS,
     chessy::MUTANTS,
     petting::MUTANTS,
@@ -2485,8 +2491,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "store-rows",
         file: STORE_DECKS,
-        from: "\"SELECT createdAtEpochMs FROM deckEntity WHERE id = ?\"",
-        to: "\"SELECT createdAtEpochMs FROM deckEntity WHERE id = ? AND 0\"",
+        from: "let created = there.map_or(now, |(created, _)| created);",
+        to: "let created = there.map_or(now, |_| now);",
         what: "a deck saved again takes the time of this save as its first",
     },
     Mutant {

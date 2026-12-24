@@ -74,6 +74,28 @@ pub struct Same {
     pub near: Vec<(String, String)>,
 }
 
+/// `text` with `<ago 5000>` as the moment that long ago, and `<fill 9>` as that many letters.
+pub fn filled(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('<') {
+        out += before;
+        let token = after.split_once('>').and_then(|(token, left)| {
+            let (word, n) = token.split_once(' ')?;
+            let n: i64 = n.parse().ok()?;
+            match word {
+                "ago" => Some(((library::now() - n).to_string(), left)),
+                "fill" => Some(("x".repeat(usize::try_from(n).ok()?), left)),
+                _ => None,
+            }
+        });
+        let (said, left) = token.unwrap_or_else(|| ("<".into(), after));
+        out += &said;
+        rest = left;
+    }
+    out + rest
+}
+
 /// The day `n` days from today.
 pub fn in_days(n: i64) -> String {
     day(library::now() + n * 86_400_000)
@@ -141,13 +163,31 @@ impl Same {
             before = c;
             rest = &rest[c.len_utf8()..];
         }
-        let out = out.replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
+        let out = took(&out).replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
         self.near.iter().filter(|(day, _)| out.contains(day)).fold(out.clone(), |t, (day, token)| said(&t, day, token))
     }
 }
 
+/// `text` with how long a run in a World took left out: "in 12 ms", `"ms":12`.
+fn took(text: &str) -> String {
+    let mut out = text.to_string();
+    for (before, after) in [("in ", &[" ms"][..]), ("\"ms\":", &[",", "}"][..])] {
+        let mut parts = out.split(before);
+        let mut said = parts.next().unwrap_or_default().to_string();
+        for part in parts {
+            let digits = part.bytes().take_while(u8::is_ascii_digit).count();
+            let took = digits > 0 && after.iter().any(|a| part[digits..].starts_with(a));
+            said += before;
+            said += if took { "<n>" } else { &part[..digits] };
+            said += &part[digits..];
+        }
+        out = said;
+    }
+    out
+}
+
 /// How long the made id or moment is that `text` begins with, and whether it is a moment.
-pub fn made(text: &str) -> Option<(usize, bool)> {
+fn made(text: &str) -> Option<(usize, bool)> {
     let b = text.as_bytes();
     let hex = |b: &u8| b.is_ascii_digit() || (b'a'..=b'f').contains(b);
     let small = |b: &u8| b.is_ascii_digit() || b.is_ascii_lowercase();
@@ -177,9 +217,31 @@ pub fn made(text: &str) -> Option<(usize, bool)> {
         let tail = b[2..].iter().take_while(|b| small(b)).count();
         return (tail >= 7).then_some((2 + tail, false));
     }
+    // A world's own, what a long run printed, and a board's: `b1-` and the end of the moment it was pinned.
+    if text.starts_with("wm") {
+        let made = b.len() >= 9 && b[2..9].iter().all(small);
+        let more = b.iter().skip(9).take_while(|b| **b == b'a').count();
+        return made.then_some((9 + more, false));
+    }
+    if b.len() >= 12 && b[0] == b'm' && b[1..8].iter().all(small) && b[8..].starts_with(b".log") {
+        return Some((8, false));
+    }
+    if text.starts_with('b') {
+        let n = b[1..].iter().take_while(|b| b.is_ascii_digit()).count();
+        let made = (1..=2).contains(&n) && b.len() >= n + 6 && b[n + 1] == b'-' && b[n + 2..n + 6].iter().all(small);
+        return made.then_some((n + 6, false));
+    }
     if text.starts_with("prop-") && b.len() > 14 && b[5..13].iter().all(small) && b[13] == b'-' {
         let tail = b[14..].iter().take_while(|b| small(b)).count();
         return (1..=3).contains(&tail).then_some((14 + tail, false));
+    }
+    if text.starts_with(['c', 'd', 'r'])
+        && b.len() >= 14
+        && b[1] == b'1'
+        && (b'7'..=b'9').contains(&b[2])
+        && b[3..14].iter().all(u8::is_ascii_digit)
+    {
+        return Some((14, false));
     }
     let moment =
         b.len() >= 13 && b[0] == b'1' && (b'7'..=b'9').contains(&b[1]) && b[2..13].iter().all(u8::is_ascii_digit);

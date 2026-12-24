@@ -6,12 +6,17 @@
 //! A run goes on a thread of its own, one at a time, and what it prints comes back in order. A world or a desk that is there
 //! and cannot be read is left as it is, said, and never written over.
 
+mod apps;
+mod browser;
 pub mod desk;
 mod files;
+mod known;
 mod mount;
 mod opening;
 mod runs;
 mod snapshot;
+mod talk;
+mod ui_words;
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -29,15 +34,21 @@ use neue_core::world::{world, world_show};
 use neue_script::Host;
 use neue_script::store::AppStore;
 
+pub use apps::{AppHost, Apps};
+pub use browser::Browser;
 pub use desk::WorldDesk;
+pub use files::Stamp;
 use files::{Kept, WorldFiles};
+pub(crate) use known::day;
+pub use known::{Library, Opened};
 pub use mount::WorldMount;
 pub use opening::opens_as_page;
 pub use runs::{RunOutcome, Running};
-use snapshot::{Mounted, SharedPool};
+use snapshot::{Mounted, Reaches, SharedPool};
+pub use talk::{Talk, WorldAi};
 
 use crate::library::{self, base36};
-use crate::shell::{App, Held};
+use crate::shell::{App, Held, Note};
 
 /// `Worlds.MAX_TERMINAL`: the lines the terminal keeps.
 const MAX_TERMINAL: usize = 2_000;
@@ -114,6 +125,8 @@ pub struct Worlds {
     pub editor_text: String,
     /// The editor's text is the person's own edit, not yet saved.
     pub edited: bool,
+    /// The person's edit would not be saved: it stays, with a way to let it go (`letGo`).
+    pub refused: bool,
     /// The person took the editor over while Ai typed.
     pub taken_over: bool,
     /// The terminal.
@@ -128,6 +141,8 @@ pub struct Worlds {
     pub selected_board: Option<String>,
     /// The desktop.
     pub desk: WorldDesk,
+    /// The apps Ai made in it.
+    pub apps: Apps,
     /// The app's folders every world sees.
     pub mounts: Vec<Box<dyn WorldMount>>,
     /// The wall's clock, in milliseconds.
@@ -140,6 +155,16 @@ pub struct Worlds {
     pub outcome: Option<Result<RunOutcome, String>>,
     /// What Ai's last write came to, once it was typed.
     pub typed: Option<Result<String, String>>,
+    /// What the Browser shows besides the page in view.
+    pub browser: Browser,
+    /// Ai's conversation.
+    pub talk: Talk,
+    /// Who answers what is asked here.
+    pub ai: Option<Box<dyn WorldAi>>,
+    /// What was chosen in a menu of the page's, for the page to take.
+    pub chosen_in_menu: Option<String>,
+    /// The Library: everything Ai knows.
+    pub library: Library,
     disk: WorldFiles,
     running: Option<Running>,
     typing: Option<Typing>,
@@ -174,6 +199,7 @@ pub fn keep(app: &mut App) {
         on_worlds(app, |w, app| {
             w.save_editor(app);
             w.desk.flush();
+            w.keep_apps();
         });
     }
 }
@@ -207,6 +233,9 @@ fn lines(text: &str) -> usize {
     kotlin::lines(text).len()
 }
 
+/// What a note and the Editor's bar call [`Worlds::let_go`].
+pub const LET_GO: &str = "Let it go";
+
 const NO_WORLD: &str = "No world is open: world_new makes one.";
 
 impl Worlds {
@@ -218,6 +247,7 @@ impl Worlds {
             editor_path: None,
             editor_text: String::new(),
             edited: false,
+            refused: false,
             taken_over: false,
             terminal: Vec::new(),
             forgotten: 0,
@@ -225,12 +255,18 @@ impl Worlds {
             picked: None,
             selected_board: None,
             desk: WorldDesk::new(app.folder.clone()),
+            apps: Apps::default(),
             mounts: Vec::new(),
             clock: library::now,
             host: None,
             unsaid: Vec::new(),
             outcome: None,
             typed: None,
+            browser: Browser::default(),
+            talk: Talk::default(),
+            ai: None,
+            chosen_in_menu: None,
+            library: Library::new(app.folder.clone()),
             disk: WorldFiles::new(app.folder.clone()),
             running: None,
             typing: None,
@@ -255,6 +291,8 @@ impl Worlds {
             let open = open.cloned();
             app.update_settings(|s| s.world.open = open);
         }
+        self.follow_apps(app);
+        self.follow_library(app);
     }
 
     // ---- Loading, making and opening ----
@@ -291,11 +329,19 @@ impl Worlds {
             }
             self.refresh(app);
             self.load_desk(app, &id);
+            self.reload_apps();
+            // The file in the editor as it is now, unless the person's own words or Ai's typing are in it.
+            if !self.edited && !self.is_typing() {
+                self.show_file(self.editor_path.clone());
+            }
         }
     }
 
-    /// `create(title, scope, by)`.
-    pub fn create(&mut self, app: &mut App, title: &str, scope: Option<String>, by: &str) {
+    /// `create(title, scope, by)`. Whether it was made: not while the file in the editor cannot be saved.
+    pub fn create(&mut self, app: &mut App, title: &str, scope: Option<String>, by: &str) -> bool {
+        if !self.keep_editor(app) {
+            return false;
+        }
         let now = self.now();
         let title = Some(kotlin::trim(title)).filter(|t| !t.is_empty()).unwrap_or("World");
         let title: String = title.chars().take(80).collect();
@@ -312,11 +358,15 @@ impl Worlds {
         let said = format!("Made \u{201c}{}\u{201d}", w.title);
         self.open_now(app, w);
         self.log(app, event(now, EventKind::New, by, said));
+        true
     }
 
-    /// `openWorld(id)`.
-    pub fn open_world(&mut self, app: &App, id: &str) -> bool {
+    /// `openWorld(id)`. Whether it is open: there is one, and the file in the editor could be saved first.
+    pub fn open_world(&mut self, app: &mut App, id: &str) -> bool {
         let Some(w) = self.list.iter().find(|w| w.id == id).cloned() else { return false };
+        if !self.keep_editor(app) {
+            return false;
+        }
         self.open_now(app, w);
         true
     }
@@ -340,6 +390,7 @@ impl Worlds {
         let runs = self.files.iter().find(|f| lang(f).is_some());
         let first = w.open.or_else(|| runs.or(self.files.first()).cloned());
         self.show_file(first);
+        self.apps.load(self.disk.root(), &id);
         self.load_desk(app, &id);
     }
 
@@ -367,7 +418,25 @@ impl Worlds {
     pub fn show_file(&mut self, path: Option<String>) {
         self.editor_text = path.as_deref().and_then(|p| self.peek(p)).unwrap_or_default();
         self.editor_path = path;
-        self.edited = false;
+        (self.edited, self.refused) = (false, false);
+    }
+
+    /// `readOnly`: why the file in the editor is one the person only reads, as the app's own are.
+    pub fn read_only(&self) -> Option<String> {
+        let path = safe(self.editor_path.as_deref()?)?;
+        let (i, rel) = self.mount_of(&path)?;
+        let m = &self.mounts[i];
+        if m.writable(rel) {
+            return m.refuse(rel, YOU);
+        }
+        Some("The app's own file: it is only read here".to_string())
+    }
+
+    /// `letGo()`: the person's own word that an edit which would not be saved may go. The file is read again as it is.
+    pub fn let_go(&mut self) {
+        if self.refused {
+            self.show_file(self.editor_path.clone());
+        }
     }
 
     // ---- Reading ----
@@ -413,6 +482,11 @@ impl Worlds {
         self.disk.size(&self.place(&safe(path)?)?)
     }
 
+    /// What tells the file at `path` from what it was when it was last read.
+    pub fn stamp(&self, path: &str) -> Option<files::Stamp> {
+        self.disk.stamp(&self.place(&safe(path)?)?)
+    }
+
     /// The bytes of a file of the world open: a picture a run saved.
     pub fn bytes(&self, path: &str) -> Option<Vec<u8>> {
         self.disk.root()?.read(&self.place(&safe(path)?)?).ok()
@@ -445,12 +519,12 @@ impl Worlds {
     ///
     /// Why it was not written.
     pub fn write(&mut self, app: &mut App, path: &str, text: &str, by: &str) -> Result<Written, String> {
-        let w = self.open.clone().ok_or(NO_WORLD)?;
+        self.open.as_ref().ok_or(NO_WORLD)?;
         if kotlin::length(text) > MAX_FILE {
             return Err(format!("a file holds at most {}k characters", MAX_FILE / 1000));
         }
         if let Some(slug) = safe(path).as_deref().and_then(slug_of_code) {
-            return self.write_app(app, &w, slug, text, by);
+            return self.write_app(app, slug, text, by);
         }
         let (safe, _) = self.may_write(path, by)?;
         if by != AI {
@@ -463,6 +537,12 @@ impl Worlds {
             return Err(format!("The person is editing {safe}: read it again with world_read and send edits."));
         }
         self.arrive(app, BuiltInApp::Editor, &AiDoes::Write(safe.clone()));
+        if let Some(theirs) = self.editor_path.clone().filter(|_| self.edited) {
+            // The person is writing in another file, which stays in the editor with what they typed.
+            let said = self.put(app, &safe, text, AI)?;
+            let stays = format!("The Editor stays on {theirs}, which the person is writing and has not saved.");
+            return Ok(Written::Done(format!("{said}\n{stays}")));
+        }
         let a_second = f64::from(app.settings().world.typing);
         self.editor_path = Some(safe.clone());
         self.edited = false;
@@ -486,18 +566,14 @@ impl Worlds {
     }
 
     /// An app's code saved from the editor is a new version of the app.
-    fn write_app(&mut self, app: &App, w: &World, slug: &str, text: &str, by: &str) -> Result<Written, String> {
+    fn write_app(&mut self, app: &App, slug: &str, text: &str, by: &str) -> Result<Written, String> {
         if by != YOU {
             return Err("an app's code changes through world_app change, not world_write".to_string());
         }
-        let root = self.disk.root().ok_or("There is no folder to keep it in.")?.clone();
-        let folder = WorldFiles::folder(&w.id);
-        let (m, said) = AppStore::new(&root, &folder).change(slug, text, self.now(), by, None)?;
+        let m = self.put_app(app, slug, text, None, by)?;
         self.editor_path = Some(app_codec::code_path(slug));
         self.editor_text = text.to_string();
         self.edited = false;
-        self.log(app, said);
-        self.desk.refresh_apps();
         Ok(Written::Done(format!("Saved {} as v{}.", m.title(), m.version)))
     }
 
@@ -510,7 +586,10 @@ impl Worlds {
             None => self.disk.write_file(&w.id, &safe, text)?,
         }
         self.refresh(app);
-        if by == AI || self.editor_path.as_deref() == Some(safe.as_str()) {
+        let here = self.editor_path.as_deref() == Some(safe.as_str());
+        // Nothing of Ai's takes the place of what the person has typed and not saved.
+        let shows = here || by == AI && !self.edited;
+        if shows {
             self.editor_path = Some(safe.clone());
             self.editor_text = text.to_string();
             self.edited = false;
@@ -520,7 +599,8 @@ impl Worlds {
         } else {
             self.yours.insert(safe.clone());
         }
-        self.touch(app, World { open: Some(safe.clone()), ..w });
+        let open = if shows || by != AI { Some(safe.clone()) } else { w.open.clone() };
+        self.touch(app, World { open, ..w });
         let n = lines(text);
         let told = WorldEvent {
             path: Some(safe.clone()),
@@ -534,6 +614,21 @@ impl Worlds {
             said.push_str(&heard);
         }
         Ok(said)
+    }
+
+    /// `newFile(path)`: an empty file of the person's, and its path to be opened. One that is there already stays as it is and is
+    /// the one opened, which is said (B326).
+    ///
+    /// # Errors
+    ///
+    /// Why there is none.
+    pub fn new_file(&mut self, app: &mut App, path: &str) -> Result<String, String> {
+        let path = kotlin::trim(path);
+        if let Some(there) = safe(path).filter(|safe| self.size_of(safe).is_some()) {
+            app.note(format!("{there} is there already, so it is opened as it is."));
+            return Ok(there);
+        }
+        self.write(app, path, "", YOU).map(|_| path.to_string())
     }
 
     /// Whether Ai is typing into the editor, which is read only until it ends.
@@ -599,7 +694,7 @@ impl Worlds {
 
     /// `personEdited(text)`: the file is the person's until Ai reads it again.
     pub fn person_edited(&mut self, text: String) {
-        if self.is_typing() {
+        if self.is_typing() || self.read_only().is_some() {
             return;
         }
         self.editor_text = text;
@@ -609,11 +704,21 @@ impl Worlds {
 
     /// `saveEditor()`.
     pub fn save_editor(&mut self, app: &mut App) {
-        let Some(path) = self.editor_path.clone().filter(|_| self.edited && !self.is_typing()) else { return };
+        self.keep_editor(app);
+    }
+
+    /// `keepEditor()`: what the person typed saved before another file takes its place (B324). Whether one may: not where it could
+    /// not be saved, which is said.
+    pub fn keep_editor(&mut self, app: &mut App) -> bool {
+        let Some(path) = self.editor_path.clone().filter(|_| self.edited && !self.is_typing()) else { return true };
         let text = self.editor_text.clone();
-        if let Err(why) = self.write(app, &path, &text, YOU) {
-            self.line(LineKind::Err, why);
-        }
+        let saved = self.write(app, &path, &text, YOU);
+        self.refused = saved.is_err();
+        let Err(why) = saved else { return true };
+        let goes = |app: &mut App| on_worlds(app, |w, _| w.let_go());
+        app.notes.say(Note::new(format!("{path} was not saved: {why}")).with(LET_GO, goes));
+        self.line(LineKind::Err, why);
+        false
     }
 
     /// `delete(path, by)`.
@@ -641,6 +746,9 @@ impl Worlds {
         };
         if self.disk.size(&place).is_none() {
             return Err(format!("There is no {safe}."));
+        }
+        if by == AI && self.edited && self.editor_path.as_deref() == Some(safe.as_str()) {
+            return Err(format!("The person is editing {safe}: it stays."));
         }
         self.disk.remove(&place)?;
         self.refresh(app);
@@ -786,6 +894,11 @@ impl Worlds {
         self.terminal = Vec::new();
     }
 
+    /// Every line the Terminal was given, those it let go of too.
+    pub fn printed(&self) -> usize {
+        usize::try_from(self.forgotten).unwrap_or(usize::MAX).saturating_add(self.terminal.len())
+    }
+
     /// A line in the terminal.
     pub fn line(&mut self, kind: LineKind, text: impl Into<String>) {
         self.terminal.push(TermLine::new(kind, text));
@@ -843,6 +956,7 @@ impl Worlds {
         self.terminal = terminal;
         self.activity = events;
         self.show_file(editor.map(str::to_string));
+        self.apps.load(self.disk.root(), &id);
         self.load_desk(app, &id);
     }
 
@@ -873,6 +987,7 @@ impl Worlds {
         }
         let files = self.open.as_ref().map(|w| WorldFiles::files_folder(&w.id));
         let mounts = self.mounted(app);
-        snapshot::take(app, &mut self.pool, files, mounts)
+        let known = self.library.ready.then(|| std::sync::Arc::clone(&self.library.catalog));
+        snapshot::take(app, &mut self.pool, Reaches { files, mounts, known })
     }
 }

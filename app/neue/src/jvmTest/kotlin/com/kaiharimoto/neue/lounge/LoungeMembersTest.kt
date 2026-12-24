@@ -10,11 +10,13 @@ import com.kaiharimoto.mastertool.core.duel.net.Wire
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Who is in the Lounge as time goes by (B209), and which library deck a game at its tables was played with (B210). */
 class LoungeMembersTest {
@@ -57,6 +59,36 @@ class LoungeMembersTest {
         host.tick()
         assertEquals(listOf("Ash"), host.lounge.members.map { it.nick })
         host.shutdown()
+    }
+
+    /** B430: members there and not to be read as the door opens are never written over; who comes meanwhile is put with them. */
+    @Test
+    fun membersThatCouldNotBeReadAreNeverWrittenOver() = main {
+        val nobodys = File("/proc/self/mem")
+        if (!nobodys.exists()) return@main
+        val dir = Files.createTempDirectory("lounge-held").toFile()
+        fun lounge() = LoungeHost(dir, catalog = { DuelCatalog { DuelCardInfo("Card $it", CardKind.MONSTER) } }, now = { clock })
+        fun LoungeHost.joins(nick: String, token: String? = null): LoungeWire.Welcome {
+            val heard = ArrayList<LoungeWire>()
+            open(out = { heard.add(it) }).hear(LoungeWire.Hi(nick = nick, token = token))
+            return assertNotNull(heard.filterIsInstance<LoungeWire.Welcome>().lastOrNull(), heard.toString())
+        }
+        val ash = lounge().run { joins("Ash").also { shutdown() } }
+        val f = File(dir, "members.json")
+        val aside = File(dir, "aside")
+        f.renameTo(aside)
+        Files.createSymbolicLink(f.toPath(), nobodys.toPath())
+        val held = lounge()
+        val bo = held.joins("Bo")
+        assertTrue(Files.isSymbolicLink(f.toPath()), "it is as it was")
+        f.delete()
+        aside.renameTo(f)
+        val cy = held.joins("Cy")
+        held.shutdown()
+        val after = lounge()
+        // Each is known again by the token they were given.
+        for ((nick, was) in listOf("Ash" to ash, "Bo" to bo, "Cy" to cy)) assertEquals(was.you, after.joins(nick, was.token).you, nick)
+        after.shutdown()
     }
 
     @Test

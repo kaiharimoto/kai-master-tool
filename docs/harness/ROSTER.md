@@ -7,29 +7,29 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | R7.8b, R7.11 and R7.9a's 68 pictures, gated at `05a391a8e`; settles them on the lead's newest, then R7.11's last commits (`eb02740c3`), then R7.10c | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
-| Reviewer C | R7.10b with B643's mend, then R7.5, then R6.7c after critic A | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
-| Reviewer B | R6.7b whole, then R7.8e (`621cc527`), then the Kotlin mends of Ai's hunter and two of the platform's | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
-| Builder | R7.9a (merged), the tools' groups from the end of the table; now the browser a study reads with | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | R6.7b, merged at `f97ea20fb` for reviewer B; now R6.7d: crews, schedules and Sleep are in, Heavy Swarm written | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | R6.7f, the phone remote (merged); the page a phone follows the desk with and Android's following of it, at `fd8c26095` and one commit more, a second read to come | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
-| Builder | R6.7c every tool Ai has, answered: five of critic A's six musts to mend, a panic first | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
-| Builder | R7.11 (`eb02740c3`), with reviewer A; now R7.8d, the speech models, seminar and talk mode | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
-| Builder | R7.3e (merged); R7.5, the Mapper's page, its mends for reviewer C | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
-| Builder | R7.14 and R6.8b's first four pieces (merged, the last at `704bef4bf`); now the rest of R6.8b | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
-| Builder | R7.8e at `621cc527`, with reviewer B; now R7.3f | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | R7.6b (merged); R7.6c, Ai in its World, at `163391784`, read by the session that tests practising | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder | R7.13 (merged); R7.8b, passed; now R7.8c, read to `1a3e33223` with one must | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
-| Builder | R7.12 (passed) and R7.7b, Present's page (`e7d7cd706`), read by improve-a; now R7.7d, recording a take | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
-| Builder | R7.10c, the Lounge: its door's mends, B216 in Kotlin; then R6.7e | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
-| Bug hunter | The pages, B300 to B399: merged to `07370db75`; B324 mended in both apps, for critic A; now B326, then the reader's suggestions and tools | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
-| Bug hunter | Ai's harness, B400 to B499: merged to `3faedafd`; joins its Kotlin mends (B426 to B429) with the patch 1.3.3 | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
-| Bug hunter | Android, storage and performance, B500 to B599: merged to `8de056f3e`; B537 and B538 mended in Kotlin; reads the phone's following | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
-| improve-a | It reads R7.7b, Present's page, since reviews are behind | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
-| critic-a | Pair A, the critic; read R6.8b's first pieces, now R7.8c's finished screens, and R6.7c's mends when they come | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
-| Usability | Practising, and an event; now reads R7.6c | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
-| Release | Security and privacy; the Kotlin app's patch after 1.3.2 on its own branch; passed R6.7f | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
-| Release | Installs, updates, moving data, slower devices, crash reports; R7.10b, sync and Your site, with B643's mend | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
+| Reviewer A | Passed R7.8b, R7.11, R7.8c and their joins as one tree (`4e4fda8ee`, joined). Now the APK of it, R7.11's last commits (`eb02740c3`), then R7.10c | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer C | R7.5 on `review/c`; its one hash about 08:15 UTC | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
+| Reviewer B | Passed R6.7b (`4472d03b1`, joined) and wrote its record. Now R6.8b | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
+| Reads for others | Passed eight of the duel's and the platform's Kotlin mends; `0a56c9885` went back with two musts. Read R7.10c once for reviewer A; next R6.7e | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
+| Builder | R6.7d passed at `2f27f5653` and is joined. Now the crews, Sleep and Heavy Swarm on the panel, after one small must | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | R7.10d: Google Drive, the review copies, the guides' home and art packs, Present's status | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | R6.7c passed at `44c45c796` and is joined. Now hunt/ai's mends in Rust, then the tools of the goldfish and Present | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
+| Builder | R7.8d: nine faults of its reader's, being mended | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
+| Builder | R7.5: three pieces of speed reviewer A left open, on top of `review/c` | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
+| Builder | R6.8b's operating half, on `rust-work/r67c`; then half of R6.7g | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
+| Builder | R7.3f, Ai against Ai: both musts mended (`e7a736649`); its waits and ticks to be named in `rest_law` | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
+| Builder | R7.6c joined. R6.7g, the tools of Ai's that run a model, with Shootout's judging on its page | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder | R7.8c joined. Pictures handed to Ai, an answer's text picked out, Not now, and a provider's list of models: with the usability session to read | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Builder | R7.12, R7.7b and R7.7d (`aff36f90c`): settling them on `fd57756c7`, one hash to improve-a | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
+| Builder | R7.10c: the two musts of its first reading; the two on `0a56c9885`; then R6.7e's hash | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
+| Bug hunter | Passed to `0945c2b10`, joined. Now a deck's work lost by sync (B330, both apps), then a caret for the pool's search (B699) | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
+| Bug hunter | Settling the pin tests its mends moved, Rust's half of B430 and three asks of critic A's; one hash soon | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
+| Bug hunter | Passed to `c2d30b601`, joined. Waits for R7.12 and Ai's panel on the base, then the weight of the preview on a slow tablet | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
+| improve-a | Reads R7.3f's mends and the Rust side of hunt/ai's; then R7.12 | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
+| critic-a | Passed R6.7c and R6.7d and wrote their records. Next hunt/ai's one hash, and the installs' trial on the Intel Mac | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
+| Usability | Reads R7.8d (nine faults, with its builder) and two commits of `rust-work/r713` | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
+| Release | 1.3.3 and 1.5.9 are released from its `97d985462`. Now the study's browser in Kotlin, for the patch after | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
+| Release | The switch trial 51529833857 with the first start's mend: green on Linux, Windows, Apple silicon and Android, the Intel Mac still running | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
 (session_01Sk61mQ3A3ivYMow31MKxuf) is closed: what it built stands below, and critic A reads its last mend, B624.

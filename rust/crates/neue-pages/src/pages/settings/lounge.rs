@@ -251,7 +251,7 @@ impl Sheet<'_> {
     }
 
     /// A row's controls and what is said beside them, on as many lines as they need.
-    fn beside(&self, parts: Vec<Node>) -> Node {
+    fn in_lines(&self, parts: Vec<Node>) -> Node {
         Node::flow(self.kit.px(12.0), Along::Start, 0, parts)
     }
 
@@ -271,7 +271,7 @@ impl Sheet<'_> {
             None if open => quiet(&format!("Open on this computer at http://localhost:{}", prefs.port)),
             None => quiet("Closed"),
         };
-        let ways = self.beside(vec![self.ways(OPEN, "The Lounge", open), state]);
+        let ways = self.in_lines(vec![self.ways(OPEN, "The Lounge", open), state]);
         self.row(
             "The Lounge",
             "Friends duel at your tables from a browser: rooms to sit or watch in, their decks kept here, the table drawn as \
@@ -286,7 +286,7 @@ impl Sheet<'_> {
             self.does(SAVE, "Save", fields.passcode.is_empty().then_some("Type a passcode first")),
         ];
         parts.extend(fields.said.as_deref().map(quiet));
-        let parts = self.beside(parts);
+        let parts = self.in_lines(parts);
         let help = format!(
             "What friends type to come in: at least {} characters, shared only with them. Only a hash of it is kept, with the \
              app's secrets. A wrong guess waits longer each time.",
@@ -297,7 +297,7 @@ impl Sheet<'_> {
         let set = !kotlin::is_blank(&prefs.address);
         let mut parts = vec![self.dense(ADDRESS, &fields.address, "https://duel.labrynth.info", (200.0, 320.0), false)];
         parts.extend(set.then(|| self.does(COPY, "Copy", None)));
-        let parts = self.beside(parts);
+        let parts = self.in_lines(parts);
         self.row(
             "Address",
             "What friends open, such as https://duel.labrynth.info: a name on your domain that Cloudflare's tunnel carries to \
@@ -324,7 +324,7 @@ impl Sheet<'_> {
             Verdict::Warn => kit.words("Unsure", false, false),
             Verdict::Fail => kit.words("Not reached", true, false),
         }));
-        let parts = self.beside(parts);
+        let parts = self.in_lines(parts);
         self.row("Can friends reach it?", &help, None, parts);
 
         if let Some(line) = install_line(app).filter(|_| center.is_none_or(|c| !c.installed())) {
@@ -354,7 +354,7 @@ impl Sheet<'_> {
         ];
         parts.extend((open && prefs.tunnel).then(|| self.does(AGAIN, "Start again", None)));
         parts.extend(fields.token_said.as_deref().map(|why| self.kit.words(why, true, false)));
-        let parts = self.beside(parts);
+        let parts = self.in_lines(parts);
         let help = format!(
             "Started with the Lounge, so the address reaches this computer without opening your router. In Cloudflare, \
              Networking \u{203a} Tunnels \u{203a} Create a tunnel, then copy the install command it shows and paste it here: \
@@ -390,7 +390,7 @@ impl Sheet<'_> {
             let here = client.map_or(0, |c| c.lounge.members.iter().filter(|m| m.online).count());
             parts.push(self.kit.label(&format!("{here} here"), true));
         }
-        let parts = self.beside(parts);
+        let parts = self.in_lines(parts);
         let help = format!(
             "The port the tunnel points at (http://localhost:{}), and what friends see you called. Both take effect when the \
              Lounge next opens.",

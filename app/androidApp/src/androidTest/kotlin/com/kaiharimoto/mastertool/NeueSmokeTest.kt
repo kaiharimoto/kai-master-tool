@@ -168,12 +168,27 @@ class NeueSmokeTest {
     fun aisWorkOutlivesItsScreen() {
         val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
         skipStart(app)
+        // Ai's first work asks whether it may notify, once ever: that question would stand over the screen this test is to
+        // end, which is then not the one in front and is never found (`readActivity`).
+        val asks = app.getSharedPreferences("neue.android", android.content.Context.MODE_PRIVATE)
+        val asked = asks.getBoolean("askedNotifications", false)
+        asks.edit().putBoolean("askedNotifications", true).commit()
         launchByClock(app)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         try {
             onNeue(app, { true }, ms = 60_000)
             instrumentation.runOnMainSync { com.kaiharimoto.neue.platform.Platform.keepAwake("walk", true, "The walk", "Ai at work") }
             assertTrue("Ai's foreground service did not start", AiWorkService.isOn)
+            // Ended and begun again at once, over and over (B537): the app lives, and the service with it.
+            repeat(20) { i ->
+                instrumentation.runOnMainSync {
+                    com.kaiharimoto.neue.platform.Platform.keepAwake("walk", false, "The walk", "Ai at work")
+                    com.kaiharimoto.neue.platform.Platform.keepAwake("walk", true, "The walk", "Ai at work $i")
+                }
+                Thread.sleep(50)
+            }
+            Thread.sleep(2_000)
+            assertTrue("Ai's work begun again at once has no service", AiWorkService.isOn)
             readActivity { it.finish() }
             var gone = false
             repeat(120) {
@@ -185,6 +200,7 @@ class NeueSmokeTest {
             instrumentation.runOnMainSync { com.kaiharimoto.neue.platform.Platform.keepAwake("walk", false, "The walk", "Ai at work") }
             assertFalse("Ai's work ended after its screen and the service ran on", AiWorkService.isOn)
         } finally {
+            asks.edit().putBoolean("askedNotifications", asked).commit()
             instrumentation.runOnMainSync { com.kaiharimoto.neue.platform.Platform.keepAwake("walk", false, "", "") }
             readActivity { it.finish() }
         }

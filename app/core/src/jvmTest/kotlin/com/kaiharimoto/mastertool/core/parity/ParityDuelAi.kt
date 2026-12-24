@@ -606,17 +606,17 @@ internal object ParityDuelAi {
 
     // ---- duel-table -------------------------------------------------------------------------------------------------
 
-    private class Hosted(val seat: Int, val actions: List<DuelAction>, val windows: List<String?>, val force: Boolean = false, val by: Provenance? = null, val fx: List<FxTag?> = emptyList(), val engine: Boolean = false, val aside: Boolean = false)
+    private class Hosted(val seat: Int, val actions: List<DuelAction>, val windows: List<String?>, val force: Boolean = false, val by: Provenance? = null, val fx: List<FxTag?> = emptyList(), val engine: Boolean = false)
 
     private fun hosted(name: String, start: DuelGame, steps: List<Hosted>): ParityCase {
         var g = start
         val answers = steps.mapIndexed { k, h ->
             val from = g.cursor
             T.or {
-                val r = DuelHost.act(g, h.seat, h.actions, h.windows.withIndex().mapNotNull { (i, w) -> w?.let { i to it } }.toMap(), h.force, 50L + k, h.by, h.fx, h.engine, h.aside)
+                val r = DuelHost.act(g, h.seat, h.actions, h.windows.withIndex().mapNotNull { (i, w) -> w?.let { i to it } }.toMap(), h.force, 50L + k, h.by, h.fx, h.engine)
                 g = r.game
                 buildJsonObject {
-                    put("problem", W.text(r.problem)); put("looked", DuelHost.looked(r.game)); put("window", r.game.state.window?.let { JsonPrimitive("${it.opener} ${it.responder} ${it.entry} ${it.what}") } ?: JsonNull)
+                    put("problem", W.text(r.problem)); put("window", r.game.state.window?.let { JsonPrimitive("${it.opener} ${it.responder} ${it.entry} ${it.what}") } ?: JsonNull)
                     put("lines", JsonArray((listOf(null, 0, 1)).map { v -> lines(DuelHost.lines(r.game, from, v, catalog)) }))
                 }
             }
@@ -626,7 +626,7 @@ internal object ParityDuelAi {
             put("steps", buildJsonArray {
                 steps.forEach { h ->
                     add(buildJsonObject {
-                        put("seat", h.seat); put("do", T.strings(h.actions.map(W::actionText))); put("windows", JsonArray(h.windows.map(W::text))); if (h.force) put("force", true); if (h.engine) put("engine", true); if (h.aside) put("aside", true)
+                        put("seat", h.seat); put("do", T.strings(h.actions.map(W::actionText))); put("windows", JsonArray(h.windows.map(W::text))); if (h.force) put("force", true); if (h.engine) put("engine", true)
                         h.by?.let { put("by", json.encodeToString(Provenance.serializer(), it)) }
                         if (h.fx.isNotEmpty()) put("fx", JsonArray(h.fx.map { f -> W.text(f?.let { json.encodeToString(FxTag.serializer(), it) }) }))
                     })
@@ -656,12 +656,6 @@ internal object ParityDuelAi {
                 Hosted(0, listOf(DuelAction.ChainResolve), listOf(null, null)), Hosted(0, listOf(DuelAction.ChainResolve, DuelAction.ChainResolve, DuelAction.ChainResolve), all), Hosted(1, listOf(DuelAction.Move(u(1, 8), T.zone(1, ZoneKind.SPELL, 1), set, "set")), listOf("always", null)),
                 Hosted(0, listOf(DuelAction.Move(u(0, 3), T.zone(0, ZoneKind.SPELL, 1), set, "set")), listOf("always", "off")), Hosted(0, emptyList(), all), Hosted(5, listOf(DuelAction.EndTurn), all), Hosted(0, listOf(DuelAction.Move(99, T.zone(0, ZoneKind.SPELL, 1))), all),
                 Hosted(0, listOf(DuelAction.Draw(0)), all, fx = listOf(tag(u(0, 0), FxTag.RESOLVE))), Hosted(0, listOf(DuelAction.Draw(0)), all, fx = listOf(null)), Hosted(0, listOf(DuelAction.Draw(0)), all, fx = listOf(tag(u(0, 0), FxTag.RESOLVE)), engine = true),
-            )))
-            fun look(seat: Int, text: String = DuelHost.LOOKS) = Hosted(seat, listOf(DuelAction.Note(text, seat)), listOf("always", "always"))
-            fun ends(seat: Int, aside: Boolean = true, pile: PileKind = PileKind.DECK) = Hosted(seat, listOf(DuelAction.Shuffle(seat, pile)), listOf("always", "always"), aside = aside)
-            add(hosted("a look at a Deck, and the shuffle after it", game(T.hands), listOf(
-                look(0), ends(0), Hosted(1, listOf(DuelAction.ChainAdd(1, u(1, 6))), all.map { "always" }), look(0), Hosted(1, listOf(DuelAction.Chat(1, "well?")), all), ends(0), Hosted(0, listOf(DuelAction.Chat(0, "a moment")), all),
-                ends(0), ends(0, aside = false), look(0, "looks away"), ends(0), look(0), ends(0, pile = PileKind.HAND), look(1), ends(0), look(1), ends(1), Hosted(0, listOf(DuelAction.ChainClear), all, aside = true),
             )))
             add(hosted("one player's table never asks", game(T.solo), listOf(Hosted(0, listOf(DuelAction.ChainAdd(0, u(0, 7))), listOf("full", "full")), Hosted(1, listOf(DuelAction.EndTurn), listOf("always", "always")))))
             for ((name, text) in logs.drop(5).take(8) + logs.drop(14)) {

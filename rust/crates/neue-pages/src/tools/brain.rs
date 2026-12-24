@@ -7,7 +7,7 @@ use neue_core::ai::brain::brain_checks::{self, BrainCheck};
 use neue_core::ai::brain::brain_items::{self, BrainItem, Known};
 use neue_core::ai::evidence::ledger::{self, Proven};
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
-use neue_core::ai::playbook::playbook::{self, Playbook};
+use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::duel::effects::fx_asks::{self, FxAsked};
 use neue_core::duel::effects::fx_library;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
@@ -28,17 +28,20 @@ pub(super) struct BrainRead {
     pub prints: Vec<String>,
 }
 
-/// `brainRead(deck)`; none when the playbook, the guide, the ledger or what was checked is there and cannot be read: a deck's
-/// brain with a part of it missing would say things of it that are not so.
+/// `brainRead(deck)`; none when the playbook cannot be read.
 pub(super) fn read(app: &App, deck: &str) -> Option<BrainRead> {
-    let known = |path: String| files::known(app, &path).ok();
-    let book = playbook::read(known(playbook::path(deck))?.as_deref(), deck)?;
-    let guide = known(ai_memory::path(MemoryKind::Guide, Some(deck)))?;
+    let book = files::playbook(app, deck)?;
+    let paths = [ai_memory::path(MemoryKind::Guide, Some(deck)), ledger::path(deck), brain_checks::path(deck)];
+    let [guide, ledger, checks] = paths.each_ref().map(|path| files::read(app, path));
+    // Read whole or not at all: a file that could not be read says nothing of what it holds.
+    if paths.iter().any(|path| files::is_unread(app, path)) {
+        return None;
+    }
     Some(BrainRead {
         book,
         guide: guide.map(|text| ai_memory::parse(&text).entries).unwrap_or_default(),
-        ledger: ledger::read(known(ledger::path(deck))?.as_deref()),
-        checks: brain_checks::read(known(brain_checks::path(deck))?.as_deref()),
+        ledger: ledger::read(ledger.as_deref()),
+        checks: brain_checks::read(checks.as_deref()),
         prints: prints_now(app, deck),
     })
 }

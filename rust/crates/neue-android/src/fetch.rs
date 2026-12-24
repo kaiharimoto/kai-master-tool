@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use neue_core::data::pool_sync::{self, PoolCheck, PoolProgress, PoolVersion};
 use neue_core::model::card::Card;
-use neue_host::kept::kept_as;
+use neue_host::kept::{keep, kept_as};
 use neue_host::pool::{Ended, Steps};
 use neue_pages::faces;
 use neue_pages::offline::Job;
@@ -255,8 +255,8 @@ fn fetch(shared: &Shared, passcode: i32, url: &str) -> Option<Image> {
     pace(shared);
     let bytes = neue_net::get(url).ok()?;
     let image = faces::decode(passcode, &bytes).ok()?;
-    if let Some((folder, file)) = &kept
-        && let Err(why) = shared.root.create_dir(folder).and_then(|()| shared.root.write(file, &bytes))
+    if let Some(kept) = &kept
+        && let Err(why) = keep(&shared.root, kept, &bytes)
     {
         say(NET, &format!("the picture of {passcode} was not kept: {why}"));
     }

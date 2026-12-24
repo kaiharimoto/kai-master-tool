@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.tools
 
+import androidx.compose.runtime.snapshots.Snapshot
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiSettings
 import com.kaiharimoto.mastertool.core.ai.AiTools
@@ -7,8 +8,11 @@ import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
+import com.kaiharimoto.mastertool.core.ai.proposals.ProposalCodec
+import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
 import com.kaiharimoto.mastertool.core.cards.BanlistDoc
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
+import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.deck.Legality
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -47,11 +51,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -82,9 +88,12 @@ class Kept(val id: String, val name: String, val deck: Deck, val extended: JsonO
 sealed interface By {
     data object Panel : By
     class Agent(val role: String, val crew: String = "conv-crew", val mode: String = AiSession.MODE_CHAT, val connection: AiConnection? = null) : By
-    class Study(val deck: String, val crew: Agent? = null, val room: Triple<Int, Int, String>? = null) : By
+    class Study(val deck: String, val crew: Agent? = null, val room: Triple<Int, Int, String>? = null, val unit: String? = null) : By
     class Operator(val own: Boolean = true) : By
 }
+
+/** The person's Apply on the card of a proposal kept: no tool of Ai's, and asked of the host beside them. */
+const val APPLY = "the person applies"
 
 /** One call, and what the person says to what it asks, in order: true, false or words. */
 class Call(val tool: String, val input: JsonObject, val by: By = By.Panel, val says: List<Any> = emptyList())
@@ -102,7 +111,7 @@ class Scene(
     val page: Page = Page.BUILDER,
     val session: AiSession? = null,
     val runConnection: AiConnection? = null,
-    /** Files of the app's own folder, by their paths. */
+    /** Files of the app's own folder, by their paths; what is in them may name a moment and a length ([filled]). */
     val files: Map<String, String> = emptyMap(),
     val banlists: List<BanlistDoc> = emptyList(),
     /** The profile the conversation's crew runs under. */
@@ -117,8 +126,14 @@ class Scene(
     val near: Boolean = false,
     /** The deck and the opponent that Shootout is open on. */
     val shootout: Pair<String, String?>? = null,
+    /** Whether its results are shown. */
+    val results: Boolean = false,
     val calls: List<Call>,
 )
+
+/** [text] with `<ago 5000>` as the moment that long ago, and `<fill 9>` as that many letters. */
+private fun filled(text: String): String = text.replace(Regex("<ago (\\d+)>")) { (System.currentTimeMillis() - it.groupValues[1].toLong()).toString() }
+    .replace(Regex("<fill (\\d+)>")) { "x".repeat(it.groupValues[1].toInt()) }
 
 /** The day [n] days from today, for a scene that is [Scene.near]. */
 internal fun inDays(n: Int): String = LocalDate.now(ZoneOffset.UTC).plusDays(n.toLong()).toString()
@@ -157,7 +172,7 @@ internal class Said(private val whole: File?, private val near: Boolean) {
 
     fun text(raw: String): String {
         val named = MADE.replace(raw) { m -> ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
-        return MOMENT.replace(named, "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
+        return MOMENT.replace(TOOK.replace(named, "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */
@@ -170,7 +185,9 @@ internal class Said(private val whole: File?, private val near: Boolean) {
     }
 
     private companion object {
-        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,})\b""")
+        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|[cdr]1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,}|wm[0-9a-z]{7}a*|b\d{1,2}-[0-9a-z]{4}|m[0-9a-z]{7}(?=\.log\b))\b""")
+        /** How long a run in a World took. */
+        val TOOK = Regex("""(\bin |"ms":)\d+(?= ms\b|[,}])""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }
@@ -187,8 +204,8 @@ fun play(cards: List<Card>, scenes: List<Scene>, whole: File?): String = buildSt
 private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val data = Platform.dataDir
-    (WATCHED + "banlists").forEach { File(data, it).deleteRecursively() }
-    scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(text) }
+    (WATCHED + listOf("banlists", DeckVersions.FOLDER)).forEach { File(data, it).deleteRecursively() }
+    scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(filled(text)) }
     var at: Long? = null
     val asked = Collections.synchronizedList(ArrayList<String>())
     val pages = scene.web?.mapKeys { plainly(it.key) }
@@ -201,13 +218,13 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
         })
     }
     val busy = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
-    val h = TestHolders.make(scope, webClient = web?.let { { it } }, cards = cards, clock = { at ?: System.currentTimeMillis() }) { decks, preferences ->
+    val h = TestHolders.make(scope, webClient = web?.let { { it } }, cards = cards, clock = { at ?: System.currentTimeMillis() }, fill = { decks, preferences ->
         scene.decks.forEach { at = it.at; decks.save(it.id, it.name, it.deck, it.extended) }
         at = null
         preferences.saveWebs(scene.webs)
         preferences.savePrep(scene.prep)
         preferences.saveNeue(scene.settings)
-    }
+    })
     val said = Said(whole, scene.near)
     try {
         return runBlocking {
@@ -249,13 +266,19 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 }
                 read { h.shootout.chooseDeck(deck) }
                 opponent?.let { read { h.shootout.chooseOpponent(it) } }
+                if (scene.results) read { h.shootout.showResults() }
+                if (scene.results) settle { h.shootout.results != null }
             }
+            // Read a moment after it is first asked for: a call that came before finds no world at all.
+            scene.settings.world.open?.let { open -> settle { h.world.open?.id == open } }
             // At rest before the first call: the deck's groups come a moment after the deck.
             var before = settled(h, emptyMap())
             val calls = scene.calls.map { call ->
                 val questions = ArrayList<JsonElement>()
                 asked.clear()
                 val result = answered(h, call, questions)
+                // The duel in play is written a moment after its last move: written now, and never into the next scene.
+                if (call.tool.startsWith("duel_")) withContext(Dispatchers.Main) { h.duel.takeUnsaved()?.let { h.duel.saveNow(it) } }
                 val after = settled(h, before)
                 val line = buildJsonObject {
                     put("tool", call.tool)
@@ -269,7 +292,9 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                     if (questions.isNotEmpty()) put("asked", JsonArray(questions.map { a -> JsonObject((a as JsonObject).mapValues { (_, v) -> plain(said, v) }) }))
                     val changed = TreeMap<String, JsonElement>()
                     (before.keys + after.keys).filter { before[it] != after[it] }.sorted().forEach { k ->
-                        changed[said.text(k)] = after[k]?.let(said::element) ?: JsonNull
+                        // A duel dealt is dealt by chance: who sits where, with what, is all that is held.
+                        val chance = call.tool == "duel_setup" && k == "file duel/current.json"
+                        changed[said.text(k)] = if (chance) JsonPrimitive(seated(after.getValue(k))) else after[k]?.let(said::element) ?: JsonNull
                     }
                     if (changed.isNotEmpty()) put("changed", JsonObject(changed))
                 }
@@ -299,10 +324,10 @@ private suspend fun answered(h: NeueHolders, call: Call, asked: MutableList<Json
     val context = when (val by = call.by) {
         By.Panel -> EmptyCoroutineContext
         is By.Agent -> run(h, by)
-        is By.Study -> StudyRun("course-1", by.deck, "The study's deck", { emptyList() }, by.room) + (by.crew?.let { run(h, it) } ?: EmptyCoroutineContext)
+        is By.Study -> StudyRun("course-1", by.deck, "The study's deck", { emptyList() }, by.room, by.unit) + (by.crew?.let { run(h, it) } ?: EmptyCoroutineContext)
         is By.Operator -> OperatorRun("here", if (by.own) id else "another")
     }
-    val running = async(context) { h.ai.host.run(Part.ToolUse(id, call.tool, call.input)) }
+    val running = async(context) { if (call.tool == APPLY) applied(h, call) else h.ai.host.run(Part.ToolUse(id, call.tool, call.input)) }
     val says = ArrayDeque(call.says)
     withTimeout(20_000) {
         while (!running.isCompleted) {
@@ -328,6 +353,14 @@ private suspend fun answered(h: NeueHolders, call: Call, asked: MutableList<Json
     running.await()
 }
 
+private suspend fun applied(h: NeueHolders, call: Call): Part.ToolResult = withContext(Dispatchers.Main) {
+    val (deck, id) = listOf("deck_id", "id").map { (call.input.getValue(it) as JsonPrimitive).content }
+    val kept = ProposalCodec.decode(h.ai.files.read(ProposalPaths.of(deck))).byId(id)
+    // No window is here to say that the app's state moved, which it waits to hear of the deck it opened.
+    val heard = launch { while (true) { Snapshot.sendApplyNotifications(); delay(5) } }
+    try { Part.ToolResult("call", call.tool, h.ai.host.applyProposal(checkNotNull(kept) { id })) } finally { heard.cancel() }
+}
+
 private fun run(h: NeueHolders, by: By.Agent) =
     CrewRun(by.crew, "t1", role(by.role), by.mode, by.connection)
 
@@ -345,7 +378,7 @@ private fun profile(h: NeueHolders, conversation: String, profile: RunProfile) {
 private fun served(h: NeueHolders, by: Triple<String, String, String>) =
     h.ai.javaClass.methods.first { it.name.startsWith("setServed") }.invoke(h.ai, by)
 
-private suspend fun settle(done: () -> Boolean) = withTimeout(10_000) { while (!withContext(Dispatchers.Main) { done() }) delay(10) }
+private suspend fun settle(done: () -> Boolean) = withTimeout(90_000) { while (!withContext(Dispatchers.Main) { done() }) delay(10) }
 
 /** The app once nothing moves in it any more. */
 private suspend fun settled(h: NeueHolders, before: Map<String, String>): Map<String, String> {
@@ -365,6 +398,12 @@ private suspend fun settled(h: NeueHolders, before: Map<String, String>): Map<St
 /** The folders of the app's own that a tool may write in. A deck's versions are kept by the window, which is not here. */
 private val WATCHED = listOf("ai", "duel", "effects", "shootout", "seminar-audio", "world", "present", "field")
 
+/** Who sits at the duel [record] holds, with what, and whether they are alone and roll for it. */
+private fun seated(record: String): String {
+    val header = Json.parseToJsonElement(record).jsonObject.getValue("header").jsonObject
+    return listOf("seats", "solo", "openingRoll").joinToString("; ", "<dealt> ") { "$it ${header[it]}" }
+}
+
 /** Everything a tool may change, by what it is called. */
 private suspend fun state(h: NeueHolders): Map<String, String> {
     val out = TreeMap<String, String>()
@@ -377,15 +416,18 @@ private suspend fun state(h: NeueHolders): Map<String, String> {
         out["builder"] = "${b.deckId ?: "unsaved"} | ${b.deckName} | ${cards(b.deck)}${if (b.dirty) " | unsaved changes" else ""}"
         out["groups"] = groups(b.groups) + (if (b.groupsOut) " | out" else "")
         out["search"] = b.query
+        out["note"] = b.toast?.message.orEmpty()
         out["format"] = b.format.name
         out["searchEffects"] = b.searchEffects.toString()
-        AiSettings.flatten(h.neue.prefs).forEach { (k, v) -> out["setting $k"] = v.toString() }
+        // Which World is open is kept by its page, which is not here.
+        AiSettings.flatten(h.neue.prefs).filterKeys { it != "world" }.forEach { (k, v) -> out["setting $k"] = v.toString() }
         out["webs"] = json.encodeToString(WebLibrary.serializer(), h.webs.library)
         out["prep"] = json.encodeToString(PrepDoc.serializer(), h.prep.doc)
     }
     WATCHED.map { File(Platform.dataDir, it) }.flatMap { it.walkTopDown().filter(File::isFile).toList() }.forEach { f ->
         val name = f.relativeTo(Platform.dataDir).invariantSeparatorsPath
-        if (!f.name.endsWith(".tmp")) out["file $name"] = runCatching { f.readText() }.getOrDefault("")
+        // Where a World's windows stand is held by its own fixture, and is written a while after they move.
+        if (!f.name.endsWith(".tmp") && f.name != "desk.json") out["file $name"] = runCatching { f.readText() }.getOrDefault("")
     }
     return out
 }
@@ -440,6 +482,7 @@ private fun given(s: Scene): JsonObject = buildJsonObject {
     s.served?.let { put("served", element(it.toList())) }
     if (s.near) put("near", true)
     s.shootout?.let { put("shootout", element(it.toList())) }
+    if (s.results) put("results", true)
 }
 
 private fun by(by: By): JsonObject = buildJsonObject {
@@ -449,7 +492,7 @@ private fun by(by: By): JsonObject = buildJsonObject {
             put("agent", by.role); put("crew", by.crew); put("mode", by.mode)
             by.connection?.let { put("connection", json.encodeToString(AiConnection.serializer(), it)) }
         }
-        is By.Study -> { put("study", by.deck); by.crew?.let { put("crew", by(it)) }; by.room?.let { put("room", element(it.toList())) } }
+        is By.Study -> { put("study", by.deck); by.crew?.let { put("crew", by(it)) }; by.room?.let { put("room", element(it.toList())) }; by.unit?.let { put("unit", it) } }
         is By.Operator -> put("operator", by.own)
     }
 }

@@ -653,7 +653,7 @@ impl Versions<'_> {
         };
         let (a, b) = (found(from)?, found(to)?);
         let name = |v: &DeckVersion| deck_versions::name_of(Some(&v.print), self.all);
-        let changed = self.changes(a, b, 12);
+        let changed = self.changes(a, b, usize::MAX);
         let mut out = format!("{} \u{2192} {}: {changed}.\n", self.label(a), self.label(b));
         for v in [a, b] {
             out += &format!("- {}: {}\n", name(v), self.rates(Some(&v.print)));
@@ -763,7 +763,12 @@ fn distinct<T: PartialEq>(all: impl IntoIterator<Item = T>) -> Vec<T> {
 }
 
 /// `withRules`: a filter read under the rules in force.
-fn within<'a>(filter: CardFilter<'a>, rules: &'a DeckRules, source: &'a dyn BanSource, today: &str) -> CardFilter<'a> {
+pub(super) fn within<'a>(
+    filter: CardFilter<'a>,
+    rules: &'a DeckRules,
+    source: &'a dyn BanSource,
+    today: &str,
+) -> CardFilter<'a> {
     CardFilter { ban_source: Some(source), rules: Some(rules), today: today.to_string(), ..filter }
 }
 

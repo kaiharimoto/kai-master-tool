@@ -5,17 +5,18 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use neue_core::ai::course::course::{self as courses, Course};
 use neue_core::ai::course::db_replay::{self, DbReplay};
 use neue_core::ai::course::replay_library::{self as library, Added, Entry};
 use neue_core::duel::log::{DuelCodec, DuelGame};
 use neue_core::duel::replay::db_convert;
 use neue_core::kotlin;
+use neue_profile::DataRoot;
 
 use super::{Receiving, Studies};
 use crate::pages::duel::duels::Duels;
 use crate::pages::duel::solve::read_back;
 use crate::shell::{App, Held, PageId};
-use crate::tools::learn;
 use crate::work::{Came, Work};
 
 /// A replay being added.
@@ -64,8 +65,46 @@ pub(crate) fn hear(app: &mut App) -> bool {
     app.held::<ReplayShelf>().is_some() && app.with(|shelf: &mut ReplayShelf, app| shelf.hear(app))
 }
 
-fn kept(app: &App) -> learn::Shelf {
-    learn::Shelf(app.folder.clone())
+/// Ai's folder as a thread of its own reads it.
+struct Shelf(Option<DataRoot>);
+
+impl Shelf {
+    fn read(&self, path: &str) -> Option<String> {
+        String::from_utf8(self.0.as_ref()?.read(&format!("ai/{path}")).ok()?).ok()
+    }
+
+    /// `CourseStudies.courses()`: every course studied or begun, the one that changed last first.
+    fn courses(&self) -> Vec<Course> {
+        let dirs =
+            self.0.as_ref().and_then(|root| root.list(&format!("ai/{}", courses::ROOT)).ok()).unwrap_or_default();
+        let one = |dir: &String| courses::read(self.read(&format!("{}/{dir}/course.json", courses::ROOT)).as_deref());
+        let mut all: Vec<Course> = dirs.iter().filter_map(one).collect();
+        all.sort_by_key(|c| std::cmp::Reverse(c.updated_at));
+        all
+    }
+
+    fn raw(&self, e: &Entry) -> Option<String> {
+        self.read(&if e.added() { library::raw(&e.id) } else { courses::replay_raw_path(&e.course, e.n) })
+    }
+
+    /// `ReplayShelf.words(e)`: as the study reads it, made of what was kept when its words were not.
+    fn words(&self, e: &Entry) -> Option<String> {
+        let path = if e.added() { library::text(&e.id) } else { courses::replay_text_path(&e.course, e.n) };
+        let made = || {
+            let replay = db_replay::parse(&self.raw(e)?)?;
+            Some(db_replay::render(&replay, &format!("Replay {} ({})", e.id, e.url)))
+        };
+        self.read(&path).or_else(made)
+    }
+
+    fn notes(&self, e: &Entry) -> Option<String> {
+        let path = (!e.added()).then(|| courses::replay_notes_path(&e.course, e.n))?;
+        self.read(&path).filter(|text| !kotlin::is_blank(text))
+    }
+}
+
+fn kept(app: &App) -> Shelf {
+    Shelf(app.folder.clone())
 }
 
 /// `added()`.
@@ -214,8 +253,8 @@ impl ReplayShelf {
             match came {
                 Came::Found(Ok(found)) => {
                     let game = read_back(&found.log);
-                    let opens = |duels: &mut Duels, app: &App, game: &DuelGame| duels.open_game(app, &found.name, game);
-                    if game.is_ok_and(|game| app.with(|duels: &mut Duels, app| opens(duels, app, &game))) {
+                    let opens = |duels: &mut Duels, game: &DuelGame| duels.open_game(&found.name, game);
+                    if game.is_ok_and(|game| app.with(|duels: &mut Duels, _| opens(duels, &game))) {
                         self.open = false;
                         app.go(PageId::Duel, None);
                         app.note(found.said);
@@ -239,7 +278,7 @@ fn writes(app: &App, path: &str, text: &str) -> Result<(), String> {
 }
 
 /// Game `n` of a kept replay as one of ours, the first where it has none of that number.
-fn ours(shelf: &learn::Shelf, e: &Entry, n: i32, code: &dyn Fn(&str) -> Option<i32>) -> Result<Game, String> {
+fn ours(shelf: &Shelf, e: &Entry, n: i32, code: &dyn Fn(&str) -> Option<i32>) -> Result<Game, String> {
     let failed = |why: String| {
         let why = if why.is_empty() { "it did not read as a duel".to_string() } else { why };
         format!("That replay could not be played: {why}.")

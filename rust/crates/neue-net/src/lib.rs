@@ -3,14 +3,14 @@
 //! (`YgoProDeckDecks`), to Yugipedia for the Forbidden & Limited lists (`BanlistCenter`), to GitHub for the preview's own
 //! releases ([`releases`]), and nothing else. On Android the system's trust is
 //! asked through the platform verifier's Java component ([`init_android`], `docs/rust/R5.md`). Every address is held to
-//! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
-//! person's cloud: sync is R6's, behind its own gate. An installer alone is asked of a host outside that list, where GitHub sends
-//! a request for one of the preview's own on to ([`releases::installer`]).
+//! [`HOSTS`] before a request is made, and nothing is ever sent but the request itself. An installer alone is asked of a
+//! host outside that list, where GitHub sends a request for one of the preview's own on to ([`releases::installer`]).
 //!
-//! Beside that way out and never through it, two people on one network duel at a table ([`table`]), friends come in at the
-//! Lounge's door on this computer ([`lounge_door`]), to which Cloudflare's own program carries an address ([`tunnel`]), and
-//! the app answers whoever it let in at a door of its own ([`door`]). The person may ask whether that address of theirs is
-//! answered ([`knock`]).
+//! Beside that way out, a sync goes to the one place the person chose ([`places`]), and writes there only when no Kotlin app
+//! has used it (`neue_core::sync::own_place`); and a sign-in there comes back to this device alone ([`sign_in`]). Through none,
+//! two people on one network duel at a table ([`table`]), friends come in at the Lounge's door on this computer
+//! ([`lounge_door`]), to which Cloudflare's own program carries an address ([`tunnel`]), and the app answers whoever it let in
+//! at a door of its own ([`door`]). The person may ask whether that address of theirs is answered ([`knock`]).
 //!
 //! A course is read in the person's own browser ([`browser`]), which asks the course's site itself: this crate speaks to that
 //! browser alone, on this computer.
@@ -25,8 +25,10 @@ mod line;
 pub mod live;
 pub mod lounge_door;
 pub mod phone_link;
+pub mod places;
 pub mod releases;
 pub mod remote_server;
+pub mod sign_in;
 pub mod table;
 pub mod tunnel;
 pub mod ws;

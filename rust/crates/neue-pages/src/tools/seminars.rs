@@ -7,7 +7,7 @@ use neue_core::ai::{seminar_tools, tool_spec};
 use neue_core::json::Object;
 use neue_core::kotlin;
 
-use super::{Answer, Desk, Group, Reply, away, learning_deck, units};
+use super::{Answer, Desk, Group, Reply, away, learn, units};
 use crate::seminars::files::all;
 use crate::seminars::{clock, day, state};
 
@@ -19,7 +19,8 @@ impl Group for Seminars {
         if !seminar_tools::names().iter().any(|n| n == name) {
             return None;
         }
-        let own = learning_deck(desk);
+        let study = desk.caller.study.as_ref().map(|s| s.deck.clone());
+        let own = study.or_else(|| learn::in_view(desk));
         let (root, zone, i) = (desk.app.folder.clone(), desk.app.zone, i.clone());
         let looks = name == "seminar_search";
         Some(away(desk.app, "seminars", move || {

@@ -142,6 +142,7 @@ jobs:
           name: rust-app-${{ matrix.name }}
           path: ${{ runner.temp }}/out/*
           if-no-files-found: error
+          retention-days: 1
 
       - uses: actions/download-artifact@v4
         with:
@@ -203,6 +204,8 @@ jobs:
         with:
           name: rust-app-android
           path: ${{ runner.temp }}/out/*.apk
+          # Signed with the app's own key: no longer than the trial needs it.
+          retention-days: 1
 
       - name: The Kotlin APK
         run: gh release download "${{ needs.kotlin.outputs.apk }}" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --output kotlin.apk

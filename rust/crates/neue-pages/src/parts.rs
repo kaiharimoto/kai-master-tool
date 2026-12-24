@@ -7,6 +7,7 @@ use neue_core::siding::deck_siding::counted;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::text::Caret;
 use neue_kit::tokens::tokens;
 use neue_store::decks::StoredDeck;
@@ -50,6 +51,7 @@ pub(crate) fn empty(kit: &Kit, title: &str, line: &str, action: Option<Node>) ->
     let px = |dp: i32| kit.px(dp as f32);
     let title = kit
         .nu_text(title, Role::Title, kit.colors.ink, Some(3), TextAlign::Left)
+        .is(Is::a(What::Heading))
         .outside(vec![Modifier::WidthIn(0, px(672))]);
     let line = kit.words(line, false, false).outside(vec![Modifier::WidthIn(0, px(448))]);
     let mut said = vec![title, line];
@@ -155,9 +157,20 @@ impl Writing {
                 true
             }
             Input::Key(key, false, _, false) | Input::Again(key, false, _, false) => self.field.key(key),
+            // Pasted, and of several lines.
+            Input::Typed(words) if self.lines && words != "\n" => {
+                let mut lines = words.split('\n');
+                let mut took = lines.next().is_some_and(|first| self.field.typed(first));
+                for line in lines {
+                    self.field.broken();
+                    self.field.typed(line);
+                    took = true;
+                }
+                took
+            }
             Input::Typed(words) => self.field.typed(words),
             Input::Query(words) => {
-                self.field = Field::new(if self.lines { words.to_string() } else { words.replace('\n', " ") });
+                self.field.say(if self.lines { words.to_string() } else { words.replace('\n', " ") });
                 true
             }
             _ => false,
@@ -206,7 +219,8 @@ pub(crate) fn notes(kit: &Kit, app: &App, name: &str, (said, caret): (&str, Opti
         .outside(vec![Modifier::HeightIn(0, line * NOTE_LINES), Modifier::VerticalScrolled(0, app.scrolled(&scroll))]);
     inside.push(typed.named(scroll));
     let (across, down) = (kit.px(10.0), kit.px(8.0));
-    Node::stack((Bias::START, Bias::START), inside).outside(vec![
+    let is = Is::a(What::Field).called(placeholder);
+    Node::stack((Bias::START, Bias::START), inside).is(is).outside(vec![
         Modifier::FillMaxWidth,
         Modifier::HeightIn(kit.px(56.0), neue_kit::layout::INFINITY),
         Modifier::Press(Press::field(name)),
@@ -244,6 +258,10 @@ mod tests {
         assert_eq!(line.field.text(), "a b");
         assert_eq!(line.takes(&Input::Key("enter", false, false, false)), Wrote::Done);
         let mut note = Writing::new("notes", "ab", true);
+        assert_eq!(note.takes(&Input::Typed("\n")), Wrote::Nothing, "Enter's own character");
+        assert_eq!(note.takes(&Input::Typed("1\n2")), Wrote::Changed);
+        assert_eq!(note.field.text(), "ab1\n2");
+        note = Writing::new("notes", "ab", true);
         note.takes(&Input::Key("left", false, false, false));
         assert_eq!(note.takes(&Input::Key("enter", false, false, false)), Wrote::Changed);
         assert_eq!((note.field.text(), note.field.caret().at), ("a\nb", 2));

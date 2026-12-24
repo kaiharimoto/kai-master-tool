@@ -232,11 +232,11 @@ pub(super) fn dismiss(app: &App, duels: &mut Duels) -> bool {
     if d.verbs_shown() && d.verb_cursor.is_some() {
         d.show_verbs(false);
     } else if d.strip.is_some() {
-        d.close_strip(app);
+        d.close_strip();
     } else if d.picked.take().is_some() {
     } else if d.verbs_shown() {
         d.show_verbs(false);
-    } else if d.playing.is_some() {
+    } else if d.plays_out() {
         d.stop_playing();
     } else if !d.selection.is_empty() || d.selecting {
         d.clear_selection();
@@ -266,7 +266,7 @@ pub(super) fn dismisses(d: &Duels) -> bool {
         || d.verbs_shown()
         || d.strip.is_some()
         || d.picked.is_some()
-        || d.playing.is_some()
+        || d.plays_out()
         || !d.selection.is_empty()
         || d.selecting
         || d.replay.is_some()
@@ -397,7 +397,7 @@ fn enter(app: &mut App, d: &mut Duels) -> Asked {
         put_down(app, d, card, focus);
     } else if let FocusSlot::Pile(seat, kind) = focus {
         if d.strip != Some((seat, kind)) {
-            d.open_pile(app, seat, kind);
+            d.open_pile(seat, kind);
         }
         if s.seat(seat).is_ok_and(|st| !st.pile(kind).is_empty()) {
             d.focus_on(app, Some(FocusSlot::PileCard(seat, kind, 0)));
@@ -416,6 +416,16 @@ fn enter(app: &mut App, d: &mut Duels) -> Asked {
         say(app, "Empty. Shift Enter picks a card up; Enter here puts it down.");
     }
     Asked::Nothing
+}
+
+/// A screen reader's press on a place of the table: the arrows are put there, and Enter does what it does there.
+pub(super) fn enter_at(app: &mut App, d: &mut Duels, slot: FocusSlot) {
+    // It asked for the card, not for the verb or the link a menu open now stands on.
+    d.show_verbs(false);
+    d.chain_menu = None;
+    d.sel_cursor = None;
+    d.focus_on(app, Some(slot));
+    enter(app, d);
 }
 
 /// The card picked up put down at the focus.

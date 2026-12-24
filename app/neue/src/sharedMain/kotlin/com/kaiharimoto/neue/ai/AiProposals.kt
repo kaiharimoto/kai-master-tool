@@ -25,10 +25,13 @@ fun AiState.proposalBook(deckId: String): ProposalBook = ProposalCodec.decode(fi
 
 /** [p] kept (or put in place of the one with its id), and every card showing it told. */
 fun AiState.keepProposal(p: Proposal) {
-    val book = proposalBook(p.deckId)
+    val book = ProposalCodec.decode(files.readToChange(ProposalPaths.of(p.deckId)))
     files.write(ProposalPaths.of(p.deckId), ProposalCodec.encode(book.copy(deckId = p.deckId).put(p)))
     proposalsRevision++
 }
+
+/** The person's answer to [p], kept; one that could not be is said in a note, its card as it was. */
+fun AiState.answerProposal(p: Proposal) = orSaid { keepProposal(p) }
 
 /** Every deck's proposals, read now (G2.3: the suggestions scored across them all). */
 fun AiState.allProposals(): List<Proposal> =

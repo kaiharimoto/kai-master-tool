@@ -110,6 +110,10 @@ impl KeepAwake {
         let says = if desk == Desk::Windows { Stdio::piped() } else { Stdio::null() };
         let mut command = Command::new(program);
         command.args(args).stdin(Stdio::null()).stdout(says).stderr(Stdio::null());
+        // A program of the console's, started by one with none, is given a black window of its own, which whoever closes ends
+        // the request with (B542). `CREATE_NO_WINDOW`, as Java starts it.
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
         let mut child = command.spawn().map_err(|error| match desk {
             Desk::Linux => "systemd-inhibit is not on this computer: it may sleep meanwhile.".to_string(),
             _ => format!("It could not be held: {error}"),
