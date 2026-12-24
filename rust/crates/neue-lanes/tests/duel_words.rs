@@ -55,7 +55,7 @@ const FILES: [&str; 41] = [
 
 /// What this app says and Kotlin does not: a file left as it is, a write that failed, a thread that died, what is not here yet,
 /// and a stranger's or another duel's moves refused. Each hole of a sentence is `{}`.
-const OWN: [&str; 76] = [
+const OWN: [&str; 74] = [
     "Mapped in the hand-written order: the network could not be read.",
     "Fine: {} points of win chance given up at most",
     "That replay could not be deleted: {}",
@@ -95,7 +95,6 @@ const OWN: [&str; 76] = [
     "The playbook could not be written: {}",
     // The Mapper, the effects and the training. The words with no capital name a thread, and are said only as it dies.
     "Having an effect written",
-    "{}/{} could not be read. It is left as it is, and nothing was written.",
     "It could not be kept: {}",
     "a hand made again",
     "The deck's goldfish file could not be read: {}",
@@ -124,7 +123,6 @@ const OWN: [&str; 76] = [
     "Normal Monster, nothing to write",
     "Normal Monsters, nothing to write",
     "This deck's end boards and results could not be read. Their file is left as it is, and nothing is written over it.",
-    "This deck's file could not be read",
     "{} more are past the most the library holds, and are not read.",
     "{} could not be read. It is left as it is, and nothing is written over it.",
     "The library could not be read: {}",

@@ -232,14 +232,14 @@ fn answers(desk: &mut Desk) {
 
 /// The ladder's first deck open, a card of it written, and whatever thread is called `thread` waiting at its first word.
 fn written(desk: &mut Desk, thread: &'static str) -> i32 {
-    let deck = &bench::decks()[0];
-    let script = fx_ref::all_scripts().into_iter().find(|s| deck.main.contains(&s.card)).expect("one of them");
+    let opened = &bench::decks()[0];
+    let script = fx_ref::all_scripts().into_iter().find(|s| opened.main.contains(&s.card)).expect("one of them");
     desk.root.create_dir("effects").expect("a folder");
     desk.root.write(&format!("effects/{}.json", script.card), FxCodec::encode(&script).as_bytes()).expect("written");
     let ids = |codes: &[i32]| codes.iter().map(|c| CardId(*c)).collect::<Vec<_>>();
     let b = &mut desk.app().builder;
     b.cards = Arc::new(CardIndex::build(fx_ref::cards()));
-    b.deck = Deck { main: ids(&deck.main), extra: ids(&deck.extra), ..Deck::default() };
+    b.deck = Deck { main: ids(&opened.main), extra: ids(&opened.extra), ..Deck::default() };
     desk.app().with(|_: &mut Effects, _| ());
     desk.until(|app| app.held::<Effects>().is_some_and(|e| e.loaded));
     let gate = desk.gate();
@@ -253,25 +253,25 @@ fn written(desk: &mut Desk, thread: &'static str) -> i32 {
 
 fn maps(desk: &mut Desk) {
     written(desk, "the Mapper");
-    let deck = goldfish_deck(desk.app());
-    desk.app().with(|m: &mut Mappers, app| m.open(app, deck.id.as_deref()));
+    let opened = goldfish_deck(desk.app());
+    desk.app().with(|m: &mut Mappers, app| m.open(app, opened.id.as_deref()));
     desk.until(|app| app.held::<Mappers>().is_some_and(Mappers::loaded));
-    desk.app().with(|m: &mut Mappers, app| assert!(m.start_starters(app, &deck, true), "{:?}", m.said));
+    desk.app().with(|m: &mut Mappers, app| assert!(m.start_starters(app, &opened, true), "{:?}", m.said));
 }
 
 fn deals(desk: &mut Desk) {
     let card = written(desk, "the goldfish");
-    let deck = goldfish_deck(desk.app());
+    let opened = goldfish_deck(desk.app());
     let draft = TargetDraft::default().add(BoardPlace::Field, &Needed::Card(card));
     let target = draft.board("t1", "made-up", "person", 5, &|_| "One of them".into());
-    let setup = GoldfishSetup { hands: 5, ..GoldfishSetup::new(deck, target) };
+    let setup = GoldfishSetup { hands: 5, ..GoldfishSetup::new(opened, target) };
     desk.app().with(|g: &mut GoldfishRuns, app| assert!(g.start(app, setup), "{:?}", g.refusal));
 }
 
 fn plays_versions(desk: &mut Desk) {
     written(desk, "simulated series");
-    let deck = desk.app().builder.deck.clone();
-    let of = |id: &str| SeriesDeck { id: id.into(), name: id.into(), deck: deck.clone(), ..SeriesDeck::default() };
+    let opened = desk.app().builder.deck.clone();
+    let of = |id: &str| SeriesDeck { id: id.into(), name: id.into(), deck: opened.clone(), ..SeriesDeck::default() };
     let other = SeriesOpponent { deck: of("theirs"), share: 1.0, ..SeriesOpponent::default() };
     let field = Field { web: None, opponents: vec![other], coverage: Vec::new() };
     let versions = [of("one"), of("two")];

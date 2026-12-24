@@ -29,11 +29,11 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
   Python: `NEUE_TRAINER_PYTHON=<python> cargo test --release -p neue-prior --test whole -- --nocapture`.
 - **Held to Kotlin's source**: `neue-lanes/tests/mapper_pins.rs` (1,077 lines of the 21 files outside `:core`) and
   `duel_words.rs`, which now reads every sentence of this slice too.
-- **Next.** Nothing of the slice: it is with its reviewer.
+- **Next.** Nothing of the slice: it is with its reviewer. Then the round trip of every store through the app itself (R8).
 - **Checks.** `mapper_runs` for the holder, `mapper`, `mapper_tabs`, `training` and `mapper_shots` for the page; `effects`,
   `goldfish` and `effects_shots` for the Effects app; both lanes with their wrong ports; coverage and stale.
 - **Decisions.** A library that changed on disk while a run went on is put together with the run's, and one that stopped
-  reading is left; presets and sets are not kept over a file that does not read. Playing every line again can be stopped,
+  reading is left; presets, sets and the goldfish's file are changed as they are on disk at that moment, and left when they do not read. Playing every line again can be stopped,
   which Kotlin's cannot. The card pool is shared with the threads that search, no longer copied, and an effects kit reads a card
   when it is first asked for.
 
@@ -49,9 +49,8 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
   the network's order as in the hand-written one.
 - **The search at the table** is held to what its seat has seen: with other cards in the person's hand and Deck it makes the same
   moves, on six deals.
-- **Differences from Kotlin.** A file that does not read is left and said, never written over (Kotlin takes nine kinds of them
-  for empty and saves over them). Playing every line again can be stopped. A round's name while it runs is the round being run.
-  A run maps on one thread, where Kotlin spreads its hands over several.
+- **Differences from Kotlin.** A file that does not read is left and said, never written over; since B430 Kotlin does so for the
+  presets, the suite and the goldfish too, and ours is as Kotlin's there. Playing every line again can be stopped. A round's name while it runs is the round being run.
 - **Small mistakes**: 8,283 planted in 21 files; one in three of those that change more than words was tried on the tests of its
   own file, 2,153 of them. 816 got past at the last count (947 and 207 never reached before the tests they showed the need of,
   715 and 101 after). Most of what is left is a style, a default, a number of the page's layout, or the words of a fault.
@@ -67,8 +66,10 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
   files, the library, the pool and the deck (`Effects::today`, `Mappers::starters`). `tests/long_lists.rs` holds every row to
   its place. The first layout after a reading still measures every row.
 - **Small things with it**: a folder of effects that cannot be looked into is said; a reading that died is not begun again by
-  itself; Python is looked for again as the Training tab is opened; the plan's words say one engine worker, which is what a
-  round has here, where Kotlin's has every core but one.
+  itself; Python is looked for again as the Training tab is opened.
+- **Every core but one** (`map_work.rs`'s `Crew`): the Mapper's runs, a round of training and its gate are spread as Kotlin's
+  are, and come to the same answers with any number of workers (`neue-core/tests/workers.rs`, `training.rs`). 200 hands at
+  20,000 moves, in release on four cores: 41 s with one worker, 11 s with four.
 - **A goldfish's result** was on show a moment before its run was over, and slid from where it was brought when the page was
   drawn between the two; both change at once now.
 - **For whoever sits Ai at the table (R7.8)**: Kotlin's `SearchSeat.stop()` has no caller. What should call it is the page left,

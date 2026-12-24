@@ -20,9 +20,9 @@ use neue_core::duel::mapper::compare::ablation::{self, Copies};
 use neue_core::duel::mapper::compare::version_compare::MapCache;
 use neue_core::duel::mapper::map_work::Crew;
 use neue_core::duel::mapper::mapper::{self as core, MapperSetup};
-use neue_core::duel::mapper::mapper_files;
+use neue_core::duel::mapper::mapper_files::{self, MapperPresets};
 use neue_core::duel::mapper::starter_table;
-use neue_core::duel::mapper::stress::stress_suite::{self, StressSet};
+use neue_core::duel::mapper::stress::stress_suite::{self, StressSet, StressSuite};
 use neue_core::duel::mapper::{board_query, mapper_report};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
@@ -132,6 +132,36 @@ fn a_run_stopped_half_way_keeps_what_it_mapped_and_says_how_far_it_got() {
     assert_eq!(mapper_files::decode_starters(&kept(&w, "starters.json")), Some(table));
 }
 
+/// What `FileToChange` says of a small file of the deck that this version cannot read.
+fn held(name: &str) -> String {
+    format!(
+        "effects/mapper/{DECK}/{name} is there but this version of Neue cannot read what it says, so nothing was written and \
+         it is as it was. A newer version may have written it."
+    )
+}
+
+/// A preset and a set are put with what their files hold now, not what they held as the deck was opened; and one that did not
+/// read then is asked for again.
+#[test]
+fn a_preset_and_a_set_are_put_with_what_their_files_hold_now() {
+    let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Builder, &WRITTEN);
+    std::fs::create_dir_all(folder(&w)).expect("a folder");
+    std::fs::write(folder(&w).join("presets.json"), "{").expect("written");
+    opened(&mut w);
+    assert!(!on(&mut w, |m, _, _| m.save_preset("Mine")));
+    let theirs = BoardPreset { id: "p1".into(), name: "Theirs".into(), ..BoardPreset::default_preset() };
+    let presets = MapperPresets::default().put(theirs);
+    std::fs::write(folder(&w).join("presets.json"), presets.encode().expect("writes")).expect("written");
+    let suite = StressSuite::default().put(&StressSet::new(vec![SCOUT]));
+    std::fs::write(folder(&w).join("suite.json"), suite.encode().expect("writes")).expect("written");
+    assert!(on(&mut w, |m, _, _| m.save_preset("Mine")), "{}", said(&w));
+    assert!(on(&mut w, |m, _, _| m.put_set(&StressSet::new(vec![WARD]))), "{}", said(&w));
+    let presets = mapper_files::decode_presets(&kept(&w, "presets.json")).expect("reads");
+    assert_eq!(presets.presets.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Theirs", "Mine"]);
+    let suite = stress_suite::decode(&kept(&w, "suite.json")).expect("reads");
+    assert_eq!(suite.sets.iter().map(|s| s.cards.clone()).collect::<Vec<_>>(), [vec![SCOUT], vec![WARD]]);
+}
+
 #[test]
 fn a_file_that_does_not_read_refuses_every_run_of_its_side_and_is_left_as_it_is() {
     let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Builder, &WRITTEN);
@@ -150,9 +180,9 @@ fn a_file_that_does_not_read_refuses_every_run_of_its_side_and_is_left_as_it_is(
     assert_eq!(said(&w), "library.json could not be read; nothing is written over it.");
     // Nor is a preset or a set kept over one that does not.
     assert!(!on(&mut w, |m, _, _| m.save_preset("Mine")));
-    assert_eq!(said(&w), "presets.json could not be read by this version, so nothing is written over it.");
+    assert_eq!(said(&w), held("presets.json"));
     assert!(!on(&mut w, |m, _, _| m.put_set(&StressSet::new(vec![WARD]))));
-    assert_eq!(said(&w), "suite.json could not be read by this version, so nothing is written over it.");
+    assert_eq!(said(&w), held("suite.json"));
     on(&mut w, |m, _, _| m.choose_preset("default"));
     assert!(!on(&mut w, |m, _, _| m.delete_preset("default")));
     // Going second is another file, and maps.
