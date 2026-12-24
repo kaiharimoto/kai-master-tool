@@ -608,13 +608,24 @@ fn a_picture_is_sent_whole_and_never_kept_in_the_conversation() {
     room.root.create_dir("ai/images/made-up").expect("made");
     room.root.write("ai/images/made-up/a.png", b"foob").expect("written");
     let mut session = asking("Look");
-    for file in ["images/made-up/a.png", "images/made-up/gone.png"] {
+    room.root.write("ai/MEMORY.md", b"foob").expect("written");
+    for file in [
+        "images/made-up/a.png",
+        "images/made-up/gone.png",
+        "MEMORY.md",
+        "images/../MEMORY.md",
+        "images",
+        "images/",
+        "/images/made-up/a.png",
+        "sessions/made-up-talk.json",
+    ] {
         let picture = Image { file: file.into(), mime: "image/png".into(), width: 1, height: 1, data: None };
         session.turns[0].parts.push(Part::Image(picture));
     }
     let told = room.all(&session, vec![answer("Seen.")]);
     let sent: Vec<_> = room.asked()[0].history[0].images().into_iter().map(|i| i.data.clone()).collect();
-    assert_eq!(sent, [Some("Zm9vYg==".to_string()), None]);
+    assert_eq!(sent[0].as_deref(), Some("Zm9vYg=="));
+    assert!(sent.len() == 8 && sent[1..].iter().all(Option::is_none), "{sent:?}");
     assert!(last(&told).turns[0].images().iter().all(|i| i.data.is_none()));
     room.talker.talks().settle();
     assert!(
@@ -928,4 +939,25 @@ fn a_correction_at_the_table_moves_nothing() {
         (vec!["duel_state".into(), "duel_act".into(), "ask_user".into()], "Moved.".into())
     );
     assert_eq!(said(chat::MODE_CHAT, Work::Correction).1, "Moved.");
+}
+
+/// A picture is a file of the pictures' own folder, though a link in it leads elsewhere.
+#[cfg(unix)]
+#[test]
+fn a_link_among_the_pictures_leads_nowhere_else() {
+    let room = Room::new();
+    room.root.create_dir("ai/images/made-up").expect("made");
+    room.root.write("ai/MEMORY.md", b"foob").expect("written");
+    room.root.write("ai/images/made-up/a.png", b"foob").expect("written");
+    let at = room.root.file_path("ai/images/made-up").expect("a folder");
+    std::os::unix::fs::symlink("../../MEMORY.md", at.join("b.png")).expect("a link");
+    std::os::unix::fs::symlink("a.png", at.join("c.png")).expect("a link");
+    let mut session = asking("Look");
+    for file in ["images/made-up/b.png", "images/made-up/c.png"] {
+        let picture = Image { file: file.into(), mime: "image/png".into(), width: 1, height: 1, data: None };
+        session.turns[0].parts.push(Part::Image(picture));
+    }
+    room.all(&session, vec![answer("Seen.")]);
+    let sent: Vec<_> = room.asked()[0].history[0].images().into_iter().map(|i| i.data.is_some()).collect();
+    assert_eq!(sent, [false, true]);
 }
