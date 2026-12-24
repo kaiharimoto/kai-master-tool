@@ -449,6 +449,11 @@ impl App {
     pub fn given(&mut self, name: &str, bytes: &[u8]) {
         self.dropping = false;
         if own_art::is_picture(bytes) {
+            // Ai's panel takes it where it stands open: its head says so while one is carried over the window.
+            if crate::ai::pictures::takes(self) {
+                crate::ai::pictures::attach(self, name, bytes);
+                return;
+            }
             let took = self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, bytes)));
             match (took, self.builder.inspected().cloned()) {
                 (Some(_), _) => {}

@@ -3383,6 +3383,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("store/tree_place.rs", "TreePlace", "../neue-store/tests/tree_place.rs"),
     ("site/git_blob.rs", "git_blob", "../neue-core/tests/git_blob.rs"),
     ("site/git_blob.rs", "sha", "../neue-core/tests/git_blob.rs"),
+    ("site/git_blob.rs", "plain", "../neue-core/tests/git_blob.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
 ];

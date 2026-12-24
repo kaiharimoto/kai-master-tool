@@ -18,7 +18,7 @@ use super::answer::{Sheet, opens};
 use super::rows::{Entry, Reply, Who, check_line};
 use super::run::Asked;
 use super::state::{AiState, Ask, Place, Writing};
-use crate::shell::App;
+use crate::shell::{App, choosing};
 
 /// The box the conversation scrolls in.
 pub const SCROLL: &str = "scroll:ai";
@@ -38,6 +38,8 @@ pub(super) const IDEA: &str = "ai:idea:";
 pub(super) const DEMO: &str = "ai:demo";
 /// What a proposal's Apply and Not now begin with, then its row.
 pub(super) const APPLY: &str = "ai:apply:";
+/// The words of one of the conversation's rows, which may be chosen: by the conversation and the row.
+pub const WORDS: &str = "ai:words:";
 pub(super) const DECLINE: &str = "ai:decline:";
 /// What an offer's Write and Not now begin with, then its row.
 pub(super) const WRITE: &str = "ai:write:";
@@ -287,7 +289,10 @@ impl Talk<'_> {
         let look = (self.sheet.phone, self.app.builder.form.touch(), self.kit().density.to_bits());
         (look, self.app.text_scale().to_bits(), self.ai.opened.contains(&i)).hash(&mut key);
         match row {
-            Entry::Person { text, images, who } => (0, text, images.len(), *who == Who::You).hash(&mut key),
+            Entry::Person { text, images, who } => {
+                let sizes: Vec<_> = images.iter().map(|image| (image.width, image.height)).collect();
+                (0, text, sizes, *who == Who::You).hash(&mut key);
+            }
             Entry::Reply(reply) => {
                 (1, &reply.text, self.sheet.pool.size()).hash(&mut key);
                 if let Some(check) = &reply.check {
@@ -326,7 +331,7 @@ impl Talk<'_> {
                 self.did(words, of.is_error)
             }
             Item::Writing => {
-                let blocks = self.sheet.blocks(&ai.live.blocks(), self.room());
+                let blocks = self.chooses("live", self.sheet.blocks(&ai.live.blocks(), self.room()));
                 Node::column(self.unit(2), Bias::START, vec![named(kit, self.name()), blocks])
             }
             Item::Asks => ai.asks.as_ref().map_or_else(Node::space, |ask| self.asks(ask)),
@@ -353,12 +358,10 @@ impl Talk<'_> {
                 };
                 let mut parts = vec![kit.label(head, false)];
                 if !images.is_empty() {
-                    let count =
-                        if images.len() == 1 { "A picture".into() } else { format!("{} pictures", images.len()) };
-                    parts.push(kit.words(&count, false, true));
+                    parts.push(super::pictures::sent(kit, self.ai, i, images));
                 }
                 if !kotlin::is_blank(text) {
-                    parts.push(kit.words(text, false, false));
+                    parts.push(self.chooses(&i.to_string(), kit.words(text, false, false)));
                 }
                 Node::column(self.unit(1), Bias::START, parts).with(Modifier::FillMaxWidth)
             }
@@ -377,7 +380,10 @@ impl Talk<'_> {
                 let mut parts = vec![line.outside(vec![Modifier::FillMaxWidth])];
                 if open {
                     let around = self.unit(2);
-                    let words = Node::stack((Bias::START, Bias::START), vec![kit.words(summary, false, false)]);
+                    let words = Node::stack(
+                        (Bias::START, Bias::START),
+                        vec![self.chooses(&i.to_string(), kit.words(summary, false, false))],
+                    );
                     parts.push(words.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, around, 0, around)]));
                 }
                 Node::column(kit.px(6.0), Bias::START, parts).with(Modifier::FillMaxWidth)
@@ -391,10 +397,19 @@ impl Talk<'_> {
         label(self.kit(), &words, !is_error)
     }
 
+    /// `words`, which may be chosen and copied, on the conversation's row `at`.
+    fn chooses(&self, at: &str, words: Node) -> Node {
+        let session = self.ai.session().map_or("", |session| session.id.as_str());
+        words.outside(vec![choosing::chooses(self.kit(), self.app, format!("{WORDS}{session}:{at}"))])
+    }
+
     /// `ReplyView` and the check under it.
     fn reply(&self, i: usize, reply: &Reply) -> Node {
         let kit = self.kit();
-        let mut parts = vec![named(kit, self.name()), self.sheet.blocks(&reply.blocks(), self.room())];
+        let mut parts = vec![
+            named(kit, self.name()),
+            self.chooses(&i.to_string(), self.sheet.blocks(&reply.blocks(), self.room())),
+        ];
         let named_cards = reply.named();
         let cards = named_cards.iter().filter_map(|name| self.sheet.pool.by_name(name)).take(12).map(|card| {
             let over = self.ai.over.as_deref().and_then(|name| name.strip_prefix(CHIP));

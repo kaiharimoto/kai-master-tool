@@ -735,11 +735,6 @@ fn what_is_not_here_yet_says_so_by_its_name() {
     let (mut w, _) = open((Form::Desk, (2560, 1440), 1.0));
     w.go(PageId::Settings);
     set(&mut w, |s| s.panel_width = 720.0);
-    let missing = |w: &mut Window, press: &str, what: &str| {
-        w.click(press);
-        assert!(w.mentions(&format!("{what} is not in this version yet")), "{press}: {:?}", w.said());
-    };
-    missing(&mut w, "ai:picture", "Showing Ai a picture");
     // Speaking says what it needs, and downloads nothing for a part that is not here.
     for press in ["ai:speak", "ai:talk"] {
         w.click(press);
@@ -755,7 +750,8 @@ fn what_is_not_here_yet_says_so_by_its_name() {
         assert!(!w.has("ai:voice:later"));
     }
     show(&mut w, moded(MODE_WRITE));
-    missing(&mut w, "ai:finish", "Fine Tuning");
+    w.click("ai:finish");
+    assert!(w.mentions("Fine Tuning is not in this version yet"), "{:?}", w.said());
     let problem = Some(Problem { message: "The key was refused.".into(), auth: true });
     w.hands.app.with(|ai: &mut AiState, _| ai.stand(Standing { problem, ..Standing::default() }));
     w.settled();

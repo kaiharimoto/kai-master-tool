@@ -10,8 +10,18 @@ use std::fmt::Write;
 pub fn sha(bytes: &[u8]) -> String {
     let mut whole = format!("blob {}\0", bytes.len()).into_bytes();
     whole.extend_from_slice(bytes);
+    said(whole)
+}
+
+/// The same with nothing before it: what `AiFiles.putImage` calls a picture's file by.
+#[must_use]
+pub fn plain(bytes: &[u8]) -> String {
+    said(bytes.to_vec())
+}
+
+fn said(text: Vec<u8>) -> String {
     let mut out = String::new();
-    for word in sha1(whole) {
+    for word in sha1(text) {
         // A string takes whatever is written to it.
         let _ = write!(out, "{word:08x}");
     }

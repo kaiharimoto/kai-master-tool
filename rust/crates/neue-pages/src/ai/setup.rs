@@ -366,7 +366,8 @@ pub fn secret_name(connection: &str) -> String {
     format!("connection:{connection}")
 }
 
-fn secret(secrets: Option<&Secrets>, of: &AiConnection) -> Option<String> {
+/// The key `of` is kept with.
+pub(super) fn secret(secrets: Option<&Secrets>, of: &AiConnection) -> Option<String> {
     secrets?.get(&secret_name(&of.id)).filter(|key| !kotlin::is_blank(key))
 }
 

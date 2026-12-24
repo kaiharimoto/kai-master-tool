@@ -276,6 +276,9 @@ impl Panel<'_> {
         let over = |name: &str| self.ai.over.as_deref() == Some(name);
         match self.line() {
             _ if self.ai.wizard_open => who.push(kit.label("Setting up", true)),
+            _ if self.app.dropping && super::pictures::takes(self.app) => {
+                who.push(kit.label("Drop it: the picture goes with your next message", false));
+            }
             Some(line) => {
                 let press =
                     Press::new(MODEL).caption("Settings").tip("Model, effort and the rest: change them here", None);
@@ -492,6 +495,7 @@ impl Panel<'_> {
         let ai = self.ai;
         let mut parts = vec![self.face(compact)];
         parts.extend(self.queued());
+        parts.extend(super::pictures::waiting(kit, self.app, ai));
         parts.push(self.field());
         let picture = Press::new(PICTURE)
             .caption("Attach a picture")

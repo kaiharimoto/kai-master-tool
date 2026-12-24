@@ -51,10 +51,8 @@ provider; what answers is a trait nobody has yet.
 - **Held by**: `neue-lanes/tests/ai_panel_pins.rs`; 47 studio pictures in `fixtures/ui/ai/` (`tools/rust/ai_talks.py` writes
   the made-up conversations, `--ai=talk` draws them); `neue-pages/tests/` `answers`, `ai_rows`, `ai_talk`, `ai_more`, `ai_panel` (`AiQueueTest`'s cases by
   their names) and `ai_shots`.
-- **Says it is not here yet**: pictures sent, speaking and talk mode, Teach, About you, a swarm, a seminar, the wizard, the
-  demo, a proposal's Apply, an effect's Write. "Not now" on a proposal is not written to the proposals' book. Pictures in a
-  conversation are said, not drawn. Text of an answer cannot be selected. A provider's live list of models is not asked for;
-  Compact and Start fresh need a run. The crews' block, `/ai`, `/chessy` and `/catmode` are others'.
+- **Says it is not here yet**: speaking and talk mode, a proposal's Apply, an effect's Write; Compact and Start fresh need a
+  run. The crews' block, `/ai`, `/chessy` and `/catmode` are others'.
 - **Kotlin's own ways, followed**: a conversation come back to stands at its beginning until something is added to it.
 - **The studio's Ai**: the pictures of every page are drawn with Ai off, as Kotlin's are (`common::studio_scene`), but those
   of Ai's own and of a duel the search plays.
@@ -85,7 +83,7 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 - **To join, by R6.7d and R6.7e** (what each screen needs is in `r78c-wiring.md` on `improve/a-critic`): starting a crew, a
   campaign and a course; undoing and keeping in the journal; adding a replay; sitting an exam; running a trial, opening its
   two books and keeping a chapter of one; recording a seminar (and its bar over every page), writing one out, learning
-  from one; a connection's live models. `Studies` (a course as it goes), `Campaigns`, `Lab` and `Remote` are what they fill.
+  from one; an agent's route, whose model is still typed by its id (`crew/route.rs`: `ai::offered` can list them). `Studies` (a course as it goes), `Campaigns`, `Lab` and `Remote` are what they fill.
 - **Says at the join**: a conversation begun before the tools were here has "in this version of the app you have no tools"
   in the person's turns for good. Whoever joins R6.7c says in the next message that there are tools now.
 - **Other than Kotlin, by choice**: a list of replays, or a trial's picks, that is there and does not read is never written over
@@ -109,3 +107,23 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   that Kotlin's has not, which `common/compare.rs` allows.
 - **Android's SDK**: this session agreed to its licence, which was kai's to do. It is not used any more, so pictures of
   Kotlin's studio and Android's clippy are asked of CI.
+
+# After R7.8c: R7.8d taken in, and what Ai's panel lacked
+
+- **`rust-work/r710a-sync` (R7.8d, at `776410b75`) is merged here**, so it meets the base with nothing left to settle. One store of
+  keys (theirs), one way to find a program (the base's `neue_ai::programs`), one way to ask a provider (`neue-ai`'s `asking`), used
+  by the desk and by Android. A program's path with a shell's characters in it opens no terminal.
+- **Pictures shown to Ai** (`ai/pictures.rs`; `tests/ai_pictures.rs`): attached, pasted, dropped and, on Android, photographed;
+  made the size a model reads on a thread of its own, kept as a file of the conversation by its print before the message goes, drawn in
+  the box and in the conversation, opened large. `winit` does not say where something is dropped, so a picture is Ai's while
+  its conversation is on show with no dialog over it, and the panel's head says so as it is carried; Kotlin goes by the place.
+  Not ported: a picture dragged from a browser by its address.
+- **Not now on a proposal** is kept in its deck's book, and a proposal stands as its book has it when its conversation comes back
+  (`ai/proposed.rs`). A book that is there and does not read is not written over; Kotlin reads a broken one as empty and
+  writes over it.
+- **A provider's live models** in quick settings and the swarm's orchestrator (`ai/offered.rs`), asked for with the connection's
+  key once each time its dialog opens. Other than Kotlin: never over plain HTTP away from home, since opening a dialog asks by itself.
+- **Words are chosen and copied** (`neue-kit`'s `choosing`, `shell/choosing.rs`; `tests/ai_words.rs`): the person's, a summary's
+  and an answer's. Other than Compose: texts under one another are copied on lines of their own; a finger held still opens
+  a menu (Copy, Select all) with no handles to drag; a drag past the edge does not scroll. `choosing::chooses` serves any other
+  `SelectionContainer` (the monitor, the replays, the card's text), none of which has it yet.
