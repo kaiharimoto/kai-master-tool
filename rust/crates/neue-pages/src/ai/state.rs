@@ -216,7 +216,10 @@ impl AiState {
         session.cleared_before = i32::try_from(session.turns.len()).unwrap_or(i32::MAX);
         session.context = 0;
         self.counted.set(None);
-        if let Some(root) = &app.folder
+        let before = session.cleared_before;
+        let runs = self.answering.is_some() && self.run.as_mut().is_some_and(|run| run.clear_results(before));
+        if !runs
+            && let Some(root) = &app.folder
             && let Err(why) = super::directory::keep(root, session)
         {
             app.note(format!("The conversation could not be kept: {why}"));

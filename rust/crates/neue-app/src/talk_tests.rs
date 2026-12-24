@@ -1,0 +1,181 @@
+//! The panel answered by a conversation that runs, against a server of the test's own on this machine.
+#![allow(clippy::disallowed_types)] // The server is the test's own.
+
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use neue_core::ai::agent_loop::AgentEvent;
+use neue_core::ai::chat::{AiSession, ChatTurn, Role, SESSION_JSON};
+use neue_core::ai::queued::Queued;
+use neue_core::kotlinx;
+use neue_core::stored::generated::{AiConnection, AiPrefs};
+use neue_pages::ai::run::{Begin, Inbox, Run, Told};
+use neue_pages::shell::Waker;
+use neue_profile::{DataRoot, Scratch};
+
+use super::{Desktop, Here, model};
+use neue_ai::talk::Talker;
+use neue_ai::talks::Talks;
+use neue_ai::traces::Traces;
+use neue_net::live::Stop;
+
+struct Nothing;
+
+impl Inbox for Nothing {
+    fn take(&self) -> Vec<Queued> {
+        Vec::new()
+    }
+}
+
+/// A server that streams `words` to whoever asks, and then ends the answer, or holds it open. What each asked is told.
+fn server(words: &'static str, ends: bool) -> (String, Receiver<String>) {
+    let door = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let at = format!("http://{}/v1", door.local_addr().expect("its address"));
+    let (told, asked) = channel();
+    thread::spawn(move || {
+        let mut open = Vec::new();
+        for who in door.incoming() {
+            let Ok(mut who) = who else { return };
+            let (mut said, mut chunk) = (Vec::new(), [0; 4096]);
+            loop {
+                let text = String::from_utf8_lossy(&said).to_ascii_lowercase();
+                let long =
+                    text.split("content-length: ").nth(1).and_then(|l| l.split("\r\n").next()?.parse::<usize>().ok());
+                if text.find("\r\n\r\n").is_some_and(|end| said.len() >= end + 4 + long.unwrap_or(0)) {
+                    break;
+                }
+                match who.read(&mut chunk) {
+                    Ok(n) if n > 0 => said.extend_from_slice(&chunk[..n]),
+                    _ => break,
+                }
+            }
+            let _ = told.send(String::from_utf8_lossy(&said).into_owned());
+            let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+            let said = format!("{head}data: {{\"choices\":[{{\"delta\":{{\"content\":\"{words}\"}}}}]}}\n\n");
+            let _ = who.write_all(said.as_bytes());
+            if ends {
+                let end = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+                let _ = who.write_all(end.as_bytes());
+            } else {
+                open.push(who);
+            }
+        }
+    });
+    (at, asked)
+}
+
+fn desk() -> (Scratch, DataRoot, Desktop) {
+    let folder = DataRoot::scratch().expect("a folder");
+    let root = folder.root().clone();
+    let traces = Traces::new(root.clone(), Arc::new(Here { ahead: |_| 0 }));
+    let talker = Talker::new(Talks::new(root.clone()), traces);
+    (folder, root.clone(), Desktop { root, talker, talk: None })
+}
+
+fn connection(provider: &str, base: &str) -> AiConnection {
+    let text =
+        format!(r#"{{"id":"c","provider":"{provider}","label":"Paper Lamp","model":"lamp","baseUrl":"{base}"}}"#);
+    kotlinx::decode(&text, &SESSION_JSON).expect("a connection")
+}
+
+fn begin(connection: AiConnection) -> Begin {
+    let mut session = AiSession::new("talk");
+    session.connection = Some("c".into());
+    session.turns = vec![ChatTurn::user("How many lanterns?", None, 0, Vec::new())];
+    let prefs: AiPrefs = kotlinx::decode("{}", &SESSION_JSON).expect("settings");
+    Begin { session, connection, prefs, inbox: Arc::new(Nothing), waker: Waker::default() }
+}
+
+/// What it tells until `last`.
+fn told(desk: &mut Desktop, last: impl Fn(&Told) -> bool) -> Vec<Told> {
+    let (mut out, until) = (Vec::new(), Instant::now() + Duration::from_secs(20));
+    while Instant::now() < until {
+        let Some(one) = desk.next() else {
+            thread::sleep(Duration::from_millis(2));
+            continue;
+        };
+        out.push(one);
+        if last(&out[out.len() - 1]) {
+            return out;
+        }
+    }
+    panic!("never: {out:?}");
+}
+
+#[test]
+fn a_message_is_answered_and_the_conversation_kept() {
+    let (at, asked) = server("Three of them.", true);
+    let (_folder, root, mut desk) = desk();
+    root.create_dir("ai").expect("a folder");
+    root.write("ai/USER.md", b"# You\n\n- Plays lanterns.\n").expect("kept");
+    desk.begin(begin(connection("custom", &at))).expect("begun");
+    let all = told(&mut desk, |told| matches!(told, Told::Over { .. }));
+    assert!(all.contains(&Told::Event(AgentEvent::Text("Three of them.".into()))), "{all:?}");
+    assert_eq!(all.last(), Some(&Told::Over { problem: None, out_of_steps: false }));
+    assert!(desk.next().is_none() && desk.stop().is_none() && !desk.reads_queue(), "it is over");
+    let last = all.iter().rev().find_map(|told| if let Told::Session(s) = told { Some(s) } else { None });
+    let turns = &last.expect("the conversation").turns;
+    assert_eq!((turns.len(), turns[1].role, turns[1].text().as_str()), (2, Role::Assistant, "Three of them."));
+    // It was told who it is, whom it speaks with, and that it has no tools; and it was offered none.
+    let asked = asked.recv().expect("asked");
+    assert!(asked.contains("How many lanterns?") && asked.contains("Plays lanterns."), "{asked}");
+    assert!(asked.contains("Not in this version yet") && asked.contains("you have none"));
+    assert!(!asked.contains("\"tools\"") && !asked.to_lowercase().contains("authorization"), "{asked}");
+    desk.talker.talks().settle();
+    assert_eq!(Talks::new(root).stored("talk").expect("kept").turns.len(), 2);
+}
+
+#[test]
+fn instructions_written_once_are_never_written_again() {
+    let (at, asked) = server("So.", true);
+    let (_folder, _, mut desk) = desk();
+    let mut of = begin(connection("custom", &at));
+    of.session.system = "As it was begun.".into();
+    desk.begin(of).expect("begun");
+    told(&mut desk, |told| matches!(told, Told::Over { .. }));
+    let asked = asked.recv().expect("asked");
+    assert!(asked.contains("As it was begun.") && !asked.contains("Not in this version yet"));
+}
+
+#[test]
+fn a_stop_gives_back_the_words_so_far_and_says_no_more() {
+    let (at, _asked) = server("Three of", false);
+    let (_folder, _, mut desk) = desk();
+    desk.begin(begin(connection("custom", &at))).expect("begun");
+    told(&mut desk, |told| matches!(told, Told::Event(AgentEvent::Text(_))));
+    assert!(desk.clear_results(1), "the run alone changes the conversation meanwhile");
+    let left = desk.stop().expect("what was left");
+    assert_eq!(left.cleared_before, 1);
+    assert!(!desk.clear_results(1), "and nothing does once it is over");
+    assert!(left.turns.last().expect("a turn").text().starts_with("Three of"));
+    assert!(desk.next().is_none() && desk.stop().is_none());
+}
+
+#[test]
+fn a_server_that_is_not_there_is_said() {
+    let (at, _) = server("", true);
+    let gone = at.rsplit_once(':').map(|(host, _)| format!("{host}:1/v1")).expect("a port");
+    let (_folder, _, mut desk) = desk();
+    desk.begin(begin(connection("custom", &gone))).expect("begun");
+    let all = told(&mut desk, |told| matches!(told, Told::Over { .. }));
+    let Some(Told::Over { problem: Some(why), .. }) = all.last() else { panic!("{all:?}") };
+    assert!(!why.auth && !why.message.is_empty());
+}
+
+#[test]
+fn what_cannot_answer_yet_says_why_and_asks_nobody() {
+    let why = |provider: &str, base: &str| model(&connection(provider, base), &Stop::new()).expect_err("refused");
+    assert_eq!(why("nobody", ""), "Unknown provider nobody");
+    for provider in ["anthropic", "openai", "compatible"] {
+        assert!(why(provider, "https://llm.example.com/v1").starts_with("Keeping a key for "), "{provider}");
+    }
+    for provider in ["claude-code", "codex"] {
+        assert!(why(provider, "").starts_with("Answering through "), "{provider}");
+    }
+    assert!(why("custom", "http://llm.example.com/v1").starts_with("llm.example.com is not encrypted"));
+    assert!(model(&connection("custom", "http://192.168.1.20:1234/v1"), &Stop::new()).is_ok());
+}

@@ -30,6 +30,8 @@ pub struct Kept {
     /// What a stop gives back.
     pub left: Option<AiSession>,
     pub stops: usize,
+    /// Before which turns the results were cleared while it ran.
+    pub cleared: Vec<i32>,
     /// Why it will not begin.
     pub refuses: Option<String>,
     /// Whether it leaves the queue until its end.
@@ -59,6 +61,11 @@ impl Run for Made {
         kept.stops += 1;
         kept.tells.clear();
         kept.left.take()
+    }
+
+    fn clear_results(&mut self, turn: i32) -> bool {
+        self.0.borrow_mut().cleared.push(turn);
+        true
     }
 
     fn reads_queue(&self) -> bool {

@@ -1202,6 +1202,7 @@ dependencies = [
  "chrono",
  "gethostname",
  "muda",
+ "neue-ai",
  "neue-core",
  "neue-host",
  "neue-kit",
