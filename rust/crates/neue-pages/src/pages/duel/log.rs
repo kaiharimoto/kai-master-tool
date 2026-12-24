@@ -429,6 +429,7 @@ fn row(v: &View<'_>, line: &Line, width: i32) -> Node {
     match line {
         Line::Turn(text) => spaced(kit.label(text, false), 12.0, 2.0),
         Line::Said(text) => spaced(kit.words(text, false, false), 2.0, 2.0),
+        Line::Ai(_) if crate::GUESTS_ALONE => Node::space(),
         Line::Ai(said) => {
             let around = match said {
                 Said::Reply(_) => 6.0,
