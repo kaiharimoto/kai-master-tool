@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.neue.field.FieldCache
 import com.kaiharimoto.neue.versions.DeckVersionStore
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.neue.lounge.LoungeCenter
 import com.kaiharimoto.neue.lounge.LoungeDoor
@@ -190,6 +191,10 @@ class NeueHolders(
     /** Duel (1.0.74): the duel in play, its table, its log; kept in `<data>/duel/`. */
     private val duelHolder = lazy {
         Duels(java.io.File(Platform.dataDir, "duel")).also { d ->
+            // Only the table's own conversation, and only while it answers: never what else the panel is at.
+            d.aiWatch.endAnswer = {
+                d.aiSession?.let { id -> if (ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true) ai.stop() }
+            }
             d.context = { duelContext(this) }
             // Shortcut at the table (Phase D §5½): the effects library's book and the pool's facts, rebuilt when the book
             // moves on (`Effects.revision`) or the pool changes; none written, nothing offered.

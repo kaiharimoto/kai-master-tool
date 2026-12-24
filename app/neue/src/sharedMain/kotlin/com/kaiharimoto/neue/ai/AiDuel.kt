@@ -308,6 +308,7 @@ internal class AiDuel(private val h: NeueHolders) {
                 created = System.currentTimeMillis(),
                 openingRoll = !solo && prefs.openingRoll,
             ),
+            byAi = true,
         )
         h.neue.go(Page.DUEL)
         return ok("A new duel: ${mine.second}${theirs?.let { " against ${it.second}" } ?: ", one player's table"}. Both shuffled, five drawn. duel_state to read it.", "Started a duel")
