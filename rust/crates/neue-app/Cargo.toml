@@ -18,6 +18,7 @@ neue-host = { workspace = true }
 neue-kit = { workspace = true }
 neue-pages = { workspace = true }
 neue-net = { workspace = true }
+neue-prior = { workspace = true }
 neue-profile = { workspace = true }
 neue-store = { workspace = true }
 skia-safe = { workspace = true }

@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Painter, Rect};
-use skia_safe::{Canvas, Color, Paint, PaintStyle};
+use skia_safe::{Canvas, Color, Paint, PaintStyle, PathBuilder};
 
 /// A square of the map.
 pub(super) struct Mark {
@@ -47,5 +47,57 @@ fn draw_points(canvas: &Canvas, r: Rect, marks: &[Mark], ((max_x, max_y), most, 
         if Some(mark.at) == at {
             square(left - dp(4.0), top - dp(4.0), side + dp(8.0), Some(dp(2.0)));
         }
+    }
+}
+
+/// A round's curves over a box: the training loss by its step, the held-out objective the same, and the last step of either.
+pub(super) fn training_curves(kit: &Kit, steps: Vec<(i32, f64)>, evals: Vec<(i32, f64)>, last: i32) -> Painter {
+    let (ink, paper, density) = (kit.colors.ink, kit.colors.paper, kit.density);
+    Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+        draw_curves(canvas, r, (&steps, &evals), last, (ink, paper), density);
+    }))
+}
+
+/// A number at each step it was measured.
+type Curve = [(i32, f64)];
+
+/// `drawTrainingCurves`: the loss as a line, from nothing to the highest there is; the objective as squares on it, filled with
+/// the paper.
+fn draw_curves(
+    canvas: &Canvas,
+    r: Rect,
+    (steps, evals): (&Curve, &Curve),
+    last: i32,
+    (ink, paper): (Color, Color),
+    density: f32,
+) {
+    let values = || steps.iter().chain(evals).map(|(_, v)| *v);
+    let hi = values().fold(f64::NEG_INFINITY, f64::max);
+    let lo = values().fold(0.0, f64::min);
+    let place = |&(step, v): &(i32, f64)| {
+        let up = 1.0 - (v - lo) / (hi - lo).max(1e-9);
+        let x = r.width as f32 * step as f32 / last as f32;
+        (r.x as f32 + x, r.y as f32 + (f64::from(r.height as f32) * up) as f32)
+    };
+    let square = |(x, y): (f32, f32), side: f32| skia_safe::Rect::from_xywh(x - side / 2.0, y - side / 2.0, side, side);
+    let mut line = Paint::default();
+    line.set_anti_alias(true).set_color(ink).set_style(PaintStyle::Stroke).set_stroke_width(1.5 * density);
+    let mut fill = Paint::default();
+    fill.set_anti_alias(true).set_color(ink);
+    if steps.len() >= 2 {
+        let mut path = PathBuilder::new();
+        path.move_to(place(&steps[0]));
+        for step in &steps[1..] {
+            path.line_to(place(step));
+        }
+        canvas.draw_path(&path.detach(), &line);
+    } else if let Some(step) = steps.first() {
+        canvas.draw_rect(square(place(step), 4.0 * density), &fill);
+    }
+    fill.set_color(paper);
+    for eval in evals {
+        let at = square(place(eval), 7.0 * density);
+        canvas.draw_rect(at, &fill);
+        canvas.draw_rect(at, &line);
     }
 }

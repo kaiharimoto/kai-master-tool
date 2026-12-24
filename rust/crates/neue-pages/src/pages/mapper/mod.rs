@@ -12,6 +12,7 @@ mod puzzles;
 mod ratios;
 mod starters;
 mod stress;
+mod training;
 
 use neue_core::duel::effects::goldfish::words::count;
 use neue_core::duel::mapper::board_query::BoardPreset;
@@ -35,7 +36,7 @@ use crate::mapper::runs::{Ask, DESK_HANDS, PHONE_HANDS};
 use crate::mapper::{Mappers, Only, Show, Tab};
 use crate::pages::sheet::{GOES, OPENS, PLAIN, PRIMARY, tall};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{App, Bar, Claim, Command, Drawn, Menu, Page, PageId, Room, Row, not_here};
+use crate::shell::{App, Bar, Claim, Command, Drawn, Menu, Page, PageId, Room, Row};
 
 pub(super) use compare::{series_chose, series_shown};
 pub use puzzles::save as save_puzzle;
@@ -155,9 +156,9 @@ fn holder(app: &App) -> Option<&Mappers> {
     app.held::<Mappers>()
 }
 
-/// Whether the network is trained on this device (`MapperTrainer.possible`): the desk's alone.
+/// Whether the network is trained on this device (`MapperTrainer.possible`): where the app has a trainer to hand.
 fn trains(app: &App) -> bool {
-    !app.android
+    crate::mapper::training::possible(app)
 }
 
 /// `MapperView.moment`: what the page leads with.
@@ -267,6 +268,7 @@ fn kept(app: &App, name: &str) -> Option<String> {
         SEED_FIELD => Some(m.seed_text.clone()),
         NAME_FIELD => m.naming.clone(),
         stress::CARD_FIELD => Some(m.adding.clone()),
+        training::PYTHON_FIELD => Some(training::path(app)),
         puzzles::TITLE_FIELD => app.held::<Puzzles>()?.renaming.as_ref().map(|(_, title)| title.clone()),
         _ => None,
     }
@@ -284,6 +286,10 @@ fn write(app: &mut App, name: &str, said: &str) {
                 *title = said.to_string();
             }
         });
+        return;
+    }
+    if name == training::PYTHON_FIELD {
+        training::type_path(app, said);
         return;
     }
     let digit = |c: &char| u16::try_from(u32::from(*c)).is_ok_and(kotlin::is_digit);
@@ -311,6 +317,7 @@ fn submit(app: &mut App, name: &str) {
     match name {
         NAME_FIELD => save_preset(app),
         stress::CARD_FIELD => stress::alone(app),
+        training::PYTHON_FIELD => training::find(app),
         puzzles::TITLE_FIELD => puzzles::renamed(app, true),
         _ => {}
     }
@@ -351,6 +358,9 @@ fn subtitle(app: &App, m: &Mappers) -> String {
     if m.tab == Tab::Puzzles {
         let n = app.held::<Puzzles>().map_or(0, |z| z.all().len());
         return format!("{n} puzzle{}", if n == 1 { "" } else { "s" });
+    }
+    if m.tab == Tab::Training {
+        return training::subtitle(app);
     }
     let deck = Some(app.builder.name.as_str()).filter(|name| !kotlin::is_blank(name)).unwrap_or("No deck");
     let mut parts = vec![deck.to_string(), going(m.first).to_string()];
@@ -608,7 +618,7 @@ impl Page for Mapper {
         let room = Room { height: (room.height - taken).max(0), ..room };
         let body = match (m.tab, moment) {
             (Tab::Puzzles, _) => sheet.puzzles_tab(),
-            (Tab::Training, _) => sheet.not_yet("Training"),
+            (Tab::Training, _) => sheet.training_tab(),
             (_, Moment::NoDeck) => parts::empty(
                 kit,
                 "Nothing to map yet.",
@@ -672,19 +682,24 @@ impl Page for Mapper {
 
     fn unwinds(&self, app: &App, flags: &mut BackFlags) {
         flags.focus = self.writing.is_some();
-        flags.siding = !flags.focus && holder(app).is_some_and(|m| back(m).is_some());
+        flags.siding = !flags.focus && back(app).is_some();
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         match what {
             Unwind::Focus => self.writing = None,
-            Unwind::Siding => app.with(|m: &mut Mappers, _| match back(m) {
-                Some(Step::Only) => m.only = None,
-                Some(Step::Board) => m.selected = None,
-                Some(Step::Starter) => m.starter = None,
-                Some(Step::Tuning) => m.tuning = false,
+            Unwind::Siding => match back(app) {
+                Some(Step::Puzzle) => app.with(|z: &mut Puzzles, _| z.selected = None),
+                Some(Step::Network) => training::turn(app),
+                Some(step) => app.with(|m: &mut Mappers, _| match step {
+                    Step::Only => m.only = None,
+                    Step::Board => m.selected = None,
+                    Step::Starter => m.starter = None,
+                    Step::Stressed => m.stress_starter = None,
+                    _ => m.tuning = false,
+                }),
                 None => {}
-            }),
+            },
             _ => {}
         }
     }
@@ -700,6 +715,9 @@ impl Page for Mapper {
         if app.with(|m: &mut Mappers, _| std::mem::take(&mut m.comparing)) {
             compare::open(app, None, false);
             changed = true;
+        }
+        if holder(app).is_some_and(|m| m.tab == Tab::Training) {
+            changed |= training::follow(app, self.on.is_none_or(|(tab, ..)| tab != Tab::Training));
         }
         let Some(m) = holder(app) else { return changed };
         let on = (m.tab, m.first, m.chosen_show);
@@ -813,16 +831,26 @@ enum Step {
     Only,
     Board,
     Starter,
+    Stressed,
+    Puzzle,
+    Network,
     Tuning,
 }
 
-fn back(m: &Mappers) -> Option<Step> {
+fn back(app: &App) -> Option<Step> {
+    let m = holder(app)?;
     if m.only.is_some() {
         Some(Step::Only)
     } else if m.selected.is_some() && m.tab == Tab::Library {
         Some(Step::Board)
     } else if m.starter.is_some() && m.tab == Tab::Starters {
         Some(Step::Starter)
+    } else if m.stress_starter.is_some() && m.tab == Tab::Stress {
+        Some(Step::Stressed)
+    } else if m.tab == Tab::Puzzles && app.held::<Puzzles>().is_some_and(|z| z.selected.is_some()) {
+        Some(Step::Puzzle)
+    } else if m.tab == Tab::Training && training::chosen(app) {
+        Some(Step::Network)
     } else if m.tuning && m.tab == Tab::Library {
         Some(Step::Tuning)
     } else {
@@ -848,6 +876,7 @@ fn chose(app: &mut App, drawn: Option<&Drawn<'_>>, name: &str) -> bool {
     if coverage::chose(app, name, coverage_of)
         || (name.starts_with(stress::STRESS) && stress::chose(app, name))
         || (name.starts_with(puzzles::PUZZLE) && puzzles::chose(app, name))
+        || (name.starts_with(training::TRAINING) && training::chose(app, name))
     {
         return true;
     }
@@ -978,13 +1007,22 @@ fn keyed(app: &mut App, action: DeskAction) -> bool {
         DeskAction::MapperTraining if trains(app) => here(app, Tab::Training),
         DeskAction::MapperTraining => app.note("The network is trained on a computer: this device runs no Python."),
         DeskAction::MapperSide => app.with(|m: &mut Mappers, _| to_side(m, !m.first)),
-        DeskAction::MapperPrev => app.with(|m: &mut Mappers, _| m.step(-1)),
-        DeskAction::MapperNext => app.with(|m: &mut Mappers, _| m.step(1)),
+        DeskAction::MapperPrev | DeskAction::MapperNext => {
+            let by = if action == DeskAction::MapperNext { 1 } else { -1 };
+            match tab(app) {
+                Tab::Puzzles => puzzles::step(app, by),
+                Tab::Training => training::step(app, by),
+                _ => app.with(|m: &mut Mappers, _| m.step(by)),
+            }
+        }
         DeskAction::MapperReplay => match tab(app) {
             Tab::Library => play(app, 0),
             Tab::Starters => show_boards(app),
-            _ => {}
+            Tab::Stress => stress::run(app),
+            Tab::Puzzles => puzzles::open(app),
+            Tab::Training => training::turn(app),
         },
+        DeskAction::MapperRun if tab(app) == Tab::Puzzles => puzzles::solve(app),
         DeskAction::MapperRun => {
             app.go(PageId::Mapper, None);
             read_deck(app);
@@ -995,6 +1033,8 @@ fn keyed(app: &mut App, action: DeskAction) -> bool {
             read_deck(app);
             run_starters(app);
         }
+        DeskAction::MapperStop if tab(app) == Tab::Puzzles => app.with(|z: &mut Puzzles, _| z.stop()),
+        DeskAction::MapperStop if tab(app) == Tab::Training && training::pause(app) => {}
         DeskAction::MapperStop => app.with(|m: &mut Mappers, _| m.stop()),
         DeskAction::MapperDenser | DeskAction::MapperLooser => {
             let phone = app.builder.form.phone();
@@ -1106,11 +1146,4 @@ fn commands(app: &App) -> Vec<Command> {
         rows.push(act("Stop the run, what it mapped kept", DeskAction::MapperStop));
     }
     rows
-}
-
-impl Sheet<'_> {
-    /// A tab that is not here yet.
-    fn not_yet(&self, what: &str) -> Node {
-        self.padded(self.words(&not_here(what)), if self.phone { 16.0 } else { 32.0 }, 24.0)
-    }
 }

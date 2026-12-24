@@ -11,16 +11,25 @@ use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::mapper::board_library::BoardLibrary;
 use neue_core::duel::mapper::board_query::BoardPreset;
 use neue_core::duel::mapper::compare::version_compare::{self, DeckChange};
+use neue_core::duel::mapper::map_deal::MapDeal;
 use neue_core::duel::mapper::mapper::{self as core, MapperRun, MapperSetup};
 use neue_core::duel::mapper::mapper_files::{StarterRun, decode_starters};
 use neue_core::duel::mapper::mapper_view::Order;
 use neue_core::duel::mapper::puzzle::map_puzzle;
 use neue_core::duel::mapper::starter_table;
 use neue_core::duel::mapper::stress::stress_suite::{self, StressSet};
+use neue_core::duel::mapper::train::gate_set::{GateDeal, GateSet};
+use neue_core::duel::mapper::train::hardware_plan::HardwareProbe;
+use neue_core::duel::mapper::train::net_prior::PriorNet;
+use neue_core::duel::mapper::train::train_ladder::{self, TrainLadder};
+use neue_core::duel::mapper::train::train_loop::{Progress, TrainHelper, TrainNote, TrainState};
+use neue_core::duel::mapper::train::trainer::{Found, Trainer};
+use neue_core::duel::mapper::train::trainer_link::{Eval, Step, TrainEvent};
+use neue_core::duel::mapper::training_export;
 use neue_core::duel::matches::series::match_series::{SeriesGame, SeriesMatch};
 use neue_core::duel::matches::series::series_compare::{OpponentRun, SeriesCoverage, SeriesRun};
 use neue_core::duel::search::ladder::bench;
-use neue_core::kotlinx::Map;
+use neue_core::kotlinx::{Map, constant};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
@@ -30,6 +39,7 @@ use neue_pages::effects::{Effects, Shelf, goldfish_deck};
 use neue_pages::mapper::puzzles::Puzzles;
 use neue_pages::mapper::runs::{Ask, name};
 use neue_pages::mapper::series::Series;
+use neue_pages::mapper::training::{Training, train_over};
 use neue_pages::mapper::{Mappers, Show, Side, Tab};
 use neue_pages::pages;
 use neue_pages::shell::{App, PageId};
@@ -184,6 +194,8 @@ static MAPPED: [OnceLock<Side>; 2] = [OnceLock::new(), OnceLock::new()];
 
 /// `studioMapper`: the page over the studio's own scripts, its starter table and its hands mapped in memory.
 pub fn demo(app: &mut App, shot: &Shot) {
+    // The studio is a desktop: it has the Training tab at every size.
+    train_over(app, std::sync::Arc::new(Untrained));
     app.update_settings(|s| s.ai.enabled = false);
     if app.builder.deck_id.is_none() {
         app.builder.deck_id = Some("demo".into());
@@ -309,22 +321,153 @@ fn stressed(m: &mut Mappers, app: &mut App, deck: &GoldfishDeck, shot: &Shot) {
     m.stress_starter = choke.filter(|_| shot.arg("mapper-stress-select") != Some("none")).map(|h| h.starter.clone());
 }
 
+/// The studio's two networks: the first in use, the second judged against it and kept as a file.
+fn networks() -> TrainLadder {
+    let each =
+        |x: f64| training_export::board_heads().iter().map(|h| format!("\"{h}\":{x}")).collect::<Vec<_>>().join(",");
+    let gate = |of: &str, own: f64, other: f64| {
+        format!(
+            r#"{{{of},"valueError":{{{}}},"againstError":{{{}}},"hands":40,"budget":20000}}"#,
+            each(own),
+            each(other)
+        )
+    };
+    let first = r#""candidate":1,"against":0,"promote":true,"wins":26,"losses":7,"ties":7,"p":0.0012,"score":0.74,"low":0.59,"high":0.86,"elo":181.0,"eloLow":64.0,"eloHigh":315.0,"recall":0.71,"againstRecall":0.58,"why":"It found more of the front on 26 hands and less on 7 (p 0.001): search rating +181.""#;
+    let second = r#""candidate":2,"against":1,"wins":15,"losses":13,"ties":12,"p":0.425,"score":0.525,"low":0.37,"high":0.67,"elo":17.0,"eloLow":-92.0,"eloHigh":125.0,"recall":0.73,"againstRecall":0.71,"why":"Its edge is not clear yet: more of the front on 15 hands, less on 13 (p 0.425, needed below 0.05).""#;
+    let text = format!(
+        r#"{{"version":1,"deckId":"studio","inUse":1,"attempts":1,"versions":[
+{{"version":1,"file":"nets/net-1.onnx","tier":"M","round":1,"records":38400,"promoted":true,"rated":{{"version":1,"elo":1181.0,"low":1064.0,"high":1315.0,"parent":0,"hands":40}}}},
+{{"version":2,"file":"nets/net-2.onnx","tier":"M","round":2,"records":40100,"rated":{{"version":2,"elo":1198.0,"low":1089.0,"high":1306.0,"parent":1,"hands":40}}}}],
+"gates":[{},{}]}}"#,
+        gate(first, 0.4, 0.9),
+        gate(second, 0.38, 0.4)
+    );
+    train_ladder::decode(&text).expect("a ladder")
+}
+
+/// `studioTraining`: the switch on, a machine probed, two networks judged and a third being trained, all of it made up.
+/// A desktop's trainer on a computer that has no Python.
+struct Untrained;
+
+impl Trainer for Untrained {
+    fn python(&self, _: &str) -> Option<Found> {
+        None
+    }
+
+    fn missing(&self, _: &Found) -> Result<Vec<&'static str>, String> {
+        Err("There is no Python.".into())
+    }
+
+    fn probe(&self, _: &Found, _: &std::path::Path) -> Result<HardwareProbe, String> {
+        Err("There is no Python.".into())
+    }
+
+    fn helper(&self, _: &Found, _: &std::path::Path) -> Result<Box<dyn TrainHelper>, String> {
+        Err("There is no Python.".into())
+    }
+
+    fn load(&self, _: &std::path::Path, _: i32) -> Result<std::rc::Rc<dyn PriorNet>, String> {
+        Err("There is no engine.".into())
+    }
+
+    fn close(&self) {}
+}
+
+fn trained(app: &mut App, moment: &str) {
+    let probe = HardwareProbe {
+        device: "cuda".into(),
+        device_name: "NVIDIA GeForce RTX 4070".into(),
+        memory_bytes: 12 << 30,
+        cpu_cores: 16,
+        torch: "2.6.0".into(),
+        steps_per_s: 312.4,
+    };
+    app.update_settings(|s| (s.mapper_train.on, s.mapper_train.probe) = (true, Some(probe)));
+    app.with(|m: &mut Mappers, _| m.tab = Tab::Training);
+    let python = Found { command: vec!["python3".into()], version: "Python 3.12.3".into() };
+    app.with(|t: &mut Training, app| {
+        t.demo(app, python, moment == "running");
+        if moment == "first" {
+            return;
+        }
+        t.curves.add(TrainEvent::Start { tier: "M".into(), records: 41_200, skipped: 0 });
+        for s in (20..=1_400).step_by(20) {
+            let at = f64::from(s);
+            let loss = 0.85 + 1.9 * (-at / 380.0).exp() + 0.04 * (at / 37.0).sin();
+            t.curves.add(TrainEvent::Step(Step {
+                step: s,
+                loss,
+                policy_loss: loss * 0.72,
+                value_loss: loss * 0.28,
+                lr: 3e-4,
+                steps_per_second: 41.0,
+            }));
+            if s % 280 == 0 {
+                let of = |a: f64, b: f64| vec![("interruptions".to_string(), a), ("negates".to_string(), b)];
+                t.curves.add(TrainEvent::Eval(Eval {
+                    step: s,
+                    val_loss: loss + 0.12,
+                    top1: 0.38 + at / 6_000.0,
+                    value_error: of(0.41, 0.33),
+                    objective: loss + 0.1,
+                    baseline: of(0.92, 0.71),
+                    held_out: true,
+                }));
+            }
+        }
+        let each = |x: f64| Map(training_export::board_heads().into_iter().map(|h| (h, x)).collect::<Vec<_>>());
+        let deal = |k: i32| GateDeal {
+            deal: MapDeal::new(vec![k], k % 2 == 0, 1, Vec::new()),
+            front: vec![format!("b{k}")],
+            most: each(1.0),
+            moves: 9_000,
+            bare: 0.5,
+        };
+        let set: GateSet = constant("{}");
+        t.gate_set = Some(GateSet { print: "studio".into(), hands: (0..40).map(deal).collect(), ..set });
+        t.ladder = networks();
+        let log = |by: &str, what: &str| TrainNote { at: 1, by: by.into(), what: what.into() };
+        let running = moment == "running";
+        t.state = TrainState {
+            round: 3,
+            phase: if running { "training" } else { "gating" }.into(),
+            candidate: 3,
+            trained: true,
+            records: 41_200,
+            said: if running { "" } else { "Paused before the gate: Resume or Judge carries on." }.into(),
+            log: vec![
+                log("loop", "Network 1 passed the gate and is in use."),
+                log("loop", "Network 2 did not pass the gate: it stays a file."),
+                log("ai", "Set the training (the held-out objective was still falling): epochs 6"),
+                log("person", "Started a round"),
+                log("loop", "Mapped round 3: 41,200 records"),
+            ],
+            ..t.state.clone()
+        };
+        let last = t.curves.steps.last().cloned().map(TrainEvent::Step);
+        t.progress = running.then(|| Progress { phase: "training", event: last, ..Progress::default() });
+    });
+}
+
 /// What the studio opens over the page: a comparison, a search of the ratios, a series, the puzzles.
 pub fn over_page(app: &mut App, shot: &Shot) {
     match shot.arg("puzzles") {
         Some("save") => pages::save_puzzle(app),
-        Some(how) => app.with(|z: &mut Puzzles, app| {
-            app.with(|m: &mut Mappers, _| m.tab = Tab::Puzzles);
-            z.load();
-            if how == "demo" {
-                for name in ["set-p12", "set-p10", "set-p03"] {
-                    let file = folder_of("mapper").join("puzzles").join(format!("{name}.json"));
-                    let text = std::fs::read_to_string(file).expect("a puzzle");
-                    z.keep(map_puzzle::decode(&text).expect("a puzzle"));
+        Some(how) => {
+            train_over(app, std::sync::Arc::new(Untrained));
+            app.with(|z: &mut Puzzles, app| {
+                app.with(|m: &mut Mappers, _| m.tab = Tab::Puzzles);
+                z.load();
+                if how == "demo" {
+                    for name in ["set-p12", "set-p10", "set-p03"] {
+                        let file = folder_of("mapper").join("puzzles").join(format!("{name}.json"));
+                        let text = std::fs::read_to_string(file).expect("a puzzle");
+                        z.keep(map_puzzle::decode(&text).expect("a puzzle"));
+                    }
+                    z.selected = Some("set-p12".into());
                 }
-                z.selected = Some("set-p12".into());
-            }
-        }),
+            });
+        }
         None => {}
     }
     if shot.arg("mapper-compare") == Some("result") {
@@ -332,6 +475,9 @@ pub fn over_page(app: &mut App, shot: &Shot) {
     }
     if shot.arg("mapper-tab") == Some("stress") && shot.arg("mapper-stress-select") != Some("none") {
         pages::show_line(app);
+    }
+    if shot.arg("mapper-tab") == Some("training") {
+        trained(app, shot.arg("mapper-train").unwrap_or("running"));
     }
     match shot.arg("mapper-ratios") {
         Some("result") => pages::show_ratios(app, Some((4, 60, 6_000))),

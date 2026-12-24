@@ -26,5 +26,8 @@
   {"name": "compare-phone", "args": ["--page=mapper", "--mapper=demo", "--mapper-compare=result", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "ratios", "args": ["--page=mapper", "--mapper=demo", "--mapper-tab=stress", "--mapper-ratios=result"]},
   {"name": "ratios-setup", "args": ["--page=mapper", "--mapper=demo", "--mapper-tab=stress", "--mapper-ratios=setup"]},
-  {"name": "series", "args": ["--page=mapper", "--mapper=demo", "--mapper-series=result"]}
+  {"name": "series", "args": ["--page=mapper", "--mapper=demo", "--mapper-series=result"]},
+  {"name": "training", "args": ["--page=mapper", "--mapper=demo", "--mapper-tab=training"]},
+  {"name": "training-paused-dark", "args": ["--page=mapper", "--mapper=demo", "--mapper-tab=training", "--mapper-train=paused", "--theme=ink"]},
+  {"name": "training-first", "args": ["--page=mapper", "--mapper=demo", "--mapper-tab=training", "--mapper-train=first"]}
 ]

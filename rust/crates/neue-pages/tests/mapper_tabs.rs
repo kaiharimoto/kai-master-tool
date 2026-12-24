@@ -596,3 +596,66 @@ fn every_match_of_a_series_is_kept_as_it_ends() {
     let matches = run.opponents[0].a.iter().chain(&run.opponents[0].b);
     assert!(matches.clone().all(|m| seeds.contains(&(m.seed, m.opener)) && !m.games.is_empty()));
 }
+
+// ---- the keys ---------------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_puzzle_is_walked_to_solved_and_opened_by_the_keys() {
+    let mut w = at_the_table();
+    for name in ["Example first", "Example second"] {
+        save(&mut w, "bodies", name);
+        w.click("puzzle:count:1");
+        w.click("puzzle:save");
+        w.go(PageId::Duel);
+    }
+    w.go(PageId::Mapper);
+    w.key("p");
+    until(&mut w, "the effects", |w| w.hands.app.held::<neue_pages::effects::Effects>().is_some_and(|e| e.loaded));
+    let ids: Vec<String> = puzzles(&w).all().iter().map(|p| p.id.clone()).collect();
+    let chosen = |w: &Window| puzzles(w).chosen().expect("one").id.clone();
+    assert_eq!(ids.len(), 2);
+    w.key("up");
+    assert_eq!(chosen(&w), ids[0], "it stands at the first");
+    w.key("down");
+    assert_eq!(chosen(&w), ids[1]);
+    w.key("down");
+    assert_eq!(chosen(&w), ids[1], "and at the last");
+    // Back puts the choice away, and the newest is on show again.
+    w.key("escape");
+    assert!(puzzles(&w).selected.is_none());
+    w.key("down");
+    w.key("r");
+    assert_eq!(puzzles(&w).solving(), Some(ids[1].as_str()));
+    until(&mut w, "an answer", |w| puzzles(w).solving().is_none());
+    w.key("enter");
+    let name =
+        |w: &Window| w.hands.app.held::<Duels>().expect("held").replay.as_ref().expect("a replay").record.name.clone();
+    assert!(name(&w).starts_with("Solved: "), "{}", name(&w));
+    w.go(PageId::Mapper);
+    w.key("up");
+    w.key("enter");
+    assert!(name(&w).starts_with("Puzzle: "), "one with no line opens at its position: {}", name(&w));
+}
+
+#[test]
+fn a_set_is_tested_by_the_keys_and_back_puts_its_line_away() {
+    let mut w = desk();
+    w.key("t");
+    w.key("enter");
+    assert!(!mapper(&w).busy(), "there is no set to test");
+    let ward = app(&mut w).builder.cards.by_id(CardId(WARD)).expect("the ward").name.clone();
+    w.click("mapper:in:card");
+    w.typed(&ward);
+    w.key("enter");
+    w.key("escape");
+    w.key("enter");
+    assert!(mapper(&w).busy());
+    over_with(&mut w);
+    let hands = mapper(&w).stress_report(&key(&[WARD])).expect("a report").hands.clone();
+    let named: Vec<String> = hands[0].starter.iter().map(i32::to_string).collect();
+    w.click(&format!("mapper:stress:hand:{}", named.join(",")));
+    assert!(mapper(&w).stress_starter.is_some());
+    w.key("escape");
+    assert!(mapper(&w).stress_starter.is_none());
+    assert_eq!(mapper(&w).tab, Tab::Stress);
+}

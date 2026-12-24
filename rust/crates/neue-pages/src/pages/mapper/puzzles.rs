@@ -51,6 +51,29 @@ pub(super) fn renamed(app: &mut App, keep: bool) {
     });
 }
 
+/// `stepPuzzle(h, by)`: the puzzle above or below the one on show.
+pub(super) fn step(app: &mut App, by: isize) {
+    app.with(|z: &mut Puzzles, _| {
+        let Some(shown) = z.chosen().map(|p| p.id.clone()) else { return };
+        let at = z.all().iter().position(|p| p.id == shown).unwrap_or(0);
+        let next = at.saturating_add_signed(by).min(z.all().len() - 1);
+        z.selected = Some(z.all()[next].id.clone());
+    });
+}
+
+/// The one on show opened on the duel's page: the line that solves it, where one was found since the app opened, else the
+/// position.
+pub(super) fn open(app: &mut App) {
+    let Some(z) = app.held::<Puzzles>() else { return };
+    let Some(id) = z.chosen().map(|p| p.id.clone()) else { return };
+    if z.plays(&id) { puzzles::play_line(app, &id) } else { puzzles::open_position(app, &id) }
+}
+
+/// The one on show solved.
+pub(super) fn solve(app: &mut App) {
+    chose(app, SOLVE);
+}
+
 /// What a press on the tab does. Whether it was one of its.
 pub(super) fn chose(app: &mut App, name: &str) -> bool {
     let chosen = app.held::<Puzzles>().and_then(|z| z.chosen()).map(|p| (p.id.clone(), p.title.clone()));

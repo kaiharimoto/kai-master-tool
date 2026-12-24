@@ -25,6 +25,7 @@ neue-lanes = { path = "crates/neue-lanes" }
 neue-net = { path = "crates/neue-net" }
 neue-pages = { path = "crates/neue-pages" }
 neue-parity = { path = "crates/neue-parity" }
+neue-prior = { path = "crates/neue-prior" }
 neue-profile = { path = "crates/neue-profile" }
 neue-specimen = { path = "crates/neue-specimen" }
 neue-store = { path = "crates/neue-store" }

@@ -96,7 +96,7 @@ fn with(app: &mut App) {
 }
 
 /// `runStress(h, s)`: the set on show against the library in its order on screen, and the starter table.
-fn run(app: &mut App) {
+pub(super) fn run(app: &mut App) {
     if !app.held::<Effects>().is_some_and(|e| e.loaded) {
         return;
     }

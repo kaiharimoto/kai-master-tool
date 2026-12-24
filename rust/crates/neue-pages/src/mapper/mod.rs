@@ -9,6 +9,7 @@
 pub mod puzzles;
 pub mod runs;
 pub mod series;
+pub mod training;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -805,11 +806,13 @@ fn unread(name: &str) -> String {
 pub(crate) fn follow(app: &mut App) -> bool {
     let ran = app.held::<Mappers>().is_some() && app.with(|m: &mut Mappers, app| m.take(app));
     let solved = puzzles::follow(app);
-    series::follow(app) || solved || ran
+    let trained = training::follow(app);
+    series::follow(app) || solved || ran || trained
 }
 
 /// A deck deleted: everything kept of its boards goes.
 pub(crate) fn forget(app: &mut App, id: &str) {
+    training::forget(app, id);
     app.with(|m: &mut Mappers, _| m.forget_deck(id));
 }
 

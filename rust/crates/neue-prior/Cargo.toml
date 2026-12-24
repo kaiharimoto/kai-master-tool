@@ -1,0 +1,22 @@
+[package]
+name = "neue-prior"
+description = "The Mapper's trained network run on the processor: the graph the person's own trainer exported, behind neue-core's PriorNet."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+neue-core = { workspace = true }
+# Reads and runs an ONNX graph, all of it Rust (docs/phases/M.md §4.4): its reader alone, none of its GPU runtimes or its
+# command line. `cargo xtask deps` keeps it to this crate and the desktop's app.
+tract = { version = "0.23.12", default-features = false, features = ["onnx"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -21,8 +21,14 @@ In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what 
 - **The goldfish** (`effects/goldfish.rs`, `pages/effects/{goldfish,target}.rs`): boards made and edited, a run with its Stop, a
   number's hands, kept results, a hand as a replay. 9 pictures in `fixtures/ui/effects/` (`library/` and `scripts/` are the
   studio's own scripts compiled); slow in a debug build, so run `effects_shots` with `--release`.
-- **Next.** Training: `not_yet("Training")` in `pages/mapper/mod.rs`, the trainer's process, and the network behind `PriorNet`.
-- **Checks.** `mapper_runs` for the holder, `mapper`, `mapper_tabs` and `mapper_shots` for the page; `effects`,
+- **Training** (`pages/mapper/training.rs`, holder `mapper/training.rs`): the switch, the Python, the machine, a round paused,
+  gone on with and judged. The process and the network are `neue-prior`'s (`Desk`), which `neue-app` hands in by `train_over` and
+  closes as it goes; the core, the pages, the lanes and Android do not see it, and `cargo xtask deps` holds that. `tract` runs the
+  trainer's graph within a thousandth of ONNX Runtime (`tests/tiny.rs`), so `ort` was not needed. A whole round with a real
+  Python: `NEUE_TRAINER_PYTHON=<python> cargo test --release -p neue-prior --test whole -- --nocapture`.
+- **Next.** The search's guess held to what its seat knows; pins of the slice's `:neue` files; small mistakes planted; the
+  checks before the report. `stores.txt` once `release-prep/installs` is on the lead's branch.
+- **Checks.** `mapper_runs` for the holder, `mapper`, `mapper_tabs`, `training` and `mapper_shots` for the page; `effects`,
   `goldfish` and `effects_shots` for the Effects app; both lanes with their wrong ports; coverage and stale.
 - **Decisions.** A library that changed on disk while a run went on is put together with the run's, and one that stopped
   reading is left; presets and sets are not kept over a file that does not read. Playing every line again can be stopped,
