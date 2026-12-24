@@ -1058,6 +1058,11 @@ impl neue_core::duel::verbs::DuelCatalog for Named {
     }
 }
 
+/// The replay `id` put on the table at step `at`, as another page asks for it. Whether it was; why not is said.
+pub(crate) fn shows(app: &mut App, id: &str, at: Option<usize>) -> bool {
+    library::told(app, |duels, _| duels.open_replay(id, at))
+}
+
 /// The table as it stands with what its cards are called, when Ai's words are read across it: a duel for two on this device
 /// alone.
 pub(crate) fn seen_by_both(app: &mut App) -> Option<SeenByBoth> {

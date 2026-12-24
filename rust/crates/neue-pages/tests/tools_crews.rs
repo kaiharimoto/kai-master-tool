@@ -321,7 +321,7 @@ fn what_was_read_is_written_down() {
     assert!(u.told()[0].starts_with("conv/root read Outside(\"web_search"));
     u.panel("web_search", r#"{"query":"fail"}"#);
     assert_eq!(u.told(), Vec::<String>::new());
-    for (name, input) in [("agent_wait", "{}"), ("agent_inbox", "{}"), ("delegate", r#"{"task":"x"}"#)] {
+    for (name, input) in [("agent_wait", "{}"), ("agent_inbox", "{}"), ("delegate", r#"{"task":"Read the page."}"#)] {
         let mut asks = role("scout");
         asks.tools.push(name.into());
         let said = u.call(name, input, by(agent(asks, "conv")));

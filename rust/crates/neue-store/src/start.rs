@@ -50,6 +50,19 @@ fn said(root: &DataRoot, name: &str) -> String {
     kotlin::trim(&text).to_string()
 }
 
+/// Whether a folder taken over is there at all: asked before it is held, which would be the first thing written. One that went with
+/// its drive is not somebody new, and an empty Neue in its place would look like every deck lost.
+///
+/// # Errors
+///
+/// [`Stops::Away`], with nothing made.
+pub fn is_there(root: &DataRoot) -> Result<(), Stops> {
+    if !root.taken() || root.list_top().is_ok() {
+        return Ok(());
+    }
+    Err(Stops::Away(root.describe()))
+}
+
 /// The start of `version` on `root`, which is held.
 ///
 /// # Errors
@@ -59,6 +72,7 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
     if !root.taken() {
         return Ok(Began::AsEver);
     }
+    is_there(root)?;
     let database = root.file_path(DATABASE).map_err(refused)?;
     let Some(folder) = database.parent() else { return Err(Stops::Nothing) };
 

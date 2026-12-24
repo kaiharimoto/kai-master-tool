@@ -50,6 +50,7 @@ mod wrote;
 pub use edits::apply_proposal;
 pub(crate) use files::{carry_learning, delete, forget_deck};
 pub use outside::read_by;
+pub(crate) use policy::scope;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};

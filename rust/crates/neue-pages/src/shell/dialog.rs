@@ -247,11 +247,6 @@ pub trait Dialog: Any {
     fn field(&self) -> Option<&str> {
         None
     }
-
-    /// Whether that field holds a key, which nothing writes down and a soft keyboard is to learn nothing of.
-    fn secret(&self) -> bool {
-        false
-    }
 }
 
 /// What the scrolling box of the dialog `at` from the first is called.

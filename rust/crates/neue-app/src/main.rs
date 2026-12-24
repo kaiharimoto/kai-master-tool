@@ -28,6 +28,7 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
+mod scores;
 mod seats;
 mod shown;
 #[cfg(test)]
@@ -51,7 +52,6 @@ use neue_host::health::Memory;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
-use neue_pages::ai::setup::secret_field;
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::mapper::training;
@@ -302,13 +302,13 @@ impl App {
         if !self.measure() {
             return Outcome::default();
         }
-        let typing_a_key = secret_field(&self.host.app);
+        let typing_a_key = self.host.shell.hides(&mut self.host.app);
         let outcome = self.host.dispatch(input);
         // `NEUE_PREVIEW_TRACE=1`: every input but a move, and what it did, said on the terminal; never what goes into the
-        // field a connection's key is typed in, asked before it is sent and after it, since Tab and Enter leave the field.
+        // field a key or a password is typed in, asked before it is sent and after it, since Tab and Enter leave the field.
         if self.trace
             && !typing_a_key
-            && !secret_field(&self.host.app)
+            && !self.host.shell.hides(&mut self.host.app)
             && !matches!(input, Input::Moved(..) | Input::Tick)
         {
             eprintln!("{TITLE}: {input:?} -> {outcome:?}");
@@ -565,7 +565,7 @@ impl App {
                 }
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
-                if self.trace && !secret_field(&self.host.app) {
+                if self.trace && !self.host.shell.hides(&mut self.host.app) {
                     eprintln!("{TITLE}: key {:?} text {:?}", event.physical_key, event.text);
                 }
                 let m = self.modifiers;
@@ -1038,6 +1038,11 @@ fn main() -> std::process::ExitCode {
         builder::Source::Own => neue_profile::DataRoot::open().ok(),
         builder::Source::Scene(_) => None,
     };
+    if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
+        eprintln!("{TITLE}: {why}");
+        system::say(TITLE, &why.to_string());
+        return std::process::ExitCode::FAILURE;
+    }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
     let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));

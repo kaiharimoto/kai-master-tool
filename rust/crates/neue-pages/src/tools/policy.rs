@@ -717,7 +717,7 @@ pub(super) fn held_now(on: &AiConnection, prefs: &AiPrefs) -> AiConnection {
 }
 
 /// `scope()`: the memory scope now: the open deck's, its web's, or the web on show; on Present, the deck the open talk is of.
-pub(super) fn scope(app: &mut App) -> Option<MemoryScope> {
+pub(crate) fn scope(app: &mut App) -> Option<MemoryScope> {
     let page = app.page();
     // On Prep, the web in view is the event's field.
     let field = if page == PageId::Prep {

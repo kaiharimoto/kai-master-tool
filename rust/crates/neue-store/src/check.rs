@@ -265,6 +265,10 @@ fn write_back(connection: &mut Connection, before: &Snapshot) -> Result<Vec<Stri
     // A pool never saved stays unsaved: an empty one with a time would read as a pool saved empty.
     if before.saved.is_some() || !before.cards.is_empty() {
         cards::replace_all(connection, &before.cards, before.saved.unwrap_or(0))?;
+        if before.saved.is_none() {
+            // Cards with no word of when they were saved: the copy says none either.
+            connection.execute("DELETE FROM cardSyncState", [])?;
+        }
     }
     for (key, text) in &before.prefs {
         if let Some(why) = prefs::kept_as_it_is(key, text) {

@@ -71,7 +71,11 @@ fn run(
 ) -> Result<SyncReport, SyncError> {
     let place = OwnPlace::met(place)?;
     let mark = window.mark()?;
-    let state = memory::read(who.root, at, &mark);
+    let mut state = memory::read(who.root, at, &mark);
+    let agreed = state.items.clone();
+    if memory::resume(who.root, &mut state, at, &mark) {
+        items.agrees.replace(Some(mark.clone()));
+    }
     let clock = || (who.clock)();
     let engine =
         SyncEngine { store: &place, local: items, device: &state.device, device_name: who.name, clock: &clock };
@@ -79,10 +83,11 @@ fn run(
     items.shelf.borrow_mut().save()?;
     items.seen.borrow_mut().save();
     // The time alone is no reason to write it all again.
-    if next.items != state.items || state.last_sync == 0 {
+    if next.items != agreed || state.last_sync == 0 {
         let again = crate::library::new_id();
         memory::write(who.root, &next, at, &again).map_err(SyncError::Said)?;
         window.mark_again(&mark, &again)?;
     }
+    memory::settled(who.root);
     Ok(report)
 }
