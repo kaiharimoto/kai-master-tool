@@ -58,7 +58,7 @@ fn clock(ms: i64) -> String {
 
 /// `Seminars.day(at)`: the day it began, where the device is.
 fn day(at: i64, zone: fn(i64) -> i64) -> String {
-    if at <= 0 { String::new() } else { library::day(at + zone(at)) }
+    if at <= 0 { String::new() } else { library::day(at.wrapping_add(zone(at))) }
 }
 
 /// `Seminars.state(s, sound = false)`: where a seminar stands, in words.
@@ -134,9 +134,9 @@ fn read(all: &[Seminar], i: &Object) -> Answer {
     if parts.is_empty() {
         return Answer::ok(format!("{head}\n\n(nothing was said or done in it)"), "Empty");
     }
-    let (n, of) =
-        (usize::try_from(tool_spec::int(i, "part").unwrap_or(1)).unwrap_or(1).clamp(1, parts.len()), parts.len());
-    let part = &parts[n - 1];
+    let of = parts.len();
+    let n = usize::try_from(tool_spec::int(i, "part").unwrap_or(1)).unwrap_or(1).clamp(1, of);
+    let Some(part) = parts.get(n - 1) else { return Answer::fail(format!("There is no part {n}.")) };
     let more = if n < of {
         format!("(part {n} of {of}: write what this part taught, then read part {})", n + 1)
     } else {

@@ -572,9 +572,9 @@ fn course_search(shelf: &Shelf, deck: &str, called: &str, query: &str, limit: i3
         return Answer::fail("Say what to find.");
     }
     let all = shelf.courses_for(deck);
-    if all.is_empty() {
+    let Some(first) = all.first() else {
         return Answer::ok(format!("No course has been studied for {called}."), "Searched the courses");
-    }
+    };
     let held = held_out(&all);
     let prefix = |c: &Course| if all.len() > 1 { format!("{}: ", c.id) } else { String::new() };
     let docs: Vec<Doc> = all.iter().flat_map(|c| docs(shelf, c, &prefix(c), &held)).collect();
@@ -589,7 +589,7 @@ fn course_search(shelf: &Shelf, deck: &str, called: &str, query: &str, limit: i3
         lines.push(format!("{}{title}, line {}: {}", hit.reference, hit.line, hit.excerpt));
     }
     lines.push("(course_open with the ref reads it whole.)".into());
-    Answer::ok(untrusted::wrap(all[0].label(), &lines.join("\n")), format!("Searched the course: {} found", hits.len()))
+    Answer::ok(untrusted::wrap(first.label(), &lines.join("\n")), format!("Searched the course: {} found", hits.len()))
 }
 
 fn course_open(shelf: &Shelf, deck: &str, called: &str, i: &Object) -> Answer {
