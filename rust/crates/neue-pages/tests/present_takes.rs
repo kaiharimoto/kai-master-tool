@@ -459,6 +459,14 @@ fn the_devices_being_chosen_are_opened_again_when_a_phone_is_seen_again() {
     t.window.click("present:bar:ways");
     t.window.click("menu:ways:devices");
     t.until("both open", |t| t.held() == (1, 1) && t.says("Speak:"));
+    let asked = |t: &Table| t.devices.asked.lock().expect("free").len();
+    let was = asked(&t);
+    neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
+    assert_eq!(takes::leaves_in(&t.window.hands.app), Some(500), "the window looks again by itself");
+    neue_pages::present::takes::in_sight(&mut t.window.hands.app);
+    t.pass(1_000);
+    assert_eq!((t.held(), asked(&t)), ((1, 1), was), "a stop the system takes back opens nothing anew");
+    assert_eq!(takes::leaves_in(&t.window.hands.app), None);
     neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
     t.pass(500);
     assert_eq!(t.held(), (0, 0));
