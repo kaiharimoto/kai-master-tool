@@ -244,8 +244,11 @@ security session's.
 - **05:58 UTC. Told to the lead and the builders.** Yes: `7f987c712` on `rust-work/r68a` (the quit file); `7b794fca9` on `hunt/pages` (B327);
   `b39719418` on `hunt/ai`, to join. Its must before Kotlin ships it: an offline Publish names the new guide as up
   (`tools/improve/AttackSiteOffline.kt.txt`, for `DeckGoneTest`).
-- **Not yet**: `235bc2478` on `rust-work/r713`, for `world_shots` alone (the desktop's name; 2,064 others pass): a yes once it passes.
-  `release-prep/installs`: `e4e11d9a3`'s trial failed on Windows and the arm64 Mac; `4b37a07bf` waits for its run, and is not read.
-  `rust-work/r67c`: the musts are still open at `69bacb48d`, sent again; a tool that panics closes the real app, since its panic hook
-  ends the process before `guarded` (`tools/mod.rs`) can catch it.
+- **06:15 UTC.** Yes: `fd57756c7` on `rust-work/r713`. **Not yet:**
+  - **R6.7d**, `rust-work/r64b-studying` at `5c6765315`: read whole. Five musts, one root: a write that failed, or a file that does not
+    read, is noted or taken for none, and the work goes on. `tools/improve/attack_crews.rs` (a file of its own in `neue-ai/tests`) and
+    `attack_swarm.rs` (the end of `swarm.rs`) fail there. Of 24 mistakes planted over `crews/`, about ten got through; the list is with its
+    builder (session_01Sk61mPrgGJ64LtPkd3Pfbu). Round 2 reads the mends alone.
+  - `rust-work/r67c` at `69bacb48d`: six points, sent again; the app's panic hook ends the process before `guarded` can catch a tool.
+  - `release-prep/installs`: run 51520575117 on `1799dd7ee` is to be read, and `4b37a07bf` beside it.
 - **The disk**: all of neue-pages' tests fit only with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`; they take about 20 minutes.
