@@ -120,7 +120,7 @@ class LoungeClient(
         // Another room, another conversation.
         if (was?.room != w.room) { talk = emptyList(); aiThinking = false; aiStreaming = "" }
         if (w.room == null) {
-            if (tableNet != null) { tableNet = null; duels.network = away() }
+            if (tableNet != null) { tableNet = null; duels.network = away().also { it.readBack() } }
             return
         }
         if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) return
@@ -134,7 +134,7 @@ class LoungeClient(
 
     /** The connection went: the table is let go, and the member is no one until welcomed again. */
     fun lost() {
-        if (tableNet != null) { tableNet = null; duels.network = away() }
+        if (tableNet != null) { tableNet = null; duels.network = away().also { it.readBack() } }
         seated = null
     }
 

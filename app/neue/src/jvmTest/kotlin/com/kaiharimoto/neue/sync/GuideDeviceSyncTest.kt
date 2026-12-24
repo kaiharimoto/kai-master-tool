@@ -58,10 +58,12 @@ class GuideDeviceSyncTest {
             }
         }
 
-        override suspend fun apply(path: String, bytes: ByteArray?) { error("Expected the checked guide writer for $path") }
+        override suspend fun apply(path: String, bytes: ByteArray?): Boolean { error("Expected the checked guide writer for $path") }
 
-        override suspend fun applyGuide(path: String, bytes: ByteArray?, expectedHash: String?) =
+        override suspend fun applyGuide(path: String, bytes: ByteArray?, expectedHash: String?): Boolean {
             guides.apply(path, bytes, expectedHash)
+            return true
+        }
 
         override suspend fun syncGuideArt(store: SyncStore, agreed: Map<String, Version>, knownBlobs: Set<String>?) {
             if (includeArt) transfers = guides.syncArt(store, agreed, knownBlobs)

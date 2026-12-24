@@ -6,10 +6,30 @@
 use crate::duel::log::{DuelGame, DuelHeader};
 use crate::duel::record::duel_results;
 use crate::duel::state::DuelState;
+use crate::kotlin;
 
 /// `REFUSED`.
 pub const REFUSED: &str =
     "A networked duel is two people's while it goes on: keep it as a replay, or review it, once it has ended.";
+
+/// `LEFT`: what a table that was left says to a move.
+pub const LEFT: &str = "This table was left: it stays as you saw it. New duel starts another.";
+
+/// `id(now)`: how a duel dealt over the network is named, which [`networked`] reads.
+#[must_use]
+pub fn id(now: i64) -> String {
+    format!("n{now}")
+}
+
+/// `networked(game)`: whether a duel was played by two people over a network, as its own record says: by its name, or by who
+/// made its moves. It is so for good, whether the table is open, was left, or is read back from its file.
+#[must_use]
+pub fn networked(game: &DuelGame) -> bool {
+    let id = &game.header.id;
+    let named = kotlin::length(id) > 10
+        && id.strip_prefix('n').is_some_and(|digits| digits.bytes().all(|b| b.is_ascii_digit()));
+    named || game.entries.iter().any(|e| e.by.as_ref().is_some_and(|by| by.net))
+}
 
 /// `keepRefusal(networked, live)`: why the duel in play may not be kept as a replay now, or none.
 #[must_use]
