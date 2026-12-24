@@ -55,6 +55,8 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
   - A line opened anew while the owner still thinks is not closed by the old one's end, which Kotlin's may be.
   - On Android an activity that goes while its prompt waits answers no; in Kotlin the wait goes with the screen.
   - When a phone was last here is written `yyyy-MM-dd HH:MM`, where Java writes it as the computer's language does.
+  - A line that ends by itself (the network lost, the desk gone) is said to be gone at once, and nothing is followed over it;
+    Kotlin finds out at its next message.
   - A handshake that fails is logged, at most once a minute; Kotlin says nothing of it.
   - What cannot be written is said, and nothing is done on it: a letter is not done before it is written down as seen, and a phone
     whose certificate could not be kept is not paired. A file that is there and does not read is not taken for none, nor

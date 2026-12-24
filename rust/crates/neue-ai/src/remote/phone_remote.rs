@@ -6,7 +6,8 @@
 //! What is asked of it here waits for the network and for the owner: it is asked off the frame's thread. What the page reads
 //! ([`PhoneRemote::seen`]) waits for nothing.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use neue_core::ai::remote::approval_key_plan::{self, ApprovalKeyPlan};
 use neue_core::ai::remote::remote_feed::{self, RemoteFeed};
@@ -89,6 +90,8 @@ pub const PATH: &str = "remote/desk.json";
 pub const NOT_SEALED: &str = "This feed isn't signed by your desk, so nothing in it is shown. Open the desk's Remote on your \
                               computer and sync again.";
 const NOT_PAIRED: &str = "This phone is not paired with a desk.";
+/// Why a line that was there is not.
+const ENDED: &str = "the line ended";
 const NO_KEYS: &str = "This phone could not make its keys.";
 
 /// What the page shows of the remote.
@@ -118,6 +121,8 @@ struct State {
     turn: u64,
     /// The line was kept by a remote closed while the desk had something going.
     following: bool,
+    /// The line ended by itself, and none was opened or let go of since.
+    lost: bool,
 }
 
 struct Its {
@@ -134,6 +139,27 @@ struct Its {
 /// `PhoneRemote`. Every copy is the same one.
 #[derive(Clone)]
 pub struct PhoneRemote(Arc<Its>);
+
+/// A line's end, however it came: one that ended by itself (the network lost, the desk gone) is no longer said to be there, and
+/// nothing is followed over it. Kotlin finds out at its next message.
+struct Ends {
+    own: Weak<Its>,
+    turn: u64,
+    over: Arc<AtomicBool>,
+}
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        self.over.store(true, Ordering::SeqCst);
+        if let Some(its) = self.own.upgrade() {
+            let remote = PhoneRemote(its);
+            let stands = |s: &State| s.turn == self.turn && s.seen.connected;
+            if stands(&remote.state()) {
+                remote.let_go(Some(self.turn));
+            }
+        }
+    }
+}
 
 impl std::fmt::Debug for PhoneRemote {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -295,10 +321,15 @@ impl PhoneRemote {
     pub fn connect(&self) -> Result<(), String> {
         let desk = self.seen().desk.ok_or(NOT_PAIRED)?;
         // The turn is this call's own: of two at once, only the later keeps its line.
-        let turn = self.let_go();
+        let turn = self.let_go(None);
+        let over = Arc::new(AtomicBool::new(false));
         let shown = || -> Shown {
             let own = Arc::downgrade(&self.0);
+            // Let go of with the line it listens to, or as it does not open.
+            over.store(false, Ordering::SeqCst);
+            let ends = Ends { own: own.clone(), turn, over: Arc::clone(&over) };
             Box::new(move |feed| {
+                let _ = &ends;
                 if let Some(its) = own.upgrade() {
                     PhoneRemote(its).heard(turn, feed);
                 }
@@ -316,6 +347,11 @@ impl PhoneRemote {
             })
         })();
         match opened {
+            Ok(_) if over.load(Ordering::SeqCst) && self.state().turn == turn => {
+                let why = unreachable(ENDED);
+                self.change(|s| s.seen.note = Some(why.clone()));
+                Err(why)
+            }
             Ok(link) => {
                 let late = self.change(|s| {
                     // Let go of while it was being opened.
@@ -344,14 +380,21 @@ impl PhoneRemote {
 
     /// `disconnect()`: at once, though a message is on the line.
     pub fn disconnect(&self) {
-        self.let_go();
+        self.let_go(None);
     }
 
-    /// The line let go of, and the turn that begins with it. It is closed outside the state's lock, which the page waits for.
-    fn let_go(&self) -> u64 {
+    /// The line let go of, and the turn that begins with it; `ended` is the turn of one that ended by itself. It is closed outside the state's lock, which the page waits for.
+    fn let_go(&self, ended: Option<u64>) -> u64 {
         let (turn, link, closes) = self.change(|s| {
+            // Another stands by now: that one ended long since.
+            if ended.is_some_and(|turn| s.turn != turn) {
+                return (s.turn, None, None);
+            }
             s.turn += 1;
-            (s.seen.connected, s.following) = (false, false);
+            (s.seen.connected, s.following, s.lost) = (false, false, ended.is_some());
+            if s.lost {
+                s.seen.note = Some(unreachable(ENDED));
+            }
             (s.turn, s.link.take(), s.closes.take())
         });
         if let Some(closes) = closes {
@@ -369,7 +412,8 @@ impl PhoneRemote {
         let (turn, link) = self.change(|s| {
             let link = s.link.take();
             if link.is_none() && !s.seen.busy {
-                s.seen.note = Some("Not connected to the desk.".to_string());
+                let why = if s.lost { unreachable(ENDED) } else { "Not connected to the desk.".to_string() };
+                s.seen.note = Some(why);
             }
             s.seen.busy |= link.is_some();
             (s.turn, link)

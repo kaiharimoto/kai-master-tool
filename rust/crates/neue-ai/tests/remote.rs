@@ -452,6 +452,28 @@ fn the_page_opened_as_a_feed_comes_lets_the_phone_sleep() {
     assert!(!one.pocket.awake.load(Ordering::SeqCst) && one.phone.seen().connected);
 }
 
+/// The desk gone, its line is not said to be there, and the phone is not held awake for it.
+#[test]
+fn a_line_that_ends_by_itself_is_let_go_of() {
+    let one = One::paired();
+    let crew = Crew {
+        conversation: "c1".into(),
+        title: "Study the deck".into(),
+        tasks: Vec::new(),
+        over: false,
+        limit: String::new(),
+    };
+    held(&one.told.feed).crews = vec![crew];
+    one.phone.connect().expect("a line");
+    eventually("the first feed", || one.phone.seen().feed.is_some_and(|f| !f.crews.is_empty()));
+    one.phone.closed();
+    assert!(one.pocket.awake.load(Ordering::SeqCst));
+    one.server.close();
+    eventually("the line's end", || !one.phone.seen().connected);
+    eventually("and nothing held for it", || !one.pocket.awake.load(Ordering::SeqCst));
+    assert!(one.note().starts_with("The desk did not answer"), "{}", one.note());
+}
+
 /// Asked for twice at once, one line stands, and it is the one that is used.
 #[test]
 fn two_lines_opened_at_once_leave_one_that_works() {

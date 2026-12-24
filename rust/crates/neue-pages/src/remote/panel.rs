@@ -3,8 +3,8 @@
 //! schedules. With no line to the desk the same goes as signed letters through sync.
 //!
 //! Every yes goes through the phone's own prompt first. What is signed is what is drawn: a press answers the feed the dialog
-//! last drew ([`YourDesk::shown`]), and is called by what it is on, so one that began on a question never ends on another
-//! that came in its place.
+//! last drew ([`YourDesk::shown`]), and is called by the print of what it is on, so one that began on a question never ends
+//! on another that came in its place, nor on the same one in other words.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -220,7 +220,7 @@ impl YourDesk {
         let feed = self.shown()?;
         let (what, at) = name.strip_prefix("desk:")?.split_once(':').unwrap_or_default();
         let answer = |reply: &str| {
-            let q = feed.questions.iter().find(|q| q.id == at)?;
+            let q = feed.questions.iter().find(|q| messages::print_question(q) == at)?;
             let signed = reply == messages::YES;
             let print = if signed { messages::print_question(q) } else { String::new() };
             let (conversation, question) = (q.conversation.clone(), q.id.clone());
@@ -228,7 +228,7 @@ impl YourDesk {
             Some((RemoteMessage::Answer(answer), if signed { q.title.clone() } else { String::new() }))
         };
         let review = |keep: Option<bool>, kind: &str| {
-            let r = feed.reviews.iter().find(|r| within(&r.conversation, &r.n) == at)?;
+            let r = feed.reviews.iter().find(|r| messages::print_change(r) == at)?;
             let (conversation, change, print) = (r.conversation.clone(), r.n.clone(), messages::print_change(r));
             let message = if let Some(keep) = keep {
                 RemoteMessage::Review(Review { conversation, change, keep, approval: None, print })
@@ -239,7 +239,10 @@ impl YourDesk {
             Some((message, format!("{}, {}", r.on, r.summary)))
         };
         let schedule = |op: &str| {
-            let s = feed.schedules.iter().find(|s| s.id == at)?;
+            let s = feed
+                .schedules
+                .iter()
+                .find(|s| s.schedule.as_ref().is_some_and(|whole| schedules::print(whole) == at))?;
             let whole = s.schedule.as_ref()?;
             let asked = if op == "confirm" { schedules::card(whole) } else { String::new() };
             let (id, op, print) = (s.id.clone(), op.to_string(), schedules::print(whole));
@@ -382,7 +385,7 @@ impl Pen<'_> {
 
 fn questions(pen: &Pen<'_>, feed: &RemoteFeed) -> Option<Node> {
     let item = |q: &Question| {
-        let at = &q.id;
+        let at = messages::print_question(q);
         // Shown whole, and the print worked out here from what is shown: never the desk's word for it.
         let mut parts = vec![pen.medium(&q.title)];
         if q.too_long {
@@ -410,7 +413,7 @@ fn reviews(pen: &Pen<'_>, feed: &RemoteFeed) -> Option<Node> {
     }
     let mut items = vec![pen.quiet("Each one signed after you unlock: nothing is kept by itself.")];
     for r in &feed.reviews {
-        let at = within(&r.conversation, &r.n);
+        let at = messages::print_change(r);
         let mut parts = vec![pen.medium(&format!("{} \u{2014} {}", r.on, r.summary))];
         if r.too_long {
             parts.push(pen.quiet(TOO_LONG));
@@ -476,7 +479,6 @@ fn crew(pen: &Pen<'_>, crew: &Crew) -> Node {
 
 fn schedules_part(pen: &Pen<'_>, feed: &RemoteFeed) -> Option<Node> {
     let item = |s: &Sched| {
-        let at = &s.id;
         let parts = match &s.schedule {
             _ if s.too_long => vec![pen.medium(&s.brief), pen.quiet(TOO_LONG)],
             // A desk that sent no schedule (an older one) offers nothing to sign.
@@ -485,6 +487,7 @@ fn schedules_part(pen: &Pen<'_>, feed: &RemoteFeed) -> Option<Node> {
                 vec![pen.medium(&s.brief), pen.quiet(update)]
             }
             Some(whole) => {
+                let at = schedules::print(whole);
                 let paused = if s.paused { " \u{b7} paused" } else { "" };
                 let here = if s.runs_here { "" } else { " \u{b7} not confirmed on the desk" };
                 let mut does = vec![if s.paused {

@@ -37,6 +37,8 @@ public final class DeskFollow extends Service {
 
     /** How often it was asked for, and how often it had been when this service last heard. */
     private static volatile int asked;
+    /** It shows its notification, as every start of it must before it may be stopped. */
+    private static volatile boolean running;
     private int seen;
 
     private PowerManager.WakeLock lock;
@@ -68,6 +70,7 @@ public final class DeskFollow extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        running = true;
         if (lock == null) {
             PowerManager power = getSystemService(PowerManager.class);
             lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "neue:desk");
@@ -75,6 +78,12 @@ public final class DeskFollow extends Service {
         }
         // Its time begins again at every ask, so a run longer than it is never without it.
         lock.acquire(MAX_HOLD_MS);
+        // Let go of before it had begun: only now, its notification shown, may it go.
+        synchronized (DeskFollow.class) {
+            if (!on) {
+                stopSelf(startId);
+            }
+        }
         return START_NOT_STICKY;
     }
 
@@ -97,24 +106,27 @@ public final class DeskFollow extends Service {
                 on = false;
             }
         }
+        running = false;
         super.onDestroy();
     }
 
     /** The desk is followed from now on, said as {@code title} and {@code line}: begun only from the foreground. */
     static synchronized void follow(Context context, String title, String line) {
         Intent intent = new Intent(context, DeskFollow.class).putExtra(TITLE, title).putExtra(LINE, line);
-        // Counted first: the service may hear of it before this returns.
+        // Counted and wanted first: the service may hear of it before this returns.
         asked++;
+        boolean first = !on;
+        on = true;
         try {
             // Once it runs, new words are an update to its notification; the first start must be a foreground one.
-            if (on) {
+            if (!first) {
                 context.startService(intent);
             } else {
                 context.startForegroundService(intent);
             }
-            on = true;
         } catch (RuntimeException e) {
             asked--;
+            on = !first;
             Log.w(LOG, "the desk is followed without a service: " + e);
         }
     }
@@ -129,7 +141,11 @@ public final class DeskFollow extends Service {
         try {
             context.startService(new Intent(intent).setAction(STOP));
         } catch (RuntimeException e) {
-            context.stopService(intent);
+            // Refused: it stops itself where it has yet to begin, and is stopped where it runs.
+            Log.w(LOG, "the service was not told to stop: " + e);
+            if (running) {
+                context.stopService(intent);
+            }
         }
     }
 

@@ -541,6 +541,13 @@ fn settled(window: &mut Window) {
     }
 }
 
+/// The press that does `does` with the question `id` on show, and with the change `n`.
+fn question(pocket: &Pocket, does: &str, id: &str) -> String {
+    let feed = held(&pocket.live).feed.clone().or_else(|| held(&pocket.letters).feed.clone()).expect("a feed");
+    let q = feed.questions.iter().find(|q| q.id == id).expect("asked");
+    format!("desk:{does}:{}", remote_messages::print_question(q))
+}
+
 fn sent(window: &mut Window, pocket: &Pocket, press: &str) -> (String, String) {
     window.click(press);
     settled(window);
@@ -573,28 +580,28 @@ fn the_desk_is_followed_from_the_phone() {
     ] {
         assert!(says(&window, words), "{words}");
     }
-    assert!(!there(&window, "desk:yes:q2"), "what is not shown whole is not signed");
-    assert!(!there(&window, "desk:stop:s1/t1") && !there(&window, "desk:stop:s0") && !there(&window, "desk:pause:n1"));
+    assert!(!there(&window, &question(&pocket, "yes", "q2")), "what is not shown whole is not signed");
+    assert!(!there(&window, "desk:stop:s1/t1") && !there(&window, "desk:stop:s0") && !says(&window, "Pause"));
 
     // The print of a yes is worked out from what is on show, never the desk's word for it.
     let feed = held(&pocket.live).feed.clone().expect("a feed");
     let print = remote_messages::print_question(&feed.questions[0]);
     let yes = format!(r#"{{"type":"answer","conversation":"s1","question":"q1","reply":"yes","print":"{print}"}}"#);
-    assert_eq!(sent(&mut window, &pocket, "desk:yes:q1"), (yes, "Read a made-up page?".into()));
+    assert_eq!(sent(&mut window, &pocket, &question(&pocket, "yes", "q1")), (yes, "Read a made-up page?".into()));
     assert!(says(&window, "Done there."));
     let plain = |reply: &str| format!(r#"{{"type":"answer","conversation":"s1","question":"q1","reply":"{reply}"}}"#);
-    assert_eq!(sent(&mut window, &pocket, "desk:no:q1"), (plain("no"), String::new()));
-    assert_eq!(sent(&mut window, &pocket, "desk:assume:q1"), (plain("assume"), String::new()));
+    assert_eq!(sent(&mut window, &pocket, &question(&pocket, "no", "q1")), (plain("no"), String::new()));
+    assert_eq!(sent(&mut window, &pocket, &question(&pocket, "assume", "q1")), (plain("assume"), String::new()));
     let print = remote_messages::print_change(&feed.reviews[0]);
     let about = "the guide, 1 line added".to_string();
-    for (press, does) in [("desk:keep:s1/3", r#""keep":true"#), ("desk:undo:s1/3", r#""keep":false"#)] {
+    for (press, does) in [("keep", r#""keep":true"#), ("undo", r#""keep":false"#)] {
         let review = format!(r#"{{"type":"review","conversation":"s1","change":"3",{does},"print":"{print}"}}"#);
-        assert_eq!(sent(&mut window, &pocket, press), (review, about.clone()));
+        assert_eq!(sent(&mut window, &pocket, &format!("desk:{press}:{print}")), (review, about.clone()));
     }
-    for (press, kind) in [("desk:good:s1/3", "good"), ("desk:not-good:s1/3", "not_good")] {
+    for (press, kind) in [("good", "good"), ("not-good", "not_good")] {
         let tap =
             format!(r#"{{"type":"feedback","conversation":"s1","change":"3","kind":"{kind}","print":"{print}"}}"#);
-        assert_eq!(sent(&mut window, &pocket, press), (tap, about.clone()));
+        assert_eq!(sent(&mut window, &pocket, &format!("desk:{press}:{print}")), (tap, about.clone()));
     }
     let stop = |task: &str| format!(r#"{{"type":"stop","conversation":"s1"{task}}}"#);
     assert_eq!(sent(&mut window, &pocket, "desk:stop:s1/t2").0, stop(r#","task":"t2""#));
@@ -612,7 +619,7 @@ fn the_desk_is_followed_from_the_phone() {
 fn a_press_answers_what_was_drawn_and_one_at_a_time() {
     let (mut window, pocket) = with_feed(FEED);
     opened(&mut window);
-    let (x, y) = window.at("desk:yes:q1");
+    let (x, y) = window.at(&question(&pocket, "yes", "q1"));
     window.point((x, y));
     // Another question comes to the same place as the press begins: it is not answered by a press meant for the first.
     let other = FEED.replace("Read a made-up page?", "Spend a made-up fortune?").replace("\"q1\"", "\"q9\"");
@@ -626,7 +633,7 @@ fn a_press_answers_what_was_drawn_and_one_at_a_time() {
 
     held(&pocket.live).busy = true;
     settled(&mut window);
-    window.click("desk:no:q9");
+    window.click(&question(&pocket, "no", "q9"));
     settled(&mut window);
     assert!(held(&pocket.sent).is_empty(), "nothing goes while a message is on its way");
 }
@@ -675,8 +682,11 @@ fn a_schedule_is_shown_whole_before_it_is_signed() {
     assert!(says(&window, "Each run is a new conversation"), "its whole card");
     let print = schedules::print(&schedule);
     let does = |op: &str| format!(r#"{{"type":"schedule","id":"n1","op":"{op}","print":"{print}"}}"#);
-    assert_eq!(sent(&mut window, &pocket, "desk:confirm:n1"), (does("confirm"), schedules::card(&schedule)));
-    assert_eq!(sent(&mut window, &pocket, "desk:resume:n1"), (does("resume"), String::new()));
+    assert_eq!(
+        sent(&mut window, &pocket, &format!("desk:confirm:{print}")),
+        (does("confirm"), schedules::card(&schedule))
+    );
+    assert_eq!(sent(&mut window, &pocket, &format!("desk:resume:{print}")), (does("resume"), String::new()));
 }
 
 #[test]
@@ -691,7 +701,7 @@ fn with_no_line_the_same_goes_through_sync() {
     assert!(says(&window, "Letter 4: Answer 4.") && says(&window, "Letter 2:") && !says(&window, "Letter 1:"));
     assert!(!says(&window, "live. Every yes"));
     assert!(!remote::owes_a_sync(&mut window.hands.app));
-    assert_eq!(sent(&mut window, &pocket, "desk:yes:q1").1, "by sync: Read a made-up page?");
+    assert_eq!(sent(&mut window, &pocket, &question(&pocket, "yes", "q1")).1, "by sync: Read a made-up page?");
     // The letter is for a sync to carry, asked for once; and what a sync brought is read by the page that is open.
     let app = &mut window.hands.app;
     assert!(remote::owes_a_sync(app) && !remote::owes_a_sync(app));
@@ -702,7 +712,7 @@ fn with_no_line_the_same_goes_through_sync() {
     settled(&mut window);
     assert!(says(&window, "Letter 5: Done at last."));
     *held(&pocket.far) = "No pen.".into();
-    sent(&mut window, &pocket, "desk:no:q1");
+    sent(&mut window, &pocket, &question(&pocket, "no", "q1"));
     assert!(!remote::owes_a_sync(&mut window.hands.app), "one that was not written goes nowhere");
     // One its desk did not seal is not shown, and why is said.
     *held(&pocket.letters) = Letters { problem: Some("Not your desk's.".into()), ..Letters::default() };
@@ -758,23 +768,24 @@ fn heavy_swarm_is_steered_from_the_phone() {
         "start" => format!(r#"{{"type":"swarm-start","campaign":"c1","print":"{print}"}}"#),
         op => format!(r#"{{"type":"swarm-start","campaign":"c1","op":"{op}","print":"{print}"}}"#),
     };
-    assert_eq!(sent(&mut window, &pocket, "swarm:do:pause"), (start("pause"), "First".into()));
-    assert_eq!(sent(&mut window, &pocket, "swarm:do:stop"), (start("stop"), "First".into()));
+    assert_eq!(sent(&mut window, &pocket, "swarm:do:c1/pause"), (start("pause"), "First".into()));
+    assert_eq!(sent(&mut window, &pocket, "swarm:do:c1/stop"), (start("stop"), "First".into()));
     let route = format!(r#"{{"type":"swarm-route","campaign":"c1","order":"cheap","print":"{print}"}}"#);
-    assert_eq!(sent(&mut window, &pocket, "swarm:order:cheap"), (route, String::new()));
+    assert_eq!(sent(&mut window, &pocket, "swarm:order:c1/cheap"), (route, String::new()));
 
     window.click("swarm:tab:1");
     assert!(says(&window, "Draft \u{b7} not kept \u{2014} A made-up chapter (waiting)"));
-    window.click("swarm:mark:3");
+    let none = "swarm:mark:c1//3";
+    window.click(none);
     settled(&mut window);
     assert!(held(&pocket.sent).is_empty(), "a mark is on something");
-    window.click("swarm:target:play:1");
+    window.click("swarm:target:c1/play:1");
     window.click("swarm:words");
     window.hands.dispatch(Input::Typed(" not so "));
     let steer = format!(
         r#"{{"type":"swarm-steer","campaign":"c1","deck":"d1","target":"play:1","mark":"WRONG","words":"not so","print":"{print}"}}"#
     );
-    assert_eq!(sent(&mut window, &pocket, "swarm:mark:3"), (steer, "play:1".into()));
+    assert_eq!(sent(&mut window, &pocket, "swarm:mark:c1/play:1/3"), (steer, "play:1".into()));
     assert!(!says(&window, "not so"));
 
     window.click("swarm:tab:2");
@@ -782,9 +793,12 @@ fn heavy_swarm_is_steered_from_the_phone() {
         says(&window, "Today's spot check")
             && says(&window, "kept by the advisor \u{b7} read from outside \u{b7} sure 2/5")
     );
-    assert!(!there(&window, "swarm:keep:5") && !there(&window, "swarm:agree:5"), "one reversed is done with");
+    assert!(
+        window.hands.page.presses().iter().filter(|(p, _)| p.name.starts_with("swarm:agree:")).count() == 3,
+        "one reversed is done with"
+    );
     let row = |n: i32| feed.journal.iter().find(|r| r.n == n).expect("it").clone();
-    window.click("swarm:why:7");
+    window.click("swarm:why:c1/7");
     window.hands.dispatch(Input::Typed("made up"));
     let reverse = |n: i32, rest: &str| {
         let print = swarm_feed::print_row(&row(n));
@@ -792,13 +806,25 @@ fn heavy_swarm_is_steered_from_the_phone() {
         format!(r#"{{"type":"swarm-reverse","campaign":"c1","n":{n},{before},"print":"{print}"{after}}}"#)
     };
     let undo = reverse(7, r#""to":"undo","why":"made up"|,"sampled":true"#);
-    assert_eq!(sent(&mut window, &pocket, "swarm:undo:7"), (undo, "Seven".into()));
+    assert_eq!(
+        sent(&mut window, &pocket, &format!("swarm:undo:{}", swarm_feed::print_row(&row(7)))),
+        (undo, "Seven".into())
+    );
     let agree = reverse(7, r#""to":"agree"|,"sampled":true"#);
-    assert_eq!(sent(&mut window, &pocket, "swarm:agree:7"), (agree, "Seven".into()));
-    assert_eq!(sent(&mut window, &pocket, "swarm:keep:8"), (reverse(8, r#""to":"keep"|"#), "Eight".into()));
+    assert_eq!(
+        sent(&mut window, &pocket, &format!("swarm:agree:{}", swarm_feed::print_row(&row(7)))),
+        (agree, "Seven".into())
+    );
+    assert_eq!(
+        sent(&mut window, &pocket, &format!("swarm:keep:{}", swarm_feed::print_row(&row(8)))),
+        (reverse(8, r#""to":"keep"|"#), "Eight".into())
+    );
     let class = swarm_feed::print_class(&feed.classes[0]);
     let class = format!(r#"{{"type":"swarm-class","campaign":"c1","cls":"plays","op":"resume","print":"{class}"}}"#);
-    assert_eq!(sent(&mut window, &pocket, "swarm:class:plays"), (class, "Plays are yours for now".into()));
+    assert_eq!(
+        sent(&mut window, &pocket, &format!("swarm:class:c1/{}", swarm_feed::print_class(&feed.classes[0]))),
+        (class, "Plays are yours for now".into())
+    );
     for (filter, there_is, is_not) in [(1, "Seven", "Nine"), (2, "Nine", "Seven"), (3, "Seven", "Eight")] {
         window.click(&format!("swarm:filter:{filter}"));
         assert!(says(&window, there_is) && !says(&window, is_not), "{filter}");
@@ -811,12 +837,50 @@ fn heavy_swarm_is_steered_from_the_phone() {
         r#"{{"type":"swarm-reverse-batch","campaign":"c1","ns":[8,9],"to":"keep","print":"{}"}}"#,
         swarm_feed::batch_print(&rows)
     );
-    assert_eq!(sent(&mut window, &pocket, "swarm:batch:keep"), (batch, "8. Eight\n9. Nine".into()));
+    assert_eq!(
+        sent(&mut window, &pocket, &format!("swarm:batch:keep:{}", swarm_feed::batch_print(&rows))),
+        (batch, "8. Eight\n9. Nine".into())
+    );
     assert_eq!(c.spot, [7]);
 
     window.click("swarm:campaign");
     window.click("menu:swarm:campaign:c2");
     assert!(says(&window, "1. Theirs"));
     window.click("swarm:tab:0");
-    assert!(says(&window, "Second: paused") && there(&window, "swarm:do:start") && !there(&window, "swarm:do:pause"));
+    assert!(
+        says(&window, "Second: paused") && there(&window, "swarm:do:c2/start") && !there(&window, "swarm:do:c2/pause")
+    );
+}
+
+/// A press begun on one campaign, or on a batch, never ends on another that came in its place.
+#[test]
+fn a_press_on_a_campaign_is_on_no_other() {
+    let (mut window, pocket) = with_feed(SWARM);
+    opened(&mut window);
+    let press = |window: &mut Window, name: &str, feed: String| {
+        let (x, y) = window.at(name);
+        window.point((x, y));
+        window.hands.dispatch(Input::Pressed(x, y, Button::Primary, false));
+        held(&pocket.live).feed = remote_feed::decode(&feed);
+        window.hands.dispatch(Input::Released(x, y, Button::Primary));
+        settled(window);
+    };
+    // The first campaign goes, and the second stands where it stood, running too.
+    let gone = SWARM.replace(r#""id":"c1""#, r#""id":"c9""#).replace("First", "Another");
+    press(&mut window, "swarm:do:c1/stop", gone);
+    for (message, _) in held(&pocket.sent).drain(..) {
+        assert!(remote_messages::encode(&message).expect("it writes").contains(r#""campaign":"c1""#));
+    }
+    assert!(there(&window, "swarm:do:c9/stop") && !there(&window, "swarm:do:c1/stop"));
+}
+
+#[test]
+fn what_to_do_is_no_longer_than_the_desk_reads() {
+    let (mut window, pocket) = with_feed(FEED);
+    opened(&mut window);
+    window.click("desk:brief");
+    window.hands.dispatch(Input::Query(&"a".repeat(5_000)));
+    let (start, _) = sent(&mut window, &pocket, "desk:start");
+    assert_eq!(start.matches('a').count(), 4_000 + start.replace(&"a".repeat(4_000), "").matches('a').count());
+    assert!(!start.contains(&"a".repeat(4_001)));
 }
