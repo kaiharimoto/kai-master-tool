@@ -16,7 +16,6 @@
 //! browser alone, on this computer.
 
 pub mod browser;
-mod devtools;
 pub mod door;
 pub mod door_relay;
 pub mod handles;
@@ -25,7 +24,6 @@ pub mod knock;
 mod line;
 pub mod live;
 pub mod lounge_door;
-pub mod page_scripts;
 pub mod phone_link;
 pub mod places;
 pub mod releases;

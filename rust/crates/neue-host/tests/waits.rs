@@ -6,12 +6,17 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
+use neue_core::ai::agent_loop::ToolRunner;
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
+use neue_core::ai::code::admission::Admission;
+use neue_core::ai::code::code_critic::Verdict;
+use neue_core::ai::code::code_package::CodePackage;
 use neue_core::ai::crew::crew_fold::CrewSnapshot;
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::eval::eval_sets;
+use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes as Reads, Watched};
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
@@ -37,24 +42,32 @@ use neue_pages::ai::exams::{self, Examines, Exams, Sitting};
 use neue_pages::ai::run::{Answer, Begin, Run, Told};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::{Button, Input};
+use neue_pages::lab::Labs;
 use neue_pages::lounge::center::{self, Center};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::matches::{self, MatchChoice};
 use neue_pages::pages::duel::net::Role;
+use neue_pages::playbook_series::PlaybookSeries;
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::render::Progress;
 use neue_pages::present::takes::{self, Rendering, Takes};
 use neue_pages::shell::{App, PageId};
-use neue_pages::shootout::Shootouts;
+use neue_pages::shootout::{Exam, Shootouts, View};
 use neue_pages::site::{self, Reach};
 use neue_pages::sync::{self, Drive, Ways};
 use neue_pages::world::Worlds;
 use neue_pages::{backups, updates};
 use neue_profile::DataRoot;
+use neue_store::decks;
 use neue_store::secrets::Secrets;
 use neue_takes::camera::{Camera, Woken};
 use neue_takes::capture::Capture;
 use neue_takes::microphone::Microphone;
+
+/// Shootout's made-up answers, as its own tests have them.
+#[path = "../../neue-pages/tests/common/shootout.rs"]
+#[allow(dead_code)]
+mod made_up;
 
 struct Desk {
     _dir: tempfile::TempDir,
@@ -205,7 +218,7 @@ impl Reach for Gate {
     }
 }
 
-fn answers(desk: &mut Desk) {
+fn connected(desk: &mut Desk) {
     let connection = r#"{"id":"one","provider":"local","model":"a-model"}"#;
     let connection: AiConnection = kotlinx::decode(connection, &SESSION_JSON).expect("a connection");
     desk.app().update_settings(|s| {
@@ -213,6 +226,10 @@ fn answers(desk: &mut Desk) {
         s.ai.connections = vec![connection];
         s.ai.active = Some("one".into());
     });
+}
+
+fn answers(desk: &mut Desk) {
+    connected(desk);
     desk.app().with(|ai: &mut AiState, _| ai.runs_on(Box::new(Silent)));
     hands::set_open(desk.app(), true);
     desk.press("ai:box");
@@ -335,6 +352,53 @@ fn updates_itself(desk: &mut Desk) {
     desk.press("update:install");
 }
 
+/// A model that never answers, until it is let go of.
+impl Models for Gate {
+    fn question(&self, _: &Asker, _: &Question, _: Reads, _: &Ending) -> Option<Result<(), String>> {
+        self.wait();
+        None
+    }
+    fn delegate(
+        &self,
+        _: &Asker,
+        _: (&str, usize),
+        _: &mut dyn ToolRunner,
+        _: &Ending,
+    ) -> Option<Result<String, String>> {
+        unreachable!("{NEVER}")
+    }
+    fn consult(
+        &self,
+        _: &Asker,
+        _: (&str, &[String]),
+        _: &mut i32,
+        _: &mut dyn ToolRunner,
+        _: &Ending,
+    ) -> Option<Result<String, String>> {
+        unreachable!("{NEVER}")
+    }
+    fn critic(&self, _: &Asker, _: (&CodePackage, &Admission), _: &Ending) -> Option<Verdict> {
+        unreachable!("{NEVER}")
+    }
+    fn watch(&self, _: &Asker, _: &str, _: Option<&str>, _: &Ending) -> Option<Watched> {
+        unreachable!("{NEVER}")
+    }
+}
+
+/// Sixty hands of the person's judged, and Ai at the first of them again.
+fn judges_again(desk: &mut Desk) {
+    let library = desk.app().library.as_ref().expect("a library");
+    let judged = decks::all(library).expect("read").first().expect("a deck").entry.id.clone();
+    made_up::demo(desk.app(), &judged, None, &made_up::Ask::of(60, View::Setup));
+    connected(desk);
+    let gate = desk.gate();
+    desk.app().models = Some(Arc::new(gate));
+    desk.app().with(|s: &mut Shootouts, app| {
+        s.compare_judging(app);
+        assert!(s.compared().is_some(), "{:?}", s.compare_problem(app));
+    });
+}
+
 /// A model that is asked a set of questions and has not answered one yet.
 struct Sits;
 
@@ -367,7 +431,7 @@ struct Busy(usize, usize);
 fn works(desk: &mut Desk, tasks: usize, units: usize) {
     crews::runs(desk.app(), |_, _| {
         let busy = Arc::new(Busy(tasks, units));
-        crews::Made { engine: busy.clone(), sleep: None, swarm: Some(busy) }
+        crews::Made { engine: busy.clone(), sleep: None, swarm: Some(busy), learns: None }
     });
     let words = [(0, 2, "Heavy Swarm: 2 units at work"), (1, 0, "swarm c-1: 1 task at work")];
     let is = words.iter().find(|(t, u, _)| (*t, *u) == (tasks, units)).expect("one of them").2;
@@ -512,7 +576,7 @@ fn renders(desk: &mut Desk) {
 type Begins = fn(&mut Desk);
 
 /// Each of it, and how it is begun here.
-const BEGUN: [(&str, Begins); 21] = [
+const BEGUN: [(&str, Begins); 25] = [
     ("Ai is answering in the panel", answers),
     ("swarm ", |desk| works(desk, 1, 0)),
     ("Heavy Swarm: ", |desk| works(desk, 0, 2)),
@@ -520,9 +584,15 @@ const BEGUN: [(&str, Begins); 21] = [
     ("a course study", |desk| desk.app().with(|s: &mut Studies, _| s.running = true)),
     ("a course's exam", |desk| desk.app().with(|s: &mut Studies, _| s.exam.running = true)),
     ("Ai's test scores", asks_the_questions),
+    ("a trial of the lab", |desk| desk.app().with(|labs: &mut Labs, _| labs.as_if = true)),
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.thinking = true)),
     // Card against card is Shootout's too.
     ("a Shootout fit", |desk| desk.app().with(|s: &mut Shootouts, _| s.versus.thinking = true)),
+    ("Ai's exam on Shootout's hands", |desk| {
+        let exam = Exam { running: true, ..Exam::default() };
+        desk.app().with(|s: &mut Shootouts, _| s.teach.exam = Some(exam));
+    }),
+    ("Ai judging Shootout's hands again", judges_again),
     ("a script of Ai World", |desk| {
         desk.app().go(PageId::World, None);
         desk.app().with(|w: &mut Worlds, app| {
@@ -536,6 +606,7 @@ const BEGUN: [(&str, Begins); 21] = [
     }),
     ("an Ai vs Ai match", plays_itself),
     ("a review of a duel", reviews),
+    ("the playbook's series", |desk| desk.app().with(|s: &mut PlaybookSeries, _| s.as_if = true)),
     // Between two of its matches, when no match goes on.
     ("a series with the brain and without", |desk| {
         desk.app().go(PageId::Duel, None);
@@ -594,25 +665,15 @@ fn kotlin_sources() -> BTreeMap<PathBuf, String> {
 
 /// What Kotlin waits for and this app cannot do yet, by how Kotlin's words begin. A slice that brings one of them ends what is
 /// told of it here, and the test then asks for its line in `guard.rs`.
-const NOT_HERE: [(&str, Not); 14] = [
+const NOT_HERE: [(&str, Not); 10] = [
     ("the microphone is open", Not::Said("ai/hands.rs", r#"panel::SPEAK => "Speaking to Ai""#)),
     ("talk mode", Not::Said("ai/hands.rs", r#"panel::TALK => "Talk mode""#)),
     ("Ai is speaking aloud", Not::Named("AiVoice.kt")),
     ("the speech model is downloading", Not::Said("ai/voice.rs", r#".unless(true, Some("Not in this version yet"))"#)),
-    ("a trial of the lab", Not::Named("Labs.kt")),
     ("a Gameplay Mapper run", Not::Said("pages/mod.rs", "Unported(PageId::Mapper)")),
     ("the Mapper's training", Not::Named("MapperTraining.kt")),
     ("a goldfish run", Not::Named("GoldfishRuns.kt")),
-    (
-        "Ai's exam on Shootout's hands",
-        Not::Said("shootout/teach.rs", "judge_problem(app).unwrap_or_else(|| not_here(&what))"),
-    ),
-    (
-        "Ai judging Shootout's hands again",
-        Not::Said("ai/ablation.rs", r#"app.missing("Judging your Shootout hands again")"#),
-    ),
     ("simulated matches", Not::Named("Series.kt")),
-    ("the playbook's series", Not::Named("PlaybookSeries.kt")),
     ("the ladder", Not::Said("ai/trust.rs", r#""The app's own search, on its ladder", reading(not_here)"#)),
     ("a seminar recording", Not::Said("ai/seminar/start.rs", r#"app.missing("Recording a seminar")"#)),
 ];

@@ -16,6 +16,7 @@ mod crew_tools;
 mod crews;
 mod icon;
 mod keys;
+mod learning;
 mod lounge;
 mod machine;
 mod memory;
@@ -31,9 +32,11 @@ mod remote;
 mod report;
 mod scores;
 mod seats;
+mod seminars;
 mod shown;
 #[cfg(test)]
 mod soak;
+mod study;
 mod system;
 mod talk;
 mod ways;
@@ -491,6 +494,11 @@ impl App {
     /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
         neue_pages::lounge::center::shut(&mut self.host.app);
+        // A study stops where it is and goes on from there; its browser goes with the app.
+        neue_pages::study::shut(&mut self.host.app);
+        neue_net::browser::close_all();
+        neue_pages::lab::shut(&mut self.host.app);
+        neue_pages::seminars::shut(&mut self.host.app);
         self.host.closing();
         neue_pages::sound::closing(&mut self.host.app);
         if let Some(operator) = &self.operator {
@@ -837,16 +845,21 @@ fn reaching_out(
     if let Some(root) = app.folder.clone() {
         seats::sit(app, root);
     }
-    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        // The Lounge's door, once the person sets a passcode and opens it.
-        let door = lounge::Desk::new(root, secrets.clone());
-        neue_pages::lounge::center::opened_by(app, Box::new(door), secrets.clone());
-    }
     // Ai, in the panel, and its crews; and the door for the person's paired phones, which reaches them: it is here, and
     // listens to nothing until they open it.
     let runs = app.folder.clone().zip(secrets).map(|(root, secrets)| {
-        let runs = talk::answers(app, root, secrets.clone());
+        let runs = talk::answers(app, root.clone(), secrets.clone());
         neue_pages::remote::desk_by(app, Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event)));
+        // The Lounge's door, once the person sets a passcode and opens it.
+        let door = lounge::Desk::new(root.clone(), secrets.clone());
+        neue_pages::lounge::center::opened_by(app, Box::new(door), secrets.clone());
+        // A course studied in the person's own browser, once they ask for it.
+        let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION));
+        neue_pages::study::opened_by(app, desk.clone());
+        // Its trials, once the person allows them.
+        neue_pages::lab::opened_by(app, desk);
+        // A seminar the app closed on is kept now.
+        neue_pages::seminars::opened_by(app, Arc::new(seminars::Desk));
         runs
     });
     let asked = std::sync::Mutex::new(proxy.clone());
@@ -1239,9 +1252,12 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        // The Lounge is closed first: a room's duel kept then is owed like anything else.
-        let first = "        neue_pages::lounge::center::shut(&mut self.host.app);\n        self.host.closing();";
-        assert!(closing.starts_with(first), "{closing}");
+        // The Lounge is closed first, and what runs is stopped: whatever they keep then is owed like anything else.
+        assert!(closing.starts_with("        neue_pages::lounge::center::shut(&mut self.host.app);"), "{closing}");
+        let (before, after) = closing.split_once("self.host.closing();").expect("what is owed is kept");
+        for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut("] {
+            assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");
+        }
         assert!(closing.contains("operator.close();"));
         assert!(
             own().contains("            app.closing();\n        }\n        crashes::closed();"),

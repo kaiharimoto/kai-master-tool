@@ -306,9 +306,9 @@ pub(super) fn over_bar(
 ) -> Node {
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let mut words = vec![kit.words(&over_words(s, end), true, false)];
-    // A room says its own; and neither is offered to who watches a match of Ai's.
     let after = match &duels.net.room {
         Some(room) => room.after(),
+        // A room says its own; neither is offered to who watches a match of Ai's.
         None => (!duels.networked() && !duels.spectating()).then_some(AFTER),
     };
     words.extend(after.map(|after| kit.words(after, false, true)));

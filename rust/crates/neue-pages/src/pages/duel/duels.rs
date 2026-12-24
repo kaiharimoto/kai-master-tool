@@ -1038,6 +1038,7 @@ impl Duels {
         let pings = self.pings().len();
         went |= pings < self.pinged;
         self.pinged = pings;
+        went |= self.keep_look(app);
         went |= self.pass_by_itself(app);
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);

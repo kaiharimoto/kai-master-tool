@@ -325,6 +325,8 @@ impl Duels {
     /// `closeReplay()`: the duel in play comes back.
     pub fn close_replay(&mut self) {
         if self.replay.take().is_some() {
+            // What lay open was the replay's, never the table's behind it.
+            self.strip = None;
             self.turned();
         }
     }

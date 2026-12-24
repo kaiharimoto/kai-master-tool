@@ -46,6 +46,10 @@ pub type Waits<T> = Box<dyn FnMut(&mut App) -> Poll<T>>;
 pub trait Crews {
     /// `profileOf`: what `conversation`'s crew may do, when the person started one.
     fn profile_of(&self, conversation: &str) -> Option<RunProfile>;
+    /// What of the crews' is at work now, in the words a lab run is refused with (`Labs.busyNow`).
+    fn at_work(&self) -> Option<&'static str> {
+        None
+    }
     /// `budgeted(conversation)?.beforeRootTool()`: why the crew's root may use no more tools, once its budget is known.
     fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>>;
     /// `claimsOf`: what an agent and the one that started it claimed.

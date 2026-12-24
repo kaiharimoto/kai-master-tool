@@ -85,7 +85,7 @@ class PolicyTest {
         )
         // A full 16 in 4 rounds: one 4-0, four 3-1s for three seats.
         assertEquals(
-            "4-0 or better makes Top 4; some 3-1s make it on tie-breakers",
+            "4-0 makes Top 4; some 3-1s make it on tie-breakers",
             Policy.cutRecord(Policy.swiss(1, 16), 16),
         )
         // 1,000 at a YCS: 13 rounds, 12-1 is in, 11-2 is on breakers.

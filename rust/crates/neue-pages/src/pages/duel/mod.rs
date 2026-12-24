@@ -42,6 +42,7 @@ mod lessons;
 mod library;
 pub mod line;
 mod log;
+mod look;
 mod marks;
 pub(crate) use marks::set_tag;
 mod match_bar;
@@ -57,6 +58,7 @@ pub mod records;
 mod replay_bar;
 pub mod replays;
 pub mod reviews;
+pub(crate) use reviews::version_of;
 pub(crate) mod room;
 mod scene;
 pub mod search_seat;
@@ -234,6 +236,7 @@ impl Duel {
 
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
+        duels.keep_look(app);
         duels.look_at_the_end(app);
         if self.on {
             duels.poke_the_search(app, false);
@@ -259,7 +262,9 @@ impl Duel {
         let dealt = duels.shown().map(|g| (g.header.id.clone(), g.header.seed));
         if self.dealt != dealt {
             self.dealt = dealt;
+            let rolls = self.dice.get_mut().moving();
             self.glides.get_mut().forget();
+            self.glides.get_mut().jumped |= rolls;
             self.dice.get_mut().forget();
             self.battle_let_go = None;
             self.read = None;
@@ -268,6 +273,7 @@ impl Duel {
         let watched = duels.replay.as_ref().map(|r| r.id.clone());
         if self.watched != watched {
             self.watched = watched;
+            self.glides.get_mut().jumped |= self.dice.get_mut().moving();
             self.dice.get_mut().forget();
         }
         if self.pad != duels.lp_pad {
@@ -588,6 +594,8 @@ impl Duel {
             match what {
                 "earlier" => duels.turn_rows(-1),
                 "later" => duels.turn_rows(1),
+                // Shutting the host's own at a table of two shuffles it already, and answers nothing.
+                "shuffle" if duels.looking() => duels.close_strip(),
                 "shuffle" => {
                     let seat = duels.strip.map_or(duels.bottom, |(seat, _)| seat);
                     duels.shuffle(app, seat);
@@ -901,7 +909,7 @@ impl Page for Duel {
             }
             moved
         });
-        changed | self.point(app, drawn)
+        changed | std::mem::take(&mut self.glides.get_mut().jumped) | self.point(app, drawn)
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {

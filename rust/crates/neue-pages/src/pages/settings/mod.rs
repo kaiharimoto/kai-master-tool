@@ -369,8 +369,8 @@ impl Page for Settings {
                 let was = self.writing.take().is_some()
                     | self.forms.let_go(app)
                     | lab::lets_go(app)
-                    | running::lets_go(app)
-                    | lounge::lets_go(app);
+                    | lounge::lets_go(app)
+                    | running::lets_go(app);
                 Outcome { redraw: was, ..Outcome::default() }
             }
             _ => Outcome::default(),

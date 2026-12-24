@@ -58,6 +58,9 @@
 - **Run a test over and over from a copy of its binary**: a rebuild puts another in its place, and forty of them fill the disk.
 - **B707** (the walk's, the lead's number) is mended: `stops` in `shell/focus.rs`. The first stop of the setup is *Later*, which can be pressed.
   The lead's base `36a1825cf` is in the branch.
+- **B710, B712, B714** are mended and B711 was already (their rows). `tests/editing.rs` had half of two mends again, and `ai_settings`' law took
+  a local called `ceiling` for a write of the setting.
+- **To build the app here** since the sound came: `apt-get install libasound2-dev`.
 - **Next**: each test file twenty times under load on this base; then a last pass.
 - **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
   beside it, and passed alone and in the whole file after. It leans on real time somewhere.

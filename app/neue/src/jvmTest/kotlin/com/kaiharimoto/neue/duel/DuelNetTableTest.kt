@@ -111,6 +111,54 @@ class DuelNetTableTest {
         assertTrue(guest.hears() is Wire.Update && guest.hears() is Wire.Update)
     }
 
+    /** The guest joins again while its old link still stands, as when its network ended with no goodbye (B712). */
+    @Test
+    fun theGuestComesBackOverItsOwnOldLinkAndNobodyElseDoes() = runBlocking {
+        val table = opened()
+        val guest = Somebody(table)
+        guest.says(hello(table.secret))
+        val token = assertIs<Wire.Welcome>(guest.hears()).token
+        assertIs<Wire.Update>(guest.hears())
+        val duel = main { duels.game!!.header.id }
+        // Somebody else at the door, with the code or without, is told why and moves nobody.
+        for ((w, why) in listOf(
+            hello(table.secret) to "A duel is in play at this table.",
+            hello(table.secret).copy(token = "another") to "A duel is in play at this table.",
+            hello(table.secret + 1).copy(token = token) to "The code is not this table's.",
+            draws to "The code is not this table's.",
+        )) {
+            val other = Somebody(table)
+            other.says(w)
+            assertEquals(why, assertIs<Wire.Rejected>(other.hearsOut().single()).reason)
+        }
+        main { duels.act(DuelAction.Chat(0, "hi"), 0) }
+        assertIs<Wire.Update>(guest.hears())
+        // The guest itself is let in at once, to the same duel, and its old link is let go of.
+        val back = Somebody(table)
+        back.says(hello(table.secret).copy(token = token))
+        assertEquals(token, assertIs<Wire.Welcome>(back.hears()).token)
+        assertIs<Wire.Update>(back.hears())
+        assertIs<Wire.Rejected>(guest.hearsOut().last())
+        delay(300)
+        assertEquals("Playing Rival over the network", main { duels.netStatus }, "nobody left")
+        assertEquals(duel, main { duels.game!!.header.id })
+        main { duels.act(DuelAction.Chat(0, "again"), 0) }
+        assertTrue(back.hears() is Wire.Update)
+    }
+
+    /** A device that has not given the code holds no seat: whoever gives it sits down past it. */
+    @Test
+    fun aSilentDeviceKeepsNobodyFromTheTable() = runBlocking {
+        val table = opened()
+        val silent = Somebody(table)
+        delay(300)
+        val guest = Somebody(table)
+        guest.says(hello(table.secret))
+        assertIs<Wire.Welcome>(guest.hears())
+        assertIs<Wire.Rejected>(silent.hearsOut().single())
+        assertEquals("Rival", main { duels.peer })
+    }
+
     private val all = DuelPrefs(knowledge = DuelPrefs.KNOW_ALL)
 
     private suspend fun until(what: String, met: () -> Boolean) = withTimeout(10_000) { while (!main(met)) delay(20) }.also { println(what) }

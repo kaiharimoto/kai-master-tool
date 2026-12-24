@@ -25,11 +25,11 @@ use neue_pages::shell::{App, PageId};
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Answer, Caller, Desk, Ends, Group, Host, Reply, Runner, Study};
 
-/// Tools whose group is not here yet, each to go from this list with the slice that brings it.
+/// Tools whose group is not here yet, each to go from this list with the slice that brings it. The first three and
+/// `code_*` run a model: `tools::helpers` answers them once whoever can reach one has joined it.
 const NOT_YET: &[&str] = &[
     "delegate",
     "consult",
-    "watch_video",
     "present_state",
     "present_edit",
     "present_view",
@@ -37,7 +37,6 @@ const NOT_YET: &[&str] = &[
     "value_propose",
     "match_request",
     "match_results",
-    "world_app",
     "fx_state",
     "fx_check",
     "fx_request",
@@ -57,15 +56,6 @@ const NOT_YET: &[&str] = &[
     "train_tune",
     "train_gate",
     "eval_heldout",
-    "course_frames",
-    "course_pictures",
-    "course_page_save",
-    "browser_open",
-    "browser_read",
-    "browser_elements",
-    "browser_click",
-    "browser_scroll",
-    "browser_screenshot",
     "agent_spawn",
     "agent_wait",
     "agent_send",
@@ -124,6 +114,7 @@ fn answered(w: &mut Window, name: &str, text: &str) -> ToolResult {
 #[test]
 fn every_tool_offered_is_answered() {
     let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
+    common::studies::given(&mut w);
     let mut silent = Vec::new();
     for spec in ai_tools::all() {
         // Asked of the groups alone, with nothing in it: what matters is that one of them knows the name.

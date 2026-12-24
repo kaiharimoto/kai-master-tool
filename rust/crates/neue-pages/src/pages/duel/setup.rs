@@ -133,6 +133,9 @@ pub(super) struct Setup {
 
 /// Opens it, once.
 pub(super) fn open(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let titled = |d: &dyn Dialog| d.title(app) == TITLE;
     if app.top_dialog().is_some_and(titled) {
         return;

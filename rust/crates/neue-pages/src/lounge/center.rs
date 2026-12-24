@@ -695,6 +695,9 @@ fn deliver(app: &mut App, open: &mut Open) -> bool {
 
 /// What the door, the tunnel and this window asked, whatever page is on show. Whether anything is another thing to look at.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     match app.held::<Center>() {
         Some(center) if center.ways.is_some() => app.with(|center: &mut Center, app| center.hear(app)),
         _ => false,
@@ -710,5 +713,8 @@ pub fn shut(app: &mut App) {
 
 /// What was just done in this window taken to the Lounge, while it is open.
 pub(crate) fn follow(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     is_open(app) && (app.with(|center: &mut Center, app| center.settle(app)) | super::desk::follow(app))
 }

@@ -1534,6 +1534,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
     // R6.7c, Ai's tools.
     ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
+    (
+        "ai/eval/mod.rs",
+        "new",
+        "Scores keeps an item's outcome by it, which neue-ai's scores tests hold to Kotlin's record",
+    ),
+    ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",
@@ -2472,6 +2478,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "neue-host's tests of faults damage a library in two places, and hold one that is busy or newer",
     ),
     ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
+    ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
+    ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
+    ("store/lib.rs", "others", "the same tests, where another program wrote to it"),
     ("store/backup.rs", "write", "neue-store's tests write a backup and restore it into another store through it"),
     (
         "store/backup.rs",
@@ -2510,9 +2519,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/schema.rs", "CREATE", "create makes the schema through it"),
     ("store/schema.rs", "MIGRATIONS", "migrate runs each step through it"),
     ("store/lib.rs", "FILE", "open names the preview's own file by it"),
-    ("store/lib.rs", "again", "neue-host's tests of a drive that goes and comes back open the library again by it"),
-    ("store/lib.rs", "print", "the same tests: whether the file that came back is the one that went"),
-    ("store/lib.rs", "others", "the same tests: whether somebody else wrote it meanwhile"),
+    (
+        "store/lib.rs",
+        "again",
+        "neue-host's tests/drive.rs takes the folder away and puts it back under the open library",
+    ),
+    ("store/lib.rs", "print", "neue-host's tests/drive.rs brings the folder back changed, which is told by it"),
+    (
+        "store/lib.rs",
+        "others",
+        "neue-host's tests/drive.rs has another thread of the app write the library, which is told by it",
+    ),
     (
         "store/lib.rs",
         "open",
@@ -3380,6 +3397,8 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
+    ("ai/helping.rs", "helping", "../neue-core/tests/helping.rs"),
+    ("ai/helping.rs", "Ending", "../neue-core/tests/helping.rs"),
     ("update/download.rs", "download", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Wanted", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),

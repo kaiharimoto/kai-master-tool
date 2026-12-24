@@ -67,6 +67,9 @@ pub struct Video {
     pub h: f64,
 }
 
+/// Why what a press would reach, on the page as it stands, is never pressed; or nothing.
+pub type Judge<'a> = &'a dyn Fn(&[PageElement], &Loaded) -> Option<String>;
+
 /// `WebSurface`: one browser and its one page. Every call waits for what it asks, off the window's thread.
 pub trait WebSurface: Send {
     /// Loads `url` and waits until it has settled. `referrer`: the page it was embedded in. A page that could not load at all is a
@@ -74,11 +77,13 @@ pub trait WebSurface: Send {
     fn open(&mut self, url: &str, referrer: Option<&str>) -> Result<Loaded, Fault>;
     /// Where the page is now.
     fn here(&mut self) -> Result<Loaded, Fault>;
-    /// Whether the page asks to log in: a password field, or a "Log in" link or button.
-    fn asks_login(&mut self) -> bool;
+    /// Whether the page asks to log in: a password field, or a "Log in" link or button. One that cannot be asked is a fault, and
+    /// never a page that does not ask.
+    fn asks_login(&mut self) -> Result<bool, Fault>;
     /// Opens `url` as [`WebSurface::open`] does, and keeps the body of the first response the page itself receives whose address
-    /// holds `part`. The site is asked for nothing: this reads what the browser was sent.
-    fn open_receiving(&mut self, url: &str, part: &str, within: Duration) -> Result<Received, Fault>;
+    /// is `wanted`. The site is asked for nothing: this reads what the browser was sent.
+    fn open_receiving(&mut self, url: &str, wanted: &dyn Fn(&str) -> bool, within: Duration)
+    -> Result<Received, Fault>;
     /// The page as it is drawn now, scripts run.
     fn html(&mut self) -> Result<String, Fault>;
     /// Every link on the page, its words and its whole address, in page order.
@@ -87,8 +92,10 @@ pub trait WebSurface: Send {
     fn elements(&mut self) -> Result<Vec<PageElement>, Fault>;
     /// What can be pressed at a point of the last screenshot, in its pixels; none when nothing is there.
     fn element_at(&mut self, x: i32, y: i32) -> Result<Option<PageElement>, Fault>;
-    /// Presses the element `handle` names, as a person's click would.
-    fn click(&mut self, handle: i32) -> Result<(), Fault>;
+    /// Presses the element `handle` names, as a person's click would, and never what lies over it. `judge` says why it may not
+    /// be, or nothing: it is asked of everything the press would reach and of where the page is, with the pointer over it and the
+    /// button next. What it said is given back, and nothing was pressed.
+    fn press(&mut self, handle: i32, judge: Judge<'_>) -> Result<Option<String>, Fault>;
     /// A screen down, or up.
     fn scroll(&mut self, down: bool) -> Result<(), Fault>;
     /// The page as the browser shows it now, as a PNG.

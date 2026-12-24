@@ -665,6 +665,9 @@ fn specs() -> Vec<ToolSpec> {
 
 /// What a match told, whatever page is on show. Whether anything is another thing to look at.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<Duels>().is_none_or(|d| !d.matches.running()) {
         return false;
     }
