@@ -93,6 +93,9 @@ and not for the person, since the runner is an administrator; my script then mis
 What comes after that step on Windows has never been reached. **The Apple silicon Mac** has been given no machine by GitHub, twice: only a run again
 answers it.
 
+The whole Rust check without Android passes with `b0b8dc42`: format, clippy, dependencies, stores, every lane, 1,489 tests, and 13 of 13 wrong
+ports of `store-rows`. Nothing in `rust/` has changed since.
+
 **To join when this branch and `rust-work/r67b-apps` meet**, in `neue-pages/src/sync/centre.rs` (Kotlin's `SyncCenter.kt`): where a sync has
 ended well (`synced`, the `Some(Ok(report))` arm, after the note of what waits), `remote::synced(app)`; in `follow`, while `prefs.auto` is on,
 `remote::owes_a_sync(app)` offers `Request::Save`; and the ten seconds of an open guide (`READING_MS`) hold for the remote's open page too,
