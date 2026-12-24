@@ -532,6 +532,7 @@ class CourseStudies(private val ai: AiState) {
         // Read against the course's own address, not where it landed (1.1.52: a redirect to the first lesson changed which
         // links counted as the course's).
         val found = Chapters.fromLinks(surface(course).links(), course.start)
+        page(course).still(page)
         if (found.isNotEmpty()) {
             // As saved after the load (its count of pages read today), never the copy from before it (1.1.47).
             val now = load(course.id) ?: course
@@ -553,10 +554,9 @@ class CourseStudies(private val ai: AiState) {
         // Where it ended up, checked before anything is kept (1.1.52: a login, sales or error page was kept as the chapter).
         arrived(start, paced { surface(start).open(chapter.url) })
         // Kept whole as it is read (1.1.51): its pictures, links and video, so it is never opened again but to watch.
-        val snap = keepPage(start.id, n)
-        val text = pageText(snap)
+        val (snap, text) = keepPage(start, n)
         monitor.reading("Reading chapter $n: ${chapter.title}", text, "ch. $n")
-        harvest(start.id, n, text) ?: return
+        harvest(start.id, n, text, snap?.links.orEmpty()) ?: return
         val course = (load(start.id) ?: return).let { c ->
             c.with((c.chapter(n) ?: chapter).copy(saved = true, pictures = snap?.pictures?.size ?: 0)).also(::save)
         }
@@ -597,6 +597,8 @@ class CourseStudies(private val ai: AiState) {
     private suspend fun watch(course: Course, chapter: Chapter, pageWords: String): Watched {
         val n = chapter.n
         val s = surface(course)
+        val page = arrived(course, s.here())
+        var player = ""
         var video = s.video() ?: return Watched.Failed("The video would not load.")
         val c = course
         if (video.frame.isNotBlank()) {
@@ -605,7 +607,9 @@ class CourseStudies(private val ai: AiState) {
             // to that whole site for good).
             val host = BrowseGuard.host(video.frame).removePrefix("www.")
             if (host.isBlank() || !video.frame.startsWith("https://", ignoreCase = true)) return Watched.Failed("The video's player is not on https.")
-            paced { s.open(video.frame, referrer = chapter.url) }
+            val led = paced { s.open(video.frame, referrer = chapter.url) }
+            if (!StudyPage.playerAt(led, host)) return Watched.Failed("The video's player led to another site.")
+            player = host
             video = s.video()?.takeIf { it.frame.isBlank() } ?: return Watched.Failed("The video's player would not open by itself.")
         }
         line = "Watching chapter ${chapter.n}: ${chapter.title}"
@@ -672,6 +676,12 @@ class CourseStudies(private val ai: AiState) {
             if (heard.words > transcript.words) transcript = heard
         }
         DiagnosticLog.note("video", null)
+        // What was heard and seen is this page's only when it is still here.
+        val stayed = if (player.isEmpty()) place(s.here().url) == place(page.url) else StudyPage.playerAt(s.here(), player)
+        if (!stayed) {
+            shots.deleteRecursively()
+            return Watched.Failed("The page changed while its video was watched.")
+        }
         val kept = keepFrames(c.id, n, shots, thumbs)
         if (transcript.words == 0 && kept.isEmpty()) {
             return Watched.Failed(if (started != "ok") "The video would not play: $started" else "Nothing could be heard or seen in the video.")
@@ -893,36 +903,48 @@ class CourseStudies(private val ai: AiState) {
 
     // ---- the replays a course links to (1.1.41) ----------------------------------------
 
-    /** Chapter [n]'s page, open now, looked over for DuelingBook replays: the course with them added, saved. */
-    private suspend fun harvest(id: String, n: Int, text: String): Course? {
-        val links = runCatching { browser?.links().orEmpty() }.getOrDefault(emptyList())
+    /** Chapter [n]'s [links] and [text] looked over for DuelingBook replays: the course with them added, saved. */
+    private fun harvest(id: String, n: Int, text: String, links: List<SavedLink>): Course? {
         val c = load(id) ?: return null
-        return c.found(n, DbReplays.found(links, text), studiedIds(c)).also(::save)
+        return c.found(n, DbReplays.found(links.map { it.text to it.href }, text), studiedIds(c)).also(::save)
     }
 
     /**
-     * Chapter [n]'s page, open now, kept whole on this computer ([PageSnapshot], 1.1.51): each picture worth keeping saved
-     * from the browser's own copy (nothing fetched again), its links and whether it holds a video written down. Null when
-     * the browser is gone.
+     * Chapter [n]'s page, open now, kept whole on this computer ([PageSnapshot], 1.1.51), and its words: each picture worth
+     * keeping saved from the browser's own copy (nothing fetched again), its links and whether it holds a video written down.
+     * Nothing is kept, and what was kept before stays, unless the page is one of the course's and the same one to the end. No
+     * snapshot when the browser is gone.
      */
-    private suspend fun keepPage(id: String, n: Int): PageSnapshot? {
-        val s = browser?.takeIf { it.alive } ?: return null
-        val here = runCatching { s.here() }.getOrNull() ?: return null
+    private suspend fun keepPage(course: Course, n: Int): Pair<PageSnapshot?, String> {
+        val s = browser?.takeIf { it.alive } ?: return null to pageText()
+        val here = arrived(course, s.here())
         val images = PageSnapshots.worth(runCatching { s.pictures() }.getOrDefault(emptyList()))
-        val dir = files.file(CoursePaths.pictures(id, n))
-        dir.deleteRecursively()
-        val kept = images.mapNotNull { img ->
-            val bytes = runCatching { s.resource(img.src) }.getOrNull()?.takeIf { it.isNotEmpty() && it.size <= PageSnapshots.MAX_BYTES } ?: return@mapNotNull null
-            val ext = PageSnapshots.extension(bytes) ?: return@mapNotNull null
-            dir.mkdirs()
-            File(dir, "${img.n}.$ext").writeBytes(bytes)
-            SavedPicture(img.n, "${img.n}.$ext", img.alt, img.src, img.near, img.w, img.h)
+        val dir = files.file(CoursePaths.pictures(course.id, n))
+        // Beside it first: those kept before stay until these are known to be of a page that may be kept.
+        val beside = File(dir.path + ".part").apply { deleteRecursively() }
+        try {
+            val kept = images.mapNotNull { img ->
+                val bytes = runCatching { s.resource(img.src) }.getOrNull()?.takeIf { it.isNotEmpty() && it.size <= PageSnapshots.MAX_BYTES } ?: return@mapNotNull null
+                val ext = PageSnapshots.extension(bytes) ?: return@mapNotNull null
+                beside.mkdirs()
+                File(beside, "${img.n}.$ext").writeBytes(bytes)
+                SavedPicture(img.n, "${img.n}.$ext", img.alt, img.src, img.near, img.w, img.h)
+            }
+            val links = runCatching { s.links() }.getOrDefault(emptyList()).map { (text, href) -> SavedLink(text, href) }
+            val snap = PageSnapshot(here.url, here.title, System.currentTimeMillis(), links, kept, video = runCatching { s.hasVideo() }.getOrDefault(false))
+            val text = pageText(snap)
+            page(course).still(here)
+            dir.deleteRecursively()
+            if (kept.isNotEmpty()) {
+                dir.mkdirs()
+                kept.forEach { p -> java.nio.file.Files.move(File(beside, p.file).toPath(), File(dir, p.file).toPath()) }
+                monitor.picture(File(dir, kept.first().file).readBytes(), "Chapter $n: ${kept.size} picture${if (kept.size == 1) "" else "s"} kept")
+            }
+            files.write(CoursePaths.snapshot(course.id, n), PageSnapshots.write(snap))
+            return snap to text
+        } finally {
+            beside.deleteRecursively()
         }
-        kept.firstOrNull()?.let { p -> monitor.picture(File(dir, p.file).readBytes(), "Chapter $n: ${kept.size} picture${if (kept.size == 1) "" else "s"} kept") }
-        val links = runCatching { s.links() }.getOrDefault(emptyList()).map { (text, href) -> SavedLink(text, href) }
-        val snap = PageSnapshot(here.url, here.title, System.currentTimeMillis(), links, kept, video = runCatching { s.hasVideo() }.getOrDefault(false))
-        files.write(CoursePaths.snapshot(id, n), PageSnapshots.write(snap))
-        return snap
     }
 
     /**
@@ -934,8 +956,7 @@ class CourseStudies(private val ai: AiState) {
         val chapter = course.chapter(n) ?: return
         if (BrowseGuard.openRefusal(chapter.url, course) != null) return save(course.with(chapter.copy(saved = true)))
         arrived(course, paced { surface(course).open(chapter.url) })
-        val snap = keepPage(course.id, n)
-        val text = pageText(snap)
+        val (snap, text) = keepPage(course, n)
         val before = files.read(CoursePaths.page(course.id, n)).orEmpty()
         var c = load(course.id) ?: return
         c = c.found(n, DbReplays.found(snap?.links?.map { it.text to it.href }.orEmpty(), text + "\n" + before), studiedIds(c))
@@ -963,9 +984,12 @@ class CourseStudies(private val ai: AiState) {
     private suspend fun scan(course: Course, n: Int) {
         val chapter = course.chapter(n) ?: return
         if (BrowseGuard.openRefusal(chapter.url, course) != null) return save(course.found(n, emptyList()))
-        arrived(course, paced { surface(course).open(chapter.url) })
+        val page = arrived(course, paced { surface(course).open(chapter.url) })
+        val links = surface(course).links().map { (text, href) -> SavedLink(text, href) }
+        val text = pageText()
+        page(course).still(page)
         // The kept text too: a replay named in the words, not linked.
-        harvest(course.id, n, pageText() + "\n" + files.read(CoursePaths.page(course.id, n)).orEmpty())
+        harvest(course.id, n, text + "\n" + files.read(CoursePaths.page(course.id, n)).orEmpty(), links)
     }
 
     /**
@@ -979,8 +1003,9 @@ class CourseStudies(private val ai: AiState) {
         if (raw.isNullOrBlank()) {
             BrowseGuard.openRefusal(r.url, course)?.let { return save(StudyQueue.replayFailed(course, n, it, giveUp = true)) }
             line = "Reading replay $n of ${course.replays.size}: if DuelingBook asks to check the browser, tick its box in the browser window."
-            val got = paced { surface(course).openReceiving(r.url, DbReplays.DATA, REPLAY_WAIT_MS) }
+            val got = paced { surface(course).openReceiving(r.url, StudyPage::sendsReplay, REPLAY_WAIT_MS) }
             arrived(course, got.loaded, replay = true)
+            if (DbReplays.id(got.loaded.url) != DbReplays.id(r.url)) error("DuelingBook opened another page than the replay's: ${got.loaded.url}")
             val after = load(course.id) ?: return
             if (got.body == null) {
                 save(StudyQueue.replayFailed(after, n, NOT_SENT))
@@ -1103,6 +1128,7 @@ class CourseStudies(private val ai: AiState) {
                 "browser_elements" -> browserElements(course, ToolArgs.string(i, "near"))
                 "browser_click" -> browserClick(course, ToolArgs.int(i, "ref"), ToolArgs.int(i, "x"), ToolArgs.int(i, "y"))
                 "browser_scroll" -> {
+                    page(course).now()
                     surface(course).scroll(ToolArgs.string(i, "direction") != "up")
                     ok("Scrolled.", "Scrolled the page")
                 }
@@ -1112,6 +1138,8 @@ class CourseStudies(private val ai: AiState) {
         } catch (c: CancellationException) {
             if (!currentCoroutineContext().isActive) throw c
             fail("$name failed: ${c.message ?: "it was cut short"}")
+        } catch (o: OffCourse) {
+            fail(o.message.orEmpty())
         } catch (f: StepFailed) {
             // Logged out under a tool: the step is told to stop, and the runner stops the study for the person after it.
             if (f.message?.startsWith(StudyRetry.LOGGED_OUT) == true) loggedOut = true
@@ -1310,29 +1338,24 @@ class CourseStudies(private val ai: AiState) {
         val here = surface(course).here()
         if (place(here.url) != place(chapter.url)) return fail("The page open is ${here.url}, not chapter $n's (${chapter.url}): open it first.")
         arrived(course, here)
-        val snap = keepPage(course.id, n)
-        val text = pageText(snap)
+        val (snap, text) = keepPage(course, n)
         if (CourseText.words(text) < 30) return fail("The page shows almost no words yet.")
         load(course.id)?.let { c -> c.chapter(n)?.let { ch -> save(c.with(ch.copy(saved = true, pictures = snap?.pictures?.size ?: 0))) } }
         keep(load(course.id) ?: course, n, text)
         return ok("Chapter $n's text is kept (${CourseText.words(text)} words).", "Kept chapter $n's text")
     }
 
+    /** The page open in the study's browser, as this study may use it. */
+    private suspend fun page(course: Course): StudyPage = StudyPage(surface(course), course, { heldOut(course, it) }, pace)
+
+    private val pace = object : Paces {
+        override suspend fun <T> paced(action: suspend () -> T): T = this@CourseStudies.paced(action)
+    }
+
     private suspend fun browserOpen(course: Course, url: String): MetaAnswer {
+        // Refused before a browser is opened for it.
         BrowseGuard.openRefusal(url, course)?.let { return fail(it) }
-        if (heldOut(course, url)) return fail(HELD_OUT)
-        val s = surface(course)
-        val page = paced { s.open(url) }
-        // Where it ended, checked as a press's is (1.1.52: a redirect off the course stayed there).
-        if (heldOut(course, page.url)) {
-            paced { s.open(course.start) }
-            return fail("$HELD_OUT Went back to the course's start.")
-        }
-        BrowseGuard.landedRefusal(page.url, course, DbReplays.isReplay(url))?.let {
-            paced { s.open(course.start) }
-            return fail("That led off the course ($it); went back to its start.")
-        }
-        if (!DbReplays.isReplay(page.url) && BrowseGuard.loginPage(page.url, s.asksLogin())) throw StepFailed(StudyRetry.LOGGED_OUT, auth = true)
+        val page = page(course).open(url)
         return ok(Untrusted.wrap(page.url, "Open: ${page.title} — ${page.url}. Read it with browser_read."), "Opened ${page.title.ifBlank { page.url }}")
     }
 
@@ -1358,50 +1381,37 @@ class CourseStudies(private val ai: AiState) {
         .mapNotNull { DbReplays.id(it.url) }.toSet()
 
     private suspend fun browserRead(course: Course, from: Int): MetaAnswer {
-        val here = surface(course).here()
-        return ok(Untrusted.wrap(here.url, "${here.title}\n${here.url}\n\n" + CourseText.part(pageText(), from)), "Read ${here.title.ifBlank { "the page" }}")
+        val (here, text) = page(course).reading { it to pageText() }
+        return ok(Untrusted.wrap(here.url, "${here.title}\n${here.url}\n\n" + CourseText.part(text, from)), "Read ${here.title.ifBlank { "the page" }}")
     }
 
     private suspend fun browserElements(course: Course, near: String?): MetaAnswer {
-        val all = surface(course).elements()
+        val page = page(course)
+        val (here, all) = page.reading { it to surface(course).elements() }
         shown = all.associateBy { it.ref }
         val list = all.filter { near.isNullOrBlank() || it.text.contains(near, ignoreCase = true) }.take(150)
         val text = list.joinToString("\n") { e ->
-            val why = BrowseGuard.clickRefusal(e, course)
+            val why = page.never(e)
             "[${e.ref}] ${e.tag}${if (e.type.isNotBlank()) "(${e.type})" else ""} “${e.text}”" +
                 (if (e.href.isNotBlank()) " → ${e.href}" else "") + (if (why != null) "  (never pressed: $why)" else "")
         }.ifBlank { "Nothing to press" + if (near != null) " with “$near”." else "." }
-        return ok(Untrusted.wrap(surface(course).here().url, text), "Looked at what can be pressed")
+        return ok(Untrusted.wrap(here.url, text), "Looked at what can be pressed")
     }
 
     private suspend fun browserClick(course: Course, ref: Int?, x: Int?, y: Int?): MetaAnswer {
-        val s = surface(course)
+        val page = page(course)
         val e = when {
             ref != null -> shown[ref] ?: return fail("No element $ref: list them again with browser_elements.")
-            x != null && y != null -> s.elementAt(x, y) ?: return fail("Nothing to press there.")
+            x != null && y != null -> page.reading { surface(course).elementAt(x, y) } ?: return fail("Nothing to press there.")
             else -> return fail("Name a ref, or an x and a y.")
         }
-        BrowseGuard.clickRefusal(e, course)?.let { return fail(it) }
-        if (e.href.isNotBlank() && heldOut(course, e.href)) return fail(HELD_OUT)
-        paced { s.click(e.ref); s.here() }
+        val here = page.press(e)
         shown = emptyMap()
-        val here = s.here()
-        // A press that opened a held-out replay comes back too: the exam's duels are never seen (1.1.47).
-        if (heldOut(course, here.url)) {
-            paced { s.open(course.start) }
-            return fail("$HELD_OUT Went back to the course's start.")
-        }
-        // A press that left the course comes back: the study never stays where it may not be.
-        BrowseGuard.landedRefusal(here.url, course, DbReplays.isReplay(here.url))?.let {
-            paced { s.open(course.start) }
-            return fail("That led off the course ($it); went back to its start.")
-        }
-        if (!DbReplays.isReplay(here.url) && BrowseGuard.loginPage(here.url, s.asksLogin())) throw StepFailed(StudyRetry.LOGGED_OUT, auth = true)
         return ok(Untrusted.wrap(here.url, "Pressed “${e.text.take(60)}”. Now: ${here.title} — ${here.url}"), "Pressed “${e.text.take(40)}”")
     }
 
     private suspend fun screenshot(course: Course, run: StudyRun): MetaAnswer {
-        val png = surface(course).screenshot()
+        val png = page(course).reading { surface(course).screenshot() }
         val picture = com.kaiharimoto.neue.platform.decodePicture(png)
         val part = files.putImage("course-" + run.courseId, png, "image/png", picture?.width ?: 0, picture?.height ?: 0)
             .copy(data = java.util.Base64.getEncoder().encodeToString(png))
@@ -1447,7 +1457,8 @@ class CourseStudies(private val ai: AiState) {
         try {
             val s = lock.withLock { browser?.takeIf { it.alive } ?: WebSurfaces.launch(profile, BLANK, ai.prefs.courseBrowser, visible = true).also { browser = it } }
             // At a person's pace, as every load of the study's browser is.
-            val got = paced { s.openReceiving(url, DbReplays.DATA, REPLAY_WAIT_MS) }
+            val got = paced { s.openReceiving(url, StudyPage::sendsReplay, REPLAY_WAIT_MS) }
+            if (DbReplays.id(got.loaded.url) != DbReplays.id(url)) error("DuelingBook opened another page than the replay's: ${got.loaded.url}")
             val body = got.body ?: error(NOT_SENT)
             DbReplays.error(body)?.let { error("DuelingBook: $it") }
             if (DbReplays.parse(body) == null) error("DuelingBook sent something that is not a replay.")
@@ -1476,17 +1487,9 @@ class CourseStudies(private val ai: AiState) {
         return MARKER.replace(text) { m -> if (m.groupValues[1].toIntOrNull() in kept) m.value else "" }
     }
 
-    /**
-     * Where a load or a press ended, [landed], checked (1.1.52): a page asking to log in stops the study until the person
-     * has ([StudyRetry.LOGGED_OUT]); one off the course — another site, the browser's own error page — is an error, never
-     * kept as a chapter. [replay]: a DuelingBook replay page is where it was meant to end.
-     */
-    private suspend fun arrived(course: Course, landed: WebSurface.Loaded, replay: Boolean = false): WebSurface.Loaded {
-        // DuelingBook's own "Log in" is not the course's: a replay page is read logged out of DuelingBook.
-        if (!replay && BrowseGuard.loginPage(landed.url, surface(course).asksLogin())) throw StepFailed(StudyRetry.LOGGED_OUT, auth = true)
-        BrowseGuard.landedRefusal(landed.url, course, replay)?.let { error(it) }
-        return landed
-    }
+    /** [StudyPage.arrived], for what the study opens and presses by itself. */
+    private suspend fun arrived(course: Course, landed: WebSurface.Loaded, replay: Boolean = false): WebSurface.Loaded =
+        page(course).arrived(landed, replay)
 
     /** A load at a person's pace: never sooner than [HumanPace] allows, and no more today once the day's are spent. */
     private suspend fun <T> paced(action: suspend () -> T): T {

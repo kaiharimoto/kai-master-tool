@@ -1,7 +1,7 @@
 package com.kaiharimoto.neue.browser
 
 /**
- * The few scripts the study's browser runs in a page to read it: each returns JSON, and none changes the page but for a
+ * The few scripts the study's browser runs beside a page's own to read it: each returns JSON, and none changes the page but for a
  * `data-nmt-ref` mark on what can be pressed, so a ref names the same element when it is pressed.
  */
 object PageScripts {
@@ -67,23 +67,56 @@ object PageScripts {
     """.trimIndent()
 
     /**
-     * Where to press the element [ref] names, in CSS pixels, scrolled into view first; JSON {x, y}, {covered: what} when
-     * something else is on top of it there (an overlay, a frame, a dialog — the press would land on that, not on what the
-     * guard looked at: the red team, 1.1.52), or "null".
+     * What a press of the element [ref] names would reach now, scrolled into view first; JSON {x, y, all}: where to press, in
+     * CSS pixels, and everything that would hear it, the element first, each with all its words. {covered: what} when something
+     * else is there: over it (the red team, 1.1.52), or nearer than it. "null" when it is gone.
      */
-    fun centre(ref: Int): String = """
+    fun press(ref: Int): String = """
         (() => {
           const e = document.querySelector('[$REF="$ref"]');
           if (!e) return 'null';
+          const other = 'a[href], button, [role=button], [role=link], [role=tab], summary, input, select, textarea, [onclick]';
+          const said = t => (t.innerText || t.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+          const covered = t => JSON.stringify({covered: t ? t.tagName.toLowerCase() + ' ' + said(t) : 'nothing'});
           if (e.tagName === 'IFRAME') return JSON.stringify({covered: 'another site\'s frame'});
-          e.scrollIntoView({block: 'center', inline: 'center'});
+          e.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
           const r = e.getBoundingClientRect();
           const x = r.left + r.width / 2, y = r.top + r.height / 2;
           const top = document.elementFromPoint(x, y);
-          if (!top || (top !== e && !e.contains(top))) {
-            return JSON.stringify({covered: top ? (top.tagName.toLowerCase() + ' ' + (top.innerText || top.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 60)) : 'nothing'});
+          if (!top || (top !== e && !e.contains(top))) return covered(top);
+          // What stands nearer than the element takes the press, whatever holds it.
+          if (top.tagName === 'IFRAME') return covered(top);
+          const near = top.closest(other);
+          if (near && near !== e) return covered(near);
+          for (let root = top.shadowRoot; root;) {
+            const inner = root.elementFromPoint(x, y);
+            if (!inner || root.host === inner) break;
+            if (inner.tagName === 'IFRAME' || inner.closest(other)) return covered(inner);
+            root = inner.shadowRoot;
           }
-          return JSON.stringify({x, y});
+          const all = [];
+          for (let up = e; up; up = up.parentElement) if (up === e || up.matches(other)) all.push(up);
+          const label = top.closest('label');
+          if (label && label.control && !all.includes(label.control)) all.push(label.control);
+          return JSON.stringify({x, y, all: all.map(describe)});
+          function describe(e, at) {
+            const up = at === 0;
+            const names = ['autocomplete', 'name', 'aria-label', 'id', 'placeholder', 'title', 'data-testid', 'class'];
+            const own = names.map(name => e.getAttribute(name)).filter(Boolean).join(' ');
+            const alts = Array.from(e.querySelectorAll('img[alt], [aria-label], [title]'))
+              .map(i => [i.getAttribute('alt'), i.getAttribute('aria-label'), i.getAttribute('title')].filter(Boolean).join(' '));
+            const value = typeof e.value === 'string' ? e.value : '';
+            // A box that hears every press in it is known by its own names, never by all that is written in it.
+            const words = up || e.matches('a, button, summary, input, [role=button], [role=link], [role=tab]')
+              ? [e.innerText || '', value, ...alts] : [];
+            return {
+              ref: $ref, tag: e.tagName.toLowerCase(), text: words.join(' ').replace(/\s+/g, ' ').trim(),
+              href: typeof e.href === 'string' ? e.href : e.href ? String(e.getAttribute('href')) : '',
+              type: (e.getAttribute('type') || '').toLowerCase(),
+              role: (e.getAttribute('role') || '').toLowerCase(), inForm: !!(e.closest('form') || e.form),
+              download: e.hasAttribute('download'), hints: (own + ' ' + own.replace(/[-_]+/g, ' ')).toLowerCase()
+            };
+          }
         })()
     """.trimIndent()
 
@@ -145,6 +178,7 @@ object PageScripts {
 
     const val SETTLED = """JSON.stringify({ready: document.readyState, size: (document.body && document.body.innerText || '').length})"""
 
+    /** The page's title, and the address it draws under: where it is, the browser is asked ([WebSurface.here]). */
     const val HERE = """JSON.stringify({url: location.href, title: document.title})"""
 
     /**
