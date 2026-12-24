@@ -18,7 +18,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use neue_host::kept::kept_as;
+use neue_host::kept::{keep, kept_as};
 use neue_pages::faces;
 use neue_profile::DataRoot;
 use skia_safe::Image;
@@ -136,8 +136,8 @@ fn fetch(shared: &Shared, passcode: i32, url: &str) -> PictureEvent {
     let Ok(bytes) = neue_net::get(url) else { return PictureEvent::Failed(passcode) };
     // Only a picture is kept: an answer that does not decode is a failure, never a file read again next time.
     let Ok(image) = faces::decode(passcode, &bytes) else { return PictureEvent::Failed(passcode) };
-    if let (Some(root), Some((folder, file))) = (&shared.root, &kept)
-        && let Err(why) = root.create_dir(folder).and_then(|()| root.write(file, &bytes))
+    if let (Some(root), Some(kept)) = (&shared.root, &kept)
+        && let Err(why) = keep(root, kept, &bytes)
     {
         eprintln!("Neue (Rust preview): the picture of {passcode} was not kept: {why}");
     }
