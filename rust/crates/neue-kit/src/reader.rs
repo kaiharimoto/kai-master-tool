@@ -264,10 +264,12 @@ impl Placed {
         let at = [0.0, 0.0, whole.width as f32, whole.height as f32];
         let mut inside = Vec::new();
         self.say(&Way { taps, ..Way::default() }, &mut inside);
-        // What is modal, and whatever came over it since.
+        // What is modal, and the notes that came since.
         let newest = inside.iter().rposition(|said| matches!(said.what, What::Dialog | What::Menu));
         if let Some(from) = newest {
             inside.drain(..from);
+            let mut first = true;
+            inside.retain(|said| std::mem::take(&mut first) || said.what == What::Note);
         }
         let mut page = Said { id: PAGE, at, inside, ..Said::default() };
         let mut taken = std::collections::HashSet::new();

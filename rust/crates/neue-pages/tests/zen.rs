@@ -666,3 +666,147 @@ fn a_bar_that_was_out_folds_as_it_goes_deep() {
     assert_eq!(hands.app.zen.phase(), ZenPhase::Deep);
     assert!(!index(&hands));
 }
+
+#[test]
+fn two_clicks_soon_after_each_other_pick_the_whole_block_and_later_ones_do_not() {
+    let mut hands = deep();
+    let at = card(&hands, 9);
+    let block = |hands: &Hands| -> Vec<i32> {
+        let homes = hands.app.zen.layer.homes();
+        let own = homes.get(9).expect("its home").membership.group;
+        let mut all: Vec<i32> = homes.iter().filter(|(_, h)| h.membership.group == own).map(|(k, _)| k).collect();
+        all.sort_unstable();
+        all
+    };
+    let picked = |hands: &Hands| {
+        let mut all = hands.app.zen.layer.selection();
+        all.sort_unstable();
+        all
+    };
+    let twice = |hands: &mut Hands, apart: i64| {
+        click(hands, (30.0, 1_050.0), false);
+        for wait in [0, apart] {
+            hands.clock += wait;
+            press(hands, at, false);
+            release(hands, at);
+        }
+        hands.clock += 1_000;
+    };
+    twice(&mut hands, 200);
+    assert!(block(&hands).len() > 1);
+    assert_eq!(picked(&hands), block(&hands));
+    twice(&mut hands, 900);
+    assert!(picked(&hands).len() < 2, "two clicks: {:?}", picked(&hands));
+    // Another card between them is no second click either.
+    click(&mut hands, (30.0, 1_050.0), false);
+    press(&mut hands, at, false);
+    release(&mut hands, at);
+    let other = card(&hands, 0);
+    press(&mut hands, other, false);
+    release(&mut hands, other);
+    assert_eq!(picked(&hands), [0]);
+    // Nor is one that went off with the card: the next is a click, which takes the card out again.
+    hands.clock += 1_000;
+    drag(&mut hands, other, (150.0, 950.0));
+    hands.clock -= 1_000;
+    press(&mut hands, (150.0, 950.0), false);
+    release(&mut hands, (150.0, 950.0));
+    assert!(picked(&hands).is_empty(), "{:?}", picked(&hands));
+}
+
+#[test]
+fn a_card_not_picked_out_is_carried_alone_and_lets_the_others_go() {
+    let mut hands = deep();
+    for n in [5, 6] {
+        let at = card(&hands, n);
+        click(&mut hands, at, true);
+    }
+    let from = card(&hands, 0);
+    press(&mut hands, from, false);
+    mouse(&mut hands, (from.0 - 90.0, from.1 + 90.0));
+    assert_eq!(hands.app.zen.layer.carrying(), [0]);
+    assert!(hands.app.zen.layer.selection().is_empty());
+    release(&mut hands, (from.0 - 90.0, from.1 + 90.0));
+    assert!(!hands.app.zen.layer.is_moved(5));
+    // With Shift it joins them, and all three go.
+    hands.clock += 1_000;
+    for n in [5, 6] {
+        let at = card(&hands, n);
+        click(&mut hands, at, true);
+    }
+    let from = card(&hands, 12);
+    press(&mut hands, from, true);
+    mouse(&mut hands, (from.0 - 90.0, from.1 + 90.0));
+    let mut carried = hands.app.zen.layer.carrying();
+    carried.sort_unstable();
+    assert_eq!(carried, [5, 6, 12]);
+}
+
+#[test]
+fn a_window_left_in_the_middle_of_a_box_leaves_no_box() {
+    let mut hands = deep();
+    press(&mut hands, (5.0, 5.0), false);
+    let over = card(&hands, 11);
+    mouse(&mut hands, over);
+    assert!(hands.app.zen.held());
+    assert!(hands.shell.caption(&hands.app).is_none(), "nothing under a box is offered to the hand");
+    let picked = hands.app.zen.layer.selection();
+    assert!(!picked.is_empty());
+    hands.app.zen.let_go();
+    hands.lay_out();
+    mouse(&mut hands, (1_900.0, 1_000.0));
+    assert_eq!(hands.app.zen.layer.selection(), picked, "it grows no more");
+    mouse(&mut hands, over);
+    assert!(hands.shell.caption(&hands.app).is_some());
+}
+
+#[test]
+fn two_fingers_set_the_gaps_by_how_far_apart_they_go_between_the_ends() {
+    let mut hands = Hands::on(common::scene(), Form::Tablet, (2560, 1600), 2.0);
+    key(&mut hands, "f11");
+    painted(&mut hands);
+    key(&mut hands, "z");
+    hands.wait(3_000);
+    // How large the cards are once two fingers a hundred pixels apart have gone to each of `to`, one after another.
+    let pinch = |hands: &mut Hands, to: &[f32]| {
+        hands.finger(0, FingerPhase::Down, (600.0, 800.0));
+        hands.finger(1, FingerPhase::Down, (700.0, 800.0));
+        for apart in to {
+            hands.finger(1, FingerPhase::Moved, (600.0 + apart, 800.0));
+        }
+        // One lifted, the other sets nothing and carries nothing.
+        hands.finger(1, FingerPhase::Up, (600.0, 800.0));
+        hands.finger(0, FingerPhase::Moved, (900.0, 900.0));
+        hands.finger(0, FingerPhase::Up, (900.0, 900.0));
+        hands.wait(1_500);
+        assert!(!hands.app.zen.held() && hands.app.zen.layer.selection().is_empty());
+        hands.app.zen.layer.stage().1.scale
+    };
+    let one = pinch(&mut hands, &[100.0]);
+    let wide = pinch(&mut hands, &[150.0]);
+    assert!(wide < one, "{wide} {one}");
+    let back = pinch(&mut hands, &[1_000.0, 100.0 / 1.5]);
+    assert!((back - one).abs() < 0.001, "by where they end, and not by the way there: {back} {one}");
+    let most = pinch(&mut hands, &[1_800.0]);
+    let again = pinch(&mut hands, &[1_800.0]);
+    assert!((most - again).abs() < 0.001 && most < wide, "no wider than the most: {most} {again}");
+    let least = pinch(&mut hands, &[1.0]);
+    assert!((least - pinch(&mut hands, &[1.0])).abs() < 0.001 && least > one, "nor closer than the least");
+}
+
+#[test]
+fn z_puts_away_what_is_open_over_the_builder_and_an_empty_deck_has_none() {
+    let mut hands = full_screen();
+    hands.app.menu = Some(neue_pages::shell::Menu::new("made-up", (10.0, 10.0), Vec::new()));
+    hands.app.run(neue_core::input::desk_shortcuts::DeskAction::Zen);
+    hands.dispatch(Input::Tick);
+    hands.wait(3_000);
+    assert!(hands.app.menu.is_none() && hands.app.zen.deep());
+    let mut hands = Hands::on(common::scene(), Form::Desk, SIZE, 1.0);
+    hands.app.builder.deck = neue_core::model::deck::Deck::default();
+    hands.lay_out();
+    hands.app.run(neue_core::input::desk_shortcuts::DeskAction::Zen);
+    hands.dispatch(Input::Tick);
+    hands.wait(1_000);
+    assert!(!hands.app.immersive() && hands.app.zen.phase() == ZenPhase::Awake);
+}
