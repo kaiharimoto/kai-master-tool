@@ -442,6 +442,9 @@ mod tests {
             assert!(matches!(first(false, &whole[..cut]), Ok(None)), "{cut}");
         }
         assert_eq!(first(false, &whole).expect("one"), Some((BINARY, 4, 204)));
+        // A proxy before the door may join frames into a longer one than either end writes.
+        let joined = [&[0x82, 127, 0, 0, 0, 0, 0, 1, 0x11, 0x70][..], &vec![1; 70_000]].concat();
+        assert_eq!(first(false, &joined).expect("one"), Some((BINARY, 10, 70_010)));
         for not in [&[0xc2, 0][..], &[0x82, 0x80], &[0x89, 126, 0, 200], &[0x82, 127, 0, 0, 0, 0, 0x7f, 0, 0, 0]] {
             assert!(first(false, not).is_err(), "{not:?}");
         }
@@ -513,7 +516,14 @@ mod tests {
 
     #[test]
     fn what_is_no_part_of_a_handshake_ends_it() {
-        for not in [&[0x81, 1, b'x'][..], &[0x83, 0], &[0xc2, 0], &[0x82, 0x80, 0, 0, 0, 0], &[0x89, 126, 0, 126]] {
+        for not in [
+            &[0x81, 1, b'x'][..],
+            &[0x83, 0],
+            &[0xc2, 0],
+            &[0x82, 0x80, 0, 0, 0, 0],
+            &[0x89, 126, 0, 126],
+            &[0x88, 126, 0, 126],
+        ] {
             assert!(all(&frames(true, &[not]).0).is_err(), "{not:?}");
         }
         assert!(all(&frames(false, &[&[0x82, 1, 9]]).0).is_err(), "a phone's is masked");

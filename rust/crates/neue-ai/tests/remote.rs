@@ -339,6 +339,9 @@ fn a_no_at_the_prompt_sends_nothing() {
     one.server.close();
     assert!(!one.phone.send(&stop(), now(), "") && one.note().starts_with("The desk did not answer ("));
     assert!(!one.phone.seen().connected);
+    // Nor can it be called again, which the page says too.
+    let why = one.phone.connect().expect_err("nobody there");
+    assert!(why.starts_with("The desk did not answer (") && one.note() == why, "{why}");
 }
 
 /// `aWrongCodeOrAnUnpairedPhoneKeepsNothing`.
