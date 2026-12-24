@@ -54,7 +54,7 @@ fun AiState.listen(send: Boolean) {
         return
     }
     if (voice.needsModel(voiceModel)) {
-        voiceAsk = true
+        askForListening()
         return
     }
     stopSpeaking()
@@ -98,9 +98,20 @@ fun AiState.listen(send: Boolean) {
     }
 }
 
+/** The model asked for so that Ai may listen. Talk mode waits for the yes: with a no, nothing would listen for it (B348). */
+internal fun AiState.askForListening() {
+    // On its way already: talk mode begins with it.
+    if (voiceDownload != null) return
+    voiceForTalk = talkMode
+    talkMode = false
+    voiceForDuel = false
+    voiceAsk = true
+}
+
 /** The download dialog, for Ai's voice or ([forDuel]) the duel's commands. */
 fun AiState.askVoiceModel(forDuel: Boolean) {
     if (voiceDownload != null) return
+    voiceForTalk = false
     voiceForDuel = forDuel
     voiceAsk = true
 }
@@ -127,6 +138,8 @@ fun AiState.micTaken() {
 /** The speech model, downloaded once with the person's yes; then the microphone opens (not for the duel: see [voiceForDuel]). */
 fun AiState.downloadVoiceModel() {
     voiceAsk = false
+    if (voiceForTalk) talkMode = true
+    voiceForTalk = false
     val model = voiceModel
     val forDuel = voiceForDuel
     voiceForDuel = false

@@ -102,4 +102,21 @@ class TalkModeTest {
         withTimeout(5_000) { job.join() }
         withContext(Dispatchers.Main) { assertFalse(h.ai.hearing || h.ai.talkMode || h.ai.aloud) }
     }
+
+    /** B348: talk mode begun without the speech model is off until the person says yes to it. */
+    @Test
+    fun talkModeWaitsForAYesToTheModel() = talks { h ->
+        withContext(Dispatchers.Main) {
+            h.ai.previewVoice(listening = false, level = 0f, talk = true, speaking = false)
+            h.ai.askForListening()
+            assertTrue(h.ai.voiceAsk && !h.ai.voiceForDuel)
+            assertFalse(h.ai.talkMode)
+            // Not now, or Escape.
+            h.ai.voiceAsk = false
+            assertFalse(h.ai.talkMode)
+            // The table's own asking is nobody's talk mode.
+            h.ai.askVoiceModel(forDuel = true)
+            assertFalse(h.ai.voiceForTalk)
+        }
+    }
 }
