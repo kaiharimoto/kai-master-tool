@@ -37,8 +37,6 @@ Most serious first, by the numbers they were first given: 1, 5, 6, 9, 11 and 16 
 - A stop during a summary and a slash command, by the names Kotlin's `AiQueueTest` has (`handoff/rust-work-r713.md`).
 - The full disk that ends the four threads which fetch pictures (R7.2c). Tickets, kept sessions, a let-go phone's nonces, a pairing's
   place and a closed server, in the phone's remote (R6.7f).
-- Three spots of Ai's puzzles: how far a combination reaches, whom an only-attacking player attacks, and the optimization's words
-  (R6.7a). Its builder said that it would add the other three; I did not find by name whether it did.
 - The logic of the builder that R3 lists without a lane. It is pinned (`neue-lanes/tests/builder_pins.rs`, `decks_pins.rs`) and
   held by pictures, not asked case by case. The same for `neue_pages::phone` (R5).
 - Mistakes planted in review that nobody has read again: 865 in Ai's tools (R6.7c), some 816 in the Mapper's pages (R7.5) and those of
@@ -99,6 +97,7 @@ fallbacks of a window with no model, which the app itself never shows.
 | R2: a Heavy Swarm campaign left out of a restored backup | `neue-store/src/backup.rs` `put_logs`, with its test |
 | R2: a backup made by Rust, restored by Kotlin, by hand only | `tools/rewrite/backup.sh` |
 | R2: that every shape `OldDataTest` holds is read | `neue-store/tests/old_shapes.rs` |
+| R6.7a: the six spots no lane asked about | Three were there: `ai-sleep`, `ai-writes` and `ai-mcp` notice the mistake when it is planted. The puzzles' two are 65 new cases of `ai-puzzles`, with three wrong ports; the optimization's words are a test in `optimizations.rs` |
 | R6.7f: a letter from the phone that was done, whose answer could not be written: the answer is owed, and said at the next sync | `neue-ai/src/remote/mail_desk.rs` `OWED`, with four tests in `neue-ai/tests/remote.rs` |
 | R1: the phone walk's own failure in Kotlin (`aPhoneHeldUpright`). The walk read an old picture of the window, not the app: it lets go of that picture since 21 December, and no walk has failed there again | IMPROVEMENTS 87; `clearCache` in `NeueSmokeTest.kt` |
 | R7.8g: on a phone, a guide edited while the desk's campaign writes it | `neue-pages/src/remote.rs` `desk_writes`, `neue-pages/tests/desk_writes.rs` |
