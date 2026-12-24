@@ -391,6 +391,7 @@ fn minutes_that_waited_together_end_it_once() {
 struct Stands;
 
 impl System for Stands {
+    fn folder(&mut self, _title: &str) {}
     fn open(&mut self, _: Opens) {}
     fn save(&mut self, _: Saves, _: &str, _: Vec<u8>) {}
     fn copy(&mut self, _: &str) -> Result<(), String> {
