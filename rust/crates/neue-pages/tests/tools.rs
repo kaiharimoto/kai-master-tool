@@ -15,6 +15,7 @@ use neue_core::ai::chat::{AiSession, SESSION_JSON, ToolUse};
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::proposals::proposals;
 use neue_core::ai::wire::unreachable::Fault;
 use neue_core::cards::banlist_store;
 use neue_core::deck::deck_groups::DeckGroups;
@@ -32,7 +33,7 @@ use neue_pages::prep::Prep;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
-use neue_pages::tools::{Caller, Host, Law, Operator, Study, read_by};
+use neue_pages::tools::{Caller, Host, Law, Operator, Study, apply_proposal, read_by};
 use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
@@ -351,6 +352,7 @@ fn state(w: &mut Window) -> BTreeMap<String, String> {
     out.insert("builder".into(), format!("{id} | {} | {}{unsaved}", b.name, cards(&b.deck)));
     out.insert("groups".into(), groups(&b.groups.groups) + if b.groups_on { " | out" } else { "" });
     out.insert("search".into(), b.query.clone());
+    out.insert("note".into(), b.said().unwrap_or_default().to_string());
     out.insert("format".into(), b.format.name().into());
     out.insert("searchEffects".into(), b.prefs.search_effects.to_string());
     for (key, value) in ai_settings::flatten(app.settings()) {
@@ -372,6 +374,7 @@ fn window(all: &CardIndex, given: &Value, asked: &Arc<Mutex<Vec<String>>>) -> Wi
     let app = &mut w.hands.app;
     app.builder.cards = CardIndex::build(all.cards().to_vec());
     app.builder.new_deck();
+    app.builder.toast = None;
     app.builder.history = neue_pages::edits::History::default();
     app.builder.dirty = false;
     app.builder.groups_on = false;
@@ -448,6 +451,14 @@ fn window(all: &CardIndex, given: &Value, asked: &Arc<Mutex<Vec<String>>>) -> Wi
         while app_reads(&mut w) {
             assert!(begun.elapsed() < Duration::from_mins(1), "Shootout never read its deck");
             std::thread::yield_now();
+        }
+        if given["results"] == true {
+            w.hands.app.with(|s: &mut Shootouts, _| s.show_results());
+            while w.hands.app.held::<Shootouts>().is_some_and(|s| s.results.is_none()) {
+                assert!(begun.elapsed() < Duration::from_mins(2), "Shootout never read its results");
+                w.settled();
+                std::thread::yield_now();
+            }
         }
     }
     w
@@ -577,7 +588,59 @@ fn plain(same: &mut Same, value: &Value) -> Value {
 }
 
 /// One call made as a run makes it, from a queue, and answered as the window ticks.
+/// `applyProposal`: the person's Apply on the card of a proposal kept, which no tool of Ai's reaches.
+const APPLY: &str = "the person applies";
+
+fn applied(w: &mut Window, call: &Value, same: &mut Same, before: &mut BTreeMap<String, String>) -> Value {
+    let app = &mut w.hands.app;
+    let (deck, id) = (text(&call["input"], "deck_id"), text(&call["input"], "id"));
+    let path = format!("ai/{}", proposals::path(deck));
+    let kept = app.folder.as_ref().expect("a folder").read(&path).expect("proposals");
+    let kept = proposals::decode(Some(&String::from_utf8(kept).expect("text")));
+    let p = kept.proposals.iter().find(|p| p.id == id).expect("the proposal").clone();
+    let said = apply_proposal(app, &p);
+    w.settled();
+    let mut line = serde_json::Map::new();
+    for key in ["tool", "input"] {
+        line.insert(key.into(), call[key].clone());
+    }
+    line.insert("content".into(), plain(same, &Value::String(said)));
+    line.insert("summary".into(), "".into());
+    moved(w, line, same, before)
+}
+
+/// `line` with everything that moved in the app since `before`, which is now.
+fn moved(
+    w: &mut Window,
+    mut line: serde_json::Map<String, Value>,
+    same: &mut Same,
+    before: &mut BTreeMap<String, String>,
+) -> Value {
+    let after = state(w);
+    let mut changed = serde_json::Map::new();
+    let mut keys: Vec<&String> = before.keys().chain(after.keys()).collect();
+    keys.sort();
+    keys.dedup();
+    for key in keys.into_iter().filter(|k| before.get(*k) != after.get(*k)) {
+        let name = same.text(key);
+        if line["tool"] == "duel_setup" && key == "file duel/current.json" {
+            changed.insert(name, "<dealt>".into());
+            continue;
+        }
+        let value = after.get(key).map_or(Value::Null, |v| plain(same, &Value::String(v.clone())));
+        changed.insert(name, value);
+    }
+    if !changed.is_empty() {
+        line.insert("changed".into(), Value::Object(changed));
+    }
+    *before = after;
+    Value::Object(line)
+}
+
 fn called(w: &mut Window, call: &Value, raw: &str, same: &mut Same, before: &mut BTreeMap<String, String>) -> Value {
+    if text(call, "tool") == APPLY {
+        return applied(w, call, same, before);
+    }
     let calls = w.hands.app.with(|host: &mut Host, _| host.calls());
     let input = object(raw);
     let whose = call["by"].clone();
@@ -622,25 +685,7 @@ fn called(w: &mut Window, call: &Value, raw: &str, same: &mut Same, before: &mut
         };
         line.insert("asked".into(), Value::Array(asks.iter().map(|a| one(same, a)).collect()));
     }
-    let after = state(w);
-    let mut changed = serde_json::Map::new();
-    let mut keys: Vec<&String> = before.keys().chain(after.keys()).collect();
-    keys.sort();
-    keys.dedup();
-    for key in keys.into_iter().filter(|k| before.get(*k) != after.get(*k)) {
-        let name = same.text(key);
-        if call["tool"] == "duel_setup" && key == "file duel/current.json" {
-            changed.insert(name, "<dealt>".into());
-            continue;
-        }
-        let value = after.get(key).map_or(Value::Null, |v| plain(same, &Value::String(v.clone())));
-        changed.insert(name, value);
-    }
-    if !changed.is_empty() {
-        line.insert("changed".into(), Value::Object(changed));
-    }
-    *before = after;
-    Value::Object(line)
+    moved(w, line, same, before)
 }
 
 /// What differs between two lines, a field a line.
@@ -794,4 +839,34 @@ fn the_brain() {
 #[test]
 fn courses_seminars_and_usage() {
     held("study");
+}
+
+/// Every way a deck is changed, a call an edit; changes proposed, applied by the person, and held to the games since.
+#[test]
+fn the_deck_edited_and_proposed_to() {
+    held("edits");
+}
+
+/// Decks and cards read over a larger pool: each facet of a search alone, a legal deck, and a deck's versions.
+#[test]
+fn the_decks_and_the_cards_read() {
+    held("looks");
+}
+
+/// The meta at its limits: a trend with lists on both sides, more than is shown, and a day's list naming cards the pool lacks.
+#[test]
+fn the_meta_at_its_limits() {
+    held("limits");
+}
+
+/// A turn solved, moves put into the past, what may not be reached, and long logs and records.
+#[test]
+fn more_of_the_duel() {
+    held("table");
+}
+
+/// What the other scenes let by: a deck deleted or copied with everything kept of it, long memories, and the book dressed.
+#[test]
+fn what_the_others_let_by() {
+    held("closers");
 }

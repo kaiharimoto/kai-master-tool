@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.tools
 
+import androidx.compose.runtime.snapshots.Snapshot
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiSettings
 import com.kaiharimoto.mastertool.core.ai.AiTools
@@ -7,8 +8,11 @@ import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
+import com.kaiharimoto.mastertool.core.ai.proposals.ProposalCodec
+import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
 import com.kaiharimoto.mastertool.core.cards.BanlistDoc
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
+import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.deck.Legality
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -47,6 +51,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -86,6 +91,9 @@ sealed interface By {
     class Operator(val own: Boolean = true) : By
 }
 
+/** The person's Apply on the card of a proposal kept: no tool of Ai's, and asked of the host beside them. */
+const val APPLY = "the person applies"
+
 /** One call, and what the person says to what it asks, in order: true, false or words. */
 class Call(val tool: String, val input: JsonObject, val by: By = By.Panel, val says: List<Any> = emptyList())
 
@@ -117,6 +125,8 @@ class Scene(
     val near: Boolean = false,
     /** The deck and the opponent that Shootout is open on. */
     val shootout: Pair<String, String?>? = null,
+    /** Whether its results are shown. */
+    val results: Boolean = false,
     val calls: List<Call>,
 )
 
@@ -191,7 +201,7 @@ fun play(cards: List<Card>, scenes: List<Scene>, whole: File?): String = buildSt
 private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val data = Platform.dataDir
-    (WATCHED + "banlists").forEach { File(data, it).deleteRecursively() }
+    (WATCHED + listOf("banlists", DeckVersions.FOLDER)).forEach { File(data, it).deleteRecursively() }
     scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(filled(text)) }
     var at: Long? = null
     val asked = Collections.synchronizedList(ArrayList<String>())
@@ -253,6 +263,8 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 }
                 read { h.shootout.chooseDeck(deck) }
                 opponent?.let { read { h.shootout.chooseOpponent(it) } }
+                if (scene.results) read { h.shootout.showResults() }
+                if (scene.results) settle { h.shootout.results != null }
             }
             // At rest before the first call: the deck's groups come a moment after the deck.
             var before = settled(h, emptyMap())
@@ -310,7 +322,7 @@ private suspend fun answered(h: NeueHolders, call: Call, asked: MutableList<Json
         is By.Study -> StudyRun("course-1", by.deck, "The study's deck", { emptyList() }, by.room, by.unit) + (by.crew?.let { run(h, it) } ?: EmptyCoroutineContext)
         is By.Operator -> OperatorRun("here", if (by.own) id else "another")
     }
-    val running = async(context) { h.ai.host.run(Part.ToolUse(id, call.tool, call.input)) }
+    val running = async(context) { if (call.tool == APPLY) applied(h, call) else h.ai.host.run(Part.ToolUse(id, call.tool, call.input)) }
     val says = ArrayDeque(call.says)
     withTimeout(20_000) {
         while (!running.isCompleted) {
@@ -336,6 +348,14 @@ private suspend fun answered(h: NeueHolders, call: Call, asked: MutableList<Json
     running.await()
 }
 
+private suspend fun applied(h: NeueHolders, call: Call): Part.ToolResult = withContext(Dispatchers.Main) {
+    val (deck, id) = listOf("deck_id", "id").map { (call.input.getValue(it) as JsonPrimitive).content }
+    val kept = ProposalCodec.decode(h.ai.files.read(ProposalPaths.of(deck))).byId(id)
+    // No window is here to say that the app's state moved, which it waits to hear of the deck it opened.
+    val heard = launch { while (true) { Snapshot.sendApplyNotifications(); delay(5) } }
+    try { Part.ToolResult("call", call.tool, h.ai.host.applyProposal(checkNotNull(kept) { id })) } finally { heard.cancel() }
+}
+
 private fun run(h: NeueHolders, by: By.Agent) =
     CrewRun(by.crew, "t1", role(by.role), by.mode, by.connection)
 
@@ -353,7 +373,7 @@ private fun profile(h: NeueHolders, conversation: String, profile: RunProfile) {
 private fun served(h: NeueHolders, by: Triple<String, String, String>) =
     h.ai.javaClass.methods.first { it.name.startsWith("setServed") }.invoke(h.ai, by)
 
-private suspend fun settle(done: () -> Boolean) = withTimeout(10_000) { while (!withContext(Dispatchers.Main) { done() }) delay(10) }
+private suspend fun settle(done: () -> Boolean) = withTimeout(90_000) { while (!withContext(Dispatchers.Main) { done() }) delay(10) }
 
 /** The app once nothing moves in it any more. */
 private suspend fun settled(h: NeueHolders, before: Map<String, String>): Map<String, String> {
@@ -385,6 +405,7 @@ private suspend fun state(h: NeueHolders): Map<String, String> {
         out["builder"] = "${b.deckId ?: "unsaved"} | ${b.deckName} | ${cards(b.deck)}${if (b.dirty) " | unsaved changes" else ""}"
         out["groups"] = groups(b.groups) + (if (b.groupsOut) " | out" else "")
         out["search"] = b.query
+        out["note"] = b.toast?.message.orEmpty()
         out["format"] = b.format.name
         out["searchEffects"] = b.searchEffects.toString()
         AiSettings.flatten(h.neue.prefs).forEach { (k, v) -> out["setting $k"] = v.toString() }
@@ -448,6 +469,7 @@ private fun given(s: Scene): JsonObject = buildJsonObject {
     s.served?.let { put("served", element(it.toList())) }
     if (s.near) put("near", true)
     s.shootout?.let { put("shootout", element(it.toList())) }
+    if (s.results) put("results", true)
 }
 
 private fun by(by: By): JsonObject = buildJsonObject {

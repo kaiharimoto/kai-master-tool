@@ -377,7 +377,7 @@ fn lifts(app: &mut App, deck: &str) -> Vec<miners::Lift> {
                     let words = shootout_patterns::cell_words(&row.pattern, c, alone);
                     out.push(miners::Lift {
                         key: row.pattern.key.clone(),
-                        stratum: format!("{stratum:?}"),
+                        stratum: stratum.name().into(),
                         words: format!("{}: {words}", shootout_words::stratum(*stratum)),
                         points: c.lift.value,
                         trials: i32::try_from(c.trials).unwrap_or(i32::MAX),
