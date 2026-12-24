@@ -10,13 +10,17 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod beside;
+mod brains;
 mod crashes;
+mod crew_tools;
+mod crews;
 mod icon;
 mod keys;
 mod machine;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
+mod model;
 mod operator;
 mod pictures;
 mod place;
@@ -737,11 +741,22 @@ fn hosted(
     }
     // One store of keys for all that ask: two would each write the file over the other's.
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
-    if own {
+    let runs = if own {
         keep_match(&mut host, proxy);
-        reaching_out(&mut host.app, proxy, secrets.as_ref());
-    }
+        reaching_out(&mut host.app, proxy, secrets.as_ref())
+    } else {
+        None
+    };
     let operator = secrets.filter(|_| own).and_then(|secrets| operator::begin(&mut host.app, proxy, secrets));
+    if let Some(runs) = runs {
+        if let Some(operator) = &operator {
+            let center = operator.center();
+            runs.tells_by(move |kind, words, about| center.tell(kind, words, about));
+        }
+        if host.app.settings().ai.enabled {
+            runs.launch(host.app.settings().ai.heavy_swarm);
+        }
+    }
     let guard = own.then(crashes::guard).flatten();
     if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {
         host.restarted(&folder);
@@ -783,7 +798,11 @@ fn keep_match(host: &mut Host, proxy: &EventLoopProxy<AppEvent>) {
 
 /// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
 /// scene asks nothing.
-fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEvent>, secrets: Option<&Secrets>) {
+fn reaching_out(
+    app: &mut neue_pages::shell::App,
+    proxy: &EventLoopProxy<AppEvent>,
+    secrets: Option<&Secrets>,
+) -> Option<Arc<crews::Runs>> {
     start_pool(pool::Work::Launch, proxy.clone());
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
@@ -799,11 +818,13 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     if let Some(root) = app.folder.clone() {
         seats::sit(app, root);
     }
-    // The door for the person's paired phones: it is here, and listens to nothing until they open it.
-    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        let door = remote::Door::new(root, secrets.clone(), crashes::event);
-        neue_pages::remote::desk_by(app, Arc::new(door));
-    }
+    // Ai, in the panel, and its crews; and the door for the person's paired phones, which reaches them: it is here, and
+    // listens to nothing until they open it.
+    let runs = app.folder.clone().zip(secrets).map(|(root, secrets)| {
+        let runs = talk::answers(app, root, secrets.clone());
+        neue_pages::remote::desk_by(app, Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event)));
+        runs
+    });
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,
@@ -814,10 +835,6 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     );
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
-    // Ai, in the panel.
-    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
-        talk::answers(app, root, secrets.clone());
-    }
     updates::installers_by(
         app,
         Arc::new(|url, from, on_piece| {
@@ -833,6 +850,7 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     }
     start::offer(app, false);
     updates::check(app, false);
+    runs
 }
 
 /// This computer's microphone, speech and speaker, for the pages: nothing is opened until somebody listens or plays.

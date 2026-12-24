@@ -74,6 +74,12 @@ impl Schedules {
         core::read_confirmed(self.files.read(CONFIRMED_PATH).as_deref())
     }
 
+    /// This desk's own id, where it has one: looking makes none.
+    #[must_use]
+    pub fn this_desk(&self) -> Option<String> {
+        self.id()
+    }
+
     /// Every schedule, each with whether it runs here as it stands (`runsHere`): made here, and what it is now is what this
     /// desk said yes to.
     #[must_use]

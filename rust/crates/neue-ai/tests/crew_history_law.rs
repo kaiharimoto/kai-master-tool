@@ -66,12 +66,16 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// `noPromptBriefRecallOrToolReadsHistory`: a file that names it is the writer of it, its codec, or what asks them questions.
-/// The panel's own history joins this list by name when it is drawn, and nothing that writes a prompt ever does.
+/// The panel's own history is among them by name, and nothing that writes a prompt ever is.
 #[test]
 fn no_prompt_brief_recall_or_tool_reads_history() {
-    const ALLOWED: [&str; 9] = [
+    const ALLOWED: [&str; 12] = [
         "neue-ai/src/crews/asked.rs",
         "neue-ai/src/crews/running.rs",
+        // What the panel shows of another device's, and who reads it for that.
+        "neue-app/src/crews.rs",
+        "neue-pages/src/ai/crews/block.rs",
+        "neue-pages/src/ai/crews/mod.rs",
         "neue-core/src/ai/crew/crew_history.rs",
         "neue-core/src/ai/crew/mod.rs",
         "neue-core/src/ai/deck_learning.rs",
