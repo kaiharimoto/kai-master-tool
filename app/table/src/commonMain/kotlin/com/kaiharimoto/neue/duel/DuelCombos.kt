@@ -57,6 +57,7 @@ class DuelCombos(private val d: Duels) {
         if (guard) ComboRunner.reach(g.state, seat, plan)?.let { why ->
             return Duels.PlayReport("Nothing was played. $why: a player does not do that to a card they cannot see.", 0, false)
         }
+        val (duel, role) = g.header.id to d.network.role
         playing = true
         stopRequested = false
         // Ai's play-out marks its own moves only, never the person's made between its paced steps (1.0.85).
@@ -71,6 +72,11 @@ class DuelCombos(private val d: Duels) {
             // not ambient: a combo played out step by step, once
             for ((text, actions) in plan.steps) {
                 if (stopRequested) return report("Stopped by the person after $done of ${plan.steps.size} steps:")
+                // Checked on the duel it was asked for, and played there alone: a new duel, a replay or another's table opened
+                // between two steps gets none of it.
+                if (d.game?.header?.id != duel || d.replayer.replay != null || d.network.role != role) {
+                    return report("Stopped after $done of ${plan.steps.size} steps: another table was opened meanwhile, and the rest was not played there. What was played:")
+                }
                 val before = d.game?.cursor ?: 0
                 d.aiWatch.aiActing = byAi
                 val acted = try { d.act(actions, seat) } finally { d.aiWatch.aiActing = false }

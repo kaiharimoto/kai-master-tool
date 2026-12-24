@@ -60,6 +60,28 @@ class HeldDuelFilesTest {
         }
     }
 
+    /** One that cannot be written (a full disk) is not shown as kept, and is said. */
+    @Test
+    fun aRulingThatCannotBeWrittenIsNotShownAsKept() = runBlocking {
+        val dir = Files.createTempDirectory("held").toFile()
+        val f = File(dir, HouseRulingCodec.PATH)
+        withContext(Dispatchers.Main) {
+            val duels = Duels(dir)
+            duels.keepRuling(null, null, "Dice pick who starts")
+            duels.rulingsSettled()
+            val inTheWay = File(f.parentFile, "${f.name}.tmp")
+            assertTrue(inTheWay.mkdirs())
+            duels.keepRuling(null, null, "Best of three")
+            duels.rulingsSettled()
+            assertEquals(listOf("Dice pick who starts"), duels.rulings.rulings.map { it.text })
+            assertTrue("could not be written" in duels.problem.orEmpty(), duels.problem)
+            assertTrue(inTheWay.delete())
+            duels.keepRuling(null, null, "Best of three")
+            duels.rulingsSettled()
+        }
+        assertEquals(listOf("Dice pick who starts", "Best of three"), HouseRulingCodec.decode(f.readText()).rulings.map { it.text })
+    }
+
     @Test
     fun aRulingIsNeverWrittenOverRulingsThatCannotBeRead() = runBlocking {
         if (!nobodys.exists()) return@runBlocking

@@ -730,7 +730,7 @@ fn a_page_that_is_open_goes_on_from_what_came() {
         later(1_000);
         device.app().with(|duels: &mut Duels, _| {
             duels.clock = now;
-            duels.keep_ruling(None, None, text);
+            duels.keep_ruling(None, None, text).expect("kept");
         });
     };
     let at = |device: &Device, file: &str| device.window.dir.path().join("data").join(file);

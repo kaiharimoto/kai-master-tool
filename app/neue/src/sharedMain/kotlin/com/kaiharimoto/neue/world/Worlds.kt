@@ -910,7 +910,8 @@ class Worlds(val dir: File) {
             return if (list.isEmpty()) "No worlds yet: world_new makes one." else
                 "Worlds (newest first):\n" + list.joinToString("\n") { "- ${it.id} | ${it.title}${it.scope?.let { s -> " | $s" }.orEmpty()} | ${it.boards.size} boards" }
         }
-        val runs = activity.filter { it.kind == WorldEvent.Kind.RUN }.takeLast(5)
+        // The activity is the open world's: another is told without it, as it is without its files.
+        val runs = if (w.id == open?.id) activity.filter { it.kind == WorldEvent.Kind.RUN }.takeLast(5) else emptyList()
         return buildString {
             appendLine("World ${w.id}: “${w.title}”${w.scope?.let { " ($it)" }.orEmpty()}${if (w.id == open?.id) ", open" else ""}.")
             appendLine("Files: " + (if (w.id == open?.id) files else emptyList()).joinToString().ifEmpty { "none" })
