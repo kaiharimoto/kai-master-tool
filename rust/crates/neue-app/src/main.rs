@@ -17,6 +17,7 @@ mod pool;
 mod report;
 mod shown;
 mod system;
+mod talk;
 mod zone;
 
 use std::sync::Arc;
@@ -607,6 +608,10 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     );
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    // Ai, in the panel.
+    if let Some(root) = app.folder.clone() {
+        talk::answers(app, root);
+    }
     backups::opened(app);
     start::offer(app, false);
     updates::check(app, false);

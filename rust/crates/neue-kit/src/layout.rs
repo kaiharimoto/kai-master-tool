@@ -1516,7 +1516,15 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     }
     let size_w = constraints.constrain_width(paragraph.max_width().ceil() as i32);
     let size_h = constraints.constrain_height(tall);
+    let children = words.links(&paragraph).into_iter().map(|(press, [left, top, right, bottom])| {
+        let (x, y) = (left.floor() as i32, top.floor() as i32);
+        let mut link = Placed::leaf(right.ceil() as i32 - x, bottom.ceil() as i32 - y);
+        link.press = Some(press.clone());
+        link.moved(x, y);
+        link
+    });
     Placed {
+        children: children.collect(),
         caret: crate::text::caret(words, &paragraph),
         clip: tall > size_h,
         paragraph: Some((paragraph, words.nudge(), 0.0)),

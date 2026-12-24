@@ -17,6 +17,7 @@ use skia_safe::textlayout::TextAlign;
 use super::app::App;
 use super::dialog::Dialog;
 use super::palette::keys;
+use crate::ai::hands;
 use crate::builder::Form;
 
 /// Its title with a mouse, and with a finger.
@@ -64,7 +65,7 @@ impl Dialog for Help {
             tables.push(card_gestures(kit, form));
             tables.push(kit.words(desk_words::TOUCH_FOOTER, false, true));
         } else {
-            tables.push(shortcuts(kit));
+            tables.push(shortcuts(kit, hands::enabled(app)));
         }
         let rows = |of: &[(&'static str, &'static str, &'static str)]| -> Vec<Line> {
             of.iter().map(|(target, words, does)| Line { target, words, does }).collect()
@@ -136,7 +137,7 @@ fn beside(kit: &Kit, columns: Vec<Vec<Node>>, between: f32) -> Node {
 }
 
 /// The keyboard, from its own table: every scope, two columns of them (`KeyTable`).
-fn shortcuts(kit: &Kit) -> Node {
+fn shortcuts(kit: &Kit, ai_on: bool) -> Node {
     let scopes = DeskScope::ENTRIES;
     let columns = scopes
         .chunks(scopes.len().div_ceil(2))
@@ -146,10 +147,10 @@ fn shortcuts(kit: &Kit) -> Node {
                 .map(|scope| {
                     let mut rows = vec![heading(kit, scope.heading(), 0.0, 8.0)];
                     let mut seen: Vec<(DeskAction, &str)> = Vec::new();
-                    // Ai is not here yet (R7.8), and off there is no trace of it, its keys included.
-                    for row in
-                        desk_shortcuts::ALL.iter().filter(|r| r.scope == *scope && !DeskAction::AI.contains(&r.action))
-                    {
+                    // Off, there is no trace of Ai, its keys included.
+                    let ai = |action: &DeskAction| DeskAction::AI.contains(action);
+                    let shown = |action: &DeskAction| ai_on || !ai(action);
+                    for row in desk_shortcuts::ALL.iter().filter(|r| r.scope == *scope && shown(&r.action)) {
                         let said = (row.action, row.description);
                         if !seen.contains(&said) {
                             seen.push(said);

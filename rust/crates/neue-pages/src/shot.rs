@@ -731,6 +731,7 @@ fn words(kit: &Kit, said: &Said, at: At) -> Node {
         struck: false,
         caret: None,
         field: false,
+        spans: Vec::new(),
     });
     let line = line.outside(vec![Modifier::Width(kit.px(at.2)), Modifier::Height(kit.px(said.size * 1.3))]);
     Node::stack((Bias::START, Bias::CENTER), vec![line])

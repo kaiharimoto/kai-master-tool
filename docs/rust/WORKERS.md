@@ -17,8 +17,8 @@ rules on code, tests and commits are for all of them.
   Ubuntu `libfontconfig-dev`, `libfreetype-dev` and `clang`. Kotlin's `:core` needs no Android SDK:
   `cd app && ./gradlew -Pmastertool.android=false :core:jvmTest`.
   Before the first Gradle run, `tools/rewrite/maven.sh`: Maven Central refuses a machine that asks for much (429).
-  For a page's reference pictures, `tools/rewrite/studio-setup.sh` once, then `tools/rust/page_shots.py <page> --out <folder>`:
-  draw your own, and look at each before it is committed. If the machine cannot, ask the lead, with your branch and the list.
+  Never accept Android's SDK licence: it is kai's to accept (`docs/harness/DECISIONS.md`, 24 December). Until kai has, a page's
+  reference pictures and `:neue`'s tests come from CI or the lead: say which you need, with your branch and the list.
 
 ## Read first, in this order
 

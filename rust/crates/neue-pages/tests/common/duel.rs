@@ -344,6 +344,7 @@ pub fn guested(app: &App, d: &mut Duels) {
 /// `--duel-search`: the first turn ended, and the second seat's played by the app's own search.
 fn searched(framed: &mut Framed) {
     framed.app.update_settings(|s| {
+        s.ai.enabled = true;
         s.duel.ai_player = "search".into();
         s.duel.ai_plays = true;
         s.duel.ai_seat = 1;

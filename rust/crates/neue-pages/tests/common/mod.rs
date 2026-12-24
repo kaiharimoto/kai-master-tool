@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod afloat;
+pub mod ai;
 pub mod bench;
 pub mod compare;
 pub mod decks;
@@ -47,8 +48,16 @@ pub fn scene() -> App {
 pub fn scene_in(dir: &std::path::Path) -> App {
     let pool = fs::read_to_string(dir.join("pool.json")).expect("the pool");
     let deck = fs::read_to_string(dir.join("deck.ydkx")).expect("the deck");
-    scene::builder(&pool, &deck, "deck.ydkx", TODAY, |passcode| fs::read(dir.join(format!("art/{passcode}.png"))).ok())
-        .expect("the scene")
+    let art = |passcode| fs::read(dir.join(format!("art/{passcode}.png"))).ok();
+    scene::builder(&pool, &deck, "deck.ydkx", TODAY, art).expect("the scene")
+}
+
+/// The same as the studio shoots it (`--ai-off=true`), but for the shots of Ai's own.
+pub fn studio_scene() -> App {
+    let mut app = scene();
+    app.update_settings(|s| s.ai.enabled = false);
+    app.take_unsaved();
+    app
 }
 
 pub fn kit() -> Kit {
@@ -62,7 +71,7 @@ pub fn kit_in(look: Look) -> Kit {
 
 /// The builder as the studio shoots it for `shot`: settled as it opens, then set.
 pub fn shot(shot: Shot) -> App {
-    let mut app = scene();
+    let mut app = studio_scene();
     shot.settle(&kit_in(shot.look()), &mut app, WIDTH, HEIGHT);
     app
 }
@@ -136,7 +145,12 @@ fn semantics(path: &str) -> BTreeSet<Read> {
 
 /// A semantics tree the studio wrote, read as [`reference`] reads one.
 pub fn semantics_at(file: &std::path::Path) -> BTreeSet<Read> {
-    let mut out = BTreeSet::new();
+    semantics_in_order(file).into_iter().collect()
+}
+
+/// The same in the tree's own order, a word as often as it is read.
+pub fn semantics_in_order(file: &std::path::Path) -> Vec<Read> {
+    let mut out = Vec::new();
     for line in fs::read_to_string(file).expect("the semantics").lines() {
         let node: serde_json::Value = serde_json::from_str(line).expect("a node");
         let bounds: Vec<f64> =
@@ -148,7 +162,7 @@ pub fn semantics_at(file: &std::path::Path) -> BTreeSet<Read> {
                 Property::EditableText => value.to_string(),
                 _ => value.strip_prefix('[').and_then(|v| v.strip_suffix(']')).expect("a list").to_string(),
             };
-            out.insert((property.name().to_string(), value, bounds));
+            out.push((property.name().to_string(), value, bounds));
         }
     }
     out

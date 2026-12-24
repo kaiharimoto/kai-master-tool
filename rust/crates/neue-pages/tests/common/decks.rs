@@ -189,10 +189,8 @@ impl Shot {
             "library" if self.page == "duel" => dialog(&[[656, 282, 1264, 860]], -24),
             "library-phone" if self.page == "duel" => dialog(&[[0, 290, 1080, 2090]], -1),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
-            // With Ai on, its badge in the bar moves what stands beside it (R7.8).
-            "ai-first" | "ai-reading" | "ai-steps" | "ai-steps-dark" | "ai-trial" => {
-                Some(vec![still([0, 48, 1920, 1080])])
-            }
+            // Ai's mark stands beside its name in the steps, and is another's to draw (R7.8e).
+            "ai-steps" | "ai-steps-dark" => Some(vec![still([0, 48, 1920, 1080])]),
             "ai-steps-phone" => Some(vec![still([0, 126, 1080, 2400])]),
             _ => None,
         }
@@ -218,6 +216,7 @@ impl Shot {
             "start-art" => vec![[866, 236, 1370, 260]],
             // Ai's mark beside its name comes with Ai (R7.8); the title after it stands further along for it.
             "exam" => vec![[32, 72, 204, 100]],
+            _ if self.arg("duel-search").is_some() || self.says("ai-off", "false") => self.faces(),
             _ if self.page == "duel" => self.resting_dice(),
             _ => Vec::new(),
         }
@@ -244,7 +243,8 @@ impl Shot {
     /// Whether what is set aside says other words each time the picture is made, or other words here than there, so only that
     /// something is said there is held.
     pub fn aside_varies(&self) -> bool {
-        self.name.starts_with("drills")
+        self.page == "ai"
+            || self.name.starts_with("drills")
             || ["event-unplayed", "cards", "start-art", "exam"].contains(&self.name.as_str())
     }
 
@@ -256,6 +256,20 @@ impl Shot {
             "start-lying" => Some("phone-lying"),
             _ => None,
         }
+    }
+
+    /// Where Ai's face and the marks beside its name stand, which are another's to draw (R7.8e).
+    fn faces(&self) -> Vec<[i32; 4]> {
+        let file = folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name));
+        let faces = super::semantics_at(&file)
+            .into_iter()
+            .filter(|r| r.0 == "ContentDescription" && (r.1 == "Ai" || r.1.starts_with("Ai, ")));
+        let faces = faces.map(|r| super::covering(r.2));
+        // And beside the one at the box the face in type, on the line that says what it is doing.
+        let typed = super::semantics_at(&file).into_iter();
+        let typed = typed.filter(|r| r.0 == "Text" && (r.1.starts_with('(') || r.1.starts_with('\u{ff08}')));
+        let width = self.number("width", 1920.0) as i32;
+        faces.chain(typed.map(|r| super::covering(r.2)).map(|at| [at[0], at[1], width, at[3]])).collect()
     }
 
     /// Whether what it opens covers the whole page.
@@ -279,6 +293,9 @@ impl Shot {
         let density = self.number("density", 1.0);
         let mut app =
             self.arg("scene").map_or_else(super::scene, |scene| super::scene_in(std::path::Path::new(&repo(scene))));
+        // The studio draws every page with Ai off but Ai's own.
+        app.update_settings(|s| s.ai.enabled = false);
+        app.take_unsaved();
         app.builder.form = Form::of(size.0 as f32 / density, size.1 as f32 / density, self.says("touch", "true"));
         app.version = "studio".to_string();
         app.library = Some(neue_store::open(&root).expect("the database"));
@@ -326,6 +343,7 @@ impl Shot {
                 framed.app.builder.say("Saved \"deck\".");
             }
         }
+        super::ai::talk(self, &mut framed.app);
         webs::start(&mut framed.app);
         self.field(&mut framed.app);
         self.prepared(&mut framed.app);

@@ -10,7 +10,7 @@ use crate::grounds::Ground;
 use crate::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use crate::press::Press;
 use crate::reader::{Is, What};
-use crate::text::{Raster, Words};
+use crate::text::{Raster, Span, Words};
 use crate::tokens::{Colors, TypeRole, tokens};
 
 /// A control's words and the room either side of them: two units on the desk.
@@ -119,6 +119,13 @@ impl Kit {
         Kit { fonts, colors, density, raster: Raster::compose(), touch: false, text_scale: 1.0 }
     }
 
+    /// The same kit for words somebody else wrote ([`Fonts::widened`]).
+    #[must_use]
+    pub fn for_words(mut self) -> Self {
+        self.fonts = self.fonts.widened();
+        self
+    }
+
     /// The same kit for a finger, or for a mouse.
     #[must_use]
     pub fn for_touch(mut self, touch: bool) -> Self {
@@ -179,7 +186,35 @@ impl Kit {
             struck: false,
             caret: None,
             field: false,
+            spans: Vec::new(),
         })
+    }
+
+    /// Words with runs of them set another way or pressed (`AnnotatedString`), wrapping.
+    pub fn runs(&self, text: &str, spans: Vec<Span>, role: Role, quiet: bool, align: TextAlign) -> Node {
+        let colour = if quiet { self.colors.quiet } else { self.colors.ink };
+        let mut node = self.nu_text(text, role, colour, None, align);
+        if let crate::layout::Kind::Text(words) = &mut node.kind {
+            words.spans = spans;
+        }
+        node
+    }
+
+    /// Code (`NuType.code`), which is content: Text's size in its own face, 1.43 of it from line to line.
+    pub fn code(&self, text: &str) -> Node {
+        let mut node = self.nu_text(text, Role::Text, self.colors.ink, None, TextAlign::Left);
+        if let crate::layout::Kind::Text(words) = &mut node.kind {
+            words.role.font = crate::fonts::CODE.into();
+            words.role.line_height = words.role.size * 1.43;
+        }
+        node
+    }
+
+    /// `text` in a role in ink on one line, built but not laid out: a drawing's own words, such as a chart's numbers.
+    pub fn paragraph(&self, text: &str, role: Role) -> skia_safe::textlayout::Paragraph {
+        let node = self.nu_text(text, role, self.colors.ink, Some(1), TextAlign::Left);
+        let crate::layout::Kind::Text(words) = &node.kind else { unreachable!("nu_text is words") };
+        words.paragraph()
     }
 
     /// The width `text` takes in a role, in whole pixels (`NuType.widthOf`, measured as `NuWidths` measures it).
@@ -197,6 +232,7 @@ impl Kit {
             struck: false,
             caret: None,
             field: false,
+            spans: Vec::new(),
         }
         .paragraph();
         paragraph.layout(f32::INFINITY);
@@ -412,6 +448,15 @@ impl Kit {
     /// input method is composing underlined.
     pub fn typed(&self, value: &str, caret: Option<usize>, composing: Option<(usize, usize)>) -> Node {
         self.typed_as(value, Role::Text, caret, composing)
+    }
+
+    /// The same in a field that breaks its lines, which is no taller while it is empty.
+    pub fn typed_lines(&self, value: &str, caret: Option<usize>) -> Node {
+        let mut words = self.typed(value, caret, None);
+        if let crate::layout::Kind::Text(words) = &mut words.kind {
+            words.field = false;
+        }
+        words
     }
 
     /// The same in another role: a name written where it stands, in the page's own voice.

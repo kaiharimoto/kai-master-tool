@@ -433,7 +433,11 @@ impl Desk {
         if self.press.as_ref().is_some_and(|p| p.waiting) || state.carry.is_some() {
             return tucked;
         }
-        let hovered = self.pointer.and_then(|at| under(view, at)).and_then(|t| t.card(state)).map(|c| c.id);
+        // With no pointer over the page, what is read is as whoever has it left it: a card in Ai's panel, or none.
+        let hovered = match self.pointer {
+            Some(at) => under(view, at).and_then(|t| t.card(state)).map(|c| c.id),
+            None => state.hovered,
+        };
         let pointed = self.pointer.and_then(|at| under_named(view, at)).map(|(_, name, _)| name);
         let changed = hovered != state.hovered || pointed != state.pointed;
         state.hovered = hovered;

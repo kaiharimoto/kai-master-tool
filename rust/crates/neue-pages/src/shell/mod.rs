@@ -47,6 +47,7 @@ pub use palette::{Command, keys};
 pub(crate) use pointer::SWIPE;
 pub use waker::Waker;
 
+use crate::ai::panel;
 use crate::builder::Form;
 use crate::desk::{Input, Outcome};
 use crate::fingers::FingerPhase;
@@ -96,6 +97,16 @@ impl Default for Shell {
     fn default() -> Self {
         Shell::new()
     }
+}
+
+/// What of Ai's stands over the page `on`: the whole panel on a phone, and a card an answer names, opened over whatever page is
+/// on show.
+fn ai_over(kit: &Kit, app: &App, on: PageId, window: (i32, i32)) -> Vec<Node> {
+    let phone = app.builder.form.phone();
+    let place = panel::Place::Phone { builder: on == PageId::Builder };
+    let panel = phone.then(|| panel::draw(kit, app, window, place));
+    let card = (phone || on != PageId::Builder).then(|| crate::viewer::draw(kit, app, window));
+    panel.into_iter().chain(card.into_iter().flatten()).collect()
 }
 
 impl Shell {
@@ -163,7 +174,7 @@ impl Shell {
         match (&app.palette, app.dialogs.last()) {
             (Some(palette), _) => Some(palette.field.text()),
             (None, Some(dialog)) => dialog.field(),
-            (None, None) => self.shown().field(app),
+            (None, None) => crate::ai::hands::field(app).or_else(|| self.shown().field(app)),
         }
     }
 
@@ -236,7 +247,10 @@ impl Shell {
             Form::Desk if app.index_stands() => kit.px(grid.rail as f32),
             _ => 0,
         };
-        let room = Room { left: beside, top, width: width - beside, height: height - top - below };
+        // Ai's panel takes its width off every page but the builder, whose side column it stands in.
+        let ai = crate::ai::hands::open(app);
+        let panel = if ai && !form.phone() && page.id() != PageId::Builder { ai_width(kit, app) } else { 0 };
+        let room = Room { left: beside, top, width: width - beside - panel, height: height - top - below };
         let index = |tall: i32| match form {
             Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on),
             // Out over the page, a phone's index is a finger's strip.
@@ -246,9 +260,16 @@ impl Shell {
         let body = page.body(kit, app, room);
         let stands = bar::Index { pinned: app.index_pinned(), held: self.held, stands: app.index_stands() };
         let bar = phone.unwrap_or_else(|| bar::title_bar(kit, app, page, room, width, stands));
-        let middle = if beside > 0 {
-            let row = Node::row(0, Bias::START, vec![index(room.height), body.weighted(1.0, true)]);
-            row.with(Modifier::FillMaxWidth)
+        let middle = if beside + panel > 0 {
+            let mut row = Vec::new();
+            if beside > 0 {
+                row.push(index(room.height));
+            }
+            row.push(body.weighted(1.0, true));
+            if panel > 0 {
+                row.push(panel::draw(kit, app, (panel, room.height), panel::Place::Beside));
+            }
+            Node::row(0, Bias::START, row).with(Modifier::FillMaxWidth)
         } else {
             body
         };
@@ -283,6 +304,9 @@ impl Shell {
         }
         layers.extend(page.over(kit, app, (width, height)));
         layers.extend(zen::over(kit, app));
+        if ai {
+            layers.extend(ai_over(kit, app, page.id(), (width, height)));
+        }
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
@@ -368,6 +392,8 @@ impl Shell {
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
                 outcome.redraw |= crate::reader::exports::hear(app);
+                // And so does an answer arrive.
+                outcome.redraw |= crate::ai::hands::hear(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
@@ -400,6 +426,7 @@ impl Shell {
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let caption = self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
+        crate::ai::hands::settle(app);
         let over = app.settle_dialogs(drawn);
         self.shown_mut().settle(app, drawn) || caption || dressed || over
     }
@@ -429,6 +456,12 @@ impl Shell {
         .flatten()
         .min()
     }
+}
+
+/// How wide Ai's panel is beside a page, in pixels: as it was dragged, whatever size the window is drawn at.
+fn ai_width(kit: &Kit, app: &App) -> i32 {
+    let settings = app.settings();
+    kit.px(settings.ai.panel_width / settings.scale)
 }
 
 /// `node` with its corner at `at`, over the whole window.

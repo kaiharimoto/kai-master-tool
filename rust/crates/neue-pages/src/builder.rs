@@ -143,6 +143,8 @@ pub struct Preferences {
     pub folded: Vec<String>,
     /// The size of the whole interface, which grows what is in the panes and never the panes.
     pub scale: f32,
+    /// Ai's panel open, which stands in the side column's place but on a phone (`aiDocked`). Not the page's to change.
+    pub ai_open: bool,
 }
 
 impl Preferences {
@@ -175,6 +177,7 @@ impl Preferences {
             cards: phone::size_of(stored.phone_overview, &stored.phone_card_size),
             folded: stored.inspector_folded.clone(),
             scale: stored.scale,
+            ai_open: stored.ai.enabled && stored.ai.panel_open && stored.ai.connection().is_some(),
         }
     }
 
@@ -1128,7 +1131,7 @@ impl Frame {
                     Choices {
                         touch: form.touch(),
                         groups_on: state.groups_on,
-                        ai_docked: false,
+                        ai_docked: state.prefs.ai_open,
                         pool_hidden: !state.prefs.pool_visible,
                         column_hidden: !state.prefs.inspector_visible,
                     },
@@ -1193,7 +1196,14 @@ impl Frame {
 
 /// The page under its bar (`BuilderPage`), `width` × `height` pixels. What stands where in it is kept for the hands and for
 /// the bar ([`BuilderState::frame`]).
-pub(crate) fn body(kit: &Kit, state: &BuilderState, faces: &Faces, (width, height): (i32, i32)) -> Node {
+/// `docked` draws Ai's panel at the size the side column is, while it stands there.
+pub(crate) fn body(
+    kit: &Kit,
+    state: &BuilderState,
+    faces: &Faces,
+    (width, height): (i32, i32),
+    docked: &dyn Fn((i32, i32)) -> Node,
+) -> Node {
     // An upright phone's dock keeps room for the pool's header as it was last laid out (`TallBuilder`'s `header`): it
     // is measured first, so the frame here and the one the window hits against are the same.
     if state.form == (Form::Phone { tall: true }) {
@@ -1205,7 +1215,7 @@ pub(crate) fn body(kit: &Kit, state: &BuilderState, faces: &Faces, (width, heigh
     let frame = Rc::new(Frame::of(state, width, height, kit.density));
     *state.frame.borrow_mut() = Some(Rc::clone(&frame));
     let page = match state.form {
-        Form::Desk | Form::Tablet => panes(kit, state, faces, &frame),
+        Form::Desk | Form::Tablet => panes(kit, state, faces, &frame, docked),
         Form::Phone { tall: true } => upright(kit, state, faces, &frame),
         Form::Phone { tall: false } => lying(kit, state, faces, &frame),
     };
@@ -1253,7 +1263,7 @@ const COVERED: f32 = 0.3;
 const CARRIED_OVER: f32 = 0.55;
 
 /// The desk's page: the pool, the deck and the side column, a pane's gap apart.
-fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
+fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, docked: &dyn Fn((i32, i32)) -> Node) -> Node {
     let px = |dp: i32| physical(dp, frame.density, state.prefs.scale);
     let budget = frame.budget;
     let mut row = Vec::new();
@@ -1273,7 +1283,11 @@ fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node 
     }
     if budget.column > 0 {
         row.push(Node::space().with(Modifier::Width(px(pane_budget::PANE_GAP))));
-        let column = side_column(kit, state, faces, budget.holds, (px(budget.column), frame.height));
+        let size = (px(budget.column), frame.height);
+        let column = match budget.holds {
+            Holds::Ai => docked(size),
+            holds => side_column(kit, state, faces, holds, size),
+        };
         row.push(column.with(Modifier::FillMaxHeight).outside(vec![Modifier::Width(px(budget.column))]));
     }
     let margin = px(pane_budget::MARGIN);

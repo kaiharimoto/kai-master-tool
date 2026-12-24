@@ -291,6 +291,7 @@ fn name_words(kit: &Kit, role: &TypeRole, name: &str, colour: Color) -> Words {
         struck: false,
         caret: None,
         field: false,
+        spans: Vec::new(),
     }
 }
 

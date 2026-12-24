@@ -16,6 +16,7 @@ use super::menu::{Menu, Row};
 use super::page::{Page, PageId};
 use super::palette::Command;
 use super::rail::turns;
+use crate::ai::hands;
 use crate::builder::{BuilderState, Selection};
 use crate::deck_files::{self, Format, Which};
 use crate::menus::{self, Ask};
@@ -62,12 +63,49 @@ pub(super) fn commands(app: &App, pages: &[Box<dyn Page>], on: PageId, query: &s
             row
         }));
     }
+    rows.extend(assistant(app));
     rows.push(Command::new("App", "Report an issue \u{2192}", |app: &mut App| updates::report(app)));
     rows.retain(|row| row.answers(&words));
     if words.chars().count() >= 2 && app.builder.cards.size() > 0 {
         rows.extend(cards(&app.builder, query));
     }
     rows
+}
+
+/// The assistant's own, while it is on.
+fn assistant(app: &App) -> Vec<Command> {
+    if !hands::enabled(app) {
+        return Vec::new();
+    }
+    let name = &app.settings().ai.name;
+    let act = |label: String, action| Command::action(name, label, action);
+    let does = |label: String, does: fn(&mut App)| Command::new(name, label, does);
+    let missing = |label: String, what: &'static str| Command::new(name, label, move |app: &mut App| app.missing(what));
+    vec![
+        act(format!("{name}: open or close"), DeskAction::AiPanel),
+        act(format!("{name}: speak to it"), DeskAction::AiVoice),
+        act(format!("{name}: talk mode, a conversation out loud"), DeskAction::AiTalk),
+        does(format!("{name}: new conversation"), hands::new_chat),
+        missing(format!("{name}: set up a connection"), "Setting up a connection"),
+        missing(format!("{name}'s brain: read and edit what it knows"), "Ai's brain"),
+        does(format!("{name}'s context: how full it is, and make room"), hands::open_context),
+        missing(format!("{name}'s test scores: questions with known answers"), "Ai's test scores").also(&[
+            "trust",
+            "accuracy",
+            "benchmark",
+            "eval",
+        ]),
+        does(format!("{name}: settings \u{2014} model, effort and the rest"), hands::open_settings),
+        missing(format!("{name}: Fine Tuning, teach it this deck"), "Fine Tuning"),
+        missing(format!("{name}: learn this deck from first principles"), "Fine Tuning"),
+        missing(format!("{name}: refactor this deck's teaching notes"), "Fine Tuning"),
+        missing(format!("{name}: this deck's teaching notes"), "A deck's teaching notes"),
+        missing(format!("{name}: write the player's guide for this deck"), "Writing a guide")
+            .also(&["write this deck's reader's guide", "player\u{2019}s guide"]),
+        missing(format!("{name}: learn about you"), "Learn About You"),
+        missing(format!("{name}: your profile"), "Your profile"),
+        missing(format!("{name}: what can you do?"), "Ai's show of what it can do"),
+    ]
 }
 
 /// The cards `query` names, each added by its row, or to the Side Deck with Shift.
@@ -217,6 +255,14 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
         Row::new("companion", "Duel Companion", |app: &mut App| app.asked.push(Ask::Companion))
             .hint("Life points, timer and cards"),
     );
+    if hands::enabled(app) {
+        let name = app.settings().ai.name.clone();
+        let missing =
+            |key: &str, label: String, what: &'static str| Row::new(key, label, move |app: &mut App| app.missing(what));
+        rows.push(Row::new("ai", name.clone(), |app: &mut App| hands::set_open(app, true)).hint("Your assistant"));
+        rows.push(missing("ai-brain", format!("Look into {name}"), "Ai's brain").hint("What it knows"));
+        rows.push(missing("ai-scores", format!("{name}'s test scores"), "Ai's test scores").hint("Known answers"));
+    }
     rows.push(act("studio", "Advanced search", DeskAction::AdvancedSearch));
     rows.push(go("present", "Present", "Deck profiles as slides", PageId::Present));
     rows.push(go("duel", "Duel", "The duel simulator", PageId::Duel));
