@@ -5,6 +5,9 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.prep.PrepCodec
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.siding.DeckSiding
+import com.kaiharimoto.mastertool.core.siding.Matchup
+import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
@@ -42,8 +45,17 @@ class SyncRefusalTest {
         override val label = "Test"
         val data = mutableMapOf<String, ByteArray>()
         override suspend fun list(folder: String) = data.keys.filter { it.startsWith("$folder/") }.map { it.substringAfter('/') }
-        override suspend fun read(name: String) = data[name]?.copyOf()
-        override suspend fun write(name: String, bytes: ByteArray) { data[name] = bytes.copyOf() }
+        /** Done before the next read, or the next write, of a name it takes: what a person does in the midst of a sync. */
+        var onRead: (suspend (String) -> Boolean)? = null
+        var onWrite: (suspend (String) -> Boolean)? = null
+        override suspend fun read(name: String): ByteArray? {
+            if (onRead?.invoke(name) == true) onRead = null
+            return data[name]?.copyOf()
+        }
+        override suspend fun write(name: String, bytes: ByteArray) {
+            if (onWrite?.invoke(name) == true) onWrite = null
+            data[name] = bytes.copyOf()
+        }
         override suspend fun delete(name: String) { data -= name }
     }
 
@@ -188,6 +200,92 @@ class SyncRefusalTest {
         val names = h.deps.deckRepository.all().map { it.entry.name }
         assertTrue(names.any { "Fox, edited" in it } && names.any { "Theirs" in it }, "both are kept: $names")
         assertFalse(newer.state.items.values.any { it.deleted })
+    }
+
+    private suspend fun saved(h: NeueHolders) {
+        withContext(window) { h.builder.save(quiet = true) }
+        withTimeout(10_000) { while (h.builder.dirty) delay(10) }
+    }
+
+    /** `fox` in the library, agreed by both devices and open here, and the other device's own version of it sent. */
+    private suspend fun open(here: Here, newer: Newer, theirs: SyncedDeck) {
+        val h = here.h
+        h.deps.deckRepository.save("fox", "Fox", Deck(main = listOf(CardId(900000001))))
+        here.sync()
+        newer.sync()
+        h.builder.load("fox")
+        withTimeout(10_000) { while (h.builder.deckId != "fox") delay(10) }
+        newer.items["decks/fox.json"] = theirs.bytes() to now++
+        newer.sync()
+    }
+
+    /** B330: a deck that came is on the builder at once, so an edit made before the sync has ended is of it. */
+    @Test
+    fun anEditMadeBeforeTheSyncHasEndedIsOfTheDeckThatCame() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val h = here.h
+        open(here, newer, SyncedDeck("Theirs", listOf(900000002, 900000003), emptyList(), emptyList()))
+        store.onWrite = { name ->
+            (name.startsWith("devices/")).also { ends ->
+                if (ends) {
+                    assertEquals("Theirs", h.builder.deckName, "it is on the builder before the sync has ended")
+                    withContext(window) { h.builder.rename("Theirs, edited") }
+                    saved(h)
+                }
+            }
+        }
+        here.sync()
+        assertNull(store.onWrite, "it was edited")
+        val kept = h.deps.deckRepository.all().single().entry
+        assertEquals("Theirs, edited" to listOf(900000002, 900000003), kept.name to kept.deck.main.map { it.value })
+    }
+
+    /** B330: the open deck saved once the sync has begun is not written over; both are kept by the next. */
+    @Test
+    fun aDeckSavedSinceTheSyncBeganIsNotWrittenOver() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val h = here.h
+        open(here, newer, SyncedDeck("Theirs", listOf(900000002), emptyList(), emptyList()))
+        store.onRead = { name ->
+            (name.startsWith("blobs/")).also { fetched ->
+                if (fetched) {
+                    withContext(window) { h.builder.rename("Fox, edited") }
+                    saved(h)
+                }
+            }
+        }
+        here.sync()
+        assertNull(store.onRead, "it was edited")
+        assertEquals(listOf("Fox, edited"), h.deps.deckRepository.all().map { it.entry.name })
+        repeat(3) { here.sync(); newer.sync() }
+        val names = h.deps.deckRepository.all().map { it.entry.name }
+        assertTrue(names.size == 2 && names.any { "Fox, edited" in it } && names.any { "Theirs" in it }, "both are kept: $names")
+        assertTrue("Both are kept" in h.neue.note?.message.orEmpty(), "and the person is told")
+    }
+
+    /** B330: a plan written here before is not the one there is once another device's has come. */
+    @Test
+    fun aPlanThatCameIsTheOneSiding() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val h = here.h
+        fun plan(name: String) = DeckSiding(listOf(Matchup(id = "m", name = name)))
+        val theirs = SyncedDeck("Fox", listOf(900000001), emptyList(), emptyList(), extended = SidingCodec.write(null, plan("Theirs")))
+        h.deps.deckRepository.save("owl", "Owl", Deck())
+        withContext(window) { h.webs.saveSiding("owl", plan("Mine"), h.builder) }
+        withTimeout(10_000) { while (h.deps.deckRepository.byId("owl")?.extended == null) delay(10) }
+        val before = assertNotNull(h.deps.deckRepository.byId("owl"))
+        here.sync()
+        newer.sync()
+        newer.items["decks/owl.json"] = theirs.bytes() to now++
+        newer.sync()
+        here.sync()
+        assertEquals("Theirs", h.webs.sidingOf(before, h.builder).matchups.single().name, "whatever copy was read before")
     }
 
     /** A deck the two devices never agreed on, open here with edits: the losing side's copy is made once, not at every sync. */
