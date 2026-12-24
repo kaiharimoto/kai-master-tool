@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"13528f0f3bd5bd54fccee4b5a561fcfc7a0f8546","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"31fde89c8bdfe458e106e8d071af215ad2b5b590","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -85,7 +85,7 @@
 "crash-loop":{"file":"crash-loop.json","kotlin":"com.kaiharimoto.mastertool.core.operator.Unattended: crashLoop, AT_START_MS","cases":48,"sha256":"5335406be5a64a096996b006e94074e8f51acf08475e04bedd5954168e3469dd"},
 "crash-status":{"file":"crash-status.json","kotlin":"com.kaiharimoto.mastertool.core.crash.CrashStatus","cases":65,"sha256":"50f3f208c35c31f4d7b69a432fb169012a58da0dd74dda70488e5b0d7b372cfb"},
 "crew-claims":{"file":"crew-claims.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.Claim, ClaimBoard, Claims, ClaimScope, ScopeTargets, StudyClaims, AgentRole, Roles","cases":1410,"sha256":"d29d1e4213adec6680054eb8c6c82e2b43cd4153d903cc271ef1380ceecb1497"},
-"crew-engine":{"file":"crew-engine.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewEngine, ClaimBoard, CrewBudget","cases":178,"sha256":"994c5762d2ac9e3ba637baf1d19ec291345897a281a3644011b008563bdbbbfe"},
+"crew-engine":{"file":"crew-engine.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewEngine, ClaimBoard, CrewBudget","cases":179,"sha256":"674365beb078ed4419ee8e88b0f6bc6695d83ef2e391e6f837caa35c1501973a"},
 "crew-log":{"file":"crew-log.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewLog, CrewFold, CrewView, CrewClock, CrewHistory, CrewEnds","cases":213,"sha256":"164cca8ca2b36e1510f24b4d99a06437c26057ab860ba9e79bdf02f127219b76"},
 "crew-profile":{"file":"crew-profile.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.RunProfile, RunBudget, CrewBudget, CrewForm","cases":235,"sha256":"9155b36037b02e6797006fead85f461f6b732c7cc219e585d63fbcad448ba980"},
 "crew-review":{"file":"crew-review.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewReview, CrewWrite, ReviewTargets","cases":411,"sha256":"a0fe1d9753e99d9958e632cce8d53833e0cbe89f6bf26718073d52fa32970739"},
@@ -117,7 +117,7 @@
 "duel-brief":{"file":"duel-brief.json","kotlin":"DuelBrief.describe, priority, facts, since, aisOwn, turnLines; DuelPosition.of; AiCue.primary; AiTable.refusal; DuelGuide.block, entries, cut; HouseRulingBook.about","cases":94,"sha256":"5dac91b72c93220792e42d8da203ef6902760b0a71ef18c586f41a3f5475dd89"},
 "duel-codec":{"file":"duel-codec.json","kotlin":"DuelCodec.decode and encode (DuelRecord, DuelEntry, LenientAction), DuelAction.serializer() and DuelState.serializer() under DuelCodec.json","cases":2860,"sha256":"4842c1f5353cc50f458781d4ba8f32f112d857dd720def0f39929c89c8f4c111"},
 "duel-combos":{"file":"duel-combos.json","kotlin":"ComboRecorder.steps, knew, command, needs; ComboRunner.redacted, reach","cases":39,"sha256":"dad4876cf05b282a5a820cbde38a62cd29c2aa659218302f19c0470bbbb04e68"},
-"duel-command":{"file":"duel-command.json","kotlin":"DuelCommand.parse, clean, queryOf, touchedBy","cases":51,"sha256":"41c28c2399fad9e38d5557e3b09fa437619fd28bfc17d175e7484893d8e57ed4"},
+"duel-command":{"file":"duel-command.json","kotlin":"DuelCommand.parse, clean, queryOf, touchedBy","cases":51,"sha256":"c7cd2a20c686fcc954cb00b97b8308607fc23619384fc7ed00e8dd87bcb2f385"},
 "duel-complete":{"file":"duel-complete.json","kotlin":"DuelComplete.suggest, apply, reach","cases":28,"sha256":"68a5c73ecd8dcbd0f9aaa948fd00130b22f580f57564440879b8fb22b3e2fd7d"},
 "duel-dice":{"file":"duel-dice.json","kotlin":"DiceSim.run (a throw; one shape on its own), Run.at, rest and duration, upOf, flatten, footprint, overlap; V3 and Quat","cases":5,"sha256":"67e48e722914ccb85be13b1303fc1d098bb55f0d8712141b7df95937b26aeb82"},
 "duel-dice-stage":{"file":"duel-dice-stage.json","kotlin":"DiceStage: arena, home, Home onDie, onCoin, target, over and coinRadius, shown, unshown, toTable, dirToTable, under, velocity, project, faces, eye","cases":3,"sha256":"24241eaa9f6457638ef921e0d93b806a4a9038e8c54396e0f41f69d73d79a455"},
