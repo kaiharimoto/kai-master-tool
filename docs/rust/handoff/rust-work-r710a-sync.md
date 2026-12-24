@@ -7,12 +7,9 @@
 - **The pick** (`ai/lab/pick.rs`) goes through `Labs::pick`, which refuses picks that are there and do not read. **Open both side by side** makes the two
   pages as the reader makes a guide's (`reader::exports::beside`) and has the system open `lab/pick/<trial>-<pair>/index.html`. **Keep** and **Undo** put a
   chapter in the guide and take it out, under the book's lock; why not is said in the dialog.
-- **`desk_lab`** is answered by `lab::desk::run(app, input)`, on the window's thread, and is **not served yet**: the operating half is on
-  `rust-work/r68a`, which this base has not got. Three lines join it in `neue-operator/src/operate/mod.rs`: `names::LAB` in `served()`; in `once`,
-  `names::LAB => { let input = input.clone(); self.in_window(move |host| neue_pages::lab::desk::run(&mut host.app, &input)) }`; and that file's name in
-  `lab_law.rs`'s allowed list only if it names the lab in another way.
+- **`desk_lab`** is answered by `lab::desk::run(app, input)`, on the window's thread, and served by `neue-operator/src/operate/lab.rs`.
 - **`recheckGuide`** is `ai/recheck.rs`. Stale numbers are marked as Ai begins to answer with their deck open, and as the exam gives the guide to its model.
-  Whoever brings the guide into a conversation (`guideBlock`, not here yet) takes `recheck::read`. Two things are stricter than Kotlin's: what comes is
+  A conversation's guide comes through `recheck::read` too (`tools/told.rs`). Two things are stricter than Kotlin's: what comes is
   written on the ledger as it is by then, and not at all where the deck changed meanwhile. The reader says nothing while it works, as in Kotlin.
 - **Kotlin's own**: a contradicted entry's note quotes the first line with a number in it, which for `hand_odds` is the heading ("3 in 40") and not the odds.
 
@@ -148,8 +145,9 @@ as Kotlin's does; that is a fault of both, left as it is.
 
 ## B169: a guide's file without the person's marks (24 December)
 
-- **In both apps**: `BookNotes.onFile` says whether a file would have any, `forFile(asked)` what it carries. The switch is `ExportMarks` in
-  Guide tools, off each time it opens. Ticks and graded hands go with it, but alone do not bring it out.
+- **In both apps**: `BookNotes.onExport` says whether a file would have any, `forExport(asked)` what it carries. The switch is `ExportMarks` in
+  Guide tools, off each time it opens. Ticks and graded hands go on no
+  file.
 - **The only way out is Guide tools.** The Library, Decks and Export's menu save no guide. The JSON holds no mark and no writing style, so it
   is as it was; it does hold planned chapters, which the PDF and the HTML leave out.
 - **Open guide** still shows the marks: it is the person's own look, in their own browser.

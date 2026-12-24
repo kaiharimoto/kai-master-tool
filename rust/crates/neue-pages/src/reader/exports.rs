@@ -660,7 +660,7 @@ fn unmade(what: Doing) -> &'static str {
 
 /// `hasMarks`: whether a file of the guide of `deck` has any of the person's highlights or notes to ask about.
 pub fn has_marks(app: &App, deck: &str, book: &GuideBook) -> bool {
-    shelf::marks(app, deck).on_file(&guide_book::for_export(book, guide_book::kept))
+    shelf::marks(app, deck).on_export(&guide_book::for_export(book, guide_book::kept))
 }
 
 /// The guide of `deck` made into `kind` and offered to be kept (`deliverBook` and its like), unless something is being made.
@@ -674,7 +674,7 @@ pub fn deliver(app: &mut App, deck: &str, kind: Kind, marks: bool) {
         app.note(unmade(what));
         return;
     };
-    goods.notes = goods.notes.for_file(marks);
+    goods.notes = goods.notes.for_export(marks);
     begin(app, what, goods, move |goods| {
         Making::of(goods).file(kind).unwrap_or_else(|| Made::Failed(unmade(what).into()))
     });

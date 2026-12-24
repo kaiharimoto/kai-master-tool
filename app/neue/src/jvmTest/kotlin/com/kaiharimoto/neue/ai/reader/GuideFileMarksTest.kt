@@ -72,6 +72,8 @@ class GuideFileMarksTest {
     @Test fun aGuideWithSomeSaysNothingOfThemUnlessAsked() = with { h ->
         h.ai.files.write(BookNotes.path(id), BookNotes.write(notes))
         assertTrue(AiDocs.hasMarks(h, id, plain))
+        // A chapter of Heavy Swarm's never leaves the app: there is nothing to ask of it.
+        assertFalse(AiDocs.hasMarks(h, id, plain.copy(chapters = plain.chapters.map { it.copy(id = "swarm-progress") })))
         for (book in listOf(plain, designed)) {
             // As one with no marks at all, so neither a word of a note nor a highlight's bar can be in it.
             val pdf = AiDocs.bookBytes(h, book)
@@ -80,7 +82,12 @@ class GuideFileMarksTest {
             assertEquals(page, AiDocs.bookPage(h, id, book, null, false))
             assertFalse("Zanzibar" in page)
             assertFalse(pdf.contentEquals(AiDocs.bookFile(h, id, book, null, true)))
-            assertTrue("Zanzibar" in AiDocs.bookPage(h, id, book, null, true))
+            val asked = AiDocs.bookPage(h, id, book, null, true)
+            assertTrue("Zanzibar" in asked)
+            // What was ticked is not what was asked for.
+            h.ai.files.write(BookNotes.path(id), BookNotes.write(notes.remove("c")))
+            assertEquals(asked, AiDocs.bookPage(h, id, book, null, true))
+            h.ai.files.write(BookNotes.path(id), BookNotes.write(notes))
         }
     }
 

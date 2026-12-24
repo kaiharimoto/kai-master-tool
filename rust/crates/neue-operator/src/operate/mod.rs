@@ -4,8 +4,6 @@
 //! In front of each, in this order: the answer it had before, when it was asked before under the same id; the target lock
 //! ([`Center::lock_handing_over`]); then the tool's own refusals, the 30-day law ([`law`]) among them. A call that acts is
 //! written in the app's log before it does, by its tool and what it was asked, and in the operator's own once it has ended.
-//!
-//! The harness lab is not here yet, and is not served.
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
@@ -37,6 +35,7 @@ use crate::window::Late;
 use crate::words::take;
 
 mod crew;
+mod lab;
 pub mod law;
 mod prefs;
 mod say;
@@ -70,6 +69,7 @@ pub fn served() -> Vec<ToolSpec> {
         names::AI_SAY,
         names::UPDATE,
         names::RESTART,
+        names::LAB,
     ];
     names::operate().into_iter().filter(|t| here.contains(&t.name.as_str())).collect()
 }
@@ -216,6 +216,7 @@ impl Center {
             names::AI_SAY => self.say(input),
             names::UPDATE => self.update(input),
             names::RESTART => self.restart(input),
+            names::LAB => self.lab(input),
             _ => Err(format!("No operate tool named {name}")),
         }
     }

@@ -803,6 +803,26 @@ fn a_crews_write_is_kept_or_undone_once_and_only_when_it_may_be() {
     }
 }
 
+/// The lab's door opens on the lab's own words, its reads and its stop held by nothing.
+#[test]
+fn the_labs_door_is_open_to_a_look_and_held_by_the_lock_for_the_rest() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    assert!(h.ok(names::LAB, r#"{"op":"status"}"#).contains("kai has not allowed trials"));
+    assert!(h.no(names::LAB, r#"{"op":"pick","trial":"paper"}"#).starts_with("No op pick"));
+    let variant = r#"{"op":"write_variant","text":"{\"id\":\"short\",\"why\":\"A shorter brief.\"}"}"#;
+    h.ai_says(1, "It is done, and here is why.");
+    assert_eq!(h.ok(names::LAB, r#"{"op":"trials"}"#), "No trials yet.");
+    assert_eq!(h.ok(names::LAB, r#"{"op":"stop"}"#), "Nothing of the lab is running.");
+    let before = stored(&h);
+    let why = h.no(names::LAB, variant);
+    assert!(why.starts_with("[refused_lock]") && before == stored(&h), "{why}");
+    // It was read with the refusal, and the next goes through to the lab, which has nothing to run a trial with here
+    // (`ai_lab.rs` in neue-pages has what it does where it has).
+    assert_eq!(h.no(names::LAB, variant), "Not kept: No trial can be run here yet.");
+    assert!(!h.host.app.settings().lab.allowed);
+}
+
 /// A call of each tool that acts, and one that only looks or narrows.
 const ACTS: [(&str, &str); 5] = [
     (names::ACTION, r#"{"action":"TOGGLE_KEYS"}"#),
