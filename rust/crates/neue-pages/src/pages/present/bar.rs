@@ -9,7 +9,7 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 
 use super::menus::{self, key_of, named_or};
-use super::{Start, cards, review};
+use super::{Start, cards, review, with_ai};
 use crate::parts::{self, Writing};
 use crate::present::actions;
 use crate::present::holder::Presentations;
@@ -161,10 +161,7 @@ impl Tool {
             Tool::Picture => super::ask_picture(app, super::Picks::New),
             Tool::Card => cards::open(app, &cards::For::New),
             Tool::Check => review::open(app),
-            Tool::Build => {
-                let what = format!("Building a presentation with {}", app.assistant());
-                app.missing(&what);
-            }
+            Tool::Build => with_ai::build(app),
             Tool::Slide | Tool::Shape | Tool::Insert | Tool::Module | Tool::Style => {
                 app.menu = self.menu(app, at);
             }

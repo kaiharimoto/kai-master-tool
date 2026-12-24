@@ -11,17 +11,14 @@ code or its test is there, not that I saw it work. Faults have [their own list](
 
 ## Open: nobody has it, or nobody has said so
 
-Most serious first, by the numbers they were first given. Closed since: 1, 3, 5, 6, 9, 11, 14, 16, 17, 20
-and 21. On 24 December the lead gave 2 and 4 to `rust-work/r62-book`, 7 and 8 to `hunt/duel`, 10 to `review/c`, and 19 to
+Most serious first, by the numbers they were first given. Closed since: 1 to 6, 9, 10, 11, 14, 16, 17, 20 and 21.
+On 24 December the lead gave 7 and 8 to `hunt/duel`, 13 to `hunt/platform`, 12 to `rust-work/r64b-studying` and 19 to
 `rust-work/r67c`.
 
 | | What | Said in | What it would take | Week? |
 | --- | --- | --- | --- | --- |
-| 2 | **Ai in a room of the Lounge**: its seat, its talk and the host's switch. R7.10c left it to R7.3f, and R7.3f joined without it. `neue-pages/src/lounge/lobby.rs` says it is not here, and so does *Ai at the tables* in Settings. Kotlin's `LoungeAiPlayers.kt` and `LoungeTableAi.kt` are named by no Rust file. | R7.10c, "Left for later" | Middling. The turn (`RoomAiTurn`) and Ai's player are ported; the join and its red team are not | Yes, said |
-| 4 | **Reading a player's conversation** after a match of Ai against Ai. `neue-pages/src/pages/duel/match_bar.rs:158` says it is not here. REMAINING gives it to R7.10d and R7.3f, and both are done. | REMAINING, the table of words | Small: a page that shows a kept conversation, which the panel already draws | Yes, said |
 | 7 | **Duels save on the window's own thread**, the whole log at each move: 11 ms at 1,000 entries (`neue-pages/src/pages/duel/duels.rs` `save`; B203's second half). R7.3c wanted it measured before R8. | R7.3c, "Differences" | Small to middling: written on a thread, the newest last, and owed as the app closes | Yes |
 | 8 | **Searching the pool holds the window** for 45 to 58 ms (B515's second half), more on a phone. | `handoff/hunt-platform.md` | Middling: the search on a thread of its own | Yes |
-| 10 | **Whole crews played by both languages with equal logs.** `:neue`'s tests need no Android SDK any more, which was the reason given. | R6.7d; `handoff/rust-work-r64b-studying.md` | Middling: a fixture written by Kotlin, as `fixtures/study/` was | Yes |
 | 12 | *Drawing* and *Memory at rest* in Settings say they are not here, and have nothing to choose. R8 is to take the two rows away. | R7.1b; REMAINING | Minutes: `neue-pages/src/pages/settings/rows.rs:659-668` and its list | Yes |
 | 13 | Windows does not tell the app that it is shutting down, so the next start may say the last one never closed, and the record of crashes counts one. | R7.14 | Small: a hidden window that hears the end of the session, tried on Windows | Yes, said, or the week's "no crash" row misleads |
 | 15 | A picture dragged in from a web browser as a link is not taken for a card's own art. Kotlin takes it (`Pictures.jvm.kt`). | R7.2a | Not possible yet: the window's library (winit 0.30) hands on files alone, on every system. Copied and pasted, or saved and dropped, it is taken | Yes |
@@ -40,25 +37,14 @@ and 21. On 24 December the lead gave 2 and 4 to `rust-work/r62-book`, 7 and 8 to
 
 ## Being built
 
-| What | Said in | Whose | Week? |
-| --- | --- | --- | --- |
-| Claude at the desk: operating, the tunnel, updates, *Keep Neue running*, *Start when you log in* | R6.8b | `rust-work/r68a` (`ff2cd5117`), written | No: R8's row 2 |
-| `tell_claude`, and turns between Claude and Ai. **Not begun**: its note says a part of `neue-app` moves to a crate of its own first | R6.8b | `rust-work/r68a` | Yes, said |
-| The ladder's section, `duel_ladder`, `value_propose`, the playbook's series, a crew against one | REMAINING | `rust-work/r713` (`5ecf23fdd`), written | Yes |
-| Speaking, talk mode, a spoken command, seminars recorded, learnt from and written out; the Data folder on Android | R7.12, R7.8c, R7.1b | `rust-work/r712` (`b699ae275`), written | Yes, said |
-| A course studied, its exam, copy and replays | R7.8c | `rust-work/r76b` (`e188300e2`), read by critic A | Yes, said |
-| The lab from its window, two books side by side, and a stale number worked out again (`recheckGuide`). **To mind as it joins:** its note says nothing brings the guide into a conversation yet, and `neue-pages/src/tools/told.rs` does since, so that is where `recheck::read` belongs | R6.7e, R7.8c, `handoff/rust-work-r73f.md` | `rust-work/r710a-sync` (`f7cbf0ddb`), after a no and its mends | Yes |
-| Present built and restyled by Ai, a card's effect written | R7.5, R7.7b, R7.8g | `rust-work/r67c` (`3a503f9c2`), written | Yes, said |
-| A writing pass over the guide, Shootout's interview and sessions, the reading of the deck, the hands judged again | R7.4c, R7.9a, R7.8g | `improve/a` (`c9e30d0a6`); the pass and what Shootout asks are on the base | Yes, said |
-| Ai's face in the bar, the panel and the log's head, its mark, Chessy's ways in and her rows in Settings, the setup's steps | R7.8b, `handoff/rust-work-r73f.md` | `usability/practice` (`da9f98fe1`), written | Yes, said |
-| Ai answering on a phone and a tablet, Sleep there, work out of sight; Android's day picker | R7.8d, R7.2b | `rust-work/r67b-apps` (`6d10ee589`), written | Not day 5 without it, if Ai is to be tried there |
-| The brain and the reader from the World's Library, one more copy on the same hands, a deck profile from the reader, an agent of Ai's own code, a key for a seat; the test that lists each "not in this version yet" (`not_here_yet.rs`) | R7.6c, R7.13, R7.9a | `review/c` (`d62ecf406`), written | Yes |
-| The door to the real folder, the switch's identity and names, `REQUEST_INSTALL_PACKAGES`, the sign-in's address, the preview's wall in sync | R5, R7.10b, R7.10d, R8 | `release-prep/installs` (`175815423`) | No |
-| The list of stores as the app is now, 7 and 6 rows left in place of 14 and 25, and the round trip of each | R2, R4, R8's step 2 | `rust-work/r62-book` (`8888591d1`) | No |
-| A package's numbers in targets and presets (`neue-pages/src/tools/code.rs`) | Found here | `rust-work/r62-book`, whose copy says it no more | Yes |
+Nearly all of what stood here on the afternoon of 24 December has joined: the operator both ways, the ladder, speaking and seminars, a
+course studied and its exam, the lab, presentations built with Ai, its face, Ai on a phone, the door to the real folder, the round
+trip of every store. What is left:
 
-When these are in, "not in this version yet" is left in the Lounge (2), a player's conversation (4), the two rows (12), and in the
-fallbacks of a window with no model, which the app itself never shows.
+| What | Whose | Week? |
+| --- | --- | --- |
+| The last places that say "not in this version yet", the two rows of Settings with them (12), and speaking at the duel's table | `rust-work/r64b-studying` | Yes, said |
+| The first setup's step for the Lounge | `usability/practice` | Yes, said |
 
 ## Decided
 
@@ -126,6 +112,7 @@ fallbacks of a window with no model, which the app itself never shows.
 | R7.9a: its pictures not compared | `neue-pages/tests/reader_shots.rs`, 68 of 71 |
 | R7.10b: Drive, *Review copies*, a guide's art and home page | R7.10d; `neue-pages/src/sync/art.rs`, `neue-pages/src/reader/recovered.rs` |
 | R7.14: Android could not share the diagnostics | `neue-pages/src/diagnostics.rs:76`, `neue-android/src/asks.rs:226`; no device has done it |
+| R6.7d: whole crews played by both languages with equal logs | `neue-runs/src/crews_played_tests.rs`, `fixtures/crews/`; it found B751 and B752 |
 | Newcomers: nothing kept for a new account on Linux; no word where there is no file chooser; Tab under the setup | `f5e0a25cf`; `neue-host/src/system.rs:387`; `neue-pages/tests/tabbing.rs` |
 
 ## What kai alone can do

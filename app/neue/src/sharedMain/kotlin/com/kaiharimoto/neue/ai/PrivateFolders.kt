@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.crew.Routes
+import com.kaiharimoto.mastertool.core.ai.crew.Schedules
+import com.kaiharimoto.neue.ai.crew.CrewSchedules
+import com.kaiharimoto.neue.remote.RemoteDesk
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -120,6 +124,12 @@ object CliRun {
     /** Where the CLIs ran until 1.0.98: inside Ai's folder, the last launch's token in a plain file. */
     const val OLD_FOLDER = "ai/run"
 
+    /**
+     * What the app itself keeps there since, by its path in Ai's folder: which desk this is, what the person said yes to on it,
+     * and what they last chose and saw. Deleted with the rest, a schedule would never run again.
+     */
+    val KEPT_IN_RUN = listOf(CrewSchedules.DESK_FILE, Schedules.CONFIRMED_PATH, RemoteDesk.LAST_MINUTES, Routes.SEEN_PATH)
+
     private val swept = AtomicBoolean(false)
 
     /** The working folder under [data]; the first time in a launch, [prepare]d. */
@@ -128,10 +138,14 @@ object CliRun {
 
     /**
      * The working folder made its owner's alone and emptied of what a crash left (a dead token, old instructions;
-     * nothing else belongs there), and the pre-1.0.99 folder in Ai's folder deleted. Run before any turn starts.
+     * nothing else belongs there), and what the CLIs left in the pre-1.0.99 folder in Ai's folder deleted. Run before any
+     * turn starts.
      */
     fun prepare(data: File): File {
-        File(data, OLD_FOLDER).deleteRecursively()
+        val old = File(data, OLD_FOLDER)
+        old.listFiles()?.filter { "run/${it.name}" !in KEPT_IN_RUN }?.forEach { it.deleteRecursively() }
+        // Only when nothing is left in it.
+        old.delete()
         val dir = File(data, FOLDER)
         dir.mkdirs()
         OwnerOnly.apply(dir)
