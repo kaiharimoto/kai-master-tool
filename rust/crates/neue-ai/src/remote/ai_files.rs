@@ -61,6 +61,22 @@ impl Files for AiFiles {
         self.0.list(&Self::at(folder)).unwrap_or_default()
     }
 
+    fn remove_folder(&self, folder: &str) {
+        if let Ok(path) = self.0.file_path(&Self::at(folder)) {
+            let _ = std::fs::remove_dir_all(path);
+        }
+    }
+
+    fn is_folder(&self, folder: &str) -> bool {
+        self.0.file_path(&Self::at(folder)).is_ok_and(|path| path.is_dir())
+    }
+
+    fn append_line(&self, path: &str, line: &str) -> Result<(), String> {
+        let at = Self::at(path);
+        self.folder(&at)?;
+        self.0.append_line(&at, line.as_bytes()).map_err(unwritten)
+    }
+
     fn append(&self, path: &str, line: &str) -> Result<(), String> {
         let at = Self::at(path);
         self.folder(&at)?;

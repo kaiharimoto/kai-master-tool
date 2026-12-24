@@ -1101,8 +1101,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done: Vec<ToolResult> = batch.iter().map(|call| self.run_one(tools, call)).collect();\n                for result in done {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
-        to: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                    let result = self.run_one(tools, call);\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
+        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done = match batch.as_slice() {\n                    [call] => vec![tools.run(call)],\n                    calls => tools.run_together(calls),\n                };\n                for result in batch.iter().zip(done).map(|(call, done)| self.held(call, done)) {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
+        to: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                    let result = self.held(call, tools.run(call));\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
         what: "each call of a run said and run before the next is said",
     },
     Mutant {

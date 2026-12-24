@@ -24,6 +24,9 @@ final class Rust {
     /** The app's version and the device in a line, for every crash after. */
     static native void started(String version, String system);
 
+    /** Who shuts the person's keys away ({@link Keys}), for Rust to ask on any thread. */
+    static native void keys(Class<?> keys);
+
     /** Whether the walk may read what the device's log says of the page and the keys: a debug build alone. */
     static native void watched(boolean debuggable);
 
