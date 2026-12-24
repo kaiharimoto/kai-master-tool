@@ -541,6 +541,8 @@ impl Shell {
                 outcome.redraw |= crate::ai::joined::hear(app);
                 outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
+                // Pictures come whatever page is on show.
+                outcome.redraw |= crate::art_library::hear(app, time);
                 outcome.redraw |= crate::study::hear(app);
                 outcome.redraw |= crate::lab::hear(app);
                 outcome.redraw |= crate::playbook_series::hear(app);

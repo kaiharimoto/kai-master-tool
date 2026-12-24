@@ -541,14 +541,6 @@ impl Duels {
             && self.game.as_ref().is_some_and(|g| !g.state.solo)
     }
 
-    /// `aiEngaged`: the seat the search holds, whose hand is its own, while it takes that seat's turns.
-    pub(crate) fn searched_seat(&self, app: &App) -> Option<i32> {
-        let settings = app.settings();
-        let sits = settings.ai.enabled && settings.duel.ai_plays && settings.duel.ai_player == SEARCH;
-        let two = self.game.as_ref().is_some_and(|g| !g.state.solo);
-        (sits && two && !self.networked()).then_some(settings.duel.ai_seat)
-    }
-
     /// `poke(force)`: the table changed. Where something may wait on the seat and the search is not at it already, it is cued.
     pub(super) fn poke_the_search(&mut self, app: &mut App, force: bool) {
         if !self.search_on(app, force) {

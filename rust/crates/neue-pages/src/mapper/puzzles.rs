@@ -105,7 +105,7 @@ pub fn save_refusal(app: &App) -> Option<String> {
         return Some("An Ai vs Ai match is on the table.".to_string());
     }
     let seat = game.state.active;
-    if duels.replay.is_none() && duels.searched_seat(app) == Some(seat) {
+    if duels.replay.is_none() && duels.ai_engaged(app) == Some(seat) {
         return Some(format!("It is {}'s turn, and its hand is its own.", app.settings().ai.name));
     }
     if knows(app, duels) == brief::SELF && !duels.viewers(app).contains(&seat) {

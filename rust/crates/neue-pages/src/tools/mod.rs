@@ -18,12 +18,14 @@ mod decks;
 mod duel;
 mod duel_words;
 mod edits;
+mod effects;
 pub(crate) mod files;
 mod guide;
 pub mod held;
 pub mod helpers;
 pub(crate) mod learn;
 mod mapper;
+mod matches;
 pub(crate) mod measure;
 mod memory;
 mod meta;
@@ -34,12 +36,14 @@ mod past;
 mod policy;
 mod predict;
 mod prep;
+mod present;
 mod roles;
 mod rulings;
 mod seminars;
 mod settings;
 mod shootout;
 pub(crate) mod told;
+mod training;
 mod usage;
 mod webs;
 mod world;
@@ -47,7 +51,7 @@ mod world_app;
 pub(crate) mod wrote;
 
 pub(crate) use decks::{follow, print, stored};
-pub use edits::{Decided, apply_proposal};
+pub use edits::apply_proposal;
 pub(crate) use files::{carry_learning, delete, forget_deck};
 pub(crate) use files::{known as known_file, read as read_file, soul, soul_of, unread, write as write_file};
 pub(crate) use guide::stats;
@@ -124,6 +128,8 @@ pub enum Reply {
     Asks(Asked, Then),
     /// It is not done yet: asked again each time the window is woken.
     Waits(Waits<Reply>),
+    /// Effects offered by an agent of a crew, whose profile says what comes of it.
+    Offers(Box<effects::Offering>),
 }
 
 impl From<Answer> for Reply {
@@ -262,6 +268,8 @@ pub struct Talk {
     pub todos: Vec<String>,
     /// `express`: a face Ai chose to show, by its name, and for how many seconds.
     pub face: Option<(String, i32)>,
+    /// `spent`: the tokens the conversation has used so far, by which an effects session tells what each card cost.
+    pub spent: neue_core::ai::chat::Usage,
     /// `served`: the connection that answered last, by its id, and the model its provider said it was.
     pub served: Option<(String, String)>,
     /// `consultsInRun`: how many advisors this answer asked for: none again as a run begins.
@@ -637,6 +645,10 @@ impl Held for Host {
             Box::new(brains::Brains),
             Box::new(world::WorldTools),
             Box::new(mapper::MapperTools),
+            Box::new(matches::MatchTools),
+            Box::new(present::PresentTools),
+            Box::new(training::TrainingTools),
+            Box::new(effects::EffectsTools),
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
             Box::new(roles::Roles),
@@ -815,6 +827,9 @@ impl Host {
                 Step::Replied(Reply::Threw(why)) if judged.caller.lab => {
                     let words = format!("The app failed running {}: {why}", judged.call.name);
                     Step::Over(Answer { summary: "Failed".into(), ..Answer::fail(words) })
+                }
+                Step::Replied(Reply::Offers(offering)) => {
+                    guarded(app, |app| Step::Replied(effects::under_profile(self, app, *offering)))
                 }
                 Step::Replied(Reply::Threw(why)) => {
                     Step::Over(Answer::fail(format!("{} failed: {why}", judged.call.name)))

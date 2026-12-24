@@ -229,7 +229,7 @@ pub(crate) fn entries(app: &App, deck: &str) -> Vec<String> {
     if b.deck_id.as_deref() == Some(deck) && !proofs.is_empty() {
         let library = proofs.iter().any(|p| p.proofs.iter().any(|x| !x.library.is_empty())).then(|| {
             let codes: Vec<i32> = b.deck.main.iter().chain(&b.deck.extra).map(|c| c.0).collect();
-            effects::kit(app.folder.as_ref(), &b.cards).library(&codes)
+            effects::trust(app.folder.as_ref(), &b.cards).library(&codes)
         });
         let print = super::decks::print(&b.cards, &b.deck);
         let marked = ledger::stale_against(&proofs, &print, library.as_deref(), &[ledger::fingerprint_v1(&b.deck)]);

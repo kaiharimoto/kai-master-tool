@@ -87,7 +87,7 @@ const OWN: [&str; 73] = [
     "The table does not stand still.",
     "The search could not be asked: {}",
     "It does not read.",
-    "Its source has changed since it was compiled, which this version does not do yet.",
+    "Its source has changed since it was compiled.",
     "a guest's hello",
     "it ended without a word",
     "no thread could be started: {}",

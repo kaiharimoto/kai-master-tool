@@ -359,9 +359,9 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     // A match's log is read, not written: no box to type in, and nothing to do with a line of it.
     let watching = v.duels.spectating();
     let opens = ActionStyle { opens: true, ..ActionStyle::default() };
-    // Combos are played at the person's own table, never into a match being watched.
+    // Combos are played at the person's own table, never into a match being watched; and a friend in a browser has none.
     let mut ends = Vec::new();
-    ends.extend((!watching).then(|| action(kit, COMBOS, "Combos", opens, None)));
+    ends.extend((!watching && !v.app.guest).then(|| action(kit, COMBOS, "Combos", opens, None)));
     ends.extend(hands::enabled(v.app).then(|| badge(kit, v.app, BADGE)));
     let head = Node::row(
         kit.px(6.0),

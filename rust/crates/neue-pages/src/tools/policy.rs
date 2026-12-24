@@ -30,6 +30,7 @@ use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
 use super::{Answer, Caller, Host, Step, Within, banlist, world};
 use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
+use crate::present::holder::Presentations;
 use crate::shell::{App, PageId};
 use crate::webs::Webs;
 use crate::world::Worlds;
@@ -73,7 +74,7 @@ struct About {
     targets: Option<Vec<String>>,
     deck: Option<String>,
     name: String,
-    place: [Option<String>; 2],
+    place: [Option<String>; 3],
 }
 
 /// A call, with what the policy found of it.
@@ -499,8 +500,12 @@ impl Host {
         };
         let world = app.held::<Worlds>().and_then(|w| Some(w.open.as_ref()?.id.clone()));
         let duel = app.held::<Duels>().and_then(|d| Some(d.game.as_ref()?.header.id.clone()));
-        // A presentation is open once Present is here (R7.12).
-        let place = [world.filter(|_| on(scope_targets::WORLD)), duel.filter(|_| on(scope_targets::DUEL))];
+        let shown = app.held::<Presentations>().and_then(|p| Some(p.open()?.id.clone()));
+        let place = [
+            world.filter(|_| on(scope_targets::WORLD)),
+            duel.filter(|_| on(scope_targets::DUEL)),
+            shown.filter(|_| on(scope_targets::PRESENT)),
+        ];
         About { targets, deck: app.builder.deck_id.clone(), name: app.builder.name.clone(), place }
     }
 
@@ -617,27 +622,29 @@ impl Host {
             None
         };
         let knowledge = taint::KNOWLEDGE_READS.contains(&name).then_some(Read::Knowledge);
-        if let Some(agent) = j.agent() {
-            for read in read.iter().chain(&knowledge) {
-                self.crews.read(&agent.crew, &agent.task, read).map_err(unkept)?;
-            }
-            if !answer.is_error && !j.before.is_empty() {
-                let by = Wrote::Agent(agent);
-                self.crews.wrote(app, by, name, &answer.summary, &j.before, j.book.as_ref()).map_err(undone)?;
-            }
-        } else if let Some(root) = &j.root {
-            // What Claude's own call reads goes to Claude, never into the panel's conversation.
-            if j.caller.operator.is_none() {
-                for read in read.iter().chain(&knowledge) {
-                    self.crews.read(root, crew_log::ROOT, read).map_err(unkept)?;
-                }
-            }
-            if !answer.is_error && !j.before.is_empty() {
-                let by = Wrote::Root(root);
-                self.crews.wrote(app, by, name, &answer.summary, &j.before, j.book.as_ref()).map_err(undone)?;
+        let (by, crew, task) = match (j.agent(), &j.root) {
+            (Some(agent), _) => (Wrote::Agent(agent), agent.crew.as_str(), agent.task.as_str()),
+            (None, Some(root)) => (Wrote::Root(root), root.as_str(), crew_log::ROOT),
+            (None, None) => return Ok(()),
+        };
+        // What Claude's own call reads goes to Claude, never into the panel's conversation.
+        let into = j.agent().is_some() || j.caller.operator.is_none();
+        let mut reads = read.iter().chain(&knowledge).filter(|_| into);
+        let unread = reads.find_map(|read| self.crews.read(crew, task, read).err());
+        if answer.is_error || j.before.is_empty() {
+            return unread.map_or(Ok(()), |why| Err(unkept(why)));
+        }
+        // What was written is put in the review all the same, or nobody could take it back.
+        let (summary, before, book) = (&answer.summary, &j.before, j.book.as_ref());
+        match unread {
+            None => self.crews.wrote(app, by, name, summary, before, book).map_err(undone),
+            Some(why) => {
+                self.crews.wrote_unsure(app, by, name, summary, before, book).map_err(undone)?;
+                Err(format!(
+                    "{name} was done, and waits in the swarm's review for the person, but what it read could not be written down, so it is not given here: {why} Say so in your report."
+                ))
             }
         }
-        Ok(())
     }
 
     // ---- what a call touches ---------------------------------------------------------------------------------------
@@ -746,7 +753,7 @@ pub(super) fn held_now(on: &AiConnection, prefs: &AiPrefs) -> AiConnection {
     now.map_or_else(|| on.clone(), |now| limited(on.clone(), &now.ceiling))
 }
 
-/// `scope()`: the memory scope now: the open deck's, its web's, or the web on show.
+/// `scope()`: the memory scope now: the open deck's, its web's, or the web on show; on Present, the deck the open talk is of.
 pub(crate) fn scope(app: &mut App) -> Option<MemoryScope> {
     let page = app.page();
     // On Prep, the web in view is the event's field.
@@ -755,10 +762,16 @@ pub(crate) fn scope(app: &mut App) -> Option<MemoryScope> {
     } else {
         None
     };
+    let open = app.held::<Presentations>().filter(|_| page == PageId::Present).and_then(Presentations::open);
+    let told = open.and_then(|p| p.deck.as_ref()).and_then(|deck| Some((deck.deck_id.clone()?, deck.name.clone())));
     app.with(|webs: &mut Webs, app| {
         let web = field.or_else(|| webs.selected().map(|w| w.id.clone()));
         let builder = &app.builder;
-        memory_scope::of(page_name(page), builder.deck_id.as_deref(), &builder.name, web.as_deref(), webs.library())
+        let (deck, name) = match &told {
+            Some((deck, name)) => (Some(deck.as_str()), name.as_str()),
+            None => (builder.deck_id.as_deref(), builder.name.as_str()),
+        };
+        memory_scope::of(page_name(page), deck, name, web.as_deref(), webs.library())
     })
 }
 

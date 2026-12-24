@@ -785,6 +785,8 @@ fn hosted(
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
     let runs = if own {
         keep_match(&mut host, proxy);
+        // Every card's original, in the preview's own folder.
+        host.opens_art(Arc::new(ways::Originals));
         reaching_out(&mut host.app, proxy, secrets.as_ref())
     } else {
         None
@@ -854,6 +856,8 @@ fn reaching_out(
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
+    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     sounding(app);
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.

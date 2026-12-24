@@ -220,7 +220,7 @@ pub struct AiState {
     /// What came of each Apply pressed while the app is open, by its proposal.
     pub(super) applied: HashMap<String, String>,
     /// The proposals made on the builder while the app is open, whether or not their book took it.
-    pub(super) made: HashSet<String>,
+    pub(crate) made: HashSet<String>,
     /// What the games since say of the proposals applied, by the proposal.
     pub(super) since: HashMap<String, String>,
     /// The tokens the conversation is, counted once for as many turns as it has.
@@ -230,6 +230,8 @@ pub struct AiState {
     pub(super) in_world: InWorld,
     /// The lesson under way, when the conversation on screen is one.
     pub(super) lesson: Option<Lesson>,
+    /// The lesson that Finish asked for its report, until that answer is done (`wrapping`): its conversation.
+    pub(super) wrapping: Option<String>,
     /// The box for the key a video needed, under the answer (`videoKeyAsked`).
     pub(super) video: Option<Card>,
     /// The setup, and whether the panel shows it in the conversation's place.
@@ -610,13 +612,27 @@ impl AiState {
         deck: Option<(String, String)>,
         words: &str,
     ) -> Option<String> {
+        self.opens_against(app, mode, deck, None, words)
+    }
+
+    /// The same about a deck and the matchup `against` another, each by its id and its name.
+    pub(super) fn opens_against(
+        &mut self,
+        app: &mut App,
+        mode: &str,
+        deck: Option<(String, String)>,
+        against: Option<(String, String)>,
+        words: &str,
+    ) -> Option<String> {
         let connection = app.settings().ai.connection()?.id.clone();
         self.stop();
         self.demo = None;
         (self.history_open, self.wizard_open, self.groups_shown) = (false, false, false);
         self.todos = Vec::new();
         let (deck_id, deck_name) = deck.unzip();
-        let session = AiSession { mode: mode.to_string(), deck_id, deck_name, ..begun(&connection, now()) };
+        let (against_id, against_name) = against.unzip();
+        let of = AiSession { deck_id, deck_name, against_id, against_name, ..begun(&connection, now()) };
+        let session = AiSession { mode: mode.to_string(), ..of };
         let id = session.id.clone();
         // It is begun with the name it has now.
         self.renamed = None;

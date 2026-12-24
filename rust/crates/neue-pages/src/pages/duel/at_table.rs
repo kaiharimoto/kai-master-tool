@@ -149,7 +149,7 @@ impl Duels {
     }
 
     /// `aiEngaged`: the seat Ai sits at, which is not the person's to look out of: it takes its turns, or is spoken to here.
-    pub(super) fn ai_engaged(&self, app: &App) -> Option<i32> {
+    pub(crate) fn ai_engaged(&self, app: &App) -> Option<i32> {
         let two = self.game.as_ref().is_some_and(|g| !g.state.solo);
         let sits = self.ai_at_table(app) && two && self.ai.session.is_some();
         self.ais_turns(app).or(sits.then_some(app.settings().duel.ai_seat))

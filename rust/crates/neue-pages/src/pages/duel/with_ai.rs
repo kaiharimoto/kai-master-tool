@@ -80,10 +80,10 @@ impl WithAi {
 pub(crate) struct Line {
     steps: Vec<(String, Vec<DuelAction>)>,
     seat: i32,
-    /// The duel it was checked on, and what the table then was to others: it is played there alone.
-    of: (String, Option<Role>),
     /// Whose eyes read back what each step did.
     viewer: Option<i32>,
+    /// The duel it was checked on, and who holds its table: it is played there alone (B434).
+    on: (String, Option<Role>),
     /// How many are played, and what each did.
     pub done: usize,
     said: Vec<String>,
@@ -215,8 +215,8 @@ impl Duels {
             let words = "a player does not do that to a card they cannot see.";
             return Ok(Err(format!("Nothing was played. {why}: {words}")));
         }
-        let of = (g.header.id.clone(), self.net.role);
-        Ok(Ok(Line { steps: plan.steps, seat, of, viewer, done: 0, said: Vec::new() }))
+        let on = (g.header.id.clone(), self.net.role);
+        Ok(Ok(Line { steps: plan.steps, seat, viewer, on, done: 0, said: Vec::new() }))
     }
 
     /// The next step of a line, each its own step of undo; what came of the line when that was its last, or it stopped.
@@ -228,12 +228,10 @@ impl Duels {
         if self.ai.stop {
             return Ok(Some(line.report(format!("Stopped by the person after {done} of {of} steps:"))));
         }
-        // A new duel, a replay or another's table opened between two steps gets none of it.
-        let here = self.game.as_ref().map(|g| g.header.id.as_str()) == Some(line.of.0.as_str());
-        if !here || self.replay.is_some() || self.net.role != line.of.1 {
+        let same = self.game.as_ref().is_some_and(|g| g.header.id == line.on.0);
+        if !same || self.replay.is_some() || self.net.role != line.on.1 {
             return Ok(Some(line.report(format!(
-                "Stopped after {done} of {of} steps: another table was opened meanwhile, and the rest was not played there. \
-                 What was played:"
+                "Stopped after {done} of {of} steps: another table was opened meanwhile, and the rest was not played there. What was played:"
             ))));
         }
         let before = self.game.as_ref().map_or(0, |g| g.cursor);

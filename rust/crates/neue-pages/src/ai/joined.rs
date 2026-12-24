@@ -91,7 +91,13 @@ fn takes(app: &mut App, turned: bool) -> bool {
         ai.todos = todos;
         ai.compacts = compact.map(Compact).or(ai.compacts.take());
         ai.renamed = renamed.or(ai.renamed.take());
-        ai.notice = filled.or(ai.notice.take());
+        if let Some(words) = filled {
+            // Told now, and again as the lesson ends, whose conversation is then no longer on screen.
+            if let Some(lesson) = &mut ai.lesson {
+                lesson.filled = Some(words.clone());
+            }
+            ai.notice = Some(words);
+        }
         let on = ai.asks.as_ref().filter(|ask| ask.of_tool).map(|ask| ask.id);
         match asking {
             Some((id, what)) if on != Some(id) => {

@@ -1164,6 +1164,11 @@ impl Duels {
         self.change_rulings(|rulings| rulings.add(ruling.clone())).map(|()| ruling)
     }
 
+    /// Why the house rulings on the table may not be all there are: their file is there and does not read.
+    pub(crate) fn rulings_held(&self) -> Option<&'static str> {
+        self.unread.contains(&house_rulings::PATH).then_some(HELD)
+    }
+
     /// `forgetRuling(id)`.
     pub fn forget_ruling(&mut self, id: &str) -> bool {
         if !self.rulings.rulings.iter().any(|r| r.id == id) {

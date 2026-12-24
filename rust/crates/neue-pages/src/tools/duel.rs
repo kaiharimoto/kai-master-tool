@@ -581,7 +581,7 @@ fn act(app: &mut App, i: &Object) -> Reply {
     };
     app.go(PageId::Duel, None);
     // A move in a phase gone by: put into the log where it belongs, everything after it folded on top.
-    if let Some(at) = string(i, "at") {
+    if let Some(at) = string(i, "at").filter(|at| !kotlin::is_blank(at)) {
         return duels(app, |d, app| into_the_past(d, app, at, &ops, seat)).into();
     }
     let settings = &app.settings().duel;
@@ -959,7 +959,7 @@ fn ruling(d: &mut Duels, app: &App, i: &Object) -> Said {
         Some("delete") => {
             let Some(id) = string(i, "id") else { return fail("Which ruling? Give its id (list shows them).") };
             if !d.rulings.rulings.iter().any(|r| r.id == id) {
-                return fail(format!("No house ruling {id}."));
+                return fail(d.rulings_held().map_or_else(|| format!("No house ruling {id}."), String::from));
             }
             if !d.forget_ruling(id) {
                 return fail(d.last_unsaid().unwrap_or("The ruling could not be forgotten."));
