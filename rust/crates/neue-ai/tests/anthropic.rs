@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use neue_ai::anthropic::AnthropicBackend;
 use neue_core::ai::advisor;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
-use neue_core::ai::chat::{ChatTurn, Opaque, Part, Role, Usage};
+use neue_core::ai::ai_tools;
+use neue_core::ai::chat::{ChatTurn, Opaque, Part, Role, ToolResult, ToolUse, Usage};
 use neue_core::ai::providers::prices;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
 use neue_core::ai::wire::anthropic;
@@ -214,9 +215,12 @@ fn a_failure_says_what_it_is_and_never_the_key() {
         answer("200 OK", &broke),
         away.to_string(),
     ]);
-    let refused = r#"{"type":"error","error":{"message":"bad [your key]"}}"#;
+    let refused = r#"{"type":"error","error":{"message":"bad [a key, withheld]"}}"#;
     assert_eq!(failure(&at), (format!("Anthropic did not accept the key: 401: {refused}"), true, false));
-    assert_eq!(failure(&at), ("The key cannot use claude-opus-5-5: 403: \"no [your key]\"".to_string(), true, false));
+    assert_eq!(
+        failure(&at),
+        ("The key cannot use claude-opus-5-5: 403: \"no [a key, withheld]\"".to_string(), true, false)
+    );
     let slow = "Anthropic is rate-limiting this key; try again in a moment.";
     assert_eq!(failure(&at), (slow.to_string(), false, true));
     assert_eq!(failure(&at), ("Anthropic answered 529: 529: Unknown".to_string(), false, true));
@@ -224,7 +228,7 @@ fn a_failure_says_what_it_is_and_never_the_key() {
     assert_eq!(failure(&at), (broken.to_string(), false, true));
     let early = "The app could not read Anthropic's answer: 'message_stop' event not yet received.";
     assert_eq!(failure(&at), (early.to_string(), false, false));
-    let unknown = "The app could not read Anthropic's answer: Unknown RawMessageStreamEvent: {type=[your key]}";
+    let unknown = "The app could not read Anthropic's answer: Unknown RawMessageStreamEvent: {type=[a key, withheld]}";
     assert_eq!(failure(&at), (unknown.to_string(), false, false));
     assert_eq!(failure(&at), (format!("Anthropic answered 200: 200: {refused}"), false, false), "of no kind we know");
     assert_eq!(failure(&at), ("Anthropic answered 307: 307: Unknown".to_string(), false, false));
@@ -328,6 +332,18 @@ fn an_answer_another_model_took_over_is_read() {
     }
 }
 
+/// A takeover that does not say who took over: the answer stands, by the model it began with.
+#[test]
+fn a_takeover_that_names_nobody_is_read() {
+    let begins = r#"{"type":"content_block_start","index":1,"content_block":{"type":"fallback"}}"#;
+    let ends = r#"{"type":"content_block_stop","index":1}"#;
+    let body = said(&[START, BLOCK, WORDS, CLOSE, begins, ends, WHY, STOP]);
+    let (at, _asked) = server(vec![answer("200 OK", &body)]);
+    let (all, _) = events_of(&at, &hi());
+    let Some(BackendEvent::Finished { turn: Some(turn), served, .. }) = all.last() else { panic!("{all:?}") };
+    assert_eq!((turn.text().as_str(), served.as_str()), ("Hello", "m-served"));
+}
+
 #[test]
 fn nobody_there_and_nowhere_to_ask() {
     let (said, _, again) = failure("http://127.0.0.1:1");
@@ -395,9 +411,44 @@ fn the_models_are_listed_a_page_at_a_time() {
     assert!(first.starts_with("GET /v1/models HTTP/1.1\r\n") && first.contains(KEY), "{first}");
     let second = asked.recv().expect("asked");
     assert!(second.starts_with("GET /v1/models?after_id=made+a HTTP/1.1\r\n"), "{second}");
-    assert_eq!(one.models(), Err("401: \"[your key]\"".to_string()));
+    assert_eq!(one.models(), Err("401: \"[a key, withheld]\"".to_string()));
     assert!(!format!("{one:?}").contains("key+1"));
     // One that always says there is another is not asked for ever.
     let (at, _asked) = server(vec![page("made-a", true); 60]);
     assert_eq!(backend(&at, &Stop::new()).models().map(|all| all.len()), Ok(50));
+}
+
+/// `everyToolBecomesAnAnthropicToolAndAReplyIsReplayedExactly`.
+#[test]
+fn every_tool_becomes_an_anthropic_tool_and_a_reply_is_replayed_exactly() {
+    let kept = r#"[{"signature":"sig-123","thinking":"hm","type":"thinking"},{"text":"Done.","type":"text"}]"#;
+    let replied = |parts: Vec<Part>| ChatTurn::new(Role::Assistant, parts, 0);
+    let used = ToolUse {
+        id: "toolu_1".to_string(),
+        name: "app_state".to_string(),
+        input: Object::default(),
+        extra: None,
+        extra_from: String::new(),
+    };
+    let result = Part::ToolResult(ToolResult::new("toolu_1", "app_state", "{}"));
+    let opaque = Part::Opaque(Opaque { provider: "anthropic".to_string(), json: kept.to_string() });
+    let history = vec![
+        ChatTurn::user("hi", Some("Page: Builder"), 0, Vec::new()),
+        replied(vec![Part::of_text("Looking."), Part::ToolUse(used)]),
+        ChatTurn::new(Role::User, vec![result], 0),
+        replied(vec![Part::of_text("Done."), opaque]),
+    ];
+    let mut request = TurnRequest::new("system", history, ai_tools::all().to_vec());
+    request.model = "claude-opus-5-5".to_string();
+    request.effort = "medium".to_string();
+    let body = anthropic::request(&request, None).expect("a request").body;
+    let list = |key: &str| match body.get(key) {
+        Some(Element::Array(items)) => items.clone(),
+        other => panic!("{key}: {other:?}"),
+    };
+    assert_eq!(list("tools").len(), ai_tools::all().len());
+    let messages = list("messages");
+    assert_eq!(messages.len(), 4);
+    let replayed = json::to_text(messages[3].as_object().and_then(|m| m.get("content")).expect("its blocks"));
+    assert_eq!(replayed, kept, "thinking and its seal come back as they went out");
 }

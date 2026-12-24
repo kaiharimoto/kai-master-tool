@@ -36,6 +36,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("settings/card_lists.rs", "card_lists"),
     // R6.7b, reaching a model and the web.
     ("ai/web/redirect.rs", "redirect"),
+    ("ai/wire/fallback_blocks.rs", "fallback_blocks"),
     ("ai/wire/anthropic.rs", "anthropic"),
     ("duel/ai/strength.rs", "strength"),
     ("ai/wire/anthropic_stream.rs", "anthropic_stream"),
@@ -1479,6 +1480,38 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R6.7b, an answer another model took over.
+    (
+        "ai/wire/fallback_blocks.rs",
+        "TYPE",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "last",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "sent_back",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "served_by",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    (
+        "ai/wire/fallback_blocks.rs",
+        "plain",
+        "AnthropicStream::finish reads an answer by it, which anthropic-stream asks",
+    ),
+    ("ai/wire/fallback_blocks.rs", "holds", "anthropic::request flags a request by it, which anthropic-request asks"),
+    (
+        "ai/wire/anthropic_models.rs",
+        "status",
+        "anthropic_stream::failed says an error by it, which anthropic-stream asks",
+    ),
     (
         "duel/ai/combos.rs",
         "read",

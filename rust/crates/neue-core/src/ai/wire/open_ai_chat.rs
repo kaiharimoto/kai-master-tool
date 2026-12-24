@@ -734,6 +734,7 @@ impl OpenAiStream {
     }
 }
 
+/// An object's keys but `standard`, in their order.
 fn settled(e: &Element) -> Element {
     match e {
         Element::Primitive { content, is_string: true } => Element::string(whole(content)),
@@ -749,7 +750,6 @@ fn settled(e: &Element) -> Element {
     }
 }
 
-/// An object's keys but `standard`, in their order.
 fn own_keys(o: &Object, standard: &[&str]) -> Object {
     let mut out = Object::default();
     for (k, v) in o.entries() {
