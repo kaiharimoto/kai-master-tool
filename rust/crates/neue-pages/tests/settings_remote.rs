@@ -482,6 +482,7 @@ fn a_phone_pairs_by_a_desks_code_and_waits_off_the_windows_thread() {
     window.click("settings:remote:unpair");
     assert!(says(&window, "Unpaired. Unpair it on the computer too, under Remote."));
     assert!(there(&window, "settings:remote:scan:camera"));
+    assert!(!remote::is_open(&window.hands.app));
 }
 
 #[test]
@@ -600,7 +601,9 @@ fn the_desk_is_followed_from_the_phone() {
     assert_eq!(sent(&mut window, &pocket, "desk:stop:s1").0, stop(""));
 
     held(&pocket.did).clear();
+    assert!(remote::is_open(&window.hands.app));
     window.click("desk:close");
+    assert!(!remote::is_open(&window.hands.app));
     assert_eq!(*held(&pocket.did), ["closed"]);
     assert!(!says(&window, "Waiting for you"));
 }
