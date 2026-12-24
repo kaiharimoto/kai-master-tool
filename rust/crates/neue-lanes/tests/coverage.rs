@@ -3325,6 +3325,8 @@ const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
 /// What is Rust's own, with no Kotlin to be held to: each file, how its test names it, and that test, which asks all it offers
 /// as a lane's runner asks.
 const OWN: &[(&str, &str, &str)] = &[
+    ("ai/helping.rs", "helping", "../neue-core/tests/helping.rs"),
+    ("ai/helping.rs", "Ending", "../neue-core/tests/helping.rs"),
     ("update/download.rs", "download", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Wanted", "../neue-core/tests/download.rs"),
     ("update/download.rs", "Seen", "../neue-core/tests/download.rs"),

@@ -152,6 +152,25 @@ on the panel's composer, and the cards an answer names are words.
 - Kotlin's tests: `FollowEndTest`, `WorldsTest`, `WorldTest`, `AvatarStatusTest`. Lanes written again: `world-boards`,
   `world-status`.
 
+## R6.7g, the tools of Ai's that run a model
+
+It stands on `rust-work/r67c` and `rust-work/r64b-studying`, merged here. **R7.6c is `74b61816f`**, and not this branch's end.
+
+- **The seam.** `neue_core::ai::helping`: `Models` is whoever can reach a model, `Asker` the conversation as it stood, `Ending`
+  the end of a helper's work. The pages reach no network, so `neue_pages::tools::helpers::Helpers` holds an `Arc<dyn Models>`
+  and `neue_ai::helping::Reaching` answers it.
+- **To join it** (whoever opens the window with the run): `host.join(Box::new(Helpers::new(Arc::new(reaching), host.calls())))`.
+  `Reaching` is given how a model is made (`backend`), the keys, the traces. As a run begins, `Talk::consults` goes back to 0;
+  `Talk::video_key_asked` says that the box for a video's key stands under the answer.
+- **How a call goes.** Each helper has a thread; its own tools are asked of the window like a run's, in the name of the agent or
+  the study that asked. A call withdrawn ends the helper, its request and the tool it waits for.
+- **Done**: `delegate`, `consult`, `watch_video`, as they run where no crew does.
+- **Not done**: on the desk a crew answers `delegate` and `consult` (`Crews::delegate`, `Crews::consult` in `neue-ai`): to be put
+  into `Reaching` with the crews (R6.7d). `code_*` and its critic; a hand judged and a deck read (Shootout); the pins of
+  `AiHelpers.kt` and `AiVideo.kt`.
+- **Apart from Kotlin**: a helper runs on the connection its answer began on, and the person's limits are read of that one too.
+  Kotlin runs it on the one chosen now, and reads the limits of the first.
+
 ## Rows for BUGS.md
 
 | No. | What happens | Where | Fixed? |
