@@ -249,7 +249,10 @@ impl Carried<'_> {
         let alt = self.held.alt;
         let monsters = monster_zone(z.kind);
         let on_field = matches!(self.from, Place::Zone(_));
-        let pos = match (on_field && !alt, monsters, alt) {
+        // A Trap from the hand is Set there without Alt, as a right-click sets it; Activate is in its menu.
+        let trap = self.kind == CardKind::Trap && z.kind == ZoneKind::Spell && self.in_pile(PileKind::Hand);
+        let set = alt || trap;
+        let pos = match (on_field && !alt, monsters, set) {
             (true, ..) => None,
             (_, true, true) => Some(CardPosition::FaceDownDef),
             (_, false, true) => Some(CardPosition::FaceDownAtk),
@@ -257,7 +260,7 @@ impl Carried<'_> {
         };
         let how = if on_field {
             None
-        } else if alt {
+        } else if set {
             Some("set")
         } else if monsters {
             let summoned = matches!(self.kind, CardKind::Spell | CardKind::Trap) || self.in_pile(PileKind::Hand);
@@ -270,7 +273,7 @@ impl Carried<'_> {
         let name = zone_words(&z);
         let label = if on_field {
             format!("Move to {name}")
-        } else if alt {
+        } else if set {
             format!("Set in {name}")
         } else if monsters && how == Some("special") {
             format!("Special Summon to {name}")
@@ -282,7 +285,7 @@ impl Carried<'_> {
             format!("Activate in {name}")
         };
         let mut actions = vec![self.moved(Place::Zone(z), pos, how, false)];
-        // A Spell or Trap played face-up onto its zone is activated: a Chain Link too.
+        // A Spell played face-up onto its zone is activated: a Chain Link too.
         if !monsters && how == Some("activate") {
             actions.push(self.link());
         }

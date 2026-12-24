@@ -425,6 +425,20 @@ pub const MUTANTS: &[Mutant] = &[
         "verbs::can_attack(self.s, self.seat, self.uid)",
         "a monster attacking its own player",
     ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "self.kind == CardKind::Trap && z.kind == ZoneKind::Spell",
+        "matches!(self.kind, CardKind::Spell | CardKind::Trap) && z.kind == ZoneKind::Spell",
+        "a Spell Set by carrying it to its row",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "z.kind == ZoneKind::Spell && self.in_pile(PileKind::Hand);",
+        "z.kind == ZoneKind::Spell && !on_field;",
+        "a Trap from the GY Set by carrying it to its row",
+    ),
     // ---- duel-past
     wrong(
         "duel-past",

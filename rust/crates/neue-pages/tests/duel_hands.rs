@@ -4,7 +4,9 @@
 mod common;
 
 use common::table::{Table, onto, zone};
+use neue_core::duel::action::Zone;
 use neue_core::duel::state::{PileKind, ZoneKind};
+use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::desk::{Button, Holding, Input};
 use neue_pages::fingers::FingerPhase;
@@ -493,4 +495,43 @@ fn a_held_pile_is_pointed_at_and_a_held_chain_opens_its_menu() {
     assert_eq!(t.duel().pings().len(), 1);
     t.window.hands.finger(0, FingerPhase::Up, grave);
     assert_eq!(t.duel().strip, None, "and the pile it pointed at stays shut");
+}
+
+/// A Trap carried from the hand to the Spell & Trap row is Set there, as a right-click sets it, and the words in the air say
+/// so: by the mouse, by a finger, and by the keys that pick a card up and put it down. A monster put there is as it was.
+#[test]
+fn a_trap_from_the_hand_is_set_in_the_spell_and_trap_row() {
+    let is_set = |t: &Table, uid: i32| {
+        assert_eq!(t.zone(0, ZoneKind::Spell, 2), Some(uid));
+        assert!(!t.state().card(uid).expect("a card").face_up(), "face-down");
+        assert!(t.state().chain.is_empty(), "and nothing is activated");
+    };
+    let mut t = Table::desk();
+    let (trap, to) = (t.held(0, false, 0), t.at_zone(0, ZoneKind::Spell, 2));
+    t.lift(t.card(trap), to);
+    t.window.hands.lay_out();
+    assert!(t.everything().contains(&"Set in S/T 3".to_string()), "{:?}", t.everything());
+    t.window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    t.still();
+    is_set(&t, trap);
+    // A monster is activated there, as it was.
+    let monster = t.held(0, true, 0);
+    t.carry(t.card(monster), t.at_zone(0, ZoneKind::Spell, 3));
+    assert!(t.state().card(monster).expect("a card").face_up());
+
+    for opened in [Table::tablet, Table::phone] {
+        let mut t = opened();
+        let trap = t.held(0, false, 0);
+        t.slide(t.card(trap), t.at_zone(0, ZoneKind::Spell, 2));
+        is_set(&t, trap);
+    }
+
+    let mut t = Table::desk();
+    let trap = t.held(0, false, 0);
+    t.walk_to(trap);
+    t.key("shift enter");
+    t.walk(|t| t.duel().focus() == Some(FocusSlot::Zone(Zone { seat: 0, kind: ZoneKind::Spell, index: 2 })), "S/T 3");
+    assert!(t.everything().iter().any(|w| w.contains("Enter: Set in S/T 3")), "{:?}", t.everything());
+    t.key("enter");
+    is_set(&t, trap);
 }

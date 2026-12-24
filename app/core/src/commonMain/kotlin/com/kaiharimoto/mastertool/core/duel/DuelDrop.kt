@@ -35,7 +35,8 @@ enum class DeckPart(val label: String) {
  * What letting go of a carried card will do — the same answer the highlight under it shows, because
  * the indicator is the intent: what is drawn while carrying is exactly what the release commits.
  *
- * Over an empty zone the card goes there (Alt sets it); a monster over a monster goes on top of it, the one
+ * Over an empty zone the card goes there (Alt sets it, and a Trap from the hand over a Spell & Trap Zone is Set
+ * without it, as a right-click sets it: kai, 2026-12-24; Activate is in its menu); a monster over a monster goes on top of it, the one
  * there becoming its material (1.0.87), and any other card under it as a material; over a pile it goes onto the
  * pile (a Deck by the third it is over, else Shift the bottom and Alt shuffled in; Alt: banished face-down);
  * over a hand it goes into it at that place; over the chain it is activated where it is.
@@ -92,14 +93,15 @@ object DuelDrop {
                     }
                     else -> {
                         val monsterZone = z.kind == ZoneKind.MONSTER || z.kind == ZoneKind.EMZ
+                        val set = alt || (kind == CardKind.TRAP && z.kind == ZoneKind.SPELL && from is Place.Pile && from.kind == PileKind.HAND)
                         val pos = when {
                             from is Place.Zone && !alt -> null
                             monsterZone -> if (alt) CardPosition.FACE_DOWN_DEF else CardPosition.FACE_UP_ATK
-                            else -> if (alt) CardPosition.FACE_DOWN_ATK else CardPosition.FACE_UP_ATK
+                            else -> if (set) CardPosition.FACE_DOWN_ATK else CardPosition.FACE_UP_ATK
                         }
                         val how = when {
                             from is Place.Zone -> null
-                            alt -> "set"
+                            set -> "set"
                             monsterZone && (kind == CardKind.SPELL || kind == CardKind.TRAP) -> null
                             monsterZone && from is Place.Pile && from.kind == PileKind.HAND -> null
                             monsterZone -> "special"
@@ -109,14 +111,14 @@ object DuelDrop {
                         val name = zoneWords(z)
                         val label = when {
                             from is Place.Zone -> "Move to $name"
-                            alt -> "Set in $name"
+                            set -> "Set in $name"
                             monsterZone && how == "special" -> "Special Summon to $name"
                             monsterZone -> "Summon to $name"
                             how == "pendulum" -> "Place in $name"
                             else -> "Activate in $name"
                         }
-                        // A spell or trap played face-up from the hand onto its zone is activated: a chain link too.
-                        val chain = !monsterZone && !alt && from !is Place.Zone && how == "activate"
+                        // A spell played face-up from the hand onto its zone is activated: a chain link too.
+                        val chain = !monsterZone && from !is Place.Zone && how == "activate"
                         Intent(listOfNotNull(DuelAction.Move(uid, z, pos, how), if (chain) DuelAction.ChainAdd(seat, uid) else null), label)
                     }
                 }

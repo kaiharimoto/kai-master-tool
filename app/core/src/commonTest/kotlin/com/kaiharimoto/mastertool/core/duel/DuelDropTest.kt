@@ -32,6 +32,28 @@ class DuelDropTest {
         assertEquals(listOf(DuelAction.Move(pot, Place.Zone(0, ZoneKind.SPELL, 1), CardPosition.FACE_UP_ATK, "activate"), DuelAction.ChainAdd(0, pot)), spell.actions)
     }
 
+    /** kai, 2026-12-24: a Trap dragged from the hand to the Spell & Trap row is Set, as clicking it sets it. Traps alone. */
+    @Test
+    fun aTrapFromTheHandIsSetInTheSpellAndTrapRow() {
+        val mirror = CommandFixtures.uid(0, 3)
+        val s = CommandFixtures.ok(CommandFixtures.battle(), DuelAction.Move(mirror, Place.Pile(0, PileKind.HAND)))
+        assertEquals(CardKind.TRAP, DuelVerbs.kindOf(s.cards.getValue(mirror), CommandFixtures.catalog))
+        fun over(uid: Int, zone: Place.Zone, alt: Boolean = false, on: DuelState = s) = DuelDrop.intent(on, uid, DropSpot.Zone(zone), CommandFixtures.catalog, alt)
+        val s3 = Place.Zone(0, ZoneKind.SPELL, 2)
+        val set = over(mirror, s3)
+        assertEquals("Set in S/T 3", set.label)
+        assertEquals(listOf<DuelAction>(DuelAction.Move(mirror, s3, CardPosition.FACE_DOWN_ATK, "set")), set.actions)
+        // What the verb of a right-click does there, and what Alt does.
+        assertEquals(DuelVerbs.actions(s, 0, mirror, DuelVerb.DEFAULT, CommandFixtures.catalog, s3).actions, set.actions)
+        assertEquals(set, over(mirror, s3, alt = true))
+        // From anywhere else, and anywhere else, a Trap is as it was.
+        assertEquals("Summon to M3", over(mirror, m3).label)
+        val inGy = CommandFixtures.ok(s, DuelAction.Move(mirror, Place.Pile(0, PileKind.GY)))
+        assertEquals("Activate in S/T 3", over(mirror, s3, on = inGy).label)
+        // A Spell and a monster are as they were.
+        s.seats[0].hand.filter { it != mirror }.forEach { assertEquals("Activate in S/T 3", over(it, s3).label, "$it") }
+    }
+
     @Test
     fun aMonsterDroppedOnAMonsterGoesOnTopAndAnyOtherCardUnder() {
         // kai (1.0.87): "when I drag a monster atop another card, it should overlay on top of it instead of attaching itself".
