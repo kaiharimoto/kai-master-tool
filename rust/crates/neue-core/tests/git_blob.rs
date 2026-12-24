@@ -22,10 +22,3 @@ fn a_files_hash_is_gits() {
         assert_eq!(git_blob::sha("a".repeat(letters).as_bytes()), sha, "{letters}");
     }
 }
-
-/// FIPS 180-4's own examples.
-#[test]
-fn a_print_is_sha_1s() {
-    assert_eq!(git_blob::plain(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
-    assert_eq!(git_blob::plain(b""), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
-}

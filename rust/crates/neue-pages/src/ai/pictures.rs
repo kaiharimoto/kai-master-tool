@@ -9,7 +9,7 @@ use std::sync::Arc;
 use neue_core::ai::chat::Image as Sent;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::vision::{picture_fit, sight};
-use neue_core::site::git_blob;
+use neue_core::sha1;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node, Painter};
 use neue_kit::press::Press;
@@ -102,7 +102,7 @@ pub fn prepare(id: u64, name: &str, file: &[u8]) -> Option<Attached> {
 /// `putImage(sessionId, …)`: a picture kept for the conversation called `session`, by its own print, so the same one twice is
 /// one file; and as its message names it.
 pub fn keep(root: &DataRoot, session: &str, of: &Attached) -> Result<Sent, String> {
-    let print = git_blob::plain(&of.bytes);
+    let print = sha1::of(of.bytes.to_vec());
     let kind = if of.mime == "image/png" { "png" } else { "jpg" };
     let folder = format!("images/{}", ai_memory::safe_id(session));
     let file = format!("{folder}/{print}.{kind}");
