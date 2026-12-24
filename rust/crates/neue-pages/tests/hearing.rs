@@ -16,6 +16,7 @@ use neue_pages::ai::run::{Problem, Told};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::shell::PageId;
+use neue_pages::sound::Sound;
 use neue_sound::Heard;
 
 const DESK: (Form, (i32, i32), f32) = (Form::Desk, (2560, 1440), 1.0);
@@ -136,8 +137,9 @@ fn talk_mode_sends_reads_the_answer_and_listens_again_until_it_is_ended() {
     until(&mut w, "sent", |_| made.0.borrow().begun.len() == 2);
     lands(&made, "A long answer.");
     until(&mut w, "read aloud", |_| mouth.kept().read.len() == 2);
+    let before = mouth.kept().hushes;
     w.click(TALK);
-    assert!(!hearing::aloud(&w.hands.app) && mouth.kept().hushes == 1);
+    assert!(!hearing::aloud(&w.hands.app) && mouth.kept().hushes == before + 1);
     assert!(w.says("Talk") && !hearing::talking(&w.hands.app));
     until(&mut w, "shut", |w| !hearing::microphone(&w.hands.app));
     assert_eq!(mouth.kept().asks.len(), 2, "and it listens no more");
@@ -410,4 +412,27 @@ fn the_table_hears_with_ai_off() {
     w.hands.dispatch(M);
     until(w, "listened to", |_| listens(&mouth, 1));
     assert!(mouth.kept().asks[0].command);
+}
+
+/// The table says a move aloud; the microphone is never opened over it.
+#[test]
+fn whoever_is_being_read_aloud_stops_before_ai_listens() {
+    for talks in [false, true] {
+        let (mut w, _, mouth) = desk();
+        let app = &mut w.hands.app;
+        mouth.kept().reads = 1;
+        let waker = app.waker.clone();
+        let table = app.with(|sound: &mut Sound, _| sound.speak("Drew a card", 1.0, waker)).expect("reading");
+        until(&mut w, "the table read", |_| mouth.kept().read.len() == 1);
+        let before = mouth.kept().hushes;
+        does(&mut w, if talks { DeskAction::AiTalk } else { DeskAction::AiVoice });
+        assert!(mouth.kept().hushes > before, "told to stop as it is pressed");
+        until(&mut w, "listened to", |_| mouth.kept().open == 1);
+        let before = mouth.kept().hushes;
+        if talks {
+            does(&mut w, DeskAction::AiTalk);
+            assert!(mouth.kept().hushes > before, "and as talk mode ends");
+        }
+        drop(table);
+    }
 }

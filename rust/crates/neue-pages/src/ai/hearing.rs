@@ -181,11 +181,10 @@ impl Hearing {
         }
     }
 
-    /// `stopSpeaking()`.
+    /// `stopSpeaking()`: whoever speaks, the table saying its moves too, or a microphone opened next would hear it.
     fn hush(&mut self, app: &mut App) {
-        if self.reading.take().is_some() {
-            app.with(|sound: &mut Sound, _| sound.stop_speaking());
-        }
+        self.reading = None;
+        app.with(|sound: &mut Sound, _| sound.stop_speaking());
     }
 }
 

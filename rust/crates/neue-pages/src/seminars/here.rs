@@ -2,6 +2,7 @@
 //! never goes back while the app runs.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::seminar::seminar_listening::Raw;
@@ -36,12 +37,11 @@ pub struct Here {
 impl Here {
     /// What the app was given already to sound and to record a take with; `event` writes a line in its log.
     pub fn new(app: &mut App, event: impl Fn(&str) + Send + Sync + 'static) -> Self {
-        let (at, since) = (library::now(), Instant::now());
         Self {
             sound: app.with(|sound: &mut Sound, _| sound.clone()),
             capture: app.held::<Takes>().and_then(Takes::capture),
             event: Box::new(event),
-            clock: Box::new(move || at + i64::try_from(since.elapsed().as_millis()).unwrap_or(i64::MAX)),
+            clock: Box::new(onward(library::now)),
         }
     }
 
@@ -49,6 +49,16 @@ impl Here {
     #[must_use]
     pub fn timed_by(self, clock: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
         Self { clock: Box::new(clock), ..self }
+    }
+}
+
+/// The wall's time, but for its going back: a seminar's clock may not. A night the computer slept through is in it, which a clock of
+/// the time the app ran would leave out, and a seminar be put on the day before.
+fn onward(wall: impl Fn() -> i64) -> impl Fn() -> i64 {
+    let latest = AtomicI64::new(i64::MIN);
+    move || {
+        let now = wall();
+        latest.fetch_max(now, Ordering::SeqCst).max(now)
     }
 }
 
@@ -119,5 +129,27 @@ impl Ways for Here {
 
     fn now(&self) -> i64 {
         (self.clock)()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::onward;
+
+    #[test]
+    fn the_clock_goes_on_with_the_wall_s_and_never_back() {
+        let wall = Cell::new(1_000);
+        let clock = onward(|| wall.get());
+        assert_eq!(clock(), 1_000);
+        // The computer slept for eight hours.
+        wall.set(28_801_000);
+        assert_eq!(clock(), 28_801_000);
+        // The system's clock was put right by a minute.
+        wall.set(28_741_000);
+        assert_eq!(clock(), 28_801_000);
+        wall.set(28_801_500);
+        assert_eq!(clock(), 28_801_500);
     }
 }
