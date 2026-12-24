@@ -252,7 +252,9 @@ impl Crews {
             return fail("You may write to the agents you started and to the one who started you.");
         }
         // A note carries what its sender read from outside, the root's included, both ways.
-        self.reviews().outside().inherit(conversation, to, &[me.to_string()]);
+        if let Err(why) = self.reviews().outside().inherit(conversation, to, &[me.to_string()]) {
+            return fail(format!("Not sent: what you read from outside could not be written down for them. {why}"));
+        }
         match crew.send(me, to, tool_spec::string(input, "text").unwrap_or_default()) {
             Some(why) => fail(why),
             None => ok(format!("Sent to {to}."), format!("Note to {to}")),

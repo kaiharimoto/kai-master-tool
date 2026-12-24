@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 use neue_core::ai::chat::{self, Usage};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
@@ -259,7 +258,12 @@ impl Crews {
 
     /// Asked of its engine, and what it is to do handed to it: whether by a crew that is still open or no more is the same.
     fn start(&self, conversation: &str, ask: Spawn<'_>, job: Job) -> (Crew, Spawned) {
-        let Open { crew, hosting, .. } = self.open_or_begun(conversation);
+        let Open { crew, hosting, shut, .. } = self.open_or_begun(conversation);
+        if shut {
+            let why =
+                "This conversation's swarm could not be read from the disk, so nothing is started in it: try again.";
+            return (crew, Spawned { task: None, refused: Some(why.to_string()) });
+        }
         let spawned = crew.spawn(ask);
         if let Some(task) = &spawned.task {
             hosting.hand(task, job);
@@ -573,7 +577,7 @@ impl Crews {
         let quoted = one_line::quoted(title, one_line::MAX);
         let asks = format!("{} asks: {quoted} (tray row {id})", agent.label());
         self.0.app.tell(kind::QUESTION, &asks, &about);
-        let deadline = open.profile.is_some().then(|| Duration::from_millis(TRAY_DEADLINE_MS.unsigned_abs()));
+        let deadline = open.profile.is_some().then(|| *held(&self.0.tray_waits));
         let answer = self.0.tray.wait(&id, deadline, &agent.stop);
         if answer == Answer::Late {
             let words = format!(

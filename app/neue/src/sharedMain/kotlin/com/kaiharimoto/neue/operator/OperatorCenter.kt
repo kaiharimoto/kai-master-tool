@@ -46,6 +46,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.lounge.LoungeCenter
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.FileToChange
 import com.kaiharimoto.neue.platform.Platform
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -486,7 +487,8 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     private fun marks(): CheckIns.Marks = synchronized(marksLock) { CheckIns.read(runCatching { marksFile.takeIf { it.isFile }?.readText() }.getOrNull()) }
 
     private fun keepMarks(change: (CheckIns.Marks) -> CheckIns.Marks) = synchronized(marksLock) {
-        runCatching { writeWhole(marksFile, CheckIns.write(change(marks()))) }
+        // Marks that are there and cannot be read are not none: left as they are, and said below (B430).
+        runCatching { writeWhole(marksFile, CheckIns.write(change(FileToChange.read(marksFile, CheckIns.FILE) { CheckIns.read(it) } ?: CheckIns.read(null)))) }
             .onFailure { DiagnosticLog.event("Claude at your desk: the check-ins' marks could not be kept: ${it.javaClass.simpleName}") }
     }
 

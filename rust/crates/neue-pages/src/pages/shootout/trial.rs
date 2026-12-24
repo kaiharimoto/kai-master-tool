@@ -250,7 +250,7 @@ impl Sheet<'_> {
 
     /// `WhyRow`: the reasons the hand went as it did, and the card that decided it. They explain a rating and never move one.
     fn why(&self, tags: &[String], decisive: Option<i32>, alone: bool) -> Node {
-        let label = self.kit.label("Why, if you like", false);
+        let label = self.kit.section("Why, if you like");
         let mut row = vec![label.outside(vec![Modifier::Padding(0, 0, self.px(4.0), 0)])];
         row.extend(reasons::tags_for(alone).iter().map(|tag| {
             let on = tags.iter().any(|t| t == tag);

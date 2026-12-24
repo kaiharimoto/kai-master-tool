@@ -487,6 +487,8 @@ fn a_file_is_picked_opened_renamed_and_deleted() {
     w.click("world:dialog:do");
     assert!(world(&mut w, |x, _| !x.files.contains(&"engine.py3".to_string())));
     w.click("world:files:new");
+    w.hands.chooses("a file's name");
+    (0..2).for_each(|_| w.key("backspace"));
     assert_eq!(w.why_not("world:dialog:do").as_deref(), Some("Give it a name"));
     // A path a world cannot have makes nothing.
     w.typed("a b.js");
@@ -1449,8 +1451,9 @@ fn the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out() {
     let mut w = desk();
     stood(&mut w, DeskPoint::new(700.0, 400.0));
     assert!(w.hands.page.targets("world:ring").is_empty());
-    // Nobody is there: it stands breathed in.
+    // Nobody is there: it stands breathed in. What Ai needs is said for a while by the world's clock, which stands still here.
     world(&mut w, |x, _| {
+        (x.clock, x.desk.clock) = (|| 5_000_000, || 5_000_000);
         let now = x.now();
         x.desk.avatar.ran("a.py", Err("Python is off on this computer"), now);
     });

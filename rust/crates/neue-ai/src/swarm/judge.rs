@@ -26,10 +26,12 @@ use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
 use super::keeper::KeeperRun;
+use super::study::Cut;
 use super::unit::distinct;
 use super::{HAND, Swarms, held};
 use crate::crews::hosted::Stopped;
 use crate::crews::take;
+use crate::remote::kept;
 use crate::sleep::Sight;
 
 /// `CAMPAIGN_UNREADABLE`: its drafts are held, never refused for good.
@@ -72,8 +74,8 @@ impl Swarms {
     ///
     /// # Errors
     ///
-    /// It was stopped: the draft waits as it did.
-    pub fn judge(&self, campaign: &str, id: &str, stop: &Stop) -> Result<String, Stopped> {
+    /// It was stopped, or what it came to could not be written down: the draft waits as it did.
+    pub fn judge(&self, campaign: &str, id: &str, stop: &Stop) -> Result<String, Cut> {
         let _turn = self.0.judging.enter(stop)?;
         let Some(d) = self.draft(campaign, id) else { return Ok(format!("No draft {id}.")) };
         if SETTLED.contains(&d.state.as_str()) {
@@ -91,35 +93,39 @@ impl Swarms {
         why: &str,
         wait_for: &str,
         decided: Option<&JournalEntry>,
-    ) -> String {
+    ) -> Result<String, String> {
         self.save_draft(&Draft {
             state: state.to_string(),
             wait_for: wait_for.to_string(),
             waited_at: self.now(),
             decided: decided.cloned(),
             ..d.clone()
-        });
-        if !keep_journal::said_waiting(&self.journal(&d.campaign), &d.id, why) {
+        })?;
+        if !keep_journal::said_waiting(&self.journal_known(&d.campaign)?, &d.id, why) {
             let line = JournalEntry { reasons: vec![why.to_string()], ..entry_of(d, JournalOutcome::Waiting) };
-            self.journal_now(&d.campaign, line);
+            self.journal_now(&d.campaign, line)?;
         }
         let mut words = why.to_string();
         if let Some(first) = words.get_mut(..1) {
             first.make_ascii_uppercase();
         }
-        words + "."
+        Ok(words + ".")
     }
 
     /// `settle(d, state, e)`: the journal's line, and the draft settled by it.
-    pub(super) fn settle(&self, d: &Draft, state: &str, e: JournalEntry) {
-        let entry = self.journal_now(&d.campaign, e);
+    ///
+    /// # Errors
+    ///
+    /// One of the two could not be written. Without its line it is not settled.
+    pub(super) fn settle(&self, d: &Draft, state: &str, e: JournalEntry) -> Result<(), String> {
+        let entry = self.journal_now(&d.campaign, e)?;
         self.save_draft(&Draft {
             state: state.to_string(),
             entry: entry.n,
             decided: None,
             wait_for: String::new(),
             ..d.clone()
-        });
+        })
     }
 
     /// `readyAgain(d)`: whether a waiting draft may be judged again now.
@@ -133,54 +139,54 @@ impl Swarms {
         wait_ready(&d.wait_for, d.waited_at, self.now(), now)
     }
 
-    fn judge_now(&self, d: &Draft, stop: &Stop) -> Result<String, Stopped> {
+    fn judge_now(&self, d: &Draft, stop: &Stop) -> Result<String, Cut> {
         if !self.on() {
             return Ok(OFF_WAITS.to_string());
         }
         let decided = d.decided.clone();
         let waits = |why: &str| self.waits(d, WAITING, why, READ, decided.as_ref());
         let Some(stored) = self.stored(&d.deck) else {
-            return Ok(waits(&format!("the playbook of {} could not be read: the draft waits", d.deck)));
+            return Ok(waits(&format!("the playbook of {} could not be read: the draft waits", d.deck))?);
         };
         // A Keep the app was stopped in between its save and its journal: its entries are there, so it is checked as any Keep is
         // and settled, never applied twice and never journalled as kept without its check.
-        let journal = self.journal(&d.campaign);
+        let journal = self.journal_known(&d.campaign)?;
         if let Some(intent) = keep_journal::keeping(&journal, &d.id)
             && keep_apply::landed(&stored, &intent.undo)
         {
             let reasons = intent.reasons.iter().skip(1).cloned().collect();
             let decided = JournalEntry { reasons, ..intent.clone() };
-            return Ok(self.land_keep(d, &decided, Some(intent)));
+            return Ok(self.land_keep(d, &decided, Some(intent))?);
         }
         // A campaign whose file cannot be read has no scope to check: held for the person, and said once in its log.
         if !d.campaign.starts_with(HAND) && self.campaign(&d.campaign).is_none() {
-            if !self.log(&d.campaign).iter().any(|e| e.why == CAMPAIGN_UNREADABLE) {
+            if !self.log_known(&d.campaign)?.iter().any(|e| e.why == CAMPAIGN_UNREADABLE) {
                 let said = CampaignEntry { why: CAMPAIGN_UNREADABLE.to_string(), ..self.entry(kinds::FAILED) };
-                self.append(&d.campaign, said);
+                self.append(&d.campaign, said)?;
             }
             let line =
                 JournalEntry { reasons: vec![CAMPAIGN_UNREADABLE.to_string()], ..entry_of(d, JournalOutcome::Held) };
-            self.settle(d, HELD, line);
+            self.settle(d, HELD, line)?;
             return Ok("Held for you: its campaign's file could not be read.".to_string());
         }
         let Some(gates) = self.gates(d, &stored) else {
             let why = "the deck's brain could not be read whole, so the gates cannot run: the draft waits";
-            return Ok(waits(why));
+            return Ok(waits(why)?);
         };
         let base = entry_of(d, JournalOutcome::Refused);
         if let Some(first) = gates.first() {
-            self.settle(d, REFUSED, refused(&gates, base));
+            self.settle(d, REFUSED, refused(&gates, base))?;
             return Ok(format!("Refused by {first}"));
         }
         // A decision already made, the advisor's or the person's, lands as it is: the advisor is never asked twice.
         if let Some(decided) = &d.decided {
-            return Ok(self.land_keep(d, decided, None));
+            return Ok(self.land_keep(d, decided, None)?);
         }
         let cls = keeper_calibration::of(&base);
         // A class the person's checks paused holds its drafts for them.
-        if self.paused_classes(&d.campaign).contains(&cls.id()) {
+        if self.paused_classes(&d.campaign)?.contains(&cls.id()) {
             let why = format!("{} is paused by your checks: held for you", cls.words());
-            self.settle(d, HELD, JournalEntry { outcome: JournalOutcome::Held, reasons: vec![why], ..base });
+            self.settle(d, HELD, JournalEntry { outcome: JournalOutcome::Held, reasons: vec![why], ..base })?;
             return Ok("Held for you: its class is paused.".to_string());
         }
         let brief = self.brief_of(d, &stored, &journal);
@@ -215,7 +221,7 @@ impl Swarms {
         brief: &(String, keeper_verdict::Facts),
         base: JournalEntry,
         stop: &Stop,
-    ) -> Result<String, Stopped> {
+    ) -> Result<String, Cut> {
         let mut tried: Vec<String> = Vec::new();
         let left = |tried: &[String]| -> Vec<Who> {
             let mut all = self.keeper_candidates(&d.campaign);
@@ -229,7 +235,7 @@ impl Swarms {
             }
             let pick = match keeper_pick::choose(d, &left(&tried)) {
                 Ok(pick) => pick,
-                Err(why) => return Ok(waits(&format!("waiting for the advisor: {why}"))),
+                Err(why) => return Ok(waits(&format!("waiting for the advisor: {why}"))?),
             };
             let mut runs = Vec::new();
             for keeper in &pick.keepers {
@@ -246,14 +252,14 @@ impl Swarms {
                 let by =
                     DecidedBy { keepers: runs.into_iter().map(|r| r.verdict.keeper).collect(), ..DecidedBy::default() };
                 let reasons = vec![why.to_string()];
-                self.settle(d, HELD, JournalEntry { outcome: JournalOutcome::Held, by, reasons, ..base });
+                self.settle(d, HELD, JournalEntry { outcome: JournalOutcome::Held, by, reasons, ..base })?;
                 return Ok("Held for you: one of its two advisors failed.".to_string());
             }
             let out = pick.keepers.iter().zip(&runs).filter(|(_, run)| run.failed).map(|(k, _)| k.connection.clone());
             tried.extend(out);
             // No other after this one: it waits, and is tried again later, not at every tick.
             if left(&tried).is_empty() {
-                return Ok(waits("every advisor failed just now: tried again later"));
+                return Ok(waits("every advisor failed just now: tried again later")?);
             }
         };
         let verdicts: Vec<_> = runs.into_iter().map(|r| r.verdict).collect();
@@ -272,19 +278,19 @@ impl Swarms {
         };
         Ok(match outcome {
             Outcome::Undo => {
-                self.settle(d, draft::UNDONE, JournalEntry { outcome: JournalOutcome::Undone, ..decided });
+                self.settle(d, draft::UNDONE, JournalEntry { outcome: JournalOutcome::Undone, ..decided })?;
                 "Undone by the advisor.".to_string()
             }
             Outcome::Hold => {
-                self.settle(d, HELD, JournalEntry { outcome: JournalOutcome::Held, ..decided });
+                self.settle(d, HELD, JournalEntry { outcome: JournalOutcome::Held, ..decided })?;
                 // A hold raised: the progress chapter says so now, not at the cycle's end.
                 if let Some(c) = self.campaign(&d.campaign) {
-                    self.write_progress(&c, false);
+                    self.say_unwritten(self.write_progress(&c, false));
                 }
                 let why = if kotlin::is_blank(&why) { "the advisor held it" } else { &why };
                 format!("Held for you: {why}.")
             }
-            Outcome::Keep => self.land_keep(d, &JournalEntry { outcome: JournalOutcome::Kept, ..decided }, None),
+            Outcome::Keep => self.land_keep(d, &JournalEntry { outcome: JournalOutcome::Kept, ..decided }, None)?,
         })
     }
 
@@ -302,7 +308,8 @@ impl Swarms {
         };
         let on = pinned(on, &keeper.model);
         let run = self.verdict(d, brief, &on, stop)?;
-        self.spent_on(&d.campaign, &on, &run.usage, !run.priced, "the advisor");
+        // Its verdict stands whatever the log says of its cost, as in Kotlin.
+        self.say_unwritten(self.spent_on(&d.campaign, &on, &run.usage, !run.priced, "the advisor"));
         Ok(run)
     }
 
@@ -324,8 +331,9 @@ impl Swarms {
         for source in d.after().iter().flat_map(|p| &p.sources) {
             if let Some(cite) = seminar_cite::parse(&source.ref_, &source.note)
                 && !cited.contains_key(&cite.seminar)
-                && let Some(s) =
-                    seminar_codec::read(self.0.files.read(&seminar::path(&d.deck, &cite.seminar)).as_deref())
+                && let path = seminar::path(&d.deck, &cite.seminar)
+                // One that is there and does not read cannot be held to: the draft waits, and is never refused for it.
+                && let Some(s) = seminar_codec::read(kept(&*self.0.files, &path).ok()?.as_deref())
             {
                 cited.insert(cite.seminar, s);
             }

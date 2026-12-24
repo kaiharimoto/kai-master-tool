@@ -41,8 +41,8 @@ fn last<T>(mut all: Vec<T>, n: usize) -> Vec<T> {
 }
 
 /// Keeps a draft, and says how it stands kept: never what was refused, so that a settled one is never replaced in memory
-/// either; none when it cannot be read.
-pub type Keeps = Box<dyn Fn(&Draft) -> Option<Draft> + Send + Sync>;
+/// either; none when it cannot be read back, and why when it was not written.
+pub type Keeps = Box<dyn Fn(&Draft) -> Result<Option<Draft>, String> + Send + Sync>;
 
 /// A unit at work.
 pub struct Unit {
@@ -122,8 +122,15 @@ impl Unit {
         self.held().frozen = true;
     }
 
-    fn update(&self, now: &mut Now, d: Draft) {
-        now.draft = (self.keeps)(&d).unwrap_or(d);
+    /// The draft as it is now: one that could not be written stands as it was.
+    fn update(&self, now: &mut Now, d: Draft) -> Result<(), String> {
+        now.draft = (self.keeps)(&d)?.unwrap_or(d);
+        Ok(())
+    }
+
+    /// What was read is on the draft here whatever the disk says, and in the next of it that is written.
+    fn noted(&self, now: &mut Now, d: Draft) {
+        now.draft = (self.keeps)(&d).ok().flatten().unwrap_or(d);
     }
 
     fn open(&self) -> Result<MutexGuard<'_, Now>, String> {
@@ -155,7 +162,7 @@ impl Unit {
     ///
     /// # Errors
     ///
-    /// It has ended.
+    /// It has ended, or its draft could not be written: it stands as it was.
     pub fn drafted(
         &self,
         stored: &Playbook,
@@ -185,15 +192,14 @@ impl Unit {
             content: take(&e.content, SOURCE_CHARS),
         });
         d.evidence = last(distinct(std::mem::take(&mut d.evidence).into_iter().chain(more)), MOST_SOURCES);
-        self.update(&mut now, d);
-        Ok(())
+        self.update(&mut now, d)
     }
 
     /// `ran(p, …)`: a check that ran on its entry `p`, kept beside the draft by the entry's print.
     ///
     /// # Errors
     ///
-    /// It has ended.
+    /// As [`Self::drafted`]'s.
     pub fn ran(&self, p: &Play, ran: RanCheck<'_>) -> Result<(), String> {
         let mut now = self.open()?;
         let mut d = now.draft.clone();
@@ -209,8 +215,7 @@ impl Unit {
             at: ran.at,
             check: ran.check,
         });
-        self.update(&mut now, d);
-        Ok(())
+        self.update(&mut now, d)
     }
 
     /// `saw(ids, stored)`: the kept items its task was shown, recorded by the host and never as the model said; its own adds are
@@ -224,7 +229,7 @@ impl Unit {
         }
         let mut d = now.draft.clone();
         d.read = distinct(std::mem::take(&mut d.read).into_iter().chain(kept));
-        self.update(&mut now, d);
+        self.noted(&mut now, d);
     }
 
     /// `outside(sources)`: what its task read from outside. Capped as the evidence is; one is enough to taint the draft, so a
@@ -238,6 +243,6 @@ impl Unit {
         let mut d = now.draft.clone();
         d.outside = distinct(std::mem::take(&mut d.outside).into_iter().chain(capped));
         d.outside.truncate(MOST_SOURCES);
-        self.update(&mut now, d);
+        self.noted(&mut now, d);
     }
 }

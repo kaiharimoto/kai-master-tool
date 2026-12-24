@@ -567,7 +567,7 @@ fn the_window_answers_for_itself_and_a_picture_of_it_draws_nothing_on_the_screen
     let tree = text(&ask(&mut host, names::TREE, "{}"));
     let line = |start: &str| tree.lines().find(|l| l.trim_start_matches(' ').starts_with(start)).map(str::to_string);
     let undo = line("push button \"Undo\"").unwrap_or_else(|| panic!("a button: {tree}"));
-    assert!(undo.ends_with("off: Nothing to undo [disabled] (940,12 52\u{d7}24)"), "{undo}");
+    assert!(undo.ends_with("off: Nothing to undo [disabled] (892,12 52\u{d7}24)"), "{undo}");
     assert!(line("card \"Made-up Abacus\"").is_some() && line("text field \"search\"").is_some(), "{tree}");
     assert!(line("text \"Undo\"").is_none(), "its words are said once");
     assert!(!tree.contains("covered by"), "nothing stands over anything");

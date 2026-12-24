@@ -158,7 +158,7 @@ impl Swarm for Swarms {
         Self::class(self, campaign, class, op)
     }
 
-    fn go(&self, campaign: &str, to: Go) {
+    fn go(&self, campaign: &str, to: Go) -> Result<(), String> {
         match to {
             Go::On => self.go_on(campaign),
             Go::Pause => self.pause(campaign),

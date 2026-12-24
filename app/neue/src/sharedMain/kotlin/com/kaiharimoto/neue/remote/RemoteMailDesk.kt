@@ -25,7 +25,7 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
     // What the desk writes is sealed with its own TLS key, the one its phones pinned (the review of slice 11).
     val identity = withContext(Dispatchers.IO) { RemoteServer.identity(SecretStore::get, SecretStore::put, "Neue Master Tool") }
     // The numbers seen could not be read: taken for none, every letter would be applied again. The next sync asks again.
-    val seen = RemoteMail.readSeen(runCatching { files.known(RemoteMail.SEEN) }.getOrElse { return })
+    val seen = RemoteMail.readSeen(runCatching { files.readToChange(RemoteMail.SEEN) }.getOrElse { return })
     val letters = withContext(Dispatchers.IO) {
         devices.flatMap { d ->
             // The next few by number, each checked for size before it is read (the red team on 680dbe9c).
@@ -54,7 +54,7 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
             RemoteMail.Reply(j.letter.seq, now, m != null && !said.startsWith("Not done"), said)
         }
         if (fresh.isNotEmpty()) {
-            files.overwrite(path, MailSeal.seal(identity, path, RemoteMail.writeReplies(replies + fresh)))
+            files.write(path, MailSeal.seal(identity, path, RemoteMail.writeReplies(replies + fresh)), whole = true)
             if (h.sync.prefs.auto) h.sync.syncNow(quiet = true)
         }
     }
@@ -65,7 +65,7 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
     val feed = withContext(Dispatchers.Main) { desk.feed() }.let { f ->
         if (h.neue.prefs.ai.heavySwarm && h.swarmStarted) f.copy(swarm = SwarmFeed.decode(SwarmFeed.encode(h.swarm.feed()))) else f
     }
-    files.overwrite(RemoteMail.FEED, MailSeal.seal(identity, RemoteMail.FEED, RemoteFeed.encode(feed)))
+    files.write(RemoteMail.FEED, MailSeal.seal(identity, RemoteMail.FEED, RemoteFeed.encode(feed)), whole = true)
     // Heavy Swarm's journal in sealed pages (Phase X, X.md §5.7): 50 entries a page, the newest 400; each file one writer.
     if (h.neue.prefs.ai.heavySwarm && h.swarmStarted) {
         val swarm = h.swarm
@@ -76,7 +76,7 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
             val rows = KeepJournal.decisions(all).map { e -> SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed, standing[e.draft]) }
             SwarmFeed.pages(rows).forEachIndexed { k, page ->
                 val path = SwarmFeed.pagePath(c, k)
-                files.overwrite(path, MailSeal.seal(identity, path, SwarmFeed.encodePage(page)))
+                files.write(path, MailSeal.seal(identity, path, SwarmFeed.encodePage(page)), whole = true)
             }
         }
     }

@@ -43,6 +43,7 @@ use super::unit::distinct;
 use super::{Swarms, held};
 use crate::asking::{Asker, Asking, Calls};
 use crate::crews::take;
+use crate::remote::kept;
 
 /// `STUDY_LINE`.
 pub const STUDY_LINE: &str = "study-line";
@@ -268,10 +269,12 @@ impl Swarms {
         };
         let next: Vec<(String, Rating)> = parts.iter().map(one).collect();
         let kept: Vec<Rating> = next.iter().map(|(_, r)| r.clone()).collect();
-        let done = kotlinx::encode(&kept, &JSON).map_err(|why| why.what);
-        if let Err(why) = done.and_then(|text| self.0.files.write(&Self::ratings_path(&c.id), Some(&text))) {
-            self.0.home.note(&why);
-        }
+        // Ratings are read off the stores again whenever they are asked for, and only their history is kept here: one that is
+        // there and does not read is never written over by a new beginning.
+        let path = Self::ratings_path(&c.id);
+        let text = kotlinx::encode(&kept, &JSON).map_err(|why| why.what);
+        let there = self::kept(&*self.0.files, &path);
+        self.say_unwritten(there.and(text).and_then(|text| self.0.files.write(&path, Some(&text))));
         next
     }
 
@@ -296,7 +299,7 @@ impl Swarms {
         parts: &[Part],
         ratings: &[(String, Rating)],
         filling: &Filling,
-    ) -> Vec<allocation::Choice> {
+    ) -> Result<Vec<allocation::Choice>, String> {
         let (log, view) = (self.log(&c.id), self.view(&c.id));
         let marks = steer::marks(&log);
         let tally = |of: &mut dyn Iterator<Item = &str>| {
@@ -321,7 +324,7 @@ impl Swarms {
         let began = log.iter().rev().find(|e| e.kind == kinds::CYCLE_BEGAN).map_or(0, |e| e.n);
         let queued: Vec<&CampaignEntry> = log.iter().filter(|e| e.n > began && e.kind == kinds::UNIT_QUEUED).collect();
         let why = |why: &str| count(queued.iter().filter(|e| e.why == why).count());
-        let paused = self.paused_classes(&c.id).into_iter().flat_map(|id| match id.split('+').next() {
+        let paused = self.paused_classes(&c.id)?.into_iter().flat_map(|id| match id.split('+').next() {
             Some(OWN_PLAY) => vec![LINES, DECISIONS, RULINGS],
             Some(FIELD_CLASS) => vec![FIELD, MATCHUP, SIDING],
             _ => vec![PLAN, GUIDE],
@@ -347,7 +350,7 @@ impl Swarms {
                 RUNNABLE.map(str::to_string).to_vec(),
             )
         };
-        allocation::choose(&inputs, count(filling.lanes))
+        Ok(allocation::choose(&inputs, count(filling.lanes)))
     }
 
     /// The deck's said lines that may be checked now: one whose check keeps failing waits its backoff.
@@ -550,7 +553,7 @@ impl Swarms {
             },
             &mut calls.clone(),
         )?;
-        self.spent_on(&c.id, on, &came.used, !came.measured, "the planner");
+        self.spent_on(&c.id, on, &came.used, !came.measured, "the planner")?;
         if came.failed.is_some() {
             return Ok(Vec::new());
         }
@@ -561,7 +564,7 @@ impl Swarms {
         // The planner runs as a cycle ends, for the one that begins next: its items are that cycle's.
         let cycle = view.cycle.wrapping_add(1);
         let why = format!("{} admitted, {} refused", admission.admitted.len(), admission.refused.len());
-        self.append(&c.id, CampaignEntry { cycle, why, ..self.entry(kinds::PLANNED) });
+        self.append(&c.id, CampaignEntry { cycle, why, ..self.entry(kinds::PLANNED) })?;
         let line = |kind: &str, i: &plan_admit::Item, why: &str| CampaignEntry {
             unit_kind: i.kind.clone(),
             part: i.part.clone(),
@@ -571,10 +574,10 @@ impl Swarms {
             ..self.entry(kind)
         };
         for i in &admission.admitted {
-            self.append(&c.id, line(kinds::ADMITTED, i, &i.why));
+            self.append(&c.id, line(kinds::ADMITTED, i, &i.why))?;
         }
         for (i, why) in &admission.refused {
-            self.append(&c.id, line(kinds::REFUSED, i, why));
+            self.append(&c.id, line(kinds::REFUSED, i, why))?;
         }
         Ok(admission.estimates)
     }

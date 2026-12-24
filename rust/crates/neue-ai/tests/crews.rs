@@ -10,7 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crew_room::{Room, answered, answers, call, connection, held, plain, round, until, used};
-use neue_ai::crews::agent::{CrewRun, INTERRUPTED};
+use neue_ai::crews::agent::{CrewRun, INTERRUPTED, REPORT_NOW};
 use neue_ai::crews::asked::{Ask, Studied};
 use neue_ai::crews::reviews::Follows;
 use neue_ai::crews::running::study_crew;
@@ -107,7 +107,12 @@ fn a_crew_the_person_started_stops_at_its_budget_with_its_reports() {
     let room = Room::new();
     room.mind(|_, request, _| {
         let last = request.history.last().map(|t| t.tool_results().into_iter().cloned().collect::<Vec<_>>());
-        let over = last.unwrap_or_default().first().is_some_and(|r| r.is_error && r.content.contains("budget"));
+        let last = last.unwrap_or_default();
+        let over = last.first().is_some_and(|r| r.is_error && r.content.contains("budget"));
+        if over {
+            // Told to report, and not only refused.
+            assert!(last[0].content.ends_with(REPORT_NOW), "{}", last[0].content);
+        }
         vec![if over {
             round(vec![Part::of_text("Report: stopped by the budget.")], used(10, 10, Some(0.01)))
         } else {
@@ -907,7 +912,7 @@ fn what_was_read_from_outside_goes_with_the_brief() {
     let room = Room::new();
     let outside = |task: &str| room.crews.reviews().outside().of("s", task);
     held(&room.desk.prefs).tiers = TierPrefs { outward: OFF.into(), ..plain("{}") };
-    room.crews.reviews().outside().taint("s", ROOT, &["a made-up page".into()]);
+    room.crews.reviews().outside().taint("s", ROOT, &["a made-up page".into()]).expect("written");
     let _ = room.tool("s", "agent_spawn", r#"{"role":"scout","brief":"x"}"#);
     let _ = room.tool("s", "agent_wait", "{}");
     assert_eq!(outside("t1"), ["a made-up page"]);
@@ -918,7 +923,7 @@ fn what_was_read_from_outside_goes_with_the_brief() {
     // An unreadable record is tainted for everyone, and is not written over.
     room.put("s/outside.json", "{");
     assert_eq!(outside("t9"), [taint::UNREADABLE]);
-    room.crews.reviews().outside().taint("s", "t9", &["more".into()]);
+    room.crews.reviews().outside().taint("s", "t9", &["more".into()]).expect("written");
     assert_eq!(room.read("s/outside.json").as_deref(), Some("{"));
 }
 
@@ -1023,4 +1028,11 @@ fn a_crew_opened_again_is_shown_as_its_log_left_it() {
     assert_eq!(room.crews.shown("s-left").expect("shown").tasks[0].state, TaskState::Stopped);
     old.stop("s-left");
     hold.stop();
+    // And one that was done, whose log says nothing more as it is opened.
+    room.mind(|_, _, _| vec![answers("Done")]);
+    assert!(!room.tool("s-done", "agent_spawn", r#"{"role":"scout","brief":"look"}"#).is_error);
+    until("ended", || room.crews.of("s-done").snapshot().tasks[0].state == TaskState::Done);
+    room.again();
+    let _ = room.crews.of("s-done");
+    until("shown", || room.crews.shown("s-done").is_some());
 }

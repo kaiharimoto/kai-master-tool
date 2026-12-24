@@ -10,6 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
 
 use neue_core::ai::agent_loop::{ModelBackend, Thrown};
 use neue_core::ai::chat::{AiSession, ToolResult, ToolUse, Usage};
@@ -23,11 +24,12 @@ use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_history::{self, CrewHistory};
 use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::crew::crew_rules::CrewBounds;
-use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::providers::prices;
 use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::ai::tool_spec::ToolSpec;
+use neue_core::ai::tool_tiers;
 use neue_core::kotlin;
 use neue_core::kotlinx::Failure;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
@@ -40,7 +42,7 @@ use super::reviews::Reviews;
 use super::schedules::Schedules;
 use super::tray::Tray;
 use crate::mcp_desk::McpHandle;
-use crate::remote::Files;
+use crate::remote::{Files, kept};
 use crate::traces::Traces;
 
 /// How long after it began a crew the app closed under is still taken up at launch (REDTEAM R2).
@@ -162,6 +164,8 @@ pub(super) struct Open {
     /// The profile the person started it under; none for the panel's own scouts.
     pub profile: Option<RunProfile>,
     pub hosting: Arc<Hosting>,
+    /// Its log is there and did not read: looked at again each time it is asked for.
+    pub shut: bool,
 }
 
 /// The app's own work, done in a task.
@@ -207,6 +211,8 @@ pub(super) struct Shared {
     /// Each conversation's crew as it stands, for the panel.
     pub shown: Mutex<BTreeMap<String, CrewSnapshot>>,
     bounds: Mutex<CrewBounds>,
+    /// How long a question under a profile waits for the person.
+    pub tray_waits: Mutex<Duration>,
     board: Board,
     /// The crews' tasks at work or waiting their turn, as claim holders.
     alive: Arc<Mutex<BTreeSet<String>>>,
@@ -275,7 +281,8 @@ pub(super) fn folder(conversation: &str) -> String {
 pub(super) struct Hosting {
     shared: Weak<Shared>,
     conversation: String,
-    /// The file it was opened with.
+    /// The file it was opened with; none for one that stands for a crew whose log could not be read, of which nothing is
+    /// written or shown.
     log: String,
     /// The run it is, by its file's name.
     run: String,
@@ -406,7 +413,7 @@ impl Works for Host {
     }
 
     fn written(&self, new: Vec<CrewEntry>) {
-        let Some(shared) = self.0.shared.upgrade() else { return };
+        let Some(shared) = self.0.shared.upgrade().filter(|_| !self.0.log.is_empty()) else { return };
         {
             let mut alive = held(&shared.alive);
             for entry in &new {
@@ -425,7 +432,9 @@ impl Works for Host {
         shared.keeper.put(move || {
             if keep.era.load(Ordering::SeqCst) == hosting.era {
                 for line in lines {
-                    let _ = keep.files.append(&hosting.log, &line);
+                    if let Err(why) = keep.files.append(&hosting.log, &line) {
+                        keep.app.event(&format!("crew {}: a line of its log was lost: {why}", hosting.conversation));
+                    }
                 }
             }
         });
@@ -467,6 +476,7 @@ impl Crews {
             open: Mutex::default(),
             shown: Mutex::default(),
             bounds: Mutex::default(),
+            tray_waits: Mutex::new(Duration::from_millis(TRAY_DEADLINE_MS.unsigned_abs())),
             board: Arc::new(Mutex::new(ClaimBoard::new(Box::new(at_work), Box::new(on_leak)))),
             alive,
             jobs_alive,
@@ -488,6 +498,11 @@ impl Crews {
     /// The engines' bounds; a test shortens the stall watch.
     pub fn bound(&self, bounds: CrewBounds) {
         *held(&self.0.bounds) = bounds;
+    }
+
+    /// How long a question under a profile waits; a test shortens it.
+    pub fn tray_waits(&self, time: Duration) {
+        *held(&self.0.tray_waits) = time;
     }
 
     /// The crew-wide review: each write an agent made, with its undo, and what each task read from outside.
@@ -567,13 +582,21 @@ impl Crews {
 
     pub(super) fn open_or_begun(&self, conversation: &str) -> Open {
         let mut open = held(&self.0.open);
-        if let Some(found) = open.get(conversation) {
+        let shut = open.get(conversation).cloned();
+        if let Some(found) = shut.as_ref().filter(|found| !found.shut) {
             return found.clone();
         }
         // As its latest log leaves it, in that same file, or a new crew in a new one when there is none or its run is over.
         // An earlier file is an earlier crew, never a part of this one.
         let latest = self.latest_log(&folder(conversation)).map(|(_, file)| file);
-        let text = latest.as_ref().and_then(|file| self.0.files.read(file));
+        let text = match latest.as_ref().map_or(Ok(None), |file| kept(&*self.0.files, file)) {
+            Ok(text) => text,
+            Err(why) => {
+                let made = shut.unwrap_or_else(|| self.shut(conversation, &why));
+                open.insert(conversation.to_string(), made.clone());
+                return made;
+            }
+        };
         let history = text.map(|text| crew_log::read(&text)).unwrap_or_default();
         let was = crew_fold::fold(&history, true);
         let made = match latest {
@@ -589,6 +612,21 @@ impl Crews {
         made
     }
 
+    /// A crew whose log is there and does not read: its profile and its budget are not known, so it starts nothing and its root
+    /// only looks, until it is asked for again and the log reads. Kotlin opens one with no profile at all: no budget, and the
+    /// person's own tiers.
+    fn shut(&self, conversation: &str, why: &str) -> Open {
+        self.0.app.event(&format!("crew {conversation}: its log could not be read, so it starts nothing: {why}"));
+        let profile = RunProfile {
+            inside_only: true,
+            ..run_profile::preset(run_profile::LOOK_ONLY, tool_tiers::OFF, None, None)
+        };
+        let made = self.engine(conversation, Some(profile), Vec::new(), Some(String::new()));
+        let made = made.unwrap_or_else(|why| unreachable!("a preset no log can hold: {}", why.what));
+        made.crew.close();
+        Open { shut: true, ..made }
+    }
+
     /// `begin(conversation, profile)`: a crew the person started, under `profile` and its budget, in place of any the
     /// conversation had. The person's start dialog is the only caller.
     ///
@@ -598,7 +636,9 @@ impl Crews {
     pub fn begin(&self, conversation: &str, profile: &RunProfile) -> Result<Crew, String> {
         self.stop(conversation);
         // What the last one wrote and the person left undecided is kept as it stands, and said so in the review.
-        self.0.reviews.settle(conversation);
+        if let Err(why) = self.0.reviews.settle(conversation) {
+            self.0.app.event(&format!("crew {conversation}: what waits for its Keep waits on: {why}"));
+        }
         // The one it replaces stops its clock too, or it would run to its budget and stop in the old log.
         if let Some(old) = self.opened(conversation) {
             old.crew.close();
@@ -681,6 +721,6 @@ impl Crews {
             let (hosting, shared) = (hosting.clone(), self.0.clone());
             self.0.keeper.put(move || hosting.tell(&shared));
         }
-        Ok(Open { crew, profile, hosting })
+        Ok(Open { crew, profile, hosting, shut: false })
     }
 }

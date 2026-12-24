@@ -39,7 +39,7 @@ use neue_profile::DataRoot;
 
 use crate::crews::hosted::Stopped;
 use crate::crews::running::{App, Crews};
-use crate::remote::Files;
+use crate::remote::{Files, kept};
 use crate::sleep::Sleep;
 use campaigns::Campaigns;
 use measures::Series;
@@ -292,7 +292,8 @@ impl Swarms {
 
     /// `playbookStored(deck)`: the playbook as it is kept; none when it cannot be read.
     pub(crate) fn stored(&self, deck: &str) -> Option<Playbook> {
-        playbook::read(self.0.files.read(&playbook::path(deck)).as_deref(), deck)
+        // One that is there and does not read is not a new one: a Keep would write that over it.
+        playbook::read(kept(&*self.0.files, &playbook::path(deck)).ok()?.as_deref(), deck)
     }
 
     pub(crate) fn connections(&self) -> Vec<AiConnection> {
@@ -335,18 +336,23 @@ impl Swarms {
 
     /// `saveDraft(d)`. An open draft never replaces a settled one: a unit queued again after a restart, or a call still in
     /// flight, cannot write over a draft that waits, or was kept, held or refused.
-    pub(crate) fn save_draft(&self, d: &Draft) {
-        {
+    ///
+    /// # Errors
+    ///
+    /// It was not written, or the one there does not read.
+    pub(crate) fn save_draft(&self, d: &Draft) -> Result<(), String> {
+        let done = {
             let _writing = held(&self.0.writing);
-            if d.state == OPEN && self.settled(&d.campaign, &d.id) {
-                return;
+            let path = swarm_paths::draft(&d.campaign, &d.id);
+            let there = kept(&*self.0.files, &path)?;
+            if d.state == OPEN && draft::read(there.as_deref()).is_some_and(|there| there.state != OPEN) {
+                return Ok(());
             }
-            if let Ok(text) = draft::write(d) {
-                self.say_unwritten(self.0.files.write(&swarm_paths::draft(&d.campaign, &d.id), Some(&text)));
-            }
-        }
+            draft::write(d).map_err(|why| why.what).and_then(|text| self.0.files.write(&path, Some(&text)))
+        };
         self.0.drafts_at.fetch_add(1, Ordering::SeqCst);
         self.0.home.changed();
+        done
     }
 
     /// Whether a draft is past its unit: waiting for the advisor, or decided.
@@ -354,30 +360,40 @@ impl Swarms {
         self.draft(campaign, id).is_some_and(|d| d.state != OPEN)
     }
 
-    fn say_unwritten(&self, done: Result<(), String>) {
+    /// What could not be written down, where nothing that follows rests on it: said in the diagnostic log.
+    pub(super) fn say_unwritten<T>(&self, done: Result<T, String>) {
         if let Err(why) = done {
             self.0.home.note(&why);
         }
     }
 
-    /// `journal(campaign)`.
+    /// The journal, for what decides by it: one that is there and does not read is never taken for an empty one.
+    pub(super) fn journal_known(&self, campaign: &str) -> Result<Vec<JournalEntry>, String> {
+        Ok(keep_journal::read(kept(&*self.0.files, &swarm_paths::journal(campaign))?.as_deref()))
+    }
+
+    /// `journal(campaign)`: as it is shown.
     #[must_use]
     pub fn journal(&self, campaign: &str) -> Vec<JournalEntry> {
         keep_journal::read(self.0.files.read(&swarm_paths::journal(campaign)).as_deref())
     }
 
     /// `journalNow(campaign, e)`: numbered after the journal as it is now and added to it, under one lock: no two share a number.
-    pub(crate) fn journal_now(&self, campaign: &str, e: JournalEntry) -> JournalEntry {
+    ///
+    /// # Errors
+    ///
+    /// It is not in the journal: nothing that rests on it may follow.
+    pub(crate) fn journal_now(&self, campaign: &str, e: JournalEntry) -> Result<JournalEntry, String> {
         let entry = {
             let _writing = held(&self.0.writing);
-            let entry = JournalEntry { n: keep_journal::next(&self.journal(campaign)), at: self.now(), ..e };
-            if let Ok(line) = keep_journal::line(&entry) {
-                self.say_unwritten(self.0.files.append_line(&swarm_paths::journal(campaign), &line));
-            }
+            let n = keep_journal::next(&self.journal_known(campaign)?);
+            let entry = JournalEntry { n, at: self.now(), ..e };
+            let line = keep_journal::line(&entry).map_err(|why| why.what)?;
+            self.0.files.append_line(&swarm_paths::journal(campaign), &line)?;
             entry
         };
         self.0.home.changed();
-        entry
+        Ok(entry)
     }
 
     /// `campaignIds()`: every campaign with a folder on this desk.

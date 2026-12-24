@@ -75,14 +75,16 @@ impl Swarms {
                 Some(_) => {}
             }
         }
-        Ok(self.reverse_now(campaign, n, to, by))
+        Ok(self
+            .reverse_now(campaign, n, to, by)
+            .unwrap_or_else(|why| format!("Not all of it could be written down: {why}")))
     }
 
-    fn reverse_now(&self, campaign: &str, n: i32, to: JournalOutcome, by: Said<'_>) -> String {
-        let all = self.journal(campaign);
-        let Some(e) = all.iter().find(|e| e.n == n) else { return format!("No entry {n}.") };
+    fn reverse_now(&self, campaign: &str, n: i32, to: JournalOutcome, by: Said<'_>) -> Result<String, String> {
+        let all = self.journal_known(campaign)?;
+        let Some(e) = all.iter().find(|e| e.n == n) else { return Ok(format!("No entry {n}.")) };
         let standing = keep_journal::standing(&all).into_iter().find(|s| s.draft == e.draft).unwrap_or(e).clone();
-        let gone = || format!("The draft of entry {n} is gone.");
+        let gone = || Ok(format!("The draft of entry {n} is gone."));
         let Some(mut d) = self.draft(campaign, &e.draft) else { return gone() };
         let word = standing.outcome.word();
         // The person's own Keep still waiting to land is theirs to withdraw: it goes back to where it stood, and lands no more.
@@ -90,7 +92,7 @@ impl Swarms {
         if to != JournalOutcome::Kept && waiting {
             // Never while it is landing: its entries may be in the playbook already.
             if keep_journal::keeping(&all, &d.id).is_some() {
-                return format!("Your Keep of entry {n} is landing now: undo it once it has.");
+                return Ok(format!("Your Keep of entry {n} is landing now: undo it once it has."));
             }
             let back = match standing.outcome {
                 JournalOutcome::Undone => UNDONE,
@@ -98,15 +100,15 @@ impl Swarms {
                 JournalOutcome::Kept => KEPT,
                 _ => HELD,
             };
-            self.save_draft(&Draft { state: back.to_string(), decided: None, wait_for: String::new(), ..d.clone() });
+            self.save_draft(&Draft { state: back.to_string(), decided: None, wait_for: String::new(), ..d.clone() })?;
             let Some(now) = self.draft(campaign, &d.id) else { return gone() };
             d = now;
             if to == standing.outcome {
-                return format!("Your Keep is withdrawn before it landed: entry {n} stays {word}.");
+                return Ok(format!("Your Keep is withdrawn before it landed: entry {n} stays {word}."));
             }
         }
         if to == standing.outcome {
-            return format!("Entry {n} is already {word}.");
+            return Ok(format!("Entry {n} is already {word}."));
         }
         // A held one whose Keep could not be taken back left its entries in the playbook: undoing it takes them out, or says it
         // could not, never "Undone" with them still there.
@@ -119,13 +121,13 @@ impl Swarms {
         let of = Of { campaign, draft: d, standing, all, by };
         if !writes {
             if !undoes {
-                return format!("Entry {n} is {word}: keep it or undo it.");
+                return Ok(format!("Entry {n} is {word}: keep it or undo it."));
             }
-            self.undone(&of);
-            return "Undone.".to_string();
+            self.undone(&of)?;
+            return Ok("Undone.".to_string());
         }
         if self.0.home.sitting(&of.draft.deck) {
-            return "The deck's exam is sitting, and reads the playbook: try again once it ends.".to_string();
+            return Ok("The deck's exam is sitting, and reads the playbook: try again once it ends.".to_string());
         }
         if to == JournalOutcome::Kept {
             return self.keep_by_hand(&of);
@@ -133,19 +135,19 @@ impl Swarms {
         // Never waited for: busy, the person is told to try again.
         match self.claim(format!("swarm-keep/{campaign}/{}", of.draft.id), &of.draft.deck) {
             Ok(_claimed) => self.undo_keep(&of),
-            Err(why) => format!("The playbook is being written by another job: try again in a moment. ({why})"),
+            Err(why) => Ok(format!("The playbook is being written by another job: try again in a moment. ({why})")),
         }
     }
 
     /// The journal's line for an undo of the person's, and the draft settled by it.
-    fn undone(&self, of: &Of<'_>) {
-        let line = self.journal_now(of.campaign, of.reversal(JournalOutcome::Undone, self.now()));
-        self.save_draft(&Draft { state: UNDONE.to_string(), entry: line.n, ..of.draft.clone() });
+    fn undone(&self, of: &Of<'_>) -> Result<(), String> {
+        let line = self.journal_now(of.campaign, of.reversal(JournalOutcome::Undone, self.now()))?;
+        self.save_draft(&Draft { state: UNDONE.to_string(), entry: line.n, ..of.draft.clone() })
     }
 
     /// `undoKeep(…)`: a Keep's entries out again, if the store allows, and what was built on it said.
-    fn undo_keep(&self, of: &Of<'_>) -> String {
-        let Some(book) = self.stored(&of.draft.deck) else { return "The playbook cannot be read.".to_string() };
+    fn undo_keep(&self, of: &Of<'_>) -> Result<String, String> {
+        let Some(book) = self.stored(&of.draft.deck) else { return Ok("The playbook cannot be read.".to_string()) };
         let back = keep_apply::undo(&book, &of.standing.undo);
         if let Err(err) = back.and_then(|back| self.0.sleep.save(&back)) {
             // The held line keeps the undo it could not apply: a later Keep sees that its entries are still there.
@@ -158,33 +160,35 @@ impl Swarms {
                 sampled: false,
             };
             let line = keep_journal::reversal(&of.all, &of.standing, JournalOutcome::Held, self.now(), by);
-            self.journal_now(of.campaign, line);
-            self.save_draft(&Draft { state: HELD.to_string(), ..of.draft.clone() });
-            return format!("Could not undo cleanly: {err}");
+            self.journal_now(of.campaign, line)?;
+            self.save_draft(&Draft { state: HELD.to_string(), ..of.draft.clone() })?;
+            return Ok(format!("Could not undo cleanly: {err}"));
         }
-        self.undone(of);
+        self.undone(of)?;
         let built = keep_journal::built_on(&of.all, of.standing.n);
         if built.is_empty() {
-            return "Undone.".to_string();
+            return Ok("Undone.".to_string());
         }
         let built: Vec<String> = built.iter().map(ToString::to_string).collect();
-        format!("Undone. Built on it: entries {} — they are flagged to check again.", built.join(", "))
+        Ok(format!("Undone. Built on it: entries {} — they are flagged to check again.", built.join(", ")))
     }
 
     /// `keepByHand(…)`: the person keeps what the advisor undid or held: the gates run again on today's stores, and its lines are
     /// checked again on the stored entries, as the advisor's Keep is.
-    fn keep_by_hand(&self, of: &Of<'_>) -> String {
-        let Some(stored) = self.stored(&of.draft.deck) else { return "The playbook cannot be read.".to_string() };
+    fn keep_by_hand(&self, of: &Of<'_>) -> Result<String, String> {
+        let Some(stored) = self.stored(&of.draft.deck) else { return Ok("The playbook cannot be read.".to_string()) };
         // An undo that failed left its entries in the playbook: keeping it again would write them twice.
         let last = keep_journal::last_undo(&of.all, &of.draft.id);
         if keep_apply::still_in(&stored, &of.standing.undo) || keep_apply::still_in(&stored, last) {
-            return "Not kept: its entries are still in the playbook from before. Undo them there first.".to_string();
+            return Ok(
+                "Not kept: its entries are still in the playbook from before. Undo them there first.".to_string()
+            );
         }
         let Some(gates) = self.gates(&of.draft, &stored) else {
-            return "Not kept: the deck's brain could not be read whole, so the gates cannot run.".to_string();
+            return Ok("Not kept: the deck's brain could not be read whole, so the gates cannot run.".to_string());
         };
         if let Some(first) = gates.first() {
-            return format!("Not kept: {first} still refuses it, and your word does not lift a gate.");
+            return Ok(format!("Not kept: {first} still refuses it, and your word does not lift a gate."));
         }
         // Their decision, carried as theirs through any wait: it lands as their reversal, never as one the advisor makes.
         self.land_keep(&of.draft, &of.reversal(JournalOutcome::Kept, self.now()), None)
@@ -236,16 +240,20 @@ impl Swarms {
         if row.print != print {
             return Err(STALE.to_string());
         }
-        self.agree(campaign, n, device, sampled);
+        self.agree(campaign, n, device, sampled)?;
         Ok("Agreed.".to_string())
     }
 
     /// `agree(campaign, n, device, sampled)`: the person opened a decision and agreed with it: a line of its own.
-    pub fn agree(&self, campaign: &str, n: i32, device: &str, sampled: bool) {
-        let all = self.journal(campaign);
-        let Some(e) = all.iter().find(|e| e.n == n) else { return };
+    ///
+    /// # Errors
+    ///
+    /// It was not written down.
+    pub fn agree(&self, campaign: &str, n: i32, device: &str, sampled: bool) -> Result<(), String> {
+        let all = self.journal_known(campaign)?;
+        let Some(e) = all.iter().find(|e| e.n == n) else { return Ok(()) };
         let device = if device.is_empty() { DESK } else { device };
-        self.journal_now(campaign, keep_journal::agreement(&all, e, device, self.now(), sampled));
+        self.journal_now(campaign, keep_journal::agreement(&all, e, device, self.now(), sampled)).map(|_| ())
     }
 
     /// `steer(campaign, deck, target, mark, words)`: a mark from the person: a line of the campaign's log, and a WRONG with words
@@ -270,7 +278,10 @@ impl Swarms {
             cycle: self.view(campaign).cycle,
             ..self.entry(kinds::STEER)
         };
-        let e = self.append(campaign, line);
+        let e = match self.append(campaign, line) {
+            Ok(e) => e,
+            Err(why) => return format!("Not marked: it could not be written down. {why}"),
+        };
         if mark == WRONG && !kotlin::is_blank(words) {
             let draft = steer::correction(words, target, e.n, &self.0.home.local(e.at).day);
             let said = self.0.home.correct(deck, &draft);
@@ -304,7 +315,9 @@ impl Swarms {
                 None => c.failover.0.push((role.to_string(), steps.clone())),
             }
         }
-        self.save_campaign(&c);
+        if let Err(why) = self.save_campaign(&c) {
+            return format!("Units start as before: '{order}' could not be written down. {why}");
+        }
         format!("Units start on '{order}' from now.")
     }
 
@@ -315,8 +328,11 @@ impl Swarms {
             return format!("No campaign {campaign} on this desk.");
         }
         let Some(k) = keeper_calibration::of_id(cls) else { return format!("No class '{cls}'.") };
-        self.append(campaign, CampaignEntry { part: k.id(), why: op.to_string(), ..self.entry(CLASS_KIND) });
         let words = k.words();
+        let line = CampaignEntry { part: k.id(), why: op.to_string(), ..self.entry(CLASS_KIND) };
+        if let Err(why) = self.append(campaign, line) {
+            return format!("{words}: as before, since it could not be written down. {why}");
+        }
         if op == "resume" { format!("{words}: the advisor decides again.") } else { format!("{words}: held for you.") }
     }
 }

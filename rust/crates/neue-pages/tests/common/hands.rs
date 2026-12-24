@@ -25,7 +25,11 @@ pub struct Hands {
 impl Hands {
     /// The scene at `width` × `height` pixels and `density`, as `form`.
     pub fn new(form: Form, width: i32, height: i32, density: f32) -> Self {
-        let mut app = super::scene();
+        Self::on(super::scene(), form, (width, height), density)
+    }
+
+    /// The same with `app` in the window.
+    pub fn on(mut app: App, form: Form, (width, height): (i32, i32), density: f32) -> Self {
         app.builder.form = form;
         let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), density);
         let shell = Shell::new();
@@ -96,11 +100,17 @@ impl Hands {
     /// Time passing, ticked only when the page said, as a window sleeps; what is on its way is ticked a frame at a time.
     pub fn wait(&mut self, ms: i64) {
         let end = self.clock + ms;
-        while let Some(at) = self.shell.wakes(&self.app, self.clock).filter(|at| *at <= end) {
+        while let Some(at) = self.shell.wakes(&self.app, self.clock).filter(|at| *at <= end && self.clock < end) {
             self.clock = if at == i64::MIN { self.clock + 16 } else { self.clock.max(at) };
+            let was = self.clock;
             self.dispatch(Input::Tick);
+            let next = self.shell.wakes(&self.app, self.clock);
+            assert!(
+                next.is_none_or(|next| next == i64::MIN || next > was),
+                "a tick at {was} leaves one wanted at {next:?}"
+            );
         }
-        self.clock = end;
+        self.clock = self.clock.max(end);
     }
 
     pub fn tap(&mut self, at: (f32, f32)) {
@@ -179,6 +189,52 @@ impl Hands {
         }
         self.clock += 16;
         self.finger(0, FingerPhase::Up, to);
+    }
+
+    /// Typed a key at a time, as a keyboard is: what no page or dialog has a use for as a key is a letter in the field.
+    pub fn typed(&mut self, words: &str) {
+        for letter in words.chars() {
+            let (low, mut own) = (letter.to_ascii_lowercase(), [0; 4]);
+            let key = match low {
+                'a'..='z' | '0'..='9' => &*low.encode_utf8(&mut own),
+                ' ' => "space",
+                '/' | '?' => "slash",
+                ',' | '<' => "comma",
+                '.' | '>' => "period",
+                '=' | '+' => "equals",
+                '-' | '_' => "minus",
+                '[' | '{' => "bracketleft",
+                ']' | '}' => "bracketright",
+                '`' | '~' => "backquote",
+                _ => "",
+            };
+            let shift = letter.is_ascii_uppercase() || "?<>+_{}~".contains(letter);
+            if key.is_empty() || !self.dispatch(Input::Key(key, false, shift, false)).handled {
+                self.dispatch(Input::Typed(letter.encode_utf8(&mut [0; 4])));
+            }
+        }
+    }
+
+    /// The field that has the keys, whose words are all chosen, copied, taken out and put back by the keys alone (`B327`).
+    pub fn chooses(&mut self, what: &str) {
+        let said = |hands: &Hands| hands.shell.field(&hands.app).map(str::to_string);
+        self.dispatch(Input::Typed("12"));
+        self.lay_out();
+        let whole = said(self).unwrap_or_else(|| panic!("{what} has no keys"));
+        self.app.asked.clear();
+        self.dispatch(Input::Key("a", true, false, false));
+        self.dispatch(Input::Key("c", true, false, false));
+        let copied = self.app.asked.iter().find_map(|ask| match ask {
+            Ask::Copy { text, .. } => Some(text.clone()),
+            _ => None,
+        });
+        assert_eq!(copied.as_ref(), Some(&whole), "{what} is chosen and copied whole");
+        self.dispatch(Input::Key("delete", false, false, false));
+        assert_eq!(said(self).as_deref(), Some(""), "{what} lets go of what was chosen");
+        self.dispatch(Input::Key("z", true, false, false));
+        assert_eq!(said(self), Some(whole), "{what} goes back");
+        self.app.asked.clear();
+        self.lay_out();
     }
 
     /// Where the builder's panes and cards stand.

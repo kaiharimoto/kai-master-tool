@@ -293,25 +293,38 @@ impl Crews {
 
     /// `keep(w, file, turns, mine, durable)`: its transcript written after each turn; past the cap it is written no more, and
     /// the task is said to be no longer resumable: never cut short.
-    fn keep(&self, task: &Task, file: &str, turns: &[ChatTurn], era: u64, durable: bool) {
+    ///
+    /// # Errors
+    ///
+    /// One that is waited for could not be written: its calls must not run, or taken up again it would run them twice.
+    fn keep(&self, task: &Task, file: &str, turns: &[ChatTurn], era: u64, durable: bool) -> Result<(), String> {
         let shared = &self.0;
         if shared.era.load(Ordering::SeqCst) != era || held(&shared.full).contains(file) {
-            return;
+            return Ok(());
         }
-        let Ok(text) = kotlinx::encode(&turns.to_vec(), &JSON) else { return };
+        let text = kotlinx::encode(&turns.to_vec(), &JSON).map_err(|why| why.what)?;
         let (keep, to) = (shared.clone(), file.to_string());
         if kotlin::length(&text) > TRANSCRIPT_CAP {
             held(&shared.full).insert(file.to_string());
             task.transcript_full();
             shared.keeper.put(move || drop(keep.files.write(&to, None)));
-            return;
+            return Ok(());
         }
+        let done = Arc::new(Mutex::new(Ok(())));
+        let how = done.clone();
         let write = move || {
             if keep.era.load(Ordering::SeqCst) == era {
-                let _ = keep.files.write(&to, Some(&text));
+                *held(&how) = keep.files.write(&to, Some(&text));
             }
         };
-        if durable { shared.keeper.done(write) } else { shared.keeper.put(write) }
+        if !durable {
+            // One that fails here is written with the next, which is waited for before any call runs.
+            shared.keeper.put(write);
+            return Ok(());
+        }
+        shared.keeper.done(write);
+        let done = held(&done).clone();
+        done.map_err(|why| format!("Its transcript could not be kept, so it goes no further: {why}"))
     }
 
     /// `offered`: the tools `role` is served in `conversation`'s crew: its row's, as the person's tiers, the mode's bars and the
@@ -353,7 +366,7 @@ impl Crews {
     pub(super) fn agent(&self, task: &Task, (conversation, era): (&str, u64), agent: Agent) -> Result<Outcome, String> {
         let (shared, work) = (&self.0, &task.work);
         if let Some(parent) = agent.inherits {
-            shared.reviews.outside().inherit(conversation, &work.task, &[parent]);
+            shared.reviews.outside().inherit(conversation, &work.task, &[parent])?;
         }
         let on = &agent.connection;
         let who = (conversation, work.task.as_str());
@@ -362,7 +375,7 @@ impl Crews {
         let server_web = self.provider_web(&agent.mode, conversation, &agent.judged_on);
         // The provider's own web never passes through the app: a task offered it is tainted from its start.
         if server_web {
-            shared.reviews.outside().taint(conversation, &work.task, &[taint::PROVIDER_WEB.to_string()]);
+            shared.reviews.outside().taint(conversation, &work.task, &[taint::PROVIDER_WEB.to_string()])?;
         }
         let answers = Arc::new(Answers {
             crews: self.clone(),
@@ -393,7 +406,7 @@ impl Crews {
             vec![brief]
         };
         held(&by.heard).clone_from(&start);
-        self.keep(task, &file, &start, era, true);
+        self.keep(task, &file, &start, era, true)?;
 
         let (name, soul) = (shared.app.name(), shared.app.soul());
         let system = format!("{}\n\n{}", prompt_builder::helper(&name, &soul), work.role.instructions);
@@ -410,7 +423,7 @@ impl Crews {
             held(&by.heard).push(turn.clone());
             // A turn that asks for calls is on disk before they run.
             let asks = turn.role == Role::Assistant && !turn.tool_uses().is_empty();
-            self.keep(task, &file, &turns, era, asks);
+            self.keep(task, &file, &turns, era, asks)
         });
         let Came { report, failed, cut, served } = came;
         let nothing = || if kotlin::is_blank(&report) { "(Nothing written yet.)" } else { &report }.to_string();
@@ -440,7 +453,7 @@ impl Crews {
         answers: &Arc<Answers>,
         request: &TurnRequest,
         (on, conversation): (&AiConnection, &str),
-        appended: &mut dyn FnMut(&ChatTurn),
+        appended: &mut dyn FnMut(&ChatTurn) -> Result<(), String>,
     ) -> Came {
         let trace = self.0.traces.begin(&format!("agent:{}", task.work.role.name), conversation, on);
         let (clock, waits) = (self.0.traces.clock(), task.stop.clone());
@@ -458,7 +471,10 @@ impl Crews {
         let mut heard = |event: AgentEvent| -> Result<(), Stopped> {
             match event {
                 AgentEvent::Appended(turn) => {
-                    appended(&turn);
+                    if let Err(why) = appended(&turn) {
+                        came.failed = Some(why);
+                        return Err(Stopped);
+                    }
                     let words = if turn.role == Role::Assistant { turn.text() } else { String::new() };
                     if !kotlin::is_blank(&words) {
                         came.report = words;

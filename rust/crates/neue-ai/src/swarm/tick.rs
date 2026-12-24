@@ -50,7 +50,7 @@ impl Swarms {
         if self.quiet(c) {
             return Ok(());
         }
-        let log = self.log(&c.id);
+        let log = self.log_known(&c.id)?;
         let began = log.iter().rev().find(|e| e.kind == kinds::CYCLE_BEGAN).map(|e| e.at);
         let lasts = i64::from(c.cycle_hours) * 3_600_000;
         if began.is_none_or(|at| self.now().wrapping_sub(at) >= lasts) {
@@ -71,8 +71,7 @@ impl Swarms {
             }
             self.judge(&c.id, &d.id, stop)?;
         }
-        self.fill(scope, c, stop);
-        Ok(())
+        Ok(self.fill(scope, c, stop)?)
     }
 
     fn may_step(&self, c: &Campaign) -> bool {
@@ -81,20 +80,20 @@ impl Swarms {
     }
 
     /// The free lanes filled. Lanes are the desk's, shared by every campaign on it.
-    fn fill<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, stop: &Stop) {
+    fn fill<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, stop: &Stop) -> Result<(), String> {
         let checks = |o: &Campaign| self.view(&o.id).running().filter(|u| u.kind == CHECK).count();
         let mut running = held(&self.0.units).len() + self.all_campaigns().iter().map(checks).sum::<usize>();
         let per = usize::try_from(c.lanes.per_connection).unwrap_or(0);
         let lanes = per * self.connections().len().max(1);
         if running >= lanes {
-            return;
+            return Ok(());
         }
         // Past the advisor's backlog only units that need no model start; and none writes while a sitting of the deck's exam
         // reads what it would write.
         let backlog = failover::waiting(&self.drafts_of(&c.id));
         let writing = failover::writing_allowed(backlog, c) && !self.0.home.sitting(&c.deck);
         let read = held(&self.0.campaigns.cycle).get(&c.id).cloned();
-        let Some((parts, ratings)) = read else { return };
+        let Some((parts, ratings)) = read else { return Ok(()) };
         // The seminar first: while any part of it is unread, a unit that reads it goes ahead of the allocation.
         if writing
             && !self.view(&c.id).queued().any(|u| u.kind == SEMINAR_READ)
@@ -112,39 +111,40 @@ impl Swarms {
                     draft: unit.clone(),
                     ..self.entry(kinds::UNIT_QUEUED)
                 },
-            );
+            )?;
             if let Some(u) = self.view(&c.id).queued().find(|u| u.unit == unit) {
-                self.launch(scope, c, u, stop);
+                self.launch(scope, c, u, stop)?;
                 running += 1;
             }
         }
         // Units queued before, by a restart or a handover, go first, as the lanes allow.
         for u in self.view(&c.id).queued() {
             if running >= lanes {
-                return;
+                return Ok(());
             }
             if !writing && u.kind != CHECK {
                 continue;
             }
-            self.launch(scope, c, u, stop);
+            self.launch(scope, c, u, stop)?;
             running += 1;
         }
         if running >= lanes {
-            return;
+            return Ok(());
         }
         // Every free lane chosen at once, its shares counted across the cycle; read again as each unit ends.
         let filling = Filling { lanes: lanes - running, cycle_lanes: lanes, writing, said_lines: self.said_lines(c) };
-        for choice in self.choose(c, &parts, &ratings, &filling) {
+        for choice in self.choose(c, &parts, &ratings, &filling)? {
             if running >= lanes || stop.stopped() {
                 break;
             }
-            let u = self.queue(c, &choice);
-            self.launch(scope, c, &u, stop);
+            let u = self.queue(c, &choice)?;
+            self.launch(scope, c, &u, stop)?;
             running += 1;
         }
+        Ok(())
     }
 
-    fn queue(&self, c: &Campaign, choice: &allocation::Choice) -> UnitView {
+    fn queue(&self, c: &Campaign, choice: &allocation::Choice) -> Result<UnitView, String> {
         let unit = new_unit(self.now());
         self.append(
             &c.id,
@@ -156,15 +156,15 @@ impl Swarms {
                 draft: unit.clone(),
                 ..self.entry(kinds::UNIT_QUEUED)
             },
-        );
-        UnitView {
+        )?;
+        Ok(UnitView {
             unit: unit.clone(),
             kind: choice.unit_kind.clone(),
             part: choice.part.clone(),
             state: UNIT_QUEUED,
             draft: unit,
             ..UnitView::default()
-        }
+        })
     }
 
     /// A line of a unit's.
@@ -174,12 +174,12 @@ impl Swarms {
 
     /// `launchUnit(scope, c, u)`: on the first step of the order that answers, marked running at once, so that the next step does
     /// not start it twice; where none does it stays queued.
-    fn launch<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, u: &UnitView, stop: &Stop) {
+    fn launch<'s>(&self, scope: &'s Scope<'s, '_>, c: &Campaign, u: &UnitView, stop: &Stop) -> Result<(), String> {
         let (own, c, u, stop) = (self.clone(), c.clone(), u.clone(), stop.clone());
         if u.kind == CHECK {
-            self.append(&c.id, self.unit_line(kinds::UNIT_BEGAN, &u));
-            scope.spawn(move || own.run_check(&c, &u));
-            return;
+            self.append(&c.id, self.unit_line(kinds::UNIT_BEGAN, &u))?;
+            scope.spawn(move || own.say_unwritten(own.run_check(&c, &u)));
+            return Ok(());
         }
         let now = self.now();
         let out: Vec<String> = {
@@ -193,9 +193,11 @@ impl Swarms {
         let allows = |k: &Conn| all.iter().find(|c| c.id == k.id).is_some_and(|c| c.ceiling.write == ALLOW);
         let Choice::On { step, conn, .. } = failover::choose(&self.order(&c, "worker"), &conns, &out, false, &allows)
         else {
-            return;
+            return Ok(());
         };
-        let Some(on) = all.iter().find(|c| c.id == conn.id).map(|on| pinned(on.clone(), &step.model)) else { return };
+        let Some(on) = all.iter().find(|c| c.id == conn.id).map(|on| pinned(on.clone(), &step.model)) else {
+            return Ok(());
+        };
         self.append(
             &c.id,
             CampaignEntry {
@@ -204,13 +206,15 @@ impl Swarms {
                 model: on.model.clone(),
                 ..self.unit_line(kinds::UNIT_BEGAN, &u)
             },
-        );
+        )?;
         scope.spawn(move || {
             if let Err(Cut::Failed(why)) = own.run_one(&c, &u, &on, &step.model, &stop) {
                 own.0.home.note(&format!("a unit of {} failed: {why}", c.id));
-                own.append(&c.id, CampaignEntry { why: short(&why), ..own.entry(kinds::FAILED) });
+                let line = CampaignEntry { why: short(&why), ..own.entry(kinds::FAILED) };
+                own.say_unwritten(own.append(&c.id, line));
             }
         });
+        Ok(())
     }
 
     /// A role's order in a campaign, else this desk's own.
@@ -244,7 +248,7 @@ impl Swarms {
                     gain: Some(0.0),
                     ..self.unit_line(kinds::UNIT_ENDED, u)
                 },
-            );
+            )?;
             return Ok(());
         }
         let cycle = held(&self.0.campaigns.cycle).get(&c.id).cloned();
@@ -252,7 +256,7 @@ impl Swarms {
         let base =
             if u.kind == SEMINAR_READ { self.seminar_part(c, &u.target) } else { Some(Self::brief(&u.kind, part)) };
         let Some(base) = base else {
-            self.unit_ended(c, u, (self.now(), 0.0), Vec::new(), "its seminar part is gone");
+            self.unit_ended(c, u, (self.now(), 0.0), Vec::new(), "its seminar part is gone")?;
             return Ok(());
         };
         let (low, at) = (self.part_low(c, &u.part), self.now());
@@ -272,7 +276,7 @@ impl Swarms {
                 task: task.to_string(),
                 ..self.unit_line(kinds::UNIT_BEGAN, u)
             };
-            self.append(&c.id, line);
+            self.append(&c.id, line).map(|_| ())
         };
         let ran = self.run_unit(
             &Runs {
@@ -286,7 +290,9 @@ impl Swarms {
                 kind: &u.kind,
                 pin: Some(pin),
                 began: &began,
-                cut: &|on, used, unpriced| self.spent_on(&c.id, on, used, unpriced, "a unit stopped"),
+                cut: &|on, used, unpriced| {
+                    self.say_unwritten(self.spent_on(&c.id, on, used, unpriced, "a unit stopped"));
+                },
             },
             stop,
         );
@@ -296,23 +302,30 @@ impl Swarms {
                 // Stop, a switch off, the app closing: queued again with its draft, which a later run goes on with and the
                 // advisor judges, never left open for ever.
                 let why = "cancelled: it goes on from its draft".to_string();
-                self.requeued(c, u, vec![id.clone()], "", why);
+                self.say_unwritten(self.requeued(c, u, vec![id.clone()], "", why));
                 return Err(Cut::Stopped);
             }
             Err(Cut::Failed(why)) => {
                 let why = format!("failed: {}", short(&why));
                 let line = CampaignEntry { part: u.part.clone(), why, ..self.unit_line(kinds::UNIT_ENDED, u) };
-                self.append(&c.id, line);
+                self.append(&c.id, line)?;
                 return Ok(());
             }
         };
-        self.spent_on(&c.id, &ran.connection, &ran.spent, ran.unpriced, "a unit");
+        self.spent_on(&c.id, &ran.connection, &ran.spent, ran.unpriced, "a unit")?;
         self.after_unit(c, u, ran, (at, low), stop)
     }
 
-    fn requeued(&self, c: &Campaign, u: &UnitView, drafts: Vec<String>, connection: &str, why: String) {
+    fn requeued(
+        &self,
+        c: &Campaign,
+        u: &UnitView,
+        drafts: Vec<String>,
+        connection: &str,
+        why: String,
+    ) -> Result<(), String> {
         let (unit, connection) = (u.unit.clone(), connection.to_string());
-        self.append(&c.id, CampaignEntry { unit, drafts, connection, why, ..self.entry(kinds::REQUEUED) });
+        self.append(&c.id, CampaignEntry { unit, drafts, connection, why, ..self.entry(kinds::REQUEUED) }).map(|_| ())
     }
 
     /// What a unit's end asks for, from what is typed: the status a provider's refusal carried, and whether the unit's own clock
@@ -329,9 +342,9 @@ impl Swarms {
         let drafts: Vec<String> = draft.iter().map(|d| d.id.clone()).collect();
         // One that would come the same on every relaunch: the unit queued again, and the campaign paused for the person.
         if decisions::pauses(&failure) {
-            self.requeued(c, u, drafts, &connection.id, "its campaign paused".to_string());
+            self.requeued(c, u, drafts, &connection.id, "its campaign paused".to_string())?;
             let why = format!("paused: {}", short(&failure));
-            self.append(&c.id, CampaignEntry { why, ..self.entry(kinds::PAUSED) });
+            self.append(&c.id, CampaignEntry { why, ..self.entry(kinds::PAUSED) })?;
             debug_assert_eq!(self.view(&c.id).state, PAUSED);
             self.awake();
             return Ok(());
@@ -352,7 +365,7 @@ impl Swarms {
         };
         if decisions::retry_later(&end) {
             let why = "its connection is busy: tried again".to_string();
-            self.requeued(c, u, drafts, &connection.id, why);
+            self.requeued(c, u, drafts, &connection.id, why)?;
             return Ok(());
         }
         if let Some(out) = decisions::outage(&end) {
@@ -365,15 +378,15 @@ impl Swarms {
                 why: format!("{}: {}", out.words(), short(&failure)),
                 ..self.entry(kinds::HANDOVER)
             };
-            self.append(&c.id, line);
-            self.requeued(c, u, drafts, "", out.words().to_string());
+            self.append(&c.id, line)?;
+            self.requeued(c, u, drafts, "", out.words().to_string())?;
             return Ok(());
         }
         if let Some(d) = draft {
             let drafted = !d.ops.is_empty();
             let state = if drafted { WAITING } else { UNDONE }.to_string();
             let id = d.id.clone();
-            self.save_draft(&Draft { state, ..d });
+            self.save_draft(&Draft { state, ..d })?;
             // In quiet hours it waits, unjudged: the next step after them judges it.
             if drafted && !self.quiet(c) {
                 self.judge(&c.id, &id, stop)?;
@@ -383,19 +396,25 @@ impl Swarms {
         if !kotlin::is_blank(&failure) {
             how = format!("{how}: {}", short(&failure));
         }
-        self.unit_ended(c, u, (at, low), drafts, &how);
-        Ok(())
+        Ok(self.unit_ended(c, u, (at, low), drafts, &how)?)
     }
 
     /// A `check` unit: the app's own run of the deck's said lines; no model, no connection.
-    fn run_check(&self, c: &Campaign, u: &UnitView) {
+    fn run_check(&self, c: &Campaign, u: &UnitView) -> Result<(), String> {
         let (low, at) = (self.part_low(c, &u.part), self.now());
         let n = self.check_said(c);
-        self.unit_ended(c, u, (at, low), Vec::new(), &format!("checked {n} lines"));
+        self.unit_ended(c, u, (at, low), Vec::new(), &format!("checked {n} lines"))
     }
 
     /// `ended(c, u, startedAt, lowBefore, drafts, why)`: with what it did to its part: hours, and the rise of its low end.
-    fn unit_ended(&self, c: &Campaign, u: &UnitView, (at, low): (i64, f64), drafts: Vec<String>, why: &str) {
+    fn unit_ended(
+        &self,
+        c: &Campaign,
+        u: &UnitView,
+        (at, low): (i64, f64),
+        drafts: Vec<String>,
+        why: &str,
+    ) -> Result<(), String> {
         let hours =
             Duration::from_millis(u64::try_from(self.now().wrapping_sub(at)).unwrap_or(0)).as_secs_f64() / 3_600.0;
         let parts = held(&self.0.campaigns.cycle).get(&c.id).map(|(parts, _)| parts.clone()).unwrap_or_default();
@@ -410,7 +429,7 @@ impl Swarms {
             gain: Some((after - low).max(0.0)),
             ..self.unit_line(kinds::UNIT_ENDED, u)
         };
-        self.append(&c.id, line);
+        self.append(&c.id, line).map(|_| ())
     }
 
     /// `cycle(c)`: the stale lines checked again by code alone, the parts and their ratings, the planner once, the regional view
@@ -420,19 +439,19 @@ impl Swarms {
         let rechecked = self.recheck(c);
         if rechecked > 0 {
             let why = format!("re-checked {rechecked} stale lines (not a sleep)");
-            self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) });
+            self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::BOARD) })?;
         }
         let before = held(&self.0.campaigns.cycle).get(&c.id).map(|(parts, _)| parts.clone()).unwrap_or_default();
         let parts = self.parts(c);
         if !before.is_empty() {
             for why in parts::changes(&before, &parts) {
-                self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::PARTS) });
+                self.append(&c.id, CampaignEntry { why, cycle, ..self.entry(kinds::PARTS) })?;
             }
         }
         let mut ratings = self.rate(c, &parts, &[]);
         // The planner on the first step of the keeper's order that answers, once a cycle: remembered in the log, so that a
         // restart does not ask it again.
-        let planned = self.log(&c.id).iter().any(|e| e.kind == kinds::PLANNED && e.cycle == cycle);
+        let planned = self.log_known(&c.id)?.iter().any(|e| e.kind == kinds::PLANNED && e.cycle == cycle);
         if let Some(on) = self.decider(c).filter(|_| !planned) {
             let board = GapBoard { parts: gap_board::rows(&parts, &ratings), ..GapBoard::default() };
             let estimates = self.plan(c, (&parts, &ratings), &board, &on, stop)?;
@@ -444,15 +463,14 @@ impl Swarms {
             if let Some(r) = rated(&ratings, &p.id) {
                 let end = kotlin::double_to_string;
                 let why = format!("{} {}–{}", r.kind, end(r.low), end(r.high));
-                self.append(&c.id, CampaignEntry { part: p.id.clone(), why, cycle, ..self.entry(kinds::RATED) });
+                self.append(&c.id, CampaignEntry { part: p.id.clone(), why, cycle, ..self.entry(kinds::RATED) })?;
             }
         }
         held(&self.0.campaigns.cycle).insert(c.id.clone(), (parts.clone(), ratings.clone()));
         self.regional(c, &parts, &ratings);
         // A gate is declared before its series plays.
-        self.gate(c);
-        self.write_progress(c, true);
-        Ok(())
+        self.say_unwritten(self.gate(c));
+        Ok(self.write_progress(c, true)?)
     }
 
     /// The first connection of the keeper's order that answers now, on the step's own model when it pins one.
@@ -470,8 +488,13 @@ impl Swarms {
 
     /// `writeProgress(c, cycleEnds)`: the progress chapter written whole by code into the deck's book, and, as a cycle ends, the
     /// line that begins the next. Also written when a hold is raised.
-    pub(super) fn write_progress(&self, c: &Campaign, cycle_ends: bool) {
-        let (log, journal, view, now) = (self.log(&c.id), self.journal(&c.id), self.view(&c.id), self.now());
+    ///
+    /// # Errors
+    ///
+    /// Its log or journal does not read, or the cycle that begins next is not in the log.
+    pub(super) fn write_progress(&self, c: &Campaign, cycle_ends: bool) -> Result<(), String> {
+        let (log, journal) = (self.log_known(&c.id)?, self.journal_known(&c.id)?);
+        let (view, now) = (self.view(&c.id), self.now());
         let last = log.iter().rev().find(|e| e.kind == kinds::CYCLE_BEGAN).and_then(|e| e.drafts.first());
         let since = last.and_then(|n| kotlin::to_int_or_null(n)).unwrap_or(0);
         let out = held(&self.0.campaigns.out_until).clone();
@@ -488,7 +511,7 @@ impl Swarms {
             view: &view,
             journal: &journal,
             since,
-            calibration: &self.class_readings(&c.id),
+            calibration: &self.class_readings(&c.id)?,
             spend: &failover::warn_read(&view, &day, c.warn_at),
             providers: &providers,
             sleep_suggestion: "",
@@ -496,11 +519,11 @@ impl Swarms {
         let put = |book| progress_chapter::into(&book, &chapter);
         self.write_book(&c.deck, &c.name, "the progress chapter", &put);
         if !cycle_ends {
-            return;
+            return Ok(());
         }
         let top = journal.iter().map(|e| e.n).max().unwrap_or(0);
         let (cycle, drafts) = (view.cycle.wrapping_add(1), vec![top.to_string()]);
-        self.append(&c.id, CampaignEntry { cycle, drafts, ..self.entry(kinds::CYCLE_BEGAN) });
+        self.append(&c.id, CampaignEntry { cycle, drafts, ..self.entry(kinds::CYCLE_BEGAN) }).map(|_| ())
     }
 }
 

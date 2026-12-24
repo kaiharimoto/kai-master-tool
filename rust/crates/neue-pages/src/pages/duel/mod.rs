@@ -8,18 +8,19 @@ pub(crate) use library::ai_name;
 use std::cell::RefCell;
 
 use neue_core::board::board_card::DuelPhase;
+use neue_core::duel::state::PileKind;
 use neue_core::duel::text::spotlight::Mode;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::cursor_target::{CursorBox, CursorMode, CursorTarget};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::input::key_chord::KeyChord;
 use neue_core::kotlin;
-use neue_core::layout::duel_focus::FocusSlot;
+use neue_core::layout::duel_focus::{self, FocusSlot};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 
 use crate::cursor;
-use crate::desk::{Button, Holding, Input, Outcome};
+use crate::desk::{self, Button, Holding, Input, Outcome};
 use crate::fingers::{Finger, FingerPhase};
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
@@ -41,6 +42,7 @@ mod library;
 pub mod line;
 mod log;
 mod marks;
+pub(crate) use marks::set_tag;
 pub mod net;
 mod online;
 mod opening;
@@ -70,7 +72,7 @@ use duels::Drawer;
 pub(crate) use duels::Duels;
 use glide::Glides;
 use hands::{Hands, Who};
-use scene::Scene;
+use scene::{Hit, Scene};
 use table::{Layers, View};
 
 /// The table's own box, in which every press on it is the arbiter's.
@@ -905,6 +907,43 @@ impl Page for Duel {
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         let spot = || app.held::<Duels>()?.spot.open.as_ref().filter(|_| self.on).map(|st| st.text.as_str());
         self.writing.as_ref().map(|w| w.field.text()).or_else(spot)
+    }
+
+    fn stands(&self, app: &App) -> Option<String> {
+        let d = app.held::<Duels>().filter(|d| self.on && d.by_keys())?;
+        if let Some(at) = d.verb_cursor.filter(|_| d.verbs_shown()) {
+            return Some(format!("{}{at}", chrome::VERB));
+        }
+        Some(match (d.focus()?, d.focus_uid(app)) {
+            (FocusSlot::Pile(seat, kind), _) => format!("{}{seat}:{}", table::PILE, kind.label()),
+            (_, Some(uid)) => format!("{}{uid}", table::CARD),
+            (_, None) => table::FOCUS.to_string(),
+        })
+    }
+
+    fn asked(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, ask: desk::Ask) -> Option<Outcome> {
+        let done = self.on_table(app, |page, app, duels| {
+            let scene = page.scene(app, duels, drawn)?;
+            let (slot, hit) = if let Some(uid) = name.strip_prefix(table::CARD) {
+                let f = scene.shown(uid.parse().ok()?)?;
+                let slot = duel_focus::slot_of(&scene.state, f.uid, duels.strip, &duels.eyes(&scene.viewers));
+                (slot.ok()??, Hit::Card(*f))
+            } else if let Some(pile) = name.strip_prefix(table::PILE) {
+                let (seat, kind) = pile.split_once(':')?;
+                let seat = seat.parse().ok()?;
+                let kind = PileKind::ENTRIES.iter().copied().find(|own| own.label() == kind)?;
+                (FocusSlot::Pile(seat, kind), Hit::Pile(seat, kind))
+            } else {
+                (duels.focus().filter(|_| name == table::FOCUS)?, Hit::Table)
+            };
+            match (ask, hit) {
+                (desk::Ask::Other, Hit::Table) => {}
+                (desk::Ask::Other, hit) => Hands::others(app, duels, &scene, &hit),
+                _ => wiring::enter_at(app, duels, slot),
+            }
+            Some(())
+        });
+        done.map(|()| Outcome { handled: true, ..Outcome::done() })
     }
 
     fn scope(&self, app: &App, context: &mut DeskContext) {

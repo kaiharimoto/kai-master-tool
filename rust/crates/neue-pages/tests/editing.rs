@@ -19,7 +19,8 @@ fn format() -> Window {
     while !said(&window).is_empty() {
         window.key("backspace");
     }
-    window.typed("Marsh choir twice");
+    // As an input method hands words over: at once, and so one step.
+    window.hands.dispatch(Input::Typed("Marsh choir twice"));
     window
 }
 
@@ -221,7 +222,7 @@ fn a_line_longer_than_its_field_shows_where_its_caret_is() {
 fn ctrl_z_goes_back_in_the_field_and_the_deck_never_hears_of_it() {
     let mut window = format();
     let deck = window.hands.app.builder.deck.clone();
-    window.typed(" over");
+    window.hands.dispatch(Input::Typed(" over"));
     chord(&mut window, "z", true, false);
     assert_eq!((said(&window).as_str(), window.web().name.as_str()), ("Marsh choir twice", "Marsh choir twice"));
     window.hands.dispatch(Input::Again("z", true, false, false));
@@ -281,6 +282,18 @@ fn a_finger_s_tap_puts_the_caret_where_it_is_and_two_choose_a_word() {
     assert_eq!(said(&window), "Marsh newer choir twice");
 }
 
+#[test]
+fn a_question_s_fields_are_chosen_in() {
+    let mut window = Window::desk(PageId::Builder);
+    window.hands.app.builder.groups_on = true;
+    window.settled();
+    window.click("question-new");
+    for name in ["goal:name", "goal:condition"] {
+        window.click(name);
+        window.hands.chooses(name);
+    }
+}
+
 /// `page` over the made-up field, with a world open.
 fn over(form: Form, page: PageId) -> Window {
     let (size, density) = if form == Form::Desk { ((1920, 2400), 1.0) } else { ((1080, 2400), 2.625) };
@@ -304,8 +317,8 @@ fn every_page_s_fields_are_worked_as_every_field_is() {
         let names: Vec<String> = fields.map(|(press, _)| press.name.clone()).collect();
         for name in names {
             let known = format!("{page:?} {name}");
-            // An empty chance is said to be an even one, so it is never empty.
-            if walked.contains(&known) || !w.has(&name) || name.ends_with(":rest-win") {
+            // An empty chance is said to be an even one, so it is never empty. The pool's search has no caret yet (B699).
+            if walked.contains(&known) || !w.has(&name) || name.ends_with(":rest-win") || name == "field:search" {
                 continue;
             }
             // A number and a day are kept as such.

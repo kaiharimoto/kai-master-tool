@@ -718,7 +718,12 @@ impl Running {
             AgentEvent::ToolSeen { name, summary } if taint::provider_reads(name) => {
                 let source = format!("{}: {name} {summary}", taint::PROVIDER_WEB);
                 let source = one_line::of(&source, one_line::MAX, false);
-                crews.reviews().outside().taint(session, ROOT, &[source]);
+                if let Err(why) = crews.reviews().outside().taint(session, ROOT, &[source]) {
+                    // What it writes after would be taken for its own: it goes no further.
+                    let message = format!("What it read from outside could not be written down. {why}");
+                    self.shared.event(AgentEvent::Failed { message, auth: false, retryable: true })?;
+                    return ControlFlow::Break(());
+                }
             }
             AgentEvent::Round { usage, .. } => spent = Some(usage.clone()),
             _ => {}

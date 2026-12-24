@@ -134,7 +134,9 @@ internal class DuelNet(private val d: Duels) : TableNet {
         if (link != null) { runCatching { socket.close() }; return }
         linkFrom = socket.inetAddress?.hostAddress.orEmpty()
         greeted = false
-        val l = DuelLink(socket, ::hostHears) { _ ->
+        lateinit var l: DuelLink
+        l = DuelLink(socket, ::hostHears) { _ ->
+            if (link !== l) return@DuelLink
             link = null
             if (greeted) says("${peer ?: "The other player"} left. They can join again with the same code.")
             greeted = false
@@ -222,7 +224,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
                 sendUpdate()
             }
             is com.kaiharimoto.mastertool.core.duel.net.Wire.TakeBack -> if (w.ask) {
-                takeBackAsked = 1
+                if (d.game?.let(::guests) == true) takeBackAsked = 1
             } else if (w.yes) {
                 // Honoured only as the answer to the host's own ask (1.0.85: before, any yes undid the host).
                 if (hostAskedTakeBack) { hostAskedTakeBack = false; takeBack(0) }
@@ -348,9 +350,16 @@ internal class DuelNet(private val d: Duels) : TableNet {
     /** [seat]'s last move undone on the host's table, when it is that seat's. */
     private fun takeBack(seat: Int) {
         val g = d.game ?: return
-        val last = g.entries.getOrNull(g.cursor - 1) ?: return
-        if (last.seat != seat || !g.canUndo) { d.problem = "The last move is not theirs to take back"; return }
-        d.game = g.undo()
+        if (g.lastMove?.seat != seat) {
+            // Whoever asked hears why, as a guest of the Lounge does.
+            val why = "The last move is not theirs to take back"
+            if (seat == 0) d.problem = why else link?.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Refused(0, why))
+            return
+        }
+        // Words said since the move stay, before it now: the guest is sent the log from there again.
+        val next = g.undoMove()
+        d.game = next
+        sentTo = minOf(sentTo, next.sharedWith(g))
         d.save()
         sendUpdate()
     }

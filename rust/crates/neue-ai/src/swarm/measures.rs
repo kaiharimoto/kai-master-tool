@@ -13,6 +13,7 @@ use neue_core::sync::sha256;
 
 use super::{Swarms, held};
 use crate::crews::take;
+use crate::remote::kept;
 
 /// `NEW_LINES`: how many kept lines are new before the question is asked again.
 pub const NEW_LINES: usize = 5;
@@ -53,21 +54,22 @@ pub trait Series: Send + Sync {
 impl Swarms {
     /// `gates(c)`: its deck's gate ledger: the deck's own file, read with every campaign's older one of the same deck, so that a
     /// decided question is never asked again by a new campaign.
-    #[must_use]
-    pub fn gates_of(&self, deck: &str) -> Vec<GateEntry> {
-        let read = |path: &str| gate_ledger::read(self.0.files.read(path).as_deref());
-        let mut out = read(&swarm_paths::deck_gates(deck));
+    ///
+    /// # Errors
+    ///
+    /// One is there and does not read: a question it decided would be asked again.
+    pub fn gates_of(&self, deck: &str) -> Result<Vec<GateEntry>, String> {
+        let read = |path: &str| Ok::<_, String>(gate_ledger::read(kept(&*self.0.files, path)?.as_deref()));
+        let mut out = read(&swarm_paths::deck_gates(deck))?;
         for c in self.all_campaigns().iter().filter(|c| c.deck == deck) {
-            out.extend(read(&swarm_paths::gates(&c.id)));
+            out.extend(read(&swarm_paths::gates(&c.id))?);
         }
-        out
+        Ok(out)
     }
 
-    fn add_gate(&self, c: &Campaign, e: &GateEntry) {
-        let line = gate_ledger::line(e).map_err(|why| why.what);
-        if let Err(why) = line.and_then(|l| self.0.files.append_line(&swarm_paths::deck_gates(&c.deck), &l)) {
-            self.0.home.note(&why);
-        }
+    fn add_gate(&self, c: &Campaign, e: &GateEntry) -> Result<(), String> {
+        let line = gate_ledger::line(e).map_err(|why| why.what)?;
+        self.0.files.append_line(&swarm_paths::deck_gates(&c.deck), &line)
     }
 
     /// `bookPrint(deck)`: the playbook's print for a gate: its checked lines, each by its own.
@@ -82,9 +84,13 @@ impl Swarms {
     /// `gate(c)`: declared by code when [`NEW_LINES`] kept lines are new since the last one, its seeds, how many deals, the
     /// deck's print and the playbook's fixed in the declaration, and its series played on exactly those deals. Never run again
     /// with more.
-    pub(super) fn gate(&self, c: &Campaign) {
-        let Some(series) = self.0.home.series() else { return };
-        let (now, all) = (self.now(), self.gates_of(&c.deck));
+    ///
+    /// # Errors
+    ///
+    /// The ledger does not read, or the declaration is not in it: nothing was played.
+    pub(super) fn gate(&self, c: &Campaign) -> Result<(), String> {
+        let Some(series) = self.0.home.series() else { return Ok(()) };
+        let (now, all) = (self.now(), self.gates_of(&c.deck)?);
         let decided = |key: &str| all.iter().any(|v| v.kind == VERDICT && v.key == key);
         // A declaration still waiting and not playing in this run of the app: its own deals again, never more.
         for d in all.iter().filter(|d| d.kind == DECLARED && !decided(&d.key)) {
@@ -98,13 +104,13 @@ impl Swarms {
             }
         }
         let since = all.iter().filter(|e| e.kind == DECLARED).map(|e| e.at).max().unwrap_or(0);
-        let journal = self.journal(&c.id);
+        let journal = self.journal_known(&c.id)?;
         let new = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept && e.kind == "line" && e.at > since);
         if new.count() < NEW_LINES || series.running() {
-            return;
+            return Ok(());
         }
-        let (Some(print), Some(book)) = (series.print(&c.deck), self.book_print(&c.deck)) else { return };
-        let Some(seeds) = series.plan(&c.deck) else { return };
+        let (Some(print), Some(book)) = (series.print(&c.deck), self.book_print(&c.deck)) else { return Ok(()) };
+        let Some(seeds) = series.plan(&c.deck) else { return Ok(()) };
         let question = Question {
             question: QUESTION.to_string(),
             arm_a: "the search seat alone".to_string(),
@@ -116,11 +122,12 @@ impl Swarms {
             week: self.0.home.local(now).week,
             book,
         };
-        let Ok(d) = gate_ledger::declare(&self.gates_of(&c.deck), now, &question) else { return };
-        self.add_gate(c, &d);
+        let Ok(d) = gate_ledger::declare(&all, now, &question) else { return Ok(()) };
+        self.add_gate(c, &d)?;
         let (target, why) = (d.key.clone(), QUESTION.to_string());
-        self.append(&c.id, CampaignEntry { target, why, ..self.entry(kinds::GATE_DECLARED) });
+        self.append(&c.id, CampaignEntry { target, why, ..self.entry(kinds::GATE_DECLARED) })?;
         self.play(c, &d, &seeds);
+        Ok(())
     }
 
     /// `run(c, d, plan)`: its verdict is written from this run alone.
@@ -144,12 +151,20 @@ impl Swarms {
         let Some(v) = v.filter(|_| self.on()) else { return };
         let book = self.book_print(&c.deck).unwrap_or_default();
         let found = Found { pass: v.pass, p: v.p, words: &v.words };
-        match gate_ledger::verdict_of(&self.gates_of(&c.deck), &d.key, self.now(), &found, &v.print, &book) {
+        let of = |all: Vec<GateEntry>| {
+            gate_ledger::verdict_of(&all, &d.key, self.now(), &found, &v.print, &book).map_err(str::to_string)
+        };
+        match self.gates_of(&c.deck).and_then(of) {
             Ok(e) => {
-                self.add_gate(c, &e);
+                // Not in the ledger, the same deals run again from the start: its campaign is told of no verdict.
+                if let Err(why) = self.add_gate(c, &e) {
+                    self.0.home.note(&format!("the gate {} was not written down: {why}", d.key));
+                    return;
+                }
                 let how = if v.pass { "passed: " } else { "did not pass: " };
                 let (target, why) = (d.key.clone(), format!("{how}{}", take(&v.words, 300)));
-                self.append(&c.id, CampaignEntry { target, why, ..self.entry(kinds::GATE_VERDICT) });
+                let line = CampaignEntry { target, why, ..self.entry(kinds::GATE_VERDICT) };
+                self.say_unwritten(self.append(&c.id, line));
             }
             Err(why) => self.0.home.note(&format!("the gate {} answers nothing: {why}", d.key)),
         }

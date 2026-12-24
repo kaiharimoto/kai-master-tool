@@ -41,6 +41,8 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -88,6 +90,8 @@ class LoungeHost(
     private val sentTo = HashMap<String, Int>()
     private val dirty = HashSet<String>()
     private var members: List<KeptMember> = emptyList()
+    /** Who has no connection any more, and since when: after [AWAY_MS] they leave, and their place and name are free. */
+    private val away = HashMap<String, Long>()
     private var ticker: Job? = null
     private var roomCount = 0
 
@@ -109,17 +113,29 @@ class LoungeHost(
 
     fun open(out: (LoungeWire) -> Unit, close: () -> Unit = {}): Session {
         if (ticker == null) {
-            members = readMembers()
+            val kept = readMembers()
+            membersHeld = kept == null
+            members = kept.orEmpty()
             ticker = scope.launch {
                 // not ambient: off the frame thread: the Lounge's quarter-minute tick to its guests while the door is open
                 while (isActive) {
                     delay(15_000)
-                    change(LoungeAsk.Tick(now()))
-                    push()
+                    tick()
                 }
             }
         }
         return Session(out, close)
+    }
+
+    /** Time went by: seats held too long are let go of, and whoever has been away as long leaves. */
+    internal fun tick() {
+        change(LoungeAsk.Tick(now()))
+        // Someone whose seat is still held is not gone yet.
+        away.filter { (id, since) -> now() - since >= AWAY_MS && lounge.seatOf(id) == null }.keys.forEach {
+            away.remove(it)
+            change(LoungeAsk.Leave(it))
+        }
+        push()
     }
 
     /** The Lounge closed: everyone told, every room's duel kept. */
@@ -133,6 +149,7 @@ class LoungeHost(
         sessions.clear()
         lounge = Lounge()
         seen.clear()
+        away.clear()
         ticker?.cancel()
         ticker = null
     }
@@ -188,6 +205,7 @@ class LoungeHost(
         sessions.remove(id)?.takeIf { it !== s }?.let { it.send(LoungeWire.Rejected("You joined again elsewhere")); it.shut() }
         s.member = id
         sessions[id] = s
+        away.remove(id)
         seen.remove(id)
         val kept = KeptMember(id, lounge.member(id)?.nick ?: nick, Sha256.hex(token))
         members = members.filter { it.id != id } + kept
@@ -203,6 +221,7 @@ class LoungeHost(
         }
         s.member = HOST
         sessions[HOST] = s
+        away.remove(HOST)
         seen.remove(HOST)
         s.send(LoungeWire.Welcome(HOST, ""))
         push()
@@ -213,6 +232,7 @@ class LoungeHost(
         if (sessions[id] !== s) return
         sessions.remove(id)
         seen.remove(id)
+        away[id] = now()
         change(LoungeAsk.Drop(id, now()))
         push()
     }
@@ -231,7 +251,9 @@ class LoungeHost(
         if (!act(s, LoungeAsk.Kick(me, who))) return
         sessions.remove(who)?.let { it.send(LoungeWire.Rejected("kai asked you to leave")); it.shut() }
         seen.remove(who)
+        away.remove(who)
         members = members.filter { it.id != who }
+        if (membersHeld) kicked += who
         writeMembers()
     }
 
@@ -282,7 +304,9 @@ class LoungeHost(
         val seats = room.seats.mapIndexed { i, seat ->
             val m = seat.member ?: seat.aiDeckOf ?: ""
             val name = if (seat.ai) players?.name ?: "Ai" else lounge.member(m)?.nick ?: "Player"
-            SeatSetup(name, decks[i].main.map { it.value }, decks[i].extra.map { it.value }, null, seat.deckName)
+            // kai's own deck says which of the library's it is, so the game counts for it; no one else has a library here.
+            val library = seat.deck?.takeIf { seat.member == HOST }?.let { readDeck(HOST, it)?.library }
+            SeatSetup(name, decks[i].main.map { it.value }, decks[i].extra.map { it.value }, library, seat.deckName)
         }
         if (room.seats.any { it.ai }) {
             val why = players?.unavailable() ?: if (players == null) "Ai is off on kai's computer" else null
@@ -440,6 +464,9 @@ class LoungeHost(
                 val asker = t.takeBackFrom
                 val made = t.answerTakeBack(seat, w.yes)
                 tables[room.id] = made.table
+                // Words said since the move stand before it now: everyone is sent the log from there again.
+                val same = made.table.game.sharedWith(t.game)
+                lounge.members.filter { it.room == room.id }.forEach { m -> sentTo[m.id]?.let { sentTo[m.id] = minOf(it, same) } }
                 // The one who asked hears the no (or why it could not be done); the one answering knows already.
                 val askerMember = asker?.let { room.seats.getOrNull(it)?.member }
                 made.refused?.let { why -> askerMember?.let { sessions[it] }?.send(LoungeWire.Table(Wire.Refused(0, why))) }
@@ -780,10 +807,27 @@ class LoungeHost(
 
     private val membersFile get() = File(dir, "members.json")
 
-    private fun readMembers(): List<KeptMember> =
-        runCatching { json.decodeFromString(ListSerializer(KeptMember.serializer()), membersFile.readText()) }.getOrDefault(emptyList())
+    /** The members' file was there and not read as the door opened: [members] was begun without it (B430). */
+    private var membersHeld = false
+
+    /** Who was asked to leave while it was: not to be let back in by it. */
+    private val kicked = HashSet<String>()
+
+    /** Null when the file is there and cannot be read. */
+    private fun readMembers(): List<KeptMember>? = try {
+        FileToChange.read(membersFile, membersFile.name) { runCatching { json.decodeFromString(ListSerializer(KeptMember.serializer()), it) }.getOrDefault(emptyList()) }.orEmpty()
+    } catch (e: UnreadableFile) {
+        null
+    }
 
     private fun writeMembers() {
+        if (membersHeld) {
+            // Still not to be read: left as it is, and the next visitor asks again.
+            val kept = readMembers() ?: return
+            members = kept.filter { k -> k.id !in kicked && members.none { it.id == k.id } } + members
+            membersHeld = false
+            kicked.clear()
+        }
         runCatching {
             dir.mkdirs()
             val temp = File(dir, "members.json.tmp")
@@ -795,6 +839,8 @@ class LoungeHost(
     companion object {
         /** kai's own member id: the computer the Lounge runs on. */
         const val HOST = "host"
+        /** How long someone with no connection keeps their place and their name: as long as a seat is held. */
+        const val AWAY_MS = 3 * 60_000L
         /** The longest line said, and how many lines a room keeps for whoever arrives. */
         const val MAX_SAY = 500
         const val CHAT_KEEP = 60

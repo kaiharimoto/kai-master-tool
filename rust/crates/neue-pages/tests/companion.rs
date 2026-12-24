@@ -63,7 +63,7 @@ fn folder() -> PathBuf {
 
 fn stage(form: &str) -> Stage {
     let (_, size, density) = scene::COMPANION_FORMS.into_iter().find(|f| f.0 == form).expect("a form");
-    let app = common::scene();
+    let app = common::studio_scene();
     Stage::new(app.builder, app.faces, size, density).expect("the stage")
 }
 

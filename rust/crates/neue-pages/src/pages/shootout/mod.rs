@@ -28,6 +28,7 @@ use neue_core::shootout::model::trial::{Answer, Stratum};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Kind, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -647,7 +648,7 @@ impl<'a> Sheet<'a> {
 
     /// A title on `lines` lines at most.
     fn title(&self, words: &str, lines: usize) -> Node {
-        self.kit.nu_text(words, Role::Title, self.kit.colors.ink, Some(lines), TextAlign::Left)
+        self.kit.nu_text(words, Role::Title, self.kit.colors.ink, Some(lines), TextAlign::Left).is(Is::a(What::Heading))
     }
 
     /// An action called `name`.

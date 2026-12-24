@@ -28,7 +28,9 @@ use neue_net::live::Stop;
 use super::files::{desk_id, lock_desk};
 use super::judge::short;
 use super::scheduler::CHECK;
+use super::study::Cut;
 use super::{HAND, Swarms, held};
+use crate::remote::kept;
 
 /// `TICK_MS`.
 pub const TICK_MS: i64 = 30_000;
@@ -127,8 +129,23 @@ impl Swarms {
         campaign_log::fold(&self.log(id), &|at| self.0.home.local(at).day)
     }
 
+    /// The campaign and its log, for what acts on them: one that is there and does not read is never taken for none.
+    pub(super) fn known(&self, id: &str) -> Result<(Option<Campaign>, Vec<CampaignEntry>), String> {
+        let c = campaign::read(kept(&*self.0.files, &swarm_paths::campaign(id))?.as_deref());
+        Ok((c, self.log_known(id)?))
+    }
+
+    /// Its log alone, as [`Self::known`] reads it.
+    pub(super) fn log_known(&self, id: &str) -> Result<Vec<CampaignEntry>, String> {
+        Ok(campaign_log::read(kept(&*self.0.files, &swarm_paths::log(id))?.as_deref()))
+    }
+
     /// `append(id, e)`: a line put into a campaign's log under the next number, its words capped to one line of a length.
-    pub(super) fn append(&self, id: &str, e: CampaignEntry) -> CampaignEntry {
+    ///
+    /// # Errors
+    ///
+    /// It is not in the log: what it says did not happen.
+    pub(super) fn append(&self, id: &str, e: CampaignEntry) -> Result<CampaignEntry, String> {
         let path = swarm_paths::log(id);
         let entry = {
             let _writing = held(&self.0.writing);
@@ -136,13 +153,14 @@ impl Swarms {
             // The whole log is read again only when something else wrote it: a restore, another build.
             let long = self.0.files.size(&path).unwrap_or(0);
             let known = tails.get(id).filter(|(was, _)| *was == long).map(|(_, next)| *next);
-            let n = known.unwrap_or_else(|| campaign_log::next(&self.log(id)));
+            let n = match known {
+                Some(n) => n,
+                None => campaign_log::next(&self.log_known(id)?),
+            };
             let caps = kotlin::length(&e.why) > decisions::WHY_CHARS || e.why.contains('\n');
             let entry = CampaignEntry { n, why: if caps { short(&e.why) } else { e.why.clone() }, ..e };
-            let written = campaign_log::line(&entry).map_err(|why| why.what);
-            if let Err(why) = written.and_then(|line| self.0.files.append_line(&path, &line)) {
-                self.0.home.note(&why);
-            }
+            let line = campaign_log::line(&entry).map_err(|why| why.what)?;
+            self.0.files.append_line(&path, &line)?;
             tails.insert(id.to_string(), (self.0.files.size(&path).unwrap_or(0), entry.n.wrapping_add(1)));
             entry
         };
@@ -153,20 +171,22 @@ impl Swarms {
             self.0.app.event(&format!("heavy-swarm campaign {id} {how}: {why}"));
         }
         self.0.home.changed();
-        entry
+        Ok(entry)
     }
 
     /// `save(c)`.
-    pub(super) fn save_campaign(&self, c: &Campaign) {
+    ///
+    /// # Errors
+    ///
+    /// It is as it was.
+    pub(super) fn save_campaign(&self, c: &Campaign) -> Result<(), String> {
         {
             let _writing = held(&self.0.writing);
-            let text = campaign::write(c).map_err(|why| why.what);
-            let done = text.and_then(|text| self.0.files.write(&swarm_paths::campaign(&c.id), Some(&text)));
-            if let Err(why) = done {
-                self.0.home.note(&why);
-            }
+            let text = campaign::write(c).map_err(|why| why.what)?;
+            self.0.files.write(&swarm_paths::campaign(&c.id), Some(&text))?;
         }
         self.0.home.changed();
+        Ok(())
     }
 
     // ---- the person's controls ----
@@ -224,38 +244,53 @@ impl Swarms {
             ..Campaign::new(&format!("c{now}"), deck)
         }
         .sanitised();
-        self.save_campaign(&c);
+        self.save_campaign(&c)?;
         let said = CampaignEntry { why: campaign::START_WORDS.to_string(), ..self.entry(kinds::MADE) };
-        self.append(&c.id, said);
+        self.append(&c.id, said)?;
         self.run(&c.id);
         Ok(c)
     }
 
     /// `pause(id)`.
-    pub fn pause(&self, id: &str) {
-        self.append(id, self.entry(kinds::PAUSED));
+    ///
+    /// # Errors
+    ///
+    /// It was not written down, so it goes on: the person is told.
+    pub fn pause(&self, id: &str) -> Result<(), String> {
+        self.append(id, self.entry(kinds::PAUSED))?;
         self.awake();
+        Ok(())
     }
 
     /// `resume(id)`: Go on: here, so it is this desk's from now and never paused again for being another's.
-    pub fn go_on(&self, id: &str) {
+    ///
+    /// # Errors
+    ///
+    /// It was not written down: it is as it was.
+    pub fn go_on(&self, id: &str) -> Result<(), String> {
         let desk = self.desk_id();
         if let Some(c) = self.campaign(id).filter(|c| c.desk != desk) {
-            self.save_campaign(&Campaign { desk, ..c });
+            self.save_campaign(&Campaign { desk, ..c })?;
         }
-        self.append(id, self.entry(kinds::RESUMED));
+        self.append(id, self.entry(kinds::RESUMED))?;
         self.run(id);
         self.awake();
+        Ok(())
     }
 
     /// `stop(id)`: for good: its loop ended, and with it every unit and judge it started.
-    pub fn stop(&self, id: &str) {
-        self.append(id, self.entry(kinds::STOPPED));
+    ///
+    /// # Errors
+    ///
+    /// All of it ended, and that could not be written down: it would be taken up again when the app is next opened.
+    pub fn stop(&self, id: &str) -> Result<(), String> {
+        let done = self.append(id, self.entry(kinds::STOPPED));
         if let Some((stop, _)) = held(&self.0.campaigns.loops).remove(id) {
             stop.stop();
         }
         self.stop_units(Some(id));
         self.awake();
+        done.map(|_| ())
     }
 
     fn stop_units(&self, of: Option<&str>) {
@@ -378,27 +413,44 @@ impl Swarms {
             held(&self.0.units).values().flat_map(|u| [u.unit.clone(), u.conversation.clone()]).collect();
         let desk = self.desk_id();
         for c in self.all_campaigns() {
-            let v = self.view(&c.id);
+            // What was at work cannot be queued again from a log that does not read: it waits for the next launch.
+            let v = match self.log_known(&c.id) {
+                Ok(log) => campaign_log::fold(&log, &|at| self.0.home.local(at).day),
+                Err(why) => {
+                    self.0.home.note(&format!("{} was not taken up: {why}", c.id));
+                    continue;
+                }
+            };
             let made = if c.desk == LEGACY_DESK { "" } else { &c.desk };
             match decisions::at_launch(v.state, made, &desk, holds) {
                 AtLaunch::Leave => {}
                 AtLaunch::Pause => {
                     let why = "made on another desk: press Go on to run it here".to_string();
-                    self.append(&c.id, CampaignEntry { why, ..self.entry(kinds::PAUSED) });
+                    self.say_unwritten(self.append(&c.id, CampaignEntry { why, ..self.entry(kinds::PAUSED) }));
                 }
                 AtLaunch::Run => {
                     let running: Vec<_> = v.running().collect();
+                    let mut written = Ok(());
                     for u in decisions::requeue(&running, &at_work) {
+                        if written.is_err() {
+                            break;
+                        }
                         if u.kind != CHECK {
                             // What it spent died with the app: said, never guessed.
                             let why = "unpriced: the unit ended with the app".to_string();
                             let connection = u.connection.clone();
-                            self.append(&c.id, CampaignEntry { connection, why, ..self.entry(kinds::SPENT) });
+                            let line = CampaignEntry { connection, why, ..self.entry(kinds::SPENT) };
+                            written = self.append(&c.id, line).map(|_| ());
                         }
                         let (unit, why) = (u.unit.clone(), "the app restarted".to_string());
-                        self.append(&c.id, CampaignEntry { unit, why, ..self.entry(kinds::REQUEUED) });
+                        let line = CampaignEntry { unit, why, ..self.entry(kinds::REQUEUED) };
+                        written = written.and_then(|()| self.append(&c.id, line).map(|_| ()));
                     }
-                    self.run(&c.id);
+                    // Its units not queued again would be left running for ever: it is taken up at the next launch.
+                    match written {
+                        Ok(()) => self.run(&c.id),
+                        Err(why) => self.0.home.note(&format!("{} was not taken up: {why}", c.id)),
+                    }
                 }
             }
         }
@@ -445,21 +497,31 @@ impl Swarms {
     fn repeat(&self, id: &str, stop: &Stop) {
         thread::scope(|scope| {
             let mut failures = 0;
-            while let Some(c) = self.campaign(id) {
+            loop {
                 let prefs = self.0.app.prefs();
-                let state = self.view(id).state;
-                if decisions::ends(state, prefs.heavy_swarm, prefs.enabled) || stop.stopped() {
-                    break;
-                }
-                if decisions::may_step(state, prefs.heavy_swarm, prefs.enabled) {
-                    match self.tick(scope, &c, stop) {
-                        Ok(()) => failures = 0,
-                        Err(super::study::Cut::Stopped) => break,
-                        Err(super::study::Cut::Failed(why)) => {
-                            failures += 1;
-                            self.0.home.note(&format!("a step of {id} failed: {why}"));
-                            self.append(id, CampaignEntry { why: short(&why), ..self.entry(kinds::FAILED) });
+                // Its files read first: one that does not read is a step that failed, and never a campaign that is gone or not
+                // paused.
+                let stepped = match self.known(id) {
+                    Ok((None, _)) => break,
+                    Ok((Some(c), log)) => {
+                        let state = campaign_log::fold(&log, &|at| self.0.home.local(at).day).state;
+                        if decisions::ends(state, prefs.heavy_swarm, prefs.enabled) || stop.stopped() {
+                            break;
                         }
+                        let may = decisions::may_step(state, prefs.heavy_swarm, prefs.enabled);
+                        if may { self.tick(scope, &c, stop).map(|()| true) } else { Ok(false) }
+                    }
+                    Err(why) => Err(Cut::Failed(why)),
+                };
+                match stepped {
+                    Ok(true) => failures = 0,
+                    Ok(false) => {}
+                    Err(Cut::Stopped) => break,
+                    Err(Cut::Failed(why)) => {
+                        failures += 1;
+                        self.0.home.note(&format!("a step of {id} failed: {why}"));
+                        let line = CampaignEntry { why: short(&why), ..self.entry(kinds::FAILED) };
+                        self.say_unwritten(self.append(id, line));
                     }
                 }
                 let wait = decisions::backoff_ms(failures, TICK_MS);
@@ -487,15 +549,26 @@ impl Swarms {
 
     /// `spentOn(campaign, connection, used, unpriced, who)`: what a model's rounds cost, a unit's, the advisor's or the
     /// planner's, logged for the warning line: at list prices, and said as unpriced when it cannot be.
-    pub(super) fn spent_on(&self, campaign: &str, connection: &AiConnection, used: &Usage, unpriced: bool, who: &str) {
+    ///
+    /// # Errors
+    ///
+    /// It is in no log.
+    pub(super) fn spent_on(
+        &self,
+        campaign: &str,
+        connection: &AiConnection,
+        used: &Usage,
+        unpriced: bool,
+        who: &str,
+    ) -> Result<(), String> {
         // A unit started by hand has a log and no campaign file: its spend is logged all the same, against no line.
         let c = self.campaign(campaign);
         if c.is_none() && !campaign.starts_with(HAND) {
-            return;
+            return Ok(());
         }
         let any = [used.input, used.output, used.cache_read, used.cache_write];
         if any.into_iter().fold(0, i64::wrapping_add) == 0 && used.cost_usd.is_none() {
-            return;
+            return Ok(());
         }
         let plan = spend::is_plan(&connection.provider);
         let price = prices::of_connection(&connection.provider, connection.base_url.as_deref(), &connection.model);
@@ -513,14 +586,15 @@ impl Swarms {
             why: who.to_string(),
             ..self.entry(kinds::SPENT)
         };
-        self.append(campaign, spent);
-        let Some(c) = c else { return };
+        self.append(campaign, spent)?;
+        let Some(c) = c else { return Ok(()) };
         let (view, day) = (self.view(&c.id), self.0.home.local(self.now()).day);
         let reading = failover::warn_read(&view, &day, c.warn_at);
         if failover::warn_notify(&reading, &view) {
             let why = failover::warn_words(&reading);
-            self.append(&c.id, CampaignEntry { why, ..self.entry(kinds::WARNED) });
+            self.append(&c.id, CampaignEntry { why, ..self.entry(kinds::WARNED) })?;
         }
+        Ok(())
     }
 
     /// `targets(c)`: what a mark may name: its parts as the cycle last read them, else read now.

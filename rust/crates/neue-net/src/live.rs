@@ -552,7 +552,10 @@ impl std::error::Error for Elsewhere {}
 impl<L> Judge<L> {
     fn judge(&self, at: IpAddr) -> Option<Elsewhere> {
         // Whatever is this device or its own network is what a page may not be, and where plain words may go.
-        let near = url_guard::address_refused(at);
+        let near = match at {
+            IpAddr::V4(four) => url_guard::address_refused(&four.octets()),
+            IpAddr::V6(six) => url_guard::address_refused(&six.octets()),
+        };
         match self.place {
             Place::Page if near => {
                 Some(Elsewhere("That address leads to this computer or its own network, which Ai may not read."))

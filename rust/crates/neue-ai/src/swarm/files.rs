@@ -17,7 +17,7 @@ use neue_profile::lock::{self, Hold};
 
 use super::Swarms;
 use crate::crews::uuid;
-use crate::remote::Files;
+use crate::remote::{Files, kept};
 
 /// `RESTORED`: why a campaign from a backup is paused.
 pub const RESTORED: &str = "restored from a backup: press Go on to run it again";
@@ -59,13 +59,13 @@ pub fn lock_desk(root: &DataRoot) -> bool {
 /// It has none, and none could be made.
 pub fn desk_id(files: &dyn Files) -> Result<String, String> {
     let path = format!("{}/desk-id", swarm_paths::ROOT);
-    let kept = files.read(&path).map(|id| kotlin::trim(&id).to_string());
-    if let Some(id) = kept.filter(|id| (8..=64).contains(&kotlin::length(id))) {
+    // One that does not read is still this desk's: a new one in its place would pause every campaign as another desk's.
+    let own = kept(files, &path)?.map(|id| kotlin::trim(&id).to_string());
+    if let Some(id) = own.filter(|id| (8..=64).contains(&kotlin::length(id))) {
         return Ok(id);
     }
     let id = format!("desk-{}", &uuid()?[..12]);
-    let _ = files.write(&path, Some(&id));
-    Ok(id)
+    files.write(&path, Some(&id)).map(|()| id)
 }
 
 /// `pauseRestored(root, campaign)`: a campaign restored from a backup, paused by a line of its log: it waits for the person's Go
@@ -73,10 +73,10 @@ pub fn desk_id(files: &dyn Files) -> Result<String, String> {
 ///
 /// # Errors
 ///
-/// The line could not be written: why.
+/// The log is there and does not read, or the line could not be written: it is not paused, and must not run.
 pub fn pause_restored(files: &dyn Files, campaign: &str, now: i64) -> Result<bool, String> {
     let path = swarm_paths::log(campaign);
-    let Some(text) = files.read(&path) else { return Ok(false) };
+    let Some(text) = kept(files, &path)? else { return Ok(false) };
     let n = campaign_log::next(&campaign_log::read(Some(&text)));
     let paused = CampaignEntry { why: RESTORED.to_string(), ..super::campaigns::entry(n, now, kinds::PAUSED) };
     let line = campaign_log::line(&paused).map_err(|why| why.what)?;

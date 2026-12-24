@@ -31,14 +31,22 @@ fn over(look: Look, groups: bool, filters: bool) -> Window {
 }
 
 /// What a press on it leaves as it is: the choice made already, and the page on show.
-const CHOSEN: &[&str] = &["pool:all", "pool:filter:order:0", "deck:arrange:fitted", "shell:go:builder", "shell:place"];
+const CHOSEN: &[&str] = &[
+    "pool:all",
+    "pool:filter:order:0",
+    "deck:arrange:fitted",
+    "dock:HALF",
+    "dock-pane:cards",
+    "shell:go:builder",
+    "shell:place",
+];
 
 /// All that a press may change but the picture.
 fn state(w: &Window) -> String {
     let builder = &w.hands.app.builder;
     let filter = std::sync::Arc::as_ptr(&builder.filter);
     let groups = (&builder.groups, builder.groups_on, &builder.likeness);
-    format!("{:?} {filter:?} {:?} {groups:?}", w.hands.app.settings(), builder.deck)
+    format!("{:?} {filter:?} {:?} {groups:?} {}", w.hands.app.settings(), builder.deck, builder.search_focused)
 }
 
 #[test]
@@ -53,7 +61,7 @@ fn every_target_answers_a_press_or_says_why_it_does_not() {
             let picture = first.picture();
             let presses = first.hands.page.presses();
             let shown = |r: &[f32; 4]| r[2] - r[0] > 2.0 && r[3] - r[1] > 2.0;
-            for (press, _) in presses.iter().filter(|(press, r)| shown(r) && !press.holds()) {
+            for (press, _) in presses.iter().filter(|(press, r)| shown(r) && !press.holds() && !press.hands) {
                 walked += 1;
                 if press.off || CHOSEN.contains(&press.name.as_str()) {
                     if press.off && press.reason.is_none() {
@@ -133,10 +141,13 @@ fn a_pane_put_away_is_brought_back_by_its_word_on_the_deck_s_row() {
         press(&mut w, builder::SHOW_COLUMN);
         assert!(w.has("inspect:like") && !w.has(builder::SHOW_COLUMN), "{}", look.0);
     }
-    // Where the width hid it there is nowhere to bring it to yet, and the press says so.
+    // Where the width hid it, it comes out over the deck and goes again.
     let mut w = over(LOOKS[1], false, false);
     w.click(builder::SHOW_POOL);
     w.settled();
-    assert!(w.mentions("The pool over the deck"), "{:?}", w.said());
-    assert!(w.hands.app.builder.prefs.pool_visible);
+    assert!(w.has("pool:filters"), "{:?}", w.said());
+    assert!(w.hands.app.builder.prefs.pool_visible && w.hands.app.builder.pool_out);
+    w.key("escape");
+    w.settled();
+    assert!(!w.has("pool:filters") && w.has(builder::SHOW_POOL));
 }

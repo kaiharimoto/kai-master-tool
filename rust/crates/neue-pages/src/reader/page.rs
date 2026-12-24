@@ -49,8 +49,8 @@ use crate::faces;
 use crate::groups;
 use crate::library;
 use crate::menus::Ask;
-use crate::pages::duel::glide::ease;
-use crate::parts::{self, Writing, Wrote};
+use crate::motion::ease;
+use crate::parts::{Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Grip, Stands};
 use crate::sync;
 
@@ -1447,17 +1447,12 @@ impl Dialog for Reader {
     }
 
     fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
-        if let Some(noting) = &mut self.noting {
-            change(&mut noting.writing.field);
-            return true;
-        }
-        if self.suggesting && parts::edits(&mut self.suggestions.writing, change) {
-            return true;
-        }
-        if self.finding {
-            change(&mut self.query.field);
-        }
-        self.finding
+        let suggested = self.suggestions.writing.as_mut().filter(|_| self.suggesting);
+        let query = self.finding.then_some(&mut self.query);
+        let noted = self.noting.as_mut().map(|n| &mut n.writing);
+        let Some(writing) = noted.or(suggested).or(query) else { return false };
+        change(&mut writing.field);
+        true
     }
 
     fn field(&self) -> Option<&str> {
