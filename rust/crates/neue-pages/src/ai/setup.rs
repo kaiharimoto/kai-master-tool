@@ -22,7 +22,7 @@ use super::demo;
 use super::state::{AiState, Writing};
 use crate::library::new_id;
 use crate::menus::Ask;
-use crate::shell::{App, Drawn, Field, Menu, Row, Waker};
+use crate::shell::{App, Drawn, Field, Menu, Row, UNKEPT, UNREACHED, Waker};
 use crate::work::{Came, Work};
 
 mod draw;
@@ -406,7 +406,7 @@ fn check(ai: &mut AiState, waker: &Waker, does: impl FnOnce(&dyn Ways) -> Found 
     ai.wizard.message = None;
     ai.wizard.good = None;
     let Some(ways) = ai.ways.clone() else {
-        ai.wizard.message = Some("This version cannot look for it yet. The app you have now has it.".to_string());
+        ai.wizard.message = Some(UNREACHED.to_string());
         return;
     };
     match Work::begin("ai-setup", waker.clone(), move |_, tell| tell.say(does(&*ways))) {
@@ -981,9 +981,7 @@ fn open_ceiling() -> TierCeiling {
 /// The key put in the store, or why not in words.
 fn keep(ai: &mut AiState, id: &str, key: &str) -> Result<(), String> {
     let Some(secrets) = &ai.secrets else {
-        return Err(
-            "This version has nowhere to keep a key yet, so nothing was saved. The app you have now has it.".into()
-        );
+        return Err(UNKEPT.to_string());
     };
     let kept = secrets.put(&secret_name(id), key);
     ai.wizard.lost = kept.is_err() && secrets.lost();

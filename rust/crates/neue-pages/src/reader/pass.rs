@@ -21,7 +21,7 @@ use super::editors::{act, first, one, plain, spaced};
 use super::shelf::{self, Books};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Field, not_here};
+use crate::shell::{After, App, Dialog, Drawn, Field, UNREACHED};
 use crate::tools::helpers::Ends;
 use crate::work::{Came, Work};
 
@@ -386,7 +386,7 @@ impl ChapterPass {
         }
         self.writing = None;
         let Some(models) = app.models.clone() else {
-            self.message = Some(not_here("A writing pass"));
+            self.message = Some(UNREACHED.to_string());
             return;
         };
         let by = Asker {
