@@ -60,8 +60,12 @@ use crate::shown::Shown;
 
 /// The window's title: the preview's own name, never the Kotlin app's.
 const TITLE: &str = "Neue (Rust preview)";
-/// The preview's own version.
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version it was packaged as, which an update's script looks for in `alive.json`; the workspace's own where it was not
+/// packaged.
+const VERSION: &str = match option_env!("NEUE_VERSION") {
+    Some(version) if !version.is_empty() => version,
+    _ => env!("CARGO_PKG_VERSION"),
+};
 
 /// How long a start waits for another that is closing before it says that Neue is open. Kotlin waits twenty seconds and then
 /// leaves without a word (BUGS B24); an update's script starts this only once the old app has ended.
