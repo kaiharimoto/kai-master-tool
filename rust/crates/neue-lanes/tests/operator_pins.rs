@@ -34,6 +34,26 @@ const PINS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/DeskLaunch.jvm.kt",
+        &[
+            "actual fun keepRunningLeft(): Boolean = keeperFiles().any { it.isFile }",
+            r#"listOf(File(Platform.dataDir, "operator/keep-running.vbs"), File(startupFolder(), "${Unattended.TASK}.vbs"))"#,
+            r#"run("schtasks", "/Delete", "/TN", Unattended.TASK, "/F", mayFail = true)"#,
+            r#"run("schtasks", "/Create", "/TN", Unattended.TASK, "/XML", task.absolutePath, "/F")"#,
+            r#"run("launchctl", "bootout", "gui/$uid/${Unattended.AGENT}", mayFail = true)"#,
+            r#"run("launchctl", "bootstrap", "gui/$uid", plist.absolutePath)"#,
+        ],
+    ),
+    (
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/KeepAwake.jvm.kt",
+        &[
+            r#"private const val NAME = "NeueMasterTool""#,
+            "|<key>ProgramArguments</key><array><string>${xml(exe)}</string></array>",
+            r#"-Name ${quote(name)} -Value ${quote("\"" + exe + "\"")} -ErrorAction Stop"#,
+            r#"f.writeText("[Desktop Entry]\nType=Application\nName=Neue Master Tool\nExec=\"$exe\"\nX-GNOME-Autostart-enabled=true\n")"#,
+        ],
+    ),
+    (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorKeys.kt",
         &[
             "if (text.length <= BLOCK) return Withheld.keys(text, secrets)",

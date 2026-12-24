@@ -17,6 +17,7 @@ use neue_pages::shell::{App, Waker};
 use neue_store::secrets::Secrets;
 use winit::event_loop::EventLoopProxy;
 
+use crate::launch::Launches;
 use crate::{AppEvent, VERSION, crashes, zone};
 
 /// The operator, while the app runs.
@@ -45,6 +46,7 @@ pub fn begin(
     crews: Option<Arc<dyn CrewWrites>>,
 ) -> Option<Operator> {
     let root = app.folder.clone()?;
+    let kept = root.clone();
     let waker = Waker::default();
     let proxy = Mutex::new(proxy.clone());
     waker.bind(move || {
@@ -64,6 +66,7 @@ pub fn begin(
         tunnel: Some(tunnel.clone()),
         knocks: knock,
         crews,
+        launch: Some(Arc::new(Launches::new(kept))),
         changed: Box::new(move || shown.wake()),
     });
     operator::stands(app, Arc::clone(&center) as Arc<dyn AtDesk>);

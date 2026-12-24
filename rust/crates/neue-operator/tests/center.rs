@@ -78,6 +78,7 @@ impl Place {
             says: Arc::new(move |words| says.lock().expect("the log").push(words.to_string())),
             window: self.window.clone(),
             crews: None,
+            launch: None,
             changed: Box::new(|| {}),
         })
     }
@@ -780,6 +781,7 @@ fn settings_test_knocks_from_outside_and_a_quiet_tunnel_is_tested_by_itself() {
         tunnel: Some(programs.tunnel(&place.secrets)),
         knocks: round,
         crews: None,
+        launch: None,
         changed: Box::new(|| {}),
     });
     let found = |words: &str| {

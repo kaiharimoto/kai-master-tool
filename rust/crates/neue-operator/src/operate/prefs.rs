@@ -74,9 +74,13 @@ impl Center {
         if let Some(keep) = keep {
             self.says(&format!("Claude at your desk set Keep Neue running {}", if keep { "on" } else { "off" }));
         }
-        // Nothing of this preview's is installed, so there is nothing for the system to start.
+        // Registered or not, it is the center's to make so, as when the person presses the switch.
         let saved = " Keep Neue running is saved, but this is not an installed build, so nothing is registered.";
         let closes = " Claude at your desk is off: this server closes now.";
-        Ok(format!("Applied.{}{}", keep.map_or("", |_| saved), if off { closes } else { "" }))
+        Ok(format!(
+            "Applied.{}{}",
+            if keep.is_some() && !self.can_keep_running() { saved } else { "" },
+            if off { closes } else { "" }
+        ))
     }
 }

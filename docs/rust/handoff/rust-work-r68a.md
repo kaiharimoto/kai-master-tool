@@ -40,8 +40,7 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - *Ai's word to Claude*: what posts for Ai (`tell_claude`, the governor, a turn's hold) and `desk_ai_say`. The lock, what was
     read and `because` are here and work on whatever `channel.json` holds.
   - *The harness lab*: `desk_lab` is not served. The lab itself is in no slice here yet.
-  - *Updating, restarting, and Keep Neue running*: nothing of them is run or reached from here, and a law test says so.
-    `desk_set_prefs` keeps the last one's switch and says that nothing is registered.
+  - *Updating and restarting*: nothing of them is run or reached from here, and a law test says so.
   - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not told there. As each is joined it also needs its
     line in `guard.rs`'s `blockers`, or the memory guard would cut it short (reviewer B).
 - **Decided for the operating half**:
@@ -101,6 +100,16 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     `/probe-neue-desk` answers its own number alone. Nothing here has reached Cloudflare: the way round is a test's own.
   - The Service URL that Settings gives is this preview's port, not the shipping app's. A person who pastes the same token in both
     apps runs the one tunnel twice, which Cloudflare allows.
+- **Keep Neue running and start at login** (`neue-app/src/launch.rs`), for an installed app alone, under the preview's own names:
+  - Windows: the task `Neue (Rust preview) keep running` and the same check in the Startup folder; a Mac: the agent
+    `io.github.kaiharimoto.neue-rs-preview.keeprunning`. At the switch these names become Kotlin's, `Unattended.TASK` and `AGENT`.
+  - Heavy Swarm's start at login: the Run key, an agent of its own, or an autostart file on Linux.
+  - One change at a time, the last press standing; what is left of one while its switch is off is taken away at the next launch.
+  - Other than Kotlin: the script is written in UTF-16, since the script host reads UTF-8 by the old code page and an accent in the
+    person's name led nowhere; a Mac app opened where it was downloaded is told to move to Applications first, since macOS
+    runs it from a place made up for that once; and Linux's `Exec` line is quoted as its rules say.
+  - Nothing of it has run on Windows or a Mac: the tests write each system's files into made-up folders and record what
+    would be run. A real one is to be tried by the lead's Windows and Mac runs.
 - **Next**: what reviewer B finds; then the seams above, as what each waits for comes in.
 - **Reviewed**: critic A said yes at `6342a1450`, at `704bef4bf` for the pieces of a cut key and at `7f987c712` for the quit file.
 - **Mended since**, from critic A's first round at `5357868ad`:

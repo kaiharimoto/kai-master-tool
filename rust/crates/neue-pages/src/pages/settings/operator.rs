@@ -2,7 +2,7 @@
 //! adds it with, and what Claude did. These rows are the only way the operator is turned on.
 //!
 //! Where the window has no tunnel to run, the door through it and what goes with it keep their places and say that they are not
-//! here; and so does Keep Neue running, which an installed app alone can have.
+//! here; and so does Keep Neue running, which an installed app alone can have, on Windows or a Mac.
 
 use super::forms::{Forms, LINE, Line};
 use super::rows::{Sheet, Switch};
@@ -35,6 +35,12 @@ pub(super) const ON: Switch = Switch {
     write: |app, on| app.update_settings(|s| s.operator.on = on),
 };
 
+/// Keep Neue running.
+pub(super) const KEPT: Switch = Switch {
+    name: "settings:operator:keep:",
+    read: |app| app.settings().operator.keep_running,
+    write: |app, on| app.update_settings(|s| s.operator.keep_running = on),
+};
 /// The door through the tunnel.
 pub(super) const DOOR: Switch = Switch {
     name: "settings:operator:door:",
@@ -106,10 +112,14 @@ impl Sheet<'_> {
             Some(&ON),
             control,
         );
-        self.not_here(
-            "Keep Neue running",
-            "Starts the app when you sign in, and again within ten minutes if it closed without you quitting it.",
-        );
+        if desk.keeps_running() {
+            self.kept_running(view);
+        } else {
+            self.not_here(
+                "Keep Neue running",
+                "Starts the app when you sign in, and again within ten minutes if it closed without you quitting it.",
+            );
+        }
         let control = vec![
             kit.words(&address, false, false),
             self.menu(PORT, &port_of(&address), "port"),
@@ -168,6 +178,25 @@ impl Sheet<'_> {
         }
         let calls = Node::column(self.px(2.0), Bias::START, calls);
         self.row("What Claude did", &help, None, calls);
+    }
+
+    fn kept_running(&mut self, view: &View) {
+        let on = self.app.settings().operator.keep_running;
+        let state = match &view.keep_problem {
+            Some(problem) => self.kit.words(problem, true, false),
+            None => self.kit.words(if on { "Registered" } else { "Off" }, false, true),
+        };
+        let toggle = self.toggle(&KEPT);
+        let control = self.line(vec![toggle, state.weighted(1.0, false)]);
+        self.row(
+            "Keep Neue running",
+            "Starts the app when you sign in, and again within ten minutes if it closed without you quitting it \u{2014} after a \
+             crash, so Claude and running work come back with nobody here. Quitting it yourself is respected until you open it \
+             again. A task of your own user's (Task Scheduler on Windows, a LaunchAgent on a Mac); no administrator. Off \
+             removes it.",
+            Some(&KEPT),
+            control,
+        );
     }
 
     /// The door through the tunnel, the hostname it is at, Test, and the address claude.ai is given.

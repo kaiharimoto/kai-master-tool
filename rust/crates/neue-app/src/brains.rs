@@ -27,6 +27,7 @@ use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use super::crashes;
+use super::launch::Launches;
 
 /// What a campaign holds this computer awake for, as the system shows it.
 const AWAKE: &str = "A Heavy Swarm campaign is running";
@@ -153,9 +154,8 @@ impl swarm::Home for Brains {
         self.awake().release();
     }
 
-    /// The preview never starts itself: the app the person has does.
     fn login_start(&self, on: bool) -> Option<String> {
-        on.then(|| "Starting at login is not in this version yet.".to_string())
+        Launches::new(self.root.clone()).login_start(on)
     }
 
     fn login_start_is(&self, on: bool) {

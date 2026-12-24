@@ -34,6 +34,21 @@ pub trait CrewWrites: Send + Sync {
     fn undo(&self, conversation: &str, n: i32) -> Result<(), String>;
 }
 
+/// How this computer starts the app by itself (`DeskLaunch`). None of it is asked on the window's thread: it runs programs of the
+/// system's.
+pub trait Launch: Send + Sync {
+    /// `canKeepRunning`: this is an installed build, on a system that can.
+    fn can_keep_running(&self) -> bool;
+    /// `keepRunning(on)`: Keep Neue running registered, or taken away.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not, in words to say.
+    fn keep_running(&self, on: bool) -> Result<(), String>;
+    /// `keepRunningLeft()`: something of it is still here, whatever the switch says.
+    fn keep_running_left(&self) -> bool;
+}
+
 /// What the server and its tools ask of the app. Every one is asked on a thread of the server's, never the window's.
 pub trait Desk: Send + Sync + 'static {
     /// The data folder.

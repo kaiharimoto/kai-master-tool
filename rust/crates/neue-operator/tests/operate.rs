@@ -115,6 +115,7 @@ impl Seat {
             tunnel: None,
             knocks: |_| Err("nobody asks".to_string()),
             crews: Some(Arc::new(crews)),
+            launch: None,
             changed: Box::new(|| {}),
         }
     }

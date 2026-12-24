@@ -43,6 +43,8 @@ pub struct View {
     pub last_at: i64,
     /// Knocks refused since the app opened.
     pub refused: i32,
+    /// `keepProblem`: why Keep Neue running is not as its switch says.
+    pub keep_problem: Option<String>,
     /// Missed check-ins the person has not dismissed: each one's key and words.
     pub missed: Vec<(String, String)>,
     /// How many times they were looked for and found: each says them again.
@@ -67,6 +69,8 @@ pub trait AtDesk: Send + Sync {
     fn regenerate(&self) -> Result<(), String>;
     /// A missed check-in dismissed.
     fn dismiss(&self, key: &str);
+    /// `canKeepRunning`: whether the app can be kept running here.
+    fn keeps_running(&self) -> bool;
     /// Whether there is a tunnel for its door here.
     fn tunnels(&self) -> bool;
     /// `test()`: knocks on the person's own address, from outside; what it finds is [`View::check`].
@@ -244,6 +248,9 @@ mod tests {
         }
         fn dismiss(&self, key: &str) {
             self.1.lock().expect("it").push(key.to_string());
+        }
+        fn keeps_running(&self) -> bool {
+            false
         }
         fn tunnels(&self) -> bool {
             false

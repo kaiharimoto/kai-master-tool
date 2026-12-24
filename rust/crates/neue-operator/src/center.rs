@@ -41,7 +41,7 @@ use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use crate::decisions;
-use crate::desk::{CrewWrites, Desk};
+use crate::desk::{CrewWrites, Desk, Launch};
 use crate::files::Files;
 use crate::inbox::{Inbox, to_change};
 use crate::keys::Keys;
@@ -126,6 +126,8 @@ pub struct Outside {
     pub knocks: fn(&str) -> Result<(u16, String), String>,
     /// The crews' writes; none on an app that keeps none.
     pub crews: Option<Arc<dyn CrewWrites>>,
+    /// How this computer starts the app; none on an app that is never kept running.
+    pub launch: Option<Arc<dyn Launch>>,
     /// Told when [`Center::view`] is another.
     pub changed: Box<dyn Fn() + Send + Sync>,
 }
@@ -161,6 +163,10 @@ pub struct Center {
     tunnel_watch: Mutex<(u64, bool)>,
     /// Between two calls that act.
     pub(crate) operating: Kept,
+    /// Whether the app is kept running, as it was last asked for and as it was last made; none before this run did either.
+    keeping: Mutex<(Option<bool>, Option<bool>)>,
+    /// Held by whoever makes it so, one at a time.
+    registering: Mutex<()>,
     /// Claude is turning it off from inside a call, whose answer is to get out first.
     answering: AtomicBool,
 }
@@ -294,6 +300,8 @@ impl Center {
             knocked: AtomicI64::new(0),
             tunnel_watch: Mutex::default(),
             operating: Kept::default(),
+            keeping: Mutex::default(),
+            registering: Mutex::default(),
             answering: AtomicBool::new(false),
         })
     }
@@ -334,6 +342,7 @@ impl Center {
         let door = prefs.door && self.outside.tunnel.is_some();
         let prefs = &OperatorPrefs { port: port_here(prefs.port), door, ..prefs.clone() };
         *held(&self.prefs) = prefs.clone();
+        self.apply_keep_running(prefs.keep_running);
         if !prefs.on && self.answering.swap(false, Ordering::SeqCst) {
             // Nobody more comes in from here on, and the server closes once the call that turned it off is answered.
             return self.apply_soon();
@@ -361,6 +370,43 @@ impl Center {
         }
         self.watch_check_ins(prefs.on);
         self.watch_tunnel(prefs.on && prefs.door);
+    }
+
+    /// Whether Keep Neue running can be registered here.
+    #[must_use]
+    pub fn can_keep_running(&self) -> bool {
+        self.outside.launch.as_ref().is_some_and(|launch| launch.can_keep_running())
+    }
+
+    /// `applyKeepRunning()`: registered at every launch while its switch is on, so that it starts the build installed now, and
+    /// taken away once when it is turned off; and so is what is left of one while the switch is off (settings from an older
+    /// backup), or it would start the app for ever.
+    fn apply_keep_running(&self, want: bool) {
+        if held(&self.keeping).0.replace(want) == Some(want) {
+            return;
+        }
+        let center = self.me.clone();
+        let makes = move || {
+            let Some(center) = center.upgrade() else { return };
+            // One at a time, and each to what is asked for by then: pressed twice, the last press is what stands.
+            let _registering = held(&center.registering);
+            let (Some(want), made) = *held(&center.keeping) else { return };
+            let Some(launch) = center.outside.launch.as_ref().filter(|_| made != Some(want)) else { return };
+            let nothing = !want && made.is_none() && !launch.keep_running_left();
+            held(&center.keeping).1 = Some(want);
+            if nothing || (want && !launch.can_keep_running()) {
+                return;
+            }
+            let came = launch.keep_running(want);
+            let failed = came.as_ref().err().map(|why| format!(": failed, {why}")).unwrap_or_default();
+            center.says(&format!("Keep Neue running {}{failed}", if want { "registered" } else { "removed" }));
+            let problem =
+                came.err().map(|why| format!("Could not {} it: {why}", if want { "register" } else { "remove" }));
+            center.change(|view| view.keep_problem = problem);
+        };
+        if let Err(why) = thread::Builder::new().name("Keep Neue running".to_string()).spawn(makes) {
+            self.change(|view| view.keep_problem = Some(format!("Could not change it: {why}")));
+        }
     }
 
     /// `applySoon()`: made to match a second from now what the switches then are.
@@ -836,6 +882,10 @@ impl AtDesk for Center {
 
     fn dismiss(&self, key: &str) {
         Center::dismiss(self, key);
+    }
+
+    fn keeps_running(&self) -> bool {
+        self.can_keep_running()
     }
 
     fn tunnels(&self) -> bool {
