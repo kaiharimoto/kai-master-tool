@@ -34,9 +34,12 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
     those pictures reach this branch: a test over all of them, then `neue-pages/src/ai/remote/`, a second drawing of the same
     page made there meanwhile, is taken out, and what its tests ask more is kept.
 - **Waits for others.**
-  - R6.7d (`rust-work/r64b-studying`), which owns `neue-ai/src/crews/` from here on: `standing::Runs`, in place of `NoneRuns`: the crews on show, their questions, start, stop, cancel and Heavy Swarm.
-    Until then a phone that starts one is told that it does not run in this version yet. `desk::remember` is called as the
-    person starts a crew. Undoing a book's write takes the book's lock in Kotlin, and there is none here yet.
+  - The window's own crews. R6.7d (`rust-work/r64b-studying`, which owns `neue-ai/src/crews/`) has answered `standing::Runs`:
+    `remote::on_desk::OnDesk`, to stand in place of `NoneRuns` in `neue-app/src/remote.rs`, with `Standing::over(crews)` so that
+    one hand holds the reviews and the schedules. It wants a `Begins` of the window's (a new conversation with the brief, its
+    crew begun) and its `Follows`, which come when the window makes the crews. Until then a phone that starts one is told that
+    it does not run in this version yet. `desk::remember` is called as the person starts a crew. Undoing a book's write takes
+    the book's lock in Kotlin; whether it does there is to be looked at as the two are joined.
   - R7.10b (`release-prep/installs`), two calls from its sync centre: `neue_pages::remote::synced(app)` as a sync ends (a desk
     takes in its phones' letters on a thread; a phone's open page reads what came), and, as the window ticks,
     `neue_pages::remote::owes_a_sync(app)`: true once after a letter or an answer was written, to be synced quietly where the
