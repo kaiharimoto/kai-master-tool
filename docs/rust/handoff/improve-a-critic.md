@@ -258,3 +258,5 @@ security session's.
   that could not read them; marks this version cannot read written over; of two presets refused together, the first still shown as kept.
   All 843 of Neue's tests pass there. **Yes, sent**; the three are a follow-up with its builder.
 - **Installs**, run 51520575117: Windows green; macos-arm64 cancelled, GitHub gave it no runner, so it needs a re-run; macos-x64 building.
+- **06:32 UTC.** `rust-work/r67c` at `2b416fb1e`: not yet. Its `tools/` is as at `69bacb48d`; its builder had not read the messages,
+  has told the lead so and is mending. With the next hash: the six points, and `tests/common/hands.rs`, where it loosened a check on scroll positions.
