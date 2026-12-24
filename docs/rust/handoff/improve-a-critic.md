@@ -364,5 +364,9 @@ security session's.
 - **rust-work/r62-book `33ae51aa9`** (a number of Ai's code proves something only where it was checked): yes. Rust's tools `the_duel`
   is red on its base: B450 is in Kotlin and not yet in Rust.
 - **release-prep/security `277a5cdfd`, `00be10f30`**: yes. A should is with its builder.
+- **hunt/ai `70287c2bb`, `20925f66a`** (B454, B728): yes. **`abc817460`** (B729): yes with two one-line changes its builder has: the
+  notice let go of before `stop`, and in `completeTuning` too. Need not return.
+- **release-prep/installs `9da6d8b8f`, `a8c3ff3d1` with `aff7dac2e`, `1f7d4702c`** (the door to Kotlin's folder): yes. A must before the
+  switch ships: a link inside the folder is refused without a word, where Kotlin follows it.
 
 Nothing is waiting to be read.
