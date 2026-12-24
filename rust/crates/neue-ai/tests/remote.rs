@@ -585,6 +585,33 @@ fn a_letter_is_seen_before_it_is_done() {
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(false), 1));
 }
 
+/// Two phones of one desk: each has numbers, letters and answers of its own.
+#[test]
+fn each_phone_has_its_own_letters_and_its_own_answers() {
+    let mail = Mail::new();
+    let theirs = Kept::default();
+    let (keys, _pocket, second) = a_phone(&theirs);
+    second.pair(&mail.one.code(), "Another made-up phone", 1).expect("paired");
+    mail.folder.put(remote_devices::PATH, &remote_devices::write(&held(&mail.one.told.devices)).expect("written"));
+    let mut desk = Mailed::default();
+    for _ in 0..3 {
+        assert!(mail.one.phone.send_by_sync(&stop(), now(), ""));
+        assert_eq!(mail.take(&mut desk, now()), Ok(true));
+    }
+    // The second's first, after the first's third.
+    assert!(second.send_by_sync(&start(), now(), ""));
+    let own = identity::fingerprint(keys.tls().expect("paired").certificate());
+    let at = remote_mail::path(&own, 1);
+    mail.folder.put(&at, &theirs.get(&at).expect("written"));
+    assert_eq!(mail.take(&mut desk, now()), Ok(true));
+    let by: Vec<_> = desk.applied.iter().map(|(who, _)| who.as_str()).collect();
+    assert_eq!(by, ["A made-up phone", "A made-up phone", "A made-up phone", "Another made-up phone"]);
+    let replies = remote_mail::replies(&own);
+    theirs.put(&replies, &mail.folder.get(&replies).expect("answered"));
+    assert_eq!(second.synced_replies().iter().map(|r| r.seq).collect::<Vec<_>>(), [1]);
+    assert_eq!(mail.one.phone.synced_replies().iter().map(|r| r.seq).collect::<Vec<_>>(), [1, 2, 3]);
+}
+
 /// Letters nobody should do: changed, another's, old, in another phone's folder, too long; and a phone that is let go.
 #[test]
 fn a_letter_that_is_not_the_phones_is_not_done() {

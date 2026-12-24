@@ -1464,6 +1464,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "teach_back::reading, keeper_calibration::read and the exam's report take their ranges through it",
     ),
     ("ai/remote/remote_approval.rs", "plain", "signed refuses each field through it"),
+    ("ai/remote/remote_messages.rs", "feedback_words", "words says a tap through it"),
     ("ai/remote/remote_approval.rs", "refusal", "remote_messages::refusal checks every signed message through it"),
     ("ai/swarm/keep/draft.rs", "of_play", "keep_gates::judge asks a run of a line, a decision and a ruling through it"),
     ("ai/swarm/keep/draft.rs", "play", "after, passing and every gate read an entry through it"),

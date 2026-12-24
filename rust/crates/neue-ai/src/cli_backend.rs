@@ -18,6 +18,7 @@ use neue_core::ai::cli::codex::{CodexRun, CodexStream};
 use neue_core::ai::cli::{self, CliLaunch, CliWeb};
 use neue_core::ai::queued::{self, Queued};
 use neue_core::ai::wire::open_ai_chat;
+use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_net::live::Stop;
 
@@ -212,10 +213,11 @@ impl CliBackend {
             CliApp::Codex => Stream::Codex(Box::default()),
         };
         let mut spoke = false;
-        // Its queue is looked at from its first line, by which it has begun, its conversation found and somebody signed in:
-        // what is written to one that never began is told as delivered and heard by nobody, which Kotlin's is. And until its
-        // result: a message written in that very moment is a turn of its own, whose result
-        // is read too. What is taken and cannot be written is not said to be delivered, and the panel gives it back.
+        // Its queue is looked at once the model has begun to answer: its conversation is found then, and somebody is signed
+        // in. What is written to one that ends before that is heard by nobody. And until its result: a message written in
+        // that very moment is a turn of its own, whose result is read too. What is taken and cannot be written is not said
+        // to be delivered, and the panel gives it back.
+        let mut answers = false;
         let mut look = None;
         loop {
             if look.is_some_and(|at| at <= Instant::now()) {
@@ -232,6 +234,7 @@ impl CliBackend {
                 Next::Quiet => {}
                 Next::Stopped => return None,
                 Next::Line(line) => {
+                    answers |= fed && begins(&line);
                     for event in stream.line(&line) {
                         spoke |= matches!(
                             event,
@@ -249,7 +252,7 @@ impl CliBackend {
             if fed && stream.finished().is_some() {
                 look = None;
                 lines.close();
-            } else if fed && look.is_none() {
+            } else if answers && look.is_none() {
                 look = Some(Instant::now());
             }
         }
@@ -328,6 +331,25 @@ fn said(turn: &ChatTurn) -> String {
         _ => None,
     });
     parts.collect::<Vec<_>>().join("\n\n")
+}
+
+/// `ClaudeStream.begun`: whether a line of Claude Code's is its model's answer: a word of one as it comes, or a whole message
+/// that does not itself ask for a login. Its `init` is not: it may write that before it finds that nobody is signed in.
+fn begins(line: &str) -> bool {
+    let Ok(Element::Object(said)) = json::parse_strict(line) else { return false };
+    let is =
+        |o: &Object, kind: &str| matches!(o.get("type"), Some(Element::Primitive { content, .. }) if content == kind);
+    if is(&said, "stream_event") {
+        return true;
+    }
+    if !is(&said, "assistant") {
+        return false;
+    }
+    let content = said.get("message").and_then(Element::as_object).and_then(|m| m.get("content"));
+    let Some(Element::Array(content)) = content else { return true };
+    !content.iter().filter_map(Element::as_object).filter(|block| is(block, "text")).any(
+        |block| matches!(block.get("text"), Some(Element::Primitive { content, .. }) if claude::looks_like_auth(content)),
+    )
 }
 
 /// The pictures of conversations, in Ai's folder.
