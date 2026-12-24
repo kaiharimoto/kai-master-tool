@@ -1236,6 +1236,7 @@ impl Host {
         if self.app.held::<Duels>().is_some() {
             self.app.with(|duels: &mut Duels, _| duels.keep_owed());
         }
+        neue_pages::ai::hands::keep_unsent(&mut self.app);
         // What changed since the last input is owed with the rest.
         self.follow();
         self.keep_settings();
@@ -1252,6 +1253,7 @@ impl Host {
         if self.app.held::<Duels>().is_some() {
             self.app.with(|duels: &mut Duels, _| duels.keep_owed());
         }
+        neue_pages::ai::hands::keep_unsent(&mut self.app);
         // What changed since the last input is owed with the rest.
         self.follow();
         self.keep_settings();

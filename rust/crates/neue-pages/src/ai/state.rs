@@ -45,6 +45,7 @@ use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Checked, Checking, Problem, Run, Told, Work};
 use super::setup::{self, Line, Ways, Wizard};
 use super::talk::thought_key;
+use super::unsent::Unsent;
 use super::video_key::Card;
 use crate::library::now;
 use crate::shell::{App, Field, Held, Waker};
@@ -204,6 +205,8 @@ pub struct AiState {
     pub(super) unsettled: bool,
     /// The message being written.
     pub(super) draft: Field,
+    /// What was half written as the app was last left, until its conversation is opened again.
+    pub(super) unsent: Unsent,
     pub(super) writing: Option<Writing>,
     /// The name being written, in the head.
     pub(super) naming: Field,
@@ -315,7 +318,10 @@ pub(super) struct Ends {
 impl Held for AiState {
     fn make(app: &App) -> Self {
         let kept = app.folder.as_ref().and_then(|root| String::from_utf8(root.read(ASKED).ok()?).ok());
-        AiState { asked: FxAsked::decode(kept.as_deref()), ..AiState::default() }
+        let mut unsent = Unsent::read(app.folder.as_ref());
+        // It opens on no conversation, and what was written to none is back at once.
+        let draft = Field::new(unsent.take(None).unwrap_or_default());
+        AiState { asked: FxAsked::decode(kept.as_deref()), draft, unsent, ..AiState::default() }
     }
 }
 
@@ -425,6 +431,7 @@ impl AiState {
             self.opened = HashSet::new();
             self.follow = Follow::default();
             self.place.set(None);
+            self.gives_back(session.as_ref().map(|s| s.id.as_str()));
         }
         self.told_at += 1;
         self.counted.set(None);
@@ -434,10 +441,21 @@ impl AiState {
         self.session = session;
     }
 
+    /// What was half written to the conversation `id` when the app was last left, back in the box. Where that holds other words
+    /// now, it goes on waiting.
+    fn gives_back(&mut self, id: Option<&str>) {
+        if kotlin::is_blank(self.draft.text())
+            && let Some(words) = self.unsent.take(id)
+        {
+            self.draft = Field::new(words);
+        }
+    }
+
     /// Forget everything: what runs is stopped, nothing that waits to be kept is written after this, and no conversation is
     /// shown.
     pub(super) fn forgets(&mut self) {
         self.stop();
+        self.unsent.forget_all();
         // Claude hears that a turn of its has ended, and not a word of what is forgotten.
         self.cut.iter_mut().for_each(|(_, left)| *left = None);
         // What it learned is deleted, not offered.
@@ -546,6 +564,8 @@ impl AiState {
             ai.draft = Field::default();
             ai.writing = Some(Writing::Box);
         });
+        // Sent, they are not to come back as half written should the app be ended before it is next out of sight.
+        super::hands::keep_unsent(app);
     }
 
     /// What the box holds, sent (`send`). Whether it was.

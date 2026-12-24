@@ -50,6 +50,7 @@ pub mod swarm;
 mod talk;
 mod trust;
 pub mod tune;
+mod unsent;
 pub(crate) mod usage;
 pub mod video_key;
 pub(crate) mod voice;
