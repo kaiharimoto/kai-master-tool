@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"43bd14e2c3eaae704d176a8a8d771dea5a0328f0","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"66f5ebd605e3136150aa902c1a6674d9746242fa","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -41,8 +41,8 @@
 "ai-wire":{"file":"ai-wire.json","kotlin":"com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable; ai.Withheld","cases":202,"sha256":"c2e11fe503f173b19ba4fb73e39b593602a035275f98d8e94e4d2ac9c5cbd521"},
 "ai-words":{"file":"ai-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.CardWords, WorkNotice, DeckLearning","cases":27,"sha256":"cf9b39c2610dabd1117dfbd3f9c4740e6086515ed48575f137578eab2353362f"},
 "ai-writes":{"file":"ai-writes.json","kotlin":"com.kaiharimoto.mastertool.core.ai.LatestWrites","cases":24,"sha256":"0a2dd35a92f3d725c164032f5732d48c5d4530dfa63988b96cfc73a5569df83f"},
-"anthropic-request":{"file":"anthropic-request.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: params, advisorParams, messages, blocks","cases":114,"sha256":"40690c54c38acc020ecc5a7e50e68a4cde918eb7ca100aecb8a29a77493079c6"},
-"anthropic-stream":{"file":"anthropic-stream.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: turn, advisorTurn, failed, models","cases":935,"sha256":"0da67cde162e66558eb5aff404c97fe1c4b6388e56a48f9ab42b1f7c63e225ac"},
+"anthropic-request":{"file":"anthropic-request.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: params, advisorParams, messages, blocks","cases":476,"sha256":"4e125dbe5ced10371f0d3e4d73e5dd8e9ca08beab36a459d9b75dca435a57d11"},
+"anthropic-stream":{"file":"anthropic-stream.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: turn, advisorTurn, failed, models","cases":1427,"sha256":"82aef0225aa589c03d58e5b3773b58851f0526353bad4e2cebce3c2260264d76"},
 "app-version":{"file":"app-version.json","kotlin":"com.kaiharimoto.mastertool.core.update.AppVersion","cases":145,"sha256":"ca1f9e2f811e22026795da59bc12eee5d39d4631a00b2f3fb2f4a0903528e137"},
 "art-crop":{"file":"art-crop.json","kotlin":"com.kaiharimoto.mastertool.core.layout: ArtWindow, ArtCrop, ContentBounds","cases":60,"sha256":"2be59b8c62707c87069a8feb500929344c84934507519b3520b6ee20f49f6b54"},
 "art-frame":{"file":"art-frame.json","kotlin":"com.kaiharimoto.mastertool.core.layout.ArtFrame (of, width, height, LINK_CORNER, LINK_EDGE_HALF)","cases":33,"sha256":"e0f6b695418931dbf0da629637bc3151bd00b5ceeb07a113b0b6dde2eccdf0ce"},
@@ -199,7 +199,7 @@
 "hand-odds":{"file":"hand-odds.json","kotlin":"com.kaiharimoto.mastertool.core.hand.HandOdds","cases":145,"sha256":"c501f27a0be66fb6dfc2bc0183d0d25bd0c1ed51c30da73643421f4af708e4d6"},
 "harness-lab":{"file":"harness-lab.json","kotlin":"core/ai/lab: a trial of Ai's own harness: its arms, what a run may spend and is told, what is kept, who judges it and how it is read","cases":614,"sha256":"cbca3ba96c49925a339f560d671b941a598266c193a5ebf38870e642db946d89"},
 "html-text":{"file":"html-text.json","kotlin":"com.kaiharimoto.mastertool.core.ai.web.HtmlText: decode","cases":75,"sha256":"7274e314ea7c301870ff1d32dd5f8f3dbf707d95fb571c580382f6e43f768704"},
-"key-scrub":{"file":"key-scrub.json","kotlin":"com.kaiharimoto.mastertool.core.files.KeyScrub","cases":28,"sha256":"7914f9389dd8c74a2b2c8cdf4203d302c537554e25f670237f0075de883a20c0"},
+"key-scrub":{"file":"key-scrub.json","kotlin":"com.kaiharimoto.mastertool.core.files.KeyScrub","cases":28,"sha256":"7e400878bfda3f378acbbbdce7551205b5e3b0cd5ad070a9a3438e8aff56e857"},
 "keyboard-let-go":{"file":"keyboard-let-go.json","kotlin":"com.kaiharimoto.mastertool.core.input.KeyboardLetGo: next, words; KeyboardState","cases":28,"sha256":"c98eec4994a63323252413a4e28cb6f44b2a33dcb3d6e79485ce6489d14c731e"},
 "kotlin-chars":{"file":"kotlin-chars.json","kotlin":"kotlin.text.Char: isWhitespace, isDigit, isLetterOrDigit, digitToIntOrNull, lowercaseChar, uppercaseChar; java.lang.Character.digit, getType","cases":10,"sha256":"7a728313c7c56eceb1994dddb6e7fdbd42a889d1243997380457a75cc8c6ddac"},
 "kotlin-int-parse":{"file":"kotlin-int-parse.json","kotlin":"kotlin.String: toInt, toIntOrNull","cases":56,"sha256":"4190793416fa617dece0e3874ec9c25ebdb5f7f4367a0c86dc46e6b6dc7d5ec7"},

@@ -247,6 +247,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "key-scrub",
         file: FILE,
+        from: "    Some(Match::Out { keeps: from, ends: optional(t, ends, mark) })",
+        to: "    (t.get(ends) == Some(&mark)).then_some(Match::Out { keeps: from, ends: ends + 1 })",
+        what: "what a reader was given kept where a cut took its closing quote",
+    },
+    Mutant {
+        lane: "key-scrub",
+        file: FILE,
+        from: "            if !port {\n                return Some(Match::Within { keeps, from: last, ends });\n            }",
+        to: "            return if port { stays } else { Some(Match::Within { keeps, from: last, ends }) };",
+        what: "a login past an address that has a port kept",
+    },
+    Mutant {
+        lane: "key-scrub",
+        file: FILE,
         from: "(1..=5).contains(",
         to: "(1..=6).contains(",
         what: "a port of six digits",
