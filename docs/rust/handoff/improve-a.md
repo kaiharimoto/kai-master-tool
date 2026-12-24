@@ -46,11 +46,12 @@ the second patch. Nobody has seen it on a screen or tried it with a real microph
 is written out by hand, held to git's own, since the workspace has no crate for it.
 
 **In hand, by the lead's word:** reviews. No more designs until they have caught up.
-- R7.14, the app's own health (`rust-work/r68a`, read at `2d4d27dd`): not yet a yes. All checks pass on Linux (its lane, its wrong ports, clippy, 1,474 workspace tests). Two faults of the memory
-  guard wait for its builder: an idle restart loses a deck Auto save could not write, and minutes that waited together count as two restarts. What `rest_law.rs` and `neue-app`'s tests let past was
-  sent too. The duel's log in view (`2d4d27dd` itself) is a yes, on a desk, a tablet and a phone.
-- R7.7b, Present's page (`rust-work/r712`): seven faults sent. Four are mended and checked (`91c68a432`); three are said to be mended in `af7c242b2` and are to be checked. Still to read, from the
-  commit its builder reports: `props/`, the forms and dialogs, `console.rs`, `sorter.rs`, `words.rs`, most of `paint/`; then the lanes, the pages' tests and planted mistakes.
+- R7.14, the app's own health: **yes**, at `0b936bc1e` on `rust-work/r68a`, for its own files. The branch holds other slices too, and `coverage` failed there on the operator's.
+- R7.7b, Present's page (`rust-work/r712`): **not yet**. Read it as `9fab575e6` with `bed7a50aa`, `e2f8a4d64` and `f28b3de5d`. Ten faults sent, nine mended. A yes waits for: the tournament module's
+  events newest first (`module.rs`, `open`); tests for six of the eighteen planted mistakes that got through (hidden slides exported, a title that ends the offline page's script, notes lost on
+  leaving the page, a show on a hidden slide, an export and its pictures, slides kept without theirs); and `a_picture_dropped_…`, which failed 1 of 22 runs on a loaded machine. All else passes on
+  Linux; the workspace's other tests were not run on that branch. `paint/` was not read: it is held to Kotlin's pictures.
+- No Android SDK is on this machine. By the lead's word, no `:neue` tests here until kai has answered about its licence.
 
 **Owed:**
 - When R7.13 (`GoalDialog`, `neue-pages/src/questions.rs`) is on the lead's branch: join it, put `look::HOW` and `look::LOOKS_AT` under the dialog's condition, and test
