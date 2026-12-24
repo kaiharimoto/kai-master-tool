@@ -26,8 +26,11 @@ impl Center {
         let own = patch.get("operator").and_then(Element::as_object);
         let off = own.is_some_and(|own| own.get("on").is_some());
         let keep = own.and_then(|own| own.get("keepRunning")).and_then(Element::content).map(|on| on == "true");
+        // Turned off and nothing else, it waits on no file: that is what must always be possible.
+        let alone = off && patch.keys().count() == 1 && own.is_some_and(|own| own.keys().count() == 1);
         // Read before the window is asked: they lie in files.
-        let (mine, at) = (self.setting_decisions()?, self.at());
+        let mine = if alone { Vec::new() } else { self.setting_decisions()? };
+        let at = self.at();
         if off {
             // This answer gets out before the server closes.
             self.close_soon();

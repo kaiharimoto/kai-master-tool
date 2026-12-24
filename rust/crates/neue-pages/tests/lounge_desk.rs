@@ -298,6 +298,7 @@ fn it_is_set_up_in_the_settings() {
     assert!(t.window.says("At least 8 characters: it stands between the internet and this computer"));
     typed(&mut t, "settings:lounge:passcode", "a-quiet-night");
     assert!(!t.everything().iter().any(|w| w.contains("quiet-night")), "a passcode is not shown");
+    t.window.holds_a_key("settings:lounge:passcode", "a-quiet-night");
     t.window.click("settings:lounge:passcode:save");
     until(&mut t, "the passcode", |t| center(t).has_passcode);
     let hash = secrets.get(PASSCODE).unwrap();
@@ -322,7 +323,9 @@ fn it_is_set_up_in_the_settings() {
         (kept.address.as_str(), kept.port, kept.nick.as_str(), kept.lan),
         ("https://duel.example", 47380, "Host", true)
     );
-    typed(&mut t, "settings:lounge:token", "cloudflared service install eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9");
+    let token = "cloudflared service install eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9";
+    typed(&mut t, "settings:lounge:token", token);
+    t.window.holds_a_key("settings:lounge:token", token);
     t.window.click("settings:lounge:token:save");
     assert_eq!(secrets.get(TUNNEL).as_deref(), Some("eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9"));
     t.window.click("settings:lounge:address:copy");

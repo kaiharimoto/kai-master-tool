@@ -17,6 +17,7 @@ use neue_core::ai::crew::unwatched::Unwatched;
 use neue_core::ai::proposals::proposals::{self, Proposal, ProposalBook};
 use neue_core::ai::swarm::keep::keep_journal::{self, DecidedBy, JournalEntry};
 use neue_core::ai::tool_tiers;
+use neue_core::ai::withheld;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::Object;
@@ -33,9 +34,11 @@ use neue_core::stored::generated::{AiConnection, NeueTheme, OperatorPrefs};
 use neue_core::sync::synced_prefs;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
+use neue_kit::layout::Placed;
 use neue_operator::center::{Center, Outside};
 use neue_operator::desk::{CrewWrites, Desk};
 use neue_operator::operate::{self, Operated};
+use neue_operator::sight::Shot;
 use neue_operator::tools::{Tools, Who};
 use neue_operator::window::{About, Window};
 use neue_pages::ai::hands;
@@ -1309,13 +1312,49 @@ fn what_the_person_decided_that_does_not_read_holds_what_may_take_it_back() {
 }
 
 #[test]
-fn no_picture_is_taken_of_a_key_that_is_typed_in_the_open() {
-    const KEY: &str = "a-made-up-key-nobody-kept";
+fn it_can_always_be_turned_off_whatever_does_not_read() {
+    let off = r#"{"patch":{"operator":{"on":false}}}"#;
+    let mut h = Seat::new();
+    for name in ["operator/settings.json", "operator/channel.json", "operator/inbox.jsonl", "operator/requests.jsonl"] {
+        std::fs::create_dir_all(h.dir.path().join("data").join(name)).expect("a folder in its place");
+    }
+    h.again();
+    h.host.app.update_settings(|s| s.operator.on = true);
+    assert!(h.ok(names::SET_PREFS, off).contains("this server closes now"));
+    assert!(!h.host.app.settings().operator.on);
+    // Off is all that waits on nothing: with anything beside it, it is a change like any other.
+    let mut h = Seat::new();
+    h.write("operator/settings.json", "{ cut short");
+    h.host.app.update_settings(|s| s.operator.on = true);
+    for patch in [
+        r#"{"operator":{"keepRunning":true}}"#,
+        r#"{"operator":{"on":false,"keepRunning":true}}"#,
+        r#"{"operator":{"on":false},"theme":"INK"}"#,
+        r#"{"theme":"INK"}"#,
+    ] {
+        h.law(names::SET_PREFS, &format!(r#"{{"patch":{patch}}}"#), "is not known: operator/settings.json");
+        let settings = h.host.app.settings();
+        assert!(settings.operator.on && !settings.operator.keep_running && settings.theme == NeueTheme::Paper);
+    }
+    h.ok(names::SET_PREFS, off);
+    assert!(!h.host.app.settings().operator.on);
+    assert_eq!(h.read("operator/settings.json").as_deref(), Some("{ cut short"), "and it is left as it is");
+}
+
+/// Whether a box is painted with just these words.
+fn drawn(p: &Placed, words: &str) -> bool {
+    p.text.as_deref() == Some(words) || p.children.iter().any(|p| drawn(p, words))
+}
+
+#[test]
+fn a_key_on_the_screen_is_covered_in_the_picture_and_withheld_from_the_tree() {
+    const GREY: u32 = 0xff80_8080;
     let mut h = Seat::new();
     hands::set_open(&mut h.host.app, true);
     hands::open_settings(&mut h.host.app);
-    let shot =
-        |h: &mut Seat| h.while_open(|center| Desk::shot(center.as_ref(), false, None).map(|shot| shot.jpeg.len()));
+    let shot = |h: &mut Seat| h.while_open(|center| Desk::shot(center.as_ref(), false, None).expect("a picture"));
+    let tree =
+        |h: &mut Seat| h.while_open(|center| format!("{:?}", Desk::tree(center.as_ref(), false).expect("a tree")));
     let press = |h: &mut Seat, name: &str| {
         let at = h.host.lay_out().expect("a page").placed.press_at(name);
         let [left, top, right, bottom] = at.unwrap_or_else(|| panic!("nothing to press called {name}"));
@@ -1324,15 +1363,48 @@ fn no_picture_is_taken_of_a_key_that_is_typed_in_the_open() {
         h.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
         h.host.dispatch(Input::Released(x, y, Button::Primary));
     };
+    // The rows of the picture with a hundred points of the cover's grey side by side: which, from where, and how many.
+    let grey = |shot: &Shot| {
+        let mut rows = Vec::new();
+        for (y, row) in shot.pixels.chunks_exact(shot.size.0).enumerate() {
+            let mut x = 0;
+            for run in row.chunk_by(|a, b| a == b) {
+                if run[0] == GREY && run.len() >= 100 {
+                    rows.push((y, x, run.len()));
+                }
+                x += run.len();
+            }
+        }
+        rows
+    };
     h.host.invalidate();
     press(&mut h, "ai:video:key");
-    h.host.dispatch(Input::Typed(KEY));
-    assert!(shot(&mut h).is_ok(), "as dots it is a picture like any other");
+    let empty = shot(&mut h);
+    assert!(grey(&empty).is_empty(), "an empty one holds nothing");
+    let words = tree(&mut h);
+    assert!(!words.contains(withheld::KEY), "{words}");
+
+    // Typed and kept nowhere yet, so no store could withhold it.
+    h.host.dispatch(Input::Typed("ab"));
+    let two = shot(&mut h);
+    let cover = grey(&two);
+    let (y, x, wide) = cover[0];
+    let flat = cover.iter().zip(y..).all(|(row, y)| *row == (y, x, wide));
+    assert!(flat && cover.len() > 20, "one flat box: {cover:?}");
+    let words = tree(&mut h);
+    assert!(words.contains(withheld::KEY) && !words.contains("\"ab\"") && !words.contains("\u{2022}"), "{words}");
+    h.host.dispatch(Input::Typed("-made-up-key-nobody-kept"));
+    let long = shot(&mut h);
+    assert_eq!(grey(&long), cover, "it does not say how long the key is");
     press(&mut h, "ai:video:show");
-    let why = shot(&mut h).expect_err("it is in the open");
-    assert!(why.contains("Show on") && !why.contains(KEY), "{why}");
-    press(&mut h, "ai:video:show");
-    assert!(shot(&mut h).is_ok());
+    let shown = shot(&mut h);
+    // Hide is a little narrower than Show, so the field is a little wider; nothing else of it is different.
+    let (cover, now) = (cover.len(), grey(&shown));
+    assert!(now.len() == cover && now.iter().zip(y..).all(|(row, y)| (row.0, row.1) == (y, x)), "{now:?}");
+    let words = tree(&mut h);
+    assert!(words.contains(withheld::KEY) && !words.contains("nobody-kept"), "{words}");
+    // The window itself is as it was: the person reads what they type.
+    assert!(drawn(&h.host.lay_out().expect("a page").placed, "ab-made-up-key-nobody-kept"));
 }
 
 #[test]

@@ -562,6 +562,17 @@ fn the_window_answers_for_itself_and_a_picture_of_it_draws_nothing_on_the_screen
     ] {
         assert!(status.contains(said), "{said}: {status}");
     }
+    // With nobody wanting the tunnel, it does not run.
+    let asks = std::thread::spawn({
+        let center = Arc::clone(&center);
+        move || Desk::live(center.as_ref())
+    });
+    while !asks.is_finished() {
+        place.window.answer(&mut host, &About::default);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let status = format!("{:?}", asks.join().expect("answered"));
+    assert!(status.contains("the tunnel is not running"), "{status}");
     let prefs = text(&ask(&mut host, names::PREFS, "{}"));
     assert!(prefs.contains("\"operator\"") && prefs.contains("\"theme\""), "{prefs}");
     // A connection's address may hold a login, which is no key the app keeps: it is left out whole.
@@ -654,6 +665,11 @@ impl Programs {
         self.started.lock().expect("it").len()
     }
 
+    fn ends(&self) {
+        let ended = self.started.lock().expect("it").last().map(|p| Arc::clone(&p.2)).expect("one runs");
+        ended(1);
+    }
+
     fn says(&self, line: &str) {
         let told = self.started.lock().expect("it").last().map(|p| Arc::clone(&p.1)).expect("one runs");
         told(line);
@@ -716,6 +732,22 @@ fn both_doors_share_one_tunnel_and_claudes_says_how_it_stands() {
     assert!(!place.says.lock().expect("the log").iter().any(|l| l.contains("made-up-token")));
 }
 
+#[test]
+fn a_tunnel_that_ended_is_said_to_have_before_the_next_is_up() {
+    let place = Place::new();
+    place.secrets.put(TUNNEL, "made-up-token").expect("kept");
+    let programs = Arc::<Programs>::default();
+    let center = place.with(Some(programs.tunnel(&place.secrets)), |_| Err("nobody asks".to_string()));
+    center.apply(&OperatorPrefs { port: i32::from(free()), door: true, ..on() });
+    programs.says(UP);
+    soon("the connection", || says(&center).starts_with("Connected"));
+    programs.ends();
+    soon("its end", || says(&center) == "The tunnel stopped (1): starting it again in 5 s");
+    let log = place.says.lock().expect("the log").join("\n");
+    assert!(log.contains("the tunnel stopped (1); restart 1 in 5 s"), "{log}");
+    center.close();
+}
+
 /// The test's own way out through the internet and back: to the port in `BACK`, as Cloudflare would send it on.
 static BACK: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
 static CLOCK: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1_798_000_000_000);
@@ -723,6 +755,9 @@ static CLOCK: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1
 fn round(url: &str) -> Result<(u16, String), String> {
     let path = url.strip_prefix("https://desk.example.com").ok_or("another address")?;
     let port = BACK.load(std::sync::atomic::Ordering::SeqCst);
+    if port == 0 {
+        return Err("nobody answers there".to_string());
+    }
     let came = http(port, "GET", path, &[("CF-Connecting-IP", "203.0.113.9")], b"");
     Ok((came.status, came.body))
 }
@@ -786,6 +821,13 @@ fn settings_test_knocks_from_outside_and_a_quiet_tunnel_is_tested_by_itself() {
     assert!(log.iter().any(|l| l.contains("for 30 min; tested it: OK: Claude can reach this desk")), "{log:?}");
     center.look_at_tunnel();
     assert_eq!(tested(), 1, "and not again at once");
+    // What it found is what is written, when that is that nobody comes through.
+    BACK.store(0, SeqCst);
+    CLOCK.fetch_add(QUIET_MS, SeqCst);
+    center.look_at_tunnel();
+    let last = place.says.lock().expect("the log").last().cloned().unwrap_or_default();
+    assert!(last.contains("for 30 min; tested it: ") && !last.contains("tested it: OK"), "{last}");
+    let tested = || tested() - 1;
     center.apply(&OperatorPrefs { door: false, ..prefs });
     CLOCK.fetch_add(2 * QUIET_MS, SeqCst);
     center.look_at_tunnel();

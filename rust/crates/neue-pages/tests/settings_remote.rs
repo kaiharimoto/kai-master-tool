@@ -186,6 +186,7 @@ fn the_door_opens_pairs_a_phone_and_closes_from_here() {
     assert!(
         window.hands.page.whole("settings:remote:code").is_some() && says(&window, "good for 10:00, for one phone.")
     );
+    window.holds_a_key("settings:remote:code", CODE);
     window.hands.wait(10);
     door.left.store(65, Ordering::SeqCst);
     window.hands.wait(1_100);

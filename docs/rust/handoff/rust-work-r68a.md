@@ -53,6 +53,10 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     not there is refused; and a request's answer is kept with no key in it. Kotlin does the same since `add1fc986`.
   - What the person decided within thirty days holds what may take it back while the file that keeps it is there and does not
     read (r64b's builder).
+  - Turning the operator off waits on no file. With anything else in the same patch, it is a change like any other. A record of
+    Claude's settings that is half written is left as it is (reviewer B).
+  - What holds a key, a password or a pairing code says so (`Modifier::HoldsKey`), shown or as dots. In the operator's picture one flat box
+    lies over the whole of it before anything is cut or kept, and the tree says `[a key, withheld]`. The person sees no difference.
   - A tool of Ai's is refused while the Duel Companion stands over the window: nothing there would answer it.
   - Claude's settings are judged and kept by the path to each value (`decision_log::changes`), as Kotlin does; R6.7c's tool
     named a map of them whole, so that a patch and `set_setting` were not seen to be the same setting.

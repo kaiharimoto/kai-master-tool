@@ -19,7 +19,7 @@ use std::thread;
 use std::time::Duration;
 
 use neue_core::duel::lounge::lounge_probe::{Probe, Verdict};
-use neue_core::json::Object;
+use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::operator::decision_log::{self, Decision, SettingChange};
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
@@ -582,7 +582,12 @@ impl Center {
             return;
         }
         let _writing = held(&self.writing);
-        let kept = match self.to_change(decision_log::FILE) {
+        // One half written holds what nobody could tell again, so it is left as it is too.
+        let whole = |text: Option<String>| match &text {
+            Some(it) if !matches!(json::parse(it), Ok(Element::Object(_))) => Err("the file does not read".to_string()),
+            _ => Ok(text),
+        };
+        let kept = match self.to_change(decision_log::FILE).and_then(whole) {
             Ok(text) => decision_log::read_changes(text.as_deref()),
             Err(why) => {
                 return self.says(&format!("Claude at your desk: Claude's settings changes were not kept: {why}"));

@@ -194,6 +194,7 @@ fn come_in(t: &mut Table, door: &Door, (form, size, density): (Form, (i32, i32),
     assert!(b.says("Type the passcode kai gave you"), "{:?}", b.said());
     b.types("not it");
     assert!(!b.says("not it"), "the passcode is not written out");
+    assert!(b.hands.page.keys_shown().iter().map(|(_, words)| *words).eq(["not it"]), "and says that it holds it");
     b.enters();
     b.runs(t);
     assert!(b.says("That is not the passcode"));

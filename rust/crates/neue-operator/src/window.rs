@@ -218,14 +218,13 @@ fn of<T>(host: &mut Host, phone: bool, does: impl FnOnce(&mut Host) -> Result<T,
 /// The window drawn again as it is now, whether or not anybody can see it.
 fn shot(host: &mut Host, crop: Option<ShotBox>) -> Result<Shot, String> {
     let size = open(host)?;
-    if host.laid().is_some_and(|laid| laid.placed.bares_a_secret()) {
-        // No store knows it yet, so nothing else could withhold it.
-        return Err(
-            "A key is being typed with Show on, so no picture is taken of it. Ask again once it is hidden or kept."
-                .into(),
-        );
-    }
-    sight::shot(size, crop, |canvas| host.paint(canvas))
+    // Of the very frame that is painted.
+    let keys: Vec<_> =
+        host.laid().map(|laid| laid.placed.keys_shown().iter().map(|(at, _)| *at).collect()).unwrap_or_default();
+    sight::shot(size, crop, |canvas| {
+        host.paint(canvas);
+        sight::cover(canvas, &keys);
+    })
 }
 
 fn tree(host: &mut Host) -> Result<SightNode, String> {
