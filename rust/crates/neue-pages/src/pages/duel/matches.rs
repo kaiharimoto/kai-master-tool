@@ -58,7 +58,7 @@ const SEARCH_VERSION: &str = "search-v0";
 /// What the search costs.
 static FREE: Price = Price { input: 0.0, output: 0.0, cache_read: 0.0, cache_write: 0.0, above: None, beyond: None };
 /// How often what waits beside a match looks at its clock.
-const LOOK: Duration = Duration::from_millis(20);
+pub(crate) const LOOK: Duration = Duration::from_millis(20);
 /// No cue is under way.
 const NEVER: i64 = i64::MAX;
 
@@ -166,8 +166,8 @@ pub trait Connect {
     fn model(&self, app: &App, connection: &AiConnection) -> Result<Box<dyn Model>, String>;
     /// `save(session)`: a seat's conversation kept, from any thread.
     fn keeps(&self) -> Arc<dyn Fn(&AiSession) + Send + Sync>;
-    /// Where a seat's runs are written down.
-    fn traces(&self, session: &str, connection: &AiConnection) -> Option<Box<dyn Traces>>;
+    /// Where a seat's runs are written down, and the word they go by there.
+    fn traces(&self, word: &str, session: &str, connection: &AiConnection) -> Option<Box<dyn Traces>>;
     /// What Ai has learned of a deck.
     fn learned(&self, app: &App, deck: &str, name: &str) -> Learned {
         learned(app, deck, name)
@@ -245,14 +245,14 @@ pub(super) enum Sits {
     Model(Box<Seat>),
 }
 
-/// A model's seat.
-pub(super) struct Seat {
-    model: Box<dyn Model>,
-    ask: Asking,
-    session: AiSession,
-    keeps: Arc<dyn Fn(&AiSession) + Send + Sync>,
-    traces: Option<Box<dyn Traces>>,
-    learned: Learned,
+/// A model's seat: here, or at a table of the Lounge's.
+pub(crate) struct Seat {
+    pub model: Box<dyn Model>,
+    pub ask: Asking,
+    pub session: AiSession,
+    pub keeps: Arc<dyn Fn(&AiSession) + Send + Sync>,
+    pub traces: Option<Box<dyn Traces>>,
+    pub learned: Learned,
 }
 
 /// What a match is played from, handed to its thread.
@@ -326,7 +326,7 @@ impl Matches {
 }
 
 /// The time a cue may take, kept beside the match: past it, or once the person stops it, whatever a model waits for is ended.
-struct Clock {
+pub(crate) struct Clock {
     asked: Asked,
     from: Instant,
     due: AtomicI64,
@@ -336,6 +336,29 @@ struct Clock {
 }
 
 impl Clock {
+    /// No cue is under way, and one may take so long.
+    pub(crate) fn new(asked: Asked, millis: i64) -> Arc<Self> {
+        Arc::new(Clock {
+            asked,
+            from: Instant::now(),
+            due: AtomicI64::new(NEVER),
+            late: AtomicBool::new(false),
+            millis,
+            ender: Mutex::new(None),
+        })
+    }
+
+    /// Somebody else looks at the clock for as long as what this gives is kept: a model may wait for longer than its cue.
+    pub(crate) fn watched(self: &Arc<Self>) -> Result<Work<()>, String> {
+        let beside = self.clone();
+        Work::<()>::begin("the match's clock", crate::shell::Waker::default(), move |over, _| {
+            while !over.stopped() {
+                beside.looks();
+                std::thread::sleep(LOOK);
+            }
+        })
+    }
+
     fn at(&self) -> i64 {
         i64::try_from(self.from.elapsed().as_millis()).unwrap_or(NEVER)
     }
@@ -351,7 +374,7 @@ impl Clock {
         self.due.store(NEVER, Ordering::Relaxed);
     }
 
-    fn cut(&self) -> Option<Cut> {
+    pub(crate) fn cut(&self) -> Option<Cut> {
         if self.asked.stopped() {
             Some(Cut::Stopped)
         } else {
@@ -374,7 +397,7 @@ impl Clock {
     }
 
     /// So long and no longer: Stop ends it, and so does the end of the cue's time.
-    fn waits(&self, pace: Duration) {
+    pub(crate) fn waits(&self, pace: Duration) {
         let until = Instant::now() + pace;
         while self.cut().is_none() {
             let left = until.saturating_duration_since(Instant::now());
@@ -418,8 +441,8 @@ impl ModelBackend for Timed {
 type Tracing = Option<Rc<RefCell<Box<dyn Traces>>>>;
 
 /// A session at its seat, each cue under the clock and a run of its own in the traces.
-struct Seated {
-    player: AgentPlayer,
+pub(crate) struct Seated {
+    pub player: AgentPlayer,
     clock: Arc<Clock>,
     traces: Tracing,
 }
@@ -461,7 +484,7 @@ impl DoorPlayer for Searching {
     }
 }
 
-fn seated(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64) -> (Player, Learned) {
+fn played(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64) -> (Player, Learned) {
     match sits {
         Sits::Search(version, strength) => {
             let (field, over) = (field.to_vec(), clock.clone());
@@ -471,21 +494,27 @@ fn seated(sits: Sits, clock: &Arc<Clock>, field: &[(i32, f64)], now: fn() -> i64
             (Player::Door(Box::new(Searching { player, clock: clock.clone() })), Learned::default())
         }
         Sits::Model(seat) => {
-            let Seat { model, ask, session, keeps, traces, learned } = *seat;
-            let model = Box::new(Timed { model, clock: clock.clone() });
-            let mut player = AgentPlayer::new(model, ask, Rc::new(now), session);
-            player.keep = Box::new(move |session| keeps(session));
-            let traces: Tracing = traces.map(|t| Rc::new(RefCell::new(t)));
-            if let Some(traces) = traces.clone() {
-                player.trace = Box::new(move |event| traces.borrow_mut().hears(event));
-            }
-            let over = clock.clone();
-            player.cut = Box::new(move || over.cut());
-            let still = clock.clone();
-            player.waits = Rc::new(move |ms| still.waits(Duration::from_millis(u64::try_from(ms).unwrap_or(0))));
-            (Player::Told(Box::new(Seated { player, clock: clock.clone(), traces })), learned)
+            let (seated, learned) = seated(*seat, clock, now);
+            (Player::Told(Box::new(seated)), learned)
         }
     }
+}
+
+/// A model's session at its seat, on the thread that asks it.
+pub(crate) fn seated(seat: Seat, clock: &Arc<Clock>, now: fn() -> i64) -> (Seated, Learned) {
+    let Seat { model, ask, session, keeps, traces, learned } = seat;
+    let model = Box::new(Timed { model, clock: clock.clone() });
+    let mut player = AgentPlayer::new(model, ask, Rc::new(now), session);
+    player.keep = Box::new(move |session| keeps(session));
+    let traces: Tracing = traces.map(|t| Rc::new(RefCell::new(t)));
+    if let Some(traces) = traces.clone() {
+        player.trace = Box::new(move |event| traces.borrow_mut().hears(event));
+    }
+    let over = clock.clone();
+    player.cut = Box::new(move || over.cut());
+    let still = clock.clone();
+    player.waits = Rc::new(move |ms| still.waits(Duration::from_millis(u64::try_from(ms).unwrap_or(0))));
+    (Seated { player, clock: clock.clone(), traces }, learned)
 }
 
 /// The match played, on its thread.
@@ -494,23 +523,9 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let header = match_table::header(&id, seed, &seats, at);
     let game = DuelGame::start(&header, at).unwrap_or_else(|thrown| panic!("{}", thrown.what));
     let kit = effects::kit(root.as_ref(), &cards);
-    let clock = Arc::new(Clock {
-        asked: asked.clone(),
-        from: Instant::now(),
-        due: AtomicI64::new(NEVER),
-        late: AtomicBool::new(false),
-        millis: rules.cue_millis,
-        ender: Mutex::new(None),
-    });
-    let beside = clock.clone();
-    // A model may wait for longer than its cue: somebody else looks at the clock.
-    let _watch = Work::<()>::begin("the match's clock", crate::shell::Waker::default(), move |over, _| {
-        while !over.stopped() {
-            beside.looks();
-            std::thread::sleep(LOOK);
-        }
-    });
-    let [one, two] = sits.map(|sits| seated(sits, &clock, &field, now));
+    let clock = Clock::new(asked.clone(), rules.cue_millis);
+    let _watch = clock.watched();
+    let [one, two] = sits.map(|sits| played(sits, &clock, &field, now));
     let (players, learned) = (vec![one.0, two.0], Rc::new([one.1, two.1]));
     let of = |seat: i32| usize::try_from(seat).unwrap_or(usize::MAX);
     let (books, studied) = (learned.clone(), learned);
@@ -669,19 +684,18 @@ fn sit(
     };
     let ask = Asking {
         system,
-        specs: specs(),
+        specs: specs(&ai_match::tools()),
         model: c.model.clone(),
         effort: effort.to_string(),
         steps: usize::try_from(choice.rules.cue_steps).unwrap_or(0),
         budget: model.room(),
     };
-    let traces = connect.traces(&id, c);
+    let traces = connect.traces(chat::MODE_MATCH, &id, c);
     Ok(Sits::Model(Box::new(Seat { model, ask, session, keeps: connect.keeps(), traces, learned })))
 }
 
 /// The table's tools in this table's own words, and no other.
-fn specs() -> Vec<ToolSpec> {
-    let names = ai_match::tools();
+pub(crate) fn specs(names: &[&str]) -> Vec<ToolSpec> {
     let own: Vec<ToolSpec> =
         neue_core::ai::ai_tools::all().iter().filter(|t| names.contains(&t.name.as_str())).cloned().collect();
     match_prompt::tools(&own)

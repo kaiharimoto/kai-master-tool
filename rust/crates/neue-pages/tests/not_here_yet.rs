@@ -11,12 +11,9 @@ use neue_core::kotlin::trim;
 const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/ai/hands.rs", "\\u{201c}{}\\u{201d}"),
     ("neue-pages/src/lounge/desk.rs", "TITLE"),
-    ("neue-pages/src/lounge/lobby.rs", "Ai at a room's table is not in this version yet"),
     ("neue-pages/src/pages/duel/bar.rs", "what"),
-    ("neue-pages/src/pages/duel/match_bar.rs", "Reading a player's conversation"),
     ("neue-pages/src/pages/duel/mod.rs", "what"),
     ("neue-pages/src/pages/duel/setup.rs", "\\u{201c}{}\\u{201d}"),
-    ("neue-pages/src/pages/settings/lounge.rs", "Ai at the tables"),
     ("neue-pages/src/pages/settings/rows.rs", ""),
     ("neue-pages/src/pages/settings/rows.rs", "Drawing"),
     ("neue-pages/src/pages/settings/rows.rs", "Memory at rest"),

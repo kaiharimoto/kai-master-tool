@@ -302,8 +302,7 @@ pub(super) fn styles(app: &App, present: &Presentations, p: &Presentation, at: (
         let undo = does("undo", "Undo restyle", Presentations::undo_restyle);
         rows.push(undo.hint("the look only; your work since stays").apart(true));
     }
-    let ai = &app.settings().ai;
-    if ai.enabled {
+    if app.settings().ai.enabled {
         let words = format!("Restyle with {}\u{2026}", app.assistant());
         let row = Row::new("restyle", words, with_ai::restyle);
         rows.push(row.hint("describe a look").apart(!before));

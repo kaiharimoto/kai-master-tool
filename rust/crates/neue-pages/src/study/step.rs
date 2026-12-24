@@ -154,6 +154,10 @@ impl Engine {
             filled: Arc::clone(&filled),
         };
         let (agent, spends) = held(&self.task).clone().unzip();
+        // Its calls end with it, at once and for the window too: nothing it asked for is done once it is stopped.
+        let calls = given.calls.of_a_run();
+        let over = calls.clone();
+        let _over = halt.also(Box::new(move || over.ends()));
         let its = Arc::new(Its {
             names: step.offered.iter().map(|t| t.name.clone()).collect(),
             turns: Arc::clone(&turns),
@@ -161,7 +165,7 @@ impl Engine {
             study,
             agent,
             engine: Arc::clone(self),
-            calls: given.calls,
+            calls,
             halt: halt.clone(),
             local,
         });

@@ -492,8 +492,7 @@ impl Dialog for New {
         let none = self.form.borrow().deck.is_none();
         let off = Some("Build a deck first");
         let mut does = vec![kit.action("Blank presentation", ActionStyle::default()).pressing(Press::new(BLANK))];
-        let ai = &app.settings().ai;
-        if ai.enabled {
+        if app.settings().ai.enabled {
             let words = format!("Build with {}", app.assistant());
             does.push(kit.action(&words, style(false, none)).pressing(Press::new(WITH_AI).unless(none, off)));
         }

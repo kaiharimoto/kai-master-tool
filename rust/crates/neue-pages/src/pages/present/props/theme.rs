@@ -24,8 +24,7 @@ impl Of<'_> {
             app.with(|present: &mut Presentations, _| present.apply_theme(id));
         });
         let mut holds = vec![swatches];
-        let ai = &self.app.settings().ai;
-        if ai.enabled {
+        if self.app.settings().ai.enabled {
             let restyle = form.word(&format!("Restyle with {}", self.app.assistant()), with_ai::restyle).opens();
             holds.push(Hold::Flow(vec![restyle]));
         }

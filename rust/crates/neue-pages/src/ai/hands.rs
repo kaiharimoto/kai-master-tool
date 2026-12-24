@@ -882,6 +882,21 @@ fn choose_row(app: &mut App, at: usize) {
     }
 }
 
+/// `open(id)` and the panel with it: a conversation kept among Ai's, to be read and carried on; one that is there no more
+/// leaves the one on screen.
+pub fn open_kept(app: &mut App, id: &str) {
+    let kept = app.folder.clone().and_then(|root| directory::load(&root, id));
+    app.with(|ai: &mut AiState, _| {
+        if let Some(session) = kept.filter(|_| !ai.running()) {
+            ai.problem = None;
+            ai.show(Some(session));
+            ai.come_back();
+            ai.history_open = false;
+        }
+    });
+    set_open(app, true);
+}
+
 impl AiState {
     /// Back from what is behind More: from a conversation to the rows, and from them to the conversation on screen.
     pub(super) fn back(&mut self) {

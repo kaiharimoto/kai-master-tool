@@ -122,14 +122,15 @@ Then the pages.
 | ☑ | [R7.8k](R7.md#r78k-test-scores-own-work-the-ladder-the-playbooks-series-and-agents-together) Test scores' own work: the ladder and its two tools, the playbook's series, and agents together against one | `neue/ai`, `duel` | R6.6b, R7.8b |
 
 **What the app still says it has not got.** Counted from the app's own words ("is not in this version yet"), again on 24 December 2026 as
-the operator's door, an exam on a phone and the lab joined: 38 places, down from 41 an hour before. Nothing is left at the end that nobody was
-building. A slice that brings one takes its words away.
+the last buttons joined: 30 places, down from 38 two hours before. Nothing is left at the end that nobody was building. A slice that
+brings one takes its words away.
 
 | What says so | With |
 | --- | --- |
-| Ai at a room's table in the Lounge, and its row in Settings; reading a player's conversation in a match | `rust-work/r62-book` |
-| *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. R8 takes the two rows away |
-| What is said where nothing was given to the window at all (a scene, a test) | Last of all: said in other words, for it is no longer a matter of a version |
+| A course's own tools and the Lounge's window | `rust-work/r64b-studying`, in review |
+| Ai at a room's table in the Lounge, and its row in Settings; reading a player's conversation in a match | `rust-work/r62-book` (`768d173f9`), in review |
+| The first setup's step for the Lounge | `usability/practice` |
+| *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. `rust-work/r64b-studying` takes the two rows away |
 
 `neue-pages/tests/not_here_yet.rs` holds every one of them, by its file and its words. A slice that brings one takes its line out
 there; one said anew needs a line there and an owner here. Empty, the app says it nowhere (R8's second step).

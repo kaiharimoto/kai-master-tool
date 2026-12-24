@@ -331,8 +331,7 @@ impl Page for Present {
             does("Rehearse timings", |app| present(app, Start { at: 0, rehearse: true, recorder: false })),
             act("New slide", DeskAction::SlideNew),
         ]);
-        let ai = &app.settings().ai;
-        if ai.enabled {
+        if app.settings().ai.enabled {
             let there = |asks| {
                 move |app: &mut App| {
                     app.with(|present: &mut Presentations, _| present.asks = Some(asks));
