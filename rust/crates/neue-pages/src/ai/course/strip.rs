@@ -10,6 +10,7 @@ use neue_kit::press::Press;
 use super::studies::{Studies, held, read};
 use super::{monitor, replays};
 use crate::shell::App;
+use crate::study;
 
 const BEGIN: &str = "ai:course:begin";
 const DEEPER: &str = "ai:course:deeper";
@@ -105,7 +106,7 @@ fn controls(kit: &Kit, app: &App, studies: &Studies, course: &Course, studying: 
     let sitting = studies.exam.running;
     let more = studies.more(course);
     let ai = &app.settings().ai;
-    let set_up = ai.connection().is_none().then(|| format!("Set up {} first", ai.name));
+    let set_up = ai.connection().is_none().then(|| format!("Set up {} first", app.assistant()));
     let sat = sitting.then(|| SITTING.to_string());
     let plain = ActionStyle::default();
     let mut out = Vec::new();
@@ -138,7 +139,7 @@ fn controls(kit: &Kit, app: &App, studies: &Studies, course: &Course, studying: 
     if course.chapters.iter().any(|c| read(c.state)) {
         action("Save a copy", COPY, plain, None);
     }
-    if studies.running || sitting || !studies.monitor.written().is_empty() {
+    if studies.running || sitting || !studies.monitor.written.is_empty() {
         action("Watch", WATCH, opens, None);
     }
     if !studying {
@@ -157,17 +158,42 @@ fn controls(kit: &Kit, app: &App, studies: &Studies, course: &Course, studying: 
     out
 }
 
-/// A press on something of the strip's. Whether it was. Only the person's hand is ever here: what begins, stops or sits
-/// anything is the study's own, not here yet.
+/// A press on something of the strip's. Whether it was. Only the person's hand is ever here.
 pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
     match name {
-        NOT_NOW => app.with(|studies: &mut Studies, _| studies.dismiss()),
+        NOT_NOW => asks(app, |study, _| study.dismiss()),
         WATCH => monitor::open(app),
         REPLAYS => replays::open(app),
-        BEGIN | DEEPER | RESUME | NOW | PAUSE | STOP => app.missing("Studying a course"),
-        EXAM | CONTROL | END_EXAM => app.missing("The exam of a course"),
-        COPY => app.missing("Saving a copy of a course"),
+        BEGIN => asks(app, study::Studies::begin),
+        DEEPER | RESUME => asks(app, study::Studies::resume),
+        NOW => asks(app, study::Studies::try_now),
+        PAUSE => asks(app, study::Studies::pause),
+        STOP => asks(app, study::Studies::stop),
+        EXAM | CONTROL => {
+            if let Some(course) = on_show(app) {
+                asks(app, |study, app| study.sit(app, &course, name == CONTROL));
+                monitor::open(app);
+            }
+        }
+        END_EXAM => asks(app, |study, _| study.stop_exam()),
+        COPY => {
+            if let Some(course) = on_show(app) {
+                asks(app, |study, app| study.save_copy(app, &course));
+            }
+        }
         _ => return false,
     }
     true
+}
+
+/// The course the strip is of.
+fn on_show(app: &App) -> Option<Course> {
+    let studies = app.held::<Studies>()?;
+    studies.studying().or_else(|| studies.examined(app.builder.deck_id.as_deref())).cloned()
+}
+
+/// What was pressed asked of the study, and what it says of it at once.
+fn asks(app: &mut App, what: impl FnOnce(&mut study::Studies, &mut App)) {
+    app.with(what);
+    Studies::hear(app);
 }

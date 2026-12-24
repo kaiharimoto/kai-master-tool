@@ -102,8 +102,7 @@ are at `c2fc8d8` (`neue-v1.0.19`) and in `docs/classic/`.
   `isPrimaryPress` and a finger is told apart by `byFinger` (`kit/Pointer.kt`).
   A right-click menu is `Modifier.onContextMenu`: the secondary button, or a
   finger held for `HOLD_MS`.
-- **Hover-only affordances have a finger's form**: the art chip shows on the
-  *selected* card (`LocalTouchFirst`), a group's swatches open on a tap of its
+- **Hover-only affordances have a finger's form**: a group's swatches open on a tap of its
   square, the rail stays pinned (`NeueState.railPinned`) because no edge can be
   reached for, two fingers pinch the deck's zoom (and zen's gaps in deep zen),
   and deep zen always shows its corner — nothing else wakes it without a key.
@@ -152,8 +151,7 @@ fixes the frame:
 - **Every kit text field reports its focus** (`LocalTextFocus`), so a keyboard
   cover's typing never reaches the shortcut table.
 - **A draft's double-tap is two votes**, never a removal
-  (`DeskTouch.resolve(…, drafting)`), and the art chip comes only after
-  `CHIP_DELAY_MS` and only on cards at least 48dp wide.
+  (`DeskTouch.resolve(…, drafting)`).
 
 #### Words and the keyboard (1.3.2)
 
@@ -1278,6 +1276,9 @@ chip, and the inspector reads `Art 3 of 9`.
 **The chip turned by itself** under a resting pointer (reported against 1.0.16):
 its handler took any pointer event for a press, and hover sends a stream of them.
 It now waits for a real press (1.0.18).
+
+**No card shows the chip since 1.0.89**, on kai's word: "distracting and not necessary". The deck and the pool both draw
+their cards with `artChip = false`; the inspector's arrows, `A`, `Shift A` and the card's menu step the artwork.
 
 **Some alternate artworks are not in the pool, and cannot be** (kai, 1.0.18:
 Nibiru, the Primal Being; Lady Labrynth of the Silver Castle). YGOPRODeck lists

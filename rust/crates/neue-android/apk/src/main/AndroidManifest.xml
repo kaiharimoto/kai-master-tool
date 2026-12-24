@@ -12,7 +12,7 @@
          library declares it too; a device without a camera still imports from a file or a picture. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <!-- The paired desk followed out of sight, and a sign-in waited for while the browser is up (DeskFollow): a foreground
+    <!-- The paired desk followed out of sight, a sign-in waited for while the browser is up, and Ai at work (DeskFollow): a foreground
          service keeps the line to either, with a wake lock for a screen that goes off, and notifications say so and say when it asks, asked for once. It runs without them. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -41,6 +41,12 @@
         android:fullBackupContent="false"
         android:label="Neue (Rust preview)"
         android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+
+        <!-- On a large screen Android may turn an app that keeps to one way round as it opens the camera, and stop and start it
+             to go with that: a take being recorded over a show lying down would end by it. The app turns the camera's pictures
+             itself (TakeCamera). -->
+        <property android:name="android.window.PROPERTY_CAMERA_COMPAT_ALLOW_FORCE_ROTATION" android:value="false" />
+        <property android:name="android.window.PROPERTY_CAMERA_COMPAT_ALLOW_REFRESH" android:value="false" />
 
         <!-- The front door: a crash kept from last time is shown here, with the platform's plain views and its own
              theme, never the app's, before anything of Rust's is loaded; else the builder opens at once. One for the whole
@@ -73,7 +79,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="neue-rust-preview" android:host="signed-in" />
+                <data android:scheme="${backTo}" android:host="signed-in" />
             </intent-filter>
         </activity>
 
@@ -98,7 +104,13 @@
             android:screenOrientation="fullUser"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
 
-        <!-- The paired desk followed, or a sign-in waited for, while the app is out of sight, and nothing else: started and stopped by the app alone. -->
+        <!-- A guide's page as its reader sees it, opened by the app alone. -->
+        <activity
+            android:name=".GuideActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
+        <!-- The paired desk followed, a sign-in waited for or Ai at work, while the app is out of sight, and nothing else: started and stopped by the app alone. -->
         <service
             android:name=".DeskFollow"
             android:exported="false"
@@ -113,6 +125,18 @@
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- The data folder lent to the Files app, read only and without its keys: only the system may ask it. -->
+        <provider
+            android:name=".DataFolderProvider"
+            android:authorities="${applicationId}.data"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
         </provider>
     </application>
 </manifest>

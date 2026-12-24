@@ -1499,6 +1499,7 @@ fn a_server_is_signed_in_to_from_its_settings_and_its_password_is_never_shown() 
     assert!(!shown(&desk), "and is no longer the page's to hold");
     // What was being typed goes with its topic.
     desk.write(PASSWORD, "half of one");
+    desk.window.holds_a_key(PASSWORD, "half of one");
     desk.topic(3, SettingsTopic::Backups);
     desk.topic(3, SettingsTopic::Sync);
     assert!(desk.window.says("Password kept"));

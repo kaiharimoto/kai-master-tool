@@ -33,19 +33,24 @@ use neue_core::ai::course::page_snapshot;
 use neue_core::ai::course::study_chunks;
 use neue_core::ai::course::study_queue;
 use neue_core::ai::course::web_surface::WebSurface;
+use neue_core::ai::deck_learning;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::kotlin;
+use neue_store::decks;
 
 use engine::{BLANK, Engine, asks_elsewhere};
 pub use engine::{Given, Review, Reviews, Shown, Trouble};
-pub use exams::Sat;
-use halt::Halt;
+pub use exams::{Sat, waits};
+use halt::{Halt, held};
 use monitor::Monitor;
 use ways::Ways;
 
+use crate::ai::crews;
+use crate::ai::crews::learns::{Body, Learns, Studied, Works};
 use crate::ai::recheck;
+use crate::menus::Ask;
 use crate::shell::{App, Held};
-use crate::tools::{Host, wrote};
+use crate::tools::{Host, Until, wrote};
 use crate::work::{Came, Work};
 use run::{NOT_SENT, REPLAY_WAIT, STOPPED};
 
@@ -53,12 +58,19 @@ use run::{NOT_SENT, REPLAY_WAIT, STOPPED};
 const AWAITING_LOGIN: &str = "Waiting for you to log in to the course, then Begin.";
 /// `CourseStudies.refusal`'s word to Codex, whose sandbox reads any file on this computer.
 const CODEX: &str = "A course is not studied over Codex: its sandbox can read files on this computer beyond the study's tools (the exam's held-out replays among them). Use another connection.";
+/// What a course waits with whose deck was deleted.
+const DECK_GONE: &str = "Its deck was deleted.";
 const NO_WAY: &str = "A course cannot be studied here yet.";
 
 /// What waits for the study's job to end (`afterJob`).
 enum After {
     Pause(String),
     Stop(String),
+    /// A deck, by its id, is out of the library: the course that was studied for it, if one was, and what is written of it.
+    Lost {
+        course: Option<String>,
+        deck: String,
+    },
     /// Go on, from where it stopped; only a study still waiting out a limit, when that is what it was for.
     Go {
         course: String,
@@ -73,7 +85,7 @@ struct Job {
 }
 
 /// A copy of a course, made to be saved where the person chooses: its name and its page.
-pub type Copied = (String, String);
+type Copied = (String, String);
 
 /// `CourseStudies`, held by the app.
 #[derive(Default)]
@@ -82,8 +94,10 @@ pub struct Studies {
     job: Option<Job>,
     after: Vec<After>,
     copying: Option<Work<Copied>>,
-    /// A copy written, for whoever saves it.
-    pub copied: Option<Copied>,
+    /// The name of the copy the person is asked where to keep.
+    saving: Option<String>,
+    /// Whether Ai was on when it was last looked at, once a study goes on and off with it ([`goes_with_ai`]).
+    with_ai: Option<bool>,
     exams: exams::Exams,
 }
 
@@ -111,6 +125,46 @@ pub fn opened_by(app: &mut App, ways: Arc<dyn Ways>) {
     app.with(|studies: &mut Studies, _| studies.engine = Some(engine));
 }
 
+/// What the window draws of the studies.
+#[derive(Debug, Clone)]
+pub struct Stands {
+    /// Whether a study's job runs.
+    pub runs: bool,
+    /// The course, and what is said of it.
+    pub shown: Shown,
+    /// Its exam.
+    pub exam: Sat,
+    /// What it reads beside what it writes.
+    pub monitor: Monitor,
+    /// Whether a video without captions can be heard here.
+    pub can_watch: bool,
+}
+
+/// When [`Studies::stands`] was asked.
+pub type Mark = (u64, bool, bool);
+
+/// From here on a study left going when the app closed goes on, once Ai is on, and one finished meanwhile is put before the
+/// person (`NeueEffects`); with Ai off what runs is stopped and its browser closed (`shutDown`).
+pub fn goes_with_ai(app: &mut App) {
+    app.with(|studies: &mut Studies, _| studies.with_ai = Some(false));
+}
+
+/// The copy the person was asked where to keep, called `name` as it was offered: whether it is this one.
+pub fn copies(app: &App, name: &str) -> bool {
+    app.held::<Studies>().is_some_and(|studies| studies.saving.as_deref() == Some(name))
+}
+
+/// What became of it, in the words the course's strip says it with (`copySaid`); none where nobody can tell.
+pub fn copied(app: &mut App, said: Option<String>) {
+    app.with(|studies: &mut Studies, _| {
+        if studies.saving.take().is_some()
+            && let Some(engine) = &studies.engine
+        {
+            engine.show(|s| s.copy_said = said);
+        }
+    });
+}
+
 /// What a study reads of the app, given anew.
 fn give(app: &mut App, engine: &Engine) {
     let (calls, tools) =
@@ -126,10 +180,24 @@ pub fn shut(app: &mut App) {
             studies.after = Vec::new();
             studies.exams.stop();
             if let Some(engine) = &studies.engine {
+                studies.halts();
                 engine.halt().stop();
             }
         });
     }
+}
+
+/// The deck called `id` is out of the library, whoever deleted it, and what is kept for it goes next: the study of a course for
+/// it stops, and so does its exam. The course is kept, to be pointed at another deck.
+pub(crate) fn deck_gone(app: &mut App, id: &str) {
+    if !crate::GUESTS_ALONE && app.held::<Studies>().is_some() {
+        app.with(|studies: &mut Studies, app| studies.loses(app, id));
+    }
+}
+
+/// Whether the library has the deck called `id`; one that cannot be read is not taken for gone.
+fn has_deck(app: &App, id: &str) -> bool {
+    app.library.as_ref().is_none_or(|library| !matches!(decks::by_id(library, id), Ok(None)))
 }
 
 /// The window's tick. Whether anything is another thing to look at.
@@ -157,10 +225,62 @@ fn going_on(engine: &Engine, c: Course) -> Course {
     Course { state: CourseState::Studying, note: String::new(), retry_at: 0, tries: 0, ..fresh }
 }
 
+/// The study of `start`, to its end: what is learned of its deck held while it goes on, and as a crew's one task where the person
+/// said so. `stops` is whoever began it, `its` the study's own.
+fn walked(engine: &Arc<Engine>, start: &Course, learns: Option<&dyn Learns>, stops: &Halt, its: Halt) -> Studied {
+    let (own, id) = (Arc::clone(engine), start.id.clone());
+    let body: Body = Box::new(move |works: Works| {
+        struct Task(Arc<Engine>);
+        impl Drop for Task {
+            fn drop(&mut self) {
+                *held(&self.0.task) = None;
+            }
+        }
+        *held(&own.task) = works.agent.map(|agent| (agent, works.spent));
+        let task = Task(own);
+        let _ends = (works.until)(Box::new(move || its.stop()));
+        let walk = || task.0.walk(&id);
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(walk)) {
+            Ok(ended) => ended.map_err(words),
+            Err(_) => Err("The study stopped.".to_string()),
+        }
+    });
+    let halt = stops.clone();
+    let until: Until = Box::new(move |ends| Box::new(halt.also(ends)));
+    if let Some(learns) = learns {
+        return learns.studies(&start.id, &start.title, &start.deck_id, &until, body);
+    }
+    match body(Works { agent: None, until, spent: Arc::new(|_| true) }) {
+        Ok(()) => Studied::Ran,
+        Err(_) if stops.stopped() => Studied::Stopped,
+        Err(why) => Studied::Failed(why),
+    }
+}
+
 impl Studies {
     /// Whether a study's job runs, or is still ending after Pause or Stop (`running`).
     pub fn runs(&self) -> bool {
         self.job.as_ref().is_some_and(|job| !job.over.load(Ordering::SeqCst))
+    }
+
+    /// The job that runs asked to end: before anything it ends, so that a crew's own Stop is never read into it.
+    fn halts(&self) {
+        if let Some(job) = &self.job {
+            job.halt.stop();
+        }
+    }
+
+    /// Everything the window draws of it; none where nothing studies here.
+    pub fn stands(&self) -> Option<Stands> {
+        let engine = self.engine.as_ref()?;
+        let exam = Sat { running: self.exams.runs(), ..self.exam() };
+        let (shown, monitor) = (engine.shown(), engine.monitor());
+        Some(Stands { runs: self.runs(), shown, exam, monitor, can_watch: engine.can_watch() })
+    }
+
+    /// Another number once [`Self::stands`] may say something else; none where nothing studies here.
+    pub fn mark(&self) -> Option<Mark> {
+        Some((self.engine.as_ref()?.told(), self.runs(), self.exams.runs()))
     }
 
     /// What the person sees of it.
@@ -170,7 +290,7 @@ impl Studies {
 
     /// The monitor as it stands.
     pub fn monitor(&self) -> Monitor {
-        self.engine.as_ref().map(|e| e.monitored(|m| m.clone())).unwrap_or_default()
+        self.engine.as_ref().map(|e| e.monitor()).unwrap_or_default()
     }
 
     /// Its engine, for the other work that runs as a study's steps do.
@@ -286,8 +406,10 @@ impl Studies {
     fn opens(&self, engine: &Arc<Engine>, start: &str) {
         engine.runs_under(Halt::default());
         let (its, start) = (Arc::clone(engine), start.to_string());
+        // Counted here: a Stop pressed before the thread has begun closes it too.
+        let asked = engine.closes();
         let opens = move || {
-            if let Err(why) = its.open_browser(&start) {
+            if let Err(why) = its.open_asked(&start, asked) {
                 let why = words(why);
                 return its.show(|s| (s.problem, s.awaiting_login) = (Some(why), false));
             }
@@ -356,10 +478,38 @@ impl Studies {
         self.once_over(app, true, After::Stop(id));
     }
 
+    fn loses(&mut self, app: &mut App, deck: &str) {
+        let Some(engine) = self.engine.clone() else { return };
+        let sat = self.sits_on(deck);
+        if sat {
+            self.exams.stop();
+        }
+        // A review of what was learned of it alone: its Undo would write the deck's files again.
+        let its = |path: &String| deck_learning::paths(deck, &[]).contains(path);
+        let mut review = held(&engine.reviews);
+        if review.as_ref().is_some_and(|r| r.changes.iter().all(|change| its(&change.path))) {
+            *review = None;
+        }
+        drop(review);
+        let course = engine.shown().current.filter(|c| c.deck_id == deck).map(|c| c.id);
+        if course.is_some() {
+            engine.show(|s| (s.awaiting_login, s.line) = (false, "Stopping\u{2026}".into()));
+            closes(&engine);
+            // Nothing asked of it before is done any more.
+            self.after = Vec::new();
+        } else if !sat {
+            return;
+        }
+        let studied = course.is_some();
+        self.once_over(app, studied, After::Lost { course, deck: deck.to_string() });
+    }
+
     /// `letGo(forget)`: Ai turned off, or told to forget: the browser closed, nothing waiting for a login, and with `forget`
     /// every course left stopped, its review dropped.
     pub fn let_go(&mut self, forget: bool) {
         let Some(engine) = self.engine.clone() else { return };
+        self.halts();
+        self.exams.stop();
         engine.halt().stop();
         self.after = Vec::new();
         engine.show(|s| s.awaiting_login = false);
@@ -441,6 +591,13 @@ impl Studies {
         if let Some(job) = self.job.as_ref().filter(|_| cancel) {
             job.halt.stop();
         }
+        // The person's last word stands: a Pause or a Stop lets go of a Go on that still waits, which would begin the study
+        // again before it; and a Go on pressed twice is one, or the second would wait for the next end.
+        let goes = |after: &After| matches!(after, After::Go { .. });
+        if matches!(then, After::Go { waiting: true, .. }) && self.after.iter().any(goes) {
+            return;
+        }
+        self.after.retain(|after| !goes(after));
         self.after.push(then);
         self.settle(app);
     }
@@ -448,6 +605,10 @@ impl Studies {
     fn settle(&mut self, app: &mut App) -> bool {
         let mut any = false;
         while !self.runs() && !self.after.is_empty() {
+            // A sitting of the deck's writes until it has ended too.
+            if matches!(self.after.first(), Some(After::Lost { .. })) && self.exams.runs() {
+                break;
+            }
             any = true;
             let Some(engine) = self.engine.clone() else { break };
             match self.after.remove(0) {
@@ -470,6 +631,15 @@ impl Studies {
                         s.line = String::new();
                     });
                 }
+                After::Lost { course, deck } => {
+                    if let Some(c) = course.and_then(|course| engine.load(&course)) {
+                        waits_for_a_deck(&engine, &c);
+                    }
+                    // Whatever its last step was still writing as the deck went.
+                    if let Some(root) = app.folder.as_ref().filter(|_| !has_deck(app, &deck)) {
+                        crate::tools::forget_deck(root, &deck);
+                    }
+                }
                 After::Go { course, waiting } => {
                     let still = |c: &Course| !waiting || (c.state == CourseState::Studying && c.retry_at > 0);
                     if let Some(c) = engine.load(&course).filter(still) {
@@ -484,14 +654,22 @@ impl Studies {
     /// `run(start)`: the study's thread begun.
     fn run(&mut self, app: &mut App, start: Course) {
         let Some(engine) = self.engine.clone().filter(|_| !self.runs()) else { return };
+        // Deleted as the app closed, or by another device while it was: nothing is learned for a deck there is none of.
+        if !has_deck(app, &start.deck_id) {
+            engine.show(|s| s.current = Some(start.clone()));
+            return waits_for_a_deck(&engine, &start);
+        }
         give(app, &engine);
         engine.show(|s| (s.problem, s.current) = (None, Some(start.clone())));
         if let Err(why) = engine.save(&start) {
             return self.says(words(why));
         }
         let (halt, over) = (Halt::default(), Arc::new(AtomicBool::new(false)));
-        engine.runs_under(halt.clone());
+        // The study's own, which its crew may end too: the job that runs ends it, and not the other way round.
+        let its = Halt::default();
+        engine.runs_under(its.clone());
         let (ends, waker, id) = (Arc::clone(&over), app.waker.clone(), start.id.clone());
+        let (learns, stops) = (crews::learns(app), halt.clone());
         let studies = move || {
             struct Over(Arc<AtomicBool>, crate::shell::Waker);
             impl Drop for Over {
@@ -501,11 +679,14 @@ impl Studies {
                 }
             }
             let _over = Over(ends, waker);
-            let walked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.walk(&id)));
-            let wrong = match walked {
-                Ok(Ok(()) | Err(Trouble::Halted)) => None,
-                Ok(Err(why)) => Some(words(why)),
-                Err(_) => Some("The study stopped.".to_string()),
+            let ends = its.clone();
+            let _with = stops.also(Box::new(move || ends.stop()));
+            let wrong = match walked(&engine, &start, learns.as_deref(), &stops, its) {
+                Studied::Ran | Studied::Stopped => None,
+                Studied::Failed(why) => Some(why),
+                Studied::Waits(why) => {
+                    return engine.block(&start, &format!("The study waits: {why}."));
+                }
             };
             if let Some(why) = wrong {
                 engine.block(&engine.load(&id).unwrap_or(start), &why);
@@ -545,6 +726,11 @@ impl Studies {
 
     fn hear(&mut self, app: &mut App) -> bool {
         let Some(engine) = self.engine.clone() else { return false };
+        let on = app.settings().ai.enabled;
+        if self.with_ai.is_some_and(|was| was != on) {
+            self.with_ai = Some(on);
+            if on { self.reopen(app) } else { self.let_go(false) }
+        }
         if self.runs() || self.exams.runs() || engine.receiving.load(Ordering::SeqCst) {
             give(app, &engine);
         }
@@ -552,7 +738,10 @@ impl Studies {
         if let Some(came) = self.copying.as_ref().and_then(Work::next) {
             any = true;
             match came {
-                Came::Found(copied) => self.copied = Some(copied),
+                Came::Found((name, page)) => {
+                    self.saving = Some(name.clone());
+                    app.asked.push(Ask::KeepDocument { name, bytes: page.into_bytes() });
+                }
                 Came::Died(why) => {
                     engine.show(|s| s.copy_said = Some(format!("The copy could not be written: {why}")));
                     self.copying = None;
@@ -565,7 +754,7 @@ impl Studies {
 
     // ---- the rest --------------------------------------------------------------------------------------------------------
 
-    /// `saveCopy(course)`: a course as it is kept here made one page to read anywhere: [`Self::copied`] once it is written.
+    /// `saveCopy(course)`: a course as it is kept here made one page to read anywhere, and the person asked where to keep it.
     pub fn save_copy(&mut self, app: &App, course: &Course) {
         let Some(engine) = self.engine.clone() else { return };
         engine.show(|s| s.copy_said = Some("Writing the copy\u{2026}".into()));
@@ -589,7 +778,16 @@ impl Studies {
         if let Some(why) = course_orphans::refusal(&c, deck.0, decks, &engine.courses(), busy) {
             return Some(why.to_string());
         }
-        let moved = course_orphans::repoint(&c, deck.0, deck.1, engine.ways.now());
+        let mut moved = course_orphans::repoint(&c, deck.0, deck.1, engine.ways.now());
+        // It has a deck again: that it had none is said no more.
+        if moved.note == DECK_GONE {
+            moved.note = String::new();
+            engine.show(|s| {
+                if s.current.as_ref().is_some_and(|c| c.id == moved.id) {
+                    s.line = String::new();
+                }
+            });
+        }
         engine.save(&moved).err().map(words)
     }
 
@@ -733,11 +931,29 @@ impl Engine {
     }
 }
 
+/// `course`'s deck was deleted: it waits for another to be pointed at. What it wrote went with the deck, and is no review.
+fn waits_for_a_deck(engine: &Engine, course: &Course) {
+    let waits = Course {
+        state: CourseState::Blocked,
+        note: DECK_GONE.into(),
+        reviewed: true,
+        guide_before: Some(String::new()),
+        retry_at: 0,
+        tries: 0,
+        ..course.clone()
+    };
+    let _ = engine.save(&waits);
+    let _ = engine.overwrite(&wrote::path(&course.id), "[]");
+    engine.show(|s| (s.line, s.problem, s.awaiting_login) = (DECK_GONE.into(), None, false));
+}
+
 /// The browser closed on a thread of its own: it may be in the middle of something, and the window waits for nobody.
 fn closes(engine: &Arc<Engine>) {
+    // At once: one asked for just before may not have begun to open.
+    engine.to_be_closed();
     let its = Arc::clone(engine);
-    if thread::Builder::new().name("the study's browser".into()).spawn(move || its.close_browser()).is_err() {
-        engine.close_browser();
+    if thread::Builder::new().name("the study's browser".into()).spawn(move || its.shut_browser()).is_err() {
+        engine.shut_browser();
     }
 }
 

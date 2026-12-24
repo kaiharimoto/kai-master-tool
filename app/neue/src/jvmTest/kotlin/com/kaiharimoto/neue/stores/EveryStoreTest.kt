@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 
 /**
  * The first and the last step of the round trip of every store (`docs/release/DATA.md`): this app writes a made-up folder with
- * one of each, the Rust app opens it, changes one thing in each its pages reach and closes (`rust/crates/neue-pages/tests/
+ * one of each, the Rust app opens it, changes one thing in each its pages reach and closes (`rust/crates/neue-app/tests/
  * every_store.rs`), and this app reads the folder again. `tools/rewrite/stores.sh` runs the three.
  *
  * `NEUE_STORES_HOME` names the folder written; without it, it is a scratch one. Each document in it holds a key no build knows, as

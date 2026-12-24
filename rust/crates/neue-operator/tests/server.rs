@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use desk::{Came, FakeDesk, SECRET, failed, http, image, jpeg, number_after, parsed, rpc, text};
 use neue_core::json::{Element, Object};
+use neue_core::operator::operator_probe;
 use neue_core::operator::operator_tools as names;
 use neue_core::ydk::deck_exports::base64;
 use neue_operator::desk::Desk;
@@ -167,12 +168,15 @@ fn initialize_lists_the_tools_with_their_hints() {
     assert!(instructions.contains("ai/crews/<conversation>/log") && instructions.contains("docs/IMPROVEMENTS.md"));
     let listed = open.post(&rpc("tools/list", "{}"), &[]).result();
     let tools = list(&listed, "tools");
-    // The reading tools alone, until the ones that operate are here.
-    let reading: Vec<String> = names::all().into_iter().map(|t| t.name).collect();
-    assert_eq!(tools.iter().map(|t| said(t, "name")).collect::<Vec<_>>(), reading);
-    for tool in tools {
+    // Those that read, then those that act, each saying which it is.
+    let served: Vec<String> = neue_operator::tools::served().into_iter().map(|t| t.name).collect();
+    assert_eq!(tools.iter().map(|t| said(t, "name")).collect::<Vec<_>>(), served);
+    let reading = names::all().len();
+    assert!(served.len() > reading);
+    for (n, tool) in tools.iter().enumerate() {
         let notes = inner(tool, "annotations");
-        assert_eq!((said(notes, "readOnlyHint"), said(notes, "destructiveHint")), ("true", ""), "{tool:?}");
+        let hints = (said(notes, "readOnlyHint"), said(notes, "destructiveHint"));
+        assert_eq!(hints, if n < reading { ("true", "") } else { ("", "true") }, "{tool:?}");
     }
     assert!(open.desk.logged().iter().any(|c| c.tool == "initialize"));
 }
@@ -503,4 +507,26 @@ fn a_second_call_of_a_batch_is_not_made_once_the_server_is_off() {
     (0..30).for_each(|_| moment());
     let called: Vec<String> = open.desk.logged().into_iter().map(|c| c.tool).collect();
     assert_eq!(called, [names::SCREENSHOT]);
+}
+
+#[test]
+fn the_probe_answers_its_own_nonce_through_the_tunnel_only() {
+    let open = Open::new();
+    let probe = |method: &str, n: &str, from: Option<&str>| {
+        let headers: Vec<(&str, &str)> = from.map(|at| (VISITOR, at)).into_iter().collect();
+        http(open.port, method, &format!("{}?n={n}", operator_probe::PATH), &headers, b"")
+    };
+    let through = Some("203.0.113.1");
+    assert_eq!(probe("GET", "", through).status, 404, "nobody is testing");
+    *open.desk.nonce.lock().expect("the number") = Some("abc123".to_string());
+    assert_eq!(probe("GET", "abc123", None).status, 404, "from this computer directly: no");
+    assert_eq!(probe("GET", "abc123", through).status, 403, "door shut");
+    open.desk.change(|p| p.door = true);
+    for other in ["nope", "", "abc1234", "abc123%20"] {
+        assert_eq!(probe("GET", other, through).status, 404, "{other}");
+    }
+    let ok = probe("GET", "abc123", through);
+    assert_eq!((ok.status, ok.body), (200, operator_probe::answer("abc123")));
+    assert_eq!(probe("POST", "abc123", through).status, 404);
+    assert!(open.desk.logged().is_empty() && open.desk.knocks(None) == 0, "none of it is a call, or a knock refused");
 }

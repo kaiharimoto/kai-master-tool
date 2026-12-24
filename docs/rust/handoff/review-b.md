@@ -2,20 +2,28 @@
 
 **Part**: R6.7, R6.8, R7.6, R7.8, R7.12 and R7.14 ([the brief](../../harness/briefs/review-b.md)).
 
-- **Machine**: JDK 21 and Rust 1.97. Android's SDK licence waits for kai: do not install the SDK or accept it. `:core`'s tests
+- **Machine**: JDK 21 and Rust 1.97. Android's SDK is left unused here. `:core`'s tests
   run without it (`-Pmastertool.android=false`, `ANDROID_HOME` unset); the lead starts CI for `:neue`'s tests. Maven answers
   429 at times: wait a minute or more and run Kotlin again.
 - **Desktop 1.3.2 and Android 1.5.8**: built from `0bb9bc0bd` with my word. All of `:core` passed on it (5,217).
 - **`hunt/ai`'s Rust half**: passed at `f20cfe420` merged with this branch (333 lanes with 0 differing, wrong ports 423 of 423 in
   eleven lanes, tests, clippy, fmt). Its later Kotlin is critic A's.
-- **Next, in the lead's order** (24 December, 09:50 UTC)
-  1. R7.8e passed at `e5ec29429` and is joined; its record is in [R7.md](../R7.md#r78e-ais-face-chessy-and-the-takeover-drawn).
-  2. R6.7b passed at `4472d03b1` and is joined; its record is in [R6.md](../R6.md#r67b-reaching-a-model).
-  3. B669 to B672 passed in Kotlin at `a5d084e74`. The Rust half is read; its tests need a run once it is merged.
-  4. R6.8b's operating half, on `rust-work/r68a`: read to `b62bbf789`, with what was found mended there. Its builder merges the
-     base and sends one hash: the whole gate runs on that, with the operator lanes' wrong ports. Updating and rolling back are
-     not in it. R6.7e is r72a-decks' to read.
-  5. The World's words, the first piece of `rust-work/r76b`, when its builder sends it.
+- **Passed on 24 December** (each read whole; what fails on them is the base's own)
+  - R6.7g and the World's conversation, `6a219987b` with `059f3ffc2`: the whole gate, 399 lanes with 0 differing.
+  - A package of Ai's code let in only where it answers its own example, `33ae51aa9`: Kotlin and Rust, wrong ports 73 of 73.
+  - R7.15, `ea4dcafcd`. `rust-work/r62-book`, Ai's code tools and the sync over the switch, `8888591d1`: the round trip itself
+    (`tools/rewrite/stores.sh`) is its builder's run.
+  - R7.8f, `b1d17dacf`. Its record is in its builder's note, `usability-practice.md` beside this one, and wants copying to [R7.md](../R7.md).
+- **Read, no fault, tests run by others**: R6.8b's operating half at `b3ef1781f`, never run on Windows or a Mac; R7.12 at
+  `df686e3e8`, reviewer C's since `7d370c9e5`.
+- **To do at the switch** (R8): `sync::take_over` must be called at the first start before anything syncs, or a deck deleted since
+  the last sync comes back.
+- **On `7e5f5dc36` alone these fail** (24 December, 18:50 UTC): `present_asked` (its kept file is to be written again), `study`
+  ("videos that cannot be watched": a picture Kotlin keeps is missing), `settings_remote` (line 501), `ai_panel_pins`,
+  `tools_pins`, and `neue-ai`'s `kotlin_pins` (line 309).
+- **B720** is mended in both apps and joined (`27012f071`).
+- **Next**: `rust-work/r67c`, when the lead sends its hash.
+- **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
   the crew's lane ends a stopped task. Random inputs 62250 to 62499 found both.
 - **For the patch after, passed** (oldest first): `255b103b1`, `e858d328a`; `c94041bb6`, `d99f557dd`, `5bbd0f53e`, `173a977bd`;

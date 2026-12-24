@@ -21,6 +21,9 @@
 # walk on Android's own dialog, a chapter marked and the take stopped; made into a video by the phone's encoder; and the video
 # handed to the share sheet. The take and its video are kept beside the pictures.
 #
+# R7.8h's step after it: Ai asked on a made-up model this computer serves (walk-model.py), another app put in front while it
+# answers, the service that keeps it alive, the answer whole and told by a notification, and read off the screen.
+#
 # Every step is judged by the app's own log lines (src/log.rs: fixed tags, each line numbered), read after a mark taken
 # before it, so a line from an earlier step never counts for a later one; where the app's controls and cards stand is
 # read from its NeueLayout lines, in pixels of the screen, never worked out here. Fails at the end when a step's line
@@ -43,7 +46,7 @@ codes_counts="${4:-} ${5:-} ${6:-}"
 pkg=rs.neue.preview
 # The front door: a crash kept from last time is shown there, else it opens the builder with the launch's extras.
 activity=$pkg/.StartActivity
-tags="NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueIme NeueBack NeueSave NeuePanic NeueCrash NeueAsk NeueNet NeueScan NeueCompanion NeueScreen NeueTilt NeueTakes"
+tags="NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueIme NeueBack NeueSave NeuePanic NeueCrash NeueAsk NeueNet NeueScan NeueCompanion NeueScreen NeueTilt NeueTakes NeueAi"
 mkdir -p "$out"
 summary="$out/summary.md"
 : > "$summary"
@@ -993,6 +996,54 @@ adb shell input keyevent KEYCODE_BACK
 sleep 2
 adb shell input keyevent KEYCODE_BACK
 sleep 2
+
+# 20c. Ai (R7.8h): a question typed in the panel and answered by a made-up model on this computer (the emulator's 10.0.2.2),
+# slowly enough that the app is put behind another while it answers. The service holds it alive, the answer comes whole, a
+# notification tells of it, and it stands on the screen when the app is back, where the notification is gone.
+notices() { adb shell dumpsys notification --noredact 2>/dev/null | tr -d '\r' | grep -E "pkg=$pkg|android\.title=|android\.text="; }
+port=8091
+: > "$out/model.txt"
+python3 "$(dirname "$0")/walk-model.py" "$port" 25 "$out/model.txt" &
+model_pid=$!
+adb shell am force-stop "$pkg"
+sleep 1
+fresh before-ai
+adb shell am start -W $carrying -n "$activity" --ez neue.seed true --es neue.ai "http://10.0.2.2:$port/v1" > /dev/null 2>&1
+expect 0 NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "opened with Ai on a made-up model"
+sleep 2
+adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_I
+if wait_named ai:box 15; then pass "the panel opened by its key"; else fail "the panel did not open (layout: $(layout | tr ' ' '\n' | grep '^ai:' | sed 's/=.*//' | tr '\n' ' '))"; fi
+sleep 1
+tap_name ai:box
+sleep 2
+adb shell input text 'How%smany%slanterns'
+sleep 1
+shot 39-ai-asked
+n=$(count NeueAi)
+tap_name ai:send
+cexpect "$n" NeueAi 'at work' 15 "Ai answers"
+sleep 3
+if grep -q 'asked with [1-9]' "$out/model.txt"; then pass "the model was asked, and offered the phone's tools: $(tail -1 "$out/model.txt")"; else fail "the model was not asked"; fi
+adb shell input keyevent KEYCODE_HOME
+sleep 5
+adb shell dumpsys activity services "$pkg" > "$out/ai-service.txt" 2>&1
+if grep -q 'DeskFollow' "$out/ai-service.txt" && grep -q 'isForeground=true' "$out/ai-service.txt"; then pass "the service holds it alive behind another app"; else fail "no service holds it alive (ai-service.txt)"; fi
+if notices | grep -q 'Ai is working'; then pass "a notification says that Ai is working"; else fail "no notification says that Ai is working"; fi
+if grep -q 'answered whole' "$out/model.txt"; then fail "the model had answered before the app was behind another: nothing is proved"; fi
+cexpect "$n" NeueAi 'answered out of sight' 60 "the answer ended out of sight"
+cexpect "$n" NeueAi 'at rest' 10 "and it is let go of"
+if grep -q 'answered whole' "$out/model.txt"; then pass "the model was heard to its end"; else fail "the model was cut off: $(tail -1 "$out/model.txt")"; fi
+sleep 2
+notices > "$out/ai-notices.txt"
+if grep -q 'Ai answered' "$out/ai-notices.txt" && grep -q 'Three lanterns, all made up' "$out/ai-notices.txt"; then pass "a notification says what Ai answered"; else fail "no notification of the answer (ai-notices.txt)"; fi
+if adb shell dumpsys activity services "$pkg" | grep -q 'isForeground=true'; then fail "the service stays after the answer"; else pass "the service is gone"; fi
+adb shell am start -W -n "$activity" > /dev/null 2>&1
+sleep 3
+shot 40-ai-answered
+# The app says where the answer stands by how many letters it has, and none of its words: the made-up one has 28.
+if wait_named ai:answer:28 15; then pass "the answer stands on the page: $(layout | tr ' ' '\n' | grep '^ai:answer:' | head -1)"; else fail "the answer is not on the page (layout: $(layout | tr ' ' '\n' | grep '^ai:' | tr '\n' ' '))"; fi
+if notices | grep -q 'Ai answered'; then fail "its notification stays with the app in sight"; else pass "its notification is gone with the app in sight"; fi
+kill "$model_pid" 2> /dev/null
 
 # The end: still running, no panic, nothing in the crash buffer, nothing written outside the app's own files.
 if alive; then pass "still running"; else fail "the app is gone"; fi

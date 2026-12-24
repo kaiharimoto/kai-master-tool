@@ -16,10 +16,16 @@
 //! - [`panics`]: what a debug build's walk can provoke.
 //! - [`remote`]: this phone as a remote of the person's desk, joined to the window's settings.
 //! - `remote_keys`: the phone's two keys for the remote, in Android's Keystore.
+//! - [`work`]: Ai at work while the app is out of sight.
 //! - [`whose`]: who asked for the file being chosen, kept while Android's picker stands over the app.
 //! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch`, `reader` and `platform` are Android's alone: the activity's events,
 //!   GLES and Skia, the device's log, what the builder asks of the Java layer, what Android hands the app from outside, the
 //!   crash reporter's Rust half, the network's threads, and every door only FFI opens, in that one file.
+
+/// Whether Skia may draw curved paths by tessellating them on the GPU. Never: on the emulator Ai's face went that way alone and
+/// none of it reached the screen, and on a surface of one sample a pixel the edges of a curve are steps. Without it a path is made
+/// as the words and the cards are, and looks as the desk draws it (`tests/paths.rs`).
+pub const TESSELLATES: bool = false;
 
 pub mod approvals;
 pub mod awake;
@@ -34,6 +40,7 @@ pub mod takes;
 pub mod text;
 pub mod voice;
 pub mod whose;
+pub mod work;
 
 #[cfg(target_os = "android")]
 mod asks;
@@ -46,6 +53,8 @@ mod fetch;
 mod gl;
 #[cfg(target_os = "android")]
 mod handed;
+#[cfg(target_os = "android")]
+mod lent;
 #[cfg(target_os = "android")]
 mod log;
 #[cfg(target_os = "android")]

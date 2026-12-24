@@ -10,14 +10,17 @@ fn book(chapter: &str) -> GuideBook {
 }
 
 fn asks(notes: &BookNotes, book: &GuideBook) -> bool {
-    notes.on_file(&guide_book::for_export(book, guide_book::kept))
+    notes.on_export(&guide_book::for_export(book, guide_book::kept))
 }
 
 #[test]
 fn a_file_carries_none_of_them_unless_asked() {
     let some = BookNotes::default().note("a", "Zanzibar", 1).highlight("b", true, 2);
-    assert_eq!(some.clone().for_file(false), BookNotes::default());
-    assert_eq!(some.clone().for_file(true), some);
+    assert_eq!(some.clone().for_export(false), BookNotes::default());
+    assert_eq!(some.clone().for_export(true), some);
+    // Ticks and grades are not what is asked about.
+    let more = some.tick("b", 0, true, 2).grade("c", 0, Some(false), 3).grade("d", 1, Some(true), 3);
+    assert_eq!(more.for_export(true), some);
 }
 
 #[test]

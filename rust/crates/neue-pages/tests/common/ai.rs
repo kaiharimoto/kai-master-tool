@@ -22,7 +22,7 @@ use neue_pages::ai::crew::start::{self, Proposal};
 use neue_pages::ai::run::{Answer, Asked, Begin, Problem, Run, Told};
 use neue_pages::ai::seminar::{self, list as seminars};
 use neue_pages::ai::swarm::{journal, start as campaign};
-use neue_pages::ai::{AiState, Standing, demo, hands, lab};
+use neue_pages::ai::{AiState, Standing, demo, hands, hearing, lab};
 use neue_pages::builder::Form;
 use neue_pages::remote::{self, Letters, Live, Phone};
 use neue_pages::shell::{App, Held};
@@ -143,6 +143,10 @@ fn set_up(mode: &str, step: Option<&str>, app: &mut App) {
 
 /// The same from the file as it is read.
 pub fn put(talk: &Value, app: &mut App) {
+    if word(talk, "open").is_some_and(|open| open.starts_with("seminars")) {
+        // The studio's computer writes sound out.
+        super::mouth::Mouth::with_seminars(app);
+    }
     let connection: Option<AiConnection> =
         talk.get("connection").map(|c| kotlinx::decode(&c.to_string(), &SESSION_JSON).expect("a connection"));
     let on = connection.as_ref().map(|c| (c.id.clone(), c.model.clone()));
@@ -166,6 +170,10 @@ pub fn put(talk: &Value, app: &mut App) {
         ai.show(session);
         ai.stand(standing);
     });
+    if let Some(heard) = talk.get("heard") {
+        let level = heard["level"].as_f64().unwrap_or_default() as f32;
+        hearing::stand(app, yes(heard, "listening"), level, yes(heard, "talk"), yes(heard, "aloud"));
+    }
     let files = talk.get("files").and_then(Value::as_object);
     if let Some((files, root)) = files.zip(app.folder.as_ref()) {
         let deck = app.builder.deck_id.clone().unwrap_or_default();
@@ -233,7 +241,7 @@ fn study(talk: &Value, app: &mut App) {
                 let mut result = ToolResult::new("c", &name, &word(call, "content").unwrap_or_default());
                 result.is_error = yes(call, "isError");
                 result.summary = word(call, "summary").unwrap_or_default();
-                studies.monitor.saw(&made, &result);
+                studies.monitor.saw(&made, &result, 0);
             }
             studies.monitor.thinks(&word(study, "thinking").unwrap_or_default());
         });
@@ -382,7 +390,10 @@ fn opens(talk: &Value, app: &mut App) {
 
 /// The courses read again as the files have them, as they are when the app opens.
 pub fn courses(app: &mut App) {
+    super::studies::given_to(app);
+    app.with(neue_pages::study::Studies::reopen);
     app.with(|studies: &mut Studies, app| *studies = Studies::make(app));
+    Studies::hear(app);
     // They are read on a thread of their own.
     while app.held::<Studies>().is_some_and(Studies::being_read) {
         std::thread::sleep(std::time::Duration::from_millis(2));
@@ -400,15 +411,21 @@ pub fn connection(id: &str) -> AiConnection {
 /// A window with a connection made, Ai put away, and what answers it.
 pub fn window((form, size, density): (Form, (i32, i32), f32)) -> (Window, Made) {
     let mut w = Window::bare(form, size, density);
+    let made = connected(&mut w.hands.app);
+    w.settled();
+    (w, made)
+}
+
+/// A connection, and a run of nobody's to answer on it.
+pub fn connected(app: &mut App) -> Made {
     let made = Made::default();
-    w.hands.app.update_settings(|s| {
+    app.update_settings(|s| {
         s.ai.connections = vec![connection("one")];
         s.ai.active = Some("one".into());
     });
     let run = made.clone();
-    w.hands.app.with(|ai: &mut AiState, _| ai.runs_on(Box::new(run)));
-    w.settled();
-    (w, made)
+    app.with(|ai: &mut AiState, _| ai.runs_on(Box::new(run)));
+    made
 }
 
 /// The same with the panel open and its box ready.

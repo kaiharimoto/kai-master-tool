@@ -12,6 +12,12 @@ object OperatorFiles {
      */
     val REFUSED_FOLDERS = setOf("secrets", "cli-run", "browser")
 
+    /**
+     * Under `backups/`: the copies of the whole folder that the Rust app keeps before it takes one over, and what a way back put
+     * aside. Every file of theirs stands in its own place too, where the rules below are asked of it.
+     */
+    private val REFUSED_COPIES = listOf("before-", "replaced")
+
     /** Under `ai/`: the keys' place before 1.0.99 and the phones' pins (`ai/remote/`). */
     private val REFUSED_AI = listOf("credentials.", ".credentials", "remote/", "run/")
 
@@ -49,6 +55,8 @@ object OperatorFiles {
         val segments = rel.split('/')
         val first = segments.first()
         if (first in REFUSED_FOLDERS) return "$first/ is never opened: keys and logins live there"
+        if (first.lowercase() == "backups" && segments.size > 1 && REFUSED_COPIES.any { segments[1].lowercase().startsWith(it) })
+            return "$first/${segments[1]} is a copy of the data folder, never opened: read the file in its own place"
         if (first == "ai" && segments.size > 1) {
             val inside = segments.drop(1).joinToString("/")
             if (REFUSED_AI.any { inside.startsWith(it) }) return "ai/$inside is never opened: keys and pins live there"

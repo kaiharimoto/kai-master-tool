@@ -2,6 +2,8 @@
 //! against an edit, a sync cut off, a clock an hour out, a device an older version, and a device that lost its library. Once
 //! both have synced twice they hold the same, and nothing either wrote is gone but by a rule of `docs/SYNC.md`.
 
+mod over_the_switch;
+
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -10,15 +12,17 @@ use std::rc::Rc;
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
-use neue_core::sync::sync::{BLOBS, SyncError, SyncReport, SyncStore};
+use neue_core::sync::http::Http;
+use neue_core::sync::sync::{self, BLOBS, SyncError, SyncReport, SyncState, SyncStore};
 use neue_core::sync::synced_deck::SyncedDeck;
 use neue_profile::DataRoot;
 use neue_store::folder_place::FolderPlace;
+use neue_store::secrets::Secrets;
 use neue_store::{decks, prefs};
 
 use super::items::{Items, Window};
 use super::window::{self, Came, Here, Put};
-use super::{Who, memory, run_once, seen};
+use super::{Drive, Ways, Who, memory, reached_by, run_once, seen};
 use crate::builder::BuilderState;
 use crate::faces::Faces;
 use crate::shell::App;
@@ -43,6 +47,8 @@ struct Device {
     root: DataRoot,
     app: RefCell<App>,
     version: String,
+    /// Whether it is the app itself, after the switch.
+    switched: bool,
     /// What happens here once the sync has looked at what is here.
     meanwhile: RefCell<Option<Doing>>,
 }
@@ -87,7 +93,7 @@ impl Device {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let app = RefCell::new(app(&root));
-        Device { name, dir, root, app, version: "1".into(), meanwhile: RefCell::default() }
+        Device { name, dir, root, app, version: "1".into(), switched: false, meanwhile: RefCell::default() }
     }
 
     /// Closed and opened again, as it is on the disk.
@@ -108,7 +114,13 @@ impl Device {
     }
 
     fn sync(&self, place: &dyn SyncStore) -> Result<SyncReport, SyncError> {
-        let who = Who { name: self.name, root: &self.root, version: &self.version, clock: Rc::new(now) };
+        let who = Who {
+            switched: self.switched,
+            name: self.name,
+            root: &self.root,
+            version: &self.version,
+            clock: Rc::new(now),
+        };
         run_once(place, "here", &who, self, None).0
     }
 
@@ -765,7 +777,8 @@ fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Devi
     let item = format!(r#"{{"{path}":{{"hash":"{hash}","held":"{held}","at":5,"unread":true,"by":"1"}}}}"#);
     pair.desk.write("sync/shelf.json", &item);
     let waiting = |desk: &Device, place: &dyn SyncStore| {
-        let who = Who { name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
+        let who =
+            Who { switched: false, name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
         let (done, _, waiting, _) = run_once(place, "here", &who, desk, None);
         done.expect("synced");
         waiting
@@ -1005,13 +1018,13 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
 fn what_was_agreed_is_one_places_and_one_librarys() {
     let pair = Pair::new();
     let root = &pair.desk.root;
-    let fresh = memory::read(root, "folder:/a", "m1");
+    let fresh = memory::read(root, "folder:/a", "m1", false);
     assert!(fresh.items.0.is_empty() && fresh.device.starts_with("rs-"));
     let state = neue_core::sync::sync::SyncState { last_sync: 5, ..fresh };
     memory::write(root, &state, "folder:/a", "m1").expect("written");
-    assert_eq!(memory::read(root, "folder:/a", "m1"), state);
+    assert_eq!(memory::read(root, "folder:/a", "m1", false), state);
     for (place, mark) in [("folder:/b", "m1"), ("folder:/a", "m2")] {
-        let other = memory::read(root, place, mark);
+        let other = memory::read(root, place, mark, false);
         assert_eq!((other.device, other.last_sync), (state.device.clone(), 0), "its name is kept");
     }
 }
@@ -1125,4 +1138,49 @@ fn a_shelf_that_cannot_be_read_stops_a_sync() {
     let _ = pair.desk.sync(&pair.place()).expect_err("stopped");
     assert!(pair.desk.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs.is_empty()));
     still(&pair);
+}
+
+/// No way to any place.
+struct Nowhere;
+
+impl Ways for Nowhere {
+    fn folder(&self, _: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        panic!("nothing is to be synced here")
+    }
+    fn folder_label(&self, folder: &str) -> String {
+        folder.to_string()
+    }
+    fn web_dav(&self, _: &str) -> Result<Box<dyn Http>, String> {
+        Err("There is none.".into())
+    }
+    fn drive(&self) -> Option<Drive> {
+        None
+    }
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        panic!("nobody signs in here")
+    }
+    fn random(&self, _: usize) -> Result<String, SyncError> {
+        panic!("nobody signs in here")
+    }
+}
+
+/// Every start opens sync through [`reached_by`], and nothing syncs before it: what the Kotlin app agreed is taken over there, once, and
+/// only in the app that took its data over.
+#[test]
+fn what_the_kotlin_app_agreed_is_taken_over_as_sync_is_opened() {
+    let dir = tempfile::tempdir().expect("a folder");
+    for (taken, folder) in [(true, "taken"), (false, "own")] {
+        let own = dir.path().join(folder);
+        std::fs::create_dir(&own).expect("made");
+        let root = if taken { DataRoot::open_taken_at(&own) } else { DataRoot::open_at(&own) }.expect("a data folder");
+        root.create_dir("sync").expect("made");
+        let agreed = sync::encode(&SyncState::new("dmadeup")).expect("written");
+        root.write("sync/state.json", agreed.as_bytes()).expect("written");
+        root.write("sync/place.txt", b"folder:made-up").expect("written");
+        let mut app = app(&root);
+        let mut opened = || reached_by(&mut app, std::sync::Arc::new(Nowhere), Secrets::new(root.clone(), None));
+        assert_eq!(opened().is_some(), taken, "said once, where it was taken over");
+        assert_eq!(opened(), None);
+        assert_eq!(root.read("sync/library.txt").is_ok(), taken, "marked as this library's");
+    }
 }

@@ -554,6 +554,35 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "feel",
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/haptics/DeskFeel.kt",
+        &[
+            "DeskEvent.HOLD_OPENED -> Haptic.PEEK",
+            "DeskEvent.PICKED_UP -> Haptic.LIFT",
+            "DeskEvent.SLOT_CHANGED -> Haptic.DETENT",
+            "DeskEvent.DROPPED -> HapticScore.landing(ontoCard = false)",
+            "DeskEvent.ADDED -> Haptic.DEAL",
+            "DeskEvent.REMOVED -> Haptic.SLIDE",
+            "DeskEvent.ART_STEPPED -> Haptic.FLIP",
+            "DeskEvent.ZOOM_LIMIT -> Haptic.DETENT",
+            "DeskEvent.SNAPPED -> Haptic.STACK",
+            "DeskEvent.SELECTED, DeskEvent.DROP_REFUSED, DeskEvent.ADD_REFUSED -> null",
+        ],
+    ),
+    (
+        "feel (NeueActivity.feel)",
+        "app/table/src/androidMain/kotlin/com/kaiharimoto/neue/kit/Feel.android.kt",
+        &[
+            "Haptic.PEEK -> HapticFeedbackConstants.LONG_PRESS",
+            "api >= 34 -> HapticFeedbackConstants.DRAG_START",
+            "api >= 30 -> HapticFeedbackConstants.GESTURE_START",
+            "if (api >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK",
+            "if (api >= 30) HapticFeedbackConstants.GESTURE_END else HapticFeedbackConstants.KEYBOARD_TAP",
+            "if (api >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY",
+            "if (api >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.KEYBOARD_TAP",
+        ],
+    ),
+    (
         "faces, lean",
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/NeueCard.kt",
         &[

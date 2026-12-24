@@ -296,8 +296,11 @@ fn a_key_is_typed_once_kept_in_its_store_and_never_seen_again() {
     s.nowhere(KEY);
     assert!(s.w.mentions(&"\u{2022}".repeat(KEY.len())));
     // Shown while it is typed, on the person's own press, and still read as dots.
+    let keys = |s: &Setup| s.w.hands.page.keys_shown().iter().map(|(_, words)| words.to_string()).collect::<Vec<_>>();
+    assert_eq!(keys(&s), [KEY]);
     s.press("Show");
     s.nowhere(KEY);
+    assert_eq!(keys(&s), [KEY]);
     s.press("Hide");
     // Refused, in words that say the key back: they are said without it.
     s.fake.has(|m| m.models = Some(Err(format!("Incorrect key provided: {KEY}."))));

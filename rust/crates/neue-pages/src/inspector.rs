@@ -4,6 +4,8 @@
 //! (`Copies`, `CardWorth`) and its artwork (`ArtSwitch`). With no card read, what the part is for, in words.
 
 use neue_core::ai::meta::strategy_ratios;
+use neue_core::duel::effects::fx_asks::INSPECTOR;
+use neue_core::duel::mapper::compare::version_compare::DeckChange;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
 use neue_core::kotlin;
@@ -26,6 +28,7 @@ use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups;
 use crate::lists;
 use crate::own_art::{self, Artwork};
+use crate::pages;
 use crate::questions;
 use crate::shell::{App, Drawn, Menu, Row, keys};
 
@@ -286,7 +289,9 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
         fold(kit, state, ("In the deck", "deck"), || in_the_deck(kit, state, card)),
     ];
     let written = state.effect.as_ref();
-    folds.extend(written.map(|w| fold(kit, state, ("Effect as code", "effects"), || w.node(kit, &state.cards, card))));
+    folds.extend(
+        written.map(|w| fold(kit, state, ("Effect as code", "effects"), || w.node(kit, &state.cards, card, INSPECTOR))),
+    );
     folds.push(fold(kit, state, ("Artwork", "art"), || art));
     // In zen the card stays a moment longer than what is written about it.
     let quiet = |node: Node| node.outside(vec![state.zen.quiet()]);
@@ -386,7 +391,7 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, (own, name): (&str, &str),
             let held = every.into_iter().flatten().any(|id| card_identity::canonical(*id, find) == canonical);
             lists::show_like(app, vec![card.clone()], format!("Like {}", card.name), held.then_some(card));
         }
-        "one-more" => app.missing("\u{201c}One more copy, on the same hands\u{201d}"),
+        "one-more" => pages::compare_change(app, DeckChange { out: None, into: Some(card.id.0), copies: 1 }),
         _ => {
             if let Some(key) = part.strip_prefix("fold:") {
                 let folded = &mut app.builder.prefs.folded;

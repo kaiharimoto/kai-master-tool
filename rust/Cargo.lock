@@ -1932,10 +1932,12 @@ dependencies = [
  "neue-net",
  "neue-pages",
  "neue-profile",
+ "neue-runs",
  "neue-sound",
  "neue-store",
  "neue-takes",
  "raw-window-handle",
+ "serde_json",
  "skia-safe",
  "tempfile",
 ]
@@ -1960,6 +1962,7 @@ dependencies = [
  "neue-pages",
  "neue-prior",
  "neue-profile",
+ "neue-runs",
  "neue-sound",
  "neue-store",
  "neue-takes",
@@ -2019,6 +2022,7 @@ dependencies = [
  "neue-kit",
  "neue-pages",
  "neue-profile",
+ "neue-sound",
  "neue-store",
  "neue-takes",
  "rusqlite",
@@ -2074,6 +2078,7 @@ name = "neue-operator"
 version = "0.0.0"
 dependencies = [
  "getrandom 0.4.4",
+ "neue-ai",
  "neue-core",
  "neue-host",
  "neue-kit",
@@ -2132,6 +2137,24 @@ name = "neue-profile"
 version = "0.0.0"
 dependencies = [
  "rustix 1.1.6",
+ "tempfile",
+]
+
+[[package]]
+name = "neue-runs"
+version = "0.0.0"
+dependencies = [
+ "neue-ai",
+ "neue-core",
+ "neue-host",
+ "neue-kit",
+ "neue-net",
+ "neue-operator",
+ "neue-pages",
+ "neue-profile",
+ "neue-specimen",
+ "neue-store",
+ "serde_json",
  "tempfile",
 ]
 

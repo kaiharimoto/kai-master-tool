@@ -12,7 +12,8 @@
 mod banlist;
 pub(crate) mod brain;
 pub(crate) mod brains;
-mod code;
+mod claude;
+pub mod code;
 pub mod crews;
 mod decks;
 mod duel;
@@ -23,6 +24,7 @@ pub(crate) mod files;
 mod guide;
 pub mod held;
 pub mod helpers;
+mod ladder;
 pub(crate) mod learn;
 mod mapper;
 mod matches;
@@ -51,9 +53,10 @@ mod world_app;
 pub(crate) mod wrote;
 
 pub(crate) use decks::{follow, print, stored};
-pub use edits::apply_proposal;
+pub use edits::{apply_proposal, steps_refused};
+pub use files::soul_of;
 pub(crate) use files::{carry_learning, delete, forget_deck};
-pub(crate) use files::{known as known_file, read as read_file, soul, soul_of, unread, write as write_file};
+pub(crate) use files::{known as known_file, read as read_file, soul, unread, write as write_file};
 pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;
@@ -78,9 +81,6 @@ use crews::{Agent, BookWrite, Crews, NoCrews, Waits};
 
 /// `AiState.PHASE`: the release phase of the tools offered.
 const PHASE: i32 = 3;
-
-/// `CHESSY_NAME`.
-const CHESSY: &str = "Chessy";
 
 /// A tool's answer (`MetaAnswer`).
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -217,6 +217,9 @@ pub struct Caller {
     pub study: Option<Study>,
     /// Claude at the desk.
     pub operator: Option<Operator>,
+    /// `ClaudeLine`: the conversation Claude opened whose own run this is, and which alone may send Claude a word. Given by the
+    /// code that starts that run and by nothing else.
+    pub claude_line: Option<String>,
     /// A run of the harness lab, whose study says which deck it is about: a handful of reads, and nothing else.
     pub lab: bool,
     /// How the policy let the call through: its alone to say, whatever it was made with.
@@ -232,6 +235,27 @@ pub struct Within {
     pub read_outside: bool,
     /// And it is one of a crew's, or its root under a profile.
     pub in_crew: bool,
+}
+
+/// A tool shown at its work on the panel.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Worked {
+    /// It began.
+    Began {
+        /// Its name.
+        tool: String,
+        /// Its input.
+        input: Object,
+        /// What it does, in words.
+        line: String,
+    },
+    /// It ended.
+    Ended {
+        /// What came of it, in words.
+        summary: String,
+        /// Whether it failed.
+        failed: bool,
+    },
 }
 
 /// The conversation on the panel, as the tools read it and what they tell it (`AiState`).
@@ -252,6 +276,8 @@ pub struct Talk {
     pub tool: Option<String>,
     /// Whether something was found just now, which lights up the face.
     pub found: bool,
+    /// The tools shown as they began and ended since its face last looked: Chessy's copies stand beside their work.
+    pub worked: Vec<Worked>,
     /// What the tools did, for a model that runs its own loop.
     pub activity: Vec<Activity>,
     /// `compactNow`: that the start is to be summed up once the answer is done, and what the summary must keep.
@@ -276,9 +302,6 @@ pub struct Talk {
     pub consults: i32,
     /// `videoKeyAsked`: a video needed a key, and its box is to stand under the answer.
     pub video_key_asked: Arc<AtomicBool>,
-    /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
-    /// (`swarmWritesOnDesk`).
-    pub desk_writes: Vec<String>,
     /// `review`: what a run or a course study changed of what Ai knows, waiting for the person's Keep or Undo.
     pub review: crate::study::Reviews,
 }
@@ -348,8 +371,7 @@ impl Desk<'_> {
 }
 
 pub(crate) fn name(app: &App) -> String {
-    let prefs = &app.settings().ai;
-    if prefs.persona == "chessy" { CHESSY.to_string() } else { prefs.name.clone() }
+    app.assistant().to_string()
 }
 
 /// `does` done away from the window on a thread called `name`, and its answer when it is there.
@@ -652,9 +674,11 @@ impl Held for Host {
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
             Box::new(roles::Roles),
+            Box::new(code::Code),
+            Box::new(claude::Claude),
         ]);
         host.calls.waker = app.waker.clone();
-        host.talk.desk = !app.builder.form.touch();
+        host.talk.desk = !app.android;
         host
     }
 }
@@ -786,6 +810,7 @@ impl Host {
     fn no_more(&mut self, shown: bool) {
         if shown {
             (self.talk.working, self.talk.tool) = (None, None);
+            self.talk.worked.push(Worked::Ended { summary: "Stopped".into(), failed: true });
         }
     }
 
@@ -931,6 +956,17 @@ fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
         app.mend();
         Step::Replied(Reply::Threw(words))
     })
+}
+
+/// Whether a tool was called that is not answered yet: what it does to the deck is the window's to keep.
+pub(crate) fn asked(app: &App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
+    let waits = |host: &Host| {
+        !host.running.is_empty() || !host.calls.sent.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
+    };
+    app.held::<Host>().is_some_and(waits)
 }
 
 /// The window's tick: what the runs asked for since, answered. Whether anything came of it.

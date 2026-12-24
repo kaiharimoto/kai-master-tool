@@ -6,13 +6,14 @@ mod common;
 
 use std::collections::{BTreeMap, HashMap};
 use std::ops::ControlFlow;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::said::*;
 use common::window::Window;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, ToolRunner, TurnRequest};
-use neue_core::ai::chat::{ChatTurn, Part, Role, StopReason, Text, ToolResult, ToolUse, Usage};
+use neue_core::ai::chat::{ChatTurn, MODE_COURSE, Part, Role, StopReason, Text, ToolResult, ToolUse, Usage};
 use neue_core::ai::course::browse_guard::PageElement;
 use neue_core::ai::course::course::{self, CourseState};
 use neue_core::ai::course::course_reading;
@@ -23,14 +24,18 @@ use neue_core::ai::exam::author_exam::{self, ExamRun};
 use neue_core::ai::queued::Queued;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
+use neue_pages::ai::crews::learns::{Body, Holding, Learns, Studied, Works};
+use neue_pages::ai::crews::{self, Made as Crews};
+use neue_pages::ai::hands;
 use neue_pages::builder::Form;
 use neue_pages::library::{self, day};
+use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::study::halt::Halt;
 use neue_pages::study::shelf::ReplayShelf;
 use neue_pages::study::ways::{Model, Wanted, Ways};
 use neue_pages::study::{self, Studies};
-use neue_pages::tools::Host;
+use neue_pages::tools::{Ends, Host, Until};
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 use serde_json::{Value, json};
@@ -188,10 +193,13 @@ impl Ways for Played {
             self.0.note("waits", Vec::new());
             return halt.rest(ms);
         }
-        if self.0.given["hears"].is_string() {
+        let slow = self.0.given["slow"] == true && ms <= 1_000;
+        // A video's turn is a second of the clock in Kotlin's app whatever is not waited for there, and its pictures are taken
+        // by it: here it passes without anybody waiting.
+        if self.0.given["hears"].is_string() || (ms == 1_000 && !slow) {
             self.0.seen.lock().unwrap().late += ms;
         }
-        if self.0.given["slow"] == true && ms <= 1_000 { halt.rest(ms) } else { !halt.stopped() }
+        if slow { halt.rest(ms) } else { !halt.stopped() }
     }
 }
 
@@ -706,7 +714,6 @@ fn shelf(w: &mut Window, played: &Played, step: &Value) {
         } else if step["remove"].is_string() {
             shelf.remove(app, &entry(app, "remove")).expect("written");
         } else {
-            shelf.open = true;
             shelf.play(app, &entry(app, "play"), number(step, "n").expect("a game"));
         }
     });
@@ -1070,6 +1077,105 @@ fn a_limit_is_waited_out_and_try_now_goes_on() {
     assert_eq!(ours[notes], theirs["left"][notes], "a part tried again is noted once");
 }
 
+/// Try now pressed twice, the limit met again, then Pause or Stop: it ends there, and no press left over begins it again (B343).
+#[test]
+fn a_press_left_over_never_begins_a_study_again_after_pause_or_stop() {
+    let limit =
+        json!([{ "when": "master chapter 1 of", "times": 40, "status": 429, "says": "HTTP 429: Rate limit reached" }]);
+    let (cards, given, _) = short(&[("waits", true.into()), ("stumbles", limit)]);
+    for (ends, state) in
+        [(Studies::pause as fn(&mut Studies, &mut _), CourseState::Paused), (Studies::stop, CourseState::Blocked)]
+    {
+        let (played, mut w) = begun(&cards, &given, None);
+        begins(&mut w, &played, text(&given, "start"));
+        let waits = |played: &Played| played.0.seen.lock().unwrap().log.iter().filter(|l| l["did"] == "waits").count();
+        settle(&mut w, &played, "the limit", |_| waits(&played) == 1);
+        studies(&mut w, Studies::try_now);
+        studies(&mut w, Studies::try_now);
+        settle(&mut w, &played, "the limit again", |w| waits(&played) == 2 && course(w).tries == 1);
+        studies(&mut w, ends);
+        settle(&mut w, &played, "its end", |w| !runs(w));
+        for _ in 0..20 {
+            w.settled();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!runs(&mut w) && waits(&played) == 2, "it was begun again");
+        assert_eq!(course(&mut w).state, state);
+    }
+}
+
+/// Every file of the app's that is of the deck.
+fn of_the_deck(w: &Window) -> Vec<String> {
+    let all = files_of(&w.hands.app.folder.clone().expect("a folder"));
+    let ours = |path: &&String| path.contains("lantern-deck");
+    all.keys().filter(ours).cloned().collect()
+}
+
+/// A deck deleted ends the study of a course for it where it is: what was written of the deck goes with it, nothing is written
+/// after, and the course waits to be pointed at another (B342).
+#[test]
+fn a_deck_deleted_ends_its_study_and_leaves_nothing_of_it() {
+    let (cards, given, _) = short(&[]);
+    let mut wrote = false;
+    for at in [1, 5, 12, 27, 29, 31] {
+        let (played, mut w) = begun(&cards, &given, Some(at));
+        begins(&mut w, &played, text(&given, "start"));
+        settle(&mut w, &played, "the cut", |_| played.0.seen.lock().unwrap().reached);
+        wrote |= !of_the_deck(&w).is_empty();
+        library::delete(&mut w.hands.app, "lantern-deck").expect("deleted");
+        assert_eq!(of_the_deck(&w), Vec::<String>::new(), "at once, cut at {at}");
+        // A press meanwhile begins nothing.
+        studies(&mut w, Studies::resume);
+        settle(&mut w, &played, "its end", |w| {
+            !runs(w) && studies(w, |s, _| s.shown().line) == "Its deck was deleted."
+        });
+        let steps = played.0.seen.lock().unwrap().log.len();
+        studies(&mut w, Studies::resume);
+        studies(&mut w, Studies::reopen);
+        for _ in 0..20 {
+            w.settled();
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        assert!(!runs(&mut w) && played.0.seen.lock().unwrap().log.len() == steps, "it went on, cut at {at}");
+        assert_eq!(of_the_deck(&w), Vec::<String>::new(), "cut at {at}");
+        let c = course(&mut w);
+        assert_eq!((c.state, c.note.as_str(), c.reviewed), (CourseState::Blocked, "Its deck was deleted.", true));
+        let review = w.hands.app.with(|host: &mut Host, _| host.talk.review.lock().unwrap().clone());
+        assert!(review.is_none(), "its Undo would write the guide again");
+        // Pointed at another deck, it goes on for that one.
+        let deck = Deck { main: vec![cards.cards()[0].id], ..Deck::default() };
+        let (id, name) = ("other-deck".to_string(), "Other".to_string());
+        let entry = DeckEntry { id: id.clone(), name, deck, created_at: 1, updated_at: 1, notes: String::new() };
+        decks::put(w.hands.app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+        assert_eq!(studies(&mut w, |s, _| s.repoint(&c.id, (&id, "Other"), std::slice::from_ref(&id))), None);
+        assert_eq!((course(&mut w).note, studies(&mut w, |s, _| s.shown().line)), (String::new(), String::new()));
+        played.0.seen.lock().unwrap().cut = None;
+        studies(&mut w, Studies::reopen);
+        studies(&mut w, Studies::resume);
+        settle(&mut w, &played, "it going on", |w| !runs(w) && course(w).state == CourseState::Done);
+        assert_eq!(of_the_deck(&w), Vec::<String>::new(), "cut at {at}");
+    }
+    assert!(wrote, "no cut fell after something of the deck was written");
+}
+
+/// Deleted while the app was closed, by another device: the study is not begun for it as the app opens.
+#[test]
+fn a_study_is_not_gone_on_with_for_a_deck_that_is_gone() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, Some(6));
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the cut", |_| played.0.seen.lock().unwrap().reached);
+    study::shut(&mut w.hands.app);
+    settle(&mut w, &played, "its end", |w| !runs(w));
+    assert_eq!(course(&mut w).state, CourseState::Studying);
+    decks::delete(w.hands.app.library.as_ref().unwrap(), "lantern-deck").expect("deleted");
+    let steps = played.0.seen.lock().unwrap().log.len();
+    studies(&mut w, Studies::reopen);
+    w.settled();
+    assert!(!runs(&mut w) && played.0.seen.lock().unwrap().log.len() == steps);
+    assert_eq!((course(&mut w).state, course(&mut w).note), (CourseState::Blocked, "Its deck was deleted.".into()));
+}
+
 /// No more pages a day than a person would read, whichever course reads them: it rests until tomorrow, and a Pause ends that.
 #[test]
 fn a_days_pages_spent_it_rests_until_tomorrow() {
@@ -1427,8 +1533,9 @@ fn the_exams_replay_is_never_told() {
     let own: Vec<&str> = exam.lines().filter(plain).filter(|l| !first.contains(l)).collect();
     assert!(!own.is_empty(), "{exam}");
     studies(&mut w, |s, app| s.save_copy(app, &its));
-    settle(&mut w, &played, "the copy", |w| studies(w, |s, _| s.copied.is_some()));
-    let (_, copy) = studies(&mut w, |s, _| s.copied.take()).unwrap();
+    settle(&mut w, &played, "the copy", |w| !w.hands.app.asked.is_empty());
+    let [Ask::KeepDocument { bytes, .. }] = &w.asked()[..] else { panic!("nothing to keep") };
+    let copy = String::from_utf8(bytes.clone()).unwrap();
     let told: Vec<&&str> = own.iter().filter(|l| copy.contains(l.trim_matches(' '))).collect();
     assert!(told.is_empty() && copy.contains("Cleo"), "{told:?}");
 }
@@ -1724,4 +1831,208 @@ fn a_login_on_another_site_is_named_to_the_person() {
     settle(&mut w, &played, "it is said", |w| studies(w, |s, _| s.shown().problem.is_some()));
     let shown = studies(&mut w, |s, _| s.shown());
     assert!(shown.awaiting_login && shown.problem.as_deref().is_some_and(|why| why.contains(says)), "{shown:?}");
+}
+
+/// Everything of it from the window: its address, the login, Begin, what it wrote kept or undone, its exam and its copy.
+#[test]
+fn a_course_is_studied_from_its_window() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, None);
+    hands::set_open(&mut w.hands.app, true);
+    hands::teach(&mut w.hands.app, Some(MODE_COURSE));
+    w.settled();
+    w.click("ai:tune:address");
+    w.typed("http://");
+    w.click("ai:tune:start");
+    w.settled();
+    let problem = studies(&mut w, |s, _| s.shown().problem);
+    assert!(problem.as_deref() == Some("That is not a course's address.") && w.has("ai:tune:start"));
+    w.click("ai:tune:address");
+    for _ in 0..7 {
+        w.key("backspace");
+    }
+    w.typed(text(&given, "start"));
+    w.click("ai:tune:start");
+    w.settled();
+    assert!(!w.has("ai:tune:start") && w.has("ai:course:begin"), "{:?}", w.said());
+    assert!(w.says("Log in to the course in the browser window, then press Begin."));
+    settle(&mut w, &played, "the login", |_| {
+        played.0.seen.lock().unwrap().log.iter().any(|l| l["did"] == "opened the browser")
+    });
+    w.click("ai:course:begin");
+    settle(&mut w, &played, "Pause", |w| w.has("ai:course:pause"));
+    settle(&mut w, &played, "the review", |w| w.has("ai:review:keep"));
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    let guide = |w: &Window| String::from_utf8(root_of(w).read("ai/guides/lantern-deck.md").unwrap()).unwrap();
+    let (before, undo) = (guide(&w), "ai:review:undo:0:1:0");
+    assert!(w.has(undo), "{:?}", w.said());
+    w.click(undo);
+    w.settled();
+    assert!(guide(&w).len() < before.len(), "one entry is taken back alone");
+    if w.has("ai:review:keep") {
+        w.click("ai:review:keep");
+    }
+    w.settled();
+    assert!(!w.has("ai:review:keep"), "it is offered once");
+    settle(&mut w, &played, "the exam's word", |w| w.has("ai:course:exam"));
+    w.click("ai:course:watch");
+    assert!(w.mentions("Reading \u{b7} ") && !w.mentions("Nothing written yet"), "{:?}", w.said());
+    w.click("ai:monitor:close");
+    w.click("ai:course:exam");
+    settle(&mut w, &played, "the exam's end", |w| !studies(w, |s, _| s.sits()));
+    w.click("ai:monitor:close");
+    w.settled();
+    let line = studies(&mut w, |s, _| s.exam()).line;
+    assert!(w.says(&line) && !line.contains("stopped"), "{line}");
+    w.click("ai:course:copy");
+    settle(&mut w, &played, "the copy", |w| !w.hands.app.asked.is_empty());
+    assert!(matches!(&w.asked()[..], [Ask::KeepDocument { name, .. }] if name.strip_suffix(".html").is_some()));
+}
+
+/// Ai turned off closes the study's browser and stops it; on again, it goes on from where it was, and is shown and stopped.
+#[test]
+fn a_study_goes_off_and_on_with_ai() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, Some(6));
+    study::goes_with_ai(&mut w.hands.app);
+    w.settled();
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the cut", |_| played.0.seen.lock().unwrap().reached);
+    hands::enable(&mut w.hands.app, false);
+    settle(&mut w, &played, "its end", |w| !runs(w));
+    assert_eq!(course(&mut w).state, CourseState::Studying, "it is not put on hold: it goes on");
+    hands::set_open(&mut w.hands.app, true);
+    hands::enable(&mut w.hands.app, true);
+    hands::set_open(&mut w.hands.app, true);
+    settle(&mut w, &played, "Stop", |w| runs(w) && w.has("ai:course:stop"));
+    w.click("ai:course:stop");
+    settle(&mut w, &played, "the stop", |w| !runs(w) && !w.has("ai:course:stop"));
+    assert_eq!(course(&mut w).note, "Stopped.");
+}
+
+/// Who holds what is learned, as the app's crews do it: what it refuses with, what it was asked, and how to stop its crew's task.
+#[derive(Default)]
+struct Board {
+    refuses: Mutex<Option<String>>,
+    did: Mutex<Vec<String>>,
+    ends: Mutex<Option<Ends>>,
+}
+
+struct Holds(Arc<Board>, &'static str);
+
+impl Drop for Holds {
+    fn drop(&mut self) {
+        self.0.did.lock().unwrap().push(format!("{} let go", self.1));
+    }
+}
+
+struct Holder(Arc<Board>);
+
+impl Learns for Holder {
+    fn sits(&self, _: &str, deck: &str) -> Result<Holding, String> {
+        self.0.did.lock().unwrap().push(format!("exam of {deck}"));
+        match self.0.refuses.lock().unwrap().clone() {
+            Some(why) => Err(why),
+            None => Ok(Box::new(Holds(Arc::clone(&self.0), "exam"))),
+        }
+    }
+
+    fn studies(&self, _: &str, _: &str, deck: &str, until: &Until, body: Body) -> Studied {
+        self.0.did.lock().unwrap().push(format!("study of {deck}"));
+        if let Some(why) = self.0.refuses.lock().unwrap().clone() {
+            return Studied::Waits(why);
+        }
+        let _holds = Holds(Arc::clone(&self.0), "study");
+        let stopped = Arc::new(AtomicBool::new(false));
+        let hears = Arc::clone(&stopped);
+        let _own = until(Box::new(move || hears.store(true, Ordering::SeqCst)));
+        let board = Arc::clone(&self.0);
+        let crew: Until = Box::new(move |ends| {
+            *board.ends.lock().unwrap() = Some(ends);
+            Box::new(())
+        });
+        match body(Works { agent: None, until: crew, spent: Arc::new(|_| true) }) {
+            Ok(()) => Studied::Ran,
+            Err(_) if stopped.load(Ordering::SeqCst) => Studied::Stopped,
+            Err(_) => Studied::Failed("Stopped from its swarm.".into()),
+        }
+    }
+}
+
+/// What is learned of the deck is held while it is studied and while its exam is sat, and waited for where another holds it. A
+/// study stopped from its crew waits for the person; one they pause is only paused.
+#[test]
+fn a_study_and_its_exam_hold_what_is_learned() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, Some(6));
+    let board = Arc::new(Board::default());
+    let learns: Arc<dyn Learns> = Arc::new(Holder(Arc::clone(&board)));
+    crews::runs(&mut w.hands.app, |_, _| Crews {
+        engine: Arc::new(common::crews::Acts::default()),
+        sleep: None,
+        swarm: None,
+        learns: Some(learns),
+    });
+    w.settled();
+    let did = || std::mem::take(&mut *board.did.lock().unwrap());
+    *board.refuses.lock().unwrap() = Some("a sleep holds it".into());
+    begins(&mut w, &played, text(&given, "start"));
+    settle(&mut w, &played, "the wait", |w| !runs(w));
+    let shown = studies(&mut w, |s, _| s.shown());
+    assert_eq!(shown.problem.as_deref(), Some("The study waits: a sleep holds it."));
+    assert_eq!((course(&mut w).state, did()), (CourseState::Blocked, vec!["study of lantern-deck".to_string()]));
+    *board.refuses.lock().unwrap() = None;
+    studies(&mut w, Studies::resume);
+    settle(&mut w, &played, "the cut", |_| played.0.seen.lock().unwrap().reached);
+    studies(&mut w, Studies::pause);
+    settle(&mut w, &played, "Paused", |w| !runs(w) && studies(w, |s, _| s.shown().line) == "Paused.");
+    assert_eq!(did(), ["study of lantern-deck", "study let go"]);
+    // Again as far as another of its answers, and stopped from its crew there.
+    {
+        let mut seen = played.0.seen.lock().unwrap();
+        (seen.cut, seen.reached) = (Some(seen.points + 2), false);
+    }
+    studies(&mut w, Studies::resume);
+    settle(&mut w, &played, "the second cut", |_| played.0.seen.lock().unwrap().reached);
+    let ends = board.ends.lock().unwrap().take().expect("its crew may stop it");
+    ends();
+    settle(&mut w, &played, "its end", |w| !runs(w));
+    let its = course(&mut w);
+    assert_eq!((its.state, its.note.as_str()), (CourseState::Blocked, "Stopped from its swarm."));
+    did();
+    played.0.seen.lock().unwrap().cut = None;
+    studies(&mut w, Studies::resume);
+    settle(&mut w, &played, "the end", |w| !runs(w));
+    let its = course(&mut w);
+    assert_eq!((its.state, did()), (CourseState::Done, vec!["study of lantern-deck".into(), "study let go".into()]));
+    *board.refuses.lock().unwrap() = Some("a sleep holds it".into());
+    studies(&mut w, |s, app| s.sit(app, &its, false));
+    let sat = studies(&mut w, |s, _| s.exam());
+    assert_eq!((sat.running, sat.line.as_str()), (false, "The exam waits: a sleep holds it."));
+    *board.refuses.lock().unwrap() = None;
+    did();
+    studies(&mut w, |s, app| s.sit(app, &its, false));
+    settle(&mut w, &played, "the exam's end", |w| !studies(w, |s, _| s.sits()));
+    assert_eq!(did(), ["exam of lantern-deck", "exam let go"]);
+}
+
+/// Stop pressed as soon as the address was given, before the browser's thread has begun or while it opens: none is left open.
+#[test]
+fn a_stop_before_the_browser_opens_leaves_none_open() {
+    let (cards, given, _) = short(&[]);
+    let (played, mut w) = begun(&cards, &given, None);
+    for _ in 0..200 {
+        assert!(studies(&mut w, |s, app| s.prepare(app, text(&given, "start"))).is_some());
+        studies(&mut w, Studies::stop);
+        // Whether it was closed as it opened or never opened, it says so once its thread is done.
+        settle(&mut w, &played, "the browser's thread", |w| {
+            studies(w, |s, _| s.shown().problem).as_deref() == Some("The browser was closed as it opened.")
+                || played.0.seen.lock().unwrap().log.last().is_some_and(|l| l["did"] == "closed the browser")
+        });
+        settle(&mut w, &played, "the close", |_| {
+            let seen = played.0.seen.lock().unwrap();
+            let of = |what: &str| seen.log.iter().filter(|l| l["did"] == what).count();
+            of("opened the browser") == of("closed the browser")
+        });
+    }
 }

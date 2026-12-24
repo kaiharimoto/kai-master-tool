@@ -55,10 +55,10 @@ impl Files {
     }
 
     /// What was kept of the guide, and undone, gaining `line`, whole or not at all: half a line would spoil the next. How long
-    /// it was before, for [`Files::unkept`].
-    pub fn adds_kept(&self, line: &str) -> Result<u64, String> {
+    /// it was before, for [`Files::unkept`]; none where that could not be read.
+    pub fn adds_kept(&self, line: &str) -> Result<Option<u64>, String> {
         let path = self.made(LabPaths::KEPT)?;
-        let before = self.root.size(&path).unwrap_or(0);
+        let before = self.root.size(&path).ok();
         self.root.append_line(&path, format!("{line}\n").as_bytes()).map_err(|why| {
             self.unkept(before);
             why.to_string()
@@ -66,9 +66,12 @@ impl Files {
         Ok(before)
     }
 
-    /// The same cut back to how long it was. What cannot be is left: there is nothing more to try.
-    pub fn unkept(&self, before: u64) {
-        let _ = self.root.cut(&Self::at(LabPaths::KEPT), before);
+    /// The same cut back to how long it was, only where that is known: it holds the words of the person's own chapters. What
+    /// cannot be is left, and the next line is begun anew.
+    pub fn unkept(&self, before: Option<u64>) {
+        if let Some(before) = before {
+            let _ = self.root.cut(&Self::at(LabPaths::KEPT), before);
+        }
     }
 
     fn made(&self, path: &str) -> Result<String, String> {

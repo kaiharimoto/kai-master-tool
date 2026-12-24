@@ -4,6 +4,7 @@
 //! the person: nothing is learned behind their back.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_review::{self, MemoryChange};
@@ -24,7 +25,9 @@ use super::state::AiState;
 use super::{lessons, living};
 use crate::shell::{After, App, Dialog};
 use crate::shootout::Shootouts;
-use crate::tools;
+use crate::study;
+use crate::study::halt::held;
+use crate::tools::{self, Host};
 
 const KEEP: &str = "ai:review:keep";
 const UNDO_ALL: &str = "ai:review:undo-all";
@@ -123,7 +126,7 @@ pub(super) fn settle(app: &mut App) -> bool {
 }
 
 /// The lesson over, and what it learned offered. Whether there was anything.
-pub(super) fn over(app: &mut App) -> bool {
+pub(crate) fn over(app: &mut App) -> bool {
     ends(app, None)
 }
 
@@ -140,6 +143,30 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
     if changes.is_empty() && report.is_none() {
         return false;
     }
+    // It takes the place of what was still before the person, as Kotlin's does.
+    app.shut::<Review>();
+    let before = before.unwrap_or_default();
+    let said = before.said.iter().map(|(path, text)| (path.clone(), text.clone())).collect();
+    let slot = app.with(|host: &mut Host, _| Arc::clone(&host.talk.review));
+    *held(&slot) = Some(study::Review { before: said, changes: changes.clone() });
+    puts(app, Waits(slot), before, changes, report);
+    true
+}
+
+/// What a course's study wrote put before the person, once there is something and nothing else of Ai's is there already
+/// (`offerCourseReview`). Whether it was.
+pub(super) fn offered(app: &mut App) -> bool {
+    let Some(slot) = app.held::<Host>().map(|host| Arc::clone(&host.talk.review)) else { return false };
+    if !app.settings().ai.enabled || app.dialog_is::<Review>() {
+        return false;
+    }
+    let Some(study::Review { before, changes }) = held(&slot).clone() else { return false };
+    let before = Stood { said: before.into_iter().collect(), unread: HashSet::new() };
+    puts(app, Waits(slot), before, changes, None);
+    true
+}
+
+fn puts(app: &mut App, waits: Waits, before: Stood, changes: Vec<MemoryChange>, report: Option<SessionReport>) {
     let known = crate::library::names(app);
     let names = changes.iter().map(|change| (change.path.clone(), memory::called(app, &known, &change.path))).collect();
     let report = report.map(|report| {
@@ -148,8 +175,16 @@ pub(super) fn ends(app: &mut App, report: Option<SessionReport>) -> bool {
         let log = if log.is_empty() { vec![report.clone()] } else { log };
         Filed { report, log }
     });
-    app.open_dialog(Review { names, before: before.unwrap_or_default(), changes, filed: report });
-    true
+    app.open_dialog(Review { names, before, changes, filed: report, _waits: waits });
+}
+
+/// While a review is before the person no other takes its place; once it is gone the next may come.
+struct Waits(study::Reviews);
+
+impl Drop for Waits {
+    fn drop(&mut self) {
+        *held(&self.0) = None;
+    }
 }
 
 fn changed(before: &Stood, after: &Stood) -> Vec<MemoryChange> {
@@ -192,6 +227,7 @@ struct Review {
     names: HashMap<String, String>,
     before: Stood,
     changes: Vec<MemoryChange>,
+    _waits: Waits,
 }
 
 impl Review {
@@ -332,7 +368,7 @@ impl Dialog for Review {
     fn title(&self, app: &App) -> String {
         match &self.filed {
             Some(Filed { report, .. }) => format!("Fine Tuning \u{b7} {}", report.deck_name),
-            None => format!("What {} learned", app.settings().ai.name),
+            None => format!("What {} learned", app.assistant()),
         }
     }
 
@@ -341,7 +377,7 @@ impl Dialog for Review {
         let s = if n == 1 { "" } else { "s" };
         Some(match self.filed.as_ref().map(|filed| session_report::mode_words(&filed.report.mode)) {
             Some(mode) if n > 0 => {
-                let ai = &app.settings().ai.name;
+                let ai = app.assistant();
                 format!("{mode}. The report, then {n} change{s} to {ai}'s memory to keep or undo.")
             }
             Some(mode) => format!("{mode}: the session's report."),

@@ -118,7 +118,7 @@ const ART: Switch = Switch {
     write: |app, on| app.update_settings(|s| s.hd_art = on),
 };
 
-const SWITCHES: [Switch; 13] = [
+const SWITCHES: [Switch; 17] = [
     ART,
     TILT,
     MARKS,
@@ -127,9 +127,13 @@ const SWITCHES: [Switch; 13] = [
     MOTION,
     sync::AUTO,
     operator::ON,
+    operator::KEPT,
+    operator::DOOR,
+    operator::ONLY,
     remote::THROUGH,
     swarm::HEAVY,
     swarm::AWAKE,
+    swarm::LOGIN,
     lab::ALLOW,
     seminar::SOUND,
 ];
@@ -184,6 +188,14 @@ const WHEN: &[When] = &[
     (SettingsTopic::Sync, &["This device", "Status"], |app| app.settings().sync.service != "off"),
     (SettingsTopic::Diagnostics, &["Phone preview"], |app| desk(app) && !app.previewing()),
     (SettingsTopic::Diagnostics, &["Drawing", "Memory at rest"], desk),
+    (SettingsTopic::Operator, &["Keep Neue running"], |app| {
+        crate::operator::desk(app).is_some_and(|d| d.keeps_running())
+    }),
+    (
+        SettingsTopic::Operator,
+        &["Through your door", "Hostname", "Only Claude's servers", "Can Claude reach it?", "On claude.ai"],
+        |app| crate::operator::desk(app).is_none_or(|desk| desk.tunnels()),
+    ),
 ];
 
 fn desk(app: &App) -> bool {
@@ -666,12 +678,15 @@ impl Sheet<'_> {
                 "Two minutes into a rest the app hands memory it is not using back to the system, and takes it again at \
                  the next key or click. Off keeps it all. This device only.",
             );
-            let folder = self.app.folder.as_ref().map_or_else(String::new, DataRoot::describe);
-            let open = self.action(DATA, "Open", ActionStyle::default(), None);
-            self.row("Data folder", &folder, None, open);
-        } else {
-            self.not_here("Data folder", "In the Files app as Neue Master Tool, read only. Your keys are never in it.");
         }
+        // On a tablet or phone the folder is lent to the Files app, read only, without its keys.
+        let folder = if desk(self.app) {
+            self.app.folder.as_ref().map_or_else(String::new, DataRoot::describe)
+        } else {
+            "In the Files app as Neue Master Tool, read only. Your keys are never in it.".to_string()
+        };
+        let open = self.action(DATA, "Open", ActionStyle::default(), None);
+        self.row("Data folder", &folder, None, open);
     }
 
     fn licences(&mut self) {

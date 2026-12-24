@@ -31,7 +31,7 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   at the end of each input. A cue under way is waited for; one more is queued. Seats of Ai against Ai have keys and their guides.
 - **The panel's run with the app's tools** is `neue-pages/src/tools/` and `neue-app/src/talk.rs`; Stop closes a run's calls at the
   press (`Calls::ends`), so a tool or a "yes" that lands after it does nothing. Its proof is `neue-app`'s `tools_tests` and
-  `table_tests`, a real host over a made-up server on 127.0.0.1, and `neue-lanes`' `table_ai_pins` (125 lines held to Kotlin).
+  `table_tests`, a real host over a made-up server on 127.0.0.1, and `neue-lanes`' `table_ai_pins` (138 lines held to Kotlin).
 - **Another duel ends what was Ai's of the last** (B447 to B450, Kotlin's in `hunt/ai` cb88eb380, merged here): `Duels::other_duel`
   for a new duel, a "what if" and a backup; a line of Ai's stops with its duel; across the table neither a cue nor words typed there
   name the builder's deck, the list dealt to them is never guessed from, and `duel_combo` is its own seat's deck's.
@@ -40,8 +40,14 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
 - **For whichever of this and r712 joins second:** `on_the_page` owes `situation`'s line for Present ("Presentation open: …").
 - **The dialogs "Ai and combos" and "Ai vs Ai" stand on the page** (`Stands::Page`), as Kotlin's do; the duel's other four still
   stand over the window, and `tests/common/decks.rs` allows for it.
-- **Not Kotlin's:** a replay opened over the table redacts Ai's words by the live table here, by the replay's in Kotlin
-  (`DuelLog.kt`), where a held card's name could show.
-- **Next:** the fact-check after an answer of the panel's, and at the table after one to the person's own words, with its one turn
-  of correction: `neue_ai::helper` has the check itself.
+- **An answer is looked at once it landed** (`AiState::checks_the_last`, `Run::check` in `neue-app/src/talk.rs`, the check itself
+  `neue_ai::helper`): in a chat, and at the table for the person's own words alone. A wrong claim has the model say so once, in a run
+  of `Work::Correction`; that is not checked, and at the table it moves nothing. Proof: `neue-app/src/checks_tests.rs`.
+- **`LATER.md`'s rows 14, 15, 17, 20 and 21** (on 5c349adf5). 14: a history's names are asked of the pool once a list and kept while
+  the lists and the pool are the same (`Reached`), with a count of what is asked in `neue-core/tests/banlist_history.rs`; sixty
+  lists of 150 names went from 13.8 ms a look to 0.23 ms, unoptimised. 17: `Hands::counts` and `tapped_together` serve deep zen as
+  they do the window. 20: `present/scrub.rs`, for the panel's amounts and the presenter's text size. 21 was done already
+  (6f47bd336, `net.rs` `is_the_guest`). 15 cannot be done on winit 0.30, which hands a window files alone on Windows, the Mac
+  and X11; it is said where a drop is read (`neue-app/src/main.rs`).
+- **Next:** Ai's still mark in the World's lines, once Ai's living face is in the base.
 - **Decided:** a match begun in the millisecond of the last takes the next id, so no record is written over (Kotlin's would be).

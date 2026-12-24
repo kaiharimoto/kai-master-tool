@@ -26,7 +26,7 @@ use crate::desk::{Input, Outcome};
 use crate::faces::Faces;
 use crate::pages::duel::Duel;
 use crate::pages::duel::duels::{Drawer, Duels};
-use crate::pages::duel::room::SIGHTS;
+use crate::pages::duel::room::{SIGHTS, chose_who_hears, who_hears};
 use crate::parts::{self, Writing, Wrote, written};
 use crate::shell::{App, Drawn, Field, Held, Page, PageId, Room, Shell};
 
@@ -476,7 +476,8 @@ impl Guest {
         let (said, caret) = written(self.writing.as_ref(), name, kept);
         let field = if code {
             let caret = caret.map(|caret| caret.over(|at| 3 * said.get(..at).unwrap_or_default().chars().count()));
-            kit.field_typed(&"\u{2022}".repeat(said.chars().count()), None, empty, caret, None)
+            let field = kit.field_typed(&"\u{2022}".repeat(said.chars().count()), None, empty, caret, None);
+            field.outside(vec![Modifier::HoldsKey(said.to_string())])
         } else {
             kit.field_typed(said, None, empty, caret, None)
         };
@@ -508,6 +509,7 @@ impl Guest {
         if duels.watching() && whole {
             parts.push(choice(kit, SEES, &SIGHTS.map(|(words, _)| words), self.sight));
         }
+        parts.extend(who_hears(kit, duels));
         if crate::pages::duel::can_concede(duels) {
             let (words, style) = if self.conceding {
                 ("Concede the duel?", ActionStyle { primary: true, ..ActionStyle::default() })
@@ -624,7 +626,7 @@ impl Guest {
                     self.sight = sight;
                     self.asks.push(Asks::Keep(SIGHT, Some(SIGHTS[sight].0.to_string())));
                 } else {
-                    return false;
+                    return app.with(|duels: &mut Duels, _| chose_who_hears(duels, name));
                 }
             }
         }
