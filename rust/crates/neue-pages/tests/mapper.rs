@@ -597,3 +597,62 @@ fn a_stale_board_says_what_it_is_and_every_zone_is_read() {
     never(&w, &format!("Under {}: ", name(KNIGHT)));
     assert!(w.said().iter().any(|s| s.starts_with("and ") && s.ends_with(" more")), "{:?}", w.said());
 }
+
+/// Another seed at a press, the order from its menu on a phone, a name kept by its press, and the ways back out of each.
+#[test]
+fn the_rest_of_the_page_s_presses_do_what_they_say() {
+    let mut w = over(Form::Desk, (1920, 1080), 1.0, PageId::Mapper, &WRITTEN);
+    until(&mut w, "the deck's boards", |w| mapper(w).loaded());
+    let seed = mapper(&w).seed();
+    w.click("mapper:reroll");
+    assert!(mapper(&w).seed() != seed && mapper(&w).seed() > 0);
+
+    let mut w = desk();
+    w.key("w");
+    assert!(mapper(&w).tuning);
+    w.click("mapper:name");
+    w.typed(&"n".repeat(70));
+    assert_eq!(mapper(&w).naming.as_ref().map(String::len), Some(60));
+    w.click("mapper:name:save");
+    let kept = mapper(&w).query().clone();
+    assert_eq!((kept.name.len(), mapper(&w).naming.is_none()), (60, true));
+    // Its own name is there to be changed, and showing boards of before is a question of the person's own.
+    w.click("mapper:name");
+    assert_eq!(mapper(&w).naming.as_deref(), Some(&*kept.name));
+    w.click("mapper:name:cancel");
+    w.click("mapper:stale");
+    assert!(mapper(&w).query().stale && mapper(&w).query().id.is_empty() && mapper(&w).query().name.is_empty());
+    w.click("mapper:stale");
+    assert!(!mapper(&w).query().stale);
+    w.key("escape");
+    assert!(!mapper(&w).tuning, "Back folds the weights away");
+    // A starter is put away by Back too, on its own tab alone.
+    w.key("s");
+    w.key("down");
+    assert!(mapper(&w).starter.is_some());
+    w.key("l");
+    w.key("escape");
+    assert!(mapper(&w).starter.is_some(), "it is another tab's");
+    w.key("s");
+    w.key("escape");
+    assert!(mapper(&w).starter.is_none() && mapper(&w).tab == Tab::Starters);
+    // Measured without: what it asks is what the library asks for first.
+    w.click("mapper:measure");
+    let without = mapper(&w).without().expect("on show").clone();
+    assert!(mapper(&w).busy() && without.rows.is_empty() && !without.ask.is_empty());
+    on(&mut w, |m, _, _| m.stop());
+    over_with(&mut w);
+    says(&w, "Measured ");
+
+    let mut w = phone();
+    let was = mapper(&w).order;
+    let pressed: Vec<String> = w.hands.page.presses().iter().map(|(p, _)| p.name.clone()).collect();
+    assert!(pressed.iter().any(|p| p == "mapper:order:"), "{pressed:?}");
+    w.tap("mapper:order:");
+    let rows = w.menu();
+    assert_eq!(rows.len(), Order::ENTRIES.len());
+    let other = Order::ENTRIES.iter().find(|o| **o != was).expect("another");
+    assert_eq!(w.chosen(), [was.words()]);
+    w.tap(&format!("menu:mapperorder:{}", other.words()));
+    assert_eq!(mapper(&w).order, *other);
+}

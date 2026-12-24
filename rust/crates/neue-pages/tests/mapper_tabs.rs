@@ -586,6 +586,33 @@ fn the_ratios_are_searched_swap_by_swap_and_stop_when_asked() {
     assert!(!w.hands.app.dialog_open());
 }
 
+/// The swaps are held against what the field answers with when the person says so, and are then more work and another question.
+#[test]
+fn the_ratios_are_held_against_the_field_when_it_is_asked() {
+    let mut w = desk();
+    one_scout_short(&mut w);
+    let ward = StressSet::new(vec![WARD]);
+    on(&mut w, |m, _, _| assert!(m.put_set(&StressSet { by: "field".into(), share: Some(0.4), ..ward })));
+    w.click("mapper:ratios");
+    assert!(w.has("ratios:held:on") && w.has("ratios:held:off"), "{:?}", w.said());
+    w.click("ratios:held:off");
+    w.click("ratios:depth:2");
+    w.click("ratios:hands:0");
+    w.click("ratios:run");
+    let shown = mapper(&w).ratios().expect("on show").clone();
+    assert!(shown.held.is_none());
+    assert_eq!((shown.ask, shown.hands), (Ask::Interruptions(3).name(), 200));
+    w.click("ratios:stop");
+    over_with(&mut w);
+    w.click("ratios:again");
+    w.click("ratios:held:on");
+    w.click("ratios:run");
+    let held = mapper(&w).ratios().expect("on show").held.clone().expect("the field's");
+    assert_eq!(held.sets.len(), 1);
+    w.click("ratios:stop");
+    over_with(&mut w);
+}
+
 #[test]
 fn a_swap_worth_a_look_opens_in_compare() {
     let mut w = desk();
