@@ -18,10 +18,10 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "fcfd54b0062306c21721a635ef3347e83b2bc6b7805c3e20df1498a1c1fb921d",
+        "97c14b13c6e05642e4d7cebeb5059b09b8fc4639c3592b63fb93fd70ae1edb7f",
     ),
     ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
-    ("tools::edits", "AiProposals.kt", "16db1eb6e44749ddf3b9cd15c829a770a805d6b594186850af700cd2771d271c"),
+    ("tools::edits", "AiProposals.kt", "a708624e134b339a6121e02b069971a6fb858855bb1cc2d81d509e5c4a0b6b6f"),
     (
         "tools::memory, tools::guide",
         "AiMemoryTools.kt",
