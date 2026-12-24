@@ -5,6 +5,7 @@
 
 mod common;
 
+use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use common::ai::window;
@@ -15,7 +16,7 @@ use neue_core::kotlinx;
 use neue_core::model::deck::Deck;
 use neue_core::stored::generated::WebLibrary;
 use neue_pages::ai::hands;
-use neue_pages::ai::playbook_series::PlaybookSeries;
+use neue_pages::ai::playbook_series::{self as series, PlaybookSeries};
 use neue_pages::builder::Form;
 use neue_pages::shell::Held;
 use neue_pages::webs::Webs;
@@ -183,4 +184,60 @@ fn a_record_that_cannot_be_read_is_left_and_nothing_is_played_over_it() {
         w.has("ai:series:prepare") && w.mentions("could not be read, so it is left as it is")
     });
     assert_eq!(read(&w, &path).as_deref(), Some("a newer record"));
+}
+
+/// Heavy Swarm's run of `seeds`: why it did not begin, and what it is told.
+fn declares(w: &mut Window, seeds: Vec<i64>) -> (Option<String>, Receiver<bool>) {
+    let (to, told) = channel();
+    let hears = Box::new(move |over: Option<_>| to.send(over.is_some()).expect("told"));
+    (series::declared(&mut w.hands.app, MINE, seeds, hears), told)
+}
+
+fn told(from: &Receiver<bool>) -> bool {
+    let first = from.recv_timeout(Duration::from_secs(60)).expect("told");
+    assert!(from.recv_timeout(Duration::from_secs(1)).is_err(), "and told once");
+    first
+}
+
+#[test]
+fn heavy_swarm_plays_only_the_deals_it_declared_and_ends_with_its_switch() {
+    let mut w = desk(true, true);
+    let seeds = series::to_plan(&mut w.hands.app, MINE).expect("taken").seeds().expect("a plan");
+    assert_eq!(seeds.len(), 48);
+    assert_eq!(
+        series::to_plan(&mut w.hands.app, MINE).expect("taken").seeds().as_ref(),
+        Some(&seeds),
+        "the same again"
+    );
+    assert_eq!(series::print_of(&w.hands.app, MINE), Some(print(&w)));
+    assert!(series::to_plan(&mut w.hands.app, "nobody's").is_none() && !series::plays(&w.hands.app));
+    // Other deals than there are now are not played, and nothing is kept of them.
+    for other in [seeds[1..].to_vec(), seeds.iter().map(|seed| seed + 1).collect()] {
+        let (why, from) = declares(&mut w, other);
+        assert_eq!(why, None);
+        assert!(!told(&from));
+        until(&mut w, "over", |w| !running(w));
+    }
+    let (why, from) = declares(&mut w, seeds.clone());
+    assert!(why.is_none() && running(&w));
+    // One at a time, whoever asks.
+    let (busy, never) = declares(&mut w, seeds.clone());
+    assert_eq!(busy.as_deref(), Some("a series is already playing on this desk"));
+    assert!(!told(&never));
+    open(&mut w);
+    assert!(w.mentions(" of 48 deals") && w.has("ai:series:stop"), "{:?}", w.said());
+    series::stop_declared(&mut w.hands.app);
+    assert!(!told(&from));
+    until(&mut w, "over", |w| !running(w));
+    assert!(read(&w, &format!("ai/{}", record::path(MINE))).is_none());
+    // The person's own is none of the swarm's to stop.
+    press(&mut w, "ai:series:prepare");
+    until(&mut w, "planned", |w| w.has("ai:series:start"));
+    press(&mut w, "ai:series:start");
+    series::stop_declared(&mut w.hands.app);
+    std::thread::sleep(Duration::from_millis(300));
+    w.settled();
+    assert!(running(&w));
+    press(&mut w, "ai:series:stop");
+    until(&mut w, "over", |w| !running(w));
 }

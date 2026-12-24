@@ -6,7 +6,10 @@
 //! The seat at the table reads the lines only where a run passed on the deck as it is and the person then said so
 //! ([`table_lines`]). A record that is there and cannot be read is left as it is, and nothing is played over it.
 //!
-//! Not here: a run guessing their hands by a package of Ai's code, which no page of Kotlin's offers, and Heavy Swarm's own.
+//! Heavy Swarm plays one too, on deals it declared before ([`declared`]): its own plan for its own deck, never the person's
+//! prepared one, and it ends with the switch.
+//!
+//! Not here: a run guessing their hands by a package of Ai's code, which no page of Kotlin's offers.
 
 use std::rc::Rc;
 
@@ -64,7 +67,7 @@ enum Told {
     Planned(Result<Plan, String>),
     /// One more deal played by both.
     Dealt,
-    Over(Result<Option<Verdict>, String>),
+    Over(Result<Option<(Verdict, String)>, String>),
 }
 
 /// The series, over the app's life (`PlaybookSeries`).
@@ -78,6 +81,10 @@ pub struct PlaybookSeries {
     /// Why there is no plan.
     said: Option<String>,
     played: usize,
+    /// How many deals the run plays.
+    deals: usize,
+    /// The run is Heavy Swarm's.
+    swarms: bool,
     runs: Option<Work<Told>>,
     verdict: Option<Verdict>,
     problem: Option<String>,
@@ -91,6 +98,7 @@ impl Held for PlaybookSeries {
 }
 
 /// What a run is made from, taken from the app.
+#[derive(Clone)]
 struct Input {
     deck: String,
     mine: SeriesDeck,
@@ -169,8 +177,8 @@ impl Input {
         player_series::plan(&self.field, SEEDS, attempt, &candidate).map_err(str::to_string)
     }
 
-    /// Every deal played by both, and the verdict kept; none for a run that was stopped.
-    fn played(self, plan: &Plan, asked: &Asked, tell: &Tell<Told>) -> Result<Option<Verdict>, String> {
+    /// Every deal played by both, and the verdict kept, with the version of the deck it is of; none for a run that was stopped.
+    fn played(self, plan: &Plan, asked: &Asked, tell: &Tell<Told>) -> Result<Option<(Verdict, String)>, String> {
         let was = kept(self.root.as_ref(), &self.deck)?;
         let (kit, pool) = effects::kit(self.root.as_ref(), self.cards.clone());
         let lines = self.lines(&kit, &pool);
@@ -196,13 +204,14 @@ impl Input {
         let ran = player_series::run(plan, &self.mine, &self.field, &rig, &seats, &lines, &mut watch);
         let (_, verdict) = ran.map_err(|thrown| thrown.what.to_string())?;
         let Some(v) = verdict.filter(|_| !asked.stopped()) else { return Ok(None) };
-        let after = record::after(was.as_ref(), &self.deck, &self.print(&pool), v.pass, &v.words, (self.clock)());
+        let print = self.print(&pool);
+        let after = record::after(was.as_ref(), &self.deck, &print, v.pass, &v.words, (self.clock)());
         if let Some(root) = &self.root {
             to_disk(root, &record::path(&self.deck), &record::write(&after))?;
             let beside = record::path(&self.deck).replace(".json", ".txt");
             to_disk(root, &beside, &format!("{}\n{}\n", v.words, plan.words))?;
         }
-        Ok(Some(v))
+        Ok(Some((v, print)))
     }
 }
 
@@ -259,6 +268,17 @@ impl PlaybookSeries {
         self.runs.is_some()
     }
 
+    fn begins(&mut self, deals: usize) {
+        (self.played, self.deals, self.verdict, self.problem) = (0, deals, None, None);
+    }
+
+    /// `stop()`: it is over once its last deal is let go of, and says so.
+    fn stop(&self) {
+        if let Some(runs) = &self.runs {
+            runs.stop();
+        }
+    }
+
     fn hears(&mut self) -> bool {
         let mut any = false;
         while let Some(came) = self.plans.as_ref().and_then(Work::next) {
@@ -274,7 +294,7 @@ impl PlaybookSeries {
             any = true;
             match came {
                 Came::Found(Told::Dealt) => self.played += 1,
-                Came::Found(Told::Over(Ok(Some(verdict)))) => self.verdict = Some(verdict),
+                Came::Found(Told::Over(Ok(Some((verdict, _))))) => self.verdict = Some(verdict),
                 Came::Found(Told::Over(Ok(None))) => {
                     let words =
                         "Stopped before every deal was played: no verdict, and none is ever made from part of a run.";
@@ -284,7 +304,7 @@ impl PlaybookSeries {
                     self.problem = Some(format!("The series stopped: {why}"));
                 }
                 Came::Found(Told::Planned(_)) => {}
-                Came::Over => self.runs = None,
+                Came::Over => (self.runs, self.swarms) = (None, false),
             }
         }
         any
@@ -330,7 +350,8 @@ pub(super) fn hear(app: &mut App) -> bool {
         (series.hears(), ran && !series.running())
     });
     if ended {
-        offers(app);
+        // One of Heavy Swarm's may have been of another deck than the one on the builder.
+        load(app);
     }
     any
 }
@@ -357,7 +378,7 @@ fn begun(app: &mut App, runs: bool) {
             return;
         }
         let Some(plan) = series.plan.clone() else { return };
-        (series.played, series.verdict, series.problem) = (0, None, None);
+        series.begins(plan.deals.len());
         let work = Work::begin("the playbook's series", waker, move |asked, tell| {
             tell.say(Told::Over(input.played(&plan, asked, tell)));
         });
@@ -366,6 +387,101 @@ fn begun(app: &mut App, runs: bool) {
             Err(why) => series.problem = Some(format!("The series stopped: {why}")),
         }
     });
+}
+
+/// What a run Heavy Swarm declared came to, told once from the run's own thread: its verdict and the version of the deck it is
+/// of, or none when it broke off.
+pub type Hears = Box<dyn FnOnce(Option<(Verdict, String)>) + Send>;
+
+/// Whoever waits for the end is told of it however the run ends.
+struct Waits(Option<Hears>);
+
+impl Waits {
+    fn hears(&mut self, what: Option<(Verdict, String)>) {
+        if let Some(hears) = self.0.take() {
+            hears(what);
+        }
+    }
+}
+
+impl Drop for Waits {
+    fn drop(&mut self) {
+        self.hears(None);
+    }
+}
+
+/// A run of a deck to be planned away from the window.
+pub struct ToPlan(Input);
+
+impl ToPlan {
+    /// The deals a run of it would play now, by their seeds; none where there is nothing to play.
+    #[must_use]
+    pub fn seeds(self) -> Option<Vec<i64>> {
+        Some(seeds(&self.0.planned().ok()?))
+    }
+}
+
+fn seeds(plan: &Plan) -> Vec<i64> {
+    plan.deals.iter().map(|deal| deal.seed).collect()
+}
+
+/// `planFor(deck)`: `deck` taken to be planned for Heavy Swarm; nothing on the page is touched.
+pub fn to_plan(app: &mut App, deck: &str) -> Option<ToPlan> {
+    Input::of(app, deck).ok().map(ToPlan)
+}
+
+/// `printNow(deck)`, for whoever declares a run.
+#[must_use]
+pub fn print_of(app: &App, deck: &str) -> Option<String> {
+    print_now(app, deck)
+}
+
+/// Whether a run is playing, whoever began it.
+#[must_use]
+pub fn plays(app: &App) -> bool {
+    app.held::<PlaybookSeries>().is_some_and(PlaybookSeries::running)
+}
+
+/// `startDeclared(deck, plan, done)`: exactly the deals of `declared` played, `hears` told what came of it. Why it did not
+/// begin, or none. Where the deck, its web or its playbook give other deals by now, none is played.
+pub fn declared(app: &mut App, deck: &str, declared: Vec<i64>, hears: Hears) -> Option<String> {
+    let mut waits = Waits(Some(hears));
+    if plays(app) {
+        return Some("a series is already playing on this desk".to_string());
+    }
+    let input = match Input::of(app, deck) {
+        Ok(input) => input,
+        Err(why) => return Some(why),
+    };
+    app.with(|series: &mut PlaybookSeries, app| {
+        if series.deck.as_deref() != Some(deck) {
+            *series = PlaybookSeries { deck: Some(deck.to_string()), ..PlaybookSeries::default() };
+        }
+        series.begins(declared.len());
+        let work = Work::begin("the playbook's series", app.waker.clone(), move |asked, tell| {
+            let planned = input.clone().planned().and_then(|plan| {
+                let same = seeds(&plan) == declared;
+                same.then_some(plan).ok_or("the deals declared are not the ones there are now.".to_string())
+            });
+            let over = planned.and_then(|plan| input.played(&plan, asked, tell));
+            waits.hears(over.as_ref().ok().cloned().flatten());
+            tell.say(Told::Over(over));
+        });
+        match work {
+            Ok(work) => {
+                (series.runs, series.swarms) = (Some(work), true);
+                None
+            }
+            Err(why) => Some(why),
+        }
+    })
+}
+
+/// `stopDeclared()`: Heavy Swarm was switched off. Its run stops and nothing of it is written; the person's own goes on.
+pub fn stop_declared(app: &mut App) {
+    if app.held::<PlaybookSeries>().is_some_and(|series| series.swarms) {
+        app.with(|series: &mut PlaybookSeries, _| series.stop());
+    }
 }
 
 /// `setUse(deck, on)`: set only where it is offered.
@@ -407,8 +523,8 @@ pub(super) fn draw(kit: &Kit, app: &App) -> Vec<Node> {
     let of = series.and_then(|series| series.plan.as_ref());
     match (deck, series) {
         (_, Some(series)) if series.running() => {
-            let deals = of.map_or(0, |plan| plan.deals.len());
-            parts.push(kit.working("Playing", Some(&format!("{} of {deals} deals", series.played))));
+            let done = format!("{} of {} deals", series.played, series.deals);
+            parts.push(kit.working("Playing", Some(&done)));
             parts.push(way("Stop", STOP));
         }
         (None, _) | (_, None) => parts.push(quiet("Open a saved deck in the builder.")),
@@ -452,12 +568,7 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
     match name {
         PREPARE => begun(app, false),
         START => begun(app, true),
-        // It is over once its last deal is let go of, and says so.
-        STOP => app.with(|series: &mut PlaybookSeries, _| {
-            if let Some(runs) = &series.runs {
-                runs.stop();
-            }
-        }),
+        STOP => app.with(|series: &mut PlaybookSeries, _| series.stop()),
         USE => switch(app),
         _ => return false,
     }
@@ -519,7 +630,7 @@ mod tests {
             });
             let work = work.expect("begun");
             let mut dealt = 0;
-            let verdict = loop {
+            let (verdict, print) = loop {
                 match work.wait() {
                     Came::Found(Told::Dealt) => dealt += 1,
                     Came::Found(Told::Over(over)) => break over.expect("played").expect("a verdict"),
@@ -529,6 +640,7 @@ mod tests {
             assert_eq!((dealt, verdict.ahead + verdict.behind + verdict.even), (2, 2));
             let r = kept(Some(&root), "d").expect("read").expect("kept");
             assert_eq!((r.at, r.pass, r.in_use, &r.words), (77, verdict.pass, false, &verdict.words));
+            assert_eq!(r.print, print);
             assert_eq!(record::next(Some(&r), Some(&r.print)), tries + 1, "each run counts as one more try");
             let said = root.read("ai/brain/d/playbook-series.txt").expect("said");
             assert_eq!(String::from_utf8(said).expect("words"), format!("{}\n{}\n", verdict.words, plan.words));

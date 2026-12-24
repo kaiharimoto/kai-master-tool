@@ -145,8 +145,9 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 - **`duel_ladder` and `value_propose`** (`tools/ladder.rs`), held by `fixtures/tools/ladder.json` (`LadderToolScenes.kt`).
 - **The playbook's series** (`ai/playbook_series.rs`): planned, played by both and judged; its record is Kotlin's file. "Use it at
   the table" is real: the table's search is handed the checked lines (`duel/search_seat.rs`), and the switch comes off
-  when the deck changes. Not here: Heavy Swarm's declared run (`planFor`, `startDeclared`, `stopDeclared`), and a run on a
-  prior from a package of Ai's code, which no page of Kotlin's offers.
+  when the deck changes. Heavy Swarm's gates play theirs through it (`neue-app/src/brains.rs`, `Paired`): exactly the deals
+  declared, or none where the deck, its web or its playbook give others by now. Not here: a run on a prior from a package
+  of Ai's code (`rust-work/r62-book` has `Library::ran`), which no page of Kotlin's offers.
 - **Agents together against one** (`neue-ai/src/crew_trial.rs`): it ends with the dialog, as Kotlin's does, and is kept nowhere.
 - **Other than Kotlin**: a series' record that is there and does not read is left as it is and nothing is played over it; a
   plan belongs to the deck it was made for.
