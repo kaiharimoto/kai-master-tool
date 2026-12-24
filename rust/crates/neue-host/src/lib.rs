@@ -133,8 +133,6 @@ struct Other {
     laid: Option<Laid>,
     ground: WindowGround,
     redraw: bool,
-    /// Whether nobody can see it: one may be covered while the other is looked at.
-    hidden: bool,
     companion: Option<Companion>,
     pressed: Option<String>,
     shown: Option<i64>,
@@ -262,7 +260,6 @@ impl Host {
         std::mem::swap(&mut self.laid, &mut other.laid);
         std::mem::swap(&mut self.ground, &mut other.ground);
         std::mem::swap(&mut self.redraw, &mut other.redraw);
-        std::mem::swap(&mut self.hidden, &mut other.hidden);
         std::mem::swap(&mut self.companion, &mut other.companion);
         std::mem::swap(&mut self.pressed, &mut other.pressed);
         std::mem::swap(&mut self.shown, &mut other.shown);
@@ -293,7 +290,6 @@ impl Host {
                     laid: None,
                     ground: WindowGround::default(),
                     redraw: true,
-                    hidden: false,
                     companion: None,
                     pressed: None,
                     shown: None,
