@@ -7,7 +7,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use common::mapper::{
-    DECK, KNIGHT, LAMP, SCOUT, WARD, WRITTEN, app, folder, mapper, on, opened, over, over_with, said, until,
+    DECK, KNIGHT, LAMP, SCOUT, WARD, WRITTEN, app, asked, asking, came, folder, mapper, on, opened, over, over_with,
+    said, until,
 };
 use common::window::Window;
 use neue_core::duel::effects::fx_ref;
@@ -564,4 +565,65 @@ fn a_set_taken_out_leaves_the_one_on_show() {
     // With no deck open there is nowhere to keep one.
     on(&mut w, |m, app, _| m.open(app, None));
     assert!(!on(&mut w, |m, _, _| m.put_set(&ward) || m.remove_set(&lamp.key()) || m.save_preset("Mine")));
+}
+
+/// The builder on another deck, with nothing kept of its boards, while a run goes on.
+fn another_deck(w: &mut Window) {
+    until(w, "a run under way", |w| mapper(w).running().is_some());
+    app(w).builder.deck_id = Some("another".into());
+    on(w, |m, app, _| m.open(app, Some("another")));
+}
+
+/// A run's answer is of the deck it was asked about, whichever is open when it ends; and one that could not be kept says so.
+#[test]
+fn a_run_is_told_of_its_own_deck() {
+    let mut w = desk();
+    let waiting = asking(&mut w, "mapper_map", r#"{"hands":8,"seed":3}"#);
+    another_deck(&mut w);
+    let (refused, said) = came(&mut w, "mapper_map", &waiting);
+    assert!(!refused && said.starts_with("Dealt 8 hands"), "{said}");
+    until(&mut w, "the other deck's files", |w| mapper(w).loaded());
+    assert!(mapper(&w).side().run.is_none(), "the other deck was not mapped");
+    let mut w = desk();
+    let waiting = asking(&mut w, "mapper_map", r#"{"hands":8}"#);
+    until(&mut w, "a run under way", |w| mapper(w).running().is_some());
+    std::fs::create_dir_all(folder(&w)).expect("a folder");
+    std::fs::write(folder(&w).join(FIRST), "not a library").expect("spoiled");
+    let (refused, said) = came(&mut w, "mapper_map", &waiting);
+    assert!(!refused && said.starts_with("Dealt 8 hands") && said.contains("could not be kept"), "{said}");
+}
+
+/// What a set left standing is the deck's it was held against.
+#[test]
+fn a_stress_test_is_shown_with_its_own_deck() {
+    let mut w = desk();
+    starters(&mut w);
+    let set = StressSet::new(vec![WARD]);
+    let boards: Vec<String> = mapper(&w).ordered().iter().map(|r| r.entry.key.clone()).collect();
+    assert!(on(&mut w, |m, app, deck| m.start_stress(app, deck, &set, &boards)), "{}", said(&w));
+    another_deck(&mut w);
+    over_with(&mut w);
+    assert!(mapper(&w).stress_report(&set.key()).is_none());
+    let mut w = desk();
+    starters(&mut w);
+    let name = fx_ref::cards().iter().find(|c| c.id.0 == WARD).expect("a card").name.clone();
+    let waiting = asking(&mut w, "mapper_stress", &format!(r#"{{"cards":["{name}"]}}"#));
+    another_deck(&mut w);
+    let (refused, said) = came(&mut w, "mapper_stress", &waiting);
+    assert!(refused && said.starts_with("Another deck was opened while it ran"), "{said}");
+}
+
+/// Lines are not checked while the Mapper runs: both would take every core.
+#[test]
+fn no_line_is_checked_while_the_mapper_runs() {
+    let mut w = desk();
+    let waiting = asking(&mut w, "mapper_map", r#"{"hands":20}"#);
+    until(&mut w, "a run under way", |w| mapper(w).running().is_some());
+    let (refused, said) = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
+    let busy =
+        "The Mapper is busy on page 10 (mapping dealt hands): check the lines once it is done, or the person stops it.";
+    assert_eq!((refused, said.as_str()), (true, busy));
+    on(&mut w, |m, _, _| m.stop());
+    came(&mut w, "mapper_map", &waiting);
+    assert_ne!(asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#).1, busy);
 }

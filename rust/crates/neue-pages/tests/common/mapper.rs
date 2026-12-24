@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use neue_core::ai::chat::ToolUse;
 use neue_core::duel::effects::fx_codec::FxCodec;
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
@@ -29,6 +30,7 @@ use neue_core::duel::mapper::training_export;
 use neue_core::duel::matches::series::match_series::{SeriesGame, SeriesMatch};
 use neue_core::duel::matches::series::series_compare::{OpponentRun, SeriesCoverage, SeriesRun};
 use neue_core::duel::search::ladder::bench;
+use neue_core::json::Element;
 use neue_core::kotlinx::{Map, constant};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -43,6 +45,7 @@ use neue_pages::mapper::training::{Training, train_over};
 use neue_pages::mapper::{Mappers, Show, Side, Tab};
 use neue_pages::pages;
 use neue_pages::shell::{App, PageId};
+use neue_pages::tools::{Caller, Host, Waiting};
 
 use super::decks::{Shot, folder_of};
 use super::window::Window;
@@ -112,6 +115,34 @@ pub fn until(w: &mut Window, what: &str, done: impl Fn(&Window) -> bool) {
         w.hands.dispatch(Input::Tick);
     }
     w.hands.lay_out();
+}
+
+/// A tool of Ai's called, and what it came to: whether it was refused, and its words.
+pub fn asked(w: &mut Window, name: &str, input: &str) -> (bool, String) {
+    let waiting = asking(w, name, input);
+    came(w, name, &waiting)
+}
+
+/// A tool of Ai's called, everything it may do allowed.
+pub fn asking(w: &mut Window, name: &str, input: &str) -> Waiting {
+    let Ok(Element::Object(input)) = neue_core::json::parse(input) else { panic!("{input}") };
+    let made = ToolUse { id: "call".into(), name: name.into(), input, extra: None, extra_from: String::new() };
+    app(w).update_settings(|s| (s.ai.tiers.write, s.ai.tiers.outward) = ("allow".into(), "allow".into()));
+    app(w).with(|h: &mut Host, _| h.calls()).ask(made, Caller::default)
+}
+
+/// What it came to.
+pub fn came(w: &mut Window, name: &str, waiting: &Waiting) -> (bool, String) {
+    let came = std::cell::RefCell::new(None);
+    until(w, name, |_| {
+        let mut came = came.borrow_mut();
+        if came.is_none() {
+            *came = waiting.now();
+        }
+        came.is_some()
+    });
+    let result = came.into_inner().expect("an answer");
+    (result.is_error, result.content)
 }
 
 /// The deck's files read.

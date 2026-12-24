@@ -627,6 +627,11 @@ impl Mappers {
         self.compared = None;
     }
 
+    /// What runs now, in words.
+    pub(crate) fn at_work(&self) -> Option<&'static str> {
+        self.running.as_ref().map(|running| running.kind.words())
+    }
+
     fn already(&mut self) -> bool {
         if let Some(running) = &self.running {
             self.said = Some(format!("{} already.", running.kind.words()));
@@ -874,7 +879,9 @@ impl Mappers {
             Doing::Progress(p) => self.progress = Some(p),
             Doing::Made(made) => self.took_made(*made),
             Doing::Stressed(set, report) => {
-                if let Some(first) = self.running.as_ref().map(|r| r.first) {
+                // Another deck may have been opened since: what is shown of this one is with it.
+                let ours = self.running.as_ref().filter(|r| self.deck_id.as_deref() == Some(&*r.deck_id));
+                if let Some(first) = ours.map(|r| r.first) {
                     self.stressed.insert((set, first), *report);
                 }
             }

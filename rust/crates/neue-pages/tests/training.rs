@@ -11,9 +11,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::mapper::{DECK, SCOUT, WARD, WRITTEN, app, mapper, never, on, opened, over, over_with, says, until};
+use common::mapper::{DECK, SCOUT, WARD, WRITTEN, app, asked, mapper, never, on, opened, over, over_with, says, until};
 use common::window::Window;
-use neue_core::ai::chat::ToolUse;
 use neue_core::duel::mapper::train::gate_set::Stop;
 use neue_core::duel::mapper::train::hardware_plan::HardwareProbe;
 use neue_core::duel::mapper::train::net_prior::{NetBatch, NetOut, PriorNet};
@@ -22,14 +21,12 @@ use neue_core::duel::mapper::train::train_loop::{self, Exported, TrainHelper, Tr
 use neue_core::duel::mapper::train::trainer::{Found, Trainer};
 use neue_core::duel::mapper::train::trainer_link::{Done, Step, TrainEvent};
 use neue_core::duel::mapper::training_export;
-use neue_core::json::Element;
 use neue_core::sync::sha256;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::effects::goldfish_deck;
 use neue_pages::mapper::training::{Training, train_over};
 use neue_pages::shell::PageId;
-use neue_pages::tools::{Caller, Host};
 use neue_profile::DataRoot;
 
 /// What the test's trainer is to do, and what it was asked.
@@ -597,23 +594,6 @@ fn where_nothing_trains_there_is_no_tab() {
 
 // ---- Ai's hands on it --------------------------------------------------------------------------------------------------
 
-/// A tool of Ai's called, and what it came to: whether it was refused, and its words.
-fn asked(w: &mut Window, name: &str, input: &str) -> (bool, String) {
-    let Ok(Element::Object(input)) = neue_core::json::parse(input) else { panic!("{input}") };
-    let made = ToolUse { id: "call".into(), name: name.into(), input, extra: None, extra_from: String::new() };
-    let waiting = app(w).with(|h: &mut Host, _| h.calls()).ask(made, Caller::default);
-    let came = std::cell::RefCell::new(None);
-    until(w, name, |_| {
-        let mut came = came.borrow_mut();
-        if came.is_none() {
-            *came = waiting.now();
-        }
-        came.is_some()
-    });
-    let result = came.into_inner().expect("an answer");
-    (result.is_error, result.content)
-}
-
 /// `AiTrain.kt` over a round: it looks for a Python itself, is told of the round as it runs, pauses it, goes on with it, and has
 /// the gate judge a network that waited, with nobody having opened the tab.
 #[test]
@@ -622,10 +602,7 @@ fn ai_starts_follows_and_pauses_a_round() {
     made.0.slow.store(true, Ordering::SeqCst);
     let mut w = over(Form::Desk, (1920, 1600), 1.0, PageId::Builder, &WRITTEN);
     train_over(app(&mut w), Arc::new(made.clone()));
-    app(&mut w).update_settings(|s| {
-        s.mapper_train.on = true;
-        (s.ai.tiers.write, s.ai.tiers.outward) = ("allow".into(), "allow".into());
-    });
+    app(&mut w).update_settings(|s| s.mapper_train.on = true);
     small(&mut w);
     let (refused, said) = asked(&mut w, "train_start", "{}");
     assert!(!refused && said.starts_with("Started (or carried on) a round on "), "{said}");
