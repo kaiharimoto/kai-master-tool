@@ -271,7 +271,11 @@ fn a_campaign_that_ended_since_is_put_back_paused() {
     let line = |n: i32, kind: &str| format!("{{\"n\":{n},\"at\":{n},\"kind\":\"{kind}\"}}\n");
     home(folder);
     // The last line cut off, as a crash leaves it.
-    put(folder, log, format!("{}{}", line(1, kinds::MADE), line(2, kinds::CYCLE_BEGAN).trim_end()).as_bytes());
+    put(
+        folder,
+        log,
+        format!("{}{}", line(1, kinds::MADE), neue_core::kotlin::trim_end(&line(2, kinds::CYCLE_BEGAN))).as_bytes(),
+    );
     let root = DataRoot::open_taken_at(folder).expect("the folder");
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(_))));
     root.write("backups/last-version.txt", b"2.0.0").expect("used here");
