@@ -4,10 +4,8 @@
 //!
 //! An event the library has no name for is passed over; one it knows with something in it that it does not fails the
 //! answer, in the library's words. So does a stream that ends before its message does.
-//!
-//! Two faults of Kotlin's are not followed, each until it is mended there too ([`AnthropicStream::as_kotlin`], which the
-//! lane asks for): an error in the middle of a stream is what it says it is and not an answer of 200 (B631); and an answer
-//! another model took over (a `fallback` block), or that holds a block of no known name, is read ([`taken_over`], B632).
+//! An error in the middle of a stream is what it says it is, and not an answer of 200 ([`anthropic_models::status`]); an
+//! answer another model took over is read by [`fallback_blocks`], and a block of no known name is let go of.
 //!
 //! Parity lane: `anthropic-stream`.
 
@@ -15,12 +13,14 @@ use std::collections::BTreeMap;
 
 use super::anthropic;
 use super::anthropic_blocks::{self, Which};
+use super::anthropic_models;
+use super::fallback_blocks;
 use super::jackson::{self, Unread};
 use super::unreachable::{self, Fault};
 use crate::ai::advisor::{self, Iteration};
 use crate::ai::agent_loop::BackendEvent;
 use crate::ai::chat::{ChatTurn, Opaque, Part, Role, StopReason, ToolUse, Usage};
-use crate::json::{Element, Object};
+use crate::json::{self, Element, Object};
 
 /// `ADVISOR_LINE`: what the chat says when Ai consulted its advisor.
 const ADVISOR_LINE: &str = "Consulted its advisor";
@@ -93,13 +93,15 @@ pub fn said(why: &Wrong) -> String {
 #[must_use]
 pub fn failed(why: &Wrong, model: &str) -> BackendEvent {
     let (message, auth, retryable) = match why {
-        Wrong::Service(status, _) => {
-            let said = said(why);
+        Wrong::Service(status, body) => {
+            let error = body.as_ref().and_then(Element::as_object).and_then(|o| o.get("error"));
+            let status = anthropic_models::status(*status, error.map_or("", anthropic_blocks::kind));
+            let said = said(&Wrong::Service(status, body.clone()));
             match status {
                 401 => (format!("Anthropic did not accept the key: {said}"), true, false),
                 403 => (format!("The key cannot use {model}: {said}"), true, false),
                 429 => ("Anthropic is rate-limiting this key; try again in a moment.".to_string(), false, true),
-                _ => (format!("Anthropic answered {status}: {said}"), false, *status >= 500),
+                _ => (format!("Anthropic answered {status}: {said}"), false, status >= 500),
             }
         }
         Wrong::Thrown(t) if unreachable::is_network(t) => {
@@ -258,7 +260,6 @@ pub struct AnthropicStream {
     data: Vec<String>,
     message: Message,
     last_block: i64,
-    as_kotlin: bool,
 }
 
 impl AnthropicStream {
@@ -272,15 +273,7 @@ impl AnthropicStream {
             data: Vec::new(),
             message: Message::default(),
             last_block: -1,
-            as_kotlin: false,
         }
-    }
-
-    /// The same, with Kotlin's faults B631 and B632: what the lane holds until they are mended there.
-    #[must_use]
-    pub fn as_kotlin(mut self) -> Self {
-        self.as_kotlin = true;
-        self
     }
 
     /// One line without its end: what it brings.
@@ -302,11 +295,7 @@ impl AnthropicStream {
         }
         let data = std::mem::take(&mut self.data).join("\n");
         match self.event.take().as_deref() {
-            Some("error") => {
-                let said = jackson::read(&data).ok().flatten().map(|(value, _)| value);
-                let status = if self.as_kotlin { 200 } else { status_of(said.as_ref()) };
-                Err(Wrong::Service(status, said))
-            }
+            Some("error") => Err(Wrong::Service(200, jackson::read(&data).ok().flatten().map(|(value, _)| value))),
             Some(name) if NAMED.contains(&name) => self.event(&data),
             _ => Ok(Vec::new()),
         }
@@ -326,12 +315,13 @@ impl AnthropicStream {
         self.message.accumulate(self.which, &value)?;
         if let Some(begun) = value.as_object().and_then(|o| o.get("content_block"))
             && anthropic_blocks::kind(&value) == "content_block_start"
-            && self.takeover(begun)
+            && self.which == Which::Beta
+            && anthropic_blocks::kind(begun) == fallback_blocks::TYPE
         {
             // It names the model that served what follows.
             let to = required(begun.as_object(), ("to", Element::as_object))?;
-            let model = required(Some(to), ("model", words))?.to_string();
-            self.message.begun()?.put("model", Element::string(model));
+            let model = required(Some(to), ("model", Some))?.clone();
+            self.message.begun()?.put("model", model);
         }
         if anthropic_blocks::kind(&value) != "content_block_delta" {
             return Ok(Vec::new());
@@ -360,13 +350,20 @@ impl AnthropicStream {
         Ok(out)
     }
 
-    fn named(&self, block: &Element) -> bool {
-        !anthropic_blocks::known(self.which, block).is_empty()
-    }
-
-    /// Whether this block marks where another model took over: Kotlin reads the mark on the advisor's wire alone.
-    fn takeover(&self, block: &Element) -> bool {
-        anthropic_blocks::kind(block) == "fallback" && (self.which == Which::Beta || !self.as_kotlin)
+    /// `goingBack(block)`: one of its blocks as the next request sends it back. The library has no name for a `fallback`
+    /// block on the plain wire; any other it does not know is let go of: an empty one.
+    fn going_back(&self, block: &Element) -> Object {
+        let is = |b: &Element| anthropic_blocks::kind(b) == fallback_blocks::TYPE;
+        let sent = match anthropic_blocks::to_param(self.which, block) {
+            Ok(sent) => sent,
+            Err(_) if is(block) => block.clone(),
+            Err(_) => return Object::default(),
+        };
+        match sent {
+            Element::Object(sent) if is(block) => fallback_blocks::plain(&sent),
+            Element::Object(sent) => sent,
+            _ => Object::default(),
+        }
     }
 
     /// The answer's end: what is told then, its last the turn or why there is none.
@@ -383,18 +380,17 @@ impl AnthropicStream {
         let Some(begun) = begun else {
             return Err(thrown("IllegalStateException", "'message_stop' event not yet received."));
         };
-        let mut blocks: Vec<&Element> = self.message.blocks.values().map(|b| &b.value).collect();
-        if !self.as_kotlin {
-            // One that has no name here cannot be sent back, and the answer is not lost for it.
-            blocks = taken_over(&blocks).into_iter().filter(|b| self.takeover(b) || self.named(b)).collect();
-        }
+        let mut content: Vec<Object> = self.message.blocks.values().map(|b| self.going_back(&b.value)).collect();
+        let took_over = fallback_blocks::last(&content);
+        let served = fallback_blocks::served_by(&content).map(str::to_string);
         let mut parts = Vec::new();
-        for block in blocks.iter().copied() {
+        for (at, block) in self.message.blocks.values().map(|b| &b.value).enumerate() {
             let object = block.as_object();
             match anthropic_blocks::known(self.which, block) {
                 "text" => parts.push(Part::of_text(required(object, ("text", words))?)),
                 "server_tool_use" => out.push(self.tool_seen(object)?),
-                "tool_use" => parts.push(Part::ToolUse(ToolUse {
+                // What another model took over from is not run.
+                "tool_use" if took_over.is_none_or(|last| at > last) => parts.push(Part::ToolUse(ToolUse {
                     input: object
                         .and_then(|o| o.get("input"))
                         .and_then(Element::as_object)
@@ -408,11 +404,11 @@ impl AnthropicStream {
                 _ => {}
             }
         }
-        let on = |b: &Element| if self.takeover(b) { Which::Beta } else { self.which };
-        let kept: Result<Vec<_>, _> = blocks.iter().map(|b| anthropic_blocks::to_param(on(b), b)).collect();
+        content.retain(|b| !b.is_empty());
+        let kept = fallback_blocks::sent_back(content).into_iter().map(Element::Object).collect();
         parts.push(Part::Opaque(Opaque {
             provider: if self.which == Which::Beta { advisor::PROVIDER } else { anthropic::PROVIDER }.to_string(),
-            json: jackson::write(&Element::Array(kept.map_err(invalid)?)),
+            json: json::to_text(&Element::Array(kept)),
         }));
         let reason = word(Some(begun), "stop_reason")?.unwrap_or("end_turn");
         if reason == "model_context_window_exceeded"
@@ -433,7 +429,9 @@ impl AnthropicStream {
             turn: Some(ChatTurn::new(Role::Assistant, parts, at)),
             usage: Some(self.usage()?),
             text: String::new(),
-            served: optional(Some(begun), ("model", words)).ok().flatten().unwrap_or_default().to_string(),
+            served: served.unwrap_or_else(|| {
+                optional(Some(begun), ("model", words)).ok().flatten().unwrap_or_default().to_string()
+            }),
         })
     }
 
@@ -583,45 +581,6 @@ impl Message {
         self.blocks.insert(index, Block { value: value.clone(), words: None, input: None });
         Ok(())
     }
-}
-
-/// The status an error in the middle of a stream would have had at its start, by the kind it says it is.
-fn status_of(said: Option<&Element>) -> u16 {
-    let error = said.and_then(Element::as_object).and_then(|o| o.get("error"));
-    match error.map_or("", anthropic_blocks::kind) {
-        "invalid_request_error" => 400,
-        "authentication_error" => 401,
-        "billing_error" => 402,
-        "permission_error" => 403,
-        "not_found_error" => 404,
-        "request_too_large" => 413,
-        "rate_limit_error" => 429,
-        "api_error" => 500,
-        "timeout_error" => 504,
-        "overloaded_error" => 529,
-        _ => 200,
-    }
-}
-
-/// What of an answer is the answer when another model took over in the middle of it, by the table of
-/// <https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/responses> ("Send the
-/// turn back"): before the last `fallback` the words stay, and every such block in its place, and a search on Anthropic's
-/// side with what it found; a call that model did not make is not run, and no thought of the one that declined is sent back.
-fn taken_over<'a>(blocks: &[&'a Element]) -> Vec<&'a Element> {
-    let field = |b: &Element, name: &str| b.as_object().and_then(|o| o.get(name)).cloned();
-    let last = blocks.iter().rposition(|b| anthropic_blocks::kind(b) == "fallback").unwrap_or(0);
-    let (before, after) = blocks.split_at(last);
-    let stays = |b: &&&Element| match (anthropic_blocks::kind(b), field(b, "id"), field(b, "tool_use_id")) {
-        ("text" | "fallback", ..) => true,
-        ("server_tool_use", Some(id), _) => before.iter().any(|r| field(r, "tool_use_id").as_ref() == Some(&id)),
-        (_, _, Some(of)) => {
-            let call =
-                |c: &&Element| anthropic_blocks::kind(c) == "server_tool_use" && field(c, "id").as_ref() == Some(&of);
-            before.iter().any(call)
-        }
-        _ => false,
-    };
-    before.iter().filter(stays).chain(after).copied().collect()
 }
 
 fn not_started(index: i64) -> Wrong {

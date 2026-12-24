@@ -197,7 +197,7 @@ pub(crate) fn notes(kit: &Kit, app: &App, name: &str, (said, caret): (&str, Opti
         inside.push(kit.nu_text(placeholder, Role::Text, kit.colors.quiet, Some(2), TextAlign::Left));
     }
     let scroll = format!("scroll:{name}");
-    let line = (20.0 * kit.sp()).round() as i32;
+    let line = (20.0 * kit.sp(Role::Text)).round() as i32;
     // A note with nothing in it is a line tall, where a field of one line is a pixel more (`Words::tall`).
     let tall = said.is_empty().then_some(Modifier::Height(line));
     let read = [Modifier::FillMaxWidth, Modifier::Editable(said.to_string()), Modifier::Silent];

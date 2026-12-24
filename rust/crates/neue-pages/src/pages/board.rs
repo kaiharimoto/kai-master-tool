@@ -259,7 +259,7 @@ impl<'a> Drawing<'a> {
 
     /// The room over the Main Deck for its groups' names: a Label's line, in dp.
     fn tab(&self, layout: &PieceLayout) -> f32 {
-        let line = tokens().types.label.line_height as f32 * self.on.kit.text_scale;
+        let line = self.on.kit.letters(tokens().types.label.line_height as f32);
         if self.groups.is_some() && layout.pieces() > 1 { line.max(15.0) } else { 0.0 }
     }
 
@@ -340,7 +340,7 @@ impl<'a> Drawing<'a> {
             over.push(faces::noted(kit, known));
         }
         if marked {
-            over.push(faces::footed(kit, if into { "In" } else { "Out" }, into));
+            over.push(faces::footed(kit, if into { "In" } else { "Out" }, into, width));
         }
         let caption = match (marked, into) {
             (true, _) => "Take back",

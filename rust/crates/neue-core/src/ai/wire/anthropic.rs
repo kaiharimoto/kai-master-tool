@@ -6,9 +6,9 @@
 //!
 //! Parity lane: `anthropic-request`.
 
-use super::anthropic_blocks;
+use super::anthropic_blocks::{self, Which};
 use super::anthropic_models::{self, TooLarge};
-use super::{jackson, open_ai_chat};
+use super::{fallback_blocks, jackson, open_ai_chat};
 use crate::ai::advisor;
 use crate::ai::agent_loop::TurnRequest;
 use crate::ai::chat::{ChatTurn, Part, Role};
@@ -89,9 +89,7 @@ pub fn request(request: &TurnRequest, base: Option<&str>) -> Result<Request, Too
     let fallbacks = anthropic_models::fallbacks(model);
     let mut body = Object::default();
     body.push("max_tokens", Element::literal(anthropic_models::max_tokens(model)?.to_string()));
-    let messages = messages(&request.history, request.advisor.is_some());
-    let marked = messages.iter().any(took_over);
-    body.push("messages", Element::Array(messages));
+    body.push("messages", Element::Array(messages(&request.history, request.advisor.is_some())));
     body.push("model", s(model));
     body.push("cache_control", cached());
     if let Some(effort) = anthropic_models::effort(model, &request.effort)? {
@@ -115,8 +113,7 @@ pub fn request(request: &TurnRequest, base: Option<&str>) -> Result<Request, Too
     if !tools.is_empty() {
         body.push("tools", Element::Array(tools));
     }
-    // A turn that says where another model took over is accepted with the flag alone, whatever is asked for now.
-    if fallbacks || marked {
+    if fallback_beta(model, &request.history) {
         betas.push(anthropic_models::FALLBACK_BETA);
     }
     if fallbacks {
@@ -162,10 +159,11 @@ fn messages(history: &[ChatTurn], advised: bool) -> Vec<Element> {
     out.into_iter().map(|(role, blocks)| obj([("content", Element::Array(blocks)), ("role", s(said(role)))])).collect()
 }
 
-/// Whether a message holds the mark of another model's taking over.
-fn took_over(message: &Element) -> bool {
-    let blocks = message.as_object().and_then(|m| m.get("content"));
-    matches!(blocks, Some(Element::Array(blocks)) if blocks.iter().any(|b| anthropic_blocks::kind(b) == "fallback"))
+/// `fallbackBeta(model, history)`: whether the request goes under the flag of another model taking over: it asks for it, or
+/// sends back a turn where one did.
+fn fallback_beta(model: &str, history: &[ChatTurn]) -> bool {
+    let holds = |p: &Part| matches!(p, Part::Opaque(o) if fallback_blocks::holds(&o.json));
+    anthropic_models::fallbacks(model) || history.iter().any(|t| t.parts.iter().any(holds))
 }
 
 /// The blocks a turn kept of `provider`'s, as they came: the first it holds.
@@ -176,10 +174,17 @@ fn kept<'a>(turn: &'a ChatTurn, provider: &str) -> Option<&'a str> {
     })
 }
 
+fn again(which: Which, mut blocks: Vec<Element>) -> Vec<Element> {
+    for block in &mut blocks {
+        anthropic_blocks::sent_again(which, block);
+    }
+    blocks
+}
+
 fn advised_blocks(turn: &ChatTurn) -> Vec<Element> {
     let whole = kept(turn, advisor::PROVIDER).or_else(|| kept(turn, PROVIDER));
     match whole.map(jackson::read) {
-        Some(Ok(Some((Element::Array(blocks), _)))) => blocks,
+        Some(Ok(Some((Element::Array(blocks), _)))) => again(Which::Beta, blocks),
         _ => blocks(turn),
     }
 }
@@ -196,7 +201,7 @@ pub fn blocks(turn: &ChatTurn) -> Vec<Element> {
             Err(_) => None,
         };
         if let Some(whole) = whole.filter(|w| !w.contains(&Element::Null)) {
-            return whole;
+            return again(Which::Plain, whole);
         }
     }
     let text = |words: &str| obj([("text", s(words)), ("type", s("text"))]);

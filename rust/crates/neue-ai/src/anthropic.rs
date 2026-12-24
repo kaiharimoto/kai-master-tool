@@ -219,3 +219,16 @@ impl ModelBackend for AnthropicBackend {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// This wire waits longer than any other, as Kotlin's client is told to.
+    #[test]
+    fn a_request_may_take_a_quarter_of_an_hour() {
+        let backend = AnthropicBackend::new("made-up", None, Stop::new(), Box::new(|| 0));
+        let ask = backend.ask("https://example.org", "application/json");
+        assert_eq!((ask.silence.as_secs(), ask.whole.as_secs()), (900, 900));
+    }
+}

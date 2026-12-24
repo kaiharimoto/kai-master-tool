@@ -467,7 +467,7 @@ internal suspend fun AiState.brainRead(deck: String): BrainRead? {
     // The playbook as stored, not the table's view, which lets checks on another version of the deck go: here they are
     // stale, the one state that says "worth checking again" (W.1's review). Its prints only when the deck as it stands is
     // known (the builder's, saved); else no claim either way.
-    val book = PlaybookCodec.read(files.read(PlaybookPaths.of(deck)), deck) ?: return null
+    val book = playbookStored(deck) ?: return null
     val b = h.builder
     val prints = if (deck == b.deckId && !b.dirty && b.deck.main.isNotEmpty()) setOf(Ledger.fingerprint(b.deck, b.index::byId), Ledger.fingerprintV1(b.deck)) else emptySet()
     val fx = h.effects
@@ -477,6 +477,7 @@ internal suspend fun AiState.brainRead(deck: String): BrainRead? {
     val guideText = files.read(AiMemory.path(MemoryKind.GUIDE, deck))
     val ledgerText = files.read(Ledger.path(deck))
     val checksText = files.read(BrainChecks.path(deck))
+    if (listOf(AiMemory.path(MemoryKind.GUIDE, deck), Ledger.path(deck), BrainChecks.path(deck)).any(files::unreadable)) return null
     val kit = GoldfishKit(trust) { code -> index.byId(CardId(code)) }
     // A check through a script a crew asked for (O.4e), not yet played by the person: said as Ai's script, never checked. The
     // effects' state read here, where it lives.

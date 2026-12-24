@@ -7,24 +7,24 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | One gate for R7.8b (`b0c8d534f`) and R7.11 (`953c83eed`), then R7.11's last commits (`eb02740c3`), then R7.10c | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer A | R7.8b, R7.11 and R7.9a's 68 pictures, gated at `05a391a8e`; settles them on the lead's newest, then R7.11's last commits (`eb02740c3`), then R7.10c | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
 | Reviewer C | R7.10b with B643's mend, then R7.5, then R6.7c after critic A | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
 | Reviewer B | R6.7b whole, then R7.8e (`621cc527`), then the Kotlin mends of Ai's hunter and two of the platform's | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
 | Builder | R7.9a (merged), the tools' groups from the end of the table; now the browser a study reads with | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | R6.7b at `ef8ecea42`, being merged with the lead's branch for reviewer B; then R6.7d, crews, schedules, Sleep and Heavy Swarm | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | R6.7f, the phone remote (joined for the next batch from `877fdd0aa`); the Lounge's door for it at `39e4e8371`; now the page a phone follows the desk with | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
-| Builder | R6.7c every tool Ai has, answered: read to `9751d7518`, two mends to come | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
+| Builder | R6.7b, merged at `f97ea20fb` for reviewer B; now R6.7d: crews, schedules and Sleep are in, Heavy Swarm written | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | R6.7f, the phone remote (merged); the page a phone follows the desk with and Android's following of it, at `fd8c26095` and one commit more, a second read to come | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | R6.7c every tool Ai has, answered: five of critic A's six musts to mend, a panic first | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
 | Builder | R7.11 (`eb02740c3`), with reviewer A; now R7.8d, the speech models, seminar and talk mode | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
 | Builder | R7.3e (merged); R7.5, the Mapper's page, its mends for reviewer C | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
-| Builder | R7.14 (joined for the next batch); R6.8b's first four pieces at `6342a1450`, passed by critic A; now the rest of R6.8b | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
+| Builder | R7.14 and R6.8b's first four pieces (merged, the last at `704bef4bf`); now the rest of R6.8b | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
 | Builder | R7.8e at `621cc527`, with reviewer B; now R7.3f | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | R7.6b (merged); R7.6c, Ai in its World, read by the session that tests practising | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder | R7.13 (merged); R7.8b, with reviewer A; now R7.8c | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Builder | R7.6b (merged); R7.6c, Ai in its World, at `163391784`, read by the session that tests practising | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder | R7.13 (merged); R7.8b, passed; now R7.8c, read to `1a3e33223` with one must | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
 | Builder | R7.12 (passed) and R7.7b, Present's page (`e7d7cd706`), read by improve-a; now R7.7d, recording a take | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
 | Builder | R7.10c, the Lounge: its door's mends, B216 in Kotlin; then R6.7e | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
-| Bug hunter | The pages, B300 to B399: joined for the next batch at `07370db75`; now the World's desktop and the reader's suggestions | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
-| Bug hunter | Ai's harness, B400 to B499: joined for the next batch at `3faedafd`; now B426 to B429 in Kotlin | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
-| Bug hunter | Android, storage and performance, B500 to B599: joined for the next batch at `8de056f3e` | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
+| Bug hunter | The pages, B300 to B399: merged to `07370db75`; B324 mended in both apps, for critic A; now B326, then the reader's suggestions and tools | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
+| Bug hunter | Ai's harness, B400 to B499: merged to `3faedafd`; joins its Kotlin mends (B426 to B429) with the patch 1.3.3 | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
+| Bug hunter | Android, storage and performance, B500 to B599: merged to `8de056f3e`; B537 and B538 mended in Kotlin; reads the phone's following | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
 | improve-a | It reads R7.7b, Present's page, since reviews are behind | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
 | critic-a | Pair A, the critic; read R6.8b's first pieces, now R7.8c's finished screens, and R6.7c's mends when they come | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
 | Usability | Practising, and an event; now reads R7.6c | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |

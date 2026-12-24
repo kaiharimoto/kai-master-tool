@@ -57,3 +57,5 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
   the builder saves the deleted deck back, and two of `DeckGoneTest`'s tests fail (seen).
 - **Next:** what R6.7b and R6.7c bring next.
 - **Decided:** Kotlin's own faults are listed and copied, not mended, but for those the lead asked for.
+
+**24 December, 04:20 UTC: the patch line and the lead's branch, one tree.** Merged the patch line (b555d87a5) and the lead's branch (f0505c472). One way of reading a file that is to be changed is left: `AiFiles.readToChange`, `unreadable`, `putBack`, `write(…, whole = true)`, `UnreadableFile` and `AiState.orSaid`. Every place B523 mended goes through it, and `UnreadFileTest` is kept. Still to run on the merged tree when this was written: Kotlin's fixtures again, `:neue` whole, clippy, the touched lanes, `stale` and `coverage`.

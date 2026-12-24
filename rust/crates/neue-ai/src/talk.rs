@@ -31,6 +31,7 @@ use neue_core::kotlin;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 
+use crate::helper::Looking;
 use crate::talks::Talks;
 use crate::traces::{Traces, Tracing};
 
@@ -58,6 +59,9 @@ pub enum Work {
     /// The person's message, the conversation's last turn, answered.
     #[default]
     Answer,
+    /// The fact-check's correction asked for ([`crate::helper::kept`]). At the duel table it is a word to the player: it is
+    /// offered only the tools that look and talk, and any other is refused though it be called (the red team's R11).
+    Correction,
     /// `compactNow(focus)`: its start summarised now, all but the last few exchanges.
     Summary {
         /// What the summary must keep, in the person's words.
@@ -204,7 +208,7 @@ impl Talker {
         let talk = Talk {
             shared: shared.clone(),
             stop: begin.stop.clone(),
-            reads_queue: begin.work == Work::Answer && begin.model.takes_queue_mid_run(),
+            reads_queue: !matches!(begin.work, Work::Summary { .. }) && begin.model.takes_queue_mid_run(),
         };
         let running = Running { shared, stop: begin.stop.clone() };
         let run = thread::Builder::new().name("neue-ai-run".into()).spawn(move || running.all(begin));
@@ -523,14 +527,17 @@ impl Running {
     fn all(self, begin: Begin) {
         // Whether it was stopped is known by its end: nothing is told after a stop.
         let _ = match begin.work.clone() {
-            Work::Answer => self.answer(begin),
+            Work::Answer | Work::Correction => self.answer(begin),
             Work::Summary { focus } => self.compact(begin, focus.as_deref()),
         };
     }
 
     /// `respond(…)`'s job.
     fn answer(&self, begin: Begin) -> ControlFlow<()> {
-        let Begin { session, connection, prefs, mut model, tools, mut runner, desk, strength, rounds, .. } = begin;
+        let Begin { session, connection, prefs, mut model, tools, mut runner, desk, strength, rounds, work, .. } =
+            begin;
+        // A correction at the table looks and talks: it moves, peeks and watches nothing.
+        let words_only = work == Work::Correction && session.mode == chat::MODE_DUEL;
         let budget = if model.runs_own_loop() { 0 } else { window(&connection) };
         let (effort, steps) = pace(&session, &prefs, &connection, &strength, rounds);
         if budget > 0 {
@@ -554,11 +561,10 @@ impl Running {
             })?;
         }
         let ready = self.shared.heard().session.clone();
-        let mut request = TurnRequest::new(
-            &ready.system,
-            self.shared.talks.hydrated(ready.sent()),
-            offered(&tools, &session.mode, &prefs, &connection),
-        );
+        let words = ai_tools::duel_words();
+        let mut open = offered(&tools, &session.mode, &prefs, &connection);
+        open.retain(|t| !words_only || words.contains(&t.name));
+        let mut request = TurnRequest::new(&ready.system, self.shared.talks.hydrated(ready.sent()), open);
         request.model.clone_from(&connection.model);
         request.effort = effort;
         request.resume = ready.resume;
@@ -584,7 +590,15 @@ impl Running {
             ..AgentLoop::default()
         };
         let mut model = Unstopped { model: &mut *model, shared: &self.shared };
-        agent.run(&mut model, &mut *runner, &request, &mut |event| self.shared.event(event))
+        let mut emit = |event| self.shared.event(event);
+        if words_only {
+            let refusal = |_: &str| {
+                "A correction is a word to the player: it moves, peeks and watches nothing on the table.".into()
+            };
+            let mut runner = Looking { runner: &mut *runner, open: words, refusal: &refusal, heard: &mut |_, _| {} };
+            return agent.run(&mut model, &mut runner, &request, &mut emit);
+        }
+        agent.run(&mut model, &mut *runner, &request, &mut emit)
     }
 
     fn traced(&self, mode: &str, session: &str, connection: &AiConnection) -> ControlFlow<()> {

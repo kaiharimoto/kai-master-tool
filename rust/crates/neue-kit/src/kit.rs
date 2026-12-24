@@ -10,6 +10,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::fonts::Fonts;
 use crate::grounds::Ground;
 use crate::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
+use crate::letters;
 use crate::press::Press;
 use crate::text::{Caret, Raster, Words};
 use crate::tokens::{Colors, TypeRole, tokens};
@@ -43,6 +44,8 @@ pub struct Kit {
     pub touch: bool,
     /// How many times their size words are set (`Density.fontScale`): a tablet's are a little larger, and Settings' own.
     pub text_scale: f32,
+    /// Whether larger letters follow Android's table, where large ones grow less ([`letters`]), or are multiplied.
+    pub curved: bool,
 }
 
 /// The type role a piece of words is set in.
@@ -137,10 +140,21 @@ pub fn action_words(label: &str, opens: bool, goes: bool) -> String {
     words
 }
 
+/// The least of a menu's hint worth showing, in dp: under it there are two letters and an ellipsis.
+const HINT_LEAST: f32 = 40.0;
+
 impl Kit {
     /// The kit in a look, at a density, with Compose's raster settings for this system.
     pub fn new(fonts: Fonts, colors: Colors, density: f32) -> Self {
-        Kit { fonts, colors, density, raster: Raster::compose(), touch: false, text_scale: 1.0 }
+        Kit {
+            fonts,
+            colors,
+            density,
+            raster: Raster::compose(),
+            touch: false,
+            text_scale: 1.0,
+            curved: cfg!(target_os = "android"),
+        }
     }
 
     /// The same kit for a finger, or for a mouse.
@@ -157,9 +171,30 @@ impl Kit {
         self
     }
 
-    /// Pixels an sp: what words are set at.
-    pub fn sp(&self) -> f32 {
-        self.density * self.text_scale
+    /// The same kit with its letters no larger than lets `words`, each in Label, stand side by side in `room` pixels: a place
+    /// that cannot grow is better read small than cut (`fittedLetters`); never under `least` of the kit's own size.
+    #[must_use]
+    pub fn fitted(&self, words: &[&str], room: i32, least: f32) -> Self {
+        let wide: i32 = words.iter().map(|w| self.width_of(w, Role::Label)).sum();
+        if wide <= room {
+            return self.clone();
+        }
+        let asked = self.text_scale;
+        self.clone().with_text((asked * room as f32 / wide as f32).clamp(least.min(asked), asked))
+    }
+
+    /// `sp` in dp, as letters are now (`TextUnit.toDp`).
+    pub fn letters(&self, sp: f32) -> f32 {
+        if self.curved { letters::dp(sp, self.text_scale) } else { sp * self.text_scale }
+    }
+
+    /// Pixels an sp for words in `role`: a line's height keeps its share of its letters'.
+    pub fn sp(&self, role: Role) -> f32 {
+        if !self.curved {
+            return self.density * self.text_scale;
+        }
+        let size = role.of().size;
+        self.density * self.letters(size) / size
     }
 
     /// A length in dp as whole pixels, as `Dp.roundToPx`.
@@ -194,7 +229,7 @@ impl Kit {
             fonts: self.fonts.clone(),
             role: role.of().clone(),
             colour,
-            density: self.sp(),
+            density: self.sp(role),
             raster: self.raster,
             text: text.to_string(),
             align,
@@ -214,7 +249,7 @@ impl Kit {
             fonts: self.fonts.clone(),
             role: role.of().clone(),
             colour: self.colors.ink,
-            density: self.sp(),
+            density: self.sp(role),
             raster: self.raster,
             text: text.to_string(),
             align: TextAlign::Left,
@@ -536,14 +571,36 @@ impl Kit {
     pub fn menu_row(&self, entry: &MenuEntry) -> Node {
         let role = if entry.chosen { Role::TextMedium } else { Role::Text };
         let colour = if entry.disabled { self.colors.quiet } else { self.colors.ink };
-        let mut children = vec![self.nu_text(&entry.label, role, colour, Some(1), TextAlign::Left).weighted(1.0, true)];
-        if let Some(hint) = &entry.hint {
-            children.push(self.label(hint, true));
-        }
-        Node::row(self.px(16.0), Bias::CENTER, children)
-            .with(Modifier::FillMaxWidth)
-            .with(Modifier::HeightIn(self.line(), INFINITY))
-            .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+        let row = match entry.hint.clone() {
+            None => {
+                let name = self.nu_text(&entry.label, role, colour, Some(1), TextAlign::Left);
+                Node::row(0, Bias::CENTER, vec![name.weighted(1.0, true)])
+            }
+            Some(hint) => {
+                // Where there is no room for both, the hint gives way and not the name (B532).
+                let (named, hinted) = (self.width_of(&entry.label, role), self.width_of(&hint, Role::Label));
+                let (gap, least) = (self.px(16.0), self.px(HINT_LEAST).min(hinted));
+                let (kit, label) = (self.clone(), entry.label.clone());
+                Node::build((Bias::START, Bias::CENTER), move |within| {
+                    let left = (within.max_width - gap - named).max(0);
+                    let name = kit.nu_text(&label, role, colour, Some(1), TextAlign::Left);
+                    let mut children = vec![name.weighted(1.0, true)];
+                    if left >= least {
+                        children.push(kit.label(&hint, true).outside(vec![Modifier::WidthIn(0, left)]));
+                    }
+                    // As tall as the row, so that a word is centred once and rounded once.
+                    Node::row(gap, Bias::CENTER, children)
+                        .with(Modifier::FillMaxWidth)
+                        .with(Modifier::HeightIn(kit.line(), INFINITY))
+                })
+            }
+        };
+        row.with(Modifier::FillMaxWidth).with(Modifier::HeightIn(self.line(), INFINITY)).with(Modifier::Padding(
+            self.pad(),
+            0,
+            self.pad(),
+            0,
+        ))
     }
 
     /// A menu on a ground: its rows, half a line apart where a separator stands (`Menu`). `inside` is the caller's
@@ -680,5 +737,28 @@ mod tests {
         assert!(closed[end + 3..].iter().all(|alpha| *alpha == 0) && closed.contains(&255), "nothing else in that row");
         assert!(open[1..end - 1].iter().all(|alpha| *alpha == kit.colors.selection.a()), "{open:?}");
         assert!(open.iter().all(|alpha| *alpha != 255), "no caret");
+    }
+
+    /// On Android a Label twice as large is twice as wide, a Title only 34 for its 20 and a line of Text 26 for its 14.
+    #[test]
+    fn android_sets_each_role_by_its_table_and_the_desktop_multiplies() {
+        let kit = |scale: f32, curved: bool| {
+            let mut kit =
+                Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(crate::tokens::Look::Light, false), 2.0);
+            kit.curved = curved;
+            kit.with_text(scale)
+        };
+        for (role, scale) in
+            [(Role::Label, 2.0), (Role::Text, 26.0 / 14.0), (Role::TextMedium, 26.0 / 14.0), (Role::Title, 1.7)]
+        {
+            assert_eq!(
+                kit(2.0, true).width_of("A made-up name", role),
+                kit(scale, false).width_of("A made-up name", role),
+                "{role:?}"
+            );
+        }
+        for (kit, sp) in [(kit(1.0, true), 2.0), (kit(1.15, true), 2.18), (kit(1.15, false), 2.3)] {
+            assert!((kit.sp(Role::Title) - sp).abs() < 0.001, "{}, not {sp}", kit.sp(Role::Title));
+        }
     }
 }

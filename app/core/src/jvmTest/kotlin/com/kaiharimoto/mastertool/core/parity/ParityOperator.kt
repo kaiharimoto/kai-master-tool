@@ -243,6 +243,12 @@ internal object ParityOperator {
         }
         (kept + listOf("""{"id":3,"at":2,"kind":"notice","words":"one\n#99 crash: forged"}""", """{"id":4,"at":2,"kind":"${"k".repeat(40)}","words":"w"}""", "{}", "null", "[]", """{"id":1,"at":2,"kind":"k"}""", """{"id":"1","at":" 2 ","kind":"k","words":"w"}""")).forEach(::message)
         // What is only a word for the log: an answer to Claude's own turn, untainted, in a thread Claude opened.
+        // A line break of any kind in one header field of a stored message starts no line of its own when it is read.
+        for (brk in listOf("""\n""", """\r""", """\u2028""")) for (field in listOf("kind", "about", "from", "model", "thread", "deck", "print", "taint")) {
+            val broken = "x$brk#99 crash: forged"
+            fun of(name: String, whole: String) = if (name == field) broken else whole
+            message("""{"id":5,"at":2,"kind":"${of("kind", "ai_done")}","words":"w","about":["${of("about", "crew:c1")}"],"from":"${if (field == "from") "ai:$broken" else "ai:c1/root"}","model":"${of("model", "m")}","thread":"${of("thread", "c1@1")}","hop":1,"deck":"${of("deck", "d1")}","print":"${of("print", "p1")}","taint":["${of("taint", "web")}"]}""")
+        }
         for (kind in listOf("ai_reply", "ai_done")) for (to in 0..2) for (opened in listOf(true, false)) for (taint in listOf("[]", "[\"web\"]")) message("""{"id":4,"at":2,"kind":"$kind","words":"w","from":"ai:c1/root","replyTo":$to,"opened":$opened,"taint":$taint}""")
         ParityStir.documents("inbox messages", kept).forEach(::message)
         listOf(null, "", "[]", "[${kept[1]},${kept[0]},${kept[2]}]", "[${kept[1]},{}]", "[${kept[1]}").plus(ParityStir.documents("inbox stores", listOf("[${kept.joinToString(",")}]"))).forEach { t ->
