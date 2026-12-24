@@ -612,7 +612,17 @@ class Labs(
         val path = GuideBook.path(plan.deckId)
         val text = ai.files.read(path) ?: return@withContext "Your guide book is gone."
         val real = GuideBook.read(text) ?: return@withContext "Your guide book cannot be read by this version: nothing is changed."
-        val now = real.chapters.firstOrNull { it.id == k.chapterId } ?: return@withContext "“$title” is no longer in your guide."
+        val stands = real.chapters.firstOrNull { it.id == k.chapterId }
+        // The guide says already what it said before Keep (the app closed between the two writes, or an Undo was not written
+        // down): only the line is owed, or neither Keep nor Undo could ever be pressed again (B731).
+        if (stands?.let { GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), it) } == k.before) {
+            runCatching { appendKept(k.copy(undone = System.currentTimeMillis())) }.onFailure {
+                return@withContext "Your guide is as it was before Keep, but that could not be written down here: ${it.message}"
+            }
+            log(UNDONE, trialId, run, title)
+            return@withContext null
+        }
+        val now = stands ?: return@withContext "“$title” is no longer in your guide."
         if (GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), now) != k.after) {
             return@withContext "You changed “$title” since you kept it: Undo would lose that, so nothing is changed."
         }
