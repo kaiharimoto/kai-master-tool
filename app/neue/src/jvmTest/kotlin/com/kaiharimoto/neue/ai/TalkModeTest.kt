@@ -189,4 +189,21 @@ class TalkModeTest {
         }
         withTimeout(5_000) { shut.await() }
     }
+
+    /** B348's last corner: talk mode begun while the model comes for the table listens once it is here. */
+    @Test
+    fun talkModeBegunAsTheModelComesForTheTableListensOnceItIsHere() = talks { h ->
+        val here = CompletableDeferred<Unit>()
+        withContext(Dispatchers.Main) {
+            h.ai.fetches = { _, _ -> here.await(); Result.success(Unit) }
+            h.ai.downloadForDuel()
+            h.ai.talkMode = true
+            h.ai.askForListening()
+            assertTrue(h.ai.talkMode && !h.ai.voiceAsk, "it waits for the one on its way")
+            h.ai.ear = { _, _ -> flow { emit(Heard.Level(0.3f)); awaitCancellation() } }
+        }
+        here.complete(Unit)
+        until("listened to") { h.ai.hearing && h.ai.voiceLevel > 0f }
+        withContext(Dispatchers.Main) { h.ai.shutVoice() }
+    }
 }

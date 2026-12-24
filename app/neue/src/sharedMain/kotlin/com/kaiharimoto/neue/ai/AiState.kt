@@ -520,6 +520,9 @@ class AiState(internal val h: NeueHolders) {
     internal var says: suspend (String, Float) -> Unit = { words, rate -> Voice.speak(words, rate) }
     internal var speaks: () -> Boolean = { Voice.canSpeak }
 
+    /** What fetches the speech model: a test hands its own. */
+    internal var fetches: suspend (VoiceModel, (Long) -> Unit) -> Result<Unit> = { model, told -> Voice.download(model, told) }
+
     /** A test's own ear, in place of this computer's; null: [Voice], asked first whether it can listen and has its model. */
     internal var ear: ((VoiceModel, String) -> Flow<Heard>)? = null
 

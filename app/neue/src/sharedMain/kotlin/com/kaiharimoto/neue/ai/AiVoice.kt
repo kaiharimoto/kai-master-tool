@@ -150,13 +150,15 @@ fun AiState.downloadVoiceModel() {
     voiceForDuel = false
     voiceDownload = 0f
     scope.launch {
-        val done = Voice.download(model) { bytes -> voiceDownload = (bytes.toFloat() / model.bytes).coerceIn(0f, 1f) }
+        val done = fetches(model) { bytes -> voiceDownload = (bytes.toFloat() / model.bytes).coerceIn(0f, 1f) }
         voiceDownload = null
         done.fold(
             {
                 if (forDuel) {
                     h.neue.note = com.kaiharimoto.neue.Note("Voice is ready. Hold M, or the microphone, to speak a command")
                     h.duelVoice.prewarm()
+                    // Talk mode, begun while it was on its way for the table, waited for it too (B348).
+                    if (talkMode) listen(send = true)
                 } else {
                     listen(send = talkMode)
                 }
