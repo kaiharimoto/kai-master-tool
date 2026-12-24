@@ -176,6 +176,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-android/src/platform.rs", 8, "the system handed something over"),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
+    ("wake(", "neue-android/src/voice.rs", 1, "Java is asked to listen or to read"),
     (
         "wake(",
         "neue-app/src/crew_tools.rs",
@@ -183,7 +184,6 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         "what an agent, a helper or the person was waited for has come, or ended",
     ),
     ("wake(", "neue-app/src/crews.rs", 1, "a run of an agent's said something to the panel"),
-    ("wake(", "neue-android/src/voice.rs", 1, "Java is asked to listen or to read"),
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
     ("wake(", "neue-app/src/scores.rs", 1, "a question of Test scores was graded, or the last of them"),
     ("wake(", "neue-app/src/talk.rs", 1, "the run said something"),
