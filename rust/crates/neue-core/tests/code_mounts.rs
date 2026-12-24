@@ -4,6 +4,8 @@
 use neue_core::ai::code::{code_mounts, code_package, code_tools};
 use neue_core::ai::evidence::ledger::{self, Status};
 
+/// The same with a letter of it changed.
+const CHANGED: &str = r#"{"name":"odds","version":1,"kind":"instrument","summary":"y","main":"","tests":""}"#;
 const PACKAGE: &str = r#"{"name":"odds","version":1,"kind":"instrument","summary":"x","main":"","tests":""}"#;
 
 #[test]
@@ -34,7 +36,6 @@ fn a_package_counts_where_its_exact_file_was_let_in_and_its_numbers_with_it() {
     let here = deck(r#"{"odds":1}"#, PACKAGE, admitted(&own, true));
     assert_eq!(code_mounts::mounted("d", &here), [code]);
     assert_eq!(code_mounts::restaled("d", &here), None, "it stands as it was");
-    const CHANGED: &str = r#"{"name":"odds","version":1,"kind":"instrument","summary":"y","main":"","tests":""}"#;
     for (why, gone) in [
         ("out of use", deck("{}", PACKAGE, admitted(&own, true))),
         ("a letter of its file changed", deck(r#"{"odds":1}"#, CHANGED, admitted(&own, true))),

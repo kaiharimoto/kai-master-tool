@@ -7,6 +7,9 @@
   `tools/code/tests.rs` is `CodeLibraryTest.kt`'s part, `neue-ai/tests/critic.rs` every end of the critic that is not a pass.
 - **Shootout** sorts its opening hands by a classifier let in here ("Also by Ai's code").
 - **A package out of use** takes its numbers with it: at a new version, and as a crew's write to the library is undone.
+- **When r76b is joined** its own `tools/code.rs` goes, and so does this critic (`neue-ai/src/critic.rs`, `Judge` in `talk.rs`): r76b asks
+  every model through `neue_core::ai::helping::Models`, whose critic has a command-line app's server and the same tests. That
+  merge is made and passes clippy, unpushed.
 - **Waits for its callers.** The guide's recheck (`recheckGuide`, `AiTuning.kt:203`) and a series' own prior
   (`PlaybookSeries.kt:79`) are not in Rust yet; the panel runs Ai with no tools, so these four are reached through the host only;
   and `agent_role` has nobody that starts a crew with it.

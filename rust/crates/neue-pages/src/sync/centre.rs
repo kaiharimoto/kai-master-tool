@@ -24,8 +24,6 @@ use neue_core::sync::cloud_sign_in::{self as sign_in, Cloud, CloudClient, CloudT
 use neue_core::sync::cloud_stores::GoogleDriveStore;
 use neue_core::sync::http::Http;
 use neue_core::sync::own_place::OwnPlace;
-
-use super::SWITCHED;
 use neue_core::sync::sync::{self as rules, DEVICES, GUIDE_RECOVERY, SyncError, SyncReport, SyncStore};
 use neue_core::sync::sync_engine::ManifestCache;
 use neue_core::sync::synced_deck::SyncedDeck;
@@ -355,8 +353,13 @@ impl Job {
     }
 
     fn with(&self, place: &dyn SyncStore, window: &Remote, out: &mut Synced) -> Result<SyncReport, SyncError> {
-        let who =
-            Who { switched: SWITCHED, name: &self.name, root: &self.root, version: &self.version, clock: self.clock() };
+        let who = Who {
+            switched: self.root.taken(),
+            name: &self.name,
+            root: &self.root,
+            version: &self.version,
+            clock: self.clock(),
+        };
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let (done, changed, waiting, art) = run_once(place, &self.at, &who, window, Some(&mut known));
         (out.changed, out.waiting, out.art) = (changed, waiting, art);

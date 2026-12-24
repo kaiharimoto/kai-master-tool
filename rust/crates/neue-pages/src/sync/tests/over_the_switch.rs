@@ -3,7 +3,7 @@
 //! app syncs its tablet, and the desk with itself put back (`SyncedStoresTest`). `tools/rewrite/stores.sh --sync` runs the three.
 //!
 //! **Until the switch this app refuses such a place** (`own_place.rs`), which is held first. What comes after is the sync as the
-//! switch is to have it: the wall taken away ([`super::super::SWITCHED`]), and Kotlin's own agreement taken over with the library
+//! switch is to have it: the wall not asked ([`neue_profile::DataRoot::taken`]), and Kotlin's own agreement taken over with the library
 //! it was made for. Without the second the desk would come back as another device, meet the place afresh, and what was deleted
 //! on it since its last sync would be there again.
 //!
@@ -50,7 +50,7 @@ fn past(desk: &Device, place: &FolderPlace, at: &str) -> SyncReport {
 }
 
 fn takes_over(desk: &Device) -> bool {
-    super::super::take_over(&desk.root, desk.app.borrow().library.as_ref().expect("a library")).expect("read")
+    memory::take_over(&desk.root, desk.app.borrow().library.as_ref().expect("a library")).expect("read")
 }
 
 fn counted(r: &SyncReport) -> [bool; 5] {

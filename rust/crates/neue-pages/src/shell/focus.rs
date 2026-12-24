@@ -64,13 +64,17 @@ fn veils(name: &str) -> bool {
 }
 
 /// The controls the keys may stand on, in the order the page is laid out: what can be pressed, of the newest thing open
-/// over the page alone.
+/// over the page alone. What takes a press over the whole window without being a veil (the setup on opening, a card read
+/// large) keeps the keys from what is under it too.
 pub(crate) fn stops(placed: &Placed) -> Vec<&Press> {
     let presses = placed.presses();
-    let from = presses.iter().rposition(|(press, _)| veils(&press.name)).map_or(0, |at| at + 1);
+    let (wide, tall) = (placed.bounds.width as f32, placed.bounds.height as f32);
+    let whole = |at: &[f32; 4]| at[0] <= 0.0 && at[1] <= 0.0 && at[2] >= wide && at[3] >= tall;
+    let over = |(press, at): &(&Press, [f32; 4])| veils(&press.name) || whole(at);
+    let from = presses.iter().rposition(over).map_or(0, |at| at + 1);
     let mut out: Vec<&Press> = Vec::new();
     for (press, _) in &presses[from..] {
-        let stop = !press.holds() && !press.off && !veils(&press.name);
+        let stop = !press.holds() && !press.off;
         if stop && !out.iter().any(|own| own.name == press.name) {
             out.push(press);
         }

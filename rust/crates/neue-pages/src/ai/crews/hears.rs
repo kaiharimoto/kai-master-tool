@@ -1,0 +1,213 @@
+//! What the window does of the crews at each tick: tells them of itself, grants what they wish, and takes in what they show.
+
+use std::sync::Arc;
+
+use super::{Beat, Crews, Engine, Job, Made, Panel, Read, Seen, Wish, Wishes, does};
+use crate::ai::AiState;
+use crate::ai::crew::start;
+use crate::shell::App;
+use crate::tools::Host;
+use crate::webs::Webs;
+use crate::work::{Came, Work};
+use neue_core::ai::asked::Asked;
+
+/// Crews run here from now on: `made` is given what they ask of the window with, and what they say that they changed with.
+pub fn runs(app: &mut App, made: impl FnOnce(Wishes, Beat) -> Made) {
+    app.with(|crews: &mut Crews, app| {
+        crews.wishes.sees(sees(app));
+        let Made { engine, sleep, swarm } = made(crews.wishes.clone(), crews.beat.clone());
+        (crews.engine, crews.sleep, crews.swarm) = (Some(engine), sleep, swarm);
+    });
+}
+
+/// The window as an engine may know it.
+pub(super) fn sees(app: &App) -> Seen {
+    let ai = app.held::<AiState>();
+    let session = ai.and_then(AiState::session);
+    let host = app.held::<Host>();
+    let builder = &app.builder;
+    let deck = builder.deck_id.clone().map(|id| (id, builder.name.clone()));
+    let web = deck.as_ref().and_then(|(id, _)| Some(app.held::<Webs>()?.library().web_of(Some(id))?.id.clone()));
+    Seen {
+        prefs: Some(Arc::new(app.settings().ai.clone())),
+        name: crate::tools::name(app),
+        panel: session.map(|s| Panel {
+            conversation: s.id.clone(),
+            mode: s.mode.clone(),
+            working: ai.is_some_and(AiState::running),
+        }),
+        run_connection: host.and_then(|host| host.talk.run_connection.clone()),
+        plan: ai.map(|ai| ai.todos.clone()).unwrap_or_default(),
+        deck,
+        web,
+    }
+}
+
+/// One tick of it. Whether any of what it changed is drawn.
+pub fn hear(app: &mut App) -> bool {
+    let Some(engine) = super::engine(app) else { return false };
+    let granted = grants(app);
+    let now = sees(app);
+    let on = now.panel.as_ref().map(|panel| panel.conversation.clone());
+    let left = app.with(|crews: &mut Crews, _| {
+        crews.wishes.sees(now);
+        (crews.was != on).then(|| std::mem::replace(&mut crews.was, on.clone()))
+    });
+    if let Some(left) = &left {
+        // The agents of the conversation left stop: they would read the new one's scope. A crew the person started works on:
+        // its agents never look at the screen.
+        if let Some(left) = left.as_ref().filter(|id| !engine.profiled(id)) {
+            engine.stop(left);
+        }
+        // Its own as the app left it: agents the app closed under, stopped, each with a Go on.
+        let said = app.held::<AiState>().and_then(AiState::session).is_some_and(|s| !s.turns.is_empty());
+        if let Some(id) = on.clone().filter(|_| said) {
+            does(app, "ai-crew-restored", move |engine| {
+                engine.restore(&id);
+                None
+            });
+        }
+    }
+    app.with(|crews: &mut Crews, app| {
+        let beat = crews.beat.now();
+        let mut changed = granted | crews.came(app);
+        if beat != crews.told || left.is_some() {
+            crews.told = beat;
+            let shown = on.as_ref().and_then(|id| engine.shown(id)).filter(|crew| !crew.tasks.is_empty());
+            let used = on.as_ref().and_then(|id| engine.used(id));
+            let tray = engine.tray();
+            changed |= shown != crews.shown || used != crews.used || tray != crews.tray;
+            (crews.shown, crews.used, crews.tray) = (shown, used, tray);
+        }
+        crews.reads(app, &engine, on);
+        changed
+    })
+}
+
+impl Crews {
+    /// What waits begun, wherever nothing before it in its lane goes on.
+    pub(super) fn goes_on(&mut self, app: &mut App) {
+        let Some(engine) = self.engine.clone() else { return };
+        let mut waits = std::mem::take(&mut self.next);
+        while let Some((lane, job)) = waits.pop_front() {
+            let before = |(of, _): &(String, Job)| *of == lane;
+            if self.next.iter().any(before) || self.doing.iter().any(|(of, _)| *of == lane) {
+                self.next.push_back((lane, job));
+                continue;
+            }
+            let engine = engine.clone();
+            match Work::begin(&lane, app.waker.clone(), move |_, tell| tell.say(job(&*engine))) {
+                Ok(work) => self.doing.push((lane, work)),
+                Err(why) => app.note(why),
+            }
+        }
+    }
+
+    /// What came of what was begun away from the window.
+    fn came(&mut self, app: &mut App) -> bool {
+        let mut any = false;
+        self.doing.retain(|(_, work)| {
+            loop {
+                match work.next() {
+                    Some(Came::Found(said)) => {
+                        any = true;
+                        if let Some(words) = said {
+                            app.note(words);
+                        }
+                    }
+                    Some(Came::Died(why)) => {
+                        any = true;
+                        app.note(format!("That could not be done: {why}"));
+                    }
+                    Some(Came::Over) => {
+                        // What it did may be in a file that is on show.
+                        self.beat.changed();
+                        return false;
+                    }
+                    None => return true,
+                }
+            }
+        });
+        self.goes_on(app);
+        let came = self.reading.as_ref().and_then(|(.., work)| work.next());
+        if let Some(came) = came
+            && let Some((id, at, _)) = self.reading.take()
+        {
+            any = true;
+            // One that broke down is not read again until something is another: it would break down at every tick.
+            let read = if let Came::Found(read) = came { read } else { Read::default() };
+            self.read = Read { of: Some((id, at)), ..read };
+        }
+        any
+    }
+
+    /// The review of the conversation `on` read again where it is another than what was read.
+    fn reads(&mut self, app: &App, engine: &Arc<dyn Engine>, on: Option<String>) {
+        let Some(id) = on else {
+            self.read = Read::default();
+            self.reading = None;
+            return;
+        };
+        let now = (id, engine.reviewed());
+        if self.read.of.as_ref().is_some_and(|(id, _)| *id != now.0) {
+            // Never another conversation's under this one.
+            self.read = Read::default();
+        }
+        let being = self.reading.as_ref().is_some_and(|(id, at, _)| *id == now.0 && *at == now.1);
+        if being || self.read.of.as_ref() == Some(&now) {
+            return;
+        }
+        let (engine, conversation) = (engine.clone(), now.0.clone());
+        let work = Work::begin("ai-crew-review", app.waker.clone(), move |_, tell| {
+            tell.say(Read {
+                of: None,
+                writes: engine.writes(&conversation),
+                elsewhere: engine.elsewhere(&conversation),
+            });
+        });
+        match work {
+            Ok(work) => self.reading = Some((now.0, now.1, work)),
+            Err(_) => self.read.of = Some(now),
+        }
+    }
+}
+
+/// Every wish so far granted. Whether there was any.
+fn grants(app: &mut App) -> bool {
+    let mut any = false;
+    while let Some(wish) = app.held::<Crews>().and_then(|crews| crews.wishes.next()) {
+        any = true;
+        match wish {
+            Wish::Fresh(to) => {
+                let begun = app.with(|ai: &mut AiState, app| {
+                    if ai.running() {
+                        return Err("Wait for the answer under way.".to_string());
+                    }
+                    ai.begins_crew(app).ok_or_else(|| "Set up a connection first.".to_string())
+                });
+                let _ = to.send(begun);
+            }
+            Wish::Say { conversation, words, by, plan, to } => {
+                let said = app.with(|ai: &mut AiState, app| {
+                    let there = ai.session().is_some_and(|s| s.id == conversation) && !ai.running();
+                    if !there {
+                        return false;
+                    }
+                    if let Some(plan) = plan {
+                        ai.todos = plan;
+                    }
+                    ai.says(app, &words, &by)
+                });
+                let _ = to.send(said);
+            }
+            Wish::Confirm { title, detail, action, to, gone } => {
+                let asked = Asked::Confirm { title, detail, action };
+                app.with(|host: &mut Host, app| host.confirms(app, asked, to, gone));
+            }
+            Wish::Note(words) => app.note(words),
+            Wish::Does(what) => what(app),
+            Wish::Propose(proposal) => start::open(app, Some(proposal)),
+        }
+    }
+    any
+}

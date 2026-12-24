@@ -1,5 +1,5 @@
 //! What Ai's runs used, by connection, read from this device's traces (`AiUsageTools`): an API's dollars at list prices, a plan's
-//! use as the app counted it, said as an estimate. A crew's budget joins it with the crews (R6.7d).
+//! use as the app counted it, said as an estimate. The conversation's swarm says its budget beside them.
 
 use neue_core::ai::trace::run_trace::{self, RunTrace};
 use neue_core::ai::usage::{plan_usage, spend};
@@ -19,8 +19,11 @@ impl Group for Usage {
         if name != "usage_status" {
             return None;
         }
-        let said = usage_lines(&traces(desk.app, 8), now(), &desk.prefs().connections).join("\n");
-        Some(Answer::ok(said, "Read what the runs used").into())
+        let mut said = usage_lines(&traces(desk.app, 8), now(), &desk.prefs().connections);
+        if let Some(session) = &desk.talk.session {
+            said.extend(crate::ai::crews::budget_lines(desk.app, &session.id));
+        }
+        Some(Answer::ok(said.join("\n"), "Read what the runs used").into())
     }
 }
 

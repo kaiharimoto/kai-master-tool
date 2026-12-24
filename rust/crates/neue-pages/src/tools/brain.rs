@@ -2,6 +2,7 @@
 //! guide, the ledger of numbers and this device's own checks.
 
 use std::cell::OnceCell;
+use std::sync::Arc;
 
 use neue_core::ai::brain::brain_checks::{self, BrainCheck};
 use neue_core::ai::brain::brain_items::{self, BrainItem, Known};
@@ -12,13 +13,15 @@ use neue_core::duel::effects::fx_asks::{self, FxAsked};
 use neue_core::duel::effects::fx_library;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::model::card::CardId;
+use neue_core::search::card_index::CardIndex;
+use neue_profile::DataRoot;
 
 use super::files;
 use crate::effects;
 use crate::shell::App;
 
 /// `BrainRead`: a deck's brain as its files are now.
-pub(super) struct BrainRead {
+pub(crate) struct BrainRead {
     /// The playbook as it is kept, checks on another version of the deck and all.
     pub book: Playbook,
     pub guide: Vec<String>,
@@ -29,7 +32,7 @@ pub(super) struct BrainRead {
 }
 
 /// `brainRead(deck)`; none when the playbook cannot be read.
-pub(super) fn read(app: &App, deck: &str) -> Option<BrainRead> {
+pub(crate) fn read(app: &App, deck: &str) -> Option<BrainRead> {
     let book = files::playbook(app, deck)?;
     let paths = [ai_memory::path(MemoryKind::Guide, Some(deck)), ledger::path(deck), brain_checks::path(deck)];
     let [guide, ledger, checks] = paths.each_ref().map(|path| files::read(app, path));
@@ -47,7 +50,7 @@ pub(super) fn read(app: &App, deck: &str) -> Option<BrainRead> {
 }
 
 /// `printsNow(deck)`: the deck's prints as it stands, when it is the one on the builder and saved.
-pub(super) fn prints_now(app: &App, deck: &str) -> Vec<String> {
+pub(crate) fn prints_now(app: &App, deck: &str) -> Vec<String> {
     let b = &app.builder;
     if b.deck_id.as_deref() != Some(deck) || b.dirty || b.deck.main.is_empty() {
         return Vec::new();
@@ -58,14 +61,25 @@ pub(super) fn prints_now(app: &App, deck: &str) -> Vec<String> {
 impl BrainRead {
     /// `items()`: the playbook's entries, then the guide's.
     pub fn items(&self, app: &App) -> Vec<BrainItem> {
-        let cards = &app.builder.cards;
+        self.items_on(app.folder.as_ref(), &app.builder.cards)
+    }
+
+    /// [`BrainRead::items`] away from the window, over the pool's `cards`.
+    pub fn items_of(&self, root: Option<&DataRoot>, cards: &Arc<CardIndex>) -> Vec<BrainItem> {
+        self.items_on(root, cards)
+    }
+
+    fn items_on(&self, root: Option<&DataRoot>, cards: &Arc<CardIndex>) -> Vec<BrainItem> {
         // The library of effects is read only when an entry turns on it.
         let kit: OnceCell<GoldfishKit> = OnceCell::new();
-        let kit = || kit.get_or_init(|| effects::kit(app.folder.as_ref(), cards));
+        let kit = || kit.get_or_init(|| effects::kit(root, cards));
         let asked: OnceCell<FxAsked> = OnceCell::new();
         let asked = || {
             asked.get_or_init(|| {
-                FxAsked::decode(files::beside(app, &format!("{}/{}", fx_library::FOLDER, fx_library::ASKED)).as_deref())
+                let path = format!("{}/{}", fx_library::FOLDER, fx_library::ASKED);
+                let text =
+                    root.and_then(|root| root.read(&path).ok()).map(|b| String::from_utf8_lossy(&b).into_owned());
+                FxAsked::decode(text.as_deref())
             })
         };
         let inert = |name: &str| cards.by_name(name).is_some_and(|card| kit().inert(card.id.0));

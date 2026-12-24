@@ -1,6 +1,8 @@
 //! The start card of a campaign (`SwarmStartDialog.kt`): what it may do and spend, who decides and who writes, each order a
-//! connection on or off with its model, and the sentence the person says yes to. Start is the person's press alone. The
-//! campaign is not here yet, so it says so and nothing is begun.
+//! connection on or off with its model, and the sentence the person says yes to. Start is the person's press alone.
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use neue_core::ai::crew::run_profile::RunBudget;
 use neue_core::ai::providers::model_names;
@@ -13,6 +15,8 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
 use crate::ai::context::{form, labelled};
+use crate::ai::crew::listed;
+use crate::ai::crews;
 use crate::shell::{After, App, Dialog, Drawn, Menu, Row as Line};
 
 const CANCEL: &str = "ai:campaign:cancel";
@@ -38,6 +42,8 @@ const ORDERS: [(&str, &str); 2] = [
 /// The card: who decides, then who writes.
 struct Start {
     orders: [Vec<Row>; 2],
+    /// A model picked from a menu since it was last looked at: the order, the row and the model.
+    picks: Rc<RefCell<Option<(usize, usize, String)>>>,
 }
 
 /// The card opened, over the deck in the builder.
@@ -47,7 +53,10 @@ pub fn open(app: &mut App) {
     }
     let ai = &app.settings().ai;
     let all = start_orders::default(&ai.connections, ai.connection().map(|c| c.id.as_str()));
-    app.open_dialog(Start { orders: [all.clone(), all] });
+    for connection in ai.connections.clone() {
+        listed::ask(app, &connection);
+    }
+    app.open_dialog(Start { orders: [all.clone(), all], picks: Rc::default() });
 }
 
 fn named(c: &AiConnection) -> String {
@@ -163,11 +172,22 @@ impl Dialog for Start {
 
     fn chose_at(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> After {
         let Some((of, i)) = self.at(name, MODEL) else { return self.chose(app, name) };
-        // The connection's own list of models is not asked for here yet: its own is all there is to choose.
         let row = &self.orders[of][i];
-        let on = app.settings().ai.connections.iter().find(|c| c.id == row.connection);
-        let own = on.map(|c| Line::new("own", model_words(c, &row.model), |_: &mut App| ()).chosen(true));
-        app.menu = Some(Menu::new("ai-campaign-model", drawn.under_choice(name), own.into_iter().collect()));
+        let Some(c) = app.settings().ai.connections.iter().find(|c| c.id == row.connection) else {
+            return After::Stays;
+        };
+        // Its own, and what its provider lists; one picked that is no longer listed is offered still.
+        let listed = listed::of(app, &c.id).unwrap_or_default();
+        let gone = Some(&row.model).filter(|model| !kotlin::is_blank(model) && !listed.contains(model));
+        let all = std::iter::once("").chain(listed.iter().chain(gone).map(String::as_str));
+        let rows = all.map(|model| {
+            let (picks, to) = (self.picks.clone(), model.to_string());
+            Line::new(if model.is_empty() { "own" } else { model }, model_words(c, model), move |_: &mut App| {
+                *picks.borrow_mut() = Some((of, i, to.clone()));
+            })
+            .chosen(model == row.model)
+        });
+        app.menu = Some(Menu::new("ai-campaign-model", drawn.under_choice(name), rows.collect()));
         After::Stays
     }
 
@@ -183,8 +203,21 @@ impl Dialog for Start {
         } else if name == CANCEL {
             return After::Closes;
         } else if name == START && self.why(app).is_none() {
-            app.missing("A campaign of Heavy Swarm");
+            let Some(deck) = app.builder.deck_id.clone() else { return After::Stays };
+            let name = app.builder.name.clone();
+            let [decides, writes] = [0, 1].map(|order| start_orders::steps(&self.orders[order]));
+            crews::swarms(app, move |swarm| swarm.start(&deck, &name, decides, writes).err());
+            return After::Closes;
         }
         After::Stays
+    }
+
+    fn lives(&mut self, _: &mut App, _: bool, _: i64) -> bool {
+        let Some((of, i, model)) = self.picks.borrow_mut().take() else { return false };
+        // The order as it is now: what the menu was opened on is still under it.
+        if let Some(row) = self.orders[of].get_mut(i) {
+            row.model = model;
+        }
+        true
     }
 }

@@ -28,11 +28,18 @@ pub mod pool;
 pub mod prefs;
 pub mod schema;
 pub mod secrets;
+pub mod start;
 pub mod tree_place;
 pub mod trial;
 
 /// The database's name inside the preview's data folder.
 pub const FILE: &str = "neue-rs-store.db";
+
+/// The database's name in `root`: its own, but in a folder taken over from the Kotlin app, whose database keeps its name so
+/// that the Kotlin app opens it again on the way back.
+pub(crate) fn file(root: &DataRoot) -> &'static str {
+    if root.taken() { check::DATABASE } else { FILE }
+}
 
 /// Why the database did not open.
 #[derive(Debug)]
@@ -96,10 +103,64 @@ pub fn changes(library: &Database) -> u64 {
 ///
 /// The wall refuses the file, SQLite fails, or the database is newer than this app.
 pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
-    let path = root.file_path(FILE).map_err(OpenError::Wall)?;
+    let path = root.file_path(file(root)).map_err(OpenError::Wall)?;
     let mut connection = Connection::open(path)?;
     schema::bring_up(&mut connection)?;
     Ok(connection)
+}
+
+/// The database of `root` opened anew where `library`, open on it until now, can write no more: its drive went away and came
+/// back, or its file was put there again, and what is open is still the file that went. None while `library` can write, or
+/// would but for something else (a full disk, another program at it), and while no whole database stands there: none is made,
+/// for an empty folder is where a drive will be again.
+#[must_use]
+pub fn again(root: &DataRoot, library: &Database) -> Option<Database> {
+    use rusqlite::ErrorCode::{CannotOpen, SystemIoFailure};
+    /// `SQLITE_READONLY_DBMOVED`.
+    const MOVED: i32 = 1032;
+    let Err(rusqlite::Error::SqliteFailure(why, _)) = can_write(library) else { return None };
+    if why.extended_code != MOVED && !matches!(why.code, SystemIoFailure | CannotOpen) {
+        return None;
+    }
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let now = Connection::open_with_flags(root.file_path(FILE).ok()?, flags).ok()?;
+    (schema::version(&now).ok()? == schema::VERSION && can_write(&now).is_ok()).then_some(now)
+}
+
+/// What a library's file was as it was last seen: how often it had been written, which `SQLite` counts in its header, and how
+/// long it was. Another computer that wrote to it leaves another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Print {
+    written: [u8; 4],
+    length: u64,
+}
+
+/// The [`Print`] of the database in `root` as it stands; none where there is none.
+#[must_use]
+pub fn print(root: &DataRoot) -> Option<Print> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(root.file_path(FILE).ok()?).ok()?;
+    let length = file.metadata().ok()?.len();
+    let mut head = [0; 28];
+    file.read_exact(&mut head).ok()?;
+    Some(Print { written: [head[24], head[25], head[26], head[27]], length })
+}
+
+/// How often the file `library` is open on was written by others, as a number that moves; none where it cannot be read.
+#[must_use]
+pub fn others(library: &Database) -> Option<i64> {
+    library.pragma_query_value(None, "data_version", |row| row.get(0)).ok()
+}
+
+/// The version written as it is, and taken back: SQLite looks at the file itself only as something is written.
+fn can_write(library: &Database) -> rusqlite::Result<()> {
+    let tried = library
+        .execute_batch("BEGIN IMMEDIATE")
+        .and_then(|()| library.pragma_update(None, "user_version", schema::VERSION));
+    if !library.is_autocommit() {
+        let _ = library.execute_batch("ROLLBACK");
+    }
+    tried
 }
 
 /// What SQLite keeps beside a database: writes the file alone does not have.
@@ -109,7 +170,7 @@ const JOURNALS: [&str; 3] = ["-journal", "-wal", "-shm"];
 /// not to be read for the folder's sake is not.
 pub fn damaged(root: &DataRoot) -> bool {
     use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
-    let Ok(path) = root.file_path(FILE) else { return false };
+    let Ok(path) = root.file_path(file(root)) else { return false };
     if !path.is_file() {
         return false;
     }
@@ -129,10 +190,11 @@ pub fn damaged(root: &DataRoot) -> bool {
 ///
 /// The wall or the system refuses a file its new name.
 pub fn set_aside(root: &DataRoot, stamp: &str) -> Result<String, Refusal> {
+    let library = file(root);
     let there = |name: &str| root.file_path(name).is_ok_and(|path| path.exists());
     let named = |n: u32| match n {
-        1 => format!("{FILE}.damaged-{stamp}"),
-        _ => format!("{FILE}.damaged-{stamp}-{n}"),
+        1 => format!("{library}.damaged-{stamp}"),
+        _ => format!("{library}.damaged-{stamp}-{n}"),
     };
     let mut n = 1;
     while there(&named(n)) || JOURNALS.iter().any(|journal| there(&format!("{}{journal}", named(n)))) {
@@ -141,7 +203,7 @@ pub fn set_aside(root: &DataRoot, stamp: &str) -> Result<String, Refusal> {
     let to = named(n);
     let mut moved: Vec<(String, String)> = Vec::new();
     for end in JOURNALS.into_iter().chain([""]) {
-        let (from, to) = (format!("{FILE}{end}"), format!("{to}{end}"));
+        let (from, to) = (format!("{library}{end}"), format!("{to}{end}"));
         if !there(&from) {
             continue;
         }

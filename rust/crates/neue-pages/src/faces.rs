@@ -17,7 +17,7 @@ use neue_kit::layout::{Bias, INFINITY, Modifier, Node, Painter, Rect};
 use skia_safe::canvas::SrcRectConstraint;
 use skia_safe::textlayout::TextAlign;
 use skia_safe::{
-    AlphaType, ColorType, CubicResampler, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, PaintStyle,
+    AlphaType, ColorType, CubicResampler, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, PaintStyle, Pixmap,
     SamplingOptions, images, surfaces,
 };
 
@@ -637,6 +637,12 @@ pub(crate) fn picture(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: 
     }))
 }
 
+/// Whether what is drawn on `canvas` goes to a layer of its own first, as a faded card does.
+fn in_a_layer(canvas: &skia_safe::Canvas) -> bool {
+    let page = canvas.peek_pixels().map(|page| page.addr());
+    canvas.access_top_layer_pixels().map(|top| top.pixels.as_ptr().cast()) != page
+}
+
 /// A picture that wears foil, as it is painted: whose it is, how it shines, and the light on it.
 struct Foiled {
     lights: Rc<Lights>,
@@ -667,19 +673,43 @@ impl Foiled {
         let Some(picture) = self.picture else { return ground() };
         let (light, still) = self.lights.on(self.slot, self.eased);
         let size = (bounds.width, bounds.height);
+        // Where it stands in the screen's pixels, and how much of it an edge leaves: a duel's hands hang over the window's. An edge
+        // between two pixels is not one to keep a card by.
+        let at = matrix.map_origin();
+        let (left, top) = (bounds.x + at.x as i32, bounds.y + at.y as i32);
+        let part = if seen == place {
+            Some([0, 0, size.0, size.1])
+        } else {
+            canvas.device_clip_bounds().filter(|_| canvas.is_clip_rect()).map(|clip| {
+                [
+                    (clip.left - left).clamp(0, size.0),
+                    (clip.top - top).clamp(0, size.1),
+                    (clip.right - left).clamp(0, size.0),
+                    (clip.bottom - top).clamp(0, size.1),
+                ]
+            })
+        };
+        let part = part.filter(|[l, t, r, b]| l < r && t < b);
         let key = Key {
             picture,
             ground: self.ground,
             size,
+            part: part.unwrap_or_default(),
+            faded: false,
             light: light.map(|(x, y)| (x.to_bits(), y.to_bits())),
             shine: self.shine,
         };
         // One in a layer that scales or turns it is drawn in that layer.
         let square = still && matrix.is_translate() && canvas.peek_pixels().is_some();
-        if let Some(image) = square.then(|| self.lights.kept(self.slot, &key)).flatten() {
-            canvas.draw_image(&image, (place.left, place.top), None);
+        let part = part.filter(|_| square);
+        let key = Key { faded: part.is_some() && in_a_layer(canvas), ..key };
+        if let Some([l, t, ..]) = part
+            && let Some(image) = self.lights.kept(self.slot, &key)
+        {
+            canvas.draw_image(&image, (place.left + l as f32, place.top + t as f32), None);
             return;
         }
+        self.lights.shades();
         ground();
         within(canvas, bounds, || {
             print(canvas, bounds);
@@ -710,14 +740,17 @@ impl Foiled {
                 None => stamp(canvas),
             }
         });
-        if square && seen == place {
-            let at = matrix.map_origin();
-            let info = ImageInfo::new(size, ColorType::N32, AlphaType::Premul, None);
+        if let Some([l, t, r, b]) = part {
+            let info = ImageInfo::new((r - l, b - t), ColorType::N32, AlphaType::Premul, None);
             let row = info.min_row_bytes();
             let mut pixels = vec![0; info.compute_byte_size(row)];
-            if canvas.read_pixels(&info, &mut pixels, row, (bounds.x + at.x as i32, bounds.y + at.y as i32))
-                && let Some(image) = images::raster_from_data(&info, Data::new_copy(&pixels), row)
-            {
+            // Out of the layer it was drawn in, which is a faded card's own: the page beneath does not have it yet.
+            let read = canvas.access_top_layer_pixels().is_some_and(|top_layer| {
+                let from = (left + l - top_layer.origin.x, top + t - top_layer.origin.y);
+                Pixmap::new(&top_layer.info, top_layer.pixels, top_layer.row_bytes)
+                    .is_some_and(|layer| layer.read_pixels(&info, &mut pixels, row, from))
+            });
+            if read && let Some(image) = images::raster_from_data(&info, Data::new_copy(&pixels), row) {
                 self.lights.keep(self.slot, key, image);
             }
         }

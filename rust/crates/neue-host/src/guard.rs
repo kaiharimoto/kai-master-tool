@@ -22,6 +22,8 @@ use neue_core::kotlin;
 use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
 use neue_pages::ai::AiState;
 use neue_pages::ai::course::Studies;
+use neue_pages::ai::crews;
+use neue_pages::ai::exams::Exams;
 use neue_pages::effects::goldfish::GoldfishRuns;
 use neue_pages::library::{civil, fixed};
 use neue_pages::mapper::Mappers;
@@ -110,12 +112,19 @@ impl Guard {
 /// One thing a restart would cut short, in words, and whether it goes on.
 type Work = (&'static str, fn(&App) -> bool);
 
+/// How the two that say which and how many begin.
+const SWARM: &str = "swarm ";
+const UNITS: &str = "Heavy Swarm: ";
+
 /// What of Kotlin's list (`restartBlockers`) is here, in its order and its words: `tests/waits.rs` holds it to that list, with
 /// what is not here yet named beside why. Something new that a restart would cut short is a line in both.
-const WORK: [Work; 19] = [
+const WORK: [Work; 22] = [
     ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running)),
+    (SWARM, |app| !crews::at_work(app).is_empty()),
+    (UNITS, |app| crews::units_at_work(app).is_some()),
     ("a course study", |app| app.held::<Studies>().is_some_and(|s| s.running)),
     ("a course's exam", |app| app.held::<Studies>().is_some_and(|s| s.exam.running)),
+    ("Ai's test scores", |app| app.held::<Exams>().is_some_and(Exams::running)),
     ("a Gameplay Mapper run", |app| app.held::<Mappers>().is_some_and(Mappers::busy)),
     ("the Mapper's training", |app| app.held::<Training>().is_some_and(Training::running)),
     ("a goldfish run", |app| app.held::<GoldfishRuns>().is_some_and(|g| g.running().is_some())),
@@ -141,7 +150,12 @@ pub fn waits_for() -> impl Iterator<Item = &'static str> {
 
 /// What the app is doing that starting it again would cut short, in words (`restartBlockers`).
 pub fn blockers(app: &App) -> Vec<String> {
-    WORK.iter().filter(|(_, goes_on)| goes_on(app)).map(|(name, _)| (*name).to_string()).collect()
+    let said = |name: &'static str| match name {
+        SWARM => crews::at_work(app),
+        UNITS => crews::units_at_work(app).into_iter().collect(),
+        name => vec![name.to_string()],
+    };
+    WORK.iter().filter(|(_, goes_on)| goes_on(app)).flat_map(|(name, _)| said(name)).collect()
 }
 
 fn mb(n: u64) -> i64 {
