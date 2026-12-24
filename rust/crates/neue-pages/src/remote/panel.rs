@@ -6,7 +6,7 @@
 //! last drew ([`YourDesk::shown`]), and is called by what it is on, so one that began on a question never ends on another
 //! that came in its place.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -49,10 +49,11 @@ const TOO_LONG: &str = "Too long for the phone: open it on the desk.";
 pub(super) type Asks = (RemoteMessage, String);
 
 /// The phone's part in a line that is watched: let go of when the dialog goes, however it goes.
-struct Watched(Arc<dyn Phone>);
+struct Watched(Arc<dyn Phone>, Rc<Cell<bool>>);
 
 impl Drop for Watched {
     fn drop(&mut self) {
+        self.1.set(false);
         self.0.closed();
     }
 }
@@ -85,10 +86,12 @@ pub(crate) fn open(app: &mut App) {
     if !app.settings().ai.enabled {
         return;
     }
+    let open = app.with(|remote: &mut super::Remote, _| Rc::clone(&remote.open));
+    open.set(true);
     phone.watched();
     let mut desk = YourDesk {
         live: phone.live(),
-        phone: Watched(phone),
+        phone: Watched(phone, open),
         waker: app.waker.clone(),
         letters: Letters::default(),
         calling: None,

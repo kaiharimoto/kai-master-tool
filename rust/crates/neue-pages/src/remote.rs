@@ -7,6 +7,7 @@
 mod panel;
 mod swarm;
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -199,6 +200,8 @@ pub struct Remote {
     owes: bool,
     /// How many syncs there were: an open page reads what the last one brought.
     pub(crate) syncs: u64,
+    /// The phone's page is open; the page itself says when it is not.
+    pub(crate) open: Rc<Cell<bool>>,
 }
 
 impl Held for Remote {
@@ -292,6 +295,11 @@ pub fn synced(app: &mut App) {
                 Work::begin("the phones' letters", waker, move |_, tell| tell.say(desk.take_letters())).ok();
         }
     });
+}
+
+/// Whether the phone's page is open, for which whoever syncs looks oftener.
+pub fn is_open(app: &App) -> bool {
+    held(app).is_some_and(|remote| remote.open.get())
 }
 
 /// Whether something is written for the next sync to carry, once for each: whoever syncs asks as the window ticks, and syncs
