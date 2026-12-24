@@ -515,12 +515,13 @@ impl Trust {
             Some(of) => plain(of.brain.as_deref().unwrap_or_default()),
         };
         let on_ladder = ladder::draw(kit, app, puzzles::ALL.len(), self.bounds[1], self.searched);
+        let on_ladder = Node::column(kit.px(8.0), Bias::START, on_ladder);
         brain.push(quiet(&format!(
             "The exam against its control asks the same positions with nothing learned; predictions are split by how much of the \
              deck's brain stood checked when {name} spoke. What has too little behind it says not measured, never a number."
         )));
         vec![
-            headed(kit, n, "The app's own search, on its ladder", ladder::way(kit, app), on_ladder),
+            headed(kit, n, "The app's own search, on its ladder", ladder::way(kit, app), vec![inset(kit, on_ladder)]),
             section(kit, n + 1, &format!("{name}'s suggestions, against your games"), suggestions),
             ablation::draw(kit, app, n + 2),
             section(kit, n + 3, &format!("{name}'s predictions, against what happened"), said),

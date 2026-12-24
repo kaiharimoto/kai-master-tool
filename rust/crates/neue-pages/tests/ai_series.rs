@@ -194,7 +194,7 @@ fn declares(w: &mut Window, seeds: Vec<i64>) -> (Option<String>, Receiver<bool>)
 }
 
 fn told(from: &Receiver<bool>) -> bool {
-    let first = from.recv_timeout(Duration::from_secs(60)).expect("told");
+    let first = from.recv_timeout(Duration::from_mins(1)).expect("told");
     assert!(from.recv_timeout(Duration::from_secs(1)).is_err(), "and told once");
     first
 }
