@@ -14,12 +14,6 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
-    // R7.5, a series stopped between two moves.
-    (
-        "duel/matches/series/match_series.rs",
-        "play_until",
-        "play is it with nothing to stop it, which match-series asks",
-    ),
     // R6.7a, the rest of the harness's logic.
     ("ai/advisor/mod.rs", "advisor"),
     ("ai/ai_demo.rs", "ai_demo"),
@@ -1304,6 +1298,12 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R7.5, a series stopped between two moves.
+    (
+        "duel/matches/series/match_series.rs",
+        "play_until",
+        "play is it with nothing to stop it, which match-series asks",
+    ),
     // R7.5, the Effects app: the same reading, kept apart from an empty file so nothing is written over one that does not read.
     ("duel/ai/combos.rs", "read", "ComboBook::decode is it, and an empty book of what does not read"),
     (
