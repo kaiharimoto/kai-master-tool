@@ -65,8 +65,8 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
   - A handshake that fails is logged, at most once a minute; Kotlin says nothing of it.
   - What cannot be written is said, and nothing is done on it: a letter is not done before it is written down as seen, and a phone
     whose certificate could not be kept is not paired. A file that is there and does not read is not taken for none, nor
-    written over. One hole is left: a letter done whose answer could not be written is not done again, and its phone hears
-    nothing.
+    written over. A letter done whose answer could not be written is not done again; since
+    24 December its answer is owed and said at the next sync.
 - **Taken from other branches, as they stand**: `lock.rs` of neue-profile, and `secrets.rs` of neue-store with its test and its
   place in the coverage law (r68a); `qr.rs` and its fixture (r712).
 - **Checked for Android here** (24 December, after kai accepted the SDK's licence at 04:22 UTC): clippy for `aarch64-linux-android`
