@@ -2151,6 +2151,7 @@ dependencies = [
  "neue-operator",
  "neue-pages",
  "neue-profile",
+ "neue-specimen",
  "neue-store",
  "serde_json",
  "tempfile",
