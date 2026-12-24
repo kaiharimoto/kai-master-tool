@@ -55,6 +55,9 @@ const SECONDS: f64 = 7.0;
 const UNREAD: &str =
     "This deck's last run is there and could not be read, so it is left as it is and nothing is played.";
 
+const CHANGED: &str =
+    "the deck, its web, its playbook or its last run changed since this was prepared. Prepare it again.";
+
 /// What there is to say of the switch: whether it is offered, whether it is on, and why.
 struct Offer {
     offered: bool,
@@ -377,10 +380,12 @@ fn begun(app: &mut App, runs: bool) {
             }
             return;
         }
-        let Some(plan) = series.plan.clone() else { return };
+        // A plan is of one attempt: its bar is spent as it is played, and the next is prepared again.
+        let Some(plan) = series.plan.take() else { return };
         series.begins(plan.deals.len());
         let work = Work::begin("the playbook's series", waker, move |asked, tell| {
-            tell.say(Told::Over(input.played(&plan, asked, tell)));
+            let same = input.clone().planned().and_then(|now| if now == plan { Ok(()) } else { Err(CHANGED.into()) });
+            tell.say(Told::Over(same.and_then(|()| input.played(&plan, asked, tell))));
         });
         match work {
             Ok(work) => series.runs = Some(work),

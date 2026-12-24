@@ -142,11 +142,34 @@ fn its_plan_and_its_time_are_said_before_anything_is_played_and_stop_makes_no_ve
     until(&mut w, "over", |w| !running(w));
     assert!(w.mentions("Stopped before every deal was played: no verdict"), "{:?}", w.said());
     assert!(read(&w, &format!("ai/{}", record::path(MINE))).is_none(), "nothing is kept of part of a run");
+    assert!(w.has("ai:series:prepare") && !w.has("ai:series:start"), "a plan is played once");
     // Another deck on the builder has none of this one's.
     press(&mut w, "ai:trust:close");
     w.hands.app.builder.deck_id = Some("deck-theirs".into());
     open(&mut w);
     assert!(w.has("ai:series:prepare") && !w.mentions("Stopped before every deal"), "{:?}", w.said());
+}
+
+/// A plan's words and its bar are of what it was made from: another attempt since, or another playbook, and it is not played.
+#[test]
+fn a_plan_is_not_played_once_what_it_was_made_from_has_changed() {
+    let mut w = desk(true, true);
+    open(&mut w);
+    for changes in [0, 1] {
+        press(&mut w, "ai:series:prepare");
+        until(&mut w, "planned", |w| w.has("ai:series:start"));
+        if changes == 0 {
+            judged(&w, false, &print(&w), false);
+        } else {
+            assert!(w.mentions("attempt 2 on this version"), "{:?}", w.said());
+            put(&w, "ai/playbooks/deck-mine.json", &format!(r#"{{"deckId":"{MINE}","entries":[]}}"#));
+        }
+        press(&mut w, "ai:series:start");
+        until(&mut w, "refused", |w| !running(w));
+        let why = if changes == 0 { "changed since this was prepared" } else { "No line of this deck's playbook" };
+        assert!(w.mentions(why) && w.has("ai:series:prepare") && !w.has("ai:series:start"), "{:?}", w.said());
+        assert_eq!(kept(&w).words, "ahead on 9 deals", "nothing was judged");
+    }
 }
 
 #[test]

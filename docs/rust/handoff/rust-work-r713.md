@@ -150,7 +150,8 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   of Ai's code (`rust-work/r62-book` has `Library::ran`), which no page of Kotlin's offers.
 - **Agents together against one** (`neue-ai/src/crew_trial.rs`): it ends with the dialog, as Kotlin's does, and is kept nowhere.
 - **Other than Kotlin**: a series' record that is there and does not read is left as it is and nothing is played over it; a
-  plan belongs to the deck it was made for.
+  plan belongs to the deck it was made for, and is played once, as it was prepared: Kotlin keeps it after its run
+  (`PlaybookSeries.kt`, `launchRun`), so that Start again judges a second attempt at the first one's bar. Open in Kotlin.
 - **Two ports met** when `claude/lucid-franklin-yc4auk` was merged (24 December): the playbook's series is this one alone, and
   the hunt's `neue-pages/src/playbook_series.rs` is gone, its test of the table's seat kept (`tests/playbook_series.rs`). The
   ladder's file is read by one codec, which tells a book that does not read (`read`) from an empty one (`decode`).
