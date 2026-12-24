@@ -551,7 +551,7 @@ fn joins(t: &mut Table) {
     t.click("duel:bar:new");
     t.click("duel:setup:where:2");
     t.click("duel:setup:code");
-    t.window.hands.dispatch(Input::Typed(&code()));
+    t.window.hands.typed(&code());
     t.still();
     t.click("duel:setup:join");
     let begun = Instant::now();

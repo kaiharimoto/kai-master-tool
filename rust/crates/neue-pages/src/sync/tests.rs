@@ -620,6 +620,23 @@ fn what_came_from_a_newer_app_is_deleted_as_anything_else_is() {
     }
 }
 
+/// B678: a guide on this device's site stays up when a sync brings its deck's deletion, and the person is told.
+#[test]
+fn a_deletion_that_arrives_says_that_the_decks_guide_is_still_up() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    let up = r#"{"repo":"rowan/reeds","deck":"a","title":"On moss"}"#;
+    pair.phone.write("site/site.json", up);
+    pair.desk.drop_deck("a");
+    pair.settle();
+    assert!(pair.phone.decks().is_empty());
+    let app = pair.phone.app.borrow();
+    let said = app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+    assert!(said.contains("deleted on another device"), "{said}");
+    assert_eq!(pair.phone.read("site/site.json").as_deref(), Some(up));
+}
+
 #[test]
 fn an_app_brought_up_to_date_reads_what_it_could_not() {
     let mut pair = Pair::new();

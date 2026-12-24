@@ -53,9 +53,9 @@ use crate::faces;
 use crate::groups;
 use crate::library;
 use crate::menus::Ask;
-use crate::pages::duel::glide::ease;
+use crate::motion::ease;
 use crate::parts::{Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Grip, Stands};
+use crate::shell::{After, App, Dialog, Drawn, Field, Grip, Stands};
 use crate::sync;
 
 /// The reader's list, which the window scrolls.
@@ -1464,6 +1464,15 @@ impl Dialog for Reader {
         self.takes(app, &Input::Query(words))
     }
 
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        let suggested = self.suggestions.writing.as_mut().filter(|_| self.suggesting);
+        let query = self.finding.then_some(&mut self.query);
+        let noted = self.noting.as_mut().map(|n| &mut n.writing);
+        let Some(writing) = noted.or(suggested).or(query) else { return false };
+        change(&mut writing.field);
+        true
+    }
+
     fn field(&self) -> Option<&str> {
         let suggested = self.suggestions.writing.as_ref().filter(|_| self.suggesting);
         match self.noting.as_ref().map(|n| &n.writing).or(suggested) {
@@ -1713,7 +1722,7 @@ impl Reader {
             }
             item::WRITE => tools::not_here(app, "Writing the guide"),
             PASS => tools::not_here(app, "A writing pass"),
-            TEACHING => tools::not_here(app, "Teaching notes"),
+            TEACHING => crate::ai::hands::open_notes(app, Some(&self.deck)),
             PUBLISH => crate::site::ask(app, &self.deck),
             tools::SYNC_NOW => sync::sync_now(app),
             tools::COPIES => app.open_dialog(Recovered::new(&self.deck)),

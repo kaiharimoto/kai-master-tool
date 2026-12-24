@@ -82,7 +82,8 @@ impl BuilderState {
     }
 
     fn apply_groups(&mut self, groups: StoredGroups) {
-        self.groups_on = groups.lens == Lens::Roles;
+        self.forget_draft();
+        self.set_groups(groups.lens == Lens::Roles);
         self.groups = groups;
     }
 
@@ -239,6 +240,13 @@ impl BuilderState {
         self.apply(edit)
     }
 
+    /// `setCount`: `count` copies in `section`, as many of them as the rules and the section let in.
+    pub fn set_count(&mut self, card: &Card, section: DeckSection, count: i32) -> bool {
+        let rules = self.rules();
+        let edit = deck_editor::set_count(&self.deck, card, section, count, self.format, Some(&*rules.ban_source()));
+        self.apply(edit)
+    }
+
     /// `moveCardTo`: the copy at `from_index` of `from` into `to` before `insert_before`.
     pub fn move_card_to(
         &mut self,
@@ -324,13 +332,6 @@ impl BuilderState {
         self.update_groups(self.groups.groups.assign_card(id, group, &ids, canonical));
     }
 
-    /// `setCount`: the card's copies in `section` made `count`.
-    pub fn set_count(&mut self, card: &Card, section: DeckSection, count: i32) {
-        let rules = self.rules();
-        let edit = deck_editor::set_count(&self.deck, card, section, count, self.format, Some(&*rules.ban_source()));
-        self.apply(edit);
-    }
-
     /// `removeAllCopies`: every copy of this printing out of `section`.
     pub fn remove_all_copies(&mut self, card: &Card, section: DeckSection) {
         let ids = self.deck.section(section);
@@ -353,7 +354,8 @@ impl BuilderState {
         let snapshot = self.stored_groups();
         self.push_undo(self.deck.clone(), None, Some(snapshot));
         if sets.current().id != self.groups.sets.current().id {
-            self.groups_on = true;
+            self.forget_draft();
+            self.set_groups(true);
         }
         self.groups.sets = sets;
         self.groups.groups = groups;
@@ -365,7 +367,7 @@ impl BuilderState {
         let sets = &self.groups.sets;
         let Some(name) = sets.by_id(id).map(|set| set.name.clone()) else { return };
         if id == sets.current().id {
-            self.groups_on = true;
+            self.set_groups(true);
             return;
         }
         self.update_sets(sets.switch_to(id, &self.groups.groups));

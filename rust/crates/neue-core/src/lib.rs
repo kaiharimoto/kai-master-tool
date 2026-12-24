@@ -54,6 +54,7 @@ pub mod present;
 pub mod remote;
 pub mod search;
 pub mod settings;
+pub mod sha1;
 pub mod shootout;
 pub mod siding;
 pub mod site;

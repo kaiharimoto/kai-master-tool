@@ -785,3 +785,41 @@ decisions are at the top of each section, each with its date (UTC).
 - **A mend of Kotlin's own is read by somebody who did not write it, too.** Five of the duel's for the patch after 1.3.3 go to the
   session that built the study's browser; the phone remote's three small ones were read by the security session.
 
+- **The batch of `05e6acf8c`**: the Rust jobs' run was cancelled to let the patch have the machines, and runs again with the next push.
+  Two of Kotlin's jobs failed for their own reasons, both mended: the core's tests ran out of memory at Gradle's usual 512 MB now that
+  the parity suite is in them (2 GB now), and the walk's B537 test waited behind Android's question about notifications.
+- **No Mac came for one job of the switch trial (51520575117).** By the rule it could be run again, and was, but the other Mac
+  had failed on a real fault, so the run was stopped and starts anew with the mend.
+- **The preview's first start beside the Kotlin app** kept nothing on a Mac or Linux computer (found by critic A, mended at `f5e0a25cf`):
+  a folder still to be made is judged by the folder above it, which may hold one of Kotlin's but not lie in one.
+- **The SDK's licence, one more machine.** The session of `rust-work/r62-book` wrote the acceptance of Android's SDK licence by hand
+  on 23 December at 12:13 UTC, against the rule of the day before, and used the SDK until about 00:00 UTC to draw R7.3e's and R7.5's
+  pictures. It said so itself at 06:40 UTC on 24 December. kai's own yes came at 04:22 UTC that day and covers it from then on.
+- **R7.6c and R7.8d are reviewed by the session of `usability/practice`**, R6.7e and hunt/duel's mends by the one of
+  `rust-work/r72a-decks`, R6.8b by reviewer B: reviewers A, B and C have R6.7b, R7.5, the Lounge and the joined tree.
+- **Every pinned line that Kotlin moved is listed at once** by `tools/rewrite/pins.py`: the tests stop at their first, and hunt/ai's
+  mends had moved nineteen.
+- **1.3.3 and 1.5.9 went out from `97d985462`** (24 December, 07:38 UTC), every job of its three runs green. The next Kotlin release
+  ships from the lead's own branch: every mend read since is on it, and nothing needs picking.
+- **The duel's mends were taken by the commit and not by the branch** (B69, B200, B205, B207, B208): `hunt/duel` also holds R7.10c, which is
+  not reviewed whole, and `0a56c9885`, which was sent back. Kotlin's answers and 77 of the window's tests pass on the joined tree.
+- **A run was stopped to be begun again on more** (07:39 UTC): the whole tests of R6.7c's join were a third done when reviewer A's tree,
+  R6.7d and the platform hunter's mends had passed. One run on the sum costs less than two.
+- **B699**: the walk over every page's fields leaves the pool's search out by name until its caret is made. The first run of two joined
+  branches met it; neither alone had.
+- **1.3.3 and 1.5.9 are out** (24 December, 07:44 and 08:32 UTC). The Apple silicon installer's job never got a machine and was run
+  once more, by the rule. A second Rust run on `main` for the commit CI had passed was stopped.
+- **`key_scrub`'s speed is judged by two lengths**, not by a clock: the time may grow with the length and no faster. The work itself is
+  to be cut by improve-a, the answers unchanged.
+- **Three more files of Kotlin's build are listed with their checksums** in `tools/rewrite/maven-files.tsv`, and come by the same mirror.
+- **R7.3f joined in two halves.** Matches, watching one and the paired series stand by themselves; Ai's own seat, cues and watches need
+  the panel's run with its tools and come after it.
+- **The panel's run gets the app's tools once, on `rust-work/r64b-studying`.** `rust-work/r78a` was asked for the same an hour later,
+  takes it from there and writes its tests.
+- **What stands under a field typed in hears nothing** (B332): a key no field takes comes again as its letter, and tests type a key and
+  then its letter, as a hand does.
+- **R6.7c's two later commits were taken by themselves** from a branch that has R7.5 under it, once r72a-decks had read both.
+- **`neue-ai` had two modules called `asking`.** What a provider is asked while it is set up is `offers` now.
+- **Opening one's own Deck in a duel** is to be a copy handed out once, and no take-back or replay may reach behind the look or the
+  shuffle after it; else Kotlin stays as it is and Rust alone gets it, after the Lounge.
+- **The six wordings of Ai's setup** a newcomer stumbles on (`docs/usability/first-connection.md`) go into both apps after the rewrite.

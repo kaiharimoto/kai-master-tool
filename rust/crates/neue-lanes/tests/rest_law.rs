@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 /// The files that say when a tick is next wanted, and what ends it.
 const WAKES: &[(&str, &str)] = &[
+    ("neue-pages/src/ai/hands.rs", "the demo the person started, to its last scene, while the panel is open"),
     ("neue-pages/src/chessy/crew.rs", "a copy that comes, blinks and goes, and her face only while somebody is there"),
     (
         "neue-pages/src/chessy/petting.rs",
@@ -23,6 +24,7 @@ const WAKES: &[(&str, &str)] = &[
         "a film the person started, to its end; then her face while somebody is there",
     ),
     ("neue-pages/src/desk.rs", "a press until it is a hold"),
+    ("neue-pages/src/drafting.rs", "a group's colours, for a moment after the pointer left them"),
     ("neue-pages/src/fingers.rs", "a finger's press until it is a hold, a phone's tap until it opens its card"),
     ("neue-pages/src/lean.rs", "a card leaning or carried, until it is still"),
     ("neue-pages/src/lounge/guest.rs", "the table's, and a guest's own deck a moment after its last edit"),
@@ -42,16 +44,31 @@ const WAKES: &[(&str, &str)] = &[
     ("neue-pages/src/shell/dialog.rs", "none, unless the dialog says"),
     ("neue-pages/src/shell/mod.rs", "the page's and a note's, and what moves by itself only while somebody is there"),
     ("neue-pages/src/shell/page.rs", "none, unless the page says"),
+    ("neue-pages/src/showcase.rs", "a card shown alone coming in, until it is all the way in"),
+    ("neue-pages/src/world/apps.rs", "an app's state to keep, a press that waits, and once for an app that is slow"),
     (
         "neue-pages/src/world/desk.rs",
         "a desk to keep, a toast to put away, a window that waits for Ai, Ai's walk to its end",
+    ),
+    (
+        "neue-pages/src/zen.rs",
+        "a phase coming or going, the clock to the next one, and the deck afloat while somebody is there",
     ),
 ];
 
 /// The files with a thread that waits by the clock, how many waits each holds, and why it draws nothing and ends.
 const SLEEPS: &[(&str, usize, &str)] = &[
+    ("neue-ai/src/crews/carry_on.rs", 2, "once, before a crew's lead is asked to go on"),
+    ("neue-ai/src/crews/hosted.rs", 1, "to when the engine says something is due, and it ends when nothing is"),
+    (
+        "neue-ai/src/crews/schedule_runs.rs",
+        1,
+        "between two looks at the schedules, for as long as one is on this device",
+    ),
+    ("neue-ai/src/crews/tray.rs", 1, "for the person's answer, no longer than its time, or until it is stopped"),
     ("neue-ai/src/programs/mod.rs", 3, "for what a command-line app says, until it ends or its time is up"),
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
+    ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
@@ -94,14 +111,22 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         3,
         "for the window's answer, a minute and a half at most, or as long as a look is worth",
     ),
+    ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
     ("neue-pages/src/lounge/center.rs", 2, "for the first cards, and every five seconds while the Lounge is open"),
+    (
+        "neue-pages/src/pages/duel/matches.rs",
+        2,
+        "for a player's time to run out, until the match is over; and between two moves or two tries, until Stop",
+    ),
     ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
     ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
+    ("neue-pages/src/shot.rs", 1, "for the sets a picture is drawn with, no longer than they are waited for"),
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
+    ("neue-pages/src/world/known.rs", 1, "for the typing to pause, until it does or the asking is stopped"),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
     ("neue-script/src/run.rs", 1, "for a script, until it ends, is stopped or its time is up"),
@@ -137,10 +162,13 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ),
     ("send_event(", "neue-app/src/operator.rs", 1, "Claude at the desk asked the window something"),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
-    ("wake(", "neue-android/src/handed.rs", 4, "the system handed something over"),
-    ("wake(", "neue-android/src/platform.rs", 7, "the system handed something over"),
+    ("wake(", "neue-android/src/handed.rs", 5, "the system handed something over"),
+    ("wake(", "neue-android/src/platform.rs", 8, "the system handed something over"),
+    ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
+    ("wake(", "neue-app/src/talk.rs", 1, "the run said something"),
+    ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
     (
         "wake(",
@@ -148,19 +176,30 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         2,
         "the window is asked something, and did something it is to keep and draw",
     ),
+    ("wake(", "neue-pages/src/ai/course/replays.rs", 1, "a replay is on the table, and the page is to turn to it"),
+    (
+        "wake(",
+        "neue-pages/src/ai/seminar/list.rs",
+        1,
+        "a seminar's duel is on the table, and the page is to turn to it",
+    ),
     ("wake(", "neue-pages/src/backups.rs", 1, "a backup ended"),
     ("wake(", "neue-pages/src/banlists.rs", 2, "a list came"),
     ("wake(", "neue-pages/src/field.rs", 2, "the field came"),
+    ("wake(", "neue-pages/src/ground.rs", 1, "Material's clock, as somebody came back"),
     ("wake(", "neue-pages/src/lounge/center.rs", 2, "a guest said something, or the Lounge's clock"),
     ("wake(", "neue-pages/src/pages/duel/net.rs", 3, "the other player's table said something"),
     ("wake(", "neue-pages/src/remote.rs", 1, "a letter for the desk was written, for whoever syncs"),
+    ("wake(", "neue-pages/src/shell/resting.rs", 3, "zen, by a key or a press"),
     ("wake(", "neue-pages/src/shell/waker.rs", 1, "where it is"),
     ("wake(", "neue-pages/src/shootout/worker.rs", 2, "a fit ended"),
+    ("wake(", "neue-pages/src/shot.rs", 1, "the sets came, or did not"),
     ("wake(", "neue-pages/src/site.rs", 1, "a guide went up, came down or did not"),
     ("wake(", "neue-pages/src/sync/centre.rs", 3, "a sync asked something or ended, or more of its questions wait"),
     ("wake(", "neue-pages/src/tools/mod.rs", 2, "Ai asked for a tool, or let one go"),
     ("wake(", "neue-pages/src/updates.rs", 3, "GitHub answered, or an installer came or could not"),
     ("wake(", "neue-pages/src/work.rs", 2, "something done beside the window ended"),
+    ("wake(", "neue-pages/src/zen.rs", 4, "where zen is woken, and what wakes it"),
     ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
 ];
 
@@ -184,12 +223,13 @@ fn crates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates")
 }
 
+/// Every source under `dir`, but a file of tests alone (`talk_tests.rs`).
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("a folder of sources") {
         let path = entry.expect("a file").path();
         if path.is_dir() {
             sources(&path, out);
-        } else if path.extension().is_some_and(|e| e == "rs") {
+        } else if path.extension().is_some_and(|e| e == "rs") && !path.to_string_lossy().ends_with("_tests.rs") {
             out.push(path);
         }
     }

@@ -689,6 +689,7 @@ fn typed(kit: &Kit, t: f32) -> Node {
         field: false,
         chosen: None,
         struck: false,
+        spans: Vec::new(),
         first: 0,
     };
     let built = move |room: Constraints| {

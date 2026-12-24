@@ -13,6 +13,7 @@ mod crashes;
 mod icon;
 mod keys;
 mod lounge;
+mod machine;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
@@ -23,10 +24,12 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
+mod seats;
 mod shown;
 #[cfg(test)]
 mod soak;
 mod system;
+mod talk;
 mod ways;
 mod zone;
 
@@ -43,6 +46,7 @@ use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
 use neue_operator::desk::CrewWrites;
+use neue_pages::ai::setup::secret_field;
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::mapper::training;
@@ -61,8 +65,12 @@ use crate::shown::Shown;
 
 /// The window's title: the preview's own name, never the Kotlin app's.
 const TITLE: &str = "Neue (Rust preview)";
-/// The preview's own version.
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version it was packaged as, which an update's script looks for in `alive.json`; the workspace's own where it was not
+/// packaged.
+const VERSION: &str = match option_env!("NEUE_VERSION") {
+    Some(version) if !version.is_empty() => version,
+    _ => env!("CARGO_PKG_VERSION"),
+};
 
 /// How long a start waits for another that is closing before it says that Neue is open. Kotlin waits twenty seconds and then
 /// leaves without a word (BUGS B24); an update's script starts this only once the old app has ended.
@@ -97,11 +105,24 @@ enum AppEvent {
     Stopped,
     /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
     Woken,
+    /// The system's screen reader's: it began to listen, asked for something, or left.
+    Reader(accesskit_winit::WindowEvent),
+}
+
+impl From<accesskit_winit::Event> for AppEvent {
+    fn from(event: accesskit_winit::Event) -> Self {
+        // The crash report has no reader's tree of its own, so there is one window to say them of.
+        AppEvent::Reader(event.window_event)
+    }
 }
 
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
+    /// The system's screen reader, once the window stands: it costs nothing until one listens.
+    reader: Option<accesskit_winit::Adapter>,
+    /// Where a reader's asks are sent from the thread they come on.
+    proxy: EventLoopProxy<AppEvent>,
     /// The look and the scale the pointer was last drawn in, and whether it was Chessy's paw, pressed or not.
     worn: Option<(Look, bool, f32, Option<bool>)>,
     /// Where the builder's cards come from.
@@ -259,9 +280,15 @@ impl App {
         if !self.measure() {
             return Outcome::default();
         }
+        let typing_a_key = secret_field(&self.host.app);
         let outcome = self.host.dispatch(input);
-        // `NEUE_PREVIEW_TRACE=1`: every input but a move, and what it did, said on the terminal.
-        if self.trace && !matches!(input, Input::Moved(..) | Input::Tick) {
+        // `NEUE_PREVIEW_TRACE=1`: every input but a move, and what it did, said on the terminal; never what goes into the
+        // field a connection's key is typed in, asked before it is sent and after it, since Tab and Enter leave the field.
+        if self.trace
+            && !typing_a_key
+            && !secret_field(&self.host.app)
+            && !matches!(input, Input::Moved(..) | Input::Tick)
+        {
             eprintln!("{TITLE}: {input:?} -> {outcome:?}");
         }
         self.ask_frame();
@@ -374,11 +401,15 @@ impl App {
         }
         let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon());
         let window = place::placed(window, self.host.app.settings().window.as_ref(), &place::screens(event_loop));
-        self.shown = Shown::open(event_loop, window);
+        // Out of sight until the system's accessibility is told of it, which has to come before it is first seen.
+        self.shown = Shown::open(event_loop, window.with_visible(false));
         let Some(shown) = &self.shown else {
             event_loop.exit();
             return;
         };
+        let proxy = self.proxy.clone();
+        self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &shown.window, proxy));
+        shown.window.set_visible(true);
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
         }
@@ -386,9 +417,9 @@ impl App {
     }
 
     /// The app is closing, by its window, the menu's Quit or the system. As Kotlin's desktop closes (`Main.kt:428-434`,
-    /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar, and not the
-    /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
-    /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
+    /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar. The deck too,
+    /// while Auto save owes it: Kotlin's desktop loses a change made within its second and a half of the close, and only the
+    /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     ///
     /// The trainer is told last: it is given the time to keep its checkpoint, and none of the person's Python is left behind.
     fn closing(&mut self) {
@@ -403,6 +434,9 @@ impl App {
 
     /// One of the window's events.
     fn window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
+        if let (Some(reader), Some(shown)) = (&mut self.reader, &self.shown) {
+            reader.process_event(&shown.window, &event);
+        }
         match event {
             WindowEvent::CloseRequested if self.host.app.previewing() => self.host.app.preview = None,
             WindowEvent::CloseRequested => event_loop.exit(),
@@ -481,7 +515,7 @@ impl App {
                 }
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
-                if self.trace {
+                if self.trace && !secret_field(&self.host.app) {
                     eprintln!("{TITLE}: key {:?} text {:?}", event.physical_key, event.text);
                 }
                 let m = self.modifiers;
@@ -529,6 +563,12 @@ impl App {
         }
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
+        if !waits
+            && let Some(reader) = &mut self.reader
+            && let Some(page) = self.host.telling()
+        {
+            reader.update_if_active(|| page);
+        }
         self.ask_frame();
         self.in_preview(|phone| {
             phone.follow_hidden();
@@ -557,6 +597,18 @@ impl App {
             }
             AppEvent::Chosen(action) => {
                 self.dispatch(Input::Chosen(action));
+                return;
+            }
+            AppEvent::Reader(said) => {
+                // The page itself is told once every event is heard (`about_to_wait`).
+                match said {
+                    accesskit_winit::WindowEvent::InitialTreeRequested => self.host.listens(true),
+                    accesskit_winit::WindowEvent::AccessibilityDeactivated => self.host.listens(false),
+                    accesskit_winit::WindowEvent::ActionRequested(asked) => {
+                        self.host.asked_by_reader(&asked);
+                    }
+                }
+                self.ask_frame();
                 return;
             }
             AppEvent::Answered(answer) => {
@@ -649,6 +701,8 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
     Ok(App {
         fonts,
         shown: None,
+        reader: None,
+        proxy: proxy.clone(),
         worn: None,
         source,
         host,
@@ -689,11 +743,17 @@ fn reaching_out(
     // The banlists and where cards were printed, for the preview's own pool, and the field when somebody asks for it.
     neue_pages::banlists::fetched_by(app, Arc::new(neue_net::text));
     neue_pages::field::fetched_by(app, Arc::new(neue_net::text));
+    // The printed sets, for the newest one's name on a picture of the deck.
+    neue_pages::shot::fetched_by(app, Arc::new(neue_net::text));
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
     // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
     training::train_over(app, Arc::new(neue_prior::Desk::default()));
+    // The models of two seats that play each other, their conversations kept in the preview's folder.
+    if let Some(root) = app.folder.clone() {
+        seats::sit(app, root);
+    }
     // Both doors, each listening to nothing until the person opens it: the one for their paired phones, and the Lounge's,
     // which also carries a phone from outside to it while they have that on.
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
@@ -713,6 +773,10 @@ fn reaching_out(
     );
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    // Ai, in the panel.
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
+        talk::answers(app, root, secrets.clone());
+    }
     updates::installers_by(
         app,
         Arc::new(|url, from, on_piece| {
@@ -848,13 +912,21 @@ fn main() -> std::process::ExitCode {
     if let [flag, folder] = args.as_slice()
         && flag == "--copy-check"
     {
-        return copy_check(folder);
+        return said(neue_store::check::verdict(std::path::Path::new(folder)));
+    }
+    // The move and the way back, tried on such a copy (`docs/rust/R8.md`).
+    if let [flag, folder] = args.as_slice()
+        && flag == "--move-check"
+    {
+        return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
     let source = match args.as_slice() {
         [] => builder::Source::Own,
         [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
         _ => {
-            eprintln!("usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder>]");
+            eprintln!(
+                "usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
+            );
             return std::process::ExitCode::FAILURE;
         }
     };
@@ -943,9 +1015,9 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
     });
 }
 
-/// The copy check on `folder`, its lines printed, passing or not.
-fn copy_check(folder: &str) -> std::process::ExitCode {
-    match neue_store::check::verdict(std::path::Path::new(folder)) {
+/// What a check on a folder said, its lines printed, passing or not.
+fn said(verdict: Result<Vec<String>, Vec<String>>) -> std::process::ExitCode {
+    match verdict {
         Ok(said) => {
             for line in said {
                 println!("{line}");
@@ -1017,6 +1089,8 @@ mod tests {
         let of = |text: &str| {
             text.split("#[cfg(test)]\nmod tests").next().unwrap_or_default().matches("Secrets::new(").count()
         };
+        // A file of tests makes stores of its own, on folders of its own.
+        let files = files.filter(|path| !path.to_string_lossy().ends_with("_tests.rs"));
         let made: usize = files.filter_map(|path| std::fs::read_to_string(path).ok()).map(|text| of(&text)).sum();
         assert_eq!(made, 1);
     }

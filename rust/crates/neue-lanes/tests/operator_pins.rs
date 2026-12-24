@@ -40,6 +40,8 @@ const PINS: &[(&str, &[&str])] = &[
             "Json.parseToJsonElement(scrub(f.readText())).jsonObject",
             "private const val BLOCK = 256 * 1024",
             "private const val TAIL_START = 16 * 1024",
+            "val whole = secrets.filter { it.length >= Withheld.SHORTEST }.fold(text) { t, s -> t.replace(s, WITHHELD) }",
+            "append(Withheld.keys(whole.substring(at, till), secrets))",
             "[refused: keys or logins]",
             "[a link, not followed]",
             "[leads elsewhere, not opened]",

@@ -27,10 +27,12 @@ use crate::art_crop::ArtCrop;
 use crate::builder::{BuilderState, Preferences};
 use crate::desk::{Desk, Holding};
 use crate::faces::Faces;
+use crate::foil::Shine;
 use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
-use crate::{effects, field, imports, offline, own_art, remote, rules, shootout};
+use crate::zen::Zen;
+use crate::{effects, field, imports, offline, own_art, remote, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -138,6 +140,10 @@ pub struct App {
     pub tapped: Tapped,
     /// Whether what moves by itself may move now.
     pub ambient: Ambient,
+    /// Whether a screen reader listens to the window.
+    pub listened: bool,
+    /// Zen's clock and its hands.
+    pub zen: Zen,
     /// The phone's preview, while it is open (`NeueState.preview`).
     pub preview: Option<Viewport>,
     previewing: bool,
@@ -187,6 +193,8 @@ pub(crate) struct Own {
     dialogs: Vec<Box<dyn Dialog>>,
     going: Option<(PageId, Option<String>)>,
     doing: Vec<DeskAction>,
+    /// Zen's clock and hands, on the layer the window's own deck floats in.
+    pub zen: Zen,
 }
 
 impl App {
@@ -204,6 +212,7 @@ impl App {
         swap(&mut self.dialogs, &mut other.dialogs);
         swap(&mut self.going, &mut other.going);
         swap(&mut self.doing, &mut other.doing);
+        swap(&mut self.zen, &mut other.zen);
     }
 
     /// Whether this window is the phone's preview, which has none of its own (`isPhonePreview`).
@@ -223,6 +232,8 @@ impl App {
         builder.prefs.write(&mut settings);
         builder.lists = Lists::of(&settings);
         App {
+            listened: false,
+            zen: Zen::on(builder.zen.clone()),
             builder,
             desk: Desk::new(),
             faces,
@@ -344,6 +355,17 @@ impl App {
         self.font_scale * self.settings.text_scale_on(form.touch(), form.phone())
     }
 
+    /// How the cards that shine do: the foil and the names the settings chose, none while the builder's Foil is off.
+    pub fn shine(&self) -> Shine {
+        // On again from off is Holo (`toggleFoil`), whatever the settings still say.
+        let foil = match (self.builder.prefs.foil, self.settings.foil.as_str()) {
+            (false, _) => "off",
+            (true, "off") => "holo",
+            (true, foil) => foil,
+        };
+        Shine::of(foil, &self.settings.foil_names)
+    }
+
     /// Whether the index stands beside the page: pinned, or for a finger, which cannot reach an edge for it
     /// (`NeueState.railPinned`). A phone has tabs in its place, and in immersive mode it comes out over the page.
     pub fn index_stands(&self) -> bool {
@@ -437,10 +459,11 @@ impl App {
         let read = field::follow(self);
         let judged = shootout::follow(self);
         let written = effects::follow(self);
+        let taken = shot::follow(self);
         remote::follow(self);
         let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || ruled || read || judged || written || found
+        field::beside(self) || ruled || read || judged || written || taken || found
     }
 
     /// Says `words` in a passing note (`neue.note`).
@@ -471,6 +494,11 @@ impl App {
     pub fn given(&mut self, name: &str, bytes: &[u8]) {
         self.dropping = false;
         if own_art::is_picture(bytes) {
+            // Ai's panel takes it where it stands open: its head says so while one is carried over the window.
+            if crate::ai::pictures::takes(self) {
+                crate::ai::pictures::attach(self, name, bytes);
+                return;
+            }
             let took = self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, bytes)));
             match (took, self.builder.inspected().cloned()) {
                 (Some(_), _) => {}
@@ -571,7 +599,7 @@ impl App {
 
     /// Whether anything stands over the page that takes the keys from it (`NeueState.overlayOpen`).
     pub fn covered(&self) -> bool {
-        self.overlaid() || self.desk.viewing.is_some()
+        self.overlaid() || self.desk.viewing.is_some() || self.under_ai()
     }
 
     /// Closes what is on top (`NeueState.dismissTop`): a menu, the card opened large, the palette, then the newest dialog.
@@ -581,11 +609,17 @@ impl App {
             || self.desk.viewing.take().is_some()
             || self.palette.take().is_some()
             || self.back_or_close()
+            || crate::ai::hands::back(self)
     }
 
     /// What is inside the newest dialog put away, else the dialog. Whether there was one.
     pub(super) fn back_or_close(&mut self) -> bool {
         self.with_dialog(|dialog, app| (After::Stays, dialog.back(app))) == Some(true) || self.close_dialog()
+    }
+
+    /// Whether a phone's page is under Ai, which has the whole screen there (`aiSheet`).
+    pub(super) fn under_ai(&self) -> bool {
+        (self.builder.form.phone() && crate::ai::hands::open(self)) || crate::ai::hands::setting_up(self)
     }
 
     /// The page asked for since this was last asked.

@@ -177,7 +177,8 @@ fn the_note_of_gestures_leaves_the_builder_under_a_finger() {
         for name in ["card:pool:0", "card:main:2", "card:main:30", "field:search"] {
             let at = h.middle(name);
             let over = h.page.pressed(at.0, at.1).map(|(press, _)| press.name.clone());
-            assert_eq!(over, None, "{form:?}: the note is over {name}");
+            // The search is something to press itself.
+            assert_eq!(over.filter(|over| over != name), None, "{form:?}: the note is over {name}");
         }
     }
 }

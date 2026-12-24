@@ -7,6 +7,8 @@ use std::sync::Arc;
 
 use neue_core::crash::CrashEntry;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::matches::match_referee::MatchRules;
+use neue_core::duel::matches::match_table::MatchSeat;
 use neue_core::model::deck::DeckSection;
 use neue_core::sync::http::Http;
 use neue_core::sync::sync::{SyncError, SyncStore};
@@ -21,6 +23,7 @@ use neue_pages::backups;
 use neue_pages::lounge::center::{self, Center, Ended, House, Line, Opened, PASSCODE, Ways};
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::matches::{self, MatchChoice};
 use neue_pages::pages::duel::net::Role;
 use neue_pages::shell::PageId;
 use neue_pages::sync;
@@ -222,6 +225,40 @@ fn a_duel_with_somebody_and_a_backup_being_written_are_not_cut_short() {
     desk.left_for(10);
     assert!(!desk.minute(9_000));
     assert!(desk.log().contains("not restarted: a duel over the network, a backup"), "{}", desk.log());
+}
+
+/// A match between two of Ai's is what somebody leaves running and walks away from.
+#[test]
+fn a_match_under_way_is_not_cut_short_and_one_that_is_over_holds_nothing_up() {
+    let mut desk = desk();
+    let app = &mut desk.host.app;
+    app.update_settings(|s| s.ai.enabled = true);
+    let seat = |name: &str| MatchSeat { name: name.into(), main: vec![900_000_001; 40], ..MatchSeat::default() };
+    let choice = MatchChoice {
+        seats: [seat("Search A"), seat("Search B")],
+        connections: [matches::search(), matches::search()],
+        seed: Some(41),
+        // Every move stands for an hour, so it is under way for as long as the test looks.
+        rules: MatchRules { pace_ms: 60 * MINUTE, ..MatchRules::default() },
+        series: None,
+    };
+    assert_eq!(matches::start(app, &choice), None);
+    // Whatever page is on show.
+    app.go(PageId::Prep, None);
+    assert_eq!(blockers(&desk.host.app), ["an Ai vs Ai match"]);
+    desk.left_for(11);
+    assert!(!desk.minute(9_000));
+    assert!(desk.log().contains("not restarted: an Ai vs Ai match"), "{}", desk.log());
+    desk.host.app.with::<Duels, _>(|duels, _| duels.matches.stop());
+    let since = std::time::Instant::now();
+    while !blockers(&desk.host.app).is_empty() {
+        assert!(since.elapsed() < std::time::Duration::from_mins(1), "it never ended");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        desk.host.dispatch(neue_pages::desk::Input::Tick);
+    }
+    assert!(desk.host.app.held::<Duels>().expect("the page").spectating(), "its table stays to be read");
+    desk.left_for(11);
+    assert!(desk.minute(9_000), "over, it holds nothing up");
 }
 
 /// The installer of a newer version, half here: started again now, the app would leave it there.

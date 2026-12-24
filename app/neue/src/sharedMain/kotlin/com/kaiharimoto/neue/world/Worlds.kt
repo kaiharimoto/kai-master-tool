@@ -169,6 +169,10 @@ class Worlds(val dir: File) {
 
     val terminal = mutableStateListOf<TermLine>()
 
+    /** Every line the Terminal was given, those it let go of too: it holds [MAX_TERMINAL], and goes on. */
+    var printed by mutableStateOf(0L)
+        private set
+
     /** What is running, in words, or null. */
     var running by mutableStateOf<String?>(null)
         private set
@@ -611,6 +615,7 @@ class Worlds(val dir: File) {
         refreshFiles()
         terminal.clear()
         terminal += lines
+        printed += lines.size
         activity = events
         apps.load(root(w))
         showFile(editor)
@@ -849,6 +854,7 @@ class Worlds(val dir: File) {
     private fun line(kind: TermLine.Kind, text: String) {
         scope.launch {
             terminal += TermLine(kind, text)
+            printed++
             if (terminal.size > MAX_TERMINAL) terminal.removeRange(0, terminal.size - MAX_TERMINAL)
         }
     }
@@ -910,7 +916,8 @@ class Worlds(val dir: File) {
             return if (list.isEmpty()) "No worlds yet: world_new makes one." else
                 "Worlds (newest first):\n" + list.joinToString("\n") { "- ${it.id} | ${it.title}${it.scope?.let { s -> " | $s" }.orEmpty()} | ${it.boards.size} boards" }
         }
-        val runs = activity.filter { it.kind == WorldEvent.Kind.RUN }.takeLast(5)
+        // The activity is the open world's: another is told without it, as it is without its files.
+        val runs = if (w.id == open?.id) activity.filter { it.kind == WorldEvent.Kind.RUN }.takeLast(5) else emptyList()
         return buildString {
             appendLine("World ${w.id}: “${w.title}”${w.scope?.let { " ($it)" }.orEmpty()}${if (w.id == open?.id) ", open" else ""}.")
             appendLine("Files: " + (if (w.id == open?.id) files else emptyList()).joinToString().ifEmpty { "none" })

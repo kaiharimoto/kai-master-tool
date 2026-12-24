@@ -209,7 +209,7 @@ impl Sheet<'_> {
         let s = self.s;
         let why = s.write_up_problem(self.app);
         let write = self.act_unless("Write into the guide", OPENS, WRITE_UP, why.is_some(), why);
-        let mut page = vec![self.row(12.0, vec![self.kit.label("So far", false), write])];
+        let mut page = vec![self.row(12.0, vec![self.kit.section("So far"), write])];
         if calls.is_empty() {
             page.push(self.words(&words::too_early(&r.settled, r.hands_to_settle())));
         } else {

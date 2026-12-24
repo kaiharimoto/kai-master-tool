@@ -7,6 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use desk::{FakeDesk, SECRET, ask, tools};
+use neue_core::ai::crew::crew_log::{self, CrewEntry};
 use neue_core::ai::{ai_settings, ai_tools};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::operator::desk_sight::SightNode;
@@ -286,17 +287,15 @@ fn no_answer_carries_a_planted_secret() {
     assert!(listed.contains("out  [a link, not followed]"), "{listed}");
 }
 
+/// What of a kept value may turn up: a part of one that is a document, and one that a cut goes through.
 #[test]
 fn a_part_of_a_kept_value_is_withheld_too() {
-    // What of a kept value may turn up: a part of one that is a document, and one that a cut goes through.
     let token = format!("madeup-{}-0123456789", ('a'..='z').collect::<String>());
     // One as short as this is looked for whole.
     let short = "kept-k9x2q7w4z1b";
     let desk = FakeDesk::new();
-    desk.more
-        .lock()
-        .expect("the keys")
-        .extend([format!(r#"{{"refresh":"{token}","account":"someone"}}"#), short.to_string()]);
+    let document = format!(r#"{{"refresh":"{token}","account":"someone"}}"#);
+    desk.more.lock().expect("the keys").extend([document, short.to_string()]);
     *desk.tree.lock().expect("the tree") = Ok(SightNode {
         role: "button".to_string(),
         name: format!("{} {short}", "n".repeat(110)),
@@ -307,56 +306,65 @@ fn a_part_of_a_kept_value_is_withheld_too() {
     let asked = |name: &str, input: &str| ask(&tools, name, input).content;
     // Any eight of its characters in a row.
     let clean = |words: &str| {
-        for key in [&*token, short] {
-            let found = (0..=key.len() - 8).find(|at| words.contains(&key[*at..at + 8]));
-            assert_eq!(found, None, "{}", words.chars().take(400).collect::<String>());
+        for kept in [token.as_str(), short] {
+            for at in 0..=kept.len() - 8 {
+                assert!(!words.contains(&kept[at..at + 8]), "{}", words.chars().take(400).collect::<String>());
+            }
         }
     };
-    let file = |text: &str| desk.write("ai/notes.md", text);
-    let read = |more: &str| asked(names::READ, &format!(r#"{{"path":"ai/notes.md"{more}}}"#));
-    file(&format!("Sent {token} by mistake.\n{}And again: {token}\nend", "A line of words.\n".repeat(40_000)));
-    let whole = read("");
-    assert!(whole.contains("by mistake"));
-    clean(&whole);
-    let end = read(r#","tail":2"#);
+    let notes = r#"{"path":"ai/notes.md"}"#;
+    let lines = "A line of words.\n".repeat(40_000);
+    desk.write("ai/notes.md", format!("Sent {token} by mistake.\n{lines}And again: {token}\nend"));
+    let read = asked(names::READ, notes);
+    assert!(read.contains("by mistake"));
+    clean(&read);
+    let end = asked(names::READ, r#"{"path":"ai/notes.md","tail":2}"#);
     assert!(end.contains("And again") && end.contains("end"), "{end}");
     clean(&end);
     let tree = asked(names::TREE, "{}");
     assert!(tree.contains("nnn"), "{tree}");
     clean(&tree);
     // As an address writes it, and as JSON does.
-    file(&format!("a={} b={} end", short.replace('-', "%2D"), short.replace('k', "\\u006b")));
-    let written = read("");
-    assert!(written.contains("end") && !written.contains("k9x2q7w4") && !written.contains("9x2q7w4z1b"), "{written}");
-    // The end of a file of one line, begun inside a key.
+    desk.write("ai/notes.md", format!("a={} b={} end", short.replace('-', "%2D"), short.replace('k', "\\u006b")));
+    let read = asked(names::READ, notes);
+    assert!(read.contains("end") && !read.contains("k9x2q7w4") && !read.contains("9x2q7w4z1b"), "{read}");
+    // The end of a file of one line, begun inside a key: Kotlin shows it without its first characters, and here it is not read.
     for last in ["", "\n"] {
-        file(&format!("{short}{}{last}", "x".repeat(4 * 1024 * 1024 - 9 - last.len())));
-        let end = read(r#","tail":5"#);
-        assert!(end.contains("xxxx"), "{}", end.chars().take(300).collect::<String>());
-        assert!(!end.contains(&short[short.len() - 9..]), "{}", end.chars().take(300).collect::<String>());
+        desk.write("ai/notes.md", format!("{short}{}{last}", "x".repeat(4 * 1024 * 1024 - 9 - last.len())));
+        let read = asked(names::READ, r#"{"path":"ai/notes.md","tail":5}"#);
+        assert!(!read.contains(&short[short.len() - 9..]), "{}", read.chars().take(300).collect::<String>());
     }
     // A crew's words are cut at 80 to 600 characters: the key lies over each of them.
     for cut in [80, 120, 140, 160, 200, 300, 600] {
-        for key in [&*token, short] {
+        for key in [token.as_str(), short] {
             let words = format!("{} {key}", "x".repeat(cut - 13));
-            let row = |seq: i32, kind: &str, more: &str| {
-                format!(r#"{{"seq":{seq},"at":{}00,"from":"t1","kind":"{kind}","text":"{words}"{more}}}"#, 9 + seq)
+            let of = |seq, at, kind: &str| CrewEntry { seq, text: words.clone(), ..CrewEntry::new(at, "t1", kind) };
+            let spawned = CrewEntry {
+                role: Some("worker".to_string()),
+                parent: Some("root".to_string()),
+                steps: Some(40),
+                ..of(1, 1_000, crew_log::SPAWNED)
             };
-            let log = [
-                row(1, "spawned", r#","role":"worker","parent":"root","steps":40"#),
-                row(2, "started", ""),
-                row(3, "progress", ""),
-                row(4, "report", ""),
-                row(5, "ended", r#","state":"failed""#),
+            let entries = [
+                spawned,
+                CrewEntry { text: String::new(), ..of(2, 1_100, crew_log::STARTED) },
+                of(3, 1_200, crew_log::PROGRESS),
+                of(4, 1_300, crew_log::REPORT),
+                CrewEntry { state: Some(crew_log::FAILED.to_string()), ..of(5, 1_400, crew_log::ENDED) },
             ];
-            desk.write("ai/crews/c1/log-1000.jsonl", log.join("\n") + "\n");
-            let one = asked(names::RUNS, r#"{"id":"c1"}"#);
-            assert!(one.contains("brief: xxx"), "{one}");
-            clean(&one);
-            clean(&asked(names::RUNS, "{}"));
-            clean(&asked(names::RUNS, r#"{"id":"c1","brief":true}"#));
-            clean(&asked(names::STATUS, "{}"));
-            clean(&asked(names::DIGEST, "{}"));
+            let lines: Vec<String> = entries.iter().map(|e| crew_log::line(e).expect("a line") + "\n").collect();
+            desk.write("ai/crews/c1/log-1000.jsonl", lines.concat());
+            let crew = asked(names::RUNS, r#"{"id":"c1"}"#);
+            assert!(crew.contains("brief: xxx"), "{crew}");
+            clean(&crew);
+            for (tool, input) in [
+                (names::RUNS, "{}"),
+                (names::RUNS, r#"{"id":"c1","brief":true}"#),
+                (names::STATUS, "{}"),
+                (names::DIGEST, "{}"),
+            ] {
+                clean(&asked(tool, input));
+            }
         }
     }
 }
