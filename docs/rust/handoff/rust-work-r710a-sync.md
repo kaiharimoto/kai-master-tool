@@ -7,12 +7,9 @@
 - **The pick** (`ai/lab/pick.rs`) goes through `Labs::pick`, which refuses picks that are there and do not read. **Open both side by side** makes the two
   pages as the reader makes a guide's (`reader::exports::beside`) and has the system open `lab/pick/<trial>-<pair>/index.html`. **Keep** and **Undo** put a
   chapter in the guide and take it out, under the book's lock; why not is said in the dialog.
-- **`desk_lab`** is answered by `lab::desk::run(app, input)`, on the window's thread, and is **not served yet**: the operating half is on
-  `rust-work/r68a`, which this base has not got. Three lines join it in `neue-operator/src/operate/mod.rs`: `names::LAB` in `served()`; in `once`,
-  `names::LAB => { let input = input.clone(); self.in_window(move |host| neue_pages::lab::desk::run(&mut host.app, &input)) }`; and that file's name in
-  `lab_law.rs`'s allowed list only if it names the lab in another way.
+- **`desk_lab`** is answered by `lab::desk::run(app, input)`, on the window's thread, and served by `neue-operator/src/operate/lab.rs`.
 - **`recheckGuide`** is `ai/recheck.rs`. Stale numbers are marked as Ai begins to answer with their deck open, and as the exam gives the guide to its model.
-  Whoever brings the guide into a conversation (`guideBlock`, not here yet) takes `recheck::read`. Two things are stricter than Kotlin's: what comes is
+  A conversation's guide comes through `recheck::read` too (`tools/told.rs`). Two things are stricter than Kotlin's: what comes is
   written on the ledger as it is by then, and not at all where the deck changed meanwhile. The reader says nothing while it works, as in Kotlin.
 - **Kotlin's own**: a contradicted entry's note quotes the first line with a number in it, which for `hand_odds` is the heading ("3 in 40") and not the odds.
 

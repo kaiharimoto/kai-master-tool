@@ -81,8 +81,16 @@ fn its_tools_are_not_ais() {
     );
     // Those of this version, in Kotlin's order, each as Kotlin says it.
     let acts = served().into_iter().filter(|t| !t.read_only).collect::<Vec<_>>();
-    let named =
-        [names::ACTION, names::AI_TOOL, names::SET_PREFS, names::CREW, names::NOTE, names::UPDATE, names::RESTART];
+    let named = [
+        names::ACTION,
+        names::AI_TOOL,
+        names::SET_PREFS,
+        names::CREW,
+        names::NOTE,
+        names::UPDATE,
+        names::RESTART,
+        names::LAB,
+    ];
     assert_eq!(acts.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), named);
     assert!(acts.iter().all(|t| names::operate().contains(t)));
 }

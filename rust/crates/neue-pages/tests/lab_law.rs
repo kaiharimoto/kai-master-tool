@@ -76,6 +76,7 @@ fn the_shipped_way_never_names_the_lab() {
         "neue-pages/src/pages/settings/lab.rs",
         "neue-core/src/operator/operator_lock.rs",
         "neue-core/src/operator/operator_tools.rs",
+        "neue-operator/src/operate/lab.rs",
     ];
     let found = say(&names, &allowed);
     let words_alone = |name: &String| {
