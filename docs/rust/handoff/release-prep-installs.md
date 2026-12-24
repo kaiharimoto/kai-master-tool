@@ -87,11 +87,13 @@ as the library is opened, and the deck is saved and synced as any other; where t
 said, and New deck, an import or another deck leaves the edit on the builder.
 
 **Under way, 24 December.** Reviewer C has this branch to `4877688d` in `review/c`; `b0b8dc42` after it mends clippy. Merge `review/c`
-back once the lead has it. The switch trial has run twice (51496139479, 51502640668). **Passed:** Android, Linux
-(Ubuntu 24.04, and the Rust package alone on 22.04), the Intel Mac in the first run. **Windows:** Kotlin installs, and is listed for everyone (HKLM)
-and not for the person, since the runner is an administrator; my script then misread the installers' versions, mended since and not run.
-What comes after that step on Windows has never been reached. **The Apple silicon Mac** has been given no machine by GitHub, twice: only a run again
-answers it.
+back once the lead has it. The switch trial's third run, 51508194202 on `f1078965`, passed on Windows, Linux,
+Android and the Apple silicon Mac, from Kotlin 1.3.2 to the Rust app and back, with made-up files as they were. The Intel Mac passed in the first run
+and had not ended in the third when this was written. The operator's unattended update is put back after 120 seconds on Windows and the Mac, since the
+Rust app does not say it is alive yet: that has to come before the switch. The trial holds a runner's clean machine and not a person's.
+
+This branch has reviewer C's `81454f90`, which joins it to the lead's base `f0505c47`. `rust/` and `app/` are C's to the letter, and C's whole gate was
+running on it.
 
 The whole Rust check without Android passes with `b0b8dc42`: format, clippy, dependencies, stores, every lane, 1,489 tests, and 13 of 13 wrong
 ports of `store-rows`. Nothing in `rust/` has changed since.
