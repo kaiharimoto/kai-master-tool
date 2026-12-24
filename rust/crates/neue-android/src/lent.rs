@@ -1,7 +1,7 @@
 //! The data folder lent to the system's Files app (`DataFolderProvider.java`), which asks whether or not the app is open: the folder
-//! opened as the app opens it, and `neue_host::lent` asked. A folder the app has not made yet is not made for the asking.
+//! opened as the app opens it, and `neue_host::lent` asked. A folder the app has not made yet is not made for the asking, and
+//! is lent as an empty one.
 
-use std::fmt::Write as _;
 use std::fs::File;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
@@ -25,12 +25,7 @@ fn folder(files: &str) -> Option<DataRoot> {
 
 /// The document `id`, or what is `inside` it, a line each.
 pub fn said(files: &str, id: &str, inside: bool) -> Option<String> {
-    let root = folder(files)?;
-    let rows = if inside { lent::children(&root, id)? } else { vec![lent::document(&root, id)?] };
-    Some(rows.iter().fold(String::new(), |mut lines, row| {
-        let _ = writeln!(lines, "{row}");
-        lines
-    }))
+    lent::said(folder(files).as_ref(), id, inside)
 }
 
 /// A file of it, opened to be read.

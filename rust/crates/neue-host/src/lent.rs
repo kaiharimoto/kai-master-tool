@@ -87,6 +87,19 @@ pub fn children(root: &DataRoot, id: &str) -> Option<Vec<Row>> {
     Some(rows)
 }
 
+/// The document `id`, or what is `inside` it, a line each. An app never opened has made no folder yet: it is lent as an empty one,
+/// since the system asks for what is lent as the app is installed, and need not ask again.
+pub fn said(root: Option<&DataRoot>, id: &str, inside: bool) -> Option<String> {
+    let rows = match root {
+        Some(root) if inside => children(root, id)?,
+        Some(root) => vec![document(root, id)?],
+        None if id != data_tree::ROOT => return None,
+        None if inside => Vec::new(),
+        None => vec![Row { id: id.to_string(), folder: true, size: 0, changed: 0 }],
+    };
+    Some(rows.iter().map(|row| format!("{row}\n")).collect())
+}
+
 /// `openDocument(id, mode)`: a file opened to be read; none for any other `mode`, a folder, or what may not be seen.
 pub fn open(root: &DataRoot, id: &str, mode: &str) -> Option<File> {
     let (path, _) = found(root, id).filter(|(_, about)| mode == "r" && about.is_file())?;
@@ -274,6 +287,18 @@ mod tests {
         ] {
             assert!(open(root, id, "r").is_none(), "{id}");
         }
+    }
+
+    #[test]
+    fn an_app_never_opened_lends_an_empty_folder_and_nothing_else() {
+        assert_eq!(said(None, ROOT, false).as_deref(), Some("folder 0 0 data\n"));
+        assert_eq!(said(None, ROOT, true).as_deref(), Some(""));
+        assert!(said(None, "data/ai", false).is_none() && said(None, "data/ai", true).is_none());
+        let scratch = folder();
+        let root = Some(scratch.root());
+        assert_eq!(said(root, "data/ai", true).expect("listed").lines().count(), 2);
+        assert_eq!(said(root, "data/ai", false).expect("there").lines().count(), 1);
+        assert!(said(root, "data/secrets", true).is_none());
     }
 
     #[test]

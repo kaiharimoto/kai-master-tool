@@ -74,12 +74,6 @@ public final class DataFolderProvider extends DocumentsProvider {
     @Override
     public Cursor queryRoots(String[] projection) {
         MatrixCursor cursor = new MatrixCursor(projection != null ? projection : ROOT_COLUMNS);
-        try {
-            lines(ROOT, false);
-        } catch (FileNotFoundException e) {
-            // An app never opened has no folder to lend.
-            return cursor;
-        }
         Context context = getContext();
         cursor.newRow()
                 .add(Root.COLUMN_ROOT_ID, ROOT)
