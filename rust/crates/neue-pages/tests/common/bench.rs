@@ -55,7 +55,8 @@ pub fn phase(t: &mut Table, phase: DuelPhase) {
 pub fn until(t: &mut Table, what: &str, done: impl Fn(&Table) -> bool) {
     let begun = Instant::now();
     while !done(t) {
-        assert!(begun.elapsed() < Duration::from_mins(2), "{what} never came");
+        // Long enough for a search on a machine with eight more beside it.
+        assert!(begun.elapsed() < Duration::from_mins(10), "{what} never came");
         std::thread::sleep(Duration::from_millis(5));
         t.window.hands.dispatch(Input::Tick);
     }

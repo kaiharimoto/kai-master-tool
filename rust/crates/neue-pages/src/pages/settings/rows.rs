@@ -51,6 +51,8 @@ const CHECK_POOL: &str = "settings:pool:check";
 const UPDATE_POOL: &str = "settings:pool:update";
 const BACK_UP: &str = "settings:backup";
 const EXPORT: &str = "settings:backup:export";
+const BEFORE: &str = "settings:backup:before";
+const NOT_BEFORE: &str = "settings:backup:not-before";
 const RESTORE: &str = "settings:backup:restore";
 const CHECK_UPDATES: &str = "settings:updates:check";
 const SETUP: &str = "settings:setup";
@@ -519,6 +521,14 @@ impl Sheet<'_> {
         ];
         let does = Node::row(self.px(8.0), Bias::CENTER, does);
         self.row("Backups", &backups::help(self.app), None, does);
+        if let Some((words, asked)) = backups::before_words(self.app) {
+            let does = if asked {
+                self.action(NOT_BEFORE, "Leave it", asks, None)
+            } else {
+                self.action(BEFORE, "Put back", asks, None)
+            };
+            self.row("Before this Neue", &words, None, does);
+        }
     }
 
     fn offline(&mut self) {
@@ -735,6 +745,8 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             UPDATE_POOL => offline::update(app),
             BACK_UP => backups::back_up(app),
             EXPORT => backups::export(app),
+            BEFORE => backups::ask_before(app),
+            NOT_BEFORE => backups::not_before(app),
             DIAGNOSTICS => diagnostics::save(app),
             RESTORE => backups::ask(app),
             CHECK_UPDATES => updates::check(app, true),

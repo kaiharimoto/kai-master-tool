@@ -276,9 +276,9 @@ pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
     } else if let Some(question) = name.strip_prefix(NO) {
         engine.reply(question, false);
     } else if let Some(n) = number(KEEP) {
-        does(app, "ai-crew-keep", move |engine| engine.keep(&conversation, n).err());
+        does(app, "ai-crew-review", move |engine| engine.keep(&conversation, n).err());
     } else if let Some(n) = number(UNDO) {
-        does(app, "ai-crew-undo", move |engine| engine.undo(&conversation, n).err());
+        does(app, "ai-crew-review", move |engine| engine.undo(&conversation, n).err());
     } else if let Some((n, kind, says)) = [(TAP, GOOD, "good"), (NOT, NOT_GOOD, "not good")]
         .into_iter()
         .find_map(|(of, kind, says)| Some((number(of)?, kind, says)))

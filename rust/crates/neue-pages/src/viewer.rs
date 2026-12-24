@@ -8,6 +8,7 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use crate::builder::{CARD_RATIO, SCROLL_REACH, Selection};
@@ -75,7 +76,9 @@ pub(crate) fn draw(kit: &Kit, app: &App, (width, height): (i32, i32)) -> Option<
         Modifier::Press(Press::new(OUTSIDE).caption("")),
         Modifier::FillMaxSize,
     ];
-    Some(Node::stack((Bias::CENTER, Bias::CENTER), vec![over]).outside(round))
+    // A screen reader is kept in it, as the pointer and the keys are.
+    let is = Is::a(What::Dialog).called(card.name.clone());
+    Some(Node::stack((Bias::CENTER, Bias::CENTER), vec![over]).outside(round).is(is))
 }
 
 fn face(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node {

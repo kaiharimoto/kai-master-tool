@@ -69,7 +69,6 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | --- | --- |
 | The Mapper's, the Effects' and training's (`mapper_*`, `deck_compare`, `deck_ratios`, `fx_*`, `train_*`, `eval_heldout`) | `rust-work/r67c`, built; joined with R7.5 |
 | The course study's browser (`browser_*`, `course_frames`, `course_pictures`, `course_page_save`, `watch_video`) | `hunt/duel`, built; read next |
-| The crews' (`agent_*`, `profile_propose`, `schedule_run`) | `rust-work/r64b-studying`, built; being read |
 | `world_app` | `rust-work/r76b`, built; being read |
 | `delegate`, `consult` | `rust-work/r76b`, after the crews |
 | Present's (`present_state`, `present_edit`, `present_view`) | `rust-work/r67c`, on R7.7b |
@@ -139,7 +138,7 @@ version yet"), so that nothing is left at the end that nobody was building. A sl
 | The reader's own page in the Library, a player's conversation in a match, a tool of a connected app | R7.10d and R7.3f |
 | A course studied, its exam and its copy; a replay added; seminars recorded and written out | R6.7e; recording with `rust-work/r712` |
 | The lab: two books side by side, a trial's chapter kept | R6.7e, `rust-work/r62-book` |
-| A swarm, a unit, a campaign, the advisor's journal; agents' models, schedules and studies as swarms in Settings | `rust-work/r64b-studying` |
+| Studies as swarms (the switch is there, no study runs yet), and "Start when you log in" | R6.7e, and R6.8b with `rust-work/r68a` |
 | Test scores begun; the ladder's own section | `rust-work/r713` |
 | Boards of words, cards and lines on the World | `rust-work/r76b` |
 | The Lounge from the duel's menu and its setup; the setup's step for it | R7.10c |

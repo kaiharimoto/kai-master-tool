@@ -21,7 +21,7 @@ const SLEEP: &str = "ai/memory/sleep.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
-const LAW: [(&str, &[&str]); 20] = [
+const LAW: [(&str, &[&str]); 22] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     ("engine.keep(", &[BLOCK]),
     ("engine.undo(", &[BLOCK]),
@@ -34,8 +34,11 @@ const LAW: [(&str, &[&str]); 20] = [
     ("sleeps.light(", &[SLEEP]),
     ("sleeps.with_ai(", &[SLEEP]),
     ("sleeps.deep(", &[SLEEP]),
+    // Forget everything, asked on a card of its own.
+    ("engine.forget(", &["ai/memory.rs"]),
     ("swarm.start(", &["ai/swarm/start.rs"]),
     ("swarm.reverse(", &["ai/swarm/journal.rs"]),
+    ("swarm.agree(", &["ai/swarm/journal.rs"]),
     ("swarm.study_line(", &[SWARM]),
     ("swarm.pause(", &[SWARM]),
     ("swarm.go_on(", &[SWARM]),
@@ -45,12 +48,13 @@ const LAW: [(&str, &[&str]); 20] = [
 ];
 
 /// Who may have what runs them at all: another name for it would be another way round the list.
-const HOLDS: [&str; 11] = [
+const HOLDS: [&str; 12] = [
     "ai/crew/listed.rs",
     "ai/crew/schedules.rs",
     "ai/crew/start.rs",
     "ai/crews/mod.rs",
     "ai/hands.rs",
+    "ai/memory.rs",
     "ai/swarm/journal.rs",
     "ai/swarm/start.rs",
     BLOCK,
@@ -91,4 +95,36 @@ fn what_decides_of_the_crews_is_the_persons_own_press() {
     assert!(wrong.is_empty(), "{wrong:#?}");
     let never: Vec<&str> = LAW.iter().zip(met).filter(|(_, met)| !met).map(|((call, _), _)| *call).collect();
     assert!(never.is_empty(), "nothing asks these any more: {never:?}");
+}
+
+/// Beside the page, only what answers its presses has the traits they are asked through: a tool that brought one in could keep
+/// or start as the person does, by a name neither law looks for.
+#[test]
+fn nothing_else_of_the_app_can_ask_as_the_page_does() {
+    const ANSWERS: [&str; 3] = ["neue-app/src/brains.rs", "neue-app/src/crews.rs", "neue-app/src/crews_tests.rs"];
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut wrong = Vec::new();
+    let mut met = 0;
+    for of in ["neue-app", "neue-host", "neue-android", "neue-operator"] {
+        let mut files = Vec::new();
+        sources(&crates.join(of).join("src"), &mut files);
+        assert!(!files.is_empty(), "{of}");
+        for file in files {
+            let name = file.strip_prefix(&crates).expect("beneath").to_string_lossy().replace('\\', "/");
+            let text = fs::read_to_string(&file).expect("read");
+            let words = |line: &str| {
+                let mut words = line.split(|c: char| !c.is_alphanumeric() && c != '_');
+                words.any(|word| ["Engine", "Campaigns", "Sleeps"].contains(&word))
+            };
+            let code = text.lines().filter(|line| !neue_core::kotlin::trim_start(line).starts_with("//"));
+            let has = code.clone().any(words) || code.clone().any(|line| line.contains("crews::*"));
+            let answers = ANSWERS.contains(&name.as_str());
+            met += usize::from(has && answers);
+            if has && !answers {
+                wrong.push(name);
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "these can press Start and Keep: {wrong:?}");
+    assert_eq!(met, ANSWERS.len(), "each of them still does");
 }

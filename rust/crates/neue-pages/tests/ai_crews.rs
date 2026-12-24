@@ -9,17 +9,20 @@ use std::sync::mpsc::channel;
 
 use common::ai::{DESK, ai, called, long, send, show};
 use common::crews::{TALL, desk, until};
-use neue_core::ai::chat::{AiSession, Role, Usage};
+use common::window::Window;
+use neue_core::ai::chat::{AiSession, Role, ToolUse, Usage};
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState, TaskView};
 use neue_core::ai::crew::crew_history::{CrewHistory, Task};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, MEMORY, PENDING};
 use neue_core::ai::crew::run_profile::{self, RunProfile};
 use neue_core::ai::tool_tiers::ASK;
+use neue_core::json::Object;
 use neue_core::kotlinx::{self, Config};
 use neue_pages::ai::AiState;
 use neue_pages::ai::crew::start::{self, Proposal};
 use neue_pages::ai::crews::{Crews, Row, Wish};
 use neue_pages::ai::run::Told;
+use neue_pages::tools::{Caller, Host};
 
 fn task(id: &str, state: TaskState, progress: &str, why: &str) -> TaskView {
     TaskView {
@@ -137,6 +140,41 @@ fn a_crew_the_person_started_says_its_budget_and_its_question() {
     w.click("ai:crew:yes:q1");
     w.click("ai:crew:no:q1");
     assert_eq!(acts.done(), ["reply q1 true", "reply q1 false"]);
+}
+
+/// `crewLines()`: a conversation's swarm says its budget where Ai asks what the runs used.
+#[test]
+fn a_swarm_s_budget_is_said_with_what_the_runs_used() {
+    let (mut w, _, acts) = desk(TALL);
+    show(&mut w, long(1));
+    let asked = |w: &mut Window| {
+        let call = ToolUse {
+            id: "t".into(),
+            name: "usage_status".into(),
+            input: Object::default(),
+            extra: None,
+            extra_from: String::new(),
+        };
+        let waiting = w.hands.app.with(|host: &mut Host, _| host.calls()).ask(call, Caller::default);
+        let said = std::cell::OnceCell::new();
+        until(w, "an answer", |_| waiting.now().is_some_and(|result| said.set(result).is_ok()));
+        said.into_inner().expect("one").content
+    };
+    assert!(!asked(&mut w).contains("swarm"));
+    let profile = run_profile::preset(run_profile::LOOK_ONLY, ASK, None, None);
+    let words = profile.budget.words();
+    let mut of = crew(vec![task("t1", TaskState::Running, "", "")], Some(profile.clone()));
+    of.asking = Some("Go on?".into());
+    of.limit = Some("Its budget is spent.".into());
+    of.overrun = Usage { output: 1200, ..Usage::default() };
+    acts.changes(|kept| kept.shown = vec![("long".into(), of)]);
+    let said = asked(&mut w);
+    let ends = format!(
+        "This conversation's swarm runs under '{}', with a budget of {words}.\nWaiting for the person: Go on?\nIts budget \
+         is spent. Its reports took 1200 tokens more.",
+        profile.name
+    );
+    assert!(said.ends_with(&ends), "{said}");
 }
 
 #[test]

@@ -102,7 +102,12 @@ const COOLING: Switch = Switch {
     read: |app| app.settings().ai.sleep_cue_cooling,
     write: |app, on| app.update_settings(|s| s.ai.sleep_cue_cooling = on),
 };
-pub(super) const SWITCHES: [Switch; 5] = [ON, CODE, INSIGHTS, RETRIEVAL, COOLING];
+const STUDIES: Switch = Switch {
+    name: "settings:ai:studies:",
+    read: |app| app.settings().ai.study_as_crew,
+    write: |app, on| app.update_settings(|s| s.ai.study_as_crew = on),
+};
+pub(super) const SWITCHES: [Switch; 6] = [ON, CODE, INSIGHTS, RETRIEVAL, COOLING, STUDIES];
 
 /// The provider of the connection in use, where it is one this version knows.
 fn provider(ai: &AiPrefs) -> Option<&'static Provider> {
@@ -457,11 +462,14 @@ impl Sheet<'_> {
         if self.app.android {
             return;
         }
-        self.not_here(
+        let studies = self.toggle(&STUDIES);
+        self.row(
             "Studies as swarms",
             "A course study or a self-study runs as a swarm of its own, held to its deck (and its course) and kept from \
              writing beside a sleep, an exam or another swarm on that deck. What it writes is the same. Off, studies run as \
              before.",
+            None,
+            studies,
         );
         self.swarm("Heavy Swarm");
         if self.app.settings().ai.heavy_swarm {
