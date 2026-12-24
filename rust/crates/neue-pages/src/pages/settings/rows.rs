@@ -650,22 +650,20 @@ impl Sheet<'_> {
             None,
             save,
         );
-        if desk(self.app) {
-            if !self.app.previewing() {
-                let open = self.app.preview.is_some();
-                let words = if open { "Close phone" } else { "Open phone" };
-                let mut does = Vec::new();
-                if open {
-                    does.push(self.action(PHONE_TURNED, "Rotate", ActionStyle::default(), None));
-                }
-                does.push(self.action(PHONE, words, ActionStyle::default(), None));
-                self.row(
-                    "Phone preview",
-                    "Open the touch layout beside this window. Both windows edit the same deck and guides.",
-                    None,
-                    Node::row(0, Bias::START, does),
-                );
+        if desk(self.app) && !self.app.previewing() {
+            let open = self.app.preview.is_some();
+            let words = if open { "Close phone" } else { "Open phone" };
+            let mut does = Vec::new();
+            if open {
+                does.push(self.action(PHONE_TURNED, "Rotate", ActionStyle::default(), None));
             }
+            does.push(self.action(PHONE, words, ActionStyle::default(), None));
+            self.row(
+                "Phone preview",
+                "Open the touch layout beside this window. Both windows edit the same deck and guides.",
+                None,
+                Node::row(0, Bias::START, does),
+            );
         }
         // On a tablet or phone the folder is lent to the Files app, read only, without its keys.
         let folder = if desk(self.app) {
