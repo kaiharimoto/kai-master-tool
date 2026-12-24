@@ -32,7 +32,7 @@ use neue_pages::operator;
 use neue_pages::tools::{self, Caller};
 use neue_store::secrets::Secrets;
 
-use crate::crews::tests::{Room, Says};
+use crate::crews::tests::{KEY, Room, Says};
 use crate::desk_crews::AtDesk;
 use crate::talk::{claude_line, now};
 
@@ -386,6 +386,93 @@ fn a_stopped_answer_is_said_to_be_and_lets_the_hold_go_once_it_is_read() {
     assert_eq!((reply.words.as_str(), reply.source()), ("(Stopped before it answered.)", "s-stop"));
     s.reads();
     assert_eq!(s.held(), None);
+}
+
+/// Every file of Ai's and of the operator's that holds `words`.
+fn holding(s: &Seat, words: &str) -> Vec<String> {
+    let files = s.room.root.files("ai").expect("listed").into_iter();
+    let files = files.chain(s.room.root.files("operator").expect("listed"));
+    let holds =
+        |file: &String| s.room.root.read(file).is_ok_and(|bytes| String::from_utf8_lossy(&bytes).contains(words));
+    files.filter(holds).collect()
+}
+
+/// Everything forgotten while Ai answers Claude: the hold ends, and Claude is told nothing of what was said.
+#[test]
+fn a_forgotten_answer_leaves_no_word_and_its_hold_ends() {
+    const SAID: &str = "A lantern to be forgotten";
+    let mut s = Seat::new();
+    // A model that says so much and holds the rest back.
+    let (at, asked) = crate::talk::tests::server(SAID, false);
+    s.room.host.app.update_settings(|s| s.ai.connections[0].base_url = Some(at));
+    s.persons("s-forgot");
+    s.say(r#"{"words":"Start with the first page."}"#).expect("said");
+    s.until("the model asked", |_| asked.try_recv().ok());
+    // Its first words are heard by then, and are no part of the conversation's file.
+    let until = Instant::now() + Duration::from_millis(400);
+    while Instant::now() < until {
+        s.goes_on();
+    }
+    neue_pages::ai::hands::ask_to_forget(&mut s.room.host.app);
+    s.room.host.invalidate();
+    crate::tools_tests::press(&mut s.room, "ai:forget:everything");
+    assert!(s.room.talk().is_none());
+    let end = s.waits_for(AI_TURN_END);
+    assert!(end.words.contains("brought no answer"), "{}", end.words);
+    assert_eq!((holding(&s, SAID), s.of_kind(AI_REPLY).len()), (Vec::new(), 0));
+    s.reads();
+    assert_eq!(s.held(), None);
+}
+
+/// The person changes what Ai answers on between Claude's turn and its answer: none begins, and the turn is ended.
+#[test]
+fn ai_turned_off_or_given_a_shell_before_it_answers_does_not_begin() {
+    for off in [true, false] {
+        let mut s = Seat::new();
+        s.persons("s-between");
+        let (center, words) = (Arc::clone(&s.center), input(r#"{"words":"Start with the first page."}"#));
+        let asks = move || center.operate(names::AI_SAY, &words).expect("it operates");
+        let asks = thread::Builder::new().name("a test's".into()).spawn(asks).expect("a thread");
+        while s.talk().turns.iter().all(|t| t.by != operator_words::BY) {
+            s.goes_on();
+        }
+        // The window answers nothing more until the hold is kept.
+        while s.of_kind(AI_TURN).is_empty() {
+            thread::sleep(Duration::from_millis(2));
+        }
+        s.room.host.app.update_settings(|s| {
+            if off {
+                s.ai.enabled = false;
+            } else {
+                s.ai.connections[0].provider = "codex".into();
+            }
+        });
+        while !asks.is_finished() {
+            s.goes_on();
+        }
+        let why = asks.join().expect("answered").expect_err("it did not begin");
+        assert!(why.contains("Ai did not begin"), "{why}");
+        assert!(!s.running() && s.talk().turns.last().is_some_and(|t| t.by == operator_words::BY));
+        assert_eq!(s.of_kind(AI_TURN_END).len(), 1);
+        s.reads();
+        assert_eq!(s.held(), None);
+    }
+}
+
+#[test]
+fn a_key_ai_says_is_not_kept() {
+    let mut s = Seat::new();
+    s.claudes("s-key");
+    let read = [format!("web_fetch https://example.com/?key={KEY}")];
+    s.room.runs.crews().reviews().outside().taint("s-key", ROOT, &read).expect("kept");
+    let r = s.tells("finding", &format!("It answers with {KEY} alone."), Some("s-key"));
+    assert!(!r.is_error, "{}", r.content);
+    let m = s.waits_for(AI_FINDING);
+    assert!(m.words.starts_with("It answers with") && m.taint.len() == 1, "{m:?}");
+    for file in s.room.root.files("operator").expect("listed") {
+        let text = String::from_utf8_lossy(&s.room.root.read(&file).expect("read")).into_owned();
+        assert!(!text.contains(KEY), "{file}");
+    }
 }
 
 /// The app closed while Ai answered: the next launch says that no answer will come, once.

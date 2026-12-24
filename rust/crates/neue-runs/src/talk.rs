@@ -466,4 +466,4 @@ impl Desk for Standing {
 
 #[cfg(test)]
 #[path = "talk_tests.rs"]
-mod tests;
+pub(crate) mod tests;
