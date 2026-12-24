@@ -448,6 +448,7 @@ impl Host {
     /// clock ticks only while it is looked at, and shows the time as it is the moment it is looked at again.
     pub fn set_focused(&mut self, focused: bool) {
         self.focused = focused;
+        sync::looked_at(&mut self.app, focused);
         if focused {
             self.shown = None;
             self.app.ambient.input(self.now());
@@ -682,8 +683,17 @@ impl Host {
     /// How the screen may turn (`MainActivity.applyOrientation`): lying down on Present and while a show stands, whose slides are
     /// 16:9, else as [`Host::chosen_way`] has it.
     pub fn orientation(&self) -> ScreenOrientation {
+        self.way(self.lies_down())
+    }
+
+    /// What asks the screen to turn: the stored choice, and whether what is on it lies down whatever was chosen.
+    pub fn turn_asked(&self) -> (Option<String>, bool) {
+        (self.app.builder.prefs.orientation.clone(), self.lies_down())
+    }
+
+    fn lies_down(&self) -> bool {
         let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
-        self.way(self.companion.is_none() && (self.shell.page() == PageId::Present || shows))
+        self.companion.is_none() && (self.shell.page() == PageId::Present || shows)
     }
 
     /// `NeueState.orientation`: what the settings say, else the form's own way.
@@ -1225,6 +1235,8 @@ impl Host {
         self.keep_duel();
         world::keep(&mut self.app);
         present::holder::closing(&mut self.app);
+        // What changed since the last input is owed with the rest.
+        self.follow();
         self.keep_settings();
     }
 
@@ -1237,6 +1249,8 @@ impl Host {
         self.keep_duel();
         world::keep(&mut self.app);
         present::holder::out_of_sight(&mut self.app);
+        // What changed since the last input is owed with the rest.
+        self.follow();
         self.keep_settings();
     }
 
@@ -1245,6 +1259,13 @@ impl Host {
         if self.app.held::<Duels>().is_some() && !self.app.with(|duels: &mut Duels, _| duels.close()) {
             (self.say)("the duel in play was not kept as it stands");
         }
+    }
+
+    /// The system wants memory back, `some` of it or all there is: the pictures kept so that the next look is quicker, and what
+    /// Skia keeps for the same. Nothing the person made is kept there.
+    pub fn short_of_memory(&mut self, some: bool) {
+        self.app.faces.let_go(some);
+        skia_safe::graphics::purge_all_caches();
     }
 
     /// The settings that changed kept now, and what was typed on Prep: a moment after they changed, and as the window closes,

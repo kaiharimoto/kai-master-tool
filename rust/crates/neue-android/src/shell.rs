@@ -56,6 +56,7 @@ use crate::log::{
 use crate::panics::Provoked;
 use crate::reader::{self, Reader};
 use crate::remote::Follows;
+use crate::turns::Turns;
 use crate::work::{System, Work};
 use crate::{crashes, keys, platform, remote_keys, spoken, takes, text, voice, ways};
 
@@ -70,7 +71,10 @@ const SEED: &str = "seed";
 /// How the sensors are asked for the light on the cards alone (`Tilt.java`).
 const LIGHT: &str = "light";
 
-/// How long the loop sleeps at most with nothing owed, so a sign from Java that came without a wake is not missed.
+/// How long the loop sleeps at most with nothing owed. Whatever Java or a thread has to say wakes it, as it does a desk's.
+const NAP: Duration = Duration::from_mins(1);
+
+/// The same before there is a window, where a thread's end is asked after.
 const IDLE: Duration = Duration::from_secs(1);
 
 /// The most characters a layout's line holds: well under where the device's log cuts a line.
@@ -166,6 +170,7 @@ struct Shell {
     held: (String, (usize, usize)),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
+    turns: Turns,
     tilting: &'static str,
     /// `TalkBack`, while it is on.
     reader: Reader,
@@ -257,6 +262,7 @@ pub fn run(app: &AndroidApp) {
         typing: None,
         held: (String::new(), (0, 0)),
         screen: None,
+        turns: Turns::default(),
         tilting: "off",
         reader: Reader::default(),
         keyboard: -1,
@@ -269,6 +275,13 @@ pub fn run(app: &AndroidApp) {
     app.enable_motion_axis(Axis::Vscroll);
     shell.caught_up(&waited);
     while !shell.gone {
+        // What waits is heard before the time that went by is acted on: after a slow frame the second tap of a double-tap is here
+        // already, and a tick first would open the card for the first alone.
+        app.poll_events(Some(Duration::ZERO), |event| shell.event(event));
+        shell.after_events();
+        if shell.gone {
+            break;
+        }
         let timeout = shell.next_look();
         app.poll_events(Some(timeout), |event| shell.event(event));
         shell.after_events();
@@ -561,7 +574,7 @@ impl Shell {
         if self.owed && self.target.is_some() {
             return Duration::ZERO;
         }
-        wake.map_or(IDLE, |at| at.saturating_duration_since(Instant::now()).min(IDLE))
+        wake.map_or(NAP, |at| at.saturating_duration_since(Instant::now()).min(NAP))
     }
 
     fn event(&mut self, event: PollEvent<'_>) {
@@ -612,7 +625,7 @@ impl Shell {
                 say(LIFE, "destroyed");
                 self.gone = true;
             }
-            MainEvent::LowMemory => say(LIFE, "memory is low"),
+            // Among them that memory is low: how low is its level's to say ([`Shell::short_of_memory`]).
             _ => {}
         }
     }
@@ -620,6 +633,8 @@ impl Shell {
     /// What came before there was a shell to hear it ([`Waited`]).
     fn caught_up(&mut self, waited: &Waited) {
         if waited.in_sight {
+            // An answer told of by a process the system has ended since is seen now.
+            self.work.sight(true);
             neue_pages::present::takes::in_sight(&mut self.host.app);
         }
         if waited.focused {
@@ -1082,8 +1097,11 @@ impl Shell {
         if self.target.is_some() && self.host.window().is_some() {
             let (look, _) = self.host.app.look();
             let look = self.host.companion.as_ref().map_or(look, |open| open.look(look));
-            let screen =
-                Screen { way: self.host.orientation(), paper: look == Look::Light, on: self.host.keeps_screen_on() };
+            let screen = Screen {
+                way: self.turns.way(self.host.turn_asked(), self.host.orientation()),
+                paper: look == Look::Light,
+                on: self.host.keeps_screen_on(),
+            };
             if self.screen != Some(screen) {
                 self.screen = Some(screen);
                 say(SCREEN, &format!("asked for: {}", screen.words()));
@@ -1144,6 +1162,7 @@ impl Shell {
             }
             self.keyboard = keyboard;
         }
+        self.short_of_memory();
         self.follow_companion();
         self.work.follow(&mut self.host.app);
         self.follow_keys();
@@ -1168,6 +1187,19 @@ impl Shell {
         {
             self.reader.tell(neue_host::reader::standing(page, (left, top)));
         }
+    }
+
+    /// Android wants memory back: what is kept only to be quicker is let go of.
+    fn short_of_memory(&mut self) {
+        let Some(short) = handed::take_short() else { return };
+        let resident = || neue_host::health::Memory::read_proc().resident.unwrap_or_default();
+        let before = resident();
+        self.host.short_of_memory(short == crate::short::Short::Some);
+        // The context is current while there is a surface; without one it holds nothing by now ([`Gl::end`]).
+        if let (Some(gl), Some(_)) = (self.gl.as_mut(), self.target.as_ref()) {
+            gl.skia.free_gpu_resources();
+        }
+        say(LIFE, &format!("memory is low: {short:?} let go of, {before} MB, now {} MB", resident()));
     }
 
     /// `TalkBack` come or gone, and what it asked done.

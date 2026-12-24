@@ -111,6 +111,9 @@ final class Rust {
     /** Whether the person removed the system's animations ({@code ANIMATOR_DURATION_SCALE} of nought). */
     static native void still(boolean still);
 
+    /** Android wants memory back, by {@code ComponentCallbacks2}'s level. */
+    static native void trim(int level);
+
     /** Whether anything that reads the screen is on ({@code AccessibilityManager.isEnabled}): TalkBack, a switch. */
     static native void reading(boolean on);
 

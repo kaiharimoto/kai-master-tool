@@ -254,7 +254,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("send_event(", "neue-app/src/operator.rs", 1, "Claude at the desk asked the window something"),
     ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
-    ("wake(", "neue-android/src/handed.rs", 5, "the system handed something over"),
+    ("wake(", "neue-android/src/handed.rs", 6, "the system handed something over"),
     ("wake(", "neue-android/src/platform.rs", 8, "the system handed something over"),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),

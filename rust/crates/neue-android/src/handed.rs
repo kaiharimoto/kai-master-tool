@@ -1,7 +1,7 @@
 //! What Android hands the activity from outside (R5.3): the companion's shortcut, a deck file another app opens, and what
 //! the screen is asked for. Java keeps what it was handed here until the app's thread takes it.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
@@ -9,6 +9,7 @@ use neue_core::motion::lean_pose::LeanPose;
 
 use crate::lean::Lean;
 use crate::platform;
+use crate::short::Short;
 
 /// The companion's shortcut was pressed, or the walk asked as it does: open it once.
 static COMPANION: AtomicBool = AtomicBool::new(false);
@@ -41,6 +42,20 @@ pub fn device(font_scale: f32, name: String) {
 /// The system's text size and the device's name, when Java said them since this was last asked.
 pub fn take_device() -> Option<(f32, String)> {
     DEVICE.lock().unwrap_or_else(PoisonError::into_inner).take()
+}
+
+/// How short of memory Android said it is, since the app's thread last looked: the worst of it, 0 for not.
+static SHORT: AtomicI32 = AtomicI32::new(0);
+
+/// `Rust.trim(level)`: `ComponentCallbacks2`'s level.
+pub fn trim(level: i32) {
+    SHORT.fetch_max(level, Ordering::SeqCst);
+    platform::wake();
+}
+
+/// How short of memory Android said it is since this was last asked, where it did.
+pub fn take_short() -> Option<Short> {
+    Short::of(SHORT.swap(0, Ordering::SeqCst))
 }
 
 /// `Rust.companion()`.

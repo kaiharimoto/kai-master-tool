@@ -977,3 +977,34 @@ fn what_is_written_to_ai_stands_over_a_soft_keyboard() {
         assert!(most(&w) > was.0 && under(&w) <= clear, "{form:?}: {was:?}, now {} and {}", most(&w), under(&w));
     }
 }
+
+/// A conversation with nothing in it greets whole over a soft keyboard (B793): its face as large as ever, and a finger or a wheel
+/// brings its last row up from under the box.
+#[test]
+fn the_greeting_scrolls_where_a_soft_keyboard_leaves_it_no_room() {
+    let phone = |tall| Form::Phone { tall };
+    for (form, size, density, keyboard) in [
+        (phone(true), (1080, 2400), 2.625, 950),
+        // Lying down there is no room for it over a keyboard at all, and too little without one.
+        (phone(false), (2400, 1080), 2.625, 0),
+        (Form::Tablet, (2560, 1600), 2.0, 836),
+    ] {
+        let (mut w, _) = open((form, size, density));
+        let face = |w: &Window| w.hands.page.whole("spot:face.greeting").expect("the face");
+        let tall = |r: [f32; 4]| r[3] - r[1];
+        let was = tall(face(&w));
+        w.click("ai:box");
+        w.hands.app.ime = keyboard;
+        w.settled();
+        assert!((tall(face(&w)) - was).abs() < 1.0, "{form:?}: {was}, now {}", tall(face(&w)));
+        let greets = "scroll:ai:greeting";
+        let most = w.hands.page.scroll(greets).expect("its box").1;
+        assert!(most > 0, "{form:?}: it is taller than its room");
+        let [_, top, _, foot] = w.hands.page.whole(greets).expect("its box");
+        assert!(w.hands.page.whole("ai:demo").is_none_or(|r| r[3] > foot), "{form:?}: not on show yet");
+        wheel(&mut w, 100.0);
+        assert_eq!(w.hands.page.scroll(greets).expect("its box").0, most, "{form:?}: all the way");
+        let last = w.hands.page.whole("ai:demo").expect("what it can do");
+        assert!(last[1] >= top && last[3] <= foot, "{form:?}: {last:?} in {top} to {foot}");
+    }
+}

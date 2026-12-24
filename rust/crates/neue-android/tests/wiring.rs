@@ -95,3 +95,29 @@ fn a_guides_window_says_what_its_pages_may_do() {
     assert_eq!(java.matches("singletonMap(\"Content-Security-Policy\", POLICY)").count(), 1);
     assert_eq!(java.matches("new WebResourceResponse(\"text/html\"").count(), 1, "one way for a page to be answered");
 }
+
+/// A turn, a fold, a window made smaller, a keyboard put in or a larger text lays the page out anew and never makes the activity
+/// again, for whatever Kotlin's is not made again for: a new one opens on the builder with nothing in the hand.
+#[test]
+fn the_activity_is_made_again_for_nothing_kotlin_s_is_not() {
+    let own = |manifest: &str, name: &str| {
+        let at = manifest.find(&format!("android:name=\"{name}\"")).expect("the activity");
+        let words = manifest[at..].split("android:configChanges=\"").nth(1).expect("what it hears of");
+        words.split('"').next().unwrap_or_default().split('|').map(str::to_string).collect::<Vec<_>>()
+    };
+    let kotlin = own(include_str!("../../../../app/androidApp/src/main/AndroidManifest.xml"), ".MainActivity");
+    let ours = own(include_str!("../apk/src/main/AndroidManifest.xml"), ".NeueActivity");
+    assert!(kotlin.len() > 10, "{kotlin:?}");
+    assert_eq!(ours, kotlin);
+}
+
+/// What waits is heard before the time that went by is acted on: two taps 231 ms apart, both waiting behind a slow frame, opened the
+/// card for the first of them on the emulator's phone.
+#[test]
+fn fingers_are_heard_before_the_clock() {
+    let shell = shell();
+    let turn = shell.split("while !shell.gone {").nth(1).expect("its loop");
+    let at = |line: &str| turn.find(line).unwrap_or_else(|| panic!("{line}"));
+    let heard = at("app.poll_events(Some(Duration::ZERO), |event| shell.event(event)); shell.after_events();");
+    assert!(heard < at("shell.next_look()"));
+}

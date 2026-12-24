@@ -175,6 +175,8 @@ public final class NeueActivity extends GameActivity {
     private ActivityResultLauncher<String[]> chooseFile;
     /** What the file being chosen is for: {@link #PICTURE}, {@link #BACKUP}, {@link #TALK}, {@link #ART} or {@link #FINDINGS}. */
     private int choosing;
+    /** Where {@link #choosing} is kept while the picker stands over the app: Android may make the app again under it. */
+    private static final String CHOOSING = "choosing";
     private ActivityResultLauncher<Intent> scanCode;
     private ActivityResultLauncher<String> createDocument;
     private ActivityResultLauncher<String> microphone;
@@ -245,6 +247,7 @@ public final class NeueActivity extends GameActivity {
                 uri -> off(() -> document(uri, OPEN_DOCUMENT)));
         openPicture = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
                 uri -> off(() -> picture(uri)));
+        choosing = savedInstanceState != null ? savedInstanceState.getInt(CHOOSING) : 0;
         chooseFile = registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
             int what = choosing;
             off(() -> chosen(uri, what));
@@ -272,7 +275,8 @@ public final class NeueActivity extends GameActivity {
         });
         takePicture = registerForActivityResult(new ActivityResultContracts.TakePicture(), taken -> off(() -> photographed(taken)));
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        if (getIntent() != null && getIntent().getBooleanExtra("neue.seed", false) && debuggable()) {
+        // An activity made again has the first one's intent still, and a deck saved since: the scene is put there once.
+        if (savedInstanceState == null && getIntent() != null && getIntent().getBooleanExtra("neue.seed", false) && debuggable()) {
             seedScene();
         }
         super.onCreate(savedInstanceState);
@@ -326,6 +330,25 @@ public final class NeueActivity extends GameActivity {
         }
         String maker = Build.MANUFACTURER;
         return (maker.isEmpty() ? maker : Character.toTitleCase(maker.charAt(0)) + maker.substring(1)) + " " + Build.MODEL;
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        Rust.trim(level);
+        super.onTrimMemory(level);
+    }
+
+    /** The whole phone is short, and nothing is left to end: the worst there is to say. */
+    @Override
+    public void onLowMemory() {
+        Rust.trim(TRIM_MEMORY_COMPLETE);
+        super.onLowMemory();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt(CHOOSING, choosing);
     }
 
     /** The system's own text size may be another: the activity is not made again for it (the manifest's configChanges). */
