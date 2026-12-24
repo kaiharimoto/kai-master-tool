@@ -761,3 +761,6 @@ decisions are at the top of each section, each with its date (UTC).
   (reviewer C at `81454f901`), and the hunters' mends to B543. At `94cc448f9` every Rust test passed but one, which went by the
   real clock and has one of its own now, every lane agreed with Kotlin, and Kotlin's own answers and laws passed. The joined
   whole is being asked again here. It is pushed before that ends as the others' base; nothing of it goes to `main` before.
+- **`bab2efbeb` did not compile, by the lead's fault** (04:55 to 05:05 UTC): Chessy's slice and the large letters had both changed
+  how a text's size is asked, and the merge had no clash to show it. The four calls are as Chessy's builder has them. From now on
+  the lead pushes no base before clippy has built every target of it.

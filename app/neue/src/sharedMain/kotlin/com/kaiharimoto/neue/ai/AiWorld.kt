@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.World
 import com.kaiharimoto.mastertool.core.world.WorldCodec
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.world.Worlds
 import com.kaiharimoto.neue.world.WorldPane
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -48,6 +49,7 @@ internal class AiWorld(private val h: NeueHolders) {
 
     private suspend fun new(title: String?, scope: String?, id: String?): MetaAnswer {
         if (id != null) {
+            if (!world.keepEditor()) return fail(Worlds.NOT_KEPT)
             val w = world.openWorld(id) ?: return fail("No world $id. world_state lists them.")
             world.arrive(WorldPane.FILES)
             return ok("Opened “${w.title}”.\n" + world.describe(w), "Opened the world “${w.title}”")
@@ -58,6 +60,7 @@ internal class AiWorld(private val h: NeueHolders) {
             scope.startsWith(World.SCOPE_DECK) || scope.startsWith(World.SCOPE_WEB) -> scope.trim()
             else -> return fail("scope is deck:<id>, web:<id> or open.")
         }
+        if (!world.keepEditor()) return fail(Worlds.NOT_KEPT)
         val w = world.create(title ?: "World", scoped)
         world.arrive(WorldPane.FILES)
         return ok("Made and opened “${w.title}” (${w.id}). Write a script with world_write, run it with world_run, or run an instrument with world_tool.", "Made the world “${w.title}”")

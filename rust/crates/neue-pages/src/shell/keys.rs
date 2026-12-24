@@ -19,6 +19,11 @@ use crate::ai::hands;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
 
+/// Whether a field of Ai's panel takes the key: never one that something over the page has.
+fn ai_takes(app: &mut App, (key, ctrl, shift, alt): (&str, bool, bool, bool)) -> bool {
+    !app.overlaid() && app.desk.viewing.is_none() && hands::key(app, key, (ctrl, alt, shift))
+}
+
 impl Shell {
     /// A key: what the shortcut table says it does where it was pressed, else the field's that has the keys.
     pub(super) fn key(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
@@ -52,7 +57,7 @@ impl Shell {
             return outcome;
         }
         // A field of Ai's panel has the keys before the page does, and nothing over the page has them.
-        if !app.overlaid() && app.desk.viewing.is_none() && hands::key(app, key, (ctrl, alt, shift)) {
+        if ai_takes(app, (key, ctrl, shift, alt)) {
             return Outcome::done();
         }
         if let Some(row) = desk_shortcuts::resolve_shortcut(&chord, &self.context(app)) {
@@ -72,12 +77,14 @@ impl Shell {
         if let Some(outcome) = self.edit_key(app, drawn, &mut held) {
             return outcome;
         }
+        if held != (key, ctrl, shift, alt) && ai_takes(app, held) {
+            return Outcome::done();
+        }
         let (key, ctrl, shift, alt) = held;
         let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
-        let input = if matches!(input, Input::Key(..)) {
-            Input::Key(key, ctrl, shift, alt)
-        } else {
-            Input::Again(key, ctrl, shift, alt)
+        let input = match input {
+            Input::Key(..) => Input::Key(key, ctrl, shift, alt),
+            _ => Input::Again(key, ctrl, shift, alt),
         };
         if app.palette.is_some() {
             return self.palette_key(app, &chord);

@@ -42,6 +42,7 @@ mod log;
 mod platform;
 #[cfg(target_os = "android")]
 mod reader;
+#[cfg(target_os = "android")]
 pub mod remote_keys;
 #[cfg(target_os = "android")]
 mod shell;

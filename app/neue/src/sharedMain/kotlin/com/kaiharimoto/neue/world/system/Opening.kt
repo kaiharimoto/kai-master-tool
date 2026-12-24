@@ -34,10 +34,7 @@ internal fun openFile(h: NeueHolders, path: String) {
 /** [path] in the Editor, the person's: their unsaved edit to the file there saved first. */
 internal fun openInEditor(h: NeueHolders, path: String) {
     val world = h.world
-    if (world.editorPath != path) {
-        world.saveEditor()
-        world.showFile(path)
-    }
+    if (world.editorPath != path) world.openHere(path)
     world.desk.open(BuiltInApp.EDITOR.ref)
 }
 

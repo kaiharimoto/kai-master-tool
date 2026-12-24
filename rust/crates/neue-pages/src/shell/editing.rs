@@ -147,7 +147,7 @@ impl Shell {
                     field.moved(name, words, shift);
                 })
                 .then(Outcome::done),
-            "up" | "down" if self.many_lines() && !app.covered() && !ctrl => {
+            "up" | "down" if (self.many_lines() || crate::ai::hands::in_the_box(app)) && !app.covered() && !ctrl => {
                 let [x, y, wide, tall] = drawn.placed.caret_place()?;
                 let y = if name == "up" { y - tall / 2.0 } else { y + tall * 1.5 };
                 let field = drawn.placed.caret_name()?;
@@ -232,9 +232,14 @@ pub enum Pasting {
 impl Pasting {
     /// As the window is told of it.
     pub fn input(&self) -> Input<'_> {
+        self.input_with(false)
+    }
+
+    /// The same where Enter sends what is written, and only with Shift begins another line.
+    pub fn input_with(&self, shift: bool) -> Input<'_> {
         match self {
             Pasting::Words(words) => Input::Typed(words),
-            Pasting::Enter => Input::Key("enter", false, false, false),
+            Pasting::Enter => Input::Key("enter", false, shift, false),
         }
     }
 }

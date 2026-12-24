@@ -200,14 +200,11 @@ private fun FilePage(h: NeueHolders, path: String) {
         PageHead("File", path) {
             Row(Modifier.flushStart()) {
                 Action("Open in the Editor", {
-                    world.saveEditor()
-                    world.showFile(path)
+                    world.openHere(path)
                     world.apps.windows.open(BuiltInApp.EDITOR.ref, WorldEvent.YOU)
                 }, goes = true)
                 if (WorldPaths.lang(path) != null) Action("Run", {
-                    world.saveEditor()
-                    world.showFile(path)
-                    world.runEditor()
+                    world.openHere(path) { if (world.editorPath == path) world.runEditor() }
                 })
             }
         }
