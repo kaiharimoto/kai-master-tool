@@ -108,8 +108,8 @@ Then the pages.
 | ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3c, R7.10a |
 | ☑ | [R7.6b](R7.md#r76b-the-worlds-scripts-and-its-desktop) World: its scripts, its desktop, Files, Editor, Terminal and the boards | `neue/world`, `JsRuntime` | R7.1a, R7.6a |
 | ☑ | [R7.6c](R7.md#r76c-the-worlds-own-programs-and-the-apps-ai-makes) World: Browser, Library, Thoughts, Instruments and the apps Ai makes | `neue/world` | R7.6b |
-| ☐ | R7.7b Present: its slides drawn, its page and editor, the show and what goes out of it, deck profiles included | `neue/present` | R7.1a, R7.7a, R7.7c |
-| ☐ | R7.7d Recording: the camera, the microphone, takes and the video made from one | `neue/present/record`, `platform` | R7.7b |
+| ☑ | [R7.7b](R7.md#r77b-present) Present: its slides drawn, its page and editor, the show and what goes out of it, deck profiles included | `neue/present` | R7.1a, R7.7a, R7.7c |
+| ☑ | [R7.7d](R7.md#r77d-recording-a-take) Recording: the camera, the microphone, takes and the video made from one | `neue/present/record`, `platform` | R7.7b |
 | ☑ | [R7.8b](R7.md#r78b-ais-panel) Ai's panel: the conversation, its blocks and cards, the box, the context and the model's picker | `neue/ai` | R6.7b, R7.1a |
 | ☑ | [R7.8d](R7.md#r78d-ais-setup-settings-memory-papers-and-test-scores) Ai's setup, settings, memory and papers | `neue/ai` | R7.8b |
 | ☑ | [R7.8e](R7.md#r78e-ais-face-chessy-and-the-takeover-drawn) Ai's face and Chessy drawn, petting, the gifts and the takeover | `neue/ai/avatar`, `chessy` | R7.1a, R7.8a |
@@ -118,7 +118,7 @@ Then the pages.
 | ☑ | [R7.10b](R7.md#r710b-sync-and-your-site-running) Sync and Your site, running: the places, the centre and their settings | `neue/sync`, `site` | R7.9a, R7.10a |
 | ☐ | R7.10c The Lounge, with its page in the browser | `neue/lounge`, `:guest` | R7.3b, R7.3e |
 | ☑ | [R7.11](R7.md#r711-zen-the-foil-screen-readers-and-the-last-of-the-builder) Zen, screen readers, the builder's last pieces, its phone layout (its rows stand about 115 px higher than Kotlin's at 1080 × 2400), and what [R7.2a](R7.md#r72a-the-decks-page) left out | `neue/zen`, `builder` | R7.1a |
-| ☐ | R7.12 Hearing and sounding: the microphone, Whisper on the desk, Android's recogniser, reading aloud and the speaker | `neue/platform` | |
+| ☑ | [R7.12](R7.md#r712-hearing-and-sounding) Hearing and sounding: the microphone, Whisper on the desk, Android's recogniser, reading aloud and the speaker | `neue/platform` | |
 | ☑ | R7.13 The builder's search pop-out, card lists, sets of groups, the groups in numbers, the deck that leans, and the phone's preview on the desk | `neue/builder` | R7.1a |
 | ☑ | [R7.14](R7.md#r714-the-apps-own-health) The app's own health: the minute line, the report, frame times, resting, keeping awake and memory | `neue/platform`, `perf` | R7.1a |
 | ☐ | R7.2c The library of every card's full-size picture, its download and its row in Settings, and a card shown full screen, turning with the hand | `neue/art/ArtLibrary`, `builder/Showcase` | R7.2a |
