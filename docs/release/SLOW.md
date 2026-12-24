@@ -1,6 +1,6 @@
 # Neue on a slow computer
 
-The Rust app runs on one core, two gigabytes and no graphics card. The builder scrolls at about 35 frames a second there, and
+The Rust app runs on one core, two gigabytes and no graphics card. The builder scrolls at about 27 frames a second there, with every card in foil, and
 its memory never passed 250 MB. The Mapper is the one part that makes a person wait. No real old computer or phone has been
 tried yet.
 
@@ -24,6 +24,13 @@ the processor, 14,000 made-up cards, each picture a JPEG of the web's own size. 
 | The same drawn again | 6 ms | 25 |
 | The Mapper, a hand | 1.4 s | 4.5 s |
 | The most memory held | 181 MB | 300 MB |
+
+**With the foil, 24 December.** The cards shine and have their names stamped now, which the table above was measured without. A turn of the wheel
+is 37 ms (61 for 19 in 20), a letter in the search 87, a change on the duel's table 6, the builder on a phone's screen 273 at first and 4 to draw
+again, the first drawing with every picture 335. All are within the budget. The switch's trial caught it before that: every card on the page was
+shaded again at each turn of the wheel, and a frame took 240 ms. A card is kept as it was drawn while nothing on it moves, but was let go of when
+the page was laid out three times, painted or not; and one that an edge cuts, as the duel's hands are, was never kept. `neue-pages/tests/foil.rs`
+holds both. **The first drawing of each card is still the dear part**: about 2 to 4 ms here.
 
 The real program, on the same one core with a virtual screen and the real list of 14,752 cards, had its window in 0.16
 seconds (0.29 the first time) and held 90 MB. The most was 242 MB, once, while it read that list for the first time.
