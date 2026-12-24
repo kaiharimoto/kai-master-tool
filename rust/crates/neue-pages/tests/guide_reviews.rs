@@ -3,6 +3,7 @@
 
 mod common;
 
+use common::far_desk::{FarDesk, says};
 use common::hands::Hands;
 use neue_core::ai::report::book::book_notes::{self, BookNotes};
 use neue_core::ai::report::book::guide_book::{self, Chapter, GuideBook};
@@ -356,6 +357,27 @@ fn a_chapter_is_marked_reviewed_and_the_reminder_put_away_until_the_deck_changes
     desk.hands.app.builder.deck.main.pop();
     let desk = desk.open();
     assert!(desk.says("Update (!)"));
+}
+
+#[test]
+fn a_chapter_is_not_marked_reviewed_while_the_desk_s_campaign_writes_the_guide() {
+    let mut desk = Desk::wide().open();
+    let far = FarDesk::of(&mut desk.hands.app);
+    far.shows(Some(says(&desk.deck, "running", 0)));
+    let long = format!(r#""text":"One more.{}""#, " And then one more, said at some length.".repeat(200));
+    desk.write(&guide_book::path(&desk.deck), &BOOK.replace(r#""text":"One more.""#, &long));
+    shelf::changed(&mut desk.hands.app);
+    desk.settle();
+    desk.hands.app.with(|books: &mut Books, _| books.jump = Some("ch".into()));
+    desk.settle();
+    let was = desk.book();
+    desk.click(UPDATE);
+    desk.click("review:done");
+    assert!(desk.says("Pause the campaign before reviewing this chapter."));
+    assert_eq!(desk.book(), was, "nothing is written");
+    far.shows(Some(says(&desk.deck, "paused", 0)));
+    desk.click("review:done");
+    assert!(desk.hands.page.press_at("review:close").is_none() && desk.book() != was, "it is once the desk waits");
 }
 
 // ---- what review asked for --------------------------------------------------------------------------------------------

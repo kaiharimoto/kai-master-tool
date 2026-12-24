@@ -107,3 +107,33 @@ fn came_back(name: &str, was: &[u8], now: &[u8]) -> bool {
     let last = campaign_log::read(Some(&now)).pop();
     last.is_some_and(|e| campaign_log::paused(&was, e.at, &e.why).is_ok_and(|text| text == now))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_campaign_s_log_comes_back_with_its_pause_and_with_every_line_it_had() {
+        let line = |n: i32, kind: &str, why: &str| {
+            campaign_log::line(&campaign_log::entry(n, i64::from(n), kind, why)).expect("a line")
+        };
+        let (one, two) = (line(1, campaign_log::kinds::RESUMED, "a"), line(2, campaign_log::kinds::RESUMED, "b"));
+        let was = format!("{one}{two}");
+        let paused = |log: &str| campaign_log::paused(log, 9, campaign_log::RESTORED).expect("a line");
+        let same = |now: &str| came_back("ai/swarm/c1/log.jsonl", was.as_bytes(), now.as_bytes());
+        assert!(same(&paused(&was)));
+        assert!(came_back("ai\\swarm\\c1\\log.jsonl", was.as_bytes(), paused(&was).as_bytes()), "as Windows names it");
+        // Each ends with a pause numbered as it ought to be.
+        assert!(!same(&paused(&two)), "a line lost");
+        assert!(!same(&paused(&format!("{}{two}", line(1, campaign_log::kinds::RESUMED, "c")))), "a line changed");
+        assert!(!same(&was), "not paused");
+        assert!(
+            !same(&format!("{was}{}", line(3, campaign_log::kinds::RESUMED, campaign_log::RESTORED))),
+            "not a pause"
+        );
+        assert!(!same(""), "nothing");
+        // Any other file is the same to the byte.
+        assert!(!came_back("ai/swarm/c1/journal.jsonl", was.as_bytes(), paused(&was).as_bytes()));
+        assert!(came_back("ai/swarm/c1/journal.jsonl", was.as_bytes(), was.as_bytes()));
+    }
+}
