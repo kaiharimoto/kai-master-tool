@@ -47,6 +47,7 @@ class LoungeAiTest {
             val kind = text.lineSequence().first().substringAfterLast("· ").removeSuffix("]")
             kinds += kind
             spentInCue = Usage()
+            failing.get()?.let { return CueResult(tokens = 5, failed = it) }
             if (hangs()) {
                 // One request answered, and the next one never.
                 spentInCue = Usage(input = 700, output = 70)
@@ -69,6 +70,7 @@ class LoungeAiTest {
 
         override suspend fun ask(cue: String, tools: ToolRunner, saying: (String) -> Unit): Pair<String?, CueResult> {
             cues += cue
+            failing.get()?.let { return null to CueResult(tokens = 5, failed = it) }
             if (hangs()) {
                 spentInAsk = 90
                 awaitCancellation()
@@ -111,6 +113,10 @@ class LoungeAiTest {
         override fun release(talker: LoungeTalker) = Unit
     }
 
+    /** Every line of a table's log that anybody was sent. */
+    private val lines = java.util.concurrent.CopyOnWriteArrayList<String>()
+    /** What a scripted player or conversation fails with, or null. */
+    private companion object { val failing = java.util.concurrent.atomic.AtomicReference<String?>(null) }
     private val players = Players()
     private val host = LoungeHost(dir, catalog = { DuelCatalog.NONE }, ai = { players })
 
@@ -119,7 +125,7 @@ class LoungeAiTest {
         val heard = LinkedBlockingQueue<LoungeWire>()
         /** Ai's answers as they were being written, as this member was sent them. */
         val streamed = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val session: LoungeHost.Session = main { host.open(out = { w -> (w as? LoungeWire.Talk)?.streaming?.let(streamed::add); heard.add(w) }) }
+        val session: LoungeHost.Session = main { host.open(out = { w -> ((w as? LoungeWire.Table)?.wire as? Wire.Update)?.lines?.forEach { lines += it.text }; (w as? LoungeWire.Talk)?.streaming?.let(streamed::add); heard.add(w) }) }
         fun say(w: LoungeWire) = main { session.hear(w) }
     }
 
@@ -272,8 +278,10 @@ class LoungeAiTest {
         ash.say(LoungeWire.AskAi("And now?"))
         assertTrue(ash.talk(4).entries.none { it.to != null })
 
-        // A watcher's ask is always the room's: a watcher's eyes are everyone's.
-        kim.say(LoungeWire.AskAi("Who is winning?", private = true))
+        // Whoever has no seat has nothing to be told alone, and what they meant so is not made the room's to hear.
+        kim.say(LoungeWire.AskAi("Between us?", private = true))
+        assertTrue(kim.next<LoungeWire.Refused>().reason.contains("Only a player at the table"))
+        kim.say(LoungeWire.AskAi("Who is winning?"))
         assertTrue(kim.talk(6).entries.none { it.to != null })
     }
 
@@ -452,5 +460,23 @@ class LoungeAiTest {
         gate.complete(Unit)
         val answer = mira.talk(2).entries.last().text
         assertTrue("#3003" !in answer && "#1001" !in answer, answer)
+    }
+
+    /** What a provider says of a failure may hold all it was sent: a room is told in words of the app's own. */
+    @Test
+    fun aFailureIsToldInWordsOfOurOwn() {
+        failing.set("bad request: a hand nobody else may see")
+        players.rules = players.rules.copy(failures = 1)
+        try {
+            val ash = aiCued()
+            val conceded = ash.table { it.conceded == 1 }
+            assertEquals(1, conceded.conceded)
+            ash.say(LoungeWire.AskAi("Why?"))
+            assertEquals("(No answer: the provider could not answer.)", ash.talk(2).entries.last().text)
+            assertTrue(lines.any { "failed 1 times in a row (the provider could not answer)" in it }, lines.toString())
+            assertTrue(lines.none { "bad request" in it }, lines.toString())
+        } finally {
+            failing.set(null)
+        }
     }
 }

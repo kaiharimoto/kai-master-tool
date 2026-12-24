@@ -111,7 +111,7 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
         )
         // Its conversation is the table's, not kai's: never kept among kai's.
         val player = AgentPlayer(
-            backend, system, specs, c.model, effort, DuelPrefs.steps(strength, rules.cueSteps), h.ai.windowOf(c), System::currentTimeMillis, session,
+            LoungeMeter(backend, ::spent), system, specs, c.model, effort, DuelPrefs.steps(strength, rules.cueSteps), h.ai.windowOf(c), System::currentTimeMillis, session,
             trace = { events -> h.ai.traced(events, "lounge-seat", session.id, c) },
         )
         backends[player] = backend
@@ -141,7 +141,7 @@ internal class NeueLoungeAi(private val h: NeueHolders, private val dir: File) :
             mode = AiSession.MODE_MATCH,
         )
         val agent = AgentPlayer(
-            backend, system, specs, c.model, effort, TALK_STEPS, h.ai.windowOf(c), System::currentTimeMillis, session,
+            LoungeMeter(backend, ::spent), system, specs, c.model, effort, TALK_STEPS, h.ai.windowOf(c), System::currentTimeMillis, session,
             trace = { events -> h.ai.traced(events, "lounge-talk", session.id, c) },
         )
         val talker = object : LoungeTalker {
