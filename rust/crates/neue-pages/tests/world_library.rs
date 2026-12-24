@@ -412,3 +412,35 @@ fn the_search_is_worked_as_every_field_is() {
     w.works_as_a_field("world:field:library");
     found(&mut w);
 }
+
+#[test]
+fn a_document_read_before_is_there_at_once() {
+    let mut w = desk(3);
+    let paths: Vec<String> = w
+        .hands
+        .page
+        .presses()
+        .into_iter()
+        .filter_map(|(press, _)| press.name.strip_prefix("world:library:doc:").map(str::to_string))
+        .collect();
+    let [first, second, ..] = &paths[..] else { panic!("too few: {paths:?}") };
+    on(&mut w, |x, app| {
+        let doc =
+            |x: &Worlds, path: &str| x.library.shelved().into_iter().find(|d| d.path == path).expect("it is there");
+        let (a, b) = (doc(x, first), doc(x, second));
+        x.library.open(app, &a, None);
+        x.library.open(app, &b, None);
+        assert!(x.library.opened.is_none(), "neither was read before");
+    });
+    until(&mut w, "the second", |x| x.library.opened.as_ref().is_some_and(|o| o.doc.path == *second));
+    on(&mut w, |x, app| {
+        let a = x.library.shelved().into_iter().find(|d| d.path == *first).expect("it is there");
+        x.library.open(app, &a, None);
+    });
+    until(&mut w, "the first", |x| x.library.opened.as_ref().is_some_and(|o| o.doc.path == *first));
+    w.hands.app.with(|x: &mut Worlds, app| {
+        let b = x.library.shelved().into_iter().find(|d| d.path == *second).expect("it is there");
+        x.library.open(app, &b, None);
+        assert!(x.library.opened.as_ref().is_some_and(|o| o.doc.path == *second), "it waits for nothing");
+    });
+}

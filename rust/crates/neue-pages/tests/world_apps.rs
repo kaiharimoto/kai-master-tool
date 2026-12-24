@@ -17,6 +17,7 @@ use neue_core::world::world::{AI, EventKind, YOU};
 use neue_pages::builder::Form;
 use neue_pages::shell::App;
 use neue_pages::world::{AppHost, Worlds, Written};
+use neue_script::store::AppStore;
 
 const COUNTER: &str = r"function init() { return { n: 0, label: 'Count' }; }
 function view(s) {
@@ -601,4 +602,62 @@ fn a_minimised_app_is_not_started_and_its_window_shown_starts_it() {
     w.settled();
     w.hands.wait(20);
     assert!(on(&mut w, |x, _| x.apps.live("counter").is_some()));
+}
+
+#[test]
+fn a_version_whose_migration_throws_offers_a_fresh_start_and_one_that_reads_goes_on() {
+    let mut w = window();
+    made(&mut w, "counter", COUNTER);
+    press(&mut w, "counter", "add");
+    answered(&mut w, "counter", 1);
+    let bad = format!("{COUNTER}\nfunction migrate(s, from) {{ throw new Error('no way from ' + from); }}");
+    on(&mut w, |x, app| x.put_app(app, "counter", &bad, None, YOU)).expect("written");
+    let why = fails(&mut w, "counter");
+    assert!(why.contains("migrate") && why.contains("no way from 1"), "{why}");
+    assert!(live(&mut w, "counter", |h| h.offer_fresh));
+    assert_eq!(stat(&mut w, "counter"), said("1", "Count"), "the last good screen");
+    let good = format!("{COUNTER}\nfunction migrate(s, from) {{ s.n = s.n + 10 * from; return s; }}");
+    on(&mut w, |x, app| x.put_app(app, "counter", &good, None, YOU)).expect("written");
+    until(&mut w, "the next version", |x| x.apps.live("counter").is_some_and(AppHost::idle));
+    live(&mut w, "counter", |h| assert!(!h.offer_fresh && h.failure.is_none() && !h.stale));
+    assert_eq!(stat(&mut w, "counter"), said("21", "Count"));
+}
+
+#[test]
+fn after_a_sync_an_open_app_is_the_version_there_now_or_is_gone() {
+    let mut w = window();
+    made(&mut w, "counter", COUNTER);
+    made(&mut w, "other", COUNTER);
+    // As another device would leave it: a later version of one, and the other deleted.
+    let id = on(&mut w, |x, _| x.open.as_ref().expect("a world").id.clone());
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let folder = format!("world/{id}");
+    let store = AppStore::new(&root, &folder);
+    let next = COUNTER.replace("String(s.n)", "'v' + String(s.n)");
+    store.change("counter", &next, 5, AI, None).expect("written");
+    store.delete("other", 6, AI).expect("deleted");
+    on(&mut w, |x, app| x.reload(app));
+    until(&mut w, "the later version", |x| x.apps.live("counter").is_some_and(AppHost::idle));
+    assert_eq!(stat(&mut w, "counter"), said("v0", "Count"));
+    assert!(live(&mut w, "other", |h| h.missing) && !live(&mut w, "counter", |h| h.missing));
+}
+
+#[test]
+fn ai_reads_a_state_kept_on_disk_and_is_told_when_there_is_none() {
+    let mut w = window();
+    make(&mut w, "counter", COUNTER).expect("it runs");
+    let state = |w: &mut Window| on(w, |x, _| x.app_state_for_ai("counter")).expect("words");
+    let none = state(&mut w);
+    assert!(none.contains("(no state yet: the app has not been opened)"), "{none}");
+    on(&mut w, |x, app| {
+        x.app_host(app, "counter");
+    });
+    until(&mut w, "its screen", |x| x.apps.live("counter").is_some_and(|h| h.tree.is_some()));
+    press(&mut w, "counter", "add");
+    answered(&mut w, "counter", 1);
+    let open = state(&mut w);
+    on(&mut w, |x, _| x.close_app("counter"));
+    assert_eq!(state(&mut w), open, "closed, it is read from the disk");
+    assert!(open.replace(' ', "").contains("\"n\":1"), "{open}");
+    assert_eq!(on(&mut w, |x, _| x.app_state_for_ai("none")), None);
 }
