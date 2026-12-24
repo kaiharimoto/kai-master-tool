@@ -127,8 +127,15 @@ fn in_words(app: &App, book: &Playbook) -> String {
         if of.is_empty() {
             continue;
         }
-        let word = kind.word();
-        out += &format!("\n## {}{}s\n", word[..1].to_uppercase(), &word[1..]);
+        let title = match kind {
+            Kind::Line => "Lines",
+            Kind::Decision => "Decisions",
+            Kind::Card => "Cards",
+            Kind::Matchup => "Matchups",
+            Kind::Principle => "Principles",
+            Kind::Ruling => "Rulings",
+        };
+        out += &format!("\n## {title}\n");
         for entry in of {
             out += &format!("\n{}\n", looks::render(entry, false));
         }
