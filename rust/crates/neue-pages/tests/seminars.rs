@@ -48,6 +48,8 @@ struct Desk {
     blocks: Arc<AtomicUsize>,
     /// Someone else listens.
     taken: AtomicBool,
+    /// After how many windows someone else begins to listen, as the model answers the last of them.
+    taken_after: AtomicUsize,
     ear: Mutex<Ear>,
     /// What the model was asked: how long the sound was, and the hints.
     asked: Mutex<Vec<(usize, String, String)>>,
@@ -64,6 +66,7 @@ impl Desk {
             heard,
             blocks: Arc::new(AtomicUsize::new(usize::MAX)),
             taken: AtomicBool::new(false),
+            taken_after: AtomicUsize::new(usize::MAX),
             ear: Mutex::new(Ear::None),
             asked: Mutex::default(),
             breaks: AtomicBool::new(false),
@@ -123,6 +126,9 @@ impl Ways for Desk {
         }
         let mut asked = self.asked.lock().unwrap();
         asked.push((sound.len(), hints.into(), language.into()));
+        if asked.len() >= self.taken_after.load(Ordering::SeqCst) {
+            self.taken.store(true, Ordering::SeqCst);
+        }
         self.pass(7);
         Ok(vec![Raw { t0: 0, t1: 100, text: format!("Window {}.", asked.len()) }])
     }
@@ -795,13 +801,10 @@ fn what_is_read_is_kept_each_few_windows_and_done_only_at_the_end() {
     let after = |w: &mut Window, seconds: usize, n: usize| {
         desk.asked.lock().unwrap().clear();
         desk.taken.store(false, Ordering::SeqCst);
+        desk.taken_after.store(n, Ordering::SeqCst);
         spoken(w, "s1", seconds);
         writes_out(w, "s1", true);
-        until(w, "the windows", |w| {
-            let read = its(w).listening().map_or(0, |at| at.done) / 25_000;
-            desk.taken.store(desk.asked.lock().unwrap().len() >= n, Ordering::SeqCst);
-            read >= n as i64
-        });
+        until(w, "the windows", |w| its(w).listening().map_or(0, |at| at.done) / 25_000 >= n as i64);
         let stood = one(&root(w), DECK).transcription;
         with(w, |s, _| s.stop_transcribing());
         quiet(w);

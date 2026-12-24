@@ -38,6 +38,7 @@ import com.kaiharimoto.mastertool.core.prefs.WindowBounds
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
 import com.kaiharimoto.mastertool.core.update.CpuArch
+import com.kaiharimoto.mastertool.core.update.Device
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.NeueUpdateChecker
@@ -223,6 +224,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 CpuArch.of(System.getProperty("os.arch").orEmpty()),
                 // The releases' notes kept (Phase K): desk_crashes reads "Fixes crash <id>" in them.
                 onReleases = { releases -> ReleaseNotesFile.keep(Platform.dataDir, releases) },
+                device = Device(Platform.os, osVersion = System.getProperty("os.version").orEmpty()),
             ),
             scope,
         )

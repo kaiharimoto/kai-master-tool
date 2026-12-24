@@ -60,6 +60,10 @@ was kept in 2.5 seconds on a fast disk here; a slow one has not been tried. The 
 **When it is made.** `backups/taken-by.txt` lists the versions of this app that opened the folder. When `last-version.txt` names one that is
 not there, the Kotlin app was the last to use it, and everything is kept again.
 
+**When the library was away.** A start that finds the folder used and no library in it writes which version that was in
+`backups/gone.txt`. The app makes an empty library in the place, marked as its own (`application_id`), so the one that comes back is known
+for Kotlin's, however often the app was used in between: it is kept, under the version that made it.
+
 **Sync goes back with it.** `sync/state.json` is put back with the decks it speaks of. Left at the newer one, the older decks would count as
 changes made here and be sent over the newer ones elsewhere.
 
@@ -72,6 +76,45 @@ prints a file's name or a value.
 The made-up homes of `neue-store/tests/homes.rs` hold 83 documents of 27 kinds, taken from Kotlin's own `OldDataTest`
 as the tests run. A shape added there is in the homes at once. Each is also cut in half, emptied, filled with nothing and
 scribbled on, and none is then taken for a file that was read.
+
+## Every store through the app itself
+
+`tools/rewrite/stores.sh <folder>` goes the whole way round, with made-up data and no Android SDK. The Kotlin app writes a folder
+with one of every store on [the list](STORES.md), every field of each filled, and some with a key no version knows. The Rust
+app opens it with its own holders, changes one thing in each store its pages reach, and closes. The Kotlin app reads the
+folder again. `--home` makes the first folder alone. The code is `neue/stores/EveryStoreTest.kt` and `neue-host/tests/every_store.rs`.
+
+**On 24 December 2026 nothing was lost.** Of 145 files and database rows, 107 were left as they were, byte for byte, and 38
+were changed. No file was renamed, and Kotlin read every one again.
+
+| Store | What was done to it | A later version's key |
+| --- | --- | --- |
+| Decks | A card added in the builder, saved | Kept |
+| Settings, webs, Prep | A setting, a web's name, the person's name | **The row is not saved over.** See below |
+| `ai/MEMORY.md`, `USER.md`, `webs/*.md`, `guides/*.md`, skills | A line added, a skill's words changed | It is text: every line stays |
+| `ai/guides/*.notes.json`, `ai/feedback.jsonl`, Heavy Swarm's journal, a World's log | A mark or a line added | Kept |
+| `ai/guides/*.book.json`, playbooks, evidence, predictions, proposals | A writing style, an entry, a chance, a proposal | Lost, as in Kotlin |
+| The duel in play, house rulings, puzzles | A note, a ruling, a new name | Lost, as in Kotlin |
+| Effects' reviews and marks, the goldfish | A warning accepted, a card played, an end board | Lost, as in Kotlin |
+| The Mapper's boards, run, presets and suite | Two hands mapped, a preset and a set kept | Lost, as in Kotlin. The boards that were there stay |
+| Shootout's hands and rubric | A hand judged, a rule added | Lost, as in Kotlin |
+| Presentations and takes | A new name each | Lost, as in Kotlin |
+| A World and its desktop | A file written, a window opened | Lost, as in Kotlin |
+| The Companion's match | 100 life points taken off | Neither app opens a match with one; both leave the file |
+| `secrets/credentials.json`, `logs/neue.log`, `backups/` | A key and a line added, a backup made | Not tried |
+
+"As in Kotlin" is read from the Kotlin source: its serializers pass over a key they do not know, and the next save is without it.
+It matters only to somebody who goes back from a newer version to an older one.
+
+**Settings, webs and Prep that hold a key this version does not know are never saved over.** The app opens on them, says that
+they are left as they are, and every change lasts only while it is open. Kotlin saves over
+them instead. It cannot happen on the day of the switch if the Rust app knows every setting of the last Kotlin release, so the
+last Kotlin release before it must not add one.
+
+**Not changed in this round**, only opened over and found as they were: conversations, reports, exams, courses, seminars, crews,
+schedules, the lab, Sleep's files, Ai's code, kept replays, finished duels, combos, reviews, series, the ladder, the starter table and the
+training, earlier deck versions, sync's memory, the site, banlists, the field and crash reports. Whether each has a
+test of its own that changes a file of Kotlin's was not looked into. Nothing here opens an installer, Windows or a Mac: `rust-switch-trial.yml` does.
 
 ## Still open
 

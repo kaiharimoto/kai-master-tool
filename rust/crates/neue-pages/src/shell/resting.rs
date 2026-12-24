@@ -34,7 +34,7 @@ impl Shell {
             let stirs = match input {
                 Input::Moved(x, y) => app.zen.stirred((x, y)),
                 Input::Finger(finger) if finger.phase == FingerPhase::Moved => app.zen.stirred((finger.x, finger.y)),
-                Input::Tick | Input::Left | Input::Holding(_) => false,
+                Input::Tick | Input::Left | Input::Lost | Input::Holding(_) => false,
                 _ => true,
             };
             if stirs {
@@ -119,6 +119,7 @@ impl Shell {
         if app.zen.deep() && !was {
             (self.revealed, self.held) = (Revealed::NONE, false);
             (self.hands.down, self.hands.page, self.hands.list, self.hands.on) = (None, false, None, Vec::new());
+            self.hands.button = None;
             self.shown_mut().input(app, drawn, Input::Left, time);
             app.zen.reach(self.hands.pointer, app.builder.form.touch() || app.listened, 0.0);
         }

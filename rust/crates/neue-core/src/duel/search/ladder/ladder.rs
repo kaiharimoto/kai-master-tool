@@ -3,6 +3,8 @@
 //!
 //! Parity lanes: `search-ladder`, `search-ratings`.
 
+use crate::kotlinx::{self, Config, Failure};
+use crate::kotlinx_class;
 use std::rc::Rc;
 
 use super::super::search_player::{Decided, SearchPlayer, Strength, name};
@@ -257,18 +259,27 @@ impl LadderRoster {
 /// `MatchTable.PAIRING`: the pairing seats are named under, by their place.
 pub const PAIRING: i32 = 2;
 
-/// `LadderGame`: one game on the ladder.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(missing_docs)]
-pub struct LadderGame {
-    pub seed: i32,
-    pub players: Vec<String>,
-    pub winner: Option<i32>,
-    pub how: String,
-    pub turns: i32,
-    pub bench: String,
-    pub at: i64,
-    pub pairing: i32,
+kotlinx_class! {
+    /// `LadderGame`: one game on the ladder.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct LadderGame {
+        /// `seed`.
+        "seed" => pub seed: i32,
+        /// `players`.
+        "players" => pub players: Vec<String>,
+        /// `winner`.
+        "winner" => pub winner: Option<i32> = None,
+        /// `how`.
+        "how" => pub how: String = String::new(),
+        /// `turns`.
+        "turns" => pub turns: i32 = 0,
+        /// `bench`.
+        "bench" => pub bench: String = String::new(),
+        /// `at`.
+        "at" => pub at: i64 = 0,
+        /// `pairing`.
+        "pairing" => pub pairing: i32 = 1,
+    }
 }
 
 impl LadderGame {
@@ -285,14 +296,51 @@ impl LadderGame {
     }
 }
 
-/// `LadderBook`: every game played, on any bench.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct LadderBook {
-    /// `games`.
-    pub games: Vec<LadderGame>,
+kotlinx_class! {
+    /// `LadderBook`: every game played, on any bench.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct LadderBook {
+        /// `version`.
+        "version" => pub version: i32 = 1,
+        /// `games`.
+        "games" => pub games: Vec<LadderGame> = Vec::new(),
+    }
+}
+
+impl Default for LadderBook {
+    fn default() -> Self {
+        Self { version: 1, games: Vec::new() }
+    }
+}
+
+/// `LadderCodec.FILE`: under `<data>/duel/`.
+pub const FILE: &str = "ladder.json";
+
+const JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
+
+/// `LadderCodec.decode(text)`, but none where Kotlin's is an empty book: the next game kept would write that over what could
+/// not be read.
+#[must_use]
+pub fn decode(text: &str) -> Option<LadderBook> {
+    kotlinx::decode(text, &JSON).ok()
 }
 
 impl LadderBook {
+    /// `earlierPairing()`: games kept from before seats were named by place.
+    #[must_use]
+    pub fn earlier_pairing(&self) -> Vec<LadderGame> {
+        self.games.iter().filter(|g| g.pairing != PAIRING).cloned().collect()
+    }
+
+    /// `encode()`.
+    ///
+    /// # Errors
+    ///
+    /// None in practice: it holds whole numbers and words.
+    pub fn encode(&self) -> Result<String, Failure> {
+        kotlinx::encode(self, &JSON)
+    }
+
     /// `on(bench)`: the games on `bench` and the ladder's deals, named by place.
     #[must_use]
     pub fn on(&self, bench: &str) -> Vec<LadderGame> {
@@ -313,7 +361,7 @@ impl LadderBook {
             .cloned()
             .collect();
         games.push(g);
-        Self { games }
+        Self { games, ..self.clone() }
     }
 }
 

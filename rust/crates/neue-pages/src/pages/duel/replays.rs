@@ -211,7 +211,7 @@ pub(super) fn stamp(app: &App, at: i64) -> String {
 }
 
 /// The same with its year, as the library's rows say it.
-pub(super) fn dated(app: &App, at: i64) -> String {
+pub(crate) fn dated(app: &App, at: i64) -> String {
     saved_at(at, (app.zone)(at)).replacen(" \u{b7} ", ", ", 1)
 }
 

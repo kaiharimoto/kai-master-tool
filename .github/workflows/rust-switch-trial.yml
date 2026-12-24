@@ -175,8 +175,8 @@ jobs:
               { sudo apt-get install -y -q "$rust" > /dev/null && test -x /opt/neue-master-tool/bin/NeueMasterTool && ! ldd /opt/neue-master-tool/bin/NeueMasterTool | grep 'not found' &&
                 sudo apt-get remove -y -q neue-master-tool > /dev/null && echo "- The Rust package alone on Ubuntu 22.04: installed, every library there, removed" >> "$report"; } || ended=1
               docker run --rm -e NEUE_THROWAWAY=1 -v "$PWD:$PWD:ro" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w "$PWD" ubuntu:24.04 \
-                bash -c 'apt-get update -q > /dev/null && exec tools/rewrite/switch-linux.sh "$@"' switch "$kotlin" "$rust" "$report" || ended=$? ;;
-            macos-*) tools/rewrite/switch-mac.sh "$kotlin" "$rust" "$RUNNER_TEMP/scripts/mac-scripts" "$report" || ended=$? ;;
+                bash -c 'apt-get update -q > /dev/null && exec tools/rewrite/switch-linux.sh "$@"' switch "$kotlin" "$rust" "$RUNNER_TEMP/exchange/rust-wrote.db" "$report" || ended=$? ;;
+            macos-*) tools/rewrite/switch-mac.sh "$kotlin" "$rust" "$RUNNER_TEMP/scripts/mac-scripts" "$RUNNER_TEMP/exchange/rust-wrote.db" "$report" || ended=$? ;;
             windows) pwsh tools/rewrite/switch-windows.ps1 -Kotlin "$(cygpath -w "$kotlin")" -Rust "$(cygpath -w "$rust")" -Scripts "$(cygpath -w "$RUNNER_TEMP/scripts/windows-scripts")" -Database "$(cygpath -w "$RUNNER_TEMP/exchange/rust-wrote.db")" -Report "$(cygpath -w "$report")" || ended=$? ;;
           esac
           cat "$report" >> "$GITHUB_STEP_SUMMARY"
@@ -217,7 +217,7 @@ jobs:
           # The certificate release.yml holds every published APK to.
           expected=$(sed -n 's/^ *EXPECTED_SHA256: //p' "$GITHUB_WORKSPACE/.github/workflows/release.yml")
           test -n "$expected"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk" | grep -q "$expected"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk" | grep "$expected" > /dev/null
 
       - uses: actions/upload-artifact@v4
         with:

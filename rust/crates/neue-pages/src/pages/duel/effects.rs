@@ -95,7 +95,7 @@ impl Effects {
         self.cards = pool.clone();
         self.found = Vec::new();
         self.names = self.root.as_ref().and_then(|root| root.list(FOLDER).ok()).unwrap_or_default();
-        self.waiting = effects::listed(&self.names);
+        self.waiting = effects::kept(&self.names);
         self.waiting.reverse();
         if self.marks.is_none() {
             self.read_marks();

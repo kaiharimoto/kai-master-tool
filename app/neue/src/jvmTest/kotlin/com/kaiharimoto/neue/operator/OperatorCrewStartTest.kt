@@ -8,6 +8,8 @@ import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
+import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
@@ -111,6 +113,39 @@ class OperatorCrewStartTest {
         withTimeout(30_000) { while (h.ai.crews.budgeted(id) != null || h.ai.running) delay(50) }
         val guide = h.ai.files.read(AiMemory.path(MemoryKind.GUIDE, deck)).orEmpty()
         assertTrue("lead with the engine" in guide, guide)
+    }
+
+    @Test
+    fun aCrewIsTakenUpAgainByWhereItsTasksBeganAndOnlyWhileAiIsOn() = runBlocking {
+        val h = ready()
+        val op = OperatorOperate(h)
+        val shell = AiConnection("c-shell", "codex", model = "scripted")
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn, shell))) } }
+        // Neither the panel nor a route uses the one with a shell now; a task of one crew began on it.
+        fun crew(lane: String): String {
+            val id = "crew-" + UUID.randomUUID().toString().take(8)
+            val folder = File(h.ai.files.root, "${CrewLog.FOLDER}/$id").apply { mkdirs() }
+            val spawned = CrewEntry(1, 1L, "t1", CrewEntry.ROOT, CrewEntry.SPAWNED, "Look", role = "scout", lane = lane)
+            File(folder, CrewLog.file(1L)).writeText(CrewLog.line(spawned) + "\n")
+            return id
+        }
+        val (its, plain) = crew("scout:${shell.id}") to crew("scout:${conn.id}")
+        assertEquals(listOf("codex"), h.ai.crews.providersBegunOn(its))
+        suspend fun asked(what: String, id: String) = op.run(OperatorTools.CREW, obj("""{"op":"$what","conversation":"$id","task":"t1"}"""), "here 127.0.0.1")
+        val opened = asked("open", its)
+        assertTrue(opened.error && "Codex" in opened.text, opened.text)
+        assertFalse(h.ai.crews.has(its))
+        // Open in the app already, by the person's own hand: its task is refused all the same.
+        h.ai.crews.of(its)
+        val resumed = asked("resume", its)
+        assertTrue(resumed.error && "Codex" in resumed.text, resumed.text)
+        val other = asked("open", plain)
+        assertFalse(other.error, other.text)
+        assertFalse("Codex" in asked("resume", plain).text)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) } }
+        listOf("open", "resume").forEach { assertEquals("Ai is off in this app.", asked(it, plain).text) }
+        assertEquals("Ai is off in this app.", op.run(OperatorTools.CREW, obj("""{"op":"start","brief":"Look"}"""), "here 127.0.0.1").text)
+        assertFalse(asked("stop", plain).error)
     }
 
     @Test

@@ -38,7 +38,7 @@ use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::seat_door::{DoorPlayer, SeatDoor};
 use neue_core::kotlin;
-use neue_core::model::card::Card;
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, TierCeiling};
 use neue_profile::DataRoot;
 
@@ -265,7 +265,7 @@ struct Input {
     rules: MatchRules,
     sits: [Sits; 2],
     engines: Vec<Engine>,
-    cards: Vec<Card>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
     /// What the field plays, for a search's guess at the other hand.
     field: Vec<(i32, f64)>,
@@ -493,7 +493,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let Input { id, seed, seats, at, rules, sits, engines, cards, root, field, clock: now } = input;
     let header = match_table::header(&id, seed, &seats, at);
     let game = DuelGame::start(&header, at).unwrap_or_else(|thrown| panic!("{}", thrown.what));
-    let (kit, pool) = effects::kit(root.as_ref(), cards);
+    let kit = effects::kit(root.as_ref(), &cards);
     let clock = Arc::new(Clock {
         asked: asked.clone(),
         from: Instant::now(),
@@ -515,7 +515,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let of = |seat: i32| usize::try_from(seat).unwrap_or(usize::MAX);
     let (books, studied) = (learned.clone(), learned);
     let reaches = Reaches {
-        card_text: Box::new(move |name| pool.by_name(name).map(|c| format!("{}\n{}", c.type_name, c.description))),
+        card_text: Box::new(move |name| cards.by_name(name).map(|c| format!("{}\n{}", c.type_name, c.description))),
         now: Box::new(now),
         playbook: Box::new(move |seat| books.get(of(seat))?.playbook.clone()),
         knowledge: Box::new(move |seat, tool, input| studied.get(of(seat))?.studied.as_ref()?(tool, input)),
@@ -734,7 +734,7 @@ impl Duels {
             rules: choice.rules.clone(),
             sits,
             engines: choice.seats.iter().map(engine).collect(),
-            cards: app.builder.cards.cards().to_vec(),
+            cards: app.builder.cards.clone(),
             root: app.folder.clone(),
             field: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
             clock: self.clock,

@@ -1189,8 +1189,9 @@ impl Host {
     /// only where it is as this window last saw it: a drive may have been at another computer meanwhile, whose work is the newer.
     fn library_again(&mut self) -> Back {
         let (Some(root), Some(library)) = (self.app.folder.clone(), &self.app.library) else { return Back::Away };
-        let print = neue_store::print(&root);
-        let Some(now) = neue_store::again(&root, library) else { return Back::Away };
+        if !neue_store::gone(library) || !neue_store::stands(&root) {
+            return Back::Away;
+        }
         // The folder is held by a file that went with the drive. One that another app holds by now is its own.
         self.hold = None;
         match root.hold(Duration::ZERO) {
@@ -1198,6 +1199,20 @@ impl Host {
             // A folder that cannot be held (some shares) is used without, as it is at a start.
             hold => self.hold = hold.ok().flatten(),
         }
+        // One the Kotlin app left, that was away as this app started, is kept before it is written to, as at a first start.
+        if root.taken() {
+            let kept = match &self.hold {
+                Some(_) => neue_store::start::came_back(&root, &self.app.version).map_err(|why| why.to_string()),
+                None => Err("the folder could not be held for this app alone".to_string()),
+            };
+            if let Err(why) = kept {
+                (self.say)(&format!("the library is back and was not opened: {why}"));
+                return Back::Away;
+            }
+        }
+        // A write that was cut off as the drive went is undone by the opening, so the file is looked at after it.
+        let Some(now) = neue_store::again(&root) else { return Back::Away };
+        let print = neue_store::print(&root);
         let same = print.is_some() && self.seen.as_ref().is_some_and(|seen| Some(seen.print) == print);
         (self.app.library, self.seen) = (Some(now), None);
         self.sees();

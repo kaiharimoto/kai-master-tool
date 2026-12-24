@@ -5,6 +5,7 @@
 //! Only a seat the table shows is solved for: a line in words names what that seat holds.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::duel::ai::brief;
 use neue_core::duel::log::{DuelCodec, DuelGame};
@@ -14,7 +15,8 @@ use neue_core::duel::search::turn_search::Settings;
 use neue_core::duel::search::turn_solve::{self, ASSUMES};
 use neue_core::duel::search::turn_value::TurnValue;
 use neue_core::duel::text::words;
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::CardId;
+use neue_core::search::card_index::CardIndex;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -81,7 +83,7 @@ impl Solver {
 struct Input {
     game: String,
     seat: i32,
-    cards: Vec<Card>,
+    cards: Arc<CardIndex>,
     root: Option<DataRoot>,
 }
 
@@ -94,7 +96,8 @@ pub(crate) fn read_back(text: &str) -> Result<DuelGame, String> {
 /// `TurnSolve.solve` in words; none for a turn that cannot be solved.
 fn solve(input: Input, asked: &Asked) -> Option<Found> {
     let game = read_back(&input.game).unwrap_or_else(|why| panic!("{why}"));
-    let (kit, pool) = effects::kit(input.root.as_ref(), input.cards);
+    let pool = input.cards;
+    let kit = effects::kit(input.root.as_ref(), &pool);
     let asked = asked.clone();
     let settings = Settings { cancelled: Rc::new(move || asked.stopped()), ..Settings::default() };
     let by = Provenance { by: Provenance::TABLE.to_string(), ..Provenance::default() };
@@ -142,7 +145,7 @@ impl Duels {
         let input = Input {
             seat: g.state.active,
             game: DuelCodec::encode(&g.record("", None, None, 0)).unwrap_or_default(),
-            cards: app.builder.cards.cards().to_vec(),
+            cards: app.builder.cards.clone(),
             root: app.folder.clone(),
         };
         let begun = Work::begin(TITLE, app.waker.clone(), |asked, tell| tell.say(solve(input, asked)));

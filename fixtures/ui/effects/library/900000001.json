@@ -1,0 +1,1 @@
+{"card":900000001,"vocab":1,"name":"Made-up Lantern","text":"ba6489415aef","effects":[{"id":"e1","label":"Draw","kind":"IGNITION","from":["MONSTER_ZONE"],"opt":{"t":"copy"},"does":[{"op":{"t":"draw"}}]}],"source":"7c650a6690dc"}

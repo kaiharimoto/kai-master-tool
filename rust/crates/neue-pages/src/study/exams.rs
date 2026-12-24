@@ -213,8 +213,7 @@ fn guide(app: &App, engine: &Engine, deck: &str) -> (String, Option<String>) {
     if state.deck_id.as_deref() == Some(deck) && !kept.is_empty() {
         let by_id = |id: CardId| state.cards.by_id(id);
         let codes: Vec<i32> = state.deck.main.iter().chain(&state.deck.extra).map(|c| c.0).collect();
-        let pool = std::rc::Rc::new((*state.cards).clone());
-        let library = effects::trust(app.folder.as_ref(), &pool).library(&codes);
+        let library = effects::trust(app.folder.as_ref(), &state.cards).library(&codes);
         let now = ledger::fingerprint(&state.deck, Some(&by_id));
         proofs = ledger::stale_against(&kept, &now, Some(&library), &[ledger::fingerprint_v1(&state.deck)]);
         marked = if proofs == kept { None } else { ledger::write(&proofs).ok() };

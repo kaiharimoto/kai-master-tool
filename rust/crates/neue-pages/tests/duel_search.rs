@@ -15,7 +15,7 @@ use neue_core::duel::effects::{fx_fold, fx_ref};
 use neue_core::duel::log::{DuelCodec, DuelGame};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::search::deciders;
-use neue_core::duel::state::ZoneKind;
+use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::PageId;
 
@@ -705,4 +705,45 @@ fn a_setting_of_another_version_is_said_as_kotlin_says_it() {
         "{:?}",
         t.window.said()
     );
+}
+
+/// What it guesses the person holds, it guesses from what its seat has seen: dealt other cards face down, the person's hand and
+/// Deck change nothing it does; with every card open to it, they do.
+#[test]
+fn it_plays_the_same_whatever_the_person_holds_unseen() {
+    let played = |seed: i64, turned: usize, knows: &str| {
+        let mut t = bench::desk(seed);
+        t.window.hands.app.update_settings(|s| s.duel.ai_knowledge = knows.into());
+        t.duels(|d, _| {
+            let game = d.game.as_ref().expect("a duel");
+            let mut record = game.record("", None, None, 0);
+            record.header.seats[0].main.rotate_left(turned);
+            d.game = Some(DuelGame::of(&record).expect("it is dealt"));
+        });
+        let state = t.state();
+        let codes = state.seats[0].pile(PileKind::Hand).iter().map(|uid| state.card(*uid).expect("a card").code);
+        let hand: Vec<i32> = codes.collect();
+        settled(&mut t, true);
+        let from = t.entries();
+        end(&mut t);
+        until(&mut t, "a rest", |t| idle(t) && t.entries() > from);
+        let game = t.duel().game.as_ref().expect("a duel");
+        let moves: Vec<_> = game.entries[from..]
+            .iter()
+            .filter(|e| e.seat == Some(1))
+            .map(|e| (e.action.clone(), e.fx.clone()))
+            .collect();
+        (hand, moves)
+    };
+    let mut open = 0;
+    for seed in 1..7 {
+        let (hand, moves) = played(seed, 0, "self");
+        for turned in [5, 17] {
+            let (other, its) = played(seed, turned, "self");
+            assert_ne!(hand, other, "the person holds other cards");
+            assert_eq!(its, moves, "seed {seed}: it can have seen neither hand");
+        }
+        open += usize::from(played(seed, 0, "full").1 != played(seed, 17, "full").1);
+    }
+    assert!(open > 0, "with every card open it plays by what it sees");
 }
