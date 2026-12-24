@@ -747,7 +747,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "fact-check",
         file: CHECK,
         from: "        if !kotlin::is_blank(&c.correction) {",
-        to: "        if !c.correction.is_empty() {",
+        to: "        if true {",
         what: "in fact nothing",
     },
     Mutant {
