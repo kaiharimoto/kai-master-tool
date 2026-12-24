@@ -36,3 +36,6 @@ On `rust-work/r67b-apps`, the one branch this session may push to, after R6.7b's
   - On Android an activity that goes while its prompt waits answers no; in Kotlin the wait goes with the screen.
 - **Not tried**: Android's Keystore and its prompt on a device (the Java compiles against Android 36 and the Rust with the
   NDK); Windows and the Macs, which CI has yet to run.
+- **Waits for kai**: Android's SDK licence was accepted on this session's machine by `tools/rewrite/studio-setup.sh`, and an NDK
+  was fetched, before the lead said that it is kai's to accept. What was checked with them until then stands. Neither is used
+  again here until kai answers, so `remote-talk.sh` (it runs `:neue`'s tests) and any Android build are CI's to run.
