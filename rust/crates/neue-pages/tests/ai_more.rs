@@ -197,7 +197,7 @@ fn words_nobody_said_find_nothing_and_are_cleared() {
 fn a_conversation_says_what_it_was_and_where_it_was_kept() {
     let (mut w, _) = open(TALL);
     let mut other = long(1);
-    (other.id, other.title, other.connection) = ("x".into(), " ".into(), Some("two".into()));
+    (other.id, other.title, other.connection) = ("zz".into(), " ".into(), Some("two".into()));
     other.updated_at = 1_797_975_000_000;
     let picture =
         neue_core::ai::chat::Image { file: "p.png".into(), mime: "image/png".into(), width: 1, height: 1, data: None };
@@ -535,6 +535,7 @@ fn a_provider_s_models_and_how_hard_it_thinks_are_chosen_from_its_own() {
     let provider = neue_core::ai::providers::providers::by_id(Some("claude-code")).expect("it");
     w.click("ai:quick:choice:0:1");
     assert_eq!(w.hands.app.settings().ai.effort, provider.efforts[0]);
+    w.is_set(&[("tm", "Low"), ("tq", "How hard it thinks: higher is slower and costs more.")]);
     w.click("ai:quick:choice:0:0");
     assert_eq!(w.hands.app.settings().ai.effort, "");
     w.click("ai:quick:model");
@@ -753,4 +754,20 @@ fn the_context_waits_while_it_answers_and_says_when_there_is_none() {
     w.hands.app.builder.deck_id = Some("d".into());
     w.settled();
     assert!(w.says("This deck's guide") && w.has("ai:context:memory:2"));
+}
+
+#[test]
+fn a_name_of_nothing_leaves_it_called_what_it_was() {
+    let (mut w, _) = open(TALL);
+    w.click("ai:name");
+    w.key("backspace");
+    w.key("backspace");
+    w.key("enter");
+    assert_eq!(w.hands.app.settings().ai.name, "Ai");
+    w.click("ai:model");
+    w.click("ai:quick:name");
+    w.key("backspace");
+    w.key("backspace");
+    w.click("ai:quick:done");
+    assert_eq!(w.hands.app.settings().ai.name, "Ai");
 }

@@ -704,3 +704,45 @@ fn the_edge_keeps_to_the_pointer_whatever_size_the_words_are() {
     hands::widen(&mut w.hands.app, 40.0);
     assert!((w.hands.app.settings().ai.panel_width - was - 50.0).abs() < 0.01);
 }
+
+#[test]
+fn the_button_beside_stop_queues_what_is_written() {
+    let (mut w, _) = open(DESK);
+    send(&mut w, "Go");
+    assert!(!w.has("ai:queue") && !w.has("ai:send"), "with nothing written there is only Stop");
+    w.typed("And this");
+    w.click("ai:queue");
+    assert_eq!(queued(&w), ["And this"]);
+    assert_eq!(draft(&w), "");
+}
+
+#[test]
+fn it_is_writing_once_there_are_words_and_the_last_problem_is_over_once_it_is_asked_again() {
+    let (mut w, made) = open(DESK);
+    send(&mut w, "Go");
+    let problem = Some(Problem { message: "The line dropped.".into(), auth: false });
+    tell(&mut w, &made, [Told::Over { problem, out_of_steps: false }]);
+    assert!(w.says("The line dropped."));
+    send(&mut w, "Again");
+    assert!(!w.says("The line dropped.") && w.mentions("thinking"));
+    tell(&mut w, &made, [Told::Event(AgentEvent::Text("So".into()))]);
+    assert!(w.mentions("  writing") && !w.mentions("thinking"), "{:?}", w.said());
+}
+
+#[test]
+fn turned_back_a_long_conversation_has_no_gap_at_its_top() {
+    let (mut w, _) = open(DESK);
+    show(&mut w, long(1));
+    let first = |w: &Window| {
+        let all = w.hands.page.readings();
+        let own = all.iter().filter(|r| r.value.starts_with("Question ") || r.value.starts_with("Answer "));
+        own.map(|r| r.exact[1]).fold(f32::MAX, f32::min)
+    };
+    let top = first(&w);
+    show(&mut w, AiSession { id: "more".into(), ..long(40) });
+    wheel(&mut w, 30.0);
+    for _ in 0..12 {
+        wheel(&mut w, -1.0);
+        assert!(first(&w) < top + 60.0, "{} {:?}", first(&w), questions(&w.hands.page));
+    }
+}

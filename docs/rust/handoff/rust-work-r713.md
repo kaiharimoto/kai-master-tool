@@ -58,3 +58,9 @@ provider; what answers is a trait nobody has yet.
 - **Kotlin's own ways, followed**: a conversation come back to stands at its beginning until something is added to it.
 - **The studio's Ai**: the pictures of every page are drawn with Ai off, as Kotlin's are (`common::studio_scene`), but those
   of Ai's own and of a duel the search plays.
+- **Small mistakes planted** over the 14 files of `neue-pages/src/ai/`: 3,540 that compile. A first random 900 found what no
+  test pressed, and `ai_rows`, `ai_more`, `ai_talk` and `charts-more` came of it. Another 500 at random after them: 389 caught.
+  The rest were read one by one: those that changed an answer or a press have a test since; what is left is a shade of ink,
+  the first of things there is one of, room for nothing, or needs a picture to be sent or a run that is not here yet.
+- **Not held by name**: `AiEndToEndTest`'s cases are of the tools and the server (R6.7c), but its plan, which `ai_panel`
+  holds. Of `AiQueueTest`'s, a stop during a summary and a slash command wait for the run and R7.8e.

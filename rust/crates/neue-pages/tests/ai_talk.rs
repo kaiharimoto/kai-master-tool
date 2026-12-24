@@ -69,6 +69,7 @@ fn what_opens_makes_its_own_room_and_gives_it_back() {
     for words in ["Right", "One", "card text", "Wrong", "Two", "In fact: Not two.", "Could not be confirmed", "Three"] {
         assert!(w.says(words), "{words}: {:?}", w.said());
     }
+    w.is_set(&[("lq", "Right"), ("l", "Wrong"), ("tm", "In fact: Not two."), ("t", "Two"), ("tq", "card text")]);
     assert!(w.says("Opinion, unchecked") && !w.says(" ") && !w.says("In fact:  "));
     assert_eq!(w.said().iter().filter(|said| *said == "Wrong").count(), 1, "an opinion is never wrong");
     let now = top(&w, "And after?");
@@ -90,6 +91,7 @@ fn whose_words_they_are_and_what_came_with_them_is_said() {
     let mut claude = asked(&format!("{}Look.", neue_core::ai::operator_words::LEAD));
     claude["by"] = json!(neue_core::ai::operator_words::BY);
     put(&mut w, &json!([with(1), with(2), claude]), &json!({}));
+    w.is_set(&[("l", "You"), ("tq", "A picture"), ("t", "Look.")]);
     for words in ["You", "A picture", "2 pictures", "Claude, for you", "Look."] {
         assert!(w.says(words), "{words}: {:?}", w.said());
     }
@@ -123,7 +125,11 @@ fn what_to_ask_first_is_of_what_is_open() {
     w.hands.app.builder.deck = deck.clone();
     w.settled();
     assert_eq!(ideas(&w)[0], "Assess this deck");
-    deck.side = Vec::new();
+    (deck.extra, deck.side) = (deck.side, Vec::new());
+    w.hands.app.builder.deck = deck.clone();
+    w.settled();
+    assert_eq!(ideas(&w)[0], "Assess this deck", "and so is the Extra Deck");
+    deck.extra = Vec::new();
     w.hands.app.builder.deck = deck;
     w.settled();
     assert_eq!(ideas(&w)[..2], ["Build me a deck", "Explain going first versus second"]);
@@ -176,6 +182,7 @@ fn a_change_proposed_says_what_became_of_it() {
         w.says("Two Heron") && w.says("Applied on the builder: save the deck to keep it.") && w.says("From: hand_odds")
     );
     assert!(called(&w, "ai:apply:").is_empty() && called(&w, "ai:decline:").is_empty());
+    w.is_set(&[("t", "Two Heron"), ("tq", "From: hand_odds"), ("l", "A change, proposed")]);
     let w = proposal(json!({"title": "Two Heron", "state": "declined"}));
     assert!(w.says("Not now: the deck was left as it was.") && called(&w, "ai:apply:").is_empty());
 }
@@ -235,5 +242,8 @@ fn a_thought_folded_is_its_first_two_lines_that_say_anything() {
     w.click(&name);
     assert!(w.says("One.\nTwo."), "as it was left by hand, whatever the settings say");
     put_on(&mut w, "steps");
-    assert!(w.says("\u{2212}"), "and another is as they say");
+    assert!(w.says("\u{2212}") && !w.says("+"), "and another is as they say: {:?}", w.said());
+    w.hands.app.update_settings(|s| s.ai.show_reasoning = "folded".into());
+    w.settled();
+    assert!(w.says("+") && !w.says("\u{2212}"));
 }
