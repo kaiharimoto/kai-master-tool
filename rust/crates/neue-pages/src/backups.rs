@@ -437,7 +437,7 @@ pub fn follow(app: &mut App) -> bool {
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes }),
             Told::Restored(backup, said) => {
                 let settings = put_settings(app, &backup);
-                read_back(app);
+                read_back(app, kept_pages::From::Backup);
                 let connect = store::to_connect(&backup, app.settings());
                 app.note(match settings {
                     Ok(left) => {
@@ -484,7 +484,7 @@ fn in_words(entry: &str) -> Option<&'static str> {
 
 /// Everything a restore may have changed read from where it is kept. What was still owed of the settings is let go: they
 /// are the ones that were kept.
-fn read_back(app: &mut App) {
+fn read_back(app: &mut App, from: kept_pages::From) {
     let Some(library) = &app.library else { return };
     let (stored, classic) = (prefs::neue_ui(library), prefs::classic_ui(library));
     if let Ok(stored) = stored {
@@ -503,11 +503,17 @@ fn read_back(app: &mut App) {
     app.with(|prep: &mut prep::Prep, app| *prep = prep::Prep::make(app));
     webs::reread(app);
     own_art::reread(app);
-    kept_pages::read_again(app, |_| true, kept_pages::From::Backup);
+    kept_pages::read_again(app, |_| true, from);
     if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
         library::load(app, &id);
     }
     app.follow_rules();
+}
+
+/// The library that is open now is another than the window has shown: everything read from it, and what was owed let go of. A
+/// duel in play stays on its table.
+pub fn another_library(app: &mut App) {
+    read_back(app, kept_pages::From::Sync);
 }
 
 /// For a test: what is asked for from now on is done before it returns, by `clock`.

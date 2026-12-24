@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use neue_core::model::card::CardId;
+use neue_core::stored::generated::NeueTheme;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::desk::{Input, Outcome};
@@ -143,4 +144,79 @@ fn an_event_typed_while_it_was_away_is_kept_too() {
     desk.comes_back();
     desk.host.keep_settings();
     assert_eq!(desk.next().2, 1);
+}
+
+/// The drive was at another computer while it was away: what was made there is the newer, and what this window still held is kept
+/// beside it, or let go of and said.
+#[test]
+fn what_was_made_elsewhere_meanwhile_is_never_written_over() {
+    for (deck, auto) in [(true, true), (true, false), (false, true)] {
+        let mut desk = Desk::new();
+        desk.host.app.update_settings(|s| s.auto_save = auto);
+        desk.host.dispatch(Input::Tick);
+        desk.host.keep_settings();
+        let main = desk.host.app.builder.deck.main.len();
+        let name = desk.host.app.builder.name.clone();
+        desk.goes();
+        if deck {
+            desk.changes();
+        }
+        desk.host.app.update_settings(|s| s.scale = 1.25);
+        desk.host.dispatch(Input::Tick);
+        desk.host.keep_settings();
+        desk.comes_back();
+        let data = desk.at("drive/data");
+        let (mut other, _) = opened(&data);
+        other.app.builder.deck.main.extend([CardId(900_000_002); 30]);
+        other.app.builder.dirty = true;
+        other.save();
+        other.app.update_settings(|s| s.theme = NeueTheme::Ink);
+        other.dispatch(Input::Tick);
+        other.keep_settings();
+        drop(other);
+        desk.host.save();
+        desk.host.keep_settings();
+        let said = desk.host.app.notes.said().expect("said").words().to_string();
+        assert!(said.contains("was changed somewhere else meanwhile"), "{said}");
+        assert_eq!(said.contains("(from this window)"), deck, "{said}");
+        assert_eq!(desk.host.app.settings().theme, NeueTheme::Ink, "the window wears what stands there");
+        assert_eq!(
+            (desk.host.app.builder.deck.main.len(), desk.host.app.builder.dirty),
+            if deck { (main + 1, !auto) } else { (main + 30, false) }
+        );
+        // Saved by hand where nothing is saved unasked, it is a deck of its own there too.
+        desk.host.edited(Outcome { save: true, ..Outcome::default() });
+        let library = desk.host.app.library.as_ref().expect("a library");
+        let mut kept: Vec<(String, usize)> = neue_store::decks::all(library)
+            .expect("read")
+            .into_iter()
+            .map(|d| (d.entry.name, d.entry.deck.main.len()))
+            .collect();
+        kept.retain(|(of, _)| of.starts_with(&name));
+        kept.sort();
+        let mut want = vec![(name.clone(), main + 30)];
+        if deck {
+            want.push((format!("{name} (from this window)"), main + 1));
+        }
+        assert_eq!(kept, want);
+        assert_eq!(neue_store::prefs::neue_ui(library).expect("read").value.theme, NeueTheme::Ink);
+    }
+}
+
+/// What the app's own other threads wrote (the pool, a backup put back) is not another computer's work.
+#[test]
+fn what_another_thread_of_the_app_wrote_is_its_own() {
+    let mut desk = Desk::new();
+    let root = DataRoot::open_at(&desk.at("drive/data")).expect("the folder");
+    let thread = neue_store::open(&root).expect("a connection of its own");
+    neue_store::prefs::upsert(&thread, "made.up", "a word").expect("written");
+    drop(thread);
+    desk.changes();
+    desk.goes();
+    desk.host.app.update_settings(|s| s.scale = 1.25);
+    desk.host.dispatch(Input::Tick);
+    desk.host.keep_settings();
+    desk.comes_back();
+    desk.host.keep_settings();
+    assert_eq!(desk.next().1, "1.25");
 }

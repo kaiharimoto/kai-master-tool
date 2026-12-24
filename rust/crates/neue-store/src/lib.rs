@@ -120,6 +120,31 @@ pub fn again(root: &DataRoot, library: &Database) -> Option<Database> {
     (schema::version(&now).ok()? == schema::VERSION && can_write(&now).is_ok()).then_some(now)
 }
 
+/// What a library's file was as it was last seen: how often it had been written, which `SQLite` counts in its header, and how
+/// long it was. Another computer that wrote to it leaves another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Print {
+    written: [u8; 4],
+    length: u64,
+}
+
+/// The [`Print`] of the database in `root` as it stands; none where there is none.
+#[must_use]
+pub fn print(root: &DataRoot) -> Option<Print> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(root.file_path(FILE).ok()?).ok()?;
+    let length = file.metadata().ok()?.len();
+    let mut head = [0; 28];
+    file.read_exact(&mut head).ok()?;
+    Some(Print { written: [head[24], head[25], head[26], head[27]], length })
+}
+
+/// How often the file `library` is open on was written by others, as a number that moves; none where it cannot be read.
+#[must_use]
+pub fn others(library: &Database) -> Option<i64> {
+    library.pragma_query_value(None, "data_version", |row| row.get(0)).ok()
+}
+
 /// The version written as it is, and taken back: SQLite looks at the file itself only as something is written.
 fn can_write(library: &Database) -> rusqlite::Result<()> {
     let tried = library
