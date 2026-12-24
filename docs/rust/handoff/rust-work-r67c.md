@@ -123,6 +123,12 @@
 windows' hand-over is held in `neue-runs/src/crews_tests.rs`. Android with a folder but a database it cannot open is given its ways all
 the same. `tools/mod.rs`'s "not in this version of the app yet" and `study/ways.rs` are `rust-work/r64b-studying`'s.
 
+**Words picked out by dragging** wherever Kotlin has a `SelectionContainer`: a card's text (the inspector, opened large, the search
+pop-out), a version's notes, a recovered copy, a study's monitor, a replay's turns and notes, and a crash's trace
+(`crash_screen.rs`, which keeps its own). `App::builder.chosen` is what the drawing reads, so what is drawn without the app at hand
+has it too (`choosing::chooses_of`). `Ctrl C` is for what stands on top: what was chosen under a dialog waits. Each box's name carries
+what its words are of, so another card's or page's are never shown as chosen.
+
 **R7.8g, my half** (Fine Tuning's lessons, the guide written, Shootout's interview and a seminar learned are improve/a's): done.
 - The siding guide (`siding_guide.rs`, `reader/exports.rs`, lane `siding-guide`), Present's "Open chapter", the reader's "Make a deck
   profile".

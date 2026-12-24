@@ -1017,7 +1017,11 @@ fn desk_reads(device: &mut Device, kept: &[String]) {
     device.window.settled();
     assert!(device.window.says("1 / 3") && !device.window.says("Source copied."));
     assert!(device.window.why_not("recovered:back").is_some() && device.window.why_not("recovered:next").is_none());
+    let first = "ab\u{1F0A1}".repeat(750);
+    let picked = device.window.drags(&first).expect("or picked out by dragging");
+    assert!(first.starts_with(&picked) && picked.len() > 200, "as much as was in reach: {}", picked.len());
     device.window.click("recovered:next");
+    assert_eq!(device.window.copies(), None, "another page's words were never picked out");
     device.window.click("recovered:copy-page");
     device.window.settled();
     assert!(device.window.says("2 / 3") && device.window.says("Page copied."));

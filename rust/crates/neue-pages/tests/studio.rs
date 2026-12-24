@@ -59,6 +59,8 @@ fn the_picked_card_is_kept_while_the_pointer_reads_across_the_index() {
     assert_eq!(rows(&w), 10, "the traps");
     w.click("studio:row:1");
     assert!(w.says("Made-up Awning"));
+    let text = w.hands.app.builder.cards.by_name("Made-up Awning").expect("one").description.clone();
+    assert_eq!(w.drags(&text).as_deref(), Some(&*text));
     w.point(w.at("studio:row:2"));
     w.hands.lay_out();
     let before = copies(&w, 58);
