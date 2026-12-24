@@ -265,6 +265,29 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- duel-command
     Mutant {
         lane: "duel-command",
+        file: READER,
+        from: r#"let query = kotlin::trim(&body.join(" ")).to_string();"#,
+        to: r#"let query = body.join(" ");"#,
+        what: "an em space after a name kept as part of it",
+    },
+    Mutant {
+        lane: "duel-command",
+        file: READER,
+        from: r#"Some(kotlin::trim(&body[used..].join(" ")).to_string())"#,
+        to: r#"Some(body[used..].join(" "))"#,
+        what: "an em space after a card taken for its effect",
+    },
+    Mutant {
+        lane: "duel-command",
+        file: READER,
+        from: r#"if kotlin::is_blank(&q) {
+            return problem("Counters on"#,
+        to: r#"if q.is_empty() {
+            return problem("Counters on"#,
+        what: "counters on a card named by an em space",
+    },
+    Mutant {
+        lane: "duel-command",
         file: COMMAND,
         from: "if i > 0 && touched.iter().any(|u| !known(*u)) {",
         to: "if i > 0 && touched.iter().all(|u| !known(*u)) {",

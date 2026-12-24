@@ -598,7 +598,8 @@ fun neueMain(args: Array<String>) {
             // --present-style=spotlight|slides|buildup, --present-theme=arena|neon|…, --present-webcam=tr|tl|br|bl|left|right|off,
             // --present-slide=N the slide in view, --present-mode=library|edit|play|overview|notes, and
             // --present-frames=N,K: from that slide, the next click and N stills K frames apart;
-            // --present-module=TYPE: a module's slides from sample data.
+            // --present-module=TYPE: a module's slides from sample data; --present-names=made-up: a made-up speaker, for the
+            // pictures the Rust rewrite keeps.
             if (map["present"] == "demo") {
                 val style = when (map["present-style"]) {
                     "slides" -> Presentation.STYLE_SLIDES
@@ -620,7 +621,7 @@ fun neueMain(args: Array<String>) {
                 )
                 var p = PresentEdits.newProfile(
                     "pstudio", "${h.builder.deckName} deck profile", snap, style, map["present-theme"]?.let { Themes.named(it)?.id } ?: Themes.MASTER,
-                    webcam, "kai", System.currentTimeMillis(), kotlin.random.Random(7),
+                    webcam, if (map["present-names"] == "made-up") "Robin Example" else "kai", System.currentTimeMillis(), kotlin.random.Random(7),
                 )
                 // A note on each group's step, as a creator would write it.
                 p = p.copy(slides = p.slides.map { sl ->

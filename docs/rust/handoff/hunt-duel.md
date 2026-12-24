@@ -25,7 +25,7 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **Mended since, a commit each, Kotlin and Rust:** B205, B207, B200 and B208. A Deck laid open at a table of two is mended in Rust alone
   (`pages/duel/look.rs`, `net.rs` `keep_look`): what is owed is read off the log, however the Deck was shut, and a take-back refuses
   to go behind it.
-- **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is whole at `b4773017a`, on the base `fe9810249`: the door, the tunnel, the desk's side and the page.
+- **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is whole at `49a11f0f1`, on the base `39a44602d` and reviewer A's mends: the door, the tunnel, the desk's side and the page.
   `docs/rust/LOUNGE-PAGE.md` has how the page is built, what CI has to do, what is left out and what was decided.
   B209 and B210 are mended in both; B211 in Rust alone; B213 to B216 and B220 to B225 are Kotlin's.
 - **R6.7e, courses, exams, the lab, Test scores' runs and seminars, running** (`docs/harness/briefs/r67e.md`), is here,
@@ -76,8 +76,8 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
     it has no voice; whoever listens there asks `Seminars::holds_the_microphone` first.
   - *On the base with the panel, the World and the crews* (`fe9810249`): a course's tools have one answerer, the study
     (`study/tools.rs`), asked by the base's own fixture too (`tests/common/studies.rs`). The panel's windows for a study, an exam,
-    a seminar and the lab are the base's and still say "Not in this version yet" where they begin one; whoever wires them gives
-    each its line in `neue-host/src/guard.rs`, so that the memory guard waits for it (`tests/waits.rs` asks for it then).
+    a seminar and the lab are the base's and still say "Not in this version yet" where they begin one. The memory guard waits for a
+    study, an exam, a trial and the playbook's series already (`neue-host/src/guard.rs`); a seminar's line comes with its window.
   - Not here yet: the claims on the crews' board and `studyAsCrew` (R6.7d); a voice model that listens to a video, so one without
     captions waits as it does in Kotlin without the model; a study going on by itself as the app opens, until a panel can show and
     stop it (R7.8b, `Studies::reopen`); the review and the saved copy wait in the app for the panel.

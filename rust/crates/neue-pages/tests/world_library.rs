@@ -6,7 +6,6 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::window::Window;
-use neue_core::ai::library::library_catalog::Shelf;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::desk_model::DeskOp;
 use neue_core::world::world::YOU;
@@ -369,7 +368,7 @@ fn a_link_out_of_the_folder_is_no_document() {
     let (listed, hits) =
         on(&mut w, |x, _| (x.library.catalog.docs.iter().any(|d| d.path.ends_with("d-c.md")), x.library.hits.len()));
     assert_eq!((listed, hits), (false, 0));
-    assert_eq!(on(&mut w, |x, _| x.library.shelf), Shelf::Everything);
+    assert_eq!(on(&mut w, |x, _| x.library.shelf), neue_core::ai::library::library_catalog::Shelf::Everything);
 }
 
 #[test]

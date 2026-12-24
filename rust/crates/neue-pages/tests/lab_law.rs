@@ -61,7 +61,8 @@ fn the_shipped_way_never_names_the_lab() {
         "::lab::",
         "Labs",
     ];
-    // Its module, its tick, the app that opens and shuts it, the policy its reads go by, its windows, and what Claude at the
+    // Its module, its tick, the app that opens and shuts it, the policy its reads go by, its windows, the
+    // memory guard, which waits for a trial, and what Claude at the
     // person's desk reads of it.
     let allowed = [
         "neue-core/src/ai/mod.rs",
@@ -69,6 +70,7 @@ fn the_shipped_way_never_names_the_lab() {
         "neue-app/src/main.rs",
         "neue-pages/src/tools/policy.rs",
         "neue-pages/src/ai/hands.rs",
+        "neue-host/src/guard.rs",
         "neue-pages/src/ai/lab/mod.rs",
         "neue-pages/src/ai/lab/pick.rs",
         "neue-pages/src/pages/settings/lab.rs",

@@ -1,0 +1,83 @@
+{
+    "id": "p1w9gacr3",
+    "name": "Untitled presentation",
+    "createdAt": 1798083061510,
+    "updatedAt": 1798083061516,
+    "theme": "neue",
+    "webcam": {
+        "enabled": true,
+        "fill": "NONE"
+    },
+    "slides": [
+        {
+            "id": "one",
+            "title": "Slide one",
+            "elements": [
+                {
+                    "id": "t",
+                    "type": "TEXT",
+                    "x": 200.0,
+                    "y": 400.0,
+                    "w": 700.0,
+                    "h": 160.0,
+                    "paras": [
+                        {
+                            "runs": [
+                                {
+                                    "text": "one"
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ],
+            "section": "Opening"
+        },
+        {
+            "id": "two",
+            "title": "Slide two",
+            "elements": [
+                {
+                    "id": "t",
+                    "type": "TEXT",
+                    "x": 200.0,
+                    "y": 400.0,
+                    "w": 700.0,
+                    "h": 160.0,
+                    "paras": [
+                        {
+                            "runs": [
+                                {
+                                    "text": "two"
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "three",
+            "title": "Slide three",
+            "elements": [
+                {
+                    "id": "t",
+                    "type": "TEXT",
+                    "x": 200.0,
+                    "y": 400.0,
+                    "w": 700.0,
+                    "h": 160.0,
+                    "paras": [
+                        {
+                            "runs": [
+                                {
+                                    "text": "three"
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

@@ -80,6 +80,8 @@ pub struct PlaybookSeries {
     /// What Heavy Swarm's declared run came to, for it to take.
     pub declared: Option<Declared>,
     running: Option<Running>,
+    /// Counted as a series that is played, by a test that asks what waits for one.
+    pub as_if: bool,
     /// The deck [`Self::plan`] is of.
     planned: Option<String>,
 }
@@ -247,7 +249,7 @@ impl PlaybookSeries {
     /// `running`.
     #[must_use]
     pub fn runs(&self) -> bool {
-        self.running.as_ref().is_some_and(|r| r.plan.is_some())
+        self.as_if || self.running.as_ref().is_some_and(|r| r.plan.is_some())
     }
 
     /// `prepare(deck)`: what a run would play for `deck` and its cost, worked out away from the window: [`Self::plan`], or

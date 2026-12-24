@@ -17,11 +17,14 @@ pub mod hands;
 pub mod lounge;
 pub mod matched;
 pub mod nobody;
+pub mod present;
 pub mod said;
 pub mod shootout;
 pub mod shortcut;
 pub mod studies;
+pub mod sweep;
 pub mod table;
+pub mod takes;
 pub mod window;
 pub mod worlds;
 

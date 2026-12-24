@@ -70,6 +70,8 @@ struct Job {
 pub struct Labs {
     bench: Option<Arc<Bench>>,
     job: Option<Job>,
+    /// Counted as a trial that runs, by a test that asks what waits for one.
+    pub as_if: bool,
 }
 
 impl std::fmt::Debug for Labs {
@@ -315,7 +317,7 @@ impl Labs {
     /// `busyRunning`: whether a trial's thread runs, or is still ending.
     #[must_use]
     pub fn runs(&self) -> bool {
-        self.job.as_ref().is_some_and(|job| !job.over.load(Ordering::SeqCst))
+        self.as_if || self.job.as_ref().is_some_and(|job| !job.over.load(Ordering::SeqCst))
     }
 
     /// `running`: the trial running now and the run within it.
