@@ -28,6 +28,7 @@ import com.kaiharimoto.neue.ai.course.StudyRun
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.neue.builder.legalityRules
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.prep.withOpponentCards
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
@@ -112,8 +113,19 @@ class Scene(
     val served: Pair<String, String>? = null,
     /** The web, a page an address: its status and what it says; any other is not found. With none, nothing answers. */
     val web: Map<String, Pair<Int, String>>? = null,
+    /** Its days are counted from today ([inDays]), and written so: `<today+14>`. */
+    val near: Boolean = false,
     val calls: List<Call>,
 )
+
+/** The day [n] days from today, for a scene that is [Scene.near]. */
+internal fun inDays(n: Int): String = LocalDate.now(ZoneOffset.UTC).plusDays(n.toLong()).toString()
+
+/** [text]'s days near today said by how far they are, as they are written and as they are read. */
+private fun near(text: String): String = (-60..60).filter { it != 0 }.fold(text.replace(inDays(0), "<today>")) { said, n ->
+    val by = if (n > 0) "+$n" else "$n"
+    said.replace(inDays(n), "<today$by>").replace(Regex("\\b" + Regex.escape(Legality.readable(inDays(n)))), "<the day$by>")
+}
 
 /** A call's input, written plainly. */
 fun input(vararg pairs: Pair<String, Any?>): JsonObject = buildJsonObject { pairs.forEach { (k, v) -> put(k, element(v)) } }
@@ -137,13 +149,13 @@ private fun element(v: Any?): JsonElement = when (v) {
 }
 
 /** The texts of one scene made the same on every run and every machine. */
-private class Said(private val whole: File?) {
+private class Said(private val whole: File?, private val near: Boolean) {
     private val ids = LinkedHashMap<String, String>()
     private val today = LocalDate.now(ZoneOffset.UTC).toString()
 
     fun text(raw: String): String {
         val named = MADE.replace(raw) { m -> ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
-        return MOMENT.replace(named, "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>")
+        return MOMENT.replace(named, "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */
@@ -156,7 +168,7 @@ private class Said(private val whole: File?) {
     }
 
     private companion object {
-        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|g-[0-9a-f]{8}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,})\b""")
+        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,})\b""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }
@@ -173,7 +185,7 @@ fun play(cards: List<Card>, scenes: List<Scene>, whole: File?): String = buildSt
 private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val data = Platform.dataDir
-    WATCHED.forEach { File(data, it).deleteRecursively() }
+    (WATCHED + "banlists").forEach { File(data, it).deleteRecursively() }
     scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(text) }
     var at: Long? = null
     val asked = Collections.synchronizedList(ArrayList<String>())
@@ -194,7 +206,7 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
         preferences.savePrep(scene.prep)
         preferences.saveNeue(scene.settings)
     }
-    val said = Said(whole)
+    val said = Said(whole, scene.near)
     try {
         return runBlocking {
             withContext(Dispatchers.Main) {
@@ -203,6 +215,7 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 h.neue.update { scene.settings }
                 h.builder.onFormatChange(scene.format)
                 h.prep.load()
+                h.prep.stamp = { h.withOpponentCards(it) }
                 scene.open?.let(h.builder::load)
                 scene.banlists.forEach { h.banlists.use(it.region, it) }
                 h.builder.rules = h.legalityRules(h.neue.prefs, scene.format)
@@ -216,6 +229,16 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 scene.served?.let { (on, model) -> served(h, Triple(on, "", model)) }
             }
             scene.profile?.let { profile(h, scene.session!!.id, it) }
+            // What the Duel page reads as it opens: the duel left in play, and the replays kept.
+            if ("duel/current.json" in scene.files) {
+                withContext(Dispatchers.Main) { h.duel.load() }
+                settle { h.duel.game != null }
+            }
+            val replays = scene.files.keys.count { it.startsWith("duel/replays/") }
+            if (replays > 0) {
+                withContext(Dispatchers.Main) { h.duel.loadReplays() }
+                settle { h.duel.replays.size == replays }
+            }
             settle { h.builder.deckId == scene.open && h.webs.library == scene.webs && h.prep.doc == scene.prep }
             // At rest before the first call: the deck's groups come a moment after the deck.
             var before = settled(h, emptyMap())
@@ -227,7 +250,7 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 val line = buildJsonObject {
                     put("tool", call.tool)
                     if (call.by != By.Panel) put("by", by(call.by))
-                    put("input", call.input)
+                    put("input", if (scene.near) Json.parseToJsonElement(near(call.input.toString())) else call.input)
                     if (call.says.isNotEmpty()) put("says", JsonArray(call.says.map(::element)))
                     put("content", said.element(result.content))
                     put("summary", said.element(result.summary))
@@ -243,7 +266,9 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 before = after
                 line.toString()
             }
-            "{\"name\":${JsonPrimitive(scene.name)},\"given\":${given(scene)},\"calls\":[\n${calls.joinToString(",\n")}\n]}"
+            // An empty list is asked for again, and a real one would be written down: a scene that reads one is given one.
+            check(File(data, "banlists").list().isNullOrEmpty()) { "${scene.name} read real banlists: give it made-up ones" }
+            "{\"name\":${JsonPrimitive(scene.name)},\"given\":${given(scene).toString().let { if (scene.near) near(it) else it }},\"calls\":[\n${calls.joinToString(",\n")}\n]}"
         }
     } finally {
         scope.cancel()
@@ -403,6 +428,7 @@ private fun given(s: Scene): JsonObject = buildJsonObject {
     s.guideStart?.let { put("guideStart", element(it.toList())) }
     s.web?.let { put("web", JsonObject(it.entries.associate { (url, page) -> plainly(url) to element(page.toList()) })) }
     s.served?.let { put("served", element(it.toList())) }
+    if (s.near) put("near", true)
 }
 
 private fun by(by: By): JsonObject = buildJsonObject {

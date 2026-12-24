@@ -161,6 +161,46 @@ impl Law for NoLaw {
 struct Same {
     ids: Vec<String>,
     today: String,
+    /// The days near today, by what each is said as; none for a scene whose days are its own.
+    near: Vec<(String, String)>,
+}
+
+/// The day `n` days from today.
+fn in_days(n: i64) -> String {
+    day(library::now() + n * 86_400_000)
+}
+
+/// The days about today as a scene near it says them, written and read.
+fn near() -> Vec<(String, String)> {
+    let one = |n: i64| {
+        let iso = in_days(n);
+        let read = legality::readable(&iso);
+        [(iso, format!("<today{n:+}>")), (read, format!("<the day{n:+}>"))]
+    };
+    (-60..=60).filter(|n| *n != 0).flat_map(one).collect()
+}
+
+/// `text` with every `from` that does not end a longer number said as `to`.
+fn said(text: &str, from: &str, to: &str) -> String {
+    let mut out = String::new();
+    let mut last = 0;
+    for (at, _) in text.match_indices(from) {
+        if !text[..at].ends_with(|c: char| c.is_ascii_alphanumeric()) {
+            out += &text[last..at];
+            out += to;
+            last = at + from.len();
+        }
+    }
+    out + &text[last..]
+}
+
+/// A near scene's words as they are today.
+fn today(text: &str) -> String {
+    let filled = near()
+        .iter()
+        .filter(|(_, token)| text.contains(token))
+        .fold(text.to_string(), |t, (day, token)| t.replace(token, day));
+    filled.replace("<today>", &in_days(0))
 }
 
 impl Same {
@@ -192,7 +232,8 @@ impl Same {
             before = c;
             rest = &rest[c.len_utf8()..];
         }
-        out.replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>")
+        let out = out.replace(&self.today, "<today>").replace(&legality::readable(&self.today), "<the day>");
+        self.near.iter().filter(|(day, _)| out.contains(day)).fold(out.clone(), |t, (day, token)| said(&t, day, token))
     }
 }
 
@@ -205,6 +246,20 @@ fn made(text: &str) -> Option<(usize, bool)> {
         && b[..36].iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { hex(c) })
     {
         return Some((36, false));
+    }
+    for prefix in ["ev-", "g-"] {
+        let Some(rest) = text.strip_prefix(prefix) else { continue };
+        let r = rest.as_bytes();
+        if r.len() > 9 && r[..8].iter().all(small) && r[8] == b'-' {
+            let tail = r[9..].iter().take_while(|b| small(b)).count();
+            if (1..=4).contains(&tail) {
+                return Some((prefix.len() + 9 + tail, false));
+            }
+        }
+    }
+    if text.starts_with("p-") && b.len() >= 14 && b[2..10].iter().all(hex) && b[10] == b'-' && b[11..14].iter().all(hex)
+    {
+        return Some((14, false));
     }
     if text.starts_with("g-") && b.len() >= 10 && b[2..10].iter().all(hex) {
         return Some((10, false));
@@ -558,12 +613,18 @@ fn held(name: &str) {
     let mut waiting = std::collections::BTreeSet::new();
     for scene in fixture["scenes"].as_array().expect("scenes") {
         let web = Arc::<Mutex<Vec<String>>>::default();
-        let mut w = window(&index, &scene["given"], &web);
-        let mut same = Same { ids: Vec::new(), today: day(library::now()) };
+        let near_it = scene["given"]["near"] == true;
+        let given = scene["given"].to_string();
+        let given: Value = serde_json::from_str(&if near_it { today(&given) } else { given }).expect("JSON");
+        let mut w = window(&index, &given, &web);
+        let mut same =
+            Same { ids: Vec::new(), today: day(library::now()), near: if near_it { near() } else { Vec::new() } };
         let mut before = state(&mut w);
         for (n, call) in scene["calls"].as_array().expect("calls").iter().enumerate() {
             web.lock().expect("whole").clear();
-            let mut ours = called(&mut w, call, &inputs.next().expect("a line a call"), &mut same, &mut before);
+            let raw = inputs.next().expect("a line a call");
+            let raw = if near_it { today(&raw) } else { raw };
+            let mut ours = called(&mut w, call, &raw, &mut same, &mut before);
             let asked_for: Vec<String> = web.lock().expect("whole").clone();
             if !asked_for.is_empty() {
                 ours["web"] = asked_for.into();
@@ -638,4 +699,10 @@ fn numbers_the_web_and_the_rules() {
 #[test]
 fn the_meta() {
     held("meta");
+}
+
+/// The Prep page's event, games, odds and drills, and the chances Ai has said.
+#[test]
+fn preparation_and_predictions() {
+    held("prep");
 }

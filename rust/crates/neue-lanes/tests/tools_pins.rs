@@ -48,6 +48,8 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiBanlist.kt",
         "25b52f1a2d502c3fd45f775a03c22e11a05905a10c7a964d2527482988726f56",
     ),
+    ("tools::prep", "AiPrep.kt", "007a0eb01fa6ad065b5ab1e33e87f68e2d984d16addb537245ddda67dc5577d3"),
+    ("tools::predict", "AiPredict.kt", "0d7e10ecc55ec15dfbf340b7e0a72cc7cf213030a214230f89405ec0bbf545bc"),
     ("tools::meta", "AiMeta.kt", "5ccf03572864e3d2b59b4766784f9405f1df3e536b452e34ec971545eba800d3"),
     (
         "tools::past",

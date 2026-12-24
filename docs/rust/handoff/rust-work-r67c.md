@@ -29,7 +29,8 @@
 | Memory, skills, sessions, recall, the guide (`AiMemoryTools`), `context_status`, `compact` | done |
 | Numbers, plans and faces, the web, rulings, banlists (`AiHarness`, `AiBanlist`) | done, but `delegate`, `consult` and `watch_video`, which run a model |
 | The meta (`AiMeta`), with `PlayerPages` in the core (lane `player-pages`) | done |
-| Prep, predictions, Shootout, the Mapper | next |
+| Prep and predictions (`AiPrep`, `AiPredict`), and a deck's brain read (`tools/brain.rs`) | done |
+| Shootout, the Mapper | next |
 | Effects, the goldfish, training | |
 | The duel | |
 | Present | needs `core/present` merged |
@@ -53,6 +54,9 @@
 - `SideCoverage` keeps candidates in a `HashMap` by card and turn: an enum's hash is new at each launch, so those that tie come in
   another order each time (`side_coverage`, the Siding page).
 - `compact` says that the start will be summed up even where nothing can: a plan's own app, no conversation, no connection.
+- `drill` with `kind: mistake` reads the replays a moment before they are read from the disk (`loadReplays()` is not waited for),
+  so the first one after the app opens may say there are no mistakes to drill.
+- `BanlistPlan.stale` says a region's empty list is always due, so an app with none asks Yugipedia again at every check.
 
 **Left for others**: Chessy's copies beside a tool (R7.8e), the site's guide coming down with its deck (R7.10b), the mapped boards
 a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
@@ -60,4 +64,4 @@ a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
 **CI must watch** `app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/**`, `app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/**`
 and `fixtures/tools/**` for the Rust jobs.
 
-**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (892 calls) and `tools_law` (12); clippy on `neue-pages`.
+**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (987 calls) and `tools_law` (12); clippy on `neue-pages`.

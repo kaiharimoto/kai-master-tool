@@ -10,6 +10,7 @@
 //! - **A tool that fails never ends the run**: what it threw is its answer, in words.
 
 mod banlist;
+mod brain;
 pub mod crews;
 mod decks;
 mod edits;
@@ -22,6 +23,8 @@ mod odds;
 mod outside;
 mod past;
 mod policy;
+mod predict;
+mod prep;
 mod rulings;
 mod settings;
 mod webs;
@@ -457,6 +460,8 @@ impl Held for Host {
             Box::<rulings::Outside>::default(),
             Box::new(banlist::Banlist),
             Box::<meta::Meta>::default(),
+            Box::new(prep::PrepTools),
+            Box::new(predict::Predict),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();

@@ -45,6 +45,9 @@ class ToolsFixtureTest {
     @Test
     fun theMeta() = held("meta") { play(DeckToolScenes.cards, MetaToolScenes.scenes, whole) }
 
+    @Test
+    fun thePreparationAndThePredictions() = held("prep") { play(DeckToolScenes.cards, PrepToolScenes.scenes, whole) }
+
     private companion object {
         const val HOW = "Write it again: cd app && NEUE_TOOLS_WRITE=1 ./gradlew -Pmastertool.android=true :neue:jvmTest --tests '*ToolsFixtureTest' --rerun"
     }
