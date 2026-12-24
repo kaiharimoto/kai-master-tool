@@ -285,8 +285,7 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     });
     if !online {
         rows.push(hinted(solve, DeskAction::DuelSolve));
-        let puzzle =
-            Row::new("puzzle", "Save as puzzle\u{2026}", |app: &mut App| crate::pages::mapper::save_puzzle(app));
+        let puzzle = Row::new("puzzle", "Save as puzzle\u{2026}", crate::pages::mapper::save_puzzle);
         rows.push(puzzle.hint("Solve it on the Mapper"));
     }
     let lounge = !app.builder.form.touch();

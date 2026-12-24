@@ -412,6 +412,7 @@ impl Shot {
     }
 
     /// The window in the shot's state.
+    #[allow(clippy::too_many_lines)] // Kotlin's studio takes its flags in one place, and so does this.
     pub fn scene(&self) -> Scene {
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
