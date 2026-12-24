@@ -100,6 +100,14 @@ class AiFiles(val root: File) {
         }
     }
 
+    /** [text] put in [path]'s place only while it still says [was], what [text] was made from; whether it did. In one step. */
+    @Synchronized
+    fun writeOver(path: String, was: String?, text: String): Boolean {
+        if (readToChange(path) != was) return false
+        write(path, text)
+        return true
+    }
+
     fun delete(path: String) {
         val target = file(path)
         target.delete()
