@@ -43,8 +43,18 @@ function Shortcuts {
   $places = [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')
   Get-ChildItem $places -Recurse -Filter 'Neue*.lnk' -ErrorAction SilentlyContinue
 }
-# The files a person made, but not the database: the app that is running writes that one.
-function Sums { Get-ChildItem $data -Recurse -File -Filter 'made-up*' | Sort-Object FullName | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" } }
+# The files a person made: their sums, sizes and names. Not the library, which the app that is running writes, nor the copies in
+# backups\, which the Rust app's first start is to make.
+function Sums {
+  Get-ChildItem $data -Recurse -File -Filter 'made-up*' | Where-Object { -not $_.FullName.StartsWith("$data\backups\") } |
+    Sort-Object FullName | ForEach-Object { "$((Get-FileHash $_.FullName).Hash) $($_.Length) $($_.FullName)" }
+}
+# Whether they are as they were. Each that is not is said as it was (<=) and as it is (=>): all of it is made up.
+function As-Before {
+  $changed = @(Compare-Object @($script:before -split "`n") @(Sums))
+  foreach ($one in $changed) { Say "$($one.SideIndicator) $($one.InputObject)" }
+  $changed.Count -eq 0
+}
 # An installer run by hand, its log kept: how it ended.
 function Install($msi, $how, $name) {
   $run = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", $how, '/norestart', '/l*v', "`"$work\$name.msi.log`"" -Wait -PassThru
@@ -75,7 +85,7 @@ function Check($version, $isKotlin, $what) {
   if ($links.Count -ne 2) { Fail "$what`: $($links.Count) shortcuts: $($links.FullName -join ', ')" }
   $shell = New-Object -ComObject WScript.Shell
   foreach ($link in $links) { if ($shell.CreateShortcut($link.FullName).TargetPath -ne $exe) { Fail "$what`: $($link.Name) opens $($shell.CreateShortcut($link.FullName).TargetPath)" } }
-  if ((@(Sums) -join "`n") -ne $script:before) { Fail "$what`: a person's files changed" }
+  if (-not (As-Before)) { Fail "$what`: a person's files changed" }
   Say "$what`: version $version, one entry, two shortcuts to the same program, a person's files as they were"
 }
 # One of the Kotlin app's own scripts, with the trial's paths in place of the runner's, run as the app runs it.
@@ -194,5 +204,5 @@ foreach ($one in @(Products)) { Start-Process msiexec -ArgumentList '/x', $one.C
 if (@(Products).Count + @(Installed).Count -ne 0) { Fail 'it is still among the installed apps once it is removed' }
 if (Test-Path $exe) { Fail 'the program is left once it is removed' }
 if (@(Shortcuts).Count -ne 0) { Fail 'a shortcut is left once it is removed' }
-if ((@(Sums) -join "`n") -ne $before) { Fail 'removing the app changed a person''s files' }
+if (-not (As-Before)) { Fail 'removing the app changed a person''s files' }
 Say 'Removed: nothing of the program left, a person''s files as they were'
