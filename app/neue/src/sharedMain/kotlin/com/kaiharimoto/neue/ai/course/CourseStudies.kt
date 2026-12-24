@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.ai.course.KeyFrames
 import com.kaiharimoto.mastertool.core.ai.course.Transcript
 import com.kaiharimoto.mastertool.core.ai.vision.Vision
 import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
+import com.kaiharimoto.neue.ai.PictureFiles
 import com.kaiharimoto.neue.browser.VideoListening
 import com.kaiharimoto.mastertool.core.ai.course.Chapter
 import com.kaiharimoto.mastertool.core.ai.course.CourseDepth
@@ -164,7 +165,8 @@ class CourseStudies(private val ai: AiState) {
             return again
         }
         val now = System.currentTimeMillis()
-        val guide = files.read(AiMemory.path(MemoryKind.GUIDE, deckId))
+        // What the review compares against: a guide that cannot be read is not an empty one (B523).
+        val guide = runCatching { files.known(AiMemory.path(MemoryKind.GUIDE, deckId)) }.getOrElse { e -> return null.also { problem = e.message } }
         // Paused until the person presses Begin (1.1.52: saved as studying, it began by itself at the next launch, logged out).
         val course = Course(
             id = CoursePaths.idFor(url, now), start = url, deckId = deckId, deckName = deckName,
@@ -292,7 +294,7 @@ class CourseStudies(private val ai: AiState) {
             val text = files.read(CoursePaths.page(course.id, ch.n)) ?: return@mapNotNull null
             val dir = files.file(CoursePaths.pictures(course.id, ch.n))
             val pictures = PageSnapshots.read(files.read(CoursePaths.snapshot(course.id, ch.n)))?.pictures.orEmpty().mapNotNull { p ->
-                File(dir, p.file).takeIf { it.isFile }?.let { f -> p.n to "data:${PageSnapshots.mediaType(p.file)};base64,${b64.encodeToString(f.readBytes())}" }
+                PictureFiles.inside(dir, p.file)?.let { f -> p.n to "data:${PageSnapshots.mediaType(p.file)};base64,${b64.encodeToString(f.readBytes())}" }
             }.toMap()
             CourseExport.ChapterDoc(ch.n, ch.title, ch.url, text, pictures)
         }
@@ -315,7 +317,8 @@ class CourseStudies(private val ai: AiState) {
      */
     private fun goingOn(c: Course): Course {
         val fresh = if (c.reviewed) {
-            files.file(writesPath(c.id)).delete()
+            // Its own writes are the review; the guide as it was is only for a course begun before those were kept.
+            files.overwrite(writesPath(c.id), "[]")
             c.copy(reviewed = false, guideBefore = files.read(AiMemory.path(MemoryKind.GUIDE, c.deckId)).orEmpty())
         } else c
         // Go on is now: a wait for the model ([StudyRetry]) is over when the person says so.
@@ -703,7 +706,7 @@ class CourseStudies(private val ai: AiState) {
         val seen = chapter.copy(videoChecked = true, hasVideo = true)
         when (watched) {
             is Watched.Done -> {
-                files.write(CoursePaths.page(now.id, n), watched.text)
+                files.overwrite(CoursePaths.page(now.id, n), watched.text)
                 val kind = if (words < VIDEO_WORDS) Chapter.Kind.VIDEO else Chapter.Kind.TEXT
                 // Noted before without its video: noted again, and the playbook put together and distilled again after.
                 save(now.renoted().copy(distilDepth = minOf(now.distilDepth, CourseDepth.CURRENT - 1)).with(
@@ -713,18 +716,18 @@ class CourseStudies(private val ai: AiState) {
             is Watched.Waiting -> when {
                 !fresh -> save(now.with(seen.copy(watched = false, videoNote = watched.why)))
                 words >= ENOUGH_WORDS -> {
-                    files.write(CoursePaths.page(now.id, n), pageWords)
+                    files.overwrite(CoursePaths.page(now.id, n), pageWords)
                     save(now.with(seen.copy(kind = Chapter.Kind.TEXT, state = Chapter.State.READ, words = words, error = "", watched = false, videoNote = watched.why)))
                 }
                 else -> {
-                    files.write(CoursePaths.page(now.id, n), pageWords)
+                    files.overwrite(CoursePaths.page(now.id, n), pageWords)
                     save(now.with(seen.copy(kind = Chapter.Kind.VIDEO, state = Chapter.State.WAITING, error = watched.why, watched = false, videoNote = watched.why)))
                 }
             }
             is Watched.Failed -> when {
                 !fresh -> save(now.with(seen.copy(watched = true, videoNote = watched.why)))
                 words > 0 -> {
-                    files.write(CoursePaths.page(now.id, n), pageWords)
+                    files.overwrite(CoursePaths.page(now.id, n), pageWords)
                     save(now.with(seen.copy(kind = Chapter.Kind.TEXT, state = Chapter.State.READ, words = words, error = "", watched = true, videoNote = watched.why)))
                 }
                 else -> save(StudyQueue.failed(now, n, watched.why))
@@ -774,7 +777,7 @@ class CourseStudies(private val ai: AiState) {
 
     private fun keep(course: Course, n: Int, text: String) {
         val chapter = course.chapter(n) ?: return
-        files.write(CoursePaths.page(course.id, n), text)
+        files.overwrite(CoursePaths.page(course.id, n), text)
         // Kept as text by the app or by Ai: its page held no video (a page with one is watched first).
         save(course.with(chapter.copy(kind = Chapter.Kind.TEXT, state = Chapter.State.READ, words = CourseText.words(text), error = "", videoChecked = true, watched = !chapter.hasVideo || chapter.watched)))
     }
@@ -821,7 +824,7 @@ class CourseStudies(private val ai: AiState) {
         val parts = StudyChunks.parts(text)
         val sections = parts.lastOrNull()?.of ?: 0
         val begun = at >= 0
-        val notes = files.read(path).orEmpty()
+        val notes = files.known(path).orEmpty()
         // Where this part begins: a stopped part's own beginning; the first part from nothing (notes taken again whole).
         val from = when {
             begun -> at
@@ -920,7 +923,7 @@ class CourseStudies(private val ai: AiState) {
         kept.firstOrNull()?.let { p -> monitor.picture(File(dir, p.file).readBytes(), "Chapter $n: ${kept.size} picture${if (kept.size == 1) "" else "s"} kept") }
         val links = runCatching { s.links() }.getOrDefault(emptyList()).map { (text, href) -> SavedLink(text, href) }
         val snap = PageSnapshot(here.url, here.title, System.currentTimeMillis(), links, kept, video = runCatching { s.hasVideo() }.getOrDefault(false))
-        files.write(CoursePaths.snapshot(id, n), PageSnapshots.write(snap))
+        files.overwrite(CoursePaths.snapshot(id, n), PageSnapshots.write(snap))
         return snap
     }
 
@@ -942,7 +945,7 @@ class CourseStudies(private val ai: AiState) {
         val rewrite = ch.kind != Chapter.Kind.VIDEO && !ch.hasVideo && ch.notedThrough == 0 && ch.notesMark < 0 &&
             (ch.state == Chapter.State.READ || (ch.state == Chapter.State.NOTED && ch.depth < CourseDepth.CURRENT)) &&
             snap?.pictures?.isNotEmpty() == true && CourseText.words(text) >= CourseText.words(before) * 8 / 10
-        if (rewrite) files.write(CoursePaths.page(course.id, n), text)
+        if (rewrite) files.overwrite(CoursePaths.page(course.id, n), text)
         val video = snap?.video == true
         save(
             c.with(
@@ -996,7 +999,7 @@ class CourseStudies(private val ai: AiState) {
             DbReplays.error(raw)?.let { why -> return save(StudyQueue.replayFailed(after, n, "DuelingBook: $why", giveUp = true)) }
             // Something that is not a replay is never kept as one, or it would never be asked for again (1.1.52).
             if (DbReplays.parse(raw) == null && !raw.trimStart().startsWith("{")) return save(StudyQueue.replayFailed(after, n, "DuelingBook sent something that is not a replay."))
-            files.write(CoursePaths.replayRaw(course.id, n), raw)
+            files.overwrite(CoursePaths.replayRaw(course.id, n), raw)
         }
         val after = load(course.id) ?: return
         val parsed = DbReplays.parse(raw)
@@ -1005,7 +1008,7 @@ class CourseStudies(private val ai: AiState) {
         val chapter = after.chapter(r.chapter)
         val heading = "Replay $n — linked from chapter ${r.chapter}" + (chapter?.let { " “${it.title}”" } ?: "") + " (${r.url})"
         val words = DbReplays.render(parsed, heading)
-        files.write(CoursePaths.replayText(course.id, n), words)
+        files.overwrite(CoursePaths.replayText(course.id, n), words)
         // The exam's replays are read and kept, never shown — not even on the monitor.
         if (!r.exam) monitor.reading("Replay $n: ${parsed.players.joinToString(" vs ")}", words, "replay $n")
         save(after.with(r.copy(state = Chapter.State.READ, error = "", players = parsed.players.joinToString(" vs "), games = parsed.games.size)))
@@ -1233,7 +1236,7 @@ class CourseStudies(private val ai: AiState) {
         if (page.isEmpty()) return fail("Chapter $n kept pictures " + all.joinToString { it.n.toString() } + ".")
         val dir = files.file(CoursePaths.pictures(course.id, n))
         val pictures = page.mapNotNull { p ->
-            val f = File(dir, p.file).takeIf { it.isFile } ?: return@mapNotNull null
+            val f = PictureFiles.inside(dir, p.file) ?: return@mapNotNull null
             val bytes = f.readBytes()
             val picture = com.kaiharimoto.neue.platform.decodePicture(bytes)
             files.putImage("course-" + run.courseId, bytes, PageSnapshots.mediaType(p.file), picture?.width ?: 0, picture?.height ?: 0)
@@ -1261,9 +1264,9 @@ class CourseStudies(private val ai: AiState) {
 
     /** [notes] written to [path], after what is there when [append]; the whole notes, or null past [NOTES_CAP]. */
     private fun keepNotes(path: String, notes: String, append: Boolean): String? {
-        val all = (if (append) files.read(path).orEmpty().trimEnd() + "\n\n" else "") + notes.trim()
+        val all = (if (append) files.known(path).orEmpty().trimEnd() + "\n\n" else "") + notes.trim()
         if (all.length > NOTES_CAP) return null
-        files.write(path, all.trim() + "\n")
+        if (append) files.write(path, all.trim() + "\n") else files.overwrite(path, all.trim() + "\n")
         return all
     }
 
@@ -1503,7 +1506,7 @@ class CourseStudies(private val ai: AiState) {
         lastLoad = System.currentTimeMillis()
         id?.let(::load)?.let { save(HumanPace.loaded(it, lastLoad)) }
         val today = lastLoad / DAY_MS
-        files.write(PACE, "$today ${if (profileLoads().first == today) profileLoads().second + 1 else 1}")
+        files.overwrite(PACE, "$today ${if (profileLoads().first == today) profileLoads().second + 1 else 1}")
         return result
     }
 
@@ -1551,8 +1554,9 @@ class CourseStudies(private val ai: AiState) {
         if (course.reviewed || course.deckId.isBlank()) return
         val path = AiMemory.path(MemoryKind.GUIDE, course.deckId)
         val before = mapOf(path to course.guideBefore)
-        val now = files.read(path)
-        val log = files.read(writesPath(course.id))
+        // Either not to be read just now: offered at the next opening, never a review of what is not known.
+        val now = runCatching { files.known(path) }.getOrElse { return }
+        val log = runCatching { files.known(writesPath(course.id)) }.getOrElse { return }
         val changes = if (log != null) {
             listOfNotNull(net(path, readWrites(log), now))
         } else {
@@ -1568,7 +1572,7 @@ class CourseStudies(private val ai: AiState) {
     /** One change the study made to [courseId]'s guide, written down as it was made. */
     internal fun wrote(courseId: String, change: MemoryChange) {
         val path = writesPath(courseId)
-        val all = readWrites(files.read(path)) + change
+        val all = readWrites(files.known(path)) + change
         files.write(path, Json.encodeToString(ListSerializer(Written.serializer()), all.map { Written(it.path, it.added, it.removed) }))
     }
 

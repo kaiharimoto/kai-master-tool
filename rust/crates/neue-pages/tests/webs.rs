@@ -590,6 +590,93 @@ fn everything_on_a_narrow_phone_stands_inside_it() {
     }
 }
 
+/// `name` brought into sight by scrolling the page, and how much of it, in dp.
+fn brought(window: &mut Window, name: &str, density: f32) -> Option<(f32, f32)> {
+    for step in 0..200 {
+        window.hands.app.scrolls.insert("scroll:format".to_string(), step as f32 * 20.0 * density);
+        window.hands.lay_out();
+        if let Some(at) = window.hands.page.press_at(name)
+            && at[3] - at[1] > 30.0 * density
+        {
+            return Some(((at[2] - at[0]) / density, (at[3] - at[1]) / density));
+        }
+    }
+    None
+}
+
+#[test]
+fn every_deck_of_a_web_is_reached_on_a_phone_either_way_up_and_with_the_largest_letters() {
+    for (size, tall) in [((1080, 1920), true), ((1920, 1080), false)] {
+        for letters in [1.0, 2.0] {
+            let mut window = Window::over(Form::Phone { tall }, size, 3.0, PageId::Builder);
+            window.hands.app.font_scale = letters;
+            window.go(PageId::Format);
+            for id in window.ids() {
+                let more = brought(&mut window, &format!("format:more:{id}"), 3.0);
+                assert!(more.is_some_and(|(wide, _)| wide > 40.0), "{size:?} x{letters}: {id} {more:?}");
+            }
+            for view in ["format:view:1", "format:view:2"] {
+                assert!(brought(&mut window, view, 3.0).is_some(), "{view}");
+                window.click(view);
+                window.settled();
+                let last = window.ids().pop().expect("a deck");
+                let side = if view.ends_with('1') { "format:costs:" } else { "format:side:" };
+                assert!(brought(&mut window, &format!("{side}{last}"), 3.0).is_some(), "{size:?} x{letters}: {side}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_upright_tablet_shows_a_web_s_decks_with_the_largest_letters() {
+    let mut window = Window::over(Form::Tablet, (1600, 2560), 2.0, PageId::Builder);
+    window.hands.app.font_scale = 2.0;
+    window.go(PageId::Format);
+    for id in window.ids() {
+        let more = brought(&mut window, &format!("format:more:{id}"), 2.0);
+        assert!(more.is_some_and(|(wide, _)| wide > 40.0), "{id} {more:?}");
+    }
+}
+
+#[test]
+fn a_finger_and_a_wheel_over_any_list_of_format_move_the_whole_page_on_a_phone() {
+    for (size, tall) in [((1080, 1920), true), ((1920, 1080), false)] {
+        for (view, row) in [("format:view:0", "tile:"), ("format:view:1", "costs:"), ("format:view:2", "side:")] {
+            let mut window = Window::over(Form::Phone { tall }, size, 3.0, PageId::Builder);
+            window.go(PageId::Format);
+            brought(&mut window, view, 3.0).expect("the tabs");
+            window.click(view);
+            window.settled();
+            // The first that has one: a deck of one's own costs itself nothing.
+            let rows = window.ids().into_iter().map(|id| format!("format:{row}{id}"));
+            let row = rows.into_iter().find(|name| brought(&mut window, name, 3.0).is_some()).expect("a row");
+            let at = window.at(&row);
+            let others = |window: &Window| {
+                let mut all = window.hands.app.scrolls.clone();
+                (all.remove("scroll:format").unwrap_or(0.0), all)
+            };
+            let before = others(&window);
+            window.hands.drag(at, (at.0, at.1 - 300.0), 12);
+            window.hands.wait(1_000);
+            let dragged = others(&window);
+            assert!(dragged.0 > before.0 + 100.0, "{size:?} {row}: a finger moved it {} to {}", before.0, dragged.0);
+            brought(&mut window, &row, 3.0).expect("the row again");
+            let before = others(&window);
+            window.point(window.at(&row));
+            window.hands.dispatch(Input::Wheel(neue_pages::desk::Wheel {
+                notches: 1.0,
+                shift: false,
+                system: neue_pages::desk::WheelSystem::Linux,
+                lines: 3.0,
+            }));
+            window.hands.wait(1_000);
+            let wheeled = others(&window);
+            assert!(wheeled.0 > before.0, "{size:?} {row}: the wheel moved it {} to {}", before.0, wheeled.0);
+            assert_eq!(wheeled.1, before.1, "{size:?} {row}: a list of its own moved");
+        }
+    }
+}
+
 #[test]
 fn a_still_page_asks_for_nothing() {
     let mut window = format();

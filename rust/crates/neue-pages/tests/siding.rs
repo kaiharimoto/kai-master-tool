@@ -63,6 +63,54 @@ fn card(window: &Window, section: &str, at: usize) -> CardId {
     cards[at]
 }
 
+/// What is wrong with the board on a tablet `wide` by `tall` dp: a Side Deck card cut, or a switch short, off the window or
+/// over the cards.
+fn board_faults(wide: i32, tall: i32) -> Vec<String> {
+    let window = over(Form::Tablet, (wide * 2, tall * 2), 2.0, 1);
+    let at = |name: &str| window.hands.page.press_at(name).unwrap_or_default().map(|v| v / 2.0);
+    let first = at("siding:card:main:0");
+    let mut out = Vec::new();
+    for i in 0..15 {
+        let card = at(&format!("siding:card:side:{i}"));
+        if (card[2] - card[0] - (first[2] - first[0])).abs() > 1.0 || card[2] > wide as f32 {
+            out.push(format!(
+                "{wide} x {tall}: card {i} of the Side Deck at {card:?}, one of the Main Deck at {first:?}"
+            ));
+        }
+    }
+    for name in ["groups", "arranged:0", "arranged:1", "arranged:2", "extra"] {
+        let switch = at(&format!("siding:{name}"));
+        if switch[3] - switch[1] < 27.5 || switch[2] > wide as f32 || switch[3] > first[1] + 0.5 {
+            out.push(format!("{wide} x {tall}: {name} at {switch:?}, the first card at {first:?}"));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_tablet_s_board_shows_the_whole_side_deck_and_its_switches_clear_of_the_cards_at_every_width() {
+    let sizes = (760..=1_320).step_by(20).flat_map(|wide| [(wide, 800), (wide, 1_280)]);
+    let out: Vec<String> = sizes.flat_map(|(wide, tall)| board_faults(wide, tall)).collect();
+    assert!(out.is_empty(), "{} wrong:\n{}", out.len(), out.join("\n"));
+}
+
+#[test]
+fn the_coverage_is_reached_and_offers_each_plan_on_a_phone_either_way_up() {
+    for (size, tall) in [((1080, 1920), true), ((1920, 1080), false)] {
+        let mut window = over(Form::Phone { tall }, size, 3.0, 1);
+        window.hands.app.with(|webs: &mut Webs, _| webs.editor.selected = Some("coverage".to_string()));
+        window.settled();
+        let mut left = vec!["siding:choose", "siding:plan:0", "siding:plan:1"];
+        for step in 0..200 {
+            window.hands.app.scrolls.insert("scroll:siding:body".to_string(), step as f32 * 60.0);
+            window.hands.lay_out();
+            let whole = |at: [f32; 4]| at[3] - at[1] > 100.0 && at[2] - at[0] > 150.0 && at[2] <= size.0 as f32;
+            left.retain(|name| !window.hands.page.press_at(name).is_some_and(whole));
+        }
+        assert!(left.is_empty(), "{size:?}: {left:?} never stands whole");
+    }
+}
+
 #[test]
 fn a_deck_never_saved_is_asked_to_be_saved_and_then_sided() {
     let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);

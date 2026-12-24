@@ -287,7 +287,7 @@ class AgentLoop(
             // Paused mid-way through the provider's own tools: sent back as it is, it carries on (1.0.47).
             if (done.stop == StopReason.PAUSED && !backend.runsOwnLoop) continue
             val calls = turn?.toolUses.orEmpty()
-            // Cut off at the model's length limit (1.0.98, the red team): said, so a cut answer never passes for a whole one.
+            // Cut off, at the model's length limit or by the connection (1.0.98, the red team): said, so a cut answer never passes for a whole one.
             if (done.stop == StopReason.MAX_TOKENS && !backend.runsOwnLoop) {
                 emit(AgentEvent.Notice(if (calls.isEmpty()) CUT_ANSWER else CUT_CALLS))
             }
@@ -344,7 +344,7 @@ class AgentLoop(
 
         /** The most calls of one round run at the same time. */
         const val TOGETHER = 4
-        const val CUT_ANSWER = "The answer was cut off at the model's length limit: it is not complete. Say “go on” for the rest."
+        const val CUT_ANSWER = "The answer was cut off, at the model's length limit or by the connection: it is not complete. Say “go on” for the rest."
         const val CUT_CALLS = "The answer was cut off at the model's length limit while asking for tools: they were not run. Say “go on” to try again."
 
         /** What a tool call that never got its result is told (1.0.98): why, and whether its effects may have happened. */

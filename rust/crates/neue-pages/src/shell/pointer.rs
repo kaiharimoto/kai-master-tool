@@ -21,7 +21,7 @@ use crate::builder::IMMERSIVE_TOP;
 use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
-use crate::{updates, viewer};
+use crate::{operator, updates, viewer};
 use neue_core::input::desk_shortcuts::DeskAction;
 
 /// What a finger touches of a small thing at the least (Compose's `minimumTouchTargetSize`), dp.
@@ -801,6 +801,7 @@ impl Shell {
             PLACE => self.held = !self.held,
             WORK => self.go(app, PageId::Settings, None),
             UPDATE => updates::open(app),
+            operator::CLAUDE => app.menu = Some(operator::menu(app, drawn.below(operator::CLAUDE))),
             PIN => {
                 app.update_settings(|s| s.rail_pinned = !s.rail_pinned);
                 self.held = false;

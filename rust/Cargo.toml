@@ -24,6 +24,7 @@ neue-host = { path = "crates/neue-host" }
 neue-kit = { path = "crates/neue-kit" }
 neue-lanes = { path = "crates/neue-lanes" }
 neue-net = { path = "crates/neue-net" }
+neue-operator = { path = "crates/neue-operator" }
 neue-pages = { path = "crates/neue-pages" }
 neue-parity = { path = "crates/neue-parity" }
 neue-prior = { path = "crates/neue-prior" }

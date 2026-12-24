@@ -84,7 +84,7 @@ impl View<'_> {
         let world = w.open.as_ref().map(|w| w.id.as_str());
         let list = self.page.lazy.column(
             &list,
-            (world, self.kit.sp().to_bits()),
+            (world, self.kit.sp(Role::Text).to_bits()),
             |_| 0,
             |i| {
                 let line = match (w.terminal.get(i), running) {
