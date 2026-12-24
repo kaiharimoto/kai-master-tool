@@ -112,5 +112,5 @@ Standby with no frame drawn for ten seconds; the shortcut's request reaching the
 and turned back; and a deck file opened with Android's `ACTION_VIEW`, never a second time. The crash reports are then held
 to a signal, frames and a fingerprint of their own.
 
-`workflow.yml` is the CI workflow that lints, builds, draws the picture of codes with qrencode and ImageMagick, and walks
-it on a tablet and a phone; it is meant to be copied to `.github/workflows/rust-android.yml`.
+`.github/workflows/rust-android.yml` is the CI workflow that lints, builds, draws the picture of codes with qrencode and
+ImageMagick, and walks it on a tablet and a phone. It is the only copy.
