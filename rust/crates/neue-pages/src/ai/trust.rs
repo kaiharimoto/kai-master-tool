@@ -1,8 +1,8 @@
 //! Test scores (`TrustDialog.kt`): how a connection does on questions with known answers, a row a set with its last score and
 //! what that means for the person, and opened out what it asked and missed. What is measured without one stands under them.
 //!
-//! Asking a model the questions takes the app's tools, which are not here yet (R6.7c): a run kept already is read, Run says
-//! what it would spend, and beginning one says it is not here. So do the parts whose own work is not.
+//! Run says what it would spend, and then the questions are asked ([`super::exams`]), whether the dialog stays or not. The
+//! parts whose own work is not here yet say so.
 
 use neue_core::ai::brain::{brain_measure, brain_series};
 use neue_core::ai::chat::Usage;
@@ -30,6 +30,7 @@ use skia_safe::textlayout::TextAlign;
 use super::answer::{CARD, Sheet};
 use super::cards::Names;
 use super::context::labelled;
+use super::exams::{self, Exams, Progress};
 use super::memory::on_disk;
 use super::{ablation, hands, scores};
 use crate::library;
@@ -44,6 +45,7 @@ const OPEN: &str = "ai:trust:open:";
 const RUN: &str = "ai:trust:run:";
 const REALLY: &str = "ai:trust:really";
 const CANCEL: &str = "ai:trust:cancel";
+const STOP: &str = "ai:trust:stop";
 const CLOSE: &str = "ai:trust:close";
 
 /// How many times each question may be asked.
@@ -91,8 +93,9 @@ pub(super) struct Trust {
     asking: Option<usize>,
     /// The sets opened out.
     open: Vec<usize>,
-    /// Every run kept for the connection, the oldest first.
+    /// Every run kept for the connection, the oldest first, and how many had ended as they were read.
     runs: Vec<EvalRun>,
+    ended: usize,
     sets: Vec<EvalSet>,
     bounds: Bounds,
     searched: Option<usize>,
@@ -221,6 +224,7 @@ impl Trust {
             asking: None,
             open: Vec::new(),
             runs: Vec::new(),
+            ended: 0,
             sets: Vec::new(),
             bounds: [0; 3],
             searched: None,
@@ -239,10 +243,14 @@ impl Trust {
 
     /// Another connection's scores.
     fn turn(&mut self, app: &App, connection: Option<String>) {
-        let text = connection.as_ref().zip(app.folder.as_ref());
-        let text = text.and_then(|(id, root)| on_disk(root, &eval::path(id)).ok().flatten());
-        self.runs = eval::read(text.as_deref());
         (self.connection, self.asking) = (connection, None);
+        self.read(app);
+    }
+
+    /// Its runs as they are kept now.
+    fn read(&mut self, app: &App) {
+        self.runs = exams::kept(app, self.connection.as_deref());
+        self.ended = app.held::<Exams>().map_or(0, Exams::ended);
     }
 
     fn on<'a>(&self, app: &'a App) -> Option<&'a AiConnection> {
@@ -277,13 +285,16 @@ impl Trust {
     /// A set's row (`SetRow`), the `n`th from nothing.
     fn row(&self, kit: &Kit, app: &App, on: &AiConnection, n: usize) -> Node {
         let (set, phone) = (&self.sets[n], app.builder.form.phone());
+        let asked = app.held::<Exams>().and_then(Exams::progress);
+        let (busy, asked) = (asked.is_some(), asked.filter(|asked| asked.set == set.id));
         let (last, before) = self.last(set);
         let greedy = (set.id == eval_sets::PUZZLES).then_some(self.bounds[1]);
         let verdict = last.and_then(|run| trust_words::verdict(set, run, greedy));
         let verdict = verdict.map(|of| kit.label(of.words(), of != Verdict::Yourself));
-        let run = (self.asking != Some(n)).then(|| {
+        let run = (self.asking != Some(n) && asked.is_none()).then(|| {
             let words = if last.is_none() { "Run" } else { "Run again" };
-            kit.action(words, ActionStyle::default()).pressing(Press::new(format!("{RUN}{n}")))
+            let press = Press::new(format!("{RUN}{n}")).unless(busy, Some("Another set is running"));
+            kit.action(words, ActionStyle { disabled: busy, ..ActionStyle::default() }).pressing(press)
         });
         let mut head = vec![numbered(kit, n + 1), titled(kit, &set.title)];
         head.push(last.map_or_else(|| kit.words("Not run", false, true), |run| kit.title(&headline(set, run), false)));
@@ -323,7 +334,9 @@ impl Trust {
         foot.push(kit.action(&more, ActionStyle::default()).pressing(Press::new(format!("{OPEN}{n}"))));
         foot.extend(run);
         parts.push(inset(kit, Node::row(kit.px(12.0), Bias::CENTER, foot)));
-        if self.asking == Some(n) {
+        if let Some(asked) = asked {
+            parts.push(inset(kit, going(kit, asked)));
+        } else if self.asking == Some(n) {
             parts.push(inset(kit, self.asks(kit, set, on, phone)));
         }
         if opened {
@@ -510,6 +523,14 @@ fn inset(kit: &Kit, node: Node) -> Node {
     node.outside(vec![Modifier::FillMaxWidth, Modifier::Padding(kit.px(IN), 0, 0, 0)])
 }
 
+/// How far a set being asked is, and Stop.
+fn going(kit: &Kit, asked: &Progress) -> Node {
+    let words = kit.working("Asking", Some(&format!("{} of {}", asked.done, asked.of)));
+    let stop = kit.action("Stop", ActionStyle::default()).pressing(Press::new(STOP));
+    let row = Node::row(kit.px(10.0), Bias::CENTER, vec![words.weighted(1.0, true), stop]);
+    row.with(Modifier::Padding(0, kit.px(4.0), 0, 0))
+}
+
 fn section(kit: &Kit, n: usize, title: &str, holds: Vec<Node>) -> Node {
     let head = Node::row(kit.px(12.0), Bias::CENTER, vec![numbered(kit, n), titled(kit, title)]);
     let above = kit.px((tokens().grid.line * 2) as f32);
@@ -583,6 +604,10 @@ impl Dialog for Trust {
                 self.picks(kit, app, on)
                     .outside(vec![Modifier::Padding(0, kit.px(12.0), 0, 0), Modifier::FillMaxWidth]),
             );
+            let note = app.held::<Exams>().and_then(Exams::note);
+            parts.extend(
+                note.map(|note| kit.words(note, false, false).outside(vec![Modifier::Padding(0, kit.px(8.0), 0, 0)])),
+            );
             let rows = (0..self.sets.len()).map(|n| self.row(kit, app, on, n)).collect::<Vec<_>>();
             let rows =
                 if rows.is_empty() { vec![kit.words("Reading the questions\u{2026}", false, true)] } else { rows };
@@ -634,9 +659,12 @@ impl Dialog for Trust {
         } else if !ablation::chose(app, name) {
             match name {
                 REALLY => {
-                    self.asking = None;
-                    app.missing("Asking a model the questions");
+                    let set = self.asking.take().and_then(|n| self.sets.get(n));
+                    if let Some((set, on)) = set.zip(self.on(app).cloned()) {
+                        exams::start(app, set, &on, self.tries);
+                    }
                 }
+                STOP => app.with(|exams: &mut Exams, _| exams.stop()),
                 CANCEL => self.asking = None,
                 CLOSE => return After::Closes,
                 _ => {}
@@ -651,6 +679,10 @@ impl Dialog for Trust {
         let mut changed = picked.is_some();
         if picked.is_some() {
             self.turn(app, picked);
+        }
+        if app.held::<Exams>().is_some_and(|exams| exams.ended() != self.ended) {
+            self.read(app);
+            changed = true;
         }
         while let Some(came) = self.work.as_ref().and_then(Work::next) {
             changed = true;

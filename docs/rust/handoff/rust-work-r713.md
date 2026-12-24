@@ -128,3 +128,14 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   and an answer's. Other than Compose: texts under one another are copied on lines of their own; a finger held still opens
   a menu (Copy, Select all) with no handles to drag; a drag past the edge does not scroll. `choosing::chooses` serves any other
   `SelectionContainer` (the monitor, the replays, the card's text), none of which has it yet.
+
+# Test scores' own work
+
+- **The questions are asked** (`neue-ai/src/exams.rs`, a run on a thread of its own; `neue-app/src/scores.rs`, the connection's
+  model and the window's tools; `neue-pages/src/ai/exams.rs`, the run on show, kept and stopped; `ai/trust.rs`, its row). A run
+  goes on with the dialog closed, and the memory guard waits for it.
+- **Held by** `neue-ai/tests/exams.rs` (`EvalOracleTest`'s two, and what a question is offered and refused, a stop, a provider
+  that fails), `neue-pages/tests/ai_trust.rs`, `neue-app`'s `scores` (over the wire to a server of its own) and the pins of
+  `AiEval.kt`.
+- **Other than Kotlin**: why a connection could not be reached is said after Kotlin's words, since it is a key as often as not.
+- **Still to come**: the ladder's section and its Run, the playbook's series, and agents together against one.
