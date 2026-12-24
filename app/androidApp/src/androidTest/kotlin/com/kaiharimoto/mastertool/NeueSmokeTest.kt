@@ -168,6 +168,9 @@ class NeueSmokeTest {
     fun aisWorkOutlivesItsScreen() {
         val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
         skipStart(app)
+        // Ai's first work asks whether it may notify, once ever: that question would stand over the screen this test is to
+        // end, which is then not the one in front and is never found (`readActivity`).
+        app.getSharedPreferences("neue.android", android.content.Context.MODE_PRIVATE).edit().putBoolean("askedNotifications", true).commit()
         launchByClock(app)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         try {
