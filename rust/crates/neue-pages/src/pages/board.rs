@@ -392,6 +392,7 @@ impl<'a> Drawing<'a> {
             tab: Some(tab * d),
             frame: FRAME * d,
             role: &tokens().types.label,
+            alone: None,
         };
         match markers::outlines(kit, &outlines) {
             Some(painter) => grid.with(Modifier::Draw(painter)),

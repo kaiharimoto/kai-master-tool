@@ -32,19 +32,20 @@ const PLACE: &str = "duel:setup:where:";
 const NAMES: [&str; 2] = ["duel:setup:me", "duel:setup:them"];
 const CANCEL: &str = "duel:setup:cancel";
 const DEAL: &str = "duel:setup:deal";
+const WATCH: &str = "duel:setup:watch";
 /// The seed's own whitening: the clock's milliseconds alone would deal two duels of one moment alike.
 const STIR: i64 = 1_000_003;
 
 /// `DeckChoice`: a deck a seat can sit down with.
-#[derive(Clone)]
-struct DeckChoice {
-    id: Option<String>,
-    name: String,
-    deck: Deck,
+#[derive(Clone, PartialEq)]
+pub(super) struct DeckChoice {
+    pub(super) id: Option<String>,
+    pub(super) name: String,
+    pub(super) deck: Deck,
 }
 
 /// The builder's own first, then the library's others.
-fn choices(app: &App) -> Vec<DeckChoice> {
+pub(super) fn choices(app: &App) -> Vec<DeckChoice> {
     let b = &app.builder;
     let first = DeckChoice { id: b.deck_id.clone(), name: format!("{} (the builder)", b.name), deck: b.deck.clone() };
     let saved = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
@@ -57,13 +58,13 @@ fn choices(app: &App) -> Vec<DeckChoice> {
 }
 
 /// `seatNames`: the names last typed, never the old "You" and "Opponent", which read as "You's turn".
-fn seat_names(app: &App) -> [String; 2] {
+pub(crate) fn seat_names(app: &App) -> [String; 2] {
     let typed = app.settings().duel.names.clone();
     let legacy = |n: &str| kotlin::is_blank(n) || ["you", "opponent"].contains(&kotlin::lowercase(n).as_str());
     [0, 1].map(|i| typed.get(i).filter(|n| !legacy(n)).cloned().unwrap_or_else(|| format!("Player {}", i + 1)))
 }
 
-fn seat(name: &str, deck: &Deck, id: Option<String>, called: &str) -> SeatSetup {
+pub(crate) fn seat(name: &str, deck: &Deck, id: Option<String>, called: &str) -> SeatSetup {
     let codes = |cards: &[neue_core::model::card::CardId]| cards.iter().map(|c| c.0).collect();
     SeatSetup {
         name: name.to_string(),
@@ -74,7 +75,7 @@ fn seat(name: &str, deck: &Deck, id: Option<String>, called: &str) -> SeatSetup 
     }
 }
 
-fn header(seats: Vec<SeatSetup>, solo: bool, opening_roll: bool) -> DuelHeader {
+pub(crate) fn header(seats: Vec<SeatSetup>, solo: bool, opening_roll: bool) -> DuelHeader {
     let at = now();
     let stirred = i64::from_str_radix(&crate::library::new_id().replace('-', "")[..12], 16).unwrap_or(at);
     DuelHeader {
@@ -302,6 +303,12 @@ impl Dialog for Setup {
                     kit.words("Two seats on one screen is a hot-seat: Tab sits you at the other.", false, true),
                 ],
             ));
+            // The quiet way to a match of two of Ai's instead.
+            if app.settings().ai.enabled && app.held::<Duels>().is_none_or(|d| !d.matches.running()) {
+                let goes = ActionStyle { goes: true, ..ActionStyle::default() };
+                let watch = kit.action("Or watch Ai play Ai", goes).pressing(Press::new(WATCH));
+                parts.push(watch.outside(vec![kit.flush_start()]));
+            }
         } else {
             let with = online::Setup { hosting: self.place == HOST, code: &self.code, writing: self.writing.as_ref() };
             parts.extend(online::setup(kit, app, &with));
@@ -352,6 +359,9 @@ impl Dialog for Setup {
         } else if name == DEAL {
             return self.deal(app);
         } else if name == CANCEL {
+            return After::Closes;
+        } else if name == WATCH {
+            super::match_dialog::open(app);
             return After::Closes;
         } else {
             online::chose_setup(app, name);

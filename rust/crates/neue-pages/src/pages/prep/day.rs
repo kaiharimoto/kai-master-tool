@@ -8,6 +8,7 @@ use neue_core::prep::{pct, policy, prep_plan};
 use neue_core::stored::generated::TestGame;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::{PLAIN, Sheet, foes, game, played, practice, stands};
@@ -111,7 +112,7 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
 
 fn list(sheet: &Sheet<'_>) -> Node {
     let kit = sheet.kit;
-    let mut lines = vec![kit.label("Bring and do", false)];
+    let mut lines = vec![kit.section("Bring and do")];
     for (id, words) in prep_plan::checklist(sheet.event) {
         let done = sheet.event.checked.iter().any(|c| c == id);
         let ways =
@@ -124,8 +125,10 @@ fn list(sheet: &Sheet<'_>) -> Node {
             Modifier::HeightIn(kit.line(), neue_kit::layout::INFINITY),
             Modifier::Describes(words.into()),
         ]);
-        let row = vec![kit.words(words, false, done).weighted(1.0, true), switch];
-        lines.push(Node::row(sheet.px(10.0), Bias::CENTER, row).with(Modifier::FillMaxWidth));
+        // To a reader the line is one list, called by its words, with the two ways in it.
+        let said = kit.words(words, false, done).is(Is::a(What::Words).called(""));
+        let row = Node::row(sheet.px(10.0), Bias::CENTER, vec![said.weighted(1.0, true), switch]);
+        lines.push(row.with(Modifier::FillMaxWidth).is(Is::a(What::List).called(words)));
     }
     sheet.column(6.0, lines)
 }
@@ -139,7 +142,7 @@ fn log(sheet: &Sheet<'_>) -> Node {
     let mut figures = vec![kit.figure("Record", &format!("{}-{}{draws}", ended(WIN), ended(LOSS)))];
     let swiss = (e.attendance > 0).then(|| policy::swiss(e.tier, e.attendance));
     figures.extend(swiss.map(|s| kit.figure("Rounds", &format!("{} of {}", rounds.len(), s.rounds))));
-    let mut lines = vec![kit.label("Rounds", false), Node::row(sheet.px(32.0), Bias::START, figures)];
+    let mut lines = vec![kit.section("Rounds"), Node::row(sheet.px(32.0), Bias::START, figures)];
     lines.extend(swiss.map(|s| sheet.words(&format!("{}.", policy::cut_record(s, e.attendance)))));
     for r in &rounds {
         let round = r.round.unwrap_or(0);
@@ -159,7 +162,7 @@ fn log(sheet: &Sheet<'_>) -> Node {
             );
             kit.label(&format!("said {}", pct(call.said)), true).pressing(Press::hold().tip(&tip, None))
         }));
-        lines.push(practice::row(sheet, cells, &r.id));
+        lines.push(practice::row(sheet, cells, &r.id, &format!("round {round}")));
     }
     let hint = format!("report it within {} minutes", policy::REPORT_MINUTES);
     lines.push(sheet.head(&format!("Round {}", next(&rounds)), Some(&hint)));
@@ -186,7 +189,7 @@ fn three(x: f64) -> String {
 
 fn scores(sheet: &Sheet<'_>, s: &Score) -> Node {
     let kit = sheet.kit;
-    let label = kit.label("What the odds said, scored", false);
+    let label = kit.section("What the odds said, scored");
     let n = s.calls.len();
     let said = if n == 0 {
         let words = "Once a round is logged, the match win the games before it said is scored against how it went.";

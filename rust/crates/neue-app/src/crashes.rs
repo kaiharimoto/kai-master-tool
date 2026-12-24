@@ -9,6 +9,7 @@ use std::panic::PanicHookInfo;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, ThreadId};
 
+use neue_core::operator::{operator_log, unattended};
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
 use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
@@ -47,6 +48,8 @@ pub struct Before {
 /// before anything of the app is read. `system` is the app and the machine in a line.
 pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     let root = Arc::new(root);
+    // A person's quit is over once the app is opened again (`DeskLaunch.started`).
+    let _ = root.remove_file(&quit_file());
     let about = format!("{system} \u{b7} process {} \u{b7} memory {}", std::process::id(), memory::read().words(HERE));
     let log = Log::started(Arc::clone(&root), &about);
     let health = Health::new(log.clone(), version, memory::read);
@@ -77,6 +80,24 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
         }));
     }
     Before { closes: closes.map(|newest| trace.clone().unwrap_or(newest)), trace }
+}
+
+/// The file that says the person quit, which keeps whatever would start the app again from it (`Unattended.QUIT`).
+fn quit_file() -> String {
+    format!("{}/{}", operator_log::FOLDER, unattended::QUIT)
+}
+
+/// `DeskLaunch.quitting`: the person quit. Whoever keeps the app running starts nothing until it is opened again.
+pub fn quitting() {
+    if let Some(keeper) = KEEPER.get() {
+        quit(&keeper.root);
+    }
+}
+
+fn quit(root: &DataRoot) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis());
+    // As Kotlin's: a quit that cannot be written down is a quit all the same.
+    let _ = root.create_dir(operator_log::FOLDER).and_then(|()| root.write(&quit_file(), now.to_string().as_bytes()));
 }
 
 /// One thing that happened, in the log.
@@ -144,6 +165,12 @@ fn panicked(info: &PanicHookInfo<'_>) {
         keeper.log.event(&format!("failed in the background \u{b7} {thread} \u{b7} {message}{place}"));
         return;
     }
+    if neue_pages::tools::held::is_held() {
+        // A tool of Ai's broke down: it is caught, and its last words are the tool's answer.
+        let place = place.map_or_else(String::new, |(file, line)| format!(" \u{b7} at {}", panics::frame(file, line)));
+        keeper.log.event(&format!("a tool of Ai's broke down \u{b7} {message}{place}"));
+        return;
+    }
     let trace = panics::trace(message, place);
     let headline = format!("panic: {message}");
     keeper.log.event(&format!("crashed, {} written: {headline}", crash::CRASH_FILE));
@@ -157,4 +184,61 @@ fn panicked(info: &PanicHookInfo<'_>) {
     crash::caught(&keeper.root, &caught, &keeper.version, &keeper.system, &keeper.log.session, &log, &scene);
     // As Kotlin's handler ends the process: nothing unwinds through the window system's own frames.
     std::process::exit(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+
+    use super::*;
+
+    #[test]
+    fn a_quit_is_written_down_and_let_go_of_as_the_app_is_opened() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        quit(&root);
+        let said = String::from_utf8(root.read("operator/quit").expect("written")).expect("text");
+        assert!(said.parse::<u64>().is_ok_and(|at| at > 1_700_000_000_000) && said != unattended::HOLD, "{said}");
+        begun(root.clone(), "1.2.3", "Neue (Rust preview) 1.2.3");
+        assert!(root.read("operator/quit").is_err());
+        quitting();
+        assert!(root.read("operator/quit").is_ok(), "and written again by the run that was begun");
+    }
+
+    /// Which child this process is, and the folder it writes in.
+    const CHILD: &str = "NEUE_CRASH_CHILD";
+    const FOLDER: &str = "NEUE_CRASH_FOLDER";
+
+    /// The app's hook in place on this thread, then a break-down inside a tool's work, or outside any.
+    fn child(kind: &str) {
+        let folder = std::env::var(FOLDER).expect("a folder");
+        super::begun(DataRoot::open_at(folder.as_ref()).expect("the folder"), "0.0.0", "a test");
+        if kind == "tool" {
+            let came = neue_pages::tools::held::held(|| -> i32 { panic!("the tool fell in") });
+            assert_eq!(came, Err("the tool fell in".to_string()));
+            // Out of the tool, the thread's break-downs are the app's again.
+            assert!(!neue_pages::tools::held::is_held());
+            std::process::exit(7);
+        }
+        panic!("the app fell in");
+    }
+
+    /// A tool that breaks down on the window's thread leaves the app running and no crash; anything else there still ends it.
+    #[test]
+    fn a_tools_break_down_is_not_the_apps() {
+        if let Ok(kind) = std::env::var(CHILD) {
+            return child(&kind);
+        }
+        for (kind, code, crashed) in [("tool", 7, false), ("app", 1, true)] {
+            let dir = tempfile::tempdir().expect("a folder");
+            let ended = Command::new(std::env::current_exe().expect("this test"))
+                .args(["--exact", "crashes::tests::a_tools_break_down_is_not_the_apps", "--test-threads=1"])
+                .env(CHILD, kind)
+                .env(FOLDER, dir.path())
+                .output()
+                .expect("a child");
+            assert_eq!(ended.status.code(), Some(code), "{kind}: {}", String::from_utf8_lossy(&ended.stderr));
+            assert_eq!(dir.path().join(neue_host::crash::CRASH_FILE).exists(), crashed, "{kind}");
+        }
+    }
 }

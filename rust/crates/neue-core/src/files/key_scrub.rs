@@ -489,11 +489,17 @@ mod tests {
             " ",
             "\u{301}",
         ];
-        for piece in pieces {
-            let line = piece.repeat(100_000 / piece.len());
+        let took = |piece: &str, length: usize| {
+            let line = piece.repeat(length / piece.len());
             let began = Instant::now();
             assert!(!scrub(&line).is_empty());
-            assert!(began.elapsed() < Duration::from_secs(3), "{piece} took {:?}", began.elapsed());
+            began.elapsed()
+        };
+        for piece in pieces {
+            // A slow machine is slow at both lengths. Gone over once, eight times the line is eight times the time; read again
+            // from each beginning, it is sixty-four.
+            let (short, long) = (took(piece, 12_500), took(piece, 100_000));
+            assert!(long < 24 * short + Duration::from_millis(100), "{piece} took {short:?}, and then {long:?}");
         }
     }
 }

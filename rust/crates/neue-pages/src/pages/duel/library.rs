@@ -210,7 +210,7 @@ fn misplay_chart(kit: &Kit, months: &[Month]) -> Node {
 /// What its review found, in a line.
 fn reviewed(duels: &Duels, r: &ReplayInfo) -> Option<String> {
     let book = duels.review_of(&r.id)?;
-    let more = if !book.fits(i32::try_from(r.entries).unwrap_or(i32::MAX)) {
+    let more = if !book.fits(i32::try_from(r.steps).unwrap_or(i32::MAX)) {
         " (edited since: review it again)"
     } else if !book.complete {
         " (stopped part way)"

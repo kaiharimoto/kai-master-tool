@@ -26,6 +26,7 @@ use neue_core::stored::generated::DeckWeb;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
@@ -390,6 +391,14 @@ pub fn choose_side(app: &mut App) {
     coverage::choose(app);
 }
 
+/// The Side Deck and the plans chosen for a deck's field, and who it faces, without the dialog (`sideChoice`).
+pub(crate) fn side_choice(
+    app: &App,
+    me: &neue_store::decks::StoredDeck,
+) -> Option<(neue_core::siding::side_chooser::Suggestion, Vec<neue_core::siding::side_chooser::Opponent>)> {
+    choice::Choice::of(app, me).map(|c| (c.suggestion, c.opponents))
+}
+
 /// A new opponent begun for the deck being sided, `typed` in its name already (`Webs.newOpponent`).
 pub fn new_opponent(app: &mut App, typed: &str) {
     app.open_dialog(opponent::Opponent::new(None, typed));
@@ -564,6 +573,19 @@ fn marks(m: Option<&Matchup>) -> String {
         _ => '\u{2013}',
     };
     format!("{} {}", mark(Turn::First), mark(Turn::Second))
+}
+
+/// A matchup's name and what its marks mean, for who hears them.
+fn marked(name: &str, marks: &str) -> String {
+    let word = |mark: &str| match mark {
+        "\u{2022}" => "sided with a reason",
+        "\u{b7}" => "sided",
+        _ => "not sided yet",
+    };
+    match marks.split_once(' ') {
+        Some((first, second)) => format!("{name}, going first {}, going second {}", word(first), word(second)),
+        None => name.to_string(),
+    }
 }
 
 /// The page being drawn.
@@ -767,7 +789,7 @@ impl<'a> Sheet<'a> {
         let over = self.px(12.0);
         let mut lines = vec![
             self.row(COVERAGE, "Side Deck coverage", &dead),
-            kit.label("Matchups", false).with(Modifier::Padding(unit, over, 0, unit)),
+            kit.section("Matchups").with(Modifier::Padding(unit, over, 0, unit)),
         ];
         for o in &model.opponents {
             let (id, name) = (&o.entry.id, &o.entry.name);
@@ -804,6 +826,7 @@ impl<'a> Sheet<'a> {
         ];
         let height = if self.app.builder.form.touch() { 44.0 } else { 32.0 };
         Node::row(0, Bias::CENTER, row).outside(vec![
+            Modifier::Is(Box::new(Is::a(What::Choice).on(on).called(marked(name, marks)))),
             Modifier::FillMaxWidth,
             Modifier::Height(self.px(height)),
             Modifier::Press(if on { press } else { press.caption("Side") }),
@@ -815,7 +838,8 @@ impl<'a> Sheet<'a> {
         let model = &self.model;
         let at = |at: &str| model.selected.as_deref() == Some(at);
         let tag = |to: &str, words: &str, count: Option<&str>, caption: &str| {
-            let press = Press::new(format!("{TO}{to}")).caption(caption);
+            let label = count.filter(|_| to != COVERAGE).map(|count| marked(words, count));
+            let press = Press { label, ..Press::new(format!("{TO}{to}")).caption(caption) };
             self.kit.tag(words, at(to), count).pressing(press)
         };
         let mut tags = Vec::new();

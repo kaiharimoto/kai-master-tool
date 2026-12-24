@@ -28,7 +28,7 @@ use crate::desk::Input;
 use crate::library;
 use crate::menus::Ask;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn};
+use crate::shell::{After, App, Dialog, Drawn, Field};
 
 fn on(on: bool) -> ActionStyle {
     ActionStyle { toggled: Some(on), ..ActionStyle::default() }
@@ -856,6 +856,10 @@ impl Dialog for Reviews {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.takes(app, &Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

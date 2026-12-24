@@ -1,0 +1,33 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Clear out the old decks."
+     }
+    ],
+    "at": 1797975000000
+   }
+  ]
+ },
+ "confirm": {
+  "title": "Delete 3 decks?",
+  "detail": "Paper, Glass and Tin. They can be brought back from a backup.",
+  "action": "Delete"
+ }
+}

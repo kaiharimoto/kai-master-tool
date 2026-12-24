@@ -111,6 +111,8 @@ final class Places {
                 throw new IOException("no stream");
             }
             return Whole.read(in, most);
+        } catch (OutOfMemoryError e) {
+            return null;
         }
     }
 

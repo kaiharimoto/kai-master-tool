@@ -17,13 +17,14 @@ pub mod world;
 
 use crate::shell::{Page, PageId};
 pub use shootout::{choose_substitute, list_hands, offer_write_up};
+pub(crate) use siding::side_choice;
 pub use siding::{choose_side, new_opponent};
 use unported::Unported;
 
 /// Every page, in the index's order.
 pub fn all() -> Vec<Box<dyn Page>> {
     vec![
-        Box::new(builder::Builder),
+        Box::new(builder::Builder::default()),
         //
         Box::new(decks::Decks),
         //
