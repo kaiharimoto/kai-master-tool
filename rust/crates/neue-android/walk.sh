@@ -244,6 +244,14 @@ expect "$m" NeueTouch "finger 0 Up .*: handled; deck $start -> $start;" 10 "a ta
 expect "$m" NeueFrame 'selection Some\(InPool' 10 "the pool's card is selected"
 sleep 2
 shot 2-tapped
+# On a phone a tap opens the card large as well, once no second tap can come (`viewSoon`): Back puts it away, or every step
+# after this one lands on it.
+if [ "${form%% *}" = phone ]; then
+  expect "$m" NeueFrame 'viewing [0-9]+' 10 "a phone's tap opens the card large"
+  m=$(mark)
+  adb shell input keyevent KEYCODE_BACK
+  expect "$m" NeueFrame 'viewing nothing' 10 "Back puts the card away"
+fi
 
 # The pool's cards in view a finger can still add to the Main Deck (the app's own word, `addable=` on its layout line):
 # the Extra and Side Decks are full in the scene, and a card is held to three copies.
