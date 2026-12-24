@@ -1,0 +1,830 @@
+{
+ "format": 1,
+ "clocks": [
+  0,
+  999,
+  61000,
+  3599999,
+  3600000,
+  36061001
+ ],
+ "states": [
+  {
+   "id": "s1",
+   "deck": "a",
+   "deckName": "Lanterns",
+   "startedAt": 1700000000000,
+   "durationMs": 1000
+  },
+  {
+   "id": "s1",
+   "deck": "a",
+   "deckName": "Lanterns",
+   "startedAt": 1700000000000,
+   "durationMs": 1000,
+   "events": [
+    {
+     "at": 1,
+     "kind": "mark",
+     "words": "One"
+    },
+    {
+     "at": 2,
+     "kind": "mark",
+     "words": "Two"
+    }
+   ],
+   "speech": [
+    {
+     "from": 0,
+     "to": 900,
+     "text": "First, the warden."
+    }
+   ],
+   "transcription": {
+    "state": "partial",
+    "upToMs": 900
+   }
+  },
+  {
+   "id": "s1",
+   "deck": "a",
+   "deckName": "Lanterns",
+   "startedAt": 1700000000000,
+   "durationMs": 1000,
+   "speech": [
+    {
+     "from": 0,
+     "to": 900,
+     "text": "First, the warden."
+    }
+   ],
+   "transcription": {
+    "state": "done",
+    "upToMs": 1000
+   }
+  },
+  {
+   "id": "s1",
+   "deck": "a",
+   "deckName": "Lanterns",
+   "startedAt": 1700000000000,
+   "durationMs": 1000,
+   "events": [
+    {
+     "at": 1000,
+     "kind": "pause",
+     "words": "The app closed here"
+    }
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "before": {
+    "groups": [
+     {
+      "id": "g1",
+      "name": "Starters",
+      "order": 0
+     },
+     {
+      "id": "g2",
+      "name": "Traps",
+      "order": 1
+     }
+    ],
+    "cards": [
+     [
+      900000001,
+      "g1"
+     ],
+     [
+      900000002,
+      "g2"
+     ]
+    ]
+   },
+   "after": {
+    "groups": [
+     {
+      "id": "g1",
+      "name": "Starters",
+      "order": 0
+     },
+     {
+      "id": "g2",
+      "name": "Traps",
+      "order": 1
+     }
+    ],
+    "cards": [
+     [
+      900000001,
+      "g1"
+     ],
+     [
+      900000002,
+      "g2"
+     ]
+    ]
+   }
+  },
+  {
+   "before": {
+    "groups": [
+     {
+      "id": "g1",
+      "name": "Starters",
+      "order": 0
+     },
+     {
+      "id": "g2",
+      "name": "Traps",
+      "order": 1
+     }
+    ],
+    "cards": [
+     [
+      900000001,
+      "g1"
+     ],
+     [
+      900000002,
+      "g2"
+     ]
+    ]
+   },
+   "after": {
+    "groups": [
+     {
+      "id": "g1",
+      "name": "Starters",
+      "order": 0
+     },
+     {
+      "id": "g2",
+      "name": "Traps",
+      "order": 1
+     },
+     {
+      "id": "g3",
+      "name": "Extenders",
+      "order": 2
+     }
+    ],
+    "cards": [
+     [
+      900000001,
+      "g1"
+     ],
+     [
+      900000002,
+      "g2"
+     ]
+    ]
+   }
+  },
+  {
+   "before": {
+    "groups": [
+     {
+      "id": "g1",
+      "name": "Starters",
+      "order": 0
+     },
+     {
+      "id": "g2",
+      "name": "Traps",
+      "order": 1
+     }
+    ],
+    "cards": [
+     [
+      900000001,
+      "g1"
+     ],
+     [
+      900000002,
+      "g2"
+     ]
+    ]
+   },
+   "after": {
+    "groups": [
+     {
+      "id": "g1",
+      "name": "Starters",
+      "order": 0
+     }
+    ],
+    "cards": [
+     [
+      900000001,
+      "g1"
+     ]
+    ]
+   }
+  },
+  {
+   "before": {
+    "groups": [
+     {
+      "id": "g1",
+      "name": "Starters",
+      "order": 0
+     },
+     {
+      "id": "g2",
+      "name": "Traps",
+      "order": 1
+     }
+    ],
+    "cards": [
+     [
+      900000001,
+      "g1"
+     ],
+     [
+      900000002,
+      "g2"
+     ]
+    ]
+   },
+   "after": {
+    "groups": [
+     {
+      "id": "g1",
+      "name": "Openers",
+      "order": 0
+     },
+     {
+      "id": "g2",
+      "name": "Traps",
+      "order": 1
+     }
+    ],
+    "cards": [
+     [
+      900000001,
+      "g2"
+     ],
+     [
+      900000002,
+      "g1"
+     ]
+    ]
+   }
+  },
+  {
+   "before": {
+    "groups": [],
+    "cards": []
+   },
+   "after": {
+    "groups": [
+     {
+      "id": "g1",
+      "name": "Starters",
+      "order": 0
+     },
+     {
+      "id": "g2",
+      "name": "Traps",
+      "order": 1
+     }
+    ],
+    "cards": [
+     [
+      900000001,
+      "g1"
+     ],
+     [
+      900000002,
+      "g2"
+     ]
+    ]
+   }
+  },
+  {
+   "before": {
+    "groups": [
+     {
+      "id": "g1",
+      "name": "Starters",
+      "order": 0
+     },
+     {
+      "id": "g2",
+      "name": "Traps",
+      "order": 1
+     }
+    ],
+    "cards": [
+     [
+      900000001,
+      "g1"
+     ],
+     [
+      900000002,
+      "g2"
+     ]
+    ]
+   },
+   "after": {
+    "groups": [
+     {
+      "id": "g2",
+      "name": "Traps",
+      "order": 0
+     },
+     {
+      "id": "g1",
+      "name": "Starters",
+      "order": 1
+     }
+    ],
+    "cards": [
+     [
+      900000002,
+      "g2"
+     ],
+     [
+      900000001,
+      "g1"
+     ]
+    ]
+   }
+  },
+  {
+   "before": {
+    "groups": [
+     {
+      "id": "g1",
+      "name": "Starters",
+      "order": 0
+     },
+     {
+      "id": "g2",
+      "name": "Traps",
+      "order": 1
+     }
+    ],
+    "cards": [
+     [
+      900000001,
+      "g1"
+     ],
+     [
+      900000002,
+      "g2"
+     ]
+    ]
+   },
+   "after": {
+    "groups": [
+     {
+      "id": "g4",
+      "name": "\u00c9lan",
+      "order": 0
+     },
+     {
+      "id": "g1",
+      "name": "starters",
+      "order": 1
+     }
+    ],
+    "cards": [
+     [
+      900000003,
+      "g4"
+     ],
+     [
+      900000001,
+      "g1"
+     ]
+    ]
+   }
+  }
+ ],
+ "left": [
+  {
+   "name": "the app closed on one that was never paused",
+   "files": [
+    {
+     "path": "seminar-audio/a/s1.timeline.json",
+     "text": "{\"id\": \"s1\", \"deck\": \"a\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 90000, \"events\": [{\"at\": 80000, \"kind\": \"mark\", \"words\": \"This matters\"}]}"
+    },
+    {
+     "path": "seminar-audio/a/s1.raw.wav",
+     "rate": 48000,
+     "channels": 1,
+     "frames": 48123,
+     "told": 0
+    }
+   ]
+  },
+  {
+   "name": "the synced file older, newer, and further written out",
+   "files": [
+    {
+     "path": "seminar-audio/a/s1.timeline.json",
+     "text": "{\"id\": \"s1\", \"deck\": \"a\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 90000, \"events\": [{\"at\": 80000, \"kind\": \"mark\", \"words\": \"This matters\"}]}"
+    },
+    {
+     "path": "ai/seminars/a/s1.json",
+     "text": "{\"id\": \"s1\", \"deck\": \"a\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 30000, \"speech\": [{\"from\": 0, \"to\": 900, \"text\": \"First, the warden.\"}], \"transcription\": {\"state\": \"partial\", \"upToMs\": 900}}"
+    },
+    {
+     "path": "seminar-audio/a/s2.timeline.json",
+     "text": "{\"id\": \"s2\", \"deck\": \"a\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 5000}"
+    },
+    {
+     "path": "ai/seminars/a/s2.json",
+     "text": "{\"id\": \"s2\", \"deck\": \"a\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 9000, \"events\": [{\"at\": 8000, \"kind\": \"pause\", \"words\": \"The app closed here\"}]}"
+    },
+    {
+     "path": "seminar-audio/a/s1.raw.wav",
+     "rate": 44100,
+     "channels": 2,
+     "frames": 50000,
+     "told": 0
+    },
+    {
+     "path": "seminar-audio/a/s2.wav",
+     "rate": 16000,
+     "channels": 1,
+     "frames": 4000,
+     "told": 8000
+    }
+   ]
+  },
+  {
+   "name": "a copy caught as it was put in place, beside an older one and alone",
+   "files": [
+    {
+     "path": "seminar-audio/a/s1.timeline.json",
+     "text": "{\"id\": \"s1\", \"deck\": \"a\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 20000}"
+    },
+    {
+     "path": "seminar-audio/a/.s1.timeline.json.tmp",
+     "text": "{\"id\": \"s1\", \"deck\": \"a\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 40000, \"events\": [{\"at\": 30000, \"kind\": \"mark\", \"words\": \"Later\"}]}"
+    },
+    {
+     "path": "seminar-audio/b/.s2.timeline.json.tmp",
+     "text": "{\"id\": \"s2\", \"deck\": \"b\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 7000}"
+    },
+    {
+     "path": "seminar-audio/b/s3.timeline.json",
+     "text": "{\"id\":"
+    }
+   ]
+  },
+  {
+   "name": "a recording that is not a sound is left as it is",
+   "files": [
+    {
+     "path": "seminar-audio/a/s1.timeline.json",
+     "text": "{\"id\": \"s1\", \"deck\": \"a\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 1000}"
+    },
+    {
+     "path": "seminar-audio/a/s1.raw.wav",
+     "text": "nothing of a sound"
+    }
+   ]
+  },
+  {
+   "name": "sound and duels with no seminar are swept, and no other",
+   "files": [
+    {
+     "path": "ai/seminars/a/kept.json",
+     "text": "{\"id\": \"kept\", \"deck\": \"a\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 1000}"
+    },
+    {
+     "path": "seminar-audio/a/kept.wav",
+     "rate": 16000,
+     "channels": 1,
+     "frames": 100,
+     "told": 200
+    },
+    {
+     "path": "seminar-audio/a/kept.duels/d1.json",
+     "text": "{}"
+    },
+    {
+     "path": "seminar-audio/a/gone.wav",
+     "rate": 16000,
+     "channels": 1,
+     "frames": 100,
+     "told": 200
+    },
+    {
+     "path": "seminar-audio/a/gone.raw.wav",
+     "rate": 48000,
+     "channels": 1,
+     "frames": 100,
+     "told": 0
+    },
+    {
+     "path": "seminar-audio/a/gone.duels/d1.json",
+     "text": "{}"
+    },
+    {
+     "path": "seminar-audio/a/gone.duels/d2.json",
+     "text": "{}"
+    },
+    {
+     "path": "seminar-audio/b/moved.duels/d1.json",
+     "text": "{}"
+    },
+    {
+     "path": "ai/seminars/a/moved.json",
+     "text": "{\"id\": \"moved\", \"deck\": \"a\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 1000}"
+    }
+   ]
+  },
+  {
+   "name": "one of each deleted",
+   "files": [
+    {
+     "path": "ai/seminars/a/s1.json",
+     "text": "{\"id\": \"s1\", \"deck\": \"a\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 1000}"
+    },
+    {
+     "path": "seminar-audio/a/s1.wav",
+     "rate": 16000,
+     "channels": 1,
+     "frames": 100,
+     "told": 200
+    },
+    {
+     "path": "seminar-audio/a/s1.raw.wav",
+     "rate": 48000,
+     "channels": 1,
+     "frames": 100,
+     "told": 0
+    },
+    {
+     "path": "seminar-audio/a/s1.duels/d1.json",
+     "text": "{}"
+    },
+    {
+     "path": "ai/seminars/a/s2.json",
+     "text": "{\"id\": \"s2\", \"deck\": \"a\", \"deckName\": \"Lanterns\", \"startedAt\": 1700000000000, \"durationMs\": 1000}"
+    },
+    {
+     "path": "seminar-audio/a/s2.wav",
+     "rate": 16000,
+     "channels": 1,
+     "frames": 100,
+     "told": 200
+    },
+    {
+     "path": "seminar-audio/a/s2.duels/d1.json",
+     "text": "{}"
+    }
+   ],
+   "delete": [
+    {
+     "deck": "a",
+     "id": "s1",
+     "sound": true
+    },
+    {
+     "deck": "a",
+     "id": "s2",
+     "sound": false
+    }
+   ]
+  }
+ ],
+ "taught": [
+  {
+   "page": "Decks"
+  },
+  {
+   "page": "Builder"
+  },
+  {
+   "page": "Builder"
+  },
+  {
+   "add": 1,
+   "to": "MAIN"
+  },
+  {
+   "add": 1,
+   "to": "MAIN"
+  },
+  {
+   "add": 6,
+   "to": "SIDE"
+  },
+  {
+   "remove": 1,
+   "from": "MAIN"
+  },
+  {
+   "read": 2
+  },
+  {
+   "read": 2
+  },
+  {
+   "read": null
+  },
+  {
+   "read": 2
+  },
+  {
+   "read": null
+  },
+  {
+   "pick": 1
+  },
+  {
+   "pick": 7
+  },
+  {
+   "pick": null
+  },
+  {
+   "group": "g1",
+   "name": "Starters"
+  },
+  {
+   "assign": 1,
+   "group": "g1"
+  },
+  {
+   "group": "g1",
+   "name": "Openers"
+  },
+  {
+   "mark": true
+  },
+  {
+   "pause": true
+  },
+  {
+   "page": "Prep"
+  },
+  {
+   "add": 2,
+   "to": "MAIN"
+  },
+  {
+   "mark": true
+  },
+  {
+   "resume": true
+  },
+  {
+   "page": "Duel"
+  },
+  {
+   "deal": {
+    "id": "duel-1",
+    "seed": 7712039645005,
+    "seats": [
+     {
+      "name": "Ada",
+      "main": [
+       900000001,
+       900000002,
+       900000006,
+       900000007,
+       900000001,
+       900000002,
+       900000006,
+       900000007,
+       900000001,
+       900000002
+      ],
+      "deckName": "Lanterns"
+     },
+     {
+      "name": "Bo",
+      "main": [
+       900000002,
+       900000001,
+       900000007,
+       900000006,
+       900000002,
+       900000001,
+       900000007,
+       900000006,
+       900000002,
+       900000001
+      ],
+      "deckName": ""
+     }
+    ]
+   }
+  },
+  {
+   "act": {
+    "t": "lp",
+    "seat": 1,
+    "delta": -1500
+   },
+   "by": 0
+  },
+  {
+   "act": {
+    "t": "note",
+    "text": "Keep the trap",
+    "seat": 0
+   },
+   "by": 0
+  },
+  {
+   "act": {
+    "t": "note",
+    "text": "Mine to say",
+    "seat": 1
+   },
+   "by": 1
+  },
+  {
+   "act": {
+    "t": "draw",
+    "seat": 1,
+    "n": 1
+   },
+   "by": 1
+  },
+  {
+   "undo": true
+  },
+  {
+   "act": {
+    "t": "phase",
+    "phase": "MAIN1"
+   },
+   "by": 0
+  },
+  {
+   "deal": {
+    "id": "duel-2",
+    "seed": 7712039645006,
+    "seats": [
+     {
+      "name": "Ada",
+      "main": [
+       900000001,
+       900000002,
+       900000006,
+       900000007,
+       900000001,
+       900000002,
+       900000006,
+       900000007,
+       900000001,
+       900000002
+      ],
+      "deckName": "Lanterns"
+     },
+     {
+      "name": "Bo",
+      "main": [
+       900000002,
+       900000001,
+       900000007,
+       900000006,
+       900000002,
+       900000001,
+       900000007,
+       900000006,
+       900000002,
+       900000001
+      ],
+      "deckName": ""
+     }
+    ]
+   }
+  },
+  {
+   "act": {
+    "t": "draw",
+    "seat": 0,
+    "n": 1
+   },
+   "by": 0
+  },
+  {
+   "new": true
+  },
+  {
+   "add": 2,
+   "to": "MAIN"
+  },
+  {
+   "load": true
+  },
+  {
+   "remove": 1,
+   "from": "MAIN"
+  }
+ ]
+}

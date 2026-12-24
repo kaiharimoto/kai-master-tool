@@ -73,6 +73,21 @@ const PINS: &[(&str, &str, &str)] = &[
     ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
     ("tools::video", "AiVideo.kt", "dac3d9e1c174e25f1ade2c187676ef59659586fcfee509576c9b619e02427cd6"),
     ("playbook_series", "PlaybookSeries.kt", "9b6e9e763a44761394900ff9241ffe1d7ab664c4fb93fe59d6467557c984013a"),
+    (
+        "seminars (mod, record, listen, files)",
+        "../seminar/Seminars.kt",
+        "9d885f3728ff8edfa95feca48e7ceb17345000d0ca64c629f944aead57b00631",
+    ),
+    (
+        "seminars::wave",
+        "../../../../../../../../core/src/jvmMain/kotlin/com/kaiharimoto/mastertool/core/ai/seminar/SeminarAudio.kt",
+        "22589a9a3b01263efb27ed188b16e78fbfbd359e73e07e141f1171842b5388d1",
+    ),
+    (
+        "seminars::wave",
+        "../../../../../../../../core/src/jvmMain/kotlin/com/kaiharimoto/mastertool/core/present/record/WavFiles.kt",
+        "60283d09ae028f65739be2879254e3a29e4744e452bf0747d98bc97baae2bf2e",
+    ),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
     (

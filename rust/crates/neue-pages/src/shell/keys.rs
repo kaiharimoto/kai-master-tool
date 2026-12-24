@@ -16,6 +16,12 @@ use super::palette::{self, Palette};
 use super::rail::turned_by;
 use super::{Shell, not_here};
 use crate::desk::{Input, Outcome};
+use crate::seminars::Seminars;
+
+/// A seminar is being recorded.
+fn recording(app: &App) -> bool {
+    app.held::<Seminars>().is_some_and(Seminars::recording)
+}
 
 impl Shell {
     /// A key: what the shortcut table says it does where it was pressed, else the field's that has the keys.
@@ -207,6 +213,9 @@ impl Shell {
             DeskAction::ZoomReset => app.update_settings(|s| s.scale = 1.0),
             DeskAction::ToggleTheme => app.toggle_theme(),
             DeskAction::Immersive => self.immerse(app),
+            // The dialog that begins one is a window of its own; what is recording is stopped and marked from here.
+            DeskAction::SeminarRecord if recording(app) => app.with(|s: &mut Seminars, app| s.stop(app)),
+            DeskAction::SeminarMark if recording(app) => app.with(|s: &mut Seminars, app| s.mark(app)),
             _ => return self.asked(app, drawn, action),
         }
         Outcome::done()

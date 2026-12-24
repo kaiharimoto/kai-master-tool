@@ -358,7 +358,7 @@ tasks.matching { it.name == "jvmTest" }.configureEach {
         .withPropertyName("uiTokens")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // The same for what Ai's tools answer (ToolsFixtureTest) and for a course studied (StudyFixtureTest) and a trial run (LabFixtureTest) and Test scores (ScoreFixtureTest).
-    inputs.files(fileTree(rootProject.layout.projectDirectory.dir("../fixtures/tools")), fileTree(rootProject.layout.projectDirectory.dir("../fixtures/study")), fileTree(rootProject.layout.projectDirectory.dir("../fixtures/lab")), fileTree(rootProject.layout.projectDirectory.dir("../fixtures/scores")))
+    inputs.files(fileTree(rootProject.layout.projectDirectory.dir("../fixtures/tools")), fileTree(rootProject.layout.projectDirectory.dir("../fixtures/study")), fileTree(rootProject.layout.projectDirectory.dir("../fixtures/lab")), fileTree(rootProject.layout.projectDirectory.dir("../fixtures/scores")), fileTree(rootProject.layout.projectDirectory.dir("../fixtures/seminars")))
         .withPropertyName("playedFixtures")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     val uiTokensWrite = providers.environmentVariable("NEUE_UI_TOKENS_WRITE").orElse("")

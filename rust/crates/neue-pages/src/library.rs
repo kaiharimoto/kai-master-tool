@@ -394,6 +394,7 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
 /// list ([`crate::tools::forget_deck`]). Its guide on the person's site comes down with R7.10b.
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
+    crate::seminars::forget_deck(app, id);
     let Some(root) = &app.folder else { return };
     crate::tools::forget_deck(root, id);
     for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {

@@ -16,6 +16,7 @@ mod place;
 mod pointer;
 mod pool;
 mod report;
+mod seminars;
 mod shown;
 mod study;
 mod system;
@@ -343,6 +344,7 @@ impl App {
         neue_pages::study::shut(&mut self.host.app);
         neue_net::browser::close_all();
         neue_pages::lab::shut(&mut self.host.app);
+        neue_pages::seminars::shut(&mut self.host.app);
         self.host.keep_settings();
     }
 
@@ -586,6 +588,8 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
         neue_pages::study::opened_by(app, desk.clone());
         // Its trials, once the person allows them.
         neue_pages::lab::opened_by(app, desk);
+        // A seminar the app closed on is kept now.
+        neue_pages::seminars::opened_by(app, Arc::new(seminars::Desk));
     }
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(

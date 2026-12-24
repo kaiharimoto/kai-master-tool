@@ -1141,6 +1141,13 @@ impl DataRoot {
         io::Write::write_all(&mut file, bytes).map_err(|error| io(&target, &error))
     }
 
+    /// A file inside the folder put in another's place in one step, the other gone: what [`DataRoot::write`] ends with, for a
+    /// file too long to be held whole, which was gathered beside it with [`DataRoot::append`].
+    pub fn put_in_place(&self, from: &str, to: &str) -> Result<(), Refusal> {
+        let (from, to) = (self.inside(from)?, self.inside(to)?);
+        fs::rename(&from, &to).map_err(|error| io(&to, &error))
+    }
+
     /// How many bytes a file inside the folder holds.
     pub fn size(&self, relative: &str) -> Result<u64, Refusal> {
         let path = self.inside(relative)?;

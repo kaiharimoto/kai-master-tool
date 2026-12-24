@@ -90,6 +90,7 @@ pub mod questions;
 pub mod reader;
 pub(crate) mod rules;
 pub mod scene;
+pub mod seminars;
 pub mod sets;
 pub mod shell;
 pub mod shootout;

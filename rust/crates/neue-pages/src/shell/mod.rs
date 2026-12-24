@@ -329,11 +329,13 @@ impl Shell {
                 outcome.redraw |= crate::study::hear(app);
                 outcome.redraw |= crate::lab::hear(app);
                 outcome.redraw |= crate::playbook_series::hear(app);
+                outcome.redraw |= crate::seminars::hear(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
         };
         self.follow(app, drawn, &mut outcome);
+        crate::seminars::follow(app);
         outcome.redraw |= crate::lounge::center::follow(app) | crate::lounge::guest::follow(app);
         outcome.redraw |= notes::tick(app, time);
         // What a dialog turns by itself holds still under the pointer.

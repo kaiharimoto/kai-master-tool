@@ -1,15 +1,15 @@
 //! Seminars read by Ai (`ai/AiSeminarTools.kt`): `seminar_search` over every line of the seminars kept, `seminar_read` one a
 //! part at a time or a stretch of it by its moments. Both only read, and read the files away from the window.
 
-use neue_core::ai::seminar::seminar::{self, DONE, PARTIAL, Seminar};
-use neue_core::ai::seminar::{seminar_codec, seminar_recovery, seminar_search, seminar_timeline};
+use neue_core::ai::seminar::seminar::Seminar;
+use neue_core::ai::seminar::{seminar_search, seminar_timeline};
 use neue_core::ai::{seminar_tools, tool_spec};
 use neue_core::json::Object;
 use neue_core::kotlin;
-use neue_profile::DataRoot;
 
 use super::{Answer, Desk, Group, Reply, away, learning_deck, units};
-use crate::library;
+use crate::seminars::files::all;
+use crate::seminars::{clock, day, state};
 
 /// The tools for seminars.
 pub(super) struct Seminars;
@@ -27,49 +27,6 @@ impl Group for Seminars {
             if looks { search(&all, &i, own.as_deref(), zone) } else { read(&all, &i) }
         }))
     }
-}
-
-/// `Seminars.readAll()`: every seminar kept here, the newest first. A file that does not read is passed by, and so is a
-/// working copy.
-fn all(root: &DataRoot) -> Vec<Seminar> {
-    let folder = format!("ai/{}", seminar::FOLDER);
-    // Each stands in its deck's folder, and nothing deeper is one.
-    let own = |path: &&String| {
-        let inside = path.strip_prefix(&folder).unwrap_or_default();
-        inside.matches('/').count() == 2 && inside.strip_suffix(".json").is_some()
-    };
-    let text = |path: &String| root.read(path).ok().and_then(|bytes| String::from_utf8(bytes).ok());
-    let files = root.files(&folder).unwrap_or_default();
-    let mut out: Vec<Seminar> =
-        files.iter().filter(own).filter_map(|path| seminar_codec::read(text(path).as_deref())).collect();
-    out.sort_by_key(|s| std::cmp::Reverse(s.started_at));
-    out
-}
-
-/// `Seminars.clock(ms)`.
-fn clock(ms: i64) -> String {
-    let s = ms / 1000;
-    if s >= 3600 {
-        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
-    } else {
-        format!("{}:{:02}", s / 60, s % 60)
-    }
-}
-
-/// `Seminars.day(at)`: the day it began, where the device is.
-fn day(at: i64, zone: fn(i64) -> i64) -> String {
-    if at <= 0 { String::new() } else { library::day(at.wrapping_add(zone(at))) }
-}
-
-/// `Seminars.state(s, sound = false)`: where a seminar stands, in words.
-fn state(s: &Seminar) -> String {
-    let written = match s.transcription.state.as_str() {
-        DONE => format!("written out, {} lines", s.speech.len()),
-        PARTIAL => format!("written out to {}", clock(s.transcription.up_to_ms)),
-        _ => "not written out".into(),
-    };
-    let cut = if seminar_recovery::interrupted(s) { " \u{b7} the app closed during it" } else { "" };
-    format!("{} things done \u{b7} {written} \u{b7} no sound here{cut}", s.events.len())
 }
 
 /// What its deck is called.
@@ -91,7 +48,7 @@ fn search(all: &[Seminar], i: &Object, deck: Option<&str>, zone: fn(i64) -> i64)
         }
         let line = |s: &Seminar| {
             let (began, ran) = (day(s.started_at, zone), clock(s.duration_ms));
-            format!("- {} \u{b7} {} \u{b7} {began} \u{b7} {ran} \u{b7} {}", s.id, deck_of(s), state(s))
+            format!("- {} \u{b7} {} \u{b7} {began} \u{b7} {ran} \u{b7} {}", s.id, deck_of(s), state(s, false))
         };
         let list = mine.iter().map(line).collect::<Vec<_>>().join("\n");
         return Answer::ok(format!("Seminars kept (newest first):\n{list}"), format!("{} seminars", mine.len()));
@@ -118,7 +75,8 @@ fn read(all: &[Seminar], i: &Object) -> Answer {
             return Answer::fail(format!("{key} is mm:ss or h:mm:ss"));
         }
     }
-    let head = format!("Seminar {} \u{b7} {} \u{b7} {} \u{b7} {}", s.id, deck_of(s), clock(s.duration_ms), state(s));
+    let head =
+        format!("Seminar {} \u{b7} {} \u{b7} {} \u{b7} {}", s.id, deck_of(s), clock(s.duration_ms), state(s, false));
     if from.is_some() || to.is_some() {
         let whole = seminar_timeline::render(s, from.unwrap_or(0), to.unwrap_or(i64::MAX));
         let text = if kotlin::length(&whole) > seminar_timeline::CHUNK {

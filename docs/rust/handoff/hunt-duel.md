@@ -24,8 +24,8 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - **R7.10c, the Lounge** (`docs/harness/briefs/r710c.md`), is on this branch: the door, the tunnel, the desk's side and the page.
   `docs/rust/LOUNGE-PAGE.md` has how the page is built, what CI has to do, what is left out and what was decided.
   B209 and B210 are mended in both; B211 in Rust alone; B213 to B216 are Kotlin's.
-- **R6.7e, courses, exams, the lab, Test scores' runs and seminars, running** (`docs/harness/briefs/r67e.md`), is under way
-  here, a commit a piece.
+- **R6.7e, courses, exams, the lab, Test scores' runs and seminars, running** (`docs/harness/briefs/r67e.md`), is here,
+  a commit a piece, all seven.
   - *The browser over the DevTools Protocol* (`neue-net/src/browser.rs`). A download that cannot be refused is a fault; a click
     with no place is refused; new tabs are closed only when the pages before were known; a browser that will not close is ended;
     every wait ends on Stop.
@@ -57,6 +57,16 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
     B219. Whoever wires Test scores to a window begins them with `scores::begin` and sets `Talk::scoring` while they run, which
     the lab waits for; the key's box is asked for by `Talk::video_key_asked`. Not here: a series with a prior of Ai's own code
     (R6.7d), and the puzzles' score by search, which the window works out.
+  - *Seminars* (`neue-pages/src/seminars/`): `fixtures/seminars/` (`SeminarFixtureTest`, `neue-pages/tests/seminars.rs`) holds a
+    seminar taught step by step (pages, deck edits, cards, groups, two duels with a move taken back) with the same events and the
+    same duels kept, six folders an app left behind as it closed, with the same files after, and the words. Alone in Rust, with
+    a made-up microphone and voice model: the sound, a pause, a failed write, the app closing, a deck deleted under it, a
+    reading that yields, stops, goes on or is made again. `session_readers.rs` is `SessionReadersLawTest`. A microphone that
+    stops by itself is said, which Kotlin does not do; the recording's header stands empty until it is converted, as Kotlin's
+    does after a crash. `DataRoot::put_in_place` is new, for a sound too long to be held whole. Left for its windows (R7): the
+    dialog that begins one, the bar, the list and the viewer; `Ctrl Shift .` and `Ctrl Shift B` stop and mark one already.
+    Left for R7.8: a microphone and a voice model (`seminars::ways`), without which the app records what is done and says that
+    it has no voice; whoever listens there asks `Seminars::holds_the_microphone` first.
   - Not here yet: the claims on the crews' board and `studyAsCrew` (R6.7d); a voice model that listens to a video, so one without
     captions waits as it does in Kotlin without the model; a study going on by itself as the app opens, until a panel can show and
     stop it (R7.8b, `Studies::reopen`); the review and the saved copy wait in the app for the panel.
