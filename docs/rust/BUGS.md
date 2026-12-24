@@ -427,7 +427,7 @@ These need odd input, or are only words.
 | B675 | The advisor's journal shows the newest 200 decisions and does not say so, so an older draft held for you cannot be kept or undone at the desk. A phone shows 40 and 30. | `neue/ai/swarm` (the journal) | Open in Kotlin, by reading |
 | B676 | A DuelingBook replay whose file does not read says "Reading it…" for good. | `neue/ai/course` (`ReplayLibraryDialog`) | Open in Kotlin, by reading |
 | B677 | A replay kept back for the exam is kept off the table by its button alone, and nothing behind the button checks. Nothing else calls it today. | `neue/ai/course/ReplayPlay.kt` | Open in Kotlin, by reading |
-| B678 | A deck deleted on one device and synced leaves its guide on the person's site, and no device says so. Found by reading. | `neue/sync/NeueSyncLocal.kt`, `neue/site/SitePublisher.kt` | Mended in Kotlin on `hunt/ai` (`e349e017`): the page is left as it is, a note says so, and Settings › Your site says so until it is taken down |
+| B678 | A deck deleted on one device and synced leaves its guide on the person's site, and no device says so. Found by reading. | `neue/sync/NeueSyncLocal.kt`, `neue/site/SitePublisher.kt` | Mended in Kotlin on `hunt/ai` (`e349e017`): the page is left as it is, a note says so, and Settings › Your site says so until it is taken down. In Rust `4b52b582` |
 | B690 | The first World tool after the app opens says that no world is open, though one is: the worlds are not read yet. | `neue/ai/AiWorldApps.kt`, `neue/ai/AiWorld.kt` | Open in Kotlin, by reading. Rust does it right |
 | B691 | The first mistake drill after the app opens may say there is nothing to drill: the replays are still being read. | `neue/ai/AiPrep.kt:317`, `neue/prep/MistakeDrills.kt:47` | Open in Kotlin, by reading. Rust does it right |
 | B692 | Checking a decision of the playbook before the Duel page has been opened finds "0 moments" for an entry that names a card: the replays are read with a catalogue that has no names yet. | `neue/ai/AiBrainTools.kt` (`brain_check`) | Open in Kotlin, by reading |
@@ -437,7 +437,6 @@ These need odd input, or are only words.
 | B696 | A device with no banlist for a region asks for it again at every check. | `cards/BanlistStore.kt:56` (`BanlistPlan`) | Open in both |
 | B697 | A rate a playbook entry claims is cut, not rounded, when it is said back: "29%" comes back as "claims 28 %". | `neue/ai/AiBrainTools.kt` (`measure`) | Open in both |
 | B698 | `duel_combo` can be told a seat, and the tool's own description refuses one, so that part is never reached. | `neue/ai/AiDuel.kt` (`combo`), `ai/AiTools.kt` | Open in both |
-| B678 | A deck deleted on one device and synced leaves its guide on the person's site, and no device says so. Found by reading. | `neue/sync/NeueSyncLocal.kt`, `neue/site/SitePublisher.kt` | Mended in Kotlin on `hunt/ai` (`e349e017`): the page is left as it is, a note says so, and Settings › Your site says so until it is taken down. In Rust `4b52b582` |
 
 ## In tests, CI and tools
 
