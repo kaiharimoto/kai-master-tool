@@ -14,7 +14,6 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
-    ("store/secrets.rs", "Secrets"),
     ("operator/tunnel_health.rs", "tunnel_health"),
     // R7.13, the builder's last pieces.
     ("deck/group_stats.rs", "group_stats"),
@@ -1314,7 +1313,6 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
     // R7.10c: files taken from other slices ahead of their own entries here; needless once those are merged.
-    ("store/secrets.rs", "new", "Rust's own, asked by neue-store's tests/secrets.rs (the slice's OWN list)"),
     // R7.10c: R6.8a's file, taken for the Lounge's tunnel before its lane; needless once operator-door is here.
     ("operator/tunnel_health.rs", "LOST", "neue-net's Tunnel reads by it; its lane is R6.8a's operator-door"),
     ("operator/tunnel_health.rs", "REGISTERED", "neue-net's Tunnel reads by it; its lane is R6.8a's operator-door"),
