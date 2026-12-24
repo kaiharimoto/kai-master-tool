@@ -7,6 +7,8 @@ import com.kaiharimoto.mastertool.core.operator.ClaudeSettings
 import com.kaiharimoto.mastertool.core.operator.Decision
 import com.kaiharimoto.mastertool.core.operator.DecisionLog
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import java.io.File
 
 /**
@@ -32,18 +34,33 @@ internal object OperatorDecisions {
         if (DecisionLog.SETTING in kinds) addAll(settings(data))
     }
 
+    /** Decisions read, and the first of their files that is there and does not read, by its place under the data folder. */
+    class Read(val all: List<Decision>, val unread: String? = null)
+
+    /** Claude's settings changes, for the view: a file that does not read gives none of its own. */
+    fun settings(data: File): List<Decision> = settingsRead(data).all
+
     /**
      * Claude's settings changes: the store kept at apply time ([ClaudeSettings], the review's A3), and before it the operator's
-     * log, for changes the store does not hold (made before it was kept).
+     * log, for changes the store does not hold (made before it was kept). What does not read is named, for the law.
      */
-    fun settings(data: File): List<Decision> {
-        val folder = File(data, OperatorLog.FOLDER)
-        val kept = DecisionLog.settings(ClaudeSettings.read(text(File(folder, ClaudeSettings.FILE))), "${OperatorLog.FOLDER}/${ClaudeSettings.FILE}")
+    fun settingsRead(data: File): Read {
+        var unread: String? = null
+        fun <T : Any> asked(name: String, decode: (String) -> T?): T? {
+            val at = "${OperatorLog.FOLDER}/$name"
+            return try {
+                FileToChange.read(File(data, at), at, decode)
+            } catch (e: UnreadableFile) {
+                unread = unread ?: at
+                null
+            }
+        }
+        val kept = DecisionLog.settings(asked(ClaudeSettings.FILE, ClaudeSettings::known).orEmpty(), "${OperatorLog.FOLDER}/${ClaudeSettings.FILE}")
         val first = kept.minOfOrNull { it.at } ?: Long.MAX_VALUE
-        val logged = listOf("log.1.jsonl", OperatorLog.FILE).map { File(folder, it) }.filter { it.isFile }.flatMap { f ->
-            DecisionLog.settingsFromLog(OperatorLog.read(text(f).orEmpty()), "${OperatorLog.FOLDER}/${f.name}")
+        val logged = listOf("log.1.jsonl", OperatorLog.FILE).flatMap { name ->
+            DecisionLog.settingsFromLog(asked(name, OperatorLog::read).orEmpty(), "${OperatorLog.FOLDER}/$name")
         }.filter { it.at < first }
-        return logged + kept
+        return Read(logged + kept, unread)
     }
 
     /** A Heavy Swarm campaign's decisions alone, in journal order: what the law reads for one of its drafts. */

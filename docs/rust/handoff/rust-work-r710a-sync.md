@@ -2,10 +2,13 @@
 
 ## The foil's drawing (R7.11's), 24 December
 
-Measured, mended and in `docs/release/SLOW.md`. The cards kept (`light.rs`, `Kept`) go by paintings and not layouts, at most 64 MB; a card cut off or
-turned is drawn on a sheet of its own and kept; `neue-foil` works the shader out on the processor, held to Skia's by
+Measured, mended and in `docs/release/SLOW.md`. The cards kept (`light.rs`, `Kept`) go by paintings and not layouts, at most 64 MB; an upright card is read back out
+of the layer it is drawn in, as the base does, and one raised or turned is drawn on a sheet of its own and kept; `neue-foil` works the shader out on the processor, held to Skia's by
 `the_processors_foil_is_the_shaders`. Change `holo.sksl` and `neue-foil` together. Zen at 3840 by 2160 is still about 200 ms a frame: the pictures in
 perspective and the shadows. `neue-host`'s example `large` measures it.
+
+Critic A's two points on `5fbc1bf25`: a guide's book is undone under `app.books` now. "Undo all" on a playbook puts back its words and not its entries,
+as Kotlin's does; that is a fault of both, left as it is.
 
 ## R7.8d as it stands
 

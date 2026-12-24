@@ -21,8 +21,9 @@ on:
         type: boolean
         default: false
 
+# Only the last job may write.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-rust-preview
@@ -214,6 +215,8 @@ jobs:
     needs: build
     if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       VERSION: ${{ inputs.version || '0.0.0' }}
     steps:

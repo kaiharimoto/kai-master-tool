@@ -8,23 +8,24 @@ tried yet.
 
 One core of a cloud server's processor, memory limited to 2 GB with a program past it ended, a window of 1920 by 1080 drawn on
 the processor, 14,000 made-up cards, each picture a JPEG of the web's own size. The least of three runs, 24 December 2026, with
-the foil on the cards. *Before* is the same machine on the same day, with the foil drawn as it first was (below).
+the foil on the cards. *Before* is the same machine on the same day, with each card already kept as it was drawn and the foil still run
+by Skia (below).
 
 | | Before | Measured | Budget |
 | --- | --- | --- | --- |
-| The app and its cards read | 88 ms | 95 ms | 400 |
-| The first drawing | 104 ms | 113 ms | 500 |
-| The first drawing with every picture | 350 ms | 259 ms | 800 |
-| A turn of the wheel over the pool, new pictures opened | 176 ms | 24 ms | 70 |
-| The same, 19 turns in 20 | 186 ms | 28 ms | 100 |
-| A letter typed into the search | 197 ms | 57 ms | 150 |
-| A change on the duel's table | 22 ms | 6 ms | 25 |
-| The same, 19 in 20 | 24 ms | 6 ms | 40 |
-| The builder on a phone's screen, first | 285 ms | 226 ms | 800 |
+| The app and its cards read | 98 ms | 94 ms | 400 |
+| The first drawing | 119 ms | 112 ms | 500 |
+| The first drawing with every picture | 396 ms | 273 ms | 800 |
+| A turn of the wheel over the pool, new pictures opened | 33 ms | 26 ms | 70 |
+| The same, 19 turns in 20 | 41 ms | 34 ms | 100 |
+| A letter typed into the search | 81 ms | 54 ms | 150 |
+| A change on the duel's table | 4 ms | 4 ms | 25 |
+| The same, 19 in 20 | 7 ms | 7 ms | 40 |
+| The builder on a phone's screen, first | 307 ms | 233 ms | 800 |
 | The same laid out again | 2 ms | 2 ms | 8 |
-| The same drawn again | 14 ms | 2 ms | 25 |
-| The Mapper, a hand | 1.6 s | 1.7 s | 4.5 s |
-| The most memory held | 196 MB | 212 MB | 300 MB |
+| The same drawn again | 2 ms | 2 ms | 25 |
+| The Mapper, a hand | 1.9 s | 1.7 s | 4.5 s |
+| The most memory held | 192 MB | 201 MB | 300 MB |
 
 The real program, on the same one core with a virtual screen and the real list of 14,752 cards, had its window in 0.16
 seconds (0.29 the first time) and held 90 MB. The most was 242 MB, once, while it read that list for the first time.
@@ -40,15 +41,15 @@ three runs before and three after, taken in turn: the machine's own speed moves 
 
 | | 2560 by 1440, before | after | 3840 by 2160 at 150 %, before | after |
 | --- | --- | --- | --- | --- |
-| The builder drawn again at rest | 9 / 12 | 5 / 9 | 18 / 22 | 12 / 14 |
-| A turn of the wheel over the pool | 328 / 442 | 30 / 44 | 553 / 807 | 58 / 77 |
-| The pointer moving over the deck | 81 / 109 | 33 / 41 | 145 / 211 | 69 / 86 |
-| Deep zen, the whole deck afloat | 99 / 122 | 70 / 104 | 215 / 273 | 156 / 199 |
+| The builder drawn again at rest | 6 / 7 | 5 / 7 | 15 / 18 | 11 / 13 |
+| A turn of the wheel over the pool | 46 / 60 | 32 / 40 | 72 / 102 | 71 / 74 |
+| The pointer moving over the deck | 69 / 84 | 35 / 53 | 129 / 197 | 67 / 89 |
+| Deep zen, the whole deck afloat | 96 / 146 | 90 / 95 | 258 / 265 | 139 / 205 |
 
 The builder at rest draws nothing at all: that row is what one frame costs when something asks for it. **Deep zen on a
-3840 by 2160 screen is five or six frames a second**, which is not smooth. Most of it is seventy pictures turned in
-perspective and the shadows under them, and no longer the foil. The most memory held was 238 MB on the smaller screen and 343
-on the larger, 22 and 33 more than before.
+3840 by 2160 screen is five to seven frames a second**, which is not smooth. Most of it is seventy pictures turned in
+perspective and the shadows under them, and no longer the foil. The most memory held was 219 MB on the smaller screen and 324
+on the larger, 7 and 21 more than before.
 
 `cargo build --release --locked -p neue-host --example large`, then `target/release/examples/large`.
 
@@ -56,17 +57,16 @@ on the larger, 22 and 33 more than before.
 
 Two things, both the foil's:
 
-- **The cards kept were thrown away.** A card whose light stands still is kept as it came out and put down again. They were
-  let go of by how often the page had been laid out, and a turn of the wheel lays it out several times between two drawings:
-  the whole deck was shaded again at each. They go by drawings now, at most 64 MB of them. A card on the page is never let go,
-  and one that is cut off or turned is kept as well.
+- **The cards kept were thrown away**, which cost the most and was mended first: a turn of the wheel took 176 ms on this
+  machine. A card is kept as it was drawn while nothing on it moves, but was let go of when the page was laid out three times,
+  painted or not, and one that an edge cuts, as the duel's hands are, was never kept. They go by paintings now, at most 64 MB
+  of them and never one that is on the page, and one that is raised or turned is kept as well.
+  `neue-pages/tests/foil.rs` holds it.
 - **Skia interprets the shader on a processor**, about 400 nanoseconds a pixel, two or three milliseconds a card. `neue-foil`
   is the same arithmetic compiled, some ten times quicker. A graphics chip still runs the shader.
 
 The picture is the same: no colour of the foil is more than 2 of 255 from the shader's, still, leaning or held, which
-`foil.rs` in `neue-pages` holds, and the Kotlin app's own pictures are matched as closely as before. A card cut off by the
-edge of a list can differ by a little more in its artwork: Skia rounds a scaled picture by where on the page it stands, and
-did so between one card and the next already.
+`foil.rs` in `neue-pages` holds, and the Kotlin app's own pictures are matched as closely as before.
 
 ## What is not measured
 

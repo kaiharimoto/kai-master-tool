@@ -375,3 +375,53 @@ fn a_raised_card_is_not_shaded_again_either() {
     assert_eq!(differs(&hands, &chosen, &again), None);
     assert_eq!(hands.app.faces.lights().shaded_anew(), shaded);
 }
+
+/// A pool card whose copies are all in the deck is drawn faded, in a layer of its own that the page does not have yet: kept out
+/// of that layer, it is the same the second time.
+#[test]
+fn a_faded_card_is_the_same_the_second_time() {
+    for density in [1.0, 1.5] {
+        let mut hands = foiled(Form::Desk, (1920, 1080), density);
+        let at = middle(hands.rect(POOL_CARD));
+        let whole = painted(&mut hands);
+        for _ in 0..3 {
+            hands.dispatch(Input::Pressed(at.0, at.1, Button::Secondary, false));
+            hands.dispatch(Input::Released(at.0, at.1, Button::Secondary));
+        }
+        hands.dispatch(Input::Left);
+        hands.wait(1_000);
+        hands.lay_out();
+        let first = painted(&mut hands);
+        assert!(differs(&hands, &whole, &first).is_some(), "it is faded");
+        for _ in 0..2 {
+            let again = painted(&mut hands);
+            assert_eq!(differs(&hands, &first, &again), None, "at {density}");
+        }
+    }
+}
+
+/// The pool turned by a wheel after it was painted, and one turned before it ever was: the same page, though the first has cards
+/// kept from where they stood. Skia rounds a scaled picture by its place, so a few pixels may be a shade off, and no card is
+/// missing.
+#[test]
+fn a_page_scrolled_is_the_page_painted_fresh() {
+    let turned = |seen: bool| {
+        let mut hands = desk();
+        let pool = hands.page.targets("wheel:pool").first().expect("the pool").1;
+        for notches in [1.0, 1.0, -1.0] {
+            if seen {
+                painted(&mut hands);
+            }
+            hands.dispatch(Input::Moved(f32::midpoint(pool[0], pool[2]), pool[3] - 4.0));
+            hands.dispatch(Input::Wheel(Wheel { notches, shift: false, system: WheelSystem::Windows, lines: 3.0 }));
+            hands.dispatch(Input::Left);
+            hands.wait(1_000);
+        }
+        hands.lay_out();
+        painted(&mut hands)
+    };
+    let (kept, fresh) = (turned(true), turned(false));
+    let off = kept.iter().zip(&fresh).map(|(a, b)| a.abs_diff(*b)).filter(|off| *off > 2);
+    let (many, most) = off.fold((0, 0), |(many, most), off| (many + 1, off.max(most)));
+    assert!(most <= 16 && many <= 2_000, "{many} are more than two off, {most} at most");
+}

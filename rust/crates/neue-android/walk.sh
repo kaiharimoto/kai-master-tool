@@ -956,7 +956,8 @@ adb shell run-as "$pkg" cat "$(take_folder)/take.json" > "$out/take.json" 2>/dev
 note "- the take: camera.frames $(taken camera.frames) bytes, audio.wav $(taken audio.wav) bytes; $(tr -d '\n ' < "$out/take.json" | cut -c1-300)"
 if [ "$(taken camera.frames)" -gt 20000 ]; then pass "the camera's pictures are in the take"; else fail "the take has no pictures of the camera"; fi
 if [ "$(taken audio.wav)" -gt 200000 ]; then pass "the microphone's sound is in the take"; else fail "the take has no sound, or too little of eleven seconds"; fi
-if grep -q '"finished": *true' "$out/take.json" && grep -q '"MARK"' "$out/take.json"; then pass "the take is finished, its chapter in it"; else fail "the take is not finished, or has no chapter"; fi
+# A finished take says nothing of it, as Kotlin's writer leaves out what is the default; one that was cut off says false.
+if ! grep -q '"finished": *false' "$out/take.json" && grep -q '"MARK"' "$out/take.json"; then pass "the take is finished, its chapter in it"; else fail "the take is not finished, or has no chapter"; fi
 
 n=$(count NeueTakes)
 tap_name say:Render
@@ -968,7 +969,8 @@ cexpect "$n" NeueTakes 'video [0-9]+ ended: [1-9][0-9]* pictures *$' 600 "the vi
 if wait_named say:Share 30; then pass "the take offers its video"; else fail "no Share on the take"; fi
 shot 37-rendered
 video=$(adb shell run-as "$pkg" ls "$(take_folder)" 2>/dev/null | tr -d '\r' | grep '\.mp4$' | head -1)
-adb exec-out run-as "$pkg" cat "'$(take_folder)/$video'" > "$out/take.mp4" 2>/dev/null
+# Named by the shell on the phone: a name with a space in it does not come through `run-as` in quotes.
+adb exec-out "run-as $pkg sh -c 'cat $(take_folder)/*.mp4'" > "$out/take.mp4" 2>/dev/null
 if [ "$(stat -c %s "$out/take.mp4")" -gt 20000 ] && head -c 12 "$out/take.mp4" | grep -q ftyp; then
   pass "the video is an MP4 of $(stat -c %s "$out/take.mp4") bytes"
 else

@@ -248,7 +248,7 @@ pub fn over(w: &mut Window) -> Acts {
     let engine = acts.clone();
     crews::runs(&mut w.hands.app, |wishes, beat| {
         engine.at(|kept| (kept.wishes, kept.beat) = (Some(wishes), beat));
-        Runs { engine: Arc::new(engine.clone()), sleep: None, swarm: Some(Arc::new(engine.clone())) }
+        Runs { engine: Arc::new(engine.clone()), sleep: None, swarm: Some(Arc::new(engine.clone())), learns: None }
     });
     w.settled();
     acts

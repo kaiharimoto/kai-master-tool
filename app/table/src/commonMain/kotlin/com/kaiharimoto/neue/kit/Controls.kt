@@ -119,11 +119,13 @@ fun Field(
     keyboardType: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
     secret: Boolean = false,
     onImeSearch: (() -> Unit)? = null,
+    /** Whether it holds a key, drawn as dots or, at the person's word, as it is ([KeysShown]). */
+    holdsKey: Boolean = secret,
 ) {
     if (label != null) {
         Column(modifier) {
             Label(label)
-            Field(value, onValueChange, Modifier.fillMaxWidth(), null, placeholder, dense, focusRequester, onFocusChange, onSubmit, textStyle, imeAction, keyboardType, secret, onImeSearch)
+            Field(value, onValueChange, Modifier.fillMaxWidth(), null, placeholder, dense, focusRequester, onFocusChange, onSubmit, textStyle, imeAction, keyboardType, secret, onImeSearch, holdsKey)
         }
         return
     }
@@ -156,7 +158,7 @@ fun Field(
     val latest by rememberUpdatedState(value)
     val lineHeight = if (dense) NuGrid.line else if (LocalTouchFirst.current) 48.dp else 28.dp
     Box(
-        modifier
+        (if (holdsKey) modifier.holdsKey(value) else modifier)
             .heightIn(min = lineHeight)
             // Three clicks select everything (kai, 1.0.14: "so I can delete it and search
             // for the next card"). Counted on the way down and never consumed, so the

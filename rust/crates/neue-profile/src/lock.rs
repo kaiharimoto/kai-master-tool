@@ -53,7 +53,7 @@ pub fn take(path: &Path, wait: Duration) -> io::Result<Option<Hold>> {
 }
 
 /// Whether the lock was taken; not, when another process has it.
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "emscripten")))]
 fn locked(file: &File) -> io::Result<bool> {
     use rustix::fs::{FlockOperation, fcntl_lock};
     use rustix::io::Errno;
@@ -65,8 +65,8 @@ fn locked(file: &File) -> io::Result<bool> {
     }
 }
 
-/// Whether the lock was taken; not, when another process has it.
-#[cfg(not(unix))]
+/// Whether the lock was taken; not, when another process has it. The Lounge's page, a browser's, holds no folder.
+#[cfg(any(not(unix), target_os = "emscripten"))]
 fn locked(file: &File) -> io::Result<bool> {
     match file.try_lock() {
         Ok(()) => Ok(true),

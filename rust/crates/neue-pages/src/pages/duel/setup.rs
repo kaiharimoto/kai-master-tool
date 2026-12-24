@@ -1,5 +1,6 @@
 //! Who sits where, with which deck (`SetupDialog`, `testHand`, `seatNames`): the builder's, any in the library or, for the
-//! second seat, no one; or a table over the network ([`super::online`]). The Lounge and Ai against Ai are not here yet.
+//! second seat, no one; or a table over the network ([`super::online`]). The Lounge's own dialog is
+//! opened from here. Ai against Ai is not here yet.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -132,6 +133,9 @@ pub(super) struct Setup {
 
 /// Opens it, once.
 pub(super) fn open(app: &mut App) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let titled = |d: &dyn Dialog| d.title(app) == TITLE;
     if app.top_dialog().is_some_and(titled) {
         return;
@@ -346,6 +350,9 @@ impl Dialog for Setup {
         } else if let Some(i) = name.strip_prefix(PLACE).and_then(|i| i.parse::<usize>().ok()) {
             if i <= JOIN {
                 self.place = i;
+            } else if crate::lounge::center::available(app) {
+                crate::lounge::desk::open(app);
+                return After::Closes;
             } else {
                 app.missing(&format!("\u{201c}{}\u{201d}", WHERE[i]));
             }

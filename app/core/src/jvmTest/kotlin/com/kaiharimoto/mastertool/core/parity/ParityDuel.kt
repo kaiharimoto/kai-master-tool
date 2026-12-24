@@ -764,6 +764,10 @@ internal object ParityDuel {
             val (label, start) = starts[(seed % starts.size).toInt()]
             add(rulesCase("walk $seed from $label", start, walk(start.state, seed, 40)))
         }
+        addAll(ParityStir.made("duel-rules-walk", 4) { i, _ ->
+            val (label, start) = starts[i / 4 % starts.size]
+            listOf(rulesCase("a long walk by a stir $i from $label", start, walk(start.state, 10_000L + i, 160)))
+        })
     }
 
     fun walk(start: DuelState, seed: Long, n: Int): List<Pair<DuelAction, Int?>> {
