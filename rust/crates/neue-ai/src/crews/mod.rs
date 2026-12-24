@@ -1,8 +1,20 @@
-//! What the crews keep on this device (`neue/ai/crew`), read and changed without one running: the schedules a desk said yes to
-//! ([`schedules`]) and the writes that wait for the person's Keep ([`reviews`]). The crews' own runs are R6.7d's.
+//! Ai's crews (`neue/ai/crew`): agents a conversation starts to work at once. An engine at work ([`hosted`]), every crew of the
+//! app's ([`running`], [`asked`]), one agent of one ([`agent`]), the crews' tools ([`tools`]), an Ai vs Ai seat as a task
+//! ([`seat`]), the questions that wait for the person ([`tray`]); and what is kept of them on this device: the schedules a desk
+//! said yes to ([`schedules`]), the writes that wait for the person's Keep ([`reviews`]) and what was read from outside
+//! ([`outside`]).
 
+pub mod agent;
+pub mod asked;
+pub mod hosted;
+pub mod keeper;
+pub mod outside;
 pub mod reviews;
+pub mod running;
 pub mod schedules;
+pub mod seat;
+pub mod tools;
+pub mod tray;
 
 /// A random UUID's shape (`UUID.randomUUID()`), of the system's own random numbers.
 ///

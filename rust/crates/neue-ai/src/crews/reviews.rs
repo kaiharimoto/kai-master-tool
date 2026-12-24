@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use neue_core::ai::crew::crew_review::{self as core, BOOK, CrewWrite, KEPT, MEMORY, PLAYBOOK, UNDONE};
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
+use super::outside::Outside;
 use crate::remote::Files;
 
 const DECIDED: &str = "That write is decided already.";
@@ -28,6 +29,7 @@ pub trait Follows: Send + Sync {
 pub struct Reviews {
     files: Arc<dyn Files>,
     turn: Mutex<()>,
+    outside: Outside,
 }
 
 impl std::fmt::Debug for Reviews {
@@ -40,11 +42,28 @@ impl Reviews {
     /// Those kept in `files`.
     #[must_use]
     pub fn new(files: Arc<dyn Files>) -> Self {
-        Self { files, turn: Mutex::new(()) }
+        Self { outside: Outside::new(files.clone()), files, turn: Mutex::new(()) }
     }
 
     fn turn(&self) -> MutexGuard<'_, ()> {
         self.turn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What each task read from outside the app.
+    #[must_use]
+    pub fn outside(&self) -> &Outside {
+        &self.outside
+    }
+
+    /// `settle(conversation)`: its next crew begins: what still waits is kept as it stands, and said so.
+    pub fn settle(&self, conversation: &str) {
+        let _turn = self.turn();
+        let all = self.of(conversation);
+        if all.iter().any(CrewWrite::pending)
+            && let Ok(text) = core::write(&core::settle(&all))
+        {
+            let _ = self.files.write(&core::path(conversation), Some(&text));
+        }
     }
 
     /// `of(conversation)`.

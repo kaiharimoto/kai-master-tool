@@ -34,6 +34,13 @@ pub trait Files: Send + Sync {
 
     /// The names in a folder.
     fn list(&self, folder: &str) -> Vec<String>;
+
+    /// `deleteRecursively()`: a folder and all in it gone, as far as it can be.
+    fn remove_folder(&self, folder: &str) {
+        for name in self.list(folder) {
+            let _ = self.write(&format!("{folder}/{name}"), None);
+        }
+    }
 }
 
 /// `PhoneRemote.SYNCED_MOST`: the most a synced file may hold before it is read: a sealed feed at its largest, with room.

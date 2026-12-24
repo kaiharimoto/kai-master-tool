@@ -120,3 +120,19 @@ A cloud worker ported what was left of Ai's harness that needs no page, no socke
   `is_error` or a cost that is a list or an object is lost (`cli/Cli.kt`, `ClaudeStream.line`); a decklist's row with a count
   past an Int throws (`eval/Eval.kt`, `decklist`); on a line longer than a window the Library may take a word's middle for
   its start, and misses words that stand in separate pieces (`library/LibrarySearch.kt`, `walkOne`).
+
+# R6.7d, crews, schedules and Heavy Swarm, running (`docs/harness/briefs/r67d.md`)
+
+- **In hand**, one commit a piece in the brief's order. Everything is in `rust/crates/neue-ai/src/crews/`.
+- Done: **a crew's agents.** `hosted.rs` hosts one engine (a thread a task, one clock thread that sleeps until something is
+  due, nothing while nothing runs). `running.rs` and `asked.rs` are `Crews`; what they ask of the app is the trait
+  `running::App`. `agent.rs` is one agent's run, `tools.rs` the crew's tools, `seat.rs` an Ai vs Ai seat, `tray.rs` the
+  Questions tray, `outside.rs` what each task read from outside, `keeper.rs` the one thread every file is written on.
+  Tests: `hosted.rs`, `crews.rs` (`CrewsTest` by name, and the app cut off after every line of a log), `crew_seat.rs`.
+  - A plan's command-line app gets a tool server of its own (`mcp_desk::own`) that answers through the same `Answers`.
+  - `AgentLoop::together`'s calls are handed over as one (`ToolRunner::run_together`), and an agent's reads run at once.
+  - Written against `neue-pages/src/tools/crews.rs` of `rust-work/r67c`: its seam `Crews` is answered by `Crews` here once
+    both are on the line (`profile_of`, `before_root_tool`, `claims_of`, `ask`, `reviews().outside()`).
+- As in Kotlin: a log cut off in the middle of a line gets its next entry on that half line, and loses it.
+- Left of this slice: the profile's budget at the root in `talk.rs`, the reviews' recording, schedules, carrying on, Sleep,
+  Heavy Swarm; `remote::standing::Runs` answered in place of `NoneRuns`; `ProviderMixTest`.

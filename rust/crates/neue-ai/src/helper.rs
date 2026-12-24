@@ -108,7 +108,7 @@ impl ToolRunner for Looking<'_> {
 }
 
 /// A model that is not asked once it was stopped, as in the wait before another try.
-struct Unstopped<'a>(&'a mut dyn ModelBackend, &'a Stop);
+pub(crate) struct Unstopped<'a>(pub &'a mut dyn ModelBackend, pub &'a Stop);
 
 impl ModelBackend for Unstopped<'_> {
     fn runs_own_loop(&self) -> bool {
