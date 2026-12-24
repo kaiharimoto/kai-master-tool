@@ -2,6 +2,8 @@
 //! against an edit, a sync cut off, a clock an hour out, a device an older version, and a device that lost its library. Once
 //! both have synced twice they hold the same, and nothing either wrote is gone but by a rule of `docs/SYNC.md`.
 
+mod over_the_switch;
+
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;

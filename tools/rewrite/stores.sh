@@ -5,15 +5,29 @@
 #   tools/rewrite/stores.sh <folder>    <folder>/home as Kotlin wrote it, <folder>/back as the Rust app left it, and
 #                                       <folder>/back.said.tsv: what became of each store, a line each
 #   tools/rewrite/stores.sh --home <folder>    the first step alone: a made-up Kotlin folder at <folder>/home, for an installer
+#   tools/rewrite/stores.sh --sync <folder>    a made-up desk and a tablet sync in Kotlin, the Rust app goes on with the desk, and
+#                                       Kotlin syncs the tablet again and then the desk, put back
 #
 # Everything in it is made up. Nobody's own folder is ever read. No Android SDK is needed (tools/rewrite/neue-tests.sh).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 only=no
+sync=no
 if [ "${1:-}" = "--home" ]; then only=yes; shift; fi
-[ $# = 1 ] || { sed -n '2,10p' "$0"; exit 2; }
+if [ "${1:-}" = "--sync" ]; then sync=yes; shift; fi
+[ $# = 1 ] || { sed -n '2,12p' "$0"; exit 2; }
 mkdir -p "$1"
 at="$(cd "$1" && pwd)"
+
+if [ $sync = yes ]; then
+    [ -z "$(ls -A "$at")" ] || { echo "stores: $at is not empty" >&2; exit 1; }
+    export NEUE_STORES_SYNC="$at"
+    "$root/tools/rewrite/neue-tests.sh" '*SyncedStoresTest.aDeskAndATabletSyncBeforeTheSwitch'
+    (cd "$root/rust" && cargo test -p neue-pages --lib over_the_switch)
+    "$root/tools/rewrite/neue-tests.sh" '*SyncedStoresTest.theTabletAndTheDeskSyncAfterTheSwitch'
+    echo "stores: the desk and the tablet hold the same, before the switch, after it and on the way back"
+    exit 0
+fi
 [ ! -e "$at/home" ] && [ ! -e "$at/back" ] || { echo "stores: $at holds a round already" >&2; exit 1; }
 
 export NEUE_STORES_HOME="$at/home"

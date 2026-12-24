@@ -16,7 +16,7 @@ mod window;
 pub use centre::*;
 
 use neue_core::sync::own_place::OwnPlace;
-use neue_core::sync::sync::{SyncError, SyncReport, SyncStore};
+use neue_core::sync::sync::{SyncError, SyncReport, SyncState, SyncStore};
 use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
 use neue_profile::DataRoot;
 
@@ -72,17 +72,28 @@ fn run(
     let place = OwnPlace::met(place)?;
     let mark = window.mark()?;
     let state = memory::read(who.root, at, &mark);
+    agreed(&place, (at, &mark, &state), who, window, known, items)
+}
+
+/// The sync itself, with a place that may be met: from `state`, agreed there by the library marked `mark`.
+fn agreed(
+    place: &dyn SyncStore,
+    (at, mark, state): (&str, &str, &SyncState),
+    who: &Who<'_>,
+    window: &dyn Window,
+    known: Option<&mut ManifestCache>,
+    items: &Items<'_>,
+) -> Result<SyncReport, SyncError> {
     let clock = || (who.clock)();
-    let engine =
-        SyncEngine { store: &place, local: items, device: &state.device, device_name: who.name, clock: &clock };
-    let (next, report) = engine.run(&state, known)?;
+    let engine = SyncEngine { store: place, local: items, device: &state.device, device_name: who.name, clock: &clock };
+    let (next, report) = engine.run(state, known)?;
     items.shelf.borrow_mut().save()?;
     items.seen.borrow_mut().save();
     // The time alone is no reason to write it all again.
     if next.items != state.items || state.last_sync == 0 {
         let again = crate::library::new_id();
         memory::write(who.root, &next, at, &again).map_err(SyncError::Said)?;
-        window.mark_again(&mark, &again)?;
+        window.mark_again(mark, &again)?;
     }
     Ok(report)
 }

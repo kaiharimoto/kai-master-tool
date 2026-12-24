@@ -93,6 +93,25 @@ they are left as they are, and every change lasts only while it is open. Kotlin 
 them instead. It cannot happen on the day of the switch if the Rust app knows every setting of the last Kotlin release, so the
 last Kotlin release before it must not add one.
 
+### A sync that goes on over the switch
+
+`tools/rewrite/stores.sh --sync <folder>`, 24 December 2026, made-up data. A desk with one of every store and a tablet synced in a
+folder with the Kotlin app. The Rust app opened the desk's folder, synced, added a card, deleted a deck, added a line to a note
+the tablet had written, and synced again. Then Kotlin synced the tablet, and the desk with Kotlin put back on it.
+
+- The desk took what the tablet had sent. It sent nothing of its own but the letter to its paired phone.
+- The tablet got the three changes and no other. Its own deck and note stayed.
+- Kotlin, put back on the desk, had nothing to take, to merge or to choose between.
+
+**The app cannot do this yet, and must not.** The preview refuses a place a Kotlin app has used, and the test holds that too:
+not a byte there changed. What follows the refusal was run past it, inside the crate. So the switch owes two things:
+
+1. **The wall taken away** (`neue_core::sync::own_place`), as [R8](../rust/R8.md#the-last-kotlin-release) says.
+2. **Kotlin's own agreement taken over at the first start**, with the library it was made for. Today `sync/memory.rs` passes over a
+   state whose device does not begin with `rs-`, and one with no `sync/library.txt` beside it. With the wall gone and this left out,
+   the desk comes back as a new device: the old one stays in every list, and a deck deleted on it since its last sync comes back.
+   It must be taken over only where `sync/place.txt` is not empty and `sync/aside.txt` names every library set aside.
+
 ### What was only opened over
 
 The other 107 were found as they were, which shows that opening the app harms none of them. It does not show that the Rust app
@@ -108,12 +127,11 @@ Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes
 | `ai/images/*/` | Attaches a second picture; the first is still the one its turn names |
 | `ai/traces/*.jsonl` | The same run adds its lines after those there, and none is rewritten |
 | `ai/predictions.json`, by a duel's end | A duel ends and the chance given on it is scored, the others left |
-| `sync/state.json`, `place.txt` | Syncs twice with a made-up folder Kotlin synced with: nothing is sent or deleted that did not change |
-| The synced folder itself | Kotlin syncs after the Rust app, with a deck changed on each side: both changes are kept |
+| `sync/state.json`, `place.txt`, the synced folder | **Done**, as above |
 | `sync/seen.json` | A file another version wrote is read as seen, and asked about once |
 | `site/site.json` | The guide's words change and the page is put up again on a stand-in for GitHub, to the same repository and file |
 | `ai/guides/*.suggestions.json` | A suggestion added, one withdrawn; the answers and comments under the others stay |
-| `guide-art/*.zip` | A cover of the person's replaced, the rest of the pack kept |
+| `guide-art/*.zip` | Nothing: a pack is named by its content, so a new cover is a new file and none is written over |
 
 **Second: what a deck has been taught**
 
