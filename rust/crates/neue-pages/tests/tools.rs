@@ -31,7 +31,7 @@ use neue_pages::library::{self, day};
 use neue_pages::prep::Prep;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
-use neue_pages::tools::crews::{Agent, Before, Crews, NoCrews, Read, Waits, Wrote};
+use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
 use neue_pages::tools::{Caller, Host, Law, Operator, Study, read_by};
 use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
@@ -139,7 +139,10 @@ impl Crews for Reviewed {
         let said = serde_json::to_string(&self.outside).expect("JSON");
         self.folder.write(&format!("{dir}/outside.json"), said.as_bytes()).expect("written");
     }
-    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before) {}
+    fn outside_of(&self, _: &App, _: &str, task: &str) -> Vec<String> {
+        self.outside.get(task).cloned().unwrap_or_default()
+    }
+    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before, _: Option<&BookWrite>) {}
 }
 
 /// Nothing is the person's alone.

@@ -3,7 +3,8 @@
 //!
 //! Parity lane: `sync-cloud`.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 
 use super::http::{Answer, Http, Request, path_part, url_decode};
 use super::sync::{BLOBS, DEVICES, SyncError, SyncStore};
@@ -14,7 +15,7 @@ use crate::ydk::deck_exports::base64;
 /// `WebDavStore.ROOT`: the app's folder.
 pub const ROOT: &str = "NeueMasterTool";
 
-const PROPFIND: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>"#;
+const PROPFIND: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>"#;
 
 /// `WebDavStore.PRESETS`: where the common services keep theirs, for the address field's hints.
 pub const PRESETS: &[(&str, &str)] = &[
@@ -32,6 +33,8 @@ pub struct WebDavStore<'a> {
     auth: String,
     label: String,
     made: Cell<bool>,
+    /// How long each file was as it was last listed, by its folder.
+    lengths: RefCell<HashMap<String, HashMap<String, i64>>>,
 }
 
 impl<'a> WebDavStore<'a> {
@@ -44,6 +47,7 @@ impl<'a> WebDavStore<'a> {
             auth: format!("Basic {}", base64(format!("{user}:{password}").as_bytes())),
             label: label.to_string(),
             made: Cell::new(false),
+            lengths: RefCell::default(),
         }
     }
 
@@ -124,15 +128,31 @@ impl SyncStore for WebDavStore<'_> {
         check(&r, "list the folder")?;
         let own = path(&url)?;
         let href = Regex::new("<(?:[A-Za-z0-9]+:)?href>([^<]+)</(?:[A-Za-z0-9]+:)?href>", false);
-        let mut out = Vec::new();
-        for found in href.find_all(&r.text()) {
+        let length = Regex::new(r"<(?:[A-Za-z0-9]+:)?getcontentlength[^>]*>\s*([0-9]+)\s*</", false);
+        let said = r.text();
+        let hrefs = href.find_all(&said);
+        let mut out: Vec<String> = Vec::new();
+        let mut long: HashMap<String, i64> = HashMap::new();
+        for (i, found) in hrefs.iter().enumerate() {
             let of = path(kotlin::trim(found.group(1)))?;
-            if of.trim_end_matches('/') != own.trim_end_matches('/') && !of.ends_with('/') {
-                out.push(of.rsplit('/').next().unwrap_or(&of).to_string());
+            let name = of.rsplit('/').next().unwrap_or(&of);
+            if of.trim_end_matches('/') == own.trim_end_matches('/') || name.is_empty() {
+                continue;
+            }
+            out.push(name.to_string());
+            // What is said of a file stands between its address and the next one's.
+            let till = hrefs.get(i + 1).map_or(said.len(), |next| next.start);
+            let about = &said[found.start + found.value().len()..till];
+            if let Some(n) = length.find(about).and_then(|m| m.group(1).parse().ok()) {
+                long.insert(name.to_string(), n);
             }
         }
-        out.retain(|name| !name.is_empty());
+        self.lengths.borrow_mut().insert(folder.trim_matches('/').to_string(), long);
         Ok(out)
+    }
+
+    fn lengths(&self, folder: &str) -> Option<HashMap<String, i64>> {
+        self.lengths.borrow().get(folder.trim_matches('/')).cloned()
     }
 
     fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {

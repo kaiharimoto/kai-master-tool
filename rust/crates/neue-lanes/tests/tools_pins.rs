@@ -14,18 +14,18 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "5b17f0ed53de67d1b6995961c5eb2591ab303b2e5fed3378e58010ef72456fe8"),
+    ("tools (policy, mod)", "AiHost.kt", "c9fb596ed9641aeb26638028d979b05e4ef91b39204727cefda5dbca258639c4"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "e83c2e6edc3a8e2f78bc673b4e2ecc3a1facdfb8cd2ccabec686fcdb91695f72",
+        "b5722280dd42b6dd28de7e41c5e186194c0cb0bcdfc65273301920011e5133a0",
     ),
     ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
     ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
     (
         "tools::memory, tools::guide",
         "AiMemoryTools.kt",
-        "d2a353ae47761878d5eeff0f724f17e407a0609c3e7b9e210eef7d66e6ad38a9",
+        "1feeb1f2c562f250f5703a7c2934670a825d99ad47dc7f353c56a7a53776e9a7",
     ),
     ("tools::files", "AiFiles.kt", "bc2052ec638fb2a5a8f986088540d6367ae34084f35cfd4614610b72908f8d03"),
     (
@@ -85,7 +85,7 @@ fn sum(file: &str) -> String {
             || line.starts_with("/*")
             || line.starts_with('*'))
     };
-    let lines: Vec<&str> = source.lines().map(str::trim).filter(code).collect();
+    let lines: Vec<&str> = source.lines().map(neue_core::kotlin::trim).filter(code).collect();
     sha256_hex(lines.join("\n").as_bytes())
 }
 

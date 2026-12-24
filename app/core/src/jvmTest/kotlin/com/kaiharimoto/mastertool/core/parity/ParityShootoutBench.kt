@@ -810,7 +810,8 @@ internal object ParityShootoutBench {
         val how: List<(SyntheticDeck, Long) -> SimJudge> = listOf({ w, s -> SimJudge(w, s) }, { w, s -> SimJudge(w, s, 0.2, 0.1, 0.4, 0.9, 0.5, 20, 0.6, mapOf(0 to 1.5, 9 to -1.0), 0) })
         val asked = listOf(
             Asked(1, 24, 8, PickerSettings(), how[0], 0), Asked(2, 18, 5, PickerSettings(plainShare = 0.1, repeatShare = 0.3, repeatAge = 3, compareShare = 0.4, handCandidates = 30, compareCandidates = 25, climb = 2, pairWeight = 0.5, winRateWeight = 1.0, targetPool = 60, skipCertainty = 0.5, skipSd = 1.2, balanceSlack = 0), how[1], 1),
-            Asked(3, 30, 10, Study.PLAIN, how[1], 1), Asked(4, 16, 4, PickerSettings(plainShare = 0.0, repeatShare = 0.0, compareShare = 1.0, climb = 0, targetPool = 60), how[0], 0), Asked(6, 8, 8, PickerSettings(plainShare = 0.0, repeatShare = 0.0, pairWeight = 0.0, winRateWeight = 0.0), how[0], 0),
+            Asked(3, 30, 10, Study.PLAIN, how[1], 1), // Twelve hands: the fourteenth is two hands worth the same, whose order is a last digit's.
+            Asked(4, 12, 4, PickerSettings(plainShare = 0.0, repeatShare = 0.0, compareShare = 1.0, climb = 0, targetPool = 60), how[0], 0), Asked(6, 8, 8, PickerSettings(plainShare = 0.0, repeatShare = 0.0, pairWeight = 0.0, winRateWeight = 0.0), how[0], 0),
             // Hands passed over as near certain, rated and compared.
             Asked(8, 6, 6, PickerSettings(plainShare = 0.0, repeatShare = 0.0, handCandidates = 12, climb = 0, targetPool = 60, skipCertainty = 0.42, skipSd = 9.0), how[0], 0), Asked(9, 6, 6, PickerSettings(plainShare = 0.0, repeatShare = 0.0, compareShare = 1.0, compareCandidates = 20, climb = 0, targetPool = 60, skipCertainty = 0.3, skipSd = 9.0), how[0], 0), Asked(5, 14, 7, PickerSettings(plainShare = 0.0, repeatShare = 0.0, compareCandidates = 0, handCandidates = 12, pinned = Stratum.G1_SECOND), how[0], 0),
         )

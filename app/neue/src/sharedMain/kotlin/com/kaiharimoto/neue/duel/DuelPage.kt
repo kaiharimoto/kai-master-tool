@@ -296,7 +296,7 @@ internal fun RowScope.DuelBarItems(h: NeueHolders, narrow: Boolean, phone: Boole
                 }
             }
             if (online) Words(
-                if (duels.network is LoungeTableNet) "Lounge · ${duels.peer.orEmpty()}" else "Online · ${duels.peer ?: "waiting"}",
+                if (duels.network is LoungeTableNet) "Lounge · ${duels.peer.orEmpty()}" else netWords(duels),
                 // On a phone the words give way, never Undo, Redo or the log after them.
                 if (phone) Modifier.weight(1f, fill = false) else Modifier, maxLines = 1,
             )
@@ -304,7 +304,7 @@ internal fun RowScope.DuelBarItems(h: NeueHolders, narrow: Boolean, phone: Boole
             if (!phone && duels.network is LoungeTableNet) h.lounge.client?.let { LoungeAiHears(it) }
             // Space where a rule stood (NEUE-UI §6.13); the verbs in words (07-duel: "Undo  Redo  Log  Full screen").
             Space(width = 16.dp)
-            Action(if (online) "Ask to take back" else "Undo", { duels.undo() }, enabled = !duels.spectating && (game.canUndoMove || online || duels.held != null), reason = if (duels.spectating) "Ai vs Ai is on the table" else "Nothing to take back")
+            Action(if (online) "Ask to take back" else "Undo", { duels.undo() }, enabled = !duels.spectating && !duels.network.left && (game.canUndoMove || online || duels.held != null), reason = if (duels.spectating) "Ai vs Ai is on the table" else if (duels.network.left) "This table was left" else "Nothing to take back")
             if (!online) Action("Redo", { duels.redo() }, enabled = !duels.spectating && game.canRedo, reason = if (duels.spectating) "Ai vs Ai is on the table" else "Nothing to put back")
             if (phone) {
                 Box(Modifier.weight(1f))
@@ -370,6 +370,12 @@ private fun SpotlightOpener(duels: Duels, modifier: Modifier, short: Boolean) {
         Words(if (short) "Type a command" else "Type a command · s h2 m3 · a m3 om1 · hand", Modifier.weight(1f), quiet = true, maxLines = 1)
         Keys("/")
     }
+}
+
+/** Who the networked table is with, and whether they are there. */
+private fun netWords(duels: Duels): String {
+    val peer = duels.peer ?: return "Online · waiting"
+    return if (duels.network.left) "You left · $peer" else if (!duels.network.linked) "$peer left" else "Online · $peer"
 }
 
 /** The Table menu: the switches that change how the table is shown, not what is on it. */
@@ -449,7 +455,7 @@ private fun tableMenu(h: NeueHolders, phone: Boolean = false): List<MenuEntry> {
         })
         // The way out of a duel (kai, after 1.1.49): the other seat wins. Typed, `concede`.
         if (duels.canConcede) add(MenuEntry("Concede the duel", hint = "/concede", separatorBefore = true, danger = true) { duels.run("concede") })
-        if (online) add(MenuEntry("Leave the table", separatorBefore = !h.lounge.available, danger = true) { duels.leave() })
+        if (online && duels.network.canLeave) add(MenuEntry("Leave the table", separatorBefore = !h.lounge.available, danger = true) { duels.leave() })
     }
 }
 
@@ -526,7 +532,7 @@ private fun SetupDialog(h: NeueHolders, duels: Duels) {
     var me by remember { mutableStateOf(seatNames(h)[0]) }
     var them by remember { mutableStateOf(seatNames(h)[1]) }
     val solo = theirs === nobody || theirs.id == "-"
-    var where by remember { mutableStateOf(if (duels.role == Duels.NetRole.HOST) "host" else if (duels.role == Duels.NetRole.GUEST) "join" else "here") }
+    var where by remember { mutableStateOf(if (duels.network.left) "here" else if (duels.role == Duels.NetRole.HOST) "host" else if (duels.role == Duels.NetRole.GUEST) "join" else "here") }
     val seat = { SeatSetup(me, mine.deck.main.map { it.value }, mine.deck.extra.map { it.value }, mine.id, mine.name) }
     NuDialog(
         "New duel",

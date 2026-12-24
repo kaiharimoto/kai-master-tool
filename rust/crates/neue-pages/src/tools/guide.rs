@@ -47,6 +47,11 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     let (Some(id), name) = about(desk) else {
         return no("Save the deck first: the guide belongs to a saved deck.");
     };
+    if desk.book.as_ref().is_some_and(|book| book.deck != id) {
+        return no(
+            "Another deck was opened meanwhile: nothing is written. Say which deck's guide this is for, and try again.",
+        );
+    }
     let app = &*desk.app;
     let action = tool_spec::string(i, "action").unwrap_or_default();
     let path = guide_book::path(&id);
@@ -136,7 +141,11 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
         } else {
             GuideBook { notes_hash: notes_hash.clone(), ..result.book.clone() }
         };
-        files::write(app, &path, &guide_book::write(&saved).map_err(|why| why.what)?)?;
+        let after = guide_book::write(&saved).map_err(|why| why.what)?;
+        files::write(app, &path, &after)?;
+        if let Some(kept) = desk.book.as_mut() {
+            (kept.before, kept.after) = (text, Some(after));
+        }
     }
     // The person's own marks in the reader: with the outline all of them, with a chapter that chapter's.
     let marks = |chapter: Option<&str>| {

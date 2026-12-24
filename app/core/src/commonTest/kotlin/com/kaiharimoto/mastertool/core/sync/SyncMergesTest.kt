@@ -66,6 +66,31 @@ class SyncMergesTest {
     private fun book(next: Int, vararg p: Play) = PlaybookCodec.write(Playbook("deck", p.toList(), next)).encodeToByteArray()
     private fun read(b: ByteArray?) = PlaybookCodec.read(assertNotNull(b).decodeToString(), "deck")!!
 
+    private fun sent(to: Map<String, String>, vararg p: Play) = PlaybookCodec.write(Playbook("deck", p.toList(), 9, to)).encodeToByteArray()
+
+    @Test
+    fun aMergeUndoneOnOneDeviceStaysUndone() {
+        val (one, two, new) = listOf(play("p-1", "One", 1), play("p-2", "Two", 1), play("p-3", "New", 5))
+        val base = sent(mapOf("p-2" to "p-1"), one)
+        val undone = sent(emptyMap(), one, two)
+        val other = sent(mapOf("p-2" to "p-1"), one, new)
+        for ((a, b) in listOf(undone to other, other to undone)) read(SyncMerges.playbook(base, a, b)).let {
+            assertEquals(setOf("p-1", "p-2", "p-3"), it.entries.map { e -> e.id }.toSet())
+            assertEquals(emptyMap(), it.forwards)
+        }
+    }
+
+    @Test
+    fun twoEntriesMergedEachIntoTheOtherLeaveOne() {
+        val (one, two) = listOf(play("p-1", "One", 1), play("p-2", "Two", 1))
+        val into = sent(mapOf("p-2" to "p-1"), one)
+        val other = sent(mapOf("p-1" to "p-2"), two)
+        for ((a, b) in listOf(into to other, other to into)) read(SyncMerges.playbook(book(3, one, two), a, b)).let {
+            assertEquals(listOf("p-1"), it.entries.map { e -> e.id })
+            assertEquals(mapOf("p-2" to "p-1"), it.forwards)
+        }
+    }
+
     @Test
     fun aPlaybookKeepsWhatEachDeviceWroteAndDropsWhatEitherRemoved() {
         val base = book(3, play("p-1", "Old", 1), play("p-2", "Keep", 1))

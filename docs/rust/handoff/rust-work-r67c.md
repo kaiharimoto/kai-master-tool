@@ -48,6 +48,8 @@
   name on their page, which is how the site writes that address.
 - What `:core` has and no lane asks is beside the tool that reads it, pinned whole (`tools/odds.rs`, `tools/past.rs`,
   `tournaments.rs`), and held by the calls.
+- Once a crew's task read outside the app, what can neither wait for a Keep nor be taken back is refused it (`ReviewTargets`, from the
+  lead's branch); `reader_guide` leaves what it wrote for the review (`BookWrite`).
 - `library::delete` now takes everything Ai learned with a deck, by the button too, from `DeckLearning`'s one list.
 
 **Faults in Kotlin found on the way**

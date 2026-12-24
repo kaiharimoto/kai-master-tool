@@ -48,6 +48,21 @@ interface TableNet {
      */
     val watchSight: Set<Int> get() = setOf(0, 1)
 
+    /** The duel on the table was played over a network and that table was left: it stays as this seat saw it, and no move is made. */
+    val left: Boolean get() = false
+
+    /** Whether there is a table to leave: not one that was left, unless another is open and waits for someone. */
+    val canLeave: Boolean get() = !left
+
+    /** Whether the other player's device is there. */
+    val linked: Boolean get() = true
+
+    /** Another duel was put on the table by this player. */
+    fun dealt() = Unit
+
+    /** The duel on the table was read from its file. */
+    fun readBack() = Unit
+
     /** Where the person's drag acts as another seat than the card's: a guest. */
     fun dragActor(): Int?
 

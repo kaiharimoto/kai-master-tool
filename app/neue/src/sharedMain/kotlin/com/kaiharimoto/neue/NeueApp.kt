@@ -55,6 +55,7 @@ import com.kaiharimoto.mastertool.core.motion.Tilt
 import com.kaiharimoto.mastertool.core.offline.Offline
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.update.DesktopOs
+import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
 import com.kaiharimoto.neue.ai.AiPanel
 import com.kaiharimoto.neue.ai.AiSetupScreen
 import com.kaiharimoto.neue.ai.ContextPanel
@@ -651,7 +652,7 @@ private fun ShellIn(h: NeueHolders) {
                                     // The builder is never left empty while the library has a deck to open.
                                     if (state.deckId == id) {
                                         val next = StartingDeck.pick(h.deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId)
-                                        if (next != null) state.load(next) else state.newDeck()
+                                        if (next != null) state.load(next, KeepFirst.NEVER) else state.newDeck(KeepFirst.NEVER)
                                     }
                                     h.decksReload++
                                 }

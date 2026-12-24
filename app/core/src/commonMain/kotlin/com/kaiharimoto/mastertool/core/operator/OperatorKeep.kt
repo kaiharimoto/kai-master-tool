@@ -96,6 +96,7 @@ object OperatorKeep {
                 }
                 Verdict(true, proofs = proofs)
             }
+            CrewWrite.BOOK -> no(sources, "it writes chapters of the guide book: prose has nothing a check attaches to")
             else -> no(sources, "it writes ${w.resource} whole: nothing a check attaches to")
         }
     }

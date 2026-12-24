@@ -1,5 +1,6 @@
 //! R7.2b's lanes, the field from tournament results, in the shapes `ParityField.kt` wrote Kotlin's answers: `field-lists`,
-//! `field-store` and `field-strategies`; and R7.4b's `strategy-ratios`. A double is its raw bits in hexadecimal.
+//! `field-store` and `field-strategies`; and R7.4b's `strategy-ratios`. A double is its raw bits in hexadecimal, and one that
+//! a logarithm or a power had a part in is held within [`NEAR`].
 
 use neue_core::ai::meta::field_builder;
 use neue_core::ai::meta::field_legality;
@@ -12,9 +13,13 @@ use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::remote::player_pages::{self, PlayerCareer, PlayerResult, TournamentPlayer};
 use neue_core::remote::tournament_decks::{self, DeckFormat, TournamentDeck};
 use neue_core::search::card_index::CardIndex;
+use neue_parity::{Within, near};
 use serde_json::{Value, json};
 
 use crate::input::{field, flag, text};
+
+/// The tolerance of every number weighed by a list's result: R4's.
+const NEAR: Within = Within { relative: 1e-9, absolute: 1e-12 };
 
 fn list<'a>(input: &'a Value, key: &str) -> &'a [Value] {
     field(input, key).as_array().unwrap_or_else(|| panic!("{key:?} is not a list: {input}"))
@@ -106,7 +111,7 @@ pub fn field_lists(input: &Value) -> Value {
         "days" => each(&|s| json!(tournament_decks::event_day(s))),
         "ages" => each(&|s| json!(tournament_decks::days_ago(s).to_string())),
         "places" => each(&|s| json!(bits(tournament_decks::placement_weight(s.expect("a place"))))),
-        "sizes" => each(&|s| json!(bits(tournament_decks::size_weight(s.map(|n| n.parse().expect("a number")))))),
+        "sizes" => each(&|s| near(tournament_decks::size_weight(s.map(|n| n.parse().expect("a number"))), NEAR)),
         other => panic!("no op {other:?}"),
     }
 }
@@ -186,11 +191,11 @@ pub(crate) fn pool() -> Vec<Card> {
 }
 
 fn copies(of: &[CardCopies]) -> Value {
-    of.iter().map(|c| json!(format!("{} {} {}", c.card.0, bits(c.share), bits(c.mean)))).collect()
+    of.iter().map(|c| json!([c.card.0.to_string(), near(c.share, NEAR), near(c.mean, NEAR)])).collect()
 }
 
-fn opens(o: Opens) -> String {
-    [o.one5, o.two5, o.one6, o.two6].map(bits).join(" ")
+fn opens(o: Opens) -> Value {
+    json!([o.one5, o.two5, o.one6, o.two6].map(|x| near(x, NEAR)))
 }
 
 fn numbers(decks: &[TournamentDeck]) -> String {
@@ -235,11 +240,11 @@ pub fn field_strategies(input: &Value) -> Value {
                 ])
             };
             let strategy = |s: &field_profile::StrategyProfile| {
-                let head = json!([s.name, s.share.to_string(), s.lists.to_string(), opens(s.opens)]);
-                json!([head, copies(&s.hand_traps), copies(&s.negates), copies(&s.side)])
+                let head = json!([s.name, s.share.to_string(), s.lists.to_string()]);
+                json!([head, opens(s.opens), copies(&s.hand_traps), copies(&s.negates), copies(&s.side)])
             };
             json!({
-                "weights": decks.iter().map(|d| bits(weigh(d))).collect::<Vec<_>>(),
+                "weights": decks.iter().map(|d| near(weigh(d), NEAR)).collect::<Vec<_>>(),
                 "clusters": clusters.iter().map(cluster).collect::<Vec<_>>(),
                 "profiles": profile.strategies.iter().map(strategy).collect::<Vec<_>>(),
                 "field": opens(profile.field),
@@ -281,8 +286,9 @@ pub fn strategy_ratios(input: &Value) -> Value {
                 DeckSection::Side => "SIDE",
             };
             let row = |c: &CardRatio| {
-                let (share, mean, line) = (bits(c.share), bits(c.mean), strategy_ratios::line(c, r.lists));
-                format!("{} {} {share} {mean} {} {} {line}", section(c.section), c.card.0, c.mode, c.yours)
+                let line = strategy_ratios::line(c, r.lists);
+                let said = format!("{} {} {} {} {line}", section(c.section), c.card.0, c.mode, c.yours);
+                json!([said, near(c.share, NEAR), near(c.mean, NEAR)])
             };
             let named = |c: &CardRatio| format!("{} {}", section(c.section), c.card.0);
             let most = r.consensus();
@@ -300,7 +306,7 @@ pub fn strategy_ratios(input: &Value) -> Value {
             let most = |v: &Value| {
                 strategy_ratios::closest(&clusters, &deck(v), &find).map_or(Value::Null, |(c, alike)| {
                     let at = clusters.iter().position(|x| std::ptr::eq(x, c)).expect("one of them");
-                    json!(format!("{at} {}", bits(alike)))
+                    json!([at, near(alike, NEAR)])
                 })
             };
             list(input, "asked").iter().map(most).collect()

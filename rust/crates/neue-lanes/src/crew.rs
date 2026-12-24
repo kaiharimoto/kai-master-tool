@@ -17,8 +17,8 @@ use neue_core::ai::crew::run_profile::{self, RunBudget, RunProfile};
 use neue_core::ai::crew::schedules::{self, Confirmed, Schedule};
 use neue_core::ai::crew::unwatched::{self, Unwatched};
 use neue_core::ai::crew::{
-    assumptions, claim_scope, consult_brief, crew_clock, crew_ends, crew_failure, crew_history, scope_targets,
-    study_claims, taint,
+    assumptions, claim_scope, consult_brief, crew_clock, crew_ends, crew_failure, crew_history, review_targets,
+    scope_targets, study_claims, taint,
 };
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::ai::tool_spec::ToolSpec;
@@ -784,6 +784,42 @@ pub fn crew_review(input: &Value) -> Value {
             });
             json!({ "write": one(w.as_ref()), "undone": undone.collect::<Vec<_>>() })
         }
+        "book" => {
+            let w = crew_review::book(&base(), maybe(input, "before"), maybe(input, "after")).expect("a book writes");
+            let undone = w.iter().filter(|w| w.kind == crew_review::BOOK).flat_map(|w| {
+                list(input, "now").iter().map(|now| match crew_review::undo_book(w, now.as_str(), 9) {
+                    Ok(was) => json!([was]),
+                    Err(why) => json!(why),
+                })
+            });
+            json!({
+                "write": one(w.as_ref()),
+                "undone": undone.collect::<Vec<_>>(),
+                "chapters": w.as_ref().map(crew_review::chapters),
+            })
+        }
+        "before-it" => {
+            let all = crew_review::read(maybe(input, "text"));
+            let row = |w| all.iter().map(|o| json!(crew_review::after(w, o))).collect::<Vec<_>>();
+            json!(all.iter().map(row).collect::<Vec<_>>())
+        }
+        "targets" => {
+            let tool = text(input, "tool");
+            let to = |r: &String| review_targets::target(tool, r).map(|(path, kind)| [path, kind.to_string()]);
+            json!(all(input, "resources").iter().map(to).collect::<Vec<_>>())
+        }
+        "on" => {
+            json!(review_targets::resources(text(input, "tool"), &on(input), Some(vec!["claimed".to_string()])))
+        }
+        "lists" => {
+            let mut why: Vec<String> = Vec::new();
+            for (said, tools) in review_targets::UNREVIEWED {
+                why.extend(tools.iter().map(|tool| format!("{tool}: {said}")));
+            }
+            why.sort();
+            json!([review_targets::REVIEWED, why, review_targets::NOT_AFTER_OUTSIDE])
+        }
+        "outside" => json!(review_targets::outside_refusal(text(input, "tool"), &all(input, "outside"))),
         op => unasked(op),
     }
 }
