@@ -332,6 +332,8 @@ impl Host {
     /// How a dialog ended: the file opened made the builder's deck or a card's picture, or the one written said so.
     pub fn answered(&mut self, answer: Answer) {
         self.dialog = false;
+        // Whoever closed it is there.
+        self.app.ambient.input(self.now());
         match answer {
             Answer::Closed => return,
             Answer::Opened(_, name, Err(why)) => self.app.note(format!("{name} could not be read: {why}")),

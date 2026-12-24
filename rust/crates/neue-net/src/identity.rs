@@ -188,22 +188,23 @@ impl Identity {
     ///
     /// # Errors
     ///
-    /// None was kept and none could be made.
+    /// None was kept and none could be made; or what is kept could not be read, which is not none: a new one would take the
+    /// desk from every phone that knows it. One that could not be kept is none either.
     pub fn kept(
-        get: impl Fn(&str) -> Option<String>,
-        mut put: impl FnMut(&str, String),
+        get: impl Fn(&str) -> Result<Option<String>, String>,
+        mut put: impl FnMut(&str, String) -> Result<(), String>,
         name: &str,
         now: i64,
     ) -> Result<Self, String> {
-        let kept = |key| get(key).as_deref().and_then(unbase64);
-        if let (Some(key), Some(certificate)) = (kept(KEY), kept(CERT))
+        let kept = |key| get(key).map(|value| value.as_deref().and_then(unbase64));
+        if let (Some(key), Some(certificate)) = (kept(KEY)?, kept(CERT)?)
             && let Some(own) = Self::read(&key, &certificate)
         {
             return Ok(own);
         }
         let made = Self::make(name, now)?;
-        put(KEY, base64(&made.pkcs8()?));
-        put(CERT, base64(&made.certificate));
+        put(KEY, base64(&made.pkcs8()?))?;
+        put(CERT, base64(&made.certificate))?;
         Ok(made)
     }
 }

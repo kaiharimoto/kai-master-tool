@@ -447,7 +447,8 @@ impl PhoneRemote {
 
     fn letter(&self, print: &str, message: &RemoteMessage, now: i64, asked: &str) -> Result<(), String> {
         let files = &self.0.files;
-        let last = files.read(remote_mail::SEQ).and_then(|n| kotlin::to_long_or_null(kotlin::trim(&n))).unwrap_or(0);
+        let last = super::kept(&**files, remote_mail::SEQ)?;
+        let last = last.and_then(|n| kotlin::to_long_or_null(kotlin::trim(&n))).unwrap_or(0);
         let seq = last.wrapping_add(1);
         let text = remote_messages::encode(message).map_err(|why| format!("{why:?}"))?;
         let words = remote_messages::words(message, &(self.0.name)(), asked);

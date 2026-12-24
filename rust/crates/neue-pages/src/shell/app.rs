@@ -3,6 +3,7 @@
 
 use std::any::{Any, TypeId};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -16,6 +17,7 @@ use neue_store::Database;
 use super::ambient::Ambient;
 use super::dialog::{self, After, Dialog};
 use super::menu::{self, Menu};
+use super::meter::FrameMeter;
 use super::notes::{Note, Notes};
 use super::page::{Drawn, PageId};
 use super::palette::Palette;
@@ -119,6 +121,12 @@ pub struct App {
     /// The phone's preview, while it is open (`NeueState.preview`).
     pub preview: Option<Viewport>,
     previewing: bool,
+    /// The person asked for the app to end and start again.
+    pub start_again: bool,
+    /// The frame meter, while it is shown.
+    pub meter: Option<FrameMeter>,
+    /// The memory of the app and of the computer in words, where a window reads it.
+    pub memory: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
     pub waker: Waker,
     /// The dialogs, the newest last.
@@ -217,6 +225,9 @@ impl App {
             ambient: Ambient::default(),
             preview: None,
             previewing: false,
+            start_again: false,
+            meter: None,
+            memory: None,
             waker: Waker::default(),
             dialogs: Vec::new(),
             settings,
@@ -381,8 +392,8 @@ impl App {
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
-        remote::follow(self);
         let listed = lists::follow(self);
+        remote::follow(self);
         let found = self.builder.seek() || listed;
         field::beside(self) || ruled || read || judged || found
     }

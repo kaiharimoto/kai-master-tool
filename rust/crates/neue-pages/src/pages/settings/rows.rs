@@ -18,11 +18,11 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 
-use super::{ROW, remote};
+use super::{ROW, operator, remote};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
-use crate::{backups, offline, start, updates};
+use crate::{backups, diagnostics, offline, start, updates};
 
 /// Said in the place of a control whose part is not here yet.
 const ABSENT: &str = "Not in this version yet. The app you have now has it.";
@@ -47,6 +47,7 @@ const RESTORE: &str = "settings:backup:restore";
 const CHECK_UPDATES: &str = "settings:updates:check";
 const SETUP: &str = "settings:setup";
 const REPORT: &str = "settings:report";
+const DIAGNOSTICS: &str = "settings:diagnostics";
 const DATA: &str = "settings:data";
 const PHONE: &str = "settings:phone";
 const PHONE_TURNED: &str = "settings:phone-turned";
@@ -87,7 +88,7 @@ const EFFECTS: Switch = Switch {
     // The classic row's, which the app keeps beside its own settings (`onSearchEffectsChange`).
     write: |app, on| app.builder.prefs.search_effects = on,
 };
-const SWITCHES: [Switch; 4] = [TILT, MARKS, EFFECTS, remote::THROUGH];
+const SWITCHES: [Switch; 5] = [TILT, MARKS, EFFECTS, operator::ON, remote::THROUGH];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -196,6 +197,7 @@ pub(super) fn listed(kit: &Kit, app: &App, topic: SettingsTopic, width: i32, ask
         SettingsTopic::Updates => sheet.updates(),
         SettingsTopic::Diagnostics => sheet.diagnostics(),
         SettingsTopic::Licences => sheet.licences(),
+        SettingsTopic::Operator if sheet.operator() => {}
         _ => sheet.absent(topic),
     }
     let missing = asked.is_some_and(|asked| !sheet.labels.iter().any(|shown| catalog::matches_row(asked, shown)));
@@ -249,7 +251,7 @@ impl Sheet<'_> {
     }
 
     /// One whose part is not here yet: the line that says so stands as tall as its control would.
-    fn not_here(&mut self, label: &'static str, help: &str) {
+    pub(super) fn not_here(&mut self, label: &'static str, help: &str) {
         let words = self.kit.words(ABSENT, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
         self.row(label, help, None, words);
     }
@@ -489,10 +491,15 @@ impl Sheet<'_> {
     }
 
     fn diagnostics(&mut self) {
-        self.not_here(
+        let working = diagnostics::working(self.app);
+        let off = working.map(|_| "Working");
+        let save = self.action(DIAGNOSTICS, working.unwrap_or("Save the file"), ActionStyle::default(), off);
+        self.row(
             "Diagnostics",
             "One file to send when something goes wrong: the app's log, a crash it caught, and two weeks of Ai's runs \u{2014} \
              rounds, tools, time and cost, never a word of a conversation. No decks, notes or keys.",
+            None,
+            save,
         );
         if desk(self.app) {
             if !self.app.previewing() {
@@ -595,7 +602,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         }
         return Outcome::done();
     }
-    if remote::chose(app, drawn, name) {
+    if operator::chose(app, drawn, name) || remote::chose(app, drawn, name) {
         return Outcome::done();
     }
     if let Some((word, _)) = at(name, LOOK).and_then(|at| LOOKS.get(at)) {
@@ -627,6 +634,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
             UPDATE_POOL => offline::update(app),
             BACK_UP => backups::back_up(app),
             EXPORT => backups::export(app),
+            DIAGNOSTICS => diagnostics::save(app),
             RESTORE => backups::ask(app),
             CHECK_UPDATES => updates::check(app, true),
             SETUP => start::offer(app, true),

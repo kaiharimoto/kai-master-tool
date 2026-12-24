@@ -45,7 +45,7 @@ pub fn take(
     }
     let who = who()?;
     let own = identity::fingerprint(who.certificate());
-    let seen = remote_mail::read_seen(files.read(remote_mail::SEEN).as_deref());
+    let seen = remote_mail::read_seen(super::kept(files, remote_mail::SEEN)?.as_deref());
     let letters: Vec<Letter> = devices.iter().flat_map(|d| letters(files, d, &seen)).collect();
     let check = |key: &[u8], data: &[u8], signature: &[u8]| identity::signed_by(key, data, signature);
     let (judged, next) = remote_mail::judge(&letters, &devices, &seen, &desk.profiles(), now, &check);

@@ -18,6 +18,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint, crash_journal};
+use neue_core::files::key_scrub;
 use neue_core::kotlin;
 use neue_core::operator::unattended;
 use neue_pages::menus::Ask;
@@ -127,7 +128,8 @@ pub fn caught(
     log: &[String],
     scene: &CrashScene,
 ) {
-    let Ok(print) = crash_fingerprint::of_trace(&error.trace) else { return };
+    let trace = key_scrub::scrub(&error.trace);
+    let Ok(print) = crash_fingerprint::of_trace(&trace) else { return };
     let (page, running) = scene.read();
     let entry = CrashEntry {
         kind: crash_entry::CAUGHT.to_string(),
@@ -136,8 +138,8 @@ pub fn caught(
         system: system.to_string(),
         session: session.to_string(),
         thread: error.thread.clone(),
-        headline: take_units(&error.headline, HEADLINE_CAP),
-        trace: error.trace.clone(),
+        headline: take_units(&key_scrub::scrub(&error.headline), HEADLINE_CAP),
+        trace,
         fingerprint: print.key,
         id: print.id,
         page,
@@ -237,9 +239,14 @@ pub const CRASH_FILE: &str = "crash.txt";
 /// The last crash's trace, kept (`last-crash.txt`).
 pub const LAST_CRASH: &str = "last-crash.txt";
 
+/// A crash as its file keeps it: what the app is in a line (`system`), then the trace, less what reads as a key.
+pub fn kept(system: &str, trace: &str) -> String {
+    format!("{system}\n\n{}", key_scrub::scrub(trace))
+}
+
 /// `Platform.writeCrash`: a crash's trace left for the next launch, under what the app is in a line (`system`).
 pub fn leave(root: &DataRoot, system: &str, trace: &str) {
-    let _ = root.write(CRASH_FILE, format!("{system}\n\n{trace}").as_bytes());
+    let _ = root.write(CRASH_FILE, kept(system, trace).as_bytes());
 }
 
 /// The trace the last launch left, if it crashed, kept under its other name from now on (`Main.kt`'s `previousCrash`).
@@ -399,6 +406,22 @@ mod tests {
         assert_eq!(e.log.last().map(String::as_str), Some("line 300"));
         assert_eq!(e.id, crash_fingerprint::of_trace(&error.trace).expect("a class").id);
         assert!(e.fingerprint.starts_with("java.lang.IllegalStateException @ com.kaiharimoto."), "{}", e.fingerprint);
+    }
+
+    #[test]
+    fn a_crash_is_kept_without_the_text_a_reader_quotes_and_with_its_frames() {
+        let (_dir, root) = root();
+        let headline = "java.lang.IllegalStateException: JSON input: {\"sync:x\":\"madeup0123456789\"}";
+        let rest = "a second line\n\tat com.kaiharimoto.neue.A.b(A.kt:3)\n\tat com.kaiharimoto.neue.A.c(A.kt:9)\n";
+        let error = Caught { trace: format!("{headline}\n{rest}"), headline: headline.to_string(), ..boom() };
+        caught(&root, &error, "1.2.16", "sys", "", &[], &CrashScene::default());
+        leave(&root, "sys", &error.trace);
+        let said = "java.lang.IllegalStateException: JSON input: <left out>";
+        let frames = "\n\tat com.kaiharimoto.neue.A.b(A.kt:3)\n\tat com.kaiharimoto.neue.A.c(A.kt:9)\n";
+        let all = entries(&root);
+        let [e] = all.as_slice() else { panic!("one entry: {all:?}") };
+        assert_eq!((e.headline.as_str(), e.trace.clone()), (said, format!("{said}{frames}")));
+        assert_eq!(previous(&root), Some(format!("sys\n\n{said}{frames}")));
     }
 
     #[test]

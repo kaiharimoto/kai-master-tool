@@ -1,7 +1,7 @@
 # Hunt: Android, storage and performance (`hunt/platform`)
 
 - **Done**: read `neue-store`, `neue-profile`, `neue-host`, `neue-net`, `neue-app`, `neue-android` and its Java. Rows B500 to
-  B527 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
+  B534 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
   `neue-store/src/backup.rs`, `neue-pages/src/faces.rs`, `neue-net`), but for what is Android's alone.
 - **Tried in the window** (Xvfb, a folder of its own): a second start leaves and says why; the companion's match is kept; a
   folder that cannot be written says so; 25 photos worn by cards.
@@ -14,6 +14,16 @@
 - **Not run**: what is Android's alone. It is checked with clippy for `x86_64-linux-android` (NDK 27.3, `cargo ndk`).
 - **Shootout and Prep on a finger's screens**: both read beside Kotlin and pressed on phones of 360 and 411 dp, lying down, and a tablet both
   ways up; random hands with turning, Back and odd words, the log and Prep on the disk compared as they went.
+- **Settings, Decks, Format and Siding on a finger's screens**: every control measured, scrolled to, on phones of 360 and 411 dp, one lying
+  down, and a tablet both ways up, with ordinary letters and Android's largest (twice as big). Settings' every topic and Decks hold;
+  Format (B81, B528) and Siding (B525, B529 to B531) do not. Everything on the four pages was then pressed at every size and what opened was
+  measured: no dialog loses a control, but the menus and the tabs lose words with the largest letters (B532, B533). Not opened: a siding
+  plan's own menus, and dialogs that need a kept deck on Decks.
+- **On this branch for a reader**, Kotlin and Rust in commits of their own: B525 to B533 and B81. Kotlin alone: B523, B621. Rust alone: B534.
+- **The log's scrubber** (`neue-core/src/files/key_scrub.rs`, lane `key-scrub`) is ported from `836f583c3` and agrees with Kotlin on some 19,500
+  shaken lines; 74 of 74 wrong ports are caught. Kotlin's four commits for it go together (`c128d6912`, `7a283b76f`, `686e7075c`, `836f583c3`).
+- **When a Kotlin page is mended**, run `cargo test -p neue-lanes` too: its lists of pinned lines (`tests/*_pins.rs`) fail until they are put right.
+- **Next**: a siding plan's own menus and the dialogs that need a kept deck on Decks, with the largest letters.
 - **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505); the wheel over the pool

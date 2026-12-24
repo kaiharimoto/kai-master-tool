@@ -65,7 +65,9 @@ mod guide_review;
 mod guide_style;
 mod guide_suggestions;
 mod guide_writer;
+mod health;
 mod input;
+mod key_scrub;
 mod lab;
 mod lab_book;
 mod layout;
@@ -203,6 +205,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "crash-journal", at_least: 241, answer: crash::crash_journal },
     LaneRunner { name: "crash-loop", at_least: 48, answer: settings::crash_loop },
     LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
+    LaneRunner { name: "key-scrub", at_least: 10, answer: key_scrub::key_scrub },
     LaneRunner { name: "days-typed", at_least: 6, answer: siding::days_typed },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
     LaneRunner { name: "deck-fit", at_least: 104, answer: layout::deck_fit },
@@ -244,8 +247,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "web-hops", at_least: 42, answer: |i| effects::packed(ai_reach::web_hops(i)) },
     LaneRunner { name: "fact-check", at_least: 163, answer: |i| effects::packed(ai_reach::fact_check(i)) },
     LaneRunner { name: "ai-strength", at_least: 5, answer: |i| effects::packed(ai_reach::ai_strength(i)) },
-    LaneRunner { name: "anthropic-request", at_least: 470, answer: anthropic::request },
-    LaneRunner { name: "anthropic-stream", at_least: 1375, answer: anthropic::stream },
+    LaneRunner { name: "anthropic-request", at_least: 473, answer: anthropic::request },
+    LaneRunner { name: "anthropic-stream", at_least: 1379, answer: anthropic::stream },
     LaneRunner { name: "world-geometry", at_least: 26, answer: |i| effects::packed(world_desk::world_geometry(i)) },
     LaneRunner { name: "world-desk", at_least: 99, answer: |i| effects::packed(world_desk::world_desk(i)) },
     LaneRunner { name: "world-focus", at_least: 4, answer: |i| effects::packed(world_desk::world_focus(i)) },
@@ -377,7 +380,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "operator-digest", at_least: 218, answer: operator::operator_digest },
     LaneRunner { name: "operator-door", at_least: 779, answer: operator_desk::operator_door },
     LaneRunner { name: "operator-files", at_least: 686, answer: operator_desk::operator_files },
-    LaneRunner { name: "operator-inbox", at_least: 70, answer: operator::operator_inbox },
+    LaneRunner { name: "operator-inbox", at_least: 94, answer: operator::operator_inbox },
     LaneRunner { name: "operator-keep", at_least: 401, answer: operator::operator_keep },
     LaneRunner { name: "operator-lock", at_least: 288, answer: operator::operator_lock },
     LaneRunner { name: "operator-log", at_least: 65, answer: operator::operator_log },
@@ -387,6 +390,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "operator-sight", at_least: 218, answer: operator_desk::operator_sight },
     LaneRunner { name: "operator-tools", at_least: 27, answer: operator_desk::operator_tools },
     LaneRunner { name: "operator-updates", at_least: 578, answer: operator_desk::operator_updates },
+    LaneRunner { name: "frame-stats", at_least: 51, answer: health::frame_stats },
     LaneRunner { name: "release-track", at_least: 239, answer: settings::release_track },
     LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
     LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },

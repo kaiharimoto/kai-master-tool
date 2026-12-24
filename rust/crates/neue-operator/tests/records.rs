@@ -1,0 +1,354 @@
+//! What the reading tools say of the files a run leaves, beyond Kotlin's own tests: a large log's end, crews that work and
+//! crews that stopped, decisions and digests by their days, a guide by its chapters, and keys at the edge of a page.
+
+mod desk;
+
+use desk::{FakeDesk, SECRET, ask, now, tools};
+use neue_core::ai::crew::crew_log::{self, CrewEntry};
+use neue_core::operator::desk_sight::SightNode;
+use neue_core::operator::operator_log::{self, OperatorCall};
+use neue_core::operator::operator_tools as names;
+use neue_operator::keys::WITHHELD;
+
+const DAY: i64 = 86_400_000;
+
+#[test]
+fn a_large_file_is_read_by_its_end() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let mut text = String::from("only at the start\n");
+    // Past four megabytes, the first line of which is cut.
+    for n in 0..90_000 {
+        text.push_str(&format!("line {n:>6} {}\n", "x".repeat(40)));
+    }
+    desk.write("logs/neue.log", &text);
+    let of = |input: &str| ask(&tools, names::READ, input).content;
+    assert!(of(r#"{"path":"logs/neue.log","tail":2}"#).contains("line  89999"));
+    let first = of(r#"{"path":"logs/neue.log","tail":100000}"#);
+    let line = first.lines().nth(1).expect("a line");
+    assert!(line.starts_with("line ") && line.len() == 52, "its first line is whole: {line}");
+    assert!(!of(r#"{"path":"logs/neue.log","tail":100000,"grep":"at the start"}"#).contains("only at the start"));
+    // Whole, it is searched whole.
+    assert!(of(r#"{"path":"logs/neue.log","grep":"AT THE START"}"#).contains("only at the start"));
+    assert!(ask(&tools, names::READ, r#"{"path":"logs/neue.log","tail":-1}"#).is_error);
+}
+
+#[test]
+fn a_key_that_begins_another_leaves_nothing_of_it() {
+    let desk = FakeDesk::new();
+    let (short, long) = ("made-up-key-0123", "made-up-key-0123-and-its-end");
+    *desk.more.lock().expect("the keys") = vec![short.to_string(), long.to_string(), "tiny".to_string()];
+    desk.write("ai/both.md", format!("one {long} two {short} tiny"));
+    let said = ask(&tools(&desk), names::READ, r#"{"path":"ai/both.md"}"#).content;
+    assert!(said.contains(&format!("one {WITHHELD} two {WITHHELD} tiny")), "{said}");
+}
+
+#[test]
+fn a_token_inside_a_kept_document_is_withheld_too() {
+    let desk = FakeDesk::new();
+    let (refresh, access) = ("1//made-up-0123456789abcdef", "ya29.made-up/0123456789abcdefghijklmnop");
+    *desk.more.lock().expect("the keys") = vec![format!(r#"{{"refresh":"{refresh}","access":"{access}"}}"#)];
+    let address = access.replace('/', "%2F");
+    desk.write(
+        "logs/neue.log",
+        format!("refused {access}\nat a?key={address}&x=1\nand {{\"r\":\"1\\/\\/{}\"}}\n", &refresh[3..]),
+    );
+    let said = ask(&tools(&desk), names::LOG, "{}").content;
+    let left = format!("refused {WITHHELD}\nat a?key={WITHHELD}&x=1\nand {{\"r\":\"{WITHHELD}\"}}");
+    assert!(said.contains(&left), "{said}");
+}
+
+/// Every place that cuts a text short, each tried with the cut at every letter of the key.
+#[test]
+fn a_key_across_a_cut_leaves_nothing_of_itself() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let said = |name: &str, input: &str| ask(&tools, name, input).content;
+    let of = |seq: i32, kind: &str, text: String| CrewEntry {
+        seq,
+        text,
+        ..CrewEntry::new(1_000 + i64::from(seq), "t1", kind)
+    };
+    for cut in [80, 100, 120, 140, 160, 200, 300, 400, 600] {
+        for kept in [1, 9, 20, SECRET.len() - 1] {
+            let text = format!("{}{SECRET} and more words after it", "x".repeat(cut - kept));
+            let state = Some(crew_log::FAILED.to_string());
+            let mut all = vec![
+                of(1, crew_log::SPAWNED, text.clone()),
+                of(2, crew_log::STARTED, String::new()),
+                of(3, crew_log::PROGRESS, text.clone()),
+                of(4, crew_log::REPORT, text.clone()),
+            ];
+            for ended in [false, true] {
+                if ended {
+                    all.push(CrewEntry { state: state.clone(), ..of(5, crew_log::ENDED, text.clone()) });
+                }
+                let lines: Vec<String> = all.iter().map(|e| crew_log::line(e).expect("a line") + "\n").collect();
+                desk.write("ai/crews/c2/log-2000.jsonl", lines.concat());
+                *desk.live.lock().expect("the crews") = vec!["c2".to_string()];
+                *desk.tree.lock().expect("the tree") = Ok(SightNode {
+                    role: "button".to_string(),
+                    name: text.clone(),
+                    description: format!("y{text}"),
+                    ..SightNode::default()
+                });
+                for (name, input) in [
+                    (names::STATUS, "{}"),
+                    (names::RUNS, "{}"),
+                    (names::RUNS, r#"{"brief":true}"#),
+                    (names::RUNS, r#"{"id":"c2"}"#),
+                    (names::RUNS, r#"{"id":"c2","brief":true}"#),
+                    (names::DIGEST, "{}"),
+                    (names::TREE, "{}"),
+                ] {
+                    let answer = said(name, input);
+                    assert!(!answer.contains("xs"), "{name} {input} cut at {cut}, {kept} of it before: {answer}");
+                }
+                assert!(
+                    said(names::RUNS, r#"{"id":"c2"}"#).contains("xxxx") && said(names::TREE, "{}").contains("xxxx")
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_large_files_end_tells_nothing_of_a_key_by_what_is_looked_for_or_by_where_it_is_cut() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let line = "x".repeat(99) + "\n";
+    desk.write("logs/neue.log", format!("{}{SECRET} is the end", line.repeat(45_000)));
+    let of = |more: &str| ask(&tools, names::READ, &format!(r#"{{"path":"logs/neue.log","tail":1,{more}}}"#)).content;
+    assert!(of(r#""limit":60"#).contains(&format!("{WITHHELD} is the end")));
+    for limit in [1, 7, 8, SECRET.len() - 1] {
+        assert!(!of(&format!(r#""limit":{limit}"#)).contains("sk-"), "{limit}");
+    }
+    assert!(!of(r#""grep":"sk-PLANTED""#).contains("is the end"), "whoever looks for it learns nothing");
+}
+
+#[test]
+fn a_key_that_was_cut_short_before_it_was_kept_is_not_sent() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    for (from, to) in [(0, 12), (9, 30), (20, SECRET.len())] {
+        desk.write("logs/neue.log", format!("refused {} and no more", &SECRET[from..to]));
+        let said = ask(&tools, names::LOG, "{}").content;
+        assert!(said.contains(&format!("refused {WITHHELD} and no more")), "{said}");
+        // Nor a letter at a time, nor by asking whether it is there.
+        let letters: String = (0..to + 8)
+            .map(|n| ask(&tools, names::READ, &format!(r#"{{"path":"logs/neue.log","offset":{n},"limit":1}}"#)).content)
+            .filter_map(|said| said.lines().nth(1).map(str::to_string))
+            .collect();
+        assert!(letters.starts_with("refused [a key"), "{letters}");
+        let there =
+            |part: &str| ask(&tools, names::LOG, &format!(r#"{{"grep":"{part}"}}"#)).content.contains("refused");
+        assert!(there("no more") && !there(&SECRET[from..to]) && !there(&SECRET[from..from + 9]));
+    }
+}
+
+#[test]
+fn a_large_file_of_one_line_has_no_end_to_read() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    // The last four megabytes begin inside the key.
+    desk.write("ai/one.md", format!("{SECRET}{}", "x".repeat(4 * 1024 * 1024 - 10)));
+    let said = ask(&tools, names::READ, r#"{"path":"ai/one.md","tail":1}"#);
+    assert!(
+        said.is_error && said.content.contains("no line that begins"),
+        "{}",
+        &said.content[..200.min(said.content.len())]
+    );
+    assert!(ask(&tools, names::READ, r#"{"path":"ai/one.md","limit":60}"#).content.contains(&format!("{WITHHELD}xxx")));
+}
+
+#[test]
+fn a_key_is_out_of_a_page_before_the_page_is_cut() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let trace = format!("{}{SECRET}{}", "a".repeat(14_600), "b".repeat(20_000));
+    desk.write(
+        "crashes/20260101-000000.json",
+        format!(r#"{{"kind":"caught","at":7,"version":"1.0.0","trace":"{trace}","fingerprint":"f","id":"abcd"}}"#),
+    );
+    for offset in (0..200).step_by(5) {
+        let said = ask(&tools, names::CRASHES, &format!(r#"{{"fingerprint":"abcd","offset":{offset}}}"#)).content;
+        assert!(said.contains("aaaa") && !said.contains("sk-PLAN") && !said.contains("0123456789b"), "{offset}");
+    }
+    // Nor is one in what is refused.
+    let refused = ask(&tools, names::READ, &format!(r#"{{"path":"ai/{SECRET}"}}"#));
+    assert!(refused.is_error && !refused.content.contains(SECRET), "{}", refused.content);
+}
+
+#[test]
+fn a_crew_works_only_by_its_newest_log_and_only_while_the_app_says_so() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    for (began, task) in [(2_000, "old"), (3_000, "new")] {
+        let spawned = format!(
+            r#"{{"seq":1,"at":{began},"from":"{task}","kind":"spawned","text":"Work","role":"worker","parent":"root","steps":4}}"#
+        );
+        let started = format!(r#"{{"seq":2,"at":{began},"from":"{task}","kind":"started"}}"#);
+        desk.write(&format!("ai/crews/c2/log-{began}.jsonl"), format!("{spawned}\n{started}\n"));
+    }
+    let state = |task: &str| {
+        let said = ask(&tools, names::RUNS, r#"{"id":"c2"}"#).content;
+        let line = said.lines().find(|l| l.starts_with(&format!("- {task} "))).expect("the task").to_string();
+        line.split(" \u{b7} ").nth(2).expect("its state").to_string()
+    };
+    let stopped = state("new");
+    assert_eq!(state("old"), stopped);
+    *desk.live.lock().expect("the crews") = vec!["c2".to_string()];
+    assert_ne!(state("new"), stopped, "at work now");
+    assert_eq!(state("old"), stopped, "its launch before stopped with it");
+    // The one that ended last is told first, whichever crew it was of.
+    let ended = r#"{"seq":2,"at":99000,"from":"x","kind":"ended","state":"failed","text":"Late"}"#;
+    let spawned = r#"{"seq":1,"at":10,"from":"x","kind":"spawned","text":"Work","role":"worker","parent":"root"}"#;
+    desk.write("ai/crews/c0/log-10.jsonl", format!("{spawned}\n{ended}\n"));
+    let all = ask(&tools, names::RUNS, "{}").content;
+    let ends = all.split_once("Ends lately:\n").expect("the ends").1;
+    assert!(ends.starts_with("- 1970-01-01 00:01:39 \u{b7} crew c0 \u{b7} x (worker) failed: Late"), "{ends}");
+    // Briefly, the ones that work, and then the last ends.
+    let brief = ask(&tools, names::RUNS, r#"{"brief":true}"#).content;
+    assert!(brief.contains("c2") && !brief.contains("No crew is working") && brief.contains("Ends lately:"), "{brief}");
+    let kinds = |kind: &str| ask(&tools, names::RUNS, &format!(r#"{{"kind":"{kind}"}}"#)).content;
+    assert!(kinds("campaign").contains("Overnight") && !kinds("campaign").contains("Crews ("));
+    assert!(kinds("study").contains("study1") && !kinds("study").contains("Overnight"));
+    assert!(kinds("crew").contains("- c1 ") && !kinds("crew").contains("study1"));
+}
+
+#[test]
+fn decisions_are_told_by_their_days_their_kind_and_their_deck() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let at = |days: i64| now() - days * DAY;
+    let proposal = |id: &str, days: i64| {
+        format!(
+            r#"{{"id":"{id}","deckId":"d1","title":"Change {id}","at":{0},"state":"applied","decidedAt":{0}}}"#,
+            at(days)
+        )
+    };
+    desk.write(
+        "ai/proposals/d1.json",
+        format!(r#"{{"deckId":"d1","proposals":[{},{}]}}"#, proposal("near", 2), proposal("far", 40)),
+    );
+    // Claude's settings: the store's, and of the log only what is before it.
+    let first = at(3);
+    desk.write(
+        "operator/settings.json",
+        format!(r#"{{"changes":[{{"at":{first},"path":"scale","before":"1.0","after":"1.1"}}]}}"#),
+    );
+    let logged = |at: i64, path: &str| {
+        let mut call = OperatorCall::new(at, "here", "127.0.0.1", names::SET_PREFS);
+        call.input = format!(r#"patch: {{"{path}":2}}"#);
+        operator_log::line(&call) + "\n"
+    };
+    desk.write("operator/log.1.jsonl", logged(first - 5, "before"));
+    desk.write("operator/log.jsonl", logged(first, "together") + &logged(first + 5, "after"));
+    let of = |input: &str| ask(&tools, names::DECISIONS, input).content;
+    let month = of("{}");
+    assert!(month.contains("Change near") && !month.contains("Change far"), "{month}");
+    assert!(month.contains("scale") && month.contains("before"), "{month}");
+    assert!(!month.contains("together") && !month.contains("after:"), "{month}");
+    assert!(of(r#"{"days":60}"#).contains("Change far"));
+    let settings = of(r#"{"kind":"setting"}"#);
+    assert!(settings.contains("scale") && !settings.contains("Change near"), "{settings}");
+    assert!(of(r#"{"deck":"d1"}"#).contains("Change near") && !of(r#"{"deck":"d2"}"#).contains("Change near"));
+}
+
+#[test]
+fn a_digest_begins_where_the_last_one_that_was_answered_did() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let line = |hours: i64, ok: bool| {
+        let mut call = OperatorCall::new(now() - hours * 3_600_000, "here", "127.0.0.1", names::DIGEST);
+        call.ok = ok;
+        operator_log::line(&call) + "\n"
+    };
+    desk.write("operator/log.jsonl", line(9, true) + &line(1, false));
+    let hello = ask(&tools, names::HELLO, "{}").content;
+    assert!(hello.contains("last digest 9 h ago"), "{hello}");
+    // Knocks are counted from there on, and not those before.
+    let refused = |hours: i64, count: i32| {
+        let minute = now() - hours * 3_600_000;
+        format!(r#"{{"minute":{minute},"door":"here","address":"127.0.0.1","count":{count},"why":"No token"}}"#) + "\n"
+    };
+    desk.write("operator/refused.jsonl", refused(20, 700) + &refused(8, 31));
+    let digest = |input: &str| ask(&tools, names::DIGEST, input).content;
+    let since = digest("{}");
+    assert!(since.contains("(9 h)") && since.contains("31") && !since.contains("731"), "{since}");
+    assert!(digest(r#"{"hours":30}"#).contains("731"));
+    // One read longer ago than a week is where nothing begins.
+    desk.write("operator/log.jsonl", line(200, true));
+    assert!(digest("{}").contains("(24 h)"), "{}", digest("{}"));
+}
+
+#[test]
+fn a_guide_is_read_by_its_chapters_and_never_out_of_its_folder() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let of = |input: &str| ask(&tools, names::GUIDE, input);
+    assert!(of("{}").content.contains("No deck has a guide book yet."));
+    desk.write(
+        "ai/guides/d1.book.json",
+        r#"{"title":"The made-up guide","chapters":[{"id":"c1","title":"Openings","summary":"How it starts.","sections":[]}]}"#,
+    );
+    desk.write("ai/guides/d2.book.json", "cut sho");
+    let all = of("{}").content;
+    assert!(all.contains("- d1 \u{b7} The made-up guide") && all.contains("- d2 \u{b7} (unreadable)"), "{all}");
+    assert!(of(r#"{"deck":"d1"}"#).content.contains("Openings"));
+    assert!(of(r#"{"deck":"d1","chapter":"openings"}"#).content.contains("How it starts."));
+    assert!(of(r#"{"deck":"d1","chapter":"none"}"#).content.starts_with("No chapter none."));
+    assert!(of(r#"{"deck":"d2"}"#).content.contains("cannot be read by this version"));
+    assert!(of(r#"{"deck":"d3"}"#).content.contains("has no guide book"));
+    for deck in ["../guides/d1", "a/b", "..", "x y"] {
+        let said = of(&format!(r#"{{"deck":"{deck}"}}"#));
+        assert!(said.is_error && said.content.contains("A deck id is"), "{deck}: {}", said.content);
+    }
+}
+
+#[test]
+fn a_listing_goes_so_deep_and_fits_its_pattern() {
+    let desk = FakeDesk::new();
+    let tools = tools(&desk);
+    let of = |input: &str| ask(&tools, names::FILES, input).content;
+    let two = of(r#"{"path":"ai"}"#);
+    assert!(!two.contains("log-1000.jsonl") && two.contains("    c1/"), "{two}");
+    assert!(of(r#"{"path":"ai","depth":3}"#).contains("log-1000.jsonl"));
+    let notes = of(r#"{"path":"ai","depth":4,"glob":"NOT?S.*"}"#);
+    assert!(notes.contains("notes.md") && !notes.contains("campaign.json"), "{notes}");
+    let one = of(r#"{"path":"ai/notes.md"}"#);
+    assert!(one.starts_with("notes.md  ") && !one.contains('\n'), "{one}");
+    let missing = ask(&tools, names::FILES, r#"{"path":"ai/none"}"#);
+    assert!(missing.is_error && missing.content.contains("No such file or folder"), "{}", missing.content);
+}
+
+#[test]
+fn a_picture_with_nothing_behind_it_is_sent_on_paper() {
+    use skia_safe::{Color, Data, EncodedImageFormat, Image, surfaces};
+    let mut surface = surfaces::raster_n32_premul((8, 8)).expect("a surface");
+    surface.canvas().clear(Color::TRANSPARENT);
+    let png = surface.image_snapshot().encode(None, EncodedImageFormat::PNG, None).expect("a picture");
+    let jpeg = neue_operator::sight::fit_file(png.as_bytes(), 1_280).expect("a JPEG");
+    let shown = Image::from_encoded(Data::new_copy(&jpeg)).expect("it reads");
+    let fitted = neue_operator::sight::fit(&shown, None, 1_280).expect("its pixels");
+    assert!(fitted.pixels.iter().all(|p| *p == 0xffff_ffff), "{:x}", fitted.pixels[0]);
+}
+
+#[test]
+fn a_small_file_that_holds_a_great_many_points_is_not_drawn() {
+    let mut surface = skia_safe::surfaces::raster_n32_premul((4, 4)).expect("a surface");
+    let png = surface.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, 100).expect("a PNG");
+    let of = |wide: u32, high: u32| {
+        // Its first part says its size, and ends with a sum over itself.
+        let mut png = png.as_bytes().to_vec();
+        png[16..20].copy_from_slice(&wide.to_be_bytes());
+        png[20..24].copy_from_slice(&high.to_be_bytes());
+        let sum = png[12..29].iter().fold(u32::MAX, |sum, byte| {
+            (0..8).fold(sum ^ u32::from(*byte), |s, _| if s & 1 == 1 { (s >> 1) ^ 0xEDB8_8320 } else { s >> 1 })
+        });
+        png[29..33].copy_from_slice(&(!sum).to_be_bytes());
+        neue_operator::sight::fit_file(&png, 1_280)
+    };
+    assert!(of(4, 4).is_ok());
+    assert_eq!(of(30_000, 30_000), Err("It is 30000\u{d7}30000 points: too large to send".to_string()));
+}

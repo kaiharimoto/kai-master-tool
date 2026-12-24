@@ -63,6 +63,7 @@ fn a_file_kotlin_wrote_is_read() {
     let secrets = Secrets::new(root.clone(), None);
     assert_eq!((secrets.get("sync:webdav").as_deref(), secrets.get("n").as_deref()), (Some("word"), Some("5")));
     assert_eq!((secrets.get("none"), secrets.get("list")), (None, None));
+    assert_eq!((secrets.look("n"), secrets.look("none")), (Ok(Some("5".into())), Ok(None)));
     root.write("secrets/credentials.json", b" \n").expect("written");
     secrets.put("a", "one").expect("a blank file is an empty store");
 }
@@ -76,10 +77,20 @@ fn a_file_that_does_not_read_is_never_written_over() {
             root.write(at, broken).expect("written");
             let secrets = Secrets::new(root.clone(), seal.then(|| Box::new(Over) as Box<dyn Seal>));
             assert_eq!((secrets.get("a"), secrets.values()), (None, Vec::new()));
+            assert!(secrets.look("a").is_err(), "not known, which is not none");
             for why in [secrets.put("a", "a made-up key"), secrets.remove("a")] {
                 assert!(!why.expect_err("refused").contains("made-up"));
             }
             assert_eq!(root.read(at).expect("its file"), broken);
         }
     }
+}
+
+#[test]
+fn a_folder_that_cannot_be_looked_into_is_not_taken_for_an_empty_one() {
+    let (dir, root) = root();
+    // Where the folder should be there is something the system will not look into.
+    std::fs::write(dir.path().join("data/secrets"), "in the way").expect("written");
+    let why = Secrets::new(root, None).put("a", "one").expect_err("refused");
+    assert!(why.starts_with("The keys file could not be read."), "{why}");
 }

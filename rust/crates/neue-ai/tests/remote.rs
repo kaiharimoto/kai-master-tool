@@ -45,7 +45,7 @@ fn made() -> Arc<Identity> {
 
 /// The phone's own files, or the desk's, or one synced folder both see.
 #[derive(Clone, Default)]
-struct Kept(Arc<Mutex<BTreeMap<String, String>>>, Arc<AtomicBool>);
+struct Kept(Arc<Mutex<BTreeMap<String, String>>>, Arc<AtomicBool>, Arc<Mutex<&'static str>>);
 
 impl Kept {
     fn get(&self, path: &str) -> Option<String> {
@@ -64,7 +64,8 @@ impl Kept {
 impl Files for Kept {
     fn read(&self, path: &str) -> Option<String> {
         assert!(self.size(path).is_none_or(|n| n <= SYNCED_MOST), "{path} is read though it is too long");
-        self.get(path)
+        // One held by another program is there, and is not read.
+        if *held(&self.2) == path { None } else { self.get(path) }
     }
 
     fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {
@@ -729,6 +730,18 @@ fn nothing_is_done_that_could_not_be_written_down() {
     assert!(desk.applied.is_empty());
     assert!(!mail.one.phone.send_by_sync(&stop(), now(), "") && mail.one.note() == "The disk is full.");
     mail.folder.1.store(false, Ordering::SeqCst);
+    // Nor by one that cannot read which were done already, nor from a phone that cannot read its last number.
+    let unread = "What this app kept could not be read. Try again.";
+    mail.folder.put(remote_mail::SEEN, "{}");
+    *held(&mail.folder.2) = remote_mail::SEEN;
+    assert_eq!(mail.take(&mut desk, now()), Err(unread.into()));
+    assert_eq!(mail.folder.get(remote_mail::SEEN).as_deref(), Some("{}"));
+    mail.one.files.put(remote_mail::SEQ, "7");
+    *held(&mail.one.files.2) = remote_mail::SEQ;
+    assert!(!mail.one.phone.send_by_sync(&stop(), now(), "") && mail.one.note() == unread);
+    assert_eq!(mail.one.files.get(remote_mail::SEQ).as_deref(), Some("7"));
+    *held(&mail.folder.2) = "";
+    *held(&mail.one.files.2) = "";
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 1));
 
     let one = One::new();
@@ -814,4 +827,18 @@ fn what_the_desk_did_not_seal_is_not_shown() {
     let mut desk = Mailed::default();
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 1));
     assert_eq!(phone.synced_replies().len(), 1);
+}
+
+/// What the owner's yes signs is always said to them: a message that wants one has words, and one that has none wants none.
+#[test]
+fn nothing_is_signed_that_the_owner_was_not_shown() {
+    let all: Vec<RemoteMessage> = include_str!("../../../../fixtures/remote/messages.txt")
+        .lines()
+        .map(|text| remote_messages::decode(text).expect("a message"))
+        .collect();
+    assert!(all.iter().any(|m| remote_messages::approves(m).is_some()));
+    for m in &all {
+        let words = remote_messages::words(m, "A made-up phone", "");
+        assert_eq!(remote_messages::approves(m).is_some(), words.is_some_and(|w| !w.is_empty()), "{m:?}");
+    }
 }

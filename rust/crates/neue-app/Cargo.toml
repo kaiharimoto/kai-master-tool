@@ -19,6 +19,8 @@ neue-host = { workspace = true }
 neue-kit = { workspace = true }
 neue-pages = { workspace = true }
 neue-net = { workspace = true }
+# Claude at your desk: the server on this computer, which the window begins, answers and ends.
+neue-operator = { workspace = true }
 neue-profile = { workspace = true }
 neue-store = { workspace = true }
 skia-safe = { workspace = true }
@@ -41,12 +43,24 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # What this computer is called, for the copies it keeps: the library winit's own X11 side asks already.
 gethostname = "1"
 
+# The process's own memory and the computer's, for the minute line and the memory guard (`src/memory.rs`). Linux says them in
+# files of its own. Its default parts (disks, networks, sensors, users) are left out. MIT.
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+
+# The system asking the app to stop (a logout, a shutdown), so it closes as a program should and says so in its log: hearing a
+# signal needs what this workspace's own code may not write. MIT or Apache 2.0.
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3"
+
 # The menu bar at the top of a Mac's screen (`src/menu.rs`), by the menus' own library beside winit's.
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = { version = "0.21", default-features = false }
 
 [dev-dependencies]
+# The soak's scene is seeded into a folder of its own, behind the same wall (`src/soak.rs`).
 neue-profile = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

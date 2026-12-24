@@ -128,6 +128,7 @@ fn a_desk() -> (Window, Arc<Door>) {
     *held(&door.addresses) = vec![("Wi-Fi \u{b7} 192.168.1.20".into(), "192.168.1.20".into())];
     window.hands.app.update_settings(|s| s.ai.enabled = true);
     remote::desk_by(&mut window.hands.app, door.clone());
+    assert!(held(&door.now).is_some(), "told of the window as it is handed over");
     runs(&mut window);
     (window, door)
 }
@@ -193,6 +194,7 @@ fn the_door_opens_pairs_a_phone_and_closes_from_here() {
     // A code goes with the page, and with the door.
     door.left.store(600, Ordering::SeqCst);
     window.click("settings:remote:pair");
+    assert!(!says(&window, "Not code."), "what went wrong before is not said beside a code that was made");
     window.go(PageId::Builder);
     runs(&mut window);
     assert!(window.hands.page.whole("settings:remote:code").is_none());
@@ -304,11 +306,16 @@ struct Pocket {
     did: Mutex<Vec<String>>,
     desk: Mutex<Option<(String, i64)>>,
     locked: Mutex<Option<String>>,
+    ai: Mutex<String>,
     /// The desk answers once this is let go of.
     waits: Mutex<()>,
 }
 
 impl Phone for Pocket {
+    fn called(&self, ai: &str) {
+        *held(&self.ai) = ai.to_string();
+    }
+
     fn desk(&self) -> Option<(String, i64)> {
         held(&self.desk).clone()
     }
@@ -368,6 +375,9 @@ fn answered(window: &mut Window) {
 #[test]
 fn a_phone_pairs_by_a_desks_code_and_waits_off_the_windows_thread() {
     let (mut window, pocket) = a_phone();
+    assert_eq!(*held(&pocket.ai), "Ai");
+    window.hands.app.update_settings(|s| s.ai.name = "Made up".into());
+    assert_eq!(*held(&pocket.ai), "Made up", "the owner's prompt says what Ai is called now");
     found(&mut window);
     window.click("settings:remote:scan:camera");
     window.click("settings:remote:scan:picture");

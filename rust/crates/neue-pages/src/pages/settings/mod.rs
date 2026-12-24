@@ -7,6 +7,7 @@
 //! - [`rows`]: every topic's settings, and what choosing one does.
 //! - [`remote`]: the phone remote's.
 
+mod operator;
 mod remote;
 mod rows;
 
@@ -327,14 +328,6 @@ impl Page for Settings {
         bring(app, drawn, list, &name)
     }
 
-    fn wakes(&self, app: &App) -> Option<i64> {
-        crate::remote::next(app)
-    }
-
-    fn close(&mut self, app: &mut App) {
-        crate::remote::left(app);
-    }
-
     fn typing(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.name.as_str())
     }
@@ -345,6 +338,14 @@ impl Page for Settings {
 
     fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
         parts::edits(&mut self.writing, change)
+    }
+
+    fn wakes(&self, app: &App) -> Option<i64> {
+        crate::remote::next(app)
+    }
+
+    fn close(&mut self, app: &mut App) {
+        crate::remote::left(app);
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {

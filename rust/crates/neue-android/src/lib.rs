@@ -9,6 +9,7 @@
 //! - [`text`]: an input method's spans, counted in UTF-16, found in the search's text.
 //! - [`lean`]: a phone's sensors made into how a card shown alone leans (R5.3).
 //! - [`panics`]: what a debug build's walk can provoke.
+//! - [`remote`]: this phone as a remote of the person's desk, joined to the window's settings.
 //! - `remote_keys`: the phone's two keys for the remote, in Android's Keystore.
 //! - [`whose`]: who asked for the file being chosen, kept while Android's picker stands over the app.
 //! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch` and `platform` are Android's alone: the activity's events,
@@ -20,6 +21,7 @@ pub mod buttons;
 pub mod keys;
 pub mod lean;
 pub mod panics;
+pub mod remote;
 pub mod text;
 pub mod whose;
 
