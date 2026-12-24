@@ -377,9 +377,7 @@ internal fun DeskDialogs(h: NeueHolders) {
     when (val d = desk.dialog) {
         null -> Unit
         DeskDialog.NewFile -> NameDialog(desk, "New file", "A path in this world: notes.md, lib/hands.js", "", "Make") { name ->
-            world.launch {
-                world.write(name, "", WorldEvent.YOU).onSuccess { openFile(h, name.trim()) }
-            }
+            world.launch { world.newFile(name).onSuccess { openFile(h, it) } }
         }
         is DeskDialog.Rename -> NameDialog(desk, "Rename ${d.path.substringAfterLast('/')}", "Its new path in this world", d.path, "Rename") { name ->
             world.launch { world.rename(d.path, name) }

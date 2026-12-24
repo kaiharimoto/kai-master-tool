@@ -370,6 +370,19 @@ class Worlds(val dir: File) {
             theirs?.let { "\nThe Editor stays on $it, which the person is writing and has not saved." }.orEmpty()
     }
 
+    /**
+     * The person's New file: an empty one at [path], and its path back to be opened. One that is there already stays as it is
+     * and is the one opened, which is said (B326: it was emptied).
+     */
+    suspend fun newFile(path: String): Result<String> {
+        val safe = WorldPaths.safe(path.trim())
+        if (safe != null && sizeOf(safe) != null) {
+            say("$safe is there already, so it is opened as it is.")
+            return Result.success(safe)
+        }
+        return write(path, "", WorldEvent.YOU).map { path.trim() }
+    }
+
     /** [text] in [f], whole or not at all. */
     private fun put(f: File, text: String) {
         f.parentFile?.mkdirs()

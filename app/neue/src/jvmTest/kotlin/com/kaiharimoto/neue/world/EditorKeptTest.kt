@@ -132,6 +132,24 @@ class EditorKeptTest {
         }
     }
 
+    /** B326: New file given the name of one that is there emptied it. */
+    @Test
+    fun aNewFileOfANameThatIsThereOpensTheOneThatIs() {
+        val s = scene()
+        main {
+            assertEquals("b.js", s.w.newFile(" b.js ").getOrThrow())
+            assertEquals("var b.js", s.w.peek("b.js"))
+            assertEquals(listOf("b.js is there already, so it is opened as it is."), s.said)
+            // The one being written in keeps what is typed in it, too.
+            assertEquals("a.js", s.w.newFile("a.js").getOrThrow())
+            assertEquals(listOf<Any?>("a.js", MINE, true), listOf(s.w.editorPath, s.w.editorText, s.w.edited))
+            assertEquals("lib/new.js", s.w.newFile("lib/new.js").getOrThrow())
+            assertEquals("", s.w.peek("lib/new.js"))
+            assertTrue(s.w.newFile("../out.js").isFailure)
+            assertEquals(2, s.said.size)
+        }
+    }
+
     @Test
     fun theAppClosingWritesWhatIsTyped() {
         val s = scene()
