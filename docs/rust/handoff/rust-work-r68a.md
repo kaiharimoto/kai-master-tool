@@ -21,17 +21,40 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   could lose a key. `neue-app/src/main.rs` makes the one and a test there counts it. R6.7c takes the same.
 - **The preview never takes the shipping app's place**: Kotlin's port, 47617, becomes 47619 (`port_here`); a client keeps it as
   `neue-desk-preview`; its folder, lock and keys are the preview's own. Two apps can be on at once.
-- **Next, once R6.7c and R6.7d are in**, and where each joins:
-  - *Operating*: `tools::served()` serves the reading tools alone. `operator_tools::served()` takes its place, with an arm in
-    `Tools::run`. A call that acts is to be written down before it acts: Kotlin writes a call after it, and so does this
-    today, since what is here only reads. `Center::called` is where `because` is taken.
-  - *Ai's word to Claude and the lock*: the inbox and `delivered.json` are kept already (`center.rs`, `delivered`); what
-    posts for Ai and what asks the lock are not.
+- **The operating half**, on R6.7c's tools (`operate/`, begins after `ff8f09364`): `desk_ai_tool`, `desk_action`,
+  `desk_set_prefs`, `desk_note`, and `desk_crew`'s keep and undo.
+  - Each asks, in this order: the answer it had before under the same `request_id` (`requests.jsonl`), the target lock with
+    what holds it handed over, then its own refusals and the 30-day law (`operate/law.rs`).
+  - What changes the app is done on the window's thread between two events (`Window::does`). An action goes through
+    `Host::act`, as its key does. One of Ai's tools goes through `tools::Host::calls` with a `Caller` whose `Operator` is for
+    that one call; `law.rs` in the tests holds that nothing else makes one.
+  - A crew's write is kept and undone by the one keeper the person's phone uses (`Standing::writes`), handed over as
+    `CrewWrites`. Until R6.7d gives `Follows`, a playbook's write cannot be undone, and says so.
+  - The phone's preview is seen by `desk_screenshot` and `desk_tree` with `window: phone`, and opened, turned and closed.
+- **Seams that wait**, and where each joins:
+  - *Crews* (R6.7d): `operate/crew.rs` checks what `start`, `open`, `resume`, `answer` and `stop` are asked and then says that
+    crews are not here. `start` needs `CrewForm.read` and `startCrew` with the asker `operator:claude`.
+  - *Heavy Swarm*: a draft's keep, undo and hold are judged by the 30-day law over the campaign's journal, and then say it is
+    not here. `operator_keep::swarm_draft` is asked by nothing yet.
+  - *Ai's word to Claude*: what posts for Ai (`tell_claude`, the governor, a turn's hold) and `desk_ai_say`. The lock, what was
+    read and `because` are here and work on whatever `channel.json` holds.
+  - *The harness lab*: `desk_lab` is not served. The lab itself is in no slice here yet.
   - *The tunnel*: `Standing::want_tunnel` in `center.rs` says there is none, and `Center::apply` shuts the door whatever
     the settings say. `tunnel.rs` holds the one process for both doors and is tested. Settings' Test needs the query of a
     request, which the door says since `d673ca6cb` (`Head.query`).
-  - *Updating, and Keep Neue running*: nothing of either is run or reached from here, and a law test says so.
-  - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not here.
+  - *Updating, restarting, and Keep Neue running*: nothing of them is run or reached from here, and a law test says so.
+    `desk_set_prefs` keeps the last one's switch and says that nothing is registered.
+  - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not here. As each is joined it also needs its
+    line in `guard.rs`'s `blockers`, or the memory guard would cut it short (reviewer B).
+- **Decided for the operating half**:
+  - A call that acts is written in the app's log as it begins, by its tool and what it was asked, and in the operator's own
+    log once it has ended, as Kotlin does. A second line in the operator's log would be counted twice by the digest.
+  - A window that began something and is slow is waited for a minute more, and then said not to be known. Kotlin says of
+    both cases that nothing was done.
+  - Keeping a write that is not there, or is decided, is refused. Kotlin says that it kept it.
+  - A tool of Ai's is refused while the Duel Companion stands over the window: nothing there would answer it.
+  - Claude's settings are judged and kept by the path to each value (`decision_log::changes`), as Kotlin does; R6.7c's tool
+    named a map of them whole, so that a patch and `set_setting` were not seen to be the same setting.
 - **The window's tree is not Kotlin's**. Kotlin reads what the window tells Java's accessibility. This app tells no system anything
   yet, so what is read is the page's own list of presses and words.
   - It says what Kotlin's does not: why a control is off, what its tip says, that a second button opens a menu, and that
@@ -47,10 +70,10 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     a reader's name) and out of the inbox. Kotlin's log keeps it when Claude typed it.
   - A file with a second name on the disk is not read, as the preview's wall has it.
   - Settings offers five ports to choose from; Kotlin's is typed.
-  - Settings' words say what this version does: it reads and changes nothing.
+  - Settings' words are Kotlin's again, but for claude.ai, which needs the tunnel.
   - A deck, a folder or a picture is read by its real place each time; nothing the operator reads is kept but the last six
     pictures' pixels, in memory.
-- **Where it stands, 24 December, 06:08 UTC**:
+- **Where it stood, 24 December, 06:08 UTC**:
   - R6.7b's newest (`ae7c670e7`) and the lead's (`faa9c6d61`) are merged in. Everything here is read and passed by critic A but
     a restart held up by an open Lounge and by a running sync (`guard.rs`, with a test of each), which goes with R6.7b's branch.
   - Three tests fail that are R6.7b's own, whose session is told: `duel_link` (a guest's take-back refused), `settings` (sync is
@@ -74,8 +97,7 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
   - A large file of one line has no end to read, since its cut may fall inside a key. A picture on the disk of more than 50
     million points is refused by what its head says. A batch's second call is not made once the server is off, held by a test.
   - Kept: `REFUSED_FOLDERS` compares case as Kotlin's does, since the real path is what is judged.
-- **Left out, and why**: the phone window of Kotlin's `desk_screenshot` and `desk_tree` (there is no phone preview here); typing
-  a port; `OperatorServerTest`'s probe; `OperatorLawTest`'s sync paths (`InboundPath` comes with sync; a backup and a restore are
+- **Left out, and why**: typing a port; `OperatorServerTest`'s probe; `OperatorLawTest`'s sync paths (`InboundPath` comes with sync; a backup and a restore are
   held to leave `operator/` out instead).
 - **Checks run**:
   - Kotlin's tests of what is here, by their names: 48 of `OperatorServerTest`, `OperatorLifeTest`, `OperatorTokenTest`,

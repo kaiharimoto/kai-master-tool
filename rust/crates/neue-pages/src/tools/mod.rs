@@ -730,6 +730,14 @@ fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
     }
 }
 
+/// Whether a tool was called that is not answered yet: what it does to the deck is the window's to keep.
+pub(crate) fn asked(app: &App) -> bool {
+    let waits = |host: &Host| {
+        !host.running.is_empty() || !host.calls.sent.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
+    };
+    app.held::<Host>().is_some_and(waits)
+}
+
 /// The window's tick: what the runs asked for since, answered. Whether anything came of it.
 pub(crate) fn hear(app: &mut App) -> bool {
     if app.held::<Host>().is_none() {

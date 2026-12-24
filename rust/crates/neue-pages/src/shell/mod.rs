@@ -392,7 +392,10 @@ impl Shell {
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
                 outcome.redraw |= crate::lounge::center::hear(app);
+                // What a tool does to the deck is an edit, saved as the person's own is.
+                let before = crate::tools::asked(app).then(|| deck(app));
                 outcome.redraw |= crate::tools::hear(app);
+                outcome.edited |= before.is_some_and(|before| before != deck(app));
                 outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
                 // A run ends whatever page is on show.

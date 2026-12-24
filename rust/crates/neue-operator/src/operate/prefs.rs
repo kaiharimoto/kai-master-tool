@@ -59,7 +59,6 @@ impl Center {
                 host.app.notes.say(Note::new(words).lasting(SHOWN_MS));
             }
             host.app.update_settings(|settings| *settings = next);
-            host.app.follow_rules();
             host.invalidate();
             Ok(decision_log::changes(&current, &back, at))
         });

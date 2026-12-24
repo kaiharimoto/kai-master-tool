@@ -91,10 +91,14 @@ impl Seat {
     }
 
     fn center(root: &DataRoot, secrets: &Secrets, window: &Window, says: &Arc<Mutex<Vec<String>>>) -> Arc<Center> {
+        Center::new(Self::outside(root, secrets, window, says))
+    }
+
+    fn outside(root: &DataRoot, secrets: &Secrets, window: &Window, says: &Arc<Mutex<Vec<String>>>) -> Outside {
         let files = Arc::new(AiFiles::new(root.clone()));
         let crews = Writes(Standing::new(files, Box::new(NoneRuns), Box::new(|_| {}), now));
         let says = Arc::clone(says);
-        Center::new(Outside {
+        Outside {
             root: root.clone(),
             secrets: secrets.clone(),
             version: "9.9.9-test".to_string(),
@@ -104,13 +108,21 @@ impl Seat {
             window: window.clone(),
             crews: Some(Arc::new(crews)),
             changed: Box::new(|| {}),
-        })
+        }
     }
 
     /// The app opened again: another operator on the same folder.
     fn again(&mut self) {
         let root = self.host.app.folder.clone().expect("its folder");
         self.center = Self::center(&root, &self.secrets, &self.window, &self.says);
+    }
+
+    /// The same app by another clock.
+    fn clock(&mut self, clock: fn() -> i64) {
+        let root = self.host.app.folder.clone().expect("its folder");
+        let mut outside = Self::outside(&root, &self.secrets, &self.window, &self.says);
+        outside.now = clock;
+        self.center = Center::new(outside);
     }
 
     /// `does` on a thread of the server's, while the window goes on.
@@ -472,6 +484,9 @@ fn turning_itself_off_from_a_call_gets_its_whole_answer_out() {
     assert_eq!(came.status, 200, "{}", came.body);
     assert!(text(&came.result()).contains("this server closes now"), "{}", came.body);
     assert!(!h.host.app.settings().operator.on);
+    let logged = operator_log::read(&h.read("operator/log.jsonl").expect("kept"));
+    let line = logged.iter().find(|c| c.tool == names::SET_PREFS).expect("written down");
+    assert_eq!((line.reach.as_str(), line.ok), ("open", true));
     // And then it does close.
     let began = std::time::Instant::now();
     while h.center.port().is_some() {
@@ -584,6 +599,12 @@ fn the_log_reads_every_store_and_the_law_refuses_a_reversal_of_kais() {
     h.ok(names::SET_PREFS, r#"{"patch":{"duel":{"facing":true}}}"#);
     let kept = decision_log::read_changes(h.read("operator/settings.json").as_deref());
     assert!(kept.iter().any(|c| c.path == "duel.facing" && c.after == "true"), "{kept:?}");
+    // With no key in it, whatever the setting holds.
+    h.secrets.put("ai:made-up", SECRET).expect("kept");
+    let named = format!(r#"{{"patch":{{"cardLists":[{{"id":"l1","name":"{SECRET}","ids":[]}}]}}}}"#);
+    h.ok(names::SET_PREFS, &named);
+    let text = h.read("operator/settings.json").expect("kept");
+    assert!(text.contains("cardLists") && !text.contains(SECRET), "{text}");
 }
 
 // ---- OperatorLooksTest -----------------------------------------------------------------------------------------------
@@ -730,7 +751,7 @@ fn nothing_acts_while_a_word_of_ais_is_unread_and_the_refusal_hands_it_over() {
 #[test]
 fn one_request_is_done_once_over_a_restart_too() {
     let mut h = Seat::new();
-    let on = r#"{"patch":{"theme":"INK"},"request_id":" r-1 "}"#;
+    let on = r#"{"patch":{"theme":"INK"},"request_id":" request-1 "}"#;
     assert_eq!(h.ok(names::SET_PREFS, on), "Applied.");
     h.host.app.update_settings(|s| s.theme = NeueTheme::Paper);
     for _ in 0..2 {
@@ -740,15 +761,15 @@ fn one_request_is_done_once_over_a_restart_too() {
         h.again();
     }
     // Another tool under the same id is refused, and a refusal is given back as one.
-    assert!(h.no(names::NOTE, r#"{"text":"x","request_id":"r-1"}"#).contains("choose a new id"));
-    let no = r#"{"action":"NO_SUCH","request_id":"r-2"}"#;
+    assert!(h.no(names::NOTE, r#"{"text":"x","request_id":"request-1"}"#).contains("choose a new id"));
+    let no = r#"{"action":"NO_SUCH","request_id":"request-2"}"#;
     h.no(names::ACTION, no);
     assert!(h.no(names::ACTION, no).contains("nothing run again"));
     // A file grown past the day's answers is made small as it is first read.
     let line = h.read("operator/requests.jsonl").expect("kept").lines().next().expect("a line").to_string();
     h.write("operator/requests.jsonl", &format!("{line}\n").repeat(700));
     h.again();
-    h.ok(names::NOTE, r#"{"text":"x","request_id":"r-3"}"#);
+    h.ok(names::NOTE, r#"{"text":"x","request_id":"request-3"}"#);
     assert_eq!(h.read("operator/requests.jsonl").expect("kept").lines().count(), 501);
 }
 
@@ -872,4 +893,261 @@ fn a_window_that_never_comes_leaves_it_undone() {
     let mut h = h;
     h.window.answer(&mut h.host, &About::default);
     assert_eq!(*done.lock().expect("a count"), 0);
+}
+
+#[test]
+fn a_word_of_ais_read_before_the_app_was_opened_again_holds_nothing() {
+    let mut h = Seat::new();
+    h.ai_says(1, "It is done.");
+    h.no(names::SET_PREFS, r#"{"patch":{"theme":"INK"}}"#);
+    h.again();
+    h.ok(names::SET_PREFS, r#"{"patch":{"theme":"INK"}}"#);
+    // A campaign's Keep wants a read of it made since, and names the deck it is of.
+    h.write("ai/swarm/camp1/campaign.json", &format!(r#"{{"id":"camp1","name":"Made up","deck":"{DECK}"}}"#));
+    let why = h.no(names::CREW, r#"{"op":"keep","campaign":"camp1","n":1}"#);
+    assert!(why.contains("before this Keep") && why.contains(&format!("deck:{DECK}")), "{why}");
+}
+
+/// The clock of one test alone, moved on by hand.
+static AHEAD: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+#[test]
+fn long_answers_are_kept_ten_minutes_and_twenty_of_them() {
+    fn moved() -> i64 {
+        now() + AHEAD.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    h.clock(moved);
+    let long = format!(r#"{{"tool":"calculate","input":{{"expression":"{}"}}}}"#, "made up ".repeat(3_000));
+    let ids: Vec<String> = (0..21)
+        .map(|_| {
+            let page = h.no(names::AI_TOOL, &long);
+            let (_, rest) = page.split_once("page_of=").expect("it is paged");
+            rest.split(' ').next().expect("an id").to_string()
+        })
+        .collect();
+    let of = |id: &str| format!(r#"{{"page_of":"{id}","offset":100}}"#);
+    assert!(h.no(names::AI_TOOL, &of(&ids[0])).contains("ten minutes"), "twenty are kept");
+    h.ok(names::AI_TOOL, &of(&ids[1]));
+    AHEAD.store(11 * 60_000, std::sync::atomic::Ordering::SeqCst);
+    assert!(h.no(names::AI_TOOL, &of(&ids[20])).contains("ten minutes"));
+}
+
+#[test]
+fn what_proves_a_number_is_what_its_own_scope_worked_out() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    h.ok(names::AI_TOOL, r#"{"tool":"calculate","input":{"expression":"1/8*100"},"scope":"study"}"#);
+    let write = |scope: &str| {
+        format!(
+            r#"{{"tool":"memory","input":{{"action":"add","scope":"guide","text":"Lines: it opens 12.5% of the time"}},"scope":"{scope}"}}"#
+        )
+    };
+    let refused = h.no(names::AI_TOOL, &write("another"));
+    assert!(refused.contains("12.5"), "{refused}");
+    h.ok(names::AI_TOOL, &write("study"));
+    assert!(h.read(&format!("ai/guides/{DECK}.md")).is_some_and(|text| text.contains("12.5%")));
+}
+
+#[test]
+fn no_connection_with_a_shell_of_its_own_is_used_by_anything_that_runs_ai() {
+    let mut h = Seat::new();
+    h.ai(&["codex", "anthropic"]);
+    h.ok(names::ACTION, r#"{"action":"AI_PANEL"}"#);
+    let of = |id: &str| -> neue_core::stored::generated::Route {
+        kotlinx::decode(&format!(r#"{{"connection":"{id}"}}"#), &Config::DEFAULT).expect("a route")
+    };
+    h.host.app.update_settings(|s| s.ai.routes.roles = kotlinx::Map(vec![("scout".to_string(), of("c-0"))]));
+    for action in DeskAction::AI {
+        let why = h.no(names::ACTION, &format!(r#"{{"action":"{}"}}"#, action.name()));
+        assert!(why.contains("Codex"), "{}: {why}", action.name());
+    }
+    for op in [r#""start","brief":"x""#, r#""open","conversation":"c""#, r#""resume","conversation":"c","task":"t""#] {
+        assert!(h.no(names::CREW, &format!(r#"{{"op":{op}}}"#)).contains("Codex"), "{op}");
+    }
+    // What runs nothing of Ai's goes on.
+    h.ok(names::ACTION, r#"{"action":"GO_DECKS"}"#);
+}
+
+#[test]
+fn a_worlds_python_is_never_run_from_the_editor() {
+    let mut h = Seat::new();
+    let open = |h: &mut Seat, path: &str| {
+        h.host.app.with(|w: &mut neue_pages::world::Worlds, _| w.editor_path = Some(path.to_string()));
+        h.op(names::ACTION, r#"{"action":"WORLD_RUN"}"#)
+    };
+    assert!(open(&mut h, "made/up.py").is_err_and(|why| why.contains("Python is refused")));
+    assert!(open(&mut h, "made/up.js").is_ok());
+}
+
+/// The deck in the library.
+fn library(h: &Seat) -> Deck {
+    let library = h.host.app.library.as_ref().expect("a library");
+    neue_store::decks::by_id(library, DECK).expect("it reads").expect("the deck").entry.deck
+}
+
+/// Waited for: the deck as it stands in the builder is the library's.
+fn saved(h: &mut Seat) {
+    let began = std::time::Instant::now();
+    while library(h) != h.host.app.builder.deck {
+        assert!(began.elapsed() < Duration::from_secs(20), "it is saved by itself");
+        h.host.tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn a_step_of_the_decks_is_judged_both_ways_and_saved_and_other_pages_have_their_own() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    let card = CardId(900_000_060);
+    h.host.app.builder.deck.extra.truncate(10);
+    h.host.app.builder.deck.main.retain(|c| *c != card);
+    let add = r#"{"ops":[{"op":"add","card":"900000060"}]}"#;
+    assert!(!asked(&mut h, true, "edit_deck", add).is_error);
+    let with = h.host.app.builder.deck.clone();
+    saved(&mut h);
+    h.ok(names::ACTION, r#"{"action":"UNDO"}"#);
+    assert_ne!(h.host.app.builder.deck, with);
+    saved(&mut h);
+    // Now kai declines the card: doing the step again is adding it.
+    h.proposed(vec![proposal("p3", "900000060", proposals::DECLINED, now() - DAY)]);
+    let p3 = format!("ai/proposals/{DECK}.json p3");
+    h.law(names::ACTION, r#"{"action":"REDO"}"#, &p3);
+    h.law(names::AI_TOOL, r#"{"tool":"run_action","input":{"action":"REDO"}}"#, &p3);
+    // On the duel's page and Present's a step is of what stands there, and no change to the deck.
+    let without = h.host.app.builder.deck.clone();
+    for page in ["GO_DUEL", "GO_PRESENT"] {
+        h.ok(names::ACTION, &format!(r#"{{"action":"{page}"}}"#));
+        h.ok(names::ACTION, r#"{"action":"REDO"}"#);
+        assert_eq!(h.host.app.builder.deck, without, "{page}");
+    }
+}
+
+#[test]
+fn a_card_is_the_card_by_any_of_its_artworks() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    // A printing of the first card's under another passcode, in the deck where the first was.
+    let (first, other) = (CardId(900_000_001), CardId(900_000_901));
+    let mut cards = h.host.app.builder.cards.cards().to_vec();
+    cards.iter_mut().find(|c| c.id == first).expect("the first").alternate_ids.push(other);
+    h.host.app.builder.cards = Arc::new(neue_core::search::card_index::CardIndex::build(cards));
+    let main = &mut h.host.app.builder.deck.main;
+    main.retain(|c| *c != first);
+    // Declined by its name: it is not added by the other passcode either.
+    h.proposed(vec![proposal("p4", FIRST, proposals::DECLINED, now() - DAY)]);
+    let add = r#"{"tool":"edit_deck","input":{"ops":[{"op":"add","card":"900000901"}]}}"#;
+    h.law(names::AI_TOOL, add, &format!("ai/proposals/{DECK}.json p4"));
+    // Nor is a step back to it one that adds nothing.
+    let mut with = h.host.app.builder.deck.clone();
+    with.main.push(other);
+    h.host.app.builder.deck = with.clone();
+    assert!(!asked(&mut h, true, "edit_deck", r#"{"ops":[{"op":"remove","card":"Made-up Abacus"}]}"#).is_error);
+    h.host.app.builder.deck.main.retain(|c| *c != other);
+    h.law(names::ACTION, r#"{"action":"UNDO"}"#, &format!("ai/proposals/{DECK}.json p4"));
+}
+
+#[test]
+fn a_write_with_its_proofs_is_kept_on_them() {
+    let mut h = Seat::new();
+    let app = &h.host.app;
+    let find = |id| app.builder.cards.by_id(id);
+    let print = neue_core::ai::evidence::ledger::fingerprint(&library(&h), Some(&find));
+    let entry = "Lines: it opens 12.5% of the time";
+    let proof = |deck: &str| {
+        format!(
+            r#"[{{"entry":"{entry}","status":"CHECKED","proofs":[{{"tool":"hand_odds","input":"made up","deck":"{deck}"}}]}}]"#
+        )
+    };
+    let write = CrewWrite { added: vec![entry.to_string()], ..written(1, "memory", "guides/d.md") };
+    h.write("ai/crews/c1/wrote.json", &crew_review::write(&[write]).expect("text"));
+    let keep = r#"{"op":"keep","conversation":"c1","n":1}"#;
+    // Computed on another version of the deck: not on this one.
+    h.write(&format!("ai/evidence/{DECK}.json"), &proof("another"));
+    assert!(h.no(names::CREW, keep).contains("another version of the deck"));
+    h.write(&format!("ai/evidence/{DECK}.json"), &proof(&print));
+    // Verified, and still wanting Claude's own read, made since it was written.
+    let read = |at: i64| {
+        let mut read = OperatorCall::new(at, "here", "127.0.0.1", names::RUNS);
+        read.reads = vec!["crew:c1".to_string()];
+        operator_log::line(&read) + "\n"
+    };
+    h.write("operator/log.jsonl", &read(now() - 2 * DAY));
+    assert!(h.no(names::CREW, keep).contains("Read it yourself first"));
+    h.write("operator/log.jsonl", &read(now()));
+    assert_eq!(h.ok(names::CREW, keep), "Kept write 1 of c1.");
+    let all = crew_review::read(h.read("ai/crews/c1/wrote.json").as_deref());
+    assert!(all[0].why.contains("verified: hand_odds"), "{}", all[0].why);
+}
+
+#[test]
+fn a_draft_is_judged_by_its_own_row() {
+    let mut h = Seat::new();
+    let row = |n: i32, draft: &str, outcome: &str| {
+        let text = format!(
+            r#"{{"n":{n},"at":{},"campaign":"camp1","draft":"{draft}","title":"Made up","outcome":"{outcome}","by":{{"person":"desk"}}}}"#,
+            now() - DAY
+        );
+        keep_journal::line(&kotlinx::decode(&text, &Config::DEFAULT).expect("a row")).expect("a line") + "\n"
+    };
+    h.write("ai/swarm/camp1/journal.jsonl", &(row(1, "a", "HELD") + &row(2, "b", "KEPT")));
+    let ask = |op: &str, n: i32| format!(r#"{{"op":"{op}","campaign":"camp1","n":{n}}}"#);
+    h.law(names::CREW, &ask("keep", 1), "journal.jsonl #1");
+    h.law(names::CREW, &ask("undo", 2), "journal.jsonl #2");
+    // What agrees with kai's own decision reverses nothing.
+    for (op, n) in [("hold", 1), ("keep", 2)] {
+        assert!(h.no(names::CREW, &ask(op, n)).contains("not in this version"), "{op} {n}");
+    }
+}
+
+#[test]
+fn a_call_that_waits_on_the_person_is_let_go_of_as_the_server_closes() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    h.center.apply(&OperatorPrefs { port: i32::from(free()), ..on() });
+    let center = Arc::clone(&h.center);
+    let ask = r#"{"tool":"ask_user","input":{"question":"Made up?","options":["One","Two"]}}"#;
+    let asks = std::thread::spawn(move || center.operate(names::AI_TOOL, &parsed(ask)));
+    let began = std::time::Instant::now();
+    while h.host.app.with(|t: &mut tools::Host, _| t.asking().is_none()) {
+        assert!(began.elapsed() < Duration::from_secs(10), "it is asked");
+        h.window.answer(&mut h.host, &About::default);
+        h.host.tick();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(!asks.is_finished());
+    h.center.close();
+    while !asks.is_finished() {
+        assert!(began.elapsed() < Duration::from_secs(20), "it is let go of");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let came = asks.join().expect("answered").expect("it operates");
+    assert!(came.is_err_and(|why| why.contains("This server closed")));
+    // And the person is asked nothing any more.
+    h.host.tick();
+    assert!(h.host.app.with(|t: &mut tools::Host, _| t.asking().is_none()));
+}
+
+#[test]
+fn a_patch_that_was_refused_leaves_the_next_close_as_it_was() {
+    let mut h = Seat::new();
+    let open = OperatorPrefs { port: i32::from(free()), ..on() };
+    h.host.app.update_settings(|s| s.operator = open.clone());
+    h.center.apply(&open);
+    h.no(names::SET_PREFS, r#"{"patch":{"operator":{"on":false},"themee":1}}"#);
+    assert!(h.host.app.settings().operator.on && h.center.port().is_some());
+    // The person turns it off: at once.
+    h.center.apply(&OperatorPrefs { on: false, ..open });
+    assert_eq!(h.center.port(), None);
+}
+
+#[test]
+fn a_conversation_that_came_from_another_device_is_not_known_here() {
+    let mut h = Seat::new();
+    h.write("ai/crews/c1/wrote.json", &crew_review::write(&[written(1, "memory", "guides/d.md")]).expect("text"));
+    h.write("ai/crews/c1/outside.json", r#"{"@desk":[],"@unknown":["ARRIVED","NEWER_THAN_THIS"]}"#);
+    let why = h.no(names::CREW, r#"{"op":"keep","conversation":"c1","n":1}"#);
+    assert!(why.contains("unknown: it arrived from another device") && !why.contains("not begun"), "{why}");
 }
