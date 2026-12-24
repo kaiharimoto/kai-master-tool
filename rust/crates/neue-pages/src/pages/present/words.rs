@@ -14,6 +14,9 @@ use crate::present::holder::Presentations;
 use crate::present::marks::Written;
 use crate::present::paint::words::{self, Laid, Setting};
 
+/// What a stretch of typing is called in Undo.
+pub(super) const TYPING: &str = "Type";
+
 /// The words being written: whose, and from where to where of them is picked, in UTF-16 units.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Words {
@@ -117,7 +120,7 @@ impl Words {
         next.extend(&text[to..]);
         let next = String::from_utf16_lossy(&next);
         let label = format!("type-{}", self.id);
-        actions::on_elements(present, std::slice::from_ref(&self.id), "Type", Some(&label), |e| {
+        actions::on_elements(present, std::slice::from_ref(&self.id), TYPING, Some(&label), |e| {
             let paras = rich_text::edit(&e.paras, &next);
             Element { paras, ..e }
         });

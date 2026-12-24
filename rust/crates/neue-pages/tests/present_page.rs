@@ -221,6 +221,109 @@ fn a_press_selects_what_is_under_it_and_a_drag_carries_it_in_one_step() {
 }
 
 #[test]
+fn what_is_locked_stays_where_it_is() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.with(|present: &mut Presentations, _| {
+        present.edit("Test", None, |mut p, _| {
+            p.slides[0].elements[0].locked = true;
+            p
+        });
+    });
+    window.settled();
+    let before = slide(&window).elements;
+    drag(&mut window, (500.0, 280.0), (633.0, 391.0));
+    assert_eq!(slide(&window).elements, before);
+    // Beside one that is not, that one alone is carried.
+    window.hands.app.with(|present: &mut Presentations, _| present.selection = vec!["t".into(), "s".into()]);
+    window.settled();
+    drag(&mut window, (1_350.0, 700.0), (1_450.0, 760.0));
+    assert_eq!(element(&window, "t"), before[0]);
+    near(element(&window, "s").x, 1_300.0);
+}
+
+#[test]
+fn ctrl_held_lets_a_thing_stand_anywhere() {
+    for (ctrl, y) in [(false, 200.0), (true, 205.0)] {
+        let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+        let at = place(&window, (1_350.0, 700.0));
+        let to = place(&window, (1_350.0, 305.0));
+        window.point(at);
+        window.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+        holding(&mut window, Holding { ctrl, ..Holding::default() });
+        window.point((to.0, to.1 + 40.0));
+        window.point(to);
+        window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+        assert!((element(&window, "s").y - y).abs() < 1.0, "ctrl {ctrl}: {}", element(&window, "s").y);
+    }
+}
+
+#[test]
+fn each_drag_is_a_step_of_its_own() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    drag(&mut window, (1_350.0, 700.0), (1_450.0, 760.0));
+    let between = element(&window, "s");
+    drag(&mut window, (1_450.0, 760.0), (1_250.0, 500.0));
+    assert_ne!(element(&window, "s"), between);
+    window.hands.dispatch(Input::Key("z", true, false, false));
+    assert_eq!(element(&window, "s"), between);
+}
+
+#[test]
+fn a_drag_the_system_took_away_is_a_step_of_its_own_too() {
+    let mut window = blank(Form::Tablet, (2560, 1600), 2.0);
+    let mut carried = Vec::new();
+    for (id, phase) in [(1, FingerPhase::Cancelled), (2, FingerPhase::Up)] {
+        let e = element(&window, "s");
+        let from = place(&window, (e.x + 150.0, e.y + 100.0));
+        let to = (from.0 - 80.0, from.1 - 80.0);
+        window.hands.finger(id, FingerPhase::Down, from);
+        window.hands.finger(id, FingerPhase::Moved, to);
+        window.hands.finger(id, phase, to);
+        carried.push(element(&window, "s"));
+    }
+    assert_ne!(carried[0], carried[1]);
+    window.hands.dispatch(Input::Key("z", true, false, false));
+    assert_eq!(element(&window, "s"), carried[0]);
+}
+
+#[test]
+fn a_second_finger_ends_what_the_first_was_dragging() {
+    let mut window = blank(Form::Tablet, (2560, 1600), 2.0);
+    let from = place(&window, (1_350.0, 700.0));
+    window.hands.finger(1, FingerPhase::Down, from);
+    window.hands.finger(1, FingerPhase::Moved, (from.0 - 60.0, from.1 - 60.0));
+    let carried = element(&window, "s");
+    assert!(carried.x < 1_190.0, "it was on its way: {}", carried.x);
+    window.hands.finger(2, FingerPhase::Down, (from.0 + 200.0, from.1));
+    window.hands.finger(1, FingerPhase::Moved, (from.0 - 200.0, from.1 - 200.0));
+    window.hands.finger(2, FingerPhase::Up, (from.0 + 200.0, from.1));
+    window.hands.finger(1, FingerPhase::Moved, (from.0 - 300.0, from.1 - 300.0));
+    window.hands.finger(1, FingerPhase::Up, (from.0 - 300.0, from.1 - 300.0));
+    assert_eq!(element(&window, "s"), carried);
+}
+
+#[test]
+fn two_clicks_far_apart_in_time_are_two_clicks() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    // A second between them.
+    click_on(&mut window, (500.0, 280.0));
+    click_on(&mut window, (500.0, 280.0));
+    assert_eq!((present(&window).writing.as_deref(), &present(&window).selection[..]), (None, &["t".to_string()][..]));
+}
+
+#[test]
+fn a_box_drawn_with_shift_adds_to_what_was_picked() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    click_on(&mut window, (1_350.0, 700.0));
+    holding(&mut window, Holding { shift: true, ..Holding::default() });
+    drag(&mut window, (100.0, 100.0), (700.0, 300.0));
+    assert_eq!(present(&window).selection, ["s", "t"]);
+    holding(&mut window, Holding::default());
+    drag(&mut window, (100.0, 100.0), (700.0, 300.0));
+    assert_eq!(present(&window).selection, ["t"]);
+}
+
+#[test]
 fn an_edge_within_eight_points_of_the_window_catches_whatever_the_zoom() {
     let mut window = blank(Form::Desk, (1920, 1080), 1.0);
     for zoom in [None, Some(true), Some(true)] {
@@ -376,6 +479,79 @@ fn an_input_methods_words_are_changed_by_whole_characters() {
     }
 }
 
+/// The words "t" being written, all of them picked.
+fn writing(window: &mut Window) {
+    window.hands.app.with(|present: &mut Presentations, _| {
+        present.selection = vec!["t".into()];
+        present.writing = Some("t".into());
+    });
+    window.settled();
+}
+
+#[test]
+fn a_stretch_of_typing_is_one_step_and_the_caret_stays_in_the_words_when_it_is_undone() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    writing(&mut window);
+    window.key("end");
+    for letter in [" ", "a", "n", "d", " ", "m", "o", "r", "e"] {
+        window.typed(letter);
+    }
+    assert_eq!(element(&window, "t").plain_text(), "One two and more");
+    window.hands.dispatch(Input::Key("z", true, false, false));
+    assert_eq!(element(&window, "t").plain_text(), "One two", "one step of Undo");
+    // The caret stood nine further on: it is at their end now, and one to the left of that is before the last.
+    window.key("left");
+    window.typed("x");
+    assert_eq!(element(&window, "t").plain_text(), "One twxo");
+    // Undone past the typing, nothing before it goes; and what was undone comes again.
+    for _ in 0..3 {
+        window.hands.dispatch(Input::Key("z", true, false, false));
+    }
+    assert_eq!(element(&window, "t").plain_text(), "One two");
+    window.hands.dispatch(Input::Key("z", true, true, false));
+    assert_eq!(element(&window, "t").plain_text(), "One twxo");
+}
+
+#[test]
+fn a_press_on_words_that_are_turned_puts_the_caret_where_they_are_seen() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.with(|present: &mut Presentations, _| {
+        present.edit("Test", None, |mut p, _| {
+            let e = &mut p.slides[0].elements[0];
+            (e.x, e.y, e.rotation) = (700.0, 460.0, 90.0);
+            p
+        });
+        present.seal();
+    });
+    writing(&mut window);
+    // A quarter round, they read downwards: 600 long, about 1000, 540.
+    click_on(&mut window, (1_000.0, 830.0));
+    window.typed("!");
+    assert_eq!(element(&window, "t").plain_text(), "One two!");
+    click_on(&mut window, (1_000.0, 245.0));
+    window.typed("?");
+    assert_eq!(element(&window, "t").plain_text(), "?One two!");
+}
+
+#[test]
+fn notes_being_typed_are_kept_when_another_page_is_turned_to() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    window.click("present:notes");
+    window.hands.dispatch(Input::Query("Say it slowly"));
+    window.go(PageId::Decks);
+    assert_eq!(slide(&window).notes, "Say it slowly");
+}
+
+#[test]
+fn a_number_being_typed_is_read_when_another_page_is_turned_to() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    click_on(&mut window, (1_350.0, 700.0));
+    window.click(&prop(&window, "300"));
+    window.hands.dispatch(Input::Query("500"));
+    window.go(PageId::Decks);
+    assert_eq!(element(&window, "s").w.to_bits(), 500_f32.to_bits());
+}
+
 #[test]
 fn a_cut_with_nothing_selected_copies_the_slide_and_takes_nothing() {
     let mut window = edited(Form::Desk, (1920, 1400), 1.0);
@@ -517,6 +693,23 @@ fn a_presentation_is_copied_and_deleted_from_the_library_and_kept_when_it_is_to_
     window.settled();
     let left = ids(&window);
     assert!(left.len() == 1 && left[0] != own, "the copy stays: {left:?}");
+}
+
+#[test]
+fn several_slides_picked_in_the_list_are_carried_together() {
+    let mut window = edited(Form::Desk, (1920, 1400), 1.0);
+    let ids = order(&window);
+    assert!(ids.len() > 3, "{ids:?}");
+    window.click(&row(&ids[0]));
+    holding(&mut window, Holding { ctrl: true, ..Holding::default() });
+    window.click(&row(&ids[1]));
+    holding(&mut window, Holding::default());
+    let (from, to) = (window.at(&row(&ids[0])), window.at(&row(&ids[2])));
+    pull(&mut window, from, (from.0, to.1 + 4.0));
+    let after = order(&window);
+    let at = |id: &String| after.iter().position(|it| it == id).expect("it is there");
+    assert!(at(&ids[0]) > 1 && at(&ids[1]) == at(&ids[0]) + 1, "{ids:?} became {after:?}");
+    assert_eq!(after.len(), ids.len());
 }
 
 #[test]
@@ -750,6 +943,14 @@ fn a_picture_dropped_is_added_and_a_detail_of_it_framed() {
     let id = present(&window).selection[0].clone();
     let e = element(&window, &id);
     assert_eq!((e.kind.as_str(), e.w.to_bits(), e.h.to_bits()), (Element::IMAGE, 900_f32.to_bits(), 450_f32.to_bits()));
+    // Decoded beside the window, it is waited for before it is framed.
+    let name = e.media.clone().expect("its picture");
+    let end = Instant::now() + Duration::from_mins(1);
+    while !present(&window).settled([name.as_str()]) {
+        assert!(Instant::now() < end, "it never came");
+        window.settled();
+    }
+    window.settled();
     window.click(&prop(&window, "Frame picture"));
     let r = window.hands.page.press_at("grip:frame").expect("the picture");
     let at = |x: f32, y: f32| (r[0] + (r[2] - r[0]) * x, r[1] + (r[3] - r[1]) * y);

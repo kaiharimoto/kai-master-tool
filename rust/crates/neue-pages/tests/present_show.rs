@@ -368,6 +368,40 @@ fn a_rehearsal_writes_each_slides_time_and_a_show_does_not() {
     assert_eq!(times(&window), [None; 5], "one step to undo");
 }
 
+#[test]
+fn a_slide_visited_twice_in_a_rehearsal_has_both_its_times() {
+    let mut window = made(Form::Desk, (1920, 1080), 1.0);
+    window.click("present:bar:ways");
+    window.click("menu:ways:rehearse");
+    window.hands.wait(4_000);
+    window.key("end");
+    window.hands.wait(1_000);
+    window.key("home");
+    window.hands.wait(3_000);
+    window.key("escape");
+    let first = present(&window).open().expect("one").slides[0].duration_ms;
+    assert!(first.is_some_and(|ms| (7_000..8_300).contains(&ms)), "{first:?}");
+}
+
+fn from_here(window: &mut Window) {
+    window.click("present:bar:ways");
+    window.click("menu:ways:here");
+}
+
+#[test]
+fn a_show_begun_on_a_slide_that_is_skipped_begins_at_the_first() {
+    let mut window = made(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.with(|present: &mut Presentations, _| present.turn_to(Some("three")));
+    window.settled();
+    from_here(&mut window);
+    assert_eq!(at(&window), (2, 0), "where it was asked to");
+    window.key("escape");
+    window.hands.app.with(|present: &mut Presentations, _| present.turn_to(Some("four")));
+    window.settled();
+    from_here(&mut window);
+    assert_eq!(at(&window), (0, 0));
+}
+
 // ---- the presenter's view ----------------------------------------------------------------------------------------------
 
 #[test]

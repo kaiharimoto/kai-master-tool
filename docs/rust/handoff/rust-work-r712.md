@@ -84,6 +84,8 @@ chapter, sync's word on another device.
 - A held laser asks for no frame. The show's prints are those already on this computer: nothing is fetched for a slide.
 - A repair says in a note, not a dialog, how many pictures are still missing.
 - A slide is one thing to a screen reader, by its title: its words are not read one by one.
+- Ctrl+Z while words are written on a slide undoes what was typed, and nothing done before it (Kotlin's text field does it by
+  itself). The other fields here have no Undo of their own yet: nothing in the kit or the pages answers the key in one.
 - An amount steps and is typed; Kotlin's scrub by dragging its number is not here.
 - What an empty place on a slide is called is in the theme's face; Kotlin's is in whatever the system falls back on.
 - A zip with a name twice is read by its directory's order.

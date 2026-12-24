@@ -140,7 +140,9 @@ fn export(window: &mut Window, row: &str) -> (String, Vec<u8>) {
 #[test]
 fn a_pdf_and_a_slideshow_are_written_a_slide_at_a_time() {
     let mut window = profiled(true);
+    change(&mut window, |p| p.slides[1].hidden = true);
     let shown = opened(&window).slides.iter().filter(|slide| !slide.hidden).count();
+    assert_eq!(shown + 1, opened(&window).slides.len());
     window.click("present:bar:export");
     window.click("menu:export:pdf");
     says(&window, "Writing the PDF");
@@ -174,12 +176,49 @@ fn waiting() -> (Window, std::path::PathBuf) {
             p.slides[0].elements.push(own);
             p
         });
+        let first = present.open().map(|p| p.slides[0].id.clone());
+        present.turn_to(first.as_deref());
     });
     window.click("present:bar:export");
     window.click("menu:export:pictures");
     window.settled();
     assert!(!present(&window).settled([name.as_str()]), "it is on its way");
     (window, pipe)
+}
+
+/// Whether the late picture is seen, at `at` in `pixels` of a picture so many wide.
+fn late((r, g, b): (u8, u8, u8)) -> bool {
+    r.abs_diff(140) < 12 && g.abs_diff(90) < 12 && b.abs_diff(30) < 12
+}
+
+#[cfg(unix)]
+#[test]
+fn a_slide_drawn_before_its_picture_came_is_drawn_again_and_written_whole() {
+    let (mut window, pipe) = waiting();
+    window.hands.wait(2_000);
+    window.settled();
+    says(&window, "1 of");
+    std::fs::write(pipe, picture(140)).expect("it comes");
+    until(&mut window, "written", |window| !window.hands.app.asked.is_empty());
+    let Some(Ask::KeepDocument { bytes, .. }) = window.asked().pop() else { panic!("a document") };
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("a zip");
+    let mut first = Vec::new();
+    std::io::Read::read_to_end(&mut zip.by_index(0).expect("the first"), &mut first).expect("read");
+    let image = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(&first)).expect("a picture");
+    let image = image.make_raster_image(None, None).expect("its pixels");
+    let c = image.peek_pixels().expect("its pixels").get_color((50, 50));
+    assert!(late((c.r(), c.g(), c.b())), "{c:?}");
+    // And in the editor, whose slide was drawn without it as well.
+    window.settled();
+    seen(&window, "late");
+    let on = window.hands.page.whole("present:canvas").expect("the canvas");
+    let of = present(&window);
+    let (wide, high) = of.view;
+    let scale = of.zoom.scale(wide, high);
+    let at = (on[0] + of.zoom.origin_x(wide, high) + 20.0 * scale, on[1] + of.zoom.origin_y(wide, high) + 20.0 * scale);
+    let i = (at.1 as usize * window.hands.size.0 as usize + at.0 as usize) * 4;
+    let pixels = window.picture();
+    assert!(late((pixels[i], pixels[i + 1], pixels[i + 2])), "{:?}", &pixels[i..i + 3]);
 }
 
 #[cfg(unix)]

@@ -219,6 +219,7 @@ mod tests {
         }
         let from = page.find("id=\"show\">").expect("its frames") + 10;
         let held = &page[from..from + page[from..].find("</script>").expect("their end")];
+        assert!(!held.contains(['<', '>', '&']), "no end of the script and no tag can be spelt in it");
         let held: serde_json::Value = serde_json::from_str(held).expect("json");
         assert_eq!(held["title"], "A/B: talk?");
         let open = "Open </script><script>ignored()";
