@@ -343,6 +343,8 @@ private fun Greeting(ai: AiState, modifier: Modifier) {
             face()
             name()
         }
+        // What the last conversation's end had to say, a lesson's that its room was used up: nothing else here draws it (B729).
+        ai.notice?.let { ActivityLine(it, isError = false) }
         Words(
             "Ask me anything about the game, or have me do it: build a deck, tune the one that is open, sort it into groups, " +
                 "write a siding plan, read the latest tournament results, change a setting. I remember what you tell me.",
