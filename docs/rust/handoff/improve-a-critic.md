@@ -368,5 +368,6 @@ security session's.
   notice let go of before `stop`, and in `completeTuning` too. Need not return.
 - **release-prep/installs `9da6d8b8f`, `a8c3ff3d1` with `aff7dac2e`, `1f7d4702c`** (the door to Kotlin's folder): yes. A must before the
   switch ships: a link inside the folder is refused without a word, where Kotlin follows it.
+- **release-prep/security `2962de133`**: yes.
 
 Nothing is waiting to be read.
