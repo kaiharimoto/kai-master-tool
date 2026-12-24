@@ -92,7 +92,7 @@ impl Ways for Desk {
     }
 
     fn model(&self, wanted: Wanted) -> Result<Model, String> {
-        let Wanted { connection, offered, runners, of: (mode, course), halt, .. } = wanted;
+        let Wanted { connection, offered, runners, of: (mode, about), sends_effort, halt, .. } = wanted;
         let stop = Stop::new();
         let ends = stop.clone();
         let halts = halt.also(Box::new(move || ends.stop()));
@@ -112,10 +112,12 @@ impl Ways for Desk {
                 reaches: served.as_ref().map(|s| s.reaches().clone()),
                 stop,
                 now,
+                sends_effort,
             },
         )?;
-        // The course's id is its address's last words: the trace keeps a hash of it, never what was studied.
-        let tracing = self.traces.begin(mode, &run_trace::session("course", &course), &connection);
+        // A course's id is its address's last words: the trace keeps a hash of it, never what was studied. A lab's run is its own.
+        let session = if mode.starts_with("lab") { about } else { run_trace::session("course", &about) };
+        let tracing = self.traces.begin(mode, &session, &connection);
         let mut tracing = Some(tracing);
         let trace = Box::new(move |event: &AgentEvent| {
             if let Some(run) = &tracing {

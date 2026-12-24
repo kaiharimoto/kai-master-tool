@@ -341,6 +341,7 @@ impl App {
         // A study stops where it is and goes on from there; its browser goes with the app.
         neue_pages::study::shut(&mut self.host.app);
         neue_net::browser::close_all();
+        neue_pages::lab::shut(&mut self.host.app);
         self.host.keep_settings();
     }
 
@@ -579,7 +580,10 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
         let door = lounge::Desk::new(root.clone(), secrets.clone());
         neue_pages::lounge::center::opened_by(app, Box::new(door), secrets.clone());
         // A course studied in the person's own browser, once they ask for it.
-        neue_pages::study::opened_by(app, Arc::new(study::Desk::new(root, secrets, VERSION)));
+        let desk = Arc::new(study::Desk::new(root, secrets, VERSION));
+        neue_pages::study::opened_by(app, desk.clone());
+        // Its trials, once the person allows them.
+        neue_pages::lab::opened_by(app, desk);
     }
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(

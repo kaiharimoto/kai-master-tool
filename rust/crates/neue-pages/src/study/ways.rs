@@ -28,6 +28,8 @@ pub struct Wanted {
     pub runners: Runners,
     /// What its run is traced as, and whose: "study" and the course.
     pub of: (&'static str, String),
+    /// Whether an effort is sent where the provider is sent none: an arm of the lab's own.
+    pub sends_effort: bool,
     /// Ends its requests.
     pub halt: Halt,
 }

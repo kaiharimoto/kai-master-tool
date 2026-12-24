@@ -3,6 +3,7 @@
 
 use neue_core::ai::deck_learning;
 use neue_core::ai::exam::author_exam;
+use neue_core::ai::memory::persona;
 use neue_core::ai::playbook::playbook::{self, Playbook};
 use neue_core::ai::report::session_report;
 use neue_core::ai::seminar::seminar;
@@ -21,7 +22,7 @@ fn said(root: &DataRoot, path: &str) -> Option<String> {
 }
 
 /// `files.read(path)`.
-pub(super) fn read(app: &App, path: &str) -> Option<String> {
+pub(crate) fn read(app: &App, path: &str) -> Option<String> {
     said(app.folder.as_ref()?, &format!("{FOLDER}/{path}"))
 }
 
@@ -44,12 +45,31 @@ pub(super) fn beside(app: &App, path: &str) -> Option<String> {
 }
 
 /// `files.write(path, text)`.
-pub(super) fn write(app: &App, path: &str, text: &str) -> Result<(), String> {
+pub(crate) fn write(app: &App, path: &str, text: &str) -> Result<(), String> {
     let Some(root) = &app.folder else { return Err("there is no folder to keep it in".into()) };
     let path = format!("{FOLDER}/{path}");
     let dir = path.rsplit_once('/').map_or(FOLDER, |(dir, _)| dir);
     let written = root.create_dir(dir).and_then(|()| root.write(&path, text.as_bytes()));
     written.map_err(|why| why.to_string())
+}
+
+/// `files.soul(name)`: who Ai is, of what `kept` says; written first where nothing does. And whether it is to be written.
+pub(crate) fn soul_of(kept: Option<String>, name: &str) -> (String, bool) {
+    let Some(kept) = kept else { return (persona::default(name), true) };
+    // 1.0.43 to 1.0.45 wrote the British "duelling".
+    if !kept.contains("uelling") {
+        return (kept, false);
+    }
+    (kept.replace("duelling", "dueling").replace("Duelling", "Dueling"), true)
+}
+
+/// `files.soul(name)`, as the app reads it.
+pub(crate) fn soul(app: &App, name: &str) -> String {
+    let (soul, writes) = soul_of(read(app, persona::FILE), name);
+    if writes {
+        let _ = write(app, persona::FILE, &soul);
+    }
+    soul
 }
 
 /// `files.delete(path)`; nothing where it is not there.

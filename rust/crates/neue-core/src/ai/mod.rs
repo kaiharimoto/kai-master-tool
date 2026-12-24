@@ -35,6 +35,7 @@ pub mod brain_tools;
 pub mod calc;
 pub mod card_words;
 pub mod chat;
+pub mod chessy_voice;
 pub mod check;
 pub mod claude_tools;
 pub mod cli;

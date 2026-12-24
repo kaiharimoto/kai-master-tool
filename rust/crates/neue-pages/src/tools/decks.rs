@@ -64,13 +64,13 @@ impl Group for Decks {
 }
 
 /// The deck called `id` as it is kept.
-pub(super) fn stored(app: &App, id: &str) -> Result<Option<StoredDeck>, String> {
+pub(crate) fn stored(app: &App, id: &str) -> Result<Option<StoredDeck>, String> {
     let read = app.library.as_ref().map(|library| decks::by_id(library, id)).transpose();
     Ok(read.map_err(|why| why.to_string())?.flatten())
 }
 
 /// The kept decks and webs as they are now, for whoever reads them through the pages' holders.
-pub(super) fn follow(app: &mut App) {
+pub(crate) fn follow(app: &mut App) {
     app.with(|webs: &mut Webs, app| webs.follow(app));
 }
 

@@ -2,7 +2,7 @@
 //! answer is held by `fixtures/tools/`, which Kotlin writes (`ToolsFixtureTest`) and `neue-pages/tests/tools.rs` asks of the
 //! port; this says when one of them changed at all, so that a new branch of a tool is read, given a call in the fixture and
 //! ported before its sum here is changed. A course's study is held so by `fixtures/study/` (`StudyFixtureTest`,
-//! `neue-pages/tests/study.rs`).
+//! `neue-pages/tests/study.rs`), and the harness lab's trials by `fixtures/lab/` (`LabFixtureTest`, `neue-pages/tests/lab.rs`).
 //!
 //! A sum is of the file's lines without their margins, its imports, blank lines and lines that are comments alone.
 
@@ -14,6 +14,8 @@ use neue_parity::sha256_hex;
 const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
+///
+/// `openPair` of the lab's comes with the dialog it is opened from (R7).
 ///
 /// `BookWrite` in the last two, a guide's text before and after for the review of a crew's write, comes with the crews (R6.7d).
 const PINS: &[(&str, &str, &str)] = &[
@@ -50,6 +52,10 @@ const PINS: &[(&str, &str, &str)] = &[
     ("study::monitor", "course/StudyMonitor.kt", "3f67a10c2d4205233349b711bd33eff9bc2468f23a3012ad12e2d0f3ab0ae52d"),
     ("study::exams", "course/CourseExams.kt", "46dbac0d571ea5339a13ebd47069e5e68adcb3e786f48f1d81f3a744e77e64e7"),
     ("study::shelf (play)", "course/ReplayPlay.kt", "249d54ea2a7b9252d4d285655ca460762f7be0d292e0fb9ecb0eb148dfbf0714"),
+    ("lab (mod, bench, files, judged, guide), run::Walk", "lab/Labs.kt", "e67227d581b015859580f6237503dda98d57770721a6f27bea9da8784fc18a6b"),
+    ("lab::run", "lab/LabRun.kt", "2e13870522c4eb6b371d88ce73fefd03d7a7a0e956c6534d09c51b5e4dc31fed"),
+    ("lab::host", "lab/LabHost.kt", "c8aa8d61c95e1f9b173395c0ff14c8c6faa2d0eeafc2ef65268d73460dc9a9e4"),
+    ("neue-core ai::chessy_voice", "../../../../../../../../core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/chessy/ChessyVoice.kt", "63a3e4ef51a0513f9733797e7776bd3d75f246563cf3d2589769762e3895bd9e"),
     ("tools::seminars", "AiSeminarTools.kt", "5ef5ce2e8ed802dbc072a850bde92b7995442b0862e840a3e821998605d0b104"),
     ("tools::edits", "AiProposals.kt", "3256a5d510369bd498ee23947d7478e677eda9bcdebb9e49848818760eae0d15"),
     (

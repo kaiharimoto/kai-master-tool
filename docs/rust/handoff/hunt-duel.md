@@ -1,6 +1,6 @@
 # hunt/duel: bugs in the duel engine and the table
 
-Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B218**.
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B219**.
 
 - **Found.** B200, B205 to B211 (in both, or in Kotlin alone), B202 and B204 (Rust's, mended with their
   tests), B203 (Rust's, open). B201 and B212 went to the lead by message, as
@@ -41,6 +41,12 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
     way, a model that fails, an older version's sitting, nothing to ask). Left: `recheckGuide`, a stale number worked out again in
     the background, which the guide's own reading in Kotlin starts; here such a number is marked stale and stays so.
   - *The replays* (`study/shelf.rs`): the library added to, searched, read, played on the Duel page and taken from.
+  - *The lab* (`neue-pages/src/lab/`): `fixtures/lab/` holds six scenes of trials (`LabFixtureTest`, `neue-pages/tests/lab.rs`):
+    made and refused, run to their end, judged, read, picked, decided, kept in the guide and undone; stopped, void beside another
+    run, out of budget, on a deck that changed; every option of a variant; a price and a model that fails. What the model is sent,
+    what the lab answers and every file left are Kotlin's. `lab_law.rs` holds that nothing of Ai's reaches it. Its threads ask the
+    window only through one queue, so a trial never waits on a window that closed. Mended in both: B218. Left for their windows
+    (R7): the settings' section and the pick's dialog, with the two pages it opens side by side. Left for Claude's door: `desk_lab`.
   - Not here yet: the claims on the crews' board and `studyAsCrew` (R6.7d); a voice model that listens to a video, so one without
     captions waits as it does in Kotlin without the model; a study going on by itself as the app opens, until a panel can show and
     stop it (R7.8b, `Studies::reopen`); the review and the saved copy wait in the app for the panel.

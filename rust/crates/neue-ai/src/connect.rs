@@ -42,6 +42,8 @@ pub struct With<'a> {
     pub stop: Stop,
     /// The clock.
     pub now: fn() -> i64,
+    /// Whether an effort is sent where the provider is sent none (`sendEffort`): an arm's of the lab.
+    pub sends_effort: bool,
 }
 
 /// `newBackend(connection, tools)`.
@@ -53,7 +55,7 @@ pub fn backend(connection: &AiConnection, with: With<'_>) -> Result<Box<dyn Mode
     let Some(provider) = providers::by_id(Some(&connection.provider)) else {
         return Err(format!("Unknown provider {}", connection.provider));
     };
-    let With { keys, folders, reaches, stop, now } = with;
+    let With { keys, folders, reaches, stop, now, sends_effort } = with;
     let key = keys.get(&secret_key(&connection.id));
     let every = Arc::clone(&keys);
     let secrets = Box::new(move || every.all());
@@ -74,7 +76,7 @@ pub fn backend(connection: &AiConnection, with: With<'_>) -> Result<Box<dyn Mode
             let end = OpenAiEndpoint {
                 api_key: key,
                 headers,
-                sends_effort: provider.sends_effort,
+                sends_effort: provider.sends_effort || sends_effort,
                 ..OpenAiEndpoint::new(base)
             };
             Ok(Box::new(WithheldBackend::new(OpenAiBackend::new(end, stop, Box::new(now)), secrets)))

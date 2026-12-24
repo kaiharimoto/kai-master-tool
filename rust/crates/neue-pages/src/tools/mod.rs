@@ -39,6 +39,11 @@ pub use edits::apply_proposal;
 pub use files::carry_learning;
 pub(crate) use files::{delete, forget_deck};
 pub use outside::read_by;
+pub(crate) use decks::{follow, stored};
+pub(crate) use files::{read as read_file, soul, soul_of, write as write_file};
+pub(crate) use guide::stats;
+pub(crate) use memory::{all_skills, window_of};
+pub(crate) use policy::scope;
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -195,6 +200,8 @@ pub struct Caller {
     pub study: Option<Study>,
     /// Claude at the desk.
     pub operator: Option<Operator>,
+    /// A run of the harness lab, whose study says which deck it is about: a handful of reads, and nothing else.
+    pub lab: bool,
 }
 
 /// The conversation on the panel, as the tools read it and what they tell it (`AiState`).
@@ -637,6 +644,10 @@ impl Host {
                     }
                 },
                 Step::Replied(Reply::Done(answer)) => Step::Over(answer),
+                Step::Replied(Reply::Threw(why)) if judged.caller.lab => {
+                    let words = format!("The app failed running {}: {why}", judged.call.name);
+                    Step::Over(Answer { summary: "Failed".into(), ..Answer::fail(words) })
+                }
                 Step::Replied(Reply::Threw(why)) => {
                     Step::Over(Answer::fail(format!("{} failed: {why}", judged.call.name)))
                 }

@@ -24,7 +24,7 @@ use super::halt::{Halt, held};
 use super::monitor::Monitor;
 use super::ways::Ways;
 use crate::shell::Waker;
-use crate::tools::Calls;
+use crate::tools::{Calls, soul_of};
 
 /// `CourseStudies.PACE`: the day's pages of the study's browser, whichever course loaded them: "day count".
 const PACE: &str = "courses/pace.txt";
@@ -234,18 +234,11 @@ impl Engine {
 
     /// The deck's skills, the soul: `files.soul(name)`.
     pub(super) fn soul(&self, name: &str) -> String {
-        let Some(kept) = self.read(persona::FILE) else {
-            let made = persona::default(name);
-            let _ = self.write(persona::FILE, &made);
-            return made;
-        };
-        // 1.0.43 to 1.0.45 wrote the British "duelling".
-        if !kept.contains("uelling") {
-            return kept;
+        let (soul, writes) = soul_of(self.read(persona::FILE), name);
+        if writes {
+            let _ = self.write(persona::FILE, &soul);
         }
-        let said = kept.replace("duelling", "dueling").replace("Duelling", "Dueling");
-        let _ = self.write(persona::FILE, &said);
-        said
+        soul
     }
 
     // ---- files ---------------------------------------------------------------------------------------------------------

@@ -157,6 +157,7 @@ impl Engine {
             offered: step.offered.clone(),
             runners,
             of: (step.trace, course),
+            sends_effort: false,
             halt: halt.clone(),
         })?;
         let (mut backend, mut trace) = (model.backend, model.trace);

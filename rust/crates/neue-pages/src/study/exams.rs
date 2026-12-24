@@ -112,6 +112,11 @@ impl Studies {
         self.exams.sat()
     }
 
+    /// Whether an exam is sat now.
+    pub fn sits(&self) -> bool {
+        self.exams.runs()
+    }
+
     /// `sitsOn(deck)`: whether a sitting of the deck's exam runs now.
     pub fn sits_on(&self, deck: &str) -> bool {
         self.exams.runs() && self.exams.job.as_ref().is_some_and(|(_, _, its)| its == deck)
