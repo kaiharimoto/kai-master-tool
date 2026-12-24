@@ -200,6 +200,57 @@ fn a_main_that_never_ends_is_stopped_and_said() {
     assert!(after.is_error && after.content.contains("was stopped by the World's limits"), "{}", after.content);
 }
 
+/// The chance of one of three in six cards, said to be of five, held to nothing by its tests.
+const WRONG: &str = "
+function choose(n, k) { if (k < 0 || k > n) return 0; var r = 1; for (var i = 1; i <= k; i++) { r = r * (n - k + i) / i; } return r; }
+function main(args, ygo) { var none = choose(37, 6) / choose(40, 6); return { lines: ['at least one in five: ' + (1 - none)], answer: 1 - none }; }
+";
+const WRONG_TESTS: &str = "
+ygo.test.case('the same again', function () { ygo.test.near(main({}, ygo).answer, 0.394331983805668, 1e-9); });
+ygo.test.case('a share', function () { var a = main({}, ygo).answer; ygo.test.eq(a > 0 && a < 1, true); });
+ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2)); ygo.test.eq(choose(3, 5), 0); ygo.test.eq(choose(4, 0), 1); });
+";
+
+#[test]
+fn a_wrong_number_is_not_let_in_on_words_for_an_example_and_one_that_was_is_judged_again() {
+    let b = Bench::new();
+    let of = Proposed {
+        name: "odds".into(),
+        kind: "instrument".into(),
+        summary: "one of three in five cards".into(),
+        main: WRONG.into(),
+        tests: WRONG_TESTS.into(),
+        example: "five cards".into(),
+        author: String::new(),
+    };
+    let said = b.with(|l| l.propose(DECK, of)).expect("written");
+    let why = "Failed: its example runs: it failed on its example arguments: they are not JSON";
+    assert!(said.is_error && said.content.contains(why), "{}", said.content);
+    assert_eq!(b.asked.get(), 0);
+    // As a build before this gate let it in, with a number it proved.
+    let text = b.arrived("odds", WRONG, WRONG_TESTS);
+    let gate = |name: &str, words: &str| Gate { name: name.to_string(), ok: true, words: words.to_string() };
+    let gates = vec![
+        gate("tests catch mutants", ""),
+        gate("checked a second way", "its answer is not a number"),
+        gate("its output decodes", ""),
+        gate(code_critic::GATE, ""),
+    ];
+    let before = Map(vec![(code_tools::hash(&text), Admission { gates, ..passed() })]);
+    b.put(&code_tools::admitted_path(DECK), &code_tools::write_admitted(&before));
+    let code = format!("odds@1#{}", code_mounts::short(&text));
+    let proven = format!(
+        r#"[{{"entry":"39% in five.","proofs":[{{"tool":"code_run","input":"{{}}","excerpt":"39%","at":1,"code":"{code}"}}],"status":"CHECKED"}}]"#
+    );
+    b.put(&ledger::path(DECK), &proven);
+    assert!(!b.here("odds"));
+    assert!(b.with(|l| l.run(DECK, "odds", "{}")).content.contains("code_admit"));
+    let again = b.with(|l| l.admit_in_use(DECK, "odds")).expect("judged");
+    assert!(again.is_error && again.content.contains("checked a second way"), "{}", again.content);
+    let ledger = ledger::read(b.shelf.read(&ledger::path(DECK)).as_deref());
+    assert_eq!(ledger[0].status, Status::Stale, "and what it proved is proved no longer");
+}
+
 #[test]
 fn the_critic_only_refuses_and_is_not_asked_of_what_the_gates_refuse() {
     let b = Bench::new();

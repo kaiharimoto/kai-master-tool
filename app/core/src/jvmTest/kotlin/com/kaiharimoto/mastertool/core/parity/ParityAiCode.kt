@@ -95,11 +95,23 @@ internal object ParityAiCode {
                 listOf(r.keys.toList(), CodeTools.writeAdmitted(r), asked.map { CodeTools.hash(it) }, asked.map { f -> CodeTools.admittedHere(r, f)?.let(::text) })
             }
         }
+        // One let in on nothing before its example was a gate is no admission: its package is judged again.
+        fun judged(vararg of: Pair<String, String>) = Admission(of.map { (name, words) -> Admission.Gate(name, true, words) })
+        val twice = "checked a second way"
+        val none = "its answer is not a number"
+        val old = listOf(judged(twice to none), judged(twice to "its number is held to the app's own"), judged(Admit.EXAMPLE to "", twice to none), judged("tests are real" to none), Admission(listOf(Admission.Gate(twice, false, none))))
+        val kinds = CodePackage.KINDS + listOf("a kind of tomorrow's", null)
+        a.ask("let in on nothing", "nothing", "of" to old.map(::text), "kinds" to kinds) { old.map { o -> kinds.map { Admit.onNothing(o, it) } } }
+        val files = listOf("instrument", "classifier").map { CodeCodec.write(packaged(kind = it)) } + "no package"
+        a.ask("this device's admissions made on nothing", "admitted", "text" to CodeTools.writeAdmitted(files.associate { CodeTools.hash(it) to old[0] }), "files" to files) {
+            val r = files.associate { CodeTools.hash(it) to old[0] }
+            listOf(r.keys.toList(), CodeTools.writeAdmitted(r), files.map { CodeTools.hash(it) }, files.map { f -> CodeTools.admittedHere(r, f)?.let(::text) })
+        }
         val both = listOf(gates(true), gates(true, false), Admission(emptyList()), gates(true).copy(author = "m1", critic = "m1"), gates(true).copy(author = " ", critic = " "), gates(true).copy(author = "m1", critic = "m2"), gates(true).copy(author = "m1"))
         a.ask("whether it passed, and who judged it", "passed", "of" to both.map(::text)) { both.map { listOf(it.passed, it.sameModel, it.sameModelWords) } }
         a.ask("the fixed words and numbers", "fixed") {
             listOf(
-                CodePackage.KINDS, CodePaths.FOLDER, Admission.SAME_MODEL, Admit.REFERENCES, Admit.MUTANTS_DESK, Admit.MUTANTS_PHONE, Admit.BUDGET_DESK_MS, Admit.BUDGET_PHONE_MS,
+                CodePackage.KINDS, CodePaths.FOLDER, Admission.SAME_MODEL, Admit.EXAMPLE, Admit.REFERENCES, Admit.MUTANTS_DESK, Admit.MUTANTS_PHONE, Admit.BUDGET_DESK_MS, Admit.BUDGET_PHONE_MS,
                 CodeCritic.TOOL, CodeCritic.GATE, CodeCritic.MAX, PackageHarness.SEED, AgentRecipe.PREFIX, AgentRecipe.MOST_STEPS, AgentRecipe.ALLOW, Roles.TALK, PriorPackage.MOST,
                 Mutants.COMPARISON, Mutants.BOUND, Mutants.LOGIC, Mutants.CONSTANT, Mutants.BRANCH, Mutants.RETURN, GoldfishCodec.EXAMPLE, GoldfishCodec.MOST_CONDITIONS,
             )
@@ -122,7 +134,7 @@ internal object ParityAiCode {
         val pieces = listOf("if (", "{", "}", "return ", ";", "&&", "||", "<", "<=", "===", "!=", "=>", "1", "0.5", "'", "\"", "`", "/*", "*/", "//", "\n", "\\", "(", ")", "a", "_1", "else ")
         for ((what, src) in codes + ParityStir.texts("codes to break", codes.map { it.second }, pieces).mapIndexed { i, t -> "shaken ${i + 1}" to t }) a.ask("wrong versions of $what", "mutants", "src" to src, "most" to 5) { listOf(Mutants.all(src).map { listOf(it.kind, it.at, it.code, it.words) }, Mutants.pick(src, 5).map { it.code }) }
         val runs = listOf(MAIN to "{}", "m" to " ", "m" to "{\"b\": [1, \"a\\\"'\u00e9\\n\"], \"a\": null, \"b\": 2.50}", "m" to "{", "m" to "'; return 1; '", "m" to "[1]", "m" to "word", "m" to "\"\u2028</script>\"")
-        a.ask("how it is run", "harness", "of" to runs, "tests" to TESTS) { runs.map { (m, args) -> listOf(digested(PackageHarness.run(m, args)), PackageHarness.run(m, args).substringAfterLast("(function"), digested(PackageHarness.tests(m, TESTS)), digested(PackageHarness.tests(m, args, seed = 7L))) } }
+        a.ask("how it is run", "harness", "of" to runs, "tests" to TESTS) { runs.map { (m, args) -> listOf(digested(PackageHarness.run(m, args)), PackageHarness.run(m, args).substringAfterLast("(function"), digested(PackageHarness.tests(m, TESTS)), digested(PackageHarness.tests(m, args, seed = 7L)), PackageHarness.isJson(args)) } }
     }
 
     private const val OK = """[{"name":"odds","ok":true,"err":""}]"""
@@ -172,6 +184,9 @@ internal object ParityAiCode {
         admit(a, "a number held to the app's own", packaged(main = nothing, tests = "ygo.test.near(main({}).answer, ygo.hypergeo(40, 3, 5, 1), 1e-9)"), listOf(ok, ok, answer))
         admit(a, "a shape that is not its kind's", packaged(kind = "classifier", main = nothing), listOf(ok, ok, Said("""{"answer":{"h":1}}""")))
         admit(a, "a run with no answer", packaged(kind = "evaluator", main = nothing), listOf(ok, ok, Said(null, "threw")))
+        for ((what, example, said) in listOf(Triple("words", "five cards", answer), Triple("half a list", "[1,", answer), Triple("no arguments", " ", answer), Triple("arguments it throws at", """{"cards":5}""", Said(null, "No cards. " + "e".repeat(230))), Triple("arguments it never answers", """{"cards":5}""", Said(null, "Stopped: past 10 seconds", late = true)))) {
+            admit(a, "its example is $what", packaged(main = nothing, tests = "ygo.test.near(main({}).answer, ygo.comb(5, 2), 1e-9)", example = example), listOf(ok, ok, said))
+        }
         val literals = packaged(main = "x = 12.5; y = 40; z = 7; w.33; v1.5; 40; 100;", tests = "ygo.stats; eq(a, 40); near(b,\n 12.5, 1); eq(c, 7); eq(f(1, 2), 40); eq(d, 33); eq(e, .100.); eq(100, 100); near(g, 1.5)")
         admit(a, "answers written in", literals, listOf(ok, ok, ok, answer))
         val reports = listOf(OK, BAD, "[]", "{}", "[1,null,{}]", """[{"name":null,"ok":"TRUE"},{"name":3,"ok":"yes"},{"ok":null,"name":"a"}]""", null)

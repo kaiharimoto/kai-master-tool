@@ -140,6 +140,8 @@ internal class CodeLibrary(
         val a = admit(deck, p, text)
         if (!a.passed) {
             val failed = a.gates.firstOrNull { !it.ok }
+            // One let in before may be refused now (`Admit.onNothing`): what it proved is proved no longer.
+            restale(deck)
             return fail("$name@$version is not admitted on this device: ${failed?.name}${failed?.words?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()}.")
         }
         return MetaAnswer("$name@$version admitted on this device${a.sameModelWords}.", "$name@$version admitted")

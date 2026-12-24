@@ -70,6 +70,14 @@ fn answer(input: &Value) -> Value {
                 files.iter().map(here).collect::<Vec<_>>()
             ])
         }
+        "nothing" => {
+            let kinds = list(input, "kinds");
+            let one = |v: &Value| {
+                let a: Admission = from_text(v);
+                kinds.iter().map(|kind| json!(admission::on_nothing(&a, kind.as_str()))).collect::<Value>()
+            };
+            list(input, "of").iter().map(one).collect()
+        }
         "passed" => {
             let one = |v: &Value| {
                 let a: Admission = from_text(v);
@@ -87,6 +95,7 @@ fn fixed() -> Value {
         code_package::KINDS,
         code_package::FOLDER,
         admission::SAME_MODEL,
+        admission::EXAMPLE,
         admission::REFERENCES,
         admission::MUTANTS_DESK,
         admission::MUTANTS_PHONE,
@@ -133,7 +142,8 @@ fn judged(op: &str, input: &Value) -> Value {
                     digested(&run),
                     tail,
                     digested(&package_harness::tests(main, tests, package_harness::SEED)),
-                    digested(&package_harness::tests(main, args, 7))
+                    digested(&package_harness::tests(main, args, 7)),
+                    package_harness::is_json(args)
                 ])
             };
             list(input, "of").iter().map(one).collect()

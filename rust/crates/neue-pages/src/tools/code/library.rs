@@ -268,6 +268,8 @@ impl Library<'_> {
         }
         let a = self.admit(deck, &p, &text)?;
         if !a.passed() {
+            // One let in before may be refused now (`admission::on_nothing`): what it proved is proved no longer.
+            self.restale(deck)?;
             return Ok(Answer::fail(refused(&named, &a)));
         }
         Ok(Answer::ok(format!("{named} admitted on this device{}.", a.same_model_words()), short))

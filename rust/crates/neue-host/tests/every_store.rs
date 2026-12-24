@@ -124,7 +124,10 @@ impl Round {
 
     /// What can be pressed, for what is said when something cannot.
     fn names(&mut self) -> Vec<String> {
-        self.host.lay_out().map(|page| page.placed.presses().into_iter().map(|(p, _)| p.name.clone()).collect()).unwrap_or_default()
+        self.host
+            .lay_out()
+            .map(|page| page.placed.presses().into_iter().map(|(p, _)| p.name.clone()).collect())
+            .unwrap_or_default()
     }
 
     fn has(&mut self, name: &str) -> bool {

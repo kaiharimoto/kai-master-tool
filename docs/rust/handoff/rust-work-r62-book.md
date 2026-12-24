@@ -10,15 +10,19 @@
 - **Waits for its callers.** The guide's recheck (`recheckGuide`, `AiTuning.kt:203`) and a series' own prior
   (`PlaybookSeries.kt:79`) are not in Rust yet; the panel runs Ai with no tools, so these four are reached through the host only;
   and `agent_role` has nobody that starts a crew with it.
-- **Two rows for BUGS.md**, open in both:
-  - A package of Ai's code whose example arguments are not JSON passes two gates it was never held to. The run with them fails, so
-    it answers nothing: "checked a second way" reads that as "its answer is not a number", and "its output decodes" asks nothing of
+- **For BUGS.md**, two rows and a remark:
+  - A package of Ai's code whose example arguments are not JSON passed two gates it was never held to. The run with them failed, so
+    it answered nothing: "checked a second way" read that as "its answer is not a number", and "its output decodes" asks nothing of
     an instrument or an evaluator that answers nothing. **Seen**: one that says 39.4% where the truth is 33.8% (six cards
-    counted for five) is refused with `{}` and goes past every gate with `five cards`; only the critic is left. Where: `ai/code/Admission.kt:106`
-    (gates 4 and 5). To mend: refuse a package whose example does not parse, or whose run with it fails.
+    counted for five) was refused with `{}` and went past every gate with `five cards`; only the critic was left. Where:
+    `ai/code/Admission.kt:106`. **Mended in both**, a gate of its own ("its example runs"): an example that is not JSON, that main
+    throws at or that never ends refuses the package, with why. One let in before on "its answer is not a number" is let in no
+    longer until `code_admit` judges it again, unless its kind's shape was checked; where it is refused then, its numbers go stale.
   - What a classifier's answer is kept under is the name written inside its file, not the one it is in use by. A file whose two names
-    differ, as one arrived by sync may, writes over another classifier's reading. Found by reading. Where:
-    `neue/ai/AiCodeTools.kt:188`. Rust copies it.
+    differ, as one arrived by sync may, writes over another classifier's reading. Found by reading. Open in both. Where:
+    `neue/ai/AiCodeTools.kt:188`.
+  - Not mended, and by design rather than by fault: a number answered inside an object or a list, or said only in the lines, is asked
+    for no second way at all. The critic alone reads it.
 - **Differences from Kotlin.** A records' file that cannot be read is never written over. The Mapper's small files are asked for
   once, not three times.
 

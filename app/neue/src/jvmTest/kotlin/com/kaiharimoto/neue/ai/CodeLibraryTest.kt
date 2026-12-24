@@ -5,6 +5,9 @@ import com.kaiharimoto.mastertool.core.ai.code.CodeCodec
 import com.kaiharimoto.mastertool.core.ai.code.CodeCritic
 import com.kaiharimoto.mastertool.core.ai.code.CodeReading
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.ai.evidence.Proof
+import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import kotlinx.coroutines.runBlocking
 import com.kaiharimoto.mastertool.core.ai.code.CodeManifest
 import com.kaiharimoto.mastertool.core.ai.code.CodePackage
@@ -121,6 +124,34 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
         assertFalse(lib.propose(deck, "odds", "instrument", "the chance of a card", main, tests, "{}").isError)
         val after = lib.run(deck, "odds", "{\"forever\": true}")
         assertTrue(after.isError && "stopped" in after.content, after.content)
+    }
+
+    /** The chance of one of three in six cards, said to be of five, held to nothing by its tests. */
+    private val wrong = """
+function choose(n, k) { if (k < 0 || k > n) return 0; var r = 1; for (var i = 1; i <= k; i++) { r = r * (n - k + i) / i; } return r; }
+function main(args, ygo) { var none = choose(37, 6) / choose(40, 6); return { lines: ['at least one in five: ' + (1 - none)], answer: 1 - none }; }
+"""
+    private val wrongTests = """
+ygo.test.case('the same again', function () { ygo.test.near(main({}, ygo).answer, 0.394331983805668, 1e-9); });
+ygo.test.case('a share', function () { var a = main({}, ygo).answer; ygo.test.eq(a > 0 && a < 1, true); });
+ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2)); ygo.test.eq(choose(3, 5), 0); ygo.test.eq(choose(4, 0), 1); });
+"""
+
+    @Test
+    fun aWrongNumberIsNotLetInOnWordsForAnExampleAndOneThatWasIsJudgedAgain() = runBlocking {
+        val r = lib.propose(deck, "odds", "instrument", "one of three in five cards", wrong, wrongTests, "five cards")
+        assertTrue(r.isError && "Failed: its example runs: it failed on its example arguments: they are not JSON" in r.content, r.content)
+        // As a build before this gate let it in, with a number it proved.
+        val text = arrived(CodePackage("odds", 1, "instrument", "x", wrong, wrongTests, example = "five cards"))
+        val before = listOf("deterministic", "tests pass twice", "tests are real", "tests catch mutants").map { Admission.Gate(it, true, "") } +
+            Admission.Gate("checked a second way", true, "its answer is not a number") + Admission.Gate("its output decodes", true, "") + Admission.Gate(CodeCritic.GATE, true, "")
+        files[CodeTools.admittedPath(deck)] = CodeTools.writeAdmitted(mapOf(CodeTools.hash(text) to Admission(before)))
+        val code = "odds@1#" + CodeTools.hash(text).take(12)
+        files[Ledger.path(deck)] = Ledger.write(listOf(Proven("39% in five.", listOf(Proof("code_run", "{}", "39%", 1, code = code)), Proven.Status.CHECKED)))
+        assertTrue("not admitted here" in lib.list(deck).content, lib.list(deck).content)
+        assertTrue(lib.run(deck, "odds", "{}").let { it.isError && "code_admit" in it.content })
+        assertTrue(lib.admitInUse(deck, "odds").let { it.isError && "its example runs" in it.content })
+        assertEquals(Proven.Status.STALE, Ledger.read(files[Ledger.path(deck)]).single().status, "and what it proved is proved no longer")
     }
 
     @Test
