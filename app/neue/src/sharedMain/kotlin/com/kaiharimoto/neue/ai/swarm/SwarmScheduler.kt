@@ -31,6 +31,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.SeminarCite
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarTimeline
+import com.kaiharimoto.mastertool.core.ai.seminar.Transcription
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
 import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
@@ -270,7 +271,9 @@ internal class SwarmScheduler(private val swarms: Swarms, private val ai: AiStat
      */
     fun nextSeminarPart(c: Campaign): Pair<String, String>? {
         val taken = swarms.campaigns.log(c.id).filter { it.kind == CampaignKinds.UNIT_QUEUED && it.unitKind == SEMINAR_READ }.map { it.target }.toSet()
-        seminars(c.deck).filter { it.transcription.state == "done" || it.speech.isNotEmpty() }.forEach { s ->
+        // Written out part-way it has words already, and its parts are not yet what they will be: one taken then is never read
+        // again (B445).
+        seminars(c.deck).filter { it.transcription.state == Transcription.DONE || (it.transcription.state != Transcription.PARTIAL && it.speech.isNotEmpty()) }.forEach { s ->
             SeminarTimeline.chunks(s).forEachIndexed { k, chunk ->
                 val target = "${s.id}#$k"
                 if (target !in taken) return target to seminarBrief(s, chunk.text)
