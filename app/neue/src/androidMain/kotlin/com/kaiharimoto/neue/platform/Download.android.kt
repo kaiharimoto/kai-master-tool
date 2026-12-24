@@ -70,8 +70,12 @@ internal actual fun handOffInstaller(installer: File): String? {
         return "Allow installing updates for Neue Master Tool, then press Install again"
     }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", installer)
+    // Asked to install, not to view: only an installer answers this, where any app that opens files (this one too) answers
+    // the other, and Android then asks the person which. Called old since Android 10, and answered by every one since
+    // (`tools/android/rehearse-update.sh`).
+    @Suppress("DEPRECATION")
     context.startActivity(
-        Intent(Intent.ACTION_VIEW)
+        Intent(Intent.ACTION_INSTALL_PACKAGE)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
     )

@@ -1,0 +1,94 @@
+# R6.7a, the rest of the harness's logic
+
+- **Done.** `rust/crates/neue-core/src/ai/`: `web/`, `usage/`, `vision/`, `video/`, `advisor/`, `latest_writes.rs`, `meta/`
+  (what was left), `library/`, `mcp/`, `cli/`, `eval/`, `ai_demo.rs`. Sixteen lanes: `web-guard`, `ai-spend`, `ai-pictures`,
+  `ai-video`, `ai-advisor`, `ai-writes`, `field-words`, `ai-library`, `ai-mcp`, `ai-cli`, `ai-eval`, `ai-eval-sets`,
+  `ai-trust`, `ai-trials`, `ai-puzzles`, `ai-optimize`.
+- **Left out**, for the slices that open sockets, processes and files: `UrlGuard.get` (whoever follows a redirect must ask
+  `url_guard::refusal` of every hop), the MCP server's HTTP side, starting the command-line apps. `EvalItem`'s
+  serialisation too, which only a Kotlin test uses.
+- **Decided.** `McpServerCore` never runs a tool: `begin` answers, or gives the call to run and what waits for it, and
+  `answered` goes on. `LatestWrites` is a queue its host drives (`take_next`, `written`). A search's cancel is a closure.
+- **Where Rust does not throw as Kotlin does**: a kept field's name with more days than an Int holds, a stream's end whose
+  `is_error` or cost is a list or an object, a decklist's row with a count past an Int. Each is passed by; those inputs are
+  not in the fixtures.
+- **Small mistakes**, 4,237 planted: 3,826 caught, 326 got through, 15 never reached, 70 do not compile. What is left
+  is nearly all the same answer another way, a bound held twice, or a table the puzzles' own cards cannot make. A few are
+  words no lane shows: a puzzle card's type line, and the titles the optimization's own bounds propose.
+- **In hand**: R6.7b (`docs/harness/briefs/r67b.md`), on this branch: the session may push to no other.
+  - Done: a search's page read (`ai/web/search_results.rs`, lane `web-search`) and where a redirect leads
+    (`ai/web/redirect.rs`, lane `web-hops`): 182 cases, 49 wrong ports caught, 300 random inputs of each kind.
+  - Done: the crate `neue-ai`, with the folders that are this device's alone (`private_folders.rs`: the command-line apps'
+    own, a turn's files, and the move of the keys' file from its place before 1.0.99). The keys are `neue-store`'s
+    `secrets.rs`, from `release-prep/installs`: this crate has none of its own.
+  - Open from the review of R6.7a, three mistakes no case asks: `combos::reach` left out of `puzzle_table::step`; who
+    `puzzle_table::greedy` attacks with, and in what order; the words of the optimization's own bounds.
+  - Done: requests that stream, `neue-net/src/live.rs`. An answer comes a line at a time from a thread of its own; a stop
+    ends it at once in every state and shuts its connection; no redirect is followed; every address a name leads to is
+    judged, and the one asked is one that was judged; nothing said of a failure holds a key. Plain http goes to this device
+    and its network alone, by the address and not only by the name, which Kotlin does not ask.
+  - Done: `OpenAiChatBackend` over it (`neue-ai/src/open_ai.rs`), with the models read live. A server that says a key back
+    has it taken out of what is shown. A list of models that sends elsewhere is an error here, where Kotlin follows it.
+  - Done: a page as the words on it (`ai/web/html_text.rs`, lane `web-text`) and the web half of `AiHarness`
+    (`neue-ai/src/web.rs`): a page read through its redirects, each place judged, and a search with the wiki behind it. A
+    redirect takes no query with it, unlike Kotlin's (the lead decided); the lane `web-hops` still holds Kotlin's old way
+    and moves with the mend in Kotlin. The three web lanes: 215 cases, 74 wrong ports, 250 random inputs of each kind.
+  - Found in Kotlin: `HtmlText` looks a tag up in the page's small letters by its place there, so a letter that grows as it
+    is made small (a Turkish capital I with a dot) shifts every place after it: a title loses a letter, and near the page's
+    end it throws. Rust does the same but never throws.
+  - Reviewed: critic A read the first part (up to `8a6e94ae9`); its five points are mended at `f9cb7ca13`, and it is asked to
+    look again, and at what came after. Android's clippy is clean on both crates. No small mistakes are planted by this
+    session over R6.7b's files yet: `tools/mistakes` before the slice is handed over.
+  - **The seam with Ai's panel** (R7.8b, `rust-work/r713`, `neue-pages/src/ai/run.rs`), proposed by it and answered with four
+    changes, not yet agreed: the run holds and saves the conversation and gives it whole at each change
+    (`Told::Session`); `stop` gives it back as the stop left it, at once; `Told::Over` ends a run that was not stopped;
+    `Begin` takes the settings of that moment. The queue is taken between steps and never after a stop.
+  - Done: **Anthropic's wire** (`neue-core/src/ai/wire/anthropic*.rs`, `jackson.rs`; `neue-ai/src/anthropic.rs`), with the
+    advisor's. Lanes `anthropic-request` (114 cases) and `anthropic-stream` (935). `:core`'s tests compile Neue's own
+    `AnthropicBackend.kt` and `AnthropicAdvisor.kt` as they stand (a task in `app/core/build.gradle.kts`), with the official
+    library as a test's dependency; the library's own request and reading are what is recorded, its client replaced by one
+    that reads and writes memory (`MadeUpAnthropic.kt`). So nothing here needs Google's Maven or a network.
+    - Left out: the library's blocks for MCP servers and compaction, which nothing asks for; what the library says of itself
+      in its headers. A list of models stops after 50 pages. A list that is the word `null` says our own words.
+    - A plain-http address of one's own is refused beyond this network, where Kotlin asks it with the key.
+  - Done: **the command-line apps** (`neue-ai/src/program.rs`, `programs.rs`, `cli.rs`), against a stand-in of our own
+    (`stand-in/main.rs`, a program that is in nothing that ships). A program heads a group of its own (Linux, macOS) or is in
+    a job (Windows); what it began ends with it, when it is stopped, and when the app is killed. Two dependencies: `rustix`
+    (already in the lock) and, on Windows, `win32job`. Clippy is clean for Windows (`x86_64-pc-windows-gnu`).
+    - Unlike Kotlin: what a program leaves behind is ended when it ends by itself; the login shell is given five seconds,
+      where Kotlin reads until it is done; the queue is looked at every 300 ms while Claude Code works, as in Kotlin.
+  - **A conversation runs** from `916653fcf` on: the first commit on which a message is sent, queued and stopped against a made-up
+    provider, so R6.7c starts there. `neue-ai/src/talk.rs` (`Talker::begin(Begin) -> Talk`, then `next`, `stop`, `reads_queue`),
+    `talks.rs` (the conversations kept under `ai/sessions`), `traces.rs` (every run traced, never a word of it).
+    - Handed in: the model (`Box<dyn ModelBackend + Send>`) and the `Stop` it was made with, the tools' specs and the
+      `ToolRunner` that runs them, a `Desk` for what stands beside a summary, and the `Inbox`. A tool that waits (for the
+      person, for a page) should wait on that same `Stop` (`Stop::also`, `Stop::wait`), though a stop never waits for it.
+    - Its `Told` is `neue-pages/src/ai/run.rs`'s without the asks, which are the tools' and R6.7c's to add. An empty
+      `Status` says the last one is over. A failure is told once, in `Over`.
+    - Left: the helpers' own requests (the fact-check, `delegate`, `consult`), a fresh start that carries a summary,
+      keeping a new picture, what a crew's profile lets its root reach, `tell_claude`.
+  - The command-line apps and the MCP server are the session's on `rust-work/r67b-apps`, which kept one of the two versions:
+    take its files for `program.rs`, `programs.rs` and `cli.rs` when it is merged.
+  - Found in Kotlin, in Anthropic's wire (ported as they are, but the first): with an advisor the request says `fallbacks`
+    twice; an error in the middle of a stream ("Overloaded") reads as "Anthropic answered 200" and is not tried again;
+    a `fallback` block, or any block the library has no name for, fails the whole answer at its end on the plain wire,
+    though the plain request asks for fallbacks; and the network's failures name `api.anthropic.com` whatever the address.
+  - Found in Kotlin: a redirect that names no query keeps the last address's, so what was asked of one host is sent to the
+    next (`UrlGuard.get`, Ktor's `takeFrom`); a redirect to `?page=2` alone is read as a path. Both ported as they are.
+
+## The record of R6.7a, for `docs/rust/R6.md`
+
+A cloud worker ported what was left of Ai's harness that needs no page, no socket and no process. 16 lanes and 2,569 cases.
+
+- **What it holds.** Which addresses the web may read; what runs used and cost; pictures, card names read off one, and
+  videos; which model may advise which; saves in their order; the field and a deck in words; the Library's catalogue, search
+  and sections; the app's MCP server; the command-line apps' starting words and their streams; Test scores, the duel puzzles
+  with their referee and solver, and the decks with a plant.
+- **The lanes**: `ai-puzzles` 548 cases, then `ai-eval-sets`, `ai-eval`, `ai-trust`, `ai-trials`, `ai-optimize`, `ai-library`,
+  `ai-mcp`, `ai-cli`, `web-guard`, `ai-spend`, `ai-pictures`, `ai-video`, `ai-advisor`, `ai-writes` and `field-words`.
+- **The Library** reads a window at a time: 50 MB in 152 ms in a release build here, the first hit at once.
+- **How it was checked.** 548 wrong ports caught, 330 random inputs of each kind, and 4,237 small mistakes planted.
+- **Found in Kotlin**: a kept field's name with too many days throws (`meta/FieldArchive.kt`, `key`); an answer's end with
+  `is_error` or a cost that is a list or an object is lost (`cli/Cli.kt`, `ClaudeStream.line`); a decklist's row with a count
+  past an Int throws (`eval/Eval.kt`, `decklist`); on a line longer than a window the Library may take a word's middle for
+  its start, and misses words that stand in separate pieces (`library/LibrarySearch.kt`, `walkOne`).

@@ -12,6 +12,8 @@ use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::pages::duel::voice::{Heard, Speech};
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 
@@ -194,6 +196,52 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     assert_eq!(stored().events[0].name, "New event!!?");
 }
 
+/// What holds the microphone in a window's test: it hears nothing.
+struct Deaf;
+
+impl Speech for Deaf {
+    fn hears(&self) -> bool {
+        true
+    }
+
+    fn listen(&mut self, _turn: u64, _hints: &str) {}
+
+    fn stop(&mut self) {}
+
+    fn forget(&mut self) {}
+
+    fn told(&mut self) -> Vec<(u64, Heard)> {
+        Vec::new()
+    }
+
+    fn say(&mut self, _words: &str, _rate: f32) {}
+
+    fn hush(&mut self) {}
+}
+
+#[test]
+fn a_key_held_is_let_go_of_as_the_window_loses_the_keyboard() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    press(&mut host, DeskAction::GoDuel);
+    host.app.with(|duels: &mut Duels, _| duels.voice.given(Box::new(Deaf)));
+    let held = |host: &Host| host.app.held::<Duels>().expect("a table").voice.held;
+    // On screen, and with the window put away before its page hears of it.
+    for (width, height) in [(1600, 900), (0, 0)] {
+        key(&mut host, "m", false);
+        assert!(held(&host));
+        host.set_window(width, height, 1.0);
+        host.set_focused(false);
+        assert!(!held(&host), "{width} by {height}");
+        host.set_window(1600, 900, 1.0);
+        host.set_focused(true);
+    }
+    // The key itself, come up.
+    key(&mut host, "m", false);
+    assert!(host.dispatch(Input::LetGo(Some("m"))).handled && !held(&host));
+    assert!(!host.dispatch(Input::LetGo(Some("m"))).handled, "it is up already");
+}
+
 /// `B186`: the page may change by itself, as when the window is made smaller or the other player moves.
 #[test]
 fn the_pointers_caption_goes_with_a_page_that_changes_under_it() {
@@ -252,4 +300,24 @@ fn a_field_low_on_a_phone_is_brought_over_the_keyboard_as_it_comes_up() {
     assert!(top > 0.0 && foot <= 1_500.0, "over it: {top} to {foot}");
     // Put away by its own key, the field lets go and the page has its height again.
     assert!(host.shell.let_go_of_field(&mut host.app) && host.shell.field(&host.app).is_none());
+}
+
+#[test]
+fn what_is_typed_in_a_world_s_file_is_written_as_the_app_closes() {
+    use neue_pages::world::Worlds;
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.with(|w: &mut Worlds, app| {
+        w.create(app, "Lamps", None, "user");
+        w.write(app, "lamps.js", "print(1);", "user").expect("a file");
+        w.open_in_editor(app, "lamps.js");
+        w.person_edited("print(2);".to_string());
+    });
+    let on_disk = |host: &mut Host| host.app.with(|w: &mut Worlds, _| w.peek("lamps.js").expect("the file"));
+    assert_eq!(on_disk(&mut host), "print(1);");
+    // What is typed is not a setting: keeping those leaves it to its own editor.
+    host.keep_settings();
+    assert_eq!(on_disk(&mut host), "print(1);");
+    host.closing();
+    assert_eq!(on_disk(&mut host), "print(2);");
 }

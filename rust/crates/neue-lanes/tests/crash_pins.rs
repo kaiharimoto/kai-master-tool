@@ -18,7 +18,7 @@ const PINS: &[(&str, &[&str])] = &[
             "const val WAIT_MS = 500L",
             "val p = runCatching { page() }.getOrDefault(\"\")",
             "val r = runCatching { running() }.getOrDefault(emptyList())",
-            "thread = Thread.currentThread().name, headline = \"${error::class.qualifiedName}: ${error.message.orEmpty()}\".take(500),",
+            "thread = Thread.currentThread().name, headline = KeyScrub.whole(\"${error::class.qualifiedName}: ${error.message.orEmpty()}\").take(500),",
             "log = log.takeLast(CrashJournal.LOG_LINES),",
             "session = last.session, headline = \"The launch of ${last.session} ended without \\\"closed\\\": the system ended it, or it crashed in native code.\",",
             ".filter { \"hs_err_${it.name.removePrefix(\"hs_err_\")}\" !in known && it.name !in known }",
@@ -45,7 +45,7 @@ const PINS: &[(&str, &[&str])] = &[
     (
         "app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MasterToolApplication.kt",
         &[
-            "runCatching { crashFile.writeText(systemLine() + \"\\n\\n\" + error.stackTraceToString()) }",
+            "runCatching { crashFile.writeText(systemLine() + \"\\n\\n\" + KeyScrub.whole(error.stackTraceToString())) }",
             "CrashJournalWriter.caught(filesDir, error, version, systemLine(), \"\", emptyList())",
             "previousHandler?.uncaughtException(thread, error)",
             "const val CRASH_FILE = \"last-crash.txt\"",

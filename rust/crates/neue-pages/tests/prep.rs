@@ -603,11 +603,10 @@ fn the_practice_is_read_against_the_field() {
     says(&window, "Glass Heron \u{b7} second \u{b7} game 3 \u{b7} interrupted \u{b7} 12 min");
     says(&window, "too close to call (3 games)");
     says(&window, "Each rate with its games, and its 95% range under it; quiet under 5 games.");
-    // The newest first, twelve at most.
+    // The newest first.
     let said = window.said();
     let recent = said.iter().position(|s| s == "Recent games").expect("there");
     assert_eq!(said[recent + 1], "L");
-    assert_eq!(said[recent..].iter().filter(|s| *s == "Remove").count().max(12), 12);
 }
 
 #[test]
@@ -682,6 +681,8 @@ fn the_ledger_s_sources_versions_and_earlier_lists_are_each_a_press() {
         ("tq", "v1"),
         ("lq", "Opened"),
     ]);
+    let listed = window.hands.page.presses().iter().filter(|(p, _)| p.name.starts_with("prep:unlog:")).count();
+    assert_eq!(listed, 12, "the last twelve games, and no more");
     says(&window, "2 games from earlier lists counted: games against an older list of the same strategy");
     says(&window, "v2 \u{2192} v3: 33% (10\u{2013}70%) of 6 games \u{2192} 67% (21\u{2013}94%) of 3 games; +33 points");
     says(&window, "Ask the builder a question first (Opens: a starter in hand)");
@@ -1121,6 +1122,7 @@ fn the_checklist_is_ticked_a_line_at_a_time() {
 #[test]
 fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
     let mut window = on(Tab::Day);
+    never(&window, "drawn and not counted");
     window.is_set(&[
         ("t", "2-1"),
         ("t", "3 of 7"),

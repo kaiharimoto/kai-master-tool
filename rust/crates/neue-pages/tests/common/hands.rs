@@ -9,7 +9,7 @@ use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{Form, Frame};
 use neue_pages::desk::{Input, Outcome};
 use neue_pages::fingers::{Finger, FingerPhase};
-use neue_pages::shell::{App, Drawn, Shell};
+use neue_pages::shell::{App, Drawn, SETTLES, Shell};
 
 /// The builder in a window, with a clock kept by hand and touched by fingers.
 pub struct Hands {
@@ -40,21 +40,31 @@ impl Hands {
     pub fn lay_out(&mut self) {
         let (width, height) = self.size;
         self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
-        let drawn = Drawn { placed: &self.page, size: self.size, density: self.kit.density };
-        let scrolls = self.app.scrolls.clone();
-        if self.shell.settle(&mut self.app, &drawn) {
+        for _ in 0..SETTLES {
+            let drawn = Drawn { placed: &self.page, size: self.size, density: self.kit.density };
+            let scrolls = self.app.scrolls.clone();
+            if !self.shell.settle(&mut self.app, &drawn) {
+                assert_eq!(self.app.scrolls, scrolls, "a page scrolled is drawn again");
+                break;
+            }
             self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
-        } else {
-            assert_eq!(self.app.scrolls, scrolls, "a page scrolled is drawn again");
         }
         self.caption_stands_by_what_is_there();
     }
 
-    /// The caption at a target's foot is at the foot of the one under the pointer as the page is now (B186).
+    /// The caption at a target's foot is at the foot of the one under the pointer as the page is now (B186), but for one a press
+    /// is carrying off.
     fn caption_stands_by_what_is_there(&self) {
+        if self.shell.pressing() {
+            return;
+        }
         let Some(foot) = self.shell.caption(&self.app).and_then(|caption| caption.foot) else { return };
         let Some(at) = self.shell.pointer() else { panic!("a caption with no pointer") };
-        let (_, under) = self.page.pressed(at.0, at.1).expect("a caption over nothing");
+        let Some((_, under)) = self.page.pressed(at.0, at.1) else {
+            // A die is no node of the page: the table finds it under the pointer itself, and places its caption.
+            assert!(self.app.desk.caption.is_some(), "a caption over nothing");
+            return;
+        };
         assert_eq!(foot.map(f32::to_bits), under.map(f32::to_bits), "the caption stands where its target was");
     }
 

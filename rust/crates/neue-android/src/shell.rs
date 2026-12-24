@@ -219,6 +219,7 @@ pub fn run(app: &AndroidApp) {
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = env!("CARGO_PKG_VERSION").to_string();
     host.app.waker.bind(platform::wake);
+    host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     given(&mut host, root.as_ref());
@@ -379,12 +380,12 @@ impl Shell {
                 // Leaving the app saves the deck (`MainActivity.onStop`, touch swarm rec 5): a tablet is put down and
                 // killed in the background, and nothing warns.
                 self.save("the activity stopped");
-                self.host.keep_settings();
+                self.host.closing();
                 say(LIFE, &format!("stopped; deck main {}", self.host.app.builder.deck.main.len()));
             }
             MainEvent::Destroy => {
                 self.save("the activity is destroyed");
-                self.host.keep_settings();
+                self.host.closing();
                 say(LIFE, "destroyed");
                 self.gone = true;
             }
@@ -672,10 +673,14 @@ impl Shell {
             }
             return InputStatus::Handled;
         }
+        let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
+        if key.action() == KeyAction::Up {
+            let outcome = self.host.dispatch(Input::LetGo(Some(name)));
+            return if outcome.handled { InputStatus::Handled } else { InputStatus::Unhandled };
+        }
         if key.action() != KeyAction::Down {
             return InputStatus::Unhandled;
         }
-        let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
         if self.measure().is_none() {
             return InputStatus::Unhandled;
         }

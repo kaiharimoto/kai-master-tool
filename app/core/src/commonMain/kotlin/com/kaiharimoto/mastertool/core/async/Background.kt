@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.async
 
+import com.kaiharimoto.mastertool.core.files.KeyScrub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -49,11 +50,11 @@ object Background {
         last.value = Failure(where, words(e), clock())
     }
 
-    /** What [e] says, in one line: its kind and message, and its cause's when it has one. */
+    /** What [e] says, in one line: its kind and message, and its cause's when it has one, less what [KeyScrub] leaves out. */
     fun words(e: Throwable): String {
         val own = "${e::class.simpleName ?: "Error"}${e.message?.let { ": $it" }.orEmpty()}"
         val cause = e.cause?.takeIf { it !== e }?.let { c -> " (${c::class.simpleName}${c.message?.let { ": $it" }.orEmpty()})" }.orEmpty()
-        return (own + cause).replace('\n', ' ').take(300)
+        return KeyScrub.line(own + cause, 300)
     }
 
     /** The time a failure is stamped with; the tests set it. */

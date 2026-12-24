@@ -4,7 +4,7 @@
 
 mod common;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -307,18 +307,22 @@ fn the_site_is_asked_at_its_own_pace_and_the_window_is_woken() {
     };
     let pause = Duration::from_millis(150);
     field::paced_by(&mut window.hands.app, Arc::new(fetch), pause);
-    let woken = Arc::new(AtomicUsize::new(0));
-    let waking = Arc::clone(&woken);
+    let (woke, wakes) = channel();
     window.hands.app.waker.bind(move || {
-        waking.fetch_add(1, Ordering::SeqCst);
+        let _ = woke.send(());
     });
     let from = Instant::now();
     window.click("format:read");
-    settle_threads(&mut window, read);
+    // Looked at only when it is woken, as a window that sleeps: all of it comes, so nothing was told without a wake.
+    while !read(&window) {
+        wakes.recv_timeout(Duration::from_mins(1)).expect("woken for what came");
+        window.hands.app.waker.take();
+        window.hands.app.follow_rules();
+        window.hands.lay_out();
+    }
     let times = asked.lock().expect("one").clone();
     assert!(times.len() >= 3 && times[0] - from < pause, "the first waits for nothing: {:?}", times[0] - from);
     assert!(times.windows(2).all(|w| w[1] - w[0] >= pause), "{times:?}");
-    assert!(woken.load(Ordering::SeqCst) >= 2, "once for the lists and once for what they come to");
     // What is read is not read again by looking at it, and a frame is asked for only when something came.
     let revision = |w: &Window| w.hands.app.held::<Field>().expect("the field").revision;
     let was = revision(&window);

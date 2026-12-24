@@ -112,6 +112,22 @@ fn describe(input: &Value) -> Value {
     let mut cards = world_library::studied().to_vec();
     let newt = cards.iter_mut().find(|c| c.name == "Pond Newt").expect("a made-up card");
     newt.alternate_ids = vec![CardId(900_008_888)];
+    for c in &mut cards {
+        match c.name.as_str() {
+            "Quiet Bell" => c.description = format!("(Quick Effect): {}", c.description),
+            "Reed Otter" => c.description = "(Quick Effect): You can discard this card; draw 1 card.".to_string(),
+            "Marsh Tuner" | "Pond Warden" => c.frame_type = "normal".to_string(),
+            "Reed Dancer" => c.description = "A dancer of the reeds.".to_string(),
+            "Pond Heron" => {
+                c.frame_type = "normal".to_string();
+                c.description = "A quiet heron.".to_string();
+            }
+            _ => {}
+        }
+        if c.archetype.is_none() && !c.name.contains("Quiet") {
+            c.archetype = Some(c.name.clone());
+        }
+    }
     let index = CardIndex::build(cards);
     let groups = steps(input, "groups");
     let group = |w: &Vec<&str>| DeckGroup { id: w[0].to_string(), name: w[1].to_string(), color: 0, order: int(w[2]) };

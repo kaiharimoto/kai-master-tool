@@ -72,7 +72,7 @@ internal fun NetBar(h: NeueHolders, duels: Duels, overlay: Boolean = false) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Label("Online", quiet = waiting != me)
+        if (duels.network.linked) Label("Online", quiet = waiting != me)
         Words(duels.netStatus ?: "", Modifier.weight(1f), maxLines = 1)
         duels.netCode?.takeIf { duels.role == Duels.NetRole.HOST && duels.peer == null }?.let { Words(it, medium = true) }
         when {
@@ -91,7 +91,7 @@ internal fun NetBar(h: NeueHolders, duels: Duels, overlay: Boolean = false) {
                 Action("Go on anyway", { duels.forceNext = true; duels.problem = "Your next move goes ahead" })
             }
         }
-        if (!overlay) Action("Leave", { duels.leave() })
+        if (!overlay && duels.network.canLeave) Action("Leave", { duels.leave() })
     }
 }
 

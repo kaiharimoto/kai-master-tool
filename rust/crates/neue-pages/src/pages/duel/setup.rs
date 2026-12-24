@@ -145,7 +145,7 @@ pub(super) fn open(app: &mut App) {
         Some(find(prefs.opponent_deck_id.as_ref()).unwrap_or(mine))
     };
     let names = seat_names(app);
-    let place = match app.held::<Duels>().and_then(|d| d.net.role) {
+    let place = match app.held::<Duels>().filter(|d| !d.left()).and_then(|d| d.net.role) {
         None => 0,
         Some(Role::Host) => HOST,
         Some(Role::Guest) => JOIN,

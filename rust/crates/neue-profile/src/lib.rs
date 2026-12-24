@@ -44,9 +44,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::SystemTime;
 
 pub mod lexical;
+pub mod lock;
 
 use lexical::{Lexical, fold};
 
@@ -61,9 +62,6 @@ pub const FOLDER_LINUX: &str = "neue-rs-preview";
 
 /// The file that marks a folder as the preview's. A folder with files and without it is never used.
 pub const MARKER: &str = "neue-rs-preview.json";
-
-/// The file whose lock says that an app has the folder open ([`DataRoot::hold`]). It holds nothing, and stays.
-pub const LOCK: &str = "neue-rs-preview.lock";
 
 const MARKER_TEXT: &str = "{\"what\":\"Neue (Rust preview) data folder\",\"format\":1}\n";
 
@@ -862,13 +860,6 @@ pub struct Scratch {
     dir: PathBuf,
 }
 
-/// A data folder held by this process alone ([`DataRoot::hold`]), until this is let go of or the process ends, however it
-/// ends.
-#[derive(Debug)]
-pub struct Hold {
-    _file: fs::File,
-}
-
 impl Scratch {
     /// The folder, through the wall's doors.
     #[must_use]
@@ -1085,27 +1076,14 @@ impl DataRoot {
         self.inside(relative)
     }
 
-    /// The folder held for this process, waiting up to `wait` for another that has it: none when that one still does. Two
-    /// apps on one folder each hold the settings, the webs and the open deck, and each save writes over the other's
-    /// (`InstanceLock.kt`). The system lets go of it when a process ends, so a crash never leaves the folder shut.
+    /// Holds the folder for this process ([`lock`]), trying for `wait`; none while another process holds it to the end.
     ///
     /// # Errors
     ///
-    /// The file cannot be made or the system will not lock it: nothing is known of another app then.
-    pub fn hold(&self, wait: Duration) -> Result<Option<Hold>, Refusal> {
-        const STEP: Duration = Duration::from_millis(100);
-        let path = self.inside(LOCK)?;
-        let opened = fs::OpenOptions::new().write(true).create(true).truncate(false).open(&path);
-        let file = opened.map_err(|error| io(&path, &error))?;
-        let until = Instant::now() + wait;
-        loop {
-            match file.try_lock() {
-                Ok(()) => return Ok(Some(Hold { _file: file })),
-                Err(fs::TryLockError::WouldBlock) if Instant::now() < until => std::thread::sleep(STEP),
-                Err(fs::TryLockError::WouldBlock) => return Ok(None),
-                Err(fs::TryLockError::Error(error)) => return Err(io(&path, &error)),
-            }
-        }
+    /// The wall refuses the lock's file, or the system will not lock it (a folder on some shares cannot be).
+    pub fn hold(&self, wait: std::time::Duration) -> Result<Option<lock::Hold>, Refusal> {
+        let path = self.inside(lock::FILE)?;
+        lock::take(&path, wait).map_err(|error| io(&path, &error))
     }
 
     /// The bytes of a file inside the folder.
@@ -1164,6 +1142,13 @@ impl DataRoot {
     pub fn size(&self, relative: &str) -> Result<u64, Refusal> {
         let path = self.inside(relative)?;
         fs::metadata(&path).map(|metadata| metadata.len()).map_err(|error| io(&path, &error))
+    }
+
+    /// How many bytes a file inside the folder holds, and when it was last written: whether it is the one that was read.
+    pub fn stamp(&self, relative: &str) -> Result<(u64, SystemTime), Refusal> {
+        let path = self.inside(relative)?;
+        let stamp = fs::metadata(&path).and_then(|metadata| Ok((metadata.len(), metadata.modified()?)));
+        stamp.map_err(|error| io(&path, &error))
     }
 
     /// Makes a folder inside the folder, and each folder on the way that is missing, every one checked as it is

@@ -16,6 +16,7 @@ use std::cmp::Ordering;
 use std::fmt;
 
 mod categories;
+pub(crate) mod floats;
 pub mod hypot;
 pub mod java_hash_map;
 pub mod random;
@@ -318,6 +319,20 @@ pub fn trim_indent(text: &str) -> String {
         .enumerate()
         .filter(|(i, l)| !((*i == 0 || *i == last) && is_blank(l)))
         .map(|(_, l)| l.chars().skip(common).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `String.trimMargin()`: each line cut to what follows its first `|` when nothing but white space stands before that, and
+/// left as it is otherwise; a blank first or last line dropped; joined with `\n`.
+#[must_use]
+pub fn trim_margin(text: &str) -> String {
+    let all = lines(text);
+    let last = all.len() - 1;
+    all.iter()
+        .enumerate()
+        .filter(|(at, line)| !((*at == 0 || *at == last) && is_blank(line)))
+        .map(|(_, line)| trim_start(line).strip_prefix('|').unwrap_or(line))
         .collect::<Vec<_>>()
         .join("\n")
 }

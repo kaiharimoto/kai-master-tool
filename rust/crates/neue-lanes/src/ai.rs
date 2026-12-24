@@ -18,7 +18,7 @@ use neue_core::ai::tool_spec::{self, SchemaBuilder, ToolGroup, ToolSpec};
 use neue_core::ai::trace::run_trace::{self, Ending, RunTrace, RunTracer, Traced};
 use neue_core::ai::wire::open_ai_chat::{self, OpenAiEndpoint, OpenAiStream, ThinkSplitter};
 use neue_core::ai::wire::{anthropic_models, unreachable, wire_dialect};
-use neue_core::ai::{ai_modes, ai_tools, claude_tools, crew_tools, tool_tiers};
+use neue_core::ai::{ai_modes, ai_tools, claude_tools, crew_tools, tool_tiers, withheld};
 use neue_core::ai::{compaction, context_windows, operator_words};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config};
@@ -343,7 +343,7 @@ fn turns_written(ts: &[ChatTurn]) -> String {
     kotlinx::encode(&ts.to_vec(), &SESSION_JSON).expect("turns write")
 }
 
-fn turns_read(text: &str) -> Vec<ChatTurn> {
+pub(crate) fn turns_read(text: &str) -> Vec<ChatTurn> {
     kotlinx::decode(text, &SESSION_JSON).expect("turns read")
 }
 
@@ -849,7 +849,7 @@ pub fn ai_loop(input: &Value) -> Value {
 
 // ---- ai-wire -----------------------------------------------------------------------------------------------------
 
-fn backend_json(e: &BackendEvent) -> Value {
+pub(crate) fn backend_json(e: &BackendEvent) -> Value {
     match e {
         BackendEvent::TextDelta(t) => json!({ "k": "TextDelta", "text": t }),
         BackendEvent::ReasoningDelta(t) => json!({ "k": "ReasoningDelta", "text": t }),
@@ -871,7 +871,7 @@ fn backend_json(e: &BackendEvent) -> Value {
     }
 }
 
-fn tools_of(v: &Value) -> Vec<ToolSpec> {
+pub(crate) fn tools_of(v: &Value) -> Vec<ToolSpec> {
     v.as_array()
         .expect("tools")
         .iter()
@@ -1008,6 +1008,16 @@ pub fn ai_wire(input: &Value) -> Value {
                 "said": unreachable::say(url, opt_text(input, "message"), opt_text(input, "kind")),
                 "host": unreachable::host(url),
             })
+        }
+        "withheld" => {
+            let said = text(input, "text");
+            let secrets: Vec<String> = field(input, "secrets")
+                .as_array()
+                .expect("secrets")
+                .iter()
+                .filter_map(|s| s.as_str().map(str::to_string))
+                .collect();
+            json!([withheld::from(said, &secrets), withheld::keys(said, &secrets), withheld::from(said, &[])])
         }
         other => panic!("no op {other:?}"),
     }

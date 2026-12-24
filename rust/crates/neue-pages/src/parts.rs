@@ -144,6 +144,11 @@ impl Writing {
                 true
             }
             Input::Key("enter", false, _, false) => return Wrote::Done,
+            Input::Key(key, false, shift, false) | Input::Again(key, false, shift, false)
+                if self.lines && self.field.line_key(key, shift) =>
+            {
+                true
+            }
             Input::Key(key, false, _, false) | Input::Again(key, false, _, false) => self.field.key(key),
             Input::Typed(words) => self.field.typed(words),
             Input::Query(words) => {

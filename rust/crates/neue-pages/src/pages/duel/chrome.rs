@@ -490,7 +490,7 @@ pub(super) fn verb_menu(app: &App, duels: &Duels, uid: i32, both: bool) -> Optio
     let open = matches!((s.place_of(uid), duels.strip), (Some(Place::Pile(p)), Some((seat, kind)))
         if p.seat == seat && p.kind == kind);
     let mine = s.solo || actor == duels.bottom || (open && DuelSeats::strip_plays(s, actor, duels.bottom, both));
-    let mut offered = verbs::offered(s, actor, uid, &duels.pool(app), None);
+    let mut offered = verbs::offered(s, actor, uid, &duels.pool(app), duels.offers(app, uid).as_deref());
     if !mine {
         offered.retain(|v| *v != DuelVerb::Target);
         offered.insert(0, DuelVerb::Target);
@@ -609,7 +609,9 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
 
 /// `Duels.canConcede`: a duel of two that is still on.
 pub(super) fn can_concede(duels: &Duels) -> bool {
-    duels.replay.is_none() && duels.state().is_some_and(|s| !s.solo && s.conceded.is_none() && ending(s).is_none())
+    duels.replay.is_none()
+        && !duels.left()
+        && duels.state().is_some_and(|s| !s.solo && s.conceded.is_none() && ending(s).is_none())
 }
 
 /// `ConcedeButton`: asked on its own line, the verb last and in Medium.
