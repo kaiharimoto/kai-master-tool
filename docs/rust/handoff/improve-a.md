@@ -58,7 +58,7 @@ is written out by hand, held to git's own, since the workspace has no crate for 
   decides that a kept picture still holds. `kept_probe.rs`, the test that found it, paints a pool card with all its copies in the deck twice and compares.
 - R7.8j, the lab from its window (`rust-work/r710a-sync`): **no**, at `d3e168fbf`, for two faults: *Keep* can change the guide with no Undo when the line that remembers it cannot be written (B731), and *Open both* opens
   the first pair's books when the next pair is asked for while they are made. Its next hash is on `7e897b30b`, the same work on a newer base: read what changed there, and look for tests of both. Of 27 planted mistakes 19 were caught; the 8 that got through are missing tests.
-- B731 in Kotlin: `b5c793ebf`, with critic A. `tools_pins` is red for `Labs.kt` until the Rust half is joined; the pin moves with it. `LabFixtureTest` failed once while the machine was busy (a stopped run's cost) and passed 3 of 3 alone.
+- B731 in Kotlin: `b5c793ebf` (critic A: yes) and `5d5183f89`, the critic's own suggestion on top: an Undo where the guide stands already as before only writes its line. That moves `fixtures/lab/played.json`, so `neue-pages/tests/lab.rs` is red too until Rust does the same. `tools_pins` is red for `Labs.kt` until the Rust half is joined; the pin moves with it. `LabFixtureTest` failed once while the machine was busy (a stopped run's cost) and passed 3 of 3 alone.
 - Done and passed by critic A: `key_scrub`'s dashes (`23206fefd`; its backslashes were not slow) and B715 in Kotlin (`4a54d21da`; `8eea6bb48` on it is the one line the critic asked for, not read again).
 - No Android SDK is on this machine, and none is to be fetched. `:neue`'s desktop tests need none, and the lead says they may go on.
 
