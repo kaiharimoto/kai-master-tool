@@ -977,3 +977,37 @@ fn a_sound_is_brought_to_16_khz_whole_and_once() {
     assert!(to_16k(&root, "seminar-audio/convert-deck/no.raw.wav", "seminar-audio/convert-deck/no.wav").is_err());
     assert!(has(&root, "seminar-audio/convert-deck/no.raw.wav"));
 }
+
+/// A sound deleted as it is made small stays deleted, with its deck, with its seminar or alone (B345).
+#[test]
+fn a_sound_deleted_as_it_is_made_small_is_not_put_back() {
+    let samples: Vec<i16> = (0..40 * 48_000).map(|i| if i % 96 < 48 { 9_000 } else { -9_000 }).collect();
+    let long = [wav::header(48_000, 1, samples.len() as i64 * 2).to_vec(), bytes(&samples)].concat();
+    for with_it in ["its deck", "its seminar", "nothing"] {
+        let desk = Desk::new(None);
+        let mut w = window(&desk);
+        with(&mut w, Seminars::start);
+        until(&mut w, "no microphone", |w| its(w).trouble.is_some());
+        let sound = format!("seminar-audio/{DECK}/s{BEGAN}.wav");
+        puts(&root(&w), &raw_of(&sound), &long);
+        with(&mut w, Seminars::stop);
+        let (files, begun) = (root(&w), Instant::now());
+        while !has(&files, &format!("{sound}.part")) {
+            assert!(begun.elapsed() < Duration::from_mins(1), "never made small");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        match with_it {
+            "its deck" => library::delete(&mut w.hands.app, DECK).expect("deleted"),
+            "its seminar" => with(&mut w, |s, app| s.delete(app, DECK, &format!("s{BEGAN}"), false)),
+            _ => with(&mut w, |s, app| s.delete(app, DECK, &format!("s{BEGAN}"), true)),
+        }
+        until(&mut w, "the end", |w| !its(w).files().unwrap().is_converting(DECK, &format!("s{BEGAN}")));
+        std::thread::sleep(Duration::from_millis(50));
+        w.settled();
+        let left: Vec<String> = kept(&root(&w)).into_keys().collect();
+        let text = format!("ai/seminars/{DECK}/s{BEGAN}.json");
+        assert_eq!(left, if with_it == "nothing" { vec![text] } else { Vec::new() }, "deleted with {with_it}");
+        let told = w.said().iter().any(|said| said.starts_with("Seminar kept"));
+        assert!(with_it == "nothing" || !told, "it is not kept, with {with_it}");
+    }
+}

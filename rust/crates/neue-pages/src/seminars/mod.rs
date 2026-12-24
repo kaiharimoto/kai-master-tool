@@ -346,6 +346,10 @@ impl Seminars {
         if self.listening().is_some_and(|at| at.deck == deck) {
             self.reading = None;
         }
+        // One that has just stopped is kept no more, and nobody is told that it is.
+        for ended in self.ending.extract_if(.., |ended| ended.seminar.deck == deck) {
+            files.silences(deck, &ended.seminar.id);
+        }
         let Some(live) = self.live.take_if(|live| live.deck == deck) else { return };
         live.line.fate.store(record::DISCARDED, Ordering::SeqCst);
         *crate::study::halt::held(&files.recording) = None;
@@ -548,6 +552,9 @@ impl Seminars {
         let Some(files) = self.files.clone().filter(|_| !live) else { return };
         if !sound_only {
             files.forget(deck, Some(id));
+        }
+        if !sound_only {
+            self.ending.retain(|ended| ended.seminar.id != id);
         }
         // Waited for: a reading of it still under way holds its sound open.
         if let Some((work, _)) = self.reading.take_if(|(_, at)| at.id == id) {

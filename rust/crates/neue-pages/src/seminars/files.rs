@@ -43,6 +43,8 @@ pub struct Files {
     pub(super) recording: Mutex<Option<String>>,
     /// Seminars deleted this run ("deck/id") and decks ("deck/").
     gone: Mutex<HashSet<String>>,
+    /// Seminars whose sound was deleted this run ("deck/id"): one still being kept as it was is not put back.
+    silenced: Mutex<HashSet<String>>,
     /// Seminars whose sound is being brought to 16 kHz now ("deck/id").
     converting: Mutex<BTreeSet<String>>,
     sounds: Mutex<()>,
@@ -56,6 +58,7 @@ impl Files {
             ways,
             recording: Mutex::default(),
             gone: Mutex::default(),
+            silenced: Mutex::default(),
             converting: Mutex::default(),
             sounds: Mutex::default(),
         }
@@ -137,8 +140,13 @@ impl Files {
         held(&self.gone).insert(format!("{deck}/{}", id.unwrap_or_default()));
     }
 
-    fn is_gone(gone: &HashSet<String>, s: &Seminar) -> bool {
-        gone.contains(&format!("{}/", s.deck)) || gone.contains(&format!("{}/{}", s.deck, s.id))
+    /// Its sound is deleted, whoever is still writing it.
+    pub(super) fn silences(&self, deck: &str, id: &str) {
+        held(&self.silenced).insert(format!("{deck}/{id}"));
+    }
+
+    fn is_gone(gone: &HashSet<String>, deck: &str, id: &str) -> bool {
+        gone.contains(&format!("{deck}/")) || gone.contains(&format!("{deck}/{id}"))
     }
 
     /// `saveIfKept(s, mustExist)`: whether `s` is written to its synced file: not when it or its deck was deleted meanwhile, nor
@@ -146,7 +154,7 @@ impl Files {
     pub fn keep(&self, s: &Seminar, must_exist: bool) -> bool {
         let gone = held(&self.gone);
         let path = text_of(&s.deck, &s.id);
-        if Self::is_gone(&gone, s) || (must_exist && !self.there(&path)) {
+        if Self::is_gone(&gone, &s.deck, &s.id) || (must_exist && !self.there(&path)) {
             return false;
         }
         let written = seminar_codec::write(s).map_err(|why| why.to_string()).and_then(|text| self.write(&path, &text));
@@ -159,7 +167,7 @@ impl Files {
     /// `saveWorking(s)`: the working copy, beside the sound.
     pub(super) fn keep_working(&self, s: &Seminar) {
         let gone = held(&self.gone);
-        if !Self::is_gone(&gone, s)
+        if !Self::is_gone(&gone, &s.deck, &s.id)
             && let Ok(text) = seminar_codec::write(s)
         {
             self.write_here(&seminar::working(&s.deck, &s.id), &text);
@@ -175,7 +183,8 @@ impl Files {
         held(&self.converting).contains(&format!("{deck}/{id}"))
     }
 
-    /// `convert(deck, id)`: a seminar's recording brought to 16 kHz, if there is one; one at a time.
+    /// `convert(deck, id)`: a seminar's recording brought to 16 kHz, if there is one; one at a time. One deleted meanwhile is not
+    /// put back (B345).
     pub fn convert(&self, deck: &str, id: &str) {
         let _one = held(&self.sounds);
         let kept = seminar::audio(deck, id);
@@ -187,6 +196,12 @@ impl Files {
         held(&self.converting).insert(key.clone());
         if let Err(why) = to_16k(&self.root, &raw, &kept) {
             self.event(&format!("A seminar's sound could not be converted ({id}): {why}"));
+        }
+        // Looked for once it is in place: whoever deletes says so first, and then takes what is there.
+        if held(&self.silenced).contains(&key) || Self::is_gone(&held(&self.gone), deck, id) {
+            for path in [raw, kept] {
+                let _ = self.root.remove_file(&path);
+            }
         }
         held(&self.converting).remove(&key);
     }
@@ -297,6 +312,7 @@ impl Files {
     /// `deleteFiles(s, soundOnly)`: its sound and working copy, and unless `sound_only` its duels and its text.
     /// Whether what was to go is gone.
     pub fn delete(&self, deck: &str, id: &str, sound_only: bool) -> bool {
+        self.silences(deck, id);
         let kept = seminar::audio(deck, id);
         let mut files = vec![raw_of(&kept), format!("{kept}.part"), kept, seminar::working(deck, id)];
         if !sound_only {
