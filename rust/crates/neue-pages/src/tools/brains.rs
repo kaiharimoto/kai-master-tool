@@ -177,7 +177,7 @@ fn check(app: &mut App, deck: &str, ids: &[String]) -> Reply {
     let verifying = if lines.is_empty() {
         None
     } else {
-        match learn::lines(app, deck, lines.iter().map(|p| p.id.clone()).collect(), None) {
+        match learn::lines(app, deck, lines.iter().map(|p| p.id.clone()).collect()) {
             Ok(ready) => Some(ready),
             Err(why) => return Reply::Threw(why),
         }
@@ -223,7 +223,7 @@ fn kept(
     said.append(&mut found.said);
     if let Some(followed) = followed {
         said.push(match followed {
-            Ok((print, ran)) => learn::proved(app, deck, &print, &ran, None)?.content,
+            Ok((print, ran)) => learn::proved(app, deck, &print, &ran)?.content,
             Err(why) => why,
         });
         for more in then {

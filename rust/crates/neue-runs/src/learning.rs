@@ -122,7 +122,6 @@ fn works(by: &CrewRun) -> Works {
         mode: by.mode.clone(),
         connection: None,
         turns: Vec::new(),
-        unit: None,
     };
     let spent = by.spent.clone().unwrap_or_else(|| Arc::new(|_| true));
     Works { agent: Some(agent), until: ends_with(&by.stop), spent }

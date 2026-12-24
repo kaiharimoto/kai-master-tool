@@ -273,4 +273,5 @@ Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68
   what threads that ended let go of. Windows and the Mac have other heaps, and were not measured.
 - **Not in the clock**: the processor's time, the pretend servers' and the files' own dates, which are this computer's. So the
   digest leaves out ends it reads by a log's date.
-- **Found by it**: B810 to B814 in `BUGS.md`. B810 is why no campaign ever drafted anything in the Rust app.
+- **Found by it**: B811 to B814 in `BUGS.md`, and B461 too, which is why no campaign had drafted anything in the Rust app: hunt/ai found it
+  first and mended it.

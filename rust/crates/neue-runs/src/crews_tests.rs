@@ -623,7 +623,6 @@ fn an_agents_question_is_no_until_the_person_says_yes() {
             mode: "chat".into(),
             connection: None,
             turns: Vec::new(),
-            unit: None,
         };
         let mut asked = policy.ask(&agent, "delete_deck", "Delete \u{201c}Tide\u{201d}?", "For good.");
         if asks == run_profile::WAIT {
