@@ -185,5 +185,11 @@ again), 31 planted, 17 got through, five of them asked for as tests. **Anthropic
 **Since then, held up**: R6.7b's first session at `eb24e17c1` (the conversation, Anthropic's wire, the web reading it owed); B81 and B531 on hunt/platform; the 720 dp of B525 and B621
 after its whole `:neue` run; 48 on `4f94dce32`. The lead knows. B624 holds on `5d9e491d1` and `0728155c0`. **Open**: the log's mend, two tests of the command-line apps.
 
+**The command-line apps hold at `d673ca6cb`**; the mend for a silent caller on Windows has to pass there in CI.
+
+**R6.7c, the first two groups** `305ceee1b` (session_01Sk61mSkDAW6ngFBF3uWCeZ; policy.rs is the security session's): a tool that panics ends the app on a desk, since the hook of
+`neue-app/src/crashes.rs` exits before `guarded` catches; and a blank required field makes a web or a matchup with no name. Both sent. 220 odd calls are in `tools/improve/AttackScenes.kt`,
+played beside `DeckToolScenes` in `ToolsFixtureTest`: give the scenes that ask for a banlist one of their own first, or Kotlin asks the real Yugipedia.
+
 **Next, in the lead's order**: what comes back on the above, then R6.7c on `rust-work/r67c` when it reports; 5 of pair A when it is merged with `hunt/ai`; R6.7b's owed web items.
 The disk here fills: delete `rust/target/debug/incremental` of the worktrees, and build with `CARGO_INCREMENTAL=0`.
