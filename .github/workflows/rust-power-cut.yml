@@ -1,0 +1,106 @@
+# The move of a person's data in a power cut (docs/rust/R8.md, "A power cut, and a full disk"), by hand only: every disk a cut could
+# leave in the first start of the Rust app on the Kotlin app's folder, and in the way back, is made and started on, and Kotlin reads
+# the same ones. One lost item fails it. Made-up data alone; it releases nothing and writes nothing to the repository.
+name: The move in a power cut
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-power-cut-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cut:
+    name: Four homes, every cut
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+      WORK: ${{ github.workspace }}/../power-cut
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: strace, which writes down every call
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q strace
+
+      # The runner has an Android SDK, and nothing here may use or accept it.
+      - name: The folder Kotlin writes, with one of every store in it
+        run: |
+          mkdir -p "$WORK"
+          env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT tools/rewrite/stores.sh --home "$WORK/kotlin"
+
+      # As root, for the small disks that fill; built before, as the runner's own user.
+      - name: Every cut, and the app started on what each leaves
+        run: |
+          (cd rust && cargo test -p neue-store --test power_cut --no-run --locked)
+          lost=0
+          for home in plain hot wal kotlin; do
+            from=$home; [ $home = kotlin ] && from="$WORK/kotlin/home"
+            mkdir "$WORK/$home-cut"
+            code=0
+            sudo -E env "PATH=$PATH" "HOME=$HOME" tools/rewrite/power-cut.sh "$WORK/$home-cut" "$from" > "$WORK/$home.txt" 2>&1 || code=$?
+            cat "$WORK/$home.txt"
+            { echo "### $home, ended with $code"; echo '```'; cat "$WORK/$home.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            [ $code = 0 ] || lost=1
+          done
+          exit $lost
+
+      - name: Kotlin reads the same disks
+        run: |
+          sudo chown -R "$(id -u)" "$WORK" rust/target
+          disks=
+          for home in plain hot wal kotlin; do
+            for step in first back first-full back-full; do disks="$disks:$WORK/$home-cut/$step"; done
+          done
+          NEUE_CUT_KOTLIN="${disks#:}" env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT \
+            tools/rewrite/neue-tests.sh '*PowerCutTest'
+          said=$(grep -ho 'power cut: [^<]*' app/neue/build/test-results/jvmTest/*PowerCutTest.xml)
+          test -n "$said"
+          echo "$said" >> "$GITHUB_STEP_SUMMARY"
+
+  cost:
+    name: What a save costs on a Mac's disk
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+
+      # Each save waits for the drive itself there, and is made on the window's thread.
+      - name: A hundred of each
+        run: |
+          set -o pipefail
+          cargo test -p neue-store --test save_cost --locked -- --ignored --nocapture | tee cost.txt
+          grep '^save cost: ' cost.txt >> "$GITHUB_STEP_SUMMARY"

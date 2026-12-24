@@ -6,6 +6,9 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
   file (`maven-files.tsv`) before Gradle sees it. Maven Central limits how much one address may ask, and many sessions share
   one. Half a minute, once a machine. `--off` takes it away. kai allowed this mirror, and no other, on 23 December 2026.
 - **`backup.sh`**: a backup made by the Rust app, restored by Kotlin's own `BackupCenter` and held to what went in. No Android SDK.
+- **`power-cut.sh <empty folder> [plain | hot | wal | a folder stores.sh --home wrote]`**: every disk a power cut could leave in the move of a person's
+  data and the way back, and a disk that fills, each started again. Linux, root, `strace`. Ten seconds; two minutes on Kotlin's folder. Kotlin
+  reads the same disks with `NEUE_CUT_KOTLIN=<folder>/first:<folder>/back neue-tests.sh '*PowerCutTest'`.
 - **`neue-tests.sh`**: Kotlin's own tests of `:neue` on the desktop, one class or `--all`, with no Android SDK. It refuses where
   one would be picked up: its licence is kai's to accept, so only CI builds and lints for Android.
 - **`../rust/page_shots.py <page> --out <folder>`**: a page's reference pictures, drawn by Kotlin's studio with made-up cards,
