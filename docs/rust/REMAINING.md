@@ -132,14 +132,13 @@ version yet"), so that nothing is left at the end that nobody was building. A sl
 | --- | --- |
 | Ai's face in the bar, the panel and the box, drawn since R7.8e and put nowhere; who answers, cat mode, the takeover and petting's sounds in Settings; the setup's steps for Ai and the World, the camera and offline art | R7.8f, `usability/practice` |
 | High-resolution art, and a card's *Full screen* | R7.2c, `rust-work/r72a-decks` |
-| Fine Tuning's lessons, writing the guide and a pass over it from the reader, updating it from a review, the player's guide and the siding guide, Present built and restyled by Ai, Shootout's interview, supervised and apprentice sessions, Ai's reading of the deck, judging the hands again, learning from a seminar, writing a card's effect, applying a proposal, a drill's position shown on the Duel page, "what can you do?" in the palette | R7.8g, `improve/a` |
-| The interview about you, Sleep's settings | `rust-work/r710a-sync` |
+| Fine Tuning's lessons, writing the guide and a pass over it from the reader, updating it from a review, the player's guide and the siding guide, Present built and restyled by Ai, Shootout's interview, supervised and apprentice sessions, Ai's reading of the deck, judging the hands again, learning from a seminar, writing a card's effect | R7.8g, `improve/a`; applying a proposal, a drill's position and "what can you do?" are joined |
 | The Mapper's page, the Effects app, saving a puzzle, one more copy on the same hands | R7.5 |
 | The reader's own page in the Library, a player's conversation in a match, a tool of a connected app | R7.10d and R7.3f |
 | A course studied, its exam and its copy; a replay added; seminars recorded and written out | R6.7e; recording with `rust-work/r712` |
 | The lab: two books side by side, a trial's chapter kept | R6.7e, `rust-work/r62-book` |
 | Studies as swarms (the switch is there, no study runs yet), and "Start when you log in" | R6.7e, and R6.8b with `rust-work/r68a` |
-| Test scores begun; the ladder's own section | `rust-work/r713` |
+| The ladder's own section, and agents together against one | `rust-work/r713` |
 | Boards of words, cards and lines on the World | `rust-work/r76b` |
 | The Lounge from the duel's menu and its setup; the setup's step for it | R7.10c |
 | Speaking, talk mode, Speaking a command; the setup's steps for voice and seminars | `rust-work/r712` |

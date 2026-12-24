@@ -109,6 +109,60 @@ pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
     Ok(connection)
 }
 
+/// The database of `root` opened anew where `library`, open on it until now, can write no more: its drive went away and came
+/// back, or its file was put there again, and what is open is still the file that went. None while `library` can write, or
+/// would but for something else (a full disk, another program at it), and while no whole database stands there: none is made,
+/// for an empty folder is where a drive will be again.
+#[must_use]
+pub fn again(root: &DataRoot, library: &Database) -> Option<Database> {
+    use rusqlite::ErrorCode::{CannotOpen, SystemIoFailure};
+    /// `SQLITE_READONLY_DBMOVED`.
+    const MOVED: i32 = 1032;
+    let Err(rusqlite::Error::SqliteFailure(why, _)) = can_write(library) else { return None };
+    if why.extended_code != MOVED && !matches!(why.code, SystemIoFailure | CannotOpen) {
+        return None;
+    }
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let now = Connection::open_with_flags(root.file_path(FILE).ok()?, flags).ok()?;
+    (schema::version(&now).ok()? == schema::VERSION && can_write(&now).is_ok()).then_some(now)
+}
+
+/// What a library's file was as it was last seen: how often it had been written, which `SQLite` counts in its header, and how
+/// long it was. Another computer that wrote to it leaves another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Print {
+    written: [u8; 4],
+    length: u64,
+}
+
+/// The [`Print`] of the database in `root` as it stands; none where there is none.
+#[must_use]
+pub fn print(root: &DataRoot) -> Option<Print> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(root.file_path(FILE).ok()?).ok()?;
+    let length = file.metadata().ok()?.len();
+    let mut head = [0; 28];
+    file.read_exact(&mut head).ok()?;
+    Some(Print { written: [head[24], head[25], head[26], head[27]], length })
+}
+
+/// How often the file `library` is open on was written by others, as a number that moves; none where it cannot be read.
+#[must_use]
+pub fn others(library: &Database) -> Option<i64> {
+    library.pragma_query_value(None, "data_version", |row| row.get(0)).ok()
+}
+
+/// The version written as it is, and taken back: SQLite looks at the file itself only as something is written.
+fn can_write(library: &Database) -> rusqlite::Result<()> {
+    let tried = library
+        .execute_batch("BEGIN IMMEDIATE")
+        .and_then(|()| library.pragma_update(None, "user_version", schema::VERSION));
+    if !library.is_autocommit() {
+        let _ = library.execute_batch("ROLLBACK");
+    }
+    tried
+}
+
 /// What SQLite keeps beside a database: writes the file alone does not have.
 const JOURNALS: [&str; 3] = ["-journal", "-wal", "-shm"];
 

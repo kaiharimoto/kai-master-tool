@@ -369,6 +369,9 @@ impl Pass<'_> {
             }
             _ => {
                 self.agreed.put(path.to_string(), v.clone());
+                if v.content().is_some() && guide_deck(path).is_none() {
+                    self.engine.local.took(path, v);
+                }
                 Ok(())
             }
         }
