@@ -862,3 +862,23 @@ fn a_start_that_cannot_keep_the_data_stops_and_leaves_it() {
     let root = DataRoot::open_taken_at(new.path()).expect("a made-up one");
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
 }
+
+/// What the check said was lost of a folder with everything in it, and was not: an app of a World, which is read by its folder's
+/// name, and a pool with no word of when it was saved.
+#[test]
+fn an_app_s_file_and_a_pool_saved_at_no_time_are_not_lost() {
+    let app =
+        |slug: &str| format!(r#"{{"slug":"{slug}","name":"Tally","kind":"js","version":2,"created":5,"updated":6}}"#);
+    let path = "world/w1/apps/tally/app.json";
+    assert_eq!(files::read(path, &app("tally")), Reading::Whole);
+    assert_eq!(files::read(path, &app("Not A Slug")), Reading::Moved(vec!["slug".to_string()]));
+    assert_eq!(files::read(path, "{\"slug\":"), Reading::Unread);
+
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let library = Connection::open(home(dir.path(), schema::VERSION)).expect("opened");
+    let card =
+        "INSERT INTO cardEntity(id, name, type, frameType) VALUES (900000001, 'Made up', 'Normal Monster', 'normal')";
+    library.execute(card, []).expect("a card");
+    drop(library);
+    assert_eq!(check::check_copy(dir.path()).expect("run").lost, Vec::<String>::new());
+}
