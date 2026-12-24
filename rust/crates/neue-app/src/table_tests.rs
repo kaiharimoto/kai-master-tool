@@ -12,6 +12,7 @@ use neue_core::duel::action::{self, DuelAction, Place, Zone};
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::ZoneKind;
+use neue_core::input::desk_menu_bar::ECHO_MS;
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
 use neue_pages::ai::AiState;
@@ -106,6 +107,8 @@ fn summons(room: &Room, seat: i32) -> DuelAction {
 }
 
 pub fn key(room: &mut Room, name: &str, shift: bool) {
+    // Two of one key's asks this close are one press, that the system's menu heard too (`ActionEcho`): a person is slower.
+    thread::sleep(Duration::from_millis(ECHO_MS.unsigned_abs()));
     room.host.dispatch(Input::Key(name, false, shift, false));
 }
 

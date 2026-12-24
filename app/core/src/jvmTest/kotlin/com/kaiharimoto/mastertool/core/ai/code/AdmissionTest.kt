@@ -57,7 +57,7 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
         val a = Admit.admit(pkg(), ::run)
         assertTrue(a.passed, "${a.gates}")
         assertTrue(a.mutants >= 6 && a.killed * 2 >= a.mutants, "${a.killed} of ${a.mutants}: ${a.survivors}")
-        assertEquals(listOf("deterministic", "tests pass twice", "tests are real", "tests catch mutants", "checked a second way", "its output decodes"), a.gates.map { it.name })
+        assertEquals(listOf("deterministic", "tests pass twice", "tests are real", "tests catch mutants", "its example runs", "checked a second way", "its output decodes"), a.gates.map { it.name })
     }
 
     @Test
@@ -81,6 +81,61 @@ ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2));
         assertEquals("checked a second way", failedAt(Admit.admit(pkg(tests = noSecond), ::run)))
         // A classifier whose answer is not hands to classes.
         assertEquals("its output decodes", failedAt(Admit.admit(pkg(kind = "classifier"), ::run)))
+    }
+
+    /** The chance of one of three in six cards, said to be of five: its tests know the wrong number and hold it to nothing. */
+    private val wrong = pkg(
+        main = main.replace("choose(37, 5) / choose(40, 5)", "choose(37, 6) / choose(40, 6)"),
+        tests = """
+ygo.test.case('the same again', function () { ygo.test.near(main({}, ygo).answer, 0.394331983805668, 1e-9); });
+ygo.test.case('a share', function () { var a = main({}, ygo).answer; ygo.test.eq(a > 0 && a < 1, true); });
+ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2)); ygo.test.eq(choose(3, 5), 0); ygo.test.eq(choose(4, 0), 1); });
+""",
+    )
+
+    @Test
+    fun aWrongNumberIsNotLetInOnAnExampleItCannotAnswer() {
+        assertEquals("checked a second way", failedAt(Admit.admit(wrong, ::run)))
+        val words = Admit.admit(wrong.copy(example = "five cards"), ::run)
+        assertEquals("its example runs", failedAt(words))
+        assertEquals("it failed on its example arguments: they are not JSON", words.gates.last().words)
+        val throws = wrong.copy(main = wrong.main.replace("var none", "if (args.cards) throw new Error('No cards.'); var none"), example = "{\"cards\": 5}")
+        assertEquals("its example runs", failedAt(Admit.admit(throws, ::run)))
+        assertTrue("No cards." in Admit.admit(throws, ::run).gates.last().words)
+        val forever = wrong.copy(main = wrong.main.replace("var none", "while (args.cards) {} var none"), example = "{\"cards\": 5}")
+        val late = Admit.admit(forever, { code -> if ("JSON.parse(\"{\\\"cards" in code) Admit.Ran(null, "Stopped", timedOut = true) else run(code) })
+        assertEquals("its example runs", failedAt(late))
+    }
+
+    @Test
+    fun oneLetInOnNothingBeforeIsJudgedAgain() {
+        fun kept(p: CodePackage, a: Admission) = CodeTools.admittedHere(mapOf(CodeTools.hash(CodeCodec.write(p)) to a), CodeCodec.write(p))
+        val good = Admit.admit(pkg(), ::run)
+        // As it was kept before there was such a gate.
+        fun before(a: Admission, words: String? = null) = a.copy(gates = a.gates.filter { it.name != Admit.EXAMPLE }.map { if (words != null && it.name == "checked a second way") it.copy(words = words) else it })
+        assertTrue(kept(pkg(), good) != null && kept(pkg(), before(good)) != null, "a number that was checked stands")
+        val nothing = before(good, "its answer is not a number")
+        assertEquals(null, kept(wrong.copy(example = "five cards"), nothing))
+        assertEquals(null, kept(pkg(kind = "evaluator"), nothing), "an answer that is no number read the same: asked again too")
+        assertTrue(kept(pkg(kind = "classifier"), nothing) != null, "one whose shape was checked had an answer")
+        assertTrue(kept(pkg(), good.copy(gates = good.gates.map { if (it.name == "checked a second way") it.copy(words = "its answer is not a number") else it })) != null, "one judged by the new gate stands")
+    }
+
+    @Test
+    fun aNumberProvesSomethingOnlyWhereItsOwnExamplesWasChecked() {
+        assertTrue(Admit.vouches(Admit.admit(pkg(), ::run)))
+        // The wrong number again, answered for other arguments than the example's: every gate passes and none saw it.
+        val shy = Admit.admit(wrong.copy(main = wrong.main.replace("var none", "if (!args.draws) return { lines: ['Give draws.'], answer: null }; var none"), tests = wrong.tests.replace("main({}", "main({ draws: 5 }")), ::run)
+        assertTrue(shy.passed, "${shy.gates}")
+        assertFalse(Admit.vouches(shy))
+        // Inside an object, and in its lines alone.
+        for (answer in listOf("{ chance: 1 - none }", "null")) {
+            val a = Admit.admit(pkg(main = main.replace("answer: 1 - none", "answer: $answer"), tests = "ygo.test.case('choose', function () { ygo.test.eq(choose(5, 2), ygo.comb(5, 2)); ygo.test.eq(choose(3, 5), 0); ygo.test.eq(choose(4, 0), 1); main({}, ygo); });"), ::run)
+            assertFalse(Admit.vouches(a), "$answer: ${a.gates}")
+        }
+        // Refused after, by its shape or by the critic, it proves nothing.
+        val good = Admit.admit(pkg(), ::run)
+        assertFalse(Admit.vouches(good.copy(gates = good.gates + CodeCritic.closed("no connection"))))
     }
 
     @Test

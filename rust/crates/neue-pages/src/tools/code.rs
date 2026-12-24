@@ -155,7 +155,8 @@ fn in_use(app: &App, deck: &str, name: &str) -> Result<Kept, String> {
     Ok(Kept { deck: deck.to_string(), text, p })
 }
 
-/// `restale(deck)`: after a package came into use, and after a review took one back, the numbers of packages no longer in use, or not admitted here, made stale in the deck's ledger.
+/// `restale(deck)`: after a package came into use, and after a review took one back, the numbers of packages no longer in use, not admitted here, or with no number of
+/// their own checked, made stale in the deck's ledger.
 pub(crate) fn restale(app: &App, deck: &str) -> Result<(), String> {
     // With no manifest nothing is in use: the first package taken back leaves none. One that is there and does not read just now
     // says nothing of what is, nor does a package's file: the ledger is left as it is, for nothing makes a number checked again.
@@ -172,7 +173,7 @@ pub(crate) fn restale(app: &App, deck: &str) -> Result<(), String> {
     let mut mounted = Vec::new();
     for (name, version) in manifest.iter().flat_map(|m| &m.in_use.0) {
         let Some(text) = files::known(app, &code_package::version(deck, name, *version))? else { continue };
-        if code_tools::admitted_here(&records, &text).is_some() {
+        if code_tools::vouches_here(&records, &text) {
             mounted.push(format!("{name}@{version}#{}", units(&code_tools::hash(&text), 12)));
         }
     }
@@ -294,7 +295,13 @@ fn propose(helpers: &Helpers, desk: &mut Desk<'_>, library: &str, i: &Object) ->
         files::write(app, &at, &code_package::write_manifest(&manifest))?;
         restale(app, &kept.deck)?;
         let same = a.same_model_words();
-        let said = format!("{called} admitted and in use{same}:\n{gates}{mutants}{flags}");
+        let alone = if admission::vouches(a) {
+            ""
+        } else {
+            "\nIts numbers prove nothing yet: that takes an example it answers with a number, and a test that holds that \
+             number to the app's own maths."
+        };
+        let said = format!("{called} admitted and in use{same}:\n{gates}{mutants}{flags}{alone}");
         Ok(Answer::ok(said, format!("{called} admitted{same}")))
     })
 }
@@ -332,13 +339,17 @@ fn admits(helpers: &Helpers, desk: &mut Desk<'_>, library: &str, name: &str) -> 
         Err(why) => return Ok(Answer::fail(why).into()),
     };
     if let Some(a) = admitted_here(desk.app, &kept) {
+        // What a package proved that vouches for nothing now (`admission::vouches`) is proved no longer.
+        restale(desk.app, library)?;
         let called = kept.called();
         let said = format!("{called} is already admitted on this device{}.", a.same_model_words());
         return Ok(Answer::ok(said, format!("{called} admitted")).into());
     }
-    judge(helpers, desk, kept, |_, kept, a| {
+    judge(helpers, desk, kept, |app, kept, a| {
         let called = kept.called();
         if !a.passed() {
+            // One let in before may be refused now (`admission::on_nothing`): what it proved is proved no longer.
+            restale(app, &kept.deck)?;
             return Ok(Answer::fail(format!("{called} is not admitted on this device: {}.", failed(a))));
         }
         let said = format!("{called} admitted on this device{}.", a.same_model_words());
@@ -353,6 +364,8 @@ struct Came {
     code: String,
     answer: Option<Element>,
     words: String,
+    /// Whether a number of it may prove anything.
+    vouches: bool,
 }
 
 /// `ran(library, name, args)`: the package in use run on `args`, only when this device admitted that exact file, then `says`. It is a
@@ -367,13 +380,14 @@ fn ran(
         Ok(kept) => kept,
         Err(why) => return Ok(Answer::fail(why).into()),
     };
-    if admitted_here(desk.app, &kept).is_none() {
+    let Some(admitted) = admitted_here(desk.app, &kept) else {
         let why = format!(
             "{} is not admitted on this device: code_admit admits it (the gates here, then a critic).",
             kept.called()
         );
         return Ok(Answer::fail(why).into());
-    }
+    };
+    let vouches = admission::vouches(&admitted);
     let args = if kotlin::is_blank(args) { "{}" } else { args };
     let script = package_harness::run(&kept.p.main, args, package_harness::SEED);
     let (host, library) = (host(desk), library.to_string());
@@ -381,14 +395,14 @@ fn ran(
         desk,
         "a package of code",
         move |_, _, _, ending| Some(sandboxed(&host, &script, RUN_MS, ending)),
-        move |app, out| match came(&kept, &out) {
+        move |app, out| match came(&kept, &out, vouches) {
             Err(why) => Answer::fail(why).into(),
             Ok(came) => says(app, &library, came).into(),
         },
     )
 }
 
-fn came(kept: &Kept, out: &Ran) -> Result<Came, String> {
+fn came(kept: &Kept, out: &Ran, vouches: bool) -> Result<Came, String> {
     let called = kept.called();
     if out.timed_out {
         let why = out.err.strip_prefix("Stopped: ").unwrap_or(&out.err);
@@ -405,8 +419,11 @@ fn came(kept: &Kept, out: &Ran) -> Result<Came, String> {
     };
     let answer = o.and_then(|o| o.get("answer")).cloned();
     let hash = code_tools::hash(&kept.text);
-    // The package as it ran, by its file's hash: what a number written from this answer is proved by.
-    let mut words = format!("{}\n{called}", evidence::code_line(&kept.p.name, kept.p.version, &hash));
+    // The package as it ran, by its file's hash: what a number written from this answer is proved by. No such line where
+    // nothing checked its number, which is said instead.
+    let proof =
+        if vouches { evidence::code_line(&kept.p.name, kept.p.version, &hash) } else { admission::ALONE.to_string() };
+    let mut words = format!("{proof}\n{called}");
     if !lines.is_empty() {
         words += &format!(":\n{}", lines[..lines.len().min(LINES)].join("\n"));
     }
@@ -418,11 +435,18 @@ fn came(kept: &Kept, out: &Ran) -> Result<Came, String> {
         if kotlin::length(&text) > 2_000 { format!("{}\u{2026}", units(&text, 2_000)) } else { text }
     });
     words += &format!("\nAnswer: {}", shown.as_deref().unwrap_or("none"));
-    Ok(Came { p: kept.p.clone(), code: format!("{called}#{}", units(&hash, 12)), answer, words })
+    // Its lines are its own: one that reads as the app's proof line would vouch in another package's name.
+    if !vouches && !evidence::code_of(&words).is_empty() {
+        return Err(format!(
+            "{called} printed a line only the app writes, one that names a package as proof. Nothing it computed is kept."
+        ));
+    }
+    Ok(Came { p: kept.p.clone(), code: format!("{called}#{}", units(&hash, 12)), answer, words, vouches })
 }
 
 fn told(ran: &Came) -> Answer {
-    Answer::ok(&ran.words, format!("Ran {}@{}", ran.p.name, ran.p.version))
+    let alone = if ran.vouches { "" } else { ": not checked a second way" };
+    Answer::ok(&ran.words, format!("Ran {}@{}{alone}", ran.p.name, ran.p.version))
 }
 
 /// `apply(library, name, args)`: a classifier's answer kept as a reading of its own, never part of the event's odds.
