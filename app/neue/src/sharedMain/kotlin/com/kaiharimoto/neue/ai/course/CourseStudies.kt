@@ -275,7 +275,13 @@ class CourseStudies(private val ai: AiState) {
         // A review of what was learned of it alone: its Undo would write the deck's files again.
         val its = DeckLearning.paths(deckId).toSet()
         if (ai.review?.all { it.path in its } == true) ai.keepReview()
-        val id = current?.takeIf { it.deckId == deckId }?.id
+        // A course studied to its end is done yet, on screen or not.
+        val id = current?.takeIf { it.deckId == deckId && (it.state != Course.State.DONE || running) }?.id
+        // What the others wrote went with the deck, and is no review either.
+        courses().filter { it.deckId == deckId && !it.reviewed && it.id != id }.forEach {
+            files.write(writesPath(it.id), "[]", whole = true)
+            save(it.copy(reviewed = true, guideBefore = ""))
+        }
         if (id == null && sitting == null) return
         if (id != null) {
             awaitingLogin = false
