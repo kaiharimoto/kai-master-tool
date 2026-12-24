@@ -17,7 +17,8 @@ fn format() -> Window {
     while !said(&window).is_empty() {
         window.key("backspace");
     }
-    window.typed("Marsh choir twice");
+    // As an input method hands words over: at once, and so one step.
+    window.hands.dispatch(Input::Typed("Marsh choir twice"));
     window
 }
 
@@ -219,7 +220,7 @@ fn a_line_longer_than_its_field_shows_where_its_caret_is() {
 fn ctrl_z_goes_back_in_the_field_and_the_deck_never_hears_of_it() {
     let mut window = format();
     let deck = window.hands.app.builder.deck.clone();
-    window.typed(" over");
+    window.hands.dispatch(Input::Typed(" over"));
     chord(&mut window, "z", true, false);
     assert_eq!((said(&window).as_str(), window.web().name.as_str()), ("Marsh choir twice", "Marsh choir twice"));
     window.hands.dispatch(Input::Again("z", true, false, false));
