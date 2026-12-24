@@ -317,6 +317,18 @@ impl Held for Duels {
 }
 
 impl Duels {
+    /// The library, the results, the reviews and the rulings read again: a sync may have put others in their place. The duel
+    /// in play does not travel.
+    pub(crate) fn read_again(&mut self, app: &App) {
+        let fresh = Duels::make(app);
+        self.rulings = fresh.rulings;
+        self.unread.retain(|file| *file != house_rulings::PATH);
+        self.unread.extend(fresh.unread.iter().filter(|file| **file == house_rulings::PATH));
+        self.load_replays();
+        self.read_results_again();
+        self.read_reviews_again();
+    }
+
     /// A table with nothing on it.
     pub fn new(store: Store) -> Self {
         Duels {

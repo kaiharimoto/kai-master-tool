@@ -55,6 +55,7 @@ import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.reportsTextFocus
+import com.kaiharimoto.neue.world.Worlds
 import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
@@ -138,10 +139,11 @@ private fun EditorBar(h: NeueHolders, phone: Boolean) {
                 if (!phone) Tip("The editor is yours: Ai's typing ends, and it may not overwrite your change") { Action("Take over", { world.takeOver() }) }
             }
             world.edited -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Words("Edited", Modifier.padding(end = 4.dp), quiet = true, maxLines = 1)
+                Words(if (world.refused) "Not saved" else "Edited", Modifier.padding(end = 4.dp), quiet = true, maxLines = 1)
+                if (world.refused) Tip("Your edit goes, and the file is read again as it is") { Action(Worlds.LET_GO, { world.letGo() }) }
                 Action("Save", { world.saveEditor() }, primary = true)
             }
-            path != null -> Words("Saved", Modifier.padding(end = 8.dp), quiet = true, maxLines = 1)
+            path != null -> Words(if (world.readOnly != null) "Read only" else "Saved", Modifier.padding(end = 8.dp), quiet = true, maxLines = 1)
         }
     }
 }
@@ -189,7 +191,7 @@ private fun CodeField(h: NeueHolders) {
                     BasicTextField(
                         value = text,
                         onValueChange = { world.personEdited(it) },
-                        readOnly = world.typing,
+                        readOnly = world.typing || world.readOnly != null,
                         textStyle = style,
                         cursorBrush = SolidColor(c.ink),
                         interactionSource = source,
@@ -197,7 +199,7 @@ private fun CodeField(h: NeueHolders) {
                         modifier = Modifier
                             .widthIn(min = room - gutter - 8.dp)
                             .onGloballyPositioned { laid[0] = it; reportCaret() }
-                            .cursor(CursorMode.TEXT, fontSize = style.fontSize, singleLine = false, focused = focused, reason = if (world.typing) "Ai is still typing" else null)
+                            .cursor(CursorMode.TEXT, fontSize = style.fontSize, singleLine = false, focused = focused, reason = if (world.typing) "Ai is still typing" else world.readOnly)
                             .reportsTextFocus()
                             .onFocusChanged { if (!it.isFocused) world.saveEditor() }
                             .padding(end = 16.dp),

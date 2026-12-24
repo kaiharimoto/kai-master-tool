@@ -79,6 +79,31 @@ fn given(env: &mut Env<'_>, made: JObject<'_>) -> Jni<Option<Vec<u8>>> {
     env.convert_byte_array(&made).map(Some)
 }
 
+/// The desk followed while the app is out of sight, said by a title and a line; or let go of (`DeskFollow.java`).
+pub fn follow(following: Option<(&str, &str)>) {
+    let _ = java(|env, java| {
+        let context = JValue::Object(&java.context);
+        let Some((title, line)) = following else {
+            return call(env, java, jni_str!("letGo"), &jni_sig!("(Landroid/content/Context;)V"), &[context]).map(drop);
+        };
+        let (title, line) = (JString::from_str(env, title)?, JString::from_str(env, line)?);
+        let takes = jni_sig!("(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V");
+        let with = [context, JValue::Object(&title), JValue::Object(&line)];
+        call(env, java, jni_str!("follow"), &takes, &with).map(drop)
+    });
+}
+
+/// A notification of the desk's: a later one of the same `key` takes its place.
+pub fn notice(key: &str, title: &str, line: &str) {
+    let _ = java(|env, java| {
+        let key = JString::from_str(env, key)?;
+        let (title, line) = (JString::from_str(env, title)?, JString::from_str(env, line)?);
+        let takes = jni_sig!("(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+        let with = [JValue::Object(&java.context), JValue::Object(&key), JValue::Object(&title), JValue::Object(&line)];
+        call(env, java, jni_str!("notice"), &takes, &with).map(drop)
+    });
+}
+
 /// The phone's keys.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PhoneKeys;

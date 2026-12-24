@@ -1,0 +1,84 @@
+//! The desk's ways to a synced place (`SyncPlatform.jvm.kt`): a folder on this computer, a `WebDAV` server, and the browser
+//! coming back from a sign-in; and to the person's own site.
+
+use std::path::{Path, PathBuf};
+
+use neue_core::sync::http::Http;
+use neue_core::sync::sync::{SyncError, SyncStore};
+use neue_net::places::Carrier;
+use neue_net::sign_in;
+use neue_pages::site::Reach;
+use neue_pages::sync::{Drive, Ways};
+use neue_profile::DataRoot;
+use neue_store::folder_place::FolderPlace;
+
+/// The desk's, with the person's own folder, which is said as `~`.
+pub struct Desk {
+    home: Option<PathBuf>,
+}
+
+impl Desk {
+    /// This computer's.
+    pub fn new() -> Self {
+        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+        Desk { home: home.filter(|home| home.is_absolute()) }
+    }
+}
+
+impl Ways for Desk {
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(Path::new(folder))))
+    }
+
+    fn folder_label(&self, folder: &str) -> String {
+        let below = self.home.as_ref().and_then(|home| Path::new(folder).strip_prefix(home).ok());
+        below.map_or_else(|| folder.to_string(), |below| Path::new("~").join(below).display().to_string())
+    }
+
+    fn web_dav(&self, address: &str) -> Result<Box<dyn Http>, String> {
+        Carrier::web_dav(address).map(|carrier| Box::new(carrier) as Box<dyn Http>)
+    }
+
+    /// The preview is not registered with Google and asks for no registration: it comes with the switch, with
+    /// [`Carrier::drive`] for its way there.
+    fn drive(&self) -> Option<Drive> {
+        None
+    }
+
+    fn come_back(&self, page: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        sign_in::come_back(page, stopped).map_err(SyncError::Said)
+    }
+
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        sign_in::random(length).map_err(SyncError::Said)
+    }
+}
+
+/// The way a guide goes up on the person's own site: GitHub, and the pictures it names.
+pub struct ToSite(pub DataRoot);
+
+impl Reach for ToSite {
+    fn github(&self) -> Box<dyn Http + Send> {
+        Box::new(Carrier::github())
+    }
+
+    fn picture(&self, url: &str) -> Option<Vec<u8>> {
+        neue_host::kept::picture(&self.0, url, &|url| neue_net::get(url).ok())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_of_the_persons_own_is_said_from_their_own() {
+        let home = std::env::temp_dir();
+        let desk = Desk { home: Some(home.clone()) };
+        let below = home.join("Cloud").join("Neue").display().to_string();
+        assert_eq!(desk.folder_label(&below), Path::new("~").join("Cloud").join("Neue").display().to_string());
+        let beside = format!("{}-other", home.display().to_string().trim_end_matches(['/', '\\']));
+        assert_eq!(desk.folder_label(&beside), beside);
+        assert!(desk.drive().is_none());
+    }
+}

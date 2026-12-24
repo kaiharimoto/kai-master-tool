@@ -4,12 +4,19 @@
 //! What is chosen here is changed the moment it is chosen, where the rest of the app changes it. A setting whose part is not
 //! in this version yet keeps its place and says so, with nothing to press.
 //!
-//! - [`rows`]: every topic's settings, and what choosing one does.
+//! - [`rows`]: every topic's settings, and what choosing one does; [`sync`] is Device sync's, [`site`]
+//!   Your site's.
 //! - [`remote`]: the phone remote's.
+//! - [`forms`]: what is written in them.
 
+mod forms;
 mod operator;
 mod remote;
 mod rows;
+mod site;
+mod sync;
+
+use forms::{Forms, Line, PLAIN};
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::kotlin;
@@ -59,6 +66,8 @@ pub struct Settings {
     picking: bool,
     /// The search's field, while it has the keys.
     writing: Option<Writing>,
+    /// What is written in the topic's own fields.
+    forms: Forms,
     /// The result the keys are on (`focusResultAt`), and whether it is to be brought into view.
     at: Option<usize>,
     /// What is to be brought into view once it is laid out: the setting asked for, or the result the keys are on.
@@ -74,6 +83,7 @@ impl Default for Settings {
             opened: None,
             picking: false,
             writing: None,
+            forms: Forms::default(),
             at: None,
             bring: None,
         }
@@ -117,9 +127,6 @@ impl Measures {
     }
 }
 
-/// How a line of actions is drawn.
-const PLAIN: ActionStyle = ActionStyle { primary: false, toggled: None, opens: false, goes: false, disabled: false };
-
 /// A topic's numeral, its family's place among the families.
 fn numeral(family: SettingsFamily) -> String {
     format!("{:02}", family.ordinal() + 1)
@@ -150,7 +157,8 @@ impl Settings {
     }
 
     /// The keys put in the search, on what it says.
-    fn write(&mut self) {
+    fn write(&mut self, app: &mut App) {
+        self.forms.let_go(app);
         let said = if self.opened.is_some() { "" } else { &self.query };
         self.writing = Some(Writing::new(FIND, said, false));
         self.at = None;
@@ -162,6 +170,9 @@ impl Settings {
         self.writing = None;
         if self.topic != topic {
             app.scrolls.remove(DETAIL);
+            // What was written goes with its topic.
+            self.forms.let_go(app);
+            self.forms = Forms::default();
         }
         (self.topic, self.family) = (topic, topic.family());
         rows::turned(app);
@@ -170,6 +181,10 @@ impl Settings {
     /// The setting `found` opened over the search (`selectResult`), brought into view.
     fn open(&mut self, app: &mut App, found: SettingsMatch) {
         app.scrolls.remove(DETAIL);
+        if self.topic != found.topic {
+            self.forms.let_go(app);
+            self.forms = Forms::default();
+        }
         (self.topic, self.family) = (found.topic, found.topic.family());
         (self.opened, self.picking, self.at, self.writing) = (Some(found), false, None, None);
         self.bring = found.row.map(|row| format!("{ROW}{row}"));
@@ -206,9 +221,12 @@ impl Settings {
         let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !typing));
         if find {
             if !typing {
-                self.write();
+                self.write(app);
             }
             return Outcome::done();
+        }
+        if self.forms.field().is_some() {
+            return self.forms.takes(app, input, &lines(app, self.topic, &self.forms));
         }
         let plain = !ctrl && !shift && !alt;
         let results = if self.searching() && !self.picking { self.results(app) } else { Vec::new() };
@@ -239,7 +257,9 @@ impl Settings {
 
     /// What is typed in the search.
     fn typed(&mut self, app: &mut App, input: &Input<'_>) -> Outcome {
-        let Some(writing) = &mut self.writing else { return Outcome::default() };
+        let Some(writing) = &mut self.writing else {
+            return self.forms.takes(app, input, &lines(app, self.topic, &self.forms));
+        };
         match writing.takes(input) {
             Wrote::Nothing => return Outcome::default(),
             Wrote::Moved => {}
@@ -283,6 +303,12 @@ impl Page for Settings {
         if name != FIND {
             self.writing = None;
         }
+        if let Some(line) = lines(app, self.topic, &self.forms).into_iter().find(|line| line.name == name) {
+            self.at = None;
+            self.forms.write(app, line);
+            return Outcome::done();
+        }
+        self.forms.let_go(app);
         if let Some(found) = at(RESULT).and_then(|at| self.results(app).get(at).copied()) {
             self.open(app, found);
         } else if let Some(family) = at(FAMILY).and_then(|at| SettingsFamily::ENTRIES.get(at)) {
@@ -291,14 +317,14 @@ impl Page for Settings {
             self.turn(app, *topic);
         } else {
             match name {
-                FIND => self.write(),
+                FIND => self.write(app),
                 TOPICS => self.picking = !self.picking,
                 CLEAR => {
                     self.search(app, "");
-                    self.write();
+                    self.write(app);
                 }
                 BACK => self.back(app),
-                name => return rows::chose(app, drawn, name),
+                name => return rows::chose(app, &mut self.forms, drawn, name),
             }
         }
         Outcome::done()
@@ -308,9 +334,10 @@ impl Page for Settings {
         match input {
             Input::Tick => Outcome { redraw: crate::remote::tick(app, time), ..Outcome::default() },
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => self.keys(app, &input),
-            // A press on the page itself lets go of the search.
+            // A press on the page itself lets go of the field with the keys.
             Input::Pressed(_, _, Button::Primary, _) => {
-                Outcome { redraw: self.writing.take().is_some(), ..Outcome::default() }
+                let was = self.writing.take().is_some() | self.forms.let_go(app);
+                Outcome { redraw: was, ..Outcome::default() }
             }
             _ => Outcome::default(),
         }
@@ -323,13 +350,14 @@ impl Page for Settings {
         if wide {
             self.picking = false;
         }
-        let Some(name) = self.bring.take() else { return false };
+        let answered = sync::settle(app, &mut self.forms);
+        let Some(name) = self.bring.take() else { return answered };
         let list = if name.starts_with(RESULT) { RESULTS } else { DETAIL };
-        bring(app, drawn, list, &name)
+        bring(app, drawn, list, &name) | answered
     }
 
     fn typing(&self) -> Option<&str> {
-        self.writing.as_ref().map(|w| w.name.as_str())
+        self.writing.as_ref().map(|w| w.name.as_str()).or_else(|| self.forms.typing())
     }
 
     fn many_lines(&self) -> bool {
@@ -337,19 +365,15 @@ impl Page for Settings {
     }
 
     fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
-        parts::edits(&mut self.writing, change)
+        parts::edits(&mut self.writing, change) || self.forms.edits(change)
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
         crate::remote::next(app)
     }
 
-    fn close(&mut self, app: &mut App) {
-        crate::remote::left(app);
-    }
-
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
-        self.writing.as_ref().map(|writing| writing.field.text())
+        self.writing.as_ref().map(|writing| writing.field.text()).or_else(|| self.forms.field())
     }
 
     fn unwinds(&self, _app: &App, flags: &mut BackFlags) {
@@ -362,6 +386,12 @@ impl Page for Settings {
             Unwind::Focus => self.writing = None,
             _ => {}
         }
+    }
+
+    fn close(&mut self, app: &mut App) {
+        crate::remote::left(app);
+        self.forms.let_go(app);
+        self.forms = Forms::default();
     }
 
     fn open(&mut self, app: &mut App, _about: Option<&str>) {
@@ -383,6 +413,58 @@ fn stored(app: &App) -> String {
         () => "computer",
     };
     format!("Stored on this {device} \u{b7} v{}", app.version)
+}
+
+/// Device sync's settings as the setup shows them, with what is written in them.
+#[derive(Default)]
+pub(crate) struct SyncStep(Forms);
+
+impl SyncStep {
+    /// The settings, `width` pixels wide.
+    pub fn draw(&self, kit: &Kit, app: &App, width: i32) -> Node {
+        rows::sync_step(kit, app, &self.0, width)
+    }
+
+    /// What pressing `name` does. Whether it was theirs.
+    pub fn chose(&mut self, app: &mut App, name: &str) -> bool {
+        sync::settle(app, &mut self.0);
+        if let Some(line) = sync::lines(app, &self.0).into_iter().find(|line| line.name == name) {
+            self.0.write(app, line);
+            return true;
+        }
+        self.0.let_go(app);
+        if let Some(turn) = name.strip_prefix(sync::AUTO.name) {
+            (sync::AUTO.write)(app, turn == "on");
+            return true;
+        }
+        sync::chose(app, &mut self.0, name).is_some()
+    }
+
+    /// The keys, while a field of theirs has them. Whether it took them.
+    pub fn takes(&mut self, app: &mut App, input: &Input<'_>) -> bool {
+        sync::settle(app, &mut self.0);
+        let lines = sync::lines(app, &self.0);
+        self.0.takes(app, input, &lines).handled
+    }
+
+    /// The field with the keys handed to `change`. Whether one has them.
+    pub fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        self.0.edits(change)
+    }
+
+    /// What the field with the keys says.
+    pub fn field(&self) -> Option<&str> {
+        self.0.field()
+    }
+}
+
+/// The fields of the topic open, down the page.
+fn lines(app: &App, topic: SettingsTopic, forms: &Forms) -> Vec<&'static Line> {
+    match topic {
+        SettingsTopic::Sync => sync::lines(app, forms),
+        SettingsTopic::Site => site::lines(),
+        _ => Vec::new(),
+    }
 }
 
 /// The page being drawn.
@@ -546,7 +628,8 @@ impl Sheet<'_> {
         let topic = page.topic(self.app);
         let inset = self.px(at.inset);
         let start = if at.wide { inset } else { 0 };
-        let listed = rows::listed(kit, self.app, topic, width - start, page.opened.and_then(|found| found.row));
+        let listed =
+            rows::listed(kit, self.app, &page.forms, topic, width - start, page.opened.and_then(|found| found.row));
         let mut said = vec![
             kit.label(topic.family().title(), false),
             kit.nu_text(topic.title(), Role::Title, kit.colors.ink, Some(2), TextAlign::Left),

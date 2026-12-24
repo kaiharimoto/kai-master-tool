@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use neue_core::json;
+use neue_core::model::deck::Deck;
 use neue_profile::DataRoot;
 use neue_store::adopt::{self, Stops};
 use neue_store::files::{self, Reading};
@@ -335,12 +336,50 @@ fn the_first_start_keeps_the_data_as_it_was_and_the_next_keeps_that() {
         after.retain(|path, _| !path.starts_with(dir.path().join("backups")));
         assert_eq!(after, before, "nothing else changed");
 
-        // The app goes on and is started again: what is kept is still the data before its first change.
+        // Started again with nothing changed, it is the same copy.
+        let again = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept").place;
+        assert_eq!(again, format!("{}1.3.0", adopt::KEPT));
+
+        // The app before this one is used again, then this one: that is kept too, and the first stays as it was.
         let app = Connection::open(&database).expect("opened");
         app.execute("UPDATE deckEntity SET name = 'Later'", []).expect("changed");
         drop(app);
-        assert_eq!(name_in(&adopt::keep(dir.path(), "1.3.0", NOW).expect("kept").held), "Made up");
+        for _ in 0..2 {
+            let later = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
+            assert_eq!((later.place, name_in(&later.held)), (format!("{}1.3.0-2", adopt::KEPT), "Later"));
+        }
+        assert_eq!(fs::read(&copy).expect("kept"), before[&database], "the first as it was");
+        assert_eq!(fs::read_dir(dir.path().join("backups")).expect("kept").count(), 2);
         assert_eq!(name_in(&adopt::keep(dir.path(), "1.3.1", NOW).expect("kept").held), "Later");
+    }
+}
+
+#[test]
+fn a_deck_whose_payload_does_not_read_is_named() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let library = Connection::open(home(dir.path(), schema::VERSION)).expect("opened");
+    assert_eq!(neue_store::decks::unread(&library).expect("read"), []);
+    for (text, names) in [("{}", 0), (" ", 0), ("[]", 1), ("{\"groups\":", 1)] {
+        library.execute("UPDATE deckEntity SET extendedJson = ?", [text]).expect("written");
+        let named = neue_store::decks::unread(&library).expect("read");
+        assert_eq!(named.len(), names, "{text}");
+        assert!(named.iter().all(|of| (of.name.as_str(), of.text.as_str()) == ("Made up", text)), "{named:?}");
+        // Nor is it written over: the text is still there for whoever can read it.
+        let id: String = library.query_row("SELECT id FROM deckEntity", [], |row| row.get(0)).expect("a deck");
+        let saved = neue_store::decks::save(&library, &id, "Later", &Deck::default(), None, "", 9);
+        assert_eq!(saved.is_err(), names == 1, "{text}: {saved:?}");
+        let there: Option<String> =
+            library.query_row("SELECT extendedJson FROM deckEntity", [], |row| row.get(0)).expect("it");
+        assert_eq!(there.as_deref(), (names == 1).then_some(text));
+        library.execute("UPDATE deckEntity SET name = 'Made up'", []).expect("written");
+        // Kept elsewhere, it is let go of, and only the text that was kept.
+        for of in named {
+            let other = neue_store::decks::Unread { text: "another".into(), ..of.clone() };
+            neue_store::decks::let_go(&library, &other).expect("written");
+            assert_eq!(neue_store::decks::unread(&library).expect("read"), std::slice::from_ref(&of));
+            neue_store::decks::let_go(&library, &of).expect("written");
+            assert_eq!(neue_store::decks::unread(&library).expect("read"), []);
+        }
     }
 }
 

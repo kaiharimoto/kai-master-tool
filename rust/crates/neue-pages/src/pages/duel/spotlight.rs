@@ -72,6 +72,8 @@ const MARGIN: f32 = 20.0;
 pub struct Spot {
     /// The box: open with its line, or shut.
     pub open: Option<State>,
+    /// Its line as a hand left it, with what is chosen of it and its steps back: the open line's own while it says the same.
+    line: Field,
     /// The lines made at each seat, oldest first.
     lines: BTreeMap<i32, Vec<String>>,
     /// The line last read, and what it was read of.
@@ -121,11 +123,6 @@ pub fn write_lines(lines: &BTreeMap<i32, Vec<String>>) -> String {
     all.collect::<Vec<_>>().join("\n")
 }
 
-/// The same line with its caret at the UTF-16 unit `cursor`, for the editing keys.
-fn field_of(st: &State) -> Field {
-    Field::at(st.text.clone(), byte_of_unit(&st.text, usize::try_from(st.cursor).unwrap_or(0)))
-}
-
 /// Where a field's caret stands, in UTF-16 units.
 fn cursor_of(field: &Field) -> i32 {
     i32::try_from(field.text()[..field.caret().at].encode_utf16().count()).unwrap_or(i32::MAX)
@@ -135,6 +132,15 @@ impl Spot {
     /// The lines kept in `lines`.
     pub(super) fn of(lines: BTreeMap<i32, Vec<String>>) -> Self {
         Spot { lines, ..Spot::default() }
+    }
+
+    /// The open line as a field to write in. One put there since by something else, a completion or a line made before, is new:
+    /// nothing of it is chosen, and there are no steps to go back.
+    fn field(&self, st: &State) -> Field {
+        if self.line.text() == st.text && cursor_of(&self.line) == st.cursor {
+            return self.line.clone();
+        }
+        Field::at(st.text.clone(), byte_of_unit(&st.text, usize::try_from(st.cursor).unwrap_or(0)))
     }
 }
 
@@ -151,9 +157,11 @@ impl Duels {
             return;
         }
         let was = self.spot.open.take().filter(|_| text.is_empty());
-        self.spot.open = Some(match was {
-            Some(was) => State { mode, answer: None, problem: None, ..was },
-            None => State { mode, ..State::new(text) },
+        self.spot.open = Some(if let Some(was) = was {
+            State { mode, answer: None, problem: None, ..was }
+        } else {
+            self.spot.line = Field::default();
+            State { mode, ..State::new(text) }
         });
     }
 
@@ -243,12 +251,22 @@ impl Duels {
         } else {
             *st = st.typed(field.text(), cursor);
         }
+        self.spot.line = field.clone();
+    }
+
+    /// The open line handed over as any field that has the keys is. Whether the box is open.
+    pub(super) fn spot_edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        let Some(st) = &self.spot.open else { return false };
+        let mut field = self.spot.field(st);
+        change(&mut field);
+        self.spot_wrote(&field);
+        true
     }
 
     /// Words typed into the open box. Whether they were its.
     pub(super) fn spot_typed(&mut self, words: &str) -> bool {
         let Some(st) = &self.spot.open else { return false };
-        let mut field = field_of(st);
+        let mut field = self.spot.field(st);
         let typed = field.typed(words);
         if typed {
             self.spot_wrote(&field);
@@ -288,7 +306,7 @@ impl Duels {
                 }
             }
             key if !(ctrl || alt) => {
-                let mut field = field_of(&st);
+                let mut field = self.spot.field(&st);
                 if !field.key(key) {
                     return false;
                 }
@@ -508,7 +526,7 @@ fn header(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
         let words = if st.mode == Mode::Listening { "Listening\u{2026}" } else { "Type a move, or ask" };
         inside.push(kit.nu_text(words, Role::Title, kit.colors.quiet, Some(1), TextAlign::Left));
     }
-    inside.push(typed(kit, st));
+    inside.push(typed(kit, st, v.duels.spot.field(st).caret()));
     let field = Node::stack((Bias::START, Bias::CENTER), inside)
         .outside(vec![Modifier::Named(FIELD.into()), Modifier::Press(Press::field(FIELD))]);
     let out = if kit.touch {
@@ -523,13 +541,12 @@ fn header(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
 }
 
 /// The line on its one line, its caret always in sight: a longer one than its room runs out at its start.
-fn typed(kit: &Kit, st: &State) -> Node {
-    let caret = byte_of_unit(&st.text, usize::try_from(st.cursor).unwrap_or(0));
-    let before = kit.width_of(&st.text[..caret], Role::Title) + kit.px(2.0);
+fn typed(kit: &Kit, st: &State, caret: Caret) -> Node {
+    let before = kit.width_of(&st.text[..caret.at], Role::Title) + kit.px(2.0);
     let read = vec![Modifier::FillMaxWidth, Modifier::Editable(st.text.clone()), Modifier::Silent];
     let (kit, text) = (kit.clone(), st.text.clone());
     Node::build((Bias::START, Bias::START), move |room| {
-        let words = kit.typed_as(&text, Role::Title, Some(Caret::at(caret)), None);
+        let words = kit.typed_as(&text, Role::Title, Some(caret), None);
         let off = if room.max_width == INFINITY { 0 } else { (before - room.max_width).max(0) };
         if off == 0 {
             return words;

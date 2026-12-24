@@ -237,8 +237,7 @@ private fun follow(h: NeueHolders, goes: Goes) {
         is Goes.Page -> world.browser.show(goes.address)
         is Goes.App -> world.apps.windows.open(goes.ref, WorldEvent.YOU)
         is Goes.File -> {
-            world.saveEditor()
-            world.showFile(goes.path)
+            world.openHere(goes.path)
             world.apps.windows.open(BuiltInApp.EDITOR.ref, WorldEvent.YOU)
         }
     }

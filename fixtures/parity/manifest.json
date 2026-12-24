@@ -199,7 +199,7 @@
 "hand-odds":{"file":"hand-odds.json","kotlin":"com.kaiharimoto.mastertool.core.hand.HandOdds","cases":145,"sha256":"c501f27a0be66fb6dfc2bc0183d0d25bd0c1ed51c30da73643421f4af708e4d6"},
 "harness-lab":{"file":"harness-lab.json","kotlin":"core/ai/lab: a trial of Ai's own harness: its arms, what a run may spend and is told, what is kept, who judges it and how it is read","cases":614,"sha256":"cbca3ba96c49925a339f560d671b941a598266c193a5ebf38870e642db946d89"},
 "html-text":{"file":"html-text.json","kotlin":"com.kaiharimoto.mastertool.core.ai.web.HtmlText: decode","cases":75,"sha256":"7274e314ea7c301870ff1d32dd5f8f3dbf707d95fb571c580382f6e43f768704"},
-"key-scrub":{"file":"key-scrub.json","kotlin":"com.kaiharimoto.mastertool.core.files.KeyScrub","cases":28,"sha256":"7914f9389dd8c74a2b2c8cdf4203d302c537554e25f670237f0075de883a20c0"},
+"key-scrub":{"file":"key-scrub.json","kotlin":"com.kaiharimoto.mastertool.core.files.KeyScrub","cases":28,"sha256":"5d0202c5c3d930a5379ef75fc2e9344a8d57c049a6d9636e5123348daaba5e06"},
 "keyboard-let-go":{"file":"keyboard-let-go.json","kotlin":"com.kaiharimoto.mastertool.core.input.KeyboardLetGo: next, words; KeyboardState","cases":28,"sha256":"c98eec4994a63323252413a4e28cb6f44b2a33dcb3d6e79485ce6489d14c731e"},
 "kotlin-chars":{"file":"kotlin-chars.json","kotlin":"kotlin.text.Char: isWhitespace, isDigit, isLetterOrDigit, digitToIntOrNull, lowercaseChar, uppercaseChar; java.lang.Character.digit, getType","cases":10,"sha256":"7a728313c7c56eceb1994dddb6e7fdbd42a889d1243997380457a75cc8c6ddac"},
 "kotlin-int-parse":{"file":"kotlin-int-parse.json","kotlin":"kotlin.String: toInt, toIntOrNull","cases":56,"sha256":"4190793416fa617dece0e3874ec9c25ebdb5f7f4367a0c86dc46e6b6dc7d5ec7"},

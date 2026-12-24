@@ -36,8 +36,7 @@ impl Worlds {
 
     /// `openInEditor(path)`: in the Editor, the person's unsaved edit to the file there saved first.
     pub fn open_in_editor(&mut self, app: &mut App, path: &str) {
-        if self.editor_path.as_deref() != Some(path) && !self.is_typing() {
-            self.save_editor(app);
+        if self.editor_path.as_deref() != Some(path) && !self.is_typing() && self.keep_editor(app) {
             self.show_file(Some(path.to_string()));
         }
         self.desk.open(&BuiltInApp::Editor.app());
