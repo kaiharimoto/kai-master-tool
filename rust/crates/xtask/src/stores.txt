@@ -270,7 +270,7 @@ site/site.json | Where the guide is published | opened | neue-pages/src/site.rs 
 lounge/members.json, decks/ | Who has played at the Lounge, and the decks they left | opened | neue-pages/src/lounge/host.rs :: members.json
   neue/lounge/LoungeCenter.kt : @"lounge"
   neue/lounge/LoungeHost.kt : *.json members.json
-  neue/lounge/NeueLoungeAi.kt : ai-spend.json
+  neue/lounge/LoungeSpending.kt : ai-spend.json
   core/operator/OperatorFiles.kt : members.json
 recovered/*.ydkx | A deck saved in a hurry when memory ran out | none
   neue/perf/MemoryGuardRunner.kt : @"recovered"
