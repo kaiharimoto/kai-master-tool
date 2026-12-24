@@ -16,7 +16,6 @@ On 24 December the lead gave 13 to `hunt/platform`.
 
 | | What | Said in | What it would take | Week? |
 | --- | --- | --- | --- | --- |
-| 7 | **Duels save on the window's own thread**, the whole log at each move: 11 ms at 1,000 entries (`neue-pages/src/pages/duel/duels.rs` `save`; B203's second half). R7.3c wanted it measured before R8. | R7.3c, "Differences" | Small to middling: written on a thread, the newest last, and owed as the app closes | Yes |
 | 13 | Windows does not tell the app that it is shutting down, so the next start may say the last one never closed, and the record of crashes counts one. | R7.14 | Small: a hidden window that hears the end of the session, tried on Windows | Yes, said, or the week's "no crash" row misleads |
 | 15 | A picture dragged in from a web browser as a link is not taken for a card's own art. Kotlin takes it (`Pictures.jvm.kt`). | R7.2a | Not possible yet: the window's library (winit 0.30) hands on files alone, on every system. Copied and pasted, or saved and dropped, it is taken | Yes |
 | 18 | A script of a World whose one step is long goes on after Stop until the engine looks again. Kotlin's too. | R7.6b | Large: the engine in a process of its own | Yes |
