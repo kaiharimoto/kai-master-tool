@@ -897,8 +897,6 @@ fn reaching_out(
         neue_pages::lab::opened_by(app, desk);
         (runs, phones as Arc<dyn CrewWrites>)
     });
-    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
-    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,
@@ -1297,6 +1295,8 @@ mod tests {
             "self.again |= self.host.guard(guard, &memory);",
             "self.again |= self.host.start_again(guard, memory::read);",
             "operator.follow(&mut self.host);",
+            // What hears and speaks, for the pages.
+            "\n    sounding(app);\n",
             // A key held to speak ends as it comes up, whether the hand or the system let go of it.
             "if event.state == ElementState::Released => {\n                if let Some(name) = keys::name(event.physical_key) {\n                    self.dispatch(Input::LetGo(Some(name)));",
             // The phone's preview is covered or not by itself.

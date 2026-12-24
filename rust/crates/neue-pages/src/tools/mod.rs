@@ -4,7 +4,7 @@
 //!   ticked, so a tool changes the same state the person's clicks do and two never change one thing at once. What takes long
 //!   is worked off that thread and asked after ([`Reply::Waits`]).
 //! - **One policy** ([`policy`]) in front of every group, and one list of groups tried in turn ([`Host::new`]): a group
-//!   answers its own tools and passes on the rest. A tool nobody answers says that it is not in this version yet.
+//!   answers its own tools and passes on the rest. A tool nobody answers says so.
 //! - **A stop is heard at once.** Letting go of the wait for an answer withdraws the call: what it asked the person goes, and
 //!   whatever it began is let go of.
 //! - **A tool that fails never ends the run**: what it threw is its answer, in words.
@@ -902,18 +902,14 @@ impl Host {
         self.asks
     }
 
-    /// Every group in turn; none of them answering, that it is not here yet.
+    /// Every group in turn; none of them answering, that nothing here answers it.
     fn dispatched(&mut self, app: &mut App, judged: &mut policy::Judged) -> Step {
         let (groups, talk) = (&mut self.groups, &mut self.talk);
         let (name, input) = (judged.call.name.as_str(), &judged.input);
         guarded(app, |app| {
             let mut desk = Desk { app, talk, caller: &judged.caller, book: judged.book.as_mut() };
             let reply = groups.iter_mut().find_map(|group| group.answer(&mut desk, name, input));
-            Step::Replied(
-                reply.unwrap_or_else(|| {
-                    Reply::Done(Answer::fail(format!("{name} is not in this version of the app yet.")))
-                }),
-            )
+            Step::Replied(reply.unwrap_or_else(|| Reply::Done(Answer::fail(format!("Nothing here answers {name}.")))))
         })
     }
 }

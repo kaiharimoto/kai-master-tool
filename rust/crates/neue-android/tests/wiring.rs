@@ -13,6 +13,7 @@ fn a_key_that_comes_up_and_a_screen_that_loses_the_keys_are_heard() {
     for line in [
         "MainEvent::LostFocus => { self.host.set_focused(false);",
         "MainEvent::GainedFocus => { self.host.set_focused(true);",
+        "neue_pages::sound::sound_over(&mut host.app, system.clone(), Arc::new(SystemSpeaker));",
         "if key.action() == KeyAction::Up { let outcome = self.host.dispatch(Input::LetGo(Some(name)));",
     ] {
         assert_eq!(shell.matches(line).count(), 1, "{line}");

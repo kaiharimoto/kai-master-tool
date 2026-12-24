@@ -15,6 +15,7 @@ use neue_pages::ai::hearing;
 use neue_pages::ai::run::{Problem, Told};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::pages::duel::net::{Network, table_over};
 use neue_pages::shell::PageId;
 use neue_pages::sound::Sound;
 use neue_sound::Heard;
@@ -329,9 +330,11 @@ fn the_microphone_never_opens_once_ai_is_off() {
     }
 }
 
-/// The table with the same voice, given before it is first opened.
+/// The table with the same voice, in both shells' order: its network first, which makes it, and then what hears.
 fn table() -> (Table, Mouth) {
     let mut w = Window::bare(Form::Desk, (2560, 1440), 1.0);
+    let network = Network { open: |_| Ok(None), dial: |_, _| Err(String::new()), talk: |_, _| Err(String::new()) };
+    table_over(&mut w.hands.app, network);
     let mouth = Mouth::given(&mut w.hands.app);
     (Table::over(w).begun(), mouth)
 }

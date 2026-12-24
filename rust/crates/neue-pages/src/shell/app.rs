@@ -631,6 +631,15 @@ impl App {
         self.dialogs.iter().any(|dialog| (dialog.as_ref() as &dyn Any).is::<T>())
     }
 
+    /// The dialog on top, where it is a `D`, with the app beside it.
+    pub(crate) fn with_top<D: Dialog>(&mut self, does: impl FnOnce(&mut D, &mut App)) {
+        let Some(mut top) = self.dialogs.pop_if(|top| (&**top as &dyn Any).is::<D>()) else { return };
+        if let Some(own) = (&mut *top as &mut dyn Any).downcast_mut() {
+            does(own, self);
+        }
+        self.dialogs.push(top);
+    }
+
     /// Closes the dialog of type `T`, wherever among them it stands: what it was open for is over.
     pub(crate) fn shut<T: Dialog>(&mut self) {
         self.dialogs.retain(|dialog| !(dialog.as_ref() as &dyn Any).is::<T>());

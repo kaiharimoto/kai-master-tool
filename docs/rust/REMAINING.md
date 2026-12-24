@@ -126,7 +126,6 @@ brings one takes its words away.
 
 | What says so | With |
 | --- | --- |
-| A course's own tools, a package's proof on a phone, the Lounge's window, and speaking at the duel's table | `rust-work/r64b-studying` (`c2ae12795`), in review |
 | The first setup's step for the Lounge | `usability/practice` |
 | *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. `rust-work/r64b-studying` takes the two rows away |
 

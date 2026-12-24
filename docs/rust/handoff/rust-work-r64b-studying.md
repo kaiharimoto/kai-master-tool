@@ -261,3 +261,13 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   same lane). The fourth, `goes_on` in `hears.rs` not looking at what waits in the lane, changes nothing: what goes on there
   stops every later one of the lane by itself.
 - **The lead's base `a991ff016` is not merged here**: it clashes widely with what `rust-work/r68a` holds of other branches.
+- **"Not in this version yet"** (on the base `5c349adf5`): what is left of the list in `neue-pages/tests/not_here_yet.rs` is
+  another session's. Where a window was given nothing at all it says so in other words (`shell::app::no_model`). Settings'
+  *Drawing* and *Memory at rest* are gone. `tests/every_action.rs` holds that no key but Ai's voice is said to be for later.
+- **A gap found by it**: the key of Editor Suggestions (`GUIDE_EDITOR`) did nothing; it turns the mode on and off now.
+- **Voice at the table reached nobody**: both shells give a table its network before the pages their sound, and the first makes
+  `Duels`, whose ear was taken only then. `Duels::finds_the_voice` looks for it whenever the table is used.
+- **What the shells hand the pages** is a list with a reason, held both ways, in `neue-pages/tests/seams.rs`: a new way in that
+  neither shell gives fails there. Read from it: a series with the brain and without said nowhere how far it was (Test scores
+  says it now), and one trainer was given twice. No other way in is given by tests alone and wanted by the app.
+- **Kotlin's own**: nothing calls `BrainPairsRunner.stop()`, so a series the person stops says that it "ended", there and here.

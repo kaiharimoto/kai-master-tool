@@ -812,6 +812,10 @@ fn a_series_stopped_by_the_person_plays_no_more_of_it() {
     assert!(!pairs.running() && !p.t.duel().matches.running());
     let said = "Stopped after 0 of 4 matches: what was played is read as it stands.";
     assert_eq!((pairs.played, pairs.said.as_deref()), (0, Some(said)));
+    // Test scores says where it came to.
+    neue_pages::ai::hands::open_scores(&mut p.t.window.hands.app);
+    p.t.window.settled();
+    assert!(p.t.window.says(said), "{:?}", p.t.window.said());
 }
 
 #[test]
