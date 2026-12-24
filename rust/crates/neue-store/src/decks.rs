@@ -104,7 +104,7 @@ impl std::fmt::Display for SaveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Sqlite(why) => write!(f, "{why}"),
-            Self::Payload(why) => write!(f, "{why}"),
+            Self::Payload(_) => write!(f, "a number kept with it cannot be written"),
             Self::Unreadable => write!(
                 f,
                 "its groups and siding on this device cannot be read or set aside, and saving would lose them. Free some space, and open the app again"

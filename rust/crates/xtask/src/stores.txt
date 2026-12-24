@@ -345,6 +345,8 @@ operator/keep-running.*, the Startup folder's .vbs, LaunchAgents/*.plist | Keep 
   core/sync/SyncedPrefs.kt : prefs/format.json prefs/neue.json
   neue/backup/BackupCenter.kt : @name decks/*.json prefs/deckbuilder.ui.json prefs/neue.prep.json prefs/neue.ui.json prefs/neue.webs.json
   neue/sync/NeueSyncLocal.kt : **.json prefs/prep.json
+asked-export.txt in the APK's cache | An export while Android asks where it goes, for an app closed meanwhile | device
+  mastertool/MainActivity.kt : asked-export.txt
 - A file handed to the person, the system or a browser, or read out of the app itself
   mastertool/MainActivity.kt : deck.ydk photo.jpg shared/photo-*.jpg
   core/site/SiteHead.kt : apple-touch-icon.png mark-192.png mark-512.png

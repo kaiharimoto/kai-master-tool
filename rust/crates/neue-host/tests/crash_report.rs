@@ -35,6 +35,9 @@ fn crashes() -> Vec<String> {
             .to_string(),
         desk(&format!("panic: explicit panic\n{}", "\tat com.kaiharimoto.rs.neue_app.main(main.rs:1)\n".repeat(200))),
         desk(&format!("{}.Long: x", "a".repeat(400))),
+        // It begins as one of the standard library's own, and goes on in somebody's words.
+        desk(&here("index out of bounds: the len is 40 but the index is 41 of Quarry")),
+        desk(&here("explicit panic, said Rowan")),
     ]
 }
 

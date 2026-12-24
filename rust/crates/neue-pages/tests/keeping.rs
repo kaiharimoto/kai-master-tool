@@ -4,12 +4,14 @@
 mod common;
 
 use common::window::Window;
+use neue_core::duel::log::DuelHeader;
 use neue_core::model::card::Format;
 use neue_core::update::release_track::{Release, ReleaseAsset, Update};
 use neue_pages::backups::{self, Backups, Entry};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Input, Wheel, WheelSystem};
 use neue_pages::menus::Ask;
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{Held, Notes, PageId};
 use neue_pages::updates;
 use neue_pages::webs::Webs;
@@ -207,6 +209,34 @@ fn nothing_is_put_back_where_no_backup_can_be_made_first() {
     assert_eq!(backups::working(&window.hands.app), None);
 }
 
+/// `B318`: put back in the middle of a duel, it would take the table away while the other device plays on.
+#[test]
+fn a_backup_is_not_put_back_while_a_duel_is_open_to_another_device() {
+    use neue_pages::pages::duel::{duels::Duels, net::Role};
+    let mut window = desk();
+    backups::export(&mut window.hands.app);
+    let asked = window.asked();
+    let [Ask::KeepDocument { bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
+    window.keep("d1", "Marsh Choir", &[4], None);
+    let was = kept(&window).len();
+    let at_the_table = |window: &mut Window, role| window.hands.app.with(|duels: &mut Duels, _| duels.net.role = role);
+    for role in [Role::Host, Role::Guest] {
+        at_the_table(&mut window, Some(role));
+        backups::restore(&mut window.hands.app, bytes.clone());
+        assert!(note(&window).starts_with("Leave the table first: "), "{}", note(&window));
+        assert_eq!((window.deck("d1").entry.name.as_str(), kept(&window).len()), ("Marsh Choir", was));
+        // One in the folder of them is not either.
+        window.hands.app.notes = neue_pages::shell::Notes::default();
+        backups::ask(&mut window.hands.app);
+        window.hands.lay_out();
+        window.click(&format!("restore:{}", 0));
+        assert!(note(&window).starts_with("Leave the table first: "), "{}", note(&window));
+    }
+    at_the_table(&mut window, None);
+    backups::restore(&mut window.hands.app, bytes.clone());
+    assert_eq!(kept(&window).len(), was + 1, "the table left, it is put back");
+}
+
 #[test]
 fn what_is_shown_is_what_was_restored() {
     let mut window = desk();
@@ -293,6 +323,40 @@ fn the_deck_on_the_builder_is_read_again_unless_it_is_being_changed() {
             if dirty { (4, "Marsh Choir") } else { (3, "Lantern Parade") }
         );
     }
+}
+
+/// The table's rulings and the duel on it are those that were restored, so the next thing kept there is not written over them.
+#[test]
+fn what_the_table_holds_is_what_was_restored() {
+    let mut window = desk();
+    let rulings = |window: &Window| {
+        let duels = window.hands.app.held::<Duels>().expect("a table");
+        duels.rulings.rulings.iter().map(|r| r.text.clone()).collect::<Vec<_>>()
+    };
+    let rule = |window: &mut Window, text: &str| {
+        window.hands.app.with(|duels: &mut Duels, _| {
+            duels.clock = now;
+            duels.keep_ruling(None, None, text);
+        });
+    };
+    let on_the_table = |window: &mut Window, id: &str| {
+        let header = DuelHeader { id: id.into(), ..DuelHeader::default() };
+        window.hands.app.with(|duels: &mut Duels, app| duels.start(app, &header));
+    };
+    rule(&mut window, "As it was");
+    on_the_table(&mut window, "then");
+    backups::back_up(&mut window.hands.app);
+    later(60_000);
+    rule(&mut window, "Since");
+    on_the_table(&mut window, "now");
+    assert_eq!(rulings(&window).len(), 2);
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:0");
+    let kept = std::fs::read_to_string(window.dir.path().join("data/duel/rulings.json")).expect("there");
+    assert_eq!(rulings(&window), ["As it was"], "{kept}");
+    let game = window.hands.app.held::<Duels>().and_then(|duels| duels.game.as_ref()).map(|g| g.header.id.clone());
+    assert_eq!(game.as_deref(), Some("then"));
 }
 
 #[test]

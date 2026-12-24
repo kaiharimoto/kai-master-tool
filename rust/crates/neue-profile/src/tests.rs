@@ -991,6 +991,7 @@ fn files_are_reached_through_the_folder_and_written_whole() {
     root.append("decks/lines.txt", b"two\n").expect("added to");
     assert_eq!(root.read("decks/lines.txt").expect("read"), b"one\ntwo\n");
     assert_eq!(root.size("decks/lines.txt").expect("there"), 8);
+    assert_eq!(root.stamp("decks/lines.txt").expect("there").0, 8);
     root.remove_file("decks/lines.txt").expect("removed");
     assert!(root.size("decks/lines.txt").is_err());
     assert!(root.append("nowhere/lines.txt", b"x").is_err(), "a folder that is not there is not made");
@@ -1124,16 +1125,15 @@ fn android_s_kotlin_folders_are_known_for_every_user_they_could_be_reached_by() 
     assert_eq!(allowed(&planned, &android_roots(&planned)), Ok(()));
 }
 
-/// A write cut off by the process's end leaves its half beside the file, named for that process. Another process may be given
-/// the same number: its first save must not fail on what it finds.
 #[test]
-fn what_a_write_left_behind_does_not_stop_the_next() {
-    let (_dir, base) = scratch();
-    let root = DataRoot::open_in(&here(&base, &base.join("preview"))).expect("opened");
-    root.write("kept.json", b"whole").expect("written");
-    let left = root.path().join(format!("kept.json.writing-{}", std::process::id()));
-    fs::write(&left, b"ha").expect("half a write");
-    root.write("kept.json", b"newer").expect("written over what was left");
-    assert_eq!(root.read("kept.json").expect("read"), b"newer");
-    assert!(!left.exists());
+fn what_a_write_cut_off_left_is_in_no_later_writes_way() {
+    let (_keep, base) = scratch();
+    let chosen = base.join("data");
+    let root = DataRoot::open_in(&here(&base, &chosen)).expect("opened");
+    // A process that had this one's number ended in its first writes; other tests of this one may have made some already.
+    for n in 0..2_000 {
+        fs::write(chosen.join(format!("duel.json.writing-{}-{n}", std::process::id())), b"half").expect("left");
+    }
+    root.write("duel.json", b"whole").expect("written all the same");
+    assert_eq!(root.read("duel.json").expect("read"), b"whole");
 }

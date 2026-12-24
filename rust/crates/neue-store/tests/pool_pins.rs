@@ -1,4 +1,4 @@
-//! The Kotlin lines `neue_store::pool` was read from, held to the Kotlin source.
+//! The Kotlin lines `neue_store::pool` and `neue_store::set_aside` were read from, held to the Kotlin source.
 //!
 //! `CardRepository.sync` and `check` ask the network, so no lane can call them; `neue-store`'s tests run each step
 //! against a made-up source, but those tests were written from a reading of these lines. So the lines are pinned as
@@ -52,6 +52,17 @@ const PINS: &[(&str, &[&str])] = &[
             "private const val CHUNK = 64 * 1024",
         ],
     ),
+    // set_aside: the journals first, the name one nothing has, all put back where one will not go.
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/DamagedDatabase.kt",
+        &[
+            "private const val MARK = \".damaged-\"",
+            "private val JOURNALS = listOf(\"-journal\", \"-wal\", \"-shm\")",
+            ".first { f -> !f.exists() && JOURNALS.none { File(f.path + it).exists() } }",
+            "val all = (JOURNALS + \"\").map { File(database.path + it) to File(to.path + it) }.filter { (from, _) -> from.exists() }",
+            "moved.asReversed().forEach { (was, now) -> now.renameTo(was) }",
+        ],
+    ),
 ];
 
 fn repository() -> PathBuf {
@@ -74,5 +85,5 @@ fn the_kotlin_lines_the_pool_was_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 29, "pinned lines were lost: {held}");
+    assert!(held >= 34, "pinned lines were lost: {held}");
 }

@@ -3,7 +3,7 @@
 //! everything it holds are as they were.
 
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use neue_core::update::download::{self, Fault, Next, Seen, Wanted};
@@ -84,13 +84,16 @@ pub fn take(
         if from == 0 {
             have = Seen::default();
         }
-        let mut file = File::options().create(true).append(true).open(&part).map_err(disk)?;
+        // Not opened to append: Windows lets such a file grow, and refuses to have its end set.
+        let mut file = File::options().create(true).write(true).truncate(false).open(&part).map_err(disk)?;
         file.set_len(from).map_err(disk)?;
+        file.seek(SeekFrom::End(0)).map_err(disk)?;
         on_bytes(from);
         let fetched = fetch(&wanted.url, from, &mut |at, piece| {
             if at == 0 && have.length() > 0 {
                 // The server sends the whole of it again.
                 file.set_len(0).map_err(disk)?;
+                file.rewind().map_err(disk)?;
                 have = Seen::default();
             }
             if have.length() + piece.len() as u64 > wanted.size {
@@ -227,9 +230,11 @@ mod tests {
         assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Err(Fault::Other.to_string()));
         assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Ok(()));
         // One changed on the disk since it was fetched is not opened: it is fetched again.
-        kept.root.write("updates/a.msi", b"changed").expect("written");
-        assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Ok(()));
-        assert_eq!(kept.root.read("updates/a.msi").expect("read"), bytes());
+        for changed in [b"changed".to_vec(), other.clone()] {
+            kept.root.write("updates/a.msi", &changed).expect("written");
+            assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Ok(()));
+            assert_eq!(kept.root.read("updates/a.msi").expect("read"), bytes());
+        }
     }
 
     #[test]

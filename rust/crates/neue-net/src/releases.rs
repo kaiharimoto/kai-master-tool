@@ -5,14 +5,13 @@
 //! them, and [`allowed`] refuses every other address there. An installer is fetched only from one of its own releases
 //! ([`installer`]), whose page sends the request on to the host GitHub keeps files at ([`FILES`]).
 //!
-//! Kotlin's reader is a private type behind its network client, which no lane can call, so its lines are held as text
-//! (`neue-lanes/tests/settings_pins.rs`) and the reading by the tests below.
+//! The reading is the core's ([`one`]), which the lane `operator-updates` holds to Kotlin's.
 
-use neue_core::kotlin;
-use neue_core::kotlinx::{self, Config, Failure};
+use neue_core::kotlinx::{self, Failure};
 use neue_core::kotlinx_class;
 use neue_core::update::AppVersion;
-use neue_core::update::release_track::{Release, ReleaseAsset, Track};
+use neue_core::update::github_release_api::{ANSWERS, one};
+use neue_core::update::release_track::{Release, Track};
 
 use crate::{NetError, OnPiece};
 
@@ -116,63 +115,10 @@ fn newest_tag(answer: &str) -> Result<Option<String>, Failure> {
     Ok(newest.map(|(_, tag)| tag))
 }
 
-kotlinx_class! {
-    /// `GitHubReleaseApi.ReleaseDto`.
-    #[derive(Debug, Clone, PartialEq)]
-    struct ReleaseDto {
-        "tag_name" => tag_name: String = String::new(),
-        "name" => name: Option<String> = None,
-        "body" => body: Option<String> = None,
-        "draft" => draft: bool = false,
-        "prerelease" => prerelease: bool = false,
-        "html_url" => html_url: String = String::new(),
-        "assets" => assets: Vec<AssetDto> = Vec::new(),
-    }
-}
-
-kotlinx_class! {
-    /// `GitHubReleaseApi.AssetDto`.
-    #[derive(Debug, Clone, PartialEq)]
-    struct AssetDto {
-        "name" => name: String = String::new(),
-        "browser_download_url" => browser_download_url: String = String::new(),
-        "size" => size: i64 = 0,
-        "digest" => digest: Option<String> = None,
-    }
-}
-
-/// `YgoProDeckApi.json`, the settings Kotlin's client reads every answer with.
-const ANSWERS: Config = Config {
-    ignore_unknown_keys: true,
-    is_lenient: true,
-    coerce_input_values: true,
-    explicit_nulls: false,
-    ..Config::DEFAULT
-};
-
-/// `ReleaseDto.toDomain`: the tag over the name, which is free text and often blank.
-fn release(dto: ReleaseDto) -> Release {
-    let tag = dto.tag_name.strip_prefix('v').unwrap_or(&dto.tag_name);
-    let file =
-        |a: AssetDto| ReleaseAsset { name: a.name, url: a.browser_download_url, size_bytes: a.size, digest: a.digest };
-    Release {
-        version_name: tag.strip_prefix('V').unwrap_or(tag).to_string(),
-        notes: kotlin::trim(dto.body.as_deref().unwrap_or("")).to_string(),
-        html_url: dto.html_url,
-        pre_release: dto.prerelease,
-        assets: dto.assets.into_iter().map(file).collect(),
-        tag_name: dto.tag_name,
-    }
-}
-
-/// One release as GitHub answers it; refused where Kotlin's reader refuses it.
-fn one(answer: &str) -> Result<Release, Failure> {
-    kotlinx::decode::<ReleaseDto>(answer, &ANSWERS).map(release)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neue_core::update::release_track::ReleaseAsset;
 
     const ANSWER: &str = r#"{"tag_name":"v1.2.3","name":null,"body":"\n  What is new.  \n","draft":false,
         "prerelease":true,"html_url":"https://example.org/r","extra":[1],

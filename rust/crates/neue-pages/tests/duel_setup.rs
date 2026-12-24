@@ -1,0 +1,249 @@
+//! New duel: whose decks, whose names and where, each kept as it is chosen, and the duel dealt from them.
+
+mod common;
+
+use common::table::Table;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::{Deck, DeckEntry};
+use neue_pages::builder::Form;
+use neue_pages::desk::Input;
+use neue_store::decks::{self, StoredDeck};
+
+fn app() -> Table {
+    Table::bare(Form::Desk, (1920, 1080), 1.0)
+}
+
+/// The same over a library: the builder's own deck in it, and another.
+fn stocked() -> Table {
+    let mut t = app();
+    let ids: Vec<CardId> = t.window.hands.app.builder.cards.cards().iter().map(|c| c.id).collect();
+    let library = t.window.hands.app.library.as_ref().expect("a library");
+    let deck = |from: usize| Deck { main: ids[from..from + 5].repeat(8), extra: vec![ids[from]], ..Deck::default() };
+    for (id, name, from) in [("own", "Paper Comet", 0), ("other", "Tin Harbour", 7)] {
+        let (id, name, notes) = (id.to_string(), name.to_string(), String::new());
+        let entry = DeckEntry { id, name, deck: deck(from), created_at: 1, updated_at: 1, notes };
+        decks::put(library, &StoredDeck { entry, extended: None }).expect("kept");
+    }
+    let builder = &mut t.window.hands.app.builder;
+    (builder.deck_id, builder.name) = (Some("own".into()), "Paper Comet".into());
+    t
+}
+
+fn menu(t: &mut Table, name: &str) -> Vec<String> {
+    t.click(name);
+    let rows = t.window.menu();
+    t.key("escape");
+    rows
+}
+
+fn seats(t: &Table) -> Vec<neue_core::duel::log::SeatSetup> {
+    t.duel().game.as_ref().expect("a duel").header.seats.clone()
+}
+
+#[test]
+fn each_seat_has_a_deck_of_the_library_and_the_builders_first() {
+    let mut t = stocked();
+    t.click("duel:bar:new");
+    assert_eq!(menu(&mut t, "duel:setup:mine"), ["Paper Comet (the builder)", "Tin Harbour"], "each once");
+    let theirs = menu(&mut t, "duel:setup:theirs");
+    assert_eq!(theirs, ["Paper Comet (the builder)", "Tin Harbour", "No one: one player's table"]);
+    t.click("duel:setup:theirs");
+    t.choose("Tin Harbour");
+    t.click("duel:setup:theirs");
+    assert_eq!(t.window.chosen(), ["Tin Harbour"], "what is chosen is marked in the menu");
+    t.key("escape");
+    t.click("duel:setup:mine");
+    assert_eq!(t.window.chosen(), ["Paper Comet (the builder)"]);
+    t.key("escape");
+    for words in ["Choose the your deck", "Choose the across the table"] {
+        assert!(t.everything().iter().any(|w| w == words), "{words}");
+    }
+    t.click("duel:setup:deal");
+    assert!(!t.window.hands.app.dialog_open());
+    let dealt = seats(&t);
+    let builder = &t.window.hands.app.builder.deck;
+    assert_eq!(dealt[0].main, builder.main.iter().map(|c| c.0).collect::<Vec<_>>());
+    assert_eq!(dealt[0].extra, builder.extra.iter().map(|c| c.0).collect::<Vec<_>>());
+    assert_eq!((dealt[0].deck_id.as_deref(), dealt[0].deck_name.as_str()), (Some("own"), "Paper Comet (the builder)"));
+    assert_eq!(
+        (dealt[1].deck_id.as_deref(), dealt[1].deck_name.as_str(), dealt[1].extra.len()),
+        (Some("other"), "Tin Harbour", 1)
+    );
+    // Kept: the next opens as this one was dealt.
+    let duel = &t.window.hands.app.settings().duel;
+    assert_eq!((duel.deck_id.as_deref(), duel.opponent_deck_id.as_deref()), (Some("own"), Some("other")));
+    t.click("duel:bar:new");
+    assert!(t.window.mentions("Tin Harbour") && t.window.mentions("Paper Comet (the builder)"));
+    // One player's table is kept too.
+    t.click("duel:setup:mine");
+    t.choose("Tin Harbour");
+    t.click("duel:setup:theirs");
+    t.choose("No one: one player's table");
+    t.click("duel:setup:theirs");
+    assert_eq!(t.window.chosen(), ["No one: one player's table"]);
+    t.key("escape");
+    t.click("duel:setup:deal");
+    let header = t.duel().game.as_ref().expect("a duel").header.clone();
+    assert!(header.solo && !header.opening_roll && header.seats[1].main.is_empty());
+    assert_eq!((header.seats[0].deck_name.as_str(), header.seats[1].name.as_str()), ("Tin Harbour", "Player 2"));
+    t.click("duel:bar:new");
+    assert!(t.window.mentions("No one: one player's table"), "{:?}", t.window.said());
+}
+
+#[test]
+fn names_are_typed_kept_and_never_the_old_ones() {
+    let mut t = app();
+    t.window.hands.app.update_settings(|s| s.duel.names = vec!["You".into(), " ".into()]);
+    t.click("duel:bar:new");
+    assert!(t.window.says("Player 1") && t.window.says("Player 2"), "{:?}", t.window.said());
+    let keys = |t: &mut Table, words: &str| {
+        for _ in 0..8 {
+            t.window.key("backspace");
+        }
+        t.window.typed(words);
+    };
+    t.click("duel:setup:me");
+    keys(&mut t, "Robin");
+    t.click("duel:setup:them");
+    keys(&mut t, "Sam");
+    t.window.key("enter");
+    t.window.typed("x");
+    assert!(t.window.says("Robin") && t.window.says("Sam"), "each its own, and Enter lets the keys go");
+    t.click("duel:setup:deal");
+    assert_eq!(seats(&t).iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Robin", "Sam"]);
+    assert_eq!(t.window.hands.app.settings().duel.names, ["Robin", "Sam"]);
+    t.click("duel:bar:new");
+    assert!(t.window.says("Robin") && t.window.says("Sam"));
+    t.key("escape");
+    t.window.hands.app.update_settings(|s| s.duel.names = vec!["OPPONENT".into()]);
+    t.click("duel:bar:new");
+    assert!(t.window.says("Player 1") && t.window.says("Player 2"));
+}
+
+/// Two duels of one moment are two deals, and the roll is as it is set.
+#[test]
+fn each_deal_is_its_own() {
+    let mut t = app();
+    let deal = |t: &mut Table| {
+        t.click("duel:bar:new");
+        t.click("duel:setup:deal");
+        t.duel().game.as_ref().expect("a duel").header.clone()
+    };
+    let (one, two) = (deal(&mut t), deal(&mut t));
+    assert_ne!(one.seed, two.seed);
+    assert!(one.opening_roll && !one.solo && one.id == format!("d{}", one.created) && one.created > 1_700_000_000_000);
+    t.window.hands.app.update_settings(|s| s.duel.opening_roll = false);
+    assert!(!deal(&mut t).opening_roll);
+    // Its key again over the dialog opens no second one.
+    t.click("duel:bar:new");
+    t.key("ctrl shift n");
+    t.key("escape");
+    assert!(!t.window.hands.app.dialog_open());
+}
+
+#[test]
+fn a_deck_with_nothing_to_draw_is_not_dealt() {
+    let mut t = app();
+    t.window.hands.app.builder.deck = Deck::default();
+    t.click("duel:bar:new");
+    t.click("duel:setup:deal");
+    assert_eq!(t.note(), "That deck has no Main Deck to draw from.");
+    assert!(t.window.says("New duel") && t.duel().game.is_none(), "the dialog stays");
+    t.click("duel:setup:cancel");
+    assert!(!t.window.hands.app.dialog_open());
+}
+
+/// Where the duel is changes what is asked; what is chosen is in medium and the rest quiet.
+#[test]
+fn the_places_and_the_code() {
+    let mut t = app();
+    t.click("duel:bar:new");
+    t.window.is_set(&[
+        ("tm", "On this screen"),
+        ("tq", "Host on the network"),
+        ("tm", "Shuffle and draw"),
+        ("l", "Where"),
+    ]);
+    t.click("duel:setup:where:3");
+    assert!(t.note().contains("\u{201c}The Lounge\u{201d}"), "{}", t.note());
+    t.window.is_set(&[("tm", "On this screen")]);
+    t.click("duel:setup:where:1");
+    t.window.is_set(&[
+        ("tm", "Host on the network"),
+        ("tq", "On this screen"),
+        ("tm", "Their activations wait"),
+        ("tm", "Never"),
+    ]);
+    t.click("duel:setup:windows:2");
+    t.click("duel:setup:pass:1");
+    t.window.is_set(&[
+        ("tm", "Activations and summons wait"),
+        ("tq", "Their activations wait"),
+        ("tm", "5 s"),
+        ("tq", "Never"),
+    ]);
+    t.click("duel:setup:where:2");
+    // The code's field alone has the keys, and Enter in it joins.
+    t.click("duel:setup:me");
+    t.window.key("enter");
+    assert_eq!(t.note(), "", "Enter in a name joins nothing");
+    t.click("duel:setup:code");
+    t.window.hands.dispatch(Input::Typed("k7q"));
+    t.still();
+    assert!(t.window.says("k7q"), "{:?}", t.window.said());
+    t.window.key("enter");
+    assert_eq!(t.note(), "That is not a table's code");
+    t.window.hands.dispatch(Input::Typed("2"));
+    t.still();
+    assert!(t.window.says("k7q2"), "and the keys stay in it");
+    let code = neue_core::duel::net::pair_code::encode(&neue_core::duel::net::pair_code::Table {
+        host: "192.0.2.7".into(),
+        port: 4_321,
+        secret: 9,
+    });
+    for _ in 0..4 {
+        t.window.key("backspace");
+    }
+    t.window.hands.dispatch(Input::Typed(&code.expect("a code")));
+    t.still();
+    assert_eq!(t.window.why_not("duel:setup:join"), None);
+    t.window.key("enter");
+    assert_eq!(t.note(), "There is no network here to join a table on");
+    t.click("duel:setup:cancel");
+    assert!(!t.window.hands.app.dialog_open());
+}
+
+/// The keys are in the field last pressed and in no other place.
+#[test]
+fn a_press_elsewhere_takes_the_keys_from_a_name() {
+    let mut t = app();
+    t.click("duel:bar:new");
+    for elsewhere in ["duel:setup:mine", "duel:setup:where:0"] {
+        t.click("duel:setup:me");
+        t.click(elsewhere);
+        if t.window.hands.app.menu.is_some() {
+            t.key("escape");
+        }
+        t.window.typed("zz");
+        assert!(!t.window.mentions("zz"), "{elsewhere}: {:?}", t.window.said());
+    }
+    // A deck kept from the last time is the one that opens.
+    let mut t = stocked();
+    t.window.hands.app.update_settings(|s| {
+        s.duel.deck_id = Some("other".into());
+        s.duel.opponent_deck_id = Some("own".into());
+    });
+    t.click("duel:bar:new");
+    for (menu, kept) in [("mine", "Tin Harbour"), ("theirs", "Paper Comet (the builder)")] {
+        t.click(&format!("duel:setup:{menu}"));
+        assert_eq!(t.window.chosen(), [kept]);
+        t.key("escape");
+    }
+    t.key("escape");
+    t.duels(|_, _| ());
+    t.window.hands.app.go(neue_pages::shell::PageId::Duel, Some("test".into()));
+    t.window.settled();
+    if t.duel().game.is_some() {
+        assert_eq!(seats(&t)[1].name, "Player 2");
+    }
+}

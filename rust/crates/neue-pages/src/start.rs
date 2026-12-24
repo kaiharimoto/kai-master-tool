@@ -23,7 +23,7 @@ use crate::menus::Ask;
 use crate::pages::SyncStep;
 use crate::parts::{self, Writing, Wrote};
 use crate::rules;
-use crate::shell::{After, App, Dialog, PageId, Stands};
+use crate::shell::{After, App, Dialog, Field, PageId, Stands};
 
 /// What it is told apart by among the dialogs; it is never drawn.
 const TITLE: &str = "Setup";
@@ -547,6 +547,10 @@ impl Dialog for Setup {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.took(app, &Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change) || self.sync.edits(change)
     }
 
     fn field(&self) -> Option<&str> {

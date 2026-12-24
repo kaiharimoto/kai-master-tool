@@ -124,6 +124,11 @@ val cargoNdk by tasks.registering(Exec::class) {
     environment("ANDROID_NDK_HOME", ndk)
     // skia-bindings reads ANDROID_NDK only to build Skia from source, which its prebuilt archive spares.
     environment("ANDROID_NDK", ndk)
+    // The World's script engine has its C headers read as it is built for Android (neue-script), by the NDK's own libclang.
+    android.ndkDirectory.resolve("toolchains/llvm/prebuilt").listFiles().orEmpty()
+        .flatMap { listOf(it.resolve("musl/lib"), it.resolve("lib")) }
+        .firstOrNull { dir -> dir.listFiles().orEmpty().any { it.name.startsWith("libclang.") } }
+        ?.let { environment("LIBCLANG_PATH", it.absolutePath) }
     commandLine(
         listOf("cargo", "ndk", "--platform", "26", "--output-dir", rustLibs.get().asFile.absolutePath) +
             abis.flatMap { listOf("--target", it) } +

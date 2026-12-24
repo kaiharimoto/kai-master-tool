@@ -12,7 +12,7 @@ use neue_core::model::card::Card;
 use neue_core::motion::lean_pose::{LeanPose, MAX_DEGREES};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node, Painter, Rect};
-use skia_safe::{Canvas, Data, M44, Paint, PathBuilder, PathFillType, RuntimeEffect, V3};
+use skia_safe::{BlendMode, Canvas, Data, M44, Paint, PathBuilder, PathFillType, RuntimeEffect, V3};
 
 use crate::faces::{self, Faces, Slot};
 
@@ -36,7 +36,13 @@ pub fn available() -> bool {
 }
 
 /// The shader's uniforms for a card `w` × `h` pixels under a light at `feel`.
-fn uniforms(effect: &RuntimeEffect, (w, h): (f32, f32), feel: (f32, f32), frame: Option<&ArtFrame>) -> Data {
+fn uniforms(
+    effect: &RuntimeEffect,
+    (w, h): (f32, f32),
+    feel: (f32, f32),
+    frame: Option<&ArtFrame>,
+    whole: bool,
+) -> Data {
     let art = frame.map_or([0.0; 4], |f| [f.left * w, f.top * h, f.right * w, f.bottom * h]);
     let mut bytes = vec![0u8; effect.uniform_size()];
     for uniform in effect.uniforms() {
@@ -53,8 +59,8 @@ fn uniforms(effect: &RuntimeEffect, (w, h): (f32, f32), feel: (f32, f32), frame:
             "uLink" => &[if frame.is_some_and(|f| f.interrupted) { 1.0 } else { 0.0 }],
             "uCorner" => &[art_frame::LINK_CORNER * w],
             "uEdge" => &[art_frame::LINK_EDGE_HALF * w],
-            // `uSheet`: the border and the frame alone, never the whole card.
-            _ => &[0.0],
+            // `uSheet`: the foil everywhere, for a shape it is kept inside; on a card, its border and its frame alone.
+            _ => &[if whole { 1.0 } else { 0.0 }],
         };
         for (i, value) in values.iter().enumerate() {
             let at = uniform.offset() + i * 4;
@@ -77,7 +83,7 @@ pub(crate) fn holo(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), frame:
     }
     let paint = HOLO.with(|effect| {
         let effect = effect.as_ref()?;
-        let shader = effect.make_shader(uniforms(effect, (w, h), feel, frame), &[], None)?;
+        let shader = effect.make_shader(uniforms(effect, (w, h), feel, frame, false), &[], None)?;
         let mut paint = Paint::default();
         paint.set_anti_alias(true);
         paint.set_shader(shader);
@@ -100,6 +106,19 @@ pub(crate) fn holo(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), frame:
         rect(left + inner, top + inner, right - inner, bottom - inner);
     }
     canvas.draw_path(&region.detach(), &paint);
+}
+
+/// `drawHoloSheet`: the foil over the whole of a sheet `w` × `h` pixels at the canvas' corner, laid on what is there by
+/// `blend`. Nothing where its shader does not compile.
+pub(crate) fn sheet(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), blend: BlendMode) {
+    let shader = HOLO.with(|effect| {
+        let effect = effect.as_ref()?;
+        effect.make_shader(uniforms(effect, (w, h), feel, None, true), &[], None)
+    });
+    let Some(shader) = shader else { return };
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true).set_shader(shader).set_blend_mode(blend);
+    canvas.draw_rect(skia_safe::Rect::from_wh(w, h), &paint);
 }
 
 /// The layer a leaning card is drawn in (`graphicsLayer`): turned about its middle by `pose`, its nearest edge up, seen

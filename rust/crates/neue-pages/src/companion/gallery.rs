@@ -7,6 +7,7 @@ use neue_core::kotlin;
 use neue_core::model::card::Card;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
+use neue_kit::text::Caret;
 use skia_safe::textlayout::TextAlign;
 
 use super::{Companion, Decks, Field, Place, at_least, dialogs, line, over, says, span};
@@ -106,7 +107,7 @@ fn gallery(kit: &Kit, companion: &Companion, builder: &BuilderState, faces: &Fac
             &companion.query,
             None,
             "Search all cards by name or number",
-            typing.then_some(companion.caret),
+            typing.then(|| Caret::at(companion.caret)),
             companion.composing.filter(|_| typing),
         )
         .named(Field::Search.name())

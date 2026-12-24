@@ -6,6 +6,8 @@
 //!
 //! - [`shell`]: the frame every page stands in, and what a page is to it ([`shell::Page`]).
 //! - [`pages`]: the pages, listed once.
+//! - [`ai_face`]: Ai's face, alive and as a mark (`ai/avatar/`).
+//! - [`chessy`]: Chessy in Ai's place (`ai/chessy/`).
 //! - [`scene`]: a pool and a deck read from their files with the ported codecs, as the studio's `--scene` reads them.
 //! - [`faces`]: a card's face, its picture decoded and drawn as Coil and Compose draw it, and its copy count.
 //! - [`decode`]: the sizes a picture is decoded at and drawn in (`DecodeSize`, Coil's own steps).
@@ -29,6 +31,7 @@
 //! - [`own_art`], [`art_crop`], [`crop_marks`]: which of a card's artworks is drawn, the person's own, and the box one is
 //!   cropped by (`art/`).
 //! - [`shot`]: the picture a deck is shared as (`shot/`).
+//! - [`remote`]: the phone remote, as the window has it (`remote/`).
 //! - [`qr`], [`qr_dialog`]: a deck as QR codes to scan (`qr/`).
 //! - [`phone`]: a phone's dock and card sizes (`PoolDock.kt`, `PhoneDeck.kt`).
 //! - [`imports`]: a deck file opened, and the codes read by a camera or out of pictures (`importFromFile`, `readCode`).
@@ -37,12 +40,16 @@
 //! - [`updates`], [`offline`]: a newer version and the card pool, asked after (`update/`, `DeckBuilderState`).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
+pub mod ai_face;
 pub mod art_crop;
+pub mod assistant;
 pub mod backups;
 pub mod banlists;
 pub mod builder;
 mod card_back;
+mod card_menu;
 pub mod carry;
+pub mod chessy;
 pub mod companion;
 pub mod covers;
 pub mod crop_marks;
@@ -51,10 +58,13 @@ pub mod deck_files;
 mod decklist_pdf;
 pub mod decode;
 pub mod desk;
+pub mod diagnostics;
 pub mod edits;
 pub mod effects;
 pub mod faces;
 pub mod field;
+pub mod filters;
+pub mod finder;
 pub mod fingers;
 pub mod foil;
 pub mod ground;
@@ -63,31 +73,44 @@ pub mod guide_page;
 pub mod imports;
 pub mod inspector;
 pub mod installers;
+mod kept_pages;
+mod lean;
 pub mod legality;
 pub mod library;
+pub mod lists;
 pub mod markers;
 pub mod menus;
 pub mod offline;
+pub mod operator;
 pub mod own_art;
 pub mod pages;
 pub mod panel;
 mod parts;
 pub mod phone;
+pub mod phone_preview;
 mod playbooks;
 pub mod prep;
 pub mod qr;
 pub mod qr_dialog;
+pub mod questions;
 pub mod reader;
+pub mod remote;
 pub(crate) mod rules;
 pub mod scene;
+pub mod sets;
 pub mod shell;
 pub mod shootout;
 pub mod shot;
 pub mod site;
+pub mod slides;
 pub mod start;
+pub mod studio;
 pub mod sync;
 pub mod tournaments;
+pub mod unsaved;
 pub mod updates;
 pub mod versions;
+pub mod viewer;
 pub mod webs;
 mod work;
+pub mod world;

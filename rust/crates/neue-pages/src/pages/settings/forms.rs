@@ -7,10 +7,11 @@ use std::collections::HashMap;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::text::Caret;
 
 use crate::desk::{Input, Outcome};
 use crate::parts::{Writing, Wrote};
-use crate::shell::App;
+use crate::shell::{App, Field};
 
 /// A field of a settings page.
 pub(super) struct Line {
@@ -76,13 +77,30 @@ impl Forms {
         self.writing.as_ref().map(|(_, writing)| writing.field.text())
     }
 
+    /// Its field that has the keys handed to `change` (`Page::edits`). Whether one has them.
+    pub fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        self.writing.as_mut().is_some_and(|(_, writing)| {
+            change(&mut writing.field);
+            true
+        })
+    }
+
+    /// What the field with the keys is called.
+    pub fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|(line, _)| line.name)
+    }
+
     /// The keys put in `line`.
     pub fn write(&mut self, app: &mut App, line: &'static Line) {
         if self.writing.as_ref().is_some_and(|(of, _)| of.name == line.name) {
             return;
         }
         self.let_go(app);
-        self.writing = Some((line, Writing::new(line.name, self.says(app, line), false)));
+        let mut writing = Writing::new(line.name, self.says(app, line), false);
+        if line.secret {
+            writing.field = writing.field.hidden();
+        }
+        self.writing = Some((line, writing));
     }
 
     /// The keys taken from whichever has them. Whether one had.
@@ -127,7 +145,10 @@ impl Forms {
         // A dot a letter as Compose counts them.
         let units = |text: &str| text.encode_utf16().count();
         let dots = line.secret.then(|| "\u{2022}".repeat(units(said)));
-        let caret = caret.map(|at| if line.secret { units(&said[..at]) * '\u{2022}'.len_utf8() } else { at });
+        let caret = caret.map(|Caret { at, from }| {
+            let place = |at: usize| if line.secret { units(&said[..at]) * '\u{2022}'.len_utf8() } else { at };
+            Caret { at: place(at), from: place(from) }
+        });
         let shown = dots.as_deref().unwrap_or(said);
         let node = if dense {
             kit.dense_typed(shown, placeholder, caret)
