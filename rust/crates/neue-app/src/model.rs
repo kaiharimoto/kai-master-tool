@@ -97,12 +97,9 @@ impl Models {
             Wire::CodexCli => None,
             Wire::Anthropic | Wire::OpenaiCompat => {
                 let key = self.secrets.look(&secret_name(&connection.id)).ok()?.unwrap_or_default();
-                let base = connection.base_url.as_deref().or(provider.base_url);
                 // An editor opened asks by itself, so a key goes nowhere the setup would not have sent it.
-                if !base.is_some_and(providers::plain_http_allowed) {
-                    return None;
-                }
-                offers::models(provider, &key, base).ok()
+                let base = address(connection.base_url.as_deref(), provider);
+                offers::models(provider, &key, Some(base.ok()?)).ok()
             }
         }
     }
@@ -110,11 +107,26 @@ impl Models {
 
 /// Where `provider` is asked, and so where the key goes: `own`, the connection's address, or the provider's where that is blank.
 /// One not encrypted is refused, but on this machine or its network.
-pub fn address<'a>(own: Option<&'a str>, provider: &'a Provider) -> Result<&'a str, String> {
+fn address<'a>(own: Option<&'a str>, provider: &'a Provider) -> Result<&'a str, String> {
     let base = own.filter(|base| !kotlin::is_blank(base)).or(provider.base_url).ok_or("No server address.")?;
     if !providers::plain_http_allowed(base) {
         let host = unreachable::host(base);
         return Err(format!("{host} is not encrypted; use https, or a server on this machine or network."));
     }
     Ok(base)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::address;
+    use neue_core::ai::providers::providers::by_id;
+
+    #[test]
+    fn an_address_left_empty_is_the_provider_s_own_and_one_typed_wins_over_it() {
+        let ollama = by_id(Some("ollama")).expect("a provider");
+        assert_eq!(address(None, ollama), Ok("http://localhost:11434/v1"));
+        assert_eq!(address(Some("  "), ollama), Ok("http://localhost:11434/v1"));
+        assert_eq!(address(Some("http://192.168.1.20:11434/v1"), ollama), Ok("http://192.168.1.20:11434/v1"));
+        assert!(address(Some("http://example.com/v1"), ollama).is_err(), "never unencrypted beyond its network");
+    }
 }

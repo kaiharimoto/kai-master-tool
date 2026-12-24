@@ -740,6 +740,10 @@ fn reaching_out(
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The models of two seats that play each other, their conversations kept in the preview's folder.
+    if let Some(root) = app.folder.clone() {
+        seats::sit(app, root);
+    }
     // Ai, in the panel, and its crews; and the door for the person's paired phones, which reaches them: it is here, and
     // listens to nothing until they open it.
     let runs = app.folder.clone().zip(secrets).map(|(root, secrets)| {
@@ -747,10 +751,6 @@ fn reaching_out(
         neue_pages::remote::desk_by(app, Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event)));
         runs
     });
-    // The models of two seats that play each other, their conversations kept in the preview's folder.
-    if let Some(root) = app.folder.clone() {
-        seats::sit(app, root);
-    }
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,
