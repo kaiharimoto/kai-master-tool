@@ -31,7 +31,7 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
 - **R6.7b, read and run against made-up servers and programs**: `rust-work/r64b-studying` at `272cc9aa` and
   `rust-work/r67b-apps` at `0805c115`. B422 to B425 are Kotlin's too; what is Rust's alone went to the two builders.
   Since read, and nothing serious found: Anthropic's wire, the conversation, the app's own MCP server.
-- **Mended since, for the patch after 1.3.3**, oldest first: `c3984401`, `8743abd9` with `89421833` (B422), `bce1470d` (B423, B424) with
+- **Mended since, for the patch after 1.3.2**, oldest first: `c3984401`, `8743abd9` with `89421833` (B422), `bce1470d` (B423, B424) with
   `881d5130`, `bc23615b` (B632), `116cec60` (B631), and the one that names calls (B425). B424 and
   `c3984401` are in Rust too; the rest of Rust's is with the builders of R6.7b, who follow
   `core/ai/wire/FallbackBlocks.kt`. No real takeover has been seen yet, only one from a server of the test's own: the
@@ -40,6 +40,10 @@ For a session that knows nothing. The brief is `docs/harness/briefs/hunt-ai.md`;
   `html-text`. The takeover and the overload against a server of the test's own, on both of Anthropic's wires.
 - **Android's SDK on this machine is not to be used.** `studio-setup.sh` was run here on 23 December and recorded its
   licence as accepted, which only kai may do. Every `:neue` run above, to `4003b803`, was made with it and stands. From
-  then on `:neue` and the Android build come from CI, started by the lead; `:core` and Rust go on here.
-- **Next:** R6.7b as it grows.
+  then on the Android build comes from CI, started by the lead. `:neue`'s desktop tests need no SDK:
+  `tools/rewrite/neue-tests.sh --all` on the lead's branch ran all 700 on `3faedafd`, none failing.
+- **R6.7c, Ai's tools on the Rust pages**, read whole beside Kotlin's at `911f334d`, some run: two faults of Rust's own
+  went to its builder; B426 to B428 are Kotlin's too, and B429 is Kotlin's alone. Not there yet, so not read: Heavy Swarm, crews, the World,
+  the Mapper and Present.
+- **Next:** what R6.7b and R6.7c bring next.
 - **Decided:** Kotlin's own faults are listed and copied, not mended, but for those the lead asked for.
