@@ -1,11 +1,13 @@
 //! The largest letters the system has, on the smallest phone and a tablet held upright: no word that names a place or an
-//! action is cut where it stands in a place that cannot grow (B529, B530, B532, B533, B535).
+//! action is cut where it stands in a place that cannot grow (B529, B530, B532, B533, B535, B539).
 
 mod common;
 
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::{desk_touch, duel_input, mapper_input, present_input, shootout_input};
+use neue_core::kotlinx;
+use neue_core::stored::generated::{PrepDoc, TestGame};
 use neue_kit::kit::Role;
 use neue_kit::layout::{Property, Reading};
 use neue_pages::builder::Form;
@@ -219,6 +221,47 @@ fn the_help_says_every_gesture_and_what_it_does_whole() {
                 });
             }
             assert!(left.is_empty(), "x{letters}, {:?}: {} cut, {:?}", place.1, left.len(), &left[..left.len().min(6)]);
+        }
+    }
+}
+
+#[test]
+fn a_card_chosen_for_the_field_is_named_whole() {
+    for letters in LETTERS {
+        let mut window = over(UPRIGHT, letters, PageId::Format);
+        let ids = window.ids();
+        window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[1])));
+        window.settled();
+        window.hands.app.with(|webs: &mut Webs, _| webs.editor.selected = Some("coverage".to_string()));
+        let mut doc: PrepDoc = kotlinx::constant("{}");
+        let side = window.deck(&ids[0]).entry.deck.side;
+        for k in 0..16 {
+            let game = r#"{"id":"","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"","result":""}"#;
+            doc.games.push(TestGame {
+                id: format!("g{k}"),
+                deck_id: Some(ids[0].clone()),
+                opponent: ids[1].clone(),
+                result: if k < 8 { "W" } else { "L" }.to_string(),
+                opening: Some(vec![if k < 8 { side[0].0 } else { 900_000_002 }]),
+                ..kotlinx::constant(game)
+            });
+        }
+        window.prepare(doc);
+        window.settled();
+        for step in 0..100 {
+            window.hands.app.scrolls.insert("scroll:siding:body".to_string(), step as f32 * 60.0);
+            window.hands.lay_out();
+            if window.hands.page.press_at("siding:choose").is_some_and(|at| at[3] - at[1] > 100.0) {
+                break;
+            }
+        }
+        window.tap("siding:choose");
+        window.settled();
+        let named: Vec<Reading> =
+            window.hands.page.readings().into_iter().filter(|r| r.value.starts_with("Made-up")).collect();
+        assert!(!named.is_empty(), "x{letters}: {:?}", window.said());
+        for name in &named {
+            assert!(whole(&window, name, Role::Text, 20.0), "x{letters}: {} {:?}", name.value, name.exact);
         }
     }
 }
