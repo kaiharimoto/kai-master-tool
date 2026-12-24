@@ -877,3 +877,23 @@ decisions are at the top of each section, each with its date (UTC).
   stood apart from what they begin: R7.8i and R7.8j.
 - **Zen on a very large screen without a graphics card stays slow for now** (B703, 5 to 6 frames a second at 3840 by 2160). Buttons
   with nothing behind them come first.
+- **kai pressed the reset** (24 December, 14:28 UTC). What is left of the week is spent on the rewrite: the hunts and the improvements are
+  paused, and a session is woken for a named piece of work. Each runs the tests of what it touches; the whole suite is CI's, once a batch.
+- **The two weeks R8 asks for run from neue-v1.3.5 and v1.5.11**, which carry the rules the last Kotlin release needs.
+- **The next preview, 0.4.0, goes out from the first base that is green on every system**, for kai's copy check. It is published by hand.
+- **The switch's own build is the installs' session's**, and the door to the real folder is its last commit, read by critic A and by the
+  security session before it joins.
+- **An agent whose conversation's connection is gone is not taken up again** (B452). What it was held to can no longer be read.
+- **In a duel's conversation every tool that reads a deck answers the same for any but Ai's own seat's** (B453), or the answer would
+  tell which is the person's.
+- **R7.15, the last doors, is a slice of its own** (reviewer C): a test lists every place that still says "not in this version yet", and the
+  list only shrinks.
+- **Kotlin's sources, the tools and the documents stand with one kind of line end on every system** (`.gitattributes`), since the pins
+  read them by their sums.
+- **A change Ai proposed that was made is answered "Applied already" by both apps** (B715), not only hidden on its card.
+- **Three of kai's own answers** (24 December, 16:15 UTC, "Yes to all three"), each built in both apps, read by somebody who did not write it,
+  and shipped in the Kotlin release after 1.3.5. A guide saved as a PDF or a web page leaves out the person's highlights and notes unless
+  they ask for them (B169). A Trap dropped in the Spell & Trap row is Set, Activate staying in the card's menu; a Spell or a monster dropped
+  there stays as it is. In the Lounge a player who leaves their seat during a duel may not sit in it again after watching it; one whose
+  connection is cut keeps their seat as today.
+- **Ai's seat at the table joined on improve-a's reading**, with its last two commits read by the lead.

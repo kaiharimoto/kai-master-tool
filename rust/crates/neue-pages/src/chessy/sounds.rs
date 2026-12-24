@@ -2,7 +2,8 @@
 //! out, and one stream to the speaker while she is out and sound is on. Where there is no speaker nothing plays and nothing
 //! fails.
 //!
-//! The speaker is behind [`Speaker`], for the app to hand over ([`Speakers`]); until it does, she is silent.
+//! The speaker is behind [`Speaker`]. The app's is handed to her with the rest of the pages' sound
+//! ([`crate::sound::sound_over`]); until it is, she is silent.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -40,6 +41,26 @@ pub struct Speakers(pub Option<Rc<dyn Speaker>>);
 impl Held for Speakers {
     fn make(_app: &App) -> Self {
         Speakers::default()
+    }
+}
+
+/// The pages' own speaker ([`crate::sound::sound_over`]), as she asks for one.
+pub(crate) struct ByTheApp(pub Arc<dyn neue_sound::speaker::Speaker>);
+
+impl Speaker for ByTheApp {
+    fn stream(&self, rate: u32, fill: Fill) -> Box<dyn Stream> {
+        Box::new(neue_sound::speaker::stream(self.0.as_ref(), rate, fill))
+    }
+}
+
+impl Stream for neue_sound::speaker::Playing {
+    fn stop(&self) {
+        neue_sound::speaker::Playing::stop(self);
+    }
+
+    fn heard(&self) -> Option<i64> {
+        let heard = i64::try_from(neue_sound::speaker::Playing::heard(self).as_millis()).ok()?;
+        Some(heard).filter(|heard| *heard > 0 || !self.over())
     }
 }
 

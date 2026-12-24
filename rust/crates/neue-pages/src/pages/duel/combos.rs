@@ -24,7 +24,7 @@ use super::seat_dialog;
 use super::store::Kept;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote, written};
-use crate::shell::{After, App, Dialog, Field};
+use crate::shell::{After, App, Dialog, Field, Stands};
 
 const TITLE: &str = "Ai and combos";
 const NAME: &str = "duel:combo:name";
@@ -432,6 +432,11 @@ impl Combos {
 impl Dialog for Combos {
     fn title(&self, _: &App) -> String {
         TITLE.into()
+    }
+
+    /// It is the page's own: the bar stands clear of it.
+    fn stands(&self) -> Stands {
+        Stands::Page
     }
 
     fn width(&self) -> f32 {
