@@ -3,7 +3,7 @@
 //!
 //! What is not here yet is said, and nothing stands in for it:
 //! - **Keys** have no store on this branch, so a provider that asks for one is refused before it is asked.
-//! - **The app's tools** are R6.7c's: none is offered, and the instructions say so, so that Ai promises nothing it cannot do.
+//! - **The app's tools** are R6.7c's: none is offered, and each message says so, so that Ai promises nothing it cannot do.
 //! - **The command-line apps** reach the app through its tools' server, and wait for it with them.
 
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use neue_ai::talk::{self, Desk, Talk, Talker, Work};
 use neue_ai::talks::Talks;
 use neue_ai::traces::{Clock, Traces};
 use neue_core::ai::agent_loop::{Thrown, ToolRunner};
-use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
+use neue_core::ai::chat::{AiSession, Part, Role, ToolResult, ToolUse};
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::persona;
 use neue_core::ai::prompt::prompt_builder::{self, Setup};
@@ -31,12 +31,11 @@ use neue_pages::ai::run::{Answer, Begin, Inbox, Problem, Run, Told};
 use neue_pages::shell::App;
 use neue_profile::DataRoot;
 
-/// What this version cannot do yet, for the instructions.
-const MISSING: [&str; 2] = [
-    "every tool named in these instructions: you have none, so you cannot see or change the person's decks, cards, webs or \
-     settings, search, or look anything up",
-    "remembering anything new after this conversation",
-];
+/// What this version cannot do yet, said in front of each message and never in the instructions: those are written once and
+/// kept, and would go on saying it after it had stopped being true. One begun in the Kotlin app names tools that are not here.
+const MISSING: &str = "In this version of the app you have no tools, whatever your instructions or earlier messages say: you cannot \
+                       see or change the person's decks, cards, webs or settings, search, look anything up, or keep anything in \
+                       your memory. Answer from what is said here, and say so when something would need a tool.";
 
 /// Ai answers in `app`'s panel from now on, its conversations kept in `root`.
 pub fn answers(app: &mut App, root: DataRoot) {
@@ -82,6 +81,9 @@ impl Run for Desktop {
             // Written once, and never again for this conversation.
             session.system = self.instructions(&prefs.name);
         }
+        if let Some(message) = session.turns.last_mut().filter(|turn| turn.role == Role::User) {
+            message.parts.insert(0, Part::of_context(MISSING));
+        }
         let talk = self.talker.begin(talk::Begin {
             session,
             connection,
@@ -117,7 +119,12 @@ impl Run for Desktop {
     fn answer(&mut self, _: u64, _: Answer) {}
 
     fn stop(&mut self) -> Option<AiSession> {
-        self.talk.take()?.stop()
+        let talk = self.talk.take()?;
+        // One that ended before it was stopped may have told of its end already: what it left is the last it told.
+        talk.stop().or_else(|| {
+            let told = std::iter::from_fn(|| talk.next());
+            told.filter_map(|told| if let talk::Told::Session(left) = told { Some(*left) } else { None }).last()
+        })
     }
 
     fn clear_results(&mut self, turn: i32) -> bool {
@@ -145,8 +152,7 @@ impl Desktop {
         };
         let soul = read(persona::FILE).unwrap_or_else(|| persona::default(name));
         // Its own notes may be of any length, and are read through tools past what fits: they wait for them.
-        let setup = Setup::new(name, &soul, &known(MemoryKind::User), "", "", "desktop");
-        prompt_builder::system(&Setup { missing: MISSING.map(str::to_string).to_vec(), ..setup })
+        prompt_builder::system(&Setup::new(name, &soul, &known(MemoryKind::User), "", "", "desktop"))
     }
 }
 

@@ -15,6 +15,7 @@ pub mod rows;
 pub mod run;
 mod state;
 mod talk;
+pub mod tune;
 
 pub use state::{AiState, Standing};
 pub use talk::SCROLL;

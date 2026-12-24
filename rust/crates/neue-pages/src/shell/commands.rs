@@ -21,6 +21,7 @@ use crate::builder::{BuilderState, Selection};
 use crate::deck_files::{self, Format, Which};
 use crate::menus::{self, Ask};
 use crate::{lists, offline, reader, rules, sets, updates};
+use neue_core::ai::chat::{MODE_PRINCIPLES, MODE_REFACTOR, MODE_WRITE};
 
 /// What Legality and Genesys are also called (`LEGALITY_WORDS`, `GENESYS_WORDS`).
 const LEGALITY: &[&str] =
@@ -96,13 +97,13 @@ fn assistant(app: &App) -> Vec<Command> {
             "eval",
         ]),
         does(format!("{name}: settings \u{2014} model, effort and the rest"), hands::open_settings),
-        missing(format!("{name}: Fine Tuning, teach it this deck"), "Fine Tuning"),
-        missing(format!("{name}: learn this deck from first principles"), "Fine Tuning"),
-        missing(format!("{name}: refactor this deck's teaching notes"), "Fine Tuning"),
+        does(format!("{name}: Fine Tuning, teach it this deck"), |app| hands::teach(app, None)),
+        does(format!("{name}: learn this deck from first principles"), |app| hands::teach(app, Some(MODE_PRINCIPLES))),
+        does(format!("{name}: refactor this deck's teaching notes"), |app| hands::teach(app, Some(MODE_REFACTOR))),
         missing(format!("{name}: this deck's teaching notes"), "A deck's teaching notes"),
-        missing(format!("{name}: write the player's guide for this deck"), "Writing a guide")
+        does(format!("{name}: write the player's guide for this deck"), |app| hands::teach(app, Some(MODE_WRITE)))
             .also(&["write this deck's reader's guide", "player\u{2019}s guide"]),
-        missing(format!("{name}: learn about you"), "Learn About You"),
+        does(format!("{name}: learn about you"), hands::learn_about),
         missing(format!("{name}: your profile"), "Your profile"),
         missing(format!("{name}: what can you do?"), "Ai's show of what it can do"),
     ]
