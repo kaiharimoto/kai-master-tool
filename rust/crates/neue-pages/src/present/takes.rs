@@ -27,7 +27,7 @@ use neue_kit::tokens::tokens;
 use neue_takes::camera::{Camera, Moment, Woken};
 use neue_takes::capture::Capture;
 use neue_takes::microphone::Microphone;
-use neue_takes::store::Store;
+use neue_takes::store::{Room, Store};
 
 use skia_safe::{Data, Image};
 
@@ -90,6 +90,8 @@ pub struct Recording {
     begins: Option<Work<Result<Begun, String>>>,
     /// When, on its own clock, it was last written down.
     saved: i64,
+    /// Whether its folder is made and its microphone open, or known not to be.
+    ready: bool,
     /// Why it has no sound, until that is said.
     silent: Option<String>,
     /// What of it was last drawn.
@@ -297,6 +299,8 @@ pub struct Takes {
     /// The picture last drawn, decoded, and which it was.
     shown: RefCell<Option<(u64, Image)>>,
     busy: Vec<Work<Done>>,
+    /// Renders that are not wanted any more, on their way to an end.
+    ending: Vec<Work<Done>>,
     /// Takes made in the show under way: they are shown when it ends.
     made: usize,
     /// The Takes dialog is wanted on this presentation: whoever draws it opens it.
@@ -305,6 +309,8 @@ pub struct Takes {
     pub devices: Option<Devices>,
     /// Held by the one video that is being made.
     one: Arc<Mutex<()>>,
+    /// Whether the take being kept was stopped for want of room.
+    filled: bool,
     /// Whether the app is out of sight, where it opens nothing.
     away: bool,
 }
@@ -328,10 +334,12 @@ impl Held for Takes {
             opening: None,
             shown: RefCell::default(),
             busy: Vec::new(),
+            ending: Vec::new(),
             made: 0,
             asked_for: None,
             devices: None,
             one: Arc::default(),
+            filled: false,
             away: false,
         }
     }
@@ -352,6 +360,16 @@ pub fn recorded_with(app: &mut App, capture: Arc<dyn Capture>) {
 /// The same, on a clock of the caller's: a test's.
 pub fn timed_by(app: &mut App, steady: Steady) {
     app.with(|takes: &mut Takes, _| takes.steady = steady);
+}
+
+/// The disk takes are kept on has as much room as `room` says.
+pub fn roomed_by(app: &mut App, room: Room) {
+    app.with(|takes: &mut Takes, _| takes.store = takes.store.take().map(|store| store.on(room)));
+}
+
+/// Whether a video is being made: the screen of a phone stays on for it, or it would be frozen with the app.
+pub fn renders(app: &App) -> bool {
+    app.held::<Takes>().is_some_and(|takes| takes.rendering.is_some())
 }
 
 /// `Playing.view()`: what the audience sees, as a take records it.
@@ -421,7 +439,7 @@ impl Takes {
 
     /// Whether something is still being read, written or closed.
     pub fn busy(&self) -> bool {
-        !self.busy.is_empty()
+        !self.busy.is_empty() || !self.ending.is_empty()
     }
 
     /// What it is recorded with.
@@ -432,6 +450,13 @@ impl Takes {
     /// Where takes are kept.
     pub fn store(&self) -> Option<&Store> {
         self.store.as_ref()
+    }
+
+    /// The same for what waits for a render to end: an encoder may take its time, and nobody who leaves the app waits for it.
+    fn begin_after(&mut self, app: &App, name: &str, does: impl FnOnce() -> Option<Done> + Send + 'static) {
+        let before = self.busy.len();
+        self.begin(app, name, does);
+        self.ending.extend(self.busy.drain(before..));
     }
 
     fn begin(&mut self, app: &App, name: &str, does: impl FnOnce() -> Option<Done> + Send + 'static) {
@@ -508,7 +533,7 @@ impl Takes {
         let take = self.takes.remove(at);
         // Its video on its way is stopped first: a folder something is written in does not go.
         let over = self.rendering.take_if(|own| own.take.id == id).map(Rendering::over);
-        self.begin(app, "takes: delete", move || {
+        self.begin_after(app, "takes: delete", move || {
             if let Some(over) = over {
                 over();
             }
@@ -524,7 +549,7 @@ impl Takes {
             self.takes.clear();
         }
         let over = self.rendering.take_if(|own| own.take.presentation_id == id).map(Rendering::over);
-        self.begin(app, "takes: delete all", move || {
+        self.begin_after(app, "takes: delete all", move || {
             if let Some(over) = over {
                 over();
             }
@@ -568,7 +593,7 @@ impl Takes {
         app.faces.also(Vec::new());
         app.note(format!("Rendering {} stopped", own.take.name));
         let over = own.over();
-        self.begin(app, "takes: a render stops", move || {
+        self.begin_after(app, "takes: a render stops", move || {
             over();
             None
         });
@@ -866,6 +891,7 @@ fn begin(app: &mut App) {
             microphone: None,
             begins,
             saved: 0,
+            ready: false,
             silent: None,
             drawn: Drawn::default(),
         });
@@ -1056,7 +1082,7 @@ pub fn length(app: &App) -> i64 {
 /// anything drawn changed.
 pub fn follow(app: &mut App) -> bool {
     if app.held::<Takes>().is_none_or(|t| {
-        let rests = t.busy.is_empty() && t.opening.is_none() && t.devices.is_none();
+        let rests = !t.busy() && t.opening.is_none() && t.devices.is_none();
         rests && t.recording.is_none() && t.rendering.is_none()
     }) {
         return false;
@@ -1076,16 +1102,28 @@ pub fn follow(app: &mut App) -> bool {
     }
     let full = app.held::<Takes>().and_then(|takes| takes.recording.as_ref()).is_some_and(|own| own.saved < 0);
     if full {
+        // Said as it is kept: one note takes the place of another.
+        app.with(|takes: &mut Takes, _| takes.filled = true);
         stop(app, false);
-        app.note("The disk is nearly full, so the take was stopped and kept.");
     }
     changed || spoke || full
 }
 
 impl Takes {
     fn follow_threads(&mut self, app: &mut App, notes: &mut Vec<Note>) -> bool {
-        let mut changed = false;
-        for work in std::mem::take(&mut self.busy) {
+        let busy = std::mem::take(&mut self.busy);
+        let ending = std::mem::take(&mut self.ending);
+        let (busy, one) = self.follow_these(busy, app, notes);
+        let (ending, other) = self.follow_these(ending, app, notes);
+        self.busy.extend(busy);
+        self.ending.extend(ending);
+        one || other
+    }
+
+    /// What came of `all` taken in: those not over yet, and whether anything changed.
+    fn follow_these(&mut self, all: Vec<Work<Done>>, app: &mut App, notes: &mut Vec<Note>) -> (Vec<Work<Done>>, bool) {
+        let (mut changed, mut left) = (false, Vec::new());
+        for work in all {
             let mut over = false;
             while let Some(came) = work.next() {
                 match came {
@@ -1098,10 +1136,10 @@ impl Takes {
                 }
             }
             if !over {
-                self.busy.push(work);
+                left.push(work);
             }
         }
-        changed
+        (left, changed)
     }
 
     fn did(&mut self, app: &mut App, done: Done, notes: &mut Vec<Note>) -> bool {
@@ -1135,7 +1173,12 @@ impl Takes {
                 } else {
                     self.made += 1;
                     let length = take_paths::length(take.duration_ms);
-                    notes.push(shows(format!("{} kept: {length}. Render it from Takes", take.name), of));
+                    let words = if std::mem::take(&mut self.filled) {
+                        format!("The disk is nearly full, so {} was stopped and kept: {length}", take.name)
+                    } else {
+                        format!("{} kept: {length}. Render it from Takes", take.name)
+                    };
+                    notes.push(shows(words, of));
                 }
                 self.put(take);
             }
@@ -1162,7 +1205,7 @@ impl Takes {
             match came {
                 Came::Found(Ok(begun)) => {
                     (own.name, own.microphone, own.silent) = (begun.name, begun.microphone, begun.silent);
-                    own.phase = Phase::Counting(Some(app.time + i64::from(own.count_in) * 1_000));
+                    own.ready = true;
                 }
                 Came::Found(Err(why)) | Came::Died(why) => {
                     notes.push(Note::new(format!("The take could not be begun. {why}")));
@@ -1172,6 +1215,11 @@ impl Takes {
                 }
                 Came::Over => {}
             }
+            changed = true;
+        }
+        // A phone may be asking the person whether the camera may be used, over all of this: the count waits for their word.
+        if own.ready && own.phase == Phase::Counting(None) && !(app.android && self.opening.is_some()) {
+            own.phase = Phase::Counting(Some(app.time + i64::from(own.count_in) * 1_000));
             changed = true;
         }
         let Some(shown) = playing(app) else { return changed };
@@ -1233,6 +1281,9 @@ pub fn closing(app: &mut App) {
             // A video that is not whole is none.
             if let Some(over) = takes.rendering.take().map(Rendering::over) {
                 over();
+            }
+            for work in std::mem::take(&mut takes.ending) {
+                while !matches!(work.wait(), Came::Over | Came::Died(_)) {}
             }
         });
         out_of_sight(app);

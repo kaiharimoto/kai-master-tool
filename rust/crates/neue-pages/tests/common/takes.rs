@@ -1,6 +1,6 @@
 //! A talk open in the editor on a desk whose camera, microphone and clock are made up.
 
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -26,6 +26,8 @@ pub struct MadeUp {
     pub microphones: Arc<AtomicUsize>,
     /// Why the camera would not open.
     pub refuses: Mutex<Option<String>>,
+    /// The person is still being asked whether the camera may be used.
+    pub asks: AtomicBool,
     /// Why the microphone would not open.
     pub deaf: Mutex<Option<String>>,
     /// Which was asked for.
@@ -64,7 +66,10 @@ impl Capture for MadeUp {
         Ok(vec!["Made-up eye".into(), "Second eye".into()])
     }
 
-    fn camera(&self, name: Option<&str>, woken: Woken, _: &dyn Fn() -> bool) -> Result<Camera, String> {
+    fn camera(&self, name: Option<&str>, woken: Woken, wanted: &dyn Fn() -> bool) -> Result<Camera, String> {
+        while self.asks.load(Ordering::SeqCst) && wanted() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         self.asked.lock().expect("free").push(name.map(str::to_string));
         if let Some(why) = self.refuses.lock().expect("free").clone() {
             return Err(why);

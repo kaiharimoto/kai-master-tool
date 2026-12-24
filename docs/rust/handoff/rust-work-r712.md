@@ -200,6 +200,12 @@ make. What only a device says: the picture's turn, the encoder's formats, the pe
 - The devices are listed on threads that closing does not wait for. A microphone that does not open is said, as a camera is. What
   FFmpeg says is cut to 200 letters.
 
-**Merges of 24 December** (the lead's 87a223e9d, then e734f4010). Android's voice numbers are 15 to 19, a take's 20, a video's
-sharing 21. `props/mod.rs`'s row of tabs stands in a box of its own, as Kotlin's does: the kit now centres what is narrower than it
+**What hunt/platform found, mended**
+- On a phone the count-in waits while the person is asked whether the camera may be used: the first take began without it.
+- A phone's screen stays on while a video is made. A video that will not fit is not begun, and a full disk is said to be why.
+- Leaving the app does not wait for an encoder that was told to stop (`Takes::ending`).
+- Found by the test for it: that the disk was full was said, and at once replaced by "Take 1 kept". One note says both.
+
+**Merges of 24 December** (the lead's 87a223e9d, e734f4010, then 6bb918979). Android's voice numbers are 19 to 23, a take's 24, a
+video's sharing 25. The lane `hsb` is the lead's; mine asked the same and is gone. `props/mod.rs`'s row of tabs stands in a box of its own, as Kotlin's does: the kit now centres what is narrower than it
 may be. The tests' `dispatch` never turns the clock back.

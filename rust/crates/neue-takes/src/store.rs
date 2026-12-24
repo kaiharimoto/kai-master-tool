@@ -15,10 +15,15 @@ use neue_profile::DataRoot;
 /// What a take's video is called until it is whole.
 pub const HALF: &str = "rendering.part";
 
+/// How many bytes a disk has left; none when it does not say.
+pub type Room = Arc<dyn Fn() -> Option<u64> + Send + Sync>;
+
 /// The takes of a data folder. Every clone is the same store.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Store {
     root: DataRoot,
+    /// How much room there is, where the disk itself is not asked.
+    room: Option<Room>,
     /// Takes written as finished, or taken away: an earlier word of them still on its way is not written after that.
     over: Arc<Mutex<HashSet<String>>>,
 }
@@ -31,7 +36,13 @@ impl Store {
     /// The takes in `root`.
     #[must_use]
     pub fn new(root: DataRoot) -> Self {
-        Self { root, over: Arc::default() }
+        Self { root, room: None, over: Arc::default() }
+    }
+
+    /// The same, on a disk with as much room as `room` says.
+    #[must_use]
+    pub fn on(self, room: Room) -> Self {
+        Self { room: Some(room), ..self }
     }
 
     fn over(&self) -> MutexGuard<'_, HashSet<String>> {
@@ -200,6 +211,9 @@ impl Store {
     /// How many bytes the disk takes are kept on has left; none when it does not say.
     #[must_use]
     pub fn room(&self) -> Option<u64> {
+        if let Some(room) = &self.room {
+            return room();
+        }
         fs4::available_space(self.root.file_path("present").ok().filter(|path| path.is_dir())?).ok()
     }
 }

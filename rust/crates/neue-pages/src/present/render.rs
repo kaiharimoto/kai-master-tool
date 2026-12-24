@@ -256,6 +256,9 @@ pub(super) fn draws(order: &Order, asked: &Asked, tell: &Tell<Told>) {
     match done {
         Ok((name, codec)) => tell.say(Told::Done(name, codec)),
         Err(why) => {
+            // An encoder seldom says that this is why.
+            let full = order.store.room().is_some_and(|room| room < NONE_LEFT);
+            let why = if full { format!("the disk is full ({why})") } else { why };
             if let Ok(half) = to {
                 let _ = std::fs::remove_file(half);
             }
@@ -284,6 +287,22 @@ fn waited(order: &Order, asked: &Asked, tell: &Tell<Told>) -> Result<Props, Stri
     }
 }
 
+/// Less than this left on a disk, and it is why a video could not be written.
+const NONE_LEFT: u64 = 16_000_000;
+
+fn bytes(n: u64) -> String {
+    take_paths::size(i64::try_from(n).unwrap_or(i64::MAX))
+}
+
+/// What is said when a video like `shape` does not fit in `room`; none when it does.
+fn too_little(room: u64, shape: &Shape) -> Option<String> {
+    let bits = encoder_pick::bitrate(shape.size.0, shape.size.1, shape.fps) + encoder_pick::AUDIO_BITRATE;
+    let bits = u64::try_from(bits).unwrap_or(0) * u64::try_from(shape.frames).unwrap_or(0);
+    let needs = bits / u64::try_from(shape.fps.max(1)).unwrap_or(1) / 8 + NONE_LEFT;
+    let words = || format!("only {} are free on this disk, and the video may take {}", bytes(room), bytes(needs));
+    (room < needs).then(words)
+}
+
 /// The video whole at its first name; its encoder.
 fn made(order: &Order, asked: &Asked, tell: &Tell<Told>) -> Result<&'static str, String> {
     let (take, store, wanted) = (&order.take, &order.store, || !asked.stopped());
@@ -293,6 +312,9 @@ fn made(order: &Order, asked: &Asked, tell: &Tell<Told>) -> Result<&'static str,
     let shape = Shape { size, fps: take.fps, frames: total };
     if total <= 0 || shape.fps <= 0 {
         return Err("nothing of this take was kept".into());
+    }
+    if let Some(short) = store.room().and_then(|room| too_little(room, &shape)) {
+        return Err(short);
     }
     let mut stage = Stage::new(&p, size)?;
     tell.say(Told::Far(Progress { total, stage: "Getting the art ready".into(), ..Progress::default() }));

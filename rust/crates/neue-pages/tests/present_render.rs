@@ -5,7 +5,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -327,6 +327,50 @@ fn a_take_deleted_or_an_app_closed_ends_its_video() {
     t.until("begun", |_| own.shape.lock().expect("free").is_some());
     neue_pages::present::holder::closing(&mut t.window.hands.app);
     assert!(videos(&t, &take).is_empty(), "whole or gone before the app is");
+}
+
+#[test]
+fn a_video_that_does_not_fit_is_not_begun_and_a_full_disk_is_said() {
+    let mut t = table(false);
+    let own = bench(&t);
+    let take = t.taken(2_000, &[]);
+    let room = Arc::new(AtomicU64::new(1_000_000));
+    let left = Arc::clone(&room);
+    takes::roomed_by(&mut t.window.hands.app, Arc::new(move || Some(left.load(Ordering::SeqCst))));
+    t.press("Render");
+    rendered(&mut t);
+    assert!(t.says("only 1 MB are free on this disk, and the video may take"), "{:?}", t.window.said());
+    assert!(own.shape.lock().expect("free").is_none() && videos(&t, &take).is_empty());
+    // It fills as the video is written, and the encoder says something else.
+    room.store(1_000_000_000, Ordering::SeqCst);
+    own.stalls.store(true, Ordering::SeqCst);
+    own.refuses.store(1, Ordering::SeqCst);
+    t.press("Render");
+    t.until("begun", |_| own.shape.lock().expect("free").is_some());
+    room.store(0, Ordering::SeqCst);
+    own.stalls.store(false, Ordering::SeqCst);
+    rendered(&mut t);
+    assert!(t.says("could not be rendered: the disk is full ("), "{:?}", t.window.said());
+}
+
+/// An encoder may take its time to let go, and the system does not wait for an app that is left.
+#[test]
+fn leaving_the_app_does_not_wait_for_a_render_that_was_stopped() {
+    let mut t = table(false);
+    let own = bench(&t);
+    t.taken(2_000, &[]);
+    own.stalls.store(true, Ordering::SeqCst);
+    own.lingers.store(true, Ordering::SeqCst);
+    t.press("Render");
+    t.until("begun", |_| own.shape.lock().expect("free").is_some());
+    assert!(takes::renders(&t.window.hands.app));
+    t.window.hands.app.with(|takes: &mut Takes, app| takes.cancel_render(app));
+    // This would never return: nothing lets it go before it does.
+    neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
+    assert!(t.takes().busy() && !takes::renders(&t.window.hands.app));
+    own.lingers.store(false, Ordering::SeqCst);
+    neue_pages::present::holder::closing(&mut t.window.hands.app);
+    assert!(!t.takes().busy(), "and an app that ends does");
 }
 
 #[test]

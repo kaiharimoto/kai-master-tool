@@ -126,6 +126,14 @@ fn a_program_that_ends_early_says_why_and_one_that_hangs_is_not_waited_for() {
 }
 
 #[test]
+fn what_it_says_is_no_longer_than_a_note_is_read() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let ours = program(dir.path(), "printf 'x%.0s' {1..900} >&2; exit 1");
+    let video = Box::new(ours.write_video(&dir.path().join("a.mp4"), "h264_mf", &SHAPE, None).expect("begun"));
+    assert_eq!(video.finish(&|| true).err(), Some("x".repeat(200)));
+}
+
+#[test]
 fn a_camera_file_that_does_not_read_is_said_and_one_that_is_not_there_is_none() {
     let dir = DataRoot::scratch().expect("a folder");
     let store = Store::new(dir.root().clone());

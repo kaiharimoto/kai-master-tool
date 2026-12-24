@@ -5,15 +5,20 @@
 mod common;
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use common::takes::{MadeUp, Table, present, table};
+use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::present::record::take::{Take, TakeEvent};
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
 use neue_pages::present::holder::Presentations;
-use neue_pages::present::takes::{self, Takes};
+use neue_pages::present::takes::{self, Phase, Takes};
 use neue_pages::shell::PageId;
+use neue_pages::sound::Sound;
+use neue_sound::mic::{Owner, Turn};
+use neue_sound::{Ask as Listen, Heard, Voice};
 use neue_takes::capture::Capture;
 use neue_takes::frames::Reader;
 use neue_takes::{sound, store::Store};
@@ -458,4 +463,91 @@ fn a_microphone_that_does_not_open_is_said_and_the_take_goes_on() {
     t.pass(1_500);
     t.window.key("escape");
     assert_eq!(t.kept()[0].audio, None);
+}
+
+#[test]
+fn a_disk_with_too_little_room_begins_no_take_and_one_that_fills_ends_it() {
+    let mut t = table(false);
+    let room = Arc::new(AtomicU64::new(499_999_999));
+    let left = Arc::clone(&room);
+    takes::roomed_by(&mut t.window.hands.app, Arc::new(move || Some(left.load(Ordering::SeqCst))));
+    t.window.key("f5");
+    t.window.key("r");
+    assert!(t.takes().recording.is_none() && t.says("Only 499 MB are free on this disk."), "{:?}", t.window.said());
+    room.store(500_000_000, Ordering::SeqCst);
+    t.record();
+    t.pass(5_600);
+    t.until("written down", |t| !t.takes().busy());
+    assert!(t.takes().recording.is_some());
+    room.store(149_999_999, Ordering::SeqCst);
+    t.pass(5_000);
+    t.until("stopped", |t| t.takes().recording.is_none());
+    assert!(t.says("The disk is nearly full, so Take 1 was stopped and kept: 0:"), "{:?}", t.window.said());
+    let takes = t.kept();
+    assert!(takes[0].finished && takes[0].duration_ms > 9_000);
+}
+
+/// Listens until it is stopped, and hears nothing.
+struct Listener;
+
+impl Voice for Listener {
+    fn can_listen(&self) -> bool {
+        true
+    }
+    fn uses_models(&self) -> bool {
+        false
+    }
+    fn needs_model(&self, _: VoiceModel) -> bool {
+        false
+    }
+    fn download(&self, _: VoiceModel, _: &mut dyn FnMut(u64) -> bool) -> Result<(), String> {
+        Ok(())
+    }
+    fn listen(&self, _: &Listen, turn: Turn, hears: &mut dyn FnMut(Heard)) {
+        while !turn.asked().stopped() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        hears(Heard::Final(String::new()));
+    }
+    fn prewarm(&self, _: VoiceModel) {}
+    fn can_speak(&self) -> bool {
+        false
+    }
+    fn speak(&self, _: &str, _: f32, _: &dyn Fn() -> bool) {}
+    fn stop_speaking(&self) {}
+    fn close(&self) {}
+}
+
+#[test]
+fn whoever_listens_lets_the_microphone_go_as_a_take_begins() {
+    let mut t = table(false);
+    let app = &mut t.window.hands.app;
+    neue_pages::sound::sound_over(app, Arc::new(Listener), Arc::new(neue_sound::speaker::NoSpeaker));
+    let ask = Listen { model: VoiceModel::Base, hints: String::new(), command: false };
+    let waker = app.waker.clone();
+    let listening = app.with(|sound: &mut Sound, _| sound.listen(Owner::Ai, ask, waker)).expect("somebody listens");
+    t.window.key("f5");
+    assert!(listening.next().is_none(), "until then it goes on");
+    t.window.key("r");
+    t.until("over", |_| listening.next().is_some());
+}
+
+#[test]
+fn on_a_phone_the_count_waits_for_the_camera_to_be_allowed() {
+    let mut t = table(true);
+    t.window.hands.app.android = true;
+    t.devices.asks.store(true, Ordering::SeqCst);
+    t.window.key("f5");
+    t.window.key("r");
+    t.until("the microphone", |t| t.held().1 == 1);
+    t.pass(6_000);
+    let phase = |t: &Table| t.takes().recording.as_ref().map(|own| own.phase);
+    assert_eq!(phase(&t), Some(Phase::Counting(None)), "the person is still being asked");
+    t.devices.asks.store(false, Ordering::SeqCst);
+    t.until("counting", |t| matches!(phase(t), Some(Phase::Counting(Some(_)))));
+    t.pass(3_000);
+    assert_eq!(phase(&t), Some(Phase::Recording));
+    t.pass(2_000);
+    t.window.key("escape");
+    assert!(t.kept()[0].camera.is_some(), "the first take has its camera");
 }
