@@ -14,7 +14,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **R7.10b** (`release-prep/installs` to `8f74f7993`): read, its six findings mended, merged. Mended here: a link in a synced
   folder was told as deleted. The record is in [R7](../R7.md). The Kotlin mends of B643 come with it, `c94041bb` and `d99f557d`
   on top of it: reviewer B read the second, and I passed the first wrongly. CI has still to run `:neue` and compile `Places.java`.
-  The lead's batch at `f94d4dcc6` is merged in `444e7acaf`, with the reader joined to sync and the site; the whole gate is next.
+  The lead's base `f0505c472` is merged on `review/c` (`15b51082d`), the reader joined to sync and the site; clippy is clean, and
+  every test with the parity set runs on it. No whole gate has passed on R7.10b yet (Maven refused two with 429: fetch with
+  `:core:jvmTest` on one worker and pauses first).
 - **Whoever joins the Mapper, the effects and the goldfish (R7.5) to sync**: `neue-pages/src/kept_pages.rs` has to tell their
   holders what a sync or a restore brought, as `SyncCenter.kt:321-329` does. Present's page and the ladder the same.
 - **No Android SDK here**: its licence waits for kai, so my gates say that Android's clippy did not run.
@@ -28,4 +30,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **R7.5** (`rust-work/r62-book`): read at `29f722c6a`, seven findings sent to its builder, whose mends are still to come. 43
   mistakes are ready to plant. An eighth, Kotlin's too: the goldfish's end-board editor stays open across a change of deck, so
   Save puts one deck's board on another.
-- **Next**: R7.5's mends, then R6.7c (`rust-work/r67c`) after critic A. R7.6c is usability/practice's.
+- **R6.7c** (`rust-work/r67c`): `tools/policy.rs` read at `e761fd917` beside `AiHost.kt` and `ToolTiers.kt`, nothing to send. The
+  rest is unread.
+- **Next**: R7.5's mends, then R6.7c once critic A's musts are mended. R7.6c is usability/practice's.
