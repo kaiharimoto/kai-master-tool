@@ -20,7 +20,10 @@ Branch `rust-work/r78a` for both, by the lead's word. The briefs are `docs/harne
   For the panel to call: `stage::{take_over, answered, asked, chat_away}`. Its own words and Esc are all that is heard.
 - **B164 is mended here:** a desk's field keeps its words, its caret and the keys; a finger's keeps its words, and the keyboard
   goes down and stays down. A phone's chat makes way in `chat_away` alone, never in the settings as Kotlin has it.
-- **Next:** mistakes planted over the slice, the lead's branch merged in, and the closing checks.
+- **Memory** is measured in `tests/chessy_held.rs`, alone in its file: tests of one file share a process.
+- **The Android SDK** was fetched here on 23 December by `studio-setup.sh`, licence and all, and used for the studio's pictures
+  and the `:neue` sheets until the lead's word of 24 December. Not since; nothing more needs it.
+- **Next:** the review.
 - **Decided:** a picture may differ by 1 level on average and by more than 32 in half a per cent of its points, stated before the
   first comparison. A live face starts from a seed of the moment, so what is compared is still.
 - **Decided:** her pictures are WebP, which the Skia built here does not read; `image-webp` (Rust alone, MIT or Apache) does.

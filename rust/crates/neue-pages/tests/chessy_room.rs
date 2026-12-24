@@ -325,6 +325,11 @@ fn she_is_silent_while_the_window_is_not_in_front_or_sound_is_off() {
     window.click(SOUND);
     window.click(BYE);
     assert_eq!(*asked.borrow(), (3, 3), "and nothing plays when she has gone");
+    // Closed while she is out, the window takes her voice with it.
+    let window = out(window);
+    assert_eq!(*asked.borrow(), (4, 3));
+    drop(window);
+    assert_eq!(*asked.borrow(), (4, 4));
 }
 
 #[test]
@@ -469,46 +474,30 @@ fn what_holds_still_of_her_room_and_its_drawer_is_kotlins() {
     window.hands.app.update_settings(|s| s.ai.chessy_gifts.0 = given.to_vec());
     let mut window = out(window);
     holds(&mut window, "chessy-room-parts.png", &ROOM);
+    let count =
+        window.hands.page.readings().into_iter().find(|r| r.value.starts_with("3/")).expect("how many are given");
+    assert!(count.bounds.y > 880, "under the chest, on the floor: {:?}", count.bounds);
     let chest = window.hands.app.held::<Petting>().and_then(Petting::chest).expect("a chest");
     window.click_at(chest, Button::Primary);
     holds(&mut window, "chessy-drawer-parts.png", &DRAWER);
 }
 
-/// What this process holds of the machine's memory, in kilobytes.
-fn held() -> u64 {
-    let status = std::fs::read_to_string("/proc/self/status").expect("this process");
-    let line = status.lines().find(|l| l.starts_with("VmRSS:")).expect("what it holds");
-    line.split_whitespace().nth(1).and_then(|n| n.parse().ok()).expect("a number")
-}
-
 #[test]
-fn hundreds_of_frames_of_her_room_leave_nothing_behind() {
-    let window = Window::over(Form::Desk, (1000, 640), 1.0, PageId::Builder);
-    let mut window = out(window);
-    let mut surface = surfaces::raster_n32_premul((1000, 640)).expect("a surface");
-    let mut frames = |n: i32| {
-        for i in 0..n {
-            here(&mut window);
-            window.hands.clock += 17;
-            // The mouse wound now and then, for her to go after, and a hand passing over her.
-            if i % 120 == 0 {
-                let mouse = slot(&window, 2);
-                window.click_at(mouse, Button::Primary);
-            }
-            if i % 50 < 25 {
-                let (x, y) = head(&window);
-                window.point((x + (i % 50) as f32 * 4.0 - 50.0, y));
-            }
-            window.hands.dispatch(Input::Tick);
-            window.hands.page.paint(surface.canvas());
-        }
-    };
-    // Three thousand were drawn once by hand and held to this too; they take nine minutes.
-    frames(150);
-    let before = held();
-    frames(450);
-    let after = held();
-    assert!(after < before + 16_384, "{before} KB, then {after} KB");
+fn while_all_is_still_her_aura_moves_about_thirty_times_a_second() {
+    let mut window = desk();
+    window.hands.wait(3_000);
+    here(&mut window);
+    let aura = |window: &Window| window.hands.app.held::<Petting>().and_then(Petting::aura).expect("she is out");
+    let (from, mut was, mut steps) = (window.hands.clock, aura(&window), 0);
+    while let Some(at) = window.hands.shell.wakes(&window.hands.app, window.hands.clock).filter(|at| *at < from + 2_000)
+    {
+        window.hands.clock = at;
+        window.hands.dispatch(Input::Tick);
+        let now = aura(&window);
+        steps += i32::from(now.to_bits() != was.to_bits());
+        was = now;
+    }
+    assert!((45..=75).contains(&steps), "{steps} in two seconds");
 }
 
 /// `NEUE_SHOTS_OUT=<folder>`: her room as it is drawn, for somebody to look at beside Kotlin's studio's.

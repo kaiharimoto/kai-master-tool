@@ -41,7 +41,8 @@ fn done(window: &mut Window, id: Option<i32>, summary: &str, failed: bool) {
 /// Her pictures asked for and here.
 fn dressed(window: &mut Window) {
     window.hands.app.with(|pictures: &mut Pictures, _| {
-        for _ in 0..2_000 {
+        // Decoded on a thread of their own, which a busy machine keeps waiting.
+        for _ in 0..24_000 {
             pictures.follow();
             if pictures.here().is_some() {
                 return;

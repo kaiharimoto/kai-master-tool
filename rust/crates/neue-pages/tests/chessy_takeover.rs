@@ -104,13 +104,14 @@ fn every_moment_of_kotlins_for_whoever_asks() {
 /// Kotlin's moments kept as pictures: whose window, in which look, when, and what of them is alive or hers and so is not
 /// compared, left, top, right and bottom. Each is grey there in the picture.
 type Kept = (&'static str, &'static [[u32; 4]]);
-const KEPT: [Kept; 7] = [
+const KEPT: [Kept; 8] = [
     ("wide-light-8.7", &[]),
     ("wide-dark-3.4", &[]),
     ("tall-light-3.4", &[]),
     ("wide-light-31.9", &[[20, 125, 310, 280], [310, 80, 640, 450]]),
     ("wide-light-34.5", &[[490, 190, 960, 470]]),
     ("wide-dark-43.8", &[[200, 225, 300, 330], [775, 350, 915, 512]]),
+    ("tall-light-34.5", &[[90, 560, 530, 860]]),
     ("tall-light-43.8", &[[30, 430, 120, 540], [330, 930, 520, 1140]]),
 ];
 
@@ -581,18 +582,9 @@ impl Turns {
     }
 }
 
-/// What this process holds of the machine's memory, in kilobytes.
-fn held() -> u64 {
-    let status = std::fs::read_to_string("/proc/self/status").expect("this process");
-    let line = status.lines().find(|l| l.starts_with("VmRSS:")).expect("what it holds");
-    line.split_whitespace().nth(1).and_then(|n| n.parse().ok()).expect("a number")
-}
-
 #[test]
 fn no_quarter_of_the_window_flashes_more_than_three_times_in_a_second() {
-    // Over a white app and a black one, thirty frames a second, as they are drawn; the whole of it twice, and the second time
-    // leaves nothing behind.
-    let mut before = None;
+    // Over a white app and a black one, thirty frames a second, as they are drawn.
     for look in [Look::Light, Look::Dark] {
         let mut window = Window::desk(PageId::Builder);
         let app = &mut window.hands.app;
@@ -617,9 +609,6 @@ fn no_quarter_of_the_window_flashes_more_than_three_times_in_a_second() {
             println!("  {}, {} from {from:?}", i % PARTS.0, i / PARTS.0);
         }
         assert!(over * 4 < turns.len(), "{look:?}: {over} of {} parts of the window", turns.len());
-        let now = held();
-        let was = before.replace(now).unwrap_or(now);
-        assert!(now < was + 16_384, "{was} KB after the first time, {now} KB after the second");
     }
 }
 

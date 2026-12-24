@@ -258,6 +258,11 @@ impl Petting {
         self.out.as_ref().map(|out| out.line.as_str())
     }
 
+    /// Her aura's clock, in seconds.
+    pub fn aura(&self) -> Option<f32> {
+        self.out.as_ref().map(|out| out.aura)
+    }
+
     /// How fond of you she has grown, 0 to 1.
     pub fn fondness(&self) -> Option<f32> {
         self.out.as_ref().map(|out| out.fondness())
