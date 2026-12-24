@@ -281,3 +281,53 @@ fn a_database_away_for_one_start_is_kept_when_it_is_back() {
         assert!(matches!(began, Ok(Began::Kept(_))), "{last}: {began:?}");
     }
 }
+
+/// The whole folder is away, with the drive it is on: said, nothing made in its place, and kept as at any first start once it is
+/// back. One that is there and empty is somebody new.
+#[test]
+fn a_folder_that_is_away_is_said_and_nothing_is_made_in_its_place() {
+    let drive = tempfile::tempdir().expect("a folder");
+    let (own, away) = (drive.path().join("data"), drive.path().join("away"));
+    fs::create_dir(&own).expect("made");
+    drop(home(&own, "1.3.3", 2));
+    fs::rename(&own, &away).expect("away");
+    let root = DataRoot::open_taken_at(&own).expect("its place");
+    for _ in 0..2 {
+        assert!(matches!(start::is_there(&root), Err(Stops::Away(_))));
+        let why = start::begin(&root, "2.0.0").expect_err("stopped").to_string();
+        assert!(why.contains("bring it back") && why.contains("data"), "{why}");
+    }
+    let there: Vec<_> =
+        fs::read_dir(drive.path()).expect("listed").map(|entry| entry.expect("one").file_name()).collect();
+    assert_eq!(there, ["away"], "nothing in its place");
+    fs::rename(&away, &own).expect("back");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(kept)) if kept.files == 2));
+}
+
+/// The drive goes while the first start is reading: nothing half kept is taken for a copy.
+#[test]
+fn a_folder_that_comes_back_without_a_file_is_kept_as_it_is_then() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = home(dir.path(), "1.3.3", 1);
+    put(dir.path(), "backups/before-1.3.3.making/files/ai/decks/f0.md", b"half");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(kept)) if kept.place == "backups/before-1.3.3"));
+    assert_eq!(start::kept(&root), ["backups/before-1.3.3"]);
+}
+
+/// The data folder is itself the place a drive is mounted on, and that place is empty while the drive is away: this cannot be told
+/// from somebody new (`docs/rust/handoff/release-prep-installs.md`), so the app opens. The data is as it was once it is back.
+#[test]
+fn an_empty_place_opens_as_new_and_the_data_that_comes_back_is_kept_whole() {
+    let drive = tempfile::tempdir().expect("a folder");
+    let (own, away, under) = (drive.path().join("data"), drive.path().join("away"), drive.path().join("under"));
+    fs::create_dir(&own).expect("made");
+    drop(home(&own, "1.3.3", 2));
+    fs::rename(&own, &away).expect("away");
+    fs::create_dir(&own).expect("the place");
+    let root = DataRoot::open_taken_at(&own).expect("its place");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+    // The mount covers what was made there.
+    fs::rename(&own, &under).expect("covered");
+    fs::rename(&away, &own).expect("back");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(kept)) if kept.files == 2));
+}

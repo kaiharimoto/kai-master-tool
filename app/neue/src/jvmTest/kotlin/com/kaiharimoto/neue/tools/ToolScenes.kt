@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.cards.BanlistDoc
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.deck.Legality
+import com.kaiharimoto.mastertool.core.world.desk.AppRef
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -166,7 +167,7 @@ private fun element(v: Any?): JsonElement = when (v) {
 }
 
 /** The texts of one scene made the same on every run and every machine. */
-private class Said(private val whole: File?, private val near: Boolean) {
+internal class Said(private val whole: File?, private val near: Boolean) {
     private val ids = LinkedHashMap<String, String>()
     private val today = LocalDate.now(ZoneOffset.UTC).toString()
 
@@ -279,6 +280,10 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 val result = answered(h, call, questions)
                 // The duel in play is written a moment after its last move: written now, and never into the next scene.
                 if (call.tool.startsWith("duel_")) withContext(Dispatchers.Main) { h.duel.takeUnsaved()?.let { h.duel.saveNow(it) } }
+                // No window is drawn here: an app's own starts it, as it does on the page.
+                if (h.neue.page == Page.WORLD) h.world.apps.list.map { it.slug }.forEach { slug ->
+                    if (withContext(Dispatchers.Main) { h.world.apps.windows.isOpen(AppRef.Made(slug)) }) withContext(Dispatchers.Main) { h.world.apps.screenNow(slug) }
+                }
                 val after = settled(h, before)
                 val line = buildJsonObject {
                     put("tool", call.tool)
@@ -427,7 +432,7 @@ private suspend fun state(h: NeueHolders): Map<String, String> {
     WATCHED.map { File(Platform.dataDir, it) }.flatMap { it.walkTopDown().filter(File::isFile).toList() }.forEach { f ->
         val name = f.relativeTo(Platform.dataDir).invariantSeparatorsPath
         // Where a World's windows stand is held by its own fixture, and is written a while after they move.
-        if (!f.name.endsWith(".tmp") && f.name != "desk.json") out["file $name"] = runCatching { f.readText() }.getOrDefault("")
+        if (!f.name.endsWith(".tmp") && f.name != "desk.json" && f.name != "state.json") out["file $name"] = runCatching { f.readText() }.getOrDefault("")
     }
     return out
 }
@@ -443,7 +448,7 @@ private fun groups(g: DeckGroups): String = g.ordered().joinToString("; ") { gro
 
 // ---- what was given, as the port reads it ------------------------------------------------------------------------------
 
-private fun card(c: Card): JsonObject = buildJsonObject {
+internal fun card(c: Card): JsonObject = buildJsonObject {
     put("id", c.id.value); put("name", c.name); put("type", c.type); put("frame", c.frameType); put("text", c.description)
     put("race", c.race); put("attribute", c.attribute.name); put("atk", c.atk); put("def", c.def); put("level", c.level)
     put("link", c.linkValue); put("archetype", c.archetype); put("tcg", c.tcgBanStatus.name); put("ocg", c.ocgBanStatus.name)

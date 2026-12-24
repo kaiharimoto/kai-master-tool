@@ -665,6 +665,9 @@ fn specs() -> Vec<ToolSpec> {
 
 /// What a match told, whatever page is on show. Whether anything is another thing to look at.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<Duels>().is_none_or(|d| !d.matches.running()) {
         return false;
     }
@@ -808,6 +811,8 @@ impl Duels {
             let short = if end.stopped { " (stopped)" } else { "" };
             self.keep_game(&format!("Ai vs Ai: {names}{short}"), &game);
         }
+        // A reach for its table refused in the same moment is answered by this: it is over.
+        self.problem = None;
         app.note(format!("Ai vs Ai: {}", end.words));
         for words in self.unsaid.drain(..) {
             app.note(words);

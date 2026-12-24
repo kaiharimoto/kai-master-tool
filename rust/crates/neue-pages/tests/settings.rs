@@ -282,7 +282,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
     let mut window = desk();
     let absent = "Not in this version yet. The app you have now has it.";
     let said = |window: &Window| window.said().iter().filter(|said| *said == absent).count();
-    let whole = [(SettingsTopic::Lounge, 9), (SettingsTopic::Operator, 11)];
+    let whole = [(SettingsTopic::Operator, 11)];
     for (topic, many) in whole {
         turn(&mut window, topic);
         assert_eq!((said(&window), pressable(&window)), (many, Vec::new()), "{}", topic.title());
@@ -291,12 +291,14 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::CardTreatment, 0),
         (SettingsTopic::Navigation, 0),
         (SettingsTopic::Offline, 0),
+        // What Ai may spend at the rooms' tables stands below the window's foot.
+        (SettingsTopic::Lounge, 0),
         (SettingsTopic::Diagnostics, 2),
         (SettingsTopic::Display, 0),
         (SettingsTopic::Connections, 0),
         (SettingsTopic::Permissions, 0),
         (SettingsTopic::Teaching, 4),
-        (SettingsTopic::Memory, 1),
+        (SettingsTopic::Memory, 0),
         (SettingsTopic::Runs, 6),
     ];
     for (topic, many) in partly {

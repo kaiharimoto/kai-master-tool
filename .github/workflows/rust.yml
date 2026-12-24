@@ -30,6 +30,7 @@ on:
       - 'app/**'
       - 'docs/neue-ui/material/golden/cases.json'
       - 'tools/shoot.sh'
+      - 'tools/lounge/**'
       - '.gitattributes'
       - '.github/workflows/rust.yml'
   pull_request:
@@ -41,6 +42,7 @@ on:
       - 'app/**'
       - 'docs/neue-ui/material/golden/cases.json'
       - 'tools/shoot.sh'
+      - 'tools/lounge/**'
       - '.gitattributes'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
@@ -225,6 +227,17 @@ jobs:
           sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
           dpkg -s libfreetype6 | grep '^Version'
 
+      # A letter the app's family lacks is the system's (`neue-kit/src/fonts.rs`), so Kotlin's reference pictures hold letters of
+      # the machine they were drawn on. These are its families; without them a face of Ai's or a word in Japanese is another's.
+      - name: The families the reference pictures were drawn with
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get install -y -q --no-install-recommends fonts-crosextra-caladea fonts-crosextra-carlito \
+            fonts-dejavu-core fonts-dejavu-mono fonts-freefont-ttf fonts-inter fonts-ipafont-gothic fonts-jetbrains-mono \
+            fonts-liberation fonts-liberation2 fonts-noto-color-emoji fonts-opensymbol fonts-tlwg-loma-otf fonts-unifont \
+            fonts-wqy-zenhei
+          fc-match "sans:charset=30fb" | tee /dev/stderr | grep -q "WenQuanYi Zen Hei"
+
       - name: Where Windows keeps libclang
         if: matrix.name == 'windows'
         run: |
@@ -268,6 +281,17 @@ jobs:
       - name: The stored documents' types are Kotlin's
         if: matrix.name == 'linux'
         run: cargo xtask stored --check
+
+      # What a Kotlin release has already written on somebody's computer is read with the port's own names and defaults.
+      - name: The newest Kotlin release of each track stores nothing the port lacks
+        if: matrix.name == 'linux'
+        run: |
+          for track in neue-v v; do
+            tag=$(git ls-remote --tags origin "$track[0-9]*" | sed -nE "s#.*refs/tags/($track[0-9]+\.[0-9]+\.[0-9]+)\$#\1#p" | sort -V | tail -1)
+            test -n "$tag"
+            git fetch -q --depth 1 origin tag "$tag"
+            cargo xtask stored --against "$tag"
+          done
 
       # Who wrote what the installers carry, and their licences: written again whenever a crate is taken in.
       - name: The notices are of what the app is built with
@@ -527,4 +551,73 @@ jobs:
           name: studio-specimen
           path: ${{ runner.temp }}/specimen
           if-no-files-found: warn
+          retention-days: 7
+
+  lounge:
+    name: The Lounge's page
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain and the browser's target
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+          rustup target add wasm32-unknown-emscripten
+
+      # 356 MB from Google's storage, so it is kept between runs. The version is the one docs/rust/LOUNGE-PAGE.md was tried with.
+      - name: Keep Emscripten between runs
+        id: emsdk
+        uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-4.0.23-${{ runner.os }}
+
+      - name: Fetch Emscripten
+        if: steps.emsdk.outputs.cache-hit != 'true'
+        run: |
+          # 4.0.23, by its commit: a tag can be moved.
+          git init --quiet ~/emsdk
+          git -C ~/emsdk fetch --quiet --depth 1 https://github.com/emscripten-core/emsdk c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56
+          git -C ~/emsdk checkout --quiet FETCH_HEAD
+          ~/emsdk/emsdk install 4.0.23
+          ~/emsdk/emsdk activate 4.0.23
+
+      # It fails over the page's limit of 5,000,000 bytes as sent.
+      - name: Build the page
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          tools/lounge/page.sh
+
+      # The app whose door the friends come through.
+      - name: FreeType and fontconfig for Skia, and what sound is built with
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Playwright's Chromium
+        working-directory: tools/lounge
+        run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium
+
+      # Two friends and a watcher duel through the app's own door; neither friend is sent a card of the other's.
+      - name: The Lounge end to end
+        run: tools/lounge/walk-rust.sh
+
+      - name: Upload the Lounge's screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lounge-rust
+          path: shots/lounge-rust
+          if-no-files-found: ignore
           retention-days: 7

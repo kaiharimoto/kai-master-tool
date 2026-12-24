@@ -16,6 +16,8 @@ mod crew_tools;
 mod crews;
 mod icon;
 mod keys;
+mod learning;
+mod lounge;
 mod machine;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -28,10 +30,13 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
+mod scores;
 mod seats;
+mod seminars;
 mod shown;
 #[cfg(test)]
 mod soak;
+mod study;
 mod system;
 mod talk;
 mod ways;
@@ -51,7 +56,6 @@ use neue_host::health::Memory;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
-use neue_pages::ai::setup::secret_field;
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
@@ -301,13 +305,13 @@ impl App {
         if !self.measure() {
             return Outcome::default();
         }
-        let typing_a_key = secret_field(&self.host.app);
+        let typing_a_key = self.host.shell.hides(&mut self.host.app);
         let outcome = self.host.dispatch(input);
         // `NEUE_PREVIEW_TRACE=1`: every input but a move, and what it did, said on the terminal; never what goes into the
-        // field a connection's key is typed in, asked before it is sent and after it, since Tab and Enter leave the field.
+        // field a key or a password is typed in, asked before it is sent and after it, since Tab and Enter leave the field.
         if self.trace
             && !typing_a_key
-            && !secret_field(&self.host.app)
+            && !self.host.shell.hides(&mut self.host.app)
             && !matches!(input, Input::Moved(..) | Input::Tick)
         {
             eprintln!("{TITLE}: {input:?} -> {outcome:?}");
@@ -368,6 +372,20 @@ impl App {
         if self.slides.is_none() {
             // The system gives no window: as if it had been closed.
             self.host.dispatch_beside(None, size_of(shown));
+        }
+    }
+
+    /// How far a wheel was turned, in notches, down the page for a positive turn.
+    fn notches(&self, delta: MouseScrollDelta) -> f32 {
+        match delta {
+            // winit's lines are up the page for a positive turn, AWT's down: the sign turned, and a turn across (the Mac's Shift
+            // and wheel, a tilted wheel) taken as Compose takes it (`scrollDelta.y` else `.x`).
+            MouseScrollDelta::LineDelta(x, y) => -(if y == 0.0 { x } else { y }),
+            // A touchpad's pixels, as notches of the Mac's 10 dp, so the Mac scrolls the pixels it was given.
+            MouseScrollDelta::PixelDelta(at) => {
+                let scale = self.shown.as_ref().map_or(1.0, |shown| shown.window.scale_factor());
+                (-(if at.y == 0.0 { at.x } else { at.y }) / (10.0 * scale)) as f32
+            }
         }
     }
 
@@ -475,6 +493,12 @@ impl App {
     /// while Auto save owes it: Kotlin's desktop loses a change made within its second and a half of the close, and only the
     /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
+        neue_pages::lounge::center::shut(&mut self.host.app);
+        // A study stops where it is and goes on from there; its browser goes with the app.
+        neue_pages::study::shut(&mut self.host.app);
+        neue_net::browser::close_all();
+        neue_pages::lab::shut(&mut self.host.app);
+        neue_pages::seminars::shut(&mut self.host.app);
         self.host.closing();
         neue_pages::sound::closing(&mut self.host.app);
         if let Some(operator) = &self.operator {
@@ -504,7 +528,13 @@ impl App {
                 self.host.invalidate();
                 self.ask_frame();
             }
-            WindowEvent::Focused(focused) => self.host.set_focused(focused),
+            WindowEvent::Focused(focused) => {
+                // A button let go of over another window is never told to this one.
+                if !focused {
+                    self.dispatch(Input::Lost);
+                }
+                self.host.set_focused(focused);
+            }
             WindowEvent::Occluded(hidden) => {
                 self.covered = hidden;
                 self.follow_hidden();
@@ -526,16 +556,7 @@ impl App {
                 self.dispatch(Input::Left);
             }
             WindowEvent::MouseWheel { delta, .. } => {
-                let notches = match delta {
-                    // winit's lines are up the page for a positive turn, AWT's down: the sign turned, and a turn across
-                    // (the Mac's Shift and wheel, a tilted wheel) taken as Compose takes it (`scrollDelta.y` else `.x`).
-                    MouseScrollDelta::LineDelta(x, y) => -(if y == 0.0 { x } else { y }),
-                    // A touchpad's pixels, as notches of the Mac's 10 dp, so the Mac scrolls the pixels it was given.
-                    MouseScrollDelta::PixelDelta(at) => {
-                        let scale = self.shown.as_ref().map_or(1.0, |shown| shown.window.scale_factor());
-                        (-(if at.y == 0.0 { at.x } else { at.y }) / (10.0 * scale)) as f32
-                    }
-                };
+                let notches = self.notches(delta);
                 let (system, lines) = WHEEL;
                 let shift = self.modifiers.shift_key();
                 self.dispatch(Input::Wheel(Wheel { notches, shift, system, lines }));
@@ -547,7 +568,13 @@ impl App {
                     MouseButton::Middle => Button::Middle,
                     _ => return,
                 };
-                let Some((x, y)) = self.pointer() else { return };
+                let Some((x, y)) = self.pointer() else {
+                    // Let go of outside the window, with no move after it left: what the button held is put back.
+                    if state == ElementState::Released {
+                        self.dispatch(Input::Lost);
+                    }
+                    return;
+                };
                 let shift = self.modifiers.shift_key();
                 self.dispatch(match state {
                     ElementState::Pressed => Input::Pressed(x, y, button, shift),
@@ -561,7 +588,7 @@ impl App {
                 }
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
-                if self.trace && !secret_field(&self.host.app) {
+                if self.trace && !self.host.shell.hides(&mut self.host.app) {
                     eprintln!("{TITLE}: key {:?} text {:?}", event.physical_key, event.text);
                 }
                 let m = self.modifiers;
@@ -823,8 +850,18 @@ fn reaching_out(
     // Ai, in the panel, and its crews; and the door for the person's paired phones, which reaches them: it is here, and
     // listens to nothing until they open it.
     let runs = app.folder.clone().zip(secrets).map(|(root, secrets)| {
-        let runs = talk::answers(app, root, secrets.clone());
+        let runs = talk::answers(app, root.clone(), secrets.clone());
         neue_pages::remote::desk_by(app, Arc::new(remote::Door::new(&runs, secrets.clone(), crashes::event)));
+        // The Lounge's door, once the person sets a passcode and opens it.
+        let door = lounge::Desk::new(root.clone(), secrets.clone());
+        neue_pages::lounge::center::opened_by(app, Box::new(door), secrets.clone());
+        // A course studied in the person's own browser, once they ask for it.
+        let desk = Arc::new(study::Desk::new(root, secrets.clone(), VERSION));
+        neue_pages::study::opened_by(app, desk.clone());
+        // Its trials, once the person allows them.
+        neue_pages::lab::opened_by(app, desk);
+        // A seminar the app closed on is kept now.
+        neue_pages::seminars::opened_by(app, Arc::new(seminars::Desk));
         runs
     });
     let asked = std::sync::Mutex::new(proxy.clone());
@@ -1016,6 +1053,7 @@ fn main() -> std::process::ExitCode {
     {
         return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
+    neue_net::handles::ask_for_more();
     let source = match args.as_slice() {
         [] => builder::Source::Own,
         [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
@@ -1031,6 +1069,11 @@ fn main() -> std::process::ExitCode {
         builder::Source::Own => neue_profile::DataRoot::open().ok(),
         builder::Source::Scene(_) => None,
     };
+    if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
+        eprintln!("{TITLE}: {why}");
+        system::say(TITLE, &why.to_string());
+        return std::process::ExitCode::FAILURE;
+    }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
     let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));
@@ -1168,7 +1211,7 @@ mod tests {
     #[test]
     fn the_window_tells_the_host_what_it_hears() {
         for line in [
-            "WindowEvent::Focused(focused) => self.host.set_focused(focused),",
+            "WindowEvent::Focused(focused) => {\n                // A button let go of over another window is never told to this one.\n                if !focused {\n                    self.dispatch(Input::Lost);\n                }\n                self.host.set_focused(focused);",
             "self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);",
             "WindowEvent::Occluded(hidden) => {\n                self.covered = hidden;\n                self.follow_hidden();",
             "self.again |= self.host.guard(guard, &memory);",
@@ -1211,7 +1254,12 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        assert!(closing.starts_with("        self.host.closing();"), "{closing}");
+        // The Lounge is closed first, and what runs is stopped: whatever they keep then is owed like anything else.
+        assert!(closing.starts_with("        neue_pages::lounge::center::shut(&mut self.host.app);"), "{closing}");
+        let (before, after) = closing.split_once("self.host.closing();").expect("what is owed is kept");
+        for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut("] {
+            assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");
+        }
         assert!(closing.contains("operator.close();"));
         assert!(
             own().contains("            app.closing();\n        }\n        crashes::closed();"),

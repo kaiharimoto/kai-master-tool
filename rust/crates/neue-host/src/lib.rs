@@ -80,6 +80,9 @@ pub const KEEP_SETTINGS: Duration = Duration::from_millis(400);
 /// free by then, and a person who has stopped typing never makes the edit that would try it.
 pub const TRY_AGAIN: Duration = Duration::from_secs(10);
 
+/// How often at most the library's file is looked at for what the app's own threads wrote to it.
+const LOOKS_AGAIN: Duration = Duration::from_secs(30);
+
 /// Where a window asks for the pictures of the cards it draws.
 pub trait Pictures {
     /// Whether the picture at `url` may be asked for at all. A card whose address may not be asked for has failed at
@@ -191,6 +194,11 @@ pub struct Host {
     save_at: Option<Instant>,
     /// When changed settings are next kept.
     keep_at: Option<Instant>,
+    /// The library's file as this window last saw it, and when it last looked.
+    seen: Option<Seen>,
+    looked: Instant,
+    /// The data folder held again, where the drive it was held on went away.
+    hold: Option<neue_profile::lock::Hold>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
     /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
@@ -236,6 +244,23 @@ pub struct Host {
     other: Option<Box<Other>>,
 }
 
+/// The library as this window last saw it: how often this window had written to it, how often others had, and its file then.
+struct Seen {
+    own: u64,
+    others: Option<i64>,
+    print: neue_store::Print,
+}
+
+/// What became of a library that could not be written.
+enum Back {
+    /// It is away, or could be written but for something else.
+    Away,
+    /// It is back as it was.
+    Same,
+    /// It is back, and another app wrote to it meanwhile.
+    Other,
+}
+
 /// Whether the builder's deck has changes a library would take: one with nothing in it that was never saved has none.
 pub(crate) fn owes_deck(app: &App) -> bool {
     let builder = &app.builder;
@@ -250,7 +275,7 @@ impl Host {
         let classic = (state.format, state.prefs.search_effects);
         let mut ground = WindowGround::default();
         ground.on_a_thread(loaded.app.waker.clone());
-        Host {
+        let mut host = Host {
             fonts,
             app: loaded.app,
             shell: Shell::new(),
@@ -263,6 +288,9 @@ impl Host {
             ground,
             save_at: None,
             keep_at: None,
+            seen: None,
+            looked: Instant::now(),
+            hold: None,
             owed: (false, false),
             told: (false, false),
             classic,
@@ -286,7 +314,9 @@ impl Host {
             metered: None,
             wanted: Vec::new(),
             other: None,
-        }
+        };
+        host.sees();
+        host
     }
 
     /// The other window made the one that is drawn and pressed, and this one the other; asked again, back. Whether there is
@@ -1168,6 +1198,75 @@ impl Host {
     /// A settings document this
     /// build cannot read whole is not written over, and that is said.
     pub fn keep_settings(&mut self) {
+        self.keep_owed(true);
+    }
+
+    /// The library opened anew where its drive went away and is back ([`neue_store::again`]). What is owed may be written to it
+    /// only where it is as this window last saw it: a drive may have been at another computer meanwhile, whose work is the newer.
+    fn library_again(&mut self) -> Back {
+        let (Some(root), Some(library)) = (self.app.folder.clone(), &self.app.library) else { return Back::Away };
+        let print = neue_store::print(&root);
+        let Some(now) = neue_store::again(&root, library) else { return Back::Away };
+        // The folder is held by a file that went with the drive. One that another app holds by now is its own.
+        self.hold = None;
+        match root.hold(Duration::ZERO) {
+            Ok(None) => return Back::Away,
+            // A folder that cannot be held (some shares) is used without, as it is at a start.
+            hold => self.hold = hold.ok().flatten(),
+        }
+        let same = print.is_some() && self.seen.as_ref().is_some_and(|seen| Some(seen.print) == print);
+        (self.app.library, self.seen) = (Some(now), None);
+        self.sees();
+        if same {
+            (self.say)("the library was opened again: the file that was open had gone away");
+            return Back::Same;
+        }
+        (self.say)("the library was opened again, changed by another app while it was away: it is read as it stands");
+        self.stands_beside();
+        Back::Other
+    }
+
+    /// The library is another's work by now: the deck on the builder, if it has changes, is made a deck of its own beside it, and
+    /// everything else is read from where it is kept.
+    fn stands_beside(&mut self) {
+        let state = &mut self.app.builder;
+        let own = state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0);
+        let mut words =
+            "The drive with your decks is back, and was changed somewhere else meanwhile. What is on it stands"
+                .to_string();
+        if own {
+            if state.deck_id.take().is_some() {
+                state.name = format!("{} (from this window)", state.name);
+            }
+            if state.prefs.auto_save && neue_pages::library::save_builder(&mut self.app).is_err() {
+                self.save_at = Some(Instant::now() + TRY_AGAIN);
+            }
+            let kept = if self.app.builder.dirty { "is on the builder, not saved yet" } else { "is kept beside it" };
+            words = format!("{words}, and your deck {kept} as \u{201c}{}\u{201d}", self.app.builder.name);
+        }
+        (self.owed, self.keep_at) = ((false, false), None);
+        backups::another_library(&mut self.app);
+        self.told = (false, false);
+        self.sees();
+        self.app.note(format!("{words}. Settings and events changed here since are not kept."));
+        self.follow();
+        self.invalidate();
+    }
+
+    /// The library's file as it stands remembered, where this window or another thread of the app wrote to it.
+    fn sees(&mut self) {
+        let (Some(root), Some(library)) = (&self.app.folder, &self.app.library) else { return };
+        let (own, others) = (neue_store::changes(library), neue_store::others(library));
+        let moved = self.seen.as_ref().is_none_or(|seen| (seen.own, seen.others) != (own, others));
+        // Of a file that cannot be read nothing new is known, and one put in its place is not it.
+        if let Some(print) = neue_store::print(root).filter(|_| moved && others.is_some()) {
+            self.seen = Some(Seen { own, others, print });
+        }
+        self.looked = Instant::now();
+    }
+
+    /// `again`: whether a library that went away may be looked for once more.
+    fn keep_owed(&mut self, again: bool) {
         self.keep_at = None;
         webs::keep_typed(&mut self.app);
         if prep::keep(&mut self.app) {
@@ -1194,6 +1293,16 @@ impl Host {
         // it is tried.
         if self.owed != (false, false) {
             self.keep_at = Some(Instant::now() + TRY_AGAIN);
+        }
+        if again && self.keep_at.is_some() {
+            match self.library_again() {
+                Back::Same => return self.keep_owed(false),
+                Back::Other => return,
+                Back::Away => {}
+            }
+        }
+        if failed.is_empty() {
+            self.sees();
         }
         let told = self.told.1;
         if settings || classic {
@@ -1272,6 +1381,9 @@ impl Host {
         if self.keep_at.is_some_and(|at| Instant::now() >= at) {
             self.keep_settings();
         }
+        if self.looked.elapsed() >= LOOKS_AGAIN {
+            self.sees();
+        }
         let companion = self.companion_tick();
         // Asleep until something happens, but for a tick the page or a note asked for, a save that is owed or the round clock.
         let now = self.now();
@@ -1331,9 +1443,18 @@ impl Host {
         if self.app.library.is_none() {
             return false;
         }
-        match neue_pages::library::save_builder(&mut self.app) {
+        let mut saved = neue_pages::library::save_builder(&mut self.app);
+        if saved.is_err() {
+            match self.library_again() {
+                Back::Same => saved = neue_pages::library::save_builder(&mut self.app),
+                Back::Other => return !self.app.builder.dirty,
+                Back::Away => {}
+            }
+        }
+        match saved {
             Ok(()) => {
                 self.told.0 = false;
+                self.sees();
                 self.invalidate();
             }
             Err(why) => {

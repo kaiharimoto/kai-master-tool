@@ -8,36 +8,21 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
-import android.security.keystore.KeyGenParameterSpec;
-import android.security.keystore.KeyProperties;
 
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.security.GeneralSecurityException;
-import java.security.KeyStore;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-
-import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.GCMParameterSpec;
 
 /**
  * What a thread of Rust's asks of the system and waits for (R7.10b): the documents of a folder the person granted
- * ({@code TreeStore} in the Kotlin app's SyncPlatform.android.kt), and the Keystore's key the person's passwords are shut
- * with ({@code SecretStore} in its AiPlatform.android.kt). Each is one act of the system's and no more: which are done, in
- * which order and what is believed is Rust's (neue-store's tree_place.rs and secrets.rs), where it is tested. What goes wrong
- * is thrown, and Rust keeps the exception's name alone: its message may name the person's folder.
+ * ({@code TreeStore} in the Kotlin app's SyncPlatform.android.kt). Each is one act of the system's and no more: which are
+ * done, in which order and what is believed is Rust's (neue-store's tree_place.rs), where it is tested. What goes wrong is
+ * thrown, and Rust keeps the exception's name alone: its message may name the person's folder.
  */
 final class Places {
-    /** The Kotlin app's own ({@code SecretStore.ALIAS}): the app that takes its place opens what it shut. */
-    private static final String ALIAS = "neue-ai-secrets";
-    private static final int IV = 12;
-
     private final ContentResolver resolver;
     private final ConnectivityManager network;
 
@@ -148,44 +133,5 @@ final class Places {
         if (!DocumentsContract.deleteDocument(resolver, at(tree, id))) {
             throw new IOException("not deleted");
         }
-    }
-
-    /** The Keystore's key, made the first time ({@code SecretStore.key}): it never leaves the system. */
-    private static SecretKey key() throws GeneralSecurityException, IOException {
-        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-        store.load(null);
-        KeyStore.Entry entry = store.getEntry(ALIAS, null);
-        if (entry instanceof KeyStore.SecretKeyEntry) {
-            return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
-        }
-        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-        generator.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256).build());
-        return generator.generateKey();
-    }
-
-    /** These shut: the twelve bytes the system began with, then what it made of them, as the Kotlin app keeps them. */
-    byte[] shut(byte[] plain) throws GeneralSecurityException, IOException {
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, key());
-        byte[] iv = cipher.getIV();
-        byte[] sealed = cipher.doFinal(plain);
-        if (iv.length != IV) {
-            throw new IOException("an unexpected beginning");
-        }
-        byte[] out = Arrays.copyOf(iv, IV + sealed.length);
-        System.arraycopy(sealed, 0, out, IV, sealed.length);
-        return out;
-    }
-
-    /** What {@link #shut} shut, here or in the Kotlin app. */
-    byte[] open(byte[] kept) throws GeneralSecurityException, IOException {
-        if (kept.length < IV) {
-            throw new IOException("too short");
-        }
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, Arrays.copyOf(kept, IV)));
-        return cipher.doFinal(kept, IV, kept.length - IV);
     }
 }

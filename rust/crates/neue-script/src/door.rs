@@ -4,19 +4,16 @@
 use std::cell::{Cell, RefCell};
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use neue_core::json::{self, Element, Object};
-use neue_core::world::world_api::{Limits, Shown, Unanswered, WorldApi, WorldHost};
+use neue_core::world::world_api::{Limits, Shown, Unanswered, WorldApi};
 use rquickjs::convert::Coerced;
 use rquickjs::prelude::Opt;
 use rquickjs::{Ctx, Error, Exception, Function, Value};
 use self_cell::self_cell;
 
+use crate::asked::Host;
 use crate::engine::Budget;
-
-/// The app a script asks, as it stood when the run began: a script's own thread reads it.
-pub type Host = Arc<dyn WorldHost + Send + Sync>;
 
 type Api<'h> = WorldApi<'h>;
 

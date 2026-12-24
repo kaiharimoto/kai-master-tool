@@ -579,7 +579,7 @@ fn a_card_worn_with_another_artwork_has_that_ones_original() {
         };
         let cards = w.hands.app.builder.cards.cards().iter().map(with).collect();
         w.hands.app.builder.renew_pool(CardIndex::build(cards));
-        w.hands.app.faces.wear([(first.0, other)].into());
+        w.hands.app.update_settings(|s| s.arts.0 = [(first.0, other)].into_iter().collect());
         server.answers(first.0, Answer::Nowhere);
     };
     let mut one = Drawn::over(DESK, own);

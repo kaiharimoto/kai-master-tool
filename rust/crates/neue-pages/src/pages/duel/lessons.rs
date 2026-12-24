@@ -25,6 +25,9 @@ struct Lessons {
 
 /// Opens it over the replay on the table.
 pub(super) fn open(app: &mut App, duels: &Duels) {
+    if crate::GUESTS_ALONE {
+        return;
+    }
     let (ai, left) = (ai_name(app).to_string(), duels.lessons(app));
     app.open_dialog(Lessons { ai, left, said: None });
 }

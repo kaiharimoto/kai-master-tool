@@ -8,7 +8,7 @@
 use neue_core::kotlin;
 use neue_profile::{DataRoot, Refusal};
 
-use crate::adopt::{self, Back, Copied, KEPT, Stops};
+use crate::adopt::{self, Back, Copied, KEPT, Stops, moment};
 use crate::check::DATABASE;
 use crate::file;
 
@@ -50,6 +50,19 @@ fn said(root: &DataRoot, name: &str) -> String {
     kotlin::trim(&text).to_string()
 }
 
+/// Whether a folder taken over is there at all: asked before it is held, which would be the first thing written. One that went with
+/// its drive is not somebody new, and an empty Neue in its place would look like every deck lost.
+///
+/// # Errors
+///
+/// [`Stops::Away`], with nothing made.
+pub fn is_there(root: &DataRoot) -> Result<(), Stops> {
+    if !root.taken() || root.list_top().is_ok() {
+        return Ok(());
+    }
+    Err(Stops::Away(root.describe()))
+}
+
 /// The start of `version` on `root`, which is held.
 ///
 /// # Errors
@@ -59,6 +72,7 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
     if !root.taken() {
         return Ok(Began::AsEver);
     }
+    is_there(root)?;
     let database = root.file_path(DATABASE).map_err(refused)?;
     let Some(folder) = database.parent() else { return Err(Stops::Nothing) };
 
@@ -75,17 +89,22 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
                 && tried + 1 < TRIES
             {
                 root.write(ASKED, format!("{asking}\ntried").as_bytes()).map_err(refused)?;
+                moment();
                 return Err(why.clone());
             }
             root.remove_file(ASKED).map_err(refused)?;
+            moment();
             return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
         }
         // The Kotlin app was used after it was asked for: what was made there since is not to be written over.
         root.remove_file(ASKED).map_err(refused)?;
+        moment();
     }
 
     let write = |name: &str, text: &str| {
-        root.create_dir("backups").and_then(|()| root.write(name, text.as_bytes())).map_err(refused)
+        root.create_dir("backups").and_then(|()| root.write(name, text.as_bytes())).map_err(refused)?;
+        moment();
+        Ok::<_, Stops>(())
     };
     if !database.try_exists().map_err(|why| Stops::Io(format!("{DATABASE}: {why}")))? {
         // A database that is away for one start (a synced folder not down yet, a file in quarantine) is no sign that this app has

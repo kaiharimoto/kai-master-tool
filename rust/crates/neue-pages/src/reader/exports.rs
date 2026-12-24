@@ -550,6 +550,9 @@ pub(crate) fn fetched(app: &mut App) -> bool {
 
 /// What came of it, once it has. Whether anything is another thing to look at.
 pub(crate) fn hear(app: &mut App) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if under_way(app, |_| true).is_none() {
         return false;
     }

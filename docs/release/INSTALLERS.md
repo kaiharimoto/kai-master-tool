@@ -33,6 +33,12 @@ their syntax. **Windows and the Macs have not run at all.** Expect a fault or tw
 - **The Kotlin `.deb` cannot be installed on a Linux without a desktop menu**: its script fails and the package stays half
   set up. The Rust one has no script.
 
+- **FFmpeg did not start on a Linux without `libva2`.** bytedeco's build brings a copy of it and never looks there. The `.deb` asks for
+  `libva2`, `libva-drm2` and `libdrm2` now, and `tools/rewrite/ffmpeg-linux.sh` installs it on a bare Ubuntu 22.04 and 24.04, starts
+  FFmpeg from its folder and draws a second of video.
+- **The Kotlin `.deb` did not ask for `libpulse0`**, which its camera library needs, up to 1.3.3. The next one does. A desktop Ubuntu has it. On a bare 24.04 every
+  other library is found once its Depends are in, since Java loads the copies FFmpeg brings.
+
 ## What a stranger meets
 
 Neither app is signed. This is what stands between a download and the first window.
@@ -62,7 +68,11 @@ Our release notes still say "right-click the app and choose Open". Apple took th
 [its own page](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac) gives
 the way above. **The notes in `release-neue.yml` should change now, for the Kotlin app too.**
 
-**Linux.** The software centre or `sudo apt install ./<file>`. No warning, and a password.
+**Linux.** The software centre or `sudo apt install ./<file>`. No warning, and a password. The package is for Ubuntu 22.04,
+Debian 12 and newer. Somebody who unpacks it on another Linux needs that system's packages for the C library 2.35, `libstdc++`, X11 and
+xcb (with `xcb-shm`), `freetype`, `fontconfig` and ALSA, and to record a take PulseAudio's library, `libudev`, `libva`, `libva-drm`
+and `libdrm`. Without one of those the app opens, and a camera or a video says "FFmpeg cannot start without libva.so.2, which is not
+on this computer".
 
 **Android.** "Install unknown apps" switched on for the browser, then Play Protect's warning, then Install. See
 [signing](SIGNING.md) for what Google changes in 2027.
