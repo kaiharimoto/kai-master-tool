@@ -597,7 +597,7 @@ fn a_line_of_ais_never_goes_on_into_another_duel() {
 #[test]
 fn what_is_kept_of_a_deck_is_its_own_seats_alone() {
     let refused = "At this table you read your own seat's deck alone: omit deck_id.";
-    let cases: [(&str, &str, &str); 7] = [
+    let cases: [(&str, &str, &str); 8] = [
         ("playbook_search", r#"{"query":"lantern","deck_id":"deck-0"}"#, refused),
         ("playbook_read", r#"{"ids":["l1"],"deck_id":"none-such"}"#, refused),
         ("course_search", r#"{"query":"lantern","deck_id":"deck-0"}"#, refused),
@@ -605,6 +605,8 @@ fn what_is_kept_of_a_deck_is_its_own_seats_alone() {
         ("playbook_search", r#"{"query":"kept"}"#, "Kept of the whistle"),
         ("playbook_search", r#"{"query":"kept","deck_id":" deck-1 "}"#, "Kept of the whistle"),
         ("playbook_gaps", "{}", ""),
+        // Its deck is in no library here, and what says so names it: the builder's would have been read.
+        ("hand_odds", r#"{"group":"Openers"}"#, "deck-1"),
     ];
     for (tool, input, says) in cases {
         let (mut room, _) =
