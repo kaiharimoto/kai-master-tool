@@ -3,7 +3,7 @@
 //!
 //! - **Only where the person lets it.** A room whose switch is off asks no model; turned off, whatever its Ai was doing ends.
 //! - **The day's tokens are held here**, for every room together, before each cue and each answer. What a session spends is
-//!   counted as its requests are answered: one cut short or let go of counts too, which Kotlin's never did.
+//!   counted as its requests are answered.
 //! - **Nothing of a session reaches another but the table.** A seat is told its own view, by the core; the room's conversation
 //!   sees what is face-up; a private one sees what its asker's seat sees, for as long as they sit there, and its words are sent
 //!   to them alone.
