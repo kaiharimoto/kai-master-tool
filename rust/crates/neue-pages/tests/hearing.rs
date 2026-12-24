@@ -548,3 +548,19 @@ fn what_is_half_heard_as_talk_mode_is_stopped_is_not_sent() {
         assert_eq!(draft(&w), "");
     }
 }
+
+/// B347: what is typed while it listens stays, and the keys go on where they were.
+#[test]
+fn what_is_typed_while_it_listens_is_kept() {
+    let (mut w, made, mouth) = desk();
+    w.click(SPEAK);
+    until(&mut w, "listened to", |_| listens(&mouth, 1));
+    w.click("ai:box");
+    w.typed("by ha");
+    mouth.hears(Heard::Final("said aloud".into()));
+    until(&mut w, "over", |w| !hearing::microphone(&w.hands.app));
+    assert_eq!(draft(&w), "by ha said aloud");
+    w.typed("nd");
+    assert_eq!(draft(&w), "by hand said aloud");
+    assert!(made.0.borrow().begun.is_empty());
+}
