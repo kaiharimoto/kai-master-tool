@@ -191,6 +191,30 @@ impl Hands {
         self.finger(0, FingerPhase::Up, to);
     }
 
+    /// Typed a key at a time, as a keyboard is: what no page or dialog has a use for as a key is a letter in the field.
+    pub fn typed(&mut self, words: &str) {
+        for letter in words.chars() {
+            let (low, mut own) = (letter.to_ascii_lowercase(), [0; 4]);
+            let key = match low {
+                'a'..='z' | '0'..='9' => &*low.encode_utf8(&mut own),
+                ' ' => "space",
+                '/' | '?' => "slash",
+                ',' | '<' => "comma",
+                '.' | '>' => "period",
+                '=' | '+' => "equals",
+                '-' | '_' => "minus",
+                '[' | '{' => "bracketleft",
+                ']' | '}' => "bracketright",
+                '`' | '~' => "backquote",
+                _ => "",
+            };
+            let shift = letter.is_ascii_uppercase() || "?<>+_{}~".contains(letter);
+            if key.is_empty() || !self.dispatch(Input::Key(key, false, shift, false)).handled {
+                self.dispatch(Input::Typed(letter.encode_utf8(&mut [0; 4])));
+            }
+        }
+    }
+
     /// The field that has the keys, whose words are all chosen, copied, taken out and put back by the keys alone (`B327`).
     pub fn chooses(&mut self, what: &str) {
         let said = |hands: &Hands| hands.shell.field(&hands.app).map(str::to_string);

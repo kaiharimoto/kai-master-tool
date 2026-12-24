@@ -132,7 +132,7 @@ impl Desk {
     }
 
     fn typed(&mut self, words: &str) {
-        self.hands.dispatch(Input::Typed(words));
+        self.hands.typed(words);
         self.settle();
     }
 

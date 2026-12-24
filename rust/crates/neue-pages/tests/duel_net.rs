@@ -73,7 +73,7 @@ fn joins(guest: &mut Table, code: &str) {
     guest.click("duel:bar:new");
     guest.click("duel:setup:where:2");
     guest.click("duel:setup:code");
-    guest.window.hands.dispatch(Input::Typed(code));
+    guest.window.hands.typed(code);
     guest.still();
     guest.click("duel:setup:join");
 }

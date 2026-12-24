@@ -228,7 +228,9 @@ impl Settings {
             return self.typed(app, input);
         }
         let typing = self.writing.is_some();
-        let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !typing));
+        // In a field of the topic's own a stroke is a stroke (`typing.any`).
+        let strokes = typing || self.forms.field().is_some();
+        let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !strokes));
         if find {
             if !typing {
                 self.write(app);
@@ -398,7 +400,10 @@ impl Page for Settings {
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         match what {
             Unwind::SettingsNavigation => self.back(app),
-            Unwind::Focus => self.writing = None,
+            Unwind::Focus => {
+                self.writing = None;
+                self.forms.let_go(app);
+            }
             _ => {}
         }
     }

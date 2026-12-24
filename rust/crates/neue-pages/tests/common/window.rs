@@ -128,7 +128,7 @@ impl Window {
     }
 
     pub fn typed(&mut self, words: &str) {
-        self.hands.dispatch(Input::Typed(words));
+        self.hands.typed(words);
     }
 
     pub fn key(&mut self, key: &str) {

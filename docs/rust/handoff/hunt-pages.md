@@ -31,7 +31,11 @@
 - **The guide's reader**: about 830 random runs of 60 steps at six sizes, marking and editing on. Nothing stopped it; suggestions never
   changed the guide, and marks went only by their own controls. `suggestions.rs`, `shelf.rs` and `editing.rs` are read with no fault found.
 - `tools.rs`, `editors.rs`, `reviews.rs` and `exports.rs` are read. B327 came of it, mended, and B328, open in both. The branch has the lead's `f0505c472`.
-- **Next**: a last pass over what the lead has joined since, then say so to the lead.
+- **Settings as joined since** (sync, Your site, the operator, the remote) is read: B329, mended. The tests' hands type a key at a
+  time now (`Hands::typed`), as `neue-app` hands keys over, and every test of `neue-pages` but the pictures' passed so.
+- **Tests that waver** (the lead's ask): each file run five times over, eight at once on four cores. Two went by the real clock and
+  are mended: the ring round Ai, and `duel_search`'s table turned off. `shootout` and `chessy_held` are only slow under such load.
+- **Next**: the same run on the mended tests, twenty times; then a last pass over what the lead joins next.
 - **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
   beside it, and passed alone and in the whole file after. It leans on real time somewhere.
 - **Android's Java** (`NeueActivity`, the clipboard) was compiled against `android.jar` alone here; the APK's own build has not been run.
