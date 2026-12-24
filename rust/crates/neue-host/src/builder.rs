@@ -10,6 +10,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
+use neue_core::library::deck_library::starting_deck;
 use neue_core::model::deck::Deck;
 use neue_pages::banlists;
 use neue_pages::builder::{BuilderState, Preferences};
@@ -120,7 +121,10 @@ fn from_root(root: &DataRoot) -> Result<App, String> {
     let decks = neue_store::decks::all(&connection).map_err(|why| why.to_string())?;
     let stored = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;
     let classic = neue_store::prefs::classic_ui(&connection).map_err(|why| why.to_string())?.value;
-    let (deck, name, extended, id) = match decks.into_iter().next() {
+    // The library's default, else the one saved last (`StartingDeck`).
+    let entries: Vec<_> = decks.iter().map(|stored| stored.entry.clone()).collect();
+    let first = starting_deck(&entries, stored.default_deck_id.as_deref());
+    let (deck, name, extended, id) = match decks.into_iter().find(|stored| Some(stored.entry.id.as_str()) == first) {
         Some(stored) => (stored.entry.deck, stored.entry.name, stored.extended, Some(stored.entry.id)),
         None => (Deck::default(), UNTITLED.to_string(), None, None),
     };
@@ -203,6 +207,26 @@ mod save_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The library's default opens, though another was saved after it; without one, or once it is gone, the one saved last.
+    #[test]
+    fn it_opens_on_the_librarys_default_deck() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let opens = |default: Option<&str>| {
+            let library = neue_store::open(&root).expect("a library");
+            for (id, at) in [("kites", 5), ("lanterns", 9)] {
+                neue_store::decks::save(&library, id, id, &Deck::default(), None, "", at).expect("saved");
+            }
+            let settings = default.map_or("{}".to_string(), |id| format!("{{\"defaultDeckId\":\"{id}\"}}"));
+            neue_store::prefs::upsert(&library, "neue.ui", &settings).expect("kept");
+            drop(library);
+            own(Ok(&root)).app.builder.deck_id
+        };
+        assert_eq!(opens(Some("kites")).as_deref(), Some("kites"));
+        assert_eq!(opens(None).as_deref(), Some("lanterns"));
+        assert_eq!(opens(Some("gone")).as_deref(), Some("lanterns"));
+    }
 
     #[test]
     fn a_damaged_library_with_no_new_one_to_be_had_is_still_said_where_it_went() {
