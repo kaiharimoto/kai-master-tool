@@ -492,6 +492,34 @@ fn a_long_library_is_searched() {
 }
 
 #[test]
+fn a_presentation_is_copied_and_deleted_from_the_library_and_kept_when_it_is_to_be() {
+    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    let own = opened(&window).id.clone();
+    window.click("present:bar:back");
+    let ids = |window: &Window| present(window).library.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&window), std::slice::from_ref(&own));
+    let chooses = |window: &mut Window, row: &str| {
+        window.click(&format!("present:more:{own}"));
+        window.click(&format!("menu:presentation:{row}"));
+    };
+    chooses(&mut window, "copy");
+    window.settled();
+    let both = ids(&window);
+    assert!(both.len() == 2 && both.contains(&own));
+    chooses(&mut window, "delete");
+    says(&window, "Its slides, notes and takes go. Its pictures stay until no presentation uses them.");
+    window.click("present:ask:keep");
+    window.settled();
+    assert!(!window.hands.app.dialog_open());
+    assert_eq!(ids(&window), both, "it was to be kept");
+    chooses(&mut window, "delete");
+    window.click("present:ask:does");
+    window.settled();
+    let left = ids(&window);
+    assert!(left.len() == 1 && left[0] != own, "the copy stays: {left:?}");
+}
+
+#[test]
 fn the_slide_turned_to_is_brought_into_the_list() {
     let mut window = edited(Form::Desk, (1920, 1080), 1.0);
     let ids = order(&window);

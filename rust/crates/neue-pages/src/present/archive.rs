@@ -366,6 +366,9 @@ mod tests {
         assert!(read(&file(&[saved, main, back])).is_ok());
         refused(&[saved, main], "Missing media/");
         refused(&[saved, main, (back.0, main.1)], "Damaged picture");
+        // A folder may be named, and holds nothing itself.
+        assert!(read(&file(&[saved, (MEDIA, b""), (ARTWORK, b""), main, back])).is_ok());
+        refused(&[saved, (MEDIA, b"hidden"), main, back], "Unexpected directory data.");
         refused(&[saved, main, back, ("../outside", main.1)], "Choose a file with profile.json");
         refused(&[saved, main, back, ("media/0123456789abcdfe.png", main.1)], "Unused file");
         refused(&[(DOCUMENT, br#"{"name":"lost","id":"p","slides":[3]}"#)], "");
