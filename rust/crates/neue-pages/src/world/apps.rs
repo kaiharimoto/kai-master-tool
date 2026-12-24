@@ -404,7 +404,9 @@ impl Worlds {
         }
         let left: Vec<String> =
             self.apps.hosts.iter().filter(|h| h.leaving && !h.owes()).map(|h| h.slug.clone()).collect();
-        left.iter().for_each(|slug| self.close_app(slug));
+        for slug in &left {
+            self.close_app(slug);
+        }
         // Off the page nothing looks at a clock: what is to be kept is kept at once.
         let due = if self.desk.avatar.shown { self.now() } else { i64::MAX };
         let root = self.disk.root().cloned();
