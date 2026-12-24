@@ -87,7 +87,11 @@ pub const NOT_IN_PAGE: &[(&str, [i32; 4])] = &[
 /// The most entries [`NOT_YET`] and [`NOT_IN_PAGE`] may hold together: lowered as they shrink, never raised.
 const NOT_YET_MOST: usize = 4;
 
+/// What `list` says of `shot`: nothing, where the picture is one of our own and not Kotlin's.
 fn listed(list: &[(&str, [i32; 4])], shot: Shot) -> Vec<[i32; 4]> {
+    if common::answers::own(&common::folder().join("shots").join(shot.name())) {
+        return Vec::new();
+    }
     list.iter().filter(|(s, _)| *s == shot.name()).map(|(_, b)| *b).collect()
 }
 

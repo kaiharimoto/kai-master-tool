@@ -74,6 +74,8 @@ fn the_frame_is_drawn_as_the_studio_draws_it() {
     let mut wrong = Vec::new();
     for shot in SHOTS {
         let (framed, before) = (shot.framed(), wrong.len());
+        // What is listed is of Kotlin's pictures, and one of our own needs none of it.
+        let stem = common::frame::folder().join(shot.name);
         let (whole, words) = rasters(shot, &framed.drawn());
         println!(
             "{}: of {} ink pixels {:.2}% differ, {:.2}% by more than 64 levels, mean {:.2}, largest {}",
@@ -88,12 +90,11 @@ fn the_frame_is_drawn_as_the_studio_draws_it() {
             wrong.push(format!("{}: {whole:?}", shot.name));
         }
         for (area, raster) in words {
-            if raster.element_within_bound() == NOT_YET.contains(&(shot.name, area)) {
+            if raster.element_within_bound() == (NOT_YET.contains(&(shot.name, area)) && !answers::own(&stem)) {
                 wrong.push(format!("{}: {area:?}: {raster:?}", shot.name));
             }
         }
         let differs = wrong.len() > before || !misplaced(shot, &framed).is_empty();
-        let stem = common::frame::folder().join(shot.name);
         if answers::picture(&stem, differs, || framed.drawn(), &common::ours(&framed.lay_out())) {
             wrong.truncate(before);
         }

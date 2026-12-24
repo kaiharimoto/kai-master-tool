@@ -51,6 +51,9 @@ fn declared(source: &str) -> Result<Declared, String> {
             if open.is_empty() && !line.contains("\" => pub ") {
                 continue;
             }
+            if !open.is_empty() {
+                open.push(' ');
+            }
             open.push_str(line);
             let Some(whole) = open.strip_suffix(',') else { continue };
             let (key, rest) = quoted(whole).ok_or_else(|| format!("{name}: {whole}"))?;
