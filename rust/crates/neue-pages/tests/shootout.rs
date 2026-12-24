@@ -1120,7 +1120,7 @@ fn every_press_that_would_ask_ai_says_it_is_not_here() {
     window.go(PageId::Builder);
     window.hands.app.notes = neue_pages::shell::Notes::default();
     window.hands.dispatch(Input::Key("k", true, false, false));
-    window.hands.dispatch(Input::Typed("interview: write how"));
+    window.hands.typed("interview: write how");
     key(&mut window, "enter");
     assert_eq!(window.hands.shell.page(), PageId::Shootout);
     assert!(note(&window).contains(NOT_HERE), "{}", note(&window));

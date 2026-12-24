@@ -10,6 +10,7 @@ use neue_core::ai::meta::field_store::{self, FieldSnapshot};
 use neue_core::ai::meta::strategy_ratios::{self, CardRatio, StrategyRatios};
 use neue_core::model::card::{BanStatus, Card, CardId};
 use neue_core::model::deck::{Deck, DeckSection};
+use neue_core::remote::player_pages::{self, PlayerCareer, PlayerResult, TournamentPlayer};
 use neue_core::remote::tournament_decks::{self, DeckFormat, TournamentDeck};
 use neue_core::search::card_index::CardIndex;
 use neue_parity::{Within, near};
@@ -111,6 +112,49 @@ pub fn field_lists(input: &Value) -> Value {
         "ages" => each(&|s| json!(tournament_decks::days_ago(s).to_string())),
         "places" => each(&|s| json!(bits(tournament_decks::placement_weight(s.expect("a place"))))),
         "sizes" => each(&|s| near(tournament_decks::size_weight(s.map(|n| n.parse().expect("a number"))), NEAR)),
+        other => panic!("no op {other:?}"),
+    }
+}
+
+/// `player-pages`: `PlayerPages`.
+pub fn player_pages(input: &Value) -> Value {
+    let players = |all: Vec<TournamentPlayer>| -> Value {
+        all.into_iter().map(|p| json!([p.name, p.country, p.last_seen, p.path])).collect()
+    };
+    let career = |c: PlayerCareer| {
+        let result = |r: PlayerResult| {
+            json!([r.date, r.placement, r.event, r.archetypes, r.deck_number.map(|n| n.to_string()), r.url])
+        };
+        json!([c.name, c.country, c.tally, c.results.into_iter().map(result).collect::<Vec<_>>()])
+    };
+    let one = |page: &Value| {
+        let (html, landed) = (page[0].as_str().expect("a page"), page[1].as_str().expect("an address"));
+        let read = match player_pages::read_career(html, landed) {
+            Ok(read) => read.map_or(Value::Null, career),
+            Err(why) => json!({ "throws": why.message() }),
+        };
+        let deck = match player_pages::read_deck(html, landed, 7) {
+            Ok(read) => read.as_ref().map_or(Value::Null, written),
+            Err(why) => json!({ "throws": why.message() }),
+        };
+        let nobody = [player_pages::no_matches(html), player_pages::not_found(html, landed)];
+        json!([players(player_pages::search(html)), read, deck, nobody])
+    };
+    match text(input, "op") {
+        "pages" => list(input, "pages").iter().map(one).collect(),
+        "names" => list(input, "names")
+            .iter()
+            .map(|pair| {
+                let (query, name) = (pair[0].as_str().expect("words"), pair[1].as_str());
+                json!([
+                    player_pages::names(query, name),
+                    player_pages::fold(query),
+                    player_pages::player_path(query),
+                    player_pages::encode_word(query),
+                    player_pages::absolute(query),
+                ])
+            })
+            .collect(),
         other => panic!("no op {other:?}"),
     }
 }

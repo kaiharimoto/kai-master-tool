@@ -415,6 +415,16 @@ class AiState(internal val h: NeueHolders) {
         question = Question(words, options, multiple = false)
     }
 
+    /** For the studio's pictures: what a run leaves under the conversation while it goes on, or as it ended. */
+    fun pretendMidway(words: String, thinking: String, steps: List<Part.Activity>, asks: Confirm?, wrong: Pair<String, Boolean>?) {
+        clearWritten()
+        appendWritten(words)
+        reasoning = thinking
+        activity = steps
+        confirm = asks
+        problem = wrong
+    }
+
     /** A face Ai chose for itself (the `express` tool). */
     fun express(e: Expression, seconds: Int) = mood.express(e, seconds.toDouble(), clock())
 

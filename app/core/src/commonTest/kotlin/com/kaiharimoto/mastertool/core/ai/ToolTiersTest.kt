@@ -153,6 +153,10 @@ class ToolTiersTest {
         val jsFile = buildJsonObject { put("path", "lab/odds.js") }
         val bare = buildJsonObject { put("code", "1+1") }
         assertTrue(ToolTiers.runsPython(run, py) && ToolTiers.runsPython(run, pyFile))
+        // A path is judged as the file a run opens for it, however it is written.
+        listOf("lab/odds.py/", "./lab//odds.py", "lab\\odds.PY\\", " lab/odds.py ").forEach { p ->
+            assertTrue(ToolTiers.runsPython(run, buildJsonObject { put("path", p) }), p)
+        }
         assertFalse(ToolTiers.runsPython(run, js) || ToolTiers.runsPython(run, jsFile) || ToolTiers.runsPython(run, bare))
         assertEquals(setOf(ToolTier.WRITE, ToolTier.OUTWARD), ToolTiers.tiersOf(run, py))
         assertEquals(setOf(ToolTier.WRITE), ToolTiers.tiersOf(run, js))

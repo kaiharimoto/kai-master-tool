@@ -1086,7 +1086,21 @@ pub const MUTANTS: &[Mutant] = &[
         to: "",
         what: "words that streamed shown twice",
     },
-    Mutant { lane: "ai-cli", file: CLAUDE, from: "&& *m != \"<synthetic>\"", to: "", what: "a made-up model served" },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: " && model != Some(OWN_WORDS);",
+        to: ";",
+        what: "a login asked for taken for an answer",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: "                self.begun = true;\n",
+        to: "",
+        what: "an answer not begun until a message of it is whole",
+    },
+    Mutant { lane: "ai-cli", file: CLAUDE, from: "&& *m != OWN_WORDS", to: "", what: "a made-up model served" },
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
@@ -1097,8 +1111,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "            self.served = model.to_string();\n        }\n        if let",
-        to: "        }\n        if let",
+        from: "            self.served = model.to_string();\n        }\n        self.begun",
+        to: "        }\n        self.begun",
         what: "the model that answered not kept",
     },
     Mutant {

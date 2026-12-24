@@ -31,7 +31,21 @@ data class ReleaseAsset(
     val name: String,
     val url: String,
     val sizeBytes: Long,
-)
+    /** `sha256:` and the file's sum, as GitHub worked it out when it was uploaded; null when it says none. */
+    val digest: String? = null,
+) {
+    /** The file's SHA-256 in small letters, or null when nothing can tell whether what comes is what was published. */
+    val sha256: String?
+        get() = digest?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase()
+            ?.takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+
+    /** What to say of a download whose SHA-256 is [sum], or null when it is the published file to the byte. */
+    fun problem(sum: String): String? = when (sha256) {
+        null -> "this release's file cannot be checked. Take it from its page"
+        sum.lowercase() -> null
+        else -> "what came is not the file that was published, so it was thrown away"
+    }
+}
 
 /**
  * Reads the repository's releases from the public GitHub API.
@@ -106,7 +120,7 @@ class GitHubReleaseApi(
                 apkSizeBytes = apk?.size,
                 htmlUrl = htmlUrl,
                 isPreRelease = prerelease,
-                assets = assets.map { ReleaseAsset(it.name, it.browserDownloadUrl, it.size) },
+                assets = assets.map { ReleaseAsset(it.name, it.browserDownloadUrl, it.size, it.digest) },
             )
         }
     }
@@ -116,6 +130,7 @@ class GitHubReleaseApi(
         val name: String = "",
         @SerialName("browser_download_url") val browserDownloadUrl: String = "",
         val size: Long = 0,
+        val digest: String? = null,
     )
 
     companion object {

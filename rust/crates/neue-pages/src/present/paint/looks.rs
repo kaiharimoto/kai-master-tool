@@ -100,7 +100,8 @@ fn ramp(colours: &[Color], from: (f32, f32), to: (f32, f32)) -> Paint {
 }
 
 fn of_hue(hue: f32) -> Color {
-    shapes::colour(0xFF00_0000 | i64::from(hsb::colour_of(hue, 1.0, 1.0)) & 0xFF_FFFF)
+    let [r, g, b] = hsb::to_rgb(hue, 1.0, 1.0);
+    shapes::colour(i64::from(u32::from_be_bytes([0xFF, r, g, b])))
 }
 
 /// Every shade of a hue: saturation across, brightness down, and where the one chosen stands.

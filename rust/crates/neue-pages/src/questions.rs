@@ -22,7 +22,7 @@ use crate::desk::Input;
 use crate::groups::pct_bare;
 use crate::library;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog};
+use crate::shell::{After, App, Dialog, Field};
 
 /// What a question's line begins with, and a new one.
 pub const QUESTION: &str = "question:";
@@ -142,7 +142,7 @@ fn column(kit: &Kit, words: &str, (role, quiet): (Role, bool), width: f32, align
 /// question is for while the deck has none, and a new one.
 pub(crate) fn strip(kit: &Kit, state: &BuilderState, trailing: Option<Node>) -> Node {
     let goals = &state.groups.goals;
-    let mut head = vec![kit.label("Questions", false).weighted(1.0, true)];
+    let mut head = vec![kit.section("Questions").weighted(1.0, true)];
     if !goals.is_empty() {
         head.extend(["1st", "2nd"].map(|w| column(kit, w, (Role::Label, true), FIGURE, TextAlign::Right)));
     }
@@ -194,7 +194,7 @@ pub(crate) fn in_this_deck(kit: &Kit, state: &BuilderState, card: &Card) -> Opti
         return None;
     }
     let cell = |words: &str, role, quiet| column(kit, words, (role, quiet), STEP, TextAlign::Left);
-    let mut head = vec![kit.label("Questions", false).weighted(1.0, true)];
+    let mut head = vec![kit.section("Questions").weighted(1.0, true)];
     head.extend(["\u{2212}1", "Now", "+1"].map(|words| cell(words, Role::Label, true)));
     let mut rows = vec![Node::row(0, Bias::CENTER, head)];
     for (goal, at) in steps {
@@ -307,7 +307,7 @@ impl Dialog for Goal {
         let mut form = vec![field(NAME, "Name", &self.asked.name, "\u{201c}Opens\u{201d}, \u{201c}No brick\u{201d}")];
         let asked_of = Self::asked_of(app);
         if !asked_of.is_empty() {
-            let mut rows = vec![kit.label("Each group", false)];
+            let mut rows = vec![kit.section("Each group")];
             rows.extend(asked_of.iter().enumerate().map(|(i, (id, name))| {
                 let now = self.asked.ask(id);
                 let asks = Ask::ENTRIES.iter().enumerate().map(|(n, ask)| {
@@ -407,6 +407,10 @@ impl Dialog for Goal {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

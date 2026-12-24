@@ -23,6 +23,15 @@ impl Asked {
     }
 }
 
+/// Work that somebody else waits for: let go of, it is asked to stop, and it can be told whether it is still the same work.
+pub(crate) struct LetGo(Asked);
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        self.0.0.store(true, Ordering::Relaxed);
+    }
+}
+
 /// What a thread tells the window with.
 pub(crate) struct Tell<T> {
     to: Sender<Result<T, String>>,
@@ -96,6 +105,16 @@ impl<T: Send + 'static> Work<T> {
             Ok(Err(why)) => Came::Died(why),
             Err(_) => Came::Over,
         }
+    }
+
+    /// It stops as what is given here is let go of.
+    pub fn let_go(&self) -> LetGo {
+        LetGo(self.asked.clone())
+    }
+
+    /// Whether `of` was given by this work.
+    pub fn gave(&self, of: &LetGo) -> bool {
+        Arc::ptr_eq(&self.asked.0, &of.0.0)
     }
 
     /// The next thing that came of it; none while there is nothing new.

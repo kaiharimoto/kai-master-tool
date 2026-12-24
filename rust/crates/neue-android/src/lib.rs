@@ -15,7 +15,7 @@
 //! - [`remote`]: this phone as a remote of the person's desk, joined to the window's settings.
 //! - `remote_keys`: the phone's two keys for the remote, in Android's Keystore.
 //! - [`whose`]: who asked for the file being chosen, kept while Android's picker stands over the app.
-//! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch` and `platform` are Android's alone: the activity's events,
+//! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch`, `reader` and `platform` are Android's alone: the activity's events,
 //!   GLES and Skia, the device's log, what the builder asks of the Java layer, what Android hands the app from outside, the
 //!   crash reporter's Rust half, the network's threads, and every door only FFI opens, in that one file.
 
@@ -46,6 +46,8 @@ mod handed;
 mod log;
 #[cfg(target_os = "android")]
 mod platform;
+#[cfg(target_os = "android")]
+mod reader;
 #[cfg(target_os = "android")]
 pub mod remote_keys;
 #[cfg(target_os = "android")]

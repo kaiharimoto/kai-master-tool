@@ -14,7 +14,7 @@ use rquickjs::prelude::Rest;
 use rquickjs::{Ctx, Function, Value};
 
 use crate::data::Reader;
-use crate::door::{Door, Host, start, text};
+use crate::door::{ASKED_BYTES, Door, Host, start};
 use crate::engine::{Budget, Ended, Limits, PRELUDE, STACK, Stop, evaluate, shut_in};
 
 /// `JsRuntime.GRACE`: how long after its time a run is waited for before it is given up on.
@@ -136,7 +136,7 @@ pub fn run(limits: Limits, script: Script<'_>, host: &Host, ears: &Ears) -> Ran 
         let door = Door::new(host, world_api::Limits::default(), &[], &watched, move |line| says.say(line));
         let sources = [(name.as_str(), code.as_str())];
         let came = shut_in(&watched, &sources, |ctx| {
-            open(ctx, &door, move |words| hears.say(words))?;
+            open(ctx, &door, ASKED_BYTES, move |words| hears.say(words))?;
             let mut reader = Reader::new(ctx)?;
             let last: Value = evaluate(ctx, &code, &name)?;
             // What was promised is done before the last value is read.
@@ -198,15 +198,25 @@ pub(crate) fn millis(of: Duration) -> u64 {
     u64::try_from(of.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// The prelude, over the door and `print`, and nothing else a script could reach the computer by.
-pub(crate) fn open<'js>(ctx: &Ctx<'js>, door: &Door, print: impl Fn(&str) + 'js) -> Result<(), Ended> {
+/// The prelude, over the door and `print`, and nothing else a script could reach the computer by. Of one `print` no more than
+/// `most` bytes are copied out of the engine, whose own memory is bounded and the app's is not.
+pub(crate) fn open<'js>(ctx: &Ctx<'js>, door: &Door, most: usize, print: impl Fn(&str) + 'js) -> Result<(), Ended> {
     let globals = ctx.globals();
     // A clock beside `Date`, finer than it.
     globals.remove("performance")?;
     globals.set("__ygo", door.function(ctx)?)?;
     let say = move |words: Rest<Value<'js>>| -> rquickjs::Result<()> {
-        let words: Vec<String> = words.0.iter().map(text).collect::<rquickjs::Result<_>>()?;
-        print(&words.join(" "));
+        let mut said = String::new();
+        for (i, word) in words.0.iter().enumerate() {
+            if i > 0 {
+                said.push(' ');
+            }
+            if said.len() >= most {
+                break;
+            }
+            said.push_str(&start(word, most - said.len())?);
+        }
+        print(&said);
         Ok(())
     };
     globals.set("__print", Function::new(ctx.clone(), say)?)?;

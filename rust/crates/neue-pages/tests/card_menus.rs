@@ -173,7 +173,7 @@ fn a_copy_added_stands_beside_the_one_it_was_added_from() {
 }
 
 #[test]
-fn a_side_deck_card_moves_home_and_what_is_not_here_says_so() {
+fn a_side_deck_card_moves_home_and_begins_a_group() {
     let mut w = over(DESK);
     let id = w.hands.app.builder.deck.main[0];
     w.hands.app.builder.deck.side = vec![id];
@@ -189,6 +189,7 @@ fn a_side_deck_card_moves_home_and_what_is_not_here_says_so() {
     opened(&mut w);
     let groups = w.hands.app.builder.groups.clone();
     w.click("viewer:do:group-new");
-    assert!(w.mentions("New group from this card"), "{:?}", w.said());
-    assert_eq!(w.hands.app.builder.groups, groups);
+    let draft = w.hands.app.builder.draft.as_ref().expect("a group begun");
+    assert_eq!((draft.selection.len(), draft.editing.is_none()), (1, true));
+    assert_eq!(w.hands.app.builder.groups, groups, "nothing is kept until it is saved");
 }

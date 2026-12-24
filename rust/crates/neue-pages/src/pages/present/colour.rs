@@ -41,9 +41,9 @@ struct Colours {
 
 /// Opens it under what asked, at `at`; `none` offers no colour at all.
 pub(super) fn open(app: &mut App, at: (f32, f32), (value, none): (Option<String>, bool), theme: Theme, dye: Dye) {
-    let [_, r, g, b] = argb(value.as_deref(), &theme).to_be_bytes();
+    let [_, r, g, b] = argb(value.as_deref(), &theme).to_be_bytes().map(i32::from);
     let at = (at.0.round() as i32, at.1.round() as i32 + 2);
-    app.open_dialog(Colours { at, theme, none, value, hsb: hsb::of_colour(r, g, b), hue: None, writing: None, dye });
+    app.open_dialog(Colours { at, theme, none, value, hsb: hsb::from_rgb(r, g, b), hue: None, writing: None, dye });
 }
 
 /// A colour's own, or black.
@@ -73,7 +73,8 @@ impl Colours {
             (self.hsb[1], self.hsb[2]) = (across, 1.0 - (y / (TALL.0 * density)).clamp(0.0, 1.0));
         }
         let [hue, saturation, brightness] = self.hsb;
-        let rgb = slide_color::to_hex(i64::from(hsb::colour_of(hue, saturation, brightness)));
+        let [red, green, blue] = hsb::to_rgb(hue, saturation, brightness);
+        let rgb = slide_color::to_hex(i64::from(u32::from_be_bytes([0xFF, red, green, blue])));
         self.pick(app, Some(rgb));
     }
 

@@ -156,9 +156,9 @@ class ShootoutReading internal constructor(private val s: Shootouts, private val
         s.scope.launch {
             val (oldGuide, oldLedger) = saying { withContext(Dispatchers.IO) {
                 // Both read before either is written; one that cannot be read is not an empty one (B523).
-                val guide = files.known(guidePath)
-                val ledger = files.known(ledgerPath)
-                val doc = files.memory(MemoryKind.GUIDE, deck, s.deckName)
+                val guide = files.readToChange(guidePath)
+                val ledger = files.readToChange(ledgerPath)
+                val doc = files.memoryToChange(MemoryKind.GUIDE, deck, s.deckName)
                 val kept = doc.entries.filterNot { ShootoutWriteUp.isOurs(it, b.opponentName) }
                 val next = doc.copy(entries = kept + chosen.map { it.text })
                 files.write(guidePath, next.render())
@@ -172,8 +172,8 @@ class ShootoutReading internal constructor(private val s: Shootouts, private val
                 s.scope.launch {
                     saying {
                         withContext(Dispatchers.IO) {
-                            files.known(guidePath)
-                            files.known(ledgerPath)
+                            files.readToChange(guidePath)
+                            files.readToChange(ledgerPath)
                             files.putBack(guidePath, oldGuide)
                             files.putBack(ledgerPath, oldLedger)
                         }

@@ -11,7 +11,7 @@ use super::app::App;
 use super::field::Field;
 use super::menu::Row;
 use super::palette::Command;
-use crate::desk::{Input, Outcome};
+use crate::desk::{Ask, Input, Outcome};
 
 /// The pages, in the index's order (`Page`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -354,6 +354,18 @@ pub trait Page {
 
     /// What its field that has the keys says; none while none has them, and its unmodified keys are then its own.
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
+        None
+    }
+
+    /// What its own keys stand on while the window's are on nothing, by the name of its press or what its hands know it by: the
+    /// arrows on the duel's table.
+    fn stands(&self, _app: &App) -> Option<String> {
+        None
+    }
+
+    /// What a screen reader asked of something its hands know as `name`, answered by what it is and not by where it is drawn;
+    /// none to have it pressed where it stands.
+    fn asked(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _name: &str, _ask: Ask) -> Option<Outcome> {
         None
     }
 

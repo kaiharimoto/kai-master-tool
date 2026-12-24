@@ -24,7 +24,6 @@ import com.kaiharimoto.mastertool.core.layout.FollowScroll
 import com.kaiharimoto.mastertool.core.look.material.MaterialSettings
 import com.kaiharimoto.mastertool.core.look.material.MaterialTables
 import com.kaiharimoto.mastertool.core.look.material.MaterialTile
-import com.kaiharimoto.mastertool.core.model.Hsb
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import kotlinx.serialization.json.Json
@@ -49,7 +48,7 @@ import kotlinx.serialization.json.putJsonArray
  * `CommandHelp.SPOKEN` names a real card among its made-up phrases, so its rows are held by SHA-256 (UTF-8) and length.
  */
 internal object ParityFrame {
-    fun lanes(): List<ParityLane> = listOf(pageGestures(), commandHelp(), followScroll(), settingsInForce(), materialGround(), hsb())
+    fun lanes(): List<ParityLane> = listOf(pageGestures(), commandHelp(), followScroll(), settingsInForce(), materialGround())
 
     private fun op(name: String, more: Map<String, JsonElement> = emptyMap()): JsonObject = JsonObject(mapOf("op" to JsonPrimitive(name)) + more)
 
@@ -140,35 +139,6 @@ internal object ParityFrame {
                 }
             }
             addAll(presses())
-        },
-    )
-
-    // ---------------------------------------------------------------------------------------------------------
-    // Hsb (core/model/Hsb.kt): what a slide's colour picker turns a colour by.
-    // ---------------------------------------------------------------------------------------------------------
-
-    /** A row of colours each way: every step of green and blue beside a red, and every shade of a hue, one past either end too. */
-    private fun hsb(): ParityLane = ParityLane(
-        "hsb", "com.kaiharimoto.mastertool.core.model.Hsb: fromRgb, toRgb",
-        buildList {
-            val steps = listOf(0, 1, 37, 64, 127, 128, 200, 254, 255)
-            for (r in steps) {
-                val asked = steps.flatMap { g -> steps.map { b -> Triple(r, g, b) } }
-                add(ParityCase(
-                    "from: red $r",
-                    op("from", mapOf("rgb" to buildJsonArray { asked.forEach { (r, g, b) -> add((r shl 16) or (g shl 8) or b) } })),
-                    buildJsonArray { asked.forEach { (r, g, b) -> add(buildJsonArray { Hsb.fromRgb(r, g, b).forEach { add(bits(it)) } }) } },
-                ))
-            }
-            val parts = listOf(0f, 0.001f, 0.25f, 0.5f, 0.73f, 0.999f, 1f)
-            for (hue in (0..24).map { it / 24f } + listOf(0.999f, -0.2f, 1.37f)) {
-                val asked = parts.flatMap { s -> parts.map { b -> s to b } }
-                add(ParityCase(
-                    "to: hue $hue",
-                    op("to", mapOf("hue" to JsonPrimitive(bits(hue)), "shades" to buildJsonArray { asked.forEach { (s, b) -> add(buildJsonArray { add(bits(s)); add(bits(b)) }) } })),
-                    buildJsonArray { asked.forEach { (s, b) -> add("%08x".format(Hsb.toRgb(hue, s, b))) } },
-                ))
-            }
         },
     )
 

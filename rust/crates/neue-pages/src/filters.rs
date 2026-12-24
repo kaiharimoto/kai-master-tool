@@ -20,6 +20,7 @@ use neue_kit::press::Press;
 use crate::desk::Input;
 use crate::inspector::attribute_words;
 use crate::parts::{self, Writing, Wrote};
+use crate::shell::Field;
 
 /// The most ATK, DEF or points a range left open reaches (`MAX_STAT`).
 const MOST: i32 = 99_999;
@@ -89,6 +90,11 @@ impl Filling {
     /// The field that has the keys says this; none while none has them.
     pub(crate) fn field(&self) -> Option<&str> {
         self.writing.as_ref().map(|w| w.field.text())
+    }
+
+    /// Hands the field that has the keys to `change` (`Dialog::edits`).
+    pub(crate) fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     /// The keys taken from it.

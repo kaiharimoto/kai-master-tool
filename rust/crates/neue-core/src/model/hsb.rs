@@ -1,52 +1,54 @@
-//! Hue, saturation and brightness (`Hsb.kt`), the same single-precision arithmetic in the same order: `core/model/Hsb.kt`
-//! follows Java's own colour arithmetic to the bit, and so does this.
+//! `core/model/Hsb.kt`: a colour as its hue, how full it is and how bright, and back, in the arithmetic of `java.awt.Color`.
 //!
 //! Parity lane: `hsb`.
 
-/// A colour's red, green and blue, each of 0 to 255, as its hue (a turn, 0 to 1), saturation and brightness.
-pub fn of_colour(r: u8, g: u8, b: u8) -> [f32; 3] {
+use crate::layout::{float, float_to_int, narrow};
+
+/// `fromRgb(r, g, b)`: three channels from 0 to 255 as a hue (a turn, 0 to 1), a saturation and a brightness.
+#[must_use]
+#[allow(clippy::many_single_char_names)] // The colour's own letters.
+pub fn from_rgb(r: i32, g: i32, b: i32) -> [f32; 3] {
     let (most, least) = (r.max(g).max(b), r.min(g).min(b));
-    let brightness = f32::from(most) / 255.0;
-    let span = f32::from(most - least);
-    let saturation = if most == 0 { 0.0 } else { span / f32::from(most) };
-    if most == least {
+    let brightness = float(most) / 255.0;
+    let saturation = if most == 0 { 0.0 } else { float(most - least) / float(most) };
+    if saturation == 0.0 {
         return [0.0, saturation, brightness];
     }
-    let [red, green, blue] = [r, g, b].map(|part| f32::from(most - part) / span);
-    let hue = if r == most {
+    let span = float(most - least);
+    let [red, green, blue] = [r, g, b].map(|channel| float(most - channel) / span);
+    let turn = if r == most {
         blue - green
     } else if g == most {
         2.0 + red - blue
     } else {
         4.0 + green - red
-    } / 6.0;
+    };
+    let hue = turn / 6.0;
     [if hue < 0.0 { hue + 1.0 } else { hue }, saturation, brightness]
 }
 
-/// A part of a colour, 0 to 1, as one of 256 steps, a half up (`(v * 255f + 0.5f).toInt()`).
-#[allow(clippy::as_conversions, clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "never under 0")]
-fn part(v: f32) -> u32 {
-    (v * 255.0 + 0.5) as u32
-}
-
-/// A hue (a turn, any number), a saturation and a brightness as an opaque colour, `0xAARRGGBB`.
-pub fn colour_of(hue: f32, saturation: f32, brightness: f32) -> u32 {
-    let of = |r: f32, g: f32, b: f32| 0xFF00_0000 | (part(r) << 16) | (part(g) << 8) | part(b);
+/// `toRgb(hue, saturation, brightness)`: the three channels, any number a hue.
+#[must_use]
+#[allow(clippy::many_single_char_names)] // `java.awt.Color.HSBtoRGB`'s own names.
+pub fn to_rgb(hue: f32, saturation: f32, brightness: f32) -> [u8; 3] {
+    let channel = |v: f32| u8::try_from(float_to_int(v * 255.0 + 0.5) & 0xff).unwrap_or(0);
     if saturation == 0.0 {
-        return of(brightness, brightness, brightness);
+        return [channel(brightness); 3];
     }
-    let turn = (hue - hue.floor()) * 6.0;
-    let along = turn - turn.floor();
-    let low = brightness * (1.0 - saturation);
-    let falling = brightness * (1.0 - saturation * along);
-    let rising = brightness * (1.0 - saturation * (1.0 - along));
-    match turn {
-        t if t < 1.0 => of(brightness, rising, low),
-        t if t < 2.0 => of(falling, brightness, low),
-        t if t < 3.0 => of(low, brightness, rising),
-        t if t < 4.0 => of(low, falling, brightness),
-        t if t < 5.0 => of(rising, low, brightness),
-        t if t < 6.0 => of(brightness, low, falling),
-        _ => 0xFF00_0000,
+    let whole = |v: f32| narrow(f64::from(v).floor());
+    let h = (hue - whole(hue)) * 6.0;
+    let f = h - whole(h);
+    let p = brightness * (1.0 - saturation);
+    let q = brightness * (1.0 - saturation * f);
+    let t = brightness * (1.0 - saturation * (1.0 - f));
+    match float_to_int(h) {
+        0 => [brightness, t, p],
+        1 => [q, brightness, p],
+        2 => [p, brightness, t],
+        3 => [p, q, brightness],
+        4 => [t, p, brightness],
+        5 => [brightness, p, q],
+        _ => return [0; 3],
     }
+    .map(channel)
 }

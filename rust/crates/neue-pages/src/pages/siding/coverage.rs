@@ -177,7 +177,7 @@ fn candidates(sheet: &Sheet<'_>, c: &SideCoverage) -> Option<Node> {
         return None;
     }
     let kit = sheet.kit;
-    let mut lines = vec![kit.label("Moved against most of the field", false)];
+    let mut lines = vec![kit.section("Moved against most of the field")];
     let name = |id: CardId| sheet.card_name(id);
     let ways = [("Out", "Side", &c.out_against_most), ("In", "Main", &c.in_against_most)];
     for (way, deck, moved) in ways {

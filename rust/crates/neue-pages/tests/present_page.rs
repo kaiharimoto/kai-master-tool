@@ -825,8 +825,8 @@ fn the_line_of_hues_turns_the_hue_alone_and_is_held_wherever_the_hand_goes() {
     window.click(&ink);
     let colour = |window: &Window| {
         let hex = element(window, "t").paras[0].runs[0].style.color.clone().expect("a colour");
-        let level = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).expect("a level");
-        neue_core::model::hsb::of_colour(level(1), level(3), level(5))
+        let level = |at: usize| i32::from_str_radix(&hex[at..at + 2], 16).expect("a level");
+        neue_core::model::hsb::from_rgb(level(1), level(3), level(5))
     };
     let r = window.hands.page.press_at("grip:colour").expect("the shades");
     let before = colour(&window);

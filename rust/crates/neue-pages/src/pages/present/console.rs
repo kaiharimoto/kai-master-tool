@@ -256,6 +256,7 @@ fn read_from_afar(kit: &Kit, said: &str, size: f32, quiet: bool) -> Node {
         density: kit.density * kit.letters(size) / size,
         raster: kit.raster,
         text: said.to_string(),
+        spans: Vec::new(),
         align: TextAlign::Left,
         max_lines: None,
         composing: None,

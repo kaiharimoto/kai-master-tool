@@ -250,7 +250,7 @@ mod tests {
         let (name, bytes, _) = written(Kind::Png, &[0, 2]);
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("a zip");
         assert_eq!((name.as_str(), zip.len()), ("A B  talk  slides.zip", 2));
-        assert_eq!(zip.by_index(1).expect("the second").name(), "slide 02.png");
+        assert_eq!(zip.by_index(1).expect("the second").name().expect("its name"), "slide 02.png");
         assert!(SlideFile::new(Kind::Pdf, &talk(), 1).finish().is_err());
     }
 

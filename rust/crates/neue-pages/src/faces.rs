@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use neue_core::deck::card_marks::CornerMark;
+use neue_core::layout::art_frame::ArtFrame;
 use neue_core::model::card::Card;
 use neue_core::model::deck::DeckSection;
 use neue_kit::kit::{Kit, Role};
@@ -17,10 +18,12 @@ use skia_safe::canvas::SrcRectConstraint;
 use skia_safe::textlayout::TextAlign;
 use skia_safe::{
     AlphaType, ColorType, CubicResampler, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, PaintStyle,
-    SamplingOptions, surfaces,
+    SamplingOptions, images, surfaces,
 };
 
 use crate::decode;
+use crate::foil::{self, Mask, Shine, Style};
+use crate::light::{Foil, Key, Lights};
 
 /// The width of the full-size original (`ORIGINAL_WIDTH`).
 const ORIGINAL_WIDTH: i32 = 813;
@@ -68,6 +71,8 @@ pub enum Slot {
     Gallery(i32),
     /// The companion's one card, shown to the other player.
     Reader,
+    /// The card shown full screen.
+    Shown,
     /// A deck's cover in the library's list, by passcode.
     Cover(i32),
     /// A card of the cover picker, by passcode.
@@ -96,11 +101,15 @@ pub enum Slot {
     Found(i32),
     /// That card.
     Read,
+    /// A card of an answer of Ai's, by passcode.
+    Answered(i32),
     /// A card on a board of the World's: its place there, and its passcode.
     Pinned(usize, i32),
     /// A card of the duel's table, by the number it has there; below nought, a card read beside it.
     Table(i32),
-    /// The same on a row of what a line typed at the table comes to.
+    /// The same face down, or whose face is not to be seen.
+    Back(i32),
+    /// A card on a row of what a line typed at the table comes to.
     Said(i32),
 }
 
@@ -146,12 +155,16 @@ pub struct Faces {
     /// When each picture kept was last drawn, by [`Faces::settle`]'s count.
     seen: HashMap<i32, u64>,
     settled: u64,
+    /// How the cards that shine do (`LocalCardFoil`, `LocalNameStyle`), and the light on them.
+    shine: Cell<Shine>,
+    lights: Rc<Lights>,
 }
 
 /// The boxes one window draws its cards in, and the cards it has on screen.
 #[derive(Default)]
 pub(crate) struct Boxes {
     reach: RefCell<Vec<(Slot, i32, Option<Shows>)>>,
+    lights: Rc<Lights>,
 }
 
 /// The decode a box shows: the passcode and the width it was asked for, and the bitmap.
@@ -171,6 +184,21 @@ pub fn decode(passcode: i32, encoded: &[u8]) -> Result<Image, String> {
     image.make_raster_image(None, None).ok_or_else(|| format!("the picture of {passcode} has no pixels"))
 }
 
+/// `picture` drawn whole in the middle of its box, as large as it fits (`ContentScale.Fit`).
+pub(crate) fn whole_in(picture: &Image) -> Modifier {
+    let picture = picture.clone();
+    Modifier::Draw(Painter(Rc::new(move |canvas, at| {
+        let (wide, tall) = (picture.width().max(1) as f32, picture.height().max(1) as f32);
+        let times = (at.width as f32 / wide).min(at.height as f32 / tall);
+        let (width, height) = (wide * times, tall * times);
+        let left = at.x as f32 + (at.width as f32 - width) / 2.0;
+        let top = at.y as f32 + (at.height as f32 - height) / 2.0;
+        let dst = skia_safe::Rect::from_xywh(left, top, width, height);
+        let linear = SamplingOptions::new(FilterMode::Linear, MipmapMode::None);
+        canvas.draw_image_rect_with_sampling_options(&picture, None, dst, linear, &Paint::default());
+    })))
+}
+
 impl Faces {
     /// No pictures.
     pub fn new() -> Self {
@@ -180,6 +208,7 @@ impl Faces {
     /// This window's boxes put away in `other`, and the other window's in their place.
     pub(crate) fn swap_boxes(&mut self, other: &mut Boxes) {
         self.reach.swap(&other.reach);
+        std::mem::swap(&mut self.lights, &mut other.lights);
         std::mem::swap(&mut self.on, &mut self.beside);
     }
 
@@ -199,6 +228,7 @@ impl Faces {
     pub fn put(&mut self, passcode: i32, image: Image) {
         self.failed.remove(&passcode);
         self.decodes.get_mut().remove(&passcode);
+        self.lights.forget(passcode);
         Self::forget_shown(self.reach.get_mut(), |p| p == passcode);
         self.seen.insert(passcode, self.settled);
         self.originals.insert(passcode, image);
@@ -319,9 +349,25 @@ impl Faces {
         self.originals.contains_key(&passcode)
     }
 
+    /// How the cards that shine do from now on, as the settings say.
+    pub fn shine(&self, shine: Shine) {
+        self.shine.set(shine);
+    }
+
+    /// The light on the cards.
+    pub fn lights(&self) -> &Lights {
+        &self.lights
+    }
+
+    /// The same, for what is painted later.
+    pub(crate) fn shared_lights(&self) -> Rc<Lights> {
+        self.lights.clone()
+    }
+
     /// A new frame drawn: what the frames before made is in Coil's memory cache now.
     pub fn frame(&self) {
         self.frame.set(self.frame.get() + 1);
+        self.lights.laid_out();
     }
 
     /// The decodes the boxes show of the pictures `gone` names, let go.
@@ -495,6 +541,7 @@ impl Corner {
 
 /// What a face shows besides its picture.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // What a face shows, each read alone.
 pub struct Shown {
     /// What stands in its top left corner.
     pub corner: Option<Corner>,
@@ -508,64 +555,228 @@ pub struct Shown {
     pub selected: bool,
     /// Whether the pointer is over it: ringed in ink inside its edge, unless it is selected.
     pub hovered: bool,
+    /// Whether it wears the foil the settings chose; a small mark of a deck wears none.
+    pub shines: bool,
+}
+
+/// A card's picture as a face draws it: the decode, and how it is scaled.
+#[derive(Clone)]
+struct Print {
+    picture: Image,
+    sampling: SamplingOptions,
+}
+
+impl Print {
+    /// `card`'s in `slot`, for a face `width` pixels wide; none while there is none.
+    fn of(faces: &Faces, slot: Slot, card: &Card, width: i32) -> Option<Self> {
+        let small = faces.decoded(slot, faces.drawn_in(slot, card), width);
+        // The card shown alone is drawn from its whole original once it is here, as smoothly as Compose draws it
+        // (`FilterQuality.High`); every other from its small render, at Compose's default, `FilterQuality.Low`: bilinear,
+        // no mipmaps.
+        let whole = match slot {
+            Slot::Reader | Slot::Shown => faces.decoded_whole(faces.drawn_in(slot, card), width),
+            // Drawn wider than the small render: the original is asked for.
+            Slot::Viewer | Slot::Read if width > decode::SMALL_WIDTH => {
+                let own = faces.drawn_in(slot, card);
+                faces.large.set(Some(own).filter(|own| *own >= 0));
+                faces.decoded_whole(own, width)
+            }
+            _ => None,
+        };
+        let sampling = if whole.is_some() {
+            SamplingOptions::from(CubicResampler::mitchell())
+        } else {
+            SamplingOptions::new(FilterMode::Linear, MipmapMode::None)
+        };
+        Some(Print { picture: whole.or(small)?, sampling })
+    }
+
+    /// Fitted over `bounds`.
+    fn draw(&self, canvas: &skia_safe::Canvas, bounds: Rect) {
+        let (width, height) = (self.picture.width(), self.picture.height());
+        let (x, y, w, h) = decode::fitted((width, height), (bounds.width, bounds.height));
+        let src = skia_safe::Rect::from_iwh(width, height);
+        let dst = skia_safe::Rect::from_xywh((bounds.x + x) as f32, (bounds.y + y) as f32, w as f32, h as f32);
+        let mut paint = Paint::default();
+        paint.set_anti_alias(true);
+        let from = Some((&src, SrcRectConstraint::Strict));
+        canvas.draw_image_rect_with_sampling_options(&self.picture, from, dst, self.sampling, &paint);
+    }
+}
+
+/// The faint ink behind a card's picture. Compose's paint is anti-aliased: the same pixels on the grid, and soft edges where
+/// a raised card's layer scales them off it.
+fn grounded(canvas: &skia_safe::Canvas, bounds: Rect, ground: skia_safe::Color) {
+    let mut paint = Paint::default();
+    paint.set_anti_alias(true);
+    paint.set_color(ground);
+    canvas.draw_rect(skia_rect(bounds), &paint);
+}
+
+/// What `draw` draws inside the card's `clipToBounds()`, which Compose clips anti-aliased too: a raised card's edge is the
+/// two coverages together.
+fn within(canvas: &skia_safe::Canvas, bounds: Rect, draw: impl FnOnce()) {
+    canvas.save();
+    canvas.clip_rect(skia_rect(bounds), skia_safe::ClipOp::Intersect, true);
+    draw();
+    canvas.restore();
 }
 
 /// `card`'s picture in `slot`, for a face `width` pixels wide: the faint ink behind it and the picture fitted over it, or
 /// the faint ink alone while there is none.
 pub(crate) fn picture(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32) -> Painter {
-    let small = faces.decoded(slot, faces.drawn_in(slot, card), width);
-    // The card shown alone is drawn from its whole original once it is here, as smoothly as Compose draws it
-    // (`FilterQuality.High`); every other from its small render, at Compose's default, `FilterQuality.Low`: bilinear, no
-    // mipmaps.
-    let whole = match slot {
-        Slot::Reader => faces.decoded_whole(card.id.0, width),
-        // Drawn wider than the small render: the original is asked for.
-        Slot::Viewer | Slot::Read if width > decode::SMALL_WIDTH => {
-            let own = faces.drawn_in(slot, card);
-            faces.large.set(Some(own).filter(|own| *own >= 0));
-            faces.decoded_whole(own, width)
-        }
-        _ => None,
-    };
-    let sampling = if whole.is_some() {
-        SamplingOptions::from(CubicResampler::mitchell())
-    } else {
-        SamplingOptions::new(FilterMode::Linear, MipmapMode::None)
-    };
-    let picture = whole.or(small);
+    let print = Print::of(faces, slot, card, width);
     let ground = kit.colors.ink06;
     Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
-        // Compose's paint is anti-aliased: the same pixels on the grid, and soft edges where a raised card's layer
-        // scales them off it.
-        let mut paint = Paint::default();
-        paint.set_anti_alias(true);
-        paint.set_color(ground);
-        canvas.draw_rect(skia_rect(bounds), &paint);
-        if let Some(picture) = &picture {
-            let (x, y, w, h) = decode::fitted((picture.width(), picture.height()), (bounds.width, bounds.height));
-            let src = skia_safe::Rect::from_iwh(picture.width(), picture.height());
-            let dst = skia_safe::Rect::from_xywh((bounds.x + x) as f32, (bounds.y + y) as f32, w as f32, h as f32);
-            let mut drawn = Paint::default();
-            drawn.set_anti_alias(true);
-            // Inside the card's `clipToBounds()`, which Compose clips anti-aliased too: a raised card's edge is the two
-            // coverages together.
-            canvas.save();
-            canvas.clip_rect(skia_rect(bounds), skia_safe::ClipOp::Intersect, true);
-            canvas.draw_image_rect_with_sampling_options(
-                picture,
-                Some((&src, SrcRectConstraint::Strict)),
-                dst,
-                sampling,
-                &drawn,
-            );
-            canvas.restore();
+        grounded(canvas, bounds, ground);
+        if let Some(print) = &print {
+            within(canvas, bounds, || print.draw(canvas, bounds));
         }
+    }))
+}
+
+/// A picture that wears foil, as it is painted: whose it is, how it shines, and the light on it.
+struct Foiled {
+    lights: Rc<Lights>,
+    slot: Slot,
+    shine: Shine,
+    /// Whether the light on it glides (a face's holographic foil, `FollowLight`) or is where the pointer is.
+    eased: bool,
+    frame: Option<ArtFrame>,
+    name: Option<Rc<Mask>>,
+    /// The faint ink behind it; a card's back has none.
+    ground: Option<skia_safe::Color>,
+    /// The picture under it, by its number; none while there is none, and then nothing shines.
+    picture: Option<u32>,
+}
+
+impl Foiled {
+    /// The card over `bounds`: `print` and the foil on it, under the light on it now. One whose light stands still is kept as
+    /// it came out, pixel for pixel, and is only put down again; on a screen's own processor there is nothing to save by it.
+    fn draw(&self, canvas: &skia_safe::Canvas, bounds: Rect, print: impl Fn(&skia_safe::Canvas, Rect)) {
+        let place = skia_rect(bounds);
+        let mut seen = canvas.local_clip_bounds().unwrap_or_default();
+        if !seen.intersect(place) {
+            seen = skia_safe::Rect::default();
+        }
+        let matrix = canvas.local_to_device_as_3x3();
+        self.lights.painted(self.slot, place, seen, &matrix);
+        let ground = || self.ground.into_iter().for_each(|ground| grounded(canvas, bounds, ground));
+        let Some(picture) = self.picture else { return ground() };
+        let (light, still) = self.lights.on(self.slot, self.eased);
+        let size = (bounds.width, bounds.height);
+        let key = Key {
+            picture,
+            ground: self.ground,
+            size,
+            light: light.map(|(x, y)| (x.to_bits(), y.to_bits())),
+            shine: self.shine,
+        };
+        // One in a layer that scales or turns it is drawn in that layer.
+        let square = still && matrix.is_translate() && canvas.peek_pixels().is_some();
+        if let Some(image) = square.then(|| self.lights.kept(self.slot, &key)).flatten() {
+            canvas.draw_image(&image, (place.left, place.top), None);
+            return;
+        }
+        ground();
+        within(canvas, bounds, || {
+            print(canvas, bounds);
+            canvas.translate((place.left, place.top));
+            let named = (self.shine, self.name.as_deref());
+            let stamp = |canvas: &skia_safe::Canvas| {
+                foil::stamp(canvas, (size.0 as f32, size.1 as f32), light, self.frame.as_ref(), named);
+            };
+            // A graphics processor shades a deck of them in no time.
+            let deck = matches!(self.slot, Slot::Deck(..));
+            let turn =
+                if deck && canvas.peek_pixels().is_some() { self.lights.afloat(self.slot, &key) } else { Foil::Here };
+            let sheet = match turn {
+                Foil::Here => None,
+                Foil::Kept(sheet) => Some(sheet),
+                Foil::Anew => surfaces::raster_n32_premul(size).map(|mut surface| {
+                    stamp(surface.canvas());
+                    let sheet = surface.image_snapshot();
+                    self.lights.shaded(self.slot, sheet.clone());
+                    sheet
+                }),
+            };
+            match sheet {
+                Some(sheet) => {
+                    let smooth = SamplingOptions::from(FilterMode::Linear);
+                    canvas.draw_image_with_sampling_options(&sheet, (0.0, 0.0), smooth, None);
+                }
+                None => stamp(canvas),
+            }
+        });
+        if square && seen == place {
+            let at = matrix.map_origin();
+            let info = ImageInfo::new(size, ColorType::N32, AlphaType::Premul, None);
+            let row = info.min_row_bytes();
+            let mut pixels = vec![0; info.compute_byte_size(row)];
+            if canvas.read_pixels(&info, &mut pixels, row, (bounds.x + at.x as i32, bounds.y + at.y as i32))
+                && let Some(image) = images::raster_from_data(&info, Data::new_copy(&pixels), row)
+            {
+                self.lights.keep(self.slot, key, image);
+            }
+        }
+    }
+}
+
+/// [`picture`] with the foil on it and its name stamped, under the light on it as it is painted.
+fn foiled(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32) -> Painter {
+    let print = Print::of(faces, slot, card, width);
+    let shine = faces.shine.get();
+    let name = print.as_ref().filter(|_| shine.stamps()).and_then(|print| {
+        let picture = &print.picture;
+        let read = || Mask::read(picture, &card.frame_type);
+        faces.lights.mask(faces.drawn_in(slot, card), picture.width(), read)
+    });
+    let foil = Foiled {
+        lights: faces.lights.clone(),
+        slot,
+        shine,
+        eased: shine.style == Style::Holo,
+        frame: ArtFrame::of(&card.frame_type),
+        name,
+        ground: Some(kit.colors.ink06),
+        picture: print.as_ref().map(|print| print.picture.unique_id()),
+    };
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+        foil.draw(canvas, bounds, |canvas, bounds| {
+            if let Some(print) = &print {
+                print.draw(canvas, bounds);
+            }
+        });
+    }))
+}
+
+/// The back of the card `uid` of a table (`ClassicCardBack`), its outer border in the faces' foil: a back has no art frame.
+pub(crate) fn back(faces: &Faces, uid: i32) -> Painter {
+    let shine = faces.shine.get();
+    if shine.style == Style::Off {
+        return crate::card_back::back(1.0);
+    }
+    let slot = Slot::Back(uid);
+    let foil = Foiled {
+        lights: faces.lights.clone(),
+        slot,
+        shine,
+        eased: false,
+        frame: None,
+        name: None,
+        ground: None,
+        picture: Some(0),
+    };
+    let Painter(print) = crate::card_back::back(1.0);
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+        foil.draw(canvas, bounds, |canvas, bounds| print(canvas, bounds));
     }))
 }
 
 /// `card`'s face in `slot` as a node `width` × `height` pixels, read as the card's name.
 pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, height: i32, shown: Shown) -> Node {
-    let draw = picture(kit, faces, slot, card, width);
+    let shines = shown.shines && faces.shine.get().style != Style::Off;
+    let draw = if shines { foiled(kit, faces, slot, card, width) } else { picture(kit, faces, slot, card, width) };
     let drawn = faces.drawn_in(slot, card);
     let failed = !faces.has(drawn) && faces.failed(drawn);
     let mut marks = Vec::new();
@@ -665,7 +876,8 @@ pub(crate) fn count_mark(kit: &Kit, words: &str, turned: bool) -> Node {
 /// turned over; at least `least` dp either way, 3 dp either side of its words.
 fn block(kit: &Kit, words: &str, turned: bool, least: f32) -> Node {
     let (paper, ink) = (kit.colors.paper, kit.colors.ink);
-    let edge = kit.px(1.0);
+    // A border is never thinner than it was asked for.
+    let edge = kit.density.ceil();
     let ground = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let mut paint = Paint::default();
         paint.set_color(if turned { ink } else { paper });
@@ -674,12 +886,12 @@ fn block(kit: &Kit, words: &str, turned: bool, least: f32) -> Node {
             return;
         }
         // `border(1.dp, ink)`: a stroke its own width wide, inside the box's edge.
-        let half = edge as f32 / 2.0;
+        let half = edge / 2.0;
         let mut line = Paint::default();
         line.set_color(ink);
         line.set_anti_alias(true);
         line.set_style(PaintStyle::Stroke);
-        line.set_stroke_width(edge as f32);
+        line.set_stroke_width(edge);
         let r = skia_rect(bounds);
         canvas.draw_rect(skia_safe::Rect::new(r.left + half, r.top + half, r.right - half, r.bottom - half), &line);
     }));
