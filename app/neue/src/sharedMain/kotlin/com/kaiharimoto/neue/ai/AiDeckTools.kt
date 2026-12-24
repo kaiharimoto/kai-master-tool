@@ -947,7 +947,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         } else emptyMap()
         operatorSetting(changed)?.let { return fail(it) }
         // Never onto a connection that may do more than the one this run is on (H.4): only the person lifts a ceiling.
-        if (key == "ai.active") next.ai.connection?.let { to -> ToolTiers.switchRefusal(ai.runConnection ?: ai.prefs.connection, to) }?.let { return fail(it) }
+        if (key == "ai.active") next.ai.connection?.let { to -> ToolTiers.switchRefusal((ai.runConnection ?: ai.prefs.connection)?.heldNow(ai.prefs), to) }?.let { return fail(it) }
         // A new name goes through the rename, so the voice file follows it too (1.0.46).
         if (key == "ai.name") {
             ai.rename(next.ai.name)

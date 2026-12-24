@@ -73,6 +73,7 @@ import com.kaiharimoto.mastertool.core.model.CardIdentity
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.model.Format
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.search.CardFilter
 import com.kaiharimoto.mastertool.core.search.CardSort
@@ -351,15 +352,19 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // Judged per call where the reach depends on what is asked (the red team, 2026-10): a Python run reaches outside too,
         // a deck imported is a change too, an app of the World deleted is Deleting — the strictest tier winning.
         // An agent on a route's connection is judged on the stricter of that connection's ceiling and its run's (O.3c's review).
-        val runOn = ai.runConnection ?: ai.prefs.connection
-        val agentOn = (agent ?: currentCoroutineContext()[CrewRun])?.connection
-        val on = when {
-            agentOn == null -> runOn
-            runOn == null -> agentOn
-            else -> runOn.copy(ceiling = runOn.ceiling.with(agentOn.ceiling))
+        // Each is read with its limit as it is now too, so one the person lowers while a run goes on holds from then.
+        val agentBegan = (agent ?: currentCoroutineContext()[CrewRun])?.connection
+        fun on(): AiConnection? {
+            val runOn = (ai.runConnection ?: ai.prefs.connection)?.heldNow(ai.prefs)
+            val agentOn = agentBegan?.heldNow(ai.prefs)
+            return when {
+                agentOn == null -> runOn
+                runOn == null -> agentOn
+                else -> runOn.copy(ceiling = runOn.ceiling.with(agentOn.ceiling))
+            }
         }
         val deletes = ToolTiers.deletes(spec, i)
-        fun person(): String = if (study == null) ToolTiers.policyFor(spec, i, ai.prefs, on) else if (deletes && !ai.prefs.alwaysAllow) TierPrefs.ASK else TierPrefs.ALLOW
+        fun person(): String = if (study == null) ToolTiers.policyFor(spec, i, ai.prefs, on()) else if (deletes && !ai.prefs.alwaysAllow) TierPrefs.ASK else TierPrefs.ALLOW
         // A crew the person started runs under its profile (O.2): stricter than the person's settings, never looser. A study
         // running as a crew's task is clamped by that crew's profile too — the study's own rule is no exemption from it
         // (the review of O.2b's plan, D); the panel's own course study, outside any crew, keeps its rule as it was.
@@ -371,7 +376,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             studyCrew != null -> ai.crews.profileOf(studyCrew.crew)
             else -> null
         }
-        fun policy(): String = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person()) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on)) } } ?: person()
+        fun policy(): String = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person()) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on())) } } ?: person()
         val policy = policy()
         // Nothing from outside the app (IMPROVEMENTS #74): a crew started so reads nothing that brings outside words in — the
         // course's kept pages and replays too, which no tier names.
@@ -393,10 +398,10 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             return ReviewTargets.outsideRefusal(spec.name, withContext(Dispatchers.IO) { ai.crews.reviews.outsideOf(crew, by?.task ?: CrewEntry.ROOT) })
         }
         outsideRefusal()?.let { return fail(it) }
-        if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
+        if (policy == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on(), i))
         // A schedule shows its own whole card every time (O.2c): never a second, shorter one before it.
         if (policy == TierPrefs.ASK && spec.name !in ScheduleTools.names) {
-            val (title, detail) = if (deletes) consequence(spec, i) else asking(spec, i, ToolTiers.asking(spec, i, ai.prefs, on))
+            val (title, detail) = if (deletes) consequence(spec, i) else asking(spec, i, ToolTiers.asking(spec, i, ai.prefs, on()))
             val still = stillAbout(spec, i)
             // An agent never takes the panel's one card (O.1's review): under its crew's profile it waits in the Questions tray,
             // assumes no, or tells the agent that started it (O.2b). A yes comes from the person alone, never an agent's word.
@@ -408,13 +413,13 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
                 return fail(ToolTiers.DENIED)
             }
             // The answer is to what was asked: judged again on the settings as they are now, and on what was in view then.
-            if (policy() == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
+            if (policy() == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on(), i))
             if (!still()) return fail(MOVED_ON)
         }
         // A dated check that would read the lists again reaches outside for that alone: judged so, and where it may not, or the
         // person says no, it reads the lists kept here and says so.
         val kept = banTools.wouldRead(spec.name, i) && !(study != null && studyCrew == null) && run {
-            val outside = ToolTiers.policy(ToolTier.OUTWARD, ai.prefs, on).let { p -> profile?.let { TierCeiling.stricter(p, it.policy(ToolTier.OUTWARD, ai.prefs, on)) } ?: p }
+            val outside = ToolTiers.policy(ToolTier.OUTWARD, ai.prefs, on()).let { p -> profile?.let { TierCeiling.stricter(p, it.policy(ToolTier.OUTWARD, ai.prefs, on())) } ?: p }
             when (outside) {
                 TierPrefs.ALLOW -> false
                 TierPrefs.ASK -> {
@@ -588,11 +593,23 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     private suspend fun stillAbout(spec: ToolSpec, i: JsonObject): suspend () -> Boolean {
         val (about, id, name) = Triple(scopeTargets(spec.name, i), state.deckId, state.deckName)
         val open = spec.name == "run_action" || about?.contains("deck:" + id.orEmpty()) == true
+        val was = place(spec.name, about)
         return {
             val now = scopeTargets(spec.name, i)
-            if (id == null && open) state.deckName == name && (now == about || now == listOf("deck:" + state.deckId.orEmpty()))
+            if (place(spec.name, about) != was) false
+            else if (id == null && open) state.deckName == name && (now == about || now == listOf("deck:" + state.deckId.orEmpty()))
             else now == about && (spec.name != "run_action" || state.deckId == id)
         }
+    }
+
+    /** The world, presentation or duel that is open, for a call that works in whichever is ([ScopeTargets] names the area alone). */
+    private fun place(tool: String, about: List<String>?): List<String?> {
+        fun on(area: String) = tool == "run_action" || (about?.contains(area) == true && tool != "world_new")
+        return listOf(
+            if (on(ScopeTargets.WORLD) && h.worldStarted) h.world.open?.id else null,
+            if (on(ScopeTargets.PRESENT) && h.presentStarted) h.present.open?.id else null,
+            if (on(ScopeTargets.DUEL) && h.duelStarted) h.duel.game?.header?.id else null,
+        )
     }
 
     /** The deck a change is about, by name, for the card that asks: the call names none and it is the open one, or it names it. */
@@ -733,6 +750,13 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
 
     private companion object {
         /** What Ai is told when another deck or web came into view while the person was asked: their yes was to the one before. */
-        const val MOVED_ON = "Another deck or web was opened while the person was asked, so this was not done: look at what is open now, and ask again if it is still wanted."
+        const val MOVED_ON = "Another deck, web, world, presentation or duel was opened while the person was asked, so this was not done: look at what is open now, and ask again if it is still wanted."
     }
 }
+
+/**
+ * This connection with its limit no looser than the one the person has set on it by now ([prefs]): a run judges by the
+ * connection it began on, and a limit lowered since holds for the rest of it. One no longer kept stays as it was.
+ */
+internal fun AiConnection.heldNow(prefs: AiPrefs): AiConnection =
+    prefs.connections.firstOrNull { it.id == id }?.let { copy(ceiling = ceiling.with(it.ceiling)) } ?: this
