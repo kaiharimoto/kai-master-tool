@@ -34,6 +34,7 @@ use neue_pages::banlists::{Banlists, Fetch};
 use neue_pages::builder::Form;
 use neue_pages::library::{self, day};
 use neue_pages::prep::Prep;
+use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
@@ -188,6 +189,9 @@ impl Law for NoLaw {
 struct Same {
     ids: Vec<String>,
     today: String,
+    /// What a presentation, a slide and what is on it are called: a letter and eight more, as many a word is, so known by their
+    /// files.
+    own: std::collections::HashSet<String>,
     /// The days near today, by what each is said as; none for a scene whose days are its own.
     near: Vec<(String, String)>,
 }
@@ -253,13 +257,28 @@ fn today(text: &str) -> String {
 }
 
 impl Same {
+    /// Every id the presentations kept in `state` hold.
+    fn knows(&mut self, state: &BTreeMap<String, String>) {
+        for text in state.iter().filter(|(key, _)| key.starts_with("file present/")).map(|(_, text)| text) {
+            for (at, key) in ["\"id\":", "\"group\":"].iter().flat_map(|key| text.match_indices(key)) {
+                let Some(id) = text[at + key.len()..].trim_start().strip_prefix('"').and_then(|t| t.get(..10)) else {
+                    continue;
+                };
+                if id.ends_with('"') && owned(&id[..9]) {
+                    self.own.insert(id[..9].to_string());
+                }
+            }
+        }
+    }
+
     fn text(&mut self, raw: &str) -> String {
         let mut out = String::new();
         let mut rest = raw;
         let mut before = ' ';
         while let Some(c) = rest.chars().next() {
             let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-            let made = if word(before) { None } else { made(rest) };
+            let own = rest.get(..9).is_some_and(|id| self.own.contains(id)).then_some((9, false));
+            let made = if word(before) { None } else { made(rest).or(own) };
             if let Some((len, moment)) = made
                 && !rest[len..].starts_with(word)
             {
@@ -303,6 +322,12 @@ fn took(text: &str) -> String {
         out = said;
     }
     out
+}
+
+/// Whether `id` is made as a presentation's are.
+fn owned(id: &str) -> bool {
+    let small = |b: u8| b.is_ascii_digit() || b.is_ascii_lowercase();
+    id.len() == 9 && id.starts_with(|c: char| c.is_ascii_lowercase()) && id.bytes().all(small)
 }
 
 /// How long the made id or moment is that `text` begins with, and whether it is a moment.
@@ -419,6 +444,10 @@ fn state(w: &mut Window) -> BTreeMap<String, String> {
     // Which World is open is kept by its page in Kotlin, which is not there.
     for (key, value) in ai_settings::flatten(app.settings()).into_iter().filter(|(key, _)| key != "world") {
         out.insert(format!("setting {key}"), json::to_text(&value));
+    }
+    if let Some((present, open)) = app.held::<Presentations>().and_then(|p| Some((p, p.open()?))) {
+        let (slide, undo) = (present.slide().map_or("null", |s| &s.id), present.steps().0.unwrap_or("null"));
+        out.insert("present".into(), format!("{} | {slide} | {undo}", open.id));
     }
     out.insert("webs".into(), app.with(|webs: &mut Webs, _| encoded(webs.library())));
     out.insert("prep".into(), app.with(|prep: &mut Prep, _| encoded(prep.doc())));
@@ -739,6 +768,11 @@ fn called(w: &mut Window, call: &Value, raw: &str, same: &mut Same, before: &mut
     };
     assert_eq!(says.next(), None, "it did not ask");
     w.settled();
+    // A presentation is written a while after its last edit.
+    if text(call, "tool").starts_with("present_") {
+        w.hands.app.with(|present: &mut Presentations, _| present.flush_now());
+    }
+    same.knows(&state(w));
     let mut line = serde_json::Map::new();
     line.insert("tool".into(), call["tool"].clone());
     for key in ["by", "input", "says"] {
@@ -819,9 +853,14 @@ fn held(name: &str) {
         if name == "training" {
             neue_pages::mapper::training::train_over(&mut w.hands.app, Arc::new(NoPython));
         }
-        let mut same =
-            Same { ids: Vec::new(), today: day(library::now()), near: if near_it { near() } else { Vec::new() } };
+        let mut same = Same {
+            ids: Vec::new(),
+            own: Default::default(),
+            today: day(library::now()),
+            near: if near_it { near() } else { Vec::new() },
+        };
         let mut before = state(&mut w);
+        same.knows(&before);
         for (n, call) in scene["calls"].as_array().expect("calls").iter().enumerate() {
             web.lock().expect("whole").clear();
             let raw = inputs.next().expect("a line a call");
@@ -983,6 +1022,11 @@ fn the_matches() {
 }
 
 /// `AiEffects.kt`: the library read, scripts written in a World and checked, cards offered and targets named.
+#[test]
+fn the_presentations() {
+    held("present");
+}
+
 #[test]
 fn the_effects() {
     held("effects");

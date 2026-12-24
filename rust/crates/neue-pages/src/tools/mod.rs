@@ -35,6 +35,7 @@ mod past;
 mod policy;
 mod predict;
 mod prep;
+mod present;
 mod roles;
 mod rulings;
 mod seminars;
@@ -505,6 +506,7 @@ impl Held for Host {
             Box::new(world::WorldTools),
             Box::new(mapper::MapperTools),
             Box::new(matches::MatchTools),
+            Box::new(present::PresentTools),
             Box::new(training::TrainingTools),
             Box::new(effects::EffectsTools),
             Box::new(seminars::Seminars),

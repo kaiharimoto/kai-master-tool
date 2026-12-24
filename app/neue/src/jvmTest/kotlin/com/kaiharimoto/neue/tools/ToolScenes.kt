@@ -168,10 +168,16 @@ private fun element(v: Any?): JsonElement = when (v) {
 /** The texts of one scene made the same on every run and every machine. */
 private class Said(private val whole: File?, private val near: Boolean) {
     private val ids = LinkedHashMap<String, String>()
+    /** What a presentation, a slide and what is on it are called: a letter and eight more, as many a word is, so known by their files. */
+    private val own = HashSet<String>()
+
+    fun knows(state: Map<String, String>) =
+        state.filterKeys { it.startsWith("file present/") }.values.forEach { text -> OWNED.findAll(text).forEach { own += it.groupValues[1] } }
+
     private val today = LocalDate.now(ZoneOffset.UTC).toString()
 
     fun text(raw: String): String {
-        val named = MADE.replace(raw) { m -> ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
+        val named = MADE.replace(raw) { m -> if (OWN.matches(m.value) && m.value !in own && !m.value.startsWith("wm")) m.value else ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
         return MOMENT.replace(MAPPED.replace(TOOK.replace(named, "$1<n>"), "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
     }
 
@@ -185,7 +191,9 @@ private class Said(private val whole: File?, private val near: Boolean) {
     }
 
     private companion object {
-        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|(?:[cdr]|ai)1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,}|wm[0-9a-z]{7}a*|b\d{1,2}-[0-9a-z]{4}|m[0-9a-z]{7}(?=\.log\b)|fxr-[0-9a-z]{8})\b""")
+        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|(?:[cdr]|ai)1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,}|wm[0-9a-z]{7}a*|b\d{1,2}-[0-9a-z]{4}|m[0-9a-z]{7}(?=\.log\b)|fxr-[0-9a-z]{8}|[a-z][0-9a-z]{8})\b""")
+        val OWN = Regex("[a-z][0-9a-z]{8}")
+        val OWNED = Regex("\"(?:id|group)\": *\"([a-z][0-9a-z]{8})\"")
         /** How long a run in a World took. */
         val TOOK = Regex("""(\bin |"ms":)\d+(?= ms\b|[,}])""")
         /** And how long the Mapper did. */
@@ -227,6 +235,8 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
         preferences.savePrep(scene.prep)
         preferences.saveNeue(scene.settings)
     })
+    // A picture that is not here is asked of the art's service, and waited for.
+    if (scene.calls.any { it.tool.startsWith("present_") }) h.art.enable(false)
     val said = Said(whole, scene.near)
     try {
         return runBlocking {
@@ -275,13 +285,17 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
             scene.settings.world.open?.let { open -> settle { h.world.open?.id == open } }
             // At rest before the first call: the deck's groups come a moment after the deck.
             var before = settled(h, emptyMap())
+            said.knows(before)
             val calls = scene.calls.map { call ->
                 val questions = ArrayList<JsonElement>()
                 asked.clear()
                 val result = answered(h, call, questions)
                 // The duel in play is written a moment after its last move: written now, and never into the next scene.
                 if (call.tool.startsWith("duel_")) withContext(Dispatchers.Main) { h.duel.takeUnsaved()?.let { h.duel.saveNow(it) } }
+                // A presentation is written a while after its last edit.
+                if (call.tool.startsWith("present_")) withContext(Dispatchers.Main) { h.present.flushNow() }
                 val after = settled(h, before)
+                said.knows(after)
                 val line = buildJsonObject {
                     put("tool", call.tool)
                     if (call.by != By.Panel) put("by", by(call.by))
@@ -424,6 +438,7 @@ private suspend fun state(h: NeueHolders): Map<String, String> {
         out["searchEffects"] = b.searchEffects.toString()
         // Which World is open is kept by its page, which is not here.
         AiSettings.flatten(h.neue.prefs).filterKeys { it != "world" }.forEach { (k, v) -> out["setting $k"] = v.toString() }
+        if (h.presentStarted) h.present.open?.let { out["present"] = "${it.id} | ${h.present.slideId} | ${h.present.history.undoLabel}" }
         out["webs"] = json.encodeToString(WebLibrary.serializer(), h.webs.library)
         out["prep"] = json.encodeToString(PrepDoc.serializer(), h.prep.doc)
     }

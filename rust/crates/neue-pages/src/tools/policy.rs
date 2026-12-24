@@ -28,6 +28,7 @@ use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
 use super::{Answer, Caller, Host, Step, Within, banlist, world};
 use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
+use crate::present::holder::Presentations;
 use crate::shell::{App, PageId};
 use crate::webs::Webs;
 use crate::world::Worlds;
@@ -71,7 +72,7 @@ struct About {
     targets: Option<Vec<String>>,
     deck: Option<String>,
     name: String,
-    place: [Option<String>; 2],
+    place: [Option<String>; 3],
 }
 
 /// A call, with what the policy found of it.
@@ -459,8 +460,12 @@ impl Host {
         };
         let world = app.held::<Worlds>().and_then(|w| Some(w.open.as_ref()?.id.clone()));
         let duel = app.held::<Duels>().and_then(|d| Some(d.game.as_ref()?.header.id.clone()));
-        // A presentation is open once Present is here (R7.12).
-        let place = [world.filter(|_| on(scope_targets::WORLD)), duel.filter(|_| on(scope_targets::DUEL))];
+        let shown = app.held::<Presentations>().and_then(|p| Some(p.open()?.id.clone()));
+        let place = [
+            world.filter(|_| on(scope_targets::WORLD)),
+            duel.filter(|_| on(scope_targets::DUEL)),
+            shown.filter(|_| on(scope_targets::PRESENT)),
+        ];
         About { targets, deck: app.builder.deck_id.clone(), name: app.builder.name.clone(), place }
     }
 
@@ -571,7 +576,7 @@ impl Host {
         // taints what is written after it.
         let read = if outside || taint::reads_outside(name) {
             Some(Read::Outside(taint::source(name, &j.input)))
-        } else if matches!(name, "agent_wait" | "agent_inbox" | "consult") {
+        } else if matches!(name, "agent_wait" | "agent_inbox" | "consult" | "delegate") {
             Some(Read::Reports)
         } else {
             None
@@ -708,7 +713,7 @@ pub(super) fn held_now(on: &AiConnection, prefs: &AiPrefs) -> AiConnection {
     now.map_or_else(|| on.clone(), |now| limited(on.clone(), &now.ceiling))
 }
 
-/// `scope()`: the memory scope now: the open deck's, its web's, or the web on show.
+/// `scope()`: the memory scope now: the open deck's, its web's, or the web on show; on Present, the deck the open talk is of.
 pub(super) fn scope(app: &mut App) -> Option<MemoryScope> {
     let page = app.page();
     // On Prep, the web in view is the event's field.
@@ -717,10 +722,16 @@ pub(super) fn scope(app: &mut App) -> Option<MemoryScope> {
     } else {
         None
     };
+    let open = app.held::<Presentations>().filter(|_| page == PageId::Present).and_then(Presentations::open);
+    let told = open.and_then(|p| p.deck.as_ref()).and_then(|deck| Some((deck.deck_id.clone()?, deck.name.clone())));
     app.with(|webs: &mut Webs, app| {
         let web = field.or_else(|| webs.selected().map(|w| w.id.clone()));
         let builder = &app.builder;
-        memory_scope::of(page_name(page), builder.deck_id.as_deref(), &builder.name, web.as_deref(), webs.library())
+        let (deck, name) = match &told {
+            Some((deck, name)) => (Some(deck.as_str()), name.as_str()),
+            None => (builder.deck_id.as_deref(), builder.name.as_str()),
+        };
+        memory_scope::of(page_name(page), deck, name, web.as_deref(), webs.library())
     })
 }
 

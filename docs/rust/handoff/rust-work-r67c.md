@@ -37,7 +37,7 @@
 | Training (`tools/training.rs`), on `Training`, with `TrainTools.tuned` in the core | done |
 | Effects and the goldfish's targets (`tools/effects.rs`), over `effects/compile.rs` and `effects/writing.rs`: scripts compiled again when they change, the library in every World at `lib/effects/` | done, but the session that writes (`Effects::begin`, `ended`): whoever joins the run calls them, and keeps `Talk::spent` |
 | The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (`duel_ladder`, `value_propose`: Test scores', on rust-work/r713) |
-| Present (`AiPresent`) | next: its holder is here now |
+| Present (`tools/present.rs`), on its real holder: a talk read, edited in one step of Undo, made of a deck, its guide or an outline, and a slide shown as a picture to a model that sees over an API | done |
 | The World (`tools/world.rs`): its state, files, windows, a script written and run, its tools, `run_instrument` | done, but `world_app`, and the live apps and what they threw in `world_state` (R7.6c) |
 | What Ai learned (`AiLearn`): the playbook, its lines followed on the engine, courses as a reference, replays | done; a Heavy Swarm unit's drafts wait for campaigns |
 | The brain (`tools/brains.rs`, `tools/measure.rs`) | done; on the desk `brain_check` is a task of the conversation's crew, and here it runs by itself until the crews come (R6.7d) |
@@ -61,7 +61,8 @@
   `outside` says that a program printed it. A yes is judged again on what is so when it comes (`At::Yes`, `still_about`).
 - For `world_app` (R7.6c): the marking and the reading of marks are in `world::before` and `world::reads_outside`, which the policy asks
   whoever answers the tool. The effects' folder is mounted (`Worlds::mounts`), so it is refused as shared.
-- For Present: `Host::about` must be given the presentation that is open, as it has the world and the duel.
+- A print that is not here stays missing from a profile Ai makes, as from the dialog's: Kotlin asks the art's service for it first and waits up to twelve seconds.
+- An outline that is no JSON of one is said in this app's reader's words, not in Kotlin's library's (`tests/present_tools.rs`).
 - `world_open`, a script run and a file written are answered once Ai's window stands there, as Kotlin's wait for it.
 - `Law` is what Claude at the desk is held to (`OperatorDeckLaw`, `DecisionLaw`): given with the operator (R6.8b), so an
   `Operator` caller cannot be made without one.
@@ -91,6 +92,8 @@
   does: the deck's rounds are read by those alone. The port reads them first.
 - A crew's budget of one card left is said as "allows 1 more card' effects" (`FxAsks.goProfile`); the port says the same.
 - `duel_combo` reads a `seat` that its schema refuses.
+- `present_edit`, given an operation with no action after others, did none of them and said that they were done. Mended in both.
+- An outline read from a file refused a page's partner or a point's card that is not in the list as missing, though the library has it: the port's alone (`service::named`). Mended.
 - `SideCoverage` keeps candidates in a `HashMap` by card and turn: an enum's hash is new at each launch, so those that tie come in
   another order each time (`side_coverage`, the Siding page).
 - `compact` says that the start will be summed up even where nothing can: a plan's own app, no conversation, no connection.
@@ -124,7 +127,7 @@ and `fixtures/tools/**` for the Rust jobs.
 compile. 7,248 of 8,494 are caught; 865 change nothing any scene sees and 381 are never reached. What is left is mostly words
 for an error of the disk's, limits one off, defaults the schema fills, and places that answer the same. Over the World's file: 343 of 400.
 
-**Ran**: `ToolsFixtureTest` (21 groups, 2,984 calls) and the port over it; `tools_law` (12), `tools_crews` (41), `tools_pins`;
+**Ran**: `ToolsFixtureTest` (22 groups, 3,149 calls) and the port over it; `tools_law` (12), `tools_crews` (41), `tools_pins`;
 `player-pages`' 12 wrong ports, all caught; every parity fixture written again and the same but that lane.
 The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on them for the desk and for Android; `xtask deps`; `ulp.sh player-pages`.
 `neue-core`'s `a_very_long_line_is_gone_over_once` (the lead's) misses its three seconds here, built with no optimising: 4.8.

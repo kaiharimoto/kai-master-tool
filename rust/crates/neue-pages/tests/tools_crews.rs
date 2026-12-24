@@ -327,9 +327,11 @@ fn what_was_read_is_written_down() {
         let said = u.call(name, "{}", by(agent(asks, "conv")));
         assert_eq!((said.is_error, u.told()), (false, vec!["conv/t1 read Reports".to_string()]), "{}", said.content);
     }
-    let said = u.panel("consult", r#"{"question":"x"}"#);
-    assert!(!said.is_error, "{}", said.content);
-    assert_eq!(u.told(), ["conv/root read Reports"]);
+    for (name, input) in [("consult", r#"{"question":"x"}"#), ("delegate", r#"{"task":"x"}"#)] {
+        let said = u.panel(name, input);
+        assert!(!said.is_error, "{}", said.content);
+        assert_eq!(u.told(), ["conv/root read Reports"], "{name}");
+    }
     u.panel("playbook_search", "{}");
     assert_eq!(u.told(), ["conv/root read Knowledge"]);
     u.call("web_search", r#"{"query":"x"}"#, by(agent(role("scout"), "conv")));
