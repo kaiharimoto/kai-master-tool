@@ -43,6 +43,8 @@ object DuelSelection {
                 PileKind.HAND -> DuelVerb.HAND
                 PileKind.GY -> DuelVerb.GRAVE
                 PileKind.BANISHED -> DuelVerb.BANISH
+                // A Deck's card is revealed or attached by effects that never look at it first.
+                PileKind.DECK -> return away - DuelVerb.TARGET + setOf(DuelVerb.REVEAL, DuelVerb.ATTACH)
                 else -> DuelVerb.TARGET
             }
             is Place.Under -> setOf(DuelVerb.DETACH, DuelVerb.HAND, DuelVerb.BANISH, DuelVerb.DECK_TOP)

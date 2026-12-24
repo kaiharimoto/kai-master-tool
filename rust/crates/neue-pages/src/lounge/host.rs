@@ -335,7 +335,9 @@ impl LoungeHost {
                 self.act(session, &LoungeAsk::Create { by, room_id, name: w.name });
             }
             LoungeWire::Enter(w) => drop(self.act(session, &LoungeAsk::Enter { by, room: w.room })),
-            LoungeWire::Sit(w) => drop(self.act(session, &LoungeAsk::Sit { by, seat: w.seat, now: around.now })),
+            LoungeWire::Sit(w) => {
+                self.act(session, &LoungeAsk::Sit { by, seat: w.seat, now: around.now, room: w.room });
+            }
             LoungeWire::Stand => drop(self.act(session, &LoungeAsk::Stand { by })),
             LoungeWire::Ready(w) => self.ready(session, &me, &w.deck, around),
             LoungeWire::Swap(w) => {
@@ -413,6 +415,8 @@ impl LoungeHost {
         if back.is_none() && !self.room_for_another() {
             return self.send(session, refused("The Lounge keeps no more guests. Ask kai to let someone go."));
         }
+        // A seat whose time ran out this moment is let go before anyone is back in it.
+        self.change(&LoungeAsk::Tick { now: around.now });
         if !self.act(session, &LoungeAsk::Join { id: id.clone(), nick, host: false }) {
             return;
         }

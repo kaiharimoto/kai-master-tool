@@ -165,6 +165,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "for a player's time to run out, until the match is over; and between two moves or two tries, until Stop",
     ),
     ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
+    (
+        "neue-pages/src/pages/duel/saves.rs",
+        1,
+        "for the duel's last move to be in its file as the app closes, five seconds at the longest",
+    ),
     ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
     (
         "neue-pages/src/pages/duel/store.rs",
@@ -293,6 +298,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/lounge/center.rs", 2, "a friend said something, or the rooms' clock went on"),
     ("wake(", "neue-pages/src/pages/duel/ear.rs", 1, "a command that nobody will hear is said on the next look"),
     ("wake(", "neue-pages/src/pages/duel/net.rs", 3, "the other player's table said something"),
+    ("wake(", "neue-pages/src/pages/duel/saves.rs", 2, "the duel in play could not be kept"),
     (
         "wake(",
         "neue-pages/src/present/takes.rs",

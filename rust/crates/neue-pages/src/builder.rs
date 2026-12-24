@@ -713,7 +713,10 @@ impl BuilderState {
         let found = &mut *self.found.borrow_mut();
         let heard = found.hear();
         if found.answer().is_some() {
-            found.away(self.question(), SEARCH_PAUSE, waker);
+            let question = self.question();
+            // Only a letter waits for the next one (`runSearch(immediate)`): a facet, the scope and the rules are asked at once.
+            let typed = found.asked().is_some_and(|asked| asked.query != question.query);
+            found.away(question, if typed { SEARCH_PAUSE } else { Duration::ZERO }, waker);
         }
         heard
     }

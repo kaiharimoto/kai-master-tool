@@ -1516,6 +1516,11 @@ const NAMED_AS: &[(&str, &str)] = &[
 const THROUGH: &[(&str, &str, &str)] = &[
     // What of the data folder Android lends to its Files app.
     ("operator/operator_files.rs", "keys", "`operator_files::refusal` ends by it, which operator-files asks"),
+    // The Lounge's seats.
+    ("duel/lounge/rooms.rs", "SEEN", "lounge-rules has whoever saw both hands of a duel refused with it"),
+    ("duel/lounge/rooms.rs", "EMPTY", "said in the lobby; lounge_pins holds Kotlin's words"),
+    ("duel/verbs.rs", "UNSEEN", "the page refuses a verb with it; duel_pins holds Kotlin's words"),
+    ("duel/verbs.rs", "known", "field_zone and drop::intent ask it of a card the library may not have"),
     // R6.7c, the numbers a round of training is asked for with.
     ("ai/train_tools.rs", "tuned", "`train_run` reads what Ai asks for by it, in the tools' fixture `training.json`"),
     // R7.8c, what the pages ask of a crew's words and of a picture's bytes.
@@ -2536,9 +2541,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "damaged",
         "neue-host's tests of faults damage a library in two places, and hold one that is busy or newer",
     ),
-    ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
-    ("store/lib.rs", "print", "the same tests change the library elsewhere while its drive is away"),
-    ("store/lib.rs", "others", "the same tests, where another program wrote to it"),
     ("store/lib.rs", "set_aside", "neue-host's tests of faults open a damaged library, whose file is kept to the byte"),
     ("store/lib.rs", "again", "neue-host's tests of a drive take the library's folder away and put it back"),
     ("store/lib.rs", "gone", "the same tests, which ask it before the library is looked for"),
@@ -3674,7 +3676,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
     // releases the preview asks after, the backups its window makes and restores, the library it opens on, the keys Ai's setup
-    // keeps, a guide's artwork, and what Ai is told at the duel's table.
+    // keeps, a guide's artwork, what Ai is told at the duel's table, and what the table says of a card nobody was shown.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
@@ -3688,6 +3690,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "ai/crews/block.rs"),
         ("neue-pages/src", "tools/training.rs"),
         ("neue-pages/src", "pages/duel/at_table.rs"),
+        ("neue-pages/src", "pages/duel/duels.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

@@ -64,6 +64,7 @@ pub mod replays;
 pub mod reviews;
 pub(crate) use reviews::version_of;
 pub(crate) mod room;
+mod saves;
 mod scene;
 pub mod search_seat;
 mod seat_dialog;
@@ -247,6 +248,7 @@ impl Duel {
             duels.poke_the_search(app, false);
         }
         duels.mind_the_voice();
+        duels.hear_the_saves();
         // One note, since a note takes the place of the one before it: what the files had to say waits for the last of them.
         let mut words: Vec<String> = Vec::new();
         if !duels.effects.reading() {

@@ -11,6 +11,34 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-verbs",
         file: VERBS,
+        from: "field_zone(Some(card), catalog).filter(|_| named.kind == ZoneKind::Field)",
+        to: "field_zone(Some(card), catalog).filter(|_| false)",
+        what: "a monster put in the Field Zone by naming it",
+    },
+    Mutant {
+        lane: "duel-verbs",
+        file: VERBS,
+        from: "(monster && known(card, catalog))",
+        to: "(monster)",
+        what: "a Field Spell the library does not know yet kept out of its zone",
+    },
+    Mutant {
+        lane: "duel-verbs",
+        file: VERBS,
+        from: "if shown { default_verb(s, seat, uid, catalog) } else { DuelVerb::Target }",
+        to: "default_verb(s, seat, uid, catalog)",
+        what: "a hidden card told by what a right-click does",
+    },
+    Mutant {
+        lane: "duel-verbs",
+        file: VERBS,
+        from: "    if shown {\n        return offered(s, seat, uid, catalog, shortcuts);\n    }\n",
+        to: "    if shown || uid >= 0 {\n        return offered(s, seat, uid, catalog, shortcuts);\n    }\n",
+        what: "a hidden card told by its verbs",
+    },
+    Mutant {
+        lane: "duel-verbs",
+        file: VERBS,
         from: "} else if (s.solo || s.active == seat) && can_attack(s, seat, uid) {",
         to: "} else if monster_zone(p.kind) && card.face_up() && s.phase == DuelPhase::Battle {",
         what: "a Defense Position monster attacking by a right-click",
@@ -121,6 +149,20 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a passcode the pool lacks asked again and again",
     },
     // ---- duel-selection
+    Mutant {
+        lane: "duel-selection",
+        file: SELECTION,
+        from: "            if p.kind == PileKind::Deck {\n",
+        to: "            if p.kind == PileKind::Extra {\n",
+        what: "a Deck's top card neither revealed nor attached",
+    },
+    Mutant {
+        lane: "duel-selection",
+        file: "crates/neue-core/src/duel/seats.rs",
+        from: "if at.kind == PileKind::Deck && viewers.contains(&at.seat)",
+        to: "if at.kind == PileKind::Deck && !viewers.is_empty()",
+        what: "the other's Deck played as one's own",
+    },
     Mutant {
         lane: "duel-selection",
         file: SELECTION,
