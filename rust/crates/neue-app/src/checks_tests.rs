@@ -230,3 +230,22 @@ fn a_correction_at_the_table_moves_nothing_and_a_cue_is_not_checked() {
     assert_eq!(talk.turns.last().expect("a turn").text(), PUT_RIGHT);
     room.until("the log to say it", |room| reads(room).contains(SAID).then_some(()));
 }
+
+/// Everything forgotten lets a check go at once: nothing says it is still at it, and what it would have found is kept nowhere.
+#[test]
+fn forgetting_everything_lets_a_check_go() {
+    let gate = Arc::new(AtomicBool::new(false));
+    let (mut room, asked) = chat(held_back(&gate, WRONG));
+    room.says("Can it attack?");
+    room.until("a check", |room| checking(room).then_some(()));
+    hands::ask_to_forget(&mut room.host.app);
+    // Opened by no press of the window's, so it is told to draw.
+    room.host.invalidate();
+    press(&mut room, "ai:forget:everything");
+    assert!(!checking(&room));
+    gate.store(true, Ordering::Release);
+    thread::sleep(Duration::from_millis(100));
+    room.host.dispatch(Input::Tick);
+    assert!(room.talk().is_none() && count(&asked, corrects) == 0);
+    assert!(room.root.files("ai/sessions").unwrap_or_default().is_empty());
+}
