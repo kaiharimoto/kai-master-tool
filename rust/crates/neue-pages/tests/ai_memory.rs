@@ -193,6 +193,8 @@ fn a_very_large_file_is_edited_a_page_of_entries_at_a_time_and_read_whole() {
     assert_eq!(get(&w, "MEMORY.md"), format!("# Notes\n\n{kept}- the last page\n"));
     // Turned back, what was typed on the page left is kept first, and once it is saved the field has the keys no longer.
     w.typed("never");
+    w.settled();
+    assert_eq!(w.why_not("ai:memory:save").as_deref(), Some("Nothing changed"));
     press(&mut w, "ai:memory:text");
     w.hands.dispatch(Input::Query("- the last page, mended\n"));
     press(&mut w, "ai:memory:before");

@@ -23,6 +23,8 @@
 - **Held to Kotlin**: 860 lines of its source are pinned (`neue-lanes/tests/ai_setup_pins.rs`), and `AiDirectoryTest` is here by its names
   (`tests/ai_directory.rs`) but for its last test, whose narrow head the panel's own pictures hold. `AiPermissionsTest` is of the app's tools and waits for them.
 - **The PDFs are Kotlin's**, every page line for line (`tests/ai_papers.rs`), but for the card pictures, which Kotlin's studio had no network to fetch.
+- **Mistakes planted**: 216 over the slice's files. What got through has tests now, but for six that change only how strong a word is drawn, or nothing
+  a person meets: `setup.rs` 313 and 327, `setup/draw.rs` 596, `memory.rs` 364, `trust.rs` 211, and `video_key.rs` 80.
 - **Merged**: `rust-work/r713` at `07c30ead2`, with its seminars, harness lab and the desk a phone sees.
 - **Decided here.** A saved key is not shown in the field again, where Kotlin fills it in. A setup put away forgets the key typed. A connection whose key
   cannot be kept is not made, and one whose key will not come out is not forgotten, unless the keys are lost for good. "Open folder" opens the
@@ -97,3 +99,17 @@ press it and by the studio's pictures.
 - **Found in Kotlin.** Deleting a group forgets the order the others stand in when Fitted. Deleting the group seen alone leaves every
   card faint until Esc. A deleted group's Undo takes back whatever was edited last; ours only the deletion.
 - **Left for later**: undo by two and three fingers in deep zen, and the small tap a phone gives as a card snaps.
+
+### R7.8d: Ai's setup, settings and dialogs
+
+A cloud worker ported how Ai is connected, what it is allowed, and the dialogs over what it keeps.
+
+- **What it holds.** The setup, over the window the first time and in the panel after; Connections, Permissions, the name, the brain's switches and Usage in
+  Settings; the brain, its files edited by hand; a deck's notes, the profile and their PDFs; Test scores read; the key for videos; voice's dialog.
+- **How it was checked.** 860 lines of Kotlin's source pinned. `AiDirectoryTest` by name. 28 of the studio's pictures matched, and both PDFs, every page line for
+  line. Tests press each control as a window does. Small mistakes planted over every file of it, and tests written for what got through.
+- **Differences from Kotlin.** A saved key is never put back in a field, and removing one is a word of its own. A connection whose key cannot be kept is
+  not made. When a device has lost what its keys were shut with, the setup says so and starts them anew on the person's press alone.
+- **Found by the comparison.** The brain's document stood 8 dp too high, its rows were too narrow, and a key card was a pixel short.
+- **Left for later**: what needs the app's tools (the interview about you, asking Test scores' questions, `AiPermissionsTest`, the videos' box in the
+  conversation), Sleep, talk mode, and Android's own store for keys.

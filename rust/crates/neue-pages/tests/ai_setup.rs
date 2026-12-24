@@ -391,6 +391,7 @@ fn on_a_phone_a_plan_waits_for_a_computer_and_localhost_is_not_one() {
     s.press("Ollama");
     s.write(4, "http://localhost:11434/v1");
     assert!(s.w.mentions("localhost here is this phone, not your computer."));
+    assert!(s.w.mentions("Use the computer's address, like http://1"), "one of the network's: {:?}", s.w.said());
     // Everything of a step can be come to: it scrolls, and nothing is wider than the phone.
     for (press, at) in s.w.hands.page.presses() {
         assert!(at[0] >= -1.0 && at[2] <= 1081.0, "{} is off the side: {at:?}", press.name);
@@ -569,22 +570,48 @@ fn the_key_for_videos_is_tried_kept_and_never_seen_again() {
 
 #[test]
 fn what_it_can_do_is_shown_once_it_is_connected_and_not_when_its_key_cannot_be_kept() {
-    let mut s = Setup::desk();
-    s.to(BY_KEY, "OpenAI");
-    s.write(2, KEY);
-    s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
-    s.press("Try the key");
-    s.until("Choose a model");
-    s.press("Next");
-    s.press("Next");
-    s.on("Ready");
-    s.w.hands.app.with(|ai: &mut AiState, _| ai.reaches(Arc::new(Fake::default()), None));
-    s.press("What can you do?");
-    assert!(!s.w.has("ai:demo:skip") && s.w.mentions("nowhere to keep a key"), "{:?}", s.w.said());
-    let (fake, keys) = (s.fake.clone(), s.secrets.clone());
-    s.w.hands.app.with(|ai: &mut AiState, _| ai.reaches(Arc::new(fake), Some(keys)));
+    let ready = || {
+        let mut s = Setup::desk();
+        s.to(BY_KEY, "OpenAI");
+        s.write(2, KEY);
+        s.fake.has(|m| m.models = Some(Ok(vec!["paper-lamp-2".into()])));
+        s.press("Try the key");
+        s.until("Choose a model");
+        s.press("Next");
+        s.press("Next");
+        s.on("Ready");
+        s
+    };
+    let mut s = ready();
     s.press("What can you do?");
     assert!(s.w.has("ai:demo:skip") && s.w.hands.app.settings().ai.connection().is_some(), "{:?}", s.w.said());
+    let mut s = ready();
+    s.w.hands.app.with(|ai: &mut AiState, _| ai.reaches(Arc::new(Fake::default()), None));
+    s.press("What can you do?");
+    assert!(s.w.mentions("nowhere to keep a key"), "{:?}", s.w.said());
+    let (fake, keys) = (s.fake.clone(), s.secrets.clone());
+    s.w.hands.app.with(|ai: &mut AiState, _| ai.reaches(Arc::new(fake), Some(keys)));
+    s.press("Start chatting");
+    assert!(s.w.has("ai:box") && !s.w.has("ai:demo:skip"), "nothing was waiting to be shown: {:?}", s.w.said());
+}
+
+#[test]
+fn a_key_for_videos_is_not_kept_beside_ones_that_can_never_be_opened() {
+    let gone = Arc::new(Mutex::new(false));
+    let mut s = Setup::over(DESK, Some(Box::new(Lost(gone.clone()))));
+    s.secrets.put("sync:made-up", "an old one").expect("kept");
+    let root = s.w.hands.app.folder.clone().expect("a folder");
+    let before = root.read("secrets/credentials.bin").expect("there");
+    *gone.lock().expect("held") = true;
+    s.fake.has(|m| m.models = Some(Ok(vec!["gemini-9.9-flash".into()])));
+    hands::open_settings(&mut s.w.hands.app);
+    s.w.settled();
+    s.w.click("ai:video:key");
+    s.w.hands.dispatch(Input::Query(KEY));
+    s.press("Save the key");
+    s.until("Not saved: the keys saved on this device can no longer be opened. Set up a connection");
+    assert_eq!(root.read("secrets/credentials.bin").expect("there"), before, "nothing is written over");
+    s.nowhere(KEY);
 }
 
 /// A connection as it was kept, of `provider`, with what is said of it.
@@ -646,23 +673,23 @@ fn the_models_offered_are_the_ones_that_chat_and_one_is_recommended() {
     let mut s = Setup::desk();
     s.to(BY_KEY, "OpenAI");
     s.write(2, KEY);
-    let models = ["paper-lamp-2", "gpt-5", "text-embedding-3-small"].map(String::from).to_vec();
+    let models = ["paper-lamp-2", "gpt-5", "paper-lamp-3", "text-embedding-3-small"].map(String::from).to_vec();
     s.fake.has(|m| m.models = Some(Ok(models)));
     s.press("Try the key");
     s.until("Choose a model");
     let offered = |s: &Setup| common::ai::called(&s.w, "ai:setup:model:").len();
-    assert_eq!((offered(&s), times(&s, "Recommended")), (2, 1), "{:?}", s.w.said());
+    assert_eq!((offered(&s), times(&s, "Recommended")), (3, 1), "{:?}", s.w.said());
     assert!(s.w.mentions("How hard it thinks before answering."));
     // Anthropic's own list is offered whole, and the app's choice of it is recommended.
     s.press("Back");
     s.press("Back");
     s.press("Anthropic");
     let own = neue_core::ai::wire::anthropic_models::DEFAULT.to_string();
-    s.fake.has(|m| m.models = Some(Ok(vec!["claude-paper-image".into(), own])));
+    s.fake.has(|m| m.models = Some(Ok(vec!["claude-paper-image".into(), own, "claude-paper-1".into()])));
     s.write(2, KEY);
     s.press("Try the key");
     s.until("Choose a model");
-    assert_eq!((offered(&s), times(&s, "Recommended")), (2, 1), "{:?}", s.w.said());
+    assert_eq!((offered(&s), times(&s, "Recommended")), (3, 1), "{:?}", s.w.said());
 }
 
 #[test]
@@ -696,7 +723,7 @@ fn a_key_kept_for_an_address_is_offered_as_it_is_typed_and_one_with_no_name_is_s
     s.until(&format!("The key saved with \u{201c}{label}\u{201d} is used."));
     // The person's own, filled in at a press, is called by its address when it was given no name.
     let tag = s.w.said().iter().filter(|said| *said == base).count();
-    assert!(tag > 0, "{:?}", s.w.said());
+    assert_eq!(tag, 2, "the field and the one saved before: {:?}", s.w.said());
     s.w.click("ai:setup:mine:0");
     s.w.settled();
     s.until("The key saved with \u{201c}it\u{201d} is used.");

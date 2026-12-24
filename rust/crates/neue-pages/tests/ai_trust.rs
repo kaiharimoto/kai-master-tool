@@ -163,10 +163,15 @@ fn what_needs_no_connection_is_there_without_one() {
 
 #[test]
 fn on_a_phone_its_foot_is_on_screen_and_a_set_s_run_stands_under_its_title() {
-    let w = open(PHONE, &[run(&odds(), "one", 1_791_029_100_000, 2)]);
+    let mut w = open(PHONE, &[run(&odds(), "one", 1_791_029_100_000, 2)]);
     assert!(w.hands.page.press_at("ai:trust:close").expect("its foot")[3] <= 2_100.0);
     let edge = |name: &str| w.hands.page.press_at(name).expect("it");
     assert!((edge("ai:trust:run:0")[1] - edge("ai:trust:open:0")[1]).abs() < 1.0, "on one line");
+    // What a run would spend stands over the way to begin it, which has the width of the screen.
+    press(&mut w, "ai:trust:run:0");
+    let words =
+        w.hands.page.readings().into_iter().find(|r| r.value.contains(" tokens on this connection")).expect("it");
+    assert!(words.exact[3] <= w.hands.page.press_at("ai:trust:really").expect("it")[1], "{:?}", words.exact);
 }
 
 #[test]
