@@ -36,4 +36,12 @@ class HeardWordsTest {
         held("", Triple("|", "draw", "draw|"), Triple("draw it|", "draw a card", "draw a card it|"))
         held("", Triple("|", "draw", "draw|"), Triple("other|", "draw a card", "other| draw a card"))
     }
+
+    /** Critic A's: a phone's first word is often one letter, which stands in what is typed too. */
+    @Test
+    fun aShortWordIsNotTakenForOneTyped() {
+        held("", Triple("|", "a", "a|"), Triple("a banana|", "a card", "a card banana|"))
+        held("I play ", Triple("I play |", "I", "I play I|"), Triple("I play I, In short|", "I draw", "I play I draw, In short|"))
+        held("", Triple("|", "a", "a|"), Triple("what a|", "a card", "what a card|"))
+    }
 }

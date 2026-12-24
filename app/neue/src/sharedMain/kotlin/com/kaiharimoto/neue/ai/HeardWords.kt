@@ -22,7 +22,13 @@ internal class HeardWords(box: String) {
         val text = box.text
         val said = words.trim()
         val touched = text != left
-        val stands = if (put.isEmpty()) -1 else if (touched) text.lastIndexOf(put) else at
+        // By where it was edited and never by looking for them: a short word heard may stand in what was typed too.
+        val stands = when {
+            put.isEmpty() -> -1
+            text.startsWith(left.substring(0, at + put.length)) -> at
+            text.endsWith(left.substring(at)) -> at + text.length - left.length
+            else -> -1
+        }
         // The space somebody has just typed is theirs: the next word they type goes after it.
         val from = if (stands >= 0) stands else if (touched || said.isEmpty()) text.length else text.trimEnd().length
         val to = if (stands >= 0) stands + put.length else text.length
