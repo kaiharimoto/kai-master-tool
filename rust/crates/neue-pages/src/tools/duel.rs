@@ -750,7 +750,9 @@ fn combo(app: &mut App, i: &Object) -> Reply {
         let Some(deck) = deck.or_else(|| app.builder.deck_id.clone()) else {
             return fail("Which deck? Give deck_id \u{2014} the deck must be saved in the library.");
         };
-        let book = d.combos(&deck).map_err(Why::Fail)?;
+        let book = d.combos(&deck).map_err(|why| {
+            Why::Fail(if matches!(action, Some("save" | "record")) { COMBOS_HELD.into() } else { why })
+        })?;
         Ok((seat, deck, book))
     });
     let (seat, deck, book) = match of {
@@ -790,6 +792,10 @@ fn combo_read(c: &Combo) -> Answer {
     let said = format!("{}\nNeeds: {}\nSteps:\n{}\n{}", c.name, c.needs.join(", "), steps.join("\n"), c.notes);
     Answer::ok(said, format!("Read {}", c.name))
 }
+
+/// `DuelCombos.HELD`: a combo is not kept where the others could not be read.
+const COMBOS_HELD: &str = "This deck's combos are there but could not be read just now, so nothing was written and they are \
+                           as they were. Try again in a moment.";
 
 /// `book` with `c` last, one of its id gone, kept.
 fn put(d: &Duels, deck: &str, book: &ComboBook, c: Combo) -> Result<(), Why> {

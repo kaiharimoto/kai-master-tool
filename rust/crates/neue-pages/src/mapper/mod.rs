@@ -41,6 +41,9 @@ use crate::work::{Came, Work};
 
 use runs::{Compared, Doing, Opened, Progress, Ratios, Running, Without};
 
+/// What is said of a file of the deck that could not be written, so is not shown as kept.
+const NOT_WRITTEN: &str =
+    "That could not be written just now (is the disk full?), so it was not kept. Try again in a moment.";
 /// The folder of the library of effects, in which the Mapper's is.
 const FOLDER: &str = "effects";
 
@@ -531,13 +534,15 @@ impl Mappers {
         }
     }
 
-    /// The deck's files of `rel` written now.
-    fn write_small(&mut self, rel: &str, text: Result<String, Failure>) {
-        if let Err(why) = keep(&self.store, rel, text) {
-            self.said = Some(format!("It could not be kept: {why}"));
+    /// The deck's file of `rel` written now. Whether it was: one that could not be is not to be shown as kept (B438).
+    fn write_small(&mut self, rel: &str, text: Result<String, Failure>) -> bool {
+        let kept = keep(&self.store, rel, text).is_ok();
+        if !kept {
+            self.said = Some(NOT_WRITTEN.to_string());
         }
         self.wrote += 1;
         self.revision += 1;
+        kept
     }
 
     // ---- the stress suite -------------------------------------------------------------------------------------------
@@ -571,10 +576,11 @@ impl Mappers {
         let rel = mapper_files::suite(&id);
         let Some(held) = self.held(&rel, stress_suite::decode) else { return false };
         let next = change(&held);
-        let text = next.encode();
-        (self.files.suite, self.files.unread[1]) = (next, None);
-        self.write_small(&rel, text);
-        true
+        let kept = self.write_small(&rel, next.encode());
+        if kept {
+            (self.files.suite, self.files.unread[1]) = (next, None);
+        }
+        kept
     }
 
     /// The deck a small file may be written for now.
@@ -847,10 +853,11 @@ impl Mappers {
         let rel = mapper_files::presets(&id);
         let Some(held) = self.held(&rel, mapper_files::decode_presets) else { return false };
         let next = change(&held);
-        let text = next.encode();
-        (self.files.presets, self.files.unread[0]) = (next, None);
-        self.write_small(&rel, text);
-        true
+        let kept = self.write_small(&rel, next.encode());
+        if kept {
+            (self.files.presets, self.files.unread[0]) = (next, None);
+        }
+        kept
     }
 
     // ---- what is typed ----------------------------------------------------------------------------------------------
