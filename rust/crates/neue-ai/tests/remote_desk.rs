@@ -349,7 +349,7 @@ fn an_answer_is_to_the_question_the_phone_showed() {
     };
     *held(&desk.waiting) = vec![row("q1", "Write to it?"), row("q2", "Read it?")];
     let shown = feed(&desk).questions;
-    assert_eq!(shown.iter().map(|q| q.id.as_str()).collect::<Vec<_>>(), ["q1", "q2"]);
+    assert_eq!(shown.iter().map(|q| (q.id.as_str(), q.too_long)).collect::<Vec<_>>(), [("q1", false), ("q2", false)]);
     let answer = |reply: &str, print: &str| {
         format!(r#"{{"type":"answer","conversation":"s1","question":"q1","reply":"{reply}","print":"{print}"}}"#)
     };
@@ -386,13 +386,20 @@ fn a_change_is_kept_or_undone_only_as_the_phone_showed_it() {
     third.entries = vec![read::<EntryChange>(r#"{"id":"e1"}"#)];
     *held(&desk.reviews) = vec![write(1, "Writes the guide"), second, third];
     held(&desk.reviews).push(CrewWrite { state: KEPT.into(), ..write(4, "Kept already") });
+    held(&desk.reviews).push(CrewWrite { added: vec!["a".into()], ..write(5, "Adds one") });
 
     let shown = feed(&desk).reviews;
     let is: Vec<_> = shown.iter().map(|c| (c.n.as_str(), c.summary.as_str(), c.outside)).collect();
     assert_eq!(
         is,
-        [("1", "the file changed", false), ("2", "+2 \u{2212}1 entries", true), ("3", "1 playbook entries", false)]
+        [
+            ("1", "the file changed", false),
+            ("2", "+2 \u{2212}1 entries", true),
+            ("3", "1 playbook entries", false),
+            ("5", "+1 \u{2212}0 entries", false)
+        ]
     );
+    assert!(shown.iter().all(|c| !c.too_long));
     let one = &shown[0];
     assert_eq!(
         (one.who.as_str(), one.on.as_str(), one.words.as_str()),
@@ -546,6 +553,7 @@ fn a_phone_is_shown_the_desk_as_it_is() {
     let is = (task.id.as_str(), task.role.as_str(), task.state.as_str(), task.report.as_str());
     assert_eq!(is, ("t1", "scout", "done", "Three lines checked."));
     let sched = &feed.schedules[0];
+    assert!(!sched.too_long);
     assert_eq!(
         (sched.id.as_str(), sched.brief.as_str(), sched.paused, sched.runs_here),
         ("n1", "Read the field.", true, true)

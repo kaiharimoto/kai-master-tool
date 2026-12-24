@@ -35,7 +35,6 @@ pub const LAST_MINUTES: &str = "run/start-minutes.json";
 const SWARM_OFF: &str = "Heavy Swarm is off on the desk: turn it on there.";
 const CHANGE_MOVED: &str = "That change is not the one your phone showed: open the review again.";
 const CAMPAIGN_MOVED: &str = "That campaign is not as your phone showed it: open it again.";
-const JSON: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
 
 /// A crew as the panel holds it.
 #[derive(Debug, Clone)]
@@ -216,7 +215,7 @@ pub fn profiles() -> Vec<String> {
 /// `RemoteDesk.lastMinutes(ai)`.
 #[must_use]
 pub fn last_minutes(files: &dyn Files) -> Map<String, i32> {
-    files.read(LAST_MINUTES).and_then(|text| kotlinx::decode(&text, &JSON).ok()).unwrap_or_default()
+    files.read(LAST_MINUTES).and_then(|text| kotlinx::decode(&text, &Config::DEFAULT).ok()).unwrap_or_default()
 }
 
 /// `RemoteDesk.remember(ai, profile)`: a profile's minutes kept as the phone's next, when its budget is a clock.

@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.map
 import com.kaiharimoto.mastertool.core.sync.WebDavStore
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.SecretStore
+import com.kaiharimoto.neue.platform.DamagedDatabase
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -55,7 +56,7 @@ import java.io.File
  */
 class SyncCenter(private val h: NeueHolders) {
     private val dir = File(Platform.dataDir, "sync")
-    private val stateFile = File(dir, "state.json")
+    private val memory = SyncMemory(dir) { DamagedDatabase.names() }
     private val seen = SeenTimes(File(dir, "seen.json")) { h.deps.now() }
     private val queue = SyncQueue()
     private var checks = SyncChecks()
@@ -239,7 +240,7 @@ class SyncCenter(private val h: NeueHolders) {
             if (request == SyncQueue.Request.CHECK) {
                 if (!checks.ready(now)) return
                 if (store is GoogleDriveStore && checks.canProbe(now) && guideArt.failed == 0) {
-                    val mine = onDisk?.device + ".json"
+                    val mine = memory.onDisk?.device + ".json"
                     if (checks.unchanged(store.deviceStamps()?.minus(mine))) return
                 }
             }
@@ -250,14 +251,14 @@ class SyncCenter(private val h: NeueHolders) {
                 if (h.presentStarted) h.present.saveProblem?.let { throw SyncException(it) }
                 h.presentChanges.value
             }
-            val state = readState(where)
+            val state = memory.read(where, ::newDevice)
             val version = h.ai.bookVersion
             val files = NeueSyncLocal(h, seen)
             local = files
             val (next, report) = SyncEngine(store, files, state.device, deviceName, { h.deps.now() }, manifests).run(state)
             if (where != place(prefs)) return
             // The comparison excludes time alone to avoid rewriting the entire state on an idle desk.
-            if (onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || placeFile().readTextOrNull() != where) writeState(next, where)
+            if (memory.onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || !memory.holds(where)) memory.write(next, where)
             seen.save()
             val others = if (store is GoogleDriveStore) store.stamps(Sync.DEVICES)
                 .filterKeys { it.endsWith(".json") && it != "${state.device}.json" } else null
@@ -451,29 +452,6 @@ class SyncCenter(private val h: NeueHolders) {
     }
 
     // ---- this device's state ---------------------------------------------------------------------
-
-    /** The state as `state.json` holds it, read or written last. */
-    private var onDisk: SyncState? = null
-
-    private fun readState(where: String): SyncState {
-        val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), stateFile.readText()) }.getOrNull()
-        onDisk = stored
-        // Each place is met afresh: a device moved to another store has agreed nothing with it yet.
-        return if (stored != null && stored.device.isNotBlank() && placeFile().readTextOrNull() == where) stored
-        else SyncState(stored?.device?.takeIf { it.isNotBlank() } ?: newDevice(), lastSync = 0)
-    }
-
-    private fun writeState(state: SyncState, where: String) {
-        val files = com.kaiharimoto.neue.ai.AiFiles(dir)
-        val moved = placeFile().readTextOrNull() != where
-        if (moved) files.write(placeFile().name, "")
-        files.write(stateFile.name, Sync.json.encodeToString(SyncState.serializer(), state))
-        if (moved) files.write(placeFile().name, where)
-        onDisk = state
-    }
-
-    private fun placeFile() = File(dir, "place.txt")
-    private fun File.readTextOrNull() = runCatching { readText() }.getOrNull()
 
     /** Where this device syncs, as one line: a different line is a different store. */
     private fun place(p: SyncPrefs) = when (p.service) {

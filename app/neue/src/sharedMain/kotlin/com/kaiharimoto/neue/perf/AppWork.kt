@@ -26,7 +26,7 @@ fun NeueHolders.restartBlockers(): List<String> = buildList {
     if (trainingStarted && training.running) add("the Mapper's training")
     if (shootoutStarted && shootout.thinking) add("a Shootout fit")
     if (duelStarted) {
-        if (duel.role != null) add("a duel over the network")
+        if (duel.role != null && duel.network.canLeave) add("a duel over the network")
         if (runCatching { duel.match.running }.getOrDefault(false)) add("an Ai vs Ai match")
     }
     if (runCatching { lounge.open }.getOrDefault(false)) add("the Lounge is open")

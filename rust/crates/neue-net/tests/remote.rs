@@ -626,6 +626,17 @@ fn the_door_is_on_the_home_network_alone() {
     }
 }
 
+/// What the person chooses among is this computer's own, on a home network, each said with its network's name.
+#[test]
+fn the_desks_addresses_are_those_a_home_network_has() {
+    for (said, at) in remote_server::addresses() {
+        assert!(remote_server::lan(at) && !at.is_loopback(), "{said}");
+        let (name, after) = said.split_once(" · ").expect("a name first");
+        assert!(!name.is_empty() && !name.contains(':') && after == at.to_string(), "{said}");
+        assert!(std::net::TcpListener::bind((at, 0)).is_ok(), "{said} is this computer's");
+    }
+}
+
 /// `theDesksIdentityIsMadeOnceAndKept`.
 #[test]
 fn the_desks_identity_is_made_once_and_kept() {
