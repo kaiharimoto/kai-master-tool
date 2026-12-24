@@ -1451,7 +1451,7 @@ fn the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out() {
     let mut w = desk();
     stood(&mut w, DeskPoint::new(700.0, 400.0));
     assert!(w.hands.page.targets("world:ring").is_empty());
-    // Nobody is there: it stands breathed in. What Ai needs is said for a while by the world's clock, which stands still here.
+    // Nobody is there: it stands breathed in, clear of the face, which is 14 to each side. What Ai needs is said for a while by the world's clock, which stands still here.
     world(&mut w, |x, _| {
         (x.clock, x.desk.clock) = (|| 5_000_000, || 5_000_000);
         let now = x.now();
@@ -1463,7 +1463,7 @@ fn the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out() {
     assert_eq!((cx, cy), w.at("world:avatar"));
     let (cx, cy) = (cx as i32, cy as i32);
     let edge =
-        |w: &Window| (0..26).filter(|by| w.darkest_of([cx - by - 1, cy, cx - by, cy + 1]) < 128).collect::<Vec<i32>>();
+        |w: &Window| (14..26).filter(|by| w.darkest_of([cx - by - 1, cy, cx - by, cy + 1]) < 128).collect::<Vec<i32>>();
     assert_eq!(edge(&w), [17, 18], "four past it on each side");
     w.hands.app.ambient.input(w.hands.clock);
     w.hands.dispatch(Input::Tick);
@@ -2010,6 +2010,17 @@ fn on_a_phone_ai_goes_to_the_bar_s_face_and_the_dock_s_switch() {
         let (title, body) = (at(Some("files"), Anchor::Title), at(Some("files"), Anchor::Body));
         assert!((title.h - 32.0).abs() < 1e-9 && (title.y - body.y).abs() < 1e-9, "its top stands for its title");
     });
+    // The face in the bar is that one: gone from there while it is down in the app on screen, and no longer.
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    w.settled();
+    assert!(w.has("ai:badge"));
+    let there = DeskPoint::new(200.0, 300.0);
+    world(&mut w, |x, _| x.desk.avatar.freeze(there, there, 1.0, ("Writing a.js", Some("files")), None));
+    w.settled();
+    assert!(w.has("world:avatar") && !w.has("ai:badge"));
+    open(&mut w, &[BuiltInApp::Editor]);
+    w.settled();
+    assert!(w.has("ai:badge"), "in another app than the one on screen");
 }
 
 #[test]
@@ -2659,4 +2670,58 @@ fn an_edit_that_cannot_be_saved_may_be_let_go_of() {
         assert_eq!(editor(&mut w), (Some("long.js".to_string()), String::new(), false));
         assert!(world(&mut w, |x, app| x.create(app, "Next", None, YOU)), "nothing holds it here");
     }
+}
+
+#[test]
+fn ai_has_its_face_at_home_on_its_way_and_kept_at_home_and_a_hand_over_it_pets_it() {
+    let mut w = desk();
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    open(&mut w, &[]);
+    let said = |w: &Window| -> Vec<(String, [i32; 4])> {
+        let page = &w.hands.page;
+        let all = page.readings().into_iter().map(|r| (r.value.clone(), r.exact.map(|v| v.round() as i32)));
+        // The bar's own face is said the same way: only what is on the page.
+        let top = page.targets("world:page")[0].1[1] as i32;
+        all.filter(|(words, r)| (words == "Ai" || words.starts_with("Ai, ")) && r[1] >= top).collect()
+    };
+    let home = |w: &Window| w.hands.page.targets("world:home")[0].1.map(|v| v.round() as i32);
+    let at_home = |w: &Window| said(w).into_iter().filter(|(_, r)| *r == home(w)).map(|r| r.0).collect::<Vec<_>>();
+    assert_eq!(at_home(&w), ["Ai"], "asleep, its still mark");
+    let ink = |w: &Window, r: [i32; 4]| w.darkest_of(r) < 128;
+    assert!(ink(&w, home(&w)));
+    // Out on the desktop, its home is empty and it wears its work's face there.
+    stood(&mut w, DeskPoint::new(700.0, 400.0));
+    w.hands.dispatch(Input::Tick);
+    w.settled();
+    assert_eq!(at_home(&w), Vec::<String>::new());
+    let runs = avatar_status::of(&AiDoes::Run("a.js".into())).expect("said").kind.expression().title().to_lowercase();
+    let (cx, cy) = w.at("world:avatar");
+    let on = |w: &Window| {
+        said(w)
+            .into_iter()
+            .find(|(_, r)| r[0] as f32 <= cx && cx <= r[2] as f32 && r[1] as f32 <= cy && cy <= r[3] as f32)
+    };
+    assert_eq!(on(&w).expect("its face").0, format!("Ai, {runs}"));
+    // A mouse back and forth over it, no button down, is petting: it answers with a face of its own.
+    for i in 0..40 {
+        w.hands.clock += 30;
+        w.point((cx + if i % 2 == 0 { -8.0 } else { 8.0 }, cy));
+    }
+    w.settled();
+    assert_ne!(on(&w).expect("its face").0, format!("Ai, {runs}"), "petted");
+    // Kept at home it works there, alive.
+    w.hands.app.update_settings(|s| s.world.avatar = false);
+    w.settled();
+    assert!(at_home(&w)[0].starts_with("Ai, "), "{:?}", at_home(&w));
+}
+
+#[test]
+fn chessy_stands_in_the_world_s_lines_by_her_emoticon() {
+    let mut w = desk();
+    w.hands.app.update_settings(|s| (s.ai.enabled, s.ai.persona) = (true, "chessy".into()));
+    w.settled();
+    let marks = w.hands.page.targets("world:mark");
+    let [left, top, right, foot] = marks.first().expect("the line to ask on").1.map(|v| v as i32);
+    assert!(right - left > 20, "wider than Ai's mark: {left} to {right}");
+    assert!(w.darkest_of([left, top, right, foot]) < 128);
 }

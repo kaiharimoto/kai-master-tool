@@ -179,7 +179,7 @@ impl Sheet<'_> {
         let mut page = Vec::new();
         if let Some(question) = &note.question {
             let asks = self.kit.label("asks about the hand you just answered", true);
-            page.push(self.row(8.0, vec![self.kit.label(self.name, false), asks]));
+            page.push(self.row(8.0, vec![marked(self.kit, self.app, 14.0, false), asks]));
             page.extend(shown);
             if let (Some(ai), Some(you)) = (&note.ai_said, &note.you_said) {
                 page.push(self.words(&format!("It said {ai}; you said {you}.")));
