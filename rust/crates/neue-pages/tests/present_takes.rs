@@ -406,15 +406,18 @@ fn a_phone_put_away_keeps_its_take_and_says_so_when_it_is_seen_again() {
     t.pass(2_500);
     let app = &mut t.window.hands.app;
     neue_pages::present::holder::out_of_sight(app);
+    t.pass(400);
+    assert_eq!(t.held(), (1, 1), "a moment is waited, for an app that is back at once");
+    t.pass(200);
     assert_eq!(t.held(), (0, 0), "nothing is held where it may not be used");
     t.pass(1_000);
     assert_eq!(t.held(), (0, 0));
-    assert!(t.says("Take 1 kept: 0:02. Render it from Takes"), "{:?}", t.window.said());
+    assert!(t.says("Take 1 kept: 0:03. Render it from Takes"), "{:?}", t.window.said());
     neue_pages::present::takes::in_sight(&mut t.window.hands.app);
     // The show is where it was, with the camera in it.
     t.until("the camera again", |t| t.held() == (1, 0));
     let takes = t.kept();
-    assert_eq!((takes.len(), takes[0].duration_ms, takes[0].finished), (1, 2_500, true));
+    assert_eq!((takes.len(), takes[0].duration_ms, takes[0].finished), (1, 3_000, true));
     t.window.key("escape");
     t.until("the camera let go of", |t| t.held() == (0, 0));
     // Nobody shows it now, so a phone seen again opens nothing.
@@ -424,12 +427,46 @@ fn a_phone_put_away_keeps_its_take_and_says_so_when_it_is_seen_again() {
     assert_eq!(t.held(), (0, 0));
 }
 
+/// Android stops the app and starts it again as its camera opens on a tablet held upright.
+#[test]
+fn a_take_goes_on_through_a_stop_the_system_makes_and_takes_back() {
+    let mut t = table(true);
+    let blink = |t: &mut Table| {
+        neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
+        neue_pages::present::takes::in_sight(&mut t.window.hands.app);
+    };
+    let phase = |t: &Table| t.takes().recording.as_ref().map(|own| own.phase);
+    t.window.key("f5");
+    t.window.key("r");
+    t.until("counting", |t| t.held() == (1, 1) && matches!(phase(t), Some(Phase::Counting(Some(_)))));
+    blink(&mut t);
+    t.pass(3_000);
+    assert_eq!((phase(&t), t.held()), (Some(Phase::Recording), (1, 1)), "counted in all the same");
+    blink(&mut t);
+    t.pass(2_000);
+    assert_eq!((phase(&t), t.held()), (Some(Phase::Recording), (1, 1)));
+    // Stopped and held still by the system, it is over when the app is seen again.
+    neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
+    t.now.fetch_add(60_000, Ordering::SeqCst);
+    neue_pages::present::takes::in_sight(&mut t.window.hands.app);
+    assert!(phase(&t).is_none());
+    assert_eq!(t.kept().len(), 1);
+}
+
 #[test]
 fn the_devices_being_chosen_are_opened_again_when_a_phone_is_seen_again() {
     let mut t = table(true);
     t.window.click("present:bar:ways");
     t.window.click("menu:ways:devices");
     t.until("both open", |t| t.held() == (1, 1) && t.says("Speak:"));
+    let asked = |t: &Table| t.devices.asked.lock().expect("free").len();
+    let was = asked(&t);
+    neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
+    assert_eq!(takes::leaves_in(&t.window.hands.app), Some(500), "the window looks again by itself");
+    neue_pages::present::takes::in_sight(&mut t.window.hands.app);
+    t.pass(1_000);
+    assert_eq!((t.held(), asked(&t)), ((1, 1), was), "a stop the system takes back opens nothing anew");
+    assert_eq!(takes::leaves_in(&t.window.hands.app), None);
     neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
     t.pass(500);
     assert_eq!(t.held(), (0, 0));
@@ -484,9 +521,26 @@ fn a_disk_with_too_little_room_begins_no_take_and_one_that_fills_ends_it() {
     room.store(149_999_999, Ordering::SeqCst);
     t.pass(5_000);
     t.until("stopped", |t| t.takes().recording.is_none());
-    assert!(t.says("The disk is nearly full, so Take 1 was stopped and kept: 0:"), "{:?}", t.window.said());
+    // Said once it is written, which is done away from the window.
+    t.until("why it stopped", |t| t.says("The disk is nearly full, so Take 1 was stopped and kept: 0:"));
     let takes = t.kept();
     assert!(takes[0].finished && takes[0].duration_ms > 9_000);
+}
+
+#[test]
+fn a_take_that_cannot_be_kept_is_said() {
+    let mut t = table(false);
+    t.window.key("f5");
+    t.record();
+    t.pass(2_000);
+    t.until("written down", |t| !t.takes().busy());
+    let takes = t.store().of(&common::takes::present(&t.window).open().expect("open").id);
+    let folder = t.place(&takes[0], Take::FILE).parent().expect("its folder").to_path_buf();
+    std::fs::remove_dir_all(&folder).expect("gone");
+    std::fs::write(&folder, "in its place").expect("a file");
+    t.window.key("escape");
+    t.until("said", |t| t.says("The take could not be kept. "));
+    assert!(t.takes().recording.is_none() && t.takes().takes.is_empty());
 }
 
 /// Listens until it is stopped, and hears nothing.

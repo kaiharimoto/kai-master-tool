@@ -83,5 +83,5 @@
   112 did not compile. Seven older lanes that use the same files were then asked and caught 252 of those left.
 - **Six spots no lane asks about**: a wrapped look-alike met twice, a second save while one is being written, an MCP call with no
   id, how far a puzzle's combination reaches, whom the only-attacking player attacks with, and the optimization's words. The
-  builder is adding the first three and leaves the others open.
+  builder is adding the first three and leaves the others open. All six are asked since 24 December (R6, R6.7a).
 - Android's clippy is clean on it, and `neue-lanes`' tests pass.

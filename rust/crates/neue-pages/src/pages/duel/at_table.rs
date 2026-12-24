@@ -31,9 +31,9 @@ use neue_core::model::card_identity;
 use super::duels::Duels;
 use super::library::ai_name;
 use super::search_seat::SEARCH;
-use crate::ai::{AiState, Cued, Guide, hands};
+use crate::ai::{AiState, Cued, Guide, hands, recheck};
 use crate::shell::App;
-use crate::tools::{brain, files, learn, told};
+use crate::tools::{brain, files, learn};
 
 /// The words the person hands Ai at the table without typing them (`Cue`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,13 +132,16 @@ struct Prepared {
 impl Duels {
     /// `aiAtTable`: Ai is on, and this is a table of the person's own.
     pub(super) fn ai_at_table(&self, app: &App) -> bool {
-        app.settings().ai.enabled && !self.networked() && self.game.is_some()
+        !crate::GUESTS_ALONE && app.settings().ai.enabled && !self.networked() && self.game.is_some()
     }
 
     /// `duelTalking`: Ai's conversation at this table is the one open, so the log's foot speaks for it.
     pub(super) fn talking(&self, app: &App) -> bool {
+        if !self.ai_at_table(app) {
+            return false;
+        }
         let session = app.held::<AiState>().and_then(AiState::session);
-        self.ai_at_table(app) && session.is_some_and(|s| s.mode == MODE_DUEL && self.ai.session.as_ref() == Some(&s.id))
+        session.is_some_and(|s| s.mode == MODE_DUEL && self.ai.session.as_ref() == Some(&s.id))
     }
 
     /// The seat Ai takes the turns of (`aiRolls`), whoever plays it.
@@ -211,9 +214,8 @@ impl Duels {
 
     /// `stopAtTable`: whether Ai is answering at this table, and may be stopped.
     pub(super) fn answers_here(&self, app: &App) -> bool {
-        let ai = app.held::<AiState>();
-        let at_it = ai.is_some_and(|ai| ai.running() && ai.session().is_some_and(|s| s.mode == MODE_DUEL));
-        self.ai_at_table(app) && at_it
+        let answers = |ai: &AiState| ai.running() && ai.session().is_some_and(|s| s.mode == MODE_DUEL);
+        self.ai_at_table(app) && app.held::<AiState>().is_some_and(answers)
     }
 
     /// `lineCue`: a cue typed on a line; false when no Ai sits at the table.
@@ -452,7 +454,7 @@ fn by_state(app: &App, book: &Playbook, then: impl FnOnce(&ByState<'_>) -> Strin
 
 /// `tableGuide(guideForPrompt(deck))`: the guide as the table reads it, its most useful entries within the table's room.
 pub(crate) fn table_guide(app: &App, deck: &str) -> String {
-    let entries = told::entries(app, deck);
+    let entries = recheck::said(app, deck);
     if entries.is_empty() {
         return String::new();
     }
@@ -470,6 +472,7 @@ pub(crate) fn table_guide(app: &App, deck: &str) -> String {
 fn guide_block(app: &mut App, decks: &[Known]) -> String {
     let blocks = decks.iter().map(|(id, name, theirs)| {
         let guide = table_guide(app, id);
+        recheck::marked(app, id);
         // A file that does not read has nothing to tell; what keeps it says so.
         let combos = app.with(|duels: &mut Duels, _| duels.combos(id)).unwrap_or_default().combos;
         duel_guide::block(name, &guide, &combos, *theirs, duel_guide::GUIDE_BUDGET, duel_guide::COMBO_BUDGET)
@@ -574,6 +577,9 @@ fn cue_triggered(app: &mut App) {
 /// After an input: what was asked of Ai with the table in hand, and, with the page on show, what follows from Ai's answer and
 /// from the table. Whether any of it is drawn.
 pub(crate) fn mind(app: &mut App, on_show: bool) -> bool {
+    if crate::GUESTS_ALONE {
+        return false;
+    }
     if app.held::<Duels>().is_none() {
         return false;
     }

@@ -1040,14 +1040,8 @@ if adb shell dumpsys activity services "$pkg" | grep -q 'isForeground=true'; the
 adb shell am start -W -n "$activity" > /dev/null 2>&1
 sleep 3
 shot 40-ai-answered
-found=
-for _ in 1 2 3 4 5; do
-  adb shell uiautomator dump /sdcard/neue-ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/neue-ui.xml 2>/dev/null > "$out/ai-screen.xml"
-  if grep -q 'Three lanterns, all made up' "$out/ai-screen.xml"; then found=1; break; fi
-  sleep 2
-done
-if [ -n "$found" ]; then pass "the answer is read off the screen"; else fail "the answer is not on the screen (ai-screen.xml)"; fi
+# The app says where the answer stands by how many letters it has, and none of its words: the made-up one has 28.
+if wait_named ai:answer:28 15; then pass "the answer stands on the page: $(layout | tr ' ' '\n' | grep '^ai:answer:' | head -1)"; else fail "the answer is not on the page (layout: $(layout | tr ' ' '\n' | grep '^ai:' | tr '\n' ' '))"; fi
 if notices | grep -q 'Ai answered'; then fail "its notification stays with the app in sight"; else pass "its notification is gone with the app in sight"; fi
 kill "$model_pid" 2> /dev/null
 

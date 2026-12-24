@@ -2,6 +2,8 @@
 //! Stop, and the result: the number, the lines as strips of art, the written effects it trusted and the cards it played as
 //! inert. Every number opens its hands, and a hand opens as a replay on the duel's page, unsaved unless it is kept.
 
+use crate::effects::asks;
+use neue_core::duel::effects::fx_asks::PANE;
 use neue_core::duel::effects::fx_library::FxEntry;
 use neue_core::duel::effects::goldfish::end_board::{self, EndBoard};
 use neue_core::duel::effects::goldfish::goldfish::{DESK_HANDS, GoldfishSetup, MOST_HANDS, PHONE_HANDS};
@@ -19,7 +21,7 @@ use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-use super::{CARD, REPAIR, Sheet, WRITE, target};
+use super::{CARD, Sheet, target};
 use crate::effects::coverage::{self, card_art, thumb};
 use crate::effects::goldfish::{Editing, GoldfishRuns, PAGE, Shown};
 use crate::effects::{Effects, goldfish_deck};
@@ -233,7 +235,8 @@ impl Sheet<'_> {
                 parts.push(self.target_editor(editing, width));
             } else {
                 if let Some(coverage) = coverage_of(self.app) {
-                    parts.push(coverage::strip(self.kit, self.app, &coverage));
+                    let what = format!("the cards the goldfish plays as inert in {}", b.name);
+                    parts.push(coverage::strip(self.kit, self.app, &coverage, &what));
                 } else {
                     parts.push(self.kit.working("Reading the library", None));
                 }
@@ -274,7 +277,7 @@ impl Sheet<'_> {
         let named = if on { self.medium(&t.name, Some(2)) } else { self.lines(&t.name, false, 2) };
         let mut head = vec![named.weighted(1.0, true)];
         if t.by == "ai" {
-            head.push(self.faint(&format!("{}'s", self.app.settings().ai.name)));
+            head.push(self.faint(&format!("{}'s", self.app.assistant())));
         }
         let reads = end_board::words(t, &|c| self.name(c));
         let mut parts = vec![self.line(8.0, head), self.words(&reads)];
@@ -369,8 +372,7 @@ impl Sheet<'_> {
 
     /// `WriteThese`, with what it would take beside it.
     fn write_these(&self, cards: &[i32], what: &str) -> Node {
-        let offer = self.m.offer(self.app, cards, what, self.app.builder.deck_id.as_deref());
-        self.flush(self.line(8.0, vec![self.go(&offer, WRITE, PLAIN), self.quiet_cost(&offer).weighted(1.0, true)]))
+        asks::node(self.kit, self.app, (PANE, cards, what))
     }
 
     /// `ArtStrip`: cards' art in a row that wraps, each opening the card.
@@ -583,7 +585,7 @@ impl Sheet<'_> {
             let mut row = vec![self.line(8.0, vec![self.opens(*code, 36.0), said.weighted(1.0, true)])];
             row.extend(open.iter().map(|found| self.warning_row(*code, found)));
             if !open.is_empty() && self.app.settings().ai.enabled {
-                row.push(self.flush(self.act("Repair it", PLAIN, format!("{REPAIR}{code}"))));
+                row.push(self.flush(self.repair(*code)));
             }
             parts.push(self.padded(self.column(4.0, row), 0.0, 8.0));
         }

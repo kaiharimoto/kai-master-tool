@@ -290,6 +290,12 @@ fn default_hands(app: &App) -> i32 {
     if app.builder.form.phone() { PHONE_HANDS } else { DESK_HANDS }
 }
 
+/// What the cards the Mapper plays as inert are, where they are asked to be written.
+fn inert(app: &App) -> String {
+    let name = &app.builder.name;
+    format!("the cards the Mapper plays as inert in {}", if kotlin::is_blank(name) { "the deck" } else { name })
+}
+
 /// `said` put in the field called `name`, cut to what it takes.
 fn write(app: &mut App, name: &str, said: &str) {
     if name == puzzles::TITLE_FIELD {
@@ -598,7 +604,7 @@ impl Sheet<'_> {
         } else {
             parts.push(self.words("Map hands to count how often a hand ends on one, two or three interruptions."));
         }
-        parts.extend(coverage_of(self.app).map(|of| coverage::strip(self.kit, self.app, &of)));
+        parts.extend(coverage_of(self.app).map(|of| coverage::strip(self.kit, self.app, &of, &inert(self.app))));
         let strip = self.padded(self.column(10.0, parts), if self.phone { 16.0 } else { 24.0 }, 12.0);
         Node::column(0, Bias::START, vec![strip, self.gap(12.0)]).with(Modifier::FillMaxWidth)
     }
@@ -1121,7 +1127,7 @@ fn preset_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     rows.extend(all.iter().map(|p| {
         let id = p.id.clone();
         let does = move |app: &mut App| app.with(|m: &mut Mappers, _| m.choose_preset(&id));
-        Row::new(&p.id, library::preset_words(p, &app.settings().ai.name), does).chosen(p.id == q.id)
+        Row::new(&p.id, library::preset_words(p, app.assistant()), does).chosen(p.id == q.id)
     }));
     Some(Menu::new("mapperpreset", at, rows))
 }

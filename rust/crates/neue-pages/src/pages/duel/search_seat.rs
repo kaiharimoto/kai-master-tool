@@ -545,6 +545,9 @@ impl Duels {
 
     /// `poke(force)`: the table changed. Where something may wait on the seat and the search is not at it already, it is cued.
     pub(super) fn poke_the_search(&mut self, app: &mut App, force: bool) {
+        if crate::GUESTS_ALONE {
+            return;
+        }
         if !self.search_on(app, force) {
             // Turned off, or another table shown: what it was thinking of is no longer asked.
             // Only told not to begin by itself, what it is at goes on, and what it asked goes with its table.

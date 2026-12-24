@@ -44,6 +44,9 @@ use crate::work::{Came, Work};
 const LEAST_MS: i64 = 1_000;
 /// How often the take so far is written down, so that one the app ended on is kept up to then.
 const SAVES_MS: i64 = 5_000;
+/// How long the app may be out of sight before a take is over and the devices are let go of. Android stops an app and starts it again within a few milliseconds
+/// as its camera opens on a screen that stands the other way (a tablet held upright), and nobody has gone anywhere.
+const LEAVES_MS: i64 = 500;
 /// How long a microphone is given to open before a take begins without it.
 const OPENS_MS: u128 = 3_000;
 /// A take is not begun with less room than this on the disk, some minutes of a camera, and ends when there is less than
@@ -184,6 +187,8 @@ pub struct Devices {
     /// What was last drawn of them.
     drawn: (u64, Option<i32>),
     held: Weak<()>,
+    /// Only their names are asked for: neither is opened to be seen or heard.
+    names: bool,
 }
 
 /// What there is to choose from.
@@ -313,6 +318,8 @@ pub struct Takes {
     filled: bool,
     /// Whether the app is out of sight, where it opens nothing.
     away: bool,
+    /// When what was held as the app went out of sight is let go of, on the takes' own clock.
+    leaves: Option<i64>,
 }
 
 impl Held for Takes {
@@ -341,6 +348,7 @@ impl Held for Takes {
             one: Arc::default(),
             filled: false,
             away: false,
+            leaves: None,
         }
     }
 }
@@ -740,6 +748,15 @@ impl Takes {
 
 /// The devices to be chosen from, looked for: they are, until what this gives is let go of.
 pub fn choose_devices(app: &mut App) -> Rc<()> {
+    look_for_devices(app, false)
+}
+
+/// The same with neither opened: what there is, by name (`RecordDevices(preview = false)`).
+pub fn name_devices(app: &mut App) -> Rc<()> {
+    look_for_devices(app, true)
+}
+
+fn look_for_devices(app: &mut App, names: bool) -> Rc<()> {
     let token = Rc::new(());
     app.with(|takes: &mut Takes, app| {
         let mut lists = Vec::new();
@@ -752,7 +769,7 @@ pub fn choose_devices(app: &mut App) -> Rc<()> {
                 tell.say(Listed::Microphones(microphones.microphones()));
             }));
         }
-        takes.devices = Some(Devices { held: Rc::downgrade(&token), lists, ..Devices::default() });
+        takes.devices = Some(Devices { held: Rc::downgrade(&token), lists, names, ..Devices::default() });
     });
     token
 }
@@ -772,6 +789,10 @@ fn follow_devices(takes: &mut Takes, app: &App) -> bool {
         return true;
     }
     let listed = own.listed();
+    if own.names {
+        takes.devices = Some(own);
+        return listed;
+    }
     let prefs = &app.settings().record;
     let some = matches!(&own.cameras, Some(Ok(names)) if !names.is_empty());
     let camera = Wish::of(prefs.camera.as_ref(), some);
@@ -1093,6 +1114,10 @@ pub fn follow(app: &mut App) -> bool {
     }) {
         return false;
     }
+    if is_gone(app) {
+        left(app);
+        return true;
+    }
     let (changed, notes) = app.with(|takes: &mut Takes, app| {
         let mut notes = Vec::new();
         let opened = takes.follow_camera();
@@ -1293,18 +1318,48 @@ pub fn closing(app: &mut App) {
                 while !matches!(work.wait(), Came::Over | Came::Died(_)) {}
             }
         });
-        out_of_sight(app);
+        left(app);
     }
 }
 
 /// The app out of sight on a phone: a take being recorded is over and kept, and the camera and the microphone are let go of,
-/// which no app may use from there. A video being made goes on.
+/// which no app may use from there. A video being made goes on. A moment is waited for the app to be back ([`LEAVES_MS`]), what a
+/// take has so far written down in case it never is. So it is for a camera and a microphone open for something else: opened anew,
+/// they would have the system stop the app once more.
 pub fn out_of_sight(app: &mut App) {
+    let holds = |t: &Takes| t.recording.is_some() || t.opening.is_some() || t.camera.is_some() || t.devices.is_some();
+    if !app.held::<Takes>().is_some_and(holds) {
+        return left(app);
+    }
+    app.with(|takes: &mut Takes, app| {
+        let now = (takes.steady)();
+        takes.leaves = Some(now + LEAVES_MS);
+        if takes.recording.as_ref().is_some_and(|own| !matches!(own.phase, Phase::Counting(_))) {
+            takes.save(app, now);
+        }
+    });
+}
+
+/// How long, in milliseconds, until what is held is let go of, where the app is out of sight and holds something. The window looks
+/// again then, whatever page or board it shows.
+pub fn leaves_in(app: &App) -> Option<i64> {
+    let takes = app.held::<Takes>()?;
+    Some((takes.leaves? - (takes.steady)()).max(0))
+}
+
+/// Whether the moment it waits for the app has gone by.
+fn is_gone(app: &App) -> bool {
+    leaves_in(app) == Some(0)
+}
+
+/// It is gone: whatever takes hold is kept and let go of.
+fn left(app: &mut App) {
     if app.held::<Takes>().is_none() {
         return;
     }
     stop(app, false);
     app.with(|takes: &mut Takes, app| {
+        takes.leaves = None;
         let mut notes = Vec::new();
         for work in std::mem::take(&mut takes.busy) {
             while let Came::Found(done) = work.wait() {
@@ -1323,6 +1378,12 @@ pub fn out_of_sight(app: &mut App) {
 
 /// The app in sight again: the camera is opened for whoever still shows it, and the devices being chosen are.
 pub fn in_sight(app: &mut App) {
+    if is_gone(app) {
+        // The system held the app still meanwhile, so nothing here ended it.
+        left(app);
+    } else if app.held::<Takes>().is_some() {
+        app.with(|takes: &mut Takes, _| takes.leaves = None);
+    }
     if app.held::<Takes>().is_none_or(|takes| !takes.away) {
         return;
     }

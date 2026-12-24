@@ -9,12 +9,12 @@ use neue_core::ai::eval::eval_sets;
 use neue_core::ai::eval::optimizations::{self, Case, OptimizeTable};
 use neue_core::ai::eval::puzzle_solver::{self, Solved};
 use neue_core::ai::eval::puzzle_table::{self, PuzzleTable, PuzzleTurn};
-use neue_core::ai::eval::puzzles::{self, Puzzle, PuzzleGoal};
+use neue_core::ai::eval::puzzles::{self, Puzzle, PuzzleGoal, PuzzleSetup, PuzzleSlot};
 use neue_core::ai::eval::trials::{self, Arm};
 use neue_core::ai::eval::trust_words::{self, Bars};
 use neue_core::ai::eval::{self, EvalItem, EvalRun, EvalSet, Graded, Grader, ItemOutcome};
 use neue_core::ai::proposals::proposals;
-use neue_core::board::board_card::DuelPhase;
+use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::effects::fx_facts::FxCard;
 use neue_core::duel::log::{DuelCodec, DuelRecord};
@@ -501,17 +501,49 @@ fn one_puzzle(p: &Puzzle) -> Vec<String> {
     ]
 }
 
-fn cards() -> Vec<String> {
-    let (book, facts, kit) = (puzzles::book(), puzzles::facts(), puzzles::kit());
-    let codes = [puzzles::BLUE_EYES, puzzles::DARK_MAGICIAN, puzzles::RED_EYES, puzzles::GAIA, puzzles::SUMMONED_SKULL]
+/// The puzzles' cards, in the order of Kotlin's list.
+fn codes() -> Vec<i32> {
+    [puzzles::BLUE_EYES, puzzles::DARK_MAGICIAN, puzzles::RED_EYES, puzzles::GAIA, puzzles::SUMMONED_SKULL]
         .into_iter()
         .chain([puzzles::ALEXANDRITE, puzzles::GEMINI_ELF, puzzles::VORSE_RAIDER, puzzles::LUSTER_DRAGON])
         .chain([puzzles::LA_JINN, puzzles::BATTLE_OX, puzzles::ROGUE_DOLL, puzzles::CELTIC_GUARDIAN])
         .chain([puzzles::FERAL_IMP, puzzles::MYSTICAL_ELF, puzzles::GIANT_SOLDIER, puzzles::BABY_DRAGON])
         .chain([puzzles::MAMMOTH_GRAVEYARD, puzzles::RAIGEKI, puzzles::DARK_HOLE, puzzles::FISSURE])
-        .chain([puzzles::OOKAZI, puzzles::TREMENDOUS_FIRE, 5]);
+        .chain([puzzles::OOKAZI, puzzles::TREMENDOUS_FIRE])
+        .collect()
+}
+
+/// A table no puzzle lays out: its cards by their places in [`codes`].
+fn made_up(input: &Value) -> Vec<String> {
+    const GOAL: PuzzleGoal =
+        PuzzleGoal::All(&[PuzzleGoal::TheirLp(0), PuzzleGoal::YourLp(8000), PuzzleGoal::TheirFieldClear]);
+    let codes = codes();
+    let card = |k: &str| codes[usize::try_from(int(k)).expect("a place")];
+    let side = |key: &str| -> &'static [PuzzleSlot] {
+        let slot = |(index, w): (i32, &Vec<&str>)| {
+            let pos = *CardPosition::ENTRIES.iter().find(|p| p.serial_name() == w[1]).expect("a position");
+            PuzzleSlot { code: card(w[0]), index, pos }
+        };
+        // A puzzle is data that stands for good, so a table made up for a case is let go of here.
+        Vec::leak((0..).zip(&steps(input, key)).map(slot).collect())
+    };
+    let hand = Vec::leak(words(input, "hand").into_iter().map(card).collect());
+    let setup = PuzzleSetup { your_lp: 8000, their_lp: 8000, hand, yours: side("yours"), theirs: side("theirs") };
+    let p = Puzzle { id: "made", title: "", goal: GOAL, setup, budget: 12, solution: &[], wrong: &[], why: "" };
+    let mut out = vec![held_grade(&puzzle_table::greedy(&p).expect("a grade"))];
+    out.extend(words(input, "ops").iter().map(|op| {
+        let made = PuzzleTable::new(&p).expect("a table").play(&[op]);
+        many(made.iter().map(|x| format!("{} {}", x.ok, held(&format!("{}\n{}", x.line, x.said)))))
+    }));
+    out
+}
+
+fn cards() -> Vec<String> {
+    let (book, facts, kit) = (puzzles::book(), puzzles::facts(), puzzles::kit());
     let numbers = |c: &FxCard| format!("{} {} {} {}", name(&c.type_), or_null(c.level), or_null(c.atk), or_null(c.def));
-    let mut out: Vec<String> = codes
+    let mut out: Vec<String> = codes()
+        .into_iter()
+        .chain([5])
         .map(|c| {
             format!(
                 "{} {} {} {} {} {} {}",
@@ -571,6 +603,7 @@ pub fn ai_puzzles(input: &Value) -> Value {
             let answers = calls.iter().map(|w| t.tool(w[0], &object(w[1])).expect("an answer"));
             answers.map(|(said, bad)| format!("{bad} {}", held(&said))).collect()
         }
+        "made" => json!(made_up(input)),
         "cards" => json!(cards()),
         op => panic!("no such question {op}"),
     }

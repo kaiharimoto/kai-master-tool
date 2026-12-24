@@ -20,6 +20,7 @@ pub mod source;
 pub mod speaker;
 pub mod waits;
 
+use neue_core::ai::seminar::seminar_listening::Raw;
 use neue_core::ai::voice::voice_model::VoiceModel;
 
 use mic::Turn;
@@ -79,6 +80,21 @@ pub trait Voice: Send + Sync {
 
     /// The speech model made ready before it is first needed; nothing where there is none to load.
     fn prewarm(&self, model: VoiceModel);
+
+    /// Whether a seminar's sound can be written out here, which only a model of the app's own does (`SeminarSpeech.canTranscribe`).
+    fn writes_seminars(&self) -> bool {
+        false
+    }
+
+    /// `SeminarSpeech.segments(model, samples, hints, language)`: a window of a seminar's sound at 16 kHz, at most 30 s, written
+    /// out with each segment's times. `language` is a code, or blank for the model's own guess.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not, in words.
+    fn segments(&self, _: VoiceModel, _: &[f32], _hints: &str, _language: &str) -> Result<Vec<Raw>, String> {
+        Err("There is no speech model here".to_string())
+    }
 
     /// Whether words can be read aloud here.
     fn can_speak(&self) -> bool;

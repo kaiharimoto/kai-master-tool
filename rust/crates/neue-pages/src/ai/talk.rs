@@ -1,6 +1,7 @@
 //! The conversation drawn (`AiChat.kt`'s `Transcript` and what stands in it): only the rows on show are laid out, from the one
 //! at the top of the box or, while the reader stands at the end, back from the last.
 
+use crate::effects;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -16,10 +17,12 @@ use skia_safe::textlayout::TextAlign;
 
 use super::answer::{Sheet, opens};
 use super::crews::block::Block;
+use super::face;
 use super::rows::{Entry, Reply, Who, check_line};
 use super::run::Asked;
 use super::state::{AiState, Ask, Place, Writing};
 use crate::shell::{App, choosing};
+use crate::{ai_face, assistant, chessy};
 
 /// The box the conversation scrolls in.
 pub const SCROLL: &str = "scroll:ai";
@@ -53,9 +56,7 @@ const FOOT: f32 = 24.0;
 /// How tall a line that opens is to a finger (`TouchMetrics.LINK`).
 const LINK: f32 = 32.0;
 /// The still mark by the assistant's name (`AiName`).
-const MARK: f32 = 14.0;
-/// The face an empty conversation opens on (`AvatarSizes.greeting`).
-const GREETING: f32 = 120.0;
+pub(super) const MARK: f32 = 14.0;
 /// How many of a question's answers the digit keys choose at the duel's table.
 const DIGITS: usize = 6;
 /// A folded thought's lines.
@@ -95,23 +96,19 @@ fn label(kit: &Kit, text: &str, quiet: bool) -> Node {
     kit.nu_text(text, Role::Label, colour, None, TextAlign::Left)
 }
 
-/// The assistant's name with its still mark, which is drawn by another (R7.8e): its room is left.
-pub(super) fn named(kit: &Kit, name: &str) -> Node {
-    marked(kit, name, MARK, false)
+/// The assistant's name with its still mark, as a reply begins.
+pub(super) fn named(kit: &Kit, app: &App) -> Node {
+    marked(kit, app, MARK, false)
 }
 
-/// The same, in quiet ink where the name is `quiet`.
-pub(super) fn named_in(kit: &Kit, name: &str, quiet: bool) -> Node {
-    marked(kit, name, MARK, quiet)
-}
-
-/// The same beside a mark `side` dp wide.
-pub fn marked(kit: &Kit, name: &str, side: f32, quiet: bool) -> Node {
-    let mark = Node::space()
-        .with(Modifier::Width(kit.px(side)))
-        .with(Modifier::Height(kit.px(side)))
-        .with(Modifier::Describes(name.to_string()));
-    Node::row(kit.px(5.0), Bias::CENTER, vec![mark, kit.label(name, quiet)])
+/// `AiName`: the assistant's name beside its still mark `side` dp wide, in quiet ink where it is `quiet`; while Chessy is the
+/// assistant her line, at the size of a reply's head where the mark is a small one.
+pub fn marked(kit: &Kit, app: &App, side: f32, quiet: bool) -> Node {
+    if face::chessy(app) {
+        return assistant::line(kit, face::worn(app), app.builder.form.phone(), side < 20.0);
+    }
+    let name = app.assistant();
+    Node::row(kit.px(5.0), Bias::CENTER, vec![face::mark(kit, app, side, name), kit.label(name, quiet)])
 }
 
 /// What to ask first (`ideas`).
@@ -155,7 +152,7 @@ impl Talk<'_> {
     }
 
     fn name(&self) -> &str {
-        &self.app.settings().ai.name
+        self.app.assistant()
     }
 
     /// An ask, a plan or a problem, set apart by space and not by a box.
@@ -305,7 +302,8 @@ impl Talk<'_> {
         };
         let Item::Row(i, row) = *item else { return measured() };
         let mut key = DefaultHasher::new();
-        let look = (self.sheet.phone, self.app.builder.form.touch(), self.kit().density.to_bits());
+        let chessy = face::chessy(self.app);
+        let look = (self.sheet.phone, self.app.builder.form.touch(), self.kit().density.to_bits(), chessy);
         (look, self.app.text_scale().to_bits(), self.ai.opened.contains(&i)).hash(&mut key);
         match row {
             Entry::Person { text, images, who } => {
@@ -355,7 +353,7 @@ impl Talk<'_> {
             }
             Item::Writing => {
                 let blocks = self.chooses("live", self.sheet.blocks(&ai.live.blocks(), self.room()));
-                Node::column(self.unit(2), Bias::START, vec![named(kit, self.name()), blocks])
+                Node::column(self.unit(2), Bias::START, vec![named(kit, self.app), blocks])
             }
             Item::Asks => ai.asks.as_ref().map_or_else(Node::space, |ask| self.asks(ask, false)),
             Item::Problem => ai.problem.as_ref().map_or_else(Node::space, |problem| {
@@ -438,8 +436,7 @@ impl Talk<'_> {
     /// The same, its words chosen by `at`: the log beside the duel's table shows it too.
     pub(super) fn reply_in(&self, at: &str, i: usize, reply: &Reply) -> Node {
         let kit = self.kit();
-        let mut parts =
-            vec![named(kit, self.name()), self.chooses(at, self.sheet.blocks(&reply.blocks(), self.room()))];
+        let mut parts = vec![named(kit, self.app), self.chooses(at, self.sheet.blocks(&reply.blocks(), self.room()))];
         let named_cards = reply.named();
         let cards = named_cards.iter().filter_map(|name| self.sheet.pool.by_name(name)).take(12).map(|card| {
             let over = self.ai.over.as_deref().and_then(|name| name.strip_prefix(CHIP));
@@ -676,7 +673,7 @@ impl Talk<'_> {
 
     /// What became of an offer once it was answered; none while it waits.
     fn became(&self, offer: &FxOffer) -> Option<String> {
-        let asked = &self.ai.asked;
+        let asked = effects::asked(self.app).unwrap_or(&self.ai.asked);
         if !asked.requests.iter().any(|request| request.id == offer.id) {
             return self.ai.not_now.contains(&offer.id).then(|| "Not now: nothing was asked.".to_string());
         }
@@ -705,7 +702,18 @@ impl Talk<'_> {
     /// `Greeting`: a conversation with nothing in it, and what to ask.
     fn greeting(&self) -> Node {
         let kit = self.kit();
-        let face = Node::space().with(Modifier::Width(kit.px(GREETING))).with(Modifier::Height(kit.px(GREETING)));
+        let (chessy, edge) = (face::chessy(self.app), kit.px(EDGE));
+        let face = face::greets(kit, self.app, if chessy { chessy::GREETING } else { ai_face::GREETING });
+        // On Android Chessy's name stands at her side; else the name is under the face.
+        let head = if chessy && self.app.android {
+            let between = kit.px(12.0);
+            let beside = self.width - 2 * edge - kit.px(chessy::GREETING) - between;
+            vec![Node::row(between, Bias::CENTER, vec![face, face::her_name(kit, self.app, beside)])]
+        } else if chessy {
+            vec![face, face::her_name(kit, self.app, INFINITY)]
+        } else {
+            vec![face, kit.title(self.name(), false)]
+        };
         let ideas = ideas(self.app).into_iter().enumerate();
         let ideas =
             ideas.map(|(i, idea)| kit.tag(idea, false, None).pressing(Press::new(format!("{IDEA}{i}")).caption("Ask")));
@@ -714,15 +722,13 @@ impl Talk<'_> {
         let about = "Ask me anything about the game, or have me do it: build a deck, tune the one that is open, sort it \
                      into groups, write a siding plan, read the latest tournament results, change a setting. I remember \
                      what you tell me.";
-        let parts = vec![
-            face,
-            kit.title(self.name(), false),
+        let rest = [
             kit.words(about, false, false),
             Node::flow(gap, Along::Start, gap, ideas.collect()),
             self.action("What can you do?", DEMO.into(), goes).outside(vec![kit.flush_start()]),
         ];
-        let edge = kit.px(EDGE);
-        Node::column(edge, Bias::START, parts).outside(vec![Modifier::Padding(edge, edge, edge, edge)])
+        Node::column(edge, Bias::START, head.into_iter().chain(rest).collect())
+            .outside(vec![Modifier::Padding(edge, edge, edge, edge)])
     }
 }
 

@@ -33,6 +33,7 @@ use neue_core::model::deck::DeckSection;
 use crate::builder::{BuilderState, DECK_SCROLL, DECK_WHEEL, PANE, POOL_WHEEL, section_word};
 use crate::carry::{Carry, Targets};
 use crate::desk::{self, Desk, Outcome, Target, View};
+use crate::feel::{Event, felt};
 use crate::{dock, panes};
 
 /// Android's touch slop (`ViewConfiguration.getScaledTouchSlop`, `config_viewConfigurationTouchSlop`): 8 dp. Compose on
@@ -165,6 +166,8 @@ struct Pinch {
     kind: TwoFingerKind,
     /// How much further apart they are than they started, on a phone.
     ratio: f32,
+    /// The deck is at an end of its sizes, which a finger has felt.
+    at_limit: bool,
 }
 
 /// The fingers on the builder.
@@ -349,7 +352,9 @@ impl Fingers {
         // A card in the air follows the finger.
         if let Some(mut carry) = state.carry.take() {
             let targets = Targets::of(state, view.frame, view.page);
-            carry.move_to(state, &targets, at);
+            if carry.move_to(state, &targets, at) {
+                felt(Event::SlotChanged);
+            }
             state.carry = Some(carry);
             desk.near_edge(state, view);
             return handled();
@@ -446,6 +451,7 @@ impl Fingers {
     ) -> Outcome {
         self.view_soon = None;
         desk.viewing = None;
+        felt(Event::PickedUp);
         let targets = Targets::of(state, view.frame, view.page);
         let (from, index) = match press.target {
             Target::Pool(row) => (None, row),
@@ -475,7 +481,10 @@ impl Fingers {
             self.press = None;
             let targets = Targets::of(state, view.frame, view.page);
             carry.move_to(state, &targets, at);
-            carry.drop(state);
+            let leaves = carry.over_pool();
+            if carry.drop(state) {
+                felt(if leaves { Event::Removed } else { Event::Dropped });
+            }
             return handled();
         }
         if let Some(dock) = view.frame.dock.as_ref().filter(|_| state.dock.held()) {
@@ -579,7 +588,9 @@ impl Fingers {
         if action != MouseAction::Select && action != MouseAction::View {
             self.view_soon = None;
         }
-        desk::act(state, &mut desk.viewing, target, card, action);
+        if let Some(did) = desk::act(state, &mut desk.viewing, target, card, action) {
+            felt(did);
+        }
         if action == MouseAction::Select
             && phone
             && !(state.draft.is_some() && matches!(target, Target::Deck(..)))
@@ -621,8 +632,9 @@ impl Fingers {
         }
         press.phase = Phase::Held;
         let (target, card) = (press.target, press.card.clone());
-        if let Some(action) = desk_touch::resolve(target.mouse(), TouchGesture::LongPress, state.draft.is_some()) {
-            desk::act(state, viewing, target, &card, action);
+        let action = desk_touch::resolve(target.mouse(), TouchGesture::LongPress, state.draft.is_some());
+        if let Some(did) = action.and_then(|action| desk::act(state, viewing, target, &card, action)) {
+            felt(did);
         }
         handled()
     }
@@ -642,6 +654,7 @@ impl Fingers {
             start_gap: state.prefs.group_gap,
             kind: TwoFingerKind::Nothing,
             ratio: 1.0,
+            at_limit: false,
         });
     }
 
@@ -675,7 +688,14 @@ impl Fingers {
                 return Outcome::taken();
             }
             TwoFingerKind::Zoom => {
-                state.prefs.deck_zoom = zoom(pinch.start_zoom * ratio);
+                let wanted = pinch.start_zoom * ratio;
+                state.prefs.deck_zoom = zoom(wanted);
+                // The size stops at its ends; the finger feels the lower one once.
+                let stopped = state.prefs.deck_zoom.to_bits() != wanted.to_bits();
+                if stopped && !pinch.at_limit && ratio < 1.0 {
+                    felt(Event::ZoomLimit);
+                }
+                pinch.at_limit = stopped;
             }
             TwoFingerKind::Gap => {
                 let dy = (middle.1 - pinch.centre.1) / density;

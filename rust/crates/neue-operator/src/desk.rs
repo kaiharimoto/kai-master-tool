@@ -126,6 +126,18 @@ pub struct Asks {
     pub title: String,
 }
 
+/// What a word of Ai's to Claude is judged by that the app's files alone know.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Measured {
+    /// `forClaude(conversation)`: what it read from outside the app, and what this desk does not know of it.
+    pub taint: Vec<String>,
+    /// `keptWork(session)`: how many of its crew's writes were kept.
+    pub changes: i64,
+    /// The tokens Ai's runs used in the last day and in the six before it; none where that cannot be read, which is never
+    /// taken for nothing.
+    pub spent: Option<(i64, i64)>,
+}
+
 /// The crews and Heavy Swarm's decisions as the person's own hand has them, for Claude at their desk alone: what it begins is
 /// begun in its name, and what it decides is written down as its word. Every one is asked on a thread of the server's; some wait
 /// for the window, so never inside [`crate::window::Window::does`].
@@ -161,6 +173,10 @@ pub trait CrewRuns: Send + Sync {
     /// `reverse(campaign, n, to, OPERATOR, why)`: a draft kept, held or undone; its gates run as they do for the person. What came
     /// of it, in words.
     fn reverse(&self, campaign: &str, n: i32, to: JournalOutcome, why: &str) -> String;
+    /// What of `conversation` a word of Ai's in it is judged by.
+    fn measured(&self, conversation: &str) -> Measured;
+    /// `conversation` was begun on this desk (`begunHere`), marked before anything in it can spawn.
+    fn begun_here(&self, conversation: &str);
 }
 
 /// What the server and its tools ask of the app. Every one is asked on a thread of the server's, never the window's.
