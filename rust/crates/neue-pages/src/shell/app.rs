@@ -319,7 +319,7 @@ impl App {
 
     /// What was being changed when it broke down is let go of, and made again from what is kept when it is next asked for.
     pub(crate) fn mend(&mut self) {
-        self.out.clear();
+        self.out = HashSet::new();
     }
 
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
