@@ -60,7 +60,7 @@ pub enum Event {
     Added,
     /// Taken out of the deck.
     Removed,
-    /// Another artwork stepped to, on the card itself.
+    /// Another artwork stepped to, on the card itself: in Kotlin's table, though no card has shown the way to it since 1.0.89.
     ArtStepped,
     /// The deck is as small as it goes.
     ZoomLimit,

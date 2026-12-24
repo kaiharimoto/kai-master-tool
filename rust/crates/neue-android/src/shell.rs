@@ -321,6 +321,11 @@ fn opened(app: &AndroidApp) -> Option<Opened> {
         Ok(root) => say(START, &format!("data folder {}", root.describe())),
         Err(why) => say(START, &format!("data folder refused: {why}")),
     }
+    // A library that will not open stops the app before anything of the first start is written.
+    let root = root.and_then(|root| match neue_store::start::opens(&root) {
+        Err(why) if neue_core::edition::SWITCHED => Err(why.to_string()),
+        _ => Ok(root),
+    });
     let mut waited = Waited::default();
     let mut began = Began::AsEver;
     let root = match root {

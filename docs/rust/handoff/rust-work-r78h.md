@@ -43,8 +43,9 @@ merge: the order of two reasons in `neue-host/src/guard.rs`, now Kotlin's, and t
   `NeueActivity.ask`'s number 27 is left for it.
 - **B519's screen**: in the switch's build, an app whose folder or library cannot be opened does not open on Android: Android's own window
   says why, and closing it closes the app (`shell.rs`, `stopped`; `Loaded::unkept`). The preview opens still, and says it keeps nothing.
-  **On a desk** the folder alone is asked (`main.rs`): a library that is busy, or newer, opens an empty builder there in the switch's
-  build too.
+  On a desk the same (`main.rs`, `refused`): the library is asked with `neue_store::start::opens`, which only reads, before the folder is
+  held or anything written; `unkept` is the net for what comes after. A damaged library is set aside on both, as before, and a way back
+  that was asked for is let try. No built app has been seen to stop so.
 - A file this device has no memory for closed the app where it was a backup; it is now said, for every file chosen.
 
 The data folder lent to the Files app is `rust-work/r712`'s. The study's browser, the lab, the Lounge's door, the operator and the
@@ -64,8 +65,9 @@ verifier's, which this machine may not fetch; the manifest and the resources pac
 **The small taps under a finger** (`DeskFeel`): `neue_pages::feel` has Kotlin's table, called by the finger's own hands and by zen's,
 and `NeueActivity.feel` its words for Android's. Nothing on a desk. Held by `tests/fingers.rs`, `tests/zen.rs` and two pins.
 
-- An artwork stepped to is felt in Kotlin on the card's own chip alone (`2/9`), and that chip is not drawn here yet: its event has no
-  caller. The inspector's arrows, the menu and the key are felt in neither.
+- An artwork stepped to is felt in Kotlin on the card's own chip alone (`2/9`), and Kotlin shows that chip on no card: the deck's and the
+  pool's both say `artChip = false`, since kai's word in 1.0.89 ("distracting and not necessary", `DeckColumn.kt`). `CLAUDE.md` and
+  `NEUE.md` still describe it. The event stays in the table with no caller, as there.
 - In zen, cards let go on the open table are felt too, where Kotlin's words say only that joining a block is: they are of their own
   block still, and its size is what is asked (`CardPointer.kt`, `zen.blockOf(zenKey).size > group.size`). Ported as it is.
 - How it feels is not known: no device has run it.

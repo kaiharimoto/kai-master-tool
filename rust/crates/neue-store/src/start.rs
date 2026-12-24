@@ -10,9 +10,11 @@ use std::sync::{Mutex, PoisonError};
 
 use neue_core::kotlin;
 use neue_profile::{DataRoot, Refusal};
+use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use crate::adopt::{self, Back, Copied, Home, KEPT, Stops, moment};
 use crate::check::DATABASE;
+use crate::{OpenError, schema};
 
 /// How often a way back that is cut off in the middle is gone on with before the app opens all the same.
 const TRIES: usize = 3;
@@ -79,6 +81,31 @@ pub fn is_there(root: &DataRoot) -> Result<(), Stops> {
         return Ok(());
     }
     Err(Stops::Away(root.describe()))
+}
+
+/// Whether the library in `root` can be opened, asked of a file that is read and never written, before anything of a start is. None
+/// there is somebody new. One that is damaged is not refused: it is set aside ([`crate::set_aside`]), and a backup put in its place;
+/// nor is one with a write cut off beside it, which opening it settles; nor any where a way back was asked for, which may be the
+/// mending of it.
+///
+/// # Errors
+///
+/// Another program has it, a newer app wrote it, or it does not read. An app with nothing in it would look like every deck lost.
+pub fn opens(root: &DataRoot) -> Result<(), OpenError> {
+    let path = root.file_path(crate::file(root)).map_err(OpenError::Wall)?;
+    if is_asked(root) || matches!(path.try_exists(), Ok(false)) {
+        return Ok(());
+    }
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    match Connection::open_with_flags(path, flags).and_then(|library| schema::version(&library)) {
+        Ok(version) if version > schema::VERSION => Err(OpenError::Newer { version }),
+        Ok(_) => Ok(()),
+        // Read only, SQLite will not settle what was cut off (`SQLITE_READONLY_ROLLBACK` and its like).
+        Err(why) => match why.sqlite_error_code() {
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase | ErrorCode::ReadOnly) => Ok(()),
+            _ => Err(why.into()),
+        },
+    }
 }
 
 /// The start of `version` on `root`, which is held.
