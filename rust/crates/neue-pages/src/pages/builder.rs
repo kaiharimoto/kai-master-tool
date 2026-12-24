@@ -284,7 +284,13 @@ impl Page for Builder {
     }
 
     fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
-        app.builder.filling.edits(change)
+        match &mut self.writing {
+            Some(writing) => {
+                change(&mut writing.field);
+                true
+            }
+            None => app.builder.filling.edits(change),
+        }
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
