@@ -21,6 +21,7 @@ use neue_store::Database;
 use neue_store::decks::{self, StoredDeck};
 
 use crate::builder::BuilderState;
+use crate::reader::shelf::{self, Books};
 use crate::shell::{App, Field, Held};
 use crate::webs::Webs;
 
@@ -46,6 +47,8 @@ pub struct Library {
     all_tags: Vec<(String, usize)>,
     /// The decks that answer the search and the tag, in order.
     found: Vec<Found>,
+    /// How many chapters each deck's guide has, for those with one.
+    guides: HashMap<String, usize>,
     /// When they were read, which each row's age is counted from.
     read_at: i64,
     /// What they were read from.
@@ -62,13 +65,14 @@ pub struct Library {
     pub clock: fn() -> i64,
 }
 
-/// What a reading was made from: the deck on the builder, whether it is saved, and the pool.
+/// What a reading was made from: the deck on the builder, whether it is saved, the pool, and the guides as last written.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Stamp(Option<String>, bool, usize);
+pub(crate) struct Stamp(Option<String>, bool, usize, u64);
 
 impl Stamp {
     pub(crate) fn of(app: &App) -> Self {
-        Stamp(app.builder.deck_id.clone(), app.builder.dirty, app.builder.cards.cards().len())
+        let guides = app.held::<Books>().map_or(0, |books| books.version);
+        Stamp(app.builder.deck_id.clone(), app.builder.dirty, app.builder.cards.cards().len(), guides)
     }
 }
 
@@ -79,6 +83,7 @@ impl Held for Library {
             tags: Vec::new(),
             all_tags: Vec::new(),
             found: Vec::new(),
+            guides: HashMap::new(),
             read_at: 0,
             from: None,
             filter: Field::default(),
@@ -135,8 +140,14 @@ impl Library {
         let cards = &app.builder.cards;
         self.tags = all.iter().map(|d| deck_tags::of(&d.entry.deck, |id| cards.by_id(id))).collect();
         self.all_tags = counted(&self.tags);
+        self.guides = shelf::chapters(app, all.iter().map(|d| d.entry.id.as_str()));
         self.decks = Some(all);
         self.find(app);
+    }
+
+    /// How many chapters the guide of the deck called `id` has; none without one.
+    pub fn guide(&self, id: &str) -> Option<usize> {
+        self.guides.get(id).copied()
     }
 
     /// The same when what they were read from has changed since. Whether it had.
@@ -204,7 +215,7 @@ pub fn save(library: &Database, state: &mut BuilderState) -> Result<(), String> 
     let extended = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
     let notes = decks::by_id(library, &id).map_err(|why| why.to_string())?;
     let notes = notes.map(|stored| stored.entry.notes).unwrap_or_default();
-    decks::save(library, &id, name, &state.deck, extended.as_ref(), &notes, now()).map_err(|why| format!("{why:?}"))?;
+    decks::save(library, &id, name, &state.deck, extended.as_ref(), &notes, now()).map_err(|why| why.to_string())?;
     state.deck_id = Some(id);
     state.extended = extended;
     state.dirty = false;
@@ -258,13 +269,9 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
     there
 }
 
-/// The builder's deck kept before another takes its place, while Auto save is on and still owes it (B162). Whether the
-/// other may take it: not where it could not be kept, which is said.
-pub fn keep_before_another(app: &mut App) -> bool {
-    !app.builder.prefs.auto_save || keep_standing(app)
-}
-
-/// The same whatever Auto save says, a deck never saved included.
+/// What stands on the builder saved, whatever Auto save says, a deck never saved included. Whether another may take its place:
+/// not where it could not be saved, which is said, or the changes would be gone with it (B162, B320).
+#[must_use]
 pub fn keep_standing(app: &mut App) -> bool {
     let state = &app.builder;
     if app.library.is_none() || !state.dirty || (state.deck_id.is_none() && state.deck.total_cards() == 0) {
@@ -298,7 +305,7 @@ pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
         &entry.notes,
         now(),
     )
-    .map_err(|why| format!("{why:?}"))?;
+    .map_err(|why| why.to_string())?;
     carry(app, id, &copy);
     let own = covers(app, id).to_vec();
     if !own.is_empty() {
@@ -308,7 +315,8 @@ pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
 }
 
 /// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version, and takes its
-/// Shootout's hands. The goldfish's runs, the Mapper's library, the combos and what Ai learned go too in Kotlin; each joins here with its page.
+/// Shootout's hands and its guide with what Ai learned. The goldfish's runs, the Mapper's library and the combos go too in
+/// Kotlin; each joins here with its page.
 pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
     let by_id = |id: &str| decks::by_id(library, id).ok().flatten();
@@ -323,6 +331,7 @@ pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let print = source.map(|s| neue_core::ai::evidence::ledger::fingerprint(&s.entry.deck, cards));
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
     record(root, &saved, cards);
+    shelf::carry(app, from, to);
     crate::shootout::carry(app, from, to);
 }
 
@@ -375,11 +384,11 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Everything kept for a deck deleted with it: its versions and its Shootout's hands. What Ai learned about it goes through
-/// one list in Kotlin (`DeckLearning`, R6.4a), with the goldfish's, the Mapper's and its guide on the site; that list is
-/// called from here once it is brought over.
+/// Everything kept for a deck deleted with it: its versions, its Shootout's hands, and what Ai learned about it by the one
+/// list (`DeckLearning`), its guide with it. The goldfish's, the Mapper's and its guide on the site join with their pages.
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
+    shelf::forget(app, id);
     let Some(root) = &app.folder else { return };
     for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
@@ -541,6 +550,18 @@ pub fn civil(days: i64) -> (i64, i64, i64) {
     let month = if shifted < 10 { shifted + 3 } else { shifted - 9 };
     let year = year_of_era + era * 400 + i64::from(month <= 2);
     (year, month, day)
+}
+
+/// A moment's day as `DateFormat.getDateInstance()` says it in English, `Dec 8, 2026`, by the device's own clock.
+pub fn medium_date(app: &App, at: i64) -> String {
+    let (year, month, day) = civil((at + (app.zone)(at)).div_euclid(86_400_000));
+    format!("{} {day}, {year}", short_month(month))
+}
+
+/// A month's name as `MMM` writes it in English, January the first.
+pub fn short_month(month: i64) -> &'static str {
+    const NAMES: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    usize::try_from(month - 1).ok().and_then(|m| NAMES.get(m)).copied().unwrap_or_default()
 }
 
 /// A moment's day, `yyyy-MM-dd`, in UTC (`IsoDate.of`).

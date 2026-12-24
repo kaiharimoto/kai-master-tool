@@ -78,8 +78,8 @@ class CliQueueTest {
     /** An app that never says a word never read the queue, so nothing is taken from it. */
     @Test
     fun whatIsQueuedStaysQueuedWhenTheAppNeverBegins() = runBlocking {
-        // It ends at once, at its first line, or after the lines with which it says that nobody is signed in.
-        for (mode in listOf("silent", "refused", "signed-out")) {
+        // It ends at once, at its first line, or after the lines with which it says that nobody is signed in or a limit is reached.
+        for (mode in listOf("silent", "refused", "signed-out", "limit")) {
             var asked = 0
             val events = withTimeout(20_000) { backend(program(mode)).turn(request.copy(inbox = { asked++; listOf(Queued("Keep three")) })).toList() }
             assertIs<BackendEvent.Failed>(events.last(), mode)
@@ -159,9 +159,10 @@ private object CliQueueFixture {
         }
         println("""{"type":"system","subtype":"init","session_id":"s1","model":"claude-fable-5-2","mcp_servers":[]}""")
         System.out.flush()
-        if (args.first() == "signed-out") {
+        if (args.first() == "signed-out" || args.first() == "limit") {
             Thread.sleep(400)
-            println("""{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Invalid API key · Please run /login"}]}}""")
+            val why = if (args.first() == "limit") "You've hit your limit" else "Invalid API key · Please run /login"
+            println("""{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"$why"}]}}""")
             System.out.flush()
             Thread.sleep(400)
             println(refusal)

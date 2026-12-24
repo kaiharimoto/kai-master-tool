@@ -34,7 +34,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::desk::{Input, Outcome};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{App, Bar, Claim, Command, Drawn, Menu, Page, PageId, Room, Row, SWIPE, keys as chord};
+use crate::shell::{App, Bar, Claim, Command, Drawn, Field, Menu, Page, PageId, Room, Row, SWIPE, keys as chord};
 use crate::shootout::versus::Phase;
 use crate::shootout::{Mode, Shootouts, View};
 
@@ -156,6 +156,18 @@ impl Page for Shootout {
 
     fn close(&mut self, _app: &mut App) {
         *self = Shootout::default();
+    }
+
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
@@ -426,7 +438,8 @@ impl Shootout {
 
     /// The card under the pointer read, and the one it left let go. Whether what is read changed.
     fn hover(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let on = self.at.filter(|_| !app.covered() && !app.builder.form.touch());
+        // Only a mouse moves without pressing, on a tablet as at a desk.
+        let on = self.at.filter(|_| !app.covered());
         let on = on.and_then(|(x, y)| drawn.placed.pressed(x, y)).map(|(press, _)| press.name.clone());
         let on = on.filter(|name| hands::card_of(name).is_some());
         if on == self.over {

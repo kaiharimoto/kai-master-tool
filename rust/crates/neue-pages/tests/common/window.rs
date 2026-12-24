@@ -252,6 +252,15 @@ impl Window {
         painted((width, height), |canvas| page.paint(canvas))
     }
 
+    /// The pixels of `area` as it is drawn.
+    pub fn cut(&self, area: [i32; 4]) -> Vec<u8> {
+        let width = self.hands.size.0;
+        let all = self.picture();
+        let row =
+            |y: i32| all[((y * width + area[0]) * 4) as usize..((y * width + area[2]) * 4) as usize].iter().copied();
+        (area[1]..area[3]).flat_map(row).collect()
+    }
+
     /// The darkest point of `area`, from ink at 0 to paper at 255.
     pub fn darkest_of(&self, area: [i32; 4]) -> u8 {
         let (width, height) = self.hands.size;

@@ -6,7 +6,11 @@
 //! cards it draws. When the last two runs each closed as they started, the crash report's own window is shown first, and
 //! nothing of the app is read until it is told to go on.
 
+// Windows gives a program built for its console a black window of its own beside the app's.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod crashes;
+mod icon;
 mod keys;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
@@ -25,6 +29,7 @@ use std::time::Instant;
 
 use neue_host::Host;
 use neue_host::builder;
+use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -32,6 +37,7 @@ use neue_kit::tokens::{Look, tokens};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
+use neue_pages::phone_preview::Viewport;
 use neue_pages::{backups, offline, start, updates};
 use neue_store::secrets::Secrets;
 use winit::application::ApplicationHandler;
@@ -47,6 +53,10 @@ use crate::shown::Shown;
 const TITLE: &str = "Neue (Rust preview)";
 /// The preview's own version.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// How long a start waits for another that is closing before it says that Neue is open. Kotlin waits twenty seconds and then
+/// leaves without a word (BUGS B24); an update's script starts this only once the old app has ended.
+const OTHER_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Whose scroll configuration Compose's desktop would use here, and the lines a notch AWT's wheel event says: X11's is
 /// 3 (`sun.awt.X11.XWindow`, read from the JDK's class), Windows' the system's setting, whose default is 3 (not read
@@ -91,6 +101,22 @@ struct App {
     full: FullScreen,
     /// When where the window stands is next kept, once it has stood still a moment.
     stands_at: Option<Instant>,
+    /// How much smaller than itself the window draws its page: a phone's preview on a small screen.
+    scale: f32,
+    /// The phone's preview while it is open, or the main window while the preview is the one heard.
+    beside: Option<Beside>,
+}
+
+/// The other window: what of [`App`] is one window's own.
+struct Beside {
+    shown: Option<Shown>,
+    worn: Option<(Look, bool, f32)>,
+    modifiers: ModifiersState,
+    full: FullScreen,
+    stands_at: Option<Instant>,
+    scale: f32,
+    /// What the preview was last made for.
+    view: Viewport,
 }
 
 /// How large `shown`'s window is, in pixels.
@@ -104,7 +130,7 @@ impl App {
     fn measure(&mut self) -> bool {
         let Some(shown) = &self.shown else { return false };
         let size = shown.window.inner_size();
-        self.host.set_window(size.width, size.height, shown.window.scale_factor() as f32);
+        self.host.set_window(size.width, size.height, shown.window.scale_factor() as f32 * self.scale);
         true
     }
 
@@ -138,7 +164,9 @@ impl App {
     /// The window moved, or has another size: where it stands is kept once it has stood still a moment. Never a scene's, and
     /// never while it fills the screen, which is a mode, not a place to open at.
     fn moved(&mut self) {
-        self.stands_at = matches!(self.source, builder::Source::Own).then(|| Instant::now() + place::SETTLES);
+        // The preview stands where it is put each time.
+        let kept = matches!(self.source, builder::Source::Own) && !self.host.app.previewing();
+        self.stands_at = kept.then(|| Instant::now() + place::SETTLES);
     }
 
     fn keep_place(&mut self) {
@@ -211,7 +239,7 @@ impl App {
     fn wear_triangle(&mut self, event_loop: &ActiveEventLoop) {
         let Some(shown) = &self.shown else { return };
         let (look, high) = self.host.app.look();
-        let scale = shown.window.scale_factor() as f32 * self.host.app.settings().scale;
+        let scale = shown.window.scale_factor() as f32 * self.scale * self.host.app.settings().scale;
         if self.worn == Some((look, high, scale)) {
             return;
         }
@@ -229,12 +257,80 @@ impl App {
 }
 
 impl App {
+    /// `does` done to the phone's preview, while it is open: its window in this one's place, in the host too.
+    fn in_preview(&mut self, does: impl FnOnce(&mut Self)) {
+        if self.beside.is_some() && self.swap_windows() {
+            does(self);
+            self.swap_windows();
+        }
+    }
+
+    fn swap_windows(&mut self) -> bool {
+        let Some(beside) = &mut self.beside else { return false };
+        std::mem::swap(&mut self.shown, &mut beside.shown);
+        std::mem::swap(&mut self.worn, &mut beside.worn);
+        std::mem::swap(&mut self.modifiers, &mut beside.modifiers);
+        std::mem::swap(&mut self.full, &mut beside.full);
+        std::mem::swap(&mut self.stands_at, &mut beside.stands_at);
+        std::mem::swap(&mut self.scale, &mut beside.scale);
+        self.host.swap_windows()
+    }
+
+    /// Whether the window called `id` is the phone's preview.
+    fn is_preview(&self, id: WindowId) -> bool {
+        self.beside.as_ref().and_then(|beside| beside.shown.as_ref()).is_some_and(|shown| shown.window.id() == id)
+    }
+
+    /// The phone's preview opened, turned or closed as the app says (`PhonePreview`): a window of its own at the right of the
+    /// main one's screen, of one size, drawn smaller where the screen has no room for it.
+    fn follow_preview(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(view) = self.host.follow_preview() else {
+            self.beside = None;
+            return;
+        };
+        if self.beside.as_ref().is_some_and(|beside| beside.view == view) {
+            return;
+        }
+        let Some(main) = &self.shown else { return };
+        let screen = main.window.current_monitor().or_else(|| main.window.primary_monitor());
+        let (scale, size, at) = place::beside(view, screen.as_ref());
+        let title = view.title(TITLE);
+        if let Some(beside) = &mut self.beside {
+            (beside.view, beside.scale, beside.worn) = (view, scale, None);
+            if let Some(shown) = &beside.shown {
+                shown.window.set_title(&title);
+                let _ = shown.window.request_inner_size(size);
+                shown.window.set_outer_position(at);
+                shown.window.request_redraw();
+            }
+            return;
+        }
+        let window = Window::default_attributes().with_title(title).with_resizable(false);
+        let window = window.with_inner_size(size).with_position(at);
+        let Some(shown) = Shown::open(event_loop, window) else {
+            // No window to be had: the app is told, and nothing is held for one.
+            self.host.app.preview = None;
+            self.host.follow_preview();
+            self.host.app.note("The phone preview could not open a window");
+            return;
+        };
+        self.beside = Some(Beside {
+            shown: Some(shown),
+            worn: None,
+            modifiers: ModifiersState::empty(),
+            full: FullScreen::default(),
+            stands_at: None,
+            scale,
+            view,
+        });
+    }
+
     /// The window opened, where the last one was left.
     fn open(&mut self, event_loop: &ActiveEventLoop) {
         if self.shown.is_some() {
             return;
         }
-        let window = Window::default_attributes().with_title(TITLE);
+        let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon());
         let window = place::placed(window, self.host.app.settings().window.as_ref());
         self.shown = Shown::open(event_loop, window);
         if self.shown.is_none() {
@@ -249,12 +345,13 @@ impl App {
     /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
-        self.host.keep_settings();
+        self.host.closing();
     }
 
     /// One of the window's events.
     fn window_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) {
         match event {
+            WindowEvent::CloseRequested if self.host.app.previewing() => self.host.app.preview = None,
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Moved(_) => self.moved(),
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
@@ -298,6 +395,7 @@ impl App {
                 let button = match button {
                     MouseButton::Left => Button::Primary,
                     MouseButton::Right => Button::Secondary,
+                    MouseButton::Middle => Button::Middle,
                     _ => return,
                 };
                 let Some((x, y)) = self.pointer() else { return };
@@ -306,6 +404,12 @@ impl App {
                     ElementState::Pressed => Input::Pressed(x, y, button, shift),
                     ElementState::Released => Input::Released(x, y, button),
                 });
+            }
+            // What lasts as long as its key is held ends here.
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Released => {
+                if let Some(name) = keys::name(event.physical_key) {
+                    self.dispatch(Input::LetGo(Some(name)));
+                }
             }
             WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
                 if self.trace {
@@ -336,6 +440,7 @@ impl App {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.keep_place();
         self.follow_full_screen();
+        self.follow_preview(event_loop);
         let waits = self.shown.as_ref().is_some_and(|shown| self.full.waits(size_of(shown), Instant::now()));
         // Asleep until something happens, but for a press held for a hold, a note that is to go or a save that is owed; and
         // nothing is laid out while the window is to have another size at any moment.
@@ -345,6 +450,11 @@ impl App {
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
         self.ask_frame();
+        self.in_preview(|phone| {
+            phone.follow_full_screen();
+            phone.wear_triangle(event_loop);
+            phone.ask_frame();
+        });
         crashes::at(self.host.shell.page().title());
         match next.into_iter().chain(self.stands_at).chain(self.full.until()).min() {
             Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
@@ -396,7 +506,7 @@ impl App {
 
 /// The app read and hosted, its window not opened yet; or why it could not be.
 fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Option<&str>) -> Result<App, String> {
-    let fonts = Fonts::new().map_err(|why| format!("the fonts did not load: {why}"))?;
+    let fonts = Fonts::for_a_person().map_err(|why| format!("the fonts did not load: {why}"))?;
     let loaded = builder::load(&source).map_err(|why| format!("the builder could not be read: {why}"))?;
     if let Some(said) = &loaded.said {
         eprintln!("{said}");
@@ -430,10 +540,12 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         // The window may have closed; then there is no one to wake.
         let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
     });
+    host.app.builder.away = Some(host.app.waker.clone());
     if let Some(trace) = crashed {
         host.app.notes.say(neue_host::crash::note(trace));
     }
     if own {
+        keep_match(&mut host, proxy);
         reaching_out(&mut host.app, proxy);
     }
     Ok(App {
@@ -446,7 +558,21 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         trace: std::env::var_os("NEUE_PREVIEW_TRACE").is_some(),
         full: FullScreen::default(),
         stands_at: None,
+        scale: 1.0,
+        beside: None,
     })
+}
+
+/// The Duel Companion's match kept in the preview's folder, as Android's is; where the folder cannot be used the companion
+/// says that it is not.
+fn keep_match(host: &mut Host, proxy: &EventLoopProxy<AppEvent>) {
+    let Some(root) = host.app.folder.clone() else { return };
+    let waking = std::sync::Mutex::new(proxy.clone());
+    let matches = Matches::open(&Arc::new(root), move || {
+        // The window may have closed; then there is no one to wake.
+        let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
+    });
+    host.keep_matches(matches, Box::new(neue_host::wall), false, zone::ahead);
 }
 
 /// What the preview's own window asks of the network and of its folder as it opens, and the ways it asks from then on; a
@@ -474,6 +600,12 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     );
     // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    updates::installers_by(
+        app,
+        Arc::new(|url, from, on_piece| {
+            neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+        }),
+    );
     backups::opened(app);
     start::offer(app, false);
     updates::check(app, false);
@@ -534,7 +666,7 @@ impl ApplicationHandler<AppEvent> for Preview {
         self.begin(event_loop);
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if let Some(report) = &mut self.report {
             let desk = self.desk.get_or_insert_with(|| system::Desk::new(|_| {}));
             match report.heard(&event, desk) {
@@ -546,7 +678,11 @@ impl ApplicationHandler<AppEvent> for Preview {
                 None => {}
             }
         } else if let Some(app) = &mut self.app {
-            app.window_event(event_loop, event);
+            if app.is_preview(id) {
+                app.in_preview(|phone| phone.window_event(event_loop, event));
+            } else {
+                app.window_event(event_loop, event);
+            }
         }
     }
 
@@ -594,6 +730,14 @@ fn main() -> std::process::ExitCode {
         builder::Source::Own => neue_profile::DataRoot::open().ok(),
         builder::Source::Scene(_) => None,
     };
+    // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
+    // starts, as Kotlin's does (`InstanceLock.take`).
+    let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));
+    if matches!(held, Some(Ok(None))) {
+        eprintln!("{TITLE}: already open");
+        system::say(TITLE, "Neue is already open. Look for its window on the taskbar or in the dock.");
+        return std::process::ExitCode::SUCCESS;
+    }
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     let mut building = EventLoop::<AppEvent>::with_user_event();
     #[cfg(target_os = "macos")]
@@ -606,7 +750,7 @@ fn main() -> std::process::ExitCode {
         eprintln!("{TITLE}: this system has no window to open");
         return std::process::ExitCode::FAILURE;
     };
-    let report = before.closes.map(|trace| Report::new(trace, VERSION));
+    let report = before.closes.map(|trace| Report::new(&trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
         report,

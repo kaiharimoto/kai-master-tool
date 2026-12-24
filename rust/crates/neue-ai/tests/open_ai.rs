@@ -226,7 +226,9 @@ fn a_key_in_the_address_is_not_shown() {
     let half = "HTTP/1.1 200 OK\r\nContent-Length: 900\r\n\r\ndata: {\"choices\":[]}\n".to_string();
     let (at, _asked) = server(vec![half]);
     let (said, _, again) = failure(&format!("{at}?key={KEY}"));
-    assert!(said.starts_with("Could not reach 127.0.0.1: ") && !said.contains(KEY) && again, "{said}");
+    // Only the host is named: neither the key nor the place it stood in.
+    assert!(said.starts_with("Could not reach 127.0.0.1: ") && !said.contains("key") && again, "{said}");
+    assert!(!said.contains(KEY), "{said}");
 }
 
 #[test]

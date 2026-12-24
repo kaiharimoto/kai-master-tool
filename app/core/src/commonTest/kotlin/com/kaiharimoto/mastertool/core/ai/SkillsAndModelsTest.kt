@@ -297,6 +297,20 @@ class StreamFixesTest {
         assertEquals("Hi there", out.filterIsInstance<BackendEvent.TextDelta>().joinToString("") { it.text })
     }
 
+    /** What the person queues is given to Claude Code only from then on: before, it may be about to end. */
+    @Test
+    fun claudeCodeHasBegunOnceItsModelAnswersAndNotByItsOwnWords() {
+        fun begun(vararg lines: String) = com.kaiharimoto.mastertool.core.ai.cli.ClaudeStream().let { s -> lines.forEach { s.line(it) }; s.begun }
+        fun words(model: String, text: String) = """{"type":"assistant","message":{"model":"$model","content":[{"type":"text","text":"$text"}]}}"""
+        val init = """{"type":"system","subtype":"init","session_id":"s","model":"made-up-1"}"""
+        assertFalse(begun(init))
+        assertFalse(begun(init, words("<synthetic>", "Invalid API key. Please run /login")))
+        assertFalse(begun(init, words("<synthetic>", "You've hit your limit")))
+        assertFalse(begun("""{"type":"result","is_error":true,"result":"x"}""", "not json", ""))
+        assertTrue(begun(init, words("made-up-1", "You could log in to the event early.")))
+        assertTrue(begun("""{"type":"stream_event","event":{"type":"message_start"}}"""))
+    }
+
     @Test
     fun claudeCodeCommitsWhatItsSnapshotsSayEvenIfADeltaWasLost() {
         val s = com.kaiharimoto.mastertool.core.ai.cli.ClaudeStream()

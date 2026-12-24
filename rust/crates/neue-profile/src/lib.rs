@@ -43,6 +43,7 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 pub mod lexical;
@@ -1104,8 +1105,10 @@ impl DataRoot {
     }
 
     fn write_as(&self, relative: &str, bytes: &[u8], private: bool) -> Result<(), Refusal> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let target = self.inside(relative)?;
-        let beside = format!("{relative}.writing-{}", std::process::id());
+        // A name no other write of this process has, so two threads never write into one.
+        let beside = format!("{relative}.writing-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let temporary = self.inside(&beside)?;
         // Left by a process of the same number that was ended while it wrote: this one's now, and no use to anybody.
         if fs::symlink_metadata(&temporary).is_ok_and(|there| there.is_file()) {
@@ -1237,6 +1240,15 @@ impl DataRoot {
         }
         out.sort();
         Ok(out)
+    }
+
+    /// Gives a file inside the folder another name in it, one nothing has yet: never written over.
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), Refusal> {
+        let (from, to) = (self.inside(from)?, self.inside(to)?);
+        if fs::symlink_metadata(&to).is_ok() {
+            return Err(io(&to, &io::ErrorKind::AlreadyExists.into()));
+        }
+        fs::rename(&from, &to).map_err(|error| io(&from, &error))
     }
 
     /// Removes a file inside the folder.

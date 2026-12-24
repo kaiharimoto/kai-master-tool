@@ -11,9 +11,15 @@ use std::thread;
 
 use neue_host::system::{Answer, Opens, Pasted, Saves, System};
 use neue_profile::DataRoot;
-use rfd::{AsyncFileDialog, FileHandle};
+use rfd::{AsyncFileDialog, FileHandle, MessageDialog};
 
 type Tell = Arc<dyn Fn(Answer) + Send + Sync>;
+
+/// `words` in the system's own box, before the app has a window: Windows and the Mac draw it themselves, and on Linux it needs
+/// zenity, without which only the terminal says it.
+pub fn say(title: &str, words: &str) {
+    let _ = MessageDialog::new().set_title(title).set_description(words).show();
+}
 
 /// The desk's.
 pub struct Desk {
@@ -110,6 +116,8 @@ impl System for Desk {
             Opens::Deck | Opens::Web(_) => "Decks",
             Opens::Picture => "Pictures",
             Opens::Backup => "Backups",
+            Opens::Art => "Artwork",
+            Opens::Findings => "Findings",
         };
         let most = what.most();
         let dialog = AsyncFileDialog::new().set_title(what.title()).add_filter(words, what.kinds()).pick_file();
@@ -149,14 +157,35 @@ impl System for Desk {
         }
     }
 
+    fn words(&mut self) -> Result<Option<String>, String> {
+        match self.clipboard()?.get_text() {
+            Ok(words) => Ok(Some(words)),
+            Err(arboard::Error::ContentNotAvailable) => Ok(None),
+            Err(why) => Err(why.to_string()),
+        }
+    }
+
     fn browse(&mut self, url: &str) -> Result<(), String> {
         let (program, arguments) = opener(url);
+        start(program, &arguments)
+    }
+
+    fn show(&mut self, folder: &DataRoot, file: &str) -> Result<(), String> {
+        let file = folder.file_path(file).map_err(|why| why.to_string())?.display().to_string();
+        let (program, arguments) = opener(&file);
         start(program, &arguments)
     }
 
     fn reveal(&mut self, folder: &DataRoot) -> Result<(), String> {
         let folder = folder.describe();
         let (program, arguments) = opener(&folder);
+        start(program, &arguments)
+    }
+
+    fn install(&mut self, file: &Path) -> Result<(), String> {
+        let file = file.to_str().ok_or("its place is not text")?;
+        // Windows' own installer takes the file by name; the rest open it as they open anything.
+        let (program, arguments) = if cfg!(windows) { ("msiexec", vec!["/i", file]) } else { opener(file) };
         start(program, &arguments)
     }
 }
