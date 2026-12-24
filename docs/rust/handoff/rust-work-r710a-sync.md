@@ -49,10 +49,12 @@
   app's data folder, in which Ai's is. Up, Down, Home and End go by lines in every field of several.
 - **For R7.8c (Fine Tuning).** `hands::deliver_report` keeps a session's report, `living::scores_row` draws its scores, and `memory::save_by_hand` is where the
   person's own edit has to reach a run's "before" as well, once there is a review to undo.
-- **Android.** Nothing of this was built for Android here. Its store of keys is there now (`ways::Keystore`, for sync), and three things are left before the setup may
-  use it. The app has to hand it over with an Android `setup::Ways` (`AiState::reaches`). `Keystore` has to say `lost`, true only when the system holds no key
-  and the file is there, never for a locked device, and to begin `anew`; without them the setup cannot offer to start the keys again. And the soft
-  keyboard has to be told to learn nothing while `setup::secret_field` is true. Until then the setup says there is nowhere to keep a key.
+- **Android's keys are joined** (24 December, 08:30 UTC): `ways::Keystore` is `Keys.java` now, and the second copy of it in `Places.java`, which made a
+  key while opening and so could never say it was lost, is gone. `lost` is true only when the Keystore answered and holds no key; then the setup offers
+  to start anew, on the person's press. A field that holds a key or a password, wherever it is, is asked for once (`Shell::hides`): the soft keyboard
+  is told it is a password and to learn nothing, and neither app's trace says what is typed in it (Sync's password and the site's token were said there).
+  A file shut with another key that is still there (`AEADBadTagException`) is "could not be opened", never "lost". **Not built here**: this session's own
+  permissions refused the Android kit, so CI's Android run is the first to compile it.
 - **Voice's dialog is here** and says that speaking is not: nothing is downloaded until `neue-sound` is joined.
 - **Left of the brief.** Learn About You's interview, which writes to Ai's memory and so waits for the app's tools (R6.7c); Sleep, whose work is R6.7d's; and talk mode, which waits for `neue-sound`.
 

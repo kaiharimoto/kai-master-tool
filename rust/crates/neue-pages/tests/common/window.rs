@@ -132,6 +132,11 @@ impl Window {
         self.hands.typed(words);
     }
 
+    /// Whether the field that has the keys holds a key or a password.
+    pub fn hides(&mut self) -> bool {
+        self.hands.shell.hides(&mut self.hands.app)
+    }
+
     pub fn key(&mut self, key: &str) {
         self.hands.dispatch(Input::Key(key, false, false, false));
     }
