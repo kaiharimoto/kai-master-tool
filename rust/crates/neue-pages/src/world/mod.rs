@@ -294,8 +294,11 @@ impl Worlds {
         }
     }
 
-    /// `create(title, scope, by)`.
-    pub fn create(&mut self, app: &mut App, title: &str, scope: Option<String>, by: &str) {
+    /// `create(title, scope, by)`. Whether it was made: not while the file in the editor cannot be saved.
+    pub fn create(&mut self, app: &mut App, title: &str, scope: Option<String>, by: &str) -> bool {
+        if !self.keep_editor(app) {
+            return false;
+        }
         let now = self.now();
         let title = Some(kotlin::trim(title)).filter(|t| !t.is_empty()).unwrap_or("World");
         let title: String = title.chars().take(80).collect();
@@ -312,11 +315,15 @@ impl Worlds {
         let said = format!("Made \u{201c}{}\u{201d}", w.title);
         self.open_now(app, w);
         self.log(app, event(now, EventKind::New, by, said));
+        true
     }
 
-    /// `openWorld(id)`.
-    pub fn open_world(&mut self, app: &App, id: &str) -> bool {
+    /// `openWorld(id)`. Whether it is open: there is one, and the file in the editor could be saved first.
+    pub fn open_world(&mut self, app: &mut App, id: &str) -> bool {
         let Some(w) = self.list.iter().find(|w| w.id == id).cloned() else { return false };
+        if !self.keep_editor(app) {
+            return false;
+        }
         self.open_now(app, w);
         true
     }
@@ -463,6 +470,12 @@ impl Worlds {
             return Err(format!("The person is editing {safe}: read it again with world_read and send edits."));
         }
         self.arrive(app, BuiltInApp::Editor, &AiDoes::Write(safe.clone()));
+        if let Some(theirs) = self.editor_path.clone().filter(|_| self.edited) {
+            // The person is writing in another file, which stays in the editor with what they typed.
+            let said = self.put(app, &safe, text, AI)?;
+            let stays = format!("The Editor stays on {theirs}, which the person is writing and has not saved.");
+            return Ok(Written::Done(format!("{said}\n{stays}")));
+        }
         let a_second = f64::from(app.settings().world.typing);
         self.editor_path = Some(safe.clone());
         self.edited = false;
@@ -510,7 +523,10 @@ impl Worlds {
             None => self.disk.write_file(&w.id, &safe, text)?,
         }
         self.refresh(app);
-        if by == AI || self.editor_path.as_deref() == Some(safe.as_str()) {
+        let here = self.editor_path.as_deref() == Some(safe.as_str());
+        // Nothing of Ai's takes the place of what the person has typed and not saved.
+        let shows = here || by == AI && !self.edited;
+        if shows {
             self.editor_path = Some(safe.clone());
             self.editor_text = text.to_string();
             self.edited = false;
@@ -520,7 +536,8 @@ impl Worlds {
         } else {
             self.yours.insert(safe.clone());
         }
-        self.touch(app, World { open: Some(safe.clone()), ..w });
+        let open = if shows || by != AI { Some(safe.clone()) } else { w.open.clone() };
+        self.touch(app, World { open, ..w });
         let n = lines(text);
         let told = WorldEvent {
             path: Some(safe.clone()),
@@ -609,11 +626,18 @@ impl Worlds {
 
     /// `saveEditor()`.
     pub fn save_editor(&mut self, app: &mut App) {
-        let Some(path) = self.editor_path.clone().filter(|_| self.edited && !self.is_typing()) else { return };
+        self.keep_editor(app);
+    }
+
+    /// `keepEditor()`: what the person typed saved before another file takes its place (B324). Whether one may: not where it could
+    /// not be saved, which is said.
+    pub fn keep_editor(&mut self, app: &mut App) -> bool {
+        let Some(path) = self.editor_path.clone().filter(|_| self.edited && !self.is_typing()) else { return true };
         let text = self.editor_text.clone();
-        if let Err(why) = self.write(app, &path, &text, YOU) {
-            self.line(LineKind::Err, why);
-        }
+        let Err(why) = self.write(app, &path, &text, YOU) else { return true };
+        app.note(format!("{path} was not saved: {why}"));
+        self.line(LineKind::Err, why);
+        false
     }
 
     /// `delete(path, by)`.
@@ -641,6 +665,9 @@ impl Worlds {
         };
         if self.disk.size(&place).is_none() {
             return Err(format!("There is no {safe}."));
+        }
+        if by == AI && self.edited && self.editor_path.as_deref() == Some(safe.as_str()) {
+            return Err(format!("The person is editing {safe}: it stays."));
         }
         self.disk.remove(&place)?;
         self.refresh(app);

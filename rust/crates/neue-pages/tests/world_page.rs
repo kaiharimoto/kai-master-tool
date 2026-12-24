@@ -2382,3 +2382,87 @@ fn ctrl_s_saves_the_file_and_not_the_deck() {
     w.go(PageId::Decks);
     assert!(save(&mut w).save);
 }
+
+type Switch = (&'static str, fn(&mut Window));
+
+/// Every way another file takes the place of the one in the editor.
+const SWITCHES: [Switch; 6] = [
+    ("New world", |w| w.click("world:bar:new")),
+    ("another world", |w| {
+        let id = world(w, |x, _| {
+            x.list.iter().map(|o| o.id.clone()).find(|id| x.open.as_ref().is_some_and(|o| o.id != *id))
+        });
+        w.click("world:bar:worlds");
+        w.click(&format!("menu:worlds:{}", id.expect("another")));
+    }),
+    ("another file", |w| {
+        w.click("world:editor:files");
+        w.click("menu:files:openings.js");
+    }),
+    ("the launcher", |w| {
+        w.click("world:apps");
+        w.typed("engine.py");
+        w.key("enter");
+    }),
+    ("another page", |w| w.go(PageId::Decks)),
+    ("closing the app", |w| neue_pages::world::keep(&mut w.hands.app)),
+];
+
+fn editor(w: &mut Window) -> (Option<String>, String, bool) {
+    world(w, |x, _| (x.editor_path.clone(), x.editor_text.clone(), x.edited))
+}
+
+/// `B324`: what is typed in the editor and not saved is saved before another file takes its place, and stays where it is while
+/// it cannot be.
+#[test]
+fn what_is_typed_is_saved_before_another_file_takes_its_place() {
+    for (way, takes) in SWITCHES {
+        let mut w = desk();
+        long(&mut w);
+        let first = world(&mut w, |x, _| x.open.as_ref().expect("a world").id.clone());
+        world(&mut w, |x, app| x.create(app, "Second", None, YOU));
+        world(&mut w, |x, app| assert!(x.open_world(app, &first)));
+        let (id, text) = typed_into(&mut w);
+        // The library's folder will not have it: a folder stands where the file did.
+        let files = w.dir.path().join("data").join("world").join(&id).join("files");
+        std::fs::remove_file(files.join("long.js")).expect("gone");
+        std::fs::create_dir(files.join("long.js")).expect("a folder in its place");
+        takes(&mut w);
+        w.settled();
+        assert_eq!(editor(&mut w), (Some("long.js".to_string()), text.clone(), true), "{way}");
+        assert_eq!(world(&mut w, |x, _| x.open.as_ref().map(|o| o.id.clone())), Some(id.clone()), "{way}");
+        let said = w.hands.app.notes.said().map(|n| n.words().to_string()).unwrap_or_default();
+        assert!(said.starts_with("long.js was not saved: "), "{way}: {said}");
+        // Once it can be kept it is, and the other takes its place.
+        std::fs::remove_dir(files.join("long.js")).expect("gone again");
+        w.go(PageId::World);
+        takes(&mut w);
+        w.settled();
+        assert_eq!(on_disk(&w, &id), text, "{way}");
+    }
+}
+
+/// `B324`: Ai's own file, written while the person writes in another, leaves the editor and what is in it alone, and says so.
+#[test]
+fn ai_s_file_leaves_the_person_s_words_where_they_are() {
+    for pace in [0, 240] {
+        let mut w = desk();
+        w.hands.app.update_settings(|s| s.world.typing = pace);
+        long(&mut w);
+        let (_, text) = typed_into(&mut w);
+        let said = world(&mut w, |x, app| x.write(app, "other.js", "var other = 1;", AI)).expect("written");
+        let neue_pages::world::Written::Done(said) = said else { panic!("typed over the person's words") };
+        assert!(said.contains("The Editor stays on long.js"), "{said}");
+        assert_eq!(world(&mut w, |x, _| x.peek("other.js")).as_deref(), Some("var other = 1;"));
+        assert_eq!(editor(&mut w), (Some("long.js".to_string()), text.clone(), true));
+        w.typed("still ");
+        assert!(editor(&mut w).1.contains("// mine still "));
+        // Nor is the file they write in taken away or written over.
+        assert!(world(&mut w, |x, app| x.delete(app, "long.js", AI)).is_err());
+        assert!(world(&mut w, |x, app| x.write(app, "long.js", "", AI)).is_err());
+        // Saved, the editor is Ai's to show its file in again.
+        world(&mut w, Worlds::save_editor);
+        world(&mut w, |x, app| x.write(app, "other.js", "var other = 2;", AI)).expect("written");
+        assert_eq!(editor(&mut w).0.as_deref(), Some("other.js"));
+    }
+}

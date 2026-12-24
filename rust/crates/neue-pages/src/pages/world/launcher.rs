@@ -71,7 +71,6 @@ pub(super) fn open_found(app: &mut App, w: &mut Worlds, found: &Found) {
     match &found.opens {
         Opens::App(to) => w.desk.open(to),
         Opens::World(id) => {
-            w.save_editor(app);
             w.open_world(app, id);
         }
         Opens::Page(id) => w.open_address(&WorldAddress::Board(id.clone())),

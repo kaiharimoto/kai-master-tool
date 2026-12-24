@@ -259,10 +259,7 @@ fn world_menu(w: &Worlds) -> Vec<Row> {
         let id = world.id.clone();
         let open = w.open.as_ref().is_some_and(|o| o.id == id);
         let opens = move |app: &mut App| {
-            on_worlds(app, |w, app| {
-                w.save_editor(app);
-                w.open_world(app, &id);
-            });
+            on_worlds(app, |w, app| w.open_world(app, &id));
         };
         rows.push(
             Row::new(world.id.clone(), world.title.clone(), opens)
@@ -1071,6 +1068,10 @@ impl Page for World {
 
     fn close(&mut self, app: &mut App) {
         self.with(app, |page, app, w| {
+            if !page.writes(CODE) {
+                // What could not be saved as the keys left it is tried again.
+                w.save_editor(app);
+            }
             page.write(app, w, None);
             page.hands.cancel(w);
             w.desk.avatar.shown = false;
@@ -1115,7 +1116,6 @@ impl World {
             w.desk.open(&to);
         } else if let Some(id) = of(SHOW) {
             w.desk.launcher_open = false;
-            w.save_editor(app);
             w.open_world(app, id);
         } else if let Some(at) = of(FOUND).and_then(|at| at.parse::<usize>().ok()) {
             let query = self.drafts.get(SEARCH).cloned().unwrap_or_default();
