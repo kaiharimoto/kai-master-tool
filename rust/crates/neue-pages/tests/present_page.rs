@@ -378,10 +378,11 @@ fn an_input_methods_words_are_changed_by_whole_characters() {
 
 #[test]
 fn a_cut_with_nothing_selected_copies_the_slide_and_takes_nothing() {
-    let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+    let mut window = edited(Form::Desk, (1920, 1400), 1.0);
     window.hands.app.with(|present: &mut Presentations, _| present.selection.clear());
     window.settled();
     let before = opened(&window).slides.len();
+    assert!(before > 1, "the last slide is never taken");
     window.hands.dispatch(Input::Key("x", true, false, false));
     assert_eq!(opened(&window).slides.len(), before);
     window.hands.dispatch(Input::Key("v", true, false, false));
