@@ -670,12 +670,15 @@ impl Sheet<'_> {
                 "Two minutes into a rest the app hands memory it is not using back to the system, and takes it again at \
                  the next key or click. Off keeps it all. This device only.",
             );
-            let folder = self.app.folder.as_ref().map_or_else(String::new, DataRoot::describe);
-            let open = self.action(DATA, "Open", ActionStyle::default(), None);
-            self.row("Data folder", &folder, None, open);
-        } else {
-            self.not_here("Data folder", "In the Files app as Neue Master Tool, read only. Your keys are never in it.");
         }
+        // On a tablet or phone the folder is lent to the Files app, read only, without its keys.
+        let folder = if desk(self.app) {
+            self.app.folder.as_ref().map_or_else(String::new, DataRoot::describe)
+        } else {
+            "In the Files app as Neue Master Tool, read only. Your keys are never in it.".to_string()
+        };
+        let open = self.action(DATA, "Open", ActionStyle::default(), None);
+        self.row("Data folder", &folder, None, open);
     }
 
     fn licences(&mut self) {

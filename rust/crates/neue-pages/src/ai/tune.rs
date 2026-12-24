@@ -20,10 +20,10 @@ use skia_safe::textlayout::TextAlign;
 use super::context::{form, labelled};
 use super::course::{Studies, replays};
 use super::lessons;
-use super::seminar::clock;
 use super::{hands, review};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
+use crate::seminars::clock;
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
 use crate::{reader, study};
 
@@ -514,7 +514,15 @@ impl Dialog for Tune {
                     return After::Closes;
                 }
             }
-            START if self.mode == MODE_SEMINAR => app.missing("Learning from a seminar"),
+            START if self.mode == MODE_SEMINAR && self.why_not(app).is_none() => {
+                let picked = app.held::<Picked>().and_then(|picked| picked.seminar.clone());
+                let id = seminar(&self.seminars, picked.as_deref()).map(|(id, _)| id.clone());
+                let kept = app.folder.as_ref().map(crate::seminars::files::all).unwrap_or_default();
+                let of =
+                    kept.iter().find(|s| Some(&s.id) == id.as_ref() && Some(&s.deck) == app.builder.deck_id.as_ref());
+                super::seminar::learn::start(app, of, self.intensity);
+                return After::Closes;
+            }
             START => {
                 let against = app.held::<Picked>().and_then(|picked| picked.against.clone()).filter(|_| self.matchup());
                 let against = against.and_then(|id| self.others.iter().find(|(of, _)| *of == id).cloned());

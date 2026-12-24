@@ -54,6 +54,7 @@ pub(crate) use pointer::{MOUSE_SLOP, SWIPE, WALL};
 pub use waker::Waker;
 
 use crate::ai::panel;
+use crate::ai::seminar::bar as seminar;
 use crate::builder::Form;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
@@ -307,6 +308,7 @@ impl Shell {
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
         layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
         layers.extend(meter::draw(kit, app));
+        layers.extend(seminar::draw(kit, app));
         layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
         let window = match layers.len() {
             1 => layers.remove(0),

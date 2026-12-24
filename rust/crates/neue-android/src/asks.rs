@@ -9,6 +9,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use android_activity::AndroidApp;
 use neue_core::deck::deck_groups_codec;
+use neue_core::files::data_tree;
 use neue_core::ydk::deck_exports;
 use neue_core::ydk::deck_qr::{DeckQrParts, Offer};
 use neue_core::ydk::file_names;
@@ -83,6 +84,8 @@ pub mod what {
     pub const GUIDE: i32 = 31;
     /// A day, from the system's own calendar: the one it opens on, and `ink` or `paper`.
     pub const DAY: i32 = 32;
+    /// The data folder in the system's Files app, which it is lent to (`DataFolderProvider.java`).
+    pub const DATA_FOLDER: i32 = 33;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -265,10 +268,10 @@ impl Asks {
                 // An address of the app's own making: no other is opened.
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
-                // The host's own, done as they were asked; and the app's own files, which no file manager here may show:
-                // Settings has no such row on Android.
+                Ask::DataFolder => ask(app, what::DATA_FOLDER, data_tree::ROOT, ""),
+                // The host's own, done as they were asked.
                 // The soft keyboard pastes by itself.
-                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder | Ask::Show(_) => {}
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::Show(_) => {}
                 Ask::OpenInstaller(name) => {
                     let place = host.app.folder.as_ref().and_then(|root| root.file_path(&installers::file(&name)).ok());
                     match place.as_deref().and_then(std::path::Path::to_str) {
@@ -310,6 +313,9 @@ impl Asks {
             // Java says why in the words Kotlin has for it (`deliverFile`).
             what::GIVE => text,
             what::PASTE if ended == outcome::NOT_FOUND => "There is no picture on the clipboard.".to_string(),
+            what::DATA_FOLDER if ended == outcome::FAILED => {
+                "No Files app on this device would show the data folder.".to_string()
+            }
             _ if ended == outcome::FAILED && name.is_empty() => format!("The file could not be read: {text}"),
             _ if ended == outcome::FAILED => format!("{name} could not be read: {text}"),
             _ => String::new(),

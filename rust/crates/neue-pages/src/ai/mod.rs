@@ -16,6 +16,7 @@ pub mod eval_pictures;
 pub mod exams;
 mod feedback;
 pub mod hands;
+pub mod hearing;
 mod in_world;
 pub mod interview;
 pub(crate) mod joined;
@@ -47,7 +48,7 @@ mod trust;
 pub mod tune;
 pub(crate) mod usage;
 pub mod video_key;
-mod voice;
+pub(crate) mod voice;
 
 pub use state::{AiState, Standing};
 pub(crate) use state::{Cued, Guide};

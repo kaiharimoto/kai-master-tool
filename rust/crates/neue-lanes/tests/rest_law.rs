@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 /// The files that say when a tick is next wanted, and what ends it.
 const WAKES: &[(&str, &str)] = &[
     ("neue-pages/src/ai/hands.rs", "the demo the person started, to its last scene, while the panel is open"),
+    ("neue-pages/src/ai/seminar/bar.rs", "the seconds of a seminar the person records, until it is stopped or paused"),
     ("neue-pages/src/chessy/crew.rs", "a copy that comes, blinks and goes, and her face only while somebody is there"),
     (
         "neue-pages/src/chessy/petting.rs",
@@ -278,6 +279,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/lab/bench.rs", 1, "a trial got further"),
     ("wake(", "neue-pages/src/lab/mod.rs", 1, "an experiment asked something of the window"),
     ("wake(", "neue-pages/src/lounge/center.rs", 2, "a friend said something, or the rooms' clock went on"),
+    ("wake(", "neue-pages/src/pages/duel/ear.rs", 1, "a command that nobody will hear is said on the next look"),
     ("wake(", "neue-pages/src/pages/duel/net.rs", 3, "the other player's table said something"),
     (
         "wake(",

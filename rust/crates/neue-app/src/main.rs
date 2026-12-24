@@ -25,7 +25,6 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
-mod seminars;
 mod shown;
 #[cfg(test)]
 mod soak;
@@ -56,6 +55,7 @@ use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::mapper::training;
 use neue_pages::pages::duel::net::Network;
 use neue_pages::phone_preview::Viewport;
+use neue_pages::seminars::here::Here;
 use neue_pages::shell::{PageId, Pointer};
 use neue_pages::{backups, effects, offline, start, updates};
 use neue_sound::aloud::Aloud;
@@ -884,8 +884,6 @@ fn reaching_out(
         neue_pages::study::goes_with_ai(app);
         // Its trials, once the person allows them.
         neue_pages::lab::opened_by(app, desk);
-        // A seminar the app closed on is kept now.
-        neue_pages::seminars::opened_by(app, Arc::new(seminars::Desk));
         (runs, phones as Arc<dyn CrewWrites>)
     });
     // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
@@ -907,6 +905,9 @@ fn reaching_out(
         }),
     );
     backups::opened(app);
+    // A seminar the app closed on is kept now.
+    let here = Here::new(app, crashes::event);
+    neue_pages::seminars::opened_by(app, Arc::new(here));
     // Sync, with a place no Kotlin app has used (`neue_core::sync::own_place`).
     if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
         neue_pages::sync::reached_by(app, Arc::new(ways::Desk::new()), secrets.clone());

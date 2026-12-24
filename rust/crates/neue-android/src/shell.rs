@@ -411,6 +411,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     // The camera, the microphone and the encoder a take is made with.
     takes::phone().woken_by(platform::wake);
     neue_pages::present::takes::recorded_with(&mut host.app, Arc::new(takes::device()));
+    // The seminars recorded on a desk, to be read here: a phone records none.
+    let here = neue_pages::seminars::here::Here::new(&mut host.app, |_| {});
+    neue_pages::seminars::opened_by(&mut host.app, Arc::new(here));
     if let Some(root) = root {
         keep_match(host, root);
         // This phone as a remote of the person's desk, once they scan its code in Settings.

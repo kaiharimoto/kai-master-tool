@@ -295,7 +295,7 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::Display, 0),
         (SettingsTopic::Connections, 0),
         (SettingsTopic::Permissions, 0),
-        (SettingsTopic::Teaching, 4),
+        (SettingsTopic::Teaching, 2),
         (SettingsTopic::Memory, 0),
         (SettingsTopic::Runs, 6),
     ];
@@ -1112,7 +1112,9 @@ fn a_tablet_and_a_phone_have_what_is_theirs() {
     assert_eq!(rows(&window), ["Foil", "Foil follows the tilt", "Card names", "Limit marks"]);
     turn(&mut window, SettingsTopic::Diagnostics);
     assert_eq!(rows(&window), ["Diagnostics", "Data folder"]);
-    assert!(window.mentions("In the Files app") && !window.has("settings:data"));
+    assert!(window.mentions("In the Files app as Neue Master Tool, read only. Your keys are never in it."));
+    window.click("settings:data");
+    assert!(window.asked().iter().any(|ask| matches!(ask, Ask::DataFolder)), "it is opened there");
     turn(&mut window, SettingsTopic::Teaching);
     assert_eq!(rows(&window), ["Who answers", "Takeover", "Name"]);
     turn(&mut window, SettingsTopic::Memory);

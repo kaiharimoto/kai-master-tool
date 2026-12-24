@@ -1,13 +1,15 @@
-//! Seminars' settings (`SeminarSettings`): the ones kept, and whether a sound stays once it is written out. The speech model
-//! and the language it hears come with Ai's voice.
+//! Seminars' settings (`SeminarSettings`): the ones kept, the speech model and the language they are written out with, and whether
+//! a sound stays once it is.
 
+use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::kit::ActionStyle;
 
 use super::rows::{Sheet, Switch, chord};
+use crate::ai::hearing;
 use crate::ai::seminar::list;
 use crate::desk::Outcome;
-use crate::shell::App;
+use crate::shell::{App, Menu, Row};
 
 const LIST: &str = "settings:seminars";
 
@@ -45,6 +47,49 @@ impl Sheet<'_> {
         }
         true
     }
+}
+
+/// `SEMINAR_LANGUAGES`: the languages one may be spoken in, by the model's code; blank lets it tell.
+const LANGUAGES: [(&str, &str); 12] = [
+    ("", "Auto"),
+    ("en", "English"),
+    ("ja", "Japanese"),
+    ("es", "Spanish"),
+    ("fr", "French"),
+    ("de", "German"),
+    ("it", "Italian"),
+    ("pt", "Portuguese"),
+    ("ko", "Korean"),
+    ("zh", "Chinese"),
+    ("nl", "Dutch"),
+    ("pl", "Polish"),
+];
+
+/// Whether the model chosen hears other languages than English.
+fn any(app: &App) -> bool {
+    hearing::model(app) == VoiceModel::Base
+}
+
+/// The language in force, as it is called.
+pub(super) fn language(app: &App) -> &str {
+    let code = if any(app) { app.settings().ai.seminar.language.as_str() } else { "en" };
+    LANGUAGES.iter().find(|(own, _)| *own == code).map_or(code, |(_, words)| words)
+}
+
+/// The languages to choose from.
+pub(super) fn languages(app: &App, at: (f32, f32)) -> Menu {
+    let now = language(app).to_string();
+    let row = |(code, words): &(&'static str, &str)| {
+        let code = *code;
+        let does = move |app: &mut App| {
+            // An English model hears English, whatever is chosen.
+            if any(app) {
+                app.update_settings(|s| s.ai.seminar.language = code.to_string());
+            }
+        };
+        Row::new(format!("language-{code}"), *words, does).chosen(now == *words)
+    };
+    Menu::new("settings-language", at, LANGUAGES.iter().map(row).collect())
 }
 
 /// What pressing `name` does, if it is one of these.

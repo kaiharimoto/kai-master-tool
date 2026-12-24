@@ -3,9 +3,12 @@
 
 mod common;
 
+use common::mouth::{Mouth, until};
 use common::window::Window;
+use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::start::start_steps::StartStep;
 use neue_core::stored::generated::NeueTheme;
+use neue_pages::ai::hearing;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
@@ -95,7 +98,7 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
         window.is_set(&[("lq", &format!("{at} of 11")), ("T", title)]);
         assert!(!window.says("Welcome.") && window.has("start:back") && window.has("start:skip"));
         let absent = window.says("Not in this version yet. The app you have now has it.");
-        assert_eq!(absent, at > 4 && title != "Every card's picture, offline", "{title}");
+        assert_eq!(absent, at > 4 && at != 7 && at != 11 && title != "Every card's picture, offline", "{title}");
         window.is_set(&[
             ("l", &format!("{:02}", at - 1)),
             ("t", ALL[at - 2]),
@@ -106,7 +109,7 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
     assert!(window.says("Done") && !window.says("Next"));
     assert_eq!(
         done(&window),
-        ["look", "play", "decks", "sync", "art"],
+        ["look", "play", "decks", "sync", "art", "voice"],
         "one that is not here is offered when it comes"
     );
     let wakes = window.hands.shell.wakes(&window.hands.app, window.hands.clock + 60_000);
@@ -125,14 +128,19 @@ fn someone_updating_hears_only_of_what_came_since() {
     let mut window = desk();
     window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
     offered(&mut window, false);
-    assert_eq!(listed(&window), ["Every device"], "sync came with 0.4.0");
+    assert_eq!(listed(&window), ["Every device", "Keys and voice", "Seminars"], "all came with 0.4.0");
     window.click("start:skip");
-    assert_eq!((done(&window), seen(&window).as_str()), (vec!["sync".to_string()], "0.4.0"));
+    window.click("start:skip");
+    window.click("start:skip");
+    assert_eq!(
+        (done(&window), seen(&window).as_str()),
+        (["sync", "voice", "seminar"].map(String::from).to_vec(), "0.4.0")
+    );
     // With nothing new since, the version is simply seen.
     let mut window = desk();
     window.hands.app.update_settings(|s| {
         s.start.seen = "0.3.9".into();
-        s.start.done.push("sync".into());
+        s.start.done.extend(["sync".into(), "voice".into(), "seminar".into()]);
     });
     window.hands.app.take_unsaved();
     offered(&mut window, false);
@@ -149,15 +157,20 @@ fn someone_updating_hears_only_of_what_came_since() {
     let mut window = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Format);
     window.hands.app.version = "0.4.0".into();
     offered(&mut window, false);
-    assert_eq!(listed(&window), ["What you play", "Every device"], "the look is for someone new, and there are decks");
+    assert_eq!(
+        listed(&window),
+        ["What you play", "Every device", "Keys and voice", "Seminars"],
+        "the look is for someone new, and there are decks"
+    );
     assert!(window.says("New since you last opened it \u{b7} 0.4.0") && window.says("To set up"));
-    window.is_set(&[("lq", "1 of 2")]);
+    window.is_set(&[("lq", "1 of 4")]);
     assert!(!window.says("Welcome.") && !window.has("start:back"));
+    for _ in 0..3 {
+        window.click("start:skip");
+    }
+    window.is_set(&[("lq", "4 of 4"), ("tm", "Done")]);
     window.click("start:skip");
-    window.is_set(&[("lq", "2 of 2"), ("tm", "Done")]);
-    window.click("start:skip");
-    let both = vec!["play".to_string(), "sync".to_string()];
-    assert_eq!((done(&window), seen(&window).as_str()), (both, "0.4.0"));
+    assert_eq!((done(&window).join(" ").as_str(), seen(&window).as_str()), ("play sync voice seminar", "0.4.0"));
     assert_eq!(window.hands.shell.page(), PageId::Format, "and the page is where it was");
 }
 
@@ -500,6 +513,45 @@ fn a_place_to_sync_with_is_chosen_in_its_step() {
     window.click("start:back");
     window.click("settings:sync:place:2");
     assert!(!window.says("rowan") && window.says("User name"));
+}
+
+#[test]
+fn the_speech_model_is_fetched_from_its_step_or_typing_is_enough() {
+    for typing in [false, true] {
+        let mut window = desk();
+        let mouth = Mouth::given(&mut window.hands.app);
+        mouth.kept().lacks = true;
+        start::show(&mut window.hands.app, vec![StartStep::Voice, StartStep::Look], 0);
+        window.settled();
+        assert!(window.says("Duel by keys and voice") && window.says("Download 147 MB"));
+        window.click("voice:model:0");
+        assert!(
+            window.says("Download 77 MB") && window.says("Quickest, English only; fine for short commands. 77 MB.")
+        );
+        window.click(if typing { "start:types" } else { "start:fetch" });
+        assert_eq!(done(&window), ["voice"], "and the next is taken up");
+        assert_eq!(hearing::fetching(&window.hands.app), !typing);
+        if !typing {
+            mouth.kept().pieces.push_back(Ok(VoiceModel::TinyEn.bytes()));
+            until(&mut window, "made ready", |_| mouth.kept().warmed == [VoiceModel::TinyEn]);
+            assert!(mouth.kept().asks.is_empty(), "nothing listens for it");
+        }
+    }
+    // With the model here there is nothing to ask.
+    let mut window = desk();
+    Mouth::given(&mut window.hands.app);
+    window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
+    offered(&mut window, false);
+    assert_eq!(listed(&window), ["Every device"]);
+    // A seminar's step is the same choice in its own words.
+    let mut window = desk();
+    let mouth = Mouth::given(&mut window.hands.app);
+    mouth.kept().lacks = true;
+    start::show(&mut window.hands.app, vec![StartStep::Seminar], 0);
+    window.settled();
+    assert!(window.says("Teach Ai in a seminar") && window.mentions("Your voice is written out on this computer"));
+    window.click("start:types");
+    assert!(!hearing::fetching(&window.hands.app) && done(&window) == ["seminar"]);
 }
 
 #[test]

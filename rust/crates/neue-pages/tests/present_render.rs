@@ -192,10 +192,8 @@ fn the_video_is_what_the_presenter_showed_to_the_pixel() {
 }
 
 /// The builder's deck told as a talk: its cards' faces come from the window, and glide from slide to slide.
-#[test]
-fn a_decks_cards_are_in_the_video_as_the_presenter_had_them() {
-    let mut t = table(false);
-    let own = bench(&t);
+/// A talk on the open deck, card by card.
+fn of_a_deck(t: &Table) -> Presentation {
     let app = &t.window.hands.app;
     let source = Source::builder(app);
     let begins = Beginning {
@@ -208,7 +206,14 @@ fn a_decks_cards_are_in_the_video_as_the_presenter_had_them() {
         creator: "Robin Example".into(),
         now: 0,
     };
-    let p = present_edits::new_profile(begins, &mut Random::new(7));
+    present_edits::new_profile(begins, &mut Random::new(7))
+}
+
+#[test]
+fn a_decks_cards_are_in_the_video_as_the_presenter_had_them() {
+    let mut t = table(false);
+    let own = bench(&t);
+    let p = of_a_deck(&t);
     let two = p.slides[2].id.clone();
     t.window.hands.app.with(|present: &mut Presentations, _| {
         present.create(p);
@@ -239,6 +244,58 @@ fn a_decks_cards_are_in_the_video_as_the_presenter_had_them() {
         let colours = frames[n].chunks_exact(4).filter(|p| p[0].abs_diff(p[1]) > 60).count();
         assert!(off.is_empty() && colours > 20_000, "{colours}");
     }
+}
+
+#[test]
+fn a_video_waits_for_its_cards_pictures_until_the_last_is_here() {
+    let mut t = table(false);
+    let own = bench(&t);
+    let p = of_a_deck(&t);
+    let two = p.slides[2].id.clone();
+    t.window.hands.app.with(|present: &mut Presentations, _| {
+        present.create(p);
+        present.turn_to(Some(&two));
+    });
+    t.window.settled();
+    t.window.hands.dispatch(Input::Key("f5", false, true, false));
+    t.record();
+    t.pass(1_500);
+    t.window.key("escape");
+    t.kept();
+    t.until("shown", |t| t.says("Takes of "));
+    // A device whose pictures are all still to be fetched.
+    let faces = std::mem::take(&mut t.window.hands.app.faces);
+    t.window.hands.app.faces.fetch(true);
+    t.press("Render");
+    let owed = |t: &mut Table| {
+        t.window.settled();
+        t.window.hands.app.faces.settle()
+    };
+    let mut wanted = Vec::new();
+    for _ in 0..500 {
+        wanted = owed(&mut t);
+        if !wanted.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(wanted.len() > 1, "{wanted:?}");
+    let last = wanted.pop().expect("a card");
+    for card in &wanted {
+        t.window.hands.app.faces.put(*card, faces.original(*card).expect("its picture"));
+    }
+    for _ in 0..40 {
+        assert!(owed(&mut t).contains(&last), "it is asked for until it comes");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(own.shape.lock().expect("free").is_none(), "not a frame before");
+    // One that is nowhere is not waited for.
+    t.window.hands.app.faces.fail(last);
+    rendered(&mut t);
+    let frames = own.frames.lock().expect("free").clone();
+    let colours = frames.last().expect("a frame").chunks_exact(4).filter(|p| p[0].abs_diff(p[1]) > 60).count();
+    assert!(colours > 5_000, "{colours}");
+    assert!(!t.window.hands.app.faces.settle().contains(&last), "nothing is asked for once it is made");
 }
 
 #[test]

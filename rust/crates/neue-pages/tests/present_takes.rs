@@ -489,6 +489,22 @@ fn a_disk_with_too_little_room_begins_no_take_and_one_that_fills_ends_it() {
     assert!(takes[0].finished && takes[0].duration_ms > 9_000);
 }
 
+#[test]
+fn a_take_that_cannot_be_kept_is_said() {
+    let mut t = table(false);
+    t.window.key("f5");
+    t.record();
+    t.pass(2_000);
+    t.until("written down", |t| !t.takes().busy());
+    let takes = t.store().of(&common::takes::present(&t.window).open().expect("open").id);
+    let folder = t.place(&takes[0], Take::FILE).parent().expect("its folder").to_path_buf();
+    std::fs::remove_dir_all(&folder).expect("gone");
+    std::fs::write(&folder, "in its place").expect("a file");
+    t.window.key("escape");
+    t.until("said", |t| t.says("The take could not be kept. "));
+    assert!(t.takes().recording.is_none() && t.takes().takes.is_empty());
+}
+
 /// Listens until it is stopped, and hears nothing.
 struct Listener;
 
