@@ -239,3 +239,5 @@ security session's.
 - **04:38 UTC.** `ef46cdcd0` on `hunt/platform` (B541 to B543): yes, that commit alone. Its guard and app tests pass; the Windows line
   was type-checked by itself for a Windows target.
 - **04:41 UTC.** The yes on `rust-work/r68a` moves to `97f3d189f`.
+- **B324 has held up, round 2** (`3e469b071` Kotlin, `69f455e0c` Rust), and **B326** (`5bd106e17`, `2532fc9dd`), on `hunt/pages`. The World's
+  tests pass in both; Ai left out of `since` again fails the new test. Open now: r67c's five, and r713's controls named by place.
