@@ -1262,7 +1262,11 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     assert!(said.contains("under 'look-only'") && !said.contains("reads nothing"), "{said}");
     h.crew.told();
     assert_eq!(h.no(names::CREW, r#"{"op":"start","brief":"nobody"}"#), "Not started: Set up a connection first.");
-    *h.crew.at_work.lock().expect("held") = vec!["c7".to_string()];
+    // A campaign's units are in nobody's view, and one is at work all night.
+    *h.crew.at_work.lock().expect("held") = vec!["swarm-c1-u1-1".to_string()];
+    h.ok(names::CREW, r#"{"op":"start","brief":"Look"}"#);
+    h.crew.told();
+    *h.crew.at_work.lock().expect("held") = vec!["swarm-c1-u1-1".to_string(), "c7".to_string()];
     let why = h.no(names::CREW, r#"{"op":"start","brief":"Look"}"#);
     assert!(why.starts_with("Not started: a crew is working (c7)"), "{why}");
     assert_eq!(h.crew.told(), Vec::<String>::new());

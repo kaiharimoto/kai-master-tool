@@ -148,17 +148,23 @@ class Model:
     """A model that says `SAID` to whatever it is asked, as an endpoint of OpenAI's kind streams it."""
 
     def __init__(self):
-        self.asked = asked = []
+        self.asked, says = [], self.says
+        asked = self.asked
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
-                asked.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                ask = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                asked.append(ask)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Connection", "close")
                 self.end_headers()
+                delta = {"content": SAID}
+                if calls := says(ask):
+                    call = {"index": 0, "id": f"c{len(asked)}", "function": {"name": calls[0], "arguments": json.dumps(calls[1])}}
+                    delta = {"tool_calls": [call]}
                 done = {"choices": [{"delta": {}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
-                for one in ({"choices": [{"delta": {"content": SAID}}]}, done):
+                for one in ({"choices": [{"delta": delta}]}, done):
                     self.wfile.write(f"data: {json.dumps(one)}\n\n".encode())
                 self.wfile.write(b"data: [DONE]\n\n")
 
@@ -173,6 +179,10 @@ class Model:
                 pass
 
         self.at = f"http://127.0.0.1:{serve(Handler).server_address[1]}/v1"
+
+    def says(self, _):
+        """The tool it calls and what it gives it; none where it says `SAID`."""
+        return None
 
 
 def cloudflared(folder):

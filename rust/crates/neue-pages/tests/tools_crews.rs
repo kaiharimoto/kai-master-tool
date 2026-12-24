@@ -276,7 +276,15 @@ fn role(name: &str) -> AgentRole {
 }
 
 fn agent(role: AgentRole, crew: &str) -> Agent {
-    Agent { crew: crew.into(), task: "t1".into(), role, mode: "chat".into(), connection: None, turns: Vec::new() }
+    Agent {
+        crew: crew.into(),
+        task: "t1".into(),
+        role,
+        mode: "chat".into(),
+        connection: None,
+        turns: Vec::new(),
+        unit: None,
+    }
 }
 
 fn by(agent: Agent) -> impl FnOnce() -> Caller + Send + 'static {
