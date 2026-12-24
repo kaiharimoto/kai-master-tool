@@ -589,7 +589,7 @@ impl Duel {
                     duels.shuffle(app, seat);
                     duels.strip = None;
                 }
-                _ => duels.close_strip(app),
+                _ => duels.close_strip(),
             }
             return true;
         }

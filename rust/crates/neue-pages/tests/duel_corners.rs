@@ -35,7 +35,7 @@ fn link(t: &mut Table, seat: i32, uid: i32) {
 /// A phone lying down, where a Deck laid open is longer than the table: its rows turn.
 fn long_pile() -> Table {
     let mut t = Table::new(Form::Phone { tall: false }, (2400, 1080), 2.625);
-    t.duels(|d, app| d.open_pile(app, 0, PileKind::Deck));
+    t.duels(|d, _| d.open_pile(0, PileKind::Deck));
     t.still();
     t
 }

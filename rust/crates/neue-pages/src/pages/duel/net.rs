@@ -376,11 +376,6 @@ impl Duels {
         self.problem = Some(words);
     }
 
-    /// Whether it is the host's side.
-    pub(super) fn hosts(&self) -> bool {
-        self.net.role == Some(Role::Host)
-    }
-
     /// `mySeat`: this player's seat at it: the host sits at 0, the guest at 1.
     pub fn my_seat(&self) -> i32 {
         self.net.room.as_ref().map_or(i32::from(self.net.guest()), |room| room.seat().unwrap_or(0))
