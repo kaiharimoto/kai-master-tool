@@ -215,7 +215,9 @@ fn a_way_back_ended_at_any_moment_goes_on_and_loses_nothing() {
     for (times, synced) in [(1, true), (2, true), (1, false), (2, false)] {
         let made = |folder: &Path| {
             if synced {
-                KEPT_AGREED.iter().for_each(|(name, bytes)| put(folder, name, bytes));
+                for (name, bytes) in KEPT_AGREED {
+                    put(folder, name, bytes);
+                }
             }
             made(folder);
         };
