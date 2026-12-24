@@ -237,7 +237,8 @@ class RemoteServer(
             while (!closed) {
                 runCatching { Thread.sleep(REAP_MS) }
                 val t = now()
-                deadlines.entries.toList().forEach { (s, due) ->
+                // Gone over as it stands: a copy of one that ends as it is taken throws, which would end this thread (B536).
+                deadlines.entries.forEach { (s, due) ->
                     if (t >= due.first) {
                         deadlines.remove(s)
                         if (!synchronized(lock) { due.second.isProved(s) }) cut(s)
@@ -284,7 +285,8 @@ class RemoteServer(
         runCatching { doorEnd?.socket?.close() }
         doorEnd = null
         // Every line, one still shaking hands among them: nothing is left to end its handshake once the deadlines' thread has.
-        lines.keys.toList().forEach(::cut)
+        // Gone over as they stand: a copy of the last line throws if it ends as it is taken (B536).
+        lines.keys.forEach(::cut)
         live.clear()
     }
 
