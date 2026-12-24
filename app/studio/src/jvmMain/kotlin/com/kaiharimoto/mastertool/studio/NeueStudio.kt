@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.ai.Role
 import kotlinx.serialization.json.JsonObject
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
+import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.builder.legalityRules
 import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.mastertool.core.ai.eval.Grader
@@ -84,6 +85,7 @@ import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 import com.kaiharimoto.mastertool.core.duel.text.DuelNotation
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.layout.FormFactor
+import com.kaiharimoto.mastertool.core.layout.PhoneCardSize
 import com.kaiharimoto.mastertool.core.layout.Revealed
 import com.kaiharimoto.mastertool.core.model.CardArt
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -1709,6 +1711,7 @@ private fun Scene(deps: AppDependencies, data: File, publish: (NeueHolders) -> U
         onDispose { }
     }
     NeueRoot(h, launchEffects = false)
+    StudioTalk.over?.invoke()
 }
 
 private fun dependencies(data: File, deck: File): AppDependencies {
@@ -1810,6 +1813,8 @@ private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: St
         }
     }
     when (mode) {
+        // --ai=talk --ai-step=<file>: a conversation written in a file, for the Rust rewrite's pictures (`StudioTalk`).
+        "talk" -> StudioTalk.show(h, File(requireNotNull(step) { "--ai=talk needs --ai-step=<file>" }))
         // 2026-12: two messages queued while it works, read at its next step; the head says which model answered.
         "queue" -> {
             val now = System.currentTimeMillis()
@@ -2674,7 +2679,7 @@ private fun studioCombos(h: NeueHolders) {
             Combo("c2", "Going second, into a full board", "studio", listOf(away), listOf("summon $away to m3"), created = 2),
         ),
     )
-    runBlocking { h.duel.saveCombos("studio", lines) }
+    runBlocking { h.duel.changeCombos("studio") { lines } }
 }
 
 /** `--duel-dice-frames=N`: how many frames into the near seat's throw a flying shot is taken. */
@@ -3017,6 +3022,12 @@ private suspend fun whoAndWhat(h: NeueHolders, deps: AppDependencies, map: Map<S
         "pool" -> h.neue.poolOut = true
         "column" -> h.neue.columnOut = true
     }
+    // --scene-foil=true|holo|classic: the made-up scene with the foil on its faces, which is off there unless asked for;
+    // --foil-names=foil|outline|printed: how a card's name is drawn.
+    map["scene-foil"]?.let { v -> h.neue.update { it.copy(foil = if (v == "true") Foils.HOLO else v) } }
+    map["foil-names"]?.let { v -> h.neue.update { it.copy(foilNames = v) } }
+    // --phone-cards=compact|standard|large: a phone's enlarged cards.
+    map["phone-cards"]?.let { size -> h.neue.phoneCardSize = PhoneCardSize.valueOf(size.uppercase()) }
     // --persona=chessy: Chessy in Ai's place (her face wherever Ai's is)
     map["persona"]?.let { p -> h.neue.update { it.copy(ai = it.ai.copy(persona = p)) } }
     // --logo=ai|basic: the stored logo field, no longer read since 2026-12-08 (NEUE-UI §16: the corner has no logo and

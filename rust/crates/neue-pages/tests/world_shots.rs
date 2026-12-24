@@ -23,11 +23,11 @@ use skia_safe::{AlphaType, Color, ColorType, ImageInfo, surfaces};
 /// where Kotlin shows its reader's own exception and this says it in words (`boards::why`).
 const OTHERS: [usize; 5] = [10, 11, 12, 14, 16];
 
-/// Whether a shot is of what is here: the boards stand in the Browser, which is R7.6c's; and what Ai thinks and asks is Ai's to
+/// Whether a shot is of what is here: of the desktop's programs the ones brought over; and what Ai thinks and asks is Ai's to
 /// have said (R7.8).
 fn here(shot: &Shot) -> bool {
     let ai = matches!(shot.arg("world-status"), Some("thinking" | "waiting"));
-    shot.arg("world-app").is_none() && !ai
+    !ai
 }
 
 #[test]

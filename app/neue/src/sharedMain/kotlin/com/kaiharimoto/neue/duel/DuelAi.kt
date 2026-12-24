@@ -110,7 +110,10 @@ internal fun logFinishedDuel(h: NeueHolders) {
     }
     // The person's seat: the one Ai does not play, else the bottom.
     val aiSat = h.neue.prefs.ai.enabled && (d.aiPlays || duels.aiSession != null)
-    val me = if (aiSat) 1 - d.aiSeat else duels.bottom
+    // A game kept is its own seat's for good, whoever sits at the bottom when it is looked at again.
+    val first = DuelResults.firstSeat(g.header, s)
+    val whose = kept?.let { if (it.turn == TestGame.FIRST) first else 1 - first }?.takeIf { g.header.seats.getOrNull(it)?.deckId == kept.deckId }
+    val me = whose ?: if (aiSat) 1 - d.aiSeat else duels.bottom
     val mine = g.header.seats.getOrNull(me) ?: return
     val theirs = g.header.seats.getOrNull(1 - me) ?: return
     val deckId = mine.deckId ?: return
@@ -448,9 +451,8 @@ internal fun DuelAiDialog(h: NeueHolders) {
                         ComboWriteButton(h, combo, deckId) { duels.combosOpen = false }
                         Action("Delete", {
                             scope.launch {
-                                val next = book.copy(combos = book.combos - combo)
-                                duels.saveCombos(deckId, next)
-                                book = next
+                                val next = duels.changeCombos(deckId) { it.copy(combos = it.combos - combo) }
+                                if (next == null) neue.note = Note(DuelCombos.HELD) else book = next
                             }
                         })
                     }
@@ -468,8 +470,8 @@ internal fun DuelAiDialog(h: NeueHolders) {
                             if (steps.isEmpty()) { neue.note = Note("Nothing played this turn to record."); return@Action }
                             val combo = Combo("c${System.currentTimeMillis()}", name.ifBlank { "Line ${book.combos.size + 1}" }, deckId, ComboRecorder.needs(start, seat, span, duels.catalog), steps, created = System.currentTimeMillis())
                             scope.launch {
-                                val next = book.copy(combos = book.combos + combo)
-                                duels.saveCombos(deckId, next)
+                                val next = duels.changeCombos(deckId) { it.copy(combos = it.combos + combo) }
+                                if (next == null) { neue.note = Note(DuelCombos.HELD); return@launch }
                                 book = next
                                 name = ""
                                 neue.note = Note("Kept “${combo.name}”: ${steps.size} steps")

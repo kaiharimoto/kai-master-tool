@@ -98,7 +98,10 @@ impl Swarm {
             pen.quiet("The advisor keeps or undoes what the swarm writes; every decision is yours to reverse."),
         ];
         if f.campaigns.len() > 1 {
-            let menu = kit.choice_menu(&c.name).pressing(Press::new(CAMPAIGN).caption("Campaign"));
+            let menu = kit
+                .choice_menu(&c.name)
+                .pressing(Press::new(CAMPAIGN).caption("Campaign"))
+                .outside(vec![Modifier::Describes("Campaign".into())]);
             parts.push(menu.named(CAMPAIGN));
         }
         parts.push(choice(pen, "swarm:tab:", &TABS, self.tab));

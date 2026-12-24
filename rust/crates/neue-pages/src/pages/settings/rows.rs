@@ -15,12 +15,13 @@ use neue_core::stored::in_force::{SCALES, TEXT_SCALES};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use super::forms::Forms;
-use super::{ROW, lounge, operator, remote, site, sync};
+use super::{ROW, lab, lounge, operator, remote, seminar, site, swarm, sync};
 use crate::desk::Outcome;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
@@ -37,6 +38,7 @@ const SCREEN: &str = "settings:screen:";
 const CONTRAST: &str = "settings:contrast:";
 const TEXT: &str = "settings:text:";
 const FOIL: &str = "settings:foil:";
+const NAME: &str = "settings:names:";
 const INDEX: &str = "settings:pinned:";
 const SHOT: &str = "settings:shot:";
 const SCALE: &str = "settings:scale";
@@ -63,6 +65,8 @@ const POOL_COLUMNS: [i32; 6] = [0, 3, 4, 5, 6, 8];
 /// The looks, by their stored words, and what each is called.
 const LOOKS: [(&str, &str); 3] = [("light", "Light"), ("dark", "Dark"), ("material", "Material")];
 const CONTRASTS: [(&str, &str); 2] = [("standard", "Standard"), ("high", "High")];
+/// How a card's name is drawn (`NameStyles`), as it is kept and as it is called.
+const NAMES: [(&str, &str); 3] = [("foil", "Foil"), ("outline", "Foil, outlined"), ("printed", "Printed")];
 const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"), ("off", "Off")];
 const SHOTS: [(&str, &str); 2] = [("picture", "Picture"), ("list", "List")];
 
@@ -90,7 +94,29 @@ const EFFECTS: Switch = Switch {
     // The classic row's, which the app keeps beside its own settings (`onSearchEffectsChange`).
     write: |app, on| app.builder.prefs.search_effects = on,
 };
-const SWITCHES: [Switch; 6] = [TILT, MARKS, EFFECTS, sync::AUTO, operator::ON, remote::THROUGH];
+const ZEN: Switch = Switch {
+    name: "settings:zen:",
+    read: |app| app.settings().auto_zen,
+    write: |app, on| app.update_settings(|s| s.auto_zen = on),
+};
+const MOTION: Switch = Switch {
+    name: "settings:motion:",
+    read: |app| app.settings().material_motion,
+    write: |app, on| app.update_settings(|s| s.material_motion = on),
+};
+const SWITCHES: [Switch; 11] = [
+    TILT,
+    MARKS,
+    EFFECTS,
+    ZEN,
+    MOTION,
+    sync::AUTO,
+    operator::ON,
+    remote::THROUGH,
+    swarm::HEAVY,
+    lab::ALLOW,
+    seminar::SOUND,
+];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -186,7 +212,7 @@ pub(super) struct Sheet<'a> {
     setup: bool,
     rows: Vec<Node>,
     /// What each is called, for the one asked for.
-    labels: Vec<&'static str>,
+    labels: Vec<String>,
 }
 
 /// `topic`'s settings in `width` pixels, and whether `asked`, the one a search opened, is not here.
@@ -228,7 +254,7 @@ pub(super) fn sync_step(kit: &Kit, app: &App, forms: &Forms, width: i32) -> Node
 }
 
 /// A key's own words, for a sentence that names it.
-fn chord(action: DeskAction) -> String {
+pub(super) fn chord(action: DeskAction) -> String {
     keys(action).unwrap_or_default()
 }
 
@@ -248,7 +274,7 @@ impl Sheet<'_> {
 
     /// One setting (`SettingRow`): its words and its help in three modules, the control beside them, or under them where
     /// there is no room.
-    pub(super) fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
+    pub(super) fn row(&mut self, label: &str, help: &str, whole: Option<&Switch>, control: Node) {
         let (kit, grid) = (self.kit, tokens().grid);
         if self.setup {
             let label = kit.nu_text(label, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left);
@@ -258,6 +284,8 @@ impl Sheet<'_> {
             return;
         }
         let said = Node::column(0, Bias::START, vec![kit.words(label, false, false), kit.words(help, false, true)]);
+        // Its words are of this setting: a reader hears which before what each says.
+        let control = control.is(Is::a(What::List).called(label));
         let pad = self.px((grid.unit * 2) as f32);
         let padded = Modifier::Padding(0, pad, 0, pad);
         let node = if (self.width as f32 / kit.density) < BESIDE {
@@ -275,22 +303,23 @@ impl Sheet<'_> {
         if let Some(switch) = whole.filter(|_| self.touch()) {
             outside.push(Modifier::HeightIn(self.px(SETTING_ROW as f32), INFINITY));
             outside.push(Modifier::Press(Press::new(switch.name)));
+            outside.push(Modifier::Is(Box::new(Is::a(What::Switch).called(label).on((switch.read)(self.app)))));
         }
-        self.labels.push(label);
+        self.labels.push(label.to_string());
         self.rows.push(node.outside(outside).named(format!("{ROW}{label}")));
     }
 
     /// One whose part is not here yet: the line that says so stands as tall as its control would.
-    pub(super) fn not_here(&mut self, label: &'static str, help: &str) {
+    pub(super) fn not_here(&mut self, label: &str, help: &str) {
         let words = self.kit.words(ABSENT, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
         self.row(label, help, None, words);
     }
 
     /// One of several words, each called `prefix` and its place (`Choice.row`); `never`, those that cannot be chosen here.
-    fn choice(&self, prefix: &str, words: &[&str], chosen: Option<usize>, never: Option<usize>) -> Node {
+    fn choice(&self, prefix: &str, words: &[&str], chosen: Option<usize>) -> Node {
         let one = |(at, word): (usize, &&str)| {
             let on = chosen == Some(at);
-            let press = Press::new(format!("{prefix}{at}")).unless(never == Some(at), Some(ABSENT_CHOICE));
+            let press = Press::new(format!("{prefix}{at}"));
             self.kit.chosen_word(word, on, on).pressing(press)
         };
         Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect())
@@ -324,7 +353,7 @@ impl Sheet<'_> {
         let (settings, touch, phone) = (self.app.settings(), self.touch(), self.app.builder.form.phone());
         let look = self.app.look_word();
         let at = |list: &[(&str, &str)], word: &str| list.iter().position(|(stored, _)| *stored == word);
-        let looks = self.choice(LOOK, &LOOKS.map(|(_, said)| said), at(&LOOKS, look), None);
+        let looks = self.choice(LOOK, &LOOKS.map(|(_, said)| said), at(&LOOKS, look));
         self.row(
             "Look",
             "Light is the default. Dark is its exact inversion. Material is a coloured ground of slowly moving pixels \
@@ -333,16 +362,21 @@ impl Sheet<'_> {
             looks,
         );
         if look == "material" {
-            self.not_here(
+            // Named to a reader by the way it stands, as Kotlin names this one.
+            let way = if settings.material_motion { "On" } else { "Off" };
+            let moves = self.toggle(&MOTION).outside(vec![Modifier::Describes(way.to_string())]);
+            self.row(
                 "Motion",
                 "Material's ground drifts and answers the pointer. Off, it holds one still picture. This device only.",
+                Some(&MOTION),
+                moves,
             );
         }
         if touch {
             let now = orientation(self.app);
             let ways: Vec<&str> = ScreenOrientation::ENTRIES.iter().map(|way| way.label()).collect();
             let chosen = ScreenOrientation::ENTRIES.iter().position(|way| *way == now);
-            let ways = self.choice(SCREEN, &ways, chosen, None);
+            let ways = self.choice(SCREEN, &ways, chosen);
             self.row(
                 "Screen",
                 "Portrait stands the phone up, Landscape lays it down, Auto follows how it is held. The rotation lock is \
@@ -351,8 +385,7 @@ impl Sheet<'_> {
                 ways,
             );
         }
-        let contrasts =
-            self.choice(CONTRAST, &CONTRASTS.map(|(_, said)| said), at(&CONTRASTS, &settings.contrast), None);
+        let contrasts = self.choice(CONTRAST, &CONTRASTS.map(|(_, said)| said), at(&CONTRASTS, &settings.contrast));
         self.row("Contrast", "High increases the contrast of quiet text against the ground.", None, contrasts);
         let help = if touch {
             "Everything, text and cards alike. For larger text alone, use Text size.".to_string()
@@ -365,15 +398,14 @@ impl Sheet<'_> {
         let now = settings.text_scale_on(touch, phone);
         let sizes = TEXT_SCALES.map(percent);
         let sizes: Vec<&str> = sizes.iter().map(String::as_str).collect();
-        let sizes = self.choice(TEXT, &sizes, TEXT_SCALES.iter().position(|size| same(*size, now)), None);
+        let sizes = self.choice(TEXT, &sizes, TEXT_SCALES.iter().position(|size| same(*size, now)));
         self.row("Text size", "The type alone; the panes and the cards keep their size.", None, sizes);
     }
 
     fn cards(&mut self) {
         let touch = self.touch();
         let foil = &self.app.settings().foil;
-        let foils =
-            self.choice(FOIL, &FOILS.map(|(_, said)| said), FOILS.iter().position(|(id, _)| id == foil), Some(1));
+        let foils = self.choice(FOIL, &FOILS.map(|(_, said)| said), FOILS.iter().position(|(id, _)| id == foil));
         let help = if touch {
             "The light on a card's face."
         } else {
@@ -390,9 +422,13 @@ impl Sheet<'_> {
                 tilt,
             );
         }
-        self.not_here(
+        let names = &self.app.settings().foil_names;
+        let names = self.choice(NAME, &NAMES.map(|(_, said)| said), NAMES.iter().position(|(id, _)| id == names));
+        self.row(
             "Card names",
             "The name printed across the top of a card, stamped in the same foil as its border. Holographic foil only.",
+            None,
+            names,
         );
         let marks = self.toggle(&MARKS);
         self.row(
@@ -408,10 +444,11 @@ impl Sheet<'_> {
             "In immersive mode, idle ten seconds and the deck floats on its own. Off, zen comes only when asked for with {}.",
             chord(DeskAction::Zen)
         );
-        self.not_here("Zen by itself", &zen);
+        let itself = self.toggle(&ZEN);
+        self.row("Zen by itself", &zen, Some(&ZEN), itself);
         if !self.touch() {
             let pinned = usize::from(self.app.settings().rail_pinned);
-            let ways = self.choice(INDEX, &["Auto-hide", "Pinned"], Some(pinned), None);
+            let ways = self.choice(INDEX, &["Auto-hide", "Pinned"], Some(pinned));
             let help = format!(
                 "Folded away until the pointer reaches the window's left edge, or always out. {} to {} reach the pages \
                  either way.",
@@ -436,7 +473,7 @@ impl Sheet<'_> {
 
     fn pictures(&mut self) {
         let style = &self.app.settings().shot_style;
-        let shots = self.choice(SHOT, &SHOTS.map(|(_, said)| said), SHOTS.iter().position(|(id, _)| id == style), None);
+        let shots = self.choice(SHOT, &SHOTS.map(|(_, said)| said), SHOTS.iter().position(|(id, _)| id == style));
         self.row(
             "Screenshot",
             "Picture is the deck as the builder draws it, groups and all. List is a decklist, each card once with its count \
@@ -568,16 +605,22 @@ impl Sheet<'_> {
     fn licences(&mut self) {
         let words = "Instrument Sans, Inter and JetBrains Mono, SIL Open Font License 1.1. Card images and data from \
                      YGOPRODeck. Neue Master Tool is not affiliated with Konami.";
-        self.labels.push("Licences");
+        self.labels.push("Licences".to_string());
         self.rows.push(self.kit.words(words, false, true).named(format!("{ROW}Licences")));
     }
 
-    /// A topic whose part is not here at all: its settings by their names.
+    /// A topic whose part is not here: its settings by their names, but for those that are.
     fn absent(&mut self, topic: SettingsTopic) {
         for label in catalog::rows(topic) {
-            if shows(self.app, topic, label) && !(label == "Remote" && self.remote()) {
+            let here = |sheet: &mut Self| {
+                sheet.swarm(label) || sheet.lab(label) || sheet.seminar(label) || (label == "Remote" && sheet.remote())
+            };
+            if shows(self.app, topic, label) && !here(self) {
                 self.not_here(label, "");
             }
+        }
+        if topic == SettingsTopic::Runs {
+            self.trials();
         }
     }
 }
@@ -658,6 +701,8 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
         set(app, |s| s.contrast = (*word).to_string());
     } else if let Some((id, _)) = at(name, FOIL).and_then(|at| FOILS.get(at)) {
         set(app, |s| s.foil = (*id).to_string());
+    } else if let Some((id, _)) = at(name, NAME).and_then(|at| NAMES.get(at)) {
+        set(app, |s| s.foil_names = (*id).to_string());
     } else if let Some(at) = at(name, INDEX) {
         set(app, |s| s.rail_pinned = at == 1);
     } else if let Some((id, _)) = at(name, SHOT).and_then(|at| SHOTS.get(at)) {
@@ -678,7 +723,10 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             PHONE => app.preview = app.preview.is_none().then(Viewport::default),
             PHONE_TURNED => app.preview = app.preview.map(Viewport::rotated),
             DATA => app.asked.push(crate::menus::Ask::DataFolder),
-            _ => return Outcome::default(),
+            name => {
+                let chosen = swarm::chose(app, name).or_else(|| lab::chose(app, name));
+                return chosen.or_else(|| seminar::chose(app, name)).unwrap_or_default();
+            }
         }
     }
     Outcome::done()
@@ -713,6 +761,8 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 /// The page opened: what it shows of files is read again.
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
+    crate::ai::swarm::campaigns::reread(app);
+    lab::opened(app);
     crate::site::refresh(app);
     lounge::opened(app);
     turned(app);

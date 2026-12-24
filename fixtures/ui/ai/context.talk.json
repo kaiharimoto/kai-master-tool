@@ -1,0 +1,188 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Question 1 about the siding."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Answer 1: bring in [[Made-up Heron]]."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Question 2 about the siding."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Answer 2: bring in [[Made-up Heron]]."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Question 3 about the siding."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Answer 3: bring in [[Made-up Heron]]."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Question 4 about the siding."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Answer 4: bring in [[Made-up Heron]]."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Question 5 about the siding."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Answer 5: bring in [[Made-up Heron]]."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Question 6 about the siding."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Answer 6: bring in [[Made-up Heron]]."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Question 7 about the siding."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Answer 7: bring in [[Made-up Heron]]."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Question 8 about the siding."
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "Answer 8: bring in [[Made-up Heron]]."
+     }
+    ],
+    "at": 1797975000000
+   }
+  ],
+  "summary": "They play lanterns and side against paper.",
+  "summarized": 10,
+  "context": 128400,
+  "usage": {
+   "input": 180000,
+   "output": 9400,
+   "cacheRead": 610000,
+   "cacheWrite": 90000
+  }
+ },
+ "open": "context"
+}

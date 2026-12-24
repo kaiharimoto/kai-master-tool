@@ -23,6 +23,7 @@ use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
 use neue_core::layout::duel_layout::DuelSpot;
+use neue_core::world::world::YOU;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::lounge::center::{self, Center, PASSCODE};
@@ -30,6 +31,7 @@ use neue_pages::lounge::client::Client;
 use neue_pages::pages::duel::duels::Aim;
 use neue_pages::pages::duel::net::{Network, Role, table_over};
 use neue_pages::shell::PageId;
+use neue_pages::world::Worlds;
 use neue_store::secrets::Secrets;
 
 /// A window with a way to the network, as the app gives it one: this machine's own.
@@ -76,7 +78,7 @@ fn joins(guest: &mut Table, code: &str) {
     guest.click("duel:bar:new");
     guest.click("duel:setup:where:2");
     guest.click("duel:setup:code");
-    guest.window.hands.dispatch(Input::Typed(code));
+    guest.window.hands.typed(code);
     guest.still();
     guest.click("duel:setup:join");
 }
@@ -977,4 +979,35 @@ fn a_table_of_two_devices_waits_while_a_room_is_looked_at() {
     t.window.hands.dispatch(Input::Tick);
     assert!(!t.duel().in_room());
     assert_eq!(t.duel().net.code.as_ref(), Some(&code), "it still waits");
+}
+
+// ---- a world's script beside it
+
+/// A script forks no networked table, though no move has been made at it yet: it is the two players'.
+#[test]
+fn a_world_s_script_forks_no_networked_table() {
+    let (mut host, _guest, _) = seated();
+    let forks = |t: &mut Table| {
+        let app = &mut t.window.hands.app;
+        app.with(|w: &mut Worlds, app| {
+            w.create(app, "Forks", None, YOU);
+            w.run(app, None, Some("ygo.duel.fork(); 'forked'"), Some("js"), 20, YOU).expect("begun");
+        });
+        let begun = Instant::now();
+        while app.with(|w: &mut Worlds, app| {
+            w.hear(app);
+            w.running().is_some()
+        }) {
+            assert!(begun.elapsed() < Duration::from_secs(30), "it never ended");
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        app.with(|w: &mut Worlds, _| w.terminal.iter().map(|l| l.text.clone()).collect::<Vec<_>>().join("\n"))
+    };
+    let said = forks(&mut host);
+    assert!(said.contains("there is no duel in play to fork"), "{said}");
+    let mut alone = app();
+    alone.click("duel:bar:new");
+    alone.click("duel:setup:deal");
+    let said = forks(&mut alone);
+    assert!(said.contains("forked") && !said.contains("no duel in play"), "one screen's own is forked: {said}");
 }

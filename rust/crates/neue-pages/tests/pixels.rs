@@ -235,11 +235,11 @@ fn every_page_element_and_outline_is_within_the_bound() {
 
 #[test]
 fn a_card_in_the_wrong_cell_and_a_wrong_count_are_noticed() {
-    let app = common::scene();
+    let app = common::studio_scene();
     let studio = studio(Shot::Plain);
     // The Main Deck's first two cards, two different pictures, swapped.
     let first = [400, 80, 512, 243];
-    let mut swapped = common::scene();
+    let mut swapped = common::studio_scene();
     swapped.builder.deck.main.swap(0, 1);
     assert_ne!(swapped.builder.deck.main[0], app.builder.deck.main[0]);
     let raster = page::compare_within(&studio, &drawn(&swapped), within(first)).expect("compared");
@@ -249,7 +249,7 @@ fn a_card_in_the_wrong_cell_and_a_wrong_count_are_noticed() {
     let chip = [192, 377, 206, 393];
     let right = page::compare_within(&studio, &drawn(&app), within(chip)).expect("compared");
     assert!(right.element_within_bound(), "the count as the studio draws it: {right:?}");
-    let mut counted = common::scene();
+    let mut counted = common::studio_scene();
     let first_pool = app.builder.results().0[0].id;
     let away = counted.builder.deck.side[0];
     assert!(app.builder.results().0.iter().take(10).all(|card| card.id != away), "{away:?} is on screen");
@@ -322,21 +322,21 @@ fn the_builder_page_command_leaves_out_what_this_test_does() {
 
 #[test]
 fn in_dark_a_switch_drawn_in_its_other_state_is_noticed() {
-    // Foil drawn on, its word in medium ink where the studio's is quiet: the page's share hides one word, its own bound
+    // Text drawn off, its word in quiet where the studio's is medium ink: the page's share hides one word, its own bound
     // does not.
     let mut app = common::shot(Shot::Dark);
     let studio = studio(Shot::Dark);
-    let foil = common::reference(Shot::Dark.name())
+    let text = common::reference(Shot::Dark.name())
         .into_iter()
-        .find(|(p, v, _)| p == "Text" && v == "Foil")
+        .find(|(p, v, _)| p == "Text" && v == "Text")
         .map(|(_, _, b)| common::covering(b))
-        .expect("the Foil switch");
-    let right = page::compare_within(&studio, &drawn_in(Look::Dark, &app), within(foil)).expect("compared");
-    assert!(right.element_within_bound(), "Foil as the studio draws it: {right:?}");
-    app.builder.prefs.foil = true;
+        .expect("the Text switch");
+    let right = page::compare_within(&studio, &drawn_in(Look::Dark, &app), within(text)).expect("compared");
+    assert!(right.element_within_bound(), "Text as the studio draws it: {right:?}");
+    app.builder.prefs.search_effects = !app.builder.prefs.search_effects;
     let ours = drawn_in(Look::Dark, &app);
-    let raster = page::compare_within(&studio, &ours, within(foil)).expect("compared");
-    assert!(!raster.element_within_bound(), "Foil drawn on went unnoticed: {raster:?}");
+    let raster = page::compare_within(&studio, &ours, within(text)).expect("compared");
+    assert!(!raster.element_within_bound(), "Text drawn the other way went unnoticed: {raster:?}");
     assert!(
         page_of(Shot::Dark, &studio, &ours).within_bound(),
         "the whole page notices it too, which it should not need to"

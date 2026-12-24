@@ -41,6 +41,8 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.world.WorldEvent
+import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import com.kaiharimoto.neue.world.WorldMount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -146,14 +148,42 @@ class Effects(val dir: File, val cacheDir: File) {
         // never half-written, and taken only when no edit made here is still on its way to the disk — or a reload that
         // raced a go would put back the list from before it.
         val edits = withContext(Dispatchers.Main) { askedEdits }
-        val list = work.withLock { withContext(Dispatchers.IO) { FxAsks.decode(file(FxPaths.ASKED).takeIf { it.isFile }?.let { f -> runCatching { f.readText() }.getOrNull() }) } }
-        withContext(Dispatchers.Main) { if (askedEdits == edits && askedSaved >= askedEdits) asked = list }
+        val list = work.withLock { withContext(Dispatchers.IO) { held(FxPaths.ASKED, FxAsks::decode) } }
+        withContext(Dispatchers.Main) {
+            if (list == null) {
+                askedHeld = true
+            } else if (askedEdits == edits && askedSaved >= askedEdits) {
+                asked = list
+                askedHeld = false
+            }
+        }
         // The "played by you" marks travel the same way (Phase D step 4), under the same care.
         val playedEditsNow = withContext(Dispatchers.Main) { playedEdits }
-        val marks = work.withLock { withContext(Dispatchers.IO) { FxMarks.decode(file(FxPaths.PLAYED).takeIf { it.isFile }?.let { f -> runCatching { f.readText() }.getOrNull() }) } }
-        withContext(Dispatchers.Main) { if (playedEdits == playedEditsNow && playedSaved >= playedEdits) played = marks }
+        val marks = work.withLock { withContext(Dispatchers.IO) { held(FxPaths.PLAYED, FxMarks::decode) } }
+        withContext(Dispatchers.Main) {
+            if (marks == null) {
+                playedHeld = true
+            } else if (playedEdits == playedEditsNow && playedSaved >= playedEdits) {
+                played = marks
+                playedHeld = false
+            }
+        }
         publish(read.first, read.second, index)
     }
+
+    /** [name] as [decode] reads it, as nothing when it is not there; null when it is and cannot be read just now (B430). */
+    private fun <T : Any> held(name: String, decode: (String?) -> T): T? = try {
+        FileToChange.read(file(name), "effects/$name") { decode(it) } ?: decode(null)
+    } catch (e: UnreadableFile) {
+        null
+    }
+
+    /** The asked list, or the marks, not read yet: what is on screen was begun without it, and is put together with it when written. */
+    @Volatile
+    private var askedHeld = true
+
+    @Volatile
+    private var playedHeld = true
 
     private fun readAll(index: CardIndex): Pair<Map<Int, FxEntry>, List<Int>> {
         val names = dir.listFiles().orEmpty().filter { it.isFile }.map { it.name }
@@ -472,7 +502,16 @@ class Effects(val dir: File, val cacheDir: File) {
             work.withLock {
                 val (text, n) = askedPending ?: return@withLock
                 if (n > askedSaved) {
-                    write(file(FxPaths.ASKED), text)
+                    if (askedHeld) {
+                        // Still not to be read: left as it is, and the next change asks again.
+                        val kept = held(FxPaths.ASKED, FxAsks::decode) ?: return@withLock
+                        val whole = FxAsks.together(kept, FxAsks.decode(text))
+                        write(file(FxPaths.ASKED), FxAsks.encode(whole))
+                        askedHeld = false
+                        withContext(Dispatchers.Main) { if (askedEdits == n) asked = whole else asked = FxAsks.together(kept, asked).also { askedPending = FxAsks.encode(it) to askedEdits } }
+                    } else {
+                        write(file(FxPaths.ASKED), text)
+                    }
                     askedSaved = n
                 }
             }
@@ -499,7 +538,15 @@ class Effects(val dir: File, val cacheDir: File) {
             work.withLock {
                 val (text, n) = playedPending ?: return@withLock
                 if (n > playedSaved) {
-                    write(file(FxPaths.PLAYED), text)
+                    if (playedHeld) {
+                        val kept = held(FxPaths.PLAYED, FxMarks::decode) ?: return@withLock
+                        val whole = FxMarks.together(kept, FxMarks.decode(text))
+                        write(file(FxPaths.PLAYED), FxMarks.encode(whole))
+                        playedHeld = false
+                        withContext(Dispatchers.Main) { if (playedEdits == n) played = whole else played = FxMarks.together(kept, played).also { playedPending = FxMarks.encode(it) to playedEdits } }
+                    } else {
+                        write(file(FxPaths.PLAYED), text)
+                    }
                     playedSaved = n
                 }
             }
@@ -533,25 +580,34 @@ class Effects(val dir: File, val cacheDir: File) {
         GoldfishCodec.decode(file(GoldfishCodec.path(deckId)).takeIf { it.isFile }?.let { f -> runCatching { f.readText() }.getOrNull() })
             .let { if (it.deck.isEmpty()) it.copy(deck = deckId) else it }
 
-    /** [deckId]'s goldfish file changed by [change] and written, one change at a time; the file as written. */
-    suspend fun updateGoldfish(deckId: String, change: (GoldfishDoc) -> GoldfishDoc): GoldfishDoc {
+    /**
+     * [deckId]'s goldfish file changed by [change] and written, one change at a time; the file as written, or null when it is
+     * there and cannot be read, and is left as it is ([GOLDFISH_HELD], B430).
+     */
+    suspend fun updateGoldfish(deckId: String, change: (GoldfishDoc) -> GoldfishDoc): GoldfishDoc? {
         val next = work.withLock {
             withContext(Dispatchers.IO) {
-                val now = goldfish(deckId)
+                val path = GoldfishCodec.path(deckId)
+                val read = try {
+                    FileToChange.read(file(path), "effects/$path", GoldfishCodec::read) ?: GoldfishDoc()
+                } catch (e: UnreadableFile) {
+                    return@withContext null
+                }
+                val now = if (read.deck.isEmpty()) read.copy(deck = deckId) else read
                 val d = change(now)
                 if (d != now) write(file(GoldfishCodec.path(deckId)), GoldfishCodec.encode(d))
                 d
             }
         }
-        withContext(Dispatchers.Main) { goldfishRevision++ }
+        if (next != null) withContext(Dispatchers.Main) { goldfishRevision++ }
         return next
     }
 
     /** A target named for [deckId] (the person's from the pane, Ai's from `fx_target`): put in, replacing one of its id. */
-    suspend fun putTarget(deckId: String, target: EndBoard): GoldfishDoc = updateGoldfish(deckId) { GoldfishCodec.putTarget(it, target) }
+    suspend fun putTarget(deckId: String, target: EndBoard): GoldfishDoc? = updateGoldfish(deckId) { GoldfishCodec.putTarget(it, target) }
 
     /** A result the person kept. */
-    suspend fun keepResult(deckId: String, result: GoldfishResult): GoldfishDoc = updateGoldfish(deckId) { GoldfishCodec.keep(it, result) }
+    suspend fun keepResult(deckId: String, result: GoldfishResult): GoldfishDoc? = updateGoldfish(deckId) { GoldfishCodec.keep(it, result) }
 
     /** A deck deleted: its goldfish file goes with it (D.md §6), and its mapper folder (M.md §7), `train/` too. */
     fun forgetDeck(deckId: String) {
@@ -632,5 +688,8 @@ class Effects(val dir: File, val cacheDir: File) {
     companion object {
         /** `<data>/effects` and `<data>/fxcache` under [data]. */
         fun under(data: File): Effects = Effects(File(data, FxPaths.FOLDER), File(data, FxPaths.CACHE))
+
+        /** Said when a deck's goldfish file is there and could not be read, so a change to it was not made. */
+        const val GOLDFISH_HELD = "This deck's goldfish targets and results are there but could not be read just now, so nothing was written and they are as they were. Try again in a moment."
     }
 }

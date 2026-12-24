@@ -1081,6 +1081,20 @@ impl Device {
     }
 }
 
+/// `B329`: a stroke typed in an address is a stroke, and a field let go of has no keys.
+#[test]
+fn an_address_is_typed_with_its_strokes() {
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.settings();
+    desk.place(2);
+    desk.write(URL, "https://cloud.example.com/dav");
+    let field = |d: &Device| d.window.hands.shell.field(&d.window.hands.app).map(str::to_string);
+    assert_eq!(field(&desk).as_deref(), Some("https://cloud.example.com/dav"));
+    let hands = &mut desk.window.hands;
+    assert!(hands.shell.let_go_of_field(&mut hands.app));
+    assert_eq!(field(&desk), None, "as the soft keyboard is put away");
+}
+
 #[test]
 fn a_folder_is_chosen_from_its_settings_and_let_go_of() {
     let folder = tempfile::tempdir().expect("a folder");

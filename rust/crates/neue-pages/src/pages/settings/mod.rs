@@ -5,16 +5,22 @@
 //! in this version yet keeps its place and says so, with nothing to press.
 //!
 //! - [`rows`]: every topic's settings, and what choosing one does; [`sync`] is Device sync's, [`site`]
-//!   Your site's.
+//!   Your site's;
+//! - [`swarm`]: Heavy Swarm's;
+//! - [`lab`]: the harness lab's;
+//! - [`seminar`]: the seminars';
 //! - [`remote`]: the phone remote's.
 //! - [`forms`]: what is written in them.
 
 mod forms;
+mod lab;
 mod lounge;
 mod operator;
 mod remote;
 mod rows;
+mod seminar;
 mod site;
+mod swarm;
 mod sync;
 
 use forms::{Forms, Line, PLAIN};
@@ -25,6 +31,7 @@ use neue_core::settings::settings_catalog::{self as catalog, SettingsFamily, Set
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -218,8 +225,13 @@ impl Settings {
         let (Input::Key(key, ctrl, shift, alt) | Input::Again(key, ctrl, shift, alt)) = *input else {
             return self.typed(app, input);
         };
+        if lab::typing(app) {
+            return self.typed(app, input);
+        }
         let typing = self.writing.is_some();
-        let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !typing));
+        // In a field of the topic's own a stroke is a stroke (`typing.any`).
+        let strokes = typing || self.forms.field().is_some();
+        let find = !alt && !shift && ((key == "f" && ctrl) || (key == "slash" && !ctrl && !strokes));
         if find {
             if !typing {
                 self.write(app);
@@ -258,6 +270,9 @@ impl Settings {
 
     /// What is typed in the search.
     fn typed(&mut self, app: &mut App, input: &Input<'_>) -> Outcome {
+        if lab::typing(app) {
+            return lab::takes(app, input);
+        }
         let Some(writing) = &mut self.writing else {
             return self.forms.takes(app, input, &lines(app, self.topic, &self.forms));
         };
@@ -304,6 +319,7 @@ impl Page for Settings {
         if name != FIND {
             self.writing = None;
         }
+        lab::lets_go(app);
         lounge::lets_go(app);
         if let Some(line) = lines(app, self.topic, &self.forms).into_iter().find(|line| line.name == name) {
             self.at = None;
@@ -341,7 +357,8 @@ impl Page for Settings {
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => self.keys(app, &input),
             // A press on the page itself lets go of the field with the keys.
             Input::Pressed(_, _, Button::Primary, _) => {
-                let was = self.writing.take().is_some() | self.forms.let_go(app) | lounge::lets_go(app);
+                let was =
+                    self.writing.take().is_some() | self.forms.let_go(app) | lab::lets_go(app) | lounge::lets_go(app);
                 Outcome { redraw: was, ..Outcome::default() }
             }
             _ => Outcome::default(),
@@ -369,8 +386,8 @@ impl Page for Settings {
         self.writing.as_ref().is_some_and(Writing::many_lines)
     }
 
-    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
-        parts::edits(&mut self.writing, change) || self.forms.edits(change)
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        lab::edits(app, change) || parts::edits(&mut self.writing, change) || self.forms.edits(change)
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
@@ -378,11 +395,8 @@ impl Page for Settings {
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
-        self.writing
-            .as_ref()
-            .map(|writing| writing.field.text())
-            .or_else(|| self.forms.field())
-            .or_else(|| lounge::field(app))
+        let written = || self.writing.as_ref().map(|writing| writing.field.text()).or_else(|| self.forms.field());
+        lab::field(app).or_else(|| lounge::field(app)).or_else(written)
     }
 
     fn unwinds(&self, _app: &App, flags: &mut BackFlags) {
@@ -392,13 +406,17 @@ impl Page for Settings {
     fn unwind(&mut self, app: &mut App, what: Unwind) {
         match what {
             Unwind::SettingsNavigation => self.back(app),
-            Unwind::Focus => self.writing = None,
+            Unwind::Focus => {
+                self.writing = None;
+                self.forms.let_go(app);
+            }
             _ => {}
         }
     }
 
     fn close(&mut self, app: &mut App) {
         crate::remote::left(app);
+        lab::lets_go(app);
         self.forms.let_go(app);
         self.forms = Forms::default();
     }
@@ -591,7 +609,9 @@ impl Sheet<'_> {
         let (kit, grid, query) = (self.kit, tokens().grid, &self.page.query);
         let results = self.page.results(self.app);
         let clear = kit.action("Clear", PLAIN).pressing(Press::new(CLEAR));
-        let title = kit.nu_text("Search results", Role::Title, kit.colors.ink, Some(1), TextAlign::Left);
+        let title = kit
+            .nu_text("Search results", Role::Title, kit.colors.ink, Some(1), TextAlign::Left)
+            .is(Is::a(What::Heading));
         let head = Node::row(0, Bias::CENTER, vec![title.weighted(1.0, true), clear]).with(Modifier::FillMaxWidth);
         let count = match results.len() {
             0 => format!("No settings match \u{201c}{query}\u{201d}."),
@@ -641,7 +661,7 @@ impl Sheet<'_> {
             rows::listed(kit, self.app, &page.forms, topic, width - start, page.opened.and_then(|found| found.row));
         let mut said = vec![
             kit.label(topic.family().title(), false),
-            kit.nu_text(topic.title(), Role::Title, kit.colors.ink, Some(2), TextAlign::Left),
+            kit.nu_text(topic.title(), Role::Title, kit.colors.ink, Some(2), TextAlign::Left).is(Is::a(What::Heading)),
         ];
         if let Some(found) = page.opened.filter(|_| listed.missing) {
             let words = format!("\u{201c}{}\u{201d} is unavailable with the current setup.", found.label);

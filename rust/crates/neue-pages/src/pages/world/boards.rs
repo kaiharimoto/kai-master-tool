@@ -120,6 +120,19 @@ impl Pictures {
     }
 }
 
+/// The pool's card called `name`, by its name or its passcode (`cardNamed`).
+pub(super) fn named<'a>(app: &'a App, name: &str) -> Option<&'a Card> {
+    let cards = &app.builder.cards;
+    let code = kotlin::trim(name).parse::<i32>().ok();
+    if let Some(card) = code.and_then(|code| cards.by_id(neue_core::model::card::CardId(code))) {
+        return Some(card);
+    }
+    cards.by_name(name).or_else(|| match card_words::resolve(name, cards) {
+        Resolved::Found { card, .. } => Some(card),
+        Resolved::Unknown { .. } => None,
+    })
+}
+
 /// What a board is drawn with.
 pub struct Paints<'a> {
     /// The kit.
@@ -288,6 +301,7 @@ impl Paints<'_> {
             fonts: self.kit.fonts.clone(),
             role: tokens().types.label.clone(),
             colour: self.kit.colors.ink,
+            spans: Vec::new(),
             density: self.kit.sp(Role::Label),
             raster: self.kit.raster,
             text: words.to_string(),
@@ -516,22 +530,18 @@ impl Paints<'_> {
         (self.px(CHIP), self.px(CHIP / CARD_RATIO))
     }
 
-    /// The pool's card called `name`, by its name or its passcode (`cardNamed`).
     fn card(&self, name: &str) -> Option<&Card> {
-        let cards = &self.app.builder.cards;
-        let code = kotlin::trim(name).parse::<i32>().ok();
-        if let Some(card) = code.and_then(|code| cards.by_id(neue_core::model::card::CardId(code))) {
-            return Some(card);
-        }
-        cards.by_name(name).or_else(|| match card_words::resolve(name, cards) {
-            Resolved::Found { card, .. } => Some(card),
-            Resolved::Unknown { .. } => None,
-        })
+        named(self.app, name)
     }
 
     /// `CardChip`: a card's art, small; the room it would take for a name the pool does not know.
     fn chip(&self, name: &str, at: usize) -> Node {
-        let (width, height) = self.chip_size();
+        self.chip_of(name, at, CHIP)
+    }
+
+    /// The same, `width` dp wide.
+    pub(super) fn chip_of(&self, name: &str, at: usize, width: f32) -> Node {
+        let (width, height) = (self.px(width), self.px(width / CARD_RATIO));
         match self.card(name) {
             Some(card) => self.face(card, at, (width, height)),
             None => Node::space().with(Modifier::Width(width)),
@@ -1032,5 +1042,20 @@ fn edge(canvas: &Canvas, pen: &Pen, ends: (End, End), (label, weight): (&str, f6
         let (x, y) = (middle.x - words.width / 2.0, middle.y - words.height / 2.0);
         block(canvas, (x - pen.dp(2.0), y), (words.width + pen.dp(4.0), words.height), pen.paper);
         words.draw(canvas, x, y);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Tier;
+
+    /// `WorldReadabilityTest.theScaleKeepsItsFloors`: 13 on a desk and 14 on a phone to read, and nothing under 11.
+    #[test]
+    fn the_scale_keeps_its_floors() {
+        for tier in [Tier::Body, Tier::Label, Tier::Micro, Tier::Mono] {
+            let (desk, phone) = (tier.role(false).size, tier.role(true).size);
+            assert!(desk >= 11.0 && phone >= desk, "{desk} on a desk and {phone} on a phone");
+        }
+        assert!(Tier::Body.role(false).size >= 13.0 && Tier::Body.role(true).size >= 14.0);
     }
 }

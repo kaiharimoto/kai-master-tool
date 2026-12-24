@@ -11,13 +11,18 @@
 
 mod banlist;
 mod brain;
-mod brained;
+mod brains;
+mod courses;
 pub mod crews;
 mod decks;
+mod duel;
+mod duel_words;
 mod edits;
 mod files;
 mod guide;
-mod learn;
+pub mod held;
+pub(crate) mod learn;
+mod measure;
 mod memory;
 mod meta;
 mod numbers;
@@ -27,12 +32,14 @@ mod past;
 mod policy;
 mod predict;
 mod prep;
+mod roles;
 mod rulings;
 mod seminars;
 mod settings;
 mod shootout;
 mod usage;
 mod webs;
+mod world;
 mod wrote;
 
 pub use edits::apply_proposal;
@@ -41,7 +48,6 @@ pub(crate) use files::{delete, forget_deck};
 pub use outside::read_by;
 
 use std::collections::VecDeque;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -55,8 +61,7 @@ use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
 use crate::shell::{App, Held, Waker};
-use crate::work::{Came, Work};
-use crews::{Agent, Crews, NoCrews, Waits};
+use crews::{Agent, BookWrite, Crews, NoCrews, Waits};
 
 /// `AiState.PHASE`: the release phase of the tools offered.
 const PHASE: i32 = 3;
@@ -253,6 +258,8 @@ pub struct Desk<'a> {
     pub talk: &'a mut Talk,
     /// Who asks.
     pub caller: &'a Caller,
+    /// Where `reader_guide` leaves what it wrote, for the review; none for a call that is not reviewed.
+    pub book: Option<&'a mut BookWrite>,
 }
 
 impl Desk<'_> {
@@ -302,30 +309,6 @@ impl Desk<'_> {
 pub(crate) fn name(app: &App) -> String {
     let prefs = &app.settings().ai;
     if prefs.persona == "chessy" { CHESSY.to_string() } else { prefs.name.clone() }
-}
-
-/// `does` done away from the window on a thread called `name`, and its answer when it is there.
-fn away(app: &App, name: &str, does: impl FnOnce() -> Answer + Send + 'static) -> Reply {
-    let work = match Work::begin(name, app.waker.clone(), move |_, tell| tell.say(does())) {
-        Ok(work) => work,
-        Err(why) => return Reply::Threw(why),
-    };
-    Reply::Waits(Box::new(move |_| match work.next() {
-        None => Poll::Pending,
-        Some(Came::Found(answer)) => Poll::Ready(answer.into()),
-        Some(Came::Died(why)) => Poll::Ready(Reply::Threw(why)),
-        Some(Came::Over) => Poll::Ready(Reply::Threw("it ended without a word".into())),
-    }))
-}
-
-/// `learningDeck(study)`: the deck Ai learns of now: a study's, at the table its own seat's, else the builder's.
-fn learning_deck(desk: &Desk<'_>) -> Option<String> {
-    if let Some(study) = &desk.caller.study {
-        return Some(study.deck.clone());
-    }
-    let duels = desk.mode() == Some(neue_core::ai::chat::MODE_DUEL);
-    let at_table = if duels { crate::pages::duel::ais_deck(desk.app) } else { None };
-    at_table.or_else(|| desk.app.builder.deck_id.clone())
 }
 
 /// A call on its way to the window.
@@ -484,10 +467,6 @@ impl Held for Host {
             Box::new(edits::Edits),
             Box::new(settings::Settings),
             Box::new(webs::WebTools),
-            Box::new(learn::Learn),
-            Box::new(brained::BrainTools),
-            Box::new(usage::Usage),
-            Box::new(seminars::Seminars),
             Box::new(memory::Memory),
             Box::new(guide::Guide),
             Box::new(numbers::Numbers),
@@ -497,6 +476,14 @@ impl Held for Host {
             Box::new(prep::PrepTools),
             Box::new(predict::Predict),
             Box::new(shootout::ShootoutTools),
+            Box::new(duel::DuelTools),
+            Box::new(learn::Learn),
+            Box::new(brains::Brains),
+            Box::new(courses::Courses),
+            Box::new(world::WorldTools),
+            Box::new(seminars::Seminars),
+            Box::new(usage::Usage),
+            Box::new(roles::Roles),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();
@@ -526,7 +513,7 @@ impl Host {
 
     /// Whether a group answers the tool called `name`: asked with nothing in it, on an app nobody uses.
     pub fn knows(&mut self, app: &mut App, name: &str) -> bool {
-        let mut desk = Desk { app, talk: &mut self.talk, caller: &Caller::default() };
+        let mut desk = Desk { app, talk: &mut self.talk, caller: &Caller::default(), book: None };
         self.groups.iter_mut().any(|group| group.answer(&mut desk, name, &Object::default()).is_some())
     }
 
@@ -553,6 +540,10 @@ impl Host {
         self.asked.retain(|(ask, _)| *ask != id);
         let mut run = self.running.remove(at);
         let Stage::Asks(_, then) = run.stage else { return };
+        // Whoever asked for it has gone: a yes that comes after a stop begins nothing.
+        if run.gone.load(Ordering::Acquire) {
+            return;
+        }
         let step = guarded(app, |app| then(self, app, &mut run.judged, said));
         self.on(app, run.judged, step, run.to, run.gone);
     }
@@ -641,7 +632,7 @@ impl Host {
                 Step::Replied(Reply::Asks(asked, then)) => {
                     let id = self.ask(app, asked);
                     let then = Box::new(|host: &mut Host, app: &mut App, judged: &mut policy::Judged, said| {
-                        let mut desk = Desk { app, talk: &mut host.talk, caller: &judged.caller };
+                        let mut desk = Desk { app, talk: &mut host.talk, caller: &judged.caller, book: None };
                         Step::Replied(then(&mut desk, said))
                     });
                     self.running.push(Running { judged, stage: Stage::Asks(id, then), to, gone });
@@ -683,11 +674,11 @@ impl Host {
     }
 
     /// Every group in turn; none of them answering, that it is not here yet.
-    fn dispatched(&mut self, app: &mut App, judged: &policy::Judged) -> Step {
+    fn dispatched(&mut self, app: &mut App, judged: &mut policy::Judged) -> Step {
         let (groups, talk) = (&mut self.groups, &mut self.talk);
         let (name, input) = (judged.call.name.as_str(), &judged.input);
         guarded(app, |app| {
-            let mut desk = Desk { app, talk, caller: &judged.caller };
+            let mut desk = Desk { app, talk, caller: &judged.caller, book: judged.book.as_mut() };
             let reply = groups.iter_mut().find_map(|group| group.answer(&mut desk, name, input));
             Step::Replied(
                 reply.unwrap_or_else(|| {
@@ -732,15 +723,10 @@ fn polled(app: &mut App, waits: &mut Waits<Step>) -> Option<Step> {
 
 /// `does`, and what it said if it broke down instead: a tool that fails is an answer, never the end of the app.
 fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
-    match catch_unwind(AssertUnwindSafe(|| does(app))) {
-        Ok(step) => step,
-        Err(why) => {
-            app.mend();
-            let words = why.downcast_ref::<&str>().map(ToString::to_string);
-            let words = words.or_else(|| why.downcast_ref::<String>().cloned());
-            Step::Replied(Reply::Threw(words.unwrap_or_else(|| "it ended without a word".into())))
-        }
-    }
+    held::held(|| does(app)).unwrap_or_else(|words| {
+        app.mend();
+        Step::Replied(Reply::Threw(words))
+    })
 }
 
 /// The window's tick: what the runs asked for since, answered. Whether anything came of it.

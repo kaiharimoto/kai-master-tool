@@ -1,10 +1,18 @@
 //! What the window stands on (`NeueApp.kt`'s `MaterialGround`): a flat look's paper, or Material's ground, whose picture is
 //! `neue_core`'s tile and is drawn by the kit.
 //!
-//! The ground is still, as Kotlin's is with Settings' motion off or with a window at rest: its first step, and that moment
-//! drawn again when a menu is held over it or a dialog recedes it. Its motion, fifteen steps a second on a thread or a
-//! shader of its own, waits for the slice that owns the window's frames.
+//! The ground moves fifteen steps a second while somebody is there and nothing of theirs moves over it (`Ambient`,
+//! `GroundRest`), answers the pointer or a phone's tilt, and on a machine that is slow at it takes fewer steps and then larger
+//! pixels (`MATERIAL.md` §4.4, §5, §6). At rest it holds the last of them, and asks for nothing. With *Motion* off it is its
+//! first step alone, drawn again when a menu is held over it or a dialog recedes it.
+//!
+//! A step is every pixel of the window made anew, twenty milliseconds of a large one, so where a window has given it a thread
+//! ([`WindowGround::on_a_thread`]) the tile goes there and comes back with its picture; meanwhile the last one stands.
 
+use std::sync::mpsc::{Sender, channel};
+use std::time::Instant;
+
+use neue_core::look::material::cadence::{MaterialCadence, MaterialLadder, PERIOD, awake_dt, ground_dt};
 use neue_core::look::material::tile::{Hold, MaterialTile, Window};
 use neue_core::stored::generated::MaterialSettings;
 use neue_kit::grounds::{self, Tile};
@@ -12,24 +20,102 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::{Placed, Rect};
 use skia_safe::{AlphaType, Canvas, ColorType, Data, ImageInfo, images};
 
+use crate::shell::Waker;
+use crate::work::{Came, Work};
+
 /// The most rects the ground is held in: `MaterialGroundState` holds the first two placed.
 const HELD: usize = 2;
 
+/// The pointer's places kept between two steps (`RING`).
+const KEPT: usize = 64;
+
 /// The window's ground, kept from one frame to the next.
-#[derive(Debug, Default)]
-pub struct WindowGround(Option<Material>);
+#[derive(Default)]
+pub struct WindowGround {
+    material: Option<Material>,
+    /// What wakes the window, where the steps are taken on a thread of their own; and that thread, once it was begun.
+    waker: Option<Waker>,
+    thread: Option<Thread>,
+}
+
+/// The thread the steps are taken on: what it is sent, and what comes back.
+struct Thread {
+    orders: Sender<(Tiles, Order)>,
+    done: Work<Stepped>,
+}
+
+/// One place of the pointer in the window, in dp, or none for having left it; where that is across it, and when.
+#[derive(Debug, Clone, Copy)]
+struct Sample {
+    at: Option<(f64, f64)>,
+    across: (f64, f64),
+    /// In milliseconds of the ground's own time.
+    now: f64,
+}
+
+/// What stands on the ground: the rects menus are held in, and whether a dialog recedes it.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Standing {
+    holds: Vec<Hold>,
+    veiled: bool,
+}
+
+/// One step to be taken: how many of the cadence's it spans, when, and what came since the last.
+struct Order {
+    span: f64,
+    now: f64,
+    wall: i64,
+    samples: Vec<Sample>,
+    tilt: Option<(f64, f64)>,
+    standing: Standing,
+}
+
+/// A step taken: the tiles again, and their picture's bytes.
+type Stepped = (Tiles, Vec<u8>);
+
+/// The tile at its own pixel, and at twice that once the ladder came to its last rung.
+struct Tiles {
+    fine: MaterialTile,
+    coarse: Option<MaterialTile>,
+    /// Whether the coarse one is what moves.
+    on_coarse: bool,
+    settings: MaterialSettings,
+    ladder: MaterialLadder,
+    /// How many times what a step costs here it is taken to cost: 1, but where a test wants a slow machine.
+    cost: i64,
+}
 
 /// Material's ground for one window.
-#[derive(Debug)]
 struct Material {
     window: Window,
     settings: MaterialSettings,
-    tile: MaterialTile,
-    holds: Vec<Hold>,
+    /// None while a step is being taken on the thread.
+    tiles: Option<Tiles>,
+    standing: Standing,
+    /// What stood on the picture as it was made.
+    drawn: Standing,
+    density: f32,
     picture: Option<Tile>,
+    cadence: MaterialCadence,
+    /// Whether it has moved yet.
+    begun: bool,
+    /// The steps not taken yet, on a rung that takes fewer.
+    owed: f64,
+    /// Every how many-th step is taken, and the rung that says so.
+    every: i32,
+    rung: i32,
+    samples: Vec<Sample>,
+    tilt: Option<(f64, f64)>,
+    /// The moment it last stepped at, in milliseconds of its own time.
+    now: f64,
 }
 
 impl WindowGround {
+    /// The steps taken on a thread from here on, which wakes the window with `waker` when one is done.
+    pub fn on_a_thread(&mut self, waker: Waker) {
+        self.waker = Some(waker);
+    }
+
     /// The window drawn: its ground, Material's by its `settings` where that is the look and `kit`'s paper where there are
     /// none, and `placed` over it; `size` device pixels in all.
     pub fn paint(
@@ -41,45 +127,287 @@ impl WindowGround {
         placed: &mut Placed,
     ) {
         let window = Window::of(size.0, size.1, f64::from(kit.density));
-        self.0 = settings.map(|settings| match self.0.take() {
+        let was = self.material.take();
+        self.material = settings.map(|settings| match was {
             Some(made) if made.window == window && made.settings == *settings => made,
-            _ => Material::new(window, settings.clone()),
+            _ => {
+                // What the thread was at is another window's: its end is not waited for.
+                self.thread = None;
+                Material::new(window, settings.clone())
+            }
         });
-        let tile = self.0.as_mut().and_then(|made| made.still(placed.stands(), kit.density));
+        let tile = self.material.as_mut().and_then(|made| made.held(placed.stands(), kit.density));
         grounds::page(canvas, kit.colors.paper, tile);
         placed.paint_on(canvas, tile);
+    }
+
+    /// The pointer is at `at` in the window, in pixels, or has left it, at `wall` nanoseconds: the ground parts for it, its wake
+    /// follows it and its light is on it, from the next step.
+    pub fn points(&mut self, at: Option<(f32, f32)>, wall: i64) {
+        let Some(made) = &mut self.material else { return };
+        let window = made.window;
+        let dp = |pixels: f32| f64::from(pixels) / window.k;
+        let across = |at: f64, of: f64| if of > 0.0 { at / of * 2.0 - 1.0 } else { 0.0 };
+        let at = at.map(|(x, y)| (dp(x), dp(y)));
+        let (x, y) = at.unwrap_or_default();
+        if made.samples.len() == KEPT {
+            made.samples.remove(0);
+        }
+        // One that came while it rests is the first moment after.
+        let now = made.cadence.now_ms_at(wall);
+        made.samples.push(Sample { at, across: (across(x, window.w), across(y, window.h)), now });
+    }
+
+    /// How a phone is tipped, -1 to 1 each way, which its ground parts for in the pointer's place; or none where nothing says.
+    pub fn tips(&mut self, tilt: Option<(f32, f32)>) {
+        if let Some(made) = &mut self.material {
+            made.tilt = tilt.map(|(x, y)| (f64::from(x), f64::from(y)));
+        }
+    }
+
+    /// When the next step is due at `wall` nanoseconds, in as many more; none while the ground does not `move`, or is paper.
+    pub fn due(&self, wall: i64, moves: bool) -> Option<i64> {
+        let made = self.material.as_ref().filter(|made| made.picture.is_some())?;
+        if made.tiles.is_none() {
+            // The thread wakes the window; a window that cannot be woken looks for itself. A tile that died with it is still.
+            return self.thread.as_ref().map(|_| PERIOD);
+        }
+        // What begins to move, or comes to rest, is told so at once.
+        if made.cadence.resting() == moves { Some(0) } else { made.cadence.due_in(wall) }
+    }
+
+    /// A tick at `wall`: what the thread made shown, and the step that is due begun, while it `moves`. Whether the window is to
+    /// be painted again.
+    pub fn tick(&mut self, wall: i64, moves: bool) -> bool {
+        let Some(made) = self.material.as_mut().filter(|made| made.picture.is_some()) else { return false };
+        let mut shown = false;
+        while let Some(thread) = &self.thread {
+            match thread.done.next() {
+                Some(Came::Found(stepped)) => {
+                    made.shows(stepped);
+                    shown = true;
+                }
+                // The tile went with the thread: the ground holds its last frame, and is made anew with the next window.
+                Some(Came::Died(_) | Came::Over) => self.thread = None,
+                None => break,
+            }
+        }
+        let Some((tiles, order)) = made.tick(wall, moves, &mut shown) else { return shown };
+        if self.thread.is_none()
+            && let Some(waker) = &self.waker
+        {
+            let (orders, asked) = channel::<(Tiles, Order)>();
+            let steps = Work::begin("ground", waker.clone(), move |_, tell| {
+                while let Ok((mut tiles, order)) = asked.recv() {
+                    let pixels = tiles.step(order);
+                    tell.say((tiles, pixels));
+                }
+            });
+            self.thread = steps.ok().map(|done| Thread { orders, done });
+        }
+        let kept = match &self.thread {
+            Some(thread) => thread.orders.send((tiles, order)).err().map(|back| back.0),
+            None => Some((tiles, order)),
+        };
+        if let Some((mut tiles, order)) = kept {
+            let pixels = tiles.step(order);
+            made.shows((tiles, pixels));
+            shown = true;
+        }
+        shown
+    }
+
+    /// The same ground on a machine `times` as slow at a step.
+    #[doc(hidden)]
+    pub fn slower(&mut self, times: i64) {
+        if let Some(tiles) = self.material.as_mut().and_then(|made| made.tiles.as_mut()) {
+            tiles.cost = times;
+        }
+    }
+
+    /// Which rung of the ladder it is on, 1 to 4; none where it is paper.
+    pub fn rung(&self) -> Option<i32> {
+        self.material.as_ref().map(|made| made.rung)
+    }
+}
+
+impl Tiles {
+    /// The tile that is drawn now.
+    fn tile(&mut self) -> &mut MaterialTile {
+        if self.on_coarse { self.coarse.as_mut().unwrap_or(&mut self.fine) } else { &mut self.fine }
+    }
+
+    fn stands(&mut self, standing: &Standing) {
+        let tile = self.tile();
+        tile.set_holds(&standing.holds);
+        if standing.veiled != tile.receded() {
+            tile.set_recede(standing.veiled);
+        }
+    }
+
+    /// The tile where it is, no time passing, with what is held on it and the veil as they are now.
+    fn stand(&mut self, standing: &Standing, now: f64) -> Vec<u8> {
+        self.stands(standing);
+        self.tile().step(0.0, now);
+        self.pixels()
+    }
+
+    /// The tile's picture, in Skia's own order, as Kotlin writes it: drawing it is then a copy, and a veil of it is blended as
+    /// Kotlin's.
+    fn pixels(&mut self) -> Vec<u8> {
+        let swapped = ColorType::N32 == ColorType::BGRA8888;
+        let order = |[r, g, b, a]: [u8; 4]| if swapped { [b, g, r, a] } else { [r, g, b, a] };
+        self.tile().tile.iter().flat_map(|word| order(word.to_le_bytes())).collect()
+    }
+
+    /// Which of the two pixels moves from here on, the ground passed to it whole.
+    fn at_pixel(&mut self, coarse: bool) {
+        if self.on_coarse == coarse {
+            return;
+        }
+        if coarse {
+            let window = self.fine.window();
+            let twice = MaterialSettings { pixel: self.settings.pixel * 2.0, ..self.settings.clone() };
+            let made = self.coarse.get_or_insert_with(|| MaterialTile::new(window, twice, Vec::new(), false));
+            made.take_after(&self.fine);
+        } else if let Some(made) = &self.coarse {
+            self.fine.take_after(made);
+        }
+        self.on_coarse = coarse;
+    }
+
+    /// The step `order` says: the pointer's places since the last, the ease and the ground's time. Its picture.
+    fn step(&mut self, order: Order) -> Vec<u8> {
+        let began = Instant::now();
+        self.at_pixel(self.ladder.coarse());
+        self.stands(&order.standing);
+        let settings = self.settings.clone();
+        let tile = self.tile();
+        for s in order.samples {
+            match s.at {
+                Some(at) => tile.pointer(at, true, order.tilt.unwrap_or(s.across), s.now),
+                None => tile.leave(),
+            }
+        }
+        if let Some(tilt) = order.tilt {
+            tile.tilt(tilt);
+        }
+        tile.ease(awake_dt(order.span), order.now);
+        tile.step(ground_dt(&settings, tile.rate(), order.span), order.now);
+        let drawn = tile.tile.len();
+        let pixels = self.pixels();
+        // As it would have cost at its own pixel, so the last rung's cheaper steps never lift the ground off it.
+        let cost = i64::try_from(began.elapsed().as_nanos()).unwrap_or(i64::MAX);
+        let whole = i64::try_from(self.fine.tile.len() / drawn.max(1)).unwrap_or(1).max(1);
+        self.ladder.record(cost.saturating_mul(whole).saturating_mul(self.cost), order.wall);
+        pixels
     }
 }
 
 impl Material {
     fn new(window: Window, settings: MaterialSettings) -> Self {
-        let tile = MaterialTile::new(window, settings.clone(), Vec::new(), false);
-        Material { window, settings, tile, holds: Vec::new(), picture: None }
+        let mut cadence = MaterialCadence::default();
+        cadence.start(0);
+        cadence.rest(0);
+        let tiles = Tiles {
+            fine: MaterialTile::new(window, settings.clone(), Vec::new(), false),
+            coarse: None,
+            on_coarse: false,
+            settings: settings.clone(),
+            ladder: MaterialLadder::begun(0),
+            cost: 1,
+        };
+        Material {
+            window,
+            settings,
+            tiles: Some(tiles),
+            standing: Standing::default(),
+            drawn: Standing::default(),
+            density: 1.0,
+            picture: None,
+            cadence,
+            begun: false,
+            owed: 0.0,
+            every: 1,
+            rung: 1,
+            samples: Vec::new(),
+            tilt: None,
+            now: 0.0,
+        }
     }
 
-    /// Its picture with `held` rects and a veil over it or none, drawn again only when either changed.
-    fn still(&mut self, (held, veiled): (Vec<Rect>, bool), density: f32) -> Option<&Tile> {
+    /// Its picture with `held` rects and a veil over it or none, drawn again at the same moment only when either changed; one
+    /// that is being stepped has them in its next.
+    fn held(&mut self, (held, veiled): (Vec<Rect>, bool), density: f32) -> Option<&Tile> {
         let dp = |pixels: i32| f64::from(pixels) / self.window.k;
-        let holds: Vec<Hold> = held
-            .into_iter()
-            .take(HELD)
-            .map(|r| Hold { x: dp(r.x), y: dp(r.y), w: dp(r.width), h: dp(r.height) })
-            .collect();
-        if self.picture.is_none() || holds != self.holds || veiled != self.tile.receded() {
-            self.tile.set_holds(&holds);
-            if veiled != self.tile.receded() {
-                self.tile.set_recede(veiled);
-            }
-            self.holds = holds;
-            // In Skia's own order, as Kotlin writes it: drawing it is then a copy, and a veil of it is blended as Kotlin's.
-            let swapped = ColorType::N32 == ColorType::BGRA8888;
-            let order = |[r, g, b, a]: [u8; 4]| if swapped { [b, g, r, a] } else { [r, g, b, a] };
-            let pixels: Vec<u8> = self.tile.step(0.0, 0.0).iter().flat_map(|word| order(word.to_le_bytes())).collect();
-            let size = (self.tile.cols as i32, self.tile.rows as i32);
-            let info = ImageInfo::new(size, ColorType::N32, AlphaType::Opaque, None);
-            let image = images::raster_from_data(&info, Data::new_copy(&pixels), info.min_row_bytes());
-            self.picture = image.map(|image| Tile { image, pixel: self.tile.pp, density });
+        let holds = held.into_iter().take(HELD);
+        let holds = holds.map(|r| Hold { x: dp(r.x), y: dp(r.y), w: dp(r.width), h: dp(r.height) });
+        self.standing = Standing { holds: holds.collect(), veiled };
+        self.density = density;
+        if self.picture.is_none() || self.standing != self.drawn {
+            self.stand();
         }
         self.picture.as_ref()
+    }
+
+    /// Its picture made again where it stands. Whether it could be.
+    fn stand(&mut self) -> bool {
+        let Some(tiles) = &mut self.tiles else { return false };
+        let pixels = tiles.stand(&self.standing, self.now);
+        self.drawn = self.standing.clone();
+        self.pictures(&pixels);
+        true
+    }
+
+    fn pictures(&mut self, pixels: &[u8]) {
+        let Some(tiles) = &mut self.tiles else { return };
+        let tile = tiles.tile();
+        let (size, pixel) = ((tile.cols as i32, tile.rows as i32), tile.pp);
+        let info = ImageInfo::new(size, ColorType::N32, AlphaType::Opaque, None);
+        let image = images::raster_from_data(&info, Data::new_copy(pixels), info.min_row_bytes());
+        self.picture = image.map(|image| Tile { image, pixel, density: self.density });
+    }
+
+    /// A step that was taken, shown.
+    fn shows(&mut self, (tiles, pixels): Stepped) {
+        (self.every, self.rung) = (tiles.ladder.every(), tiles.ladder.rung);
+        self.tiles = Some(tiles);
+        self.pictures(&pixels);
+    }
+
+    /// Whether the ground is to rest, or a step of it is due: that step, and the tiles to take it with. What is drawn again where
+    /// it stands is `shown`.
+    fn tick(&mut self, wall: i64, moves: bool, shown: &mut bool) -> Option<(Tiles, Order)> {
+        if !moves {
+            self.cadence.rest(wall);
+            // What is held still is always the ground at its own pixel, and with what stands on it now.
+            if let Some(tiles) = self.tiles.as_mut().filter(|tiles| tiles.on_coarse) {
+                tiles.at_pixel(false);
+                *shown |= self.stand();
+            } else if self.standing != self.drawn {
+                *shown |= self.stand();
+            }
+            return None;
+        }
+        if self.cadence.resting() {
+            self.cadence.wake(wall);
+            if !std::mem::replace(&mut self.begun, true)
+                && let Some(tiles) = &mut self.tiles
+            {
+                tiles.ladder = MaterialLadder::begun(wall);
+            }
+        }
+        // A step under way: the next is taken once it is back.
+        self.tiles.as_ref()?;
+        self.owed += self.cadence.take(wall)?;
+        if self.owed < f64::from(self.every) {
+            return None;
+        }
+        let span = std::mem::take(&mut self.owed).min(4.0);
+        self.now = self.cadence.now_ms(wall);
+        self.drawn = self.standing.clone();
+        let samples = std::mem::take(&mut self.samples);
+        let (now, tilt, standing) = (self.now, self.tilt, self.standing.clone());
+        self.tiles.take().map(|tiles| (tiles, Order { span, now, wall, samples, tilt, standing }))
     }
 }

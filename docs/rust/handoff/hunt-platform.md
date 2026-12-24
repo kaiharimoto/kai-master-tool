@@ -40,7 +40,11 @@
 - **The platform's loose ends before the switch** (the lead's five): a home with no `~/.local/share` (B163, the security session's own mend taken in);
   a limit on what another app hands over on Android (B544); the pictures held to 512 MB (B545); a held key's two ways of ending pinned by the
   shells' lines, and what they do was tested already; the search's copy of the card library is `rust-work/r62-book`'s, done there and not touched here.
-- **Next**: nothing is in hand. Open here: B515; B544 in Kotlin.
+- **rust-work/r712 on Android** (recording and rendering, `aff36f90c`): read and built, findings with its builder. The debug APK builds here without
+  rustls-platform-verifier's Java part, whose repository is refused: such an APK proves the build, the permissions and the sizes, and reaches no network.
+- **B544 in Kotlin** is mended for the patch after 1.3.3 (`platform/HandedFile.kt`); it compiles for Android and has not been tried on a device.
+- **Next**: the lead's change to `NeueSmokeTest`'s notification prompt, to be read when its hash comes; then, once r712 and Ai's panel are on the base,
+  how heavy the preview is on a slow tablet: start to first deck, frames at rest, memory after an hour of turning pages. Open here: B515, B546, B547.
 - **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505); the wheel over the pool

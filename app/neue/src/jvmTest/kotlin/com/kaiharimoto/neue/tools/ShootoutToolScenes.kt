@@ -56,7 +56,7 @@ object ShootoutToolScenes {
     private fun siding(m: String, name: String, against: String, plans: Map<Turn, SidePlan>) =
         DeckSiding(listOf(plans.entries.fold(Matchup(m, name, against)) { at, (turn, plan) -> at.withPlan(turn, plan) }))
 
-    private val decks = listOf(
+    internal val decks = listOf(
         Kept("deck-lanterns", "Lanterns", mine, SidingCodec.write(DeckToolScenes.grouped, siding("m-embers", "Embers of the field", "deck-field", plans)), BEGAN),
         Kept("deck-field", "Embers of the field", theirs, SidingCodec.write(null, siding("m-lanterns", "Lanterns", "deck-lanterns", back)), BEGAN + DAY),
         Kept("deck-spare", "Spare", Deck(codes(2, 2), emptyList(), emptyList()), null, BEGAN + 2 * DAY),
@@ -73,14 +73,15 @@ object ShootoutToolScenes {
     private val pool: Map<CardId, Card> = DeckToolScenes.cards.flatMap { c -> (c.alternateIds + c.id).map { it to c } }.toMap()
 
     /** [answers] hands judged by the rule, with Ai's beside some of them, reasons, notes and what the person set of trust. */
-    private fun judged(opponent: String?, answers: Int, priors: ShootoutPriors? = null, taught: Boolean = false): String {
+    internal fun judged(opponent: String?, answers: Int, priors: ShootoutPriors? = null, taught: Boolean = false, wall: Boolean = false): String {
         val against = opponent?.let { Opponent(it, "Embers of the field", theirs) }
         val input = BenchInput(mine, pool::get, groups, against, if (against == null) emptyMap() else plans, if (against == null) emptyMap() else back, priors = priors)
         val bench = Bench.of(input)
         val run = ShootoutRun(bench, ShootoutLog(deck = "deck-lanterns", opponent = opponent), seed = 5)
         repeat(answers) { i ->
             val at = 1_600_000_000_000L + i * 7_000L
-            fun worth(ids: List<Int>) = ids.count { it == id(1).value } * 2 + ids.toSet().size + i % 3 - 4
+            // With [wall], only a card of the second group matters, enough for its pattern to be called.
+            fun worth(ids: List<Int>) = if (wall) (if (id(6).value in ids) 8 else 0) else ids.count { it == id(1).value } * 2 + ids.toSet().size + i % 3 - 4
             when (val p = run.next()) {
                 is Proposal.Rate -> run.answer(p, Answer.entries[(4 - worth(bench.ids(p.hand)) / 2).coerceIn(0, 4)], "t-$i", at = at, ms = 3_000, session = "s-1")
                 is Proposal.Compare -> run.prefer(p, worth(bench.ids(p.left)) >= worth(bench.ids(p.right)), "t-$i", at = at, session = "s-1")

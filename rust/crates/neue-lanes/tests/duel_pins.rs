@@ -1482,7 +1482,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::playbooks",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiLearn.kt",
         &[
-            "files.write(PlaybookPaths.of(book.deckId).removeSuffix(\".json\") + \".md\", words(book))",
+            "files.write(PlaybookPaths.of(book.deckId).removeSuffix(\".json\") + \".md\", words(book), whole = true)",
             "val book = book(deck) ?: return UNREADABLE",
             "val proven = if (prove == null) out.book else out.changed.fold(out.book) { b, id -> b.entry(id)?.let { e -> b.with(e.copy(check = prove(e))) } ?: b }",
             "appendLine(\"# Playbook · ${deckName(book.deckId)}\")",

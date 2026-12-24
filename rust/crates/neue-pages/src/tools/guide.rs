@@ -18,7 +18,7 @@ use neue_core::kotlin;
 use neue_core::model::card::{Card, CardId};
 
 use super::decks::{print, stored};
-use super::memory::about;
+use super::memory::{about, admitted_source};
 use super::{Answer, Desk, Group, Reply, files};
 use crate::library::now;
 
@@ -46,6 +46,11 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     let (Some(id), name) = about(desk) else {
         return no("Save the deck first: the guide belongs to a saved deck.");
     };
+    if desk.book.as_ref().is_some_and(|book| book.deck != id) {
+        return no(
+            "Another deck was opened meanwhile: nothing is written. Say which deck's guide this is for, and try again.",
+        );
+    }
     let app = &*desk.app;
     let action = tool_spec::string(i, "action").unwrap_or_default();
     let path = guide_book::path(&id);
@@ -110,14 +115,18 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     } else {
         None
     };
-    // A chapter's numbers are held to the facts, to what the conversation computed and to the notes on the deck; one of Ai's own
-    // code vouches only while its package is admitted on this device, as in the guide.
+    // A chapter's numbers are held to the facts, to what the conversation computed and to the notes on the deck.
+    // One of Ai's own code vouches only while its package is admitted on this device, as in the guide.
     let entries = ai_memory::parse(&notes).entries;
     let code = desk.prefs().code_proofs;
-    let admitted = |s: &Source| code && super::memory::admitted_source(app, &id, &s.content);
-    let evidence::ForBook { sources, calculated, heard } =
-        evidence::for_book(&evidence::sources(desk.ran()), &entries, &admitted);
-    let proofs = Proofs { sources: &sources, calculated: &calculated, heard: &heard, review_notes: review.as_ref() };
+    let admitted = |s: &Source| code && admitted_source(app, &id, &s.content);
+    let held = evidence::for_book(&evidence::sources(desk.ran()), &entries, &admitted);
+    let proofs = Proofs {
+        sources: &held.sources,
+        calculated: &held.calculated,
+        heard: &held.heard,
+        review_notes: review.as_ref(),
+    };
     let result = reader_guide_tool::run(&book, i, &ctx, &proofs).map_err(|why| why.what)?;
     if !result.ok {
         return no(result.message);
@@ -134,7 +143,11 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
         } else {
             GuideBook { notes_hash: notes_hash.clone(), ..result.book.clone() }
         };
-        files::write(app, &path, &guide_book::write(&saved).map_err(|why| why.what)?)?;
+        let after = guide_book::write(&saved).map_err(|why| why.what)?;
+        files::write(app, &path, &after)?;
+        if let Some(kept) = desk.book.as_mut() {
+            (kept.before, kept.after) = (text, Some(after));
+        }
     }
     // The person's own marks in the reader: with the outline all of them, with a chapter that chapter's.
     let marks = |chapter: Option<&str>| {

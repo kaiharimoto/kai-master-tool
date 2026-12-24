@@ -1,0 +1,14 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "open": "teach:seminar",
+ "files": {
+  "ai/seminars/<deck>/s-1.json": "{\"version\": 1, \"id\": \"s-1\", \"deck\": \"<deck>\", \"deckName\": \"deck\", \"startedAt\": 1797975000000, \"durationMs\": 3725000}",
+  "ai/seminars/<deck>/s-2.json": "{\"version\": 1, \"id\": \"s-2\", \"deck\": \"<deck>\", \"deckName\": \"deck\", \"startedAt\": 1797888600000, \"durationMs\": 754000}"
+ }
+}

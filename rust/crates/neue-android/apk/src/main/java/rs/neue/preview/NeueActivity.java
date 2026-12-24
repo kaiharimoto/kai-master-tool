@@ -22,9 +22,12 @@ import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.InputDevice;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityManager;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
 import androidx.activity.result.ActivityResultLauncher;
@@ -58,6 +61,8 @@ import java.util.List;
  *       once, never again by an activity Android makes anew.
  *   <li>The screen as Rust asks for it: which way it may turn, its bars' ink and whether it sleeps; the phone's sensors,
  *       listened to only while a card that leans is on show ({@link Tilt}); and the companion's shortcut pinned.
+ *   <li>Whether anything that reads the screen is on, told as it changes: Rust puts the page's own words on the view the page
+ *       is drawn in ({@link #page}) only while it is.
  *   <li>Android's certificate verifier made ready for the network before Rust asks it anything.
  *   <li>A crash still to show is {@link StartActivity}'s: this activity then hands over and starts nothing of Rust's.
  *   <li>The walk's extras, in a debug build alone: the made-up scene seeded ({@code neue.seed}), a crash provoked
@@ -71,6 +76,7 @@ public final class NeueActivity extends GameActivity {
         // Loaded before GameActivity loads it, so the natives below answer from the first key and inset.
         System.loadLibrary("neue_android");
         Rust.loadedNow();
+        Rust.keys(Keys.class);
     }
 
     /** What Rust asks ({@code src/asks.rs}'s {@code what}). */
@@ -86,9 +92,13 @@ public final class NeueActivity extends GameActivity {
     static final int TILT = 9;
     static final int SCREEN = 10;
     static final int BROWSE = 11;
-    static final int COPY = 12;
-    static final int WORDS = 13;
-    static final int CHOOSE_FOLDER = 14;
+    static final int PICTURE = 12;
+    static final int PASTE = 13;
+    static final int COPY = 14;
+    static final int BACKUP = 15;
+    static final int GIVE = 16;
+    static final int WORDS = 17;
+    static final int CHOOSE_FOLDER = 18;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -98,6 +108,8 @@ public final class NeueActivity extends GameActivity {
     static final int FAILED = 4;
     /** A file larger than its kind may be ({@link Rust#most}), or than this device can hold. */
     static final int TOO_LARGE = 5;
+    /** Its words where the file is under its limit and there is no memory for it ({@code src/limits.rs}). */
+    static final String NO_MEMORY = "no memory";
 
     /** What a debug build's walk provokes ({@code src/panics.rs}'s {@code Provoked}). */
     private static final int PANIC = 1;
@@ -123,6 +135,9 @@ public final class NeueActivity extends GameActivity {
 
     private ActivityResultLauncher<String[]> openDocument;
     private ActivityResultLauncher<String[]> openPicture;
+    private ActivityResultLauncher<String[]> chooseFile;
+    /** What the file being chosen is for: {@link #PICTURE} or {@link #BACKUP}. */
+    private int choosing;
     private ActivityResultLauncher<Intent> scanCode;
     private ActivityResultLauncher<String> createDocument;
     private ActivityResultLauncher<Uri> openTree;
@@ -134,6 +149,9 @@ public final class NeueActivity extends GameActivity {
     private String pictureTarget;
     /** The phone's sensors, for the card shown alone. */
     private Tilt tilt;
+    /** Whether anything reads the screen, and what is told when that changes. */
+    private AccessibilityManager readers;
+    private final AccessibilityManager.AccessibilityStateChangeListener reading = Rust::reading;
     /** Whether the screen stays on past the system's timeout, as Rust last said. */
     private boolean staysOn;
 
@@ -163,6 +181,11 @@ public final class NeueActivity extends GameActivity {
         Rust.pinnable(canPin());
         Rust.device(getResources().getConfiguration().fontScale, name());
         tilt = new Tilt(this);
+        readers = getSystemService(AccessibilityManager.class);
+        if (readers != null) {
+            readers.addAccessibilityStateChangeListener(reading);
+            Rust.reading(readers.isEnabled());
+        }
         Rust.places(new Places(this));
         boolean ready = Rust.initNet(getApplicationContext());
         Say.line("NeueNet", "the platform verifier " + (ready ? "is ready" : "is not ready: requests will fail"));
@@ -172,6 +195,10 @@ public final class NeueActivity extends GameActivity {
                 uri -> off(() -> document(uri, OPEN_DOCUMENT)));
         openPicture = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
                 uri -> off(() -> picture(uri)));
+        chooseFile = registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+            int what = choosing;
+            off(() -> chosen(uri, what));
+        });
         scanCode = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
             Intent data = result.getData();
             String text = data != null ? data.getStringExtra(ScanActivity.TEXT) : null;
@@ -266,13 +293,9 @@ public final class NeueActivity extends GameActivity {
         super.onResume();
         if (tilt != null) {
             tilt.front(true);
+            // Read again each time the app is looked at: it is changed in the system's settings, over the app.
+            Rust.still(Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f);
         }
-    }
-
-    @Override
-    protected void onDestroy() {
-        PhoneKeys.gone(this);
-        super.onDestroy();
     }
 
     @Override
@@ -287,6 +310,33 @@ public final class NeueActivity extends GameActivity {
     protected void onStop() {
         super.onStop();
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    @Override
+    protected void onDestroy() {
+        PhoneKeys.gone(this);
+        if (readers != null) {
+            readers.removeAccessibilityStateChangeListener(reading);
+        }
+        super.onDestroy();
+    }
+
+    /** The view the page is drawn in, which its words for a screen reader are put on. Called on Rust's thread. */
+    public View page() {
+        return mSurfaceView;
+    }
+
+    /**
+     * A mouse's pointer over the page is Rust's, as it is with nothing reading the screen: the view would hear it as a finger
+     * that explores by touch, which it only is while that is on.
+     */
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        boolean explored = readers != null && readers.isTouchExplorationEnabled();
+        if (!explored && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            return onGenericMotionEvent(event);
+        }
+        return super.dispatchGenericMotionEvent(event);
     }
 
     /** Which way the screen may turn ({@code MainActivity.applyOrientation}), each respecting the rotation lock. */
@@ -437,13 +487,23 @@ public final class NeueActivity extends GameActivity {
                         pin();
                         break;
                     case TILT:
-                        tilt.want("on".equals(first));
+                        tilt.want(!"off".equals(first), "light".equals(first));
                         break;
                     case SCREEN:
                         screen(first);
                         break;
                     case BROWSE:
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(first)));
+                        break;
+                    case PICTURE:
+                    case BACKUP:
+                        choosing = what;
+                        chooseFile.launch(what == PICTURE ? new String[] {"image/jpeg", "image/png", "image/webp"} : new String[] {"*/*"});
+                        break;
+                    case PASTE:
+                        // Read while the window has the keys, which is when Android lets it be.
+                        ClipData clip = clipboard().getPrimaryClip();
+                        off(() -> pasted(clip));
                         break;
                     case CHOOSE_FOLDER:
                         openTree.launch(null);
@@ -453,8 +513,8 @@ public final class NeueActivity extends GameActivity {
                         Rust.answered(COPY, DONE, second, "");
                         break;
                     case WORDS:
-                        ClipData clip = clipboard().getPrimaryClip();
-                        CharSequence words = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+                        ClipData kept = clipboard().getPrimaryClip();
+                        CharSequence words = kept == null || kept.getItemCount() == 0 ? null : kept.getItemAt(0).getText();
                         Rust.answered(WORDS, words == null ? CANCELLED : DONE, "", words == null ? "" : words.toString());
                         break;
                     default:
@@ -469,6 +529,104 @@ public final class NeueActivity extends GameActivity {
                 Rust.answered(what, FAILED, "", e.toString());
             }
         });
+    }
+
+    /** A picture for a card or a backup the picker answered, whole ({@code Platform.pick}). */
+    private void chosen(Uri uri, int what) {
+        if (uri == null) {
+            Rust.answered(what, CANCELLED, "", "");
+            return;
+        }
+        String name = displayName(uri);
+        name = name != null ? name : "file";
+        byte[] bytes;
+        try {
+            // A backup is as large as what it holds: it has no limit but the device's.
+            bytes = bytes(uri, what == PICTURE ? Rust.most(true) : Integer.MAX_VALUE);
+        } catch (IOException e) {
+            Rust.answered(what, FAILED, name, "the file could not be read");
+            return;
+        }
+        if (bytes != null) {
+            Rust.picked(what, name, bytes);
+        } else if (what == PICTURE) {
+            Rust.answered(what, TOO_LARGE, "", "");
+        } else {
+            Rust.answered(what, FAILED, name, "it is larger than this device can hold");
+        }
+    }
+
+    /** The first picture on the clipboard ({@code pictureIn}); none, said so. */
+    private void pasted(ClipData clip) {
+        for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
+            Uri uri = clip.getItemAt(i).getUri();
+            String type = null;
+            try {
+                type = uri != null ? getContentResolver().getType(uri) : null;
+            } catch (RuntimeException e) {
+                Say.line(ASK, "the clipboard's type was not read: " + e);
+            }
+            if (uri == null || type != null && !type.startsWith("image/")) {
+                continue;
+            }
+            try {
+                byte[] bytes = bytes(uri, Rust.most(true));
+                if (bytes == null) {
+                    Rust.answered(PASTE, TOO_LARGE, "", "");
+                    return;
+                }
+                String name = displayName(uri);
+                Rust.picked(PASTE, name != null ? name : "pasted.png", bytes);
+                return;
+            } catch (IOException e) {
+                Say.line(ASK, "the clipboard's picture was not read: " + e.getClass().getSimpleName());
+            }
+        }
+        Rust.answered(PASTE, NOT_FOUND, "", "");
+    }
+
+    /**
+     * A file of bytes to the share sheet ({@code deliverFile}), written off this thread into the one folder the provider hands
+     * out; why it could not be, in Kotlin's words. Called on Rust's thread.
+     */
+    public void give(int what, String name, String type, byte[] bytes) {
+        off(() -> {
+            Uri uri;
+            try {
+                File file = new File(shared(), name);
+                try (OutputStream out = new FileOutputStream(file)) {
+                    out.write(bytes);
+                }
+                uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            } catch (Exception e) {
+                Say.line(ASK, "give: " + e);
+                Rust.answered(what, FAILED, name, name + " could not be written");
+                return;
+            }
+            runOnUiThread(() -> {
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType(type);
+                    send.putExtra(Intent.EXTRA_STREAM, uri);
+                    send.putExtra(Intent.EXTRA_TITLE, name);
+                    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(send, name));
+                    Rust.answered(what, DONE, name, "");
+                } catch (RuntimeException e) {
+                    Say.line(ASK, "give: " + e);
+                    Rust.answered(what, FAILED, name, "Nothing here can take a " + type + " file");
+                }
+            });
+        });
+    }
+
+    /** The cache's folder that the provider hands out ({@code file_paths.xml}), made when it is not there. */
+    private File shared() throws IOException {
+        File shared = new File(getCacheDir(), "shared");
+        if (!shared.isDirectory() && !shared.mkdirs()) {
+            throw new IOException("cannot make " + shared);
+        }
+        return shared;
     }
 
     private ClipboardManager clipboard() {
@@ -492,7 +650,7 @@ public final class NeueActivity extends GameActivity {
         } catch (IOException e) {
             Rust.answered(what, FAILED, "", "the file could not be read");
         } catch (OutOfMemoryError e) {
-            Rust.answered(what, TOO_LARGE, "", "");
+            Rust.answered(what, TOO_LARGE, "", NO_MEMORY);
         }
     }
 
@@ -523,6 +681,9 @@ public final class NeueActivity extends GameActivity {
             bytes = bytes(uri, Rust.most(true));
         } catch (IOException e) {
             Rust.answered(SCAN_PICTURE, FAILED, "", "the picture could not be read");
+            return;
+        } catch (OutOfMemoryError e) {
+            Rust.answered(SCAN_PICTURE, TOO_LARGE, "", NO_MEMORY);
             return;
         }
         if (bytes == null) {
@@ -560,7 +721,7 @@ public final class NeueActivity extends GameActivity {
         try {
             byte[] kept = bytes(Uri.fromFile(exportFile()), Long.MAX_VALUE);
             return kept != null ? new String(kept, StandardCharsets.UTF_8) : null;
-        } catch (IOException e) {
+        } catch (IOException | OutOfMemoryError e) {
             return null;
         }
     }
@@ -603,12 +764,8 @@ public final class NeueActivity extends GameActivity {
     /** A file to the share sheet through the app's own provider ({@code MainActivity.shareDeck}). */
     private void shareFile(String name, String content) {
         try {
-            File shared = new File(getCacheDir(), "shared");
-            if (!shared.isDirectory() && !shared.mkdirs()) {
-                throw new IOException("cannot make " + shared);
-            }
             // A name a person gives a deck may hold what a file's may not: "Fire/Water" is one file, not one in a folder.
-            File file = new File(shared, name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " "));
+            File file = new File(shared(), name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " "));
             PreviewApplication.write(file, content);
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
             Intent send = new Intent(Intent.ACTION_SEND);
@@ -623,7 +780,7 @@ public final class NeueActivity extends GameActivity {
         }
     }
 
-    /** What {@code uri} holds; null where that is more than {@code most} bytes, or than this device can hold. */
+    /** What {@code uri} holds; null where that is more than {@code most} bytes. One this device cannot hold is thrown. */
     private byte[] bytes(Uri uri, long most) throws IOException {
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             if (in == null) {

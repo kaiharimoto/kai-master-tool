@@ -12,8 +12,10 @@ mkdir -p "$O"
 cc -O1 -fno-builtin -shared -fPIC -o "$O/libulp.so" "$W/tools/rewrite/ulp.c" -ldl -lm
 cd "$W/rust"
 cargo build -q --locked -p xtask
-ULP_EVERY=1 LD_PRELOAD="$O/libulp.so" ./target/debug/xtask parity ${1:+--lane "$1"} > "$O/every.log" 2>&1 & every=$!
-ULP_EVERY=5 LD_PRELOAD="$O/libulp.so" ./target/debug/xtask parity ${1:+--lane "$1"} > "$O/fifth.log" 2>&1 & fifth=$!
+# The one just built, wherever that is: an old one under target/ would answer for code that is gone.
+X=${CARGO_TARGET_DIR:-target}/debug/xtask
+ULP_EVERY=1 LD_PRELOAD="$O/libulp.so" "$X" parity ${1:+--lane "$1"} > "$O/every.log" 2>&1 & every=$!
+ULP_EVERY=5 LD_PRELOAD="$O/libulp.so" "$X" parity ${1:+--lane "$1"} > "$O/fifth.log" 2>&1 & fifth=$!
 bad=0
 wait $every || bad=1
 wait $fifth || bad=1

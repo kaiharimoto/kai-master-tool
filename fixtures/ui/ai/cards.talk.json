@@ -1,0 +1,38 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "What changes?"
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "```cards\nStarters:\n3 Made-up Lantern\n1 Made-up Heron\nHeld back:\n2 Made-up Compass\n1 Paper Comet of Nowhere\n```\n\n```compare\nOut:\n2 Made-up Kettle\n1 Made-up Ledger\nIn:\n1 Made-up Orchard\n```\n\n```line\n1. [[Made-up Lantern]]: Normal Summon it and find [[Made-up Heron]].\n2. Then draw a card.\n3. [[Made-up Pergola]]: play it.\n```"
+     }
+    ],
+    "at": 1797975000000
+   }
+  ]
+ }
+}
