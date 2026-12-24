@@ -46,9 +46,9 @@ use super::decks::stored;
 use super::{Answer, Desk, Group, Reply, duel_words};
 use crate::effects;
 use crate::library::{civil, now};
-use crate::pages::duel::{Duels, HELD};
 use crate::pages::duel::setup;
 use crate::pages::duel::with_ai::{Line, Opponent};
+use crate::pages::duel::{Duels, HELD};
 use crate::shell::{App, PageId};
 use crate::work::{Asked as Stop, Came, Work};
 

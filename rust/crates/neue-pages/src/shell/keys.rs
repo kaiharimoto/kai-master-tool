@@ -132,7 +132,8 @@ impl Shell {
         {
             return if took { Outcome::done() } else { Outcome::default() };
         }
-        if app.covered() {
+        // A key the field in Ai's panel has no use for is no shortcut of the page's either: its letter is typed next (B332).
+        if app.covered() || hands::field(app).is_some() {
             return Outcome::default();
         }
         self.shown_mut().input(app, drawn, input, time)
