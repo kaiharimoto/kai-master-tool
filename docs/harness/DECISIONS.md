@@ -976,8 +976,8 @@ decisions are at the top of each section, each with its date (UTC).
 - **A test that makes a web of decks waits until the stored ones are read** (`PlaybookSeriesTest`): it lost them two times in three on this machine.
 - **The preview is published as 0.4.0 from the first base that is green on every system**, for kai's check of a copy of their data.
 - **The switch passes on every system** (51663019711 on b44d8b3ed: Linux, Windows, both Macs and Android's emulator).
-- **Windows' share of the tests gets 150 minutes, Linux and the Apple Mac 120.** Building them alone took 44 minutes on Windows, and the job was cut
-  off with the pages' tests under way. No test's own bound was touched.
+- **Windows' share of the tests gets 150 minutes, the Intel Mac's 300, Linux's and the Apple Mac's 120.** Building them alone took 44 minutes on
+  Windows, and the job was cut off with the pages' tests under way. The Intel Mac was at them for more than two hours. No test's own bound was touched.
 - **What the first whole run on Windows and an Apple Mac found was in the tests** (a path's own separator, a temporary folder's other name, the Mac's
   signs for its keys, the size a Mac hands out for one large block, a thread quicker than the press), but for one line of the app: a test
   program was not known as one cargo built, so on Windows it could have been offered *Keep Neue running*.
@@ -988,3 +988,5 @@ decisions are at the top of each section, each with its date (UTC).
 - **What the Rust app does better than Kotlin's stays**: `reader_guide`'s outline says what a guide tells twice, and refuses nothing for it.
 - **Where one deck stands against another copy of the same mend, the first reported is kept** (B349).
 - **An improvement stands under *Open* until its release ships.** Entries 107 to 109 stood under *Done*.
+- **The questions somebody wrote for Shootout go only when their group stands in no set of the deck** (B761). Choosing another set of groups dropped those
+  of the first for good, in both apps.
