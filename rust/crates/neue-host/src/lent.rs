@@ -97,7 +97,7 @@ pub fn said(root: Option<&DataRoot>, id: &str, inside: bool) -> Option<String> {
         None if inside => Vec::new(),
         None => vec![Row { id: id.to_string(), folder: true, size: 0, changed: 0 }],
     };
-    Some(rows.iter().map(|row| format!("{row}\n")).collect())
+    Some(rows.iter().flat_map(|row| [row.to_string(), "\n".to_string()]).collect())
 }
 
 /// `openDocument(id, mode)`: a file opened to be read; none for any other `mode`, a folder, or what may not be seen.
