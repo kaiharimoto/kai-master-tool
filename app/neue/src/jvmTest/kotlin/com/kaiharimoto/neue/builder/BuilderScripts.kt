@@ -100,15 +100,6 @@ internal class Played(val h: NeueHolders) {
     /** The notes with an Undo said so far. */
     val notes = mutableListOf<Toast>()
 
-    /** How the deck stood as each was said. */
-    private val stood = mutableListOf<Any>()
-
-    /**
-     * Whether the Undo of the note [at] is pressed as a script goes: not a deleted group's once anything was edited since. It takes
-     * back whatever was edited last, against `UndoToken`'s own rule, and the port's takes back its own edit or none (B760).
-     */
-    fun pressed(at: Int): Boolean = !notes[at].message.endsWith("Its cards stay in the deck") || stood[at] == state.stands()
-
     /** Ids the app made, by the order they were first met in: `g-1`, `q-1`. */
     private val made = LinkedHashMap<String, String>()
 
@@ -124,7 +115,7 @@ internal class Played(val h: NeueHolders) {
     /** What the last step said, and whether it can be taken back: put away as it is read. */
     fun said(): Any? = state.toast?.let { toast ->
         state.consumeToast()
-        if (toast.undo != null) { notes += toast; stood += state.stands() }
+        if (toast.undo != null) notes += toast
         listOf(toast.message, toast.undo != null)
     }
 
@@ -343,7 +334,7 @@ internal class BuilderEdits : Part {
             31 -> if (d.rarely(3)) listOf("goal delete", d.below(s.goals.goals.size + 1)) else listOf("goal", d.below(s.goals.goals.size + 1), d.of(names), d.of(listOf(-1, group)), d.below(Ask.entries.size), d.of(listOf("", "Starters>=1")))
             32, 33 -> listOf("undo")
             34 -> listOf("redo")
-            35 -> (if (app.notes.isNotEmpty() && d.below(2) == 0) (if (d.below(2) == 0) app.notes.lastIndex else d.below(app.notes.size)) else null)?.takeIf(app::pressed)?.let { listOf("back", it) } ?: listOf("travel", d.below(9) - 4)
+            35 -> (if (app.notes.isNotEmpty() && d.below(2) == 0) (if (d.below(2) == 0) app.notes.lastIndex else d.below(app.notes.size)) else null)?.let { listOf("back", it) } ?: listOf("travel", d.below(9) - 4)
             36, 37 -> listOf("vote", (s.deck.main + s.deck.extra + s.deck.side).let { if (it.isEmpty() || d.rarely(5)) card else d.of(it).value })
             38 -> listOf("draft name", d.of(names))
             39 -> listOf("draft colour", d.below(6))

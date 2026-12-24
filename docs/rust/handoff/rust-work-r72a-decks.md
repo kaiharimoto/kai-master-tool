@@ -91,4 +91,3 @@ More are drawn with `NEUE_BUILDER_STIR` and asked with `NEUE_BUILDER_ASKED` (`fi
 **Kept apart from Kotlin on purpose**
 
 - *Save it* pressed while the library cannot be written: the question stays up here, to be answered again; Kotlin's goes.
-- A deleted group's Undo takes back that and nothing later (B760).

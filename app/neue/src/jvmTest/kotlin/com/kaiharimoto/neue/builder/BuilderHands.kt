@@ -34,6 +34,9 @@ internal class BuilderHands : Part {
         val at = d.below(s.deck[section].size + 1)
         val row = d.below(s.results.size + 1)
         return when (d.below(24)) {
+            // The same presses by a finger, for what it is shown of them.
+            21, 22 -> listOf("finger", d.of(listOf(MouseAction.ADD, MouseAction.ADD_TO_SIDE)).name, row)
+            23 -> listOf("finger", MouseAction.REMOVE.name, section.name, at)
             0 -> listOf("search", d.of(listOf("", "lamp", "lantern", "two-faced", "nothing like it", "tide")))
             1, 2, 3, 4, 5 -> listOf("pool", d.of(MouseAction.entries).name, row)
             6, 7, 8, 9, 10 -> listOf("deck", d.of(MouseAction.entries).name, section.name, at)
@@ -78,6 +81,11 @@ internal class BuilderHands : Part {
                 CardActions.onPool(action, Offset.Zero, card, step[2] as Int, s, neue)
             }
             "deck" -> card(app, step, 2)?.let { CardActions.onDeck(MouseAction.valueOf(step[1] as String), Offset.Zero, it, DeckSection.valueOf(step[2] as String), step[3] as Int, s, neue) }
+            "finger" -> {
+                s.revealRequest = null
+                neue.actingBy(finger = true) { play(listOf(if (step[2] is Int) "pool" else "deck") + step.drop(1), app) }
+                return s.revealRequest?.let { listOf(it.section.name, it.position) }
+            }
             "menu" -> return menu(app, step, 1)?.map { e -> listOf(e.label, e.hint, if (e.enabled) null else e.reason, e.enabled, e.chosen, e.onClick != null) }
             "choose" -> menu(app, step, 2)?.getOrNull(step[1] as Int)?.let { e ->
                 // What copies words, or keeps them in the settings, is asked of its words alone.

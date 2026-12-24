@@ -418,6 +418,9 @@ pub struct BuilderState {
     pub(crate) told: u64,
     /// Counts every edit, and every undo and redo (`editSerial`): a note's Undo takes back its own edit and no later one.
     pub(crate) edits: u64,
+    /// The card a finger just put or left somewhere, by its section and place there, ringed for a moment, for the finger itself
+    /// covers it (`rememberRing`).
+    pub ringed: Option<(DeckSection, usize)>,
     /// How many times another deck took the builder's place: what waited on the one before it is over.
     pub(crate) arrived: u64,
     /// What the builder is laid out for: the desk unless a window says otherwise.
@@ -593,6 +596,7 @@ impl BuilderState {
             toast: None,
             told: 0,
             edits: 0,
+            ringed: None,
             arrived: 0,
             form: Form::Desk,
             immersive: false,
@@ -2170,6 +2174,8 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     let (extra, side) = (state.prefs.extra_visible, state.prefs.side_visible);
     let shows = |shown: bool, what: &str| format!("{} the {what} deck", if shown { "Hide" } else { "Show" });
     let (extra_words, side_words) = if tight { ("Ex", "Si") } else { ("Extra", "Side") };
+    // A card a finger put into a section put away turns that section's word over for the moment it would be ringed.
+    let turned = |section: DeckSection, shown: bool| shown || state.ringed.is_some_and(|(at, _)| at == section);
     // A pane hidden, or a layer, is brought out by a word on this row: the pool's at its start, the column's at its end.
     let phone = state.form.phone();
     let beside = !phone;
@@ -2192,8 +2198,8 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         before.extend([
             sets::button(kit, state, set_width),
             toggle(FOIL, state.prefs.foil, "Foil", foil, None),
-            toggle(EXTRA, extra, extra_words, &shows(extra, "extra"), None),
-            toggle(SIDE, side, side_words, &shows(side, "side"), None),
+            toggle(EXTRA, turned(DeckSection::Extra, extra), extra_words, &shows(extra, "extra"), None),
+            toggle(SIDE, turned(DeckSection::Side, side), side_words, &shows(side, "side"), None),
         ]);
     }
     // On a row too tight for the three words, one button and the three in its menu (`ArrangementMenu`).
@@ -2315,6 +2321,22 @@ fn under_the_cards(
     under
 }
 
+/// `face` with the selected card's line round it, for a moment, where a finger left it.
+fn ringed(kit: &Kit, face: Node) -> Node {
+    let line = Node::space().with(Modifier::FillMaxSize).with(faces::lined(kit));
+    Node::stack((Bias::START, Bias::START), vec![face, line])
+}
+
+/// How many of `id` were `seen` before it, which it is counted among from now on.
+fn nth(seen: &mut Vec<(CardId, usize)>, id: CardId) -> usize {
+    if let Some(of) = seen.iter_mut().find(|(own, _)| *own == id) {
+        of.1 += 1;
+        return of.1;
+    }
+    seen.push((id, 0));
+    0
+}
+
 /// A section of the deck (`DeckSectionPane`): its paper over and under, its pieces' outlines and name tabs behind its
 /// cards, and its cards each in its own cell, placed as `PiecePlacer` places them at rest and rounded as `DeckCardSlot`
 /// rounds them.
@@ -2338,13 +2360,7 @@ fn section_pane(
     let marks = state.marks();
     for (p, (id, (left, top))) in ids.iter().zip(&rest).enumerate() {
         // Which copy of its card the cell holds: with the passcode, its key in the section.
-        let copy = if let Some(seen) = copies.iter_mut().find(|(c, _)| c == id) {
-            seen.1 += 1;
-            seen.1
-        } else {
-            copies.push((*id, 0));
-            0
-        };
+        let copy = nth(&mut copies, *id);
         // `round(left).toInt()`: Kotlin's `round` takes a half to the even.
         let x = left.round_ties_even() as i32;
         let y = top.round_ties_even() as i32;
@@ -2369,6 +2385,7 @@ fn section_pane(
         };
         let face = faces::face(kit, faces, slot, card, right - x, bottom - y, shown);
         let face = lean::leaning(face, &state.lean, (faces.shared_lights(), slot), &name, (true, selected));
+        let face = if state.ringed == Some((section.section, p)) { ringed(kit, face) } else { face };
         let mut layers = vec![zen.card_layer(faces.shared_lights(), slot, (of, p))];
         let layer = zen.layer_of(own);
         if layer > 0 {

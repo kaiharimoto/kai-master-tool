@@ -84,8 +84,7 @@ impl BuilderState {
     fn apply_groups(&mut self, groups: StoredGroups) {
         self.forget_draft();
         self.set_groups(groups.lens == Lens::Roles);
-        // As Kotlin: a question of another set's group asks nothing of it from here on (B761).
-        let goals = hand_goal::pruned(&groups.goals, &groups.groups);
+        let goals = hand_goal::pruned(&groups.goals, &groups.groups, &groups.sets);
         self.groups = StoredGroups { goals, ..groups };
         self.spread_groups();
     }
@@ -330,7 +329,7 @@ impl BuilderState {
             return;
         }
         self.push_groups_undo();
-        self.groups.goals = hand_goal::pruned(&self.groups.goals, &groups);
+        self.groups.goals = hand_goal::pruned(&self.groups.goals, &groups, &self.groups.sets);
         self.groups.groups = groups;
         self.spread_groups();
     }
@@ -343,10 +342,13 @@ impl BuilderState {
         self.update_groups(self.groups.groups.assign_card(id, group, &ids, canonical));
     }
 
-    /// `removeAllCopies`: every copy of this printing out of `section`.
+    /// `removeAllCopies`: every copy of `card` out of `section`, whatever picture it is in, as [`BuilderState::copies_in`]
+    /// counts them (B762).
     pub fn remove_all_copies(&mut self, card: &Card, section: DeckSection) {
         let ids = self.deck.section(section);
-        let left: Vec<CardId> = ids.iter().copied().filter(|id| *id != card.id).collect();
+        let canonical = |id| card_identity::canonical(id, |id| self.cards.by_id(id));
+        let gone = canonical(card.id);
+        let left: Vec<CardId> = ids.iter().copied().filter(|id| canonical(*id) != gone).collect();
         if left.len() == ids.len() {
             return;
         }

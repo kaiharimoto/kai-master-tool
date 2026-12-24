@@ -10,9 +10,9 @@ use serde_json::{Map, Value, json};
 
 use super::{Played, number, section, text};
 use crate::builder::{Arrangement, Frame, Selection};
-use crate::card_menu;
 use crate::desk::{Desk, Outcome, Target, View, act};
 use crate::shell::Row;
+use crate::{card_menu, fingers};
 
 /// Whose card a step is about: a place of the pool's, or a section and a place in it.
 fn target(of: &[Value]) -> Target {
@@ -50,6 +50,16 @@ impl Played<'_> {
                     act(&mut self.app.builder, &mut viewing, target, &card, mouse(&of[1]));
                     self.app.desk.viewing = viewing;
                 }
+            }
+            "finger" => {
+                let target = target(&of[2..]);
+                let Some(card) = target.card(&self.app.builder) else { return Value::Null };
+                let (before, mut viewing) = (self.app.builder.deck.clone(), self.app.desk.viewing);
+                let state = &mut self.app.builder;
+                let did = act(state, &mut viewing, target, &card, mouse(&of[1]));
+                let seen = did.and_then(|did| fingers::seen(&before, &state.deck, target, did));
+                let seen = seen.filter(|(section, at)| *at < state.deck.section(*section).len());
+                return seen.map_or(Value::Null, |(section, at)| json!([section.name(), at]));
             }
             "menu" => {
                 let Some(rows) = self.menu(&of[1..]) else { return Value::Null };
