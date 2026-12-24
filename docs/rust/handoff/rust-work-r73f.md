@@ -22,8 +22,12 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   scene), drawn by `tools/rust/page_shots.py duel`, each looked at. The same match is played by both, so the logs, the dice and
   the spending are Kotlin's; `tests/common/matched.rs` is the studio's script. All seven are within the bounds of every shot.
 - **Held to the Kotlin source:** 95 lines of `DuelMatches`, `LiveMatch`, `BrainPairsRunner` and `AiVsAi` (`duel_pins.rs`).
-- **The lead's f0505c472 is merged**, and clippy over the workspace, the kit, the host, the app, the match, the pictures, Chessy's
-  and every press pass on it. Planted mistakes: 10 of 10 caught in `matches.rs` and the bar; the dialog and the pairs are next.
+- **The lead's 32d569900 is merged** (R7.8e joined there). At 0c99fe215 every test of `neue-kit` and `neue-pages` passed (1,555),
+  with `neue-host`'s and `neue-app`'s and Chessy's 12 lanes; on the merge after it, clippy over the workspace, Android's over
+  `neue-core`, `xtask deps` and `xtask stores`. Planted mistakes: 10 of 10 caught in `matches.rs` and the bar; the bar again, the
+  dialog and the pairs are being run.
+- **Ai's rows of "Ai and combos"** came with R7.3e (`seat_dialog.rs`). Three wait, since nothing answers them yet: "May move your
+  cards too", "Responds by itself" and what it watches for.
 - **Next:** Ai's seat, its cues, its watches and its moves, once R6.7c (`rust-work/r67c`) is in the lead's branch: its
   `with_ai.rs` and tools are what they stand on. Reading a seat's conversation waits for the panel (R7.8b).
 - **Decided:** a match begun in the millisecond of the last takes the next id, so no record is written over (Kotlin's would be).
