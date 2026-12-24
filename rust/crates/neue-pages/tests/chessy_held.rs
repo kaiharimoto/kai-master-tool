@@ -73,6 +73,7 @@ fn her_room_and_her_takeover_drawn_for_long_leave_nothing_behind() {
 
     let hands = &mut window.hands;
     let drawn = Drawn { placed: &hands.page, size: hands.size, density: hands.kit.density };
+    hands.app.update_settings(|s| s.ai.persona = "chessy".into());
     stage::open_petting(&mut hands.app, &drawn, hands.clock);
     window.settled();
     // Three thousand frames were drawn once by hand and held to this too.

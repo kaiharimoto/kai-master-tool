@@ -24,6 +24,9 @@ const WORDS: &str = "chessy:";
 
 /// Her layers over a window `size` pixels, the lowest first, the pointer at `pointer`.
 pub fn draw(kit: &Kit, app: &App, size: (i32, i32), pointer: Option<(f32, f32)>) -> Vec<Node> {
+    if !petting::shown(app) {
+        return Vec::new();
+    }
     let all = app.held::<Pictures>().and_then(Pictures::here);
     let mut layers: Vec<Node> = app.held::<Crew>().and_then(|crew| crew.draw(kit, all, size.0)).into_iter().collect();
     if let Some(out) = app.held::<Petting>().and_then(|petting| petting.out.as_deref()) {
@@ -37,9 +40,15 @@ pub fn covers(app: &App) -> bool {
     out(app) || plays(app)
 }
 
-/// Whether her room is open.
+/// Whether her room is open and shown. It waits as it was left while Ai is off or somebody else is the assistant.
 fn out(app: &App) -> bool {
-    app.held::<Petting>().is_some_and(Petting::is_open)
+    petting::shown(app) && app.held::<Petting>().is_some_and(Petting::is_open)
+}
+
+/// Whether her room was put out of sight with something still to let go of: a hand on it, or its sound.
+fn hides(app: &App) -> bool {
+    let left = |petting: &Petting| petting.audio.on() || petting.out.as_ref().is_some_and(|out| out.pressed());
+    !petting::shown(app) && app.held::<Petting>().is_some_and(left)
 }
 
 /// Whether her takeover plays, or its question waits (`takeoverPlaying`): the keys are its own then, and no field has them.
@@ -153,7 +162,7 @@ fn word(drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
 
 /// What the pointer passes over in the drawer of her gifts is looked at. Whether it is another.
 pub fn hovers(app: &mut App, drawn: &Drawn<'_>, (x, y): (f32, f32)) -> bool {
-    if !app.held::<Petting>().is_some_and(Petting::drawer) {
+    if !out(app) || !app.held::<Petting>().is_some_and(Petting::drawer) {
         return false;
     }
     let over = drawn.placed.pressed(x, y).and_then(|(press, _)| press.name.strip_prefix(drawer::GIFT));
@@ -285,7 +294,7 @@ fn points(app: &mut App, drawn: &Drawn<'_>, out: &Out, at: (f32, f32), word: boo
 /// Whether the pointer at `at` is her paw, and whether it is pressed: anywhere in her room but over its words and its toy box.
 /// None where it is the window's own triangle.
 pub fn paw(app: &App, at: (f32, f32)) -> Option<bool> {
-    if plays(app) {
+    if plays(app) || !out(app) {
         return None;
     }
     let out = app.held::<Petting>()?.out.as_deref()?;
@@ -296,13 +305,23 @@ pub fn paw(app: &App, at: (f32, f32)) -> Option<bool> {
 
 /// A tick at `time`. Whether anything of her is to be drawn again.
 pub fn tick(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
-    let copies = app.held::<Crew>().is_some_and(|crew| !crew.is_empty());
+    let hid = hides(app);
+    if hid {
+        app.desk.caption = None;
+        app.with(|petting: &mut Petting, app| {
+            petting.sound(app);
+            if let Some(out) = petting.out.as_mut() {
+                out.loses();
+            }
+        });
+    }
+    let copies = petting::shown(app) && app.held::<Crew>().is_some_and(|crew| !crew.is_empty());
     let over = app.held::<Takeovers>().is_some_and(Takeovers::is_wanted);
     if !copies && !out(app) && !over {
-        return false;
+        return hid;
     }
     app.with(|beat: &mut Beat, _| beat.0 = time);
-    let mut again = app.with(|pictures: &mut Pictures, _| pictures.follow());
+    let mut again = hid | app.with(|pictures: &mut Pictures, _| pictures.follow());
     if copies {
         again |= app.with(|crew: &mut Crew, app| crew.tick(time, &app.ambient));
     }
@@ -313,17 +332,21 @@ pub fn tick(app: &mut App, drawn: &Drawn<'_>, time: i64) -> bool {
     if out(app) {
         again |= app.with(|petting: &mut Petting, app| petting.sound(app));
     }
-    let room = within(app, |out, audio, app| {
-        out.lay(drawn.size, drawn.density);
-        out.tick(app, audio, time)
-    });
-    again | room.unwrap_or(false)
+    if out(app) {
+        let room = within(app, |out, audio, app| {
+            out.lay(drawn.size, drawn.density);
+            out.tick(app, audio, time)
+        });
+        again |= room.unwrap_or(false);
+    }
+    again
 }
 
 /// When she next wants one. Her clocks are each their own, and what is due within a frame of the last waits for the next.
 pub fn wakes(app: &App, time: i64) -> Option<i64> {
-    let copies = app.held::<Crew>().and_then(|crew| crew.wakes(time, &app.ambient));
-    let room = app.held::<Petting>().and_then(|petting| {
+    let shown = petting::shown(app);
+    let copies = app.held::<Crew>().filter(|_| shown).and_then(|crew| crew.wakes(time, &app.ambient));
+    let room = app.held::<Petting>().filter(|_| shown).and_then(|petting| {
         let out = petting.out.as_deref()?;
         // Sound stops as the window is left, and comes back with it.
         let turned = (petting.audio.on() != petting::sounds(app)).then_some(time);
@@ -331,5 +354,6 @@ pub fn wakes(app: &App, time: i64) -> Option<i64> {
     });
     let soonest = app.held::<Beat>().map_or(i64::MIN, |beat| beat.0.saturating_add(FRAME_MS));
     let over = app.held::<Takeovers>().and_then(|takeover| takeover.wakes(app, time));
-    [copies, room, over].into_iter().flatten().min().map(|at| at.max(soonest))
+    let hides = hides(app).then_some(time);
+    [copies, room, over, hides].into_iter().flatten().min().map(|at| at.max(soonest))
 }

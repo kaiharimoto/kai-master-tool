@@ -15,6 +15,7 @@ use neue_kit::layout::{Constraints, Modifier, Node, Placed, measure};
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::chessy::crew::{Crew, spot};
 use neue_pages::chessy::pictures::Pictures;
+use neue_pages::chessy::stage;
 use neue_pages::desk::Input;
 use neue_pages::shell::{Ambient, Drawn, PageId};
 use neue_specimen::picture::{Picture, distance};
@@ -26,6 +27,7 @@ const LONG: &str = "Looking through every card there is for one that answers a b
 /// Sends the crew one more, and draws the window with her in it.
 fn sent(window: &mut Window, tool: &str, line: &str) -> Option<i32> {
     let hands = &mut window.hands;
+    hands.app.update_settings(|s| s.ai.persona = "chessy".into());
     let drawn = Drawn { placed: &hands.page, size: hands.size, density: hands.kit.density };
     let id = hands.app.with(|crew: &mut Crew, _| crew.act(&drawn, (tool, None), line, hands.clock));
     hands.lay_out();
@@ -172,6 +174,21 @@ fn what_came_of_it_is_said_and_a_fourth_sends_the_oldest_away() {
     assert!(!window.mentions("Added one"), "the oldest made room");
     for words in ["Second", "Third", "Fourth"] {
         assert!(window.mentions(words), "{words}");
+    }
+    // Ai turned off, or the assistant again: none of them is over the window, nor asks for a frame.
+    let sets: [fn(&mut Window, bool); 2] = [
+        |window, on| window.hands.app.update_settings(|s| s.ai.enabled = on),
+        |window, on| window.hands.app.update_settings(|s| s.ai.persona = if on { "chessy" } else { "ai" }.into()),
+    ];
+    for set in sets {
+        set(&mut window, false);
+        window.hands.lay_out();
+        assert!(!window.mentions("Fourth"));
+        assert_eq!(stage::wakes(&window.hands.app, window.hands.clock), None);
+        set(&mut window, true);
+        window.hands.lay_out();
+        assert!(window.mentions("Fourth"));
+        assert!(stage::wakes(&window.hands.app, window.hands.clock).is_some());
     }
 }
 

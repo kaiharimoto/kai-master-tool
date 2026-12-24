@@ -379,9 +379,15 @@ impl Petting {
     }
 }
 
+/// Whether her copies and her room are shown at all: while Ai is on and she is the assistant.
+pub(super) fn shown(app: &App) -> bool {
+    let ai = &app.settings().ai;
+    ai.enabled && ai.persona == "chessy"
+}
+
 /// Whether her room is heard now.
 pub(super) fn sounds(app: &App) -> bool {
-    app.settings().ai.pet_sound && app.ambient.looked_at()
+    shown(app) && app.settings().ai.pet_sound && app.ambient.looked_at()
 }
 
 fn collection(app: &App) -> GiftCollection {

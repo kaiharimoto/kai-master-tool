@@ -30,6 +30,7 @@ const TAKE: &str = "chessy:drawer:take";
 /// Her room out over `window`, her pictures here and somebody at the desk.
 fn out(mut window: Window) -> Window {
     let hands = &mut window.hands;
+    hands.app.update_settings(|s| s.ai.persona = "chessy".into());
     let drawn = Drawn { placed: &hands.page, size: hands.size, density: hands.kit.density };
     stage::open_petting(&mut hands.app, &drawn, hands.clock);
     hands.app.with(|pictures: &mut Pictures, _| {
@@ -330,6 +331,43 @@ fn she_is_silent_while_the_window_is_not_in_front_or_sound_is_off() {
     assert_eq!(*asked.borrow(), (4, 3));
     drop(window);
     assert_eq!(*asked.borrow(), (4, 4));
+}
+
+#[test]
+fn turned_off_or_another_the_assistant_her_room_gives_the_window_back_and_waits() {
+    type Set = fn(&mut Window, bool);
+    let on: Set = |window, on| window.hands.app.update_settings(|s| s.ai.enabled = on);
+    let hers: Set =
+        |window, on| window.hands.app.update_settings(|s| s.ai.persona = if on { "chessy" } else { "ai" }.into());
+    for set in [on, hers] {
+        let asked = Rc::new(RefCell::new((0, 0)));
+        let mut window = Window::desk(PageId::Builder);
+        let speaker = Heard(asked.clone());
+        window.hands.app.with(|speakers: &mut Speakers, _| speakers.0 = Some(Rc::new(speaker)));
+        let mut window = out(window);
+        // A hand is on her as it happens.
+        let head = head(&window);
+        window.point(head);
+        window.hands.dispatch(Input::Pressed(head.0, head.1, Button::Primary, false));
+        assert!(stage::covers(&window.hands.app));
+        set(&mut window, false);
+        window.settled();
+        assert!(!stage::covers(&window.hands.app) && is_open(&window), "out of sight, and still open");
+        assert_eq!(*asked.borrow(), (1, 1), "and silent");
+        assert!(window.hands.page.pressed(head.0, head.1).is_none_or(|(p, _)| !p.name.starts_with("chessy:")));
+        assert_eq!(stage::paw(&window.hands.app, head), None);
+        assert!(!stage::back(&mut window.hands.app), "Esc is the page's");
+        assert_eq!(stage::wakes(&window.hands.app, window.hands.clock), None, "and nothing of hers is asked for");
+        window.hands.app.run(DeskAction::Dismiss);
+        window.settled();
+        assert!(is_open(&window));
+        set(&mut window, true);
+        here(&mut window);
+        window.settled();
+        assert!(stage::covers(&window.hands.app), "back with the setting");
+        assert_eq!(stage::paw(&window.hands.app, head), Some(false), "and the hand that was on her is not");
+        assert_eq!(*asked.borrow(), (2, 1));
+    }
 }
 
 #[test]
