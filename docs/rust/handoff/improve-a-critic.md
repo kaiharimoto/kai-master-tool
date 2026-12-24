@@ -378,5 +378,6 @@ security session's.
   beat gives 54. `tools/improve/attack_face_cost.rs` measures it. **Yes at `b1d17dacf`**, where it is mended and tested.
 - **hunt/duel `7b5558b52`, `7456b9e6d`** (the Kotlin half): yes, once compiled. A must that is older than them is with their author and the
   lead, by message.
+- **hunt/ai `1d5af7648`** (B733, Kotlin): yes.
 
-Expected: B733 from hunt/ai, and the hunt/duel mend.
+Expected: hunt/duel's next hash (the drops again, with a monster only placed), and r62-book's two for the Lounge.
