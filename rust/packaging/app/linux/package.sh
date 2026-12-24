@@ -12,6 +12,7 @@ chmod 755 "$root"
 install -Dm755 "$exe" "$root/opt/neue-master-tool/bin/NeueMasterTool"
 install -Dm644 "$repository/app/neue/icons/neue-ai.png" "$root/opt/neue-master-tool/lib/NeueMasterTool.png"
 install -Dm644 "$repository/LICENSE" "$root/usr/share/doc/neue-master-tool/copyright"
+install -Dm644 "$repository/rust/packaging/THIRD-PARTY.txt" "$root/usr/share/doc/neue-master-tool/THIRD-PARTY.txt"
 install -Dm644 "$here/neue-master-tool-NeueMasterTool.desktop" \
   "$root/usr/share/applications/neue-master-tool-NeueMasterTool.desktop"
 # The oldest C library the program starts on, read from the program: without it the package installs on an older system and
