@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use neue_core::crash::CrashEntry;
+use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::model::deck::DeckSection;
 use neue_host::guard::{Guard, blockers};
 use neue_host::health::Memory;
@@ -299,6 +300,24 @@ fn a_deck_auto_save_still_owes_is_saved_before_the_app_starts_again() {
     assert!(desk.minute(9_000));
     assert!(!desk.host.app.builder.dirty);
     assert_eq!(desk.root.files("recovered").expect("no folder"), [""; 0]);
+}
+
+#[test]
+fn a_table_that_was_left_holds_nothing_up() {
+    let mut desk = desk();
+    desk.host.app.go(PageId::Duel, None);
+    desk.host.app.with::<Duels, _>(|duels, app| {
+        let seat = |name: &str| SeatSetup { name: name.into(), main: vec![900_000_001; 40], ..SeatSetup::default() };
+        // The name a duel over the network is given.
+        let id = "n1797893759000".to_string();
+        let seats = vec![seat("You"), seat("Rival")];
+        duels.start(app, &DuelHeader { id, seed: 41, seats, ..DuelHeader::default() });
+        duels.net.role = Some(Role::Host);
+        assert!(duels.left());
+    });
+    assert!(blockers(&desk.host.app).is_empty());
+    desk.left_for(11);
+    assert!(desk.minute(9_000));
 }
 
 #[test]

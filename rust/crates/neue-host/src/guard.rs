@@ -102,7 +102,7 @@ impl Guard {
 /// What the app is doing that starting it again would cut short, in words (`restartBlockers`): of Kotlin's list, what is here.
 pub fn blockers(app: &App) -> Vec<String> {
     let mut out = Vec::new();
-    if app.held::<Duels>().is_some_and(Duels::networked) {
+    if app.held::<Duels>().is_some_and(|duels| duels.networked() && duels.can_leave()) {
         out.push("a duel over the network");
     }
     if backups::working(app).is_some() {

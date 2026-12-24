@@ -29,14 +29,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
-    ("neue-net/src/door.rs", 1, "a moment, only when the system would not let a connection in"),
-    ("neue-net/src/live.rs", 1, "before a request is made again, unless it is stopped first"),
     ("neue-net/src/table.rs", 1, "once, for a duel's last words to go out before the socket closes"),
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
     ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
-    ("neue-profile/src/lock.rs", 1, "for another app on the same folder to close, as this one starts"),
 ];
 
 /// The words of a wait by the clock, however they are brought in.

@@ -22,8 +22,8 @@ const PINS: &[(&str, &[&str])] = &[
             r#"write("closed · memory ${DiagnosticSystem.memory()}")"#,
             r#"write("memory ${DiagnosticSystem.memory()}" + if (now.isNotBlank()) " · $now" else "")"#,
             r#"doing.entries.sortedBy { it.key }.joinToString(" · ") { (k, v) -> "$k: $v" }"#,
-            r"doing[what] = line.replace('\n', ' ').take(200)",
-            r"fun event(text: String) = write(text.replace('\n', ' ').take(600))",
+            r"doing[what] = KeyScrub.scrub(line).replace('\n', ' ').take(200)",
+            r"fun event(text: String) = write(KeyScrub.scrub(text).replace('\n', ' ').take(600))",
             r#"f.appendText("${at.format(stamp)}  $line\n")"#,
         ],
     ),
@@ -42,6 +42,7 @@ const PINS: &[(&str, &[&str])] = &[
         &[
             r#"working = "Gathering""#,
             r#"DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")"#,
+            "fun clean(text: String) = scrub.scrub(KeyScrub.scrub(Withheld.keys(text, secrets)))",
             r#"deliverFile("neue-diagnostics-$stamp.zip", "application/zip", bytes)"#,
             r#""Diagnostics saved: $where""#,
             r#"appendLine("System: ${Platform.systemLine()}")"#,
@@ -105,6 +106,10 @@ const PINS: &[(&str, &[&str])] = &[
             r#""${r.fps.toInt()} fps · ${ms(r.medianMs)} · p95 ${ms(r.p95Ms)} · worst ${ms(r.worstMs)}""#,
             "val tenths = (v * 10f + 0.5f).toInt()",
         ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/perf/AppWork.kt",
+        &[r#"if (duel.role != null && duel.network.canLeave) add("a duel over the network")"#],
     ),
     (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/perf/MemoryGuardRunner.kt",
