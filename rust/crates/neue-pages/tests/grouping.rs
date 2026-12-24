@@ -192,7 +192,9 @@ fn a_line_has_a_menu_of_its_own_and_no_press() {
 #[test]
 fn a_group_is_drawn_up_by_clicking_the_deck_s_cards() {
     let mut w = desk();
-    w.hands.app.builder.selection = None;
+    // A card chosen is not in the group the row begins.
+    let first = groups(&w).remove(0);
+    choose(&mut w, &first);
     let (deck, before) = (w.hands.app.builder.deck.clone(), groups(&w));
     w.click(drafting::NEW);
     assert!(w.says("New group") && w.says("0 cards"));
