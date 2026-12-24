@@ -1041,6 +1041,10 @@ fn a_paired_phone_talks_signed_through_the_door_without_the_passcode() {
     // What the door is told is a way through and nothing of the phone's.
     let asked = asked.lock().expect("mine").join("");
     assert!(asked.starts_with("GET /remote HTTP/1.1\r\nHost: 127.0.0.1\r\n") && !asked.contains("Origin"), "{asked}");
+    for asks in ["Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Version: 13"] {
+        assert!(asked.contains(&format!("\r\n{asks}\r\n")), "{asked}");
+    }
+    assert!(!asked.contains(&identity::base64(&[0; 16])), "a key of its own");
     assert!(
         !asked.contains(&print(&phone.who))
             && !asked.contains(&one.print())
