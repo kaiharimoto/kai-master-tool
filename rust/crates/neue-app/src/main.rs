@@ -132,6 +132,7 @@ struct Beside {
     worn: Option<(Look, bool, f32)>,
     modifiers: ModifiersState,
     full: FullScreen,
+    covered: bool,
     stands_at: Option<Instant>,
     scale: f32,
     /// What the preview was last made for.
@@ -301,6 +302,7 @@ impl App {
         std::mem::swap(&mut self.worn, &mut beside.worn);
         std::mem::swap(&mut self.modifiers, &mut beside.modifiers);
         std::mem::swap(&mut self.full, &mut beside.full);
+        std::mem::swap(&mut self.covered, &mut beside.covered);
         std::mem::swap(&mut self.stands_at, &mut beside.stands_at);
         std::mem::swap(&mut self.scale, &mut beside.scale);
         self.host.swap_windows()
@@ -349,6 +351,7 @@ impl App {
             worn: None,
             modifiers: ModifiersState::empty(),
             full: FullScreen::default(),
+            covered: false,
             stands_at: None,
             scale,
             view,
@@ -502,6 +505,7 @@ impl App {
         self.wear_triangle(event_loop);
         self.ask_frame();
         self.in_preview(|phone| {
+            phone.follow_hidden();
             phone.follow_full_screen();
             phone.wear_triangle(event_loop);
             phone.ask_frame();
@@ -931,6 +935,9 @@ mod tests {
             "self.again |= self.host.guard(guard, &memory);",
             "self.again |= self.host.start_again(guard, &memory::read());",
             "operator.follow(&mut self.host);",
+            // The phone's preview is covered or not by itself.
+            "std::mem::swap(&mut self.covered, &mut beside.covered);",
+            "self.in_preview(|phone| {\n            phone.follow_hidden();",
         ] {
             assert_eq!(own().matches(line).count(), 1, "{line}");
         }

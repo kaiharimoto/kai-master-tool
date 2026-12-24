@@ -104,6 +104,22 @@ fn the_preview_has_no_preview_of_its_own() {
     assert_eq!(there, Some(false));
 }
 
+/// A main window that is minimised or covered leaves the preview drawn, and the other way round.
+#[test]
+fn a_window_nobody_can_see_is_the_only_one_that_is_not_drawn() {
+    let mut desk = opened();
+    let host = &mut desk.host;
+    host.set_hidden(true);
+    host.invalidate();
+    assert_eq!(taken(host), (false, Some(true)));
+    host.set_hidden(false);
+    host.in_preview(|phone| phone.set_hidden(true));
+    host.invalidate();
+    assert_eq!(taken(host), (true, Some(false)));
+    host.in_preview(|phone| phone.set_hidden(false));
+    assert_eq!(taken(host), (false, Some(true)), "what changed meanwhile is owed");
+}
+
 #[test]
 fn a_press_in_either_window_is_seen_in_both() {
     let mut desk = opened();
