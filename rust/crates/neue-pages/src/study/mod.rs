@@ -543,6 +543,13 @@ impl Studies {
         if let Some(job) = self.job.as_ref().filter(|_| cancel) {
             job.halt.stop();
         }
+        // The person's last word stands: a Pause or a Stop lets go of a Go on that still waits, which would begin the study
+        // again before it; and a Go on pressed twice is one, or the second would wait for the next end.
+        let goes = |after: &After| matches!(after, After::Go { .. });
+        if matches!(then, After::Go { waiting: true, .. }) && self.after.iter().any(goes) {
+            return;
+        }
+        self.after.retain(|after| !goes(after));
         self.after.push(then);
         self.settle(app);
     }

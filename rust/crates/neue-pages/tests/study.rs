@@ -1077,6 +1077,33 @@ fn a_limit_is_waited_out_and_try_now_goes_on() {
     assert_eq!(ours[notes], theirs["left"][notes], "a part tried again is noted once");
 }
 
+/// Try now pressed twice, the limit met again, then Pause or Stop: it ends there, and no press left over begins it again (B343).
+#[test]
+fn a_press_left_over_never_begins_a_study_again_after_pause_or_stop() {
+    let limit =
+        json!([{ "when": "master chapter 1 of", "times": 40, "status": 429, "says": "HTTP 429: Rate limit reached" }]);
+    let (cards, given, _) = short(&[("waits", true.into()), ("stumbles", limit)]);
+    for (ends, state) in
+        [(Studies::pause as fn(&mut Studies, &mut _), CourseState::Paused), (Studies::stop, CourseState::Blocked)]
+    {
+        let (played, mut w) = begun(&cards, &given, None);
+        begins(&mut w, &played, text(&given, "start"));
+        let waits = |played: &Played| played.0.seen.lock().unwrap().log.iter().filter(|l| l["did"] == "waits").count();
+        settle(&mut w, &played, "the limit", |_| waits(&played) == 1);
+        studies(&mut w, Studies::try_now);
+        studies(&mut w, Studies::try_now);
+        settle(&mut w, &played, "the limit again", |w| waits(&played) == 2 && course(w).tries == 1);
+        studies(&mut w, ends);
+        settle(&mut w, &played, "its end", |w| !runs(w));
+        for _ in 0..20 {
+            w.settled();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!runs(&mut w) && waits(&played) == 2, "it was begun again");
+        assert_eq!(course(&mut w).state, state);
+    }
+}
+
 /// No more pages a day than a person would read, whichever course reads them: it rests until tomorrow, and a Pause ends that.
 #[test]
 fn a_days_pages_spent_it_rests_until_tomorrow() {
