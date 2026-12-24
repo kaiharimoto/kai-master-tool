@@ -17,6 +17,7 @@ mod pointer;
 mod pool;
 mod report;
 mod shown;
+mod study;
 mod system;
 mod zone;
 
@@ -337,6 +338,9 @@ impl App {
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
         neue_pages::lounge::center::shut(&mut self.host.app);
+        // A study stops where it is and goes on from there; its browser goes with the app.
+        neue_pages::study::shut(&mut self.host.app);
+        neue_net::browser::close_all();
         self.host.keep_settings();
     }
 
@@ -572,7 +576,10 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // The Lounge's door, once the person sets a passcode and opens it.
     if let Some(root) = app.folder.clone() {
         let secrets = Secrets::new(root.clone(), None);
-        neue_pages::lounge::center::opened_by(app, Box::new(lounge::Desk::new(root, secrets.clone())), secrets);
+        let door = lounge::Desk::new(root.clone(), secrets.clone());
+        neue_pages::lounge::center::opened_by(app, Box::new(door), secrets.clone());
+        // A course studied in the person's own browser, once they ask for it.
+        neue_pages::study::opened_by(app, Arc::new(study::Desk::new(root, secrets, VERSION)));
     }
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(

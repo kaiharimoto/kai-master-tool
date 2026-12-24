@@ -33,7 +33,7 @@ mod settings;
 mod shootout;
 mod usage;
 mod webs;
-mod wrote;
+pub(crate) mod wrote;
 
 pub use edits::apply_proposal;
 pub use files::carry_learning;
@@ -235,6 +235,8 @@ pub struct Talk {
     /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
     /// (`swarmWritesOnDesk`).
     pub desk_writes: Vec<String>,
+    /// `review`: what a run or a course study changed of what Ai knows, waiting for the person's Keep or Undo.
+    pub review: crate::study::Reviews,
 }
 
 impl Talk {
@@ -305,7 +307,7 @@ pub(crate) fn name(app: &App) -> String {
 }
 
 /// `does` done away from the window on a thread called `name`, and its answer when it is there.
-fn away(app: &App, name: &str, does: impl FnOnce() -> Answer + Send + 'static) -> Reply {
+pub(crate) fn away(app: &App, name: &str, does: impl FnOnce() -> Answer + Send + 'static) -> Reply {
     let work = match Work::begin(name, app.waker.clone(), move |_, tell| tell.say(does())) {
         Ok(work) => work,
         Err(why) => return Reply::Threw(why),

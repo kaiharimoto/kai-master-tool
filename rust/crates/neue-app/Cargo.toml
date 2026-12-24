@@ -13,6 +13,7 @@ name = "neue-preview"
 path = "src/main.rs"
 
 [dependencies]
+neue-ai = { workspace = true }
 neue-core = { workspace = true }
 neue-host = { workspace = true }
 neue-kit = { workspace = true }

@@ -94,6 +94,7 @@ pub mod shot;
 pub mod slides;
 pub mod start;
 pub mod studio;
+pub mod study;
 pub mod tools;
 pub mod tournaments;
 pub mod updates;
