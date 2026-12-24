@@ -310,6 +310,16 @@ pub extern "system" fn Java_rs_neue_preview_Rust_answered<'local>(
     wake();
 }
 
+/// `Rust.most(picture)`: the most a file may hold that is a picture, or else a deck ([`crate::limits`]).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_most<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    picture: u8,
+) -> i64 {
+    i64::try_from(crate::limits::most(picture != 0)).unwrap_or(i64::MAX)
+}
+
 /// `Rust.codesRead(ask, texts)`: the codes read out of a picture or by the camera.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_codesRead<'local>(
