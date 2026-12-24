@@ -31,8 +31,10 @@ use sha2::{Digest, Sha256};
 
 pub mod control;
 mod rewrite;
+mod words;
 
-pub use rewrite::{Written, rewrite};
+pub use rewrite::{Written, changes, rewrite};
+pub use words::{Kept, Words, summed};
 
 /// The fixture format this crate reads. The exporter writes the same number in the manifest.
 pub const FORMAT: u32 = 1;
@@ -231,7 +233,9 @@ pub fn dir() -> PathBuf {
 
 /// A byte string's SHA-256 as lowercase hex.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    to_hex(&Sha256::digest(bytes))
+    let sum = to_hex(&Sha256::digest(bytes));
+    words::summed(&sum, bytes);
+    sum
 }
 
 /// Bytes as the fixtures hold them: lowercase hex, two digits a byte.

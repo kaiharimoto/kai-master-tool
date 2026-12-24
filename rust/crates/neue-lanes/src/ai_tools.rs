@@ -2,6 +2,7 @@
 //! `ai-settings`, `ai-evidence`, `ai-memory`, `ai-providers` and
 //! `ai-text`.
 
+use crate::sums::hex_text;
 use neue_core::ai::ai_settings;
 use neue_core::ai::blind_work;
 use neue_core::ai::card_words::{self, Resolved};
@@ -47,7 +48,6 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
 use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{AiConnection, NeuePreferences, WebLibrary};
-use neue_core::sync::sha256::hex_text;
 use neue_parity::{Within, double_bits, near};
 
 /// A double the fixture holds as its bits.

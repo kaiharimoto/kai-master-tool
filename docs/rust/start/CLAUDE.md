@@ -54,14 +54,15 @@ cargo run -p neue-app                                  # the app, on a data fold
 NEUE_RS_DATA_DIR=/some/empty/folder cargo run -p neue-app
 cargo run -p neue-app -- --scene ../fixtures/ui/builder  # a made-up pool and deck; nothing is kept, nobody is asked
 cargo test -p neue-pages --test settings               # one file of tests; most work needs two or three
-cargo test -p neue-core && cargo xtask parity          # the rules, then every kept answer (a few minutes)
+cargo test -p neue-core                                # the rules
+cargo xtask parity                                     # every kept answer: ten minutes or more; --lane <name> asks one
 cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
 - **Never build with `--features switched` to try something.** That is the app itself: it opens the person's real data folder.
-- **Building everything takes memory.** On four cores and 16 GB use `-j 3`, and set `CARGO_PROFILE_DEV_DEBUG=0`. `cargo xtask parity` runs
-  much faster than the same check inside `cargo test -p neue-lanes`, which also takes tens of minutes in a debug build: name the test files
-  you want.
+- **Building everything takes memory.** On four cores and 16 GB use `-j 3`, and set `CARGO_PROFILE_DEV_DEBUG=0`. `cargo test -p neue-lanes`
+  takes tens of minutes: name the test files you want of it. `cargo run --release -p xtask -- parity` answers every lane in a few minutes,
+  after a long first build. Ask by lane while you work, and the whole before you push.
 - **Look at what you drew.** Every picture test draws without a screen. `NEUE_SHOTS_OUT=/tmp/shots cargo test -p neue-pages --test zen_shots`
   writes what it drew; the page's states are listed in `fixtures/ui/<page>/shots.json`. For a state of your own, `Window` in
   `neue-pages/tests/common/window.rs` opens the app, clicks by name (`w.click("…")`), reads what is said (`w.says("…")`) and draws.
@@ -82,13 +83,22 @@ guess. One setting moves five, one key two or three, one tool of Ai's three. The
 
 - **Put a new row at the end of its list** (a key, a tool). Some lanes ask by place in the list, so a row in the middle moves every answer
   after it, and nobody can read what changed.
-- **Some answers are a sum in place of the words** (`"sha256"`): `stored-docs` nearly all, a tool's words in `ai-catalogue`. The diff shows
-  that they changed and not how. A test of your own says what you meant.
+- **Some answers are a sum in place of the words** (`"sha256"`): `stored-docs` nearly all, a tool's words in `ai-catalogue`. Keep their words
+  first, on the commit before your change: `cargo xtask parity --words --lane stored-docs`. They go beside the build, and from then on a
+  difference and `--write` both say what changed in words.
 - **To ask something new**, add a line to the lane's file with `"expect":null`, then `--write` it.
 
-**The pictures and Ai's conversations** (`fixtures/ui/`, `fixtures/tools/`) are kept answers too, and nothing writes them yet: a page or a
-tool's words changed on purpose cannot be made green. [What must be built before the switch](switch.md#what-has-to-be-built-before-the-switch)
-names it, and this paragraph goes when it is. Never widen a bound or drop a state to pass.
+**The pictures and Ai's conversations** (`fixtures/ui/`, `fixtures/tools/`) are kept the same way, and the test that holds them writes them:
+
+```bash
+NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test settings_shots   # only the pictures that differ, with the words on them
+NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test tools            # only the calls that are answered otherwise
+```
+
+Run the test again without it: it has to pass. **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
+a line in its `shots.json`, and a new call a line in the conversation's file with its `tool` and `input` alone; the same command draws and
+answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
+`tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
 
 A new public function of `neue-core` or `neue-store` is asked by a lane or stands in a list with the reason
 (`neue-lanes/tests/coverage.rs`). A unit test beside it is as good a reason as any.

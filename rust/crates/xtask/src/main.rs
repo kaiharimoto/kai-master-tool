@@ -79,7 +79,7 @@ fn fresh(given: &str, committed: &Path, how: &str) -> Result<PathBuf, String> {
     Ok(folder)
 }
 
-const USAGE: &str = "cargo xtask parity [--fresh <folder> | --lane <name>[,<name>…] [--write] | --stirred <folder>]
+const USAGE: &str = "cargo xtask parity [--fresh <folder> | --lane <name>[,<name>…] [--write | --words] | --stirred <folder>]
 cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo run --release -p xtask -- ladder-gate --trace <folder> [--min-games <n>] [--min-cues <n>] [--min-decisions <n>] [--jobs <n>]
 cargo run --release -p xtask -- mapper-gate --trace <folder> [--min-hands <n>] [--min-moves <n>] [--jobs <n>] [--show <n>]

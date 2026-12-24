@@ -119,6 +119,7 @@ mod site;
 mod sounds;
 mod store;
 mod stored;
+mod sums;
 mod swarm;
 mod swarm_keep;
 mod sync;

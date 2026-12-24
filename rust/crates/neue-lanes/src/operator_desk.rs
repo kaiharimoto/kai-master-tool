@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::sums::hex_text;
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec};
 use neue_core::background::{self, Thrown};
 use neue_core::duel::lounge::lounge_gate;
@@ -23,7 +24,6 @@ use neue_core::perf::class_archive::{self, Seen, State, Step, Tried};
 use neue_core::perf::memory_guard::{self, Act, Limits, Memory, MemoryRise, Scene};
 use neue_core::perf::rest_give_back_plan::{self, Flags};
 use neue_core::stored::generated::{AiPrefs, OperatorPrefs};
-use neue_core::sync::sha256::hex_text;
 use neue_core::update::github_release_api;
 use neue_core::update::mac_install::{self, Check};
 use neue_core::update::release_track::Release;

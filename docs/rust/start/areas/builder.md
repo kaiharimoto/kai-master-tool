@@ -35,7 +35,7 @@ in `Page::chose`. What several pages share is a type with `Held`, made the first
    An action that already has a palette row gains its key there, so the row's words have less room.
 4. `cargo test -p neue-core --test ai_tools && cargo test -p neue-pages --test tools_law --test window_ways --test frame`, then the
    [kept answers](../CLAUDE.md#the-kept-answers): `desk-shortcuts` and `ai-catalogue` move, and `desk-menu-bar` when it stands in the
-   Mac's menus. `frame` holds a picture of the palette: it fails when your row is among those it shows.
+   Mac's menus. `frame` holds a picture of the palette, to be written anew when your row is among those it shows.
 
 Goes wrong when: two rows of one scope share a chord (the first wins, silently: search the table for yours first); a bare letter has
 `.typing()`; the words in the palette and the table say different things.
@@ -44,14 +44,15 @@ Goes wrong when: two rows of one scope share a chord (the first wins, silently: 
 
 The field and whether it syncs are in [storage](storage.md#add-a-setting). Its row:
 
-1. `neue-core/src/settings/settings_catalog.rs`, `ROWS`: its topic, its label, and other words that find it. The place in the list is the
-   place on the page.
+1. `neue-core/src/settings/settings_catalog.rs`, `ROWS`: its topic, its label, and other words that find it. The index lists them in this
+   order; the page draws them in the order of step 2, which is not everywhere the same.
 2. `neue-pages/src/pages/settings/rows.rs`: a `Switch` for on and off, listed in `SWITCHES`, and `self.row(label, help, …)` in the topic's
    function, at the same place and with the same label. Choices are `self.choice(…)` and a branch in `chose`. `WHEN` says on which device
    a row stands.
 3. `cargo test -p neue-pages --test settings`. Two lists in the test take the new row: every topic's rows
    (`every_topic_holds_its_settings_in_kotlins_order`) and, for one that stands on a phone or tablet,
-   `a_tablet_and_a_phone_have_what_is_theirs`. Then `--test settings_shots`: every row under yours has moved down in its topic's picture.
+   `a_tablet_and_a_phone_have_what_is_theirs`. Then `--test settings_shots`: every row under yours has moved down in its topic's picture, which is
+   [written anew](../CLAUDE.md#the-kept-answers).
 
 ## Add a page
 
@@ -71,5 +72,5 @@ The field and whether it syncs are in [storage](storage.md#add-a-setting). Its r
 - **Copies counted by passcode**: an alternate artwork is the same card. Count by `model/card_identity.rs`. What is legal is asked of
   `neue-pages/src/rules.rs`, never of the format alone.
 
-Its tests: `builder_words`, `gestures`, `deck_ways`, `kept_before`, `grouping`, `phone`, `fingers`, `settings`, `frame`, `decks`, `siding`,
+Its tests: `gestures`, `deck_ways`, `kept_before`, `grouping`, `phone`, `fingers`, `settings`, `frame`, `decks`, `siding`,
 `webs`, `prep`, `shootout` in `neue-pages/tests/`.

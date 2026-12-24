@@ -3,6 +3,7 @@
 
 use std::fmt::Debug;
 
+use crate::sums::hex_text;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::{self, DuelAction};
@@ -16,7 +17,6 @@ use neue_core::duel::replay::past;
 use neue_core::duel::replay::replays::{self, ReplayUnit};
 use neue_core::duel::view::DuelView;
 use neue_core::kotlin;
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Value, json};
 
 use crate::duel::{field, int, record_text, text, text_of};

@@ -163,8 +163,14 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 
 # The day after the switch
 
-- **`docs/rust/start/`**: the first page that replaces `CLAUDE.md`, a page for each area, `switch.md` (what goes and what stays, a
-  proposal: nothing is deleted) and `proof.md` (three small things added by the pages alone, and where they left one guessing).
-- **`cargo xtask parity --write --lane a,b`** (`neue-parity/src/rewrite.rs`) writes a lane's answers from the Rust code and says each kind
-  of change once. It refuses while Kotlin's exporter is in the tree.
-- **Open**: nothing writes `fixtures/ui/` or `fixtures/tools/` without Kotlin. `switch.md` says what each takes.
+- **`docs/rust/start/`**: the first page that replaces `CLAUDE.md`, a page for each area, `switch.md` (what goes and what stays) and
+  `proof.md` (three small things added by the pages alone, and where they left one guessing).
+- **Every kept answer can be written without Kotlin.** `cargo xtask parity --write --lane a,b` for the lanes (`neue-parity/src/rewrite.rs`);
+  `--words` keeps the text behind their sums beside the build (`words.rs`), so that a change is told in words; `NEUE_ANSWERS_WRITE=1` with the
+  test that holds them for `fixtures/tools` and the pages' pictures (`neue-pages/tests/common/answers.rs`). Each refuses while what writes it
+  in Kotlin is in the tree; `NEUE_ANSWERS_INTO=<folder>` tries the last two all the same.
+- **A picture the Rust app wrote says so in its first line**, and is compared whole, with none of the allowances Kotlin's have.
+- **`fixtures/old/documents.json`**: `OldDataTest`'s documents, heard as its tests run (`OldDataFixtureTest`), read by `neue-store --test old_shapes`.
+  A document in the Kotlin test goes through `stored("<what reads it>", …)`. Its real cards' names were made up on the way.
+- **`tools/rewrite/after-the-switch.sh`** takes the Kotlin app out, once, and commits nothing. It stops where the tree is not as it was
+  written for, so a test that comes to read `app/` by then has to be added to it. `git worktree add` is the way to try it.
