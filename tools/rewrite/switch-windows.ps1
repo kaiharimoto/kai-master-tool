@@ -84,7 +84,10 @@ function Version-Of($msi) {
   $installer = New-Object -ComObject WindowsInstaller.Installer
   $database = $installer.OpenDatabase("$msi", 0)
   $view = $database.OpenView("SELECT Value FROM Property WHERE Property = 'ProductVersion'")
-  $view.Execute(); $row = $view.Fetch(); $row.StringData(1)
+  # What a call of the installer's answers is part of what a function says, nothing at all included.
+  $null = $view.Execute(); $row = $view.Fetch(); $said = [string]$row.StringData(1); $null = $view.Close()
+  if ($said -notmatch '^\d+\.\d+\.\d+$') { Fail "$msi`: its version reads as '$said'" }
+  $said
 }
 
 $old = Version-Of $Kotlin; $new = Version-Of $Rust
