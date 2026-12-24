@@ -7,11 +7,12 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::SystemTime;
 
-use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, SESSION_JSON};
+use neue_core::ai::chat::{self, AiSession, ChatTurn, Image, Part, Role, SESSION_JSON};
 use neue_core::ai::latest_writes::LatestWrites;
 use neue_core::ai::memory::ai_memory;
 use neue_core::kotlinx;
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, Refusal};
+use sha1::{Digest, Sha1};
 
 /// Where conversations are kept, in the data folder.
 const FOLDER: &str = "ai/sessions";
@@ -148,6 +149,39 @@ impl Talks {
             names.iter().filter_map(|name| self.0.read(name)).filter(chat::readable_by_ai).collect();
         out.sort_by_key(|s| std::cmp::Reverse(s.updated_at));
         out
+    }
+
+    /// `putImage(sessionId, bytes, mime, width, height)`: a picture the person showed, kept for the conversation under the
+    /// name its own bytes give it, so that one shown twice is one file; and the part that names it.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written.
+    pub fn put_picture(
+        &self,
+        session: &str,
+        bytes: &[u8],
+        mime: &str,
+        (width, height): (i32, i32),
+    ) -> Result<Image, Refusal> {
+        let mut name = String::new();
+        for byte in Sha1::digest(bytes) {
+            name += &format!("{byte:02x}");
+        }
+        let kind = match mime {
+            "image/png" => "png",
+            "image/webp" => "webp",
+            "image/gif" => "gif",
+            _ => "jpg",
+        };
+        let folder = format!("images/{}", ai_memory::safe_id(session));
+        let file = format!("{folder}/{name}.{kind}");
+        let root = &self.0.root;
+        if root.size(&format!("ai/{file}")).is_err() {
+            root.create_dir(&format!("ai/{folder}"))?;
+            root.write(&format!("ai/{file}"), bytes)?;
+        }
+        Ok(Image { file, mime: mime.to_string(), width, height, data: None })
     }
 
     /// `hydrate(turns)`: `turns` with each picture's bytes put in, as a wire sends them; one whose file is gone is left

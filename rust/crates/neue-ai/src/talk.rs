@@ -67,6 +67,10 @@ pub enum Work {
         /// What the summary must keep, in the person's words.
         focus: Option<String>,
     },
+    /// `startFresh()`: all of it summed up, for a new conversation that holds that as its `summary` and this one's id as its
+    /// `carried_from`; on the desk what this one read from outside the app is the new one's too (`CrewReviews.carry`), which
+    /// whoever makes it sees to. It is told as [`Told::Summed`]; the conversation itself stays as it was, but for what the summary cost.
+    Fresh,
 }
 
 /// How a conversation's run is begun.
@@ -117,6 +121,8 @@ pub enum Told {
     Event(AgentEvent),
     /// The conversation, whole and kept, each time it changed.
     Session(Box<AiSession>),
+    /// What a conversation asked for [`Work::Fresh`] comes to, none when it could not be summed up.
+    Summed(Option<String>),
     /// The last of a run that was not stopped.
     Over {
         /// What went wrong, when something did.
@@ -208,7 +214,7 @@ impl Talker {
         let talk = Talk {
             shared: shared.clone(),
             stop: begin.stop.clone(),
-            reads_queue: !matches!(begin.work, Work::Summary { .. }) && begin.model.takes_queue_mid_run(),
+            reads_queue: matches!(begin.work, Work::Answer | Work::Correction) && begin.model.takes_queue_mid_run(),
         };
         let running = Running { shared, stop: begin.stop.clone() };
         let run = thread::Builder::new().name("neue-ai-run".into()).spawn(move || running.all(begin));
@@ -529,6 +535,7 @@ impl Running {
         let _ = match begin.work.clone() {
             Work::Answer | Work::Correction => self.answer(begin),
             Work::Summary { focus } => self.compact(begin, focus.as_deref()),
+            Work::Fresh => self.fresh(begin),
         };
     }
 
@@ -604,6 +611,18 @@ impl Running {
     fn traced(&self, mode: &str, session: &str, connection: &AiConnection) -> ControlFlow<()> {
         let trace = self.shared.traces.begin(mode, session, connection);
         self.shared.on(|_, heard| heard.trace = Some(trace))
+    }
+
+    /// `startFresh()`'s job. A command-line app keeps its own history, which nothing here can sum up.
+    fn fresh(&self, begin: Begin) -> ControlFlow<()> {
+        let Begin { session, connection, mut model, .. } = begin;
+        let summary = if model.runs_own_loop() || session.turns.is_empty() {
+            None
+        } else {
+            let from = usize::try_from(session.summarized).unwrap_or(0);
+            self.summary(&session, &connection, &mut *model, (from, session.turns.len()), None)?
+        };
+        self.shared.on(|_, heard| heard.told.push_back(Told::Summed(summary)))
     }
 
     /// `compactNow(focus)`'s job.
