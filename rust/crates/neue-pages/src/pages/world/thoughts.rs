@@ -446,10 +446,10 @@ impl FollowEnd {
         }
         let follows = now.1 > 0 && self.follow.should_follow(false);
         self.shown = Some(now);
-        if follows {
-            app.scrolls.insert(list.into(), most);
-            self.ends = most;
+        if !follows {
+            return false;
         }
-        follows && (most - at).abs() >= 1.0
+        self.ends = most;
+        super::scrolled_to(app, list, at, most)
     }
 }

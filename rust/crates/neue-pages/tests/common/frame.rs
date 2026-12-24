@@ -222,12 +222,20 @@ impl Framed {
 
     /// The window drawn with the pointer at `at`, as the studio's are where a mouse was played.
     pub fn pointed(&self, at: Option<(f32, f32)>) -> Picture {
+        self.captioned(at, false)
+    }
+
+    /// The same, with what the pointer is told of what it rests on beside it.
+    pub fn captioned(&self, at: Option<(f32, f32)>, says: bool) -> Picture {
         let kit = self.kit();
         let mut placed = self.lay_out();
         let info = ImageInfo::new(self.size, ColorType::N32, AlphaType::Premul, None);
         let mut surface = surfaces::raster(&info, None, None).expect("a surface");
         let material = (self.app.look().0 == Look::Material).then(|| &self.app.settings().material);
         WindowGround::default().paint(surface.canvas(), &kit, material, self.size, &mut placed);
+        if let Some(caption) = self.shell.caption(&self.app).filter(|_| says) {
+            cursor::draw_caption(surface.canvas(), &kit, caption, self.size);
+        }
         if let Some(at) = at {
             cursor::draw_triangle(surface.canvas(), &kit, at, false);
         }

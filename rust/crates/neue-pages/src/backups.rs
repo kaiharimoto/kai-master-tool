@@ -28,7 +28,9 @@ use neue_store::prefs;
 use crate::library::{self, civil};
 use crate::menus::Ask;
 use crate::own_art;
+use crate::pages::duel::duels::Duels;
 use crate::shell::{After, App, Dialog, Held, Waker};
+use crate::shootout::Shootouts;
 use crate::webs::{self, Webs};
 use crate::{prep, world};
 
@@ -40,6 +42,7 @@ const KEPT: usize = 10;
 /// Its kind to the system (`deliverFile`).
 const BACKING_UP: &str = "Backing up";
 const RESTORING: &str = "Restoring";
+const LEAVE_FIRST: &str = "Leave the table first: a backup is not put back while a duel is open to another device";
 const NOT_MADE: &str = "The backup could not be made";
 
 /// The dialog's own names.
@@ -330,6 +333,7 @@ pub fn reread(app: &mut App) {
 /// What the app holds that is not written yet, written before it is read for a backup.
 fn settle(app: &mut App) {
     prep::keep(app);
+    webs::keep_typed(app);
     world::keep(app);
     let Some(library) = &app.library else { return };
     // One that is not written over because this build cannot read it whole goes into the backup as it is stored.
@@ -386,13 +390,29 @@ pub fn ask(app: &mut App) {
     app.open_dialog(Restoring);
 }
 
+/// Whether a duel is open to another device, which a backup would take off the table while the other plays on (B318). The
+/// person is told to leave it first.
+fn at_a_table(app: &mut App) -> bool {
+    let open = app.held::<Duels>().is_some_and(|duels| duels.net.role.is_some());
+    if open {
+        app.note(LEAVE_FIRST);
+    }
+    open
+}
+
 /// The backup in `bytes`, a file the person chose, put back.
 pub fn restore(app: &mut App, bytes: Vec<u8>) {
+    if at_a_table(app) {
+        return;
+    }
     begin(app, Some(RESTORING), move |work| work.restore(&bytes));
 }
 
 /// The one in the folder called `file` put back.
 fn restore_kept(app: &mut App, file: String) {
+    if at_a_table(app) {
+        return;
+    }
     begin(app, Some(RESTORING), move |work| match work.root.read(&format!("{DIR}/{file}")) {
         Ok(bytes) => work.restore(&bytes),
         Err(why) => {
@@ -419,8 +439,17 @@ pub fn follow(app: &mut App) -> bool {
                 let settings = put_settings(app, &backup);
                 read_back(app);
                 let connect = store::to_connect(&backup, app.settings());
-                let said = if connect { format!("{said}. {CONNECT}") } else { said };
-                app.note(settings.err().unwrap_or(said));
+                app.note(match settings {
+                    Ok(left) => {
+                        let mut said = said;
+                        if !left.is_empty() {
+                            let left = left.join(" and ");
+                            said = format!("{said}. Its {left} could not be read, so yours stay as they were");
+                        }
+                        if connect { format!("{said}. {CONNECT}") } else { said }
+                    }
+                    Err(why) => why,
+                });
             }
         }
     }
@@ -431,12 +460,26 @@ pub fn follow(app: &mut App) -> bool {
 const CONNECT: &str = "Connect Ai again in Settings: a backup does not bring that";
 
 /// The settings documents of `backup` put in place through the window's own library: over what the window holds now, written
-/// first, so this device's own parts are the ones in force and nothing changed meanwhile is written over them later.
-fn put_settings(app: &mut App, backup: &Backup) -> Result<(), String> {
+/// first, so this device's own parts are the ones in force and nothing changed meanwhile is written over them later. What of
+/// them did not read, in words.
+fn put_settings(app: &mut App, backup: &Backup) -> Result<Vec<&'static str>, String> {
     settle(app);
-    let Some(library) = &app.library else { return Ok(()) };
-    let put = store::restore_settings(library, backup, &mut Restored::default());
-    put.map_err(|why| failed(format!("{why:?}")))
+    let Some(library) = &app.library else { return Ok(Vec::new()) };
+    let mut done = Restored::default();
+    store::restore_settings(library, backup, &mut done).map_err(|why| failed(format!("{why:?}")))?;
+    let mut left: Vec<&str> = done.left.iter().filter_map(|(entry, _)| in_words(entry)).collect();
+    left.dedup();
+    Ok(left)
+}
+
+/// A settings document of a backup, as a person knows it.
+fn in_words(entry: &str) -> Option<&'static str> {
+    match entry {
+        rules::NEUE_UI | rules::CLASSIC_UI => Some("settings"),
+        rules::WEBS => Some("webs"),
+        rules::PREP => Some("events and games"),
+        _ => None,
+    }
 }
 
 /// Everything a restore may have changed read from where it is kept. What was still owed of the settings is let go: they
@@ -460,6 +503,13 @@ fn read_back(app: &mut App) {
     app.with(|prep: &mut prep::Prep, app| *prep = prep::Prep::make(app));
     webs::reread(app);
     own_art::reread(app);
+    // Only what was read already: the rest is read from what was restored when it is first asked for.
+    if app.held::<Duels>().is_some() {
+        app.with(|duels: &mut Duels, app| duels.reload(app));
+    }
+    if app.held::<Shootouts>().is_some() {
+        app.with(|shootouts: &mut Shootouts, app| shootouts.reload(app));
+    }
     if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
         library::load(app, &id);
     }

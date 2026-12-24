@@ -385,3 +385,9 @@ fn ai_at_work_on_something_else_is_not_at_work_here() {
     w.click("world:thought:filter:2");
     assert!(!w.says("Elsewhere.") && !w.says("Not here") && !w.mentions("Nothing to show"), "{:?}", w.said());
 }
+
+#[test]
+fn the_line_at_its_foot_is_worked_as_every_field_is() {
+    let mut w = over(Form::Desk, (1366, 768), 1.0);
+    w.works_as_a_field("world:field:thoughts");
+}

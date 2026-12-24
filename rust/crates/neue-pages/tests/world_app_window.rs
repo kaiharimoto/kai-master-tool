@@ -657,3 +657,16 @@ function view(s) {
     assert_eq!(parts(&w), said);
     assert!(w.says("A light") && w.says("Progress") && w.says("50%") && !w.says("In hand"), "{:?}", w.said());
 }
+
+#[test]
+fn an_app_s_lines_are_worked_as_every_field_is_and_one_that_is_live_tells_its_app() {
+    let mut w = window(
+        "function init() { return { heard: [] }; } function view(s) { return ui.col([ui.input({ id: 'plain', label: 'Plain', value: s.plain || 'marsh' }), \
+         ui.input({ id: 'told', label: 'Told', value: s.told || 'marsh', live: true })]); }",
+    );
+    for id in ["plain", "told"] {
+        let name = of(&w, "field", id);
+        w.works_as_a_field(&name);
+    }
+    assert!(heard(&mut w).iter().any(|e| e.contains("told") && e.contains("reed pond")));
+}

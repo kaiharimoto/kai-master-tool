@@ -43,6 +43,8 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
 pub mod lexical;
 pub mod lock;
@@ -1093,17 +1095,18 @@ impl DataRoot {
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
     /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let target = self.inside(relative)?;
-        let beside = format!("{relative}.writing-{}", std::process::id());
+        // A name no other write of this process has, so two threads never write into one.
+        let beside = format!("{relative}.writing-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let temporary = self.inside(&beside)?;
-        // Left by a process of the same number that was ended while it wrote: this one's now, and no use to anybody.
-        if fs::symlink_metadata(&temporary).is_ok_and(|there| there.is_file()) {
-            let _ = fs::remove_file(&temporary);
-        }
-        let written = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
+        let make = || fs::OpenOptions::new().write(true).create_new(true).open(&temporary);
+        let written = make()
+            // One that is there already was left by a process that ended in a write and had this one's number.
+            .or_else(|error| match error.kind() {
+                io::ErrorKind::AlreadyExists => fs::remove_file(&temporary).and_then(|()| make()),
+                _ => Err(error),
+            })
             .and_then(|mut file| io::Write::write_all(&mut file, bytes).and_then(|()| file.sync_all()));
         if let Err(error) = written {
             let _ = fs::remove_file(&temporary);
@@ -1139,6 +1142,13 @@ impl DataRoot {
     pub fn size(&self, relative: &str) -> Result<u64, Refusal> {
         let path = self.inside(relative)?;
         fs::metadata(&path).map(|metadata| metadata.len()).map_err(|error| io(&path, &error))
+    }
+
+    /// How many bytes a file inside the folder holds, and when it was last written: whether it is the one that was read.
+    pub fn stamp(&self, relative: &str) -> Result<(u64, SystemTime), Refusal> {
+        let path = self.inside(relative)?;
+        let stamp = fs::metadata(&path).and_then(|metadata| Ok((metadata.len(), metadata.modified()?)));
+        stamp.map_err(|error| io(&path, &error))
     }
 
     /// Makes a folder inside the folder, and each folder on the way that is missing, every one checked as it is
@@ -1213,6 +1223,15 @@ impl DataRoot {
         }
         out.sort();
         Ok(out)
+    }
+
+    /// Gives a file inside the folder another name in it, one nothing has yet: never written over.
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), Refusal> {
+        let (from, to) = (self.inside(from)?, self.inside(to)?);
+        if fs::symlink_metadata(&to).is_ok() {
+            return Err(io(&to, &io::ErrorKind::AlreadyExists.into()));
+        }
+        fs::rename(&from, &to).map_err(|error| io(&from, &error))
     }
 
     /// Removes a file inside the folder.

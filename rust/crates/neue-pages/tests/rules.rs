@@ -441,3 +441,18 @@ fn a_card_s_archetype_is_among_its_tags() {
     window.hands.lay_out();
     says(&window, "Made-up Lamplight");
 }
+
+#[test]
+fn the_pool_s_banlist_facet_reads_the_list_the_deck_is_checked_against() {
+    use neue_core::search::card_filter::CardFilter;
+    let mut window = desk();
+    lists(&mut window);
+    let forbidden = CardFilter { ban_statuses: vec![BanStatus::Forbidden], ..CardFilter::NONE };
+    window.hands.app.builder.set_filter(forbidden);
+    window.settled();
+    let found = |window: &Window| window.hands.app.builder.results().0.iter().map(|c| c.id).collect::<Vec<_>>();
+    assert!(found(&window).is_empty(), "none is, on the pool's own");
+    window.hands.app.update_settings(|s| s.legal_as_of = "2025-07-04".into());
+    window.settled();
+    assert_eq!(found(&window), [card(&window, 0).id]);
+}

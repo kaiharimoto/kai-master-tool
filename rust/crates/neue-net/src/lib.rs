@@ -7,8 +7,11 @@
 //! person's cloud: sync is R6's, behind its own gate. An installer alone is asked of a host outside that list, where GitHub sends
 //! a request for one of the preview's own on to ([`releases::installer`]).
 //!
-//! Beside that way out and never through it, two people on one network duel at a table ([`table`]).
+//! Beside that way out and never through it, two people on one network duel at a table ([`table`]), and
+//! the app answers whoever it let in at a door of its own ([`door`]).
 
+pub mod door;
+pub mod live;
 pub mod releases;
 pub mod table;
 
@@ -74,25 +77,36 @@ pub fn allowed(url: &str) -> bool {
     if authority == releases::HOST { releases::allowed(url) } else { HOSTS.contains(&authority) }
 }
 
+/// Who is trusted: rustls on aws-lc, by the system's own roots.
+fn trust() -> TlsConfig {
+    TlsConfig::builder()
+        .provider(TlsProvider::Rustls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+        .build()
+}
+
 /// The one agent every request goes through: rustls on aws-lc, the system's own roots, a generous timeout for the pool's
 /// answer (tens of megabytes), and no redirect away from what [`allowed`] judged.
 fn agent() -> &'static Agent {
     static AGENT: OnceLock<Agent> = OnceLock::new();
     AGENT.get_or_init(|| {
-        let tls = TlsConfig::builder()
-            .provider(TlsProvider::Rustls)
-            .root_certs(RootCerts::PlatformVerifier)
-            .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
-            .build();
         Agent::config_builder()
-            .tls_config(tls)
+            .tls_config(trust())
             .max_redirects(0)
             .timeout_global(Some(Duration::from_mins(5)))
+            .timeout_resolve(Some(REACH))
+            .timeout_connect(Some(REACH))
             .user_agent(USER_AGENT)
             .build()
             .into()
     })
 }
+
+/// How long a server is looked for (`HttpClientFactory.CONNECT_TIMEOUT_MS`): a network that swallows what is sent, as one does
+/// that wants a page of its own clicked first, would otherwise hold a request, and the picture behind it, for the whole five
+/// minutes.
+const REACH: Duration = Duration::from_secs(30);
 
 /// The most an answer may be: the pool is about thirty megabytes, so this is room to grow, not a limit it meets.
 const MOST: u64 = 200 * 1024 * 1024;
@@ -269,6 +283,13 @@ mod tests {
             assert!(!allowed(refused), "{refused}");
             assert!(matches!(get(refused), Err(NetError::Refused(_))), "{refused}");
         }
+    }
+
+    #[test]
+    fn a_server_that_is_not_there_is_looked_for_half_a_minute() {
+        let timeouts = agent().config().timeouts();
+        assert_eq!((timeouts.resolve, timeouts.connect), (Some(REACH), Some(REACH)));
+        assert_eq!(timeouts.global, Some(Duration::from_mins(5)));
     }
 
     #[test]

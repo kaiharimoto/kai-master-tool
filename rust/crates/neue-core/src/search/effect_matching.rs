@@ -60,11 +60,12 @@ pub fn contains_run(text: &str, needle: &str, prefix: bool) -> bool {
     if needle.is_empty() {
         return false;
     }
-    let mut before = None;
+    let mut within = false;
     for (at, c) in text.char_indices() {
         // Candidate starts are word starts only: `and` is not found inside `Darkness and`'s first word.
-        let starts = word(c) && !before.is_some_and(word);
-        before = Some(c);
+        let inside = word(c);
+        let starts = inside && !within;
+        within = inside;
         if starts && matches_at(&text[at..], needle, prefix) {
             return true;
         }

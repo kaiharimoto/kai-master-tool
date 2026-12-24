@@ -405,3 +405,10 @@ fn every_part_says_what_it_does() {
         ]
     );
 }
+
+#[test]
+fn the_search_is_worked_as_every_field_is() {
+    let mut w = desk(3);
+    w.works_as_a_field("world:field:library");
+    found(&mut w);
+}

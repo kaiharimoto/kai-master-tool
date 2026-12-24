@@ -64,7 +64,7 @@ pub use terminal::summary as terminal_summary;
 
 use crate::desk::{Input, Outcome, Wheel};
 use crate::fingers::FingerPhase;
-use crate::parts::{Writing, Wrote};
+use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Command, Drawn, Field, Menu, More, Note, Page, PageId, Room, Row, WALL, keys};
 use crate::world::desk::STRIP_AFTER_MS;
 use crate::world::{Worlds, on_worlds};
@@ -164,8 +164,6 @@ pub(super) struct World {
     all_worlds: bool,
     /// The launcher was open when the page was last looked at.
     launching: bool,
-    /// Where the last press was.
-    at: (f32, f32),
     /// The windows that were drawn.
     framed: Vec<String>,
     /// How far the ring is breathed out, how long it has breathed, and when it was last stepped.
@@ -185,8 +183,7 @@ pub(super) struct World {
     chase: bool,
     /// How wide the editor's last line is, in pixels: where Ai's own caret stands.
     caret: Cell<i32>,
-    /// Where in the editor's text the lines laid out begin, and how wide a long text is, with which text that was.
-    code_from: Cell<usize>,
+    /// How wide a long text of the editor's is, with which text that was.
     code_wide: Cell<(u64, i32)>,
     /// What the widgets of the apps Ai made hold.
     held: app_hands::Held,
@@ -215,7 +212,6 @@ impl Default for World {
             drafts: HashMap::new(),
             all_worlds: false,
             launching: false,
-            at: (0.0, 0.0),
             framed: Vec::new(),
             breath: 0.0,
             breathed: 0,
@@ -227,7 +223,6 @@ impl Default for World {
             typed: 0,
             chase: false,
             caret: Cell::new(0),
-            code_from: Cell::new(0),
             code_wide: Cell::new((0, 0)),
             held: app_hands::Held::default(),
             pictures: boards::Pictures::default(),
@@ -474,8 +469,12 @@ impl World {
         self.writing = next;
     }
 
-    /// The keys put in the field called `name`, the caret where it was pressed.
-    fn begin(&mut self, app: &mut App, w: &mut Worlds, drawn: &Drawn<'_>, name: &str) -> bool {
+    /// The keys put in the field called `name`, the caret at its end until the window puts it where the press was.
+    fn begin(&mut self, app: &mut App, w: &mut Worlds, name: &str) -> bool {
+        if self.writes(name) {
+            // It has them: what was typed in it may still be taken back.
+            return true;
+        }
         let fields = [SEARCH, PLATE_ASK, ASK_FIELD, PROMPT, thoughts::ASK_HERE, tabs::FIND];
         let writing = if name == CODE {
             Some(Writing::new(name, &w.editor_text, true))
@@ -491,11 +490,7 @@ impl World {
             let kept = self.drafts.get(name).map_or("", String::as_str);
             fields.contains(&name).then(|| Writing::new(name, kept, false))
         };
-        let Some(mut writing) = writing else { return false };
-        if let Some(at) = drawn.placed.caret_at(name, self.at.0, self.at.1) {
-            let at = if name == CODE { self.code_from.get() + at } else { at };
-            writing.field.put(at);
-        }
+        let Some(writing) = writing else { return false };
         self.write(app, w, Some(writing));
         true
     }
@@ -776,23 +771,31 @@ impl World {
             let lines = w.editor_text.matches('\n').count() + 1;
             if w.is_typing() && lines != self.typed {
                 self.typed = lines;
-                app.scrolls.insert(editor::SCROLL.into(), most as f32);
-                moved |= most != at;
+                moved |= scrolled_to(app, editor::SCROLL, at as f32, most as f32);
             }
             if std::mem::take(&mut self.chase)
                 && let Some(writing) = self.writing.as_ref().filter(|w| w.name == CODE)
                 && let Some(room) = drawn.placed.targets(editor::SCROLL).first().map(|(_, r)| r[3] - r[1])
             {
                 let line = 20.0 * drawn.density * app.text_scale();
-                let above = writing.field.text()[..writing.field.caret()].matches('\n').count() as f32;
+                let above = writing.field.text()[..writing.field.caret().at].matches('\n').count() as f32;
                 let (top, edge) = (above * line, 10.0 * drawn.density);
                 let to = (at as f32).min(top).max(top + line + 2.0 * edge - room).clamp(0.0, most as f32);
-                app.scrolls.insert(editor::SCROLL.into(), to);
-                moved |= (to - at as f32).abs() >= 1.0;
+                moved |= scrolled_to(app, editor::SCROLL, at as f32, to);
             }
         }
         moved
     }
+}
+
+/// The box called `list`, which stands `at` pixels down, put `to` pixels down. Whether that is another place, so that the page is
+/// to be laid out again.
+fn scrolled_to(app: &mut App, list: &str, at: f32, to: f32) -> bool {
+    let moves = (to - at).abs() >= 1.0;
+    if moves {
+        app.scrolls.insert(list.into(), to);
+    }
+    moves
 }
 
 /// Says that Ai is not here to be asked yet.
@@ -982,7 +985,6 @@ impl Page for World {
     }
 
     fn touched(&mut self, app: &mut App, drawn: &Drawn<'_>, on: Option<&str>, at: (f32, f32)) -> Outcome {
-        self.at = at;
         let Some(on) = on.filter(|on| on.starts_with("world:") && *on != AVATAR) else { return Outcome::default() };
         let phone = app.builder.form.phone();
         let window = drawn.placed.hit(WALL, at.0, at.1);
@@ -1066,7 +1068,7 @@ impl Page for World {
                     }
                     outcome.redraw = true;
                 }
-                Input::Wheel(Wheel { .. }) | Input::Chosen(_) => {}
+                Input::Wheel(Wheel { .. }) | Input::Chosen(_) | Input::LetGo(_) => {}
             }
             page.seen = w.now();
             outcome
@@ -1125,6 +1127,23 @@ impl Page for World {
         let prefs = &app.settings().world;
         let breathes = !w.desk.avatar.reduced && avatar::breathes(w, (prefs.avatar, prefs.recede));
         breathes.then(|| self.stepped.map_or(i64::MIN, |at| at + BREATH_STEP))
+    }
+
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        let caret = |writing: &Option<Writing>| writing.as_ref().map(|w| w.field.caret());
+        let was = caret(&self.writing);
+        let had = parts::edits(&mut self.writing, change);
+        // A caret that moved is brought into view, as one typed at is.
+        self.chase |= caret(&self.writing) != was;
+        had
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
@@ -1214,7 +1233,7 @@ impl World {
 
     /// Something on the page was pressed, by its name.
     fn pressed(&mut self, app: &mut App, w: &mut Worlds, drawn: &Drawn<'_>, name: &str) {
-        if self.begin(app, w, drawn, name) {
+        if self.begin(app, w, name) {
             return;
         }
         if name.starts_with(app_hands::MADE) {

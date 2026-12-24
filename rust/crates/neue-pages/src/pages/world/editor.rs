@@ -187,10 +187,9 @@ impl View<'_> {
             press = press.unless(true, Some("Ai is still typing"));
         }
         let part = shown.part(text);
-        self.page.code_from.set(part.start);
-        let caret = caret.and_then(|at| at.checked_sub(part.start)).filter(|at| *at <= part.len());
         let least = if shown.all { 0 } else { self.widest(text) + self.px(16.0) };
-        let words = kit.typed(&text[part], caret, None).outside(vec![
+        let first = part.start;
+        let words = kit.typed_part(&text[part], first, caret).outside(vec![
             Modifier::WidthIn((width - gutter - self.px(8.0)).max(least), neue_kit::layout::INFINITY),
             Modifier::HeightIn(self.px(LINE), neue_kit::layout::INFINITY),
             Modifier::Named(CODE.into()),

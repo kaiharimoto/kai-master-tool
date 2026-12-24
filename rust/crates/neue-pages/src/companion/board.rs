@@ -4,6 +4,7 @@
 use neue_core::companion::session::{CompanionSession, Player, round_time};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Constraints, Modifier, Node};
+use neue_kit::text::Caret;
 use skia_safe::textlayout::TextAlign;
 
 use super::{Companion, Dialog, Field, Panel, at_least, dialog, dialogs, line, over, says, span};
@@ -210,7 +211,8 @@ pub(super) fn notes(kit: &Kit, companion: &Companion, session: &CompanionSession
         inside.push(kit.words("Write a note\u{2026}", false, true));
     }
     let typing = companion.field == Some(Field::Notes);
-    let text = kit.typed(&session.notes, typing.then_some(companion.caret), companion.composing.filter(|_| typing));
+    let text =
+        kit.typed(&session.notes, typing.then(|| Caret::at(companion.caret)), companion.composing.filter(|_| typing));
     inside.push(text.outside(vec![Modifier::Silent, Modifier::FillMaxWidth]));
     let field = Node::stack((Bias::START, Bias::START), inside)
         .with(Modifier::VerticalScrolled(px(30.0), companion.scrolls.notes))

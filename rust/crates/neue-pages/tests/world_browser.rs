@@ -857,3 +857,11 @@ fn a_document_is_set_with_its_quotes_its_numbers_and_its_code() {
         assert!(w.says(said), "{said}: {:?}", w.said());
     }
 }
+
+#[test]
+fn the_browser_s_lines_are_worked_as_every_field_is() {
+    let mut w = over(Form::Desk, (1366, 768), 1.0);
+    w.works_as_a_field(ADDRESS);
+    w.key("escape");
+    w.works_as_a_field(FILTER);
+}

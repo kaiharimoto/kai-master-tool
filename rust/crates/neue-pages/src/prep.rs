@@ -169,8 +169,13 @@ impl<K, V> Default for Memo<K, V> {
 }
 
 /// The document, and what is worked out from it.
+#[allow(clippy::struct_excessive_bools)] // Each a fact of the document or the page, read alone.
 pub struct Prep {
     doc: PrepDoc,
+    /// The document kept could not be read: nothing is written over it.
+    unread: bool,
+    /// The last write failed, and the person was told.
+    failed: bool,
     /// A typed change is still to be written, and whether the window was told since it was made.
     typed: bool,
     told: bool,
@@ -193,10 +198,13 @@ pub struct Prep {
 
 impl Held for Prep {
     fn make(app: &App) -> Self {
-        let read = app.library.as_ref().and_then(|library| prefs::prep(library).ok());
-        let doc = read.map_or_else(|| neue_core::kotlinx::constant("{}"), |read| read.value);
+        let read = app.library.as_ref().map(prefs::prep);
+        let unread = matches!(read, Some(Err(_)));
+        let doc = read.and_then(Result::ok).map_or_else(|| neue_core::kotlinx::constant("{}"), |read| read.value);
         Prep {
             doc,
+            unread,
+            failed: false,
             typed: false,
             told: false,
             tab: Tab::Plan,
@@ -251,8 +259,18 @@ impl Prep {
 
     fn write(&mut self, app: &mut App) {
         self.typed = false;
+        if self.unread {
+            app.note("Prep could not be read, so nothing is written over it. Open the app again to go on");
+            return;
+        }
         if let Some(Err(why)) = app.library.as_ref().map(|library| prefs::save_prep(library, &self.doc)) {
-            app.note(format!("Prep was not saved: {why:?}"));
+            // Said once, and still owed where only the disk refused it: the window tries again.
+            if !std::mem::replace(&mut self.failed, true) {
+                app.note(format!("Prep was not saved: {why}"));
+            }
+            (self.typed, self.told) = (matches!(why, prefs::SaveError::Sqlite(_)), false);
+        } else {
+            self.failed = false;
         }
     }
 

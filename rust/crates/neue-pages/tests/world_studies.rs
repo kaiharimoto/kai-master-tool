@@ -420,3 +420,14 @@ fn the_decks_a_study_may_be_about_are_in_order_and_a_form_begins_at_its_top() {
     pick(&mut w, "ratios");
     assert_eq!(w.hands.app.scrolls.get("scroll:world:study:form"), None);
 }
+
+#[test]
+fn an_argument_is_worked_as_every_field_is_on_one_line_and_on_several() {
+    let mut w = desk();
+    let names: Vec<String> = w.hands.page.presses().into_iter().map(|(press, _)| press.name.clone()).collect();
+    let fields: Vec<&String> = names.iter().filter(|name| name.starts_with("world:study:field:")).collect();
+    assert!(fields.len() > 1, "{names:?}");
+    for field in fields {
+        w.works_as_a_field(field);
+    }
+}
