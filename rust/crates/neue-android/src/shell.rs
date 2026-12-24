@@ -9,7 +9,8 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use android_activity::input::{
@@ -35,6 +36,7 @@ use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, start, updates};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
+use neue_store::start::Began;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
 
 /// A colour as the four bytes a pixel read back holds: red, green, blue and alpha.
@@ -194,6 +196,20 @@ pub fn run(app: &AndroidApp) {
         Ok(root) => say(START, &format!("data folder {}", root.describe())),
         Err(why) => say(START, &format!("data folder refused: {why}")),
     }
+    // What the Kotlin app left is kept before a byte of it is written, off this thread, which goes on answering the system. What
+    // cannot be kept is not opened: the window says why, and that nothing done in it is kept.
+    let mut waited = Waited::default();
+    let mut began = Began::AsEver;
+    let root = root.and_then(|root| {
+        began = kept_first(app, &root, &mut waited)?;
+        Ok(root)
+    });
+    if waited.gone {
+        return;
+    }
+    if let Err(why) = &root {
+        say(START, &format!("the data is not opened: {why}"));
+    }
     if let (Some(files), Ok(root)) = (&files, &root) {
         seed_if_asked(files, root);
     }
@@ -245,6 +261,7 @@ pub fn run(app: &AndroidApp) {
     host.app.zone = platform::zone_ahead;
     host.app.memory = Some(Arc::new(crashes::health));
     given(&mut host, root.as_ref());
+    backups::began(&mut host.app, &began);
     let asks = Asks::after(host.app.folder.as_ref());
     let mut shell = Shell {
         app: app.clone(),
@@ -272,6 +289,7 @@ pub fn run(app: &AndroidApp) {
     };
     // `GameActivity` hands on a pointer's place alone unless it is asked for more.
     app.enable_motion_axis(Axis::Vscroll);
+    shell.caught_up(&waited);
     while !shell.gone {
         let timeout = shell.next_look();
         app.poll_events(Some(timeout), |event| shell.event(event));
@@ -280,6 +298,60 @@ pub fn run(app: &AndroidApp) {
     neue_pages::present::holder::closing(&mut shell.host.app);
     neue_pages::sound::closing(&mut shell.host.app);
     say(LIFE, "android_main ends");
+}
+
+/// What the system said while the data was being kept, as it stood at the end.
+#[derive(Debug, Default)]
+struct Waited {
+    /// There is a window to draw in.
+    window: bool,
+    /// It has the focus.
+    focused: bool,
+    /// The activity is in sight.
+    in_sight: bool,
+    /// The activity is gone.
+    gone: bool,
+}
+
+/// The first start's work on a folder taken over ([`neue_store::start::begin`]), once in the life of a process: an activity made anew
+/// in one that runs finds the data open. The copy can take longer than Android lets an app say nothing, so it is made on a thread
+/// of its own, and what the system says meanwhile is heard here and kept in `waited`.
+fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Result<Began, String> {
+    static DONE: AtomicBool = AtomicBool::new(false);
+    if !root.taken() || DONE.swap(true, Ordering::SeqCst) {
+        return Ok(Began::AsEver);
+    }
+    let (tell, ended) = mpsc::channel();
+    let kept = root.clone();
+    let run = move || {
+        // The activity may be gone; the data is kept all the same.
+        let _ = tell.send(neue_store::start::begin(&kept, VERSION).map_err(|why| why.to_string()));
+        platform::wake();
+    };
+    std::thread::Builder::new().name("the first start".into()).spawn(run).map_err(|why| why.to_string())?;
+    loop {
+        match ended.try_recv() {
+            Ok(began) => {
+                say(START, &format!("the first start: {}", began.as_ref().map_or("stopped", |_| "done")));
+                return began;
+            }
+            Err(mpsc::TryRecvError::Disconnected) => return Err("the first start ended without a word".to_string()),
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+        app.poll_events(Some(IDLE), |event| {
+            let PollEvent::Main(main) = event else { return };
+            match main {
+                MainEvent::InitWindow { .. } => waited.window = true,
+                MainEvent::TerminateWindow { .. } => waited.window = false,
+                MainEvent::GainedFocus => waited.focused = true,
+                MainEvent::LostFocus => waited.focused = false,
+                MainEvent::Start => waited.in_sight = true,
+                MainEvent::Stop => waited.in_sight = false,
+                MainEvent::Destroy => waited.gone = true,
+                _ => {}
+            }
+        });
+    }
 }
 
 /// What the app is given to work with, and what it does as it opens (`NeueEffects`).
@@ -442,6 +514,19 @@ impl Shell {
             }
             MainEvent::LowMemory => say(LIFE, "memory is low"),
             _ => {}
+        }
+    }
+
+    /// What came before there was a shell to hear it ([`Waited`]).
+    fn caught_up(&mut self, waited: &Waited) {
+        if waited.in_sight {
+            neue_pages::present::takes::in_sight(&mut self.host.app);
+        }
+        if waited.focused {
+            self.host.set_focused(true);
+        }
+        if waited.window {
+            self.begin();
         }
     }
 

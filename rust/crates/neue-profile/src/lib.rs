@@ -604,6 +604,11 @@ fn android_roots(path: &Lexical) -> Vec<Lexical> {
     texts.iter().filter_map(|text| Lexical::read(Os::Linux, text).ok()).collect()
 }
 
+/// Whether `relative` is the Kotlin app's library or lies beside it under its name: its journals, and one set aside as damaged.
+fn is_the_librarys(relative: &str) -> bool {
+    relative.starts_with("kai_master_tool.db") && !relative.contains('/')
+}
+
 fn io(path: &Path, error: &io::Error) -> Refusal {
     Refusal::Io { path: path.display().to_string(), error: error.to_string() }
 }
@@ -895,6 +900,9 @@ pub struct DataRoot {
     identified: Vec<Known>,
     /// Whether it is the Kotlin app's folder, taken over ([`DataRoot::open_taken_at`]).
     taken: bool,
+    /// Where the Kotlin APK's library lies: Android gives an app's databases a folder of their own beside its files. None where it
+    /// lies in this one, as on every desk.
+    library: Option<Box<DataRoot>>,
 }
 
 /// A data folder of its own in the temporary folder ([`DataRoot::scratch`]), removed when dropped.
@@ -1059,7 +1067,7 @@ impl DataRoot {
             Err(error) => return Err(io(&marker, &error)),
         }
         close_to_others(&made_path);
-        Ok(Self { path: made_path, real: made, roots, identified: known, taken: false })
+        Ok(Self { path: made_path, real: made, roots, identified: known, taken: false, library: None })
     }
 
     /// A made-up folder of the Kotlin app's at `dir`, taken over as the switch will take the real one (`docs/rust/R8.md`):
@@ -1077,7 +1085,20 @@ impl DataRoot {
         }
         let known = identities(&roots);
         identified(&real, &known)?;
-        Ok(Self { path: PathBuf::from(real.text()), real, roots, identified: known, taken: true })
+        Ok(Self { path: PathBuf::from(real.text()), real, roots, identified: known, taken: true, library: None })
+    }
+
+    /// The same for a made-up APK's: `dir` is what the system gives an app, with its files in `files` and its library in `databases`
+    /// (`Context.getDatabasePath`), which is made where there is none.
+    #[cfg(feature = "testing")]
+    pub fn open_taken_apk_at(dir: &Path) -> Result<Self, Refusal> {
+        let databases = dir.join("databases");
+        match make_private(&databases) {
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(io(&databases, &error)),
+            _ => {}
+        }
+        let library = Box::new(Self::open_taken_at(&databases)?);
+        Ok(Self { library: Some(library), ..Self::open_taken_at(&dir.join("files"))? })
     }
 
     /// Whether this is the Kotlin app's folder, taken over, and not the preview's own.
@@ -1108,6 +1129,9 @@ impl DataRoot {
     ///
     /// Nothing is made. The answer is about this moment: a link put in the path after it is not seen.
     fn inside(&self, relative: &str) -> Result<PathBuf, Refusal> {
+        if let Some(library) = self.library.as_deref().filter(|_| is_the_librarys(relative)) {
+            return library.inside(relative);
+        }
         let outside = || Refusal::Outside { path: relative.to_string() };
         if relative.is_empty() || relative.contains('\\') || relative.contains('\0') {
             return Err(outside());
@@ -1292,12 +1316,16 @@ impl DataRoot {
     /// The names at the top of the folder: an error where the folder is not there, as when its drive went.
     pub fn list_top(&self) -> Result<Vec<String>, Refusal> {
         let entries = fs::read_dir(&self.path).map_err(|error| io(&self.path, &error))?;
-        entries
+        let mut names = entries
             .map(|entry| {
                 let entry = entry.map_err(|error| io(&self.path, &error))?;
                 Ok(entry.file_name().to_string_lossy().into_owned())
             })
-            .collect()
+            .collect::<Result<Vec<String>, Refusal>>()?;
+        if let Some(library) = &self.library {
+            names.extend(library.list_top()?.into_iter().filter(|name| is_the_librarys(name)));
+        }
+        Ok(names)
     }
 
     /// The names in a folder inside the folder, in no particular order.

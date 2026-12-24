@@ -398,3 +398,33 @@ fn a_library_a_write_was_cut_off_in_stands_and_is_opened_as_it_was() {
         assert!(!neue_store::stands(&to), "{part} bytes of it are down");
     }
 }
+
+/// Android keeps an app's library in a folder beside its files. Everything that asks for it by its name finds it there, one that is
+/// damaged is set aside there, and nothing of it is made among the files.
+#[test]
+fn the_apps_library_is_found_where_android_keeps_it() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let (files, databases) = (dir.path().join("files"), dir.path().join("databases"));
+    fs::create_dir_all(&files).expect("made");
+    fs::create_dir_all(&databases).expect("made");
+    drop(home(&files, "1.5.9", 2));
+    fs::rename(files.join(check::DATABASE), databases.join(check::DATABASE)).expect("moved");
+    let root = DataRoot::open_taken_apk_at(dir.path()).expect("its places");
+    let began = start::begin(&root, "2.0.0");
+    assert!(matches!(&began, Ok(Began::Kept(kept)) if kept.files == 2 && kept.held.decks.len() == 1), "{began:?}");
+    let library = neue_store::open(&root).expect("the library");
+    assert_eq!(decks::all(&library).expect("its decks").len(), 1);
+    drop(library);
+    fs::write(databases.join(check::DATABASE), b"no library at all, and long enough to be read as one".repeat(40))
+        .expect("spoilt");
+    assert!(neue_store::damaged(&root));
+    let aside = neue_store::set_aside(&root, "20261224-1500").expect("set aside");
+    assert!(databases.join(&aside).is_file() && root.list_top().expect("listed").contains(&aside), "{aside}");
+    assert!(
+        !fs::read_dir(&files)
+            .expect("listed")
+            .any(|entry| { entry.expect("one").file_name().to_string_lossy().starts_with(check::DATABASE) })
+    );
+    drop(neue_store::open(&root).expect("a new one"));
+    assert!(databases.join(check::DATABASE).is_file());
+}

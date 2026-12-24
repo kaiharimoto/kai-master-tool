@@ -153,6 +153,27 @@ pub(crate) const fn moment() {}
 #[cfg(test)]
 pub(crate) use ends::moment;
 
+/// Where the data lies: its folder, and its library, which Android keeps in another ([`DataRoot::file_path`] knows). In a kept copy
+/// the two lie together whatever the system.
+///
+/// [`DataRoot::file_path`]: neue_profile::DataRoot::file_path
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Home<'a> {
+    pub folder: &'a Path,
+    pub library: &'a Path,
+}
+
+impl Home<'_> {
+    /// The name `path` has in a copy.
+    fn name<'p>(&self, path: &'p Path) -> &'p Path {
+        let beside = path.parent() == self.library.parent();
+        match path.file_name().filter(|name| beside && name.to_string_lossy().starts_with(DATABASE)) {
+            Some(name) => Path::new(name),
+            None => path.strip_prefix(self.folder).unwrap_or(path),
+        }
+    }
+}
+
 /// The system's refusal of `path`, which is named from the data folder `within`: a whole path holds the person's name.
 fn refused(within: &Path, path: &Path, error: &io::Error) -> Stops {
     let name = path.strip_prefix(within).unwrap_or(path);
@@ -300,7 +321,7 @@ fn beside(path: &Path, suffix: &str) -> PathBuf {
 /// [`Stops`], with the data as it was.
 pub fn keep(folder: &Path, from: &str, wait: Duration) -> Result<Kept, Stops> {
     let hold = held(folder, wait)?;
-    keep_held(folder, from).map(|copy| Kept { copy, hold })
+    keep_held(Home { folder, library: &folder.join(DATABASE) }, from).map(|copy| Kept { copy, hold })
 }
 
 /// `folder` held, when it is not the Kotlin app's own and has a database.
@@ -313,7 +334,8 @@ fn held(folder: &Path, wait: Duration) -> Result<Hold, Stops> {
 }
 
 /// [`keep`] for whoever holds the folder already: a second hold let go of would let go of the first on Linux and the Mac.
-pub(crate) fn keep_held(folder: &Path, from: &str) -> Result<Copied, Stops> {
+pub(crate) fn keep_held(home: Home<'_>, from: &str) -> Result<Copied, Stops> {
+    let folder = home.folder;
     let said = |error: io::Error| Stops::Io(error.to_string());
     if !plain(from) {
         return Err(Stops::Io("the version that wrote the data has no plain name".to_string()));
@@ -324,7 +346,7 @@ pub(crate) fn keep_held(folder: &Path, from: &str) -> Result<Copied, Stops> {
         fs::remove_dir_all(&part).map_err(said)?;
         moment();
     }
-    let made = make(folder, &part).and_then(|counts| Ok((read(&part.join(DATABASE))?, counts)));
+    let made = make(home, &part).and_then(|counts| Ok((read(&part.join(DATABASE))?, counts)));
     moment();
     let made = made.and_then(|((version, everything), (files, links))| {
         let mut place = format!("{KEPT}{from}");
@@ -397,12 +419,12 @@ fn same_files(one: &Path, other: &Path) -> Result<bool, Stops> {
 
 /// The database of `folder`, what lies beside it and its files copied into the new folder `into`, and each read back: how many
 /// files, and how many links were left.
-pub(crate) fn make(folder: &Path, into: &Path) -> Result<(usize, usize), Stops> {
-    let from = folder.join(DATABASE);
+pub(crate) fn make(home: Home<'_>, into: &Path) -> Result<(usize, usize), Stops> {
+    let (folder, from) = (home.folder, home.library);
     let (files, links) = listed(folder)?;
     let sources: Vec<(PathBuf, PathBuf)> = std::iter::once("")
         .chain(BESIDE)
-        .map(|suffix| (beside(&from, suffix), beside(&into.join(DATABASE), suffix)))
+        .map(|suffix| (beside(from, suffix), beside(&into.join(DATABASE), suffix)))
         .filter(|(source, _)| source.exists())
         .chain(files.iter().map(|file| (folder.join(file), into.join(FILES).join(file))))
         .collect();
@@ -442,7 +464,7 @@ pub struct Back {
 /// [`Stops`]. [`Stops::Nothing`] and [`Stops::Damaged`] are of the kept copy, and nothing was changed then.
 pub fn put_back(folder: &Path, place: &str, wait: Duration) -> Result<Back, Stops> {
     let _hold = held_or_empty(folder, wait)?;
-    put_back_held(folder, place)
+    put_back_held(Home { folder, library: &folder.join(DATABASE) }, place)
 }
 
 /// [`held`] for a folder whose database may be gone: that is when somebody wants it back.
@@ -455,7 +477,8 @@ fn held_or_empty(folder: &Path, wait: Duration) -> Result<Hold, Stops> {
 }
 
 /// [`put_back`] for whoever holds the folder already. Every stop but [`Stops::Midway`] leaves everything as it was.
-pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
+pub(crate) fn put_back_held(home: Home<'_>, place: &str) -> Result<Back, Stops> {
+    let folder = home.folder;
     let kept = folder.join(place);
     let there = |path: &Path| path.try_exists().map_err(|error| refused(folder, path, &error));
     if !place.strip_prefix(KEPT).is_some_and(plain) || !there(&kept.join(DATABASE))? {
@@ -481,7 +504,7 @@ pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
         }
     }
     // The database after them: until then the decks are the ones that were here.
-    let database = folder.join(DATABASE);
+    let database = home.library.to_path_buf();
     let lies_beside = ["-journal", "-wal", "-shm"].map(|suffix| beside(&database, suffix));
     let as_kept = there(&database)?
         && !lies_beside.iter().any(|path| path.exists())
@@ -502,7 +525,7 @@ pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
 
     // Everything that will be written over is safe, and all that takes its place is on the disk, before the first does: a full
     // disk or a power cut is met with nothing changed.
-    let aside = if stood.is_empty() { None } else { Some(set_aside(folder, &stood)?) };
+    let aside = if stood.is_empty() { None } else { Some(set_aside(home, &stood)?) };
     let new: Vec<_> = puts.iter().map(|(from, to)| (from.clone(), beside(to, ".putting"))).collect();
     let ready = all(folder, &new)
         .and_then(|()| new.iter().zip(&puts).try_for_each(|((_, new), (_, to))| paused(folder, to, new)))
@@ -519,7 +542,7 @@ pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
     for path in out.iter().rev() {
         if let Err(error) = fs::remove_file(path) {
             let why = refused(folder, path, &error);
-            let undone = undo(folder, aside.as_deref(), &[], &stood);
+            let undone = undo(home, aside.as_deref(), &[], &stood);
             clear();
             return Err(if undone.is_ok() { why } else { Stops::Midway(why.to_string()) });
         }
@@ -538,7 +561,7 @@ pub(crate) fn put_back_held(folder: &Path, place: &str) -> Result<Back, Stops> {
         };
         if let Err(error) = put() {
             let why = refused(folder, to, &error);
-            let undone = undo(folder, aside.as_deref(), &puts[..=done], &stood);
+            let undone = undo(home, aside.as_deref(), &puts[..=done], &stood);
             clear();
             return Err(match (undone, why) {
                 (Err(_), Stops::Io(why)) => Stops::Midway(why),
@@ -574,7 +597,8 @@ fn paused(folder: &Path, to: &Path, new: &Path) -> Result<(), Stops> {
 }
 
 /// The files `stood` of `folder` copied under [`REPLACED`], on the disk: where.
-fn set_aside(folder: &Path, stood: &[PathBuf]) -> Result<String, Stops> {
+fn set_aside(home: Home<'_>, stood: &[PathBuf]) -> Result<String, Stops> {
+    let folder = home.folder;
     let mut name = REPLACED.to_string();
     let mut next = 2;
     while folder.join(&name).exists() {
@@ -587,7 +611,7 @@ fn set_aside(folder: &Path, stood: &[PathBuf]) -> Result<String, Stops> {
         fs::remove_dir_all(&part).map_err(said)?;
         moment();
     }
-    let inside = |path: &PathBuf| part.join(path.strip_prefix(folder).unwrap_or(path));
+    let inside = |path: &PathBuf| part.join(home.name(path));
     let copies: Vec<_> = stood.iter().map(|path| (path.clone(), inside(path))).collect();
     let moved = all(folder, &copies)
         .and_then(|()| settled(copies.iter().map(|(_, to)| to)).map_err(said))
@@ -600,7 +624,8 @@ fn set_aside(folder: &Path, stood: &[PathBuf]) -> Result<String, Stops> {
 
 /// What `puts` put in its place taken out again, and what `stood` there brought back from `aside`; what was agreed always, since it
 /// was taken out first.
-fn undo(folder: &Path, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood: &[PathBuf]) -> io::Result<()> {
+fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood: &[PathBuf]) -> io::Result<()> {
+    let folder = home.folder;
     let is_database = |path: &Path| path.to_string_lossy().contains(DATABASE);
     for (_, to) in puts.iter().filter(|(_, to)| !stood.contains(to)) {
         if to.is_file() {
@@ -613,7 +638,7 @@ fn undo(folder: &Path, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood: 
     };
     let Some(aside) = aside else { return Ok(()) };
     for path in stood.iter().filter(touched) {
-        let from = folder.join(aside).join(path.strip_prefix(folder).unwrap_or(path));
+        let from = folder.join(aside).join(home.name(path));
         if path.is_file() && same(&from, path)? {
             continue;
         }
