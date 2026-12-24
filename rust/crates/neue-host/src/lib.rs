@@ -682,8 +682,17 @@ impl Host {
     /// How the screen may turn (`MainActivity.applyOrientation`): lying down on Present and while a show stands, whose slides are
     /// 16:9, else as [`Host::chosen_way`] has it.
     pub fn orientation(&self) -> ScreenOrientation {
+        self.way(self.lies_down())
+    }
+
+    /// What asks the screen to turn: the stored choice, and whether what is on it lies down whatever was chosen.
+    pub fn turn_asked(&self) -> (Option<String>, bool) {
+        (self.app.builder.prefs.orientation.clone(), self.lies_down())
+    }
+
+    fn lies_down(&self) -> bool {
         let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
-        self.way(self.companion.is_none() && (self.shell.page() == PageId::Present || shows))
+        self.companion.is_none() && (self.shell.page() == PageId::Present || shows)
     }
 
     /// `NeueState.orientation`: what the settings say, else the form's own way.

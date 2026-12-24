@@ -1329,6 +1329,30 @@ mod tests {
         assert_eq!(held, 4, "nor is one held by the box that drew it");
     }
 
+    /// So do the originals' decodes, the most of what is held, and the one card shown alone once it is shown no more.
+    #[test]
+    fn the_originals_are_let_go_of_when_the_system_wants_memory() {
+        let mut faces = Faces::new();
+        for card in 1..=20 {
+            faces.frame();
+            faces.put_sharp(card, 200, Some(picture()));
+        }
+        faces.put_whole(3, picture());
+        let here = |faces: &Faces| (1..=20).filter(|card| faces.has_sharp(*card)).collect::<Vec<_>>();
+        faces.let_go(true);
+        assert_eq!(here(&faces), (11..=20).collect::<Vec<_>>(), "half, the longest unseen first");
+        assert!(faces.has_whole(3));
+        // The card shown alone is drawn, and stays.
+        faces.decoded(Slot::Shown, 3, 40);
+        faces.settle();
+        faces.let_go(false);
+        assert_eq!(here(&faces), [19, 20], "this frame's and the one's before");
+        assert!(faces.has_whole(3));
+        faces.settle();
+        faces.let_go(false);
+        assert!(!faces.has_whole(3));
+    }
+
     #[test]
     fn a_large_picture_of_the_persons_own_is_held_no_wider_than_an_original() {
         use super::{Image, ORIGINAL_WIDTH, held};

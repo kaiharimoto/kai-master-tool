@@ -374,7 +374,21 @@ fn a_phone_nobody_looks_at_asks_nothing_and_a_desk_goes_on() {
     sync::looked_at(phone.app(), true);
     phone.rest();
     assert_eq!(phone.names(), ["Lantern Parade", "Second"], "looked at again");
-    assert!(sync::wait(phone.app()).is_some());
+    // What came in owes a send of its own. That gone, only the next look is left to wake for.
+    later(2_000);
+    sync::follow(phone.app());
+    phone.rest();
+    let next = sync::wait(phone.app()).expect("it looks again by itself");
+    assert!(next > Duration::from_secs(100) && next <= Duration::from_mins(3), "{next:?}");
+    desk.window.keep("d3", "Third", &[2], None);
+    sync::follow(desk.app());
+    later(2_000);
+    sync::follow(desk.app());
+    desk.rest();
+    later(180_000);
+    sync::follow(phone.app());
+    phone.rest();
+    assert_eq!(phone.names(), ["Lantern Parade", "Second", "Third"], "with nobody asking");
 }
 
 #[test]

@@ -33,10 +33,17 @@ shot 50-killed-answered
 
 # 20e. Killed a moment after a card was added: it is in the deck when the app opens again. The panel put away first, which on a phone
 # stands over the pool.
-if [ -n "$(centre ai:box)" ]; then
-  adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_I
+put_ai_away() {
+  [ -n "$(centre ai:box)" ] || return 0
+  # Over a phone's page it is what stands on top, which Back puts away and the page's keys do not reach.
+  case "$(form_now)" in
+    phone*) adb shell input keyevent KEYCODE_BACK ;;
+    *) adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_I ;;
+  esac
   sleep 2
-fi
+  if [ -n "$(centre ai:box)" ]; then fail "Ai's panel does not go away: what follows is under it"; else pass "Ai's panel put away"; fi
+}
+put_ai_away
 row=$(addable | awk '{ print $1 }')
 if [ -z "$row" ]; then
   fail "no pool card in view can be added before the kill (layout: $(layout | cut -c1-200))"
@@ -110,11 +117,12 @@ if [ -n "${x:-}" ] && [ -n "${wide:-}" ]; then
   n=$(count NeueFrame)
   dpi_now=$(adb shell wm density | tr -d '\r' | sed -n 's/^Physical density: //p')
   adb shell wm size "$((dpi_now * 2))x$((dpi_now * 2))"
-  cexpect "$n" NeueFrame 'drawn: ' 15 "drawn in a window of 320 dp each way"
+  cexpect "$n" NeueFrame "drawn: $((dpi_now * 2))x" 15 "drawn in a window of 320 dp each way"
   sleep 2
   shot 54-small
   adb shell wm size reset
-  sleep 3
+  sleep 5
+  if [ "$(form_now)" = "$want_form" ]; then pass "its size given back, it is a $want_form again"; else fail "its size given back, it is laid out as $(form_now), where the screen is $want_form"; fi
 else
   fail "no card to hold while the window changes (layout: $(layout | cut -c1-200))"
 fi
@@ -166,6 +174,7 @@ if wait_named ai:speak 15; then
 else
   note "- no way to speak on this image's panel, so nothing asks for the microphone"
 fi
+put_ai_away
 if alive; then pass "still running with nothing allowed"; else fail "the app is gone with nothing allowed"; fi
 for one in CAMERA RECORD_AUDIO; do
   adb shell pm clear-permission-flags "$pkg" "android.permission.$one" user-set user-fixed > /dev/null 2>&1

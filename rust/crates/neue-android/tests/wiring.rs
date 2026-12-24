@@ -109,3 +109,14 @@ fn the_activity_is_made_again_for_nothing_kotlin_s_is_not() {
     assert!(kotlin.len() > 10, "{kotlin:?}");
     assert_eq!(ours, kotlin);
 }
+
+/// What waits is heard before the time that went by is acted on: two taps 231 ms apart, both waiting behind a slow frame, opened the
+/// card for the first of them on the emulator's phone.
+#[test]
+fn fingers_are_heard_before_the_clock() {
+    let shell = shell();
+    let turn = shell.split("while !shell.gone {").nth(1).expect("its loop");
+    let at = |line: &str| turn.find(line).unwrap_or_else(|| panic!("{line}"));
+    let heard = at("app.poll_events(Some(Duration::ZERO), |event| shell.event(event)); shell.after_events();");
+    assert!(heard < at("shell.next_look()"));
+}

@@ -138,3 +138,15 @@ and `NeueActivity.feel` its words for Android's. Nothing on a desk. Held by `tes
 allows 300. `double_tap` in `walk.sh` reads the gap off the app's own log and tries again, three times at most. Ai's greeting over a
 soft keyboard was squeezed as Kotlin's is, and scrolls now ([B793](../bugs/B793.md)); the studio's `course-phone` has Kotlin's cut line, so
 that one paragraph of it is set aside.
+
+**The first run of `walk-life.sh`** (51671513976, on f2d8caadc). At rest both devices drew nothing for a minute, and out of sight took no
+time of the processor; the tablet kept the card added with no room left. What was red:
+
+- *The app's.* Two taps 231 ms apart that waited behind a slow frame opened the card for the first alone: the loop looked at the clock
+  before it heard what waited. It hears first now (`shell.rs`, held by `tests/wiring.rs`).
+- *The walk's.* An activity made again seeded the scene once more over the deck it had saved, as the launch's order is handed on with it:
+  only the first obeys. Ai's panel on a phone is put away by Back, as in Kotlin, and all that followed was done under it.
+- Found on the way, by reviewer C's question of a soft keyboard: **a dialog was made as tall as the keyboard leaves and put in the middle
+  of the whole window**, its actions under the keys. It stands in the middle of what is left, as `NuDialog`'s (`tests/reshaped.rs`).
+- *The app's, in the pictures alone.* A tablet's window made narrow for a moment asked the screen to stand upright, was boxed in for it, and
+  stayed so. The screen is asked to turn as the choice or the page changes, as in Kotlin (`turns.rs`); what is left is [B794](../bugs/B794.md).

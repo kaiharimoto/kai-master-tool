@@ -48,7 +48,7 @@ use crate::asks::{self, Asks, what};
 use crate::buttons::{self, Buttons};
 use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
-use crate::handed::{self, Screen, Short};
+use crate::handed::{self, Screen};
 use crate::log::{
     self, AI, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
     say_walk,
@@ -56,6 +56,7 @@ use crate::log::{
 use crate::panics::Provoked;
 use crate::reader::{self, Reader};
 use crate::remote::Follows;
+use crate::turns::Turns;
 use crate::work::{System, Work};
 use crate::{crashes, keys, platform, remote_keys, spoken, takes, text, voice, ways};
 
@@ -169,6 +170,7 @@ struct Shell {
     held: (String, (usize, usize)),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
+    turns: Turns,
     tilting: &'static str,
     /// `TalkBack`, while it is on.
     reader: Reader,
@@ -260,6 +262,7 @@ pub fn run(app: &AndroidApp) {
         typing: None,
         held: (String::new(), (0, 0)),
         screen: None,
+        turns: Turns::default(),
         tilting: "off",
         reader: Reader::default(),
         keyboard: -1,
@@ -272,6 +275,13 @@ pub fn run(app: &AndroidApp) {
     app.enable_motion_axis(Axis::Vscroll);
     shell.caught_up(&waited);
     while !shell.gone {
+        // What waits is heard before the time that went by is acted on: after a slow frame the second tap of a double-tap is here
+        // already, and a tick first would open the card for the first alone.
+        app.poll_events(Some(Duration::ZERO), |event| shell.event(event));
+        shell.after_events();
+        if shell.gone {
+            break;
+        }
         let timeout = shell.next_look();
         app.poll_events(Some(timeout), |event| shell.event(event));
         shell.after_events();
@@ -1084,8 +1094,11 @@ impl Shell {
         if self.target.is_some() && self.host.window().is_some() {
             let (look, _) = self.host.app.look();
             let look = self.host.companion.as_ref().map_or(look, |open| open.look(look));
-            let screen =
-                Screen { way: self.host.orientation(), paper: look == Look::Light, on: self.host.keeps_screen_on() };
+            let screen = Screen {
+                way: self.turns.way(self.host.turn_asked(), self.host.orientation()),
+                paper: look == Look::Light,
+                on: self.host.keeps_screen_on(),
+            };
             if self.screen != Some(screen) {
                 self.screen = Some(screen);
                 say(SCREEN, &format!("asked for: {}", screen.words()));
@@ -1178,7 +1191,7 @@ impl Shell {
         let Some(short) = handed::take_short() else { return };
         let resident = || neue_host::health::Memory::read_proc().resident.unwrap_or_default();
         let before = resident();
-        self.host.short_of_memory(short == Short::Some);
+        self.host.short_of_memory(short == crate::short::Short::Some);
         // The context is current while there is a surface; without one it holds nothing by now ([`Gl::end`]).
         if let (Some(gl), Some(_)) = (self.gl.as_mut(), self.target.as_ref()) {
             gl.skia.free_gpu_resources();

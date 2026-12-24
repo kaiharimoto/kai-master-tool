@@ -275,7 +275,8 @@ public final class NeueActivity extends GameActivity {
         });
         takePicture = registerForActivityResult(new ActivityResultContracts.TakePicture(), taken -> off(() -> photographed(taken)));
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        if (getIntent() != null && getIntent().getBooleanExtra("neue.seed", false) && debuggable()) {
+        // An activity made again has the first one's intent still, and a deck saved since: the scene is put there once.
+        if (savedInstanceState == null && getIntent() != null && getIntent().getBooleanExtra("neue.seed", false) && debuggable()) {
             seedScene();
         }
         super.onCreate(savedInstanceState);

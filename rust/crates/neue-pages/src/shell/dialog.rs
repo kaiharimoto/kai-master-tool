@@ -293,7 +293,11 @@ pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width,
         }
     };
     let over = over.is(is(app, dialog));
-    Node::stack((across, Bias::CENTER), vec![over])
+    // It is in the middle of its room, which a soft keyboard ends, and the veil is over all of the window (`imePadding`).
+    let room = Node::stack((across, Bias::CENTER), vec![over])
+        .with(Modifier::FillMaxWidth)
+        .outside(vec![Modifier::Height(height)]);
+    Node::stack((Bias::START, Bias::START), vec![room])
         .with(Modifier::FillMaxSize)
         .outside(vec![Modifier::Ground(Ground::Veil(kit.colors.veil)), Modifier::Press(Press::new(VEIL))])
 }

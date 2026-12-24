@@ -16,6 +16,8 @@
 //! - [`panics`]: what a debug build's walk can provoke.
 //! - [`remote`]: this phone as a remote of the person's desk, joined to the window's settings.
 //! - `remote_keys`: the phone's two keys for the remote, in Android's Keystore.
+//! - [`short`]: what Android wants back when it is short of memory.
+//! - [`turns`]: when the screen is asked to turn.
 //! - [`work`]: Ai at work while the app is out of sight.
 //! - [`whose`]: who asked for the file being chosen, kept while Android's picker stands over the app.
 //! - `shell`, `gl`, `log`, `asks`, `handed`, `crashes`, `fetch`, `reader` and `platform` are Android's alone: the activity's events,
@@ -35,9 +37,11 @@ pub mod lean;
 pub mod limits;
 pub mod panics;
 pub mod remote;
+pub mod short;
 pub mod spoken;
 pub mod takes;
 pub mod text;
+pub mod turns;
 pub mod voice;
 pub mod whose;
 pub mod work;

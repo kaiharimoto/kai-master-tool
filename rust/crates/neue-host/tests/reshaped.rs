@@ -15,6 +15,9 @@ use neue_pages::qr_dialog::QrDialog;
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
 
+/// What the dialog that stands over the pages is called: nothing else in the scene is.
+const TITLE: &str = "Paper lamps for turning";
+
 /// The windows one after another, in dp: a phone, turned, halved upright and lying down; a tablet, halved, a third of it, a small
 /// window over others; a phone that folds, shut and open; and back.
 const SHAPES: [(u32, u32); 13] = [
@@ -41,7 +44,12 @@ fn open(root: &DataRoot) -> Host {
 }
 
 /// As `neue-android`'s shell measures it.
-fn shaped(host: &mut Host, (width, height): (u32, u32)) {
+fn shaped(host: &mut Host, shape: (u32, u32)) {
+    shaped_over(host, shape, 0);
+}
+
+/// The same with a soft keyboard `ime` dp tall over its foot, which may be taller than a small window.
+fn shaped_over(host: &mut Host, (width, height): (u32, u32), ime: i32) {
     const DENSITY: f32 = 2.0;
     let form = Form::of(width as f32, height as f32, true);
     if form != host.app.builder.form {
@@ -49,6 +57,7 @@ fn shaped(host: &mut Host, (width, height): (u32, u32)) {
         host.invalidate();
     }
     host.set_window(width * 2, height * 2, DENSITY);
+    host.set_ime(ime * 2);
     host.lay_out().expect("a page");
     let mut canvas = skia_safe::surfaces::raster_n32_premul((64, 64)).expect("a canvas");
     host.paint(canvas.canvas());
@@ -64,7 +73,7 @@ fn seeded() -> (tempfile::TempDir, DataRoot) {
 }
 
 #[test]
-fn every_page_is_laid_out_in_every_window_with_a_dialog_open_and_without() {
+fn every_page_is_laid_out_in_every_window_with_a_dialog_and_a_keyboard_and_without() {
     let (_dir, root) = seeded();
     for page in PageId::ALL {
         let mut host = open(&root);
@@ -73,11 +82,17 @@ fn every_page_is_laid_out_in_every_window_with_a_dialog_open_and_without() {
         for dialog in [false, true] {
             if dialog {
                 let document = YdkDocument { deck: host.app.builder.deck.clone(), ..YdkDocument::default() };
-                host.app.open_dialog(QrDialog::of("Lamps", &document, &[]).expect("its codes"));
+                host.app.open_dialog(QrDialog::of(TITLE, &document, &[]).expect("its codes"));
             }
-            for shape in SHAPES {
-                shaped(&mut host, shape);
-                assert_eq!(host.app.dialog_open(), dialog, "{page:?} {shape:?}");
+            for (shape, ime) in SHAPES.into_iter().flat_map(|shape| [0, 340].map(|ime| (shape, ime))) {
+                shaped_over(&mut host, shape, ime);
+                assert_eq!(host.app.dialog_open(), dialog, "{page:?} {shape:?} {ime}");
+                // However much of a small window the keyboard takes, a dialog has room for its head over it.
+                let laid = host.laid().expect("a page");
+                let mut said = laid.placed.readings().into_iter().filter(|r| r.value.contains(TITLE));
+                let over = (shape.1 as i32 - ime).max(96) as f32 * 2.0;
+                let seen = said.any(|r| r.exact[1] >= 0.0 && r.exact[1] < over && r.exact[3] > r.exact[1]);
+                assert_eq!(seen, dialog, "{page:?} {shape:?} {ime}");
             }
         }
     }
@@ -125,5 +140,20 @@ fn a_card_in_the_hand_as_the_window_changes_is_never_lost() {
                 assert_eq!(*now, deck, "{next:?}: taken away by the system, it goes back");
             }
         }
+    }
+}
+
+/// `NuDialog`'s `imePadding`: a dialog stands in the middle of what a soft keyboard leaves, its actions over the keys.
+#[test]
+fn a_dialog_and_its_actions_stand_over_a_soft_keyboard() {
+    let (_dir, root) = seeded();
+    for (shape, ime) in [((411, 890), 360), ((890, 411), 213), ((1280, 800), 418)] {
+        let mut host = open(&root);
+        shaped(&mut host, shape);
+        let document = YdkDocument { deck: host.app.builder.deck.clone(), ..YdkDocument::default() };
+        host.app.open_dialog(QrDialog::of(TITLE, &document, &[]).expect("its codes"));
+        shaped_over(&mut host, shape, ime);
+        let foot = host.laid().expect("a page").placed.whole("qr:done").expect("its action")[3];
+        assert!(foot <= (shape.1 as i32 - ime) as f32 * 2.0, "{shape:?}: {foot}");
     }
 }
