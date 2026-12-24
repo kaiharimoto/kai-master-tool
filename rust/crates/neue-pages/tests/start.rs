@@ -577,6 +577,34 @@ fn the_lounges_passcode_is_kept_from_its_step_and_no_other_way() {
 }
 
 #[test]
+fn next_keeps_the_passcode_typed_and_stays_with_the_reason_where_it_cannot() {
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Lounge, StartStep::Look], 0);
+    window.settled();
+    window.click(PASS);
+    window.typed("lantern");
+    window.click("start:next");
+    let short = "At least 8 characters: it stands between the internet and this computer";
+    assert!(window.says(short) && window.says("1 of 2") && done(&window).is_empty(), "{:?}", window.said());
+    window.click(PASS);
+    window.typed("fish");
+    assert!(!window.says(short));
+    window.click("start:next");
+    assert!(window.says("2 of 2") && done(&window) == ["lounge"]);
+    until(&mut window, "the passcode", |window| center::has_passcode(&window.hands.app));
+    // The last step's Done is the same, and with nothing typed there is nothing to stay for.
+    let mut window = desk();
+    start::show(&mut window.hands.app, vec![StartStep::Lounge], 0);
+    window.settled();
+    window.click(PASS);
+    window.typed("short");
+    window.click("start:next");
+    assert!(window.says(short) && start::open(&window.hands.app));
+    window.click("start:skip");
+    assert!(!start::open(&window.hands.app) && !center::has_passcode(&window.hands.app));
+}
+
+#[test]
 fn the_lounge_is_put_off_with_nothing_kept() {
     let mut window = desk();
     start::show(&mut window.hands.app, vec![StartStep::Lounge, StartStep::Seminar], 0);

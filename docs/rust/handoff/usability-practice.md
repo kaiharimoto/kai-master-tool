@@ -106,6 +106,10 @@ the others do.
   test of the setup on a phone failed one run in six, by when the camera's name came; it waits and scrolls now.
 - **The walk of the whole setup** and what is proposed from it, none of it built: `docs/usability/setup.md` on the branch `usability/practice`.
 
+- **B756** (a passcode typed and lost by Next): mended in both, a commit each. Next and Done keep it as "Keep this passcode" does, and stay with the reason.
+  Kotlin `start/StartScreen.kt` `PasscodeStep`, `StartPasscodeTest` (two of its three fail without the mend); Rust `start.rs`, `tests/start.rs`.
+- **The walk of somebody from another tool:** `docs/usability/other-tools.md` on the branch `usability/practice`, with B870 to B874.
+
 ## For kai: a card dropped in the Spell & Trap row
 
 - **What Kotlin does** (`DuelDrop.kt`, 99 to 119; Rust the same): any card dragged from the hand onto a Spell & Trap zone is activated

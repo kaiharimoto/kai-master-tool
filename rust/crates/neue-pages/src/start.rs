@@ -716,6 +716,8 @@ impl Dialog for Setup {
                     self.at = self.at.saturating_sub(1);
                     self.meets(app);
                 }
+                // A passcode typed is kept by Next as by its own word, and never let go of unsaid (B756).
+                NEXT if self.lounge.typed(app) && !self.lounge.keeps(app) => {}
                 SKIP | NEXT | NEXT_TOO | TYPES => return self.next(app),
                 AI_ON => {
                     let then = self.next(app);
