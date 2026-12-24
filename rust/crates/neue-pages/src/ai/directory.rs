@@ -242,7 +242,7 @@ pub(super) struct Tool {
 /// What Ai's panel can do, by its section.
 pub(super) fn tools(app: &App, ai: &AiState) -> Vec<Tool> {
     let configured = app.settings().ai.connection().is_some();
-    let (desk, running, name) = (!app.android, ai.running(), &app.settings().ai.name);
+    let (desk, running, name) = (!app.android, ai.running(), app.assistant());
     let tool = |name: &str, section, detail: &str, aliases| Tool {
         name: name.to_string(),
         section,
@@ -599,7 +599,7 @@ impl Drawing<'_> {
             vec![does("Open conversation", OPEN, busy, primary), does("Delete", DELETE, on && busy, opens)]
         };
         parts.push(Node::row(0, Bias::CENTER, row));
-        let name = &app.settings().ai.name;
+        let name = app.assistant();
         let turn = |i: usize| {
             let (by, words) = &reading.turns[i];
             Node::column(0, Bias::START, vec![kit.label(by.unwrap_or(name), true), kit.words(words, false, false)])

@@ -297,7 +297,7 @@ impl Living {
         } else {
             let words = format!(
                 "No session has scored this deck yet: each Fine Tuning session ends with {}'s confidence, and it shows here.",
-                app.settings().ai.name
+                app.assistant()
             );
             parts.push(kit.words(&words, false, true));
         }
@@ -343,7 +343,7 @@ impl Living {
         match row {
             Row::Top => Living::top(kit, app, text),
             Row::Empty => {
-                let name = &app.settings().ai.name;
+                let name = app.assistant();
                 let words = match self.of {
                     Of::Deck { .. } => format!(
                         "The guide is empty. Teach {name} the deck, let it study it, or have it learn it from first principles."
@@ -397,12 +397,12 @@ impl Dialog for Living {
     fn title(&self, app: &App) -> String {
         match &self.of {
             Of::Deck { name, .. } => format!("How {name} plays"),
-            Of::Person => format!("What {} knows about you", app.settings().ai.name),
+            Of::Person => format!("What {} knows about you", app.assistant()),
         }
     }
 
     fn describes(&self, app: &App) -> Option<String> {
-        let name = &app.settings().ai.name;
+        let name = app.assistant();
         if self.of == Of::Person {
             return Some(format!(
                 "Your profile: in front of {name} in every conversation, and built on each time it learns about you."
@@ -467,7 +467,7 @@ impl Dialog for Living {
         let edit = does("Edit in the brain", EDIT, opens, None);
         if self.of == Of::Person {
             let ai = &app.settings().ai;
-            let why = ai.connection().is_none().then(|| format!("Set up {} first", ai.name));
+            let why = ai.connection().is_none().then(|| format!("Set up {} first", app.assistant()));
             let more = ActionStyle { opens: true, ..primary };
             return vec![edit, does("Learn more about me", LEARN, more, why.as_deref())];
         }

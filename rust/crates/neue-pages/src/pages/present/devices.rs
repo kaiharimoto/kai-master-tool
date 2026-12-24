@@ -4,17 +4,18 @@
 use std::rc::Rc;
 
 use neue_core::present::record::{encoder_pick, take_paths};
+use neue_core::present::themes;
 use neue_core::stored::generated::RecordPrefs;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 
 use super::asked::{self, Asked, Asks, Foot, Kept};
-use super::form::{Choice, Form, Hold, Voice};
+use super::form::{ASKED, Choice, Form, Hold, Sheet, Voice};
 use crate::present::holder::Presentations;
 use crate::present::paint::looks;
 use crate::present::takes::{self, Devices, Takes};
-use crate::shell::{After, App};
+use crate::shell::{After, App, Drawn};
 
 const CANNOT: &str = "Recording is not on this device";
 const STILL: &str = "A take still records the slides and your voice.";
@@ -105,7 +106,7 @@ fn heard(kit: &Kit, app: &App, _: i32) -> Node {
     Node::row(kit.px(8.0), Bias::CENTER, vec![figure, kit.words(words, false, true)])
 }
 
-fn cameras(form: &mut Form, own: &Devices, app: &App) -> Vec<Hold> {
+fn cameras(form: &mut Form, own: &Devices, (app, preview): (&App, bool)) -> Vec<Hold> {
     let names = match &own.cameras {
         None => return vec![quiet("Looking for cameras\u{2026}")],
         Some(Err(why)) => return vec![quiet(format!("{why}. {STILL}"))],
@@ -114,7 +115,11 @@ fn cameras(form: &mut Form, own: &Devices, app: &App) -> Vec<Hold> {
     };
     let record = &app.settings().record;
     let options = named(names, record.camera.as_ref(), |record, name| record.camera = Some(name));
-    let mut holds = vec![form.menu("Camera", options), Hold::Drawn(Rc::new(seen))];
+    let mut holds = vec![form.menu("Camera", options)];
+    if !preview {
+        return holds;
+    }
+    holds.push(Hold::Drawn(Rc::new(seen)));
     if app.android {
         holds.push(quiet(ANDROID));
     } else if encoder_pick::os_of(std::env::consts::OS) == encoder_pick::MAC {
@@ -123,7 +128,7 @@ fn cameras(form: &mut Form, own: &Devices, app: &App) -> Vec<Hold> {
     holds
 }
 
-fn microphones(form: &mut Form, own: &Devices, app: &App) -> Vec<Hold> {
+fn microphones(form: &mut Form, own: &Devices, (app, preview): (&App, bool)) -> Vec<Hold> {
     let record = &app.settings().record;
     let mut holds = vec![form.toggle("Microphone", !record.muted, |app, on| put(app, |record| record.muted = !on))];
     if record.muted {
@@ -135,10 +140,72 @@ fn microphones(form: &mut Form, own: &Devices, app: &App) -> Vec<Hold> {
         Some([]) => holds.push(quiet("No microphone was found: takes record without sound.")),
         Some(names) => {
             let options = named(names, record.microphone.as_ref(), |record, name| record.microphone = Some(name));
-            holds.extend([form.menu("Microphone", options), Hold::Drawn(Rc::new(heard))]);
+            holds.push(form.menu("Microphone", options));
+            if preview {
+                holds.push(Hold::Drawn(Rc::new(heard)));
+            }
         }
     }
     holds
+}
+
+/// `RecordDevices`: every choice there is; `preview` opens the camera and the microphone to be seen and heard.
+fn devices(app: &App, preview: bool) -> Form {
+    let mut form = Form::default();
+    let takes = app.held::<Takes>().filter(|takes| takes.can());
+    let Some(own) = takes.and_then(|takes| takes.devices.as_ref()) else {
+        form.alone(vec![quiet(CANNOT)]);
+        return form;
+    };
+    let holds = cameras(&mut form, own, (app, preview));
+    form.part("Camera", None, holds);
+    let holds = microphones(&mut form, own, (app, preview));
+    form.part("Microphone", None, holds);
+    let record = &app.settings().record;
+    let say = |n: i32| if n == 0 { "None".to_string() } else { format!("{n} seconds") };
+    let options = numbers(&[0, 3, 5], take_paths::count_in(record), say, |record, n| record.countdown = n);
+    let holds = vec![form.one(options), quiet("Before a take begins.")];
+    form.part("Count-in", None, holds);
+    let options = numbers(&[30, 60], take_paths::render_fps(record), |n| n.to_string(), |record, n| record.fps = n);
+    let holds = vec![form.one(options), quiet(FRAMES)];
+    form.part("Frames a second", None, holds);
+    let name = "Your camera while presenting";
+    let live = form.toggle(name, record.live_camera, |app, on| put(app, |record| record.live_camera = on));
+    form.part(name, None, vec![live, quiet("Shown in its zone, recording or not.")]);
+    form
+}
+
+/// The first setup's camera step: the same choices with nothing opened, and what was chosen kept as the person's.
+pub struct Step {
+    _devices: Rc<()>,
+}
+
+impl Step {
+    /// The devices looked for, for as long as the step stands.
+    pub fn new(app: &mut App) -> Self {
+        Step { _devices: takes::name_devices(app) }
+    }
+
+    /// Its choices, `width` pixels wide.
+    pub fn draw(kit: &Kit, app: &App, width: i32) -> Node {
+        let theme = themes::of(themes::NEUE);
+        Sheet { kit, app, theme: &theme, writing: None, width, asked: Some(0) }.draw(&devices(app, false))
+    }
+
+    /// One of them pressed. Whether it was.
+    pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
+        name.starts_with(ASKED) && devices(app, false).chose(app, drawn, (name, &themes::of(themes::NEUE)))
+    }
+
+    /// `These are the ones`.
+    pub fn keeps(app: &mut App) {
+        put(app, |record| record.chosen = true);
+    }
+}
+
+/// Whether a take can be recorded on this device (`Capture.canRecord`).
+pub fn can(app: &App) -> bool {
+    app.held::<Takes>().is_some_and(Takes::can)
 }
 
 impl Asks for Setup {
@@ -160,28 +227,7 @@ impl Asks for Setup {
     }
 
     fn form(&self, _: &Kept<Self>, app: &App) -> Form {
-        let mut form = Form::default();
-        let takes = app.held::<Takes>().filter(|takes| takes.can());
-        let Some(own) = takes.and_then(|takes| takes.devices.as_ref()) else {
-            form.alone(vec![quiet(CANNOT)]);
-            return form;
-        };
-        let holds = cameras(&mut form, own, app);
-        form.part("Camera", None, holds);
-        let holds = microphones(&mut form, own, app);
-        form.part("Microphone", None, holds);
-        let record = &app.settings().record;
-        let say = |n: i32| if n == 0 { "None".to_string() } else { format!("{n} seconds") };
-        let options = numbers(&[0, 3, 5], take_paths::count_in(record), say, |record, n| record.countdown = n);
-        let holds = vec![form.one(options), quiet("Before a take begins.")];
-        form.part("Count-in", None, holds);
-        let options = numbers(&[30, 60], take_paths::render_fps(record), |n| n.to_string(), |record, n| record.fps = n);
-        let holds = vec![form.one(options), quiet(FRAMES)];
-        form.part("Frames a second", None, holds);
-        let name = "Your camera while presenting";
-        let live = form.toggle(name, record.live_camera, |app, on| put(app, |record| record.live_camera = on));
-        form.part(name, None, vec![live, quiet("Shown in its zone, recording or not.")]);
-        form
+        devices(app, true)
     }
 
     fn foot(&self, _: &App) -> Vec<Foot<Self>> {

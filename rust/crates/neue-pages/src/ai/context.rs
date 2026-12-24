@@ -176,7 +176,7 @@ fn memories(app: &App) -> Vec<(&'static str, MemoryKind, String)> {
 
 impl Dialog for Context {
     fn title(&self, app: &App) -> String {
-        format!("{}'s context", app.settings().ai.name)
+        format!("{}'s context", app.assistant())
     }
 
     fn describes(&self, app: &App) -> Option<String> {
@@ -184,7 +184,7 @@ impl Dialog for Context {
             "What {} reads each time it answers: its instructions, the rules, what it remembers, its tools and this \
              conversation. The model reads only so much at once; past most of it, the start of the conversation is \
              summarised.",
-            app.settings().ai.name
+            app.assistant()
         ))
     }
 
@@ -198,7 +198,7 @@ impl Dialog for Context {
         let mut parts = vec![Self::used(kit, app, ai, s), Self::fills(kit, app, s)];
         let mut done = Vec::new();
         if s.summarized > 0 {
-            let name = &app.settings().ai.name;
+            let name = app.assistant();
             done.push(format!(
                 "The first {} messages are summarised. {name} can still recall their words.",
                 s.summarized

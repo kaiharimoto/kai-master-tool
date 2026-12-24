@@ -65,6 +65,8 @@ pub struct Crew {
     last: i32,
     /// The time they were last drawn at.
     drawn: i64,
+    /// The one beside the tool Ai runs now.
+    pub(crate) at_work: Option<i32>,
 }
 
 impl Held for Crew {

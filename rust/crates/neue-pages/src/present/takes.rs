@@ -184,6 +184,8 @@ pub struct Devices {
     /// What was last drawn of them.
     drawn: (u64, Option<i32>),
     held: Weak<()>,
+    /// Only their names are asked for: neither is opened to be seen or heard.
+    names: bool,
 }
 
 /// What there is to choose from.
@@ -740,6 +742,15 @@ impl Takes {
 
 /// The devices to be chosen from, looked for: they are, until what this gives is let go of.
 pub fn choose_devices(app: &mut App) -> Rc<()> {
+    look_for_devices(app, false)
+}
+
+/// The same with neither opened: what there is, by name (`RecordDevices(preview = false)`).
+pub fn name_devices(app: &mut App) -> Rc<()> {
+    look_for_devices(app, true)
+}
+
+fn look_for_devices(app: &mut App, names: bool) -> Rc<()> {
     let token = Rc::new(());
     app.with(|takes: &mut Takes, app| {
         let mut lists = Vec::new();
@@ -752,7 +763,7 @@ pub fn choose_devices(app: &mut App) -> Rc<()> {
                 tell.say(Listed::Microphones(microphones.microphones()));
             }));
         }
-        takes.devices = Some(Devices { held: Rc::downgrade(&token), lists, ..Devices::default() });
+        takes.devices = Some(Devices { held: Rc::downgrade(&token), lists, names, ..Devices::default() });
     });
     token
 }
@@ -772,6 +783,10 @@ fn follow_devices(takes: &mut Takes, app: &App) -> bool {
         return true;
     }
     let listed = own.listed();
+    if own.names {
+        takes.devices = Some(own);
+        return listed;
+    }
     let prefs = &app.settings().record;
     let some = matches!(&own.cameras, Some(Ok(names)) if !names.is_empty());
     let camera = Wish::of(prefs.camera.as_ref(), some);

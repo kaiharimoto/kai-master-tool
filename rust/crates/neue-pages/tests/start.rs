@@ -3,12 +3,16 @@
 
 mod common;
 
+use std::sync::Arc;
+
+use common::takes::MadeUp;
 use common::window::Window;
 use neue_core::start::start_steps::StartStep;
 use neue_core::stored::generated::NeueTheme;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
+use neue_pages::present::takes::recorded_with;
 use neue_pages::shell::PageId;
 use neue_pages::start;
 
@@ -20,6 +24,7 @@ const WELCOME: &str = "Welcome to Neue Master Tool";
 fn sized(form: Form, size: (i32, i32), density: f32) -> Window {
     let mut window = Window::bare(form, size, density);
     window.hands.app.version = "0.4.0".into();
+    recorded_with(&mut window.hands.app, Arc::new(MadeUp::default()));
     window.hands.app.take_unsaved();
     window
 }
@@ -95,7 +100,8 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
         window.is_set(&[("lq", &format!("{at} of 11")), ("T", title)]);
         assert!(!window.says("Welcome.") && window.has("start:back") && window.has("start:skip"));
         let absent = window.says("Not in this version yet. The app you have now has it.");
-        assert_eq!(absent, at > 4, "{title}");
+        let here = ["Meet Ai", "Ai's own computer", "Record deck profiles with your camera"].contains(&title);
+        assert_eq!(absent, at > 4 && !here, "{title}");
         window.is_set(&[
             ("l", &format!("{:02}", at - 1)),
             ("t", ALL[at - 2]),
@@ -104,7 +110,11 @@ fn someone_new_hears_of_everything_in_order_and_marks_only_what_is_here() {
         ]);
     }
     assert!(window.says("Done") && !window.says("Next"));
-    assert_eq!(done(&window), ["look", "play", "decks", "sync"], "one that is not here is offered when it comes");
+    assert_eq!(
+        done(&window),
+        ["look", "play", "decks", "sync", "ai", "world", "record"],
+        "one that is not here is offered when it comes"
+    );
     let wakes = window.hands.shell.wakes(&window.hands.app, window.hands.clock + 60_000);
     assert_eq!(wakes, None, "nothing of it asks for a frame");
     window.click("start:next");
@@ -121,14 +131,17 @@ fn someone_updating_hears_only_of_what_came_since() {
     let mut window = desk();
     window.hands.app.update_settings(|s| s.start.seen = "0.3.9".into());
     offered(&mut window, false);
-    assert_eq!(listed(&window), ["Every device"], "sync came with 0.4.0");
-    window.click("start:skip");
-    assert_eq!((done(&window), seen(&window).as_str()), (vec!["sync".to_string()], "0.4.0"));
+    assert_eq!(listed(&window), ["Every device", "Ai", "Ai World", "Camera"], "what came with 0.4.0");
+    for _ in 0..4 {
+        window.click("start:skip");
+    }
+    let four = ["sync", "ai", "world", "record"].map(str::to_string);
+    assert_eq!((done(&window), seen(&window).as_str()), (four.to_vec(), "0.4.0"));
     // With nothing new since, the version is simply seen.
     let mut window = desk();
     window.hands.app.update_settings(|s| {
         s.start.seen = "0.3.9".into();
-        s.start.done.push("sync".into());
+        s.start.done = ["sync", "ai", "world", "record"].map(String::from).to_vec();
     });
     window.hands.app.take_unsaved();
     offered(&mut window, false);
@@ -144,6 +157,7 @@ fn someone_updating_hears_only_of_what_came_since() {
     // Settings that were never opened by a version, over decks: not someone new, so only the steps that are here.
     let mut window = Window::over(Form::Desk, (1920, 1080), 1.0, PageId::Format);
     window.hands.app.version = "0.4.0".into();
+    window.hands.app.update_settings(|s| s.ai.enabled = false);
     offered(&mut window, false);
     assert_eq!(listed(&window), ["What you play", "Every device"], "the look is for someone new, and there are decks");
     assert!(window.says("New since you last opened it \u{b7} 0.4.0") && window.says("To set up"));

@@ -105,7 +105,7 @@ fn controls(kit: &Kit, app: &App, studies: &Studies, course: &Course, studying: 
     let sitting = studies.exam.running;
     let more = studies.more(course);
     let ai = &app.settings().ai;
-    let set_up = ai.connection().is_none().then(|| format!("Set up {} first", ai.name));
+    let set_up = ai.connection().is_none().then(|| format!("Set up {} first", app.assistant()));
     let sat = sitting.then(|| SITTING.to_string());
     let plain = ActionStyle::default();
     let mut out = Vec::new();

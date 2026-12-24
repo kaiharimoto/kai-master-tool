@@ -9,7 +9,7 @@ mod canvas;
 mod cards;
 mod colour;
 mod console;
-mod devices;
+pub(crate) mod devices;
 mod editor;
 mod export;
 mod form;

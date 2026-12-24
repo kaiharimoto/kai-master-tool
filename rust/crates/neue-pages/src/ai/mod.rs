@@ -11,6 +11,7 @@ pub mod crew;
 pub mod demo;
 mod directory;
 pub mod eval_pictures;
+pub mod face;
 mod feedback;
 pub mod hands;
 pub mod lab;

@@ -13,7 +13,7 @@ use super::app::App;
 use super::page::{Bar, Claim, Page, PageId, Room};
 use super::palette::keys;
 use super::{FULL, MORE, PLACE, UPDATE, WORK};
-use crate::ai::hands;
+use crate::ai::{face, hands};
 use crate::operator;
 
 /// The window's widths, in dp, under which the bar says less (`narrow`), and stands closer (`tight`).
@@ -122,32 +122,12 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
         .with(Modifier::Padding(px(margin), 0, px(margin), 0))
 }
 
-/// Ai's place in the bar (`AiBadge`), this many dp square: its face there is drawn by another (R7.8e).
+/// How high the assistant's face stands in the bar, in dp (`AiBadge`).
 const BADGE: f32 = 32.0;
 const BADGE_PHONE: f32 = 40.0;
 
 fn badge(kit: &Kit, app: &App, size: f32) -> Node {
-    let (name, open) = (&app.settings().ai.name, hands::open(app));
-    let tip = if open {
-        format!("Close {name}")
-    } else if app.settings().ai.connection().is_none() {
-        format!("Set up {name}: connect it to a model")
-    } else {
-        format!("{name}: your assistant. Right-click or hold to look into what it knows")
-    };
-    let press = Press::new(hands::BADGE)
-        .caption(if open { "Close" } else { "Open" })
-        .tip(&tip, keys(DeskAction::AiPanel).as_deref());
-    // As much smaller than its box as leaves two all round, and no larger than the bar's own face.
-    let inside = kit.px((size - 4.0).min(36.0));
-    let face = Node::space()
-        .with(Modifier::Width(inside))
-        .with(Modifier::Height(inside))
-        .with(Modifier::Describes(format!("{name}, idle")));
-    Node::stack((Bias::CENTER, Bias::CENTER), vec![face])
-        .with(Modifier::Width(kit.px(size)))
-        .with(Modifier::Height(kit.px(size)))
-        .pressing(press)
+    face::badge(kit, app, face::At::Bar, size, hands::BADGE)
 }
 
 /// How the newer version is offered: the one action in medium, and it asks first.

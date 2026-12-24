@@ -115,7 +115,7 @@ impl Brain {
 
     /// It in `size` pixels.
     pub fn draw(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
-        let name = &app.settings().ai.name;
+        let name = app.assistant();
         let said = |words: &str| kit.words(words, false, true).with(Modifier::HeightIn(height, INFINITY));
         let items = match &self.items {
             None => return said("Reading\u{2026}"),

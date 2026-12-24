@@ -35,7 +35,7 @@ impl Dialog for Voice {
         Some(format!(
             "Speak to {} and your words are written out here, on this computer \u{2014} nothing you say is sent anywhere until \
              you send the words. That needs a speech model, downloaded once ({} MB).",
-            app.settings().ai.name,
+            app.assistant(),
             chosen(app).2
         ))
     }
@@ -53,7 +53,7 @@ impl Dialog for Voice {
         let from = format!(
             "It comes from whisper.cpp's own repository and is checked before it is used. You can change it any time in {}'s \
              quick settings.",
-            app.settings().ai.name
+            app.assistant()
         );
         let parts = vec![
             labelled(kit, "Speech model", vec![row, kit.words(about, false, false)]),

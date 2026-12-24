@@ -10,6 +10,7 @@ mod format;
 mod prep;
 pub(crate) mod present;
 mod settings;
+pub(crate) use present::devices;
 pub(crate) use settings::SyncStep;
 mod shootout;
 mod siding;

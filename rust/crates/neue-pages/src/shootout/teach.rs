@@ -234,7 +234,7 @@ impl Shootouts {
     }
 
     fn sit_exam(&mut self, app: &App) {
-        let what = format!("{}'s exam", app.settings().ai.name);
+        let what = format!("{}'s exam", app.assistant());
         self.end();
         self.teach.set = None;
         let why = judge_problem(app).unwrap_or_else(|| not_here(&what));
@@ -257,7 +257,7 @@ impl Shootouts {
 
     /// The four steps read afresh from the hands kept (`readProgress`).
     pub(super) fn read_progress(&mut self, app: &App) {
-        let name = app.settings().ai.name.clone();
+        let name = app.assistant().to_string();
         self.ask(Box::new(move |t| {
             let read = teach_steps::of(t.bench, t.kept(), &name);
             super::then(move |s, _| s.teach.progress = Some(read))
