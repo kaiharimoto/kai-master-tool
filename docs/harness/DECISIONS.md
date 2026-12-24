@@ -775,3 +775,13 @@ decisions are at the top of each section, each with its date (UTC).
   browser build, which are CI's. The batch goes on as the other sessions' base first, and to CI once Android's lint is mended.
 - **The failed walk of 51502680801 was the walk's own fault, mended since.** It ran at `d37d78bae`, before `c3fe6234f` taught the walk to
   put away the card a phone's tap opens.
+- **The patch 1.3.3 waits once more, for a limit and not for a fault** (24 December, 05:50 UTC). The Kotlin job of 51511103324 was cut off
+  at 30 minutes a second time, and this time every step in it had said BUILD SUCCESSFUL: it was handing its reference over. So the
+  patch's branch gets the hour too, in one line of `rust.yml` and nothing else (`97d985462`), and runs again whole as 51520370250. Its
+  `app/` is still `b555d87a5`'s, which build-app and the emulator passed.
+- **Android's lint is asked before a base is pushed.** 32d569900 failed it (`asks.rs`, a merge's arm that could not be reached), and
+  every branch that had merged it failed with it; `05e6acf8c` mends it. This machine may use the SDK now (kai's yes of 04:22 UTC).
+- **B328 stays as Kotlin has it until the rewrite is done**: Guide design and Key tagline drop what is written in them on Esc.
+- **A mend of Kotlin's own is read by somebody who did not write it, too.** Five of the duel's for the patch after 1.3.3 go to the
+  session that built the study's browser; the phone remote's three small ones were read by the security session.
+
