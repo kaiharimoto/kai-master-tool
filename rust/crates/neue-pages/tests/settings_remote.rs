@@ -446,7 +446,8 @@ fn found(window: &mut Window) {
 /// that wake may come as the next pairing waits.
 fn answered(window: &mut Window) {
     let until = Instant::now() + Duration::from_secs(10);
-    while says(window, "Pairing") {
+    // A window drawn between the desk's answer and its telling shows the desk already, and no more "Pairing".
+    while !says(window, "Paired.") {
         assert!(Instant::now() < until, "nobody answered");
         if window.hands.app.waker.take() {
             window.hands.dispatch(Input::Tick);
