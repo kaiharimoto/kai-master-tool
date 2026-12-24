@@ -42,8 +42,8 @@ pub(super) struct Surf {
     listing: bool,
     /// The first tab the strip shows.
     pub first: Cell<i32>,
-    /// The tab under the pointer, and since when.
-    pub hot: Option<(String, i64)>,
+    /// The tab under the pointer, and when its page is to be shown.
+    pub hot: Option<(String, Option<i64>)>,
     /// The files read for their pages.
     pub texts: pages::Texts,
     /// The page in view: its tab and its address.

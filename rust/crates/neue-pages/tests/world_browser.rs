@@ -404,6 +404,16 @@ fn a_pointer_that_rests_on_a_tab_shows_its_page_until_it_leaves() {
     w.point(w.at(&own));
     w.settled();
     assert!(!w.has(&peek));
+    // Moved over the tab the while, it comes all the same, however late the clock is looked at.
+    w.point(w.at(&other));
+    std::thread::sleep(Duration::from_millis(460));
+    let (x, y) = w.at(&other);
+    w.point((x + 1.0, y));
+    w.hands.wait(20);
+    w.settled();
+    assert!(w.has(&peek));
+    w.point(w.at(&own));
+    w.settled();
     // With the right button, or held by a finger, it is shown at once; tapped, that tab is the one in view.
     w.right_click(&other);
     w.settled();

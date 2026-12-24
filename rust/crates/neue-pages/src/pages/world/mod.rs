@@ -625,7 +625,7 @@ impl World {
         changed |= was.div_euclid(step) != now.div_euclid(step);
         changed |= w.runs().is_some_and(|(_, since)| (was - since).div_euclid(100) != (now - since).div_euclid(100));
         changed |= w.desk.switching.as_ref().is_some_and(|s| crossed(s.since + STRIP_AFTER_MS));
-        changed |= self.rests(w, crossed);
+        changed |= self.rests(w);
         let avatar = &w.desk.avatar;
         changed |= avatar_status::expires(avatar.outcome.as_ref(), avatar.outcome_at).is_some_and(crossed);
         changed |= w.desk.avatar.tick(time, now);
@@ -1113,7 +1113,7 @@ impl Page for World {
             w.desk.wakes(),
             w.apps.wakes(self.seen),
             w.types_at(),
-            self.peeks_at(w).filter(|at| *at > self.seen),
+            self.peeks_at(),
             ends,
         ];
         let wall = wall.into_iter().flatten().min().map(|at| at + ahead);

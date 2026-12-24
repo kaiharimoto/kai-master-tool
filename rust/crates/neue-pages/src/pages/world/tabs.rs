@@ -331,21 +331,22 @@ impl World {
         if w.browser.peek == was {
             w.browser.peek = None;
         }
-        self.surf.hot = over.map(|id| (id, w.now()));
+        self.surf.hot = over.map(|id| (id, Some(w.now() + PEEK_AFTER)));
         true
     }
 
-    /// When the tab under the pointer has been rested on for long enough, while its page is not shown.
-    pub(super) fn peeks_at(&self, w: &Worlds) -> Option<i64> {
-        let (id, since) = self.surf.hot.as_ref()?;
-        (w.browser.peek.as_ref() != Some(id)).then_some(since + PEEK_AFTER)
+    /// When the tab under the pointer has been rested on for long enough: none once its page was shown for it.
+    pub(super) fn peeks_at(&self) -> Option<i64> {
+        self.surf.hot.as_ref().and_then(|(_, at)| *at)
     }
 
-    /// Its page shown once it was. Whether it is now.
-    pub(super) fn rests(&self, w: &mut Worlds, crossed: impl Fn(i64) -> bool) -> bool {
-        let rested = self.peeks_at(w).is_some_and(crossed);
+    /// Its page shown once it was, and once alone. Whether it is now.
+    pub(super) fn rests(&mut self, w: &mut Worlds) -> bool {
+        let now = w.now();
+        let Some((id, at)) = self.surf.hot.as_mut() else { return false };
+        let rested = at.take_if(|at| *at <= now).is_some();
         if rested {
-            w.browser.peek = self.surf.hot.as_ref().map(|(id, _)| id.clone());
+            w.browser.peek = Some(id.clone());
         }
         rested
     }
