@@ -3,7 +3,7 @@
 //! of [`all`]; nothing else in the window changes.
 
 mod board;
-mod builder;
+pub(crate) mod builder;
 mod decks;
 pub mod duel;
 mod effects;
@@ -12,6 +12,7 @@ mod mapper;
 mod prep;
 mod settings;
 mod sheet;
+pub(crate) use settings::SyncStep;
 mod shootout;
 mod siding;
 mod unported;
