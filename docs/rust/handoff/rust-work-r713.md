@@ -76,9 +76,8 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 - **Every screen is drawn and pressed**, over made-up data, and each start says it is not here yet. `neue-pages/src/ai/`:
   `tune` (Fine Tuning's and Learn About You's launchers, the courses of a deleted deck), `demo`, `eval_pictures`, `ablation`,
   `course/` (`studies`, `strip`, `monitor`, `replays`), `crew/` (`start`, `route`), `swarm/` (`start`, `journal`,
-  `campaigns`), `feedback`, `lab/` (`pick`), `seminar/` (`list`, `start`) and `remote/` (`panel`, `swarm`, which session
-  `rust-work/r67b-apps` has from here on). In Settings: `pages/settings/{swarm,lab,seminar}.rs`.
-- **Held by**: `tests/ai_{tune,demo,course,crew,swarm,ablation,lab,seminar,remote}.rs`, `eval_pictures`, and Kotlin's studio
+  `campaigns`), `feedback`, `lab/` (`pick`), and `seminar/` (`list`, `start`). In Settings: `pages/settings/{swarm,lab,seminar}.rs`.
+- **Held by**: `tests/ai_{tune,demo,course,crew,swarm,ablation,lab,seminar}.rs`, `eval_pictures`, and Kotlin's studio
   pictures in `fixtures/ui/ai/` (`ai_shots`; `StudioTalk.kt`'s `open` and `files`, `tools/rust/ai_talks.py`).
   `SwarmDialogTest` and `StudyMonitorTest` are held in `ai_swarm` and `ai_course`; `EvalPicturesTest` ran in Kotlin and
   the pictures of both were compared by the pixel. `SwarmOnPathTest` and `SwarmOffTest` are of the campaigns that run: R6.7d's.
@@ -93,13 +92,20 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   (`ai/stored.rs`); a replay that could not be read says so, where Kotlin reads it for good; the journal shows what is held
   whatever its age and counts what it leaves out; every button of a list is named by what it acts on, never by its
   place. A seminar's sound whose text is gone is not swept here: only the person's press deletes one.
-- **Not done**: no small mistakes planted over these files yet; `Studies` reads every course in the frame that first draws the
-  panel; an entry the monitor cuts at 6,000 characters does not say so; a phone's Groups tab beside Ai (`phoneAiGroups`);
+- **Not done**: no small mistakes planted over these files yet; an entry the monitor cuts at 6,000 characters does not say so, as Kotlin's
+  does not; a phone's Groups tab beside Ai (`phoneAiGroups`);
   the demo's pictures are not held, since core's scenes name real cards; the faces and Chessy (R7.8e) are not called yet.
 - **The lead's batch of `f0505c472` is taken in.** Decided in the merge: Kotlin's answers of the evaluation, the outside and
   Anthropic's wire are the lead's; the app closing no longer saves the builder's deck, as the lead's test has it; a new deck and
   an import go through `unsaved`; a card of an answer is `Slot::Answered`; the window's own caret writes in Ai's fields and
   dialogs too (`hands::edits`, each dialog's `edits`); the desktop of the World has a name a reader says. Android's half
   (`asks.rs`, `NeueActivity.java`: the clipboard's words are number 17) was joined by hand and is not built here.
+- **The lead's `bab2efbeb` and `05e6acf8c`, and reviewer A's `4efa99c31`, are taken in.** The phone's view of the desk is the base's (`neue-pages/src/remote/`), whose
+  controls are named by the print of what they act on; this branch's own is out, and was last at `43788d7cc`
+  (`neue-pages/src/ai/remote/`, `tests/ai_remote.rs`). Its Kotlin pictures stay (`fixtures/ui/ai/desk*`), held by nothing yet:
+  they are for `rust-work/r67b-apps` to hold its page to. `Fonts::reaching` is `widened`. Android's folder chooser is ask 18.
+  A card's picture and a pasted one have the limit a scanned one has; a backup has the device's. Android's Rust passes clippy with
+  no SDK (a compiler that writes empty objects); its Java is read, not built. The World's desktop has a name a screen reader says
+  that Kotlin's has not, which `common/compare.rs` allows.
 - **Android's SDK**: this session agreed to its licence, which was kai's to do. It is not used any more, so pictures of
   Kotlin's studio and Android's clippy are asked of CI.

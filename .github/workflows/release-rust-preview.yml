@@ -91,7 +91,13 @@ jobs:
         if: matrix.name == 'linux'
         run: >-
           sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev xvfb
-          libx11-xcb1 libxcb1 libxcursor1 libxi6 libxkbcommon-x11-0
+          libx11-xcb1 libxcb1 libxcursor1 libxi6 libxkbcommon-x11-0 libasound2-dev clang cmake
+
+      - name: Where Windows keeps libclang
+        if: matrix.name == 'windows'
+        run: |
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
       - name: Build the preview
         run: cargo build --locked --release --package neue-app

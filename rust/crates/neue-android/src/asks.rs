@@ -20,6 +20,7 @@ use neue_pages::menus::{Ask, From};
 use neue_pages::{sync, webs};
 use neue_profile::DataRoot;
 
+use crate::limits;
 use crate::log::{ASK, say};
 use crate::platform;
 use crate::remote;
@@ -77,6 +78,8 @@ pub mod outcome {
     pub const NOT_FOUND: i32 = 3;
     /// It failed, said why in the words.
     pub const FAILED: i32 = 4;
+    /// The file is larger than its kind may be ([`crate::limits`]).
+    pub const TOO_LARGE: i32 = 5;
 }
 
 /// What Java said, waiting for the app's thread.
@@ -230,7 +233,10 @@ impl Asks {
         let answers = std::mem::take(&mut *lock(&ANSWERS));
         let changed = !answers.is_empty();
         for answer in answers {
-            self.take(app, host, answer);
+            match answer {
+                Answer::Ended { ask, outcome: outcome::TOO_LARGE, .. } => self.too_large(host, ask),
+                other => self.take(app, host, other),
+            }
         }
         changed
     }
@@ -249,7 +255,22 @@ impl Asks {
         Some(said).filter(|said| !said.is_empty())
     }
 
-    /// Codes read for the builder or a web: a deck may be several, taken in as they come.
+    /// A file larger than its kind may be. Whoever handed it over, the person chose it, and is told.
+    fn too_large(&mut self, host: &mut Host, from: i32) {
+        let picture = matches!(from, what::SCAN_PICTURE | what::PICTURE | what::PASTE);
+        if from == what::SCAN_PICTURE {
+            self.reading = None;
+        }
+        // A card's picture was asked for by no deck's import, so what one waits for stays.
+        if !matches!(from, what::HANDED | what::PICTURE | what::PASTE) {
+            self.whose.taken(host.app.folder.as_ref());
+        }
+        say(ASK, &format!("{}: too large", source(from)));
+        host.app.note(limits::refused(picture));
+        host.invalidate();
+    }
+
+    /// Codes read by the camera or out of a picture: the deck they make once every part of it is there.
     fn codes(&mut self, app: &AndroidApp, host: &mut Host, from: i32, texts: &[String]) {
         say(ASK, &format!("codes: {} read from the {}", texts.len(), source(from)));
         let reading = self.reading.get_or_insert_with(Reading::default);
@@ -258,6 +279,7 @@ impl Asks {
             if let Whose::Web(into) = self.whose.taken(host.app.folder.as_ref()) {
                 say(ASK, "codes: a whole deck's code, for a web");
                 webs::code(&mut host.app, &into, &whole);
+                host.invalidate();
                 return;
             }
             let said = imports::scanned(&mut host.app, &whole);

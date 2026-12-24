@@ -10,6 +10,7 @@ use neue_profile::DataRoot;
 
 use super::monitor::Monitor;
 use crate::shell::{App, Held};
+use crate::work::{Came, Work};
 
 /// What a course stopped by the person says (`STOPPED`).
 const STOPPED: &str = "Stopped.";
@@ -54,16 +55,19 @@ pub struct Studies {
     courses: Vec<Course>,
     /// The sittings of each deck a course is for.
     sittings: Vec<(String, Vec<ExamRun>)>,
+    /// The first reading of them, on a thread of its own: a course's file may be megabytes.
+    reading: Option<Work<Kept>>,
 }
+
+/// The courses and the sittings of their exams, as the files have them.
+type Kept = (Vec<Course>, Vec<(String, Vec<ExamRun>)>);
 
 impl Held for Studies {
     fn make(app: &App) -> Self {
-        let mut studies = Studies::default();
-        if let Some(root) = &app.folder {
-            studies.read(root);
-        }
-        studies.reopen();
-        studies
+        let read = |root: DataRoot| {
+            Work::begin("the courses kept", app.waker.clone(), move |_, tell| tell.say(kept(&root))).ok()
+        };
+        Studies { reading: app.folder.clone().and_then(read), ..Studies::default() }
     }
 }
 
@@ -78,6 +82,17 @@ fn courses(root: &DataRoot) -> Vec<Course> {
     let mut all: Vec<Course> = folders.into_iter().filter_map(named).collect();
     all.sort_by_key(|course| std::cmp::Reverse(course.updated_at));
     all
+}
+
+/// Every course kept, and what was sat of their exams.
+fn kept(root: &DataRoot) -> Kept {
+    let courses = courses(root);
+    let mut decks: Vec<&str> = courses.iter().map(|course| course.deck_id.as_str()).collect();
+    decks.sort_unstable();
+    decks.dedup();
+    let sat = |deck: &str| author_exam::read(words(root, &author_exam::path(deck)).as_deref());
+    let sittings = decks.into_iter().map(|deck| (deck.to_string(), sat(deck))).collect();
+    (courses, sittings)
 }
 
 /// Whether a chapter or a replay has been read.
@@ -127,16 +142,39 @@ fn more_to_study(course: &Course) -> String {
 impl Studies {
     /// The courses and their exams as the files have them now.
     pub fn read(&mut self, root: &DataRoot) {
-        self.courses = courses(root);
-        let mut decks: Vec<&str> = self.courses.iter().map(|course| course.deck_id.as_str()).collect();
-        decks.sort_unstable();
-        decks.dedup();
-        let sat = |deck: &str| author_exam::read(words(root, &author_exam::path(deck)).as_deref());
-        self.sittings = decks.into_iter().map(|deck| (deck.to_string(), sat(deck))).collect();
+        // One still being read is older than this.
+        self.reading = None;
+        (self.courses, self.sittings) = kept(root);
         let id = self.current.as_ref().map(|course| course.id.clone());
         if let Some(now) = id.and_then(|id| self.courses.iter().find(|course| course.id == id)) {
             self.current = Some(now.clone());
         }
+    }
+
+    /// What the first reading found, once it has: the course to go on with is then on screen. Whether anything came.
+    pub fn hear(app: &mut App) -> bool {
+        if app.held::<Studies>().is_none_or(|studies| studies.reading.is_none()) {
+            return false;
+        }
+        app.with(|studies: &mut Studies, _| match studies.reading.as_ref().and_then(Work::next) {
+            Some(Came::Found(found)) => {
+                (studies.courses, studies.sittings) = found;
+                studies.reading = None;
+                studies.reopen();
+                true
+            }
+            Some(Came::Died(_)) => {
+                studies.reading = None;
+                studies.problem = Some("The courses could not be read.".to_string());
+                true
+            }
+            Some(Came::Over) | None => false,
+        })
+    }
+
+    /// Whether the files are still being read for the first time.
+    pub fn being_read(&self) -> bool {
+        self.reading.is_some()
     }
 
     /// Every course kept, the newest first.
