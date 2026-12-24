@@ -61,7 +61,7 @@ internal class AiPredict(private val h: NeueHolders, private val ai: AiState) {
             else -> h.prep.active?.deckId
         }
         val checked = deck?.let { d -> ai.brainItems(d)?.count { it.layer == BrainItems.PLAYBOOK && it.state == BrainState.CHECKED } }
-        val all = ai.predictions() + p.copy(brainChecked = checked)
+        val all = ai.predictions(toAdd = true) + p.copy(brainChecked = checked)
         ai.files.write(Predictions.PATH, Predictions.write(all))
         val mine = all.filter { it.model == p.model }
         val record = Predictions.words(mine)
@@ -76,10 +76,10 @@ internal class AiPredict(private val h: NeueHolders, private val ai: AiState) {
 
 /**
  * Every prediction Ai has said, each open one settled against what the app has seen end — the duel's record, the round's
- * games — and written back when any settled.
+ * games — and written back when any settled. [toAdd] is for one who writes them back with one more ([AiFiles.readToChange]).
  */
-internal suspend fun AiState.predictions(): List<Prediction> {
-    val read = Predictions.read(files.read(Predictions.PATH))
+internal suspend fun AiState.predictions(toAdd: Boolean = false): List<Prediction> {
+    val read = Predictions.read(if (toAdd) files.readToChange(Predictions.PATH) else files.read(Predictions.PATH))
     if (read.none { it.open }) return read
     val settled = Predictions.settle(read, h.duel.readResults(), h.prep.doc.games, h.prep.doc.events, System.currentTimeMillis())
     if (settled != read) files.write(Predictions.PATH, Predictions.write(settled))

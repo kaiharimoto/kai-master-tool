@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * Updates from GitHub, the way the tablet gets them: ask on launch, say so in
@@ -65,8 +66,8 @@ class NeueUpdates(
     /** This machine's installer of [version], from its release: the way back when none was kept. */
     suspend fun installerOf(version: String) = checker.installerOf(version)
 
-    /** [url] downloaded to [target] (off the frame thread), its progress shown as an install's is. */
-    fun fetch(url: String, target: File, expected: Long): File = download(url, target, expected)
+    /** [asset] downloaded to [target] (off the frame thread) and checked, its progress shown as an install's is. */
+    fun fetch(asset: ReleaseAsset, target: File): File = download(asset, target)
 
     fun check(userInitiated: Boolean) {
         if (checking) return
@@ -125,7 +126,7 @@ class NeueUpdates(
             downloading = true
             progress = null
             val file = runCatching {
-                withContext(Dispatchers.IO) { download(asset.url, File(downloadDir, asset.name), asset.sizeBytes) }
+                withContext(Dispatchers.IO) { download(asset, File(downloadDir, asset.name)) }
             }.getOrElse { error ->
                 downloading = false
                 message = "Download failed: ${error.message}"
@@ -136,15 +137,30 @@ class NeueUpdates(
         }
     }
 
-    private fun download(url: String, target: File, expected: Long): File {
+    /** Nothing takes [target]'s place but the very bytes GitHub published. */
+    private fun download(asset: ReleaseAsset, target: File): File {
         val partial = File(target.path + ".part")
-        val status = httpDownload(url, partial, mapOf("Accept" to "application/octet-stream"), timeoutSeconds = 600, expected = expected) { progress = it }
+        val status = httpDownload(asset.url, partial, mapOf("Accept" to "application/octet-stream"), timeoutSeconds = 600, expected = asset.sizeBytes) { progress = it }
         if (status !in 200..299) {
             partial.delete()
             error("GitHub returned $status")
         }
+        asset.problem(sha256Of(partial))?.let { why -> partial.delete(); error(why) }
         target.delete()
         if (!partial.renameTo(target)) error("Could not write ${target.name}")
         return target
+    }
+
+    private fun sha256Of(file: File): String {
+        val sum = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val chunk = ByteArray(256 * 1024)
+            while (true) {
+                val n = input.read(chunk)
+                if (n < 0) break
+                sum.update(chunk, 0, n)
+            }
+        }
+        return sum.digest().joinToString("") { "%02x".format(it) }
     }
 }
