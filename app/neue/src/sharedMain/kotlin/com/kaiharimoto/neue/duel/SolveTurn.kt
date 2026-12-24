@@ -67,7 +67,7 @@ class TurnSolver(private val h: NeueHolders) {
     fun refusal(): String? {
         val d = h.duel
         val g = game ?: return "No duel is on the table."
-        if (d.role != null) return "A table with another player is theirs and yours: nothing is solved there."
+        if (d.networked) return "A table with another player is theirs and yours: nothing is solved there."
         if (d.spectating) return "An Ai vs Ai match is on the table."
         val seat = g.state.active
         if (!g.state.solo && d.aiEngaged && h.neue.prefs.duel.aiSeat == seat && d.replay == null) {

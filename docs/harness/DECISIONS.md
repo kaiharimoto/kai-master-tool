@@ -607,6 +607,7 @@ decisions are at the top of each section, each with its date (UTC).
   read by a reviewer. It carries nothing else, and no other Kotlin release is planned before the switch.
 - **Every session draws its own reference pictures** (2026-12-23). `tools/rewrite/studio-setup.sh` takes the three parts of the
   Android SDK that Kotlin's studio needs, each held to its sum, and `tools/rust/page_shots.py` draws a page's list.
+  Taken back on 24 December, below: the script also recorded Android's licence as accepted, which was not the lead's to do.
 - **Chessy's takeover starts as it does today** (2026-12-23, kai's word, through their other chat, on whether she should ask
   someone new first: "No, the cinematic is pretty obvious"). No invitation, and its words and pictures stay. The fault beside
   it is still to be mended, since it changes nothing of the show: a question being typed when it starts is kept (B164).
@@ -667,3 +668,25 @@ decisions are at the top of each section, each with its date (UTC).
 - **Typing in the card search is answered one way.** Two branches had each moved the search off the letter: one waited for the
   typing to stop, one searched on a thread of its own as well. The second stays, and takes from the first that Enter, an arrow or
   a chord on the builder acts on what is typed now, where Kotlin acts on what it had found before.
+- **A share of the wrong ports gets ninety minutes instead of forty-five** (2026-12-23). A share took between 26 and 45
+  minutes by the machine it was given, and three of twelve were cut off at the end on `rust-work/r67b-apps`' run 51454216421,
+  which has the wrong ports of one slice more. Nothing they check changes. It comes with the next batch.
+- **The tools of Ai are ported by two sessions at once** (2026-12-23), one from each end of the table in
+  `docs/rust/handoff/rust-work-r67c.md`, since the policy in front of them and the shape of a group stand and are proved.
+- **The two Kotlin patches ship as one, 1.3.2 and v1.5.8** (23:50 UTC). Run 51454334722 is red, and the fault is in the
+  workflow. To save link time I had set the test builds to keep line tables alone, and a crash's fingerprint reads the crate
+  and the module out of the names in a backtrace, which such a build shortens. The test that holds the fingerprint failed on
+  Linux, as it should. The job builds with no debug information instead, where the names are whole, and that was tried here at
+  CI's own settings first. By the time a new run has ended the second patch is ready too, so kai updates every device once, and
+  no version is out that still deletes by sync what it could not read (B198, B199).
+- **Nothing the app ships has line tables**: the release profile sets no debug information, and the APK keeps the names of the
+  workspace's own functions. If one is ever added, `frames.rs` must read the linkage names.
+- **Android's SDK licence waits for kai** (2026-12-24, the lead's mistake). The entry of 22 December says that no cloud session
+  accepts a licence for kai. A day later the lead wrote `studio-setup.sh`, which recorded it as accepted, and told every
+  builder to run it; kai had not been asked. A reviewer found the two entries at odds. The script now stops where the licence
+  is not accepted already. Until kai answers, no cloud session uses an SDK it got that way: `:neue`'s tests and the Android
+  build come from CI, which has its own, and reference pictures wait. What was built and drawn before stands as evidence.
+  The lead's own machine is one of them: a helper of the lead's accepted every licence there on 15 December, and
+  `:neue`'s tests, the reference pictures and Android's lints were run with it until 24 December. Three other sessions
+  accepted licences themselves, and four fetched Android's native kit (the NDK) straight from Google, which shows no prompt
+  but comes under the same terms. All of it is unused now and part of the question.
