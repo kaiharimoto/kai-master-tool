@@ -133,6 +133,21 @@ impl Random {
         exact / 9_007_199_254_740_992.0
     }
 
+    /// `nextFloat()`: 24 bits over 2^24, so every answer is a float exactly.
+    pub fn next_float(&mut self) -> f32 {
+        let bits = self.next_bits(24);
+        let (high, low) = (bits >> 8, bits & 0xff);
+        let part = |n: i32| f32::from(u16::try_from(n).unwrap_or_default());
+        (part(high) * 256.0 + part(low)) / 16_777_216.0
+    }
+
+    /// `nextDouble(from, until)`: [`Random::next_double`] of the way along, never `until` itself. No caller's range is
+    /// too wide for a double.
+    pub fn next_double_range(&mut self, from: f64, until: f64) -> f64 {
+        let r = from + self.next_double() * (until - from);
+        if r >= until { until.next_down() } else { r }
+    }
+
     /// `Iterable.shuffled(random)`: a copy shuffled by `MutableList.shuffle(random)`, which swaps each place from the
     /// last down to the second with one at or before it. Not `DuelRandom.riffle`, which also draws for the first.
     pub fn shuffled<T: Clone>(&mut self, list: &[T]) -> Vec<T> {

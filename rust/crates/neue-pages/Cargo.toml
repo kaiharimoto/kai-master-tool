@@ -18,6 +18,7 @@ neue-profile = { workspace = true }
 serde_json = { workspace = true }
 # The toolkit (docs/rust/R0.md): the card faces' pictures are decoded and drawn by Skia, as the kit's words are.
 skia-safe = { workspace = true }
+image-webp = "0.2"
 
 [dev-dependencies]
 # A library and a data folder of a test's own.

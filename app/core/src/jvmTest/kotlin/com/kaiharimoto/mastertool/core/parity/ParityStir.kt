@@ -42,6 +42,7 @@ internal object ParityStir {
         ParityAiOutside::lanes, ParityFieldWords::lanes, ParityAiServers::lanes, ParityEval::lanes,
         ParityOperatorDesk::lanes, ParityOperator::lanes,
         ParityAiReach::lanes, ParityAnthropic::lanes,
+        ParityFace::stirred, ParityChessy::stirred, ParityPetting::stirred,
     ).flatMap { it() }.map(::cleaned)
 
     /** A lane less the cases no fixture may hold. */

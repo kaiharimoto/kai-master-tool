@@ -19,6 +19,7 @@ mod ai_servers;
 mod ai_tools;
 mod anthropic;
 mod builder_pieces;
+mod chessy;
 mod coach;
 mod course;
 mod crash;
@@ -40,6 +41,7 @@ mod effects;
 mod effects_library;
 mod eval;
 mod exam;
+mod face;
 mod field;
 mod frame;
 mod goldfish;
@@ -64,6 +66,7 @@ mod library;
 mod lounge;
 mod mapper;
 mod operator;
+mod petting;
 mod phone;
 mod pool;
 mod prep;
@@ -80,6 +83,7 @@ mod shootout_bench;
 mod shootout_teach;
 mod siding;
 mod site;
+mod sounds;
 mod swarm;
 mod swarm_keep;
 mod sync;
@@ -175,6 +179,10 @@ pub const SETS: &[&[Mutant]] = &[
     sync_cloud::MUTANTS,
     site::MUTANTS,
     train::MUTANTS,
+    face::MUTANTS,
+    chessy::MUTANTS,
+    petting::MUTANTS,
+    sounds::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

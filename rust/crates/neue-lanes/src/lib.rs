@@ -26,6 +26,7 @@ mod ai_servers;
 mod ai_tools;
 mod anthropic;
 mod builder_pieces;
+mod chessy;
 mod coach;
 mod course;
 mod crash;
@@ -50,6 +51,7 @@ mod effects;
 mod effects_library;
 mod eval;
 mod exam;
+mod face;
 mod field;
 mod field_words;
 mod frame;
@@ -87,6 +89,7 @@ pub mod mutants;
 mod operator;
 mod operator_desk;
 mod pdf;
+mod petting;
 mod phone;
 mod pool;
 mod prep;
@@ -107,6 +110,7 @@ mod shootout_bench;
 mod shootout_teach;
 mod siding;
 mod site;
+mod sounds;
 mod store;
 mod stored;
 mod swarm;
@@ -252,6 +256,24 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "world-path", at_least: 48, answer: |i| effects::packed(world_avatar::world_path(i)) },
     LaneRunner { name: "world-status", at_least: 13, answer: |i| effects::packed(world_avatar::world_status(i)) },
     LaneRunner { name: "world-icons", at_least: 3, answer: |i| effects::packed(world_avatar::world_icons(i)) },
+    LaneRunner { name: "traced-art", at_least: 2, answer: face::traced_art },
+    LaneRunner { name: "avatar-faces", at_least: 27, answer: face::avatar_faces },
+    LaneRunner { name: "avatar-rig", at_least: 33, answer: face::avatar_rig },
+    LaneRunner { name: "avatar-mood", at_least: 42, answer: face::avatar_mood },
+    LaneRunner { name: "chessy-rig", at_least: 38, answer: chessy::chessy_rig },
+    LaneRunner { name: "chessy-speech", at_least: 22, answer: chessy::chessy_speech },
+    LaneRunner { name: "chessy-pack", at_least: 23, answer: chessy::chessy_pack },
+    LaneRunner { name: "chessy-warp", at_least: 15, answer: chessy::chessy_warp },
+    LaneRunner { name: "chessy-moods", at_least: 42, answer: chessy::chessy_moods },
+    LaneRunner { name: "chessy-words", at_least: 5, answer: chessy::chessy_words },
+    LaneRunner { name: "chessy-crew", at_least: 5, answer: chessy::chessy_crew },
+    LaneRunner { name: "chessy-amie", at_least: 54, answer: petting::chessy_amie },
+    LaneRunner { name: "chessy-toys", at_least: 21, answer: petting::chessy_toys },
+    LaneRunner { name: "chessy-room", at_least: 45, answer: petting::chessy_room },
+    LaneRunner { name: "chessy-gifts", at_least: 27, answer: petting::chessy_gifts },
+    LaneRunner { name: "chessy-takeover", at_least: 10, answer: sounds::chessy_takeover },
+    LaneRunner { name: "sounds", at_least: 71, answer: sounds::sounds },
+    LaneRunner { name: "soundtrack", at_least: 4, answer: sounds::soundtrack },
     LaneRunner { name: "world-kept", at_least: 45, answer: |i| effects::packed(world_pages::world_kept(i)) },
     LaneRunner { name: "world-boards", at_least: 107, answer: |i| effects::packed(world_pages::world_boards(i)) },
     LaneRunner { name: "world-layout", at_least: 20, answer: |i| effects::packed(world_pages::world_layout(i)) },

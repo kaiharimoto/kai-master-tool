@@ -24,6 +24,7 @@
 #![deny(clippy::as_conversions)]
 
 pub mod ai;
+pub mod audio;
 pub mod background;
 pub mod backup;
 pub mod board;

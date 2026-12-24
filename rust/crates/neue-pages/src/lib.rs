@@ -6,6 +6,8 @@
 //!
 //! - [`shell`]: the frame every page stands in, and what a page is to it ([`shell::Page`]).
 //! - [`pages`]: the pages, listed once.
+//! - [`ai_face`]: Ai's face, alive and as a mark (`ai/avatar/`).
+//! - [`chessy`]: Chessy in Ai's place (`ai/chessy/`).
 //! - [`scene`]: a pool and a deck read from their files with the ported codecs, as the studio's `--scene` reads them.
 //! - [`faces`]: a card's face, its picture decoded and drawn as Coil and Compose draw it, and its copy count.
 //! - [`decode`]: the sizes a picture is decoded at and drawn in (`DecodeSize`, Coil's own steps).
@@ -37,13 +39,16 @@
 //! - [`updates`], [`offline`]: a newer version and the card pool, asked after (`update/`, `DeckBuilderState`).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
+pub mod ai_face;
 pub mod art_crop;
+pub mod assistant;
 pub mod backups;
 pub mod banlists;
 pub mod builder;
 mod card_back;
 mod card_menu;
 pub mod carry;
+pub mod chessy;
 pub mod companion;
 pub mod covers;
 pub mod crop_marks;
