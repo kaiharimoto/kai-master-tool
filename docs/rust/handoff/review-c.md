@@ -46,4 +46,13 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **B751 and B752** are in [the list of faults](../BUGS.md). The second is decided: Rust alone, after the switch.
 - **`rust-work/r712` at `a7d8cf092`** (the Lounge page's size): read, yes.
 - **`hunt/platform` at `4fc1f2c04`** (a socket's end in a file of its own, and B563): read, yes, with one comment to move.
-- **Next**: `rust-work/r710a-sync`'s `rust-soak.yml` when it comes: it may start nothing by a push, and publish nothing.
+- **`rust-work/r712` at `fd630d6eb` and `5e5bab1b9`** (the Lounge page's other doors, and `cargo xtask guest`): read, yes. The second was
+  tried with a door opened on purpose, and named the road.
+- **`rust-work/r67b-apps` at `f2d8caadc`, then `7160e66a5`** (Android's own life): read, its tests asked for and mended, yes. 17 of 21
+  mistakes noticed at first; the four are held now. The walk of it on an emulator is still to be seen.
+- **Waiting for a mend, each to be read again**: `rust-work/r78a` `50cd9b009` (a test that counts Ai's name, a reply without its name);
+  the soak `5a511f38a` on `rust-work/r710a-sync` (a leak while the app is used, lines without frames, keys, a hang, the crew);
+  `rust-work/r712` `a5b45751a` (who is told that they were away too long).
+- **Next, by the lead's order**: r78a's mend, `release-prep/security`'s Rust half, what improve-a sends, r712's mend, the soak's.
+- **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
+  other's where its files are older. Touch the sources after changing trees.
