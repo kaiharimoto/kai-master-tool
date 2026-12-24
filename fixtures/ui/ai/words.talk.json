@@ -1,0 +1,38 @@
+{
+ "connection": {
+  "id": "made-up",
+  "provider": "compatible",
+  "label": "Paper Lamp",
+  "model": "paper-lamp-2",
+  "baseUrl": "https://llm.example.com/v1"
+ },
+ "session": {
+  "id": "made-up-talk",
+  "title": "Paper lanterns",
+  "createdAt": 1797975000000,
+  "updatedAt": 1797975000000,
+  "connection": "made-up",
+  "turns": [
+   {
+    "role": "USER",
+    "parts": [
+     {
+      "type": "text",
+      "text": "What does the deck want?"
+     }
+    ],
+    "at": 1797975000000
+   },
+   {
+    "role": "ASSISTANT",
+    "parts": [
+     {
+      "type": "text",
+      "text": "## What the deck wants\n\nIt opens with **one card** and holds *two back*. [[Made-up Lantern]] finds `any` monster; [[Made-up Heron]] and a card nobody has printed, [[Paper Comet of Nowhere]], do not.\n\n- One [[Made-up Kettle]] is enough, since the second is dead beside the first and never comes back.\n- Two of the rest\n\n7. Then the seventh\n8. And the eighth, which says a little more so that it runs on to a second line\n\n> Kept from the last time: draw first.\n\n---\n\n```text\ndraw 1\n  then discard 1\n```\n\nThe last words stand after the code."
+     }
+    ],
+    "at": 1797975000000
+   }
+  ]
+ }
+}

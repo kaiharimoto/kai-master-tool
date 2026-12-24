@@ -179,6 +179,11 @@ impl Follows for After {
         Ok(())
     }
 
+    fn with_book(&self, deck: &str, step: &mut dyn FnMut()) {
+        self.0.lock().expect("mine").push(format!("held {deck}"));
+        step();
+    }
+
     fn undone(&self, write: &CrewWrite) {
         self.0.lock().expect("mine").push(format!("undone {}", write.n));
     }
@@ -304,6 +309,10 @@ impl Asked {
 impl Follows for Asked {
     fn playbook(&self, _: &Playbook) -> Result<(), String> {
         Ok(())
+    }
+
+    fn with_book(&self, _: &str, step: &mut dyn FnMut()) {
+        step();
     }
 
     fn undone(&self, write: &CrewWrite) {

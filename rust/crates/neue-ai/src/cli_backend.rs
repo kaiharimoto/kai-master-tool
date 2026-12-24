@@ -8,7 +8,7 @@
 //! which any program on the computer can read.
 
 use std::ops::ControlFlow;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
@@ -18,10 +18,10 @@ use neue_core::ai::cli::codex::{CodexRun, CodexStream};
 use neue_core::ai::cli::{self, CliLaunch, CliWeb};
 use neue_core::ai::queued::{self, Queued};
 use neue_core::ai::wire::open_ai_chat;
-use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_net::live::Stop;
 
+use crate::picture_files;
 use crate::private_folders::{self, TurnFile};
 use crate::programs::{self, Launch, Next};
 use crate::secrets;
@@ -109,6 +109,11 @@ impl Stream {
             Self::Codex(stream) => stream.finished(),
         }
     }
+
+    /// Codex's queue is not looked at.
+    fn begun(&self) -> bool {
+        matches!(self, Self::Claude(stream) if stream.begun())
+    }
 }
 
 /// The person's queue, looked at while the app works.
@@ -182,7 +187,7 @@ impl CliBackend {
         } else {
             words.to_string()
         };
-        let files = images.iter().filter_map(|i| picture(&self.ai_root, &i.file));
+        let files = images.iter().filter_map(|i| picture_files::of_conversation(&self.ai_root, &i.file));
         let launch = CodexRun {
             program: &self.program,
             work_dir: &whole(&self.work_dir).display().to_string(),
@@ -199,7 +204,8 @@ impl CliBackend {
     }
 
     /// One launch, its events told as they come; none when it was stopped, here or by whoever takes the events.
-    fn run(&self, launch: CliLaunch, inbox: &mut Inbox<'_>, emit: Emit<'_>) -> Option<Run> {
+    /// What it was told of the queue is added to `told`.
+    fn run(&self, launch: CliLaunch, inbox: &mut Inbox<'_>, emit: Emit<'_>, told: &mut Vec<String>) -> Option<Run> {
         let fed = self.app == CliApp::Claude && inbox.is_some();
         let launch = Launch {
             args: launch.args,
@@ -217,24 +223,22 @@ impl CliBackend {
         // in. What is written to one that ends before that is heard by nobody. And until its result: a message written in
         // that very moment is a turn of its own, whose result is read too. What is taken and cannot be written is not said
         // to be delivered, and the panel gives it back.
-        let mut answers = false;
         let mut look = None;
         loop {
             if look.is_some_and(|at| at <= Instant::now()) {
                 look = Some(Instant::now() + QUEUE_LOOK);
                 let taken = inbox.as_mut().map(|inbox| inbox()).unwrap_or_default();
-                if !taken.is_empty()
-                    && lines.say(claude::user_line(&queued::line(&taken), &[]))
-                    && emit(BackendEvent::Delivered(queued::turn(&taken, (self.now)()))).is_break()
-                {
-                    return None;
+                if !taken.is_empty() && lines.say(claude::user_line(&queued::line(&taken), &[])) {
+                    told.push(queued::line(&taken));
+                    if emit(BackendEvent::Delivered(queued::turn(&taken, (self.now)()))).is_break() {
+                        return None;
+                    }
                 }
             }
             match lines.next(look.map(|at| at.saturating_duration_since(Instant::now()))) {
                 Next::Quiet => {}
                 Next::Stopped => return None,
                 Next::Line(line) => {
-                    answers |= fed && begins(&line);
                     for event in stream.line(&line) {
                         spoke |= matches!(
                             event,
@@ -252,7 +256,7 @@ impl CliBackend {
             if fed && stream.finished().is_some() {
                 look = None;
                 lines.close();
-            } else if answers && look.is_none() {
+            } else if fed && stream.begun() && look.is_none() {
                 look = Some(Instant::now());
             }
         }
@@ -281,7 +285,8 @@ impl CliBackend {
             Ok(launch) => launch,
             Err(why) => return not(why),
         };
-        let mut run = self.run(launch, &mut inbox, emit)?;
+        let mut told = Vec::new();
+        let mut run = self.run(launch, &mut inbox, emit, &mut told)?;
         drop(made);
         // A conversation begun in the old working folder is not found from this one: its words go to a new session instead,
         // before anything of this turn was shown.
@@ -290,12 +295,15 @@ impl CliBackend {
             && !run.spoke
             && run.lost_session()
         {
-            let words = cli::carried(&request.history, &message, cli::CAP);
+            // What was queued went to a program that is gone, and is already shown as delivered: it goes with the words.
+            let mut words = vec![cli::carried(&request.history, &message, cli::CAP)];
+            words.append(&mut told);
+            let words = words.join("\n\n");
             let (launch, made) = match self.launch(request, (&words, None), &images, fed) {
                 Ok(launch) => launch,
                 Err(why) => return not(why),
             };
-            run = self.run(launch, &mut inbox, emit)?;
+            run = self.run(launch, &mut inbox, emit, &mut told)?;
             drop(made);
         }
         Some(match run.finished {
@@ -333,34 +341,6 @@ fn said(turn: &ChatTurn) -> String {
     parts.collect::<Vec<_>>().join("\n\n")
 }
 
-/// `ClaudeStream.begun`: whether a line of Claude Code's is its model's answer: a word of one as it comes, or a whole message
-/// of the model's. Its `init` is not, which it may write before it finds that nobody is signed in; nor is a message of its own
-/// (`<synthetic>`), in which it says so, or that a plan's limit is reached.
-fn begins(line: &str) -> bool {
-    let Ok(Element::Object(said)) = json::parse_strict(line) else { return false };
-    let is = |o: &Object, key: &str, what: &str| matches!(o.get(key), Some(Element::Primitive { content, .. }) if content == what);
-    if is(&said, "type", "stream_event") {
-        return true;
-    }
-    let message = said.get("message").and_then(Element::as_object);
-    is(&said, "type", "assistant") && message.is_some_and(|m| !is(m, "model", "<synthetic>"))
-}
-
-/// The pictures of conversations, in Ai's folder.
-const IMAGES: &str = "images";
-
-/// The picture `name` of a conversation, `images/…` under Ai's folder `root`, when it is a file and really stands there,
-/// every link followed. Any other name is no picture.
-fn picture(root: &Path, name: &str) -> Option<PathBuf> {
-    let mut parts = Path::new(name).components();
-    if parts.next() != Some(Component::Normal(IMAGES.as_ref())) || !parts.all(|p| matches!(p, Component::Normal(_))) {
-        return None;
-    }
-    let file = root.join(name);
-    let (real, folder) = (file.canonicalize().ok()?, root.join(IMAGES).canonicalize().ok()?);
-    (real.starts_with(folder) && real.is_file()).then_some(file)
-}
-
 fn whole(path: &Path) -> PathBuf {
     std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
 }
@@ -385,39 +365,6 @@ impl ModelBackend for CliBackend {
         match self.answer(request, inbox, emit) {
             Some(end) => emit(end),
             None => ControlFlow::Break(()),
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::begins;
-
-    /// `claudeCodeHasBegunOnceItsModelAnswersAndNotByItsOwnWords`.
-    #[test]
-    fn claude_code_has_begun_once_its_model_answers_and_not_by_its_own_words() {
-        let says = |model: &str, content: &str| {
-            format!(r#"{{"type":"assistant","message":{{"model":"{model}","content":{content}}}}}"#)
-        };
-        assert!(begins(r#"{"type":"stream_event","event":{"type":"message_start"}}"#));
-        for answer in [
-            r#"[{"type":"text","text":"Noted."}]"#,
-            r#"[{"type":"tool_use","name":"made_up","input":{}}]"#,
-            r#"[{"type":"text","text":"You would log in there."}]"#,
-            "[]",
-            r#""words""#,
-        ] {
-            assert!(begins(&says("made-up-1", answer)), "{answer}");
-            assert!(!begins(&says("<synthetic>", answer)), "{answer}");
-        }
-        assert!(begins(r#"{"type":"assistant","message":{}}"#));
-        for not in [
-            r#"{"type":"assistant"}"#,
-            r#"{"type":"system","subtype":"init"}"#,
-            r#"{"type":"result","result":"Noted."}"#,
-            "no event",
-        ] {
-            assert!(!begins(not), "{not}");
         }
     }
 }

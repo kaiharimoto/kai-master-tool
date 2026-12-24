@@ -205,6 +205,15 @@ data class DuelGame(
     /** Some table move is in play to take back: talk alone is not one (1.0.86). */
     val canUndoMove: Boolean get() = (floor until cursor).any { !isTalk(entries[it].action) }
 
+    /** The newest entry in play that is a move and not talk, or null: whose move a take-back would take. */
+    val lastMove: DuelEntry? get() = (cursor - 1 downTo floor).firstOrNull { !isTalk(entries[it].action) }?.let(entries::get)
+
+    /** How much of this log and [other]'s is one: past it, whoever was sent [other]'s is sent this one's lines again. */
+    fun sharedWith(other: DuelGame): Int {
+        val most = minOf(cursor, other.cursor)
+        return (0 until most).firstOrNull { entries[it] != other.entries[it] } ?: most
+    }
+
     /**
      * Undo that steps over talk (1.0.86): the newest group that moved anything on the table is taken back, and the
      * groups of talk made after it — a word to Ai, a cue, a ping, a thinking mark, a note — stay in the log, in their

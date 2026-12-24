@@ -59,7 +59,7 @@ internal fun NetBar(h: NeueHolders, duels: Duels, overlay: Boolean = false) {
     LaunchedEffect(waiting, prefs.autoPass) {
         if (waiting == me && prefs.autoPass > 0) {
             delay(prefs.autoPass * 1000L)
-            if (duels.waitingFor == me) duels.act(DuelAction.Answer(me, respond = false), me)
+            if (duels.waitingFor == me) duels.answerWindow(respond = false)
         }
     }
     // Over the table (1.0.78), the row stands only while something waits; who it is with is in the bar.
@@ -83,8 +83,8 @@ internal fun NetBar(h: NeueHolders, duels: Duels, overlay: Boolean = false) {
             }
             waiting == me -> {
                 Words("$peer waits: respond, or pass", medium = true)
-                Action("Respond", { duels.act(DuelAction.Answer(me, respond = true), me) })
-                Action("Pass", { duels.act(DuelAction.Answer(me, respond = false), me) })
+                Action("Respond", { duels.answerWindow(respond = true) })
+                Action("Pass", { duels.answerWindow(respond = false) })
             }
             waiting != null -> {
                 Words("Waiting for $peer to respond")

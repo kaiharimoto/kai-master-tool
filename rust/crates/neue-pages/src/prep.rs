@@ -476,7 +476,8 @@ impl Prep {
                 .filter_map(|(id, text)| {
                     let replay = DuelCodec::decode(&text)?;
                     let blank = neue_core::kotlin::is_blank(&replay.name);
-                    let steps = replay.entries.iter().filter(|e| e.seat.is_some()).count();
+                    // Every step, the deal's own included, as a review counts them.
+                    let steps = replay.entries.len();
                     let name = if blank { "Untitled duel".to_string() } else { replay.name };
                     Some((id, name, i32::try_from(steps).unwrap_or(i32::MAX)))
                 })

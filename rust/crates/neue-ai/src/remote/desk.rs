@@ -187,7 +187,11 @@ pub trait Swarm {
     fn class(&self, campaign: &str, class: &str, op: &str) -> String;
 
     /// `campaigns.resume`, `pause` or `stop`.
-    fn go(&self, campaign: &str, to: Go);
+    ///
+    /// # Errors
+    ///
+    /// It was not written down, so it is not so.
+    fn go(&self, campaign: &str, to: Go) -> Result<(), String>;
 }
 
 /// Who reverses a decision, why, and what they were shown.
@@ -574,7 +578,7 @@ fn swarm(s: &dyn Swarm, device: &str, m: &RemoteMessage) -> Result<String, Strin
                 "stop" => (Go::Stop, "Stopped."),
                 _ => (Go::On, "Running."),
             };
-            s.go(&m.campaign, to);
+            s.go(&m.campaign, to)?;
             Ok(said.to_string())
         }
         _ => Err("Not a Heavy Swarm message.".to_string()),

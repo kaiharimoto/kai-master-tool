@@ -317,7 +317,11 @@ object Providers {
     private fun host(rest: String): String? {
         val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#')
         if (authority.any { it == '@' || it == '\\' || it == '%' || it.isWhitespace() || it.isISOControl() }) return null
-        if (authority.startsWith("[")) return authority.substringBefore(']').removePrefix("[").takeIf { ':' in it }
+        if (authority.startsWith("[")) {
+            val after = authority.substringAfter(']', "?")
+            val port = after.isEmpty() || (after[0] == ':' && after.drop(1).all { it in '0'..'9' })
+            return authority.substringBefore(']').removePrefix("[").takeIf { ':' in it && port }
+        }
         return authority.substringBefore(':')
     }
 

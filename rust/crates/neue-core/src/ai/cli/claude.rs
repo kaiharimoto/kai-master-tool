@@ -137,6 +137,9 @@ pub fn looks_like_auth(message: &str) -> bool {
         .any(|w| m.contains(w))
 }
 
+/// The model Claude Code names for what it says itself, where no model answered.
+const OWN_WORDS: &str = "<synthetic>";
+
 /// `ClaudeStream`: Claude Code's stream, read a line at a time.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ClaudeStream {
@@ -149,6 +152,7 @@ pub struct ClaudeStream {
     result: Option<BackendEvent>,
     served: String,
     spent: Option<Usage>,
+    begun: bool,
 }
 
 impl ClaudeStream {
@@ -162,6 +166,13 @@ impl ClaudeStream {
     #[must_use]
     pub fn finished(&self) -> Option<&BackendEvent> {
         self.result.as_ref()
+    }
+
+    /// `begun`: whether the model has begun to answer: somebody is signed in and the conversation is there. The app's own
+    /// first line (`init`) does not say so, nor does a message of its own words (`<synthetic>`): no login, a limit reached.
+    #[must_use]
+    pub fn begun(&self) -> bool {
+        self.begun
     }
 
     /// Words arriving: a new message's first words start a new paragraph.
@@ -180,8 +191,9 @@ impl ClaudeStream {
         let mut out = Vec::new();
         let Some(o) = event(raw) else { return out };
         match str(&o, "type") {
-            Some("system") if str(&o, "subtype") == Some("init") => self.begun(&o, &mut out),
+            Some("system") if str(&o, "subtype") == Some("init") => self.opened(&o, &mut out),
             Some("stream_event") => {
+                self.begun = true;
                 if let Some(event) = o.get("event").and_then(Element::as_object) {
                     self.streaming(event, &mut out);
                 }
@@ -193,7 +205,7 @@ impl ClaudeStream {
         out
     }
 
-    fn begun(&mut self, o: &Object, out: &mut Vec<BackendEvent>) {
+    fn opened(&mut self, o: &Object, out: &mut Vec<BackendEvent>) {
         if let Some(id) = str(o, "session_id") {
             out.push(BackendEvent::Session(id.to_string()));
         }
@@ -235,9 +247,10 @@ impl ClaudeStream {
 
     fn message(&mut self, message: Option<&Object>, out: &mut Vec<BackendEvent>) {
         let model = message.and_then(|m| str(m, "model"));
-        if let Some(model) = model.filter(|m| !kotlin::is_blank(m) && *m != "<synthetic>") {
+        if let Some(model) = model.filter(|m| !kotlin::is_blank(m) && *m != OWN_WORDS) {
             self.served = model.to_string();
         }
+        self.begun |= message.is_some() && model != Some(OWN_WORDS);
         if let Some(Element::Array(content)) = message.and_then(|m| m.get("content")) {
             for block in content.iter().filter_map(Element::as_object) {
                 match str(block, "type") {

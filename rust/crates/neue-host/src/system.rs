@@ -309,8 +309,10 @@ impl Host {
 
     /// Words from the clipboard typed where the keys are.
     pub fn pasted(&mut self, words: &str) {
-        for part in pasting(words, self.shell.many_lines() && !self.app.covered()) {
-            self.dispatch(part.input());
+        // Ai's message is sent by Enter: a line of it begins with Shift held.
+        let message = neue_pages::ai::hands::in_the_box(&self.app);
+        for part in pasting(words, (message || self.shell.many_lines()) && !self.app.covered()) {
+            self.dispatch(part.input_with(message));
         }
     }
 
