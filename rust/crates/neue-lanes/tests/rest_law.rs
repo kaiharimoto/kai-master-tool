@@ -111,16 +111,27 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-net/src/ws.rs", 2, "for a friend's next word, a ping between, and once for the last words to go out"),
     (
         "neue-operator/src/center.rs",
-        2,
-        "once before a port or the tunnel is tried again, and once an hour for a missed check-in",
+        4,
+        "once before a port or the tunnel is tried again, once an hour for a missed check-in, every half hour while the door \
+         is on for a tunnel nobody came through, and a second for the answer \
+         of the call that turned it off to get out",
     ),
     (
         "neue-operator/src/inbox.rs",
         1,
         "for a message, at most as long as whoever reads it said, or until the server stops",
     ),
+    (
+        "neue-operator/src/operate/versions.rs",
+        3,
+        "a moment before the app closes and fifteen seconds after, and every five while an update or a restart waits for work",
+    ),
     ("neue-operator/src/server.rs", 1, "five moments at most, for this app's own last server to let go of the port"),
-    ("neue-operator/src/window.rs", 1, "for the window's answer, five seconds at most"),
+    (
+        "neue-operator/src/window.rs",
+        3,
+        "for the window's answer, a minute and a half at most, or as long as a look is worth",
+    ),
     ("neue-pages/src/ai/directory.rs", 1, "for the typing to pause, once"),
     (
         "neue-pages/src/art_library.rs",
@@ -131,7 +142,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
     ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
-    ("neue-pages/src/lounge/center.rs", 2, "for the first cards, and every five seconds while the Lounge is open"),
+    (
+        "neue-pages/src/lounge/center.rs",
+        2,
+        "for the first cards, and for each tick of the rooms' clock while the Lounge is open",
+    ),
     (
         "neue-pages/src/pages/duel/matches.rs",
         2,
@@ -226,21 +241,17 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-android/src/platform.rs", 8, "the system handed something over"),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
+    ("wake(", "neue-android/src/shell.rs", 1, "the data is kept, and the first start goes on"),
     ("wake(", "neue-android/src/voice.rs", 1, "Java is asked to listen or to read"),
-    (
-        "wake(",
-        "neue-app/src/crew_tools.rs",
-        1,
-        "what an agent, a helper or the person was waited for has come, or ended",
-    ),
-    ("wake(", "neue-app/src/crews.rs", 1, "a question is taken back, for whoever asked it has ended"),
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
-    ("wake(", "neue-app/src/scores.rs", 1, "a question of Test scores was graded, or the last of them"),
-    ("wake(", "neue-app/src/talk.rs", 1, "the run said something"),
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
-    ("wake(", "neue-operator/src/window.rs", 1, "the window is asked something"),
-    ("wake(", "neue-pages/src/ai/course/replays.rs", 1, "a replay is on the table, and the page is to turn to it"),
+    (
+        "wake(",
+        "neue-operator/src/window.rs",
+        2,
+        "the window is asked something, and did something it is to keep and draw",
+    ),
     ("wake(", "neue-pages/src/ai/crews/mod.rs", 1, "something of the crews that is shown is another"),
     (
         "wake(",
@@ -288,12 +299,31 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/study/engine.rs", 4, "a study read, wrote or asked something"),
     ("wake(", "neue-pages/src/study/exams.rs", 3, "an exam's turn was answered or marked"),
     ("wake(", "neue-pages/src/study/mod.rs", 1, "something done for a study ended"),
-    ("wake(", "neue-pages/src/study/shelf.rs", 1, "a replay came, or did not"),
+    (
+        "wake(",
+        "neue-pages/src/study/shelf.rs",
+        2,
+        "a replay is asked for, or is on the table and the page is to turn to it",
+    ),
     ("wake(", "neue-pages/src/sync/centre.rs", 3, "a sync asked something or ended, or more of its questions wait"),
     ("wake(", "neue-pages/src/tools/mod.rs", 3, "Ai asked for a tool or something of the window, or let one go"),
     ("wake(", "neue-pages/src/updates.rs", 3, "GitHub answered, or an installer came or could not"),
     ("wake(", "neue-pages/src/work.rs", 2, "something done beside the window ended"),
     ("wake(", "neue-pages/src/zen.rs", 4, "where zen is woken, and what wakes it"),
+    (
+        "wake(",
+        "neue-runs/src/crew_tools.rs",
+        1,
+        "what an agent, a helper or the person was waited for has come, or ended",
+    ),
+    ("wake(", "neue-runs/src/crews.rs", 1, "a question is taken back, for whoever asked it has ended"),
+    (
+        "wake(",
+        "neue-runs/src/scores.rs",
+        2,
+        "a question of Test scores was graded, or the last; a crew's trial is over",
+    ),
+    ("wake(", "neue-runs/src/talk.rs", 2, "the run said something, or an answer was looked at"),
     ("wake(", "neue-takes/src/phone.rs", 1, "Java is asked for a camera, a microphone or a video"),
 ];
 
@@ -311,6 +341,7 @@ const APP: &[&str] = &[
     "neue-pages",
     "neue-prior",
     "neue-profile",
+    "neue-runs",
     "neue-script",
     "neue-sound",
     "neue-store",

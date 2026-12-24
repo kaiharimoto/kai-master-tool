@@ -148,6 +148,24 @@ fn hands_and_lists_keep_their_shape() {
 }
 
 #[test]
+fn each_cards_note_is_a_passage_of_its_own_and_kept_on_its_card() {
+    let raw = RAW.replace(
+        r#"{"type":"future","text":"Untouchable"}"#,
+        r#"{"type":"cards","id":"k","cards":[{"card":"Tin Whistle","note":"It calls."},
+            {"card":"Paper Lamp","note":"It is lit."}]}"#,
+    );
+    let desk = Desk::new(&raw);
+    let pass = of(&raw);
+    let labels: Vec<&str> = pass.lines[3..].iter().map(|line| line.label.as_str()).collect();
+    assert_eq!(labels, ["Opening \u{b7} Card note \u{b7} Tin Whistle", "Opening \u{b7} Card note \u{b7} Paper Lamp"]);
+    let rows = pass::read(&pass.lines, r#"{"5":"It burns."}"#).expect("a draft");
+    pass.apply(&desk.app, &rows).expect("kept");
+    let blocks = book(&desk.raw()).chapters[0].sections[0].blocks.0.clone();
+    let Block::CardNotes(notes) = &blocks[2] else { panic!("{blocks:?}") };
+    assert_eq!(notes.cards.iter().map(|c| c.note.as_str()).collect::<Vec<_>>(), ["It calls.", "It burns."]);
+}
+
+#[test]
 fn a_chapter_changed_since_refuses_everything_picked() {
     let desk = Desk::new(RAW);
     let pass = of(RAW);

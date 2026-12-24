@@ -442,10 +442,10 @@ pub fn trials_behind(trials: &[StoredTrial], behind: &Behind, by: &Sorting<'_, '
 }
 
 impl Bench<'_> {
-    /// The trials behind a number of this bench's, its own kinds and cards read.
+    /// The trials behind a number of this bench's, its own kinds and cards read, with a classifier's `classes`.
     #[must_use]
-    pub fn behind(&self, trials: &[StoredTrial], behind: &Behind) -> Vec<StoredTrial> {
-        let sorter = PatternSorter::new(self, &[]);
+    pub fn behind(&self, trials: &[StoredTrial], behind: &Behind, classes: &[(String, String)]) -> Vec<StoredTrial> {
+        let sorter = PatternSorter::new(self, classes);
         let by = Sorting {
             kind_of: &|t| self.kind_of_trial(t).map(crate::shootout::teach::hand_kinds::HandKind::key),
             canon: &|c| self.canonical(c),

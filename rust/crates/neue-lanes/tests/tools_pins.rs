@@ -15,7 +15,7 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "e36eab48b8e55e00ee1045e651e007c0da67e787a8bfccd2dfad1c8970f5126f"),
+    ("tools (policy, mod)", "AiHost.kt", "46ff98ddf7db0407c06c51368552aa8739d936a76b35787f08f43edbc168a75d"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
@@ -44,11 +44,11 @@ const PINS: &[(&str, &str, &str)] = &[
     ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
     ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
     ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
-    ("playbook_series", "PlaybookSeries.kt", "320a2b978d7a7b49714593483d6526ca0650accb2ee2668bfe32aadf71565604"),
+    ("ai::playbook_series", "PlaybookSeries.kt", "320a2b978d7a7b49714593483d6526ca0650accb2ee2668bfe32aadf71565604"),
     (
         "seminars (mod, record, listen, files)",
         "../seminar/Seminars.kt",
-        "9d885f3728ff8edfa95feca48e7ceb17345000d0ca64c629f944aead57b00631",
+        "eecb3f141804bbbbe7fb327d49cca2109549a0a14a1e5e35653c176297170f86",
     ),
     (
         "seminars::wave",

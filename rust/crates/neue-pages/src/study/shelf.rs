@@ -14,6 +14,7 @@ use neue_core::kotlin;
 use neue_profile::DataRoot;
 
 use super::{Receiving, Studies};
+use crate::ai::stored;
 use crate::pages::duel::duels::Duels;
 use crate::pages::duel::solve::read_back;
 use crate::shell::{App, Held, PageId};
@@ -37,8 +38,6 @@ struct Game {
 /// `ReplayShelf`, held by the app.
 #[derive(Default)]
 pub struct ReplayShelf {
-    /// The library is open over the app.
-    pub open: bool,
     /// What went wrong adding one, or what was added.
     pub said: Option<String>,
     /// Counted on every change, so that what is shown is read again.
@@ -50,7 +49,7 @@ pub struct ReplayShelf {
 
 impl std::fmt::Debug for ReplayShelf {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ReplayShelf").field("open", &self.open).field("version", &self.version).finish_non_exhaustive()
+        f.debug_struct("ReplayShelf").field("version", &self.version).finish_non_exhaustive()
     }
 }
 
@@ -110,6 +109,12 @@ fn kept(app: &App) -> Shelf {
 /// `added()`.
 fn added(app: &App) -> Vec<Added> {
     library::read_index(kept(app).read(&library::index()).as_deref())
+}
+
+/// `toChange()`: the same list to be written again; none where it is there and does not read, and is never written over.
+fn to_change(app: &App) -> Option<Vec<Added>> {
+    let Some(root) = &app.folder else { return Some(Vec::new()) };
+    stored::to_change(root, &format!("ai/{}", library::index()), |text| library::read_index(Some(text)))
 }
 
 impl ReplayShelf {
@@ -191,7 +196,9 @@ impl ReplayShelf {
         let replay = db_replay::parse(raw).ok_or("DuelingBook sent something that is not a replay.")?;
         let normal = db_replay::normal(&of.url).unwrap_or_else(|| of.url.clone());
         let words = db_replay::render(&replay, &format!("Replay {} ({normal})", of.id));
-        let all = library::add(&added(app), &of.url, Some(&replay), crate::library::now(), &of.note);
+        let had = to_change(app)
+            .ok_or("The replay was not kept: the list of the ones you added does not read, so it is left as it is.")?;
+        let all = library::add(&had, &of.url, Some(&replay), crate::library::now(), &of.note);
         let index = library::write_index(&all).map_err(|why| why.what)?;
         for (path, text) in [(library::raw(&of.id), raw), (library::text(&of.id), &words), (library::index(), &index)] {
             writes(app, &path, text)?;
@@ -213,8 +220,12 @@ impl ReplayShelf {
         if !e.added() {
             return Ok(());
         }
-        let left = library::write_index(&library::remove(&added(app), &e.id)).map_err(|why| why.what)?;
-        writes(app, &library::index(), &left)?;
+        let not_out = |why: &str| format!("That replay could not be taken out: {why}");
+        let had = to_change(app).ok_or(
+            "That replay could not be taken out: the list of the ones you added does not read, so it is left as it is.",
+        )?;
+        let left = library::write_index(&library::remove(&had, &e.id)).map_err(|why| not_out(&why.what))?;
+        writes(app, &library::index(), &left).map_err(|why| not_out(&why))?;
         if let Some(root) = &app.folder {
             for path in [library::raw(&e.id), library::text(&e.id)] {
                 let _ = root.remove_file(&format!("ai/{path}"));
@@ -255,9 +266,10 @@ impl ReplayShelf {
                     let game = read_back(&found.log);
                     let opens = |duels: &mut Duels, game: &DuelGame| duels.open_game(&found.name, game);
                     if game.is_ok_and(|game| app.with(|duels: &mut Duels, _| opens(duels, &game))) {
-                        self.open = false;
                         app.go(PageId::Duel, None);
                         app.note(found.said);
+                        // The page is turned on the next input, and this one is under way.
+                        app.waker.wake();
                     }
                 }
                 Came::Found(Err(why)) => self.said = Some(why),

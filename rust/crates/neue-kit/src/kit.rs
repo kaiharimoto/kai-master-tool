@@ -500,7 +500,7 @@ impl Kit {
         if shown {
             field.reads_as(&dots(value));
         }
-        field
+        field.outside(vec![Modifier::HoldsKey(value.to_string())])
     }
 
     /// Words of Text in quiet with a line through them.

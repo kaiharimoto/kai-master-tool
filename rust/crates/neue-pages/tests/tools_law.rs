@@ -31,8 +31,6 @@ const NOT_YET: &[&str] = &[
     "delegate",
     "consult",
     "watch_video",
-    "duel_ladder",
-    "value_propose",
     "agent_spawn",
     "agent_wait",
     "agent_send",
@@ -41,10 +39,6 @@ const NOT_YET: &[&str] = &[
     "agent_cancel",
     "profile_propose",
     "schedule_run",
-    "code_propose",
-    "code_run",
-    "code_admit",
-    "code_apply",
     "tell_claude",
 ];
 
@@ -349,7 +343,11 @@ fn what_is_offered_is_what_there_is_here() {
     assert!(offers(&mut w, "agent_spawn") && !offers(&mut w, "tell_claude"));
     w.hands.app.update_settings(|s| s.operator.on = true);
     assert!(offers(&mut w, "tell_claude"));
+    // By the device and not by its screen: a computer's touch screen starts agents as well.
     let mut w = Window::bare(neue_pages::builder::Form::Tablet, (1280, 800), 1.0);
+    assert!(offers(&mut w, "agent_spawn"));
+    let mut w = Window::bare(neue_pages::builder::Form::Tablet, (1280, 800), 1.0);
+    w.hands.app.android = true;
     w.hands.app.update_settings(|s| s.operator.on = true);
     assert!(!offers(&mut w, "agent_spawn") && !offers(&mut w, "tell_claude") && offers(&mut w, "edit_deck"));
     assert_eq!(

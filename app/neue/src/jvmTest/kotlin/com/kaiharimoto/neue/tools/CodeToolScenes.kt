@@ -140,6 +140,5 @@ object CodeToolScenes {
         calls = listOf(ran("odds"), put("aim"), call("code_admit", "name" to "odds"), call("code_propose", "path" to "a.js", "name" to "a", "kind" to "instrument", "summary" to "x"), call("code_run", "name" to "odds", "deck_id" to DECK)),
     )
 
-    /** But for [applying]: the Rust app's code_apply puts no target yet. */
-    val scenes = listOf(running, admitting, proposing, nowhere)
+    val scenes = listOf(running, admitting, applying, proposing, nowhere)
 }

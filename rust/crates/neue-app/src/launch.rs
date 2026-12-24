@@ -1,0 +1,460 @@
+//! How this computer starts the app by itself (`DeskLaunch.jvm.kt`'s Keep Neue running, and `LoginStart` in `KeepAwake.jvm.kt`):
+//! an entry of the person's own, no administrator, for an installed app alone. Every name an entry goes by is the preview's, so
+//! that the app the person has keeps its own; at the switch (`docs/rust/R8.md`) they become Kotlin's.
+//!
+//! - **Keep Neue running** (Settings › Claude at your desk): on Windows a task every ten minutes and the same check at sign-in,
+//!   on a Mac an agent. Both start nothing while the quit file (`crate::crashes`) stands.
+//! - **Updating and going back**: a script beside the installers, begun as this program ends (`neue_operator`'s `versions.rs`).
+//! - **Start at login** (Heavy Swarm): the Run key on Windows, an agent on a Mac, an autostart file on Linux.
+
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use neue_core::operator::{operator_log, unattended};
+use neue_core::update::mac_install;
+use neue_operator::center::ALIVE;
+use neue_operator::desk::{Install, Launch};
+use neue_pages::library::civil;
+use neue_profile::DataRoot;
+
+use crate::zone;
+
+/// `Unattended.TASK`.
+const TASK: &str = "Neue (Rust preview) keep running";
+/// `Unattended.AGENT`.
+const AGENT: &str = "io.github.kaiharimoto.neue-rs-preview.keeprunning";
+/// `LoginStart.NAME`.
+const RUN: &str = "NeueRustPreview";
+const LOGIN: &str = "io.github.kaiharimoto.neue-rs-preview.login";
+const AUTOSTART: &str = "neue-rs-preview.desktop";
+const TITLE: &str = "Neue (Rust preview)";
+/// `WinScripts.RUN_KEY`, as `reg` names it.
+const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+
+/// In the operator's folder, beside the quit file.
+const KEEPER: &str = "keep-running.vbs";
+const TASK_FILE: &str = "keep-running.xml";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Os {
+    Windows,
+    Mac,
+    Linux,
+}
+
+/// This one's.
+const HERE: Os = if cfg!(windows) {
+    Os::Windows
+} else if cfg!(target_os = "macos") {
+    Os::Mac
+} else {
+    Os::Linux
+};
+
+/// Begins the script at a path, which goes on once this program has gone.
+type Begins = Box<dyn Fn(&Path) -> Result<(), String> + Send + Sync>;
+/// Runs a program of the system's: what it said, or that it could not be run or failed.
+type Runs = Box<dyn Fn(&str, &[&str]) -> Result<String, String> + Send + Sync>;
+
+/// The entries of this app.
+pub struct Launches {
+    os: Os,
+    /// The program that runs, where its path can be written down.
+    exe: Option<String>,
+    /// It is one that cargo built and runs from its own folder, with what it built beside it.
+    built: bool,
+    /// The person's home folder; on Windows their roaming one.
+    home: Option<PathBuf>,
+    /// Where Linux keeps a person's settings.
+    config: Option<PathBuf>,
+    root: DataRoot,
+    runs: Runs,
+    begins: Begins,
+}
+
+impl std::fmt::Debug for Launches {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Launches").finish_non_exhaustive()
+    }
+}
+
+fn run(program: &str, args: &[&str]) -> Result<String, String> {
+    let mut command = Command::new(program);
+    command.args(args).stdin(Stdio::null());
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // No console window of its own.
+    let came = command.output().map_err(|why| format!("{program} could not be run: {why}"))?;
+    let mut said = String::from_utf8_lossy(&came.stdout).into_owned();
+    if came.status.success() {
+        return Ok(said);
+    }
+    said.push_str(&String::from_utf8_lossy(&came.stderr));
+    let said: String = neue_core::kotlin::trim(&said).chars().take(300).collect();
+    Err(format!("{program} said: {said}"))
+}
+
+/// A script begun by the system's own shell, hearing nothing and heard by nobody, and not ended with this program. Windows' is
+/// named without its folder, which it is begun in: a folder's name may hold what its shell reads as its own.
+fn begin(script: &Path) -> Result<(), String> {
+    let (Some(folder), Some(name)) = (script.parent(), script.file_name()) else {
+        return Err("the script has no place".into());
+    };
+    let mut command = if HERE == Os::Windows { Command::new("cmd") } else { Command::new("/usr/bin/nohup") };
+    if HERE == Os::Windows {
+        command.arg("/c").arg(Path::new(".").join(name)).current_dir(folder);
+    } else {
+        command.arg("/bin/sh").arg(script);
+    }
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // No console window of its own.
+    command.spawn().map(|_| ()).map_err(|why| format!("the script could not be started: {why}"))
+}
+
+/// A folder a variable names, whole.
+fn folder(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name).map(PathBuf::from).filter(|path| path.is_absolute())
+}
+
+fn now() -> i64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// `LocalDateTime` at `at` by this computer's clock, to the second.
+fn local(at: i64) -> String {
+    let seconds = (at + zone::ahead(at)).div_euclid(1_000);
+    let ((year, month, day), of_day) = (civil(seconds.div_euclid(86_400)), seconds.rem_euclid(86_400));
+    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}", of_day / 3_600, of_day / 60 % 60, of_day % 60)
+}
+
+/// `text` as Windows' own programs read any letter: UTF-16, its mark first. Kotlin writes the script's in UTF-8, which the script
+/// host reads by the computer's old code page, so that a folder with an accent in its name is another.
+fn wide(text: &str) -> Vec<u8> {
+    [0xff, 0xfe].into_iter().chain(text.encode_utf16().flat_map(u16::to_le_bytes)).collect()
+}
+
+/// `script` for Windows' shell: its lines ended as that shell ends them, and read as UTF-8, which Kotlin's leaves to the
+/// computer's old code page. It goes to the system's own folder first: a program it names is looked for where it stands, and that
+/// is where they are.
+fn cmd(script: &str) -> Vec<u8> {
+    const FIRST: &str = "@echo off\ncd /d \"%SystemRoot%\\System32\"\nchcp 65001 >nul\n";
+    script.replacen("@echo off\n", FIRST, 1).replace('\n', "\r\n").into_bytes()
+}
+
+fn xml(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// `exe` as an `Exec` line of Linux's holds it: quoted, what the quotes read written as itself, and no field of the line's own.
+fn exec(exe: &str) -> String {
+    let mut quoted = String::new();
+    for c in exe.chars() {
+        if matches!(c, '"' | '`' | '$' | '\\') {
+            quoted.push('\\');
+        }
+        quoted.push(c);
+    }
+    format!("\"{}\"", quoted.replace('\\', "\\\\").replace('%', "%%"))
+}
+
+fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let said = |why: std::io::Error| format!("{} could not be written: {why}", path.display());
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder).map_err(said)?;
+    }
+    fs::write(path, bytes).map_err(said)
+}
+
+/// A file taken away; one that is not there is.
+fn gone(path: &Path) -> Result<(), String> {
+    match fs::remove_file(path) {
+        Err(why) if why.kind() != ErrorKind::NotFound => {
+            Err(format!("{} could not be taken away: {why}", path.display()))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn there(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+/// A path without the mark Windows gives one it worked out itself, which its script host does not read.
+fn plain(path: &str) -> String {
+    let own = path.strip_prefix(r"\\?\").filter(|rest| !rest.starts_with("UNC\\"));
+    own.unwrap_or(path).to_string()
+}
+
+fn own(name: &str) -> String {
+    format!("{}/{name}", operator_log::FOLDER)
+}
+
+impl Launches {
+    /// This computer's, for the app that runs, whose data is in `root`.
+    pub fn new(root: DataRoot) -> Self {
+        let home = folder(if HERE == Os::Windows { "APPDATA" } else { "HOME" });
+        let config = folder("XDG_CONFIG_HOME").or_else(|| home.as_ref().map(|home| home.join(".config")));
+        let exe = std::env::current_exe().ok().and_then(|exe| exe.to_str().map(str::to_string));
+        let built = exe.as_ref().and_then(|exe| Path::new(exe).parent()).is_some_and(|own| there(&own.join("deps")));
+        Launches { os: HERE, exe, built, home, config, root, runs: Box::new(run), begins: Box::new(begin) }
+    }
+
+    /// The installed program.
+    fn installed(&self) -> Result<&str, String> {
+        let exe = self.exe.as_deref().ok_or("The app's own program could not be found.")?;
+        if self.built {
+            return Err("This is not an installed build.".into());
+        }
+        Ok(exe)
+    }
+
+    /// A Mac's bundle, where it stays. One opened as it was downloaded runs from a place macOS made up for this once.
+    fn bundle(&self) -> Result<&str, String> {
+        let bundle = mac_install::bundle_of(self.installed()?).ok_or("This is not an installed build.")?;
+        if bundle.contains("/AppTranslocation/") || bundle.starts_with("/Volumes/") {
+            return Err("Move Neue to Applications and open it there first.".into());
+        }
+        // The scripts look for what runs in it by a pattern, which these are read as.
+        if bundle.contains(['[', ']', '(', ')', '{', '}', '*', '+', '?', '^', '$', '|', '\\']) {
+            return Err(
+                "Give Neue its own name again, and its folder one of letters: this one cannot be looked for.".into()
+            );
+        }
+        Ok(bundle)
+    }
+
+    fn home(&self) -> Result<&Path, String> {
+        self.home.as_deref().ok_or_else(|| "The person's own folder could not be found.".to_string())
+    }
+
+    fn startup(&self) -> Result<PathBuf, String> {
+        let folder = ["Microsoft", "Windows", "Start Menu", "Programs", "Startup"];
+        Ok(folder.iter().fold(self.home()?.to_path_buf(), |path, name| path.join(name)).join(format!("{TASK}.vbs")))
+    }
+
+    fn agent(&self, label: &str) -> Result<PathBuf, String> {
+        Ok(self.home()?.join("Library").join("LaunchAgents").join(format!("{label}.plist")))
+    }
+
+    /// The path of a file of the operator's, its folder made.
+    fn path(&self, name: &str) -> Result<String, String> {
+        self.root.create_dir(operator_log::FOLDER).map_err(|why| why.to_string())?;
+        let path = self.root.file_path(&own(name)).map_err(|why| why.to_string())?;
+        path.to_str().map(plain).ok_or_else(|| "The data folder's name cannot be written down.".to_string())
+    }
+
+    /// The path of an installer, or of a script beside them, the folder made.
+    fn kept(&self, name: &str) -> Result<String, String> {
+        self.root.create_dir(unattended::UPDATES).map_err(|why| why.to_string())?;
+        let path = self.root.file_path(&format!("{}/{name}", unattended::UPDATES)).map_err(|why| why.to_string())?;
+        path.to_str().map(plain).ok_or_else(|| "The data folder's name cannot be written down.".to_string())
+    }
+
+    /// `script` written beside the installers as `name` and begun.
+    fn hand_over(&self, name: &str, script: &[u8]) -> Result<(), String> {
+        let path = self.kept(name)?;
+        write(Path::new(&path), script)?;
+        (self.begins)(Path::new(&path))
+    }
+
+    /// `rollback(…)`: the version before this one put back in its place after its crashes, once this program has gone.
+    ///
+    /// # Errors
+    ///
+    /// Nothing was begun, and why.
+    pub fn put_back(&self, what: &Install<'_>, why: &str) -> Result<(), String> {
+        self.can_install()?;
+        let (pid, log, quit) = (std::process::id().into(), self.path(unattended::LOG)?, self.path(unattended::QUIT)?);
+        let (new, kept) = (self.kept(what.installer)?, self.kept(what.kept)?);
+        if self.os == Os::Mac {
+            let said = format!("{} {} to {}: {why}\n", unattended::ROLLED_BACK, what.version, what.from);
+            self.root.append(&own(unattended::LOG), said.as_bytes()).map_err(|why| why.to_string())?;
+            let out = self.kept("neue-update.out")?;
+            let script = mac_install::script(&kept, self.bundle()?, pid, &out, None, Some(&quit));
+            return self.hand_over("neue-rollback.sh", script.as_bytes());
+        }
+        let script = unattended::windows_rollback(&unattended::WindowsRollback {
+            new_msi: &new,
+            kept_msi: &kept,
+            exe: self.installed()?,
+            version: what.version,
+            to: what.from,
+            log: &log,
+            pid,
+            why,
+            quit: &quit,
+        });
+        self.hand_over("neue-rollback.cmd", &cmd(&script))
+    }
+
+    fn windows_keeps(&self, on: bool) -> Result<(), String> {
+        let startup = self.startup()?;
+        if !on {
+            // Whether it was there or not; what is left would only look for a script that is gone.
+            let _ = (self.runs)("schtasks", &["/Delete", "/TN", TASK, "/F"]);
+            gone(&startup)?;
+            for name in [TASK_FILE, KEEPER] {
+                gone(Path::new(&self.path(name)?))?;
+            }
+            return Ok(());
+        }
+        let script = unattended::windows_keeper(self.installed()?, &self.path(unattended::QUIT)?);
+        let (keeper, task) = (self.path(KEEPER)?, self.path(TASK_FILE)?);
+        write(Path::new(&keeper), &wide(&script))?;
+        write(Path::new(&task), &wide(&unattended::windows_task(&keeper, &local(now()))))?;
+        (self.runs)("schtasks", &["/Create", "/TN", TASK, "/XML", &task, "/F"])?;
+        // At sign-in the same check: a task at log-on needs an administrator.
+        write(&startup, &wide(&script))
+    }
+
+    fn mac_keeps(&self, on: bool) -> Result<(), String> {
+        let plist = self.agent(AGENT)?;
+        let domain = format!("gui/{}", neue_core::kotlin::trim(&(self.runs)("id", &["-u"])?));
+        let _ = (self.runs)("launchctl", &["bootout", &format!("{domain}/{AGENT}")]);
+        if !on {
+            return gone(&plist);
+        }
+        let text = unattended::mac_agent(self.bundle()?, &self.path(unattended::QUIT)?);
+        write(&plist, text.replacen(unattended::AGENT, AGENT, 1).as_bytes())?;
+        let plist = plist.to_str().ok_or("The home folder's name cannot be written down.")?;
+        (self.runs)("launchctl", &["bootstrap", &domain, plist]).map(|_| ())
+    }
+
+    fn starts_at_login(&self, on: bool) -> Result<(), String> {
+        match self.os {
+            Os::Windows if on => {
+                let exe = format!("\"{}\"", self.installed()?);
+                (self.runs)("reg", &["add", RUN_KEY, "/v", RUN, "/t", "REG_SZ", "/d", &exe, "/f"]).map(|_| ())
+            }
+            Os::Windows => {
+                let _ = (self.runs)("reg", &["delete", RUN_KEY, "/v", RUN, "/f"]);
+                match (self.runs)("reg", &["query", RUN_KEY, "/v", RUN]) {
+                    Ok(_) => Err("Windows did not let go of the start entry.".into()),
+                    Err(_) => Ok(()),
+                }
+            }
+            Os::Mac if on => {
+                self.bundle()?;
+                let exe = xml(self.installed()?);
+                let text = format!(
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
+                     \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n<key>Label</key>\
+                     <string>{LOGIN}</string>\n<key>ProgramArguments</key><array><string>{exe}</string></array>\n\
+                     <key>RunAtLoad</key><true/>\n</dict></plist>\n"
+                );
+                write(&self.agent(LOGIN)?, text.as_bytes())
+            }
+            Os::Mac => gone(&self.agent(LOGIN)?),
+            Os::Linux => {
+                let config = self.config.as_ref().ok_or("The person's own folder could not be found.")?;
+                let file = config.join("autostart").join(AUTOSTART);
+                if !on {
+                    return gone(&file);
+                }
+                let exe = exec(self.installed()?);
+                let text = format!(
+                    "[Desktop Entry]\nType=Application\nName={TITLE}\nExec={exe}\nX-GNOME-Autostart-enabled=true\n"
+                );
+                write(&file, text.as_bytes())
+            }
+        }
+    }
+
+    /// `LoginStart.set(on)`: the app started when the person signs in, or no more; why it could not be.
+    pub fn login_start(&self, on: bool) -> Option<String> {
+        self.starts_at_login(on).err()
+    }
+}
+
+impl Launch for Launches {
+    fn can_keep_running(&self) -> bool {
+        match self.os {
+            Os::Windows => self.installed().is_ok(),
+            // One that has to be moved first is told so when it is turned on.
+            Os::Mac => self.installed().is_ok_and(|exe| mac_install::bundle_of(exe).is_some()),
+            Os::Linux => false,
+        }
+    }
+
+    fn keep_running(&self, on: bool) -> Result<(), String> {
+        match self.os {
+            Os::Windows => self.windows_keeps(on),
+            Os::Mac => self.mac_keeps(on),
+            Os::Linux => Err("Keep Neue running is for Windows and the Mac".into()),
+        }
+    }
+
+    fn extension(&self) -> &'static str {
+        match self.os {
+            Os::Windows => "msi",
+            Os::Mac => "dmg",
+            Os::Linux => "deb",
+        }
+    }
+
+    fn can_install(&self) -> Result<(), String> {
+        match self.os {
+            Os::Windows => self.installed().map(|_| ()),
+            Os::Mac => {
+                let bundle = self.bundle()?;
+                // The swap makes a bundle beside this one, and moves both.
+                let beside = format!("{bundle}.may");
+                fs::create_dir(&beside)
+                    .and_then(|()| fs::remove_dir(&beside))
+                    .map_err(|_| "The folder it is in cannot be written to by this user.".to_string())
+            }
+            Os::Linux => Err("On Linux the system installs it.".into()),
+        }
+    }
+
+    fn install(&self, what: &Install<'_>) -> Result<(), String> {
+        self.can_install()?;
+        let (pid, log, quit) = (std::process::id().into(), self.path(unattended::LOG)?, self.path(unattended::QUIT)?);
+        let (new, kept, alive) = (self.kept(what.installer)?, self.kept(what.kept)?, self.path(ALIVE)?);
+        if self.os == Os::Mac {
+            let check = mac_install::Check {
+                alive,
+                version: what.version.into(),
+                from: what.from.into(),
+                report: log,
+                seconds: unattended::alive_seconds(what.server),
+                server: what.server,
+            };
+            let out = self.kept("neue-update.out")?;
+            let script = mac_install::script(&new, self.bundle()?, pid, &out, Some(&check), Some(&quit));
+            return self.hand_over("neue-update.sh", script.as_bytes());
+        }
+        let script = unattended::windows(&unattended::WindowsUpdate {
+            new_msi: &new,
+            kept_msi: Some(&kept),
+            exe: self.installed()?,
+            alive: &alive,
+            version: what.version,
+            from: what.from,
+            log: &log,
+            pid,
+            quit: &quit,
+            server: what.server,
+        });
+        self.hand_over("neue-update.cmd", &cmd(&script))
+    }
+
+    fn end(&self) {
+        std::process::exit(0)
+    }
+
+    fn keep_running_left(&self) -> bool {
+        let files = match self.os {
+            Os::Windows => vec![self.startup(), self.root.file_path(&own(KEEPER)).map_err(|why| why.to_string())],
+            Os::Mac => vec![self.agent(AGENT)],
+            Os::Linux => Vec::new(),
+        };
+        files.iter().flatten().any(|path| there(path))
+    }
+}
+
+#[cfg(test)]
+mod tests;

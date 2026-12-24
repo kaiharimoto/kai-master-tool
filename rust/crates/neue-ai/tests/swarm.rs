@@ -1742,3 +1742,121 @@ fn a_units_outside_read_outlives_a_disk_that_refused_it() {
     assert_eq!((d.outside.clone(), d.ops.len()), (vec!["web: a made-up page".to_string()], 1), "{d:?}");
     bed.closed();
 }
+
+/// A folder's files copied, by their paths under it.
+fn copied(from: &std::path::Path, to: &std::path::Path) {
+    if from.is_dir() {
+        std::fs::create_dir_all(to).expect("a folder");
+        for entry in std::fs::read_dir(from).expect("a folder").map(|e| e.expect("a file")) {
+            copied(&entry.path(), &to.join(entry.file_name()));
+        }
+    } else {
+        std::fs::create_dir_all(to.parent().expect("a folder")).expect("made");
+        std::fs::copy(from, to).expect("copied");
+    }
+}
+
+/// The round trip of every store (`docs/release/DATA.md`), for the work Kotlin was in the middle of as it closed for the last time
+/// (`UnderWay.kt`): a crew's scout ends with its report, a write that waits is taken back, a campaign is taken up and what it held
+/// for the person kept, and of a night's two changes the one kept is put back and the other kept. `tools/rewrite/stores.sh` runs it
+/// on the folder the app itself just left, and Kotlin reads that again.
+#[test]
+fn what_kotlin_left_under_way_is_gone_on_with() {
+    let Ok(back) = std::env::var("NEUE_STORES_BACK") else { return };
+    for back in [back.clone(), back + "-plain"] {
+        gone_on_with(std::path::Path::new(&back));
+    }
+}
+
+/// What of the folder this goes on with.
+const UNDER_WAY: [&str; 8] = [
+    "crews/cut",
+    "guides/example-ferns.md",
+    "swarm/field",
+    "swarm/desk-id",
+    "playbooks/example-moors.json",
+    "playbooks/example-reeds.json",
+    "brain/example-reeds",
+    "run",
+];
+
+fn gone_on_with(back: &std::path::Path) {
+    const AT: i64 = 1_797_800_000_000;
+    let mut bed = bed();
+    for path in UNDER_WAY.iter().filter(|path| back.join("ai").join(path).exists()) {
+        copied(&back.join("ai").join(path), &bed.room.root.file_path(&format!("ai/{path}")).expect("a path"));
+    }
+    *held(&bed.room.time.0) = Some(AT + 60_000);
+    bed.again();
+    let mut changed: Vec<(&str, &str)> = Vec::new();
+
+    // The crew: its scout goes on from its brief, and its log only grows.
+    let log = format!("crews/cut/log-{AT}.jsonl");
+    let was = bed.files().read(&log).expect("a log");
+    bed.room.crews.reopen();
+    let report =
+        bed.room.crews.of("cut").wait(&["t1".into()], true, 30_000, None, &Stop::new()).expect("over").remove(0);
+    assert_eq!(report.report, "Report", "{}", report.why);
+    bed.room.crews.settle();
+    let now = bed.files().read(&log).expect("a log");
+    assert!(now.starts_with(&was) && now.len() > was.len());
+    changed.extend([(log.as_str(), "/9999"), ("crews/cut/t1/session.json", "/9999")]);
+    // A write of a crew's that waits, taken back.
+    bed.room.crews.reviews().undo("cut", 1, &Nobody, AT).expect("undone");
+    assert_eq!(bed.files().read("guides/example-ferns.md").expect("it").matches("- ").count(), 1);
+    changed.extend([("crews/cut/wrote.json", "/0/state"), ("guides/example-ferns.md", "rewritten")]);
+
+    // The campaign: this desk's, taken up at launch, its unit queued again; and the draft held for the person kept by them.
+    bed.room.mind(|_, _, stop| {
+        let _ = stop.wait(Duration::from_secs(20));
+        Vec::new()
+    });
+    let was = bed.files().read(&swarm_paths::log("field")).expect("a log");
+    bed.swarms.restore();
+    let again = bed.swarms.log("field").iter().filter(|e| e.kind == kinds::REQUEUED && e.unit == "u1").count();
+    assert_eq!(again, 1);
+    bed.swarms.pause("field").expect("paused");
+    let said = bed.reverse("field", 1, JournalOutcome::Kept);
+    assert_eq!(bed.outcomes("field").last(), Some(&JournalOutcome::Kept), "{said}");
+    assert_eq!(read(bed.files(), "example-moors").entries.len(), 2);
+    assert!(bed.files().read(&swarm_paths::log("field")).expect("a log").starts_with(&was));
+    changed.extend([("swarm/field/log.jsonl", "/9999"), ("swarm/field/journal.jsonl", "/9999")]);
+    changed.extend([("swarm/field/drafts/d1.json", "/state"), ("swarm/field/drafts/d1.json", "/entry")]);
+    changed.push(("playbooks/example-moors.json", "/next"));
+
+    // The night: Kotlin kept the first pair's merge, which is put back; the second's is kept.
+    let sleep = Sleep::new((*bed.room.crews).clone(), bed.brains.clone(), true);
+    let night = sleep.sleeps("example-reeds").remove(0);
+    let one = |status: &str| night.ops.iter().find(|o| o.kind == "merge" && o.status == status).expect("a merge").n;
+    let (kept, waits) = (one("kept"), one("proposed"));
+    sleep.decide("example-reeds", 1, kept, false).expect("put back");
+    sleep.decide("example-reeds", 1, waits, true).expect("kept");
+    let book = read(bed.files(), "example-reeds");
+    let ids: Vec<&str> = book.entries.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(ids, ["principle-1", "principle-2", "principle-3"]);
+    changed.extend([("playbooks/example-reeds.json", "/entries"), ("playbooks/example-reeds.json", "/forwards")]);
+    changed.extend([("brain/example-reeds/sleep/1.json", "/ops"), ("brain/example-reeds/archive.json", "/0")]);
+
+    bed.closed();
+    for path in UNDER_WAY.iter().filter(|path| **path != "run") {
+        copied(&bed.room.root.file_path(&format!("ai/{path}")).expect("a path"), &back.join("ai").join(path));
+    }
+    let lines: String = changed.iter().flat_map(|(file, at)| ["ai/", file, "\t", at, "\n"]).collect();
+    let list = std::path::PathBuf::from(format!("{}.changed.tsv", back.display()));
+    let had = std::fs::read_to_string(&list).expect("what the app changed");
+    std::fs::write(list, had + &lines).expect("written");
+}
+
+struct Nobody;
+
+impl neue_ai::crews::reviews::Follows for Nobody {
+    fn playbook(&self, _: &Playbook) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn with_book(&self, _: &str, step: &mut dyn FnMut()) {
+        step();
+    }
+
+    fn undone(&self, _: &neue_core::ai::crew::crew_review::CrewWrite) {}
+}

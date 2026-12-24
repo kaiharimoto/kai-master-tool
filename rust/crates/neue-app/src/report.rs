@@ -2,8 +2,9 @@
 //! started: nothing of the app is read or drawn until Continue is pressed. What it draws is
 //! [`neue_host::crash_screen`]'s, which knows neither the kit nor the theme.
 
+use neue_core::edition::NAME as TITLE;
 use neue_host::crash_report;
-use neue_host::crash_screen::{CrashScreen, SIZE, TITLE, Verb};
+use neue_host::crash_screen::{CrashScreen, SIZE, Verb};
 use neue_host::system::System;
 use neue_pages::updates;
 use winit::dpi::LogicalSize;
@@ -35,7 +36,7 @@ impl Report {
     /// The report of `trace`, from the preview `version`: what is shown is what Copy and Report take, and no more.
     pub fn new(trace: &str, version: &str) -> Self {
         Report {
-            screen: CrashScreen::new(crash_report::named(trace)),
+            screen: CrashScreen::new(TITLE, crash_report::named(trace)),
             shown: None,
             at: (-1.0, -1.0),
             version: version.to_string(),

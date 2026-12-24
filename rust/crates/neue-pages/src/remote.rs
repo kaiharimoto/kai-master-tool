@@ -177,6 +177,8 @@ pub(crate) struct View {
 /// A code on show.
 pub(crate) struct Code {
     pub picture: Rc<QrMatrix>,
+    /// What it says, which no picture of the window and no words of it may.
+    pub words: String,
     /// The seconds it has left.
     pub left: i64,
     /// When that is looked at again, on the window's clock; none until it was told the time.
@@ -400,11 +402,12 @@ pub(crate) fn asked(app: &mut App, ask: impl FnOnce(&dyn Desk) -> Result<(), Str
 /// `Pair a phone`: a code shown for one, until it is used or its time is up.
 pub(crate) fn pair(app: &mut App) {
     let Some(desk) = desk(app) else { return };
-    let code =
-        desk.pairing_code().and_then(|text| QrMatrix::of(&text).ok_or("The code could not be drawn.".to_string()));
+    let code = desk.pairing_code().and_then(|words| {
+        QrMatrix::of(&words).map(|picture| (picture, words)).ok_or("The code could not be drawn.".to_string())
+    });
     app.with(|remote: &mut Remote, _| match code {
-        Ok(picture) => {
-            remote.code = Some(Code { picture: Rc::new(picture), left: desk.window_left(), at: None });
+        Ok((picture, words)) => {
+            remote.code = Some(Code { picture: Rc::new(picture), words, left: desk.window_left(), at: None });
             remote.problem = None;
         }
         Err(why) => (remote.code, remote.problem) = (None, Some(why)),

@@ -153,7 +153,7 @@ const CODECS: &[(&str, Kept)] = &[
         Part(|t| same(train_loop::decode_state(t), |s| train_loop::decode_state(&s.encode().ok()?))),
     ),
     ("GateSet.decode(", Part(|t| same(gate_set::decode(t), |g| gate_set::decode(&g.encode().ok()?)))),
-    ("LadderCodec.decode(", Part(|t| same(ladder::decode(t), |b| ladder::decode(&b.encode().ok()?)))),
+    ("LadderCodec.decode(", Part(|t| same(ladder::read(t), |b| ladder::read(&ladder::encode(b))))),
     ("MapPuzzles.decode(", Part(|t| written(t, |t| map_puzzle::encode(&map_puzzle::decode(t)?).ok()))),
     (
         "OperatorLog.read(",

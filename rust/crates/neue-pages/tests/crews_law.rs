@@ -21,7 +21,7 @@ const SLEEP: &str = "ai/memory/sleep.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
-const LAW: [(&str, &[&str]); 22] = [
+const LAW: [(&str, &[&str]); 23] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     ("engine.keep(", &[BLOCK]),
     ("engine.undo(", &[BLOCK]),
@@ -45,6 +45,7 @@ const LAW: [(&str, &[&str]); 22] = [
     ("swarm.stop(", &[SWARM]),
     ("swarm.switched(", &[SWARM]),
     ("swarm.keep_awake(", &[SWARM]),
+    ("swarm.login_start(", &[SWARM]),
 ];
 
 /// Who may have what runs them at all: another name for it would be another way round the list.
@@ -102,15 +103,15 @@ fn what_decides_of_the_crews_is_the_persons_own_press() {
 #[test]
 fn nothing_else_of_the_app_can_ask_as_the_page_does() {
     const ANSWERS: [&str; 4] = [
-        "neue-app/src/brains.rs",
-        "neue-app/src/crews.rs",
-        "neue-app/src/crews_tests.rs",
-        "neue-app/src/learning_tests.rs",
+        "neue-runs/src/brains.rs",
+        "neue-runs/src/crews.rs",
+        "neue-runs/src/crews_tests.rs",
+        "neue-runs/src/learning_tests.rs",
     ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut wrong = Vec::new();
     let mut met = 0;
-    for of in ["neue-app", "neue-host", "neue-android", "neue-operator"] {
+    for of in ["neue-app", "neue-runs", "neue-host", "neue-android", "neue-operator"] {
         let mut files = Vec::new();
         sources(&crates.join(of).join("src"), &mut files);
         assert!(!files.is_empty(), "{of}");

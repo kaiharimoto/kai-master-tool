@@ -41,7 +41,8 @@ fn tried(folder: &Path) -> Result<Vec<String>, String> {
     let said = |error: std::io::Error| error.to_string();
     let scratch = DataRoot::scratch().map_err(|why| why.to_string())?;
     let home = scratch.root().file_path("home").map_err(|why| why.to_string())?;
-    let (files, _) = adopt::make(folder, &home).map_err(|why| why.to_string())?;
+    let (files, _) =
+        adopt::make(adopt::Home { folder, library: &folder.join(DATABASE) }, &home).map_err(|why| why.to_string())?;
     // As it was, laid out as a data folder is.
     let kept_beside = home.join("files");
     for file in adopt::files_in(folder).map_err(|why| why.to_string())? {

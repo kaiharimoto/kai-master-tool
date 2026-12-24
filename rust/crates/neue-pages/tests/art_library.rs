@@ -60,15 +60,14 @@ struct Server {
     kept: Mutex<Kept>,
     opens: Condvar,
     picture: Vec<u8>,
-    free: Mutex<bool>,
     allows: Mutex<HashSet<String>>,
 }
 
 impl Server {
     fn new() -> Arc<Self> {
         let picture = original(Color::BLUE);
-        let (kept, opens, free) = (Mutex::default(), Condvar::new(), Mutex::new(true));
-        Arc::new(Server { kept, opens, picture, free, allows: Mutex::default() })
+        let (kept, opens) = (Mutex::default(), Condvar::new());
+        Arc::new(Server { kept, opens, picture, allows: Mutex::default() })
     }
 
     fn answers(&self, id: i32, answer: Answer) {
@@ -106,10 +105,11 @@ impl Ways for Server {
             Some(Answer::Refuses) => Err("503".into()),
         }
     }
+}
 
-    fn free(&self) -> bool {
-        *self.free.lock().unwrap()
-    }
+thread_local! {
+    /// Whether the made-up phone's network costs nothing.
+    static FREE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
 }
 
 const QUICK: Manners = Manners { pace: Duration::ZERO, again: Duration::from_millis(150) };
@@ -705,16 +705,17 @@ fn nobody_there_is_told_nothing_and_whoever_comes_back_is_told_all_of_it() {
 
 #[test]
 fn a_phone_waits_for_a_network_that_costs_nothing_and_looks_again() {
-    let mut one = Drawn::over(PHONE, |w, server| {
+    let mut one = Drawn::over(PHONE, |w, _| {
         w.hands.app.android = true;
-        *server.free.lock().unwrap() = false;
+        w.hands.app.unmetered = || FREE.get();
+        FREE.set(false);
     });
     a_while();
     one.w.settled();
     assert!(one.server.asked().is_empty(), "nothing over a network that is paid for");
     let said = art_library::described(&one.w.hands.app);
     assert_eq!(said, "Waiting for Wi-Fi. 0 of 60 \u{b7} 0 MB \u{b7} paused");
-    *one.server.free.lock().unwrap() = true;
+    FREE.set(true);
     one.w.hands.clock += 29_000;
     one.w.settled();
     a_while();
@@ -723,7 +724,7 @@ fn a_phone_waits_for_a_network_that_costs_nothing_and_looks_again() {
     one.w.hands.app.ambient.input(one.w.hands.clock);
     one.until("whole", |one| one.told().count.complete());
     // Off the Wi-Fi again, it stops.
-    *one.server.free.lock().unwrap() = false;
+    FREE.set(false);
     one.w.hands.clock += 30_000;
     one.w.settled();
     assert!(art_library::described(&one.w.hands.app).starts_with("Waiting for Wi-Fi. "));

@@ -27,13 +27,13 @@ final class Places {
     private final ConnectivityManager network;
 
     Places(Context context) {
-        network = context.getApplicationContext().getSystemService(ConnectivityManager.class);
         resolver = context.getApplicationContext().getContentResolver();
+        network = context.getApplicationContext().getSystemService(ConnectivityManager.class);
     }
 
-    /** Whether the network costs nothing ({@code Platform.onUnmeteredNetwork}). */
-    boolean free() {
-        return !network.isActiveNetworkMetered();
+    /** Whether the network the device is on costs nothing by how much is fetched ({@code onUnmeteredNetwork}). */
+    boolean unmetered() {
+        return network != null && !network.isActiveNetworkMetered();
     }
 
     private static Uri at(String tree, String id) {
