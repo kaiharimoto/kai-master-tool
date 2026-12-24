@@ -7,16 +7,29 @@
 //! - **A budget** ([`Limits`]): the engine asks every ten thousand steps whether to go on, inside a loop, a call, a
 //!   regular expression or one of its own long walks. A script cannot catch that it was stopped.
 //! - **Its own thread**, so the app never waits on a script. One that will not end in time is given up on.
+//!
+//! The Lounge's page draws with the pages that hold a world, and runs none: there is no engine in it (`none`).
 
+#[cfg(not(target_os = "emscripten"))]
 pub mod app;
+mod asked;
+#[cfg(not(target_os = "emscripten"))]
 mod data;
+#[cfg(not(target_os = "emscripten"))]
 mod door;
+#[cfg(not(target_os = "emscripten"))]
 mod engine;
+#[cfg(target_os = "emscripten")]
+mod none;
+#[cfg(not(target_os = "emscripten"))]
 mod old;
 pub mod python;
+#[cfg(not(target_os = "emscripten"))]
 mod run;
 pub mod store;
 
-pub use door::Host;
-pub use engine::Limits;
-pub use run::{Ears, Ran, Script, run};
+pub use asked::{Ears, Host, Limits, Ran, Script};
+#[cfg(target_os = "emscripten")]
+pub use none::{app, run};
+#[cfg(not(target_os = "emscripten"))]
+pub use run::run;

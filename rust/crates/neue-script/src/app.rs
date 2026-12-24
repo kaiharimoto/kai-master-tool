@@ -20,8 +20,9 @@ use neue_core::world::apps::ui_tree::{self, UiTree};
 use neue_core::world::world_api::{self, Shown};
 use rquickjs::{CString, Ctx, Function, Value};
 
-use crate::door::{Door, Host, cut, past};
-use crate::engine::{Budget, Ended, Fault, Limits, PRELUDE, STACK, evaluate, shut_in};
+use crate::asked::{Host, Limits};
+use crate::door::{Door, cut, past};
+use crate::engine::{Budget, Ended, Fault, PRELUDE, STACK, evaluate, shut_in};
 use crate::run::{millis, open, wait};
 
 /// `JsApp.CODE_NAME`: the name an app's code runs under, so its errors say `main.js, line 41`.
