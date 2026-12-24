@@ -103,6 +103,9 @@ class DeckGoneTest {
         h.ai.files.write(notes, "# Guide\n\n- Go second.\n")
         h.neue.update { it.copy(defaultDeckId = b, covers = it.covers + (b to listOf(12580477))) }
         open(h, b)
+        // Edits not yet saved go with it: moving the builder on must not keep them first, which would bring the deck back.
+        h.builder.setCards(Deck(cards.take(39), emptyList(), emptyList()), "One out")
+        assertTrue(h.builder.dirty)
         val done = CompletableDeferred<Unit>()
         h.webs.remove(web.id, b) { done.complete(Unit) }
         withTimeout(10_000) { done.await() }
@@ -122,10 +125,12 @@ class DeckGoneTest {
         val web = h.webs.create("Field")
         val ids = listOf(joined(h, web, "Deck A"), joined(h, web, "Deck B"))
         open(h, ids[0])
+        h.builder.setCards(Deck(cards.take(39), emptyList(), emptyList()), "One out")
         val done = CompletableDeferred<Unit>()
         h.webs.delete(web.id) { done.complete(Unit) }
         withTimeout(10_000) { done.await() }
         until("the builder moved on") { h.builder.deckId == "own" }
+        delay(300)
         ids.forEach { assertNull(h.deps.deckRepository.byId(it)) }
     }
 
