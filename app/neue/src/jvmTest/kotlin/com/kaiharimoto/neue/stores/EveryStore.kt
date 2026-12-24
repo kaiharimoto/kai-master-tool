@@ -59,6 +59,7 @@ import com.kaiharimoto.mastertool.core.duel.ai.ComboBook
 import com.kaiharimoto.mastertool.core.duel.coach.ReviewBook
 import com.kaiharimoto.mastertool.core.duel.effects.CardScript
 import com.kaiharimoto.mastertool.core.duel.effects.FxAsked
+import com.kaiharimoto.mastertool.core.duel.effects.FxCodec
 import com.kaiharimoto.mastertool.core.duel.effects.FxPlayed
 import com.kaiharimoto.mastertool.core.duel.effects.FxReview
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDoc
@@ -98,6 +99,7 @@ import com.kaiharimoto.mastertool.core.world.WorldEvent
 import com.kaiharimoto.mastertool.core.world.apps.AppManifest
 import com.kaiharimoto.mastertool.core.world.desk.Desk
 import com.kaiharimoto.neue.ai.SecretFileStore
+import com.kaiharimoto.neue.companion.CompanionFile
 import com.kaiharimoto.neue.companion.CompanionSession
 import com.kaiharimoto.neue.stores.Samples.Companion.AT
 import com.kaiharimoto.neue.stores.Samples.Companion.CARD
@@ -108,9 +110,11 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.descriptors.StructureKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -132,13 +136,17 @@ internal object EveryStore {
     private val plain = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true }
     private val moves = DuelCodec.json
 
-    /** Whether a document reads, by path, with the serializer the app keeps it with; filled as they are written. */
-    val READS: MutableMap<String, (String) -> Boolean> = sortedMapOf()
+    /**
+     * A document as this app reads it, with what it leaves out by default written in, by path; none where it does not read.
+     * Filled as they are written.
+     */
+    val READS: MutableMap<String, (String) -> JsonElement?> = sortedMapOf()
 
     /** What was written, by path: who wrote it. */
     class Written(val by: Map<String, String>)
 
-    private class Writer(val root: File) {
+    /** [later]: a key no build knows in each document, as a newer version would leave one. */
+    private class Writer(val root: File, val later: Boolean) {
         val by = sortedMapOf<String, String>()
 
         /** The documents that could not be made, all said at once. */
@@ -159,8 +167,16 @@ internal object EveryStore {
                     wrong += "$path: ${it.message?.take(300)}"
                     return
                 }
-            put(path, marked(stored).toString() + if (line) "\n" else "", "the core's serializer")
-            READS[path] = { text -> (if (line) text.lines().filter { it.isNotBlank() } else listOf(text)).all { runCatching { json.decodeFromString(of, it) }.isSuccess } }
+            // A table by name has no place of its own for a key: each of what it names does.
+            val table = of.descriptor.kind == StructureKind.MAP
+            val kept = if (!later) stored else if (table) JsonObject((stored as JsonObject).mapValues { marked(it.value) }) else marked(stored)
+            put(path, kept.toString() + if (line) "\n" else "", "the core's serializer")
+            val whole = Json(json) { encodeDefaults = true }
+            fun again(one: String) = runCatching { whole.encodeToJsonElement(of, whole.decodeFromString(of, one)) }.getOrNull()
+            READS[path] = { text ->
+                if (!line) again(text)
+                else text.lines().filter { it.isNotBlank() }.map(::again).let { all -> if (null in all) null else JsonArray(all.filterNotNull()) }
+            }
         }
     }
 
@@ -189,10 +205,10 @@ internal object EveryStore {
         return begun.act(DuelAction.Note("A made-up word"), 0, AT + 1).game
     }
 
-    fun write(root: File): Written {
-        val w = Writer(root)
+    fun write(root: File, later: Boolean = true): Written {
+        val w = Writer(root, later)
         with(w) {
-            database(root)
+            database(root, later)
             by["kai_master_tool.db"] = "DeckRepository, and the core's serializers for its documents"
             words()
             ai()
@@ -204,7 +220,7 @@ internal object EveryStore {
         return Written(w.by)
     }
 
-    private fun database(root: File) {
+    private fun database(root: File, later: Boolean) {
         root.mkdirs()
         val file = File(root, "kai_master_tool.db")
         val driver = JdbcSqliteDriver("jdbc:sqlite:${file.path}", Properties(), MasterToolDatabase.Schema)
@@ -228,13 +244,14 @@ internal object EveryStore {
             decks.save(DECK, "Example Lanterns", deck(), extended, notes = "Made-up notes")
             decks.save("example-kites", "Example Kites", deck(), null, notes = "")
         }
-        fun <T> row(key: String, of: KSerializer<T>, named: Map<String, JsonElement> = emptyMap()) {
-            val made = plain.encodeToJsonElement(of, plain.decodeFromJsonElement(of, Samples(named).of(of.descriptor)))
-            database.preferenceQueries.upsert(key, marked(made).toString())
+        fun <T> row(key: String, of: KSerializer<T>, named: Map<String, JsonElement> = emptyMap(), sound: (T) -> T = { it }) {
+            val made = plain.encodeToJsonElement(of, sound(plain.decodeFromJsonElement(of, Samples(named).of(of.descriptor))))
+            database.preferenceQueries.upsert(key, (if (later) marked(made) else made).toString())
         }
-        row(NeuePreferences.KEY, NeuePreferences.serializer())
-        row(com.kaiharimoto.mastertool.core.data.PreferencesRepository.KEY, UiPreferences.serializer())
-        row(WebLibrary.KEY, WebLibrary.serializer())
+        // Made sound as each is saved (`PreferencesRepository`); Genesys is played by the TCG's region alone.
+        row(NeuePreferences.KEY, NeuePreferences.serializer(), mapOf("genesys" to JsonPrimitive(false))) { it.sanitised() }
+        row(com.kaiharimoto.mastertool.core.data.PreferencesRepository.KEY, UiPreferences.serializer()) { it.sanitised() }
+        row(WebLibrary.KEY, WebLibrary.serializer(), mapOf("DeckWeb.id" to s("made-up")))
         row(PrepDoc.KEY, PrepDoc.serializer())
         row(PoolRecord.KEY, PoolRecord.serializer())
         driver.close()
@@ -296,7 +313,8 @@ internal object EveryStore {
         doc("ai/guides/$DECK.notes.json", BookNotes.serializer())
         doc("ai/guides/$DECK.suggestions.json", BookSuggestions.serializer())
         doc("ai/reports/$DECK.json", ListSerializer(SessionReport.serializer()))
-        doc("ai/evidence/$DECK.json", ListSerializer(Proven.serializer()))
+        // Of an entry the guide holds: the proof of one it does not goes at the next write (`Ledger.prune`).
+        doc("ai/evidence/$DECK.json", ListSerializer(Proven.serializer()), named = mapOf("entry" to s("[2026-12-01] A made-up guide.")))
         doc("ai/evals/made-up.json", ListSerializer(EvalRun.serializer()))
         doc("ai/playbooks/$DECK.json", Playbook.serializer())
         doc("ai/exams/$DECK.json", ListSerializer(ExamRun.serializer()))
@@ -327,7 +345,7 @@ internal object EveryStore {
         put("ai/run/routes-seen.json", """{"made-up":{"scout":"up"}}""", "the core's serializer")
         doc("ai/swarm/made-up/campaign.json", Campaign.serializer(), named = id)
         doc("ai/swarm/made-up/log.jsonl", CampaignEntry.serializer(), line = true)
-        doc("ai/swarm/made-up/journal.jsonl", JournalEntry.serializer(), line = true)
+        doc("ai/swarm/made-up/journal.jsonl", JournalEntry.serializer(), line = true, named = mapOf("campaign" to s("made-up"), "agrees" to JsonNull, "reverses" to JsonNull))
         doc("ai/swarm/made-up/gates.jsonl", GateEntry.serializer(), line = true)
         doc("ai/swarm/made-up/drafts/one.json", Draft.serializer())
         doc("ai/remote/devices.json", ListSerializer(RemoteDevice.serializer()))
@@ -338,12 +356,12 @@ internal object EveryStore {
     }
 
     private fun Writer.duel() {
-        fun record(path: String, g: DuelGame, name: String) {
-            val stored = moves.encodeToJsonElement(DuelRecord.serializer(), g.record(name, saved = AT))
-            put(path, marked(stored).toString(), "DuelGame")
+        fun record(path: String, g: DuelGame, name: String, saved: Long) {
+            val stored = moves.encodeToJsonElement(DuelRecord.serializer(), g.record(name, saved = saved))
+            put(path, (if (later) marked(stored) else stored).toString(), "DuelGame")
         }
-        record("duel/current.json", game("duel-now", 7), "")
-        record("duel/replays/duel-one.json", game("duel-one", 8), "A made-up replay")
+        record("duel/current.json", game("duel-now", 7), "", 0L)
+        record("duel/replays/duel-one.json", game("duel-one", 8), "A made-up replay", AT)
         doc("duel/rulings.json", HouseRulingBook.serializer())
         doc("duel/records/duel-one.json", DuelResult.serializer(), named = mapOf("id" to s("duel-one")))
         doc("duel/combos/$DECK.json", ComboBook.serializer(), moves, "t")
@@ -354,6 +372,13 @@ internal object EveryStore {
         val at = moves.encodeToJsonElement(DuelRecord.serializer(), game("puzzle", 9).record("", saved = AT))
         doc("duel/puzzles/one.json", MapPuzzle.serializer(), moves, "t", mapOf("record" to at, "id" to s("one"), "seat" to JsonPrimitive(0)))
         doc("effects/$CARD.json", CardScript.serializer(), named = mapOf("card" to JsonPrimitive(CARD)))
+        // One that does what it says, so that the Mapper and the goldfish have a card to play.
+        val source = "fx.card(${CARD + 1}, {\n  effects: [\n    fx.ignition('e1', { label: 'Draw', from: 'monsters', opt: fx.opt.perCopy(), does: [ fx.draw(1) ] }),\n  ],\n})\n"
+        val made = requireNotNull(
+            FxCodec.decode("""{"card":${CARD + 1},"vocab":1,"name":"Example Lantern 2","effects":[{"id":"e1","label":"Draw","kind":"IGNITION","from":["MONSTER_ZONE"],"opt":{"t":"copy"},"does":[{"op":{"t":"draw"}}]}]}"""),
+        )
+        put("effects/${CARD + 1}.js", source, "FxCodec")
+        put("effects/${CARD + 1}.json", FxCodec.encode(made.copy(text = FxCodec.short("A made-up card, number 2."), source = FxCodec.short(source))), "FxCodec")
         doc("effects/$CARD.review.json", FxReview.serializer())
         doc("effects/asked.json", FxAsked.serializer())
         doc("effects/played.json", FxPlayed.serializer())
@@ -369,7 +394,7 @@ internal object EveryStore {
     }
 
     private fun Writer.pages() {
-        doc("shootout/$DECK/alone.json", ShootoutLog.serializer())
+        doc("shootout/$DECK/alone.json", ShootoutLog.serializer(), named = mapOf("ShootoutLog.opponent" to JsonNull, "ShootoutLog.opponentName" to JsonNull))
         doc("shootout/$DECK/versus/one.json", ShootoutLog.serializer())
         doc("shootout/$DECK/alone.priors.json", ShootoutPriors.serializer())
         doc("shootout/$DECK/alone.ablation.json", JudgeAblation.Log.serializer())
@@ -377,13 +402,16 @@ internal object EveryStore {
         doc("present/made-up.json", Presentation.serializer(), named = mapOf("Presentation.id" to s("made-up")))
         doc("present/made-up/takes/one/take.json", Take.serializer(), named = mapOf("Take.id" to s("one")))
         doc("world/made-up/world.json", World.serializer(), named = mapOf("World.id" to s("made-up")))
-        doc("world/made-up/desk.json", Desk.serializer())
+        doc("world/made-up/desk.json", Desk.serializer(), named = mapOf("app" to s("files")))
         doc("world/made-up/log.jsonl", WorldEvent.serializer(), line = true)
         doc("world/made-up/apps/one/app.json", AppManifest.serializer(), named = mapOf("id" to s("one")))
-        doc("companion/match.json", CompanionSession.serializer())
+        // It takes no key it does not know: a file with one is left, and said (`CompanionFile.read`).
+        val match = plain.decodeFromJsonElement(CompanionSession.serializer(), Samples().of(CompanionSession.serializer().descriptor))
+        CompanionFile(File(root, "companion/match.json")).write(match)
+        by["companion/match.json"] = "CompanionFile"
         doc("lounge/ai-spend.json", AiSpend.serializer())
         doc("lounge/decks/made-up/one.json", LoungeDecks.Kept.serializer())
-        put("lounge/members.json", """[{"id":"made-up","nick":"Made up","token":"not-a-token","$UNKNOWN":"kept"}]""", "by hand, in the app's own shape")
+        put("lounge/members.json", """[{"id":"made-up","nick":"Made up","token":"not-a-token"${if (later) ",\"$UNKNOWN\":\"kept\"" else ""}}]""", "by hand, in the app's own shape")
         doc("site/site.json", SiteState.serializer())
     }
 

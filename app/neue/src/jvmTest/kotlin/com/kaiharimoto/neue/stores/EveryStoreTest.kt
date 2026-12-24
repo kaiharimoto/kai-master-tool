@@ -18,8 +18,9 @@ import kotlin.test.assertTrue
  * one of each, the Rust app opens it, changes one thing in each its pages reach and closes (`rust/crates/neue-pages/tests/
  * every_store.rs`), and this app reads the folder again. `tools/rewrite/stores.sh` runs the three.
  *
- * `NEUE_STORES_HOME` names the folder written; without it, it is a scratch one. `NEUE_STORES_BACK` names the one the Rust app
- * left; without it, there is nothing to read again.
+ * `NEUE_STORES_HOME` names the folder written; without it, it is a scratch one. Each document in it holds a key no build knows, as
+ * a later version would leave one; `<folder>-plain` beside it is the same without them, which is what this version writes.
+ * `NEUE_STORES_BACK` names the one the Rust app left, and `<it>-plain`; without it, there is nothing to read again.
  */
 class EveryStoreTest {
     /** The rows of the list, each by its paths as patterns. */
@@ -49,6 +50,7 @@ class EveryStoreTest {
             assertEquals(written.by.keys, there)
             val missing = rows().filter { (_, places) -> places.isNotEmpty() && places.none { p -> there.any(p::matches) } }.map { it.first }
             assertEquals(NOT_MADE, missing, "a store on the list is written here, or named with why it is not")
+            asked?.let { EveryStore.write(File("$it-plain"), later = false) }
             File(home.path + ".by.tsv").takeIf { asked != null }?.writeText(written.by.entries.joinToString("") { "${it.key}\t${it.value}\n" })
         } finally {
             if (asked == null) home.deleteRecursively()
@@ -56,6 +58,8 @@ class EveryStoreTest {
     }
 
     /** One value of a document by the way down to it. */
+    private fun leaves(e: JsonElement): Map<String, String> = sortedMapOf<String, String>().also { leaves(e, "", it) }
+
     private fun leaves(e: JsonElement, at: String, into: MutableMap<String, String>) {
         when (e) {
             is JsonObject -> if (e.isEmpty()) into[at] = "{}" else e.forEach { (k, v) -> leaves(v, "$at/$k", into) }
@@ -94,12 +98,18 @@ class EveryStoreTest {
      */
     @Test
     fun whatTheRustAppLeftIsAllThereAndReads() {
-        val back = System.getenv("NEUE_STORES_BACK")?.takeIf { it.isNotBlank() }?.let(::File) ?: return
-        val home = File(requireNotNull(System.getenv("NEUE_STORES_HOME")) { "NEUE_STORES_HOME is the folder as it was" })
-        val changed = File(back.path + ".changed.tsv").readLines().filter { it.isNotBlank() }.map { it.split('\t') }
-            .groupBy({ it[0] }, { it[1] })
+        val back = System.getenv("NEUE_STORES_BACK")?.takeIf { it.isNotBlank() } ?: return
+        val home = requireNotNull(System.getenv("NEUE_STORES_HOME")) { "NEUE_STORES_HOME is the folder as it was" }
         // Written once more, for the readers alone.
         Files.createTempDirectory("stores").toFile().let { EveryStore.write(it); it.deleteRecursively() }
+        val wrong = listOf("", "-plain").associateWith { lost(File(home + it), File(back + it)) }.filterValues { it.isNotEmpty() }
+        assertEquals(emptyMap(), wrong, "what the Rust app lost of a folder this app wrote")
+    }
+
+    /** What of [home] is not as it was in [back], but for what was changed; all of it is said in `<back>.said.tsv`. */
+    private fun lost(home: File, back: File): Map<String, String> {
+        val changed = File(back.path + ".changed.tsv").readLines().filter { it.isNotBlank() }.map { it.split('\t') }
+            .groupBy({ it[0] }, { it[1] })
         val before = everything(home)
         val after = everything(back)
         val said = sortedMapOf<String, String>()
@@ -108,33 +118,36 @@ class EveryStoreTest {
             val expected = changed[path].orEmpty()
             said[path] = when {
                 now == null -> if ("gone" in expected) "gone, as asked" else "GONE"
+                "rewritten" in expected && !now.contentEquals(was) -> "changed as asked"
                 now.contentEquals(was) -> if (expected.isEmpty()) "as it was, byte for byte" else "NOT CHANGED"
                 else -> {
                     val (a, b) = documents(path, was.decodeToString()) to documents(path, now.decodeToString())
                     if (a == null || b == null) {
-                        if ("text" in expected) "changed as asked" else "WRITTEN OVER"
+                        val lost = was.decodeToString().lines().filter { it.isNotBlank() } - now.decodeToString().lines().toSet()
+                        if (expected.isNotEmpty() && lost.isEmpty()) "changed as asked" else "WRITTEN OVER"
                     } else {
-                        val (x, y) = sortedMapOf<String, String>() to sortedMapOf<String, String>()
-                        leaves(a, "", x)
-                        leaves(b, "", y)
-                        val lost = x.keys.filter { k -> y[k] != x[k] && expected.none { k == it || k.startsWith("$it/") } }
-                        val unknown = lost.filter { EveryStore.UNKNOWN in it }
-                        val rest = lost - unknown.toSet()
-                        val kept = if (expected.isEmpty()) "written again" else "changed as asked"
+                        // What a reader is told, a default left out being the default; and the keys no build knows, as they lie.
+                        val read = EveryStore.READS[path]
+                        val x = leaves(read?.invoke(was.decodeToString()) ?: a)
+                        val y = leaves(read?.invoke(now.decodeToString()) ?: b)
+                        val rest = x.keys.filter { k -> EveryStore.UNKNOWN !in k && y[k] != x[k] && expected.none { k == it || k.startsWith("$it/") } }
+                        val kept = leaves(b)
+                        val unknown = leaves(a).keys.filter { EveryStore.UNKNOWN in it && it !in kept }
+                        val how = if (expected.isEmpty()) "written again" else "changed as asked"
                         when {
                             rest.isNotEmpty() -> "LOST ${rest.joinToString(" ") { "$it (${x[it]?.take(40)} -> ${y[it]?.take(40)})" }}"
-                            unknown.isNotEmpty() -> "$kept, a later build's key lost"
-                            else -> "$kept, a later build's key kept"
+                            unknown.isNotEmpty() -> "$how, a later build's key lost"
+                            leaves(a).keys.any { EveryStore.UNKNOWN in it } -> "$how, a later build's key kept"
+                            else -> how
                         }
                     }
                 }
             }
-            if (now != null && path in EveryStore.READS && !EveryStore.READS.getValue(path)(now.decodeToString())) said[path] = "DOES NOT READ, " + said[path]
+            if (now != null && EveryStore.READS[path]?.let { it(now.decodeToString()) == null } == true) said[path] = "DOES NOT READ, " + said[path]
         }
         val new = (after.keys - before.keys).sorted()
         File(back.path + ".said.tsv").writeText(said.entries.joinToString("") { "${it.key}\t${it.value}\n" } + new.joinToString("") { "$it\tnew\n" })
-        val wrong = said.filterValues { v -> v.any { it.isUpperCase() } && v.takeWhile { it != ' ' }.let { it == it.uppercase() } }
-        assertEquals(emptyMap(), wrong.toMap(), "what the Rust app lost of a folder this app wrote")
+        return said.filterValues { v -> v.substringBefore(' ').let { it == it.uppercase() } }
     }
 
     private companion object {
