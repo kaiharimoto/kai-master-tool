@@ -24,21 +24,32 @@ The brief is `docs/harness/briefs/r78h.md`. What ran Ai behind the desk's window
 
 **Not here**: the fact-check after an answer (`rust-work/r78a`) and Ai's own seat at the table (the same). Neither is on the desk.
 
-**Not run**: the walk, for want of an emulator, and the APK was not built. The changed Java compiles against Android 36, but for
-`NeueActivity`, which needs the libraries.
+**Not run**: the walk, for want of an emulator, and the APK was not built. The Java compiles (below).
 
 **The base 2f3e2c70f is merged**, with `learning.rs` moved beside the rest in `neue-runs`. Three laws of the base were mended in the
 merge: the order of two reasons in `neue-host/src/guard.rs`, now Kotlin's, and two allowances nothing needs any more.
 
-**On Kotlin's APK and nowhere here, with no owner found**
+**What Kotlin's APK had and this did not** (given to this branch after R7.8h)
 
-| What | Where it stops |
-| --- | --- |
-| Installing a newer version (`AndroidAppUpdater`) | the preview is told of one, and `updates::installers_by` is not given |
-| Choosing a presentation, a card's own art or a file of findings, and opening the guide's page | `neue-android/src/asks.rs` says "not here" |
-| The data folder lent to the Files app (`DataFolderProvider`) | `Ask::DataFolder` does nothing |
-| Android's own calendar for a day (`pickDay`) | not asked for |
-| The screen for a library that cannot be opened (B519) | the desk's alone |
-| Card art waiting for a network that costs nothing | nothing tells the app which network it is on |
+| What | Where | Held by |
+| --- | --- | --- |
+| A newer version installed | `updates::installers_by` in `shell.rs`; `asks.rs` (`install`), `NeueActivity.install` | the desk's own tests of the fetch and the check (`installers.rs`, `keeping.rs`), and `tests/wiring.rs` |
+| A presentation, artwork and findings chosen | `Ask::ChooseTalk`, `ChooseArt`, `ChooseFindings`; `limits.rs` has the most each may hold | `neue-host/tests/system.rs` |
+| The guide's page opened | `GuideActivity.java`, over the two files `Host::keep_guide` writes | `neue-host/tests/system.rs` |
+| Android's calendar | `Ask::PickDay`, `legality::day_picked` | `neue-pages/tests/rules.rs` |
+| Full-size artwork on a network that costs | `App::unmetered`: the card shown alone waits. The library of them is R7.2c's, and is to ask the same | `neue-host/tests/companion.rs` |
+| A damaged library (B519) | nothing to build: `neue-host/src/builder.rs` sets it aside and says so on both, and the first list was wrong | its own tests |
 
-The study's browser, the lab, the Lounge's door, the operator and the crews are the desk's alone in Kotlin too.
+- An installer is one of the preview's own releases, held to GitHub's size and SHA-256 as on the desk, before Android is asked. Asked
+  for again it is not fetched again, but held to them again. Android refuses one signed with another key, so **the preview's APKs must
+  all be signed with one key** before this can work: a debug build's is each machine's own.
+- Kotlin says "press Install again" over a button that says Download. Here the words name the button.
+- A file this device has no memory for closed the app where it was a backup; it is now said, for every file chosen.
+- The manifest has two more permissions, `ACCESS_NETWORK_STATE` and `REQUEST_INSTALL_PACKAGES`: `rust-android.yml`'s list of eight
+  is to be ten, and is not changed here.
+
+The data folder lent to the Files app is `rust-work/r712`'s. The study's browser, the lab, the Lounge's door, the operator and the
+crews are the desk's alone in Kotlin too.
+
+**Not run**: any of it on a device or an emulator. All the Java compiles with its libraries, in a copy without the certificate
+verifier's, which this machine may not fetch; the manifest and the resources pack.

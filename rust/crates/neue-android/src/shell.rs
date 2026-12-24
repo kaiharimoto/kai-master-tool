@@ -301,6 +301,7 @@ const TELLS: System = System {
 
 /// What the app is given to work with, and what it does as it opens (`NeueEffects`).
 fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
+    host.app.unmetered = platform::unmetered;
     // The banlists and where cards were printed, on threads of their own.
     neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
     // The field, when somebody asks for it.
@@ -340,7 +341,14 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.
     named(host);
+    // Only the preview's own releases are ever asked after (`Track::PREVIEW`).
     updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    updates::installers_by(
+        &mut host.app,
+        Arc::new(|url, from, on_piece| {
+            neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+        }),
+    );
     backups::opened(&mut host.app);
     effects::start(&mut host.app);
     start::offer(&mut host.app, false);

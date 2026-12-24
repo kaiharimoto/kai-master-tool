@@ -1,6 +1,7 @@
 package rs.neue.preview;
 
 import android.Manifest;
+import android.app.DatePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -47,6 +48,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
 /**
@@ -114,6 +117,16 @@ public final class NeueActivity extends GameActivity {
     static final int TAKES = 25;
     /** A video to the share sheet: its name, and where it is. */
     static final int SHARE_VIDEO = 26;
+    /** An installer the app fetched and checked, to Android's own: where it is. */
+    static final int INSTALL = 27;
+    /** A presentation's file, artwork for a guide's home and what a review of a guide found, each chosen as a backup is. */
+    static final int TALK = 28;
+    static final int ART = 29;
+    static final int FINDINGS = 30;
+    /** A guide's page, in a window of the app's own ({@link GuideActivity}): where it is. */
+    static final int GUIDE = 31;
+    /** A day, from the system's calendar: the one it opens on, and {@code ink} or {@code paper}. */
+    static final int DAY = 32;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -151,7 +164,7 @@ public final class NeueActivity extends GameActivity {
     private ActivityResultLauncher<String[]> openDocument;
     private ActivityResultLauncher<String[]> openPicture;
     private ActivityResultLauncher<String[]> chooseFile;
-    /** What the file being chosen is for: {@link #PICTURE} or {@link #BACKUP}. */
+    /** What the file being chosen is for: {@link #PICTURE}, {@link #BACKUP}, {@link #TALK}, {@link #ART} or {@link #FINDINGS}. */
     private int choosing;
     private ActivityResultLauncher<Intent> scanCode;
     private ActivityResultLauncher<String> createDocument;
@@ -561,8 +574,21 @@ public final class NeueActivity extends GameActivity {
                     case SHARE_VIDEO:
                         off(() -> shareVideo(first, new File(second)));
                         break;
+                    case INSTALL:
+                        install(new File(first));
+                        break;
+                    case GUIDE:
+                        startActivity(new Intent(this, GuideActivity.class).putExtra(GuideActivity.PAGE, first));
+                        Rust.answered(GUIDE, DONE, "", "");
+                        break;
+                    case DAY:
+                        day(first, "ink".equals(second));
+                        break;
                     case PICTURE:
                     case BACKUP:
+                    case TALK:
+                    case ART:
+                    case FINDINGS:
                         choosing = what;
                         chooseFile.launch(what == PICTURE ? new String[] {"image/jpeg", "image/png", "image/webp"} : new String[] {"*/*"});
                         break;
@@ -605,7 +631,56 @@ public final class NeueActivity extends GameActivity {
         });
     }
 
-    /** A picture for a card or a backup the picker answered, whole ({@code Platform.pick}). */
+    /**
+     * The installer at {@code file} to Android's own ({@code handOffInstaller}). Only an app the person allowed may hand one
+     * over; until then the page where they allow it is opened, and they come back to press again. Asked to install and not to
+     * view: only an installer answers this, where any app that opens files answers the other.
+     */
+    @SuppressWarnings("deprecation")
+    private void install(File file) {
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            Intent allow = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+            try {
+                startActivity(new Intent(allow).setData(Uri.parse("package:" + getPackageName())));
+            } catch (ActivityNotFoundException e) {
+                // A device without a page for one app has the list of them.
+                startActivity(allow);
+            }
+            Rust.answered(INSTALL, CANCELLED, "", "");
+            return;
+        }
+        Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+        startActivity(new Intent(Intent.ACTION_INSTALL_PACKAGE)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
+        Rust.answered(INSTALL, DONE, "", "");
+    }
+
+    /**
+     * Android's own calendar, in paper or ink as the app is ({@code MainActivity.pickDay}), opened on {@code opensOn} or
+     * today. The day chosen is told before the calendar goes, so what is told as it goes is that none was.
+     */
+    private void day(String opensOn, boolean ink) {
+        LocalDate start;
+        try {
+            start = LocalDate.parse(opensOn);
+        } catch (DateTimeParseException e) {
+            start = LocalDate.now();
+        }
+        boolean[] chosen = {false};
+        DatePickerDialog dialog = new DatePickerDialog(this, ink ? R.style.NeueDayInk : R.style.NeueDayPaper, (view, year, month, day) -> {
+            chosen[0] = true;
+            Rust.answered(DAY, DONE, LocalDate.of(year, month + 1, day).toString(), "");
+        }, start.getYear(), start.getMonthValue() - 1, start.getDayOfMonth());
+        dialog.setOnDismissListener(gone -> {
+            if (!chosen[0]) {
+                Rust.answered(DAY, CANCELLED, "", "");
+            }
+        });
+        dialog.show();
+    }
+
+    /** A picture for a card or another file the picker answered, whole ({@code Platform.pick}). */
     private void chosen(Uri uri, int what) {
         if (uri == null) {
             Rust.answered(what, CANCELLED, "", "");
@@ -616,17 +691,18 @@ public final class NeueActivity extends GameActivity {
         byte[] bytes;
         try {
             // A backup is as large as what it holds: it has no limit but the device's.
-            bytes = bytes(uri, what == PICTURE ? Rust.most(true) : Integer.MAX_VALUE);
+            bytes = bytes(uri, what == BACKUP ? Integer.MAX_VALUE : Rust.most(what));
         } catch (IOException e) {
             Rust.answered(what, FAILED, name, "the file could not be read");
+            return;
+        } catch (OutOfMemoryError e) {
+            Rust.answered(what, TOO_LARGE, "", NO_MEMORY);
             return;
         }
         if (bytes != null) {
             Rust.picked(what, name, bytes);
-        } else if (what == PICTURE) {
-            Rust.answered(what, TOO_LARGE, "", "");
         } else {
-            Rust.answered(what, FAILED, name, "it is larger than this device can hold");
+            Rust.answered(what, TOO_LARGE, "", what == BACKUP ? NO_MEMORY : "");
         }
     }
 
@@ -656,7 +732,7 @@ public final class NeueActivity extends GameActivity {
             byte[] bytes = null;
             if (taken && file.length() > 0) {
                 try (InputStream in = new FileInputStream(file)) {
-                    bytes = Whole.read(in, Rust.most(true));
+                    bytes = Whole.read(in, Rust.most(PICTURE));
                 }
                 if (bytes == null) {
                     Rust.answered(PHOTO, TOO_LARGE, "", "");
@@ -689,7 +765,7 @@ public final class NeueActivity extends GameActivity {
                 continue;
             }
             try {
-                byte[] bytes = bytes(uri, Rust.most(true));
+                byte[] bytes = bytes(uri, Rust.most(PICTURE));
                 if (bytes == null) {
                     Rust.answered(PASTE, TOO_LARGE, "", "");
                     return;
@@ -759,7 +835,7 @@ public final class NeueActivity extends GameActivity {
             return;
         }
         try {
-            byte[] bytes = bytes(uri, Rust.most(false));
+            byte[] bytes = bytes(uri, Rust.most(OPEN_DOCUMENT));
             if (bytes == null) {
                 Rust.answered(what, TOO_LARGE, "", "");
                 return;
@@ -797,7 +873,7 @@ public final class NeueActivity extends GameActivity {
         }
         byte[] bytes;
         try {
-            bytes = bytes(uri, Rust.most(true));
+            bytes = bytes(uri, Rust.most(PICTURE));
         } catch (IOException e) {
             Rust.answered(SCAN_PICTURE, FAILED, "", "the picture could not be read");
             return;

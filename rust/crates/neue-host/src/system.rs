@@ -294,7 +294,7 @@ impl Host {
             Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
                 self.app.missing("Reading a deck's code");
             }
-            Ask::Companion | Ask::Rotate | Ask::TakePhoto => {}
+            Ask::Companion | Ask::Rotate | Ask::TakePhoto | Ask::PickDay { .. } => {}
         }
     }
 
@@ -358,22 +358,32 @@ impl Host {
     /// A guide's page written to the preview's own folder with its artwork's tuner beside it, and one of them opened in the
     /// browser. The last few have a folder each, so a later one never takes the tuner an open page links to.
     fn show_guide(&mut self, system: &mut dyn System, html: &str, finish: Option<&str>, tuner: bool) {
-        const FOLDER: &str = "guide-preview";
-        const KEPT: usize = 8;
-        let Some(root) = self.app.folder.clone() else {
+        if self.app.folder.is_none() {
             self.app.note("This window keeps nothing, so there is no page to open");
             return;
-        };
+        }
+        let kept = self.keep_guide(html, finish, tuner);
+        if let Err(why) = kept.and_then(|(root, page)| system.show(&root, &page)) {
+            self.app.note(format!("The guide could not be opened: {why}"));
+        }
+    }
+
+    /// `html` written to the preview's own folder with its artwork's tuner beside it: that folder, and the page to open in it.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be written.
+    pub fn keep_guide(&mut self, html: &str, finish: Option<&str>, tuner: bool) -> Result<(DataRoot, String), String> {
+        const FOLDER: &str = "guide-preview";
+        const KEPT: usize = 8;
+        let root = self.app.folder.clone().ok_or("this window keeps nothing")?;
         let folder = format!("{FOLDER}/{}", self.guides % KEPT);
         self.guides += 1;
         let (page, studio) = (format!("{folder}/guide.html"), format!("{folder}/tuner.html"));
         let written = root.create_dir(&folder).and_then(|()| root.write(&page, html.as_bytes()));
         let written = written.and_then(|()| finish.map_or(Ok(()), |finish| root.write(&studio, finish.as_bytes())));
-        let opened = if tuner && finish.is_some() { &studio } else { &page };
-        let shown = written.map_err(|why| why.to_string()).and_then(|()| system.show(&root, opened));
-        if let Err(why) = shown {
-            self.app.note(format!("The guide could not be opened: {why}"));
-        }
+        written.map_err(|why| why.to_string())?;
+        Ok((root, if tuner && finish.is_some() { studio } else { page }))
     }
 
     /// How a dialog ended: the file opened made the builder's deck or a card's picture, or the one written said so.

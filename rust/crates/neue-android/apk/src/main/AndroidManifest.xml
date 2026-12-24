@@ -16,6 +16,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Whether the network costs by how much is fetched, which full-size artwork waits on. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- A newer version of the preview handed to Android's own installer, which asks the person each time. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Speaking to the app, through the phone's own recogniser (Hearing), asked for the first time somebody speaks. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -96,13 +100,19 @@
             android:screenOrientation="fullUser"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
 
+        <!-- A guide's page as its reader sees it, opened by the app alone. -->
+        <activity
+            android:name=".GuideActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+
         <!-- The paired desk followed, a sign-in waited for or Ai at work, while the app is out of sight, and nothing else: started and stopped by the app alone. -->
         <service
             android:name=".DeskFollow"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- A deck handed to the share sheet as a file, from the cache's shared/ folder alone. -->
+        <!-- A deck handed to the share sheet as a file, from the cache's shared/ folder; and an installer, to Android's own. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

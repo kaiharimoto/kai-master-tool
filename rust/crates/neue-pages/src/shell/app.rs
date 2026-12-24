@@ -118,6 +118,8 @@ pub struct App {
     pub device: String,
     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
     pub zone: fn(i64) -> i64,
+    /// Whether what the device is on the network by costs nothing (`Platform.onUnmeteredNetwork`); always, on a desk.
+    pub unmetered: fn() -> bool,
     /// How many times their size the device itself sets words (Android's font size); 1 on a desk.
     pub font_scale: f32,
     /// The app's version, as the index says it.
@@ -279,6 +281,7 @@ impl App {
             android: false,
             device: "This computer".into(),
             zone: |_| 0,
+            unmetered: || true,
             font_scale: 1.0,
             version: String::new(),
             syncing: false,

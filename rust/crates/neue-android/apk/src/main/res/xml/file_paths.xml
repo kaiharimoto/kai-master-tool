@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- What the app's FileProvider may hand to another app: a deck written to the cache's shared/ folder for the share sheet
-     (NeueActivity.shareFile), as the Kotlin APK's file_paths shares its own. Nothing of the preview's folder. -->
+     (NeueActivity.shareFile), as the Kotlin APK's file_paths shares its own. Of the preview's folder, its installers alone. -->
 <paths>
     <cache-path name="shared" path="shared/" />
+    <!-- An installer the app fetched and held to GitHub's own sum of it, to Android's installer and to no other
+         (NeueActivity.install). -->
+    <files-path name="updates" path="neue-rs-preview/updates/" />
 </paths>
