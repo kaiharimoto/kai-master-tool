@@ -300,7 +300,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "var page by remember(path) { mutableStateOf(0) }",
             "var text by remember(path, stamp.intValue, loaded, page) { mutableStateOf(loaded?.editText(page).orEmpty()) }",
             "var saved by remember(path, stamp.intValue, loaded, page) { mutableStateOf(true) }",
-            "ai.orSay { ai.saveByHand(path, f.raw, f.withPage(page, text)) } ?: return false",
+            "ai.orSaid { ai.saveByHand(path, f.raw, f.withPage(page, text)) } ?: return false",
             "var warned by remember(path, text) { mutableStateOf(false) }",
             "fun leaves(): Boolean = save() || warned.also { warned = true }",
             "if (leaves()) ai.memoryOpen = next",
