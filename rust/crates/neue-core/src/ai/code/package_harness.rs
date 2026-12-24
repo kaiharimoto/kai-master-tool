@@ -48,12 +48,21 @@ pub fn tests(main: &str, tests: &str, seed: i64) -> String {
     format!("{}\n{main}\n{tests}{REPORT}", shim(seed))
 }
 
+/// `PackageHarness.isJson(args)`: whether `args` are what [`run`] hands over: JSON, or nothing for none.
+#[must_use]
+pub fn is_json(args: &str) -> bool {
+    parsed(args).is_some()
+}
+
+fn parsed(args: &str) -> Option<Element> {
+    json::parse(if kotlin::is_blank(args) { "{}" } else { args }).ok()
+}
+
 /// `PackageHarness.run(main, args, seed)`: `main` run once on `args`, its answer as data. The arguments are JSON,
 /// checked here and handed over as a string the script parses, never pasted in as code.
 #[must_use]
 pub fn run(main: &str, args: &str, seed: i64) -> String {
-    let parsed = json::parse(if kotlin::is_blank(args) { "{}" } else { args }).ok();
-    let call = parsed.map_or_else(
+    let call = parsed(args).map_or_else(
         || "throw new Error('its arguments are not JSON');".to_string(),
         |data| {
             let quoted = json::to_text(&Element::string(json::to_text(&data)));

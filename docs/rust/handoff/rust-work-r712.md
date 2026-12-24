@@ -10,11 +10,10 @@ The brief: `docs/harness/briefs/r712.md`. Reviewer B.
 - `neue-pages/src/sound.rs`: what a page calls. `neue-net/src/speech.rs`: the one way a model is fetched.
 - Android: `Hearing.java`, `neue-android/src/voice.rs`. Kotlin's lines are pinned in `neue-lanes/tests/sound_pins.rs`.
 
-**Left out**: every page that listens, speaks or plays (R7.3's *Speaking a command*, R7.8b, R7.8c); a seminar's own recording.
+The pages that listen, speak and record came after R7.7d: the last two parts of this note.
 
 **CI needs** (`.github/` is the lead's)
 - Linux: `libasound2-dev`, `clang`, `cmake`. Windows: LLVM's `libclang`, or whisper.cpp's bindings do not compile. Macs: Xcode's.
-- `rust-android.yml` is to be `neue-android/workflow.yml` again: a third permission, `RECORD_AUDIO`.
 - `rust.yml` watches `app/neue/src/*Main/kotlin/com/kaiharimoto/neue/platform/{Voice,Mic,Speaker}*.kt`.
 
 **Decided**
@@ -146,7 +145,9 @@ With it goes `rust/packaging/licenses/`: Kotlin's two licences, and its notice m
 
 **Android's SDK.** Its licence was accepted on this machine on 23 December, before kai was asked. It was used for R7.7b: Kotlin's 26
 pictures of Present, `SlideKindsPicturesTest` and `VoiceDownloadTest`. It has not been used since the lead's word of 24 December,
-and is left where it is. Wanted from CI: the shots of `fixtures/ui/takes/shots.json`.
+and is left where it is.
+CI can hold the takes' shots to the studio: `python3 tools/rust/page_shots.py takes --out <folder> --check` draws them again and
+compares every word and box, but for words with a number in them, since a clock runs as the studio draws. Its workflow is the lead's.
 
 **Done**: `neue-takes`: the camera's file and the sound's (`frames.rs`, `sound.rs`), a camera that is open (`camera.rs`), FFmpeg
 found, run, and asked for a system's cameras and their pictures (`program.rs`), and the microphone (`microphone.rs`; the machine's
@@ -207,10 +208,7 @@ make. What only a device says: the picture's turn, the encoder's formats, the pe
 - Found by the test for it: that the disk was full was said, and at once replaced by "Take 1 kept". One note says both.
 
 - The memory guard waits for a take recording or rendering: a row of `WORK` in `neue-host/src/guard.rs`, with both its beginnings
-  in `tests/waits.rs`. Its lines for the microphone, talk mode, speaking aloud and the speech model's download are still "not
-  here": no page speaks to Ai yet. Voice's dialog keeps its Download off, since in Kotlin what follows it is the microphone opening
-  into the message box; a model fetched before then would be of no use. The slice that joins `Sound` to the message box puts on
-  all four, and the dialog's own words go with them.
+  in `tests/waits.rs`.
 
 **Merges of 24 December** (the lead's 87a223e9d, e734f4010, 6bb918979, then fe9810249). Android's voice numbers are 20 to 24, a take's
 25, a video's sharing 26. The lane `hsb` is the lead's; mine asked the same and is gone. `props/mod.rs`'s row of tabs stands in a box of its own, as Kotlin's does: the kit now centres what is narrower than it
@@ -218,3 +216,63 @@ may be. The tests' `dispatch` never turns the clock back.
 `colour.rs` has an allowance in the kit's law for `hsb::from_rgb`, which makes numbers, not a colour. "The disk was full" is
 forgotten as a take begins and when one cannot be kept. A dialog standing by what it names tells a screen reader it is one.
 Known on fe9810249 itself: `ai_panel_pins` and `ai_setup_pins` name lines its Kotlin no longer holds.
+
+# The rest of hearing (the same branch, by the lead's order of 24 December)
+
+**Done**: `neue-pages/src/ai/hearing.rs` (the microphone at the message box, talk mode, answers read aloud, the model's download),
+`ai/voice.rs` (Voice's dialog), `pages/duel/ear.rs` (Speaking a command), the setup's voice step, and four rows of the memory guard
+(the microphone, talk mode, reading aloud, the download). Six windows against the studio's (`fixtures/ui/ai/`), presses in
+`tests/hearing.rs` over a made-up voice (`tests/common/mouth.rs`). `NOT_HERE` in `tests/waits.rs` has what the guard still lacks.
+- A press named `ai:` is the panel's wherever it is drawn, so the choice of a speech model, which Settings and the setup draw too,
+  is `voice:model:`.
+
+# A seminar recorded, written out and learnt from, on screen (the same branch)
+
+**One engine.** I had written a recorder of my own while R6.7e's was joined to the base (`neue-pages/src/seminars/`). Mine is gone:
+R6.7e's is held to Kotlin's answers step by step. What was mine alone was put on it: the microphone's turn, a word when a seminar
+could not be deleted, and a count (`Seminars::changed`) by which the list knows to read again, in place of its own `entries`.
+
+**Done**: `seminars/here.rs` (this device's microphone, speech model and clock, handed over by both apps), `ai/seminar/bar.rs`,
+`list.rs`, `start.rs`, and `learn.rs` (Ai's lesson from one, begun from the list or the launcher); the speech model and the language
+in Settings; the setup's step; a row of the guard. `tests/ai_seminar_record.rs`, `ai_seminar.rs`, `seminars.rs`. The bar is held to
+boxes read off the studio's (`--page=builder --save=true --seminar=recording`); the picture is not kept, for its clock runs as it
+is drawn. The studio's shots of the list and the review carry real cards' names and are not to be committed.
+
+**Decided**: one whose sound is still being written, or written out, cannot be deleted until that is over.
+
+**Not tried**, for hearing and for seminars: a real microphone, the real speech model by this path, Windows, a Mac, a phone.
+
+# The data folder in Android's Files app (the same branch, by the lead's order of 24 December). For reviewer A and security
+
+**Done**: Settings' *Data folder* on a phone or tablet, as Kotlin's (`DataFolderProvider.kt`, `DataTree.kt`, `openFolder`), under the
+app's own id and `.data`. `neue-host/src/lent.rs` says what may be seen, lists it and opens it, and its tests run on any Unix;
+`DataFolderProvider.java` makes, looks at and opens no path. The manifest's entry is held to Kotlin's word for word
+(`neue-android/tests/wiring.rs`): only the system may ask (`MANAGE_DOCUMENTS`).
+
+**Decided**
+- More is kept back than Kotlin's, which hides `secrets/`, `cli-run/`, `browser/`, `ai/credentials.*` and `ai/run`: also the phones'
+  pins (`ai/remote/`), the Lounge's members and any file named or ending as one of keys, in any case (`operator_files::keys`, the
+  operator's own list). A guide's private review and Ai's messages are lent: they are the person's own.
+- A link is never lent, wherever it leads, nor a file with two names. Kotlin lends a link that stays inside, `secrets/` among it.
+- An app that was never opened lends an empty folder (reviewer A: the system may ask as the app is installed, and not again), and
+  none is made for the asking. The library is loaded by the provider when the
+  system asks while the app is closed.
+- The preview is called by its own name in the Files app, since Kotlin's app may stand beside it as *Neue Master Tool*; the
+  settings' sentence has Kotlin's words, which are right once it takes that app's place.
+- In the Kotlin APK's place it lends an empty folder until the data wall opens that folder: `neue-android/src/lent.rs` opens what the app opens.
+
+**Not tried**: anything on Android. The Rust is type-checked for x86-64 Android with no SDK; the Java was compiled against stubs of
+the calls it makes. What only a device says: that the Files app shows it, opens at it, and that a closed app answers.
+
+# A take lost on a tablet (the same branch, by the lead's order of 24 December)
+
+**The app's fault, and the walk's.** The walk has recorded a take since `669519e5b`, so its green run at `39a44602d` recorded none.
+- **On a tablet the take was lost.** On a large screen Android 14 may turn an app that keeps to one way round (Present lies down) as
+  it opens the camera, and stops and starts it to go with that (*camera compatibility*). The logs of both runs show it: the display
+  turned to 270 degrees, the window 1600 by 1200, *stopped* and *started* within ten milliseconds, a second or two after *camera is
+  open*. A stop ends a take, which is kept as it stands. The manifest now says no to both (`PROPERTY_CAMERA_COMPAT_ALLOW_FORCE_ROTATION`
+  and `..._ALLOW_REFRESH`, Android's own way out, read by Android 14 and later). Kotlin's manifest does not say so; its take goes on
+  with the app out of sight, but its window would be turned as well: found by reading, not tried.
+- **On the phone the take was whole**: the walk read *finished* where the file leaves out what is as usual, and a video's name with a
+  space in it. Both were put right in `fae51c124`, and the run at `2f3e2c70f` passed there.
+- Not tried on Android: the next walk on the tablet says whether it holds.

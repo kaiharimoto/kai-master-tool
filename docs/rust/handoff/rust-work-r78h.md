@@ -1,0 +1,73 @@
+# R7.8h: Ai on a phone and a tablet, on `rust-work/r67b-apps`
+
+The brief is `docs/harness/briefs/r78h.md`. What ran Ai behind the desk's window alone runs behind both windows now.
+
+| Piece | Where | Held by |
+| --- | --- | --- |
+| 1. One place for both | `neue-runs`: `talk`, `crews`, `crew_tools`, `brains`, `scores`, `seats`, `model`, `machine`, moved by themselves in one commit | Their own tests, moved with them; the laws name the new places |
+| 2. The run on Android | `neue_runs::Place` says what the device is; `neue-android/src/shell.rs`, `given` | `neue-runs/src/crews_tests.rs`: a phone answers with a helper and no agents; a plan's app says where it runs |
+| 3. What else asks a model | Shootout, Test scores, the lessons, Sleep and two seats of Ai's go through the same place. Sleep holds the phone awake as Kotlin's does | The desk's tests of each |
+| 4. Out of sight | `neue-android/src/work.rs`, `neue_pages::ai::notice`, `DeskFollow.java` | `neue-android/tests/work.rs`; the walk's step 20c |
+
+**Decided**
+
+- Agents run where a plan's command-line app does (`AiDesk.canRunCli`), so `Place::runs_agents` asks that and nothing of the
+  screen. The tools offered went by the screen's form before, which took them from a computer with a touch screen.
+- A phone has no crews, schedules or Heavy Swarm. `delegate`, `consult` and Shootout's questions are asked by themselves there.
+- The service is `DeskFollow`, which followed a paired desk already and has B537's mend: Ai's work is one more name in
+  `ways::AWAKE`. That Ai answered is told on a channel of its own, before the hold is let go of.
+- Ai's instructions say the device it is on (`phone`, `tablet`, `desktop`), as Kotlin's do. The Rust desk always said `desktop`.
+- The walk's model is `neue-android/walk-model.py`, on the runner, reached at 10.0.2.2. `neue.ai` names its address, read in a
+  debug build alone, as `neue.seed` is. No line of the workflow changes.
+- The activity destroyed ends the run, and the hold with it. In Kotlin the run outlives the activity, since its state is the
+  process's; here the window's state goes with `android_main`.
+
+**Not here**: the fact-check after an answer (`rust-work/r78a`) and Ai's own seat at the table (the same). Neither is on the desk.
+
+**Not run**: the walk, for want of an emulator, and the APK was not built. The Java compiles (below).
+
+**The base 2f3e2c70f is merged**, with `learning.rs` moved beside the rest in `neue-runs`. Three laws of the base were mended in the
+merge: the order of two reasons in `neue-host/src/guard.rs`, now Kotlin's, and two allowances nothing needs any more.
+
+**What Kotlin's APK had and this did not** (given to this branch after R7.8h)
+
+| What | Where | Held by |
+| --- | --- | --- |
+| A presentation, artwork and findings chosen | `Ask::ChooseTalk`, `ChooseArt`, `ChooseFindings`; `limits.rs` has the most each may hold | `neue-host/tests/system.rs` |
+| The guide's page opened | `GuideActivity.java`, over the two files `Host::keep_guide` writes | `neue-host/tests/system.rs` |
+| Android's calendar | `Ask::PickDay`, `legality::day_picked` | `neue-pages/tests/rules.rs` |
+| Artwork on a network that costs | `App::unmetered`, asked by the card shown alone and by the library of originals (R7.2c), which had a question of its own | `neue-host/tests/companion.rs`, `neue-pages/tests/art_library.rs` |
+| A damaged library (B519) | nothing to build: `neue-host/src/builder.rs` sets it aside and says so on both, and the first list was wrong | its own tests |
+
+- An update of its own is `release-prep/installs`' (2dd0a7ba5), which only the switch's build does. One written here was taken out again.
+  `NeueActivity.ask`'s number 27 is left for it.
+- **B519's screen**: in the switch's build, an app whose folder or library cannot be opened does not open on Android: Android's own window
+  says why, and closing it closes the app (`shell.rs`, `stopped`; `Loaded::unkept`). The preview opens still, and says it keeps nothing.
+  On a desk the same (`main.rs`, `refused`): the library is asked with `neue_store::start::opens`, which only reads, before the folder is
+  held or anything written; `unkept` is the net for what comes after. A damaged library is set aside on both, as before, and a way back
+  that was asked for is let try. No built app has been seen to stop so.
+- A file this device has no memory for closed the app where it was a backup; it is now said, for every file chosen.
+
+The data folder lent to the Files app is `rust-work/r712`'s. The study's browser, the lab, the Lounge's door, the operator and the
+crews are the desk's alone in Kotlin too.
+
+**Not run**: any of it on a device or an emulator. All the Java compiles with its libraries, in a copy without the certificate
+verifier's, which this machine may not fetch; the manifest and the resources pack.
+
+**The base 7e5f5dc36 is merged, with two mends from R7.8h's reader**
+
+- A thread that waits for the window (`Wishes::does`, a Sleep's) waited for ever once the window had closed, and a phone's hold with it.
+  The queue is as much the thread's as the window's; now it closes with the window's `Crews`, and refuses what comes after. As a net,
+  `Work::ends` lets go of a Sleep's hold. Held by `nobody_waits_for_a_window_that_has_closed` and `tests/work.rs`.
+- The app's tools stood open on 127.0.0.1 after a plan's app was refused on a phone. They are kept only once the run has begun. Held by
+  `the_tools_door_closes_with_a_run_that_is_refused`.
+
+**The small taps under a finger** (`DeskFeel`): `neue_pages::feel` has Kotlin's table, called by the finger's own hands and by zen's,
+and `NeueActivity.feel` its words for Android's. Nothing on a desk. Held by `tests/fingers.rs`, `tests/zen.rs` and two pins.
+
+- An artwork stepped to is felt in Kotlin on the card's own chip alone (`2/9`), and Kotlin shows that chip on no card: the deck's and the
+  pool's both say `artChip = false`, since kai's word in 1.0.89 ("distracting and not necessary", `DeckColumn.kt`). `CLAUDE.md` and
+  `NEUE.md` still describe it. The event stays in the table with no caller, as there.
+- In zen, cards let go on the open table are felt too, where Kotlin's words say only that joining a block is: they are of their own
+  block still, and its size is what is asked (`CardPointer.kt`, `zen.blockOf(zenKey).size > group.size`). Ported as it is.
+- How it feels is not known: no device has run it.

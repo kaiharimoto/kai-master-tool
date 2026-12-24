@@ -81,6 +81,7 @@ fn run(
         strength: "strong".into(),
         rounds: None,
         work: Work::Answer,
+        tells_claude: false,
     });
     (begun.expect("begun"), wakes)
 }
@@ -322,6 +323,7 @@ fn a_provider_that_reads_the_web_itself_taints_the_root() {
         strength: String::new(),
         rounds: None,
         work: Work::Answer,
+        tells_claude: false,
     });
     let _ = to_the_end(&room, (begun.expect("begun"), wakes));
     let read = room.crews.reviews().outside().of("s", ROOT);

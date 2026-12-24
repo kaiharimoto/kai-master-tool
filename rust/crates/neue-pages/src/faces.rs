@@ -154,6 +154,8 @@ pub struct Faces {
     blurred: HashSet<i32>,
     /// The card whose whole original is wanted though none is drawn alone: the one being given the person's own art.
     wanted: Option<i32>,
+    /// It is shown alone, and waits as every other does ([`Faces::show_whole`]).
+    waits: bool,
     /// The picture drawn larger than a small render has pixels for (`library?.want(card)`), whose whole original is wanted
     /// while the one above asks for none.
     large: Cell<Option<i32>>,
@@ -363,7 +365,24 @@ impl Faces {
         if let Some(passcode) = passcode {
             self.failed.remove(&whole(passcode));
         }
-        self.wanted = passcode;
+        (self.wanted, self.waits) = (passcode, false);
+    }
+
+    /// The same for a card shown alone: over a network that costs, it waits (`library?.want(card)`).
+    pub fn show_whole(&mut self, passcode: Option<i32>) {
+        self.want_whole(passcode);
+        self.waits = passcode.is_some();
+    }
+
+    /// Whether the one wanted is fetched only over a network that costs nothing: any but the one the person is making a
+    /// picture of (`library.ensure`).
+    pub fn whole_waits(&self) -> bool {
+        self.wanted.is_none() || self.waits
+    }
+
+    /// Whether the original of `passcode` is on this device already.
+    pub fn whole_kept(&self, passcode: i32) -> bool {
+        self.library.as_ref().is_some_and(|library| library.has(passcode))
     }
 
     /// The card whose whole original is wanted, while it is neither here nor known to be nowhere.
@@ -1273,9 +1292,6 @@ mod tests {
             }
             fn picture(&self, _: &str) -> Result<Option<Vec<u8>>, String> {
                 Err("away".into())
-            }
-            fn free(&self) -> bool {
-                true
             }
         }
         let dir = tempfile::tempdir().expect("a folder");

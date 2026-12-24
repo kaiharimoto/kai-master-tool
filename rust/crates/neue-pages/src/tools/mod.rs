@@ -12,7 +12,8 @@
 mod banlist;
 pub(crate) mod brain;
 pub(crate) mod brains;
-mod code;
+mod claude;
+pub mod code;
 pub mod crews;
 mod decks;
 mod duel;
@@ -23,6 +24,7 @@ pub(crate) mod files;
 mod guide;
 pub mod held;
 pub mod helpers;
+mod ladder;
 pub(crate) mod learn;
 mod mapper;
 mod matches;
@@ -51,7 +53,7 @@ mod world_app;
 pub(crate) mod wrote;
 
 pub(crate) use decks::{follow, print, stored};
-pub use edits::apply_proposal;
+pub use edits::{apply_proposal, steps_refused};
 pub(crate) use files::{carry_learning, delete, forget_deck};
 pub(crate) use files::{known as known_file, read as read_file, soul, soul_of, unread, write as write_file};
 pub(crate) use guide::stats;
@@ -214,6 +216,9 @@ pub struct Caller {
     pub study: Option<Study>,
     /// Claude at the desk.
     pub operator: Option<Operator>,
+    /// `ClaudeLine`: the conversation Claude opened whose own run this is, and which alone may send Claude a word. Given by the
+    /// code that starts that run and by nothing else.
+    pub claude_line: Option<String>,
     /// A run of the harness lab, whose study says which deck it is about: a handful of reads, and nothing else.
     pub lab: bool,
     /// How the policy let the call through: its alone to say, whatever it was made with.
@@ -296,9 +301,6 @@ pub struct Talk {
     pub consults: i32,
     /// `videoKeyAsked`: a video needed a key, and its box is to stand under the answer.
     pub video_key_asked: Arc<AtomicBool>,
-    /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
-    /// (`swarmWritesOnDesk`).
-    pub desk_writes: Vec<String>,
     /// `review`: what a run or a course study changed of what Ai knows, waiting for the person's Keep or Undo.
     pub review: crate::study::Reviews,
 }
@@ -671,9 +673,11 @@ impl Held for Host {
             Box::new(seminars::Seminars),
             Box::new(usage::Usage),
             Box::new(roles::Roles),
+            Box::new(code::Code),
+            Box::new(claude::Claude),
         ]);
         host.calls.waker = app.waker.clone();
-        host.talk.desk = !app.builder.form.touch();
+        host.talk.desk = !app.android;
         host
     }
 }
@@ -951,6 +955,14 @@ fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
         app.mend();
         Step::Replied(Reply::Threw(words))
     })
+}
+
+/// Whether a tool was called that is not answered yet: what it does to the deck is the window's to keep.
+pub(crate) fn asked(app: &App) -> bool {
+    let waits = |host: &Host| {
+        !host.running.is_empty() || !host.calls.sent.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
+    };
+    app.held::<Host>().is_some_and(waits)
 }
 
 /// The window's tick: what the runs asked for since, answered. Whether anything came of it.

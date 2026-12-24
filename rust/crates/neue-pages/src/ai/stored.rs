@@ -6,7 +6,7 @@ use neue_profile::DataRoot;
 
 /// The list in the file at `path`, whole; none where the file is there and does not read, which is then never written over.
 /// `read` says what its text holds, an empty list for one that does not read either.
-pub(super) fn to_change<T>(root: &DataRoot, path: &str, read: impl FnOnce(&str) -> Vec<T>) -> Option<Vec<T>> {
+pub(crate) fn to_change<T>(root: &DataRoot, path: &str, read: impl FnOnce(&str) -> Vec<T>) -> Option<Vec<T>> {
     if !there(root, path) {
         return Some(Vec::new());
     }
@@ -18,7 +18,7 @@ pub(super) fn to_change<T>(root: &DataRoot, path: &str, read: impl FnOnce(&str) 
 }
 
 /// Whether there is a file at `path`, one nothing can be said of included.
-pub(super) fn there(root: &DataRoot, path: &str) -> bool {
+pub(crate) fn there(root: &DataRoot, path: &str) -> bool {
     root.size(path).is_ok() || listed(root, path)
 }
 

@@ -1,21 +1,29 @@
 //! `FFmpeg` itself, where it is: `NEUE_FFMPEG=<its folder> cargo test -p neue-takes --test by_hand -- --ignored`.
-#![cfg(unix)]
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use neue_core::present::record::encoder_pick;
-use neue_takes::camera::Camera;
-use neue_takes::frames::Reader;
 use neue_takes::program::Program;
 use neue_takes::sound::Writer;
 use neue_takes::video::{Shape, Video};
 
+/// The system's encoders are the ones the app asks for on it.
+fn here() -> &'static str {
+    encoder_pick::os_of(std::env::consts::OS)
+}
+
+/// Where a camera stands in as a script in `FFmpeg`'s place, which Windows has no way to start.
+#[cfg(unix)]
 #[test]
 #[ignore = "it needs FFmpeg beside it"]
 fn ffmpegs_pictures_come_thirty_a_second_and_are_kept() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
+
+    use neue_takes::camera::Camera;
+    use neue_takes::frames::Reader;
+
     let real = PathBuf::from(std::env::var_os("NEUE_FFMPEG").expect("NEUE_FFMPEG names its folder")).join("ffmpeg");
     let dir = tempfile::tempdir().expect("a folder");
     // The program as it is asked, but for the camera: a made-up picture at a camera's pace stands in for one.
@@ -50,7 +58,8 @@ fn real() -> Program {
 
 /// What `ffprobe`, beside it, says `of` the stream `which` of a file.
 fn probed(path: &std::path::Path, which: &str, of: &str) -> Vec<String> {
-    let probe = PathBuf::from(std::env::var_os("NEUE_FFMPEG").expect("its folder")).join("ffprobe");
+    let probe = PathBuf::from(std::env::var_os("NEUE_FFMPEG").expect("its folder"))
+        .join(format!("ffprobe{}", std::env::consts::EXE_SUFFIX));
     let run = std::process::Command::new(probe)
         .args(["-v", "error", "-select_streams", which, "-show_entries", of, "-of", "csv=p=0"])
         .arg(path)
@@ -81,7 +90,8 @@ fn an_hours_sound_and_pictures_stay_together() {
     writer.close().expect("whole");
     let to = dir.path().join("hour.mp4");
     let program = real();
-    let codec = program.encoder(encoder_pick::LINUX, &shape, &|| true).expect("one opens");
+    let codec = program.encoder(here(), &shape, &|| true).expect("one opens");
+    println!("an hour in {codec}");
     let mut video = Box::new(program.write_video(&to, codec, &shape, Some(&sound)).expect("begun"));
     let (dark, light) = (Arc::new(vec![0; 64 * 36 * 4]), Arc::new(vec![255; 64 * 36 * 4]));
     for n in 0..shape.frames {
@@ -99,7 +109,7 @@ fn an_hours_sound_and_pictures_stay_together() {
     // Where the picture turns light and where the sound begins, as the program itself finds them.
     let finds = |filter: &str, kind: &str, word: &str| -> Vec<f64> {
         let folder = PathBuf::from(std::env::var_os("NEUE_FFMPEG").expect("its folder"));
-        let run = std::process::Command::new(folder.join("ffmpeg"))
+        let run = std::process::Command::new(folder.join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX)))
             .args(["-hide_banner", "-i"])
             .arg(&to)
             .args([kind, filter, "-f", "null", "-"])

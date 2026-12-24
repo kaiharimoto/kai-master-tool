@@ -5,6 +5,7 @@ use std::sync::Arc;
 use neue_core::ai::course::transcript::Line;
 use neue_core::ai::course::web_surface::{Fault, WebSurface};
 use neue_pages::library;
+use neue_pages::shell::App;
 use neue_pages::study;
 use neue_pages::study::halt::Halt;
 use neue_pages::study::ways::{Model, Wanted, Ways};
@@ -14,7 +15,18 @@ use super::window::Window;
 
 /// `w` given its study, as the app gives it as it opens.
 pub fn given(w: &mut Window) {
-    study::opened_by(&mut w.hands.app, Arc::new(Kept));
+    given_to(&mut w.hands.app);
+}
+
+/// The same for an app with no window yet.
+pub fn given_to(app: &mut App) {
+    study::opened_by(app, Arc::new(Kept));
+}
+
+/// The lab given what it runs trials with, which here is nothing: what is kept of them is read and picked all the same.
+#[allow(dead_code)] // Not every binary with a study has a lab.
+pub fn lab(w: &mut Window) {
+    neue_pages::lab::opened_by(&mut w.hands.app, Arc::new(Kept));
 }
 
 struct Kept;

@@ -1,6 +1,9 @@
 //! Made-up homes: a data folder holding every shape an older build wrote, whole, damaged, half copied and from a newer build
 //! (`docs/rust/R8.md`, step 3). The shapes are `OldDataTest`'s own, read out of the Kotlin test as it stands: each document it
-//! hands one of Kotlin's codecs is put where the app keeps that codec's files. A shape added there is in these homes at once.
+//! hands one of Kotlin's codecs is put where the app keeps that codec's files (`old_data`). A shape added there is in these homes
+//! at once, and `old_shapes.rs` holds that each of its tests is read here at all.
+
+mod old_data;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -14,101 +17,12 @@ use neue_store::adopt::{self, Stops};
 use neue_store::files::{self, Reading};
 use neue_store::start::{self, Began};
 use neue_store::{check, decks, prefs, schema};
+use old_data::Shape;
 use rusqlite::Connection;
 
-/// Kotlin's codecs by the call that reads a document, and where the app keeps such a file.
-const CODECS: &[(&str, &str)] = &[
-    ("GuideBook.read(", "ai/guides/*.book.json"),
-    ("BookNotes.read(", "ai/guides/*.notes.json"),
-    ("BookSuggestions.read(", "ai/guides/*.suggestions.json"),
-    ("ReportLog.read(", "ai/reports/*.json"),
-    ("Ledger.read(", "ai/evidence/*.json"),
-    ("PlaybookCodec.read(", "ai/playbooks/*.json"),
-    ("ExamLog.read(", "ai/exams/*.json"),
-    ("ExamLog.readSitting(", "ai/exams/*.sitting.json"),
-    ("ProposalCodec.decode(", "ai/proposals/*.json"),
-    ("CourseCodec.read(", "ai/courses/*/course.json"),
-    ("CrewLog.read(", "ai/crews/*/log-1.jsonl"),
-    ("TraceBook.read(", "ai/traces/*.jsonl"),
-    ("DuelCodec.decode(", "duel/replays/*.json"),
-    ("DuelResultCodec.decode(", "duel/records/*.json"),
-    ("ReviewCodec.decode(", "duel/coach/*.json"),
-    ("SeriesCodec.decode(", "duel/series/*.json"),
-    ("SearchVersions.decode(", "duel/search/value-*.json"),
-    ("FxCodec.decode(", "effects/*.json"),
-    ("FxReviews.decode(", "effects/*.review.json"),
-    ("GoldfishCodec.decode(", "effects/goldfish/*.json"),
-    ("MapperPresets.decode(", "effects/mapper/*/presets.json"),
-    ("ShootoutCodec.decode(", "shootout/d/*.json"),
-    ("ShootoutPriorsCodec.decode(", "shootout/d/*.priors.json"),
-    ("JudgeAblation.decode(", "shootout/d/*.ablation.json"),
-    ("DeckVersionCodec.decode(", "deckversions/d/*.json"),
-    ("PresentCodec.decode(", "present/*.json"),
-    ("TakeCodec.decode(", "present/p/takes/*/take.json"),
-    ("WorldCodec.decode(", "world/*/world.json"),
-    ("DeskCodec.decode(", "world/*/desk.json"),
-];
-
-/// A document of `OldDataTest`'s.
-struct Shape {
-    /// The test that holds it.
-    test: String,
-    /// Where the app would keep it.
-    path: String,
-    text: String,
-    /// Whether the test says it reads as nothing.
-    refused: bool,
-}
-
-fn kotlin_test() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/compat/OldDataTest.kt");
-    fs::read_to_string(&path).unwrap_or_else(|why| panic!("{}: {why}", path.display())).replace("\r\n", "\n")
-}
-
-/// The raw string `text` begins with, and what follows it: none for a string with a template in it.
-fn raw(text: &str) -> Option<&str> {
-    let inside = text.strip_prefix("\"\"\"")?;
-    let words = &inside[..inside.find("\"\"\"")?];
-    // A string joined to another is half a document.
-    let after = inside[words.len() + 3..].trim_ascii_start();
-    (!words.contains('$') && !after.starts_with('+')).then_some(words)
-}
-
-/// Every document of the Kotlin test handed to a codec, as a raw string there or as a value of the same test.
+/// The shapes that are files of their own.
 fn shapes() -> Vec<Shape> {
-    let source = kotlin_test();
-    let mut out = Vec::new();
-    for body in source.split("\n    fun ").skip(1) {
-        let function = body[..body.find('(').expect("a function")].to_string();
-        let named: BTreeMap<&str, &str> = body
-            .match_indices("val ")
-            .filter_map(|(at, _)| {
-                let (name, value) = body[at + 4..].split_once('=')?;
-                let name = name.split(':').next()?.trim_ascii();
-                Some((name, raw(value.trim_ascii_start())?))
-            })
-            .collect();
-        for (codec, place) in CODECS {
-            for (at, _) in body.match_indices(codec) {
-                // `DuelCodec` is not the end of another codec's name.
-                if body[..at].ends_with(|c: char| c.is_ascii_alphanumeric()) {
-                    continue;
-                }
-                let given = body[at + codec.len()..].trim_ascii_start();
-                let document = raw(given).or_else(|| {
-                    let name = given.split([')', ',', '.']).next()?;
-                    named.get(name).copied()
-                });
-                let Some(document) = document else { continue };
-                let line = &body[body[..at].rfind('\n').map_or(0, |i| i + 1)..at];
-                let refused = line.contains("assertNull(") || line.contains("assertEquals(null");
-                let path = place.replace('*', &format!("s{}", out.len()));
-                out.push(Shape { test: function.clone(), path, text: document.to_string(), refused });
-            }
-        }
-    }
-    out
+    old_data::shapes().into_iter().filter(|shape| shape.part.is_none()).collect()
 }
 
 /// Whether `shape` is a log, a document a line.
@@ -661,6 +575,11 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
     let on_purpose = [
         "ai/cache/made-up.txt",
         "ai/credentials.made-up",
+        "ai/remote/desk.json",
+        "ai/remote/devices.json",
+        "ai/remote/mail-made-up",
+        "ai/run/made-up.txt",
+        "ai/run/made-up.txt",
         "backups/made-up.nmtbackup",
         "backups/unread/made-up.txt",
         "browser/made-up.txt",
@@ -670,6 +589,7 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
         "fxcache/made-up.txt",
         "kai_master_tool.db",
         "logs/neue.log",
+        "lounge/members.json",
         "neue.lock",
         "operator/alive.json",
         "operator/quit",
@@ -718,6 +638,36 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
     let again = adopt::put_back(dir.path(), "backups/before-1.3.0", NOW).expect("again");
     assert_eq!(again, adopt::Back { put: 0, aside: None, since: 1 });
     assert_eq!(everything(dir.path()), after);
+}
+
+/// Whom the device lets in is not in the copy and does not come back: a phone let go of since stays gone, its letters read stay read, and a
+/// guest who was asked to leave the Lounge stays out. A run's token and a half-written keys file of long ago lie in one place only.
+#[test]
+fn the_way_back_lets_in_nobody_who_was_let_go_of_since() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    let let_in = ["ai/remote/devices.json", "ai/remote/mail-seen.json", "ai/run/confirmed.json", "lounge/members.json"];
+    for path in let_in {
+        put(dir.path(), path, b"two phones");
+    }
+    put(dir.path(), "ai/run/token", b"made-up key");
+    put(dir.path(), "ai/.credentials.tmp", b"made-up key");
+    let place = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept").copy.place;
+    let copy = everything(&dir.path().join(&place));
+    assert!(copy.values().all(|bytes| bytes != b"made-up key" && bytes != b"two phones"), "{:?}", copy.keys());
+
+    for path in let_in {
+        put(dir.path(), path, b"one phone");
+    }
+    fs::remove_file(dir.path().join("ai/run/token")).expect("removed");
+    put(dir.path(), "ai/MEMORY.md", b"later");
+    adopt::put_back(dir.path(), &place, NOW).expect("put back");
+    let after = everything(dir.path());
+    for path in let_in {
+        assert_eq!(after[&dir.path().join(path)], b"one phone", "{path}");
+    }
+    assert!(!dir.path().join("ai/run/token").exists());
+    assert_eq!(after[&dir.path().join("ai/MEMORY.md")], b"- made up\n", "the rest went back");
 }
 
 /// What the way back leans on beyond the bytes: a file keeps its time, by which sync tells the newer; a log beside the newer
@@ -793,6 +743,23 @@ fn taken(folder: &Path, last: &str) -> DataRoot {
 /// This app has been here: it says so as it opens (`backups::opened`).
 fn used(root: &DataRoot, version: &str) {
     root.write("backups/last-version.txt", version.as_bytes()).expect("written");
+}
+
+/// A phone's process outlives its window: a first start that could not keep the data is made again when the window is, and never passed by.
+#[test]
+fn a_first_start_that_stopped_is_made_again_in_the_same_process() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let root = taken(dir.path(), "1.3.3");
+    let done = std::sync::Mutex::new(false);
+    let library = dir.path().join(check::DATABASE);
+    let whole = fs::read(&library).expect("read");
+    fs::write(&library, b"no library").expect("written");
+    for _ in 0..2 {
+        assert!(start::begin_once(&root, "2.0.0", &done).is_err(), "it stops as often as it is opened");
+    }
+    fs::write(&library, whole).expect("written");
+    assert!(matches!(start::begin_once(&root, "2.0.0", &done), Ok(Began::Kept(_))), "and keeps the data once it can");
+    assert!(matches!(start::begin_once(&root, "2.0.0", &done), Ok(Began::AsEver)), "then it is open");
 }
 
 #[test]
@@ -912,4 +879,49 @@ fn a_library_that_comes_back_is_kept_where_the_kotlin_app_was_last() {
         assert_eq!(start::kept(&root), ["backups/before-1.3.3"]);
         assert_eq!(root.read("backups/last-version.txt").expect("read"), b"2.0.0");
     }
+}
+
+/// The library of a folder taken over is asked whether it opens before a byte of the folder is written: a newer app's is refused, one
+/// with a write cut off beside it is not, and one that a way back may mend is left to that.
+#[test]
+fn whether_the_library_opens_is_asked_with_nothing_written() {
+    let dir = tempfile::tempdir().expect("done");
+    let root = taken(dir.path(), "1.3.3");
+    let library = dir.path().join(check::DATABASE);
+    let before = everything(dir.path());
+    start::opens(&root).expect("it opens");
+    assert_eq!(everything(dir.path()), before);
+
+    // A write cut off: the file and its journal as they stood in the middle of one.
+    let cut = tempfile::tempdir().expect("done");
+    let whole = taken(cut.path(), "1.3.3");
+    let db = Connection::open(&library).expect("done");
+    db.execute_batch("PRAGMA cache_size = 1; BEGIN; CREATE TABLE made_up (words TEXT);").expect("done");
+    for _ in 0..200 {
+        db.execute("INSERT INTO made_up VALUES (?1)", ["lantern ".repeat(200)]).expect("done");
+    }
+    for name in [check::DATABASE.to_string(), format!("{}-journal", check::DATABASE)] {
+        fs::copy(dir.path().join(&name), cut.path().join(&name)).expect("done");
+    }
+    db.execute_batch("ROLLBACK").expect("done");
+    drop(db);
+    let halves = everything(cut.path());
+    start::opens(&whole).expect("opening it settles that");
+    assert_eq!(everything(cut.path()), halves);
+    let settled = neue_store::open(&whole).expect("settled");
+    assert!(settled.prepare("SELECT words FROM made_up").is_err(), "what was cut off is not there");
+
+    let Ok(Began::Kept(kept)) = start::begin(&root, "2.0.0") else { panic!("kept") };
+    used(&root, "2.0.0");
+    Connection::open(&library).expect("done").pragma_update(None, "user_version", 99).expect("done");
+    let other = Connection::open(&library).expect("done");
+    other.execute_batch("BEGIN EXCLUSIVE").expect("held");
+    assert!(start::busy(&start::opens(&root).expect_err("another program has it")));
+    drop(other);
+    let before = everything(dir.path());
+    let why = start::opens(&root).expect_err("a newer app's");
+    assert!(why.to_string().contains("written by a newer app") && !start::busy(&why), "{why}");
+    assert_eq!(everything(dir.path()), before);
+    start::ask_back(&root, &kept.place).expect("done");
+    start::opens(&root).expect("what is put back is what opens");
 }

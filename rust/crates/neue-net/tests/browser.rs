@@ -324,11 +324,13 @@ fn one_that_is_not_a_browser_is_said() {
         visible: false,
         extra: &[],
     };
-    let why = browser::launch(how("/bin/true"), never()).expect_err("no browser");
+    // A program that ends at once, where Linux has it or where a Mac does.
+    let nothing = if std::path::Path::new("/bin/true").exists() { "/bin/true" } else { "/usr/bin/true" };
+    let why = browser::launch(how(nothing), never()).expect_err("no browser");
     assert!(why.starts_with("The browser closed as it started"), "{why}");
     assert!(browser::launch(how("/never/there"), never()).is_err());
     for start in ["--load-extension=/tmp/x", "http://guides.example/", "file:///etc/passwd", ""] {
-        let why = browser::launch(Launch { start, ..how("/bin/true") }, never()).expect_err("no page of a course's");
+        let why = browser::launch(Launch { start, ..how(nothing) }, never()).expect_err("no page of a course's");
         assert!(why.starts_with("Only https pages are opened: "), "{why}");
     }
     assert_eq!(finder::find("/never/there"), None, "the person's own choice alone");

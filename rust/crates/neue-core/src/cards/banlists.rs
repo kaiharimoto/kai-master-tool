@@ -6,6 +6,7 @@
 //! kept and reported, never dropped. A card a list does not name is unlimited on it. Dates are `yyyy-MM-dd`, which
 //! compare as text.
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -223,6 +224,11 @@ pub struct BanlistHistory {
     lists: Vec<LimitationList>,
 }
 
+/// `Reached`: each of a history's lists with its names resolved to the ids they reach, a list's once and only when a card
+/// asks for it. Good for one history and one lookup: whoever keeps one drops it when either is another.
+#[derive(Debug, Clone, Default)]
+pub struct Reached(RefCell<HashMap<usize, HashMap<CardId, BanStatus>>>);
+
 impl BanlistHistory {
     /// `region`'s lists of `lists`, oldest first (by start, then title). A title read twice is kept once, the later
     /// read winning in the earlier's place.
@@ -293,7 +299,14 @@ impl BanlistHistory {
         let i = self.index_as_of(date)?;
         Some(match lookup {
             None => self.lists.get(i)?.status_of_card(card),
-            Some(lookup) => self.status_on(i, card, lookup),
+            Some(lookup) => {
+                let list = self.lists.get(i)?;
+                if list.names(&card.name) {
+                    list.status_of(&card.name)
+                } else {
+                    self.reached(i, card, lookup, &Reached::default()).unwrap_or(BanStatus::Unlimited)
+                }
+            }
         })
     }
 
@@ -304,16 +317,16 @@ impl BanlistHistory {
         self.spells(|list, _| (list.status_of(name), list.names(name)))
     }
 
-    /// `historyOf(card, lookup)`: with `lookup`, names the pool resolves to the card count too.
+    /// `historyOf(card, lookup)`: with `lookup`, names the pool resolves to the card count too, each list's resolved once
+    /// in the [`Reached`] beside it.
     #[must_use]
-    pub fn history_of_card(&self, card: &Card, lookup: Option<&Lookup<'_>>) -> Vec<BanSpell> {
+    pub fn history_of_card(&self, card: &Card, lookup: Option<(&Lookup<'_>, &Reached)>) -> Vec<BanSpell> {
         self.spells(|list, i| match lookup {
             None => (list.status_of_card(card), list.names(&card.name)),
-            Some(lookup) => {
-                let named = list.names(&card.name);
-                let reached = if named { HashMap::new() } else { self.reached(i, lookup) };
-                let status = if named { list.status_of(&card.name) } else { reached_status(&reached, card) };
-                (status, named || reached.contains_key(&card.id))
+            Some(_) if list.names(&card.name) => (list.status_of(&card.name), true),
+            Some((lookup, resolved)) => {
+                let reached = self.reached(i, card, lookup, resolved);
+                (reached.unwrap_or(BanStatus::Unlimited), reached.is_some())
             }
         })
     }
@@ -343,16 +356,12 @@ impl BanlistHistory {
         out
     }
 
-    fn status_on(&self, i: usize, card: &Card, lookup: &Lookup<'_>) -> BanStatus {
-        match self.lists.get(i) {
-            Some(list) if list.names(&card.name) => list.status_of(&card.name),
-            _ => reached_status(&self.reached(i, lookup), card),
+    /// The status list `i` gives `card` through `lookup` where one of its names reaches it: each resolved card's own id and
+    /// its printings', with the status of the first name in the list's order to reach each.
+    fn reached(&self, i: usize, card: &Card, lookup: &Lookup<'_>, resolved: &Reached) -> Option<BanStatus> {
+        if let Some(list) = resolved.0.borrow().get(&i) {
+            return list.get(&card.id).copied();
         }
-    }
-
-    /// The ids list `i`'s names reach through `lookup` (each resolved card's own and its printings'), with the status
-    /// of the first name in the list's order to reach each.
-    fn reached(&self, i: usize, lookup: &Lookup<'_>) -> HashMap<CardId, BanStatus> {
         let mut out = HashMap::new();
         for (name, status) in self.lists.get(i).map(LimitationList::statuses).unwrap_or_default() {
             let Some(card) = lookup(name) else { continue };
@@ -361,12 +370,10 @@ impl BanlistHistory {
                 out.entry(code).or_insert(*status);
             }
         }
-        out
+        let status = out.get(&card.id).copied();
+        resolved.0.borrow_mut().insert(i, out);
+        status
     }
-}
-
-fn reached_status(reached: &HashMap<CardId, BanStatus>, card: &Card) -> BanStatus {
-    reached.get(&card.id).copied().unwrap_or(BanStatus::Unlimited)
 }
 
 /// Each list with the gaps in its page filled: a card restricted alike on the lists before and after, and not named

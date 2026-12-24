@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
 # The switch on a Mac, there and back, with the real images and the Kotlin app's own scripts (docs/release/INSTALLERS.md):
-#   switch-mac.sh <the Kotlin .dmg> <the Rust .dmg> <MacScriptsExportTest's folder> <what the Rust app wrote (switch-read.py)> <a report to write>
+#   switch-mac.sh <the Kotlin .dmg> <the Rust .dmg> <MacScriptsExportTest's folder> <a made-up library (switch-read.py)> <a report to write>
 # It installs and runs Neue in /Applications, so it runs only on a machine made to be thrown away: NEUE_THROWAWAY=1.
 set -euo pipefail
 [ "${NEUE_THROWAWAY:-}" = 1 ] || { echo "NEUE_THROWAWAY=1 says this machine may be changed"; exit 2; }
 kotlin=$1 rust=$2 scripts=$3 wrote=$4 report=$5
 app=/Applications/NeueMasterTool.app
 data="$HOME/Library/Application Support/NeueMasterTool"
-rust_data="$HOME/Library/Application Support/NeueRsPreview"
 work=$(mktemp -d)
 
 say() { echo "$*"; echo "- $*" >> "$report"; }
 fail() { say "**FAILED: $***"; exit 1; }
 plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$2/Contents/Info.plist"; }
+reads() { python3 "$(dirname "$0")/switch-read.py" "$1" "$data" "$wrote" "$2"; }
 is_kotlin() { [ -d "$app/Contents/runtime" ]; }
-sums() { (cd "$data" && find . -type f -name 'made-up*' -print0 | sort -z | xargs -0 shasum -a 256); }
+# The files a person made: their sums, sizes and names. Not the library, which the app that is running writes, nor the copies
+# the Rust app's first start is to make. What was in backups/ before is a person's too.
+sums() { (cd "$data" && find . -path "./backups/before-*" -prune -o -type f -name 'made-up*' -print | sort | while read -r file; do echo "$(shasum -a 256 < "$file" | cut -d' ' -f1) $(wc -c < "$file" | tr -d ' ') $file"; done); }
+# Whether they are as they were. Each that is not is said as it was (<) and as it is (>): all of it is made up.
+as_before() {
+  [ "$(sums)" = "$before" ] && return
+  echo "$before" > "$1/before.txt"; sums > "$1/after.txt"
+  diff "$1/before.txt" "$1/after.txt" | grep '^[<>]' | while read -r line; do say "$line"; done
+  return 1
+}
 close() { pkill -f "$app/Contents/MacOS/" || true; sleep 3; }
 version_in() {
   local at; at=$(mktemp -d)
@@ -23,7 +32,7 @@ version_in() {
   hdiutil detach -quiet "$at"
 }
 run() { # <script> <image>
-  sed -e "s#@DIR@/alive.json#$rust_data/operator/alive.json#g" -e "s#@DMG@#$2#g" -e "s#@APP@#$app#g" -e "s#@DIR@#$work#g" -e "s#@VERSION@#$new#g" -e "s#@FROM@#$old#g" "$scripts/$1" > "$work/$1"
+  sed -e "s#@DIR@/alive.json#$data/operator/alive.json#g" -e "s#@DMG@#$2#g" -e "s#@APP@#$app#g" -e "s#@DIR@#$work#g" -e "s#@VERSION@#$new#g" -e "s#@FROM@#$old#g" "$scripts/$1" > "$work/$1"
   sh "$work/$1"
 }
 check() { # <version> <kotlin|rust> <what>
@@ -32,13 +41,15 @@ check() { # <version> <kotlin|rust> <what>
   if is_kotlin; then [ "$2" = kotlin ] || fail "$3: the Kotlin app is still there"; else [ "$2" = rust ] || fail "$3: not the Kotlin app"; fi
   [ "$(ls -d /Applications/NeueMasterTool*.app* | wc -l | tr -d ' ')" = 1 ] || fail "$3: $(ls -d /Applications/NeueMasterTool*)"
   codesign --verify --strict "$app" 2> /dev/null || fail "$3: the bundle's seal is broken"
-  [ "$(sums)" = "$before" ] || fail "$3: a person's files changed"
+  as_before "$work" || fail "$3: a person's files changed"
   say "$3: version $1, one app, its seal whole, a person's files as they were"
 }
 
 old=$(version_in "$kotlin") new=$(version_in "$rust")
+reads lay "$old"
 mkdir -p "$data/duel/replays"
 echo '{"made":"up"}' > "$data/duel/replays/made-up.json"
+echo 'made up' > "$data/backups/made-up.zip"
 before=$(sums)
 
 at=$(mktemp -d)
@@ -51,18 +62,19 @@ run manual.sh "$rust"
 check "$new" rust "The Rust app over it, by the Install button's own script"
 sleep 10
 pgrep -f "$app/Contents/MacOS/" > /dev/null || fail "the Rust app was not left open"
-for _ in $(seq 60); do [ -f "$rust_data/neue-rs-store.db" ] && break; sleep 1; done
-if [ ! -f "$rust_data/neue-rs-store.db" ]; then
+if ! reads opened "$new" > "$work/read.txt" 2>&1; then
+  cat "$work/read.txt"
   echo "What the app was doing, and what it says when it is run by hand:"
   sample "$(pgrep -f "$app/Contents/MacOS/" | head -1)" 2 2> /dev/null | head -80 || true
-  ls -la "$HOME/Library/Application Support" "$rust_data" 2>&1 || true
+  ls -la "$HOME/Library/Application Support" "$data" 2>&1 || true
   close
   for program in "$app"/Contents/MacOS/*; do "$program" & done
   sleep 20
   close
-  fail "the Rust app is open and has kept no library in a minute"
+  fail "the Rust app is open and did not take the Kotlin app's data over"
 fi
-say "The Rust app is open, and has a library of its own"
+say "$(cat "$work/read.txt")"
+[ ! -e "$HOME/Library/Application Support/NeueRsPreview" ] || fail "the Rust app made the preview's folder"
 close
 
 run manual.sh "$kotlin"
@@ -70,10 +82,9 @@ check "$old" kotlin "The Kotlin app back over it, by the same script"
 sleep 5
 close
 
-# The operator's update. An app says it is alive only while the operator is on; until R8's wall is gone the Rust app says so in a
-# folder of its own, so that is where the script is sent to look. Silent, it is put back; heard, it is kept.
+# The operator's update. An app says it is alive only while the operator is on. Silent, it is put back; heard, it is kept.
 update() { # <on|off> <script> <how it is to end>
-  python3 "$(dirname "$0")/switch-operator.py" "$rust_data/neue-rs-store.db" "$1" || fail "the operator could not be turned $1"
+  python3 "$(dirname "$0")/switch-operator.py" "$data/kai_master_tool.db" "$1" || fail "the operator could not be turned $1"
   rm -f "$work/update.log"
   run "$2" "$rust"
   sed "s/^/the update, the operator $1: /" "$work/update.log" | while read -r line; do say "$line"; done
@@ -86,18 +97,49 @@ close
 # As a desk really asks for it: through the operator, so its server was open, and the script waits for the new one's too.
 update on update-served.sh "alive $new"
 check "$new" rust "The operator's update of one that does, kept"
-say "What it said: \`$(cat "$rust_data/operator/alive.json")\`"
+say "What it said: \`$(cat "$data/operator/alive.json")\`"
 close
 
-# The Kotlin app put back opens what the Rust app wrote.
+# The Kotlin app put back opens the folder as the Rust app left it.
 run manual.sh "$kotlin"
 check "$old" kotlin "Kotlin again"
 sleep 5
 close
-python3 "$(dirname "$0")/switch-read.py" put "$data" "$wrote" "$new"
+reads again "$new"
 open --env SKIKO_RENDER_API=SOFTWARE "$app"
-python3 "$(dirname "$0")/switch-read.py" read "$data" "$wrote" "$old" > "$work/read.txt" 2>&1 || { cat "$work/read.txt"; fail "the Kotlin app did not read what the Rust app wrote"; }
+reads read "$old" > "$work/read.txt" 2>&1 || { cat "$work/read.txt"; fail "the Kotlin app did not read what the Rust app left"; }
 say "$(cat "$work/read.txt")"
+close
+
+# Keep Neue running, switched on in the Kotlin app: its agent is found by the Rust app and written anew, never a second beside it, is the
+# Kotlin app's again after the way back, and goes when it is switched off.
+agent=info.kaiharimoto.neue.keeprunning
+plist="$HOME/Library/LaunchAgents/$agent.plist"
+holds() { launchctl print "gui/$(id -u)/$agent" > /dev/null 2>&1; }
+switch() { python3 "$(dirname "$0")/switch-operator.py" "$data/kai_master_tool.db" "$1" || fail "Keep Neue running could not be switched: $1"; }
+# Closed as a person closes it, so that the agent starts nothing meanwhile.
+quits() { date +%s > "$data/operator/quit"; close; date +%s > "$data/operator/quit"; }
+marks() { touch "$work/stamp"; sleep 2; }
+kept_by() { # <whose>
+  for _ in $(seq 90); do if [ "$plist" -nt "$work/stamp" ] && holds; then break; fi; sleep 1; done
+  if [ ! "$plist" -nt "$work/stamp" ] || ! holds; then
+    ls -la "$HOME/Library/LaunchAgents"; tail -20 "$data/logs/neue.log"
+    fail "Keep Neue running was not registered by $1"
+  fi
+  [ "$(ls "$HOME/Library/LaunchAgents" | grep -ci neue)" = 1 ] || fail "more than one agent: $(ls "$HOME/Library/LaunchAgents")"
+  grep -F "$app" "$plist" > /dev/null || fail "the agent opens another app"
+  say "Keep Neue running, registered by $1: one agent, the Kotlin app's own"
+}
+switch keep
+marks; open --env SKIKO_RENDER_API=SOFTWARE "$app"; kept_by "the Kotlin app"; quits
+marks; run manual.sh "$rust"; check "$new" rust "The Rust app, with Keep Neue running on"; kept_by "the Rust app"; quits
+run manual.sh "$kotlin"; check "$old" kotlin "Kotlin back, with Keep Neue running on"; sleep 5; quits
+marks; open --env SKIKO_RENDER_API=SOFTWARE "$app"; kept_by "the Kotlin app again"; quits
+switch loose
+open --env SKIKO_RENDER_API=SOFTWARE "$app"
+for _ in $(seq 60); do if [ ! -e "$plist" ] && ! holds; then break; fi; sleep 1; done
+if [ -e "$plist" ] || holds; then fail "Keep Neue running was switched off and its agent is still there"; fi
+say "Switched off: no agent left"
 close
 
 # What a stranger's Mac thinks of a downloaded one. Said, not judged: neither app is signed today.

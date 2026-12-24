@@ -7,7 +7,8 @@
 use std::fs;
 use std::path::Path;
 
-use neue_core::stored::generated::PoolRecord;
+use neue_core::stored::generated::{AiConnection, AiPrefs, PoolRecord};
+use neue_core::{kotlin, kotlinx};
 use neue_pages::scene;
 use neue_profile::DataRoot;
 
@@ -21,6 +22,16 @@ pub const VERSION: &str = "made-up-scene";
 
 /// The version setup was last seen at, for the scene: later than any there will be.
 const SEEN: &str = "9999.0.0";
+
+/// The scene's file with the address of a made-up model, where the walk has one answer.
+const MODEL: &str = "ai";
+
+/// Ai on, and asked at `address`: a server of the walk's own, which wants no key.
+fn answered_at(ai: &mut AiPrefs, address: &str) {
+    let mut model: AiConnection = kotlinx::constant(r#"{"id":"made-up","provider":"custom","label":"Made-up model"}"#);
+    (model.model, model.base_url) = ("made-up".to_string(), Some(address.to_string()));
+    (ai.enabled, ai.active, ai.connections) = (true, Some(model.id.clone()), vec![model]);
+}
 
 /// What a seed put into the store.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,13 +51,16 @@ pub fn seed(root: &DataRoot, folder: &Path, now: i64) -> Result<Seeded, String> 
     let pool = read("pool.json")?;
     let cards = scene::cards_of(&pool)?;
     let document = scene::deck_of(&read("deck.ydkx")?);
-    let mut connection = neue_store::open(root).map_err(|why| format!("the preview's database: {why}"))?;
+    let mut connection = neue_store::open(root).map_err(|why| format!("the database: {why}"))?;
     neue_store::cards::replace_all(&mut connection, &cards, now).map_err(|why| why.to_string())?;
     let record = PoolRecord { version: Some(VERSION.to_string()), bytes: pool.len() as i64, misc: true };
     neue_store::prefs::save_pool_record(&connection, &record).map_err(|why| format!("{why:?}"))?;
     // The scene is not somebody new: setup would stand over the page it is for.
     let mut settings = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;
     settings.start.seen = SEEN.to_string();
+    if let Ok(address) = read(MODEL) {
+        answered_at(&mut settings.ai, kotlin::trim(&address));
+    }
     neue_store::prefs::save_neue_ui(&connection, &settings).map_err(|why| format!("{why:?}"))?;
     neue_store::decks::save(
         &connection,
@@ -77,6 +91,25 @@ mod tests {
 
     fn scene_folder() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder")
+    }
+
+    #[test]
+    fn a_made_up_model_beside_the_scene_is_who_ai_asks() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let scene = dir.path().join("scene");
+        fs::create_dir(&scene).expect("made");
+        for file in ["pool.json", "deck.ydkx"] {
+            fs::copy(scene_folder().join(file), scene.join(file)).expect("copied");
+        }
+        seed(&root, &scene, 1_000).expect("seeded");
+        assert!(crate::builder::own(Ok(&root)).app.settings().ai.connection().is_none());
+        fs::write(scene.join(MODEL), "http://10.0.2.2:8091/v1\n").expect("written");
+        seed(&root, &scene, 2_000).expect("seeded");
+        let loaded = crate::builder::own(Ok(&root));
+        let ai = &loaded.app.settings().ai;
+        assert_eq!(ai.connection().and_then(|c| c.base_url.as_deref()), Some("http://10.0.2.2:8091/v1"));
+        assert!(ai.enabled);
     }
 
     #[test]

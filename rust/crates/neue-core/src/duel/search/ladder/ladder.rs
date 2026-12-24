@@ -1,11 +1,12 @@
 //! `core/duel/search/ladder/Ladder.kt`: the ladder's fixed seeds, its players and what each pair plays, its games and
 //! its book. How a game ended is [`crate::duel::record::duel_results::ending`]'s and the referee's.
 //!
-//! Parity lanes: `search-ladder`, `search-ratings`.
+//! Parity lanes: `search-ladder`, `search-ratings`, `ladder-book`.
 
-use crate::kotlinx::{self, Config, Failure};
-use crate::kotlinx_class;
 use std::rc::Rc;
+
+use crate::kotlinx::{self, Config};
+use crate::kotlinx_class;
 
 use super::super::search_player::{Decided, SearchPlayer, Strength, name};
 use super::super::search_version::{self, SearchVersion};
@@ -228,7 +229,14 @@ impl LadderRoster {
     /// `make(id)`: `id` as a seat to play; none for an id this roster does not know.
     #[must_use]
     pub fn make(&self, id: &str) -> Option<Box<dyn DoorPlayer>> {
-        let no = || -> Rc<dyn Fn() -> bool> { Rc::new(|| false) };
+        let never: Rc<dyn Fn() -> bool> = Rc::new(|| false);
+        self.make_until(id, &never)
+    }
+
+    /// `make(id)`, its search given up once `stop` says so: Kotlin's cancellation of a run.
+    #[must_use]
+    pub fn make_until(&self, id: &str, stop: &Rc<dyn Fn() -> bool>) -> Option<Box<dyn DoorPlayer>> {
+        let no = || stop.clone();
         let quiet = || -> Decided { Box::new(|_, _| {}) };
         match id {
             GREEDY => Some(Box::new(GreedyPlayer)),
@@ -263,21 +271,21 @@ kotlinx_class! {
     /// `LadderGame`: one game on the ladder.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct LadderGame {
-        /// `seed`.
+        /// `seed`: the ladder's own number of it.
         "seed" => pub seed: i32,
-        /// `players`.
+        /// `players`, in seat order.
         "players" => pub players: Vec<String>,
-        /// `winner`.
+        /// `winner`: the seat that won, none for a draw.
         "winner" => pub winner: Option<i32> = None,
         /// `how`.
         "how" => pub how: String = String::new(),
         /// `turns`.
         "turns" => pub turns: i32 = 0,
-        /// `bench`.
+        /// `bench`: the bench's print it was played on.
         "bench" => pub bench: String = String::new(),
         /// `at`.
         "at" => pub at: i64 = 0,
-        /// `pairing`.
+        /// `pairing`: how its seats were named; 1, absent, for a game from before they were named by place.
         "pairing" => pub pairing: i32 = 1,
     }
 }
@@ -313,34 +321,31 @@ impl Default for LadderBook {
     }
 }
 
-/// `LadderCodec.FILE`: under `<data>/duel/`.
+/// `LadderCodec.FILE`: under the duel's own folder, beside the replays and records.
 pub const FILE: &str = "ladder.json";
 
+/// `LadderCodec.json`.
 const JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
 
-/// `LadderCodec.decode(text)`, but none where Kotlin's is an empty book: the next game kept would write that over what could
-/// not be read.
+/// `LadderCodec.encode(b)`.
 #[must_use]
-pub fn decode(text: &str) -> Option<LadderBook> {
+pub fn encode(b: &LadderBook) -> String {
+    kotlinx::encode(b, &JSON).unwrap_or_default()
+}
+
+/// `LadderCodec.read(text)`: none when this version cannot read it, never to be written over as if it held nothing.
+#[must_use]
+pub fn read(text: &str) -> Option<LadderBook> {
     kotlinx::decode(text, &JSON).ok()
 }
 
+/// `LadderCodec.decode(text)`: a file that does not read is an empty ladder.
+#[must_use]
+pub fn decode(text: &str) -> LadderBook {
+    read(text).unwrap_or_default()
+}
+
 impl LadderBook {
-    /// `earlierPairing()`: games kept from before seats were named by place.
-    #[must_use]
-    pub fn earlier_pairing(&self) -> Vec<LadderGame> {
-        self.games.iter().filter(|g| g.pairing != PAIRING).cloned().collect()
-    }
-
-    /// `encode()`.
-    ///
-    /// # Errors
-    ///
-    /// None in practice: it holds whole numbers and words.
-    pub fn encode(&self) -> Result<String, Failure> {
-        kotlinx::encode(self, &JSON)
-    }
-
     /// `on(bench)`: the games on `bench` and the ladder's deals, named by place.
     #[must_use]
     pub fn on(&self, bench: &str) -> Vec<LadderGame> {
@@ -349,6 +354,12 @@ impl LadderBook {
             .filter(|g| g.bench == bench && (1..=COUNT).contains(&g.seed) && g.pairing == PAIRING)
             .cloned()
             .collect()
+    }
+
+    /// `earlierPairing()`: games kept from before seats were named by place, never paired with the rest.
+    #[must_use]
+    pub fn earlier_pairing(&self) -> Vec<LadderGame> {
+        self.games.iter().filter(|g| g.pairing != PAIRING).cloned().collect()
     }
 
     /// `with(g)`: `g` kept, replacing a game of the same seed, players, bench and pairing.
@@ -361,7 +372,7 @@ impl LadderBook {
             .cloned()
             .collect();
         games.push(g);
-        Self { games, ..self.clone() }
+        Self { version: self.version, games }
     }
 }
 
@@ -372,6 +383,17 @@ pub struct LadderMatch {
     pub seed: LadderSeed,
     /// `players`.
     pub players: Vec<String>,
+}
+
+/// `LadderRun.owed(book, pair, roster)`: the games `pair` still owes.
+#[must_use]
+pub fn owed_of(book: &LadderBook, pair: &LadderPair, roster: &LadderRoster, bench: &str) -> Vec<LadderMatch> {
+    let of = |m: &LadderMatch| {
+        m.seed.n <= pair.seeds
+            && m.players.iter().all(|p| *p == pair.a || *p == pair.b)
+            && [&pair.a, &pair.b].iter().all(|p| m.players.contains(p))
+    };
+    owed(book, roster, bench).into_iter().filter(of).collect()
 }
 
 /// `LadderRun.owed(book, roster)`: the games `book` lacks for the roster's pairs, on `bench`, in a fixed order.

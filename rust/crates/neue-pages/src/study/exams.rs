@@ -17,24 +17,24 @@ use neue_core::ai::course::course::{self, ChapterState, Course, ReplayRef};
 use neue_core::ai::course::db_replay::{self, DbReplay};
 use neue_core::ai::course::replay_stats::Entry;
 use neue_core::ai::course::study_chunks;
-use neue_core::ai::evidence::ledger;
 use neue_core::ai::exam::author_exam::{self as exam, ExamAnswer, ExamRun, Point, SHOWS_HAND, Sitting};
 use neue_core::ai::exam::exam_brief;
-use neue_core::ai::memory::ai_memory::{self, MemoryKind};
+use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::memory::memory_budget::{self, Focus};
 use neue_core::ai::providers::providers;
 use neue_core::ai::tool_spec::{ToolSpec, objects, string};
 use neue_core::duel::ai::{duel_guide, strength};
 use neue_core::json::Object;
 use neue_core::kotlin;
-use neue_core::model::card::CardId;
 use neue_core::stored::generated::AiConnection;
 
 use super::engine::{Engine, Trouble};
 use super::halt::{Halt, held};
 use super::step::{Local, Step};
 use super::{Studies, words};
-use crate::effects;
+use crate::ai::crews;
+use crate::ai::crews::learns::Holding;
+use crate::ai::recheck;
 use crate::shell::App;
 use crate::tools::{learn, units};
 
@@ -59,6 +59,8 @@ pub struct Sat {
 pub(super) struct Exams {
     sat: Arc<Mutex<Sat>>,
     job: Option<(Halt, Arc<AtomicBool>, String)>,
+    /// The deck whose guide a sitting has given its model: its numbers are held to the deck by the window.
+    given: Arc<Mutex<Option<String>>>,
 }
 
 /// One sitting, with what was read of the app as it began.
@@ -69,8 +71,7 @@ struct Sits {
     course: Course,
     control: bool,
     guide: String,
-    /// The proofs of the guide's numbers with what is stale now marked, to be written down as they are first read.
-    proofs: Option<String>,
+    given: Arc<Mutex<Option<String>>>,
     playbook: usize,
     strength: String,
 }
@@ -87,6 +88,11 @@ impl Exams {
         self.job.as_ref().is_some_and(|(_, over, _)| !over.load(Ordering::SeqCst))
     }
 
+    /// The deck whose guide was given to a model since this was last asked.
+    pub(super) fn given(&self) -> Option<String> {
+        held(&self.given).take()
+    }
+
     /// `stop()`.
     pub(super) fn stop(&self) {
         if let Some((halt, ..)) = &self.job {
@@ -95,16 +101,20 @@ impl Exams {
     }
 }
 
+/// Why an exam cannot be sat now, `going` while a study runs or waits for its login; none when it can.
+pub fn waits(app: &App, going: bool) -> Option<String> {
+    if going {
+        let why = "The study is going: the exam waits until it is paused or done, so it asks one state of knowledge.";
+        return Some(why.into());
+    }
+    let provider = app.settings().ai.connection().map(|c| c.provider.as_str());
+    blind_work::refusal(provider, "The exam")
+}
+
 impl Studies {
     /// `exams.refusal(course)`: why its exam cannot be sat now.
     pub fn exam_refusal(&self, app: &App) -> Option<String> {
-        if self.runs() || self.shown().awaiting_login {
-            let why =
-                "The study is going: the exam waits until it is paused or done, so it asks one state of knowledge.";
-            return Some(why.into());
-        }
-        let provider = app.settings().ai.connection().map(|c| c.provider.as_str());
-        blind_work::refusal(provider, "The exam")
+        waits(app, self.runs() || self.shown().awaiting_login)
     }
 
     /// What the person sees of the exams.
@@ -136,7 +146,16 @@ impl Studies {
     /// `start(course, control)`: its exam sat, or the control: the same positions with nothing learned.
     pub fn sit(&mut self, app: &mut App, course: &Course, control: bool) {
         let Some(engine) = self.engine.clone().filter(|_| !self.exams.runs()) else { return };
-        let refused = self.exam_refusal(app);
+        // The exam reads the deck's playbook and guide: never while a study, a sleep or a crew's worker writes them.
+        let mut holding = None;
+        let refused = self.exam_refusal(app).or_else(|| {
+            let learns = crews::learns(app)?;
+            match learns.sits(&course.id, &course.deck_id) {
+                Ok(held) => holding = Some(held),
+                Err(why) => return Some(format!("The exam waits: {why}.")),
+            }
+            None
+        });
         let line = match &refused {
             Some(why) => why.clone(),
             None if control => "Starting the control\u{2026}".into(),
@@ -144,13 +163,13 @@ impl Studies {
         };
         let sat = Sat { running: refused.is_none(), line, course: course.id.clone(), control };
         *held(&self.exams.sat) = sat;
-        app.waker.wake();
+        engine.wake();
         if refused.is_some() {
             return;
         }
         super::give(app, &engine);
         // The control is told nothing learned: what it plays is the deck's cards and the rules alone.
-        let (guide, proofs) = if control { Default::default() } else { guide(app, &engine, &course.deck_id) };
+        let guide = if control { String::new() } else { guide(app, &course.deck_id) };
         let playbook = if control { 0 } else { learn::view(app, &course.deck_id).map_or(0, |book| book.entries.len()) };
         let sits = Sits {
             engine,
@@ -159,23 +178,24 @@ impl Studies {
             course: course.clone(),
             control,
             guide,
-            proofs,
+            given: Arc::clone(&self.exams.given),
             playbook,
             strength: app.settings().duel.ai_strength.clone(),
         };
         let (halt, over, waker) = (sits.halt.clone(), Arc::new(AtomicBool::new(false)), app.waker.clone());
         let ends = Arc::clone(&over);
         let sitting = move || {
-            struct Over(Arc<AtomicBool>, Arc<Mutex<Sat>>, crate::shell::Waker);
+            struct Over(Arc<AtomicBool>, Arc<Mutex<Sat>>, crate::shell::Waker, Option<Holding>);
             impl Drop for Over {
                 fn drop(&mut self) {
+                    self.3 = None;
                     // Over before it is shown to be: whoever sees that it is may sit another at once.
                     self.0.store(true, Ordering::SeqCst);
                     held(&self.1).running = false;
                     self.2.wake();
                 }
             }
-            let _over = Over(ends, Arc::clone(&sits.sat), waker);
+            let _over = Over(ends, Arc::clone(&sits.sat), waker, holding);
             let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sits.through()));
             sits.says(match ended {
                 Ok(Ok(line)) => line,
@@ -199,27 +219,9 @@ impl Studies {
     }
 }
 
-/// `guideForPrompt(deck)`: the deck's guide as Ai reads it, each entry with a number wearing what its proof says now. A number
-/// computed on another deck than the builder's is marked stale here, and the ledger as it is then comes with it.
-fn guide(app: &App, engine: &Engine, deck: &str) -> (String, Option<String>) {
-    let entries = engine.read(&ai_memory::path(MemoryKind::Guide, Some(deck)));
-    let entries = entries.map(|text| ai_memory::parse(&text).entries).unwrap_or_default();
-    if entries.is_empty() {
-        return Default::default();
-    }
-    let kept = ledger::read(engine.read(&ledger::path(deck)).as_deref());
-    let (mut proofs, mut marked) = (kept.clone(), None);
-    let state = &app.builder;
-    if state.deck_id.as_deref() == Some(deck) && !kept.is_empty() {
-        let by_id = |id: CardId| state.cards.by_id(id);
-        let codes: Vec<i32> = state.deck.main.iter().chain(&state.deck.extra).map(|c| c.0).collect();
-        let library = effects::trust(app.folder.as_ref(), &state.cards).library(&codes);
-        let now = ledger::fingerprint(&state.deck, Some(&by_id));
-        proofs = ledger::stale_against(&kept, &now, Some(&library), &[ledger::fingerprint_v1(&state.deck)]);
-        marked = if proofs == kept { None } else { ledger::write(&proofs).ok() };
-    }
-    let said: Vec<String> = ledger::annotate(&entries, &proofs).iter().map(|e| format!("- {e}")).collect();
-    (said.join("\n"), marked)
+/// `guideForPrompt(deck)`: the deck's guide as Ai reads it, each entry with a number wearing what its proof says now.
+fn guide(app: &App, deck: &str) -> String {
+    recheck::said(app, deck).iter().map(|entry| format!("- {entry}")).collect::<Vec<_>>().join("\n")
 }
 
 /// `tableGuide(guide)`: what fits the table of it.
@@ -302,16 +304,15 @@ impl Sits {
         let Some(connection) = given.prefs.connection().cloned() else {
             return Err(format!("{} has no connection set up.", given.name).into());
         };
-        if let Some(proofs) = &self.proofs {
-            // One that cannot be written is read as stale all the same.
-            let _ = engine.write(&ledger::path(&course.deck_id), proofs);
-        }
         let provider = providers::by_id(Some(&connection.provider));
         let own = given.prefs.effort.clone();
         let usual = provider.map_or("", |p| p.default_effort);
         let fallback = if kotlin::is_blank(&own) { usual } else { &own };
         let effort = strength::effort(&self.strength, provider.map_or(&[], |p| p.efforts), fallback).to_string();
         let guide = if self.control { String::new() } else { table_guide(&self.guide) };
+        if !guide.is_empty() {
+            *held(&self.given) = Some(course.deck_id.clone());
+        }
         let soul = engine.soul(&given.name);
         let system = exam_brief::system(&given.name, &soul, &course.deck_name, &guide, self.control);
         let allowed = exam_brief::tools_for(self.control);

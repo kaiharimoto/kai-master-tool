@@ -20,7 +20,7 @@ mod siding;
 pub mod world;
 
 use crate::shell::Page;
-pub use mapper::{save_puzzle, show_compare, show_line, show_ratios};
+pub use mapper::{compare_change, save_puzzle, show_compare, show_line, show_ratios};
 pub use shootout::{choose_substitute, list_hands, offer_write_up};
 pub(crate) use siding::side_choice;
 pub use siding::{choose_side, new_opponent};

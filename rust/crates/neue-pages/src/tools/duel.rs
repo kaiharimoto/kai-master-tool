@@ -1,8 +1,8 @@
 //! The duel table (`AiDuel`): read, moved, solved and searched as the seat Ai plays, with the eyes the person gave it. A networked
 //! table is two people's, and closed to it.
 //!
-//! Not here: the ladder and what Ai proposes for it (`duel_ladder`, `value_propose`), which are Test scores', and simulated
-//! matches (`match_request`, `match_results`), which are the Mapper's page's. Each says so.
+//! The ladder and what Ai proposes for it are [`super::ladder`]'s. Not here: simulated matches (`match_request`,
+//! `match_results`), which are the Mapper's page's. Each says so.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -46,7 +46,7 @@ use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 
 use super::decks::stored;
-use super::{Answer, Desk, Group, Reply, duel_words};
+use super::{Answer, Desk, Group, Reply, duel_words, ladder};
 use crate::effects;
 use crate::library::{civil, now};
 use crate::pages::duel::Duels;
@@ -59,10 +59,10 @@ use crate::work::{Asked as Stop, Came, Work};
 pub(super) struct DuelTools;
 
 /// An answer; or a refusal in words; or what broke down.
-type Said = Result<Answer, Why>;
+pub(super) type Said = Result<Answer, Why>;
 
 /// Why there is no answer.
-enum Why {
+pub(super) enum Why {
     /// Said to Ai.
     Fail(String),
     /// What it threw.
@@ -85,11 +85,11 @@ impl From<Said> for Reply {
     }
 }
 
-fn fail<T>(why: impl Into<String>) -> Result<T, Why> {
+pub(super) fn fail<T>(why: impl Into<String>) -> Result<T, Why> {
     Err(Why::Fail(why.into()))
 }
 
-const TOOLS: [&str; 14] = [
+const TOOLS: [&str; 16] = [
     "duel_state",
     "duel_moves",
     "duel_solve",
@@ -104,6 +104,8 @@ const TOOLS: [&str; 14] = [
     "duel_review",
     "duel_search",
     "duel_opponent",
+    "duel_ladder",
+    "value_propose",
 ];
 
 impl Group for DuelTools {
@@ -132,6 +134,8 @@ impl Group for DuelTools {
             "duel_records" => records(app, i, &ai).into(),
             "duel_review" => duels(app, |d, app| review(d, app, i)).into(),
             "duel_search" => search(app, i),
+            "duel_ladder" => ladder::stands(app),
+            "value_propose" => ladder::propose(app, i).into(),
             _ => opponent(app, i).into(),
         })
     }
@@ -275,7 +279,7 @@ impl Input {
 }
 
 /// `does` on a thread of its own, which stops as the call is let go of; its answer, or what it threw.
-fn away(app: &App, does: impl FnOnce(&Stop) -> Result<Answer, String> + Send + 'static) -> Reply {
+pub(super) fn away(app: &App, does: impl FnOnce(&Stop) -> Result<Answer, String> + Send + 'static) -> Reply {
     let work = match Work::begin("a duel tool", app.waker.clone(), move |stop, tell| tell.say(does(stop))) {
         Ok(work) => work,
         Err(why) => return Reply::Threw(why),

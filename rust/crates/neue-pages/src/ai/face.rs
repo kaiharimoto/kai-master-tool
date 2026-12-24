@@ -17,6 +17,7 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::{Node, Rect};
 use neue_kit::press::Press;
 
+use super::hearing::Hearing;
 use super::panel;
 use super::state::{AiState, Passed};
 use crate::ai_face;
@@ -404,7 +405,7 @@ const DWELL_MS: i64 = (DWELL * 1_000.0) as i64;
 /// `AiSignals`, read off the conversation.
 fn signals(app: &App) -> AiSignals {
     let Some(ai) = app.held::<AiState>() else { return AiSignals::default() };
-    let running = ai.running();
+    let (running, heard) = (ai.running(), app.held::<Hearing>());
     let tool = app.held::<Host>().and_then(|host| host.talk.tool.clone());
     AiSignals {
         running,
@@ -415,9 +416,8 @@ fn signals(app: &App) -> AiSignals {
         drafting: !kotlin::is_blank(ai.draft.text()),
         tuning: ai.tuning(),
         studying: panel::studying(ai),
-        // The microphone and the voice are not the panel's yet.
-        hearing: false,
-        aloud: false,
+        hearing: heard.is_some_and(Hearing::hears),
+        aloud: heard.is_some_and(Hearing::aloud),
     }
 }
 

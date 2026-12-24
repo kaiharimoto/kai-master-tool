@@ -1,6 +1,6 @@
 //! Fine Tuning's ways in, and Learn About You's (`TuneLauncher.kt`): how Ai is to learn the open deck, or the person, how long
-//! it may take, and a start. Only the person's press on Start starts one. What a lesson then does is its run's, whose tools
-//! are not here yet, so Start says so and nothing is begun.
+//! it may take, and a start. Only the person's press on Start starts one: a course is studied by [`crate::study`], and the person
+//! is interviewed, and the deck learned, in the panel.
 
 use neue_core::ai::chat::{
     MODE_COURSE, MODE_PRINCIPLES, MODE_PROFILE, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE, MODE_WRITE,
@@ -20,11 +20,12 @@ use skia_safe::textlayout::TextAlign;
 use super::context::{form, labelled};
 use super::course::{Studies, replays};
 use super::lessons;
-use super::review;
-use super::seminar::clock;
+use super::{hands, review};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
+use crate::seminars::clock;
 use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
+use crate::{reader, study};
 
 const CANCEL: &str = "ai:tune:cancel";
 const START: &str = "ai:tune:start";
@@ -279,15 +280,30 @@ impl Tune {
         Some(labelled(kit, "Courses of a deleted deck", parts))
     }
 
+    /// The course at the address begun: its browser opens for the person to log in, and the panel says what is next. Whether it
+    /// was; why not is said under the address.
+    fn studies(&self, app: &mut App) -> bool {
+        let made = app.with(|study: &mut study::Studies, app| study.prepare(app, &self.address).is_some());
+        Studies::hear(app);
+        if made {
+            if let Some(deck) = app.builder.deck_id.clone() {
+                reader::page::leave(app, &deck);
+            }
+            hands::set_open(app, true);
+        }
+        made
+    }
+
     /// A course whose deck is gone pointed at the open one.
     fn point(&mut self, app: &mut App, id: &str) {
         let (deck, name) = (app.builder.deck_id.clone().unwrap_or_default(), app.builder.name.clone());
         let Some(root) = app.folder.clone() else { return };
         let course = app.held::<Studies>().and_then(|s| s.courses().iter().find(|c| c.id == id));
         let label = course.map(|course| course.label().to_string()).unwrap_or_default();
-        let done = app.with(|studies: &mut Studies, _| studies.repoint(&root, id, (&deck, &name), &self.decks));
-        let belongs = |()| format!("\u{201c}{label}\u{201d} now belongs to \u{201c}{name}\u{201d}.");
-        self.pointed = Some(done.map_or_else(|why| why, belongs));
+        let why = app.with(|study: &mut study::Studies, _| study.repoint(id, (&deck, &name), &self.decks));
+        app.with(|studies: &mut Studies, _| studies.read(&root));
+        let belongs = || format!("\u{201c}{label}\u{201d} now belongs to \u{201c}{name}\u{201d}.");
+        self.pointed = Some(why.unwrap_or_else(belongs));
     }
 
     fn course_form(&self, kit: &Kit, app: &App) -> Vec<Node> {
@@ -493,8 +509,20 @@ impl Dialog for Tune {
             CANCEL => return After::Closes,
             ADDRESS => self.writing = Some(Writing::new(ADDRESS, &self.address, false)),
             REPLAYS => replays::open(app),
-            START if self.course() => app.missing("Studying a course"),
-            START if self.mode == MODE_SEMINAR => app.missing("Learning from a seminar"),
+            START if self.course() => {
+                if self.studies(app) {
+                    return After::Closes;
+                }
+            }
+            START if self.mode == MODE_SEMINAR && self.why_not(app).is_none() => {
+                let picked = app.held::<Picked>().and_then(|picked| picked.seminar.clone());
+                let id = seminar(&self.seminars, picked.as_deref()).map(|(id, _)| id.clone());
+                let kept = app.folder.as_ref().map(crate::seminars::files::all).unwrap_or_default();
+                let of =
+                    kept.iter().find(|s| Some(&s.id) == id.as_ref() && Some(&s.deck) == app.builder.deck_id.as_ref());
+                super::seminar::learn::start(app, of, self.intensity);
+                return After::Closes;
+            }
             START => {
                 let against = app.held::<Picked>().and_then(|picked| picked.against.clone()).filter(|_| self.matchup());
                 let against = against.and_then(|id| self.others.iter().find(|(of, _)| *of == id).cloned());
@@ -611,7 +639,7 @@ impl Dialog for Profile {
         match name {
             CANCEL => return After::Closes,
             PROFILE => {
-                super::hands::open_profile(app);
+                hands::open_profile(app);
                 return After::Closes;
             }
             START => {

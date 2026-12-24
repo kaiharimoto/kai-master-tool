@@ -31,9 +31,9 @@ use neue_core::model::card_identity;
 use super::duels::Duels;
 use super::library::ai_name;
 use super::search_seat::SEARCH;
-use crate::ai::{AiState, Cued, Guide, hands};
+use crate::ai::{AiState, Cued, Guide, hands, recheck};
 use crate::shell::App;
-use crate::tools::{brain, files, learn, told};
+use crate::tools::{brain, files, learn};
 
 /// The words the person hands Ai at the table without typing them (`Cue`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -452,7 +452,7 @@ fn by_state(app: &App, book: &Playbook, then: impl FnOnce(&ByState<'_>) -> Strin
 
 /// `tableGuide(guideForPrompt(deck))`: the guide as the table reads it, its most useful entries within the table's room.
 pub(crate) fn table_guide(app: &App, deck: &str) -> String {
-    let entries = told::entries(app, deck);
+    let entries = recheck::said(app, deck);
     if entries.is_empty() {
         return String::new();
     }
@@ -470,6 +470,7 @@ pub(crate) fn table_guide(app: &App, deck: &str) -> String {
 fn guide_block(app: &mut App, decks: &[Known]) -> String {
     let blocks = decks.iter().map(|(id, name, theirs)| {
         let guide = table_guide(app, id);
+        recheck::marked(app, id);
         // A file that does not read has nothing to tell; what keeps it says so.
         let combos = app.with(|duels: &mut Duels, _| duels.combos(id)).unwrap_or_default().combos;
         duel_guide::block(name, &guide, &combos, *theirs, duel_guide::GUIDE_BUDGET, duel_guide::COMBO_BUDGET)
@@ -493,13 +494,13 @@ fn running(app: &App) -> bool {
 }
 
 /// `said` sent in the duel's own conversation with what every cue carries, `ask` last. Whether it went.
-fn sent(app: &mut App, said: &str, ask: &str) -> bool {
+fn sent(app: &mut App, said: &str, ask: &str, asked: bool) -> bool {
     let Some(Prepared { context, session, fresh, cursor }) = duels(app, |d, app| d.prepared(app, ask, said)) else {
         return false;
     };
     let guide = duels(app, |d, app| d.guides(app))
         .map(|(key, decks)| Guide { key, block: Box::new(move |app: &mut App| guide_block(app, &decks)) });
-    let cued = Cued { words: said, context, session: session.as_deref(), fresh, guide };
+    let cued = Cued { words: said, context, session: session.as_deref(), fresh, asked, guide };
     let Some(id) = AiState::at_the_table(app, cued) else { return false };
     duels(app, |d, _| d.cued(id, cursor));
     true
@@ -517,7 +518,8 @@ fn cue_ai(app: &mut App, cue: Cue, own: &str) -> bool {
     }
     let (shown, ask) = cue.both();
     let said = [own, shown, "(the table)"].into_iter().find(|words| !kotlin::is_blank(words)).unwrap_or_default();
-    let went = sent(app, said, ask);
+    // The person's own words are coaching asked for: the answer is checked when it lands.
+    let went = sent(app, said, ask, cue == Cue::Say && !kotlin::is_blank(own));
     if went {
         duels(app, |d, _| d.ai.responding = false);
     }
@@ -563,7 +565,7 @@ fn cue_triggered(app: &mut App) {
          true to your hand with duel_watch (clear the ones you spent)."
     );
     let kinds: Vec<&str> = hits.iter().map(|hit| hit.happening.kind.words()).collect();
-    let went = sent(app, &format!("(trigger) {}", kinds.join("; ")), &ask);
+    let went = sent(app, &format!("(trigger) {}", kinds.join("; ")), &ask, false);
     duels(app, |d, app| {
         // Where it would not start, the person is never left waiting.
         if went { d.ai.answer.going = true } else { d.dont_wait(app) }

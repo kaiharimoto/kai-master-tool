@@ -1,7 +1,8 @@
 //! The marks of Ai's scores (`ScoreCharts.kt`), content: a document's scores session by session, three bars a session on an
-//! ink baseline, and the squares its legend names them by. Every word round them is the dialog's.
+//! ink baseline, the squares its legend names them by, and a player's range on the ladder. Every word round them is the dialog's.
 
 use neue_core::ai::report::session_report::SessionReport;
+use neue_core::duel::search::ladder::ladder_ratings::{BASE, LadderRating};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node};
 use skia_safe::Color;
@@ -70,4 +71,23 @@ pub(super) fn swatch(kit: &Kit, k: usize) -> Node {
     let (side, fill) = (kit.px(8.0), fills(kit)[k % 3]);
     let draw = drawn(kit, move |pen, (width, height)| pen.rect((0.0, 0.0, width, height), fill, None));
     Node::space().outside(vec![Modifier::Width(side), Modifier::Height(side), draw])
+}
+
+/// `LadderBar`: a player's range on an axis from `ends.0` to `ends.1`, Greedy's 1,000 ticked on it and its Elo a square;
+/// `wide` dp, or as wide as it may be.
+pub(super) fn range(kit: &Kit, of: &LadderRating, ends: (f64, f64), wide: Option<f32>) -> Node {
+    let share = |elo: f64| ((elo - ends.0) / (ends.1 - ends.0)) as f32;
+    let [base, low, high, elo] = [BASE, of.low, of.high, of.elo].map(share);
+    let draw = drawn(kit, move |pen, (width, height)| {
+        let (y, x) = (height / 2.0, |of: f32| (width * of).clamp(0.0, width));
+        let (thin, thick, side) = (pen.dp(1.0), pen.dp(2.0), pen.dp(6.0));
+        let colours = &pen.kit.colors;
+        pen.rect((0.0, y - thin / 2.0, width, thin), colours.ink25, None);
+        pen.rect((x(base) - thin / 2.0, y - pen.dp(5.0), thin, pen.dp(10.0)), colours.quiet, None);
+        pen.rect((x(low), y - thick / 2.0, x(high) - x(low), thick), colours.ink, None);
+        let at = x(elo).clamp(side / 2.0, width - side / 2.0);
+        pen.rect((at - side / 2.0, y - side / 2.0, side, side), colours.ink, None);
+    });
+    let width = wide.map_or(Modifier::FillMaxWidth, |wide| Modifier::Width(kit.px(wide)));
+    Node::space().outside(vec![width, Modifier::Height(kit.px(12.0)), draw])
 }

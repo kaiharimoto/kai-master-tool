@@ -12,6 +12,7 @@ use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_profile::DataRoot;
 
 use super::halt::Halt;
+use crate::library;
 
 /// Who runs a call: made for each one, on the thread that waits for it.
 pub type Runners = Arc<dyn Fn() -> Box<dyn ToolRunner> + Send + Sync>;
@@ -44,6 +45,58 @@ pub struct Model {
     pub trace: Box<dyn FnMut(&AgentEvent)>,
     /// What it needs for as long as it runs: the server its tools stand behind.
     pub held: Box<dyn Any>,
+}
+
+/// A phone's or a tablet's: what a course kept from the desk is read, copied and pointed at a deck with, its exam sat with a model
+/// of this device's, and no browser to study one in (`WebSurfaces.android.kt`, `VideoListening.android.kt`).
+pub struct Phone {
+    /// Told what happened: its log.
+    pub says: fn(&str),
+    /// Its models ([`Ways::model`]).
+    pub models: Models,
+}
+
+/// Where a piece of work's own model is had.
+pub type Models = Box<dyn Fn(Wanted) -> Result<Model, String> + Send + Sync>;
+
+/// What a phone says instead of studying (`WebSurfaces.missing`).
+const DESK_ALONE: &str =
+    "Studying a course needs the desktop app for now: it reads the course in Chrome or Edge there.";
+/// What it says of a video (`VideoListening.missing`).
+const DEAF: &str = "Listening to a course's videos needs the desktop app.";
+
+impl Ways for Phone {
+    fn missing(&self, _: &str) -> Option<String> {
+        Some(DESK_ALONE.into())
+    }
+
+    fn launch(&self, _: &DataRoot, _: &str, _: &str, _: &Halt) -> Result<Box<dyn WebSurface>, Fault> {
+        Err(Fault::Said(DESK_ALONE.into()))
+    }
+
+    fn model(&self, wanted: Wanted) -> Result<Model, String> {
+        (self.models)(wanted)
+    }
+
+    fn deaf(&self, _: &str) -> Option<String> {
+        Some(DEAF.into())
+    }
+
+    fn transcribe(&self, _: &[u8], _: &str, _: f64, _: &Halt) -> Result<Vec<Line>, String> {
+        Err(DEAF.into())
+    }
+
+    fn event(&self, words: &str) {
+        (self.says)(words);
+    }
+
+    fn now(&self) -> i64 {
+        library::now()
+    }
+
+    fn chance(&self) -> f64 {
+        0.5
+    }
 }
 
 /// What the app hands over.

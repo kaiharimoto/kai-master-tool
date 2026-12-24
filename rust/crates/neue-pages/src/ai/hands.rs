@@ -15,6 +15,7 @@ use super::crews;
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
 use super::face;
+use super::hearing;
 use super::in_world;
 use super::joined;
 use super::lessons;
@@ -34,7 +35,6 @@ use super::talk;
 use super::trust::Trust;
 use super::tune;
 use super::video_key;
-use super::voice::Voice;
 use crate::menus::Ask;
 use crate::reader::page;
 use crate::shell::{App, Drawn, Field};
@@ -109,6 +109,7 @@ pub fn enable(app: &mut App, on: bool) {
     if !on {
         setup::put_away(app);
         stops(app);
+        hearing::off(app);
     }
     app.update_settings(|s| s.ai.enabled = on);
 }
@@ -292,7 +293,7 @@ pub fn open_scores_on(app: &mut App, out: &[usize]) {
 
 /// What speaking to Ai needs, on a desk.
 pub fn open_voice(app: &mut App) {
-    app.open_dialog(Voice);
+    hearing::ask_model(app, false);
 }
 
 /// The report a Fine Tuning session ended with, as a document to keep: for the end of one (`EndReport`).
@@ -414,7 +415,7 @@ pub fn settle(app: &mut App) -> bool {
     }
     setup::settle(app);
     // A lesson left by anything but Finish hands over what it learned all the same.
-    let learned = review::settle(app);
+    let learned = review::settle(app) | review::offered(app);
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| ai.settled());
     }
@@ -438,14 +439,30 @@ pub fn hear(app: &mut App) -> bool {
     let campaigns = super::swarm::campaigns::hear(app);
     let lab = super::lab::hear(app);
     let run = app.held::<AiState>().is_some() && (AiState::hear(app) | lessons::wrapped(app));
+    // After the run, whose answer talk mode reads.
+    let spoken = hearing::hear(app);
     let courses = Studies::hear(app);
     let pictures = pictures::hear(app);
     let crews = crews::hear(app);
     let video = video_key::hear(app);
     let world = in_world::hear(app);
     let exams = super::exams::hear(app);
+    let ladder = super::ladder::hear(app);
+    let series = super::playbook_series::hear(app);
     let listed = super::crew::listed::hear(app);
-    listed || exams || campaigns || lab || run || courses || pictures || crews || video || world
+    listed
+        || exams
+        || ladder
+        || series
+        || campaigns
+        || lab
+        || run
+        || spoken
+        || courses
+        || pictures
+        || crews
+        || video
+        || world
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
@@ -461,7 +478,8 @@ pub fn wakes(app: &App) -> Option<i64> {
     if crate::GUESTS_ALONE {
         return None;
     }
-    demo::due(app).filter(|_| open(app))
+    let demo = demo::due(app).filter(|_| open(app));
+    demo.into_iter().chain(seminar::bar::wakes(app)).min()
 }
 
 /// The keys let go of the panel's field, the name kept if it was being written.
@@ -749,7 +767,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::ABOUT => tune::ask_about(app),
         panel::MODEL => open_settings(app),
         panel::CREW => crew::start::open(app, None),
-        panel::SEMINAR => seminar::start::open(app),
+        panel::SEMINAR => seminar::bar::toggle(app),
         panel::CONTEXT => open_context(app),
         panel::READ => read_guide(app),
         panel::PICTURE => app.asked.push(Ask::ChoosePicture),
@@ -767,7 +785,8 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
                 ai.writing = None;
             });
         }
-        panel::SPEAK | panel::TALK if !app.android => app.open_dialog(Voice),
+        panel::SPEAK => hearing::toggle(app),
+        panel::TALK => hearing::toggle_talk(app),
         panel::MORE => open_more(app),
         directory::BACK => app.with(|ai: &mut AiState, _| ai.back()),
         directory::CLEAR => {
@@ -781,14 +800,11 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
         directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
         directory::REALLY => app.with(delete),
-        _ if crews::block::chose(app, name)
-            || pictures::chose(app, name)
-            || demo::chose(app, name)
-            || course::strip::chose(app, name) => {}
         _ => {
-            if let Some(what) = elsewhere(name) {
-                app.missing(what);
-            }
+            _ = crews::block::chose(app, name)
+                || pictures::chose(app, name)
+                || demo::chose(app, name)
+                || course::strip::chose(app, name);
         }
     }
 }
@@ -804,15 +820,6 @@ fn delete(ai: &mut AiState, app: &mut App) {
         ai.show(None);
     }
     look(ai, app);
-}
-
-/// What of the panel's is another part's, and not here yet.
-fn elsewhere(name: &str) -> Option<&'static str> {
-    Some(match name {
-        panel::SPEAK => "Speaking to Ai",
-        panel::TALK => "Talk mode",
-        _ => return None,
-    })
 }
 
 fn write_in(app: &mut App, field: Writing) {
@@ -849,7 +856,7 @@ fn choose_row(app: &mut App, at: usize) {
             "Start a Swarm" => crew::start::open(app, None),
             "About you" => tune::ask_about(app),
             "Read the deck guide" => page::open(app, None),
-            "Record a seminar" => seminar::start::open(app),
+            "Record a seminar" | "Stop seminar" => seminar::bar::toggle(app),
             "Read past seminars" => seminar::list::open(app),
             _ => app.missing(&format!("\u{201c}{}\u{201d}", tool.name)),
         },

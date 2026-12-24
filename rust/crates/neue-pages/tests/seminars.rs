@@ -27,7 +27,7 @@ use neue_core::sync::sha256;
 use neue_pages::builder::{Form, Selection};
 use neue_pages::library;
 use neue_pages::pages::duel::duels::Duels;
-use neue_pages::seminars::files::Files;
+use neue_pages::seminars::files::{Entry, Files};
 use neue_pages::seminars::wave::{bytes, raw_of, to_16k};
 use neue_pages::seminars::ways::{Ear, Microphone, Ways};
 use neue_pages::seminars::{self, Seminars};
@@ -177,6 +177,13 @@ fn with<R>(w: &mut Window, does: impl FnOnce(&mut Seminars, &mut App) -> R) -> R
 
 fn its(w: &Window) -> &Seminars {
     w.hands.app.held::<Seminars>().expect("begun")
+}
+
+/// What the list reads.
+fn listed(w: &Window) -> Vec<Entry> {
+    let files = its(w).files().expect("files");
+    files.sweep();
+    files.all()
 }
 
 fn root(w: &Window) -> DataRoot {
@@ -855,12 +862,11 @@ fn the_list_shows_what_is_kept_and_a_seminar_goes_with_all_that_is_beside_it() {
     let root = root(&w);
     puts(&root, &format!("ai/seminars/{DECK}/s2.json"), written(&Seminar { started_at: 9, ..new }).as_bytes());
     puts(&root, &seminar::duel(DECK, "s2", "d1"), b"{}");
-    with(&mut w, |s, app| s.refresh(app));
-    until(&mut w, "the list", |w| its(w).entries.len() == 2);
-    let entry = &its(&w).entries[0];
+    let all = listed(&w);
+    let entry = &all[0];
     assert_eq!((entry.seminar.id.as_str(), entry.duels.as_slice()), ("s2", &["d1".to_string()][..]));
     assert_eq!(entry.sound, 44 + 60 * 32_000);
-    with(&mut w, |s, app| s.open_duel(app, &old, "d9"));
+    assert!(!with(&mut w, |s, app| s.open_duel(app, &old, "d9")));
     assert!(note(&mut w).contains("That duel is not kept on this computer"));
 
     // Deleted while it is written out: it stays gone.
@@ -870,9 +876,46 @@ fn the_list_shows_what_is_kept_and_a_seminar_goes_with_all_that_is_beside_it() {
     with(&mut w, |s, app| s.delete(app, DECK, "s2", false));
     desk.taken.store(false, Ordering::SeqCst);
     with(&mut w, |s, app| s.delete(app, DECK, "s1", true));
-    until(&mut w, "the list", |w| its(w).entries.len() == 1 && its(w).entries[0].sound == 0);
+    let left = listed(&w);
+    assert!(left.len() == 1 && left[0].sound == 0);
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(kept(&root).into_keys().collect::<Vec<_>>(), [format!("ai/seminars/{DECK}/s1.json")]);
+}
+
+/// The person's voice: gone when its text is, and never for a folder that would not be read just then.
+#[test]
+fn a_sound_goes_only_when_its_text_is_gone_for_certain() {
+    let w = window(&Desk::new(None));
+    let root = root(&w);
+    let files = Files::new(root.clone(), Desk::new(None));
+    let sound = seminar::audio(DECK, "s1");
+    let duel = seminar::duel(DECK, "s1", "d1");
+    let puts_all =
+        || [&sound, &raw_of(&sound), &format!("{sound}.part"), &duel].map(|path| puts(&root, path, b"voice"));
+    let left = || kept(&root).into_keys().filter(|path| path.starts_with("seminar-audio")).collect::<Vec<_>>();
+    // What stands where its folder should be cannot be listed.
+    puts_all();
+    let folder = format!("ai/seminars/{DECK}");
+    puts(&root, &folder, b"not a folder");
+    files.sweep();
+    assert_eq!(left().len(), 4, "{:?}", left());
+    // Read, and it is not in it.
+    root.remove_file(&folder).expect("removed");
+    root.create_dir(&folder).expect("a folder");
+    files.sweep();
+    assert_eq!(left(), Vec::<String>::new());
+    // Nor does what is left of making it small outlive it, by itself or as its sound alone is deleted.
+    puts(&root, &format!("{}.part", seminar::audio(DECK, "s2")), b"voice");
+    files.sweep();
+    assert_eq!(left(), Vec::<String>::new());
+    puts_all();
+    assert!(files.delete(DECK, "s1", true));
+    assert_eq!(left(), [duel.as_str()]);
+    // Its deck's whole folder gone is an answer as well.
+    root.remove_file(&folder).ok();
+    std::fs::remove_dir_all(root.file_path("ai/seminars").expect("inside")).expect("removed");
+    files.sweep();
+    assert_eq!(left(), Vec::<String>::new());
 }
 
 #[test]
@@ -907,7 +950,7 @@ fn a_duel_it_played_opens_as_a_replay_that_is_not_kept() {
     w.settled();
     with(&mut w, Seminars::stop);
     let s = one(&root(&w), DECK);
-    with(&mut w, |all, app| all.open_duel(app, &s, "duel-1"));
+    assert!(with(&mut w, |all, app| all.open_duel(app, &s, "duel-1")));
     w.settled();
     let duels = w.hands.app.held::<Duels>().unwrap();
     let replay = duels.replay.as_ref().expect("a replay");

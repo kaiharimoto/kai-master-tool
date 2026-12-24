@@ -46,6 +46,9 @@ fn held(input: &Value) -> Value {
         "words": book_notes::words(&n, &book, None),
         "chapter": book_notes::words(&n, &book, Some("c2")),
         "orphans": n.orphans(&book).iter().map(|m| &m.block).collect::<Vec<_>>(),
+        "onExport": n.on_export(&book),
+        "onExportAsked": written(&n.clone().for_export(true)),
+        "onExportUnasked": n.clone().for_export(false) == BookNotes::default(),
         "graded": graded,
     })
 }

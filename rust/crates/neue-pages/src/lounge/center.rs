@@ -269,6 +269,11 @@ pub fn opened_by(app: &mut App, ways: Box<dyn Ways>, secrets: Secrets) {
     });
 }
 
+/// Whether a token for the tunnel is kept.
+pub fn has_token(app: &App) -> bool {
+    app.held::<Center>().is_some_and(|center| center.has_token)
+}
+
 /// Whether there is a way to a door at all: a computer's alone.
 pub fn available(app: &App) -> bool {
     app.held::<Center>().is_some_and(|center| center.ways.is_some())

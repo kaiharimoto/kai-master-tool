@@ -131,11 +131,32 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 
 # Test scores' own work
 
-- **The questions are asked** (`neue-ai/src/exams.rs`, a run on a thread of its own; `neue-app/src/scores.rs`, the connection's
+- **The questions are asked** (`neue-ai/src/exams.rs` over `scores.rs`, a run on a thread of its own; `neue-app/src/scores.rs`, the connection's
   model and the window's tools; `neue-pages/src/ai/exams.rs`, the run on show, kept and stopped; `ai/trust.rs`, its row). A run
   goes on with the dialog closed, and the memory guard waits for it.
 - **Held by** `neue-ai/tests/exams.rs` (`EvalOracleTest`'s two, and what a question is offered and refused, a stop, a provider
   that fails), `neue-pages/tests/ai_trust.rs`, `neue-app`'s `scores` (over the wire to a server of its own) and the pins of
   `AiEval.kt`.
 - **Other than Kotlin**: why a connection could not be reached is said after Kotlin's words, since it is a key as often as not.
-- **Still to come**: the ladder's section and its Run, the playbook's series, and agents together against one.
+- **The ladder** (`ai/ladder.rs`): its book and the search's versions are Kotlin's own files, read and written both ways; the
+  games owed are played on a thread of its own, each kept as it ends, and a candidate is judged once its deals are played.
+  The core is `ladder_run`, `ladder_words` and `value_proposal`, held by the lane `ladder-book` with games played whole.
+  Everybody who plays with the search in use reads it from the files (`reviews::version_in_use`).
+- **`duel_ladder` and `value_propose`** (`tools/ladder.rs`), held by `fixtures/tools/ladder.json` (`LadderToolScenes.kt`).
+- **The playbook's series** (`ai/playbook_series.rs`): planned, played by both and judged; its record is Kotlin's file. "Use it at
+  the table" is real: the table's search is handed the checked lines (`duel/search_seat.rs`), and the switch comes off
+  when the deck changes. Heavy Swarm's gates play theirs through it (`neue-app/src/brains.rs`, `Paired`): exactly the deals
+  declared, or none where the deck, its web or its playbook give others by now. Not here: a run on a prior from a package
+  of Ai's code (`rust-work/r62-book` has `Library::ran`), which no page of Kotlin's offers.
+- **Agents together against one** (`neue-ai/src/crew_trial.rs`): it ends with the dialog, as Kotlin's does, and is kept nowhere.
+- **Other than Kotlin**: a series' record that is there and does not read is left as it is and nothing is played over it; a
+  plan belongs to the deck it was made for, and is played once, as it was prepared: Kotlin keeps it after its run
+  (`PlaybookSeries.kt`, `launchRun`), so that Start again judges a second attempt at the first one's bar. Open in Kotlin.
+- **Two ports met** when `claude/lucid-franklin-yc4auk` was merged (24 December): the playbook's series is this one alone, and
+  the hunt's `neue-pages/src/playbook_series.rs` is gone, its test of the table's seat kept (`tests/playbook_series.rs`). The
+  ladder's file is read by one codec, which tells a book that does not read (`read`) from an empty one (`decode`).
+- **One of each in `neue-ai`** since: a question is asked and graded by `scores.rs` (`Asker`, the hunt's), a whole set by
+  `exams.rs` on it, and the two trials are `trials.rs`, the crew's begun and its scouts sent all at once by `crew_trial.rs`.
+  Kotlin's record (`fixtures/scores`) is played through what the app runs. The page keeps the runs, and why a set cannot be
+  asked is `eval::refusal` in the core. The decklists' pictures are `neue-pages/src/ai/eval_pictures.rs` alone, in the system's
+  own faces as Kotlin draws them. Nothing in the app begins the advisor's trial, as nothing in Kotlin's does.

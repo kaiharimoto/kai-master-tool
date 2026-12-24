@@ -107,27 +107,30 @@ object MemoryToolScenes {
     )
 
     // A rate measured on the deck as it stands, one measured on another, and what Ai's own code worked out: admitted here, not
-    // admitted, and with the person having turned it off.
+    // admitted, admitted with no number of its own checked, and with the person having turned it off.
     private const val PACKAGE = "{\"name\":\"odds\"}"
     private const val STRANGER = "{\"name\":\"even\"}"
+    private const val UNCHECKED = "{\"name\":\"claims\"}"
+    private val HELD = Admission(listOf(Admission.Gate("checked a second way", true, "its number is held to the app's own")))
     private val print = Ledger.fingerprint(decks.first { it.id == "deck-lanterns" }.deck) { id -> DeckToolScenes.cards.firstOrNull { id == it.id || id in it.alternateIds } }
     private fun line(item: String, deck: String, followed: Int) = BrainCheck(item, "line", "p", deck, "measured", "It was followed.", BEGAN, 7, followed, 200)
     private fun byCode(name: String, on: Boolean) = Scene(
         name, decks, "deck-lanterns", session = chat(
             turns = listOf(ChatTurn.user("Work it out.", at = BEGAN)) + ran("code_run", input("name" to "odds"), "61.3%\n" + Evidence.codeLine("odds", 1, CodeTools.hash(PACKAGE))) +
                 ran("code_run", input("name" to "even"), "58.8%\n" + Evidence.codeLine("even", 1, CodeTools.hash(STRANGER))) +
+                ran("code_run", input("name" to "claims"), "39.4%\n" + Evidence.codeLine("claims", 1, CodeTools.hash(UNCHECKED))) +
                 ran("web_fetch", input("url" to "https://example.org/a"), "A writer had 64.2% of games.") + ran("memory_read", input("scope" to "deck"), "It once came to 47.3%.") + ran("calculate", input("expression" to "0.29"), "0.29"),
         ),
         settings = ai { it.copy(codeProofs = on) },
         files = mapOf(
-            CodePaths.version("deck-lanterns", "odds", 1) to PACKAGE, CodePaths.version("deck-lanterns", "even", 1) to STRANGER,
-            CodeTools.admittedPath("deck-lanterns") to CodeTools.writeAdmitted(mapOf(CodeTools.hash(PACKAGE) to Admission(emptyList()))),
+            CodePaths.version("deck-lanterns", "odds", 1) to PACKAGE, CodePaths.version("deck-lanterns", "even", 1) to STRANGER, CodePaths.version("deck-lanterns", "claims", 1) to UNCHECKED,
+            CodeTools.admittedPath("deck-lanterns") to CodeTools.writeAdmitted(mapOf(CodeTools.hash(PACKAGE) to HELD, CodeTools.hash(UNCHECKED) to Admission(emptyList()))),
             BrainChecks.path("deck-lanterns") to BrainChecks.write(listOf(line("p:one", print, 33), line("p:two", "another-deck", 47))),
             Ledger.path("deck-lanterns") to Ledger.write(listOf(Proven("Lines: it was 71.1% once.", listOf(Proof("code_run", "{}", "71.1%", BEGAN, print, code = "odds@1#0123456789ab")), checkedAt = BEGAN))),
             "guides/deck-lanterns.md" to "# How Lanterns plays\n\n- Lines: it was 71.1% once.\n- Lines: 35.7% (per Rowan).\n- Lines: 12.9% (estimate).",
         ).mapKeys { "ai/${it.key}" },
-        calls = listOf("61.3", "58.8", "16.5", "23.5").map { call("memory", "action" to "add", "scope" to "guide", "text" to "Lines: it comes to $it% of hands.") } + call("reader_guide", "action" to "set_outline", "chapters" to listOf(input("title" to "In numbers"))) +
-            listOf("61.3", "58.8", "64.2", "47.3", "29", "71.1", "35.7", "12.9", "88.8").flatMap { n ->
+        calls = listOf("61.3", "58.8", "39.4", "16.5", "23.5").map { call("memory", "action" to "add", "scope" to "guide", "text" to "Lines: it comes to $it% of hands.") } + call("reader_guide", "action" to "set_outline", "chapters" to listOf(input("title" to "In numbers"))) +
+            listOf("61.3", "58.8", "39.4", "64.2", "47.3", "29", "71.1", "35.7", "12.9", "88.8").flatMap { n ->
                 listOf("Lantern Warden comes to $n% of hands.", "Lantern Warden comes to $n% of hands (per Rowan).", "Lantern Warden comes to $n% of hands (estimate).").map { call("reader_guide", "action" to "write_chapter", "chapter" to chapterOf(it, "By $n, ${it.substringAfter(" of ")}")) }
             },
     )

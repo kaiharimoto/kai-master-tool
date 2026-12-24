@@ -17,7 +17,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::ai::hands;
+use crate::ai::{hands, hearing, voice};
 use crate::art_library;
 use crate::desk::Input;
 use crate::legality;
@@ -26,6 +26,7 @@ use crate::pages::{SyncStep, devices};
 use crate::parts::{self, Writing, Wrote};
 use crate::rules;
 use crate::shell::{After, App, Dialog, Drawn, Field, Held, PageId, Stands};
+use crate::sound::Sound;
 
 /// What it is told apart by among the dialogs; it is never drawn.
 const TITLE: &str = "Setup";
@@ -37,6 +38,8 @@ const BACK: &str = "start:back";
 const SKIP: &str = "start:skip";
 const NEXT: &str = "start:next";
 const PAST: &str = "start:past";
+const FETCH: &str = "start:fetch";
+const TYPES: &str = "start:types";
 const IMPORT: &str = "start:import";
 const THEME: &str = "start:theme:";
 const FOIL: &str = "start:foil:";
@@ -62,9 +65,14 @@ const ABSENT: &str = "Not in this version yet. The app you have now has it.";
 fn arrived(step: StartStep) -> Option<&'static str> {
     match step {
         StartStep::Look | StartStep::Play | StartStep::Decks => Some("0.0.0"),
-        StartStep::Sync | StartStep::Ai | StartStep::World | StartStep::Record => Some("0.4.0"),
+        StartStep::Sync
+        | StartStep::Ai
+        | StartStep::Voice
+        | StartStep::World
+        | StartStep::Record
+        | StartStep::Seminar => Some("0.4.0"),
         StartStep::Art => Some("0.5.0"),
-        _ => None,
+        StartStep::Lounge => None,
     }
 }
 
@@ -78,18 +86,19 @@ fn here(step: StartStep) -> bool {
 /// version has not got yet is not said to be ready: someone new hears of it.
 fn state(app: &App) -> StartState {
     let (settings, hand_held) = (app.settings(), app.android);
+    let writes_out = hand_held || app.held::<Sound>().is_some_and(|sound| sound.writes_out(hearing::model(app)));
     StartState {
         has_decks: app.library.as_ref().is_some_and(|library| neue_store::decks::has_any(library).unwrap_or(false)),
         sync_on: settings.sync.service != "off",
         ai_enabled: settings.ai.enabled,
         ai_connected: settings.ai.connection().is_some(),
         art_settled: !settings.hd_art || art_library::told(app).is_some_and(|art| art.count.complete()),
-        voice_ready: hand_held,
+        voice_ready: writes_out,
         world_ready: hand_held || settings.world.python,
         rules_chosen: settings.genesys || !kotlin::is_blank(&settings.legal_as_of),
         record_ready: !devices::can(app) || settings.record.chosen,
         lounge_ready: hand_held,
-        seminar_ready: hand_held,
+        seminar_ready: writes_out,
     }
 }
 
@@ -414,6 +423,7 @@ impl Sheet<'_> {
             StartStep::Ai => self.assistant(),
             StartStep::World => self.world(),
             StartStep::Record => self.record(),
+            StartStep::Voice | StartStep::Seminar => self.speech(step),
             StartStep::Art => {
                 let mut said = self.told(step);
                 said.push(self.actions(vec![
@@ -422,13 +432,38 @@ impl Sheet<'_> {
                 ]));
                 self.column(16.0, said)
             }
-            step => {
+            StartStep::Lounge => {
                 let mut said = self.told(step);
                 // As tall as the choice it stands for.
                 said.push(self.quiet(ABSENT).with(Modifier::HeightIn(self.kit.line(), INFINITY)));
                 self.column(16.0, said)
             }
         }
+    }
+
+    /// Command mode, by typing and by voice, or a seminar: each with the speech model it is spoken with.
+    fn speech(&self, step: StartStep) -> Node {
+        let seminar = step == StartStep::Seminar;
+        let mut parts = self.told(step);
+        let what = if seminar { "Your voice is" } else { "Your words are" };
+        parts.push(self.ink(&format!(
+            "{what} written out on this computer, never sent anywhere. That needs a speech model, downloaded once."
+        )));
+        parts.push(voice::choice(self.kit, self.app));
+        parts.push(self.actions(vec![
+            self.action(FETCH, &voice::download(self.app), false),
+            self.action(TYPES, if seminar { "Later" } else { "Typing is enough" }, false),
+        ]));
+        let then = if seminar {
+            let name = &self.app.settings().ai.name;
+            format!(
+                "Record one from the palette or {name}'s panel; Settings \u{203a} Assistant \u{203a} Seminars has the rest."
+            )
+        } else {
+            "Fast is quickest for short commands. Holding M without the model asks again.".to_string()
+        };
+        parts.push(self.quiet(&then));
+        self.column(16.0, parts)
     }
 
     fn look(&self) -> Node {
@@ -645,7 +680,7 @@ impl Dialog for Setup {
                     self.at = self.at.saturating_sub(1);
                     self.meets(app);
                 }
-                SKIP | NEXT | NEXT_TOO => return self.next(app),
+                SKIP | NEXT | NEXT_TOO | TYPES => return self.next(app),
                 AI_ON => {
                     let then = self.next(app);
                     hands::set_open(app, true);
@@ -674,6 +709,10 @@ impl Dialog for Setup {
                     return self.next(app);
                 }
                 IMPORT => app.asked.push(Ask::ImportFile),
+                FETCH => {
+                    hearing::fetch(app, true);
+                    return self.next(app);
+                }
                 ART_ALL => {
                     art_library::download_all(app);
                     return self.next(app);
@@ -683,7 +722,7 @@ impl Dialog for Setup {
                     return self.next(app);
                 }
                 legality::CAP => self.writing = Some(Writing::new(legality::CAP, &self.cap, false)),
-                _ => {}
+                _ => _ = voice::chose(app, name),
             }
         }
         After::Stays

@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::stored::generated::NeueTheme;
 use neue_host::{Host, builder, seed};
@@ -287,7 +288,7 @@ impl Speech for Deaf {
         true
     }
 
-    fn listen(&mut self, _turn: u64, _hints: &str) {}
+    fn listen(&mut self, _turn: u64, _hints: &str, _model: VoiceModel) {}
 
     fn stop(&mut self) {}
 

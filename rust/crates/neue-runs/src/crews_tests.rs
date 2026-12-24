@@ -1,0 +1,788 @@
+//! The panel, the tools and the crews as the window holds them together, over a model of the test's own on this machine: a
+//! message that starts an agent, a swarm the person starts, and what a crew asks of them.
+#![allow(clippy::disallowed_types)] // The server is the test's own.
+
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::sync::{Arc, Mutex};
+use std::task::Poll;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use neue_ai::crews::reviews::Follows;
+use neue_core::ai::chat::{AiSession, Usage};
+use neue_core::ai::code::code_package::{self, CodePackage};
+use neue_core::ai::code::code_tools;
+use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
+use neue_core::ai::crew::crew_form::Fields;
+use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
+use neue_core::ai::crew::run_profile::{self, CLOCK, FREE_HAND, RunBudget, RunProfile};
+use neue_core::ai::evidence::ledger::{self, Status};
+use neue_core::ai::providers::providers::{Os, Provider};
+use neue_core::ai::swarm::campaign::RouteStep;
+use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
+use neue_core::ai::swarm::swarm_paths;
+use neue_core::ai::{operator_words, tool_tiers};
+use neue_core::json::{self, Element, Object};
+
+use neue_core::kotlinx;
+use neue_core::stored::generated::AiConnection;
+use neue_host::{Host, builder};
+use neue_kit::fonts::Fonts;
+use neue_net::live::Stop;
+use neue_operator::desk::CrewRuns;
+use neue_pages::ai::crews::{self, Engine};
+use neue_pages::ai::setup::{Ran, Ways, secret_name};
+use neue_pages::ai::{AiState, hands};
+use neue_pages::builder::Form;
+use neue_pages::desk::{Button, Input};
+use neue_pages::tools::crews::Waits;
+use neue_profile::{DataRoot, Scratch};
+use neue_store::secrets::Secrets;
+
+use super::Runs;
+use crate::desk_crews::AtDesk;
+use crate::talk;
+
+/// The connection's key, planted: it is in none of what is kept, said or told of the rest.
+pub const KEY: &str = "sk-planted-7f3a91c2";
+
+/// What a model says: words, or calls of tools in one round, each with its input.
+pub enum Says {
+    Words(&'static str),
+    Calls(&'static str, &'static str),
+    Both([(&'static str, &'static str); 2]),
+}
+
+/// A call as a server streams it, the `at`th of its round.
+fn called(at: usize, long: usize, (name, input): (&str, &str)) -> String {
+    let input = json::to_text(&Element::string(input));
+    format!(r#"{{"index":{at},"id":"c{at}-{long}","function":{{"name":"{name}","arguments":{input}}}}}"#)
+}
+
+/// A thread of the test's own.
+fn begun<T: Send + 'static>(does: impl FnOnce() -> T + Send + 'static) -> thread::JoinHandle<T> {
+    thread::Builder::new().name("a test's".into()).spawn(does).expect("a thread")
+}
+
+type Mind = Arc<dyn Fn(&str) -> Says + Send + Sync>;
+
+/// A model of the test's own: each request's body is thought over by `mind`, at once with the others.
+fn model(mind: Mind) -> (String, Arc<Mutex<Vec<String>>>) {
+    let door = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let at = format!("http://{}/v1", door.local_addr().expect("its address"));
+    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let heard = asked.clone();
+    begun(move || {
+        for who in door.incoming() {
+            let (Ok(mut who), mind, heard) = (who, mind.clone(), heard.clone()) else { return };
+            begun(move || {
+                let (mut said, mut chunk) = (Vec::new(), [0; 4096]);
+                let body = loop {
+                    let text = String::from_utf8_lossy(&said).into_owned();
+                    let low = text.to_ascii_lowercase();
+                    let long = low.split("content-length: ").nth(1).and_then(|l| l.split("\r\n").next()?.parse().ok());
+                    if let Some(end) = low.find("\r\n\r\n")
+                        && said.len() >= end + 4 + long.unwrap_or(0usize)
+                    {
+                        break text[end + 4..].to_string();
+                    }
+                    match who.read(&mut chunk) {
+                        Ok(n) if n > 0 => said.extend_from_slice(&chunk[..n]),
+                        _ => return,
+                    }
+                };
+                let delta = match mind(&body) {
+                    Says::Words(words) => format!(r#"{{"content":"{words}"}}"#),
+                    Says::Calls(name, input) => {
+                        format!(r#"{{"tool_calls":[{}]}}"#, called(0, body.len(), (name, input)))
+                    }
+                    Says::Both([one, two]) => {
+                        let (one, two) = (called(0, body.len(), one), called(1, body.len(), two));
+                        format!(r#"{{"tool_calls":[{one},{two}]}}"#)
+                    }
+                };
+                heard.lock().expect("held").push(body);
+                let ends = r#"{"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5}}"#;
+                let said = format!("data: {{\"choices\":[{{\"delta\":{delta}}}]}}\n\ndata: {ends}\n\ndata: [DONE]\n\n");
+                let answer = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+                let _ = who.write_all(format!("{answer}{said}").as_bytes());
+            });
+        }
+    });
+    (at, asked)
+}
+
+/// The window, with nothing shown: what it is told is done on its ticks.
+pub struct Room {
+    pub host: Host,
+    pub runs: Arc<Runs>,
+    pub root: DataRoot,
+    _folder: Scratch,
+}
+
+impl Room {
+    pub fn new(mind: impl Fn(&str) -> Says + Send + Sync + 'static) -> (Self, Arc<Mutex<Vec<String>>>) {
+        Self::on(None, mind)
+    }
+
+    /// On a phone: its screen, and the system it is kept alive by.
+    pub fn on(
+        phone: Option<crate::HoldsAwake>,
+        mind: impl Fn(&str) -> Says + Send + Sync + 'static,
+    ) -> (Self, Arc<Mutex<Vec<String>>>) {
+        let (at, asked) = model(Arc::new(mind));
+        let folder = DataRoot::scratch().expect("a folder");
+        let root = folder.root().clone();
+        let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, Box::new(|_| {}));
+        if phone.is_some() {
+            host.app.android = true;
+            host.app.builder.form = Form::Phone { tall: true };
+            host.set_window(1080, 2400, 2.625);
+        } else {
+            host.set_window(1400, 900, 1.0);
+        }
+        let connection: AiConnection = kotlinx::constant(&format!(
+            r#"{{"id":"c","provider":"custom","label":"Paper Lamp","model":"lamp","baseUrl":"{at}"}}"#
+        ));
+        host.app.update_settings(|s| {
+            s.ai.enabled = true;
+            s.ai.panel_open = true;
+            s.ai.fact_check = false;
+            s.ai.active = Some("c".into());
+            s.ai.connections = vec![connection];
+        });
+        let secrets = Secrets::new(root.clone(), None);
+        secrets.put(&secret_name("c"), KEY).expect("kept");
+        let place = match phone {
+            Some(_) => crate::Place { ways: Arc::new(NoPrograms), awake: phone, login: None },
+            None => crate::Place::desk(),
+        };
+        let runs = talk::answers(&mut host.app, root.clone(), secrets, &place);
+        (Room { host, runs, root, _folder: folder }, asked)
+    }
+
+    /// Ticks until `has` says what it waited for.
+    pub fn until<T>(&mut self, what: &str, mut has: impl FnMut(&mut Self) -> Option<T>) -> T {
+        let over = Instant::now() + Duration::from_secs(30);
+        while Instant::now() < over {
+            self.host.dispatch(Input::Tick);
+            if let Some(found) = has(self) {
+                return found;
+            }
+            thread::sleep(Duration::from_millis(3));
+        }
+        panic!("never: {what}; it said {:?}", self.talk().map(|s| s.turns));
+    }
+
+    pub fn talk(&self) -> Option<AiSession> {
+        self.host.app.held::<AiState>()?.session().cloned()
+    }
+
+    /// What is called `name` pressed, as the pointer presses it.
+    fn press(&mut self, name: &str) {
+        let r = self.until(name, |room| room.host.lay_out()?.placed.press_at(name));
+        let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+        self.host.dispatch(Input::Moved(x, y));
+        self.host.dispatch(Input::Pressed(x, y, Button::Primary, false));
+        self.host.dispatch(Input::Released(x, y, Button::Primary));
+    }
+
+    pub fn says(&mut self, words: &str) {
+        hands::say(&mut self.host.app, words);
+        self.host.dispatch(Input::Tick);
+    }
+
+    /// Until the answer landed.
+    pub fn answered(&mut self) -> AiSession {
+        self.until("an answer", |room| {
+            let ai = room.host.app.held::<AiState>()?;
+            let last = ai.session()?.turns.last()?;
+            (!ai.running() && !last.text().is_empty()).then(|| ai.session().cloned())?
+        })
+    }
+
+    fn crew(&self, of: &str) -> CrewSnapshot {
+        self.runs.crews().settle();
+        self.runs.crews().shown(of).expect("a crew")
+    }
+}
+
+/// A message whose answer starts an agent: the agent's own call is answered by the window in its name, its report comes back
+/// to the conversation, and both are the window's to show.
+#[test]
+fn a_conversation_starts_an_agent_and_answers_with_its_report() {
+    let (mut room, asked) = Room::new(|body| {
+        if body.contains("You are a helper") {
+            let looked = body.contains("\"role\":\"tool\"");
+            return if looked { Says::Words("There are three.") } else { Says::Calls("get_deck", "{}") };
+        }
+        match body.matches("\"role\":\"tool\"").count() {
+            0 => Says::Calls("agent_spawn", r#"{"role":"scout","brief":"The job is lanterns"}"#),
+            1 => Says::Calls("agent_wait", r#"{"seconds":20}"#),
+            _ => Says::Words("The scout found three."),
+        }
+    });
+    room.says("How many lanterns?");
+    let talk = room.answered();
+    assert_eq!(talk.turns.last().expect("a turn").text(), "The scout found three.", "{:?}", asked.lock());
+    let crew = room.crew(&talk.id);
+    assert_eq!(crew.tasks.len(), 1);
+    assert_eq!((crew.tasks[0].state, crew.tasks[0].report.as_str()), (TaskState::Done, "There are three."));
+    let bodies = asked.lock().expect("held").clone();
+    let agent = bodies.iter().find(|b| b.contains("There are") || b.contains("get_deck")).expect("the agent's");
+    assert!(!agent.is_empty());
+}
+
+/// A tool that asks a model of its own is behind the window: a video with no key to watch it by asks for one, under the answer.
+#[test]
+fn a_video_nobody_has_a_key_for_leaves_a_box_for_one_under_the_answer() {
+    let (mut room, asked) = Room::new(|body| match body.matches("\"role\":\"tool\"").count() {
+        0 => Says::Calls("watch_video", r#"{"url":"https://youtu.be/abcdefghijk"}"#),
+        _ => Says::Words("It needs a key first."),
+    });
+    assert!(room.host.app.models.is_some(), "Shootout asks there too");
+    room.says("Watch this for me.");
+    room.answered();
+    let last = asked.lock().expect("held").last().cloned().expect("asked");
+    assert!(last.contains("Watching a video needs a Gemini API key"), "{last}");
+    room.press("ai:video:key");
+    room.press("ai:video:later");
+    room.host.dispatch(Input::Tick);
+    let laid = room.host.lay_out().expect("a page");
+    assert!(laid.placed.press_at("ai:video:key").is_none());
+}
+
+/// A package of Ai's code taken back by a review: what it proved is marked so in the deck's ledger.
+#[test]
+fn a_package_taken_back_leaves_its_numbers_stale() {
+    let (mut room, _) = Room::new(|_| Says::Words("So."));
+    let proven =
+        r#"{"entry":"A lantern opens 33% of hands.","proofs":[{"tool":"code_run","input":"{}","code":"odds@1#abc"}]}"#;
+    let path = format!("ai/{}", ledger::path("made-up"));
+    room.root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+    let kept = ledger::write(&[kotlinx::constant(proven)]).expect("written");
+    room.root.write(&path, kept.as_bytes()).expect("kept");
+    let write = r#"{"n":1,"task":"t1","role":"worker","tool":"code_propose","resource":"brain:made-up","words":"","at":1,"path":"","kind":"file"}"#;
+    room.runs.window().undone(&kotlinx::constant::<CrewWrite>(write));
+    room.until("its numbers stale", |room| {
+        let text = String::from_utf8(room.root.read(&path).ok()?).ok()?;
+        (ledger::read(Some(&text))[0].status == Status::Stale).then_some(())
+    });
+}
+
+fn form(brief: &str) -> Fields {
+    Fields {
+        brief: brief.into(),
+        preset: FREE_HAND.into(),
+        kind: CLOCK.into(),
+        minutes: "30".into(),
+        dollars: String::new(),
+        deck: None,
+        deck_web: None,
+        write_effects: "ask".into(),
+        effects_cards: String::new(),
+        inside_only: false,
+    }
+}
+
+/// A swarm the person starts: a conversation of its own under its profile, its brief told as theirs, what its root wrote kept
+/// for the review, and each write kept or taken back by them alone.
+#[test]
+fn a_swarm_begins_under_its_profile_and_its_writes_wait_for_the_person() {
+    let (mut room, _) = Room::new(|body| match body.matches("\"role\":\"tool\"").count() {
+        0 => Says::Calls("memory", r#"{"action":"add","scope":"agent","text":"Lanterns hang in threes."}"#),
+        1 => Says::Calls("memory", r#"{"action":"add","scope":"agent","text":"Paper burns."}"#),
+        _ => Says::Words("Written."),
+    });
+    let runs = room.runs.clone();
+    let start = begun(move || runs.start(&form("Learn the lanterns")));
+    let talk = room.answered();
+    start.join().expect("ended").expect("begun");
+    assert!(talk.turns[0].text().starts_with("Learn the lanterns\n\n(A swarm run the person started, under '"));
+    assert!(runs_profile(&room, &talk.id), "its crew stands under a profile");
+    let writes = room.until("two writes", |room| {
+        let writes = room.runs.writes(&talk.id);
+        (writes.len() == 2).then_some(writes)
+    });
+    assert!(writes.iter().all(|w| w.pending() && w.task == "root"), "{writes:?}");
+    room.runs.undo(&talk.id, 2).expect("taken back");
+    room.runs.keep(&talk.id, 1).expect("kept");
+    let states: Vec<String> = room.runs.writes(&talk.id).into_iter().map(|w| w.state).collect();
+    assert_eq!(states, [KEPT, UNDONE]);
+    let notes = String::from_utf8(room.root.read("ai/MEMORY.md").expect("kept")).expect("text");
+    assert!(notes.contains("Lanterns hang in threes.") && !notes.contains("Paper burns."), "{notes}");
+    assert_eq!(room.runs.undo(&talk.id, 2).err().as_deref(), Some("That write is decided already."));
+}
+
+/// The same begun by Claude at the desk for the person: its brief is Claude's words and never theirs, and it says who began it.
+#[test]
+fn a_swarm_claude_begins_is_said_to_be_claudes() {
+    let (mut room, _) = Room::new(|_| Says::Words("Looked."));
+    let desk = AtDesk(room.runs.clone());
+    let profile = run_profile::preset(run_profile::LOOK_ONLY, tool_tiers::ASK, None, None);
+    let start = begun(move || desk.start("Look at the lanterns", &profile, operator_words::BY));
+    let talk = room.answered();
+    assert_eq!(start.join().expect("ended").expect("begun"), talk.id);
+    let (first, desk) = (&talk.turns[0], AtDesk(room.runs.clone()));
+    assert!(first.text().contains("(A swarm run Claude started for the person (operator:claude), under 'look-only'"));
+    assert!(first.by == operator_words::BY && first.person_words().is_empty());
+    assert!(runs_profile(&room, &talk.id) && desk.has(&talk.id) && desk.working().is_empty());
+    assert!(desk.answer("no such row", true).is_none());
+    assert_eq!(desk.reverse("no-such", 1, JournalOutcome::Kept, ""), "No entry 1.");
+}
+
+fn runs_profile(room: &Room, id: &str) -> bool {
+    room.runs.crews().profile_of(id).is_some()
+}
+
+/// A swarm is not begun over an answer under way, and its brief is not lost: why is said.
+#[test]
+fn a_swarm_waits_for_no_answer_under_way() {
+    let (mut room, _) = Room::new(|body| {
+        if body.contains("slowly") {
+            thread::sleep(Duration::from_millis(1500));
+        }
+        Says::Words("So.")
+    });
+    room.says("Answer slowly");
+    room.until("an answer under way", |room| room.host.app.held::<AiState>()?.running().then_some(()));
+    let first = room.talk().expect("a conversation").id;
+    let runs = room.runs.clone();
+    let start = begun(move || runs.start(&form("Learn the lanterns")));
+    room.until("a refusal", |_| start.is_finished().then_some(()));
+    assert_eq!(start.join().expect("ended"), Err("Wait for the answer under way.".to_string()));
+    assert_eq!(room.answered().id, first, "and the panel stays where it was");
+}
+
+/// A schedule Ai asks for stands in the panel until the person says yes, on its whole card; it runs here then, and is paused
+/// and deleted by them.
+#[test]
+fn a_schedule_is_the_persons_yes_and_nobody_elses() {
+    let (mut room, asked) = Room::new(|body| match body.matches("\"role\":\"tool\"").count() {
+        0 => Says::Calls(
+            "schedule_run",
+            r#"{"brief":"Count the lanterns","preset":"look-only","minutes":20,"every":"daily"}"#,
+        ),
+        _ => Says::Words("It is set."),
+    });
+    room.says("Count them every day");
+    room.until("the question", |room| room.host.lay_out()?.placed.press_at("ai:yes"));
+    assert!(room.runs.schedules().is_empty(), "nothing is kept before the yes");
+    room.press("ai:yes");
+    room.answered();
+    let all = room.runs.schedules();
+    assert_eq!(all.len(), 1, "{:?}", asked.lock());
+    assert!(all[0].here && all[0].runs && all[0].schedule.brief == "Count the lanterns", "{all:?}");
+    let id = all[0].schedule.id.clone();
+    room.runs.pause(&id, true).expect("paused");
+    assert!(room.runs.schedules()[0].schedule.paused);
+    room.runs.delete(&id).expect("deleted");
+    assert!(room.runs.schedules().is_empty());
+}
+
+/// The person's No is an answer: nothing is kept, and Ai is told.
+#[test]
+fn a_schedule_said_no_to_is_not_kept() {
+    let (mut room, asked) = Room::new(|body| match body.matches("\"role\":\"tool\"").count() {
+        0 => Says::Calls("schedule_run", r#"{"brief":"Count the lanterns","every":"daily"}"#),
+        _ => Says::Words("As you like."),
+    });
+    room.says("Count them every day");
+    room.press("ai:no");
+    room.answered();
+    assert!(room.runs.schedules().is_empty(), "{:?}", asked.lock());
+}
+
+/// Stop ends the answer and the agent it waited for, though its model has not answered.
+#[test]
+fn stop_reaches_an_agent_at_work() {
+    let (mut room, _) = Room::new(|body| {
+        if body.contains("You are a helper") {
+            thread::sleep(Duration::from_secs(8));
+            return Says::Words("Too late.");
+        }
+        match body.matches("\"role\":\"tool\"").count() {
+            0 => Says::Calls("agent_spawn", r#"{"role":"scout","brief":"The job is lanterns"}"#),
+            1 => Says::Calls("agent_wait", r#"{"seconds":60}"#),
+            _ => Says::Words("Never."),
+        }
+    });
+    room.says("How many lanterns?");
+    let id = room.until("an agent at work", |room| {
+        let id = room.talk()?.id;
+        room.runs.shown(&id).is_some_and(|crew| crew.active().count() == 1).then_some(id)
+    });
+    let waits = [format!("swarm {id}: 1 task at work")];
+    assert_eq!(crews::at_work(&room.host.app), waits, "the app is not to be started again now");
+    let pressed = Instant::now();
+    room.press("ai:crew:stop");
+    room.until("it stopped", |room| (room.crew(&id).active().count() == 0).then_some(()));
+    hands::stops(&mut room.host.app);
+    room.until("the answer ended", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
+    assert!(pressed.elapsed() < Duration::from_secs(7), "it waited for the model: {:?}", pressed.elapsed());
+    assert_eq!(room.crew(&id).tasks[0].state, TaskState::Cancelled);
+    assert!(crews::at_work(&room.host.app).is_empty());
+}
+
+/// What Settings does to a campaign, given its id.
+type Does = fn(&dyn crews::Campaigns, &str) -> Result<(), String>;
+
+/// A campaign as Settings runs it: begun on a deck, paused, gone on with and stopped, each written in its log.
+#[test]
+fn a_campaign_lives_as_the_person_says() {
+    let (mut room, _) = Room::new(|_| Says::Words("I found nothing."));
+    room.host.app.update_settings(|s| s.ai.heavy_swarm = true);
+    room.host.dispatch(Input::Tick);
+    let swarm = crews::swarm(&room.host.app).expect("it runs here");
+    let steps = || vec![RouteStep::new("c", "")];
+    let (to, from) = std::sync::mpsc::channel();
+    let own = swarm.clone();
+    begun(move || {
+        let _ = to.send(own.start("deck-1", "Lanterns", steps(), steps()));
+    });
+    room.until("it began", |_| from.try_recv().ok()).expect("begun");
+    let kept = room.root.clone();
+    let logs = move || -> Vec<(String, String)> {
+        let ids = kept.list(&format!("ai/{}", swarm_paths::ROOT)).unwrap_or_default();
+        let read = |id: &String| kept.read(&format!("ai/{}", swarm_paths::log(id))).ok();
+        ids.iter().filter_map(|id| Some((id.clone(), String::from_utf8(read(id)?).ok()?))).collect()
+    };
+    let id = logs().first().expect("a campaign").0.clone();
+    let ways: [(Does, &str); 3] =
+        [(|s, id| s.pause(id), "paused"), (|s, id| s.go_on(id), "resumed"), (|s, id| s.stop(id), "stopped")];
+    for (does, kind) in ways {
+        let (own, of) = (swarm.clone(), id.clone());
+        let done = begun(move || does(&*own, &of));
+        room.until(kind, |_| done.is_finished().then_some(()));
+        done.join().expect("ended").expect("done");
+        let said = logs().remove(0).1;
+        assert!(said.contains(&format!("\"kind\":\"{kind}\"")), "{kind}: {said}");
+    }
+    room.until("nothing of it is at work", |_| (swarm.at_work() == 0).then_some(()));
+}
+
+/// The key is where keys are, and nowhere else: not in a request's words, an agent's log, a review, a trace or the settings.
+#[test]
+fn a_key_is_in_nothing_a_crew_leaves() {
+    let (mut room, asked) = Room::new(|body| {
+        if body.contains("You are a helper") {
+            return Says::Words("There are three.");
+        }
+        match body.matches("\"role\":\"tool\"").count() {
+            0 => Says::Calls("agent_spawn", r#"{"role":"scout","brief":"The job is lanterns"}"#),
+            1 => Says::Calls("agent_wait", r#"{"seconds":20}"#),
+            2 => Says::Calls("get_settings", "{}"),
+            3 => Says::Calls("memory", r#"{"action":"add","scope":"agent","text":"Lanterns hang in threes."}"#),
+            _ => Says::Words("Done."),
+        }
+    });
+    room.says("How many lanterns?");
+    room.answered();
+    room.runs.crews().settle();
+    room.host.closing();
+    let said = asked.lock().expect("held").clone();
+    assert!(said.len() >= 6 && said.iter().all(|body| !body.contains(KEY)), "{}", said.len());
+    let mut folders = vec![std::path::PathBuf::from(room.root.describe())];
+    let mut looked = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).expect("a folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            looked += 1;
+            let holds = String::from_utf8_lossy(&std::fs::read(&path).expect("read")).contains(KEY);
+            let own = path.parent().is_some_and(|of| of.ends_with("secrets"));
+            assert!(!holds || own, "{} holds the key", path.display());
+        }
+    }
+    assert!(looked > 5, "{looked}");
+}
+
+/// A root that may only look, and only inside the app: it is offered nothing of the web, and what it calls all the same does
+/// nothing.
+#[test]
+fn a_look_only_root_reaches_nothing_else() {
+    let (mut room, asked) = Room::new(|body| match body.matches("\"role\":\"tool\"").count() {
+        0 => Says::Calls("memory", r#"{"action":"add","scope":"agent","text":"Lanterns hang in threes."}"#),
+        1 => Says::Calls("web_fetch", r#"{"url":"https://lantern.example/"}"#),
+        2 => Says::Calls("web_search", r#"{"query":"lanterns"}"#),
+        3 => Says::Calls("set_setting", r#"{"key":"name","value":"Lamp"}"#),
+        4 => Says::Calls("rulings", r#"{"card":"A Made-up Lantern"}"#),
+        _ => Says::Words("Looked."),
+    });
+    let runs = room.runs.clone();
+    let mut look = form("Look at the lanterns");
+    look.preset = "look-only".into();
+    look.inside_only = true;
+    let start = begun(move || runs.start(&look));
+    let talk = room.answered();
+    start.join().expect("ended").expect("begun");
+    let bodies = asked.lock().expect("held").clone();
+    let offered = |name: &str| bodies.iter().any(|b| b.contains(&format!("\"name\":\"{name}\",\"description\"")));
+    for tool in ["web_fetch", "web_search", "rulings"] {
+        assert!(!offered(tool), "{tool} is offered");
+    }
+    assert!(offered("get_deck"));
+    assert!(room.root.read("ai/MEMORY.md").is_err());
+    assert!(room.runs.writes(&talk.id).is_empty());
+    let results: Vec<_> = talk.turns.iter().flat_map(neue_core::ai::chat::ChatTurn::tool_results).collect();
+    assert_eq!(results.len(), 5);
+    assert!(results.iter().all(|r| r.is_error), "{results:#?}");
+}
+
+/// What a root read from outside stays with it, goes with its summary, and is on what it writes after.
+#[test]
+fn what_was_read_outside_follows_the_root() {
+    use neue_pages::tools::crews::{Crews as _, Read};
+    let (mut room, _) = Room::new(|body| match body.matches("\"role\":\"tool\"").count() {
+        0 => Says::Calls("memory", r#"{"action":"add","scope":"agent","text":"Lanterns hang in threes."}"#),
+        _ => Says::Words("Written."),
+    });
+    let mut policy = crate::crew_tools::Policy::new(room.runs.clone());
+    policy.read("before", "root", &Read::Outside("web_fetch lantern.example".into())).expect("kept");
+    assert_eq!(policy.outside_of(&room.host.app, "before", "root").len(), 1);
+    room.runs.carries("before", "after");
+    assert_eq!(policy.outside_of(&room.host.app, "after", "root").len(), 1, "a fresh start carries it");
+    let runs = room.runs.clone();
+    let start = begun(move || runs.start(&form("Learn the lanterns")));
+    let talk = room.answered();
+    start.join().expect("ended").expect("begun");
+    assert!(policy.outside_of(&room.host.app, &talk.id, "root").is_empty(), "nothing of another's is on it");
+}
+
+fn waited<T>(room: &mut Room, what: &str, mut asks: Waits<T>) -> T {
+    room.until(what, |room| match asks(&mut room.host.app) {
+        Poll::Ready(found) => Some(found),
+        Poll::Pending => None,
+    })
+}
+
+/// What an agent asks the person is no unless the person said yes: assumed no where nobody is there to ask, and theirs to
+/// answer in the tray where its crew waits for them.
+#[test]
+fn an_agents_question_is_no_until_the_person_says_yes() {
+    use neue_pages::tools::crews::{Agent, Crews as _};
+    let (mut room, _) = Room::new(|_| Says::Words("So."));
+    let mut policy = crate::crew_tools::Policy::new(room.runs.clone());
+    for (asks, yes) in [(run_profile::ASSUME, false), (run_profile::WAIT, false), (run_profile::WAIT, true)] {
+        let crew = format!("{asks}-{yes}");
+        let profile =
+            RunProfile { asks: asks.into(), ..run_profile::preset(run_profile::FREE_HAND, "ask", None, None) };
+        room.runs.crews().begin(&crew, &profile).expect("begun");
+        let agent = Agent {
+            crew: crew.clone(),
+            task: "t1".into(),
+            role: agent_role::worker(),
+            mode: "chat".into(),
+            connection: None,
+            turns: Vec::new(),
+        };
+        let mut asked = policy.ask(&agent, "delete_deck", "Delete \u{201c}Tide\u{201d}?", "For good.");
+        if asks == run_profile::WAIT {
+            let row = room.until("its question", |room| {
+                assert!(asked(&mut room.host.app).is_pending(), "it waits for them");
+                room.runs.tray().into_iter().next()
+            });
+            assert_eq!(
+                (row.conversation.as_str(), row.title.as_str()),
+                (crew.as_str(), "Delete \u{201c}Tide\u{201d}?")
+            );
+            room.runs.reply(&row.id, yes);
+        }
+        let said = waited(&mut room, "an answer", asked);
+        assert_eq!(said.is_none(), yes, "{asks}: {said:?}");
+    }
+}
+
+/// Once its budget is spent a crew's root reaches for no tool more, and is told why.
+#[test]
+fn a_spent_budget_stops_the_root_before_its_next_tool() {
+    use neue_pages::tools::crews::Crews as _;
+    let (mut room, _) = Room::new(|_| Says::Words("So."));
+    let mut policy = crate::crew_tools::Policy::new(room.runs.clone());
+    let profile = RunProfile {
+        budget: RunBudget::of_dollars(1.0),
+        ..run_profile::preset(run_profile::FREE_HAND, "ask", None, None)
+    };
+    room.runs.crews().begin("root", &profile).expect("begun");
+    let before = policy.before_root_tool("root");
+    assert_eq!(waited(&mut room, "the way", before), None);
+    let on = room.host.app.settings().ai.connections[0].clone();
+    let spent = Usage { cost_usd: Some(5.0), ..Usage::default() };
+    room.runs.crews().root_spent("root", &spent, &on, &Stop::new()).expect("counted");
+    let after = policy.before_root_tool("root");
+    let why = waited(&mut room, "why not", after).expect("refused");
+    assert!(why.contains("budget of $1 is spent"), "{why}");
+    let none = policy.before_root_tool("another");
+    assert_eq!(waited(&mut room, "the way", none), None, "a conversation under no budget goes on");
+}
+
+/// An agent Ai wrote for the deck: its recipe, put to this device's gates and the critic as it is started, is the role; one
+/// refused, or of another kind, or with no saved deck open, starts nobody.
+#[test]
+fn an_agent_of_ais_own_code_starts_as_its_recipe_says() {
+    const MAIN: &str = "function pick(n) { return n > 1 ? 'Count the lanterns twice.' : 'Count the lanterns.'; }\n\
+        function main(args, ygo) { return { answer: { instructions: pick(ygo.comb(2, 1)), tools: ['get_deck'], steps: 3 } }; }";
+    const TESTS: &str = "ygo.test.case('its job', function () { ygo.test.eq(main({}, ygo).answer, \
+        { instructions: 'Count the lanterns twice.', tools: ['get_deck'], steps: 3 }); ygo.test.eq(pick(2), 'Count the lanterns twice.'); \
+        ygo.test.eq(pick(1), 'Count the lanterns.'); ygo.test.eq(ygo.comb(2, 1), 2); });";
+    let (mut room, asked) = Room::new(|body| {
+        if body.contains("## Your role: agent:counter") {
+            return Says::Words("There are three.");
+        }
+        if !body.contains("agent_spawn") {
+            return Says::Calls("critic_verdict", r#"{"verdict":"pass","why":"It only counts."}"#);
+        }
+        match body.matches("\"role\":\"tool\"").count() {
+            0 => Says::Calls("agent_spawn", r#"{"role":"agent:odds","brief":"The job is lanterns"}"#),
+            1 => Says::Calls("agent_spawn", r#"{"role":" agent:counter ","brief":"The job is lanterns"}"#),
+            2 => Says::Calls("agent_wait", r#"{"seconds":20}"#),
+            _ => Says::Words("The counter found three."),
+        }
+    });
+    room.host.app.builder.deck_id = Some("made-up".into());
+    let mut manifest = code_package::read_manifest(None).expect("an empty one");
+    for (name, kind) in [("counter", "agent"), ("odds", "instrument")] {
+        let p: CodePackage = {
+            let mut o = Object::default();
+            for (key, words) in
+                [("name", name), ("kind", kind), ("summary", "Counts lanterns"), ("main", MAIN), ("tests", TESTS)]
+            {
+                o.put(key, Element::string(words));
+            }
+            o.put("version", Element::Primitive { content: "1".into(), is_string: false });
+            kotlinx::constant(&json::to_text(&Element::Object(o)))
+        };
+        let path = format!("ai/{}", code_package::version("made-up", name, 1));
+        room.root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("made");
+        room.root.write(&path, code_package::write(&p).as_bytes()).expect("kept");
+        manifest.in_use.0.push((name.into(), 1));
+    }
+    let path = format!("ai/{}", code_package::manifest("made-up"));
+    room.root.write(&path, code_package::write_manifest(&manifest).as_bytes()).expect("kept");
+    room.says("How many lanterns?");
+    let talk = room.answered();
+    assert_eq!(talk.turns.last().expect("a turn").text(), "The counter found three.", "{:?}", asked.lock());
+    let crew = room.crew(&talk.id);
+    let of: Vec<_> = crew.tasks.iter().map(|t| (t.role.as_str(), t.state, t.report.as_str())).collect();
+    assert_eq!(of, [("agent:counter", TaskState::Done, "There are three.")]);
+    let bodies = asked.lock().expect("held").join("\n");
+    assert!(bodies.contains("Not started: odds is a instrument, not an agent."), "{bodies}");
+    let its = bodies.lines().find(|b| b.contains("## Your role: agent:counter")).expect("the agent's own");
+    assert!(
+        its.contains("Count the lanterns twice.")
+            && its.contains("get_deck")
+            && !its.contains(r#""name":"search_cards""#)
+    );
+    // Admitted on this device by its file, by the critic's word.
+    let kept = room.root.read(&format!("ai/{}", code_tools::admitted_path("made-up"))).expect("the record");
+    assert!(code_tools::read_admitted(Some(&String::from_utf8(kept).expect("text"))).0.iter().all(|(_, a)| a.passed()));
+}
+
+/// A phone, as the setup sees it: the network alone.
+struct NoPrograms;
+
+impl Ways for NoPrograms {
+    fn runs_apps(&self) -> bool {
+        false
+    }
+    fn os(&self) -> Os {
+        Os::Android
+    }
+    fn env(&self, _: &str) -> Option<String> {
+        None
+    }
+    fn which(&self, _: &str, _: Option<&str>) -> Option<String> {
+        None
+    }
+    fn run(&self, _: &[&str], _: u64) -> Ran {
+        Ran { exit: -1, ..Ran::default() }
+    }
+    fn open_terminal(&self, _: &str) -> bool {
+        false
+    }
+    fn models(&self, _: &'static Provider, _: &str, _: Option<&str>) -> Result<Vec<String>, String> {
+        Err("Nobody asks.".into())
+    }
+    fn calls_tools(&self, _: &'static Provider, _: &str, _: &str, _: &str) -> bool {
+        true
+    }
+    fn watches(&self, _: &str) -> Result<String, String> {
+        Err("Nobody asks.".into())
+    }
+}
+
+/// A phone answers over the network with the tools a phone has: a helper is one more request of its own, and what starts
+/// agents is neither offered nor, called all the same, done.
+#[test]
+fn a_phone_answers_with_a_helper_and_without_agents() {
+    let (mut room, asked) = Room::on(Some(|_, _| ()), |body| {
+        if body.contains("You are a helper") {
+            return Says::Words("There are three.");
+        }
+        match body.matches("\"role\":\"tool\"").count() {
+            0 => Says::Calls("agent_spawn", r#"{"role":"scout","brief":"The job is lanterns"}"#),
+            1 => Says::Calls("schedule_run", "{}"),
+            2 => Says::Calls("delegate", r#"{"task":"Count the lanterns"}"#),
+            _ => Says::Words("The helper found three."),
+        }
+    });
+    room.says("How many lanterns?");
+    let talk = room.answered();
+    assert_eq!(talk.turns.last().expect("a turn").text(), "The helper found three.");
+    assert!(room.runs.crews().shown(&talk.id).is_none(), "no crew was begun");
+    let bodies = asked.lock().expect("held").clone();
+    let (first, last) = (&bodies[0], bodies.last().expect("asked"));
+    assert!(first.contains("\"name\":\"delegate\"") && !first.contains("\"name\":\"agent_spawn\""), "{first}");
+    assert!(first.contains("phone"), "its instructions say where it is");
+    for said in ["There is no tool agent_spawn", "There is no tool schedule_run", "There are three."] {
+        assert!(last.contains(said), "{said}: {last}");
+    }
+}
+
+/// A plan's command-line app, brought to a phone by a sync, says where it runs.
+#[test]
+fn a_plans_app_does_not_answer_on_a_phone() {
+    let (mut room, asked) = Room::on(Some(|_, _| ()), |_| Says::Words("Never."));
+    room.host.app.update_settings(|s| {
+        s.ai.connections =
+            vec![kotlinx::constant(r#"{"id":"c","provider":"claude-code","label":"A plan","program":"/opt/plan"}"#)];
+    });
+    room.says("How many lanterns?");
+    room.until("the reason", |room| {
+        room.host
+            .lay_out()?
+            .placed
+            .readings()
+            .iter()
+            .any(|r| r.value.contains("runs on the desktop app only."))
+            .then_some(())
+    });
+    assert!(asked.lock().expect("held").is_empty());
+}
+
+/// The window closed under a thread that waits for it, as an activity is destroyed under a Sleep: it hears so at once, and so
+/// does whoever asks after. Its queue is as much the waiting thread's as the window's.
+#[test]
+fn nobody_waits_for_a_window_that_has_closed() {
+    let (mut room, _) = Room::on(Some(|_, _| ()), |_| Says::Words("Never."));
+    let wishes = room.host.app.with(|crews: &mut neue_pages::ai::crews::Crews, _| crews.wishes.clone());
+    let (tell, told) = std::sync::mpsc::channel();
+    let asks = || {
+        let (tell, wishes) = (tell.clone(), wishes.clone());
+        std::thread::Builder::new()
+            .spawn(move || tell.send(wishes.does(|app| app.builder.name.clone())))
+            .expect("a thread");
+    };
+    asks();
+    // It waits: nothing has ticked since.
+    assert!(told.recv_timeout(Duration::from_millis(100)).is_err());
+    drop(room);
+    assert_eq!(told.recv_timeout(Duration::from_secs(5)), Ok(None), "asked before it closed");
+    asks();
+    assert_eq!(told.recv_timeout(Duration::from_secs(5)), Ok(None), "and after");
+}

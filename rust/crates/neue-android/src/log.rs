@@ -37,6 +37,8 @@ pub const CRASH: &str = "NeueCrash";
 pub const ASK: &str = "NeueAsk";
 /// The Duel Companion: opened, a press on it, what it is asked for, and what Android handed over.
 pub const COMPANION: &str = "NeueCompanion";
+/// Ai: what a run could not do, by its reason and never by its words.
+pub const AI: &str = "NeueAi";
 /// The screen: how it may turn, its bars' ink and whether it stays on.
 pub const SCREEN: &str = "NeueScreen";
 /// The network: the platform verifier, the card pool, its pictures, a request and its status.

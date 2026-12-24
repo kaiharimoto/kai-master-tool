@@ -55,6 +55,7 @@ pub use waker::Waker;
 
 use crate::ai::face;
 use crate::ai::panel;
+use crate::ai::seminar::bar as seminar;
 use crate::builder::Form;
 use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
@@ -308,6 +309,7 @@ impl Shell {
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
         layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
         layers.extend(meter::draw(kit, app));
+        layers.extend(seminar::draw(kit, app));
         layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
         let window = match layers.len() {
             1 => layers.remove(0),
@@ -513,6 +515,22 @@ impl Shell {
         outcome
     }
 
+    /// One of the desk's actions done now, whoever asks (`NeueHolders.run`): all it leads to is done with it, and a change of
+    /// the deck is an edit like any other.
+    pub fn act(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
+        let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
+        let before = deck(app);
+        app.run(action);
+        let mut outcome = Outcome::default();
+        self.follow(app, drawn, time, &mut outcome);
+        outcome.redraw |= crate::lounge::center::follow(app) | crate::lounge::guest::follow(app);
+        if before != deck(app) {
+            outcome.edited = true;
+            outcome.redraw = true;
+        }
+        outcome
+    }
+
     /// What the window and the page on show make of an input.
     fn hears(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         match input {
@@ -547,14 +565,18 @@ impl Shell {
                 // A line made again turns to the duel's page, whichever is on show.
                 outcome.redraw |= crate::mapper::follow(app);
                 outcome.redraw |= crate::pages::duel::matches::hear(app);
+                // What a tool does to the deck is an edit, saved as the person's own is.
+                let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
+                let before = crate::tools::asked(app).then(|| deck(app));
                 outcome.redraw |= crate::ai::joined::hear(app);
+                outcome.edited |= before.is_some_and(|before| before != deck(app));
                 outcome.redraw |= stage::tick(app, drawn, time);
                 outcome.redraw |= crate::reader::exports::hear(app);
                 // Pictures come whatever page is on show.
                 outcome.redraw |= crate::art_library::hear(app, time);
                 outcome.redraw |= crate::study::hear(app);
                 outcome.redraw |= crate::lab::hear(app);
-                outcome.redraw |= crate::playbook_series::hear(app);
+                outcome.redraw |= crate::ai::recheck::hear(app);
                 outcome.redraw |= crate::seminars::hear(app);
                 // A run ends whatever page is on show.
                 outcome.redraw |= crate::world::hear(app);
