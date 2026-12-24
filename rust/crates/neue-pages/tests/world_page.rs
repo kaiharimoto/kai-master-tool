@@ -1400,8 +1400,9 @@ fn the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out() {
     let mut w = desk();
     stood(&mut w, DeskPoint::new(700.0, 400.0));
     assert!(w.hands.page.targets("world:ring").is_empty());
-    // Nobody is there: it stands breathed in.
+    // Nobody is there: it stands breathed in. What Ai needs is said for a while by the world's clock, which stands still here.
     world(&mut w, |x, _| {
+        (x.clock, x.desk.clock) = (|| 5_000_000, || 5_000_000);
         let now = x.now();
         x.desk.avatar.ran("a.py", Err("Python is off on this computer"), now);
     });
