@@ -318,7 +318,7 @@ pub fn restore_work(
             paths::Route::Deck => match text(data).and_then(backup::deck) {
                 Some(deck) if save_deck(connection, &deck, now)? => done.decks += 1,
                 Some(_) => {
-                    done.left.push((name.to_string(), "not saved over groups that do not read here".to_string()))
+                    done.left.push((name.to_string(), "not saved over groups that do not read here".to_string()));
                 }
                 None => done.left.push((name.to_string(), "not a deck".to_string())),
             },
