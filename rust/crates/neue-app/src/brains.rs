@@ -320,4 +320,8 @@ impl Campaigns for Standing {
             swarms.keep_awake_changed(on);
         }
     }
+
+    fn login_start(&self, on: bool) -> Option<String> {
+        self.swarms().set_login_start(on)
+    }
 }

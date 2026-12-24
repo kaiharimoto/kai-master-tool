@@ -608,6 +608,9 @@ impl crews::Campaigns for Busy {
     }
     fn switched(&self, _: bool) {}
     fn keep_awake(&self, _: bool) {}
+    fn login_start(&self, _: bool) -> Option<String> {
+        None
+    }
 }
 
 /// A computer with no camera and no microphone: a take records the slides.

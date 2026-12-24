@@ -148,6 +148,8 @@ fn only_an_installed_app_that_stays_where_it_is_is_kept_running() {
         assert!(of.keep_running(true).expect_err(exe).contains("Move Neue to Applications"));
         assert!(of.login_start(true).expect(exe).contains("Move Neue to Applications"));
     }
+    let named = place.at(Os::Mac, "/Applications/Neue [old].app/Contents/MacOS/neue-preview");
+    assert!(named.keep_running(true).is_err() && named.can_install().is_err() && named.login_start(true).is_some());
     assert!(!place.at(Os::Mac, "/tmp/neue-preview").can_keep_running());
     let linux = place.at(Os::Linux, "/opt/neue/neue-preview");
     assert!(!linux.can_keep_running() && linux.keep_running(true).is_err() && !linux.keep_running_left());
@@ -214,7 +216,10 @@ fn an_update_is_a_script_begun_beside_the_installers() {
     of.install(&UPDATE).expect("begun");
     assert_eq!(place.asked.ran(), ["begun neue-update.cmd"]);
     let script = read(Path::new(&of.kept("neue-update.cmd").expect("its place")));
-    assert!(script.starts_with("@echo off\r\nchcp 65001 >nul\r\nsetlocal\r\n"), "{script}");
+    assert!(
+        script.starts_with("@echo off\r\ncd /d \"%SystemRoot%\\System32\"\r\nchcp 65001 >nul\r\nsetlocal\r\n"),
+        "{script}"
+    );
     assert!(
         script.lines().count() > 20 && !script.replace("\r\n", "").contains('\n'),
         "every line ends as Windows' do"

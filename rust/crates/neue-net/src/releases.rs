@@ -102,7 +102,17 @@ pub fn of(version: &str) -> Result<Option<Release>, NetError> {
     match crate::get(&url) {
         Err(NetError::Status(404)) => Ok(None),
         Err(why) => Err(why),
-        Ok(answer) => one(&text(&answer)?).map(Some).map_err(|why| NetError::Unreadable(why.to_string())),
+        Ok(answer) => is_of(&text(&answer)?, version).map(Some),
+    }
+}
+
+/// The release GitHub answered with, held to be `version`'s own.
+fn is_of(answer: &str, version: &str) -> Result<Release, NetError> {
+    let release = one(answer).map_err(|why| NetError::Unreadable(why.to_string()))?;
+    if release.tag_name == format!("{}{version}", Track::PREVIEW.prefix) {
+        Ok(release)
+    } else {
+        Err(NetError::Unreadable(format!("GitHub answered with another release than {version}'s")))
     }
 }
 
@@ -229,6 +239,8 @@ mod tests {
         let after = |current: &str| versions_after(&format!("[{}]", all.join(",")), current).unwrap();
         assert_eq!(after("0.3.0"), ["0.3.1", "0.4.0", "0.10.0"]);
         assert!(after("0.10.0").is_empty());
+        assert!(matches!(is_of(ANSWER, "1.2.3"), Err(NetError::Unreadable(why)) if why.contains("another release")));
+        assert_eq!(is_of(&ANSWER.replace("v1.2.3", "neue-rs-v1.2.3"), "1.2.3").unwrap().notes, "What is new.");
         for other in ["../../v1.2.3", "0.3.0/x", "0.3.0?x"] {
             assert!(matches!(of(other), Err(NetError::Refused(_))), "{other}");
         }

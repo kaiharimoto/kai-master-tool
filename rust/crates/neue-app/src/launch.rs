@@ -137,9 +137,11 @@ fn wide(text: &str) -> Vec<u8> {
 }
 
 /// `script` for Windows' shell: its lines ended as that shell ends them, and read as UTF-8, which Kotlin's leaves to the
-/// computer's old code page.
+/// computer's old code page. It goes to the system's own folder first: a program it names is looked for where it stands, and that
+/// is where they are.
 fn cmd(script: &str) -> Vec<u8> {
-    script.replacen("@echo off\n", "@echo off\nchcp 65001 >nul\n", 1).replace('\n', "\r\n").into_bytes()
+    const FIRST: &str = "@echo off\ncd /d \"%SystemRoot%\\System32\"\nchcp 65001 >nul\n";
+    script.replacen("@echo off\n", FIRST, 1).replace('\n', "\r\n").into_bytes()
 }
 
 fn xml(text: &str) -> String {
@@ -214,6 +216,12 @@ impl Launches {
         let bundle = mac_install::bundle_of(self.installed()?).ok_or("This is not an installed build.")?;
         if bundle.contains("/AppTranslocation/") || bundle.starts_with("/Volumes/") {
             return Err("Move Neue to Applications and open it there first.".into());
+        }
+        // The scripts look for what runs in it by a pattern, which these are read as.
+        if bundle.contains(['[', ']', '(', ')', '{', '}', '*', '+', '?', '^', '$', '|', '\\']) {
+            return Err(
+                "Give Neue its own name again, and its folder one of letters: this one cannot be looked for.".into()
+            );
         }
         Ok(bundle)
     }

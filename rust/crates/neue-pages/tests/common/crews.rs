@@ -237,6 +237,12 @@ impl Campaigns for Acts {
     fn keep_awake(&self, on: bool) {
         self.did(format!("awake {on}"));
     }
+
+    /// Taken when it is turned on, and refused when it is turned off.
+    fn login_start(&self, on: bool) -> Option<String> {
+        self.did(format!("login {on}"));
+        (!on).then(|| "The system did not let go of it.".into())
+    }
 }
 
 pub const TALL: (Form, (i32, i32), f32) = (Form::Desk, (1920, 2400), 1.0);
