@@ -17,6 +17,7 @@ const OPENAI: &str = "crates/neue-core/src/ai/wire/open_ai_chat.rs";
 const DIALECT: &str = "crates/neue-core/src/ai/wire/wire_dialect.rs";
 const CLAUDE: &str = "crates/neue-core/src/ai/wire/anthropic_models.rs";
 const UNREACHABLE: &str = "crates/neue-core/src/ai/wire/unreachable.rs";
+const WITHHELD: &str = "crates/neue-core/src/ai/withheld.rs";
 const TRACE: &str = "crates/neue-core/src/ai/trace/run_trace.rs";
 const PRICES: &str = "crates/neue-core/src/ai/providers/prices.rs";
 const WINDOWS: &str = "crates/neue-core/src/ai/context_windows.rs";
@@ -330,9 +331,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-tiers",
         file: TIERS,
-        from: "        || path.is_some_and(|p| lang(p) == Some(LANG_PY))\n",
+        from: "        || path.is_some_and(|p| runs_in(p) == Some(LANG_PY))\n",
         to: "",
         what: "a .py path not judged as Python",
+    },
+    Mutant {
+        lane: "ai-tiers",
+        file: TIERS,
+        from: "lang(safe(raw).as_deref().unwrap_or_else(|| kotlin::trim(raw)))",
+        to: "lang(kotlin::trim(raw))",
+        what: "a path judged as it was written, not as the file it opens",
+    },
+    Mutant {
+        lane: "ai-tiers",
+        file: TIERS,
+        from: "lang(safe(raw).as_deref().unwrap_or_else(|| kotlin::trim(raw)))",
+        to: "lang(safe(raw).as_deref().unwrap_or_default())",
+        what: "a path that opens no file judged as no script",
     },
     Mutant {
         lane: "ai-tiers",
@@ -1100,8 +1115,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done: Vec<ToolResult> = batch.iter().map(|call| self.run_one(tools, call)).collect();\n                for result in done {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
-        to: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                    let result = self.run_one(tools, call);\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
+        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done = match batch.as_slice() {\n                    [call] => vec![tools.run(call)],\n                    calls => tools.run_together(calls),\n                };\n                for result in batch.iter().zip(done).map(|(call, done)| self.held(call, done)) {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
+        to: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                    let result = self.held(call, tools.run(call));\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
         what: "each call of a run said and run before the next is said",
     },
     Mutant {
@@ -1154,6 +1169,41 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a call stopped while it ran said to be stopped before it ran",
     },
     // ---- ai-wire -------------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "                _ if broke => StopReason::MaxTokens,\n",
+        to: "",
+        what: "an answer cut off half way taken as whole",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "let broke = !self.done && kotlin::is_blank(finish);",
+        to: "let broke = !self.done;",
+        what: "an answer with a reason to have finished taken as cut off",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "let broke = !self.done && kotlin::is_blank(finish);",
+        to: "let broke = kotlin::is_blank(finish);",
+        what: "an answer with a last word taken as cut off",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "(broke || finish == \"length\"));",
+        to: "broke);",
+        what: "a call cut at the length limit run with nothing in it",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "at + 1 == self.calls.len() && ",
+        to: "",
+        what: "a call that was over taken as cut off",
+    },
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
@@ -1318,8 +1368,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "self.error = Some(message.map_or_else(|| json::to_text(e), str::to_string));",
-        to: "self.error = Some(json::to_text(e));",
+        from: "message.map_or_else(|| json::to_text(e), str::to_string)",
+        to: "json::to_text(e)",
         what: "an error said as its JSON, not its message",
     },
     Mutant {
@@ -1339,8 +1389,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "                Some(\"length\") => StopReason::MaxTokens,",
-        to: "                Some(\"length\") => StopReason::Refusal,",
+        from: "                \"length\" => StopReason::MaxTokens,",
+        to: "                \"length\" => StopReason::Refusal,",
         what: "a cut answer read as a refusal",
     },
     Mutant {
@@ -1395,14 +1445,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "                            Some(a @ Element::Object(_)) => slot.args.push_str(&json::to_text(a)),\n",
+        from: "                            Some(a @ Element::Object(_)) => slot.args.push_str(&whole(&json::to_text(a))),\n",
         to: "",
         what: "arguments sent as an object dropped",
     },
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "    if kotlin::is_blank(raw) {\n        return Object::default();\n    }\n",
+        from: "    if kotlin::is_blank(raw) && !cut {\n        return Object::default();\n    }\n",
         to: "",
         what: "blank arguments read as unreadable, not as none",
     },
@@ -1549,9 +1599,51 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: UNREACHABLE,
-        from: "if kotlin::is_blank(host) { url } else { host }",
-        to: "host",
-        what: "an address with no host named by nothing",
+        from: "if kotlin::is_blank(&host) { \"the address\".to_string() } else { host }",
+        to: "if kotlin::is_blank(&host) { url.to_string() } else { host }",
+        what: "an address with no host said whole",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: UNREACHABLE,
+        from: "format!(\"Could not reach {name}: {}\"",
+        to: "format!(\"Could not reach {url}: {}\"",
+        what: "a failed request's address said whole, with what its query holds",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: WITHHELD,
+        from: "long.iter().flat_map(|k| k.windows(PIECE)).collect();",
+        to: "long.iter().flat_map(|k| k.windows(PIECE).take(1)).collect();",
+        what: "a key's end left in",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: WITHHELD,
+        from: "            texts(&e, &mut all);\n",
+        to: "            let _ = e;\n",
+        what: "a token kept inside a stored document left in",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: WITHHELD,
+        from: "        read = undone(&r);",
+        to: "        read = None;",
+        what: "a key written with escapes left in",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: WITHHELD,
+        from: "authority.rsplit('@').next()",
+        to: "authority.split('@').next()",
+        what: "the name and password before a host said for the host",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: WITHHELD,
+        from: "filter(|s| kotlin::length(s) >= SHORTEST)",
+        to: "filter(|s| kotlin::length(s) > SHORTEST)",
+        what: "a key of eight characters left in",
     },
     // ---- ai-trace ------------------------------------------------------------------------------------------------------
     Mutant {

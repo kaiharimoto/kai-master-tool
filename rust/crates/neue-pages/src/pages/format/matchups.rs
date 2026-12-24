@@ -99,14 +99,14 @@ pub(super) fn table(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], wid
             Node::row(0, Bias::CENTER, cells).with(Modifier::FillMaxWidth).with(Modifier::Padding(0, down, 0, down))
         });
     }
-    Node::column(kit.px(12.0), Bias::START, lines)
-        .with(Modifier::Padding(0, 0, 0, kit.px(24.0)))
-        .outside(vec![
-            Modifier::Padding(gutter, 0, gutter, 0),
-            Modifier::Width(width - 2 * gutter),
-            Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(SCROLL)),
-        ])
-        .named(SCROLL)
+    let lines = Node::column(kit.px(12.0), Bias::START, lines).with(Modifier::Padding(0, 0, 0, kit.px(24.0)));
+    let place = vec![Modifier::Padding(gutter, 0, gutter, 0), Modifier::Width(width - 2 * gutter)];
+    if sheet.phone {
+        // In the page, which scrolls.
+        return lines.outside(place);
+    }
+    let scrolls = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(SCROLL));
+    lines.outside(place.into_iter().chain([scrolls]).collect()).named(SCROLL)
 }
 
 /// The way to the guide a player prints (`GuideButton`).

@@ -84,6 +84,10 @@ class ShowSpecTest {
         assertEquals(2, s.series.single().points.size)
         val h = WorldChart.parse("""{"type":"heatmap","rows":["a","b"],"cols":["x"],"values":[[1],[2]]}""").getOrThrow() as WorldChart.Heatmap
         assertEquals(2.0, h.max)
+        // An empty cell is no end of the scale.
+        val gap = WorldChart.Heatmap("t", listOf("a"), listOf("x", "y", "z"), listOf(listOf(3.0, Double.NaN, 1.0)))
+        assertEquals(1.0 to 3.0, gap.min to gap.max)
+        assertEquals(0.0 to 0.0, WorldChart.Heatmap("t", listOf("a"), listOf("x"), listOf(listOf(Double.NaN))).let { it.min to it.max })
         assertTrue(WorldChart.parse("""{"type":"heatmap","rows":["a"],"cols":["x","y"],"values":[[1]]}""").isFailure)
     }
 

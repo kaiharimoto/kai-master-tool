@@ -466,7 +466,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "val name: (String) -> String,",
             "val show: (MisplayDrills.Item) -> Unit,",
-            "MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.entries) } == true })",
+            "MisplayDrills.items(books.values.filter { b -> kept[b.replay]?.let { b.fits(it.steps) } == true })",
             "return MistakeSource(items, { id -> replays.firstOrNull { it.id == id }?.name ?: \"a replay\" }) { item ->",
             "val item = m.items.firstOrNull { it.key == current } ?: m.items.first()",
             "Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {",
@@ -518,7 +518,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val event = h.prep.doc.events.firstOrNull { it.webId == web.id && it.deckId == me.entry.id } ?: h.prep.doc.events.firstOrNull { it.webId == web.id }",
             "EventOdds.read(games, web.entries, event ?: PrepEvent(\"\", \"\", \"\"), me.entry.id, me.entry.name)",
             "val phone = phone || maxWidth < 640.dp",
-            "Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {",
+            "Column((if (scrolls) Modifier.fillMaxSize().verticalScroll(scroll) else Modifier.fillMaxWidth()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {",
             "if (mine.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {",
             "mine.forEach { d -> Tag(\"★ ${d.entry.name}\", d.entry.id == me.entry.id, { asId = d.entry.id }, caption = \"Read as\") }",
             "FieldStrip(web, names, event?.otherShare ?: 0)",

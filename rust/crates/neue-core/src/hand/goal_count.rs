@@ -5,7 +5,7 @@
 
 use crate::ai::distinct;
 use crate::deck::deck_groups::DeckGroups;
-use crate::hand::hand_goal::{Ask, HandGoal};
+use crate::hand::hand_goal::{self, Ask, HandGoal};
 use crate::hand::look::{self, Place};
 use crate::hand::name_list::{self, LongName};
 use crate::kotlin;
@@ -13,11 +13,8 @@ use crate::model::card::CardId;
 use crate::world::goals;
 use crate::world::hand_math::{Bound, HandCounter, MAX_SETS};
 
-/// `HandGoal.UNGROUPED`: the id an ask names the ungrouped cards by.
-const UNGROUPED_ID: &str = " ungrouped";
-
 /// `GoalCount.UNGROUPED`: the word for cards in no group.
-const UNGROUPED: &str = "Ungrouped";
+pub const UNGROUPED: &str = "Ungrouped";
 
 /// How a look is written.
 const LOOK_EXAMPLE: &str = "next(3, Traps)>=1 or next(3 after 1, Traps)>=1";
@@ -182,7 +179,7 @@ fn picked(main: &[CardId], keep: impl Fn(CardId) -> bool) -> Vec<CardId> {
 fn members(word: &Word, over: Over) -> Result<Vec<CardId>, String> {
     let groups = over.groups;
     match word {
-        Word::Group(id) if id == UNGROUPED_ID => Ok(picked(over.main, |c| groups.group_of(c).is_none())),
+        Word::Group(id) if id == hand_goal::UNGROUPED => Ok(picked(over.main, |c| groups.group_of(c).is_none())),
         Word::Group(id) => Ok(picked(over.main, |c| groups.group_of(c) == Some(id))),
         Word::Named(text) => {
             // `reach(…)` nests as a list does, and is no list.

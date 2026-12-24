@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.DoorThrottle
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
+import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
@@ -68,6 +69,7 @@ class RemoteDesk(private val ai: AiState) {
     /** One waiting change as the phone is shown it, with its print ([RemoteMessages.print]). */
     internal fun change(conversation: String, w: CrewWrite): RemoteFeed.Change {
         val what = when {
+            w.kind == CrewWrite.BOOK -> CrewReview.chapters(w).joinToString().ifEmpty { "the guide's front" }
             w.entries.isNotEmpty() -> "${w.entries.size} playbook entries"
             w.added.isNotEmpty() || w.removed.isNotEmpty() -> "+${w.added.size} −${w.removed.size} entries"
             else -> "the file changed"
@@ -221,7 +223,7 @@ class RemoteDesk(private val ai: AiState) {
         /** [profile]'s minutes kept as the phone's next default, when its budget is a clock. */
         fun remember(ai: AiState, profile: RunProfile) {
             if (profile.budget.kind != RunBudget.CLOCK) return
-            ai.files.write(LAST_MINUTES, JSON.encodeToString(MAP, lastMinutes(ai) + (profile.name to profile.budget.minutes)))
+            ai.files.write(LAST_MINUTES, JSON.encodeToString(MAP, lastMinutes(ai) + (profile.name to profile.budget.minutes)), whole = true)
         }
     }
 }

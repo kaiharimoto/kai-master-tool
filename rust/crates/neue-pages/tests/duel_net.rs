@@ -14,17 +14,20 @@ use std::time::{Duration, Instant};
 use common::table::{Table, onto, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction, Move, Place, Zone};
+use neue_core::duel::dice::throw::DiceThrow;
 use neue_core::duel::net::duel_wire::{self, Hello, Intent, TakeBack, Wire};
-use neue_core::duel::net::pair_code;
+use neue_core::duel::net::{net_replay, pair_code};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
 use neue_core::layout::duel_layout::DuelSpot;
+use neue_core::world::world::YOU;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::pages::duel::duels::Aim;
 use neue_pages::pages::duel::net::{Network, Role, table_over};
 use neue_pages::shell::PageId;
+use neue_pages::world::Worlds;
 
 /// A window with a way to the network, as the app gives it one: this machine's own.
 fn app() -> Table {
@@ -70,7 +73,7 @@ fn joins(guest: &mut Table, code: &str) {
     guest.click("duel:bar:new");
     guest.click("duel:setup:where:2");
     guest.click("duel:setup:code");
-    guest.window.hands.dispatch(Input::Typed(code));
+    guest.window.hands.typed(code);
     guest.still();
     guest.click("duel:setup:join");
 }
@@ -226,6 +229,70 @@ fn the_guest_is_never_shown_nor_told_what_the_host_holds() {
             "nor is the host shown the guest's {name}"
         );
     }
+}
+
+/// What the table shows of a seat's two dice, and how they were thrown.
+fn rolled(t: &Table, seat: usize) -> (Vec<i32>, Option<DiceThrow>) {
+    t.state().opening.as_ref().map(|o| (o.dice[seat].clone(), o.throws[seat].clone())).unwrap_or_default()
+}
+
+#[test]
+fn each_player_throws_its_own_dice_and_the_host_says_what_they_read() {
+    let (mut host, mut guest) = (app(), app());
+    for t in [&mut host, &mut guest] {
+        t.window.hands.app.update_settings(|s| s.duel.opening_roll = true);
+    }
+    let code = hosted(&mut host);
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "the duel", |two| two[1].duel().shown().is_some());
+    assert!(guest.window.says("Opening roll"), "{:?}", guest.window.said());
+    for (t, seat) in [(&host, 0), (&guest, 1)] {
+        assert!(
+            t.duel().may_roll(&t.window.hands.app, seat, true)
+                && !t.duel().may_roll(&t.window.hands.app, 1 - seat, true),
+            "its own alone"
+        );
+    }
+    // The guest throws: what it reads comes back from the host, the same on both tables.
+    both(&mut host, &mut guest, "the guest's throw", |_, guest| guest.key("shift r"));
+    let (dice, thrown) = rolled(&host, 1);
+    assert!(dice.len() == 2 && thrown.is_some() && rolled(&host, 0).0.is_empty());
+    assert_eq!(rolled(&guest, 1), (dice, thrown));
+    let last = host.duel().game.as_ref().expect("the host's").entries.last().expect("a throw").clone();
+    assert_eq!((last.seat, last.by.expect("whose").by.as_str()), (Some(1), Provenance::GUEST));
+    both(&mut host, &mut guest, "the host's throw", |host, _| host.key("shift r"));
+    assert_eq!(rolled(&guest, 0), rolled(&host, 0));
+    // A round again while they tie, then the winner's choice.
+    while host.state().opening.as_ref().is_some_and(|o| o.winner.is_none()) {
+        both(&mut host, &mut guest, "the guest's throw", |_, guest| guest.key("shift r"));
+        both(&mut host, &mut guest, "the host's throw", |host, _| host.key("shift r"));
+    }
+    let won = host.state().opening.as_ref().and_then(|o| o.winner).expect("a winner");
+    both(&mut host, &mut guest, "who goes first", |host, guest| {
+        let winner = if won == 0 { host } else { guest };
+        assert!(winner.duels(|d, app| d.go_first(app, won, true)));
+    });
+    assert_eq!((host.state().active, guest.state().active), (won, won));
+    // Each seat's own die and coin go the same way, thrown, typed and put back.
+    let lies = |t: &Table, coin| t.state().chance.iter().find(|c| c.seat == 1 && c.coin == coin).cloned();
+    both(&mut host, &mut guest, "the guest's die", |_, guest| {
+        guest.duels(|d, app| d.throw_chance(app, 1, false, None));
+    });
+    assert!(lies(&host, false).is_some());
+    assert_eq!(lies(&guest, false), lies(&host, false));
+    both(&mut host, &mut guest, "the guest's coin", |_, guest| guest.played("coin"));
+    assert!(lies(&host, true).is_some());
+    assert_eq!(lies(&guest, true), lies(&host, true));
+    both(&mut host, &mut guest, "both put back", |_, guest| {
+        guest.duels(|d, app| d.stow_chance(app, 1, None));
+    });
+    assert!(host.state().chance.is_empty() && guest.state().chance.is_empty());
+    // Asked of the host for the other seat, it is still the guest's own that goes.
+    both(&mut host, &mut guest, "a die of the host's", |_, guest| {
+        guest.duels(|d, app| d.throw_chance(app, 0, false, None));
+    });
+    let whose: Vec<i32> = host.state().chance.iter().map(|c| c.seat).collect();
+    assert_eq!(whose, [1]);
 }
 
 // ---- what is asked of the other player
@@ -410,7 +477,7 @@ fn either_side_may_leave_and_the_other_is_told() {
     });
     host.duels(|d, _| d.leave_table());
     assert!(host.duel().shown().is_some(), "the duel stays the host's");
-    assert!(host.window.says("Undo") && host.duel().net.role.is_none());
+    assert!(host.window.says("Ask to take back") && host.duel().left());
     let begun = Instant::now();
     while table::dial("127.0.0.1", u16::try_from(port).expect("a port")).is_ok() {
         assert!(begun.elapsed() < Duration::from_secs(20), "it listens still");
@@ -418,11 +485,67 @@ fn either_side_may_leave_and_the_other_is_told() {
     // The host's end, heard by a guest.
     let (mut host, mut guest, _) = seated();
     host.duels(|d, _| d.leave_table());
-    until(&mut [&mut guest], "the end", |two| {
-        two[0].duel().net.status.as_deref() == Some("The table closed. Join again with the same code to sit back down.")
-    });
+    until(&mut [&mut guest], "the end", |two| two[0].duel().net.status.as_deref() == Some("Player 1 left the table."));
+    assert_eq!(guest.note(), "Player 1 left the table.");
+    assert!(guest.window.says("Player 1 left") && guest.duel().shown().is_some(), "its own side of it stays");
     assert!(!guest.duels(|d, app| d.act(app, &[DuelAction::Draw(action::Draw { seat: 1, n: 1 })], Some(1))));
     assert_eq!(guest.note(), "Not connected to the table");
+}
+
+/// A duel of two devices whose table is left, or that is read back from its file, stays as its seat saw it, with no more moves.
+#[test]
+fn a_table_that_was_left_stays_as_it_is() {
+    let (mut host, _guest, _) = seated();
+    host.window.hands.app.update_settings(|s| s.duel.knowledge = "all".into());
+    host.duels(|d, _| d.leave_table());
+    let stays = |host: &mut Table| {
+        let (was, theirs) = (host.log(), host.hand(1));
+        assert_eq!(host.duel().viewers(&host.window.hands.app), [0]);
+        assert!(theirs.iter().all(|uid| !host.duel().sees(&host.window.hands.app, *uid)));
+        host.key("tab");
+        assert_eq!(host.bottom(), 0);
+        for seat in 0..2 {
+            let draw = DuelAction::Draw(action::Draw { seat, n: 1 });
+            assert!(!host.duels(|d, app| d.act(app, &[draw], Some(seat))));
+            assert_eq!(host.note(), net_replay::LEFT);
+        }
+        host.duels(|d, app| d.undo(app));
+        assert_eq!(host.log(), was);
+        assert_eq!(host.duel().keep_refusal(), Some(net_replay::REFUSED));
+        assert!(host.duel().solve_refusal(&host.window.hands.app).is_some());
+        host.click("duel:bar:table");
+        let rows = host.window.menu();
+        for gone in ["Leave the table", "Concede the duel", "Sit at the other seat", "Both hands face-up"] {
+            assert!(!rows.iter().any(|r| r == gone), "{gone}: {rows:?}");
+        }
+        host.key("escape");
+    };
+    stays(&mut host);
+    let mut host = starts_again(host);
+    assert!(host.duel().left(), "the app opened again");
+    stays(&mut host);
+    // A table opened over it waits for someone, and can be left too.
+    hosted(&mut host);
+    host.key("escape");
+    host.click("duel:bar:table");
+    host.choose("Leave the table");
+    assert!(host.duel().left() && !host.duel().can_leave());
+    // Another duel is this screen's own.
+    let header = common::table::header(&host.window);
+    host.duels(|d, app| d.start(app, &header));
+    assert!(!host.duel().networked());
+    assert_eq!(host.duel().viewers(&host.window.hands.app), [0, 1]);
+    host.played("lp o -100");
+}
+
+#[test]
+fn another_duel_put_on_the_table_leaves_the_one_of_two() {
+    let (mut host, mut guest, _) = seated();
+    let header = common::table::header(&host.window);
+    host.duels(|d, app| d.start(app, &header));
+    assert!(!host.duel().networked());
+    until(&mut [&mut guest], "the end", |two| two[0].duel().net.gone);
+    assert_eq!(guest.note(), "Player 1 left the table.");
 }
 
 #[test]
@@ -597,7 +720,7 @@ fn reason(heard: &[Wire]) -> &str {
     }
 }
 
-/// Nobody is shown a table, nor moves a card of it, before the code: Kotlin does both.
+/// Nobody is shown a table, nor moves a card of it, before the code.
 #[test]
 fn a_stranger_without_the_code_sees_nothing_and_moves_nothing() {
     let mut host = app();
@@ -625,6 +748,20 @@ fn a_stranger_without_the_code_sees_nothing_and_moves_nothing() {
     }
     host.played("lp -100");
     assert!(silent.heard.recv_timeout(Duration::from_millis(200)).is_err());
+    // It does not hold the seat for long, and one who gave the code is not let go of for being quiet.
+    let begun = Instant::now();
+    assert_eq!(reason(&silent.hears_out(&mut host)), "The table heard nothing. Join again with its code.");
+    assert!(begun.elapsed() > Duration::from_secs(5));
+    let mut guest = app();
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "a guest sat down", |two| two[1].duel().net.remote.is_some());
+    for _ in 0..1_100 {
+        host.window.hands.dispatch(Input::Tick);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(host.duel().net.peer.is_some());
+    host.played("lp -100");
+    until(&mut [&mut host, &mut guest], "the host's move", level);
 }
 
 #[test]
@@ -717,4 +854,35 @@ fn a_guest_moves_only_what_is_its_own() {
     until(&mut [&mut host], "the end", |two| two[0].state().conceded.is_some());
     assert_eq!(host.state().conceded, Some(1), "it gives up its own duel, never the host's");
     assert!(host.duel().net.status.as_deref().is_some_and(|s| s.starts_with("Playing")), "and the table goes on");
+}
+
+// ---- a world's script beside it
+
+/// A script forks no networked table, though no move has been made at it yet: it is the two players'.
+#[test]
+fn a_world_s_script_forks_no_networked_table() {
+    let (mut host, _guest, _) = seated();
+    let forks = |t: &mut Table| {
+        let app = &mut t.window.hands.app;
+        app.with(|w: &mut Worlds, app| {
+            w.create(app, "Forks", None, YOU);
+            w.run(app, None, Some("ygo.duel.fork(); 'forked'"), Some("js"), 20, YOU).expect("begun");
+        });
+        let begun = Instant::now();
+        while app.with(|w: &mut Worlds, app| {
+            w.hear(app);
+            w.running().is_some()
+        }) {
+            assert!(begun.elapsed() < Duration::from_secs(30), "it never ended");
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        app.with(|w: &mut Worlds, _| w.terminal.iter().map(|l| l.text.clone()).collect::<Vec<_>>().join("\n"))
+    };
+    let said = forks(&mut host);
+    assert!(said.contains("there is no duel in play to fork"), "{said}");
+    let mut alone = app();
+    alone.click("duel:bar:new");
+    alone.click("duel:setup:deal");
+    let said = forks(&mut alone);
+    assert!(said.contains("forked") && !said.contains("no duel in play"), "one screen's own is forked: {said}");
 }

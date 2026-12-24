@@ -18,6 +18,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
+internal actual fun encodedPictureSize(bytes: ByteArray): Pair<Int, Int>? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth > 0 && bounds.outHeight > 0) bounds.outWidth to bounds.outHeight else null
+}.getOrNull()
+
 actual fun decodePicture(bytes: ByteArray): ImageBitmap? = runCatching {
     // A phone's photograph is 50 megapixels: read it at the largest halving under the cap.
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -85,7 +91,7 @@ private fun pictureIn(clip: ClipData): PickedFile? {
         val uri: Uri = clip.getItemAt(i).uri ?: continue
         val type = runCatching { resolver.getType(uri) }.getOrNull()
         if (type != null && !type.startsWith("image/")) continue
-        val bytes = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() ?: continue
+        val bytes = Platform.context.handed(uri, HandedFile.PICTURE) ?: continue
         val name = runCatching {
             resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) else null
@@ -97,3 +103,6 @@ private fun pictureIn(clip: ClipData): PickedFile? {
 }
 
 actual fun pictureFonts(): FontFamily.Resolver = createFontFamilyResolver(Platform.context)
+
+internal actual fun recentSlidePixelBudget(): Long =
+    minOf(48_000_000L, Runtime.getRuntime().maxMemory() / 24)

@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::field::{decks_at, ids, pool};
 use crate::input::text;
+use crate::prep::near;
 use crate::world_desk::{int, many, or_null, steps, words};
 use crate::world_library;
 
@@ -65,10 +66,9 @@ fn in_words(input: &Value) -> Value {
     let clusters = field_builder::build(&decks, 12, &find, &weigh);
     let profile = field_profile::of(&clusters, &find, &weigh);
     let seen = field_shares::presence(&clusters, &weigh);
+    // A share or an age's weight goes through `powf`, whose last digit is the processor's (R4): held by value.
     let row = |p: &field_shares::Presence| {
-        let (share, presence) = (dec(p.share), dec(p.presence));
-        let said = format!("Presence(name={}, share={share}, presence={presence}, lists={})", p.name, p.lists);
-        format!("{said} {}", dec(p.conversion()))
+        json!([p.name, p.lists.to_string(), near(p.share), near(p.presence), near(p.conversion())])
     };
     let shares = field_shares::shares(&clusters, &weigh);
     let shares = shares.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ");
@@ -76,9 +76,8 @@ fn in_words(input: &Value) -> Value {
         field_words::profile(&profile, &name, 6),
         field_words::profile(&profile, &name, 1),
         field_words::presence(&seen),
-        many(seen.iter().map(row)),
         format!("{{{shares}}}"),
-        many(field_shares::presence(&clusters, &|_| 0.0).iter().map(row)),
+        many(field_shares::presence(&clusters, &|_| 0.0).iter().map(|p| p.name.clone())),
         if by_event { field_shares::BUDGET_WORDS } else { field_shares::RESULTS_WORDS }.to_string(),
     ];
     for c in clusters.iter().take(2) {
@@ -88,8 +87,10 @@ fn in_words(input: &Value) -> Value {
             out.push(field_words::compare(&r, "Mine", (i != 1).then_some(alike), &name));
         }
     }
-    out.extend(decks.iter().map(|d| dec(if by_event { aged(d) } else { d.weight() })));
-    json!(out)
+    let mut out: Vec<Value> = out.into_iter().map(Value::String).collect();
+    out.push(seen.iter().map(row).collect());
+    out.push(decks.iter().map(|d| near(if by_event { aged(d) } else { d.weight() })).collect());
+    Value::Array(out)
 }
 
 fn trend(input: &Value) -> Value {
@@ -108,7 +109,26 @@ fn trend(input: &Value) -> Value {
 }
 
 fn describe(input: &Value) -> Value {
-    let index = CardIndex::build(world_library::studied().to_vec());
+    let mut cards = world_library::studied().to_vec();
+    let newt = cards.iter_mut().find(|c| c.name == "Pond Newt").expect("a made-up card");
+    newt.alternate_ids = vec![CardId(900_008_888)];
+    for c in &mut cards {
+        match c.name.as_str() {
+            "Quiet Bell" => c.description = format!("(Quick Effect): {}", c.description),
+            "Reed Otter" => c.description = "(Quick Effect): You can discard this card; draw 1 card.".to_string(),
+            "Marsh Tuner" | "Pond Warden" => c.frame_type = "normal".to_string(),
+            "Reed Dancer" => c.description = "A dancer of the reeds.".to_string(),
+            "Pond Heron" => {
+                c.frame_type = "normal".to_string();
+                c.description = "A quiet heron.".to_string();
+            }
+            _ => {}
+        }
+        if c.archetype.is_none() && !c.name.contains("Quiet") {
+            c.archetype = Some(c.name.clone());
+        }
+    }
+    let index = CardIndex::build(cards);
     let groups = steps(input, "groups");
     let group = |w: &Vec<&str>| DeckGroup { id: w[0].to_string(), name: w[1].to_string(), color: 0, order: int(w[2]) };
     let groups = DeckGroups {

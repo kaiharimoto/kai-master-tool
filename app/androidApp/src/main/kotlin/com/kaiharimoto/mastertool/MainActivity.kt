@@ -5,6 +5,7 @@ import com.kaiharimoto.neue.onKey
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -60,8 +61,15 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.NeueRoot
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.platform.MAX_PICTURE_SIDE
+import com.kaiharimoto.neue.platform.HandedFile
 import com.kaiharimoto.neue.platform.PickedFile
+import com.kaiharimoto.neue.platform.handed
+import com.kaiharimoto.neue.platform.tooLarge
+import com.kaiharimoto.neue.platform.DamagedDatabase
+import com.kaiharimoto.neue.platform.KeptExport
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.sharedFile
+import com.kaiharimoto.mastertool.core.data.DatabaseFactory
 import com.kaiharimoto.neue.platform.QrScan
 import com.kaiharimoto.neue.makeHolders
 import com.kaiharimoto.neue.update.NeueUpdates
@@ -74,7 +82,27 @@ import java.io.File
 
 /** Deliberately theme-free: it must render even when the theme cannot. */
 @Composable
-private fun CrashReportScreen(trace: String, onShare: () -> Unit, onDismiss: () -> Unit) {
+private fun CrashReportScreen(trace: String, onShare: () -> Unit, onDismiss: () -> Unit) = PlainScreen(
+    title = "Neue Master Tool crashed last time it ran",
+    line = "Share this report so it can be fixed, then continue.",
+    body = trace,
+    bodySize = 11.sp,
+    share = "SHARE REPORT",
+    onShare = onShare,
+    onDismiss = onDismiss,
+)
+
+/** A page of plain words before the app and without its theme: a crash's report, or a damaged library's. */
+@Composable
+private fun PlainScreen(
+    title: String,
+    line: String,
+    body: String,
+    bodySize: androidx.compose.ui.unit.TextUnit,
+    share: String,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxSize()
@@ -83,18 +111,18 @@ private fun CrashReportScreen(trace: String, onShare: () -> Unit, onDismiss: () 
             .padding(24.dp),
     ) {
         BasicText(
-            "Neue Master Tool crashed last time it ran",
+            title,
             style = TextStyle(color = Color.Black, fontSize = 22.sp),
         )
         BasicText(
-            "Share this report so it can be fixed, then continue.",
+            line,
             style = TextStyle(color = Color.Black.copy(alpha = 0.7f), fontSize = 14.sp),
             modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
         )
 
         Row {
             BasicText(
-                "SHARE REPORT",
+                share,
                 style = TextStyle(color = Color.Black, fontSize = 16.sp),
                 modifier = Modifier.clickable(onClick = onShare).padding(10.dp),
             )
@@ -112,8 +140,8 @@ private fun CrashReportScreen(trace: String, onShare: () -> Unit, onDismiss: () 
                 .verticalScroll(rememberScrollState()),
         ) {
             BasicText(
-                trace,
-                style = TextStyle(color = Color.Black, fontSize = 11.sp),
+                body,
+                style = TextStyle(color = Color.Black, fontSize = bodySize),
             )
         }
     }
@@ -146,7 +174,9 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     private var pendingImport: CompletableDeferred<ImportedFile?>? = null
     private var pendingExport: CompletableDeferred<Boolean>? = null
     private var pendingExportContent: String? = null
+    private val keptExport by lazy { KeptExport(File(cacheDir, "asked-export.txt")) }
     private var pendingPick: CompletableDeferred<PickedFile?>? = null
+    private var pickMost = HandedFile.ANY
 
     /** A deck file handed to the app from another (VIEW), waiting for the builder to ask for it. */
     private var incoming: ImportedFile? = null
@@ -188,10 +218,11 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     private val pickDocument =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             val deferred = pendingPick
+            val most = pickMost
             pendingPick = null
             // Off the main thread (the red team, 2026-10): a backup or a photo from a cloud provider is downloaded as
             // it is read, and on the main thread that was the system's "isn't responding".
-            asking.launch(Dispatchers.IO) { deferred?.complete(uri?.let(::readPicked)) }
+            asking.launch(Dispatchers.IO) { deferred?.complete(uri?.let { readPicked(it, most) }) }
         }
 
     private var pendingScan: CompletableDeferred<QrScan>? = null
@@ -218,17 +249,22 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     private val createDocument =
         registerForActivityResult(ActivityResultContracts.CreateDocument(MIME_TYPE)) { uri ->
             val deferred = pendingExport
-            val content = pendingExportContent
+            val here = pendingExportContent
             pendingExport = null
             pendingExportContent = null
 
             asking.launch(Dispatchers.IO) {
-                val written = if (uri != null && content != null) {
-                    runCatching {
-                        contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
-                    }.isSuccess
-                } else {
-                    false
+                // The activity that asked may be gone, and this one made for the answer: what it was to write was kept (B521).
+                val kept = keptExport.take()
+                val content = here ?: kept
+                val written = uri != null && content != null && runCatching {
+                    checkNotNull(contentResolver.openOutputStream(uri)).use { it.write(content.toByteArray()) }
+                }.isSuccess
+                // The file is there by now, and empty. Where nobody waits for the answer, nobody else would say so.
+                if (deferred == null && uri != null && !written) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(this@MainActivity, "The file is empty: the export was cut short. Export the deck again.", Toast.LENGTH_LONG).show()
+                    }
                 }
                 deferred?.complete(written)
             }
@@ -271,6 +307,9 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
             dayPicker = { initial, dark -> pickDay(initial, dark) },
         )
 
+        // A library found damaged and set aside, said before anything else is shown of the app.
+        val database = getDatabasePath(DatabaseFactory.DATABASE_NAME)
+
         val app = application as MasterToolApplication
         // This activity is the one on screen: what the app asks of an activity is asked of it (2026-12, the activity leak).
         app.current = java.lang.ref.WeakReference(this)
@@ -285,6 +324,8 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
 
         setContent {
             var showCrash by remember { mutableStateOf(pendingCrash != null) }
+            var damaged by remember { mutableStateOf(DamagedDatabase.untold(database)) }
+            LaunchedEffect(Unit) { DamagedDatabase.aside.collect { if (it != null) damaged = it } }
             if (showCrash && pendingCrash != null) {
                 // Raw primitives on purpose: if the crash lives in the theme or
                 // font pipeline, this screen must not share its fate.
@@ -300,6 +341,25 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                     onDismiss = {
                         crashFile.delete()
                         showCrash = false
+                    },
+                )
+            } else if (damaged != null) {
+                // Over the app, whether it was found as this opened or on a launch that ended there (B519).
+                val file = damaged!!
+                val (title, said) = DamagedDatabase.words(file)
+                PlainScreen(
+                    title = title,
+                    line = "Read this before you go on.",
+                    body = said,
+                    bodySize = 15.sp,
+                    share = "SHARE THESE WORDS",
+                    onShare = {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "$title\n\n$said")
+                        startActivity(Intent.createChooser(send, title))
+                    },
+                    onDismiss = {
+                        DamagedDatabase.told(database, file)
+                        damaged = null
                     },
                 )
             } else {
@@ -559,14 +619,14 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         val deferred = CompletableDeferred<Boolean>()
         pendingExport = deferred
         pendingExportContent = content
+        withContext(Dispatchers.IO) { keptExport.keep(content) }
         createDocument.launch(suggestedName)
         return deferred.await()
     }
 
     override suspend fun shareDeck(suggestedName: String, content: String) {
         val uri = withContext(Dispatchers.IO) {
-            val shareDir = File(cacheDir, "shared").apply { mkdirs() }
-            val file = File(shareDir, suggestedName).apply { writeText(content) }
+            val file = sharedFile(File(cacheDir, "shared"), suggestedName).apply { writeText(content) }
             FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
         }
 
@@ -584,6 +644,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         pendingPick?.complete(null)
         val deferred = CompletableDeferred<PickedFile?>()
         pendingPick = deferred
+        pickMost = if (types.all { it.startsWith("image/") }) HandedFile.PICTURE else HandedFile.ANY
         pickDocument.launch(types)
         return deferred.await()
     }
@@ -730,17 +791,15 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
 
     private fun readDeckFile(uri: Uri): ImportedFile? = runCatching {
         val name = displayName(uri) ?: "deck.ydk"
-        val content = contentResolver.openInputStream(uri)
-            ?.bufferedReader()
-            ?.use { it.readText() }
-            ?: return null
+        val bytes = handed(uri, HandedFile.DECK) ?: return null
+        // As words it is twice as large, and may be more than this device has.
+        val content = try { bytes.decodeToString() } catch (e: OutOfMemoryError) { tooLarge(HandedFile.ANY); return null }
         ImportedFile(name, content)
     }.getOrNull()
 
-    private fun readPicked(uri: Uri): PickedFile? = runCatching {
+    private fun readPicked(uri: Uri, most: Long): PickedFile? = runCatching {
         val name = displayName(uri) ?: "picture.${contentResolver.getType(uri)?.substringAfter('/') ?: "jpg"}"
-        val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
-        PickedFile(name, bytes)
+        PickedFile(name, handed(uri, most) ?: return null)
     }.getOrNull()
 
     private fun displayName(uri: Uri): String? =

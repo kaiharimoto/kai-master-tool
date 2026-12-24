@@ -56,6 +56,7 @@ import com.kaiharimoto.neue.platform.InstanceLock
 import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.neue.platform.SessionRest
 import com.kaiharimoto.neue.platform.WindowFrames
@@ -78,7 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -131,9 +132,12 @@ fun main() {
             if (!f.renameTo(kept)) f.delete()
         }
     }
-    val deps = buildDependencies()
+    // The library opened and the settings read, waited for a few seconds and no longer (B156): past them a window says so.
+    val opening = Opening({ buildDependencies() }) { it.preferencesRepository.loadNeue() }
+    val opened = opening.within(Opening.LIMIT_MS)
+    if (opened == null) DiagnosticLog.event("the library is held by another program: the window waits for it")
     // What draws the window, the person's choice (docs/PERFORMANCE.md §1), set before the first window: Skiko reads it once.
-    val renderer = runCatching { runBlocking { deps.preferencesRepository.loadNeue() }.renderer }.getOrDefault(Renderer.AUTO)
+    val renderer = opened?.read?.renderer ?: Renderer.AUTO
     Renderer.properties(renderer, Platform.os).forEach { (key, value) -> System.setProperty(key, value) }
     DiagnosticLog.event("renderer: ${Renderer.label(renderer)} asked for")
     // A locked session, a sleeping system or screen: at rest at once (docs/PERFORMANCE.md §1). AWT offers these on the Mac
@@ -161,12 +165,19 @@ fun main() {
             },
         ) {
             val shown = report
+            var library by remember { mutableStateOf(opened) }
+            val here = library
             if (shown != null) {
                 Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(900.dp, 640.dp))) {
                     CrashReport(shown) { report = null }
                 }
+            } else if (here == null) {
+                Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(720.dp, 320.dp))) {
+                    LibraryHeld(Platform.dataDir.absolutePath)
+                }
+                LaunchedEffect(Unit) { library = withContext(Dispatchers.IO) { opening.patiently() } }
             } else {
-                MainWindow(deps, previousCrash.takeIf { loop == null }, quit)
+                MainWindow(here.made, previousCrash.takeIf { loop == null }, quit)
             }
         }
     }
@@ -350,6 +361,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 h.neue.flush()
                 h.prep.flush()
                 h.flushDuel()
+                h.flushWorld()
                 h.flushPresent()
                 h.flushSeminar()
                 exit()
@@ -375,15 +387,29 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // The slides in a window of their own (1.1.x, the audit's I1): an ordinary window on this screen that a
     // recorder (OBS's Window Capture) records, while this window is the presenter's console — notes and all,
     // never in the recording.
-    if (h.present.playing != null && h.present.output.slidesWindow) {
+    if (h.present.playing != null && h.present.inSlidesWindow) {
         val slidesState = remember { WindowState(placement = WindowPlacement.Floating, size = DpSize(1280.dp, 720.dp)) }
         Window(
-            onCloseRequest = { h.present.output.slidesWindow = false },
+            onCloseRequest = { h.present.stop() },
             title = "Neue Master Tool · Slides",
             icon = basicWindowIcon(),
             state = slidesState,
             onPreviewKeyEvent = h::onKey,
         ) {
+            // Window Capture normally crops to the client. Account for the OS title bar before
+            // showing the first slide, so fitting the source to a 16:9 canvas adds no black strips.
+            LaunchedEffect(window) {
+                androidx.compose.runtime.withFrameNanos { }
+                val config = window.graphicsConfiguration
+                val trim = window.insets
+                val desktop = window.toolkit.getScreenInsets(config)
+                val w = trim.left + trim.right
+                val h = trim.top + trim.bottom
+                val width = config.bounds.width - desktop.left - desktop.right - w
+                val height = config.bounds.height - desktop.top - desktop.bottom - h
+                val scale = minOf(width / 16, height / 9, 80).coerceAtLeast(1)
+                slidesState.size = DpSize((scale * 16 + w).dp, (scale * 9 + h).dp)
+            }
             val pl = h.present.playing
             if (pl != null) PresentAudience(h, com.kaiharimoto.neue.present.rememberSlideContext(h, pl.show.presentation))
         }
@@ -429,6 +455,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
                 h.neue.flush()
                 h.prep.flush()
                 h.flushDuel()
+                h.flushWorld()
                 h.flushPresent()
                 h.flushSeminar()
                 exit()
@@ -490,8 +517,8 @@ private fun buildDependencies(): AppDependencies {
     val api = YgoProDeckApi(http)
     return AppDependencies(
         cardRepository = CardRepository(database = database, api = api, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
-        deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
-        preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO),
+        deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO, unread = UnreadDocuments),
+        preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO, unread = UnreadDocuments),
         fileAccess = NeueFileAccess(),
         // The shared state holders take the tablet's updater types; Neue has its
         // own (`NeueUpdates`), so these are present and never asked.

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use neue_core::data::pool_sync::{self, PoolCheck, PoolProgress, PoolVersion};
 use neue_core::model::card::Card;
-use neue_host::kept::kept_as;
+use neue_host::kept::{keep, kept_as};
 use neue_host::pool::{Ended, Steps};
 use neue_pages::faces;
 use neue_pages::offline::Job;
@@ -167,6 +167,19 @@ struct Shared {
 struct Queue {
     waiting: VecDeque<(i32, String)>,
     busy: HashSet<i32>,
+    /// The window they were for is gone: each thread ends once it has what it is fetching.
+    over: bool,
+}
+
+/// An activity made again in the same process starts threads of its own, and these would wait for ever beside them.
+impl Drop for Pictures {
+    fn drop(&mut self) {
+        let mut queue = lock(&self.shared.queue);
+        queue.over = true;
+        queue.waiting = VecDeque::new();
+        drop(queue);
+        self.shared.ready.notify_all();
+    }
 }
 
 impl Pictures {
@@ -209,6 +222,9 @@ fn work(shared: &Shared) {
         let (passcode, url) = {
             let mut queue = lock(&shared.queue);
             loop {
+                if queue.over {
+                    return;
+                }
                 if let Some(next) = queue.waiting.pop_front() {
                     queue.busy.insert(next.0);
                     break next;
@@ -239,8 +255,8 @@ fn fetch(shared: &Shared, passcode: i32, url: &str) -> Option<Image> {
     pace(shared);
     let bytes = neue_net::get(url).ok()?;
     let image = faces::decode(passcode, &bytes).ok()?;
-    if let Some((folder, file)) = &kept
-        && let Err(why) = shared.root.create_dir(folder).and_then(|()| shared.root.write(file, &bytes))
+    if let Some(kept) = &kept
+        && let Err(why) = keep(&shared.root, kept, &bytes)
     {
         say(NET, &format!("the picture of {passcode} was not kept: {why}"));
     }

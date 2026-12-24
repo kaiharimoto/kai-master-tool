@@ -43,6 +43,8 @@ internal object ParityAiOutside {
     ))
 
     private fun p(x: Any?) = JsonPrimitive("$x")
+    /** Each word a list looks for, whole and with its last letter another. */
+    private fun shortened(words: List<String>) = words.flatMap { listOf(it, it.dropLast(1) + "~") }
     private fun opt(s: Any?): String? = "$s".takeIf { it != "-" }
 
     // ---- Addresses ---------------------------------------------------------------------------------------------------
@@ -55,7 +57,14 @@ internal object ParityAiOutside {
         "99999999999999", "134744072", "+8.8.8.8", "-1.8.8.8", "8.-1.8.8", "8.8.8.+8", "0+7.0.0.1", "0-1.1.1.1", "0x+a.0.0.1", "+.1", "1..2", ".1.2.3", "1.2.3.", "127.0.0.%31", "exa%6dple.org", "\uff11\uff12\uff17.0.0.1", "\u00e9xample.org", "exa\u017fple.org", "exa mple.org", "exam\tple.org", "exam\u0007ple.org", "exam\u007fple.org", "exam\u0085ple.org", "exam\u00a0ple.org",
         "[::1]", "[0:0:0:0:0:0:0:1]", "[::]", "[::2]", "[1::]", "[fbff::1]", "[fc00::1]", "[fd12:3456::1]", "[fe00::1]", "[fe7f::1]", "[fe80::1]", "[FE80::abcd]", "[febf::1]", "[fec0::1]", "[feff::1]", "[ff02::1]", "[2606:4700:4700::1111]", "[::ffff:8.8.8.8]", "[::ffff:127.0.0.1]", "[::ffff:7f00:1]", "[::FFFF:10.0.0.1]", "[::ffff:169.254.169.254]", "[::127.0.0.1]", "[::8.8.8.8]", "[::fffe:127.0.0.1]",
         "[64:ff9b::192.168.0.1]", "[64:ff9b::8.8.8.8]", "[64:ff9b:0:0:0:1:c0a8:1]", "[64:ff9c::192.168.0.1]", "[65:ff9b::192.168.0.1]", "[2002:c0a8:0001::]", "[2002:808:808::]", "[2003:c0a8:0001::]", "[::1]:8443", "[::1]:", "[2606::1]:44x", "[2606::1]:", "[2606::1]x", "[2606::1]:443", "[fe80::1%25eth0]", "[::1", "[]", "[:]", "[::]]", "[not:an:address]", "[1:2:3:4:5:6:7:8:9]", "[1:2:3:4:5:6:7:8]", "[1:2:3:4:5:6:7]", "[1:2:3:4:5:6:7::]", "[1:2:3:4:5:6:7:8::]", "[::1:2:3:4:5:6:7:8]", "[::1:2:3:4:5:6:7]",
-        "[1::2::3]", "[:::]", "[1:::2]", "[12345::]", "[0001::]", "[::ffff:1.2.3]", "[::ffff:1.2.3.256]", "[::ffff:1.2.3.0001]", "[::ffff:1.2.3.]", "[::1.2.3.4:5]", "[1.2.3.4::]", "[127.0.0.1::1]", "[1:2:3:4:5:6:1.2.3.4]", "[1:2:3:4:5:6:7:1.2.3.4]", "[::g]", "[\u017f::1]", "[::\uff11]", "[::ffff:\uff11.2.3.4]", "[ ::1]", "[::1]]:80", "x[::1]", "[::ffff:+1.2.3.4]",
+        "192.0.0.200", "203.0.113.200", "192.88.99.200", "192.168.200.1", "xn--1-", "127.0.0.xn--1-", "xn--2130706433-", "xn--localhost-", "XN--Local-.example", "a.xn--x-.example", "xn--", "xn--.example", "xn--a-b.example", "xn--n3h", "x-.example",
+        "0127.0.0.1", "010.8.8.8", "8.8.8.08", "8.8.8.8.", "8.8.8.8..", "0x8.8.8.8", "8.8.2056", "[::ffff:8.8.8.08]", "[::ffff:0127.0.0.1]", "[::ffff:8.8.8.0]", "8.8.8.0",
+        "192.0.2.1", "192.0.3.1", "192.88.98.1", "192.88.99.1", "198.51.100.1", "198.51.100.200", "198.51.101.1", "203.0.113.1", "203.0.114.1",
+        "[64:ff9b:1::8.8.8.8]", "[64:ff9b:1::a00:1]", "[64:ff9b:0:1::8.8.8.8]", "[100::1]", "[1fff::1]", "[2000::1]", "[3ffe::1]", "[3fff::1]", "[3fff:fff::1]", "[3fff:1000::1]", "[4000::1]", "[5f00::1]", "[8000::1]", "[::ffff:0:8.8.8.8]",
+        "[2001::1]", "[2001:0:808:808::1]", "[2001:20::1]", "[2001:1ff::1]", "[2001:200::1]", "[2001:db7::1]", "[2001:db8::1]", "[2001:db9::1]", "[2606:4700::5efe:10.0.0.1]", "[2606:4700::200:5efe:10.0.0.1]", "[2606:4700::200:5efe:8.8.8.8]", "[2606:4700::100:5efe:10.0.0.1]", "[2606:4700::5eff:10.0.0.1]", "[2002:808:808::5efe:10.0.0.1]",
+        "[1::2::3]", "[:::]", "[1:::2]", "[12345::]", "[0001::]", "[00001::1]", "[2606::00001]", "[::ffff:1.2.3]", "[::ffff:1.2.3.256]", "[::ffff:1.2.3.0001]", "[::ffff:1.2.3.]", "[::1.2.3.4:5]", "[1.2.3.4::]", "[127.0.0.1::1]", "[1:2:3:4:5:6:1.2.3.4]", "[1:2:3:4:5:6:7:1.2.3.4]", "[::g]", "[\u017f::1]", "[::\uff11]", "[::ffff:\uff11.2.3.4]", "[ ::1]", "[::1]]:80", "x[::1]", "[::ffff:+1.2.3.4]",
+        // Each a wall's edge: one part, one digit, one bit or one group more than is read.
+        "1.2.3.4.0", "8.8.8.8.0", "00000000000010.0.0.1", "0000000000010.0.0.1", "[fd01::1]", "[fc01::1]", "[fe81::1]", "[ff01::1]", "[::1:0:7f00:1]", "[0:0:0:1::7f00:1]", "[64:ff9b:1::7f00:1]", "[64:ff9b::1:7f00:1]", "[::8.8.0.1]", "[::8.8.0.0]", "[::ffff:192.0.0.8]", "[::ffff:192.0.1.0]", "[2002:c000:8:900::]", "[2002:c000:900:8::]", "[2002:7f00:808::]", "[2606::255.1.1.1]", "[2606::256.1.1.1]", "[::ffff:255.1.1.1]", "[2606::+1]", "[2606:+1::]", "[2606::-1]", "[1:2:3::4:]",
     )
 
     private val addresses = hosts.map { "https://$it/" } + listOf(
@@ -91,6 +100,16 @@ internal object ParityAiOutside {
         val bare = hosts.map { it.trim('[', ']').lowercase() } + List(200) { numbered(r).trim('[', ']') }
         for ((i, some) in (bare + ParityStir.texts("a bare host", bare, pieces)).filter { h -> h.all { it.code < 0x7F } }.chunked(100).withIndex())
             add(case("read as numbers, ${i + 1}", "numbers", "of" to words(some), expect = words(some.map { "${UrlGuard.ipv4(it)} ${UrlGuard.ipv6(it)}" })))
+        // What a name was looked up to, first byte first.
+        val told = bare.mapNotNull { h -> UrlGuard.ipv6(h)?.joinToString("") { it.toString(16).padStart(4, '0') } ?: UrlGuard.ipv4(h)?.takeIf { it in 0..0xFFFFFFFFL }?.toString(16)?.padStart(8, '0') } +
+            listOf("", "08", "080808", "0808080808", "0".repeat(30), "0".repeat(34))
+        for ((i, some) in told.distinct().chunked(100).withIndex())
+            add(case("looked up, ${i + 1}", "looked-up", "of" to words(some), expect = words(some.map { h -> UrlGuard.addressRefused(h.chunked(2).map { it.toInt(16).toByte() }.toByteArray()) })))
+        // Where a page's answer sends its reader.
+        val from = listOf("https://page.example/a/b/c?q=1#part", "https://page.example", "https://page.example/", "https://page.example?q=/x", "https://page.example:8443/a//b/", " https://[2606::1]/a/../b ")
+        val sent = listOf("https://other.example/x", "HTTP://other.example", "//other.example/x?y=2", "//other.example", "/x", "/x?y=2#z", "/x/../../y/.", "x", "x/y?to=../z", "./x", "../x", "../../../x", ".", "..", "", "  ", "?y=2", "?", "#z", "a:b", "1a:b", "/a:b", "x/a:b", "mailto:x", "\\\\other.example", "...", "a//b", "//", "/", "x#../y", " /x ")
+        val asked = from.flatMap { a -> sent.map { a to it } }
+        add(case("where an answer sends its reader", "redirect", "at" to words(asked.map { it.first }), "to" to words(asked.map { it.second }), expect = words(asked.map { (a, l) -> UrlGuard.resolved(a, l) })))
         val bodies = listOf("{}", """{"error":{"code":"x"}}""", """{"error":null}""", """{"parse":{"title":"x"}}""", "[]", "\"error\"", "<html>", "", "  ", "null", """{"cardData":{}}""", """{"a":{"error":1}}""")
         val ages = listOf(0L, -5L, ReplyCache.WEEK - 1, ReplyCache.WEEK, Long.MAX_VALUE)
         val readers = listOf<Pair<String, ((String) -> Boolean)?>>("none" to null, "titled" to { it.contains("title") }, "never" to { false })
@@ -138,7 +157,7 @@ internal object ParityAiOutside {
 
     private fun pictures(): List<ParityCase> = buildList {
         val r = SplitMix(67_201)
-        val sizes = listOf(800 to 600, 1568 to 733, 1568 to 734, 1569 to 10, 10 to 1569, 4000 to 3000, 1080 to 2400, 1072 to 1072, 1073 to 1073, 1 to 90_000, 90_000 to 1, 0 to 5, 5 to 0, -4 to 9, 2147483647 to 2147483647, 1 to 1, 27 to 14, 15 to 25) + List(120) { 1 + r.below(6000) to 1 + r.below(6000) }
+        val sizes = listOf(800 to 600, 1568 to 733, 1568 to 734, 1569 to 10, 10 to 1569, 4000 to 3000, 1080 to 2400, 1072 to 1072, 1073 to 1073, 1 to 90_000, 90_000 to 1, 0 to 5, 5 to 0, -4 to 9, 2147483647 to 2147483647, 1 to 1, 27 to 14, 15 to 25, 0 to 5000, 5000 to 0, -3 to 9000, 9000 to -1, 1600 to 100, 100 to 1700) + List(120) { 1 + r.below(6000) to 1 + r.below(6000) }
         add(case("sizes", "sizes", "of" to steps(sizes.map { listOf(it.first, it.second) }), expect = words(sizes.map { (w, h) -> "${PictureFit.size(w, h)} ${PictureFit.tokens(w, h)}" })))
         val kept = listOf(true to 400_000, true to 1_500_000, true to 1_500_001, true to null, false to 10)
         add(case("kept a PNG", "kept", "of" to steps(kept.map { listOf(it.first, it.second ?: "-") }), expect = words(kept.map { PictureFit.keepsPng(it.first, it.second) })))
@@ -147,7 +166,7 @@ internal object ParityAiOutside {
         val models = Providers.all.flatMap { it.prefer + it.presetModels }.distinct() + listOf("", "GPT-4O-mini", "gpt-3.5-turbo", "o3-mini-vision", "o1-mini", "o3", "o4-mini", "llava:7b", "LLAMA3:8B", "llama3.2-vision", "llama-3.1-vision", "gpt-oss:20b", "qwen2.5-coder-vl", "qwen2.5-vl:7b", "deepseek-v3", "some-new-model", "pixtral", "mixtral", "phi-4-multimodal", "granite-vision", "grok-4", "vl", "-vl", "moondream2")
         val who = listOf("anthropic", "claude-code", "gemini", "codex", "openai", "ollama", "")
         add(case("whether a model sees", "sight", "providers" to words(who), "models" to words(models), expect = words(who.flatMap { w -> models.map { Vision.of(w, it) } })))
-        val errors = listOf("This model does not support image input", "Rate limit reached", "Unsupported: IMAGE_URL", "vision is not enabled", "image too large", "cannot", "no endpoints for multimodal", "invalid image", "unknown vision", "")
+        val errors = listOf("This model does not support image input", "Rate limit reached", "Unsupported: IMAGE_URL", "vision is not enabled", "image too large", "cannot", "no endpoints for multimodal", "invalid image", "unknown vision", "") + shortened(listOf("image", "vision", "multimodal", "image_url")).map { "$it: not supported" } + shortened(listOf("not support", "unsupported", "does not support", "cannot", "invalid", "unknown", "not enabled", "no endpoints")).map { "image $it" }
         add(case("refusals of a picture", "refused", "of" to words(errors), expect = words(errors.map { Vision.refused(it) } + Vision.REFUSED)))
         add(case("a picture's numbers", "numbers", expect = words(listOf(PictureFit.LONG_SIDE, PictureFit.PIXELS, PictureFit.MOST, PictureFit.PNG_BYTES, PictureFit.JPEG_QUALITY))))
 
@@ -157,7 +176,8 @@ internal object ParityAiOutside {
             listOf("pond newt", 3, "main"), listOf("Pond Nevvt", 3, "main"), listOf("P0nd Heron", 2, "-"), listOf("[[Reed Otter]]", 1, "side"), listOf("[[ Reed 0tter ]]", 1, "-"), listOf("[[]]", 1, "-"), listOf("", 1, "-"), listOf("  ", 0, "-"), listOf("Marsh Lantem", 1, "extra"), listOf("Marsh Lan", 2, "-"), listOf("Bell & Candle", 1, "-"), listOf("Bell and Candle the Quiet Pair", 1, "-"),
             listOf("The Kettle Dragon", 3, "main"), listOf("Pond", 1, "-"), listOf("Marsh", 2, "-"), listOf("Quiet", 1, "-"), listOf("xxxxxxxx", 1, "-"), listOf("900001003", 1, "-"), listOf("3x Pond Newt", 1, "-"), listOf("2 Reed Knight", 5, "-"), listOf("7 Reed Fsh", 1, "-"), listOf("Reed", -2, "a [b]"), listOf("Reed Dncr", 1, "-"), listOf("Pond Wrdn", 1, "-"), listOf("Qiet Bll", 1, "-"),
         )
-        val shaken = ParityStir.texts("a name read", names, listOf("Pond", "Reed", "0", "l", "rn", " ", "&", ",", "[[", "]]", "3x ", "(", "Marsh")).map { listOf(it, 1 + it.length % 3, if (it.length % 2 == 0) "-" else "main") }
+        val shaken = ParityStir.texts("a name read", names, listOf("Pond", "Reed", "0", "l", "rn", " ", "&", ",", "[[", "]]", "3x ", "(", "Marsh")).map { listOf(it, 1 + it.length % 3, if (it.length % 2 == 0) "-" else "main") } +
+            names.flatMap { n -> listOf(n.removeRange(n.length / 2, n.length / 2 + 1), n + "s", n.dropLast(1), n.replaceFirst('e', 'c').replaceFirst('n', 'm')) }.map { listOf(it, 1, "-") }
         for ((i, some) in (lines + shaken).chunked(25).withIndex()) add(case("names read $i", "read", "of" to steps(some), expect = run {
             val read = ReadCards.resolve(some.map { ReadCards.Read("${it[0]}", it[1] as Int, opt(it[2])) }, index)
             words(read.map { "${it.card?.name} ${it.sureness} ${it.nearest} ${it.sure}" } + ReadCards.describe(read))
@@ -171,12 +191,12 @@ internal object ParityAiOutside {
         val id = "aB3_-xYz901"
         val links = listOf(
             "https://www.youtube.com/watch?v=$id", "https://youtube.com/watch?feature=shared&v=$id&t=42", "https://m.youtube.com/watch?v=$id", "https://youtu.be/$id?si=abc", "https://www.youtube.com/shorts/$id", "https://www.youtube.com/embed/$id", "https://www.youtube.com/live/$id?si=x", "https://www.youtube-nocookie.com/embed/$id", "https://www.youtube.com/v/$id", "watch this: youtu.be/$id", "  youtu.be/$id  ",
-            "https://example.org/watch?v=$id", "https://www.youtube.com/watch?v=short", "https://www.youtube.com/watch?x=1#v=$id", "https://www.youtube.com/watch?av=$id", "https://www.youtube.com/watch?a=1&&v=$id", "https://YOUTU.be/$id", "youtu.be/", "", "https://www.youtube.com/watch?v=${id}more", "https://www.youtube.com/watch?v=first-vid01&v=$id", "youtu.be/other-vid02 youtube.com/v/$id",
+            "https://example.org/watch?v=$id", "https://www.youtube.com/watch?v=short", "https://www.youtube.com/watch?x=1#v=$id", "https://www.youtube.com/watch?av=$id", "https://www.youtube.com/watch?a=1&&v=$id", "https://www.youtube.com/watch?&v=$id", "https://YOUTU.be/$id", "youtu.be/", "", "https://www.youtube.com/watch?v=${id}more", "https://www.youtube.com/watch?v=first-vid01&v=$id", "youtu.be/other-vid02 youtube.com/v/$id",
         )
         val shaken = ParityStir.texts("a video's address", links, listOf("youtu.be/", "youtube.com/", "watch?", "v=", "&", "#", "embed/", "shorts/", id, "?", "a"))
         for ((i, some) in (links + shaken).chunked(40).withIndex()) add(case("addresses $i", "ids", "of" to words(some), expect = words(some.map { YouTube.id(it) })))
         add(case("a video's places", "places", "id" to p(id), expect = words(listOf(YouTube.watch(id), YouTube.thumbnail(id), YouTube.oembed(id), GeminiVideo.BASE, GeminiVideo.FALLBACK_MODEL))))
-        val titles = listOf("""{"title":"A deck of the pond","author_name":"Someone","type":"video"}""", """{"title":"Alone"}""", """{"title":7,"author_name":null}""", """{"title":null}""", """{"author_name":"x"}""", """{"title":{"a":1}}""", """{"title":"x","author_name":[1]}""", "Not Found", "[]", "", "{\"title\":\"\"}")
+        val titles = listOf("""{"title":"A deck of the pond","author_name":"Someone","type":"video"}""", """{"title":"Alone"}""", """{"title":7,"author_name":null}""", """{"title":null}""", """{"author_name":"x"}""", """{"title":{"a":1}}""", """{"title":"x","author_name":[1]}""", "Not Found", "[]", "", "{\"title\":\"\"}", "{title:\"A key without quotes\"}")
         for ((i, some) in (titles + ParityStir.documents("a video's title", titles.filter { it.startsWith("{") })).chunked(20).withIndex()) add(case("titles $i", "titles", "of" to words(some), expect = words(some.map { YouTube.titleOf(it) })))
         val briefs = listOf(listOf("-", "-"), listOf("A deck \"of\" the pond", "-"), listOf("-", " the side deck\n"), listOf("T", "  "), listOf("", ""))
         add(case("what it is asked", "briefs", "of" to steps(briefs), expect = words(briefs.map { (t, f) -> GeminiVideo.brief(opt(t), opt(f)) } + GeminiVideo.request(YouTube.watch(id), "a \"brief\"\n\u2014 \u2603"))))
@@ -184,7 +204,8 @@ internal object ParityAiOutside {
         val answers = listOf(
             200 to said("""{"text":"DECKLIST:\n3 x Pond Newt"},{"text":"\nPLAN: wait "}""", ""","finishReason":"STOP""""), 200 to said("""{"text":"DECKLIST"}""", ""","finishReason":"MAX_TOKENS""""), 200 to said("""{"text":"x"}""", ""","finishReason":"RECITATION""""), 200 to said("""{"text":"x"}""", ""), 200 to said("""{"text":" \n"},{"data":1},7,{"text":null}""", ""","finishReason":"SAFETY""""), 200 to said("", ""),
             200 to """{"candidates":[{"finishReason":"SAFETY"}]}""", 200 to """{"candidates":[]}""", 200 to """{"candidates":[7]}""", 200 to """{"candidates":{}}""", 200 to "{}", 200 to "not json", 200 to "[]", 299 to said("""{"text":7}""", ""), 300 to said("""{"text":"x"}""", ""), 199 to "", 500 to "<html>${"broken ".repeat(60)}", 200 to """{"candidates":[{"content":{"parts":{"text":"x"}}}]}""", 200 to """{"candidates":[{"content":7}]}""",
-            400 to """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key."}}""", 401 to """{"error":{"message":"no"}}""", 403 to """{"error":{"code":403,"message":"The video is Private"}}""", 403 to """{"error":{"code":403,"message":"No PERMISSION here"}}""", 403 to """{"error":{"code":403,"message":"blocked"}}""", 429 to """{"error":{"code":429,"message":"exhausted"}}""", 404 to """{"error":{"code":404,"message":"gone"}}""", 200 to """{"error":{"code":"429"}}""", 200 to """{"error":{"code":1.5,"message":""}}""", 200 to """{"error":{}}""", 200 to """{"error":7,"candidates":[{"content":{"parts":[{"text":"x"}]}}]}""", 503 to """{"error":{"code":"x","message":null}}""",
+            400 to """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key."}}""", 401 to """{"error":{"message":"no"}}""", 403 to """{"error":{"code":403,"message":"The video is Private"}}""", 403 to """{"error":{"code":403,"message":"No PERMISSION here"}}""", 403 to """{"error":{"code":403,"message":"blocked"}}""", 429 to """{"error":{"code":429,"message":"exhausted"}}""", 404 to """{"error":{"code":404,"message":"gone"}}""", 400 to """{"error":{"code":400,"message":"no permission"}}""", 500 to """{"error":{"code":500,"message":"a private matter"}}""", 200 to """{"error":{"code":"429"}}""", 200 to """{"error":{"code":1.5,"message":""}}""", 200 to """{"error":{}}""", 200 to """{"error":7,"candidates":[{"content":{"parts":[{"text":"x"}]}}]}""", 503 to """{"error":{"code":"x","message":null}}""", 400 to """{"error":{"code":400,"message":"API ke not valid"}}""", 403 to """{"error":{"code":403,"message":"a privat video"}}""", 403 to """{"error":{"code":403,"message":"no permissio"}}""", 200 to """{"candidates":[{"content":{"parts":[{"text":"the first"}]}},{"content":{"parts":[{"text":"the second"}]}}]}""",
+            200 to """{candidates:[{"content":{"parts":[{"text":"x"}]}}]}""", 403 to """{error:{"code":403,"message":"private"}}""",
         )
         fun read(status: Int, body: String) = GeminiVideo.read(status, body).fold({ "said $it" }, { "refused ${it.message}" })
         val stirred = ParityStir.documents("a watched video", answers.map { it.second }.filter { it.startsWith("{\"") }).mapIndexed { i, b -> listOf(200, 200, 403, 429, 500)[i % 5] to b }
@@ -194,7 +215,9 @@ internal object ParityAiOutside {
         val g = "generateContent"
         val lists = listOf(
             list(model("models/gemini-2.5-pro", g), model("models/gemini-2.5-flash", g), model("models/gemini-3-flash-preview", g), model("models/gemini-3-flash", g), model("models/gemini-3-flash-lite", g), model("models/gemini-3-flash-image", g), model("models/text-embedding-004", "embedContent")), list(model("models/gemini-2.5-pro", g)), list(model("models/gemini-9-flash", "embedContent")), list(model("models/gemini-9-flash")),
-            list(model("gemini-exp-1206", g), model("gemini-flash", g)), list(model("gemini-3-flash-001", g), model("gemini-3-flash", g), model("gemini-3.0-flash", g)), list("""{"name":"models/gemini-1-flash"}""", "7", """{"supportedGenerationMethods":["generateContent"]}""", """{"name":"models/gemini-10-pro","supportedGenerationMethods":"x"}"""), list(model("gemma-3", g)), "nonsense", "{}", "[]", """{"models":{}}""", """{"models":[]}""", list(model("models/models/gemini-4-flash", g), model("models/gemini-3-pro-tts", g), model("models/gemini-2-exp", g)),
+            list(model("gemini-exp-1206", g), model("gemini-flash", g)), list(model("gemini-3-flash-001", g), model("gemini-3-flash", g), model("gemini-3.0-flash", g)), list("""{"name":"models/gemini-1-flash"}""", "7", """{"supportedGenerationMethods":["generateContent"]}""", """{"name":"models/gemini-10-pro","supportedGenerationMethods":"x"}"""), list(model("gemma-3", g)), list(model("gemini-9.1-flash-exp", g), model("gemini-9.1-flash-longer-name", g)), list(model("gemini-9.2-flash-preview", g), model("gemini-9.2-flash-the-finished-one", g)), "nonsense", "{}", "[]", """{"models":{}}""", """{"models":[]}""", list(model("models/models/gemini-4-flash", g), model("models/gemini-3-pro-tts", g), model("models/gemini-2-exp", g)),
+            list(model("gemini-9-flash", g), model("gemini-10-flash", g)), list(model("gemini-3.1-flash", g), model("gemini-3.15-flash", g)), list(model("gemini-exp-gemini-9-flash", g), model("gemini-4-flash", g)), list(model("gemini-3-flash", g), model("gemini-3.-flash", g)), list(model("gemini4-flash", g)), list(model("gemini-9.9-flas", g), model("gemini-3-flash", g)), list(model("gemini-3-pro", g), model("gemini-2-pro", g)), list(model("gemini-9.3-flash-previe", g), model("gemini-9.3-flash-longer-name", g)), list(model("gemini-9.3-flash-ex", g), model("gemini-9.3-flash-longer-name", g)),
+            """{models:[{"name":"models/gemini-3-flash"}]}""",
         )
         for ((i, some) in (lists + ParityStir.documents("a key's models", lists.filter { it.startsWith("{\"models\":[{") })).chunked(20).withIndex()) add(case("which model watches $i", "pick", "of" to words(some), expect = words(some.map { GeminiVideo.pick(it) })))
     }

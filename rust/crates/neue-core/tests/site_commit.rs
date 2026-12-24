@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use neue_core::json::{self, Element};
 use neue_core::kotlinx::Map;
+use neue_core::site::git_blob;
 use neue_core::site::site_commit::{self, Call, Method, SiteCommit, SiteFile, Step};
 use neue_core::site::site_publish::{self, SiteState};
 
@@ -88,7 +89,7 @@ impl GitHub {
 
     /// Somebody writes a file by hand.
     fn theirs(&mut self, name: &str, holds: &str) {
-        let sha = site_commit::blob_sha(holds.as_bytes());
+        let sha = git_blob::sha(holds.as_bytes());
         self.blobs.insert(sha.clone(), holds.as_bytes().to_vec());
         let mut files = self.files();
         files.insert(name.to_string(), sha);
@@ -131,7 +132,7 @@ impl GitHub {
             (Method::Post, "git/blobs") => {
                 assert_eq!(text(&body, "encoding"), "base64");
                 let holds = unbase64(&text(&body, "content"));
-                let id = site_commit::blob_sha(&holds);
+                let id = git_blob::sha(&holds);
                 self.blobs.insert(id.clone(), holds);
                 self.sent += 1;
                 sha(&id)
@@ -237,7 +238,7 @@ fn a_file_s_hash_is_git_s_own() {
         (1000, "52aa7abab5423764069a5122f70cfe74d2383c03"),
     ] {
         let bytes: Vec<u8> = (0..length).map(|i: u32| u8::try_from(i * 7 % 256).expect("a byte")).collect();
-        assert_eq!(site_commit::blob_sha(&bytes), sha, "{length}");
+        assert_eq!(git_blob::sha(&bytes), sha, "{length}");
     }
 }
 
@@ -310,7 +311,7 @@ fn a_file_the_person_said_yes_to_is_replaced_and_no_other() {
     let there = [("index.html", "theirs"), ("favicon.ico", "theirs")];
     let asked = |yes: &[&str]| {
         let mut hub = GitHub::with(&there);
-        let yes: Vec<_> = yes.iter().map(|n| ((*n).to_string(), site_commit::blob_sha(b"theirs"))).collect();
+        let yes: Vec<_> = yes.iter().map(|n| ((*n).to_string(), git_blob::sha(b"theirs"))).collect();
         let publish = site_commit::publish(&state(), files("one"), &[], &yes, "m");
         (hub.run(publish, Weather::Fair), hub)
     };
@@ -463,10 +464,10 @@ fn a_page_whose_answer_was_lost_is_not_taken_for_somebody_else_s_by_a_newer_one(
         assert!(stands(&hub, page));
     }
     let there: Vec<_> = hub.files().into_iter().collect();
-    let ours: Vec<_> = files("four").iter().map(|f| (f.name.clone(), site_commit::blob_sha(&f.bytes))).collect();
+    let ours: Vec<_> = files("four").iter().map(|f| (f.name.clone(), git_blob::sha(&f.bytes))).collect();
     let asked = |may_be_up: &[_]| site_commit::foreign(&there, &known, &ours, may_be_up);
     assert_eq!(asked(&may_be_up), []);
-    assert_eq!(asked(&[]), [("index.html".to_string(), site_commit::blob_sha(b"three"))]);
+    assert_eq!(asked(&[]), [("index.html".to_string(), git_blob::sha(b"three"))]);
     let next = site_commit::publish(&known, files("four"), &may_be_up, &[], "m");
     assert!(matches!(hub.run(next, Weather::Fair), Step::Up { written: true, .. }));
     assert!(stands(&hub, "four"));
@@ -476,7 +477,7 @@ fn a_page_whose_answer_was_lost_is_not_taken_for_somebody_else_s_by_a_newer_one(
 fn a_yes_is_for_the_file_that_was_shown() {
     let mut hub = GitHub::with(&[("index.html", "shown")]);
     let there: Vec<_> = hub.files().into_iter().collect();
-    let ours = [("index.html".to_string(), site_commit::blob_sha(b"one"))];
+    let ours = [("index.html".to_string(), git_blob::sha(b"one"))];
     let yes = site_commit::foreign(&there, &state(), &ours, &[]);
     assert_eq!(yes, there);
     hub.theirs("index.html", "newer");

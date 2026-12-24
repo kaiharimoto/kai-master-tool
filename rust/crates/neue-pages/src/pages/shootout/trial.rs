@@ -185,6 +185,7 @@ impl Sheet<'_> {
             None if self.phone => {
                 self.quiet("Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip.")
             }
+            None if self.touch => self.quiet("Hold a card to read it."),
             None => self.quiet("Hover a card to read it."),
         };
         Node::stack((Bias::START, Bias::START), vec![said])
@@ -227,7 +228,7 @@ impl Sheet<'_> {
 
     /// `WhyRow`: the reasons the hand went as it did, and the card that decided it. They explain a rating and never move one.
     fn why(&self, tags: &[String], decisive: Option<i32>, alone: bool) -> Node {
-        let label = self.kit.label("Why, if you like", false);
+        let label = self.kit.section("Why, if you like");
         let mut row = vec![label.outside(vec![Modifier::Padding(0, 0, self.px(4.0), 0)])];
         row.extend(reasons::tags_for(alone).iter().map(|tag| {
             let on = tags.iter().any(|t| t == tag);
@@ -235,7 +236,7 @@ impl Sheet<'_> {
             self.kit.action(reasons::words(tag), ActionStyle { toggled: Some(on), ..PLAIN }).pressing(press)
         }));
         let decided = decisive.map(|id| format!("Decided by {}", self.card(id)));
-        let ask = if self.phone { "Tap the card that decided it" } else { "Click the card that decided it" };
+        let ask = if self.touch { "Tap the card that decided it" } else { "Click the card that decided it" };
         let said = self.lines(decided.as_deref().unwrap_or(ask), decided.is_none(), 1);
         row.push(said.outside(vec![Modifier::Padding(self.px(6.0), 0, 0, 0)]));
         self.flow_middle((6.0, 6.0), row)

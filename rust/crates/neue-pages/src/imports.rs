@@ -3,6 +3,9 @@
 //! returns the words Kotlin shows in its note or toast, which the shell says in its log. Pure, so the host's tests hold
 //! it.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use neue_core::kotlin;
 use neue_core::web::web_codec;
 use neue_core::ydk::deck_exports;
@@ -11,6 +14,7 @@ use neue_core::ydk::ydk_codec::{self, YdkParseResult};
 
 use crate::builder::BuilderState;
 use crate::shell::{App, PageId};
+use crate::unsaved::{self, Took};
 use crate::{start, webs};
 
 /// `importFrom`'s name for a scanned deck that carried none.
@@ -52,14 +56,41 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
         webs::open_text(app, text);
         return format!("{name} is a web of decks");
     }
-    // A deck opened from the setup is opened under it, and the setup goes on (`importFromFile` turns no page).
-    if !start::open(app) {
-        app.go(PageId::Builder, None);
-    }
     // `substringBeforeLast('.').ifBlank { "Imported Deck" }`.
     let base = name.rfind('.').map_or(name, |at| &name[..at]);
     let deck_name = if kotlin::is_blank(base) { IMPORTED } else { base };
-    adopt(&mut app.builder, ydk_codec::parse(text), deck_name)
+    let (parsed, name) = (ydk_codec::parse(text), deck_name.to_string());
+    taken(app, move |app| {
+        // A deck opened from the setup is opened under it, and the setup goes on (`importFromFile` turns no page). The page is
+        // turned with the deck and not before: a page turned to puts away the question of the one there.
+        if !start::open(app) {
+            app.go(PageId::Builder, None);
+        }
+        adopt(&mut app.builder, parsed, &name)
+    })
+}
+
+/// A code read from a picture or by the camera made the builder's deck, what stood there kept first. What was said, for the log.
+pub fn scanned(app: &mut App, text: &str) -> String {
+    // A code with no deck in it takes nobody's place.
+    if deck_exports::read_codes(text, &Miniz).is_none() {
+        return code(&mut app.builder, text);
+    }
+    let text = text.to_string();
+    taken(app, move |app| code(&mut app.builder, &text))
+}
+
+/// A deck read made the builder's by `take`, once the one there is kept. What was said, for the log.
+fn taken(app: &mut App, take: impl FnOnce(&mut App) -> String + 'static) -> String {
+    let said = Rc::new(RefCell::new(String::new()));
+    let says = Rc::clone(&said);
+    match unsaved::replace(app, "Importing a deck", move |app| *says.borrow_mut() = take(app)) {
+        Took::Place => said.take(),
+        Took::Nothing => "not taken in: the deck on the builder was not saved".to_string(),
+        Took::Question => {
+            "not taken in yet: the deck on the builder was never saved, and the person is asked".to_string()
+        }
+    }
 }
 
 /// `importFrom`'s reading: a code's whole text made the builder's deck, under the name it carried, else

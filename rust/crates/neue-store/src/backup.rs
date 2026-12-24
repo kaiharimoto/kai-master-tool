@@ -6,14 +6,18 @@
 //! not saved over one the preview cannot read whole ([`prefs::SaveError`]), and a Heavy Swarm campaign's record is
 //! left out until R6 ports how a restored campaign is paused, so a restore never puts back a campaign that could run.
 
+use std::borrow::Cow;
+use std::collections::HashMap;
 use std::io::{Cursor, Read as _, Write as _};
 
+use neue_core::ai::course::course;
+use neue_core::ai::tool_tiers::stricter;
 use neue_core::backup::{self, BackupDeck, BackupManifest, paths};
 use neue_core::kotlinx::{self, Failure};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::stored::documents;
-use neue_core::stored::generated::{AiPrefs, NeuePreferences, UiPreferences, WebLibrary};
+use neue_core::stored::generated::{AiPrefs, NeuePreferences, TierPrefs, UiPreferences, WebLibrary};
 use neue_profile::{DataRoot, Refusal};
 use rusqlite::Connection;
 
@@ -49,26 +53,82 @@ pub enum ReadError {
     NotABackup,
 }
 
-/// `BackupCenter.unzip` and its manifest: a key given twice keeps its first place and its last bytes.
+/// `BackupRoom`: the room a backup has, counted as it is read. The bounds stand far above any real one: words pack to about a
+/// tenth and pictures hardly at all, a year of duels is some thousands of files, and the largest thing in one is some tens
+/// of megabytes.
+#[derive(Debug, Clone, Copy)]
+struct Room {
+    left: u64,
+    entry: u64,
+    entries: usize,
+}
+
+impl Room {
+    /// `GROWS`: how many times its file a backup's contents may be, beside [`Room::SPARE`].
+    const GROWS: u64 = 60;
+    /// `SPARE`: what a backup of any size may hold.
+    const SPARE: u64 = 256 * 1024 * 1024;
+    /// `ENTRY`: the most one entry may hold.
+    const ENTRY: u64 = 1024 * 1024 * 1024;
+    /// `WHOLE`: the most any backup may hold.
+    const WHOLE: u64 = 8 * 1024 * 1024 * 1024;
+    /// `ENTRIES`: the most entries one may have.
+    const ENTRIES: usize = 500_000;
+    /// `TOO_MUCH`.
+    const TOO_MUCH: &str = "it holds far more than a file of its size should";
+
+    fn of(size: usize) -> Self {
+        let left = (size as u64).saturating_mul(Self::GROWS).saturating_add(Self::SPARE).min(Self::WHOLE);
+        Room { left, entry: Self::ENTRY, entries: Self::ENTRIES }
+    }
+
+    /// `next`: the most the next entry may hold.
+    fn next(&self) -> u64 {
+        self.entry.min(self.left)
+    }
+
+    /// `take(bytes)`: an entry of `bytes` taken in, or that it does not fit.
+    fn take(&mut self, bytes: usize) -> Result<(), ReadError> {
+        let too_much = || ReadError::Zip(Self::TOO_MUCH.to_string());
+        self.entries = self.entries.checked_sub(1).ok_or_else(too_much)?;
+        if bytes as u64 > self.next() {
+            return Err(too_much());
+        }
+        self.left -= bytes as u64;
+        Ok(())
+    }
+}
+
+/// `BackupCenter.unzip` and its manifest: a key given twice keeps its first place and its last bytes. A file whose
+/// contents are out of all proportion to it is refused as they are read.
 ///
 /// # Errors
 ///
-/// Not a zip, an entry that does not read, or no manifest that reads.
+/// Not a zip, an entry that does not read, contents out of proportion, or no manifest that reads.
 pub fn read(bytes: &[u8]) -> Result<Backup, ReadError> {
+    read_within(bytes, Room::of(bytes.len()))
+}
+
+/// [`read`], with `room` for all that is in it together.
+fn read_within(bytes: &[u8], mut room: Room) -> Result<Backup, ReadError> {
     let zip_error = |e: zip::result::ZipError| ReadError::Zip(e.to_string());
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_error)?;
     let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut places: HashMap<String, usize> = HashMap::new();
     for i in 0..archive.len() {
-        let mut file = archive.by_index(i).map_err(zip_error)?;
-        if file.is_dir() {
+        let file = archive.by_index(i).map_err(zip_error)?;
+        let (folder, name) = (file.is_dir(), file.name().map_err(zip_error)?.into_owned());
+        let mut data = Vec::new();
+        file.take(room.next() + 1).read_to_end(&mut data).map_err(|e| ReadError::Zip(e.to_string()))?;
+        room.take(data.len())?;
+        if folder {
             continue;
         }
-        let name = file.name().to_string();
-        let mut data = Vec::new();
-        file.read_to_end(&mut data).map_err(|e| ReadError::Zip(e.to_string()))?;
-        match entries.iter_mut().find(|(n, _)| *n == name) {
-            Some(entry) => entry.1 = data,
-            None => entries.push((name, data)),
+        if let Some(place) = places.get(&name) {
+            entries[*place].1 = data;
+        } else {
+            places.insert(name.clone(), entries.len());
+            entries.push((name, data));
         }
     }
     let manifest = entries
@@ -80,13 +140,16 @@ pub fn read(bytes: &[u8]) -> Result<Backup, ReadError> {
     Ok(Backup { manifest, entries })
 }
 
+/// `MANIFEST_MOST`: a manifest is a few lines.
+const MANIFEST_MOST: u64 = 1024 * 1024;
+
 /// The manifest of the backup in `file`, found by the zip's own list of its entries, so nothing else of it is read
 /// (`BackupCenter.readManifest`); none for a file that is not one.
 #[must_use]
 pub fn manifest_in(file: impl std::io::Read + std::io::Seek) -> Option<BackupManifest> {
     let mut archive = zip::ZipArchive::new(file).ok()?;
     let mut text = String::new();
-    archive.by_name(backup::MANIFEST).ok()?.read_to_string(&mut text).ok()?;
+    archive.by_name(backup::MANIFEST).ok()?.take(MANIFEST_MOST).read_to_string(&mut text).ok()?;
     backup::manifest(&text)
 }
 
@@ -118,15 +181,35 @@ impl From<rusqlite::Error> for RestoreError {
     }
 }
 
-/// Neue's settings from a backup, with this device's own parts kept: sync, the steps seen, the window, the operator,
-/// Ai World's Python, the Lounge, Mapper training, recording, and Heavy Swarm's three switches
-/// (`BackupCenter.restore`'s `copy`, pinned by `tests/backup_pins.rs`).
+/// `Restores.settings(restored, here)`: a backup's settings with this device's own parts kept: sync, the steps seen, the
+/// window, what opens this computer or runs programs on it, recording, the lab's budget, and of Ai's what sync calls this
+/// device's. What Ai may do by itself is the stricter of the two: a file never loosens it, and what the person turned off
+/// before is off on a new computer too.
 #[must_use]
 pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) -> NeuePreferences {
+    let (mine, theirs) = (&here.ai.tiers, &restored.ai.tiers);
+    let tiers = TierPrefs {
+        write: stricter(&mine.write, &theirs.write),
+        outward: stricter(&mine.outward, &theirs.outward),
+        destructive: stricter(&mine.destructive, &theirs.destructive),
+    };
     let ai = AiPrefs {
+        connections: here.ai.connections.clone(),
+        active: here.ai.active.clone(),
+        panel_open: here.ai.panel_open,
+        panel_width: here.ai.panel_width,
+        intro_seen: here.ai.intro_seen,
+        voice_model: here.ai.voice_model.clone(),
+        uses: here.ai.uses,
+        takeover: here.ai.takeover.clone(),
+        course_browser: here.ai.course_browser.clone(),
+        sleep_connection: here.ai.sleep_connection.clone(),
+        route_connections: here.ai.route_connections.clone(),
         heavy_swarm: here.ai.heavy_swarm,
         swarm_keep_awake: here.ai.swarm_keep_awake,
         swarm_login_start: here.ai.swarm_login_start,
+        always_allow: here.ai.always_allow && restored.ai.always_allow,
+        tiers,
         ..restored.ai
     };
     NeuePreferences {
@@ -138,9 +221,35 @@ pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) ->
         lounge: here.lounge.clone(),
         mapper_train: here.mapper_train.clone(),
         record: here.record.clone(),
+        lab: here.lab.clone(),
+        renderer: here.renderer.clone(),
+        rest_give_back: here.rest_give_back,
         ai,
         ..restored
     }
+}
+
+/// `Restores.toConnect(restored, here)`: whether `backup` was made where Ai was connected, and `here` it is not.
+#[must_use]
+pub fn to_connect(backup: &Backup, here: &NeuePreferences) -> bool {
+    here.ai.connections.is_empty()
+        && backup
+            .get(backup::NEUE_UI)
+            .and_then(text)
+            .and_then(|t| kotlinx::decode::<NeuePreferences>(t, &backup::CONFIG).ok())
+            .is_some_and(|restored| !restored.ai.connections.is_empty())
+}
+
+/// `Restores.file(name, data)`: the file at `name` as it is put back. A course that was being studied waits, paused, for the
+/// person's Go on.
+fn as_put_back<'a>(name: &str, data: &'a [u8]) -> Cow<'a, [u8]> {
+    if !name.starts_with("ai/courses/") || !name.ends_with("/course.json") {
+        return Cow::Borrowed(data);
+    }
+    let studied =
+        course::read(Some(&String::from_utf8_lossy(data))).filter(|c| c.state == course::CourseState::Studying);
+    let waits = studied.and_then(|c| course::write(&course::Course { state: course::CourseState::Paused, ..c }).ok());
+    waits.map_or(Cow::Borrowed(data), |text| Cow::Owned(text.into_bytes()))
 }
 
 /// `Webs.restore`: each web of the backup in place of the one with its id, else last, its decks leaving any other web.
@@ -209,14 +318,14 @@ pub fn restore_work(
     for (name, data) in backup.entries() {
         match paths::route(name) {
             paths::Route::Deck => match text(data).and_then(backup::deck) {
-                Some(deck) => {
-                    save_deck(connection, &deck, now)?;
-                    done.decks += 1;
+                Some(deck) if save_deck(connection, &deck, now)? => done.decks += 1,
+                Some(_) => {
+                    done.left.push((name.to_string(), "not saved over groups that do not read here".to_string()));
                 }
                 None => done.left.push((name.to_string(), "not a deck".to_string())),
             },
             paths::Route::Ai | paths::Route::File => {
-                put(root, name, data).map_err(RestoreError::Wall)?;
+                put(root, name, &as_put_back(name, data)).map_err(RestoreError::Wall)?;
                 done.files += 1;
             }
             paths::Route::AiCampaign => done.left.push((
@@ -229,11 +338,13 @@ pub fn restore_work(
     Ok(done)
 }
 
-fn save_deck(connection: &Connection, deck: &BackupDeck, now: i64) -> Result<(), RestoreError> {
+/// Whether it was saved: not over a deck here whose groups do not read, which would be lost.
+fn save_deck(connection: &Connection, deck: &BackupDeck, now: i64) -> Result<bool, RestoreError> {
     let ids = |v: &[i32]| v.iter().copied().map(CardId).collect::<Vec<_>>();
     let cards = Deck { main: ids(&deck.main), extra: ids(&deck.extra), side: ids(&deck.side) };
     match decks::save(connection, &deck.id, &deck.name, &cards, deck.extended.as_ref(), &deck.notes, now) {
-        Ok(_) | Err(decks::SaveError::Payload(_)) => Ok(()),
+        Ok(_) | Err(decks::SaveError::Payload(_)) => Ok(true),
+        Err(decks::SaveError::Unreadable) => Ok(false),
         Err(decks::SaveError::Sqlite(e)) => Err(RestoreError::Sqlite(e)),
     }
 }
@@ -255,23 +366,41 @@ pub fn restore_settings(connection: &Connection, backup: &Backup, done: &mut Res
         Ok(())
     };
     let decoded = |entry: &str| backup.get(entry).and_then(text);
-    if let Some(restored) =
-        decoded(backup::NEUE_UI).and_then(|t| kotlinx::decode::<NeuePreferences>(t, &backup::CONFIG).ok())
-    {
+    // What is in the backup and does not read is said: what is here stays, and nobody is told it came back.
+    let unread = |entry: &str| (entry.to_string(), "it does not read, so what is here stays".to_string());
+    let settings = decoded(backup::NEUE_UI).map(|t| kotlinx::decode::<NeuePreferences>(t, &backup::CONFIG));
+    let classic =
+        decoded(backup::CLASSIC_UI).map(|t| (t, kotlinx::decode::<UiPreferences>(t, &backup::CONFIG).is_ok()));
+    let webs = decoded(backup::WEBS).map(|t| kotlinx::decode::<WebLibrary>(t, &backup::CONFIG));
+    let (settings_read, webs_read) = (settings.as_ref().map(Result::is_ok), webs.as_ref().map(Result::is_ok));
+    if let Some(Ok(restored)) = settings {
         let here = prefs::neue_ui(connection)?.value;
         outcome(backup::NEUE_UI, prefs::save_neue_ui(connection, &kept_on_this_device(restored, &here)))?;
     }
-    if let Some(stored) = decoded(backup::CLASSIC_UI)
-        && kotlinx::decode::<UiPreferences>(stored, &backup::CONFIG).is_ok()
-    {
+    if let Some((stored, true)) = classic {
         outcome(backup::CLASSIC_UI, prefs::replace_classic_ui(connection, stored))?;
     }
-    if let Some(from) = decoded(backup::WEBS).and_then(|t| kotlinx::decode::<WebLibrary>(t, &backup::CONFIG).ok()) {
+    if let Some(Ok(from)) = webs {
         let here = prefs::webs(connection)?.value;
         outcome(backup::WEBS, prefs::save_webs(connection, &webs_restored(here, from)))?;
     }
     if let Some(stored) = decoded(backup::PREP) {
-        outcome(backup::PREP, prefs::save_prep(connection, &documents::prep(Some(stored)).value))?;
+        let read = documents::prep(Some(stored));
+        // One that does not read is not an empty one: Prep here stays (Kotlin's `PrepCodec.decode` gives the empty one).
+        if read.readable {
+            outcome(backup::PREP, prefs::save_prep(connection, &read.value))?;
+        } else {
+            done.left.push(unread(backup::PREP));
+        }
+    }
+    for (entry, bad) in [
+        (backup::NEUE_UI, matches!(settings_read, Some(false))),
+        (backup::CLASSIC_UI, matches!(classic, Some((_, false)))),
+        (backup::WEBS, matches!(webs_read, Some(false))),
+    ] {
+        if bad {
+            done.left.push(unread(entry));
+        }
     }
     Ok(())
 }
@@ -362,13 +491,28 @@ pub fn write(connection: &Connection, root: &DataRoot, made: &Made<'_>) -> Resul
         add(&mut zip, &format!("decks/{}.json", e.id), backup::deck_text(&deck)?.as_bytes())?;
         deck_count += 1;
     }
-    let neue = prefs::neue_ui(connection)?.value;
-    add(&mut zip, backup::NEUE_UI, kotlinx::encode(&neue, &backup::CONFIG)?.as_bytes())?;
+    // A document this build cannot read whole goes in as it is stored: as this build reads it, it would be the defaults, or
+    // short of what a newer build keeps, and a restore would put that over good settings elsewhere without a word.
+    let as_stored = |key: &str| -> Result<Option<String>, WriteError> {
+        Ok(prefs::get(connection, key)?.filter(|text| prefs::kept_as_it_is(key, text).is_some()))
+    };
+    let neue = match as_stored(documents::NEUE_UI)? {
+        Some(text) => text,
+        None => kotlinx::encode(&prefs::neue_ui(connection)?.value, &backup::CONFIG)?,
+    };
+    add(&mut zip, backup::NEUE_UI, neue.as_bytes())?;
     let classic = prefs::classic_ui(connection)?.value;
     add(&mut zip, backup::CLASSIC_UI, kotlinx::encode(&classic, &backup::CONFIG)?.as_bytes())?;
-    let webs = prefs::webs(connection)?.value;
-    add(&mut zip, backup::WEBS, kotlinx::encode(&webs, &backup::CONFIG)?.as_bytes())?;
-    add(&mut zip, backup::PREP, documents::prep_text(&prefs::prep(connection)?.value)?.as_bytes())?;
+    let webs = match as_stored(documents::WEBS)? {
+        Some(text) => text,
+        None => kotlinx::encode(&prefs::webs(connection)?.value, &backup::CONFIG)?,
+    };
+    add(&mut zip, backup::WEBS, webs.as_bytes())?;
+    let prep = match as_stored(documents::PREP)? {
+        Some(text) => text,
+        None => documents::prep_text(&prefs::prep(connection)?.value)?,
+    };
+    add(&mut zip, backup::PREP, prep.as_bytes())?;
     let mut file_count: usize = 0;
     for folder in FOLDERS {
         for name in root.files(folder).map_err(WriteError::Wall)? {
@@ -437,6 +581,8 @@ mod tests {
         from_root.create_dir("ai").expect("a folder");
         from_root.write("ai/MEMORY.md", b"- kept\n").expect("notes");
         from_root.write("ai/credentials.json", b"key").expect("a key");
+        from_root.create_dir("operator").expect("a folder");
+        from_root.write("operator/log.jsonl", b"{}").expect("a log");
         from_root.create_dir("deckversions/d1").expect("a folder");
         from_root.write("deckversions/d1/p1.json", b"{}").expect("a version");
         from_root.write("deckversions/d1/p1.txt", b"x").expect("not a version");
@@ -449,6 +595,7 @@ mod tests {
         assert_eq!(backup.manifest.files, 3, "the replay, the notes and the version");
         assert_eq!(backup.entries().last().map(|(n, _)| n), Some("manifest.json"), "the manifest last");
         assert!(backup.get("ai/credentials.json").is_none(), "never a key");
+        assert!(backup.get("operator/log.jsonl").is_none(), "nor what Claude did here");
         assert!(backup.get("deckversions/d1/p1.txt").is_none());
 
         let (to, to_root) = store(&dir.path().join("b"));
@@ -468,6 +615,49 @@ mod tests {
     }
 
     #[test]
+    fn a_document_this_build_cannot_read_whole_is_backed_up_as_it_is_stored() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let kept = [
+            (documents::NEUE_UI, backup::NEUE_UI, r#"{"scale":1.25,"fromLater":[1]}"#),
+            (documents::WEBS, backup::WEBS, r#"{"webs":"in another shape"}"#),
+            (documents::PREP, backup::PREP, r#"{"events": cut off"#),
+        ];
+        for (key, _, text) in kept {
+            prefs::upsert(&connection, key, text).expect("stored");
+        }
+        let backup = read(&write(&connection, &root, &made("By hand")).expect("written")).expect("a backup");
+        for (_, entry, text) in kept {
+            assert_eq!(backup.get(entry).map(String::from_utf8_lossy).as_deref(), Some(text), "{entry}");
+        }
+        // Restored over good Prep, one that does not read leaves it.
+        let (to, to_root) = store(&dir.path().join("b"));
+        let good = r#"{"events":[],"active":"e1"}"#;
+        prefs::upsert(&to, documents::PREP, good).expect("stored");
+        restore(&to, &to_root, &backup, 5).expect("restored");
+        assert_eq!(prefs::prep(&to).expect("read").value.active.as_deref(), Some("e1"));
+    }
+
+    #[test]
+    fn a_settings_document_that_does_not_read_is_said_and_the_one_here_stays() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let webs = r#"{"webs":[{"id":"w1","name":"Lake","entries":[]}]}"#;
+        prefs::upsert(&connection, documents::WEBS, webs).expect("stored");
+        let bad = |entry: &str| (entry.to_string(), b"[not one]".as_slice());
+        let entries = [backup::NEUE_UI, backup::CLASSIC_UI, backup::WEBS, backup::PREP].map(bad);
+        let mut files: Vec<(&str, &[u8])> = entries.iter().map(|(name, bytes)| (name.as_str(), *bytes)).collect();
+        files.push(("manifest.json", br#"{"format":1,"version":"1.0.69"}"#));
+        let done = restore(&connection, &root, &read(&zipped(&files)).expect("a backup"), 5).expect("restored");
+        let mut left: Vec<&str> = done.left.iter().map(|(name, _)| name.as_str()).collect();
+        left.sort_unstable();
+        let mut all = [backup::NEUE_UI, backup::CLASSIC_UI, backup::WEBS, backup::PREP];
+        all.sort_unstable();
+        assert_eq!((left.as_slice(), done.settings.len()), (all.as_slice(), 0));
+        assert_eq!(prefs::webs(&connection).expect("read").value.webs.len(), 1, "the webs here stay");
+    }
+
+    #[test]
     fn this_devices_own_settings_stay_and_a_campaign_waits() {
         let dir = tempfile::tempdir().expect("a temporary folder");
         let (connection, root) = store(dir.path());
@@ -483,6 +673,7 @@ mod tests {
             ("ai/swarm/c1/campaign.json", b"{}"),
             ("ai/swarm/c1/drafts/x.json", b"{}"),
             ("secrets/key.bin", b"key"),
+            ("operator/log.jsonl", b"{}"),
             ("duel/../escape.json", b"{}"),
             ("decks/bad.json", b"not json"),
             ("manifest.json", manifest),
@@ -495,6 +686,7 @@ mod tests {
         assert_eq!(done.files, 0);
         assert!(done.left.iter().any(|(n, _)| n == "ai/swarm/c1/campaign.json"), "a campaign's record left for R6");
         assert!(done.left.iter().any(|(n, _)| n == "decks/bad.json"));
+        assert!(root.read("operator/log.jsonl").is_err(), "what the operator wrote is this device's");
         assert!(root.read("secrets/key.bin").is_err() && root.files("ai").expect("listed").is_empty());
     }
 
@@ -564,6 +756,107 @@ mod tests {
         assert!(matches!(read(b"not a zip"), Err(ReadError::Zip(_))));
         assert!(matches!(read(&zipped(&[("decks/d1.json", b"{}")])), Err(ReadError::NotABackup)));
         assert!(matches!(read(&zipped(&[("manifest.json", b"[]")])), Err(ReadError::NotABackup)));
+    }
+
+    #[test]
+    fn a_backup_out_of_all_proportion_is_refused_before_it_fills_the_memory() {
+        let manifest = br#"{"format":1,"app":"Neue Master Tool","version":"1","at":1,"reason":"","device":""}"#;
+        let nothing = vec![0_u8; 1024 * 1024];
+        let bytes = zipped(&[("duel/a.json", &nothing), ("duel/b.json", &nothing), ("manifest.json", manifest)]);
+        let all = 2 * nothing.len() as u64 + manifest.len() as u64;
+        let room = Room { left: all, entry: nothing.len() as u64, entries: 3 };
+        assert_eq!(read_within(&bytes, room).expect("it fits to the byte").entries().count(), 3);
+        let refused =
+            |room: Room| matches!(read_within(&bytes, room), Err(ReadError::Zip(why)) if why == Room::TOO_MUCH);
+        for left in [0, 100, nothing.len() as u64, all - 1] {
+            assert!(refused(Room { left, ..room }), "{left}");
+        }
+        assert!(refused(Room { entry: room.entry - 1, ..room }) && refused(Room { entries: 2, ..room }));
+        assert_eq!(Room::of(100).left, 100 * Room::GROWS + Room::SPARE);
+        assert_eq!(Room::of(usize::MAX).left, Room::WHOLE);
+        // Ordinary contents, packed as small as they go, have room to spare.
+        assert!(read(&bytes).is_ok());
+    }
+
+    #[test]
+    fn a_restore_keeps_what_is_this_device_s_of_ai() {
+        use neue_core::sync::synced_prefs::{AI_DEVICE, AI_SYNCED};
+        let settings = |text: &str| kotlinx::decode::<NeuePreferences>(text, &backup::CONFIG).expect("settings");
+        let fields = |ai: &AiPrefs| match json::parse_strict(&kotlinx::encode(ai, &backup::CONFIG).expect("text")) {
+            Ok(Element::Object(fields)) => fields,
+            other => panic!("{other:?}"),
+        };
+        let here = settings(
+            r#"{"ai":{"name":"Here","connections":[{"id":"a","provider":"p"}],"active":"a",
+                "tiers":{"write":"ask","outward":"off","destructive":"ask"}}}"#,
+        );
+        let words = r#"{"scale":1.25,"foil":"backed","renderer":"software","restGiveBack":false,"ai":{"enabled":false,"name":"Backed",
+            "connections":[{"id":"b","provider":"q","baseUrl":"https://example.org","program":"/x"}],"active":"b","effort":"high",
+            "alwaysAllow":true,"panelOpen":true,"panelWidth":500.0,"introSeen":true,"voiceModel":"small","uses":4,"takeover":"seen",
+            "courseBrowser":"/y","sleepConnection":"b","routeConnections":{"scout":"b"},"heavySwarm":true,"swarmKeepAwake":true,
+            "swarmLoginStart":true,"tiers":{"write":"allow","outward":"allow","destructive":"allow"}},
+            "lab":{"allowed":true,"runCents":9000}}"#;
+        let from = settings(words);
+        let back = kept_on_this_device(from.clone(), &here);
+        assert_eq!((back.foil.as_str(), back.ai.name.as_str()), ("backed", "Backed"), "the rest is the backup's");
+        assert!(back.lab == here.lab && from.lab != here.lab);
+        assert!(back.renderer == here.renderer && from.renderer != here.renderer && back.rest_give_back);
+        let (was, now, theirs) = (fields(&here.ai), fields(&back.ai), fields(&from.ai));
+        let guards = ["alwaysAllow", "tiers"];
+        // Sync's own list, so a field added there is kept by a restore too. A null is left out of the text.
+        for field in AI_DEVICE.iter().copied().chain(guards) {
+            assert_ne!(theirs.get(field), was.get(field), "{field}: the backup's is another, or this proves nothing");
+            assert_eq!(now.get(field), was.get(field), "{field}");
+        }
+        for field in AI_SYNCED.iter().filter(|field| !guards.contains(field)) {
+            assert_eq!(now.get(field), theirs.get(field), "{field}");
+        }
+        // Where Ai was never set up it still is not, and the person is told.
+        let new = kept_on_this_device(from, &settings("{}"));
+        assert!(new.ai.connections.is_empty() && new.ai.active.is_none() && !new.ai.always_allow);
+        let manifest: &[u8] = br#"{"version":"1"}"#;
+        let made =
+            read(&zipped(&[(backup::NEUE_UI, words.as_bytes()), (backup::MANIFEST, manifest)])).expect("a backup");
+        assert!(to_connect(&made, &settings("{}")) && !to_connect(&made, &here));
+        let bare = read(&zipped(&[(backup::MANIFEST, manifest)])).expect("a backup");
+        assert!(!to_connect(&bare, &settings("{}")));
+    }
+
+    #[test]
+    fn what_ai_may_do_is_the_stricter_of_both() {
+        let may = |tiers: &str, always: bool| {
+            let text = format!(r#"{{"ai":{{"alwaysAllow":{always},"tiers":{tiers}}}}}"#);
+            kotlinx::decode::<NeuePreferences>(&text, &backup::CONFIG).expect("settings")
+        };
+        let strict = may(r#"{"write":"ask","outward":"off","destructive":"off"}"#, false);
+        let loose = may(r#"{"write":"allow","outward":"allow","destructive":"ask"}"#, true);
+        // A new computer keeps what the person turned off before, and a file never loosens this one.
+        for back in [kept_on_this_device(strict.clone(), &loose), kept_on_this_device(loose.clone(), &strict)] {
+            assert!(back.ai.tiers == strict.ai.tiers && !back.ai.always_allow);
+        }
+        assert!(kept_on_this_device(loose.clone(), &loose).ai.always_allow, "said on both");
+        let one = may(r#"{"write":"off","outward":"allow"}"#, false);
+        let each = kept_on_this_device(one, &may(r#"{"write":"allow","outward":"ask"}"#, false)).ai.tiers;
+        assert_eq!((each.write.as_str(), each.outward.as_str()), ("off", "ask"), "each by itself");
+    }
+
+    #[test]
+    fn a_course_being_studied_waits() {
+        let text = |state: &str| {
+            format!(r#"{{"id":"c","start":"https://example.org/course","title":"Made up","state":"{state}"}}"#)
+        };
+        let path = "ai/courses/c/course.json";
+        let state = |words: &str| {
+            let back = as_put_back(path, words.as_bytes()).into_owned();
+            course::read(Some(std::str::from_utf8(&back).expect("text"))).expect("a course")
+        };
+        let waits = state(&text("STUDYING"));
+        assert!(waits.state == course::CourseState::Paused && waits.title == "Made up");
+        assert_eq!(state(&text("DONE")).state, course::CourseState::Done);
+        for name in [path, "ai/MEMORY.md", "duel/replays/r.json"] {
+            assert_eq!(&*as_put_back(name, b"not a course"), b"not a course", "{name}");
+        }
+        assert_eq!(&*as_put_back("ai/other.json", text("STUDYING").as_bytes()), text("STUDYING").as_bytes());
     }
 
     #[test]

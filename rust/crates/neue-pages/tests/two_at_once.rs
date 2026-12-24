@@ -46,7 +46,7 @@ fn the_help_asked_for_over_the_help_is_one_help() {
     key(&mut h, "f1", false);
     assert!(h.app.dialog_open());
     key(&mut h, "k", true);
-    h.dispatch(Input::Typed("keyboard short"));
+    h.typed("keyboard short");
     key(&mut h, "enter", false);
     key(&mut h, "escape", false);
     assert!(!h.app.dialog_open(), "a second help was under the first");
@@ -142,7 +142,8 @@ fn the_note_of_gestures_leaves_the_builder_under_a_finger() {
         for name in ["card:pool:0", "card:main:2", "card:main:30", "field:search"] {
             let at = h.middle(name);
             let over = h.page.pressed(at.0, at.1).map(|(press, _)| press.name.clone());
-            assert_eq!(over, None, "{form:?}: the note is over {name}");
+            // The search is something to press itself.
+            assert_eq!(over.filter(|over| over != name), None, "{form:?}: the note is over {name}");
         }
     }
 }

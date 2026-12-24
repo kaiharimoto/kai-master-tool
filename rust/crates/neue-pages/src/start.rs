@@ -20,9 +20,10 @@ use skia_safe::textlayout::TextAlign;
 use crate::desk::Input;
 use crate::legality;
 use crate::menus::Ask;
+use crate::pages::SyncStep;
 use crate::parts::{self, Writing, Wrote};
 use crate::rules;
-use crate::shell::{After, App, Dialog, PageId, Stands};
+use crate::shell::{After, App, Dialog, Field, PageId, Stands};
 
 /// What it is told apart by among the dialogs; it is never drawn.
 const TITLE: &str = "Setup";
@@ -41,10 +42,8 @@ const PLAY: &str = "start:play:";
 
 /// How wide a window is that lists the steps beside the one in hand, in dp.
 const WIDE: f32 = 840.0;
-/// Where a card's foil is as Kotlin's app has it, and why one of them cannot be chosen here.
+/// A card's foils (`Foils.all`), as each is kept and as it is called.
 const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"), ("off", "Off")];
-const CLASSIC: usize = 1;
-const NOT_HERE: &str = "Not in this version yet";
 /// Said in the place of the choice of a step whose part is not here.
 const ABSENT: &str = "Not in this version yet. The app you have now has it.";
 
@@ -52,6 +51,7 @@ const ABSENT: &str = "Not in this version yet. The app you have now has it.";
 fn arrived(step: StartStep) -> Option<&'static str> {
     match step {
         StartStep::Look | StartStep::Play | StartStep::Decks => Some("0.0.0"),
+        StartStep::Sync => Some("0.4.0"),
         _ => None,
     }
 }
@@ -108,7 +108,7 @@ pub fn show(app: &mut App, steps: Vec<StartStep>, at: usize) {
     app.scrolls.remove(BODY);
     let cap = app.settings().genesys_cap.to_string();
     let at = at.min(steps.len() - 1);
-    app.open_dialog(Setup { steps, at, fresh, past: false, cap, writing: None });
+    app.open_dialog(Setup { steps, at, fresh, past: false, cap, writing: None, sync: SyncStep::default() });
 }
 
 /// Whether it is up.
@@ -136,6 +136,8 @@ struct Setup {
     /// The Genesys cap as it is typed.
     cap: String,
     writing: Option<Writing>,
+    /// What is written in Device sync's settings.
+    sync: SyncStep,
 }
 
 /// A step's words in the list beside it, and over it.
@@ -165,6 +167,7 @@ impl Setup {
     /// setup is over.
     fn next(&mut self, app: &mut App) -> After {
         self.writing = None;
+        self.sync = SyncStep::default();
         let step = self.step();
         if here(step) && !app.settings().start.done.iter().any(|done| done == step.id()) {
             app.update_settings(|s| s.start.done.push(step.id().to_string()));
@@ -187,7 +190,9 @@ impl Setup {
 
     /// The cap's field, once the keys did something to it.
     fn took(&mut self, app: &mut App, input: &Input<'_>) -> bool {
-        let Some(writing) = &mut self.writing else { return false };
+        let Some(writing) = &mut self.writing else {
+            return self.step() == StartStep::Sync && self.sync.takes(app, input);
+        };
         match writing.takes(input) {
             Wrote::Nothing => return false,
             Wrote::Moved => {}
@@ -233,10 +238,10 @@ impl Sheet<'_> {
     }
 
     /// One of several words under what they are for (`Labelled` over `Choice.row`), each called `prefix` and its place.
-    fn choice(&self, label: &str, prefix: &str, words: &[&str], chosen: Option<usize>, never: Option<usize>) -> Node {
+    fn choice(&self, label: &str, prefix: &str, words: &[&str], chosen: Option<usize>) -> Node {
         let one = |(at, word): (usize, &&str)| {
             let on = chosen == Some(at);
-            let press = Press::new(format!("{prefix}{at}")).unless(never == Some(at), Some(NOT_HERE));
+            let press = Press::new(format!("{prefix}{at}"));
             self.kit.chosen_word(word, on, on).pressing(press)
         };
         let row = Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect());
@@ -351,6 +356,8 @@ impl Sheet<'_> {
                     ],
                 )
             }
+            // As wide as the step's own column.
+            StartStep::Sync => self.setup.sync.draw(self.kit, self.app, self.px(600.0)),
             step => {
                 let mut said = self.told(step);
                 // As tall as the choice it stands for.
@@ -368,8 +375,8 @@ impl Sheet<'_> {
             16.0,
             vec![
                 self.ink("Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room."),
-                self.choice("Theme", THEME, &["Paper", "Ink"], Some(theme), None),
-                self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil, Some(CLASSIC)),
+                self.choice("Theme", THEME, &["Paper", "Ink"], Some(theme)),
+                self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil),
                 self.quiet("The foil is the light on a card's face; it follows the pointer, or the tilt of a phone."),
             ],
         )
@@ -391,7 +398,7 @@ impl Sheet<'_> {
             self.ink(
                 "The deck is checked against it as you build: which cards are out, and how many of each you may play.",
             ),
-            self.choice("Play", PLAY, &PlayChoice::ENTRIES.map(PlayChoice::label), chosen, None),
+            self.choice("Play", PLAY, &PlayChoice::ENTRIES.map(PlayChoice::label), chosen),
             self.quiet(words),
         ];
         if play == PlayChoice::Genesys {
@@ -419,11 +426,7 @@ impl Sheet<'_> {
     fn told(&self, step: StartStep) -> Vec<Node> {
         let name = &self.app.settings().ai.name;
         let words: Vec<String> = match step {
-            StartStep::Look | StartStep::Play | StartStep::Decks => Vec::new(),
-            StartStep::Sync => vec![format!(
-                "Decks, webs, Prep, settings, {name}'s notes and your own pictures on every device, through a place you \
-                 already have."
-            )],
+            StartStep::Look | StartStep::Play | StartStep::Decks | StartStep::Sync => Vec::new(),
             StartStep::Ai => vec![
                 "An assistant in the app that can do what you can: build and tune decks, read the latest tournament \
                  results, plan your siding, write a guide to your deck. It thinks with a model you connect: your Claude \
@@ -488,6 +491,9 @@ impl Dialog for Setup {
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         self.writing = None;
+        if self.step() == StartStep::Sync && self.sync.chose(app, name) {
+            return After::Stays;
+        }
         if let Some(theme) = at(name, THEME) {
             let theme = if theme == 0 { NeueTheme::Paper } else { NeueTheme::Ink };
             if app.settings().theme != theme {
@@ -507,7 +513,10 @@ impl Dialog for Setup {
                     self.over(app);
                     return After::Closes;
                 }
-                BACK => self.at = self.at.saturating_sub(1),
+                BACK => {
+                    self.sync = SyncStep::default();
+                    self.at = self.at.saturating_sub(1);
+                }
                 SKIP | NEXT => return self.next(app),
                 PAST => {
                     self.past = true;
@@ -538,7 +547,11 @@ impl Dialog for Setup {
         self.took(app, &Input::Query(words))
     }
 
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change) || self.sync.edits(change)
+    }
+
     fn field(&self) -> Option<&str> {
-        self.writing.as_ref().map(|writing| writing.field.text())
+        self.writing.as_ref().map(|writing| writing.field.text()).or_else(|| self.sync.field())
     }
 }

@@ -123,7 +123,10 @@ object FxAsks {
     fun encode(doc: FxAsked): String = json.encodeToString(FxAsked.serializer(), doc)
 
     /** The asked list as stored; an unreadable or missing one reads as empty, a newer version's for what this build knows. */
-    fun decode(text: String?): FxAsked = text?.let { runCatching { json.decodeFromString(FxAsked.serializer(), it) }.getOrNull() } ?: FxAsked()
+    fun decode(text: String?): FxAsked = text?.let(::read) ?: FxAsked()
+
+    /** What [text] says, or null when this version cannot read it: never to be written over as if it held nothing (B430). */
+    fun read(text: String): FxAsked? = runCatching { json.decodeFromString(FxAsked.serializer(), text) }.getOrNull()
 
     /** Whether [card] (canonical) is on the list. */
     fun asked(doc: FxAsked, card: Int): Boolean = doc.of(card) != null

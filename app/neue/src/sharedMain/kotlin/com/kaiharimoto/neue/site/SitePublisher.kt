@@ -23,7 +23,9 @@ import com.kaiharimoto.neue.ai.guideHtmlDeck
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.FileToChange
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.UnreadableFile
 import com.kaiharimoto.neue.res.Res
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
@@ -47,7 +49,18 @@ import java.io.File
 class SitePublisher(private val h: NeueHolders) {
     private val file = File(Platform.dataDir, SitePublish.STATE)
 
-    var state by mutableStateOf(SitePublish.read(runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()))
+    /** What is kept, or null while it is there and cannot be read: what is up is not known then, and never written over (B430). */
+    private fun kept(): SiteState? = try {
+        SitePublish.read(FileToChange.read(file, SitePublish.STATE, { it }, tries = 1))
+    } catch (e: UnreadableFile) {
+        null
+    }
+
+    /** Whether what is kept could not be read yet, so that nothing is known of what is up. */
+    var unread by mutableStateOf(false)
+        private set
+
+    var state by mutableStateOf(kept() ?: SiteState().also { unread = true })
         private set
 
     var hasToken by mutableStateOf(SecretStore.get(SitePublish.TOKEN) != null)
@@ -66,12 +79,27 @@ class SitePublisher(private val h: NeueHolders) {
 
     private val scope = Background.scope("the site", Dispatchers.Main)
 
+    /** What the site is reached by; a test puts its own. */
+    internal var client: () -> HttpClient = { HttpClientFactory.create() }
+
+    /** The decks deleted since the app opened: a guide of one never stays up, one on its way up when it was deleted too. */
+    private val gone = mutableSetOf<String>()
+
     /** Why nothing can be published yet, in words, or null when the site is set up. */
     val problem: String?
-        get() = SitePublish.repoProblem(state.repo) ?: SitePublish.branchProblem(state.branch)
+        get() = if (unread) UNREAD else SitePublish.repoProblem(state.repo) ?: SitePublish.branchProblem(state.branch)
             ?: if (!hasToken) "Save a token for the repository first (Settings › Your site)." else null
 
     val ready: Boolean get() = problem == null
+
+    /** Whether what is kept is known, asked again when it was not; [said] says so when it still is not. */
+    private fun known(): Boolean {
+        if (!unread) return true
+        val s = kept() ?: run { said = UNREAD; return false }
+        state = s
+        unread = false
+        return true
+    }
 
     private fun save(s: SiteState) {
         state = s
@@ -84,6 +112,10 @@ class SitePublisher(private val h: NeueHolders) {
     fun setRepo(typed: String, branch: String) {
         val repo = SitePublish.repoOf(typed)
         val b = branch.trim().ifBlank { "main" }
+        if (!known()) {
+            h.neue.note = Note(UNREAD, lastsMs = 10_000)
+            return
+        }
         if (repo == state.repo && b == state.branch) return
         save(if (repo == state.repo) state.copy(branch = b) else SiteState(repo = repo, branch = b))
     }
@@ -107,6 +139,7 @@ class SitePublisher(private val h: NeueHolders) {
 
     /** Reads the repository's copies of the files Publish writes, and names those this app did not write. */
     suspend fun checkForeign() {
+        known()
         foreign = null
         foreignProblem = null
         if (problem != null) {
@@ -120,7 +153,7 @@ class SitePublisher(private val h: NeueHolders) {
         val markHash = Sha256.hex(mark.joinToString("\n") { (name, bytes) -> name + " " + Sha256.hex(bytes) })
         val names = listOf(SitePublish.PAGE) + if (markHash != s.assetsHash) SiteHead.ASSETS else emptyList()
         val ours = mark.associate { (name, bytes) -> name to blobSha(bytes) }
-        val http: HttpClient = HttpClientFactory.create()
+        val http = client()
         try {
             val there = names.associateWith { name ->
                 val r = http.get(SitePublish.contentsUrl(s.repo, name, s.branch)) { SitePublish.headers(token).forEach { (k, v) -> header(k, v) } }
@@ -171,12 +204,24 @@ class SitePublisher(private val h: NeueHolders) {
 
     /** Reads again whether the guide that is up has changed since: Settings calls it as it opens. */
     suspend fun refresh() {
+        if (unread && known() && working == null) downIfGone()
         val s = state
+        orphan = s.deck.isNotBlank() && h.deps.deckRepository.byId(s.deck) == null
         behind = s.deck.isNotBlank() && SitePublish.behind(s, book(s.deck)?.updatedAt ?: 0)
     }
 
     /** The person's yes: [deckId]'s guide goes up as it is now, in place of whatever was there. */
-    fun publish(deckId: String) = run("Publishing…") { publishNow(deckId) }
+    fun publish(deckId: String) {
+        if (working != null) return
+        if (!known()) {
+            h.neue.note = Note(UNREAD, lastsMs = 10_000)
+            return
+        }
+        // A deck that came back (from a backup, or another device) goes up as any other: this click is the later word.
+        gone -= deckId
+        goneElsewhere -= deckId
+        run("Publishing…") { publishNow(deckId) }
+    }
 
     /** The person's Take down: the placeholder goes back up. */
     fun takeDown() = run("Taking it down…") { takeDownNow() }
@@ -186,11 +231,67 @@ class SitePublisher(private val h: NeueHolders) {
      * longer reach it to take it down.
      */
     fun forgetDeck(id: String) {
-        if (state.deck != id) return
-        if (ready) takeDown() else save(state.copy(deck = "", title = ""))
+        gone += id
+        known()
+        if (asking == id) asking = null
+        // Whatever is under way is let finish: it may be this very guide going up.
+        if (working == null) downIfGone()
     }
 
-    private fun run(what: String, body: suspend () -> String) {
+    /** Whether the guide that is up is of a deck this device no longer has. Read by [refresh]. */
+    var orphan by mutableStateOf(false)
+        private set
+
+    /** The decks another device deleted, as sync brought it: said once, since [orphan] says it in Settings from then on. */
+    private val goneElsewhere = mutableSetOf<String>()
+
+    /**
+     * The deck [id] was deleted on another device, and that arrived here (B678). What is up stays up: nobody at this device
+     * asked for it to come down. The person is told, with where to take it down.
+     */
+    fun deletedElsewhere(id: String) {
+        goneElsewhere += id
+        known()
+        if (asking == id) asking = null
+        if (working == null) tellOrphan()
+    }
+
+    private fun tellOrphan() {
+        val id = state.deck
+        if (id.isBlank() || !goneElsewhere.remove(id)) return
+        orphan = true
+        val words = "“${state.title}” is still up on your site, though its deck was deleted on another device. Take it down in Settings › Your site if you want it gone."
+        said = words
+        h.neue.note = Note(words, lastsMs = 12_000)
+    }
+
+    /**
+     * The guide that is up taken down when its deck is gone. Where it cannot be (no token, no network), the person is told, and
+     * Settings › Your site keeps its Take down: what is still up is never forgotten (B426).
+     */
+    private fun downIfGone() {
+        val deck = state.deck
+        if (deck.isBlank() || deck !in gone) return
+        scope.launch {
+            // One that came back since, from a backup or another device, keeps its guide.
+            if (h.deps.deckRepository.byId(deck) != null) gone -= deck
+            else if (working == null && state.deck == deck) takeDownGone()
+        }
+    }
+
+    private fun takeDownGone() {
+        val title = state.title
+        val stillUp = "“$title” is still up on your site, though its deck is gone. Take it down in Settings › Your site."
+        problem?.let {
+            said = "$stillUp $it"
+            h.neue.note = Note("$stillUp $it", lastsMs = 12_000)
+            return
+        }
+        run("Taking it down…", failed = stillUp) { takeDownNow() }
+    }
+
+    /** [failed] is said first when, once it is over, the guide of a deck that is gone is still up. */
+    private fun run(what: String, failed: String? = null, body: suspend () -> String) {
         if (working != null) return
         working = what
         scope.launch {
@@ -204,9 +305,13 @@ class SitePublisher(private val h: NeueHolders) {
             } finally {
                 working = null
             }
-            said = words
-            h.neue.note = Note(words)
+            val out = if (failed != null && state.deck in gone) "$failed $words" else words
+            said = out
+            h.neue.note = Note(out, lastsMs = if (out == words) 6_000 else 12_000)
             refresh()
+            // Deleted while its guide went up; one that would not come down is not tried again by itself.
+            if (failed == null) downIfGone()
+            if (working == null) tellOrphan()
         }
     }
 
@@ -233,9 +338,18 @@ class SitePublisher(private val h: NeueHolders) {
             save(state.copy(bookAt = book.updatedAt))
             return "Already up to date at ${SitePublish.shownAt(state)}."
         }
-        upload(page.encodeToByteArray(), SitePublish.message(title))?.let { return it }
-        putMark()?.let { return it }
-        save(state.copy(deck = deckId, title = title, publishedAt = now, bookAt = book.updatedAt, pageHash = hash))
+        // Written down as it is sent, no sooner: an answer that is lost, or an error after the page was taken, leaves a guide that
+        // may be up, and what may be up must be there to be taken down. A plain refusal means nothing changed, and so does a
+        // network that was not there to ask: what was up still is, and is still the one named.
+        val was = state
+        upload(page.encodeToByteArray(), SitePublish.message(title)) {
+            save(state.copy(deck = deckId, title = title, pageHash = ""))
+        }?.let { refused ->
+            save(state.copy(deck = was.deck, title = was.title, pageHash = was.pageHash))
+            return refused
+        }
+        save(state.copy(publishedAt = now, bookAt = book.updatedAt, pageHash = hash))
+        putMark()?.let { return "“$title” is up at ${SitePublish.shownAt(state)}, but its icon is not: $it" }
         DiagnosticLog.event("the site: a guide published (${page.length / 1024} KB)")
         return "Published “$title” at ${SitePublish.shownAt(state)}. It shows there in a minute or two."
     }
@@ -244,8 +358,8 @@ class SitePublisher(private val h: NeueHolders) {
         // The placeholder wears the mark too, so the address keeps its icon while no guide is up.
         val page = SiteHead.into(SitePublish.PLACEHOLDER, "Guide", SiteHead.description("Guide", ""), state.address)
         upload(page.encodeToByteArray(), SitePublish.TAKE_DOWN)?.let { return it }
-        putMark()?.let { return it }
         save(state.copy(deck = "", title = "", publishedAt = System.currentTimeMillis(), bookAt = 0, pageHash = Sha256.hex(page)))
+        putMark()?.let { return "The guide is taken down at ${SitePublish.shownAt(state)}, but the icon could not be written: $it" }
         return "Taken down: ${SitePublish.shownAt(state)} shows the placeholder in a minute or two. The icon files stay, so the address keeps its icon."
     }
 
@@ -267,7 +381,7 @@ class SitePublisher(private val h: NeueHolders) {
         if (state.address.isNotBlank() || problem != null) return
         val token = SecretStore.get(SitePublish.TOKEN) ?: return
         val s = state
-        val http: HttpClient = HttpClientFactory.create()
+        val http = client()
         try {
             val cname = http.get(SitePublish.contentsUrl(s.repo, "CNAME", s.branch)) { SitePublish.headers(token).forEach { (k, v) -> header(k, v) } }
             if (cname.status.value == 200) {
@@ -280,12 +394,15 @@ class SitePublisher(private val h: NeueHolders) {
         }
     }
 
-    /** Writes [page] to the repository's [path] (`index.html`), over the one there; the problem in words, or null. */
-    private suspend fun upload(page: ByteArray, message: String, path: String = SitePublish.PAGE): String? {
+    /**
+     * Writes [page] to the repository's [path] (`index.html`), over the one there; the problem in words, or null. [sending] is
+     * told as the file goes out: from then on it may be there, whatever the answer.
+     */
+    private suspend fun upload(page: ByteArray, message: String, path: String = SitePublish.PAGE, sending: () -> Unit = {}): String? {
         problem?.let { return it }
         val token = SecretStore.get(SitePublish.TOKEN) ?: return "Save a token first (Settings › Your site)."
         val s = state
-        val http: HttpClient = HttpClientFactory.create()
+        val http = client()
         try {
             fun HttpRequestBuilder.signed() = SitePublish.headers(token).forEach { (k, v) -> header(k, v) }
             val there = http.get(SitePublish.contentsUrl(s.repo, path, s.branch)) { signed() }
@@ -295,11 +412,17 @@ class SitePublisher(private val h: NeueHolders) {
                 else -> return SitePublish.failure(there.status.value, there.bodyAsText(), s)
             }
             val body = SitePublish.putBody(message, page, s.branch, sha).toString()
+            sending()
             val put = http.put(SitePublish.contentsUrl(s.repo, path)) {
                 signed()
                 setBody(TextContent(body, ContentType.Application.Json))
             }
-            if (put.status.value !in 200..201) return SitePublish.failure(put.status.value, put.bodyAsText(), s)
+            if (put.status.value !in 200..201) {
+                val why = SitePublish.failure(put.status.value, put.bodyAsText(), s)
+                // The server's own trouble says nothing of whether the file was taken; a refusal does.
+                if (put.status.value >= 500) throw java.io.IOException(why)
+                return why
+            }
             // What was written, by git's own hash of it: a later file there with another is someone else's (Publish names it).
             save(state.copy(written = state.written + (path to blobSha(page))))
             // The site's own address, once: its CNAME, so the person is told where to look.
@@ -315,6 +438,8 @@ class SitePublisher(private val h: NeueHolders) {
         }
     }
 }
+
+private const val UNREAD = "What is kept of your site is there but could not be read just now, so nothing was changed. Try again in a moment."
 
 /** Git's blob hash of [bytes] (`git hash-object`): what GitHub calls a file's `sha`, so a file there can be told for the app's. */
 internal fun blobSha(bytes: ByteArray): String {

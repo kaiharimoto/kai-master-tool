@@ -16,12 +16,14 @@ import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.advisor.Advisor
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.wire.AnthropicModels
+import com.kaiharimoto.mastertool.core.ai.wire.FallbackBlocks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import com.anthropic.models.beta.messages.MessageCreateParams as BetaParams
@@ -63,7 +65,9 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
         }
         val message = accumulator.message()
         val parts = mutableListOf<Part>()
-        message.content().forEach { block ->
+        val content = message.content().map { b -> goingBack(b) { b.toParam() } }
+        val tookOver = FallbackBlocks.last(content)
+        message.content().forEachIndexed { at, block ->
             block.text().ifPresent { parts += Part.Text(it.text()) }
             val server = block.serverToolUse().orElse(null)
             if (server != null) {
@@ -77,13 +81,14 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
                     emit(BackendEvent.ToolSeen(name, if (what != null) "“$what”" else ""))
                 }
             }
-            block.toolUse().ifPresent { use ->
+            // What another model took over from is not run.
+            if (at > tookOver) block.toolUse().ifPresent { use ->
                 val input = runCatching { json.parseToJsonElement(text(use._input())) as? JsonObject }.getOrNull()
                 parts += Part.ToolUse(use.id(), use.name(), input ?: JsonObject(emptyMap()))
             }
         }
         // The whole content as it came, the advisor's blocks too (encrypted ones replayed as they are): this wire's own.
-        parts += Part.Opaque(Advisor.PROVIDER, text(message.content().map { it.toParam() }))
+        parts += Part.Opaque(Advisor.PROVIDER, JsonArray(FallbackBlocks.sentBack(content.filter { it.isNotEmpty() })).toString())
         val reason = message.stopReason().map { it.asString() }.orElse("end_turn")
         if (reason == "model_context_window_exceeded" && parts.none { it is Part.Text || it is Part.ToolUse }) {
             emit(BackendEvent.Failed("The conversation is over the model's context window."))
@@ -91,7 +96,7 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
         }
         val stop = stopOf(reason)
         if (stop == StopReason.REFUSAL && parts.none { it is Part.Text }) parts.add(0, Part.Text("I can't help with that one."))
-        emit(BackendEvent.Finished(stop, ChatTurn(Role.ASSISTANT, parts, now()), usageOf(model, message.usage()), served = runCatching { message.model().asString() }.getOrDefault("")))
+        emit(BackendEvent.Finished(stop, ChatTurn(Role.ASSISTANT, parts, now()), usageOf(model, message.usage()), served = FallbackBlocks.servedBy(content) ?: runCatching { message.model().asString() }.getOrDefault("")))
     } catch (c: kotlinx.coroutines.CancellationException) {
         throw c
     } catch (t: Throwable) {
@@ -119,7 +124,7 @@ internal fun AnthropicBackend.advisorParams(request: TurnRequest, model: String,
         .body(sdk(body.toString(), BetaParams.Body::class.java))
         .addBeta(Advisor.BETA)
         .additionalBodyProperties(plain._additionalBodyProperties())
-    if (AnthropicModels.fallbacks(model)) b.addBeta(AnthropicModels.FALLBACK_BETA)
+    if (fallbackBeta(model, request.history)) b.addBeta(AnthropicModels.FALLBACK_BETA)
     return b.build()
 }
 

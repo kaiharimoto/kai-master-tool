@@ -184,22 +184,29 @@ object DuelCommand {
         val parts = mutableListOf<Parsed.Actions>()
         // What the seat knew as it typed the line (1.0.87, the red team): a later move is read on the table the earlier
         // ones leave, where a card sent from their hand to the GY, a flipped set card or a drawn card is in view — so a
-        // later move may touch only cards the seat could see at the start (or its own Deck or Extra Deck, until a
-        // shuffle or a draw earlier in the line moves them), and a later move that cannot be read says nothing about why.
+        // later move may touch only cards the seat could see at the start, or named by name since, or that still lie unseen
+        // in its own Deck; and a later move that cannot be read says nothing about why.
         val start = s
         var rolled = false
-        fun known(uid: Int): Boolean {
-            if (uid !in start.cards) return true // a token made earlier in the line
-            if (DuelSight.sees(start, uid, seat)) return true
-            val c = start.cards.getValue(uid)
-            val p = start.placeOf(uid)
-            return !rolled && c.owner == seat && p is Place.Pile && (p.kind == PileKind.DECK || p.kind == PileKind.EXTRA)
-        }
+        // A card taken from the seat's own Deck by its place: from here on the Deck's cards have no names, or which of them
+        // is gone would tell what it was.
+        var blind = false
+        val named = mutableSetOf<Int>()
+        fun inOwnDeck(at: DuelState, uid: Int): Boolean = start.cards[uid]?.owner == seat && (at.placeOf(uid) as? Place.Pile)?.kind == PileKind.DECK
+        fun seen(uid: Int): Boolean = uid !in start.cards || uid in named || DuelSight.sees(start, uid, seat)
+        fun known(uid: Int): Boolean = seen(uid) || (!rolled && inOwnDeck(state, uid) && !DuelSight.sees(state, uid, seat))
+        // The table as the seat may read it: a card it could not know keeps its place and loses its name.
+        fun readable(): DuelState = state.copy(cards = state.cards.mapValues { (uid, c) ->
+            if (seen(uid) || (!blind && !rolled && inOwnDeck(state, uid))) c else c.copy(code = NOBODY)
+        })
         fun ahead(i: Int, l: String) = Parsed.Problem("Move ${i + 1} (“$l”) depends on the moves before it: make those first, then type it.")
         lines.forEachIndexed { i, l ->
-            when (val p = Reader(state, seat, catalog, secret, anyCopy).single(l)) {
+            when (val p = Reader(if (i == 0) state else readable(), seat, catalog, secret, anyCopy).single(l)) {
                 is Parsed.Actions -> {
-                    if (i > 0 && touchedBy(p.actions).any { !known(it) }) return ahead(i, l)
+                    val touched = touchedBy(p.actions)
+                    if (i > 0 && touched.any { !known(it) }) return ahead(i, l)
+                    named += p.named
+                    if (touched.any { !seen(it) }) blind = true
                     val (next, why) = DuelRules.applyAll(state, p.actions, seat)
                     if (next == null) return if (i == 0) Parsed.Problem("Move 1 (“$l”): $why") else ahead(i, l)
                     parts += p
@@ -212,6 +219,9 @@ object DuelCommand {
         }
         return Parsed.Many(parts, lines)
     }
+
+    /** The passcode of a card whose name a line may not read: no card has it. */
+    private const val NOBODY = 0
 
     /** Every card [actions] name. */
     fun touchedBy(actions: List<DuelAction>): Set<Int> = buildSet {

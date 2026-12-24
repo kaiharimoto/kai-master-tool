@@ -115,14 +115,14 @@ pub(super) fn view(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], widt
                  to work on first. Shares are of the room as you set them; a share taken from top cuts over-counts strong \
                  decks.";
     lines.push(kit.words(words, false, true));
-    Node::column(kit.px(14.0), Bias::START, lines)
-        .with(Modifier::Padding(0, 0, 0, kit.px(24.0)))
-        .outside(vec![
-            Modifier::Padding(gutter, 0, gutter, 0),
-            Modifier::Width(width),
-            Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(SCROLL)),
-        ])
-        .named(SCROLL)
+    let lines = Node::column(kit.px(14.0), Bias::START, lines).with(Modifier::Padding(0, 0, 0, kit.px(24.0)));
+    let place = vec![Modifier::Padding(gutter, 0, gutter, 0), Modifier::Width(width)];
+    if sheet.phone {
+        // In the page, which scrolls.
+        return lines.outside(place);
+    }
+    let scrolls = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(SCROLL));
+    lines.outside(place.into_iter().chain([scrolls]).collect()).named(SCROLL)
 }
 
 /// The field in numbers (`FieldStrip`): each deck's share of the room, the person's in medium.
@@ -145,7 +145,7 @@ fn room(sheet: &Sheet<'_>, web: &DeckWeb, other: i32) -> Option<Node> {
         return None;
     }
     let shares = Node::flow(kit.px(tokens().grid.gutter as f32), Along::Start, 0, parts);
-    Some(Node::column(0, Bias::START, vec![kit.label("The room", false), shares]))
+    Some(Node::column(0, Bias::START, vec![kit.section("The room"), shares]))
 }
 
 /// The match win against the whole of the field, the cut, and what to practise next.
@@ -172,7 +172,7 @@ fn interrupts(sheet: &Sheet<'_>) -> Node {
     let words = |words: &str, quiet: bool| kit.words(words, false, quiet);
     let field = app.held::<Field>();
     let read = field.and_then(Field::read);
-    let mut lines = vec![kit.label("What the field interrupts with", false)];
+    let mut lines = vec![kit.section("What the field interrupts with")];
     if let (Some(read), Some(field)) = (read, field) {
         let o = &read.profile.field;
         lines.push(words(

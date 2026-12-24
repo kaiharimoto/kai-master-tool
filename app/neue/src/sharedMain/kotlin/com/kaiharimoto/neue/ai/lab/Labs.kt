@@ -555,7 +555,7 @@ class Labs(
             return@withContext "The deck changed since this trial: its numbers were worked out on the old list. A new trial on the deck as it is writes one you can keep."
         }
         val path = GuideBook.path(plan.deckId)
-        val text = ai.files.read(path)
+        val text = runCatching { ai.files.readToChange(path) }.getOrElse { return@withContext it.message }
         val real = if (text == null) GuideBook(stored.name) else GuideBook.read(text)
             ?: return@withContext "Your guide book cannot be read by this version: nothing is written over it."
         val had = real.chapters.firstOrNull { it.written && it.title.equals(chapter.title, ignoreCase = true) }
@@ -577,7 +577,7 @@ class Labs(
             mapOf("action" to JsonPrimitive("write_chapter"), "chapter" to body) +
                 (had?.let { mapOf("base" to JsonPrimitive(GuidePages.stamp(it))) } ?: emptyMap()),
         )
-        val result = ReaderGuideTool.run(real, input, ctx, { proofs.sources }, { proofs.calculated })
+        val result = ReaderGuideTool.run(real, input, ctx, { proofs.sources }, { proofs.calculated }, { proofs.heard })
         if (!result.ok) return@withContext result.message
         val now = result.book.chapters.firstOrNull { it.title.equals(chapter.title, ignoreCase = true) && it.written }
             ?: return@withContext "The chapter did not land in the book: nothing is written."

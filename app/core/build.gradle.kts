@@ -38,6 +38,17 @@ val cloudKeys = tasks.register("generateCloudKeys") {
     }
 }
 
+// The Rust rewrite's parity lanes `anthropic-request` and `anthropic-stream` (docs/rust/R0.md) ask Neue's own Anthropic
+// backend what it sends and how it reads a stream, and only :neue has it, which needs Google's Maven. These two files
+// lean on :core and the official library alone, so jvmTest compiles them as they stand: the same source, never a copy
+// kept in the repository.
+val anthropicWire = tasks.register<Sync>("anthropicWireForParity") {
+    from(rootProject.layout.projectDirectory.dir("neue/src/sharedMain/kotlin")) {
+        include("com/kaiharimoto/neue/ai/AnthropicBackend.kt", "com/kaiharimoto/neue/ai/AnthropicAdvisor.kt")
+    }
+    into(layout.buildDirectory.dir("generated/anthropicwire/kotlin"))
+}
+
 kotlin {
     // Deliberately no androidTarget(). Nothing here touches an Android API, and
     // Kotlin's jvm -> androidJvm compatibility rule lets the Android app consume
@@ -92,8 +103,12 @@ kotlin {
 
         // HTTP engines and SQL drivers are chosen by each application, not here,
         // so a JDBC driver never ends up inside the APK.
+        jvmTest {
+            kotlin.srcDir(anthropicWire)
+        }
         jvmTest.dependencies {
             implementation(libs.sqldelight.driver.jvm)
+            implementation(libs.anthropic.java)
         }
     }
 }
@@ -110,6 +125,12 @@ sqldelight {
             // advantage of running in the :core test job on every push.
         }
     }
+}
+
+// The parity suite answers for every lane of the Rust rewrite in the same process as the rest. In Gradle's own 512 MB it
+// ran the heap out on CI (2026-12), and what failed was an app of the World's that had asked for almost nothing.
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "2048m"
 }
 
 // WindowsScriptsExportTest writes this build's Windows scripts to build/windows-scripts for build-app.yml's "Windows

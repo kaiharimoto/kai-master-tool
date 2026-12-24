@@ -20,16 +20,21 @@
 //! - [`seed`]: the made-up studio scene put into the preview's own store, for a window with no network.
 //! - [`system`]: a desk's file dialogs and its clipboard, asked for as a page asks for them.
 
+pub mod awake;
 pub mod builder;
 pub mod companion;
 pub mod crash;
+pub mod crash_report;
 pub mod crash_screen;
 pub mod frames;
 pub mod fullscreen;
+pub mod guard;
+pub mod health;
 pub mod kept;
 pub mod log;
 pub mod panics;
 pub mod pool;
+pub mod reader;
 pub mod seed;
 pub mod system;
 
@@ -44,16 +49,20 @@ use neue_core::stored::generated::WindowBounds;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
+use neue_kit::reader::Does;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::companion::{Ask, Companion, page as companion_page};
 use neue_pages::cursor;
-use neue_pages::desk::{Button, Input, Outcome};
+use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
-use neue_pages::shell::{App, Drawn, Shell};
-use neue_pages::{backups, prep, updates};
+use neue_pages::phone_preview::{self, Viewport};
+use neue_pages::present::holder::Presentations;
+use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
+use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, webs, world};
+use neue_store::prefs::{self, SaveError};
 use skia_safe::{Canvas, Image};
 
 use crate::builder::Loaded;
@@ -64,6 +73,10 @@ pub const AUTO_SAVE: Duration = Duration::from_millis(1_500);
 
 /// A changed setting is kept this long after the last change (`NeueState.update`'s 400 ms), so a wheel turning writes once.
 pub const KEEP_SETTINGS: Duration = Duration::from_millis(400);
+
+/// How long after a write that failed it is tried again: a disk that was full or a database another program held may be
+/// free by then, and a person who has stopped typing never makes the edit that would try it.
+pub const TRY_AGAIN: Duration = Duration::from_secs(10);
 
 /// Where a window asks for the pictures of the cards it draws.
 pub trait Pictures {
@@ -81,8 +94,8 @@ pub trait Pictures {
 /// its system's are ([`Host::keep_matches`]); the desk's is the wall's twice, as Kotlin's desktop has it.
 pub type Clocks = Box<dyn Fn() -> RoundInstant>;
 
-/// The wall's clock twice over (`CompanionPlatform.jvm.kt`).
-fn wall() -> RoundInstant {
+/// The wall's clock twice over (`CompanionPlatform.jvm.kt`): a desk's.
+pub fn wall() -> RoundInstant {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     let now = since.map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX));
     RoundInstant { elapsed: now, wall: now }
@@ -97,6 +110,11 @@ pub struct Window {
     pub height: u32,
     /// Pixels a dp.
     pub density: f32,
+}
+
+/// Milliseconds on the hands' clock as the ground counts them.
+fn nanos(ms: i64) -> i64 {
+    ms.saturating_mul(1_000_000)
 }
 
 /// The page as last laid out, for drawing and for finding what the pointer is over.
@@ -119,6 +137,27 @@ impl Laid {
     }
 }
 
+/// The window that is not the one being drawn or pressed now: the phone's preview, or the main one while the preview is.
+struct Other {
+    /// What the preview is of.
+    view: Viewport,
+    own: phone_preview::Beside,
+    shell: Shell,
+    window: Option<Window>,
+    laid: Option<Laid>,
+    ground: WindowGround,
+    /// Whether a screen reader listens to it, and was told of its page as it stands.
+    heard: (bool, bool),
+    redraw: bool,
+    /// Whether nobody can see it: one may be covered while the other is looked at.
+    hidden: bool,
+    companion: Option<Companion>,
+    pressed: Option<String>,
+    shown: Option<i64>,
+    /// The pictures its cards wait for.
+    wanted: Vec<(i32, String)>,
+}
+
 /// The app hosted: its state, its pictures and its hands, the page as last laid out, and when the deck is next
 /// saved.
 #[allow(clippy::struct_excessive_bools)] // Facts of the window and what stands on it, each read alone.
@@ -134,6 +173,11 @@ pub struct Host {
     window: Option<Window>,
     /// The page as last laid out; none once something changed.
     laid: Option<Laid>,
+    /// Whether a screen reader listens, and whether what it was last told is still so.
+    read: bool,
+    heard_whole: bool,
+    /// Whether nothing is to move ([`Host::keep_still`]).
+    still: bool,
     /// What the window stands on.
     ground: WindowGround,
     /// When a changed deck is next saved.
@@ -142,8 +186,13 @@ pub struct Host {
     keep_at: Option<Instant>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
+    /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
+    /// write tried again says nothing more.
+    told: (bool, bool),
     /// The format played and whether a search reads the cards' text, as the classic row keeps them.
     classic: (Format, bool),
+    /// How many guides' pages were opened in the browser.
+    guides: usize,
     /// When the host started: the hands' clock.
     started: Instant,
     /// Whether something drawn changed since the window last asked.
@@ -167,8 +216,23 @@ pub struct Host {
     pressed: Option<String>,
     /// Whether the window has the focus.
     focused: bool,
+    /// Whether nobody can see it.
+    hidden: bool,
     /// The second the round clock last showed.
     shown: Option<i64>,
+    /// How long the screen shows a frame, for the frame meter, and when the meter next wants one.
+    frame: Duration,
+    metered: Option<Instant>,
+    /// The pictures this window's cards wait for.
+    wanted: Vec<(i32, String)>,
+    /// The other window, while the phone's preview is open.
+    other: Option<Box<Other>>,
+}
+
+/// Whether the builder's deck has changes a library would take: one with nothing in it that was never saved has none.
+pub(crate) fn owes_deck(app: &App) -> bool {
+    let builder = &app.builder;
+    builder.dirty && (builder.deck_id.is_some() || builder.deck.total_cards() > 0)
 }
 
 impl Host {
@@ -177,6 +241,8 @@ impl Host {
     pub fn new(fonts: Fonts, loaded: Loaded, pictures: Option<Box<dyn Pictures>>, say: Box<dyn Fn(&str)>) -> Self {
         let state = &loaded.app.builder;
         let classic = (state.format, state.prefs.search_effects);
+        let mut ground = WindowGround::default();
+        ground.on_a_thread(loaded.app.waker.clone());
         Host {
             fonts,
             app: loaded.app,
@@ -184,11 +250,16 @@ impl Host {
             pictures,
             window: None,
             laid: None,
-            ground: WindowGround::default(),
+            read: false,
+            heard_whole: false,
+            still: false,
+            ground,
             save_at: None,
             keep_at: None,
             owed: (false, false),
+            told: (false, false),
             classic,
+            guides: 0,
             started: Instant::now(),
             redraw: true,
             say,
@@ -202,8 +273,94 @@ impl Host {
             dialog: false,
             pressed: None,
             focused: true,
+            hidden: false,
             shown: None,
+            frame: Duration::from_secs_f64(1.0 / 60.0),
+            metered: None,
+            wanted: Vec::new(),
+            other: None,
         }
+    }
+
+    /// The other window made the one that is drawn and pressed, and this one the other; asked again, back. Whether there is
+    /// another.
+    pub fn swap_windows(&mut self) -> bool {
+        let Some(mut other) = self.other.take() else { return false };
+        other.own.swap(&mut self.app);
+        std::mem::swap(&mut self.shell, &mut other.shell);
+        std::mem::swap(&mut self.window, &mut other.window);
+        std::mem::swap(&mut self.laid, &mut other.laid);
+        std::mem::swap(&mut self.ground, &mut other.ground);
+        std::mem::swap(&mut self.read, &mut other.heard.0);
+        std::mem::swap(&mut self.heard_whole, &mut other.heard.1);
+        std::mem::swap(&mut self.redraw, &mut other.redraw);
+        std::mem::swap(&mut self.hidden, &mut other.hidden);
+        std::mem::swap(&mut self.companion, &mut other.companion);
+        std::mem::swap(&mut self.pressed, &mut other.pressed);
+        std::mem::swap(&mut self.shown, &mut other.shown);
+        std::mem::swap(&mut self.wanted, &mut other.wanted);
+        self.other = Some(other);
+        true
+    }
+
+    /// `does` done in the phone's preview, while it is open.
+    pub fn in_preview<T>(&mut self, does: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        self.swap_windows().then(|| {
+            let out = does(self);
+            self.swap_windows();
+            out
+        })
+    }
+
+    /// The preview made what the app says of it: opened, turned or closed (`PhonePreview`). What it is of now.
+    pub fn follow_preview(&mut self) -> Option<Viewport> {
+        let wanted = self.app.preview;
+        match (wanted, &self.other) {
+            (Some(view), None) => {
+                let mut ground = WindowGround::default();
+                ground.on_a_thread(self.app.waker.clone());
+                self.other = Some(Box::new(Other {
+                    view,
+                    own: phone_preview::Beside::preview(view),
+                    shell: Shell::new(),
+                    window: None,
+                    laid: None,
+                    ground,
+                    heard: (false, false),
+                    redraw: true,
+                    hidden: false,
+                    companion: None,
+                    pressed: None,
+                    shown: None,
+                    wanted: Vec::new(),
+                }));
+            }
+            (Some(view), Some(other)) if other.view != view => {
+                self.in_preview(|phone| {
+                    phone_preview::turned_to(&mut phone.app.builder, view);
+                    phone.window = None;
+                    phone.invalidate_own();
+                });
+                if let Some(other) = &mut self.other {
+                    other.view = view;
+                }
+            }
+            (None, Some(_)) => {
+                // Whatever is open in it is put away as by hand, and nothing of it is kept.
+                self.in_preview(|phone| {
+                    phone.app.put_all_away();
+                    phone.shell.go(&mut phone.app, PageId::Builder, None);
+                });
+                self.other = None;
+                if self.hidden {
+                    self.app.ambient.gone();
+                }
+                self.app.faces.alone();
+                self.invalidate();
+            }
+            _ => {}
+        }
+        wanted
     }
 
     /// The companion's match kept as `matches` keeps it, by `clocks`; whether the launcher pins a shortcut (`pinnable`),
@@ -237,7 +394,31 @@ impl Host {
             self.shown = None;
             self.app.ambient.input(self.now());
         } else {
+            // No key down now will be heard to come up.
+            self.dispatch(Input::LetGo(None));
             self.app.ambient.rest();
+            // Nothing is left held in a hand that is somewhere else now.
+            if self.app.zen.held() {
+                self.app.zen.let_go();
+                self.invalidate();
+            }
+        }
+    }
+
+    /// Nobody can see the window, or somebody can again. While nobody can nothing is drawn, whatever asks; everything else goes
+    /// on, and the first frame back holds all that changed meanwhile.
+    pub fn set_hidden(&mut self, hidden: bool) {
+        if std::mem::replace(&mut self.hidden, hidden) == hidden {
+            return;
+        }
+        if hidden {
+            // What moves by itself keeps one clock for both windows: it stops when neither can be seen.
+            if self.other.as_ref().is_none_or(|other| other.hidden) {
+                self.app.ambient.gone();
+            }
+        } else {
+            self.app.ambient.input(self.now());
+            self.redraw = true;
         }
     }
 
@@ -272,11 +453,52 @@ impl Host {
         self.pressed.take()
     }
 
-    /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): never for the companion, which
-    /// lets it sleep, in Standby most of all. What does keep it on, a presentation, deep zen and a card shown full screen, is
-    /// R7's, each added here with its page.
+    /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): while a presentation is shown, and
+    /// never for the companion, which lets it sleep, in Standby most of all. Deep zen keeps it on, a card shown full
+    /// screen, and a take's video being made, which a phone gone to sleep would stop.
     pub fn keeps_screen_on(&self) -> bool {
-        false
+        let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
+        let rests = self.app.zen.deep() || neue_pages::showcase::is_open(&self.app);
+        let renders = present::takes::renders(&self.app);
+        self.companion.is_none() && (shows || rests || renders)
+    }
+
+    /// The pointer over the window.
+    pub fn pointer(&self) -> Pointer {
+        if self.companion.is_some() { Pointer::Triangle } else { self.shell.wears(&self.app) }
+    }
+
+    /// The window the page on show has beside this one, while it wants one: the slides of a presentation.
+    pub fn beside(&self) -> Option<Beside> {
+        if self.companion.is_some() { None } else { self.shell.beside(&self.app) }
+    }
+
+    /// Whether that window is to be drawn again, since this was last asked.
+    pub fn take_beside_redraw(&mut self) -> bool {
+        std::mem::take(&mut self.app.beside_changed)
+    }
+
+    /// That window painted at `size` pixels and the system's `density`.
+    pub fn paint_beside(&self, canvas: &Canvas, size: (u32, u32), density: f32) {
+        let (look, high) = self.app.look();
+        let density = density * self.app.settings().scale;
+        let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), density);
+        self.shell.lay_out_beside(&kit, &self.app, (size.0 as i32, size.1 as i32)).paint(canvas);
+    }
+
+    /// One input on that window, `size` pixels large, or (`None`) it was closed by the person. A key there is this window's.
+    pub fn dispatch_beside(&mut self, input: Option<Input<'_>>, size: (u32, u32)) {
+        let time = self.now();
+        self.app.ambient.input(time);
+        if self.lay_out().is_none() {
+            return;
+        }
+        let Some(laid) = &self.laid else { return };
+        let given = (input, (size.0 as i32, size.1 as i32));
+        if self.shell.beside_input(&mut self.app, &laid.drawn(), given, time).redraw {
+            self.invalidate();
+        }
+        self.follow();
     }
 
     /// What became of asking the launcher to pin the shortcut.
@@ -297,9 +519,13 @@ impl Host {
         }
     }
 
-    /// The soft keyboard now stands `ime` pixels over the page's bottom edge (`imePadding`): what the companion's fields
-    /// keep clear of.
+    /// The soft keyboard now stands `ime` pixels over the page's bottom edge (`imePadding`): what the page being
+    /// typed in, the dialogs and the companion's fields keep clear of.
     pub fn set_ime(&mut self, ime: i32) {
+        if self.app.ime != ime {
+            self.app.ime = ime;
+            self.invalidate();
+        }
         if let Some(open) = &mut self.companion
             && open.ime != ime
         {
@@ -413,7 +639,7 @@ impl Host {
         let window = Window { width, height, density };
         if self.window != Some(window) {
             self.window = Some(window);
-            self.invalidate();
+            self.invalidate_own();
         }
     }
 
@@ -422,15 +648,131 @@ impl Host {
         self.window
     }
 
-    /// Something drawn changed: the page is laid out again before it is next drawn or hit.
+    /// Something drawn changed: the page is laid out again before it is next drawn or hit, in both windows where there are two.
     pub fn invalidate(&mut self) {
-        self.laid = None;
-        self.redraw = true;
+        self.invalidate_own();
+        self.invalidate_other();
     }
 
-    /// Whether something drawn changed since this was last asked: the window draws a frame when it did.
+    fn invalidate_own(&mut self) {
+        self.laid = None;
+        self.heard_whole = false;
+        self.redraw = true;
+        // What changed here may stand there too.
+        self.app.beside_changed = true;
+    }
+
+    fn invalidate_other(&mut self) {
+        if let Some(other) = &mut self.other {
+            (other.laid, other.redraw) = (None, true);
+        }
+    }
+
+    /// Whether something drawn changed since this was last asked: the window draws a frame when it did. Never while nobody can
+    /// see it; what changed is still owed when somebody can.
     pub fn take_redraw(&mut self) -> bool {
-        std::mem::take(&mut self.redraw)
+        !self.hidden && std::mem::take(&mut self.redraw)
+    }
+
+    /// A screen reader began to listen to the window, or no longer does. While one does, the page is told as it changes
+    /// ([`Host::telling`]), and zen comes only when it is asked for: a page that fades is a page that says nothing.
+    pub fn listens(&mut self, on: bool) {
+        (self.read, self.heard_whole) = (on, false);
+        self.app.listened = on;
+        self.invalidate();
+    }
+
+    /// The page for a screen reader, when one listens and it was not told of this one yet.
+    pub fn telling(&mut self) -> Option<accesskit::TreeUpdate> {
+        if !self.read || self.heard_whole {
+            return None;
+        }
+        self.lay_out()?;
+        self.heard_whole = true;
+        Some(self.tell())
+    }
+
+    /// The whole page as it stands, for a reader that has just begun; empty while nothing is laid out.
+    pub fn tell(&self) -> accesskit::TreeUpdate {
+        let page = self.said();
+        if let Some(open) = &self.companion {
+            let on = open.field.and_then(|field| reader::handled(&page, field.name()));
+            return reader::tree(&page, on, "Duel Companion");
+        }
+        let on = self.laid.as_ref().and_then(|laid| self.shell.reads_on(&self.app, &laid.placed));
+        let on = reader::focused(&page, on.as_deref());
+        reader::tree(&page, on, self.shell.on().title())
+    }
+
+    /// The page as it is laid out, in the kit's words for a reader.
+    fn said(&self) -> neue_kit::reader::Said {
+        let Some(laid) = &self.laid else { return reader::nothing() };
+        if self.companion.is_some() { laid.placed.said_of(neue_pages::companion::TAP) } else { laid.placed.said() }
+    }
+
+    /// Something a screen reader asked of the page: done as the hand it stands for would do it.
+    pub fn asked_by_reader(&mut self, request: &accesskit::ActionRequest) -> Outcome {
+        let asked = reader::asked(&self.said(), request);
+        if self.companion.is_some() {
+            return asked.map_or_else(Outcome::default, |asked| self.companion_asked(asked));
+        }
+        match asked {
+            Some(reader::Asked::Of(does, ask)) => self.dispatch(Input::Asked(&does, ask)),
+            Some(reader::Asked::Write(does, words)) => {
+                self.dispatch(Input::Asked(&does, neue_pages::desk::Ask::Focus));
+                self.dispatch(Input::Query(&words))
+            }
+            None => Outcome::default(),
+        }
+    }
+
+    /// The same of the companion, which has hands of its own.
+    fn companion_asked(&mut self, asked: reader::Asked) -> Outcome {
+        let (does, words) = match asked {
+            reader::Asked::Write(does, words) => (does, Some(words)),
+            reader::Asked::Of(does @ Does::Hands(_), Asks::Press | Asks::Focus) => (does, None),
+            reader::Asked::Of(Does::Scrolls(name), ask @ (Asks::On | Asks::Back)) => {
+                let (Some(open), Some(laid)) = (&mut self.companion, &self.laid) else { return Outcome::default() };
+                let Some(r) = laid.placed.whole(&name) else { return Outcome::default() };
+                let by = (r[3] - r[1]) * if ask == Asks::On { MOST_OF } else { -MOST_OF };
+                if !open.scroll(&name, by, &laid.placed) {
+                    return Outcome::taken();
+                }
+                self.invalidate();
+                return Outcome::done();
+            }
+            reader::Asked::Of(..) => return Outcome::default(),
+        };
+        let Does::Hands(name) = does else { return Outcome::default() };
+        let at =
+            self.laid.as_ref().and_then(|laid| laid.placed.targets(&name).into_iter().find(|(own, _)| *own == name));
+        let Some((_, r)) = at else { return Outcome::default() };
+        let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+        let outcome = self.companion_input(Input::Released(x, y, Button::Primary));
+        if let Some(words) = words {
+            self.companion_typed(&words, words.len(), None);
+            return Outcome::done();
+        }
+        outcome
+    }
+
+    /// Whether Material's ground moves at `time`: the person lets it (*Motion*, and the device's own switch), somebody is
+    /// there, and nothing a hand moves has the window's frames.
+    fn ground_moves(&self, time: i64) -> bool {
+        self.companion.is_none()
+            && self.app.settings().material_motion
+            && !self.still
+            && self.app.ambient.awake(time)
+            && !self.shell.moves_something(&self.app)
+    }
+
+    /// Whether the device was asked for no motion (Android's *Remove animations*): what would glide or fade is there at once,
+    /// and what moves by itself does not.
+    pub fn keep_still(&mut self, still: bool) {
+        if std::mem::replace(&mut self.still, still) != still {
+            neue_pages::motion::stand_still(still);
+            self.invalidate();
+        }
     }
 
     /// Milliseconds on the hands' clock.
@@ -459,7 +801,17 @@ impl Host {
                 placed = self.placed(&kit, width, height);
                 self.app.faces.settle();
             }
-            self.laid = Some(Laid { placed, kit, size: (window.width, window.height), look });
+            let mut laid = Laid { placed, kit, size: (window.width, window.height), look };
+            // What is under a pointer that did not move, and the caret a field follows, whatever changed the page: an input,
+            // the other player, or something a thread brought.
+            for _ in 0..SETTLES {
+                if self.companion.is_some() || !self.shell.settle(&mut self.app, &laid.drawn()) {
+                    break;
+                }
+                laid.placed = self.placed(&laid.kit, width, height);
+                self.ask_pictures();
+            }
+            self.laid = Some(laid);
         }
         self.laid.as_ref()
     }
@@ -482,6 +834,7 @@ impl Host {
     /// what was asked before; whether a card drawn has no address to ask, and so failed now.
     fn ask_pictures(&mut self) -> bool {
         let drawn = self.app.faces.settle();
+        self.app.faces.fetch(self.pictures.is_some());
         let Some(pictures) = &mut self.pictures else {
             // A scene has its own pictures and no originals.
             if let Some(passcode) = self.app.faces.wanted_whole() {
@@ -492,7 +845,8 @@ impl Host {
         };
         let mut wanted = Vec::new();
         let mut failed = false;
-        for passcode in drawn {
+        // What something being made waits for comes after what is on screen.
+        for passcode in drawn.into_iter().chain(self.app.faces.owed()) {
             if self.app.faces.has(passcode) || self.app.faces.failed(passcode) {
                 continue;
             }
@@ -529,7 +883,10 @@ impl Host {
                 failed = true;
             }
         }
-        pictures.want(wanted);
+        self.wanted = wanted;
+        // Both windows' are asked for, this one's first.
+        let beside = self.other.iter().flat_map(|other| &other.wanted);
+        pictures.want(self.wanted.iter().chain(beside).cloned().collect());
         failed
     }
 
@@ -549,11 +906,49 @@ impl Host {
         let Some(laid) = &mut self.laid else { return };
         let size = (laid.size.0 as i32, laid.size.1 as i32);
         let material = (laid.look == Look::Material).then(|| &self.app.settings().material);
+        self.app.faces.lights().paints(canvas);
         self.ground.paint(canvas, &laid.kit, material, size, &mut laid.placed);
         // The cursor's caption over everything; the triangle is the system's own pointer.
+        if let Some(at) = self.shell.focus_mark(&laid.placed) {
+            cursor::draw_focus(canvas, &laid.kit, at);
+        }
         if let Some(caption) = self.shell.caption(&self.app) {
             cursor::draw_caption(canvas, &laid.kit, caption, size);
         }
+        // Another card may be under a pointer that did not move.
+        self.app.faces.lights().settle();
+        self.shine();
+        let now = i64::try_from(self.started.elapsed().as_nanos()).unwrap_or(i64::MAX).max(1);
+        if self.app.meter.as_mut().is_some_and(|meter| meter.drew(now)) {
+            // Its line is set anew with the frame it asks for next.
+            self.laid = None;
+        }
+    }
+
+    /// The screen shows so many frames a second: the frame meter asks for no more.
+    pub fn set_frames(&mut self, a_second: f64) {
+        if a_second >= 1.0 {
+            self.frame = Duration::from_secs_f64(1.0 / a_second);
+        }
+    }
+
+    /// The next frame for the frame meter, which has to see every one while it is shown; none while it is not.
+    fn meter_tick(&mut self) -> Option<Instant> {
+        if self.app.meter.is_none() || self.hidden {
+            self.metered = None;
+            return None;
+        }
+        let now = Instant::now();
+        match self.metered {
+            Some(at) if now < at => {}
+            // One late by more than a frame is not made up for.
+            at => {
+                self.redraw = true;
+                self.metered =
+                    Some(at.map(|at| at + self.frame).filter(|next| *next > now).unwrap_or(now + self.frame));
+            }
+        }
+        self.metered
     }
 
     /// One input to the builder's hands, against the page as it is drawn; then the page laid out again if it changed,
@@ -562,6 +957,14 @@ impl Host {
         let time = self.now();
         if !matches!(input, Input::Tick) {
             self.app.ambient.input(time);
+        }
+        if let Input::LetGo(key) = input {
+            // Heard whatever stands over the window, and while it is too small for a page: a key is not down for ever.
+            let outcome = self.shell.let_go(&mut self.app, key);
+            if outcome.redraw {
+                self.invalidate();
+            }
+            return outcome;
         }
         if self.companion.is_some() {
             return self.companion_input(input);
@@ -572,22 +975,75 @@ impl Host {
         let Some(laid) = &self.laid else { return Outcome::default() };
         let filled = self.app.immersive();
         let outcome = self.shell.input(&mut self.app, &laid.drawn(), input, time);
+        // A tick says itself whether the window beside this one moved: the presenter's clock is not on it.
+        let beside = !matches!(input, Input::Tick) || self.app.beside_changed;
+        match input {
+            Input::Moved(x, y) => self.ground.points(Some((x, y)), nanos(time)),
+            Input::Finger(finger) => self.ground.points(Some((finger.x, finger.y)), nanos(time)),
+            Input::Left => self.ground.points(None, nanos(time)),
+            _ => {}
+        }
         if outcome.redraw && self.app.immersive() != filled {
             // The window is about to have another size: the page is laid out once, at that one.
-            self.invalidate();
+            self.invalidate_own();
         } else if outcome.redraw {
-            self.invalidate();
+            self.invalidate_own();
             // The card under a pointer that did not move, once the page is laid out again.
             if self.lay_out().is_some()
                 && let Some(laid) = &self.laid
                 && self.shell.settle(&mut self.app, &laid.drawn())
             {
-                self.invalidate();
+                self.invalidate_own();
             }
         }
+        self.app.beside_changed = beside;
+        // What one window changes of the deck, the settings or anything else they share is seen in the other.
+        if outcome.redraw || outcome.edited {
+            self.invalidate_other();
+        }
+        // What moved is read as the page is painted: the page stands as it is laid out.
+        self.redraw |= outcome.repaint;
         self.edited(outcome);
         self.follow();
+        self.shine();
         outcome
+    }
+
+    /// The light moved on a card's foil: the page as it is laid out is painted again.
+    fn shine(&mut self) {
+        self.redraw |= self.app.faces.lights().take_repaint();
+    }
+
+    /// Whether the light on the cards follows how the phone is held (`rememberDeviceTilt`): there is foil to light, the person
+    /// left it on, and the page on show draws a card that shines.
+    pub fn lit_by_tilt(&self) -> bool {
+        self.foil_leans() || self.ground_leans()
+    }
+
+    /// Whether Material's ground parts by how a phone is held (`GroundTilt`): only while it may move.
+    fn ground_leans(&self) -> bool {
+        self.app.look().0 == Look::Material
+            && self.app.builder.form.phone()
+            && self.app.settings().material.react.part.on
+            && self.ground_moves(self.now())
+    }
+
+    fn foil_leans(&self) -> bool {
+        let state = &self.app.builder;
+        let bare = matches!(self.shell.on(), PageId::Settings | PageId::World);
+        self.companion.is_none()
+            && state.form.touch()
+            && state.prefs.foil_tilt
+            && state.prefs.foil
+            && (!bare || neue_pages::showcase::is_open(&self.app))
+    }
+
+    /// How the phone is tipped now, -1 to 1 each way, or none while its sensors are not listened to: the light on every card
+    /// no finger is over.
+    pub fn tipped(&mut self, tilt: Option<(f32, f32)>) {
+        self.app.faces.lights().tip(tilt.filter(|_| self.foil_leans()));
+        self.ground.tips(tilt.filter(|_| self.ground_leans()));
+        self.shine();
     }
 
     /// What was asked while an input was answered that is the host's own to do; a picker and the camera are the window's
@@ -608,8 +1064,8 @@ impl Host {
         let state = &self.app.builder;
         let classic = (state.format, state.prefs.search_effects);
         let changed = (self.app.take_unsaved(), std::mem::replace(&mut self.classic, classic) != classic);
-        // What Prep was typed waits with them, a moment from the last key.
-        let typed = prep::typed(&mut self.app);
+        // What Prep and a web were typed waits with them, a moment from the last key.
+        let typed = prep::typed(&mut self.app) | webs::typed(&mut self.app);
         if (changed != (false, false) || typed) && self.app.library.is_some() {
             self.keep_at = Some(Instant::now() + KEEP_SETTINGS);
             self.owed = (self.owed.0 | changed.0, self.owed.1 | changed.1);
@@ -657,22 +1113,73 @@ impl Host {
         self.companion.is_some() || self.shell.may_go_back(&self.app)
     }
 
+    /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
+    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. Kotlin's
+    /// desktop loses a deck changed within Auto save's second and a half of the close.
+    pub fn closing(&mut self) {
+        if self.app.builder.prefs.auto_save {
+            self.save();
+        }
+        world::keep(&mut self.app);
+        present::holder::closing(&mut self.app);
+        self.keep_settings();
+    }
+
+    /// The app out of sight on a phone (`MainActivity.onStop`), which may end it there and not say so: what is owed is written,
+    /// and a take being recorded is kept as it stands. A video being made goes on for as long as the phone lets it.
+    pub fn out_of_sight(&mut self) {
+        if self.app.builder.prefs.auto_save {
+            self.save();
+        }
+        world::keep(&mut self.app);
+        present::holder::out_of_sight(&mut self.app);
+        self.keep_settings();
+    }
+
     /// The settings that changed kept now, and what was typed on Prep: a moment after they changed, and as the window closes,
     /// as Kotlin's writes them.
     /// A settings document this
     /// build cannot read whole is not written over, and that is said.
     pub fn keep_settings(&mut self) {
         self.keep_at = None;
+        webs::keep_typed(&mut self.app);
         if prep::keep(&mut self.app) {
             self.invalidate();
         }
+        // What the disk refused of them is still owed, and tried again as the settings are.
+        if prep::typed(&mut self.app) | webs::typed(&mut self.app) {
+            self.keep_at = Some(Instant::now() + TRY_AGAIN);
+        }
         let (settings, classic) = std::mem::take(&mut self.owed);
         let Some(library) = &self.app.library else { return };
-        if classic && let Err(why) = neue_store::prefs::save_classic_choices(library, self.classic.0, self.classic.1) {
+        let mut failed = Vec::new();
+        if classic && let Err(why) = prefs::save_classic_choices(library, self.classic.0, self.classic.1) {
             (self.say)(&format!("the format and the search were not kept: {why:?}"));
+            self.owed.1 = matches!(why, SaveError::Sqlite(_));
+            failed.push(why);
         }
-        if settings && let Err(why) = neue_store::prefs::save_neue_ui(library, self.app.settings()) {
+        if settings && let Err(why) = prefs::save_neue_ui(library, self.app.settings()) {
             (self.say)(&format!("the settings were not kept: {why:?}"));
+            self.owed.0 = matches!(why, SaveError::Sqlite(_));
+            failed.push(why);
+        }
+        // What the disk refused is still owed; a document this build cannot read whole is never written over, however often
+        // it is tried.
+        if self.owed != (false, false) {
+            self.keep_at = Some(Instant::now() + TRY_AGAIN);
+        }
+        let told = self.told.1;
+        if settings || classic {
+            self.told.1 = !failed.is_empty();
+        }
+        if let Some(why) = failed.last().filter(|_| !told) {
+            self.app.note(match why {
+                SaveError::Sqlite(why) => format!("The settings could not be kept: {why}. They will be tried again."),
+                _ => "The settings kept here are ones this version cannot read whole. They are left as they are, and \
+                      changes last only while the app is open."
+                    .to_string(),
+            });
+            self.invalidate();
         }
     }
 
@@ -683,6 +1190,8 @@ impl Host {
             self.save_at = Some(Instant::now() + AUTO_SAVE);
         }
         if outcome.save {
+            // One the person asked for is answered each time.
+            self.told.0 = false;
             // One the person asked for is written whatever the deck holds, and says so; Auto save's says nothing.
             if self.write_deck() {
                 let said = format!("Saved \"{}\".", self.app.builder.name);
@@ -708,16 +1217,28 @@ impl Host {
             self.invalidate();
         }
         if open && woken {
-            // What the threads of the backups and of the updates ended with; either may ask the window for something.
+            // What the operator says of itself, and what the threads of the backups, the updates and the diagnostics file ended
+            // with; each may ask the window for
+            // something.
             let (backed_up, checked) = (backups::follow(&mut self.app), updates::follow(&mut self.app));
-            if backed_up || checked {
+            // A guide went up, came down or did not.
+            let sited = neue_pages::site::follow(&mut self.app);
+            let at_desk = operator::follow(&mut self.app);
+            if diagnostics::follow(&mut self.app) || backed_up || checked || sited || at_desk {
                 self.follow();
                 self.invalidate();
             }
         }
+        if open && sync::follow(&mut self.app) {
+            self.follow();
+            self.invalidate();
+        }
         if open && (woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
             self.dispatch(Input::Tick);
         }
+        let moves = self.ground_moves(self.now());
+        self.redraw |= self.ground.tick(nanos(self.now()), moves);
+        let beside = self.in_preview(|phone| phone.tick_beside(woken)).flatten();
         if self.save_at.is_some_and(|at| Instant::now() >= at) {
             self.save();
         }
@@ -732,15 +1253,47 @@ impl Host {
             .wakes(&self.app, now)
             .filter(|_| open)
             .map(|at| Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
-        tick.into_iter().chain(self.save_at).chain(self.keep_at).chain(companion).min()
+        // Material's next step, or the moment nobody has been there for a minute.
+        let moves = self.ground_moves(now);
+        let step =
+            self.ground.due(nanos(now), moves).map(|due| Instant::now() + Duration::from_nanos(due.unsigned_abs()));
+        let due = sync::wait(&self.app).filter(|_| open).map(|wait| Instant::now() + wait);
+        let meter = self.meter_tick();
+        tick.into_iter()
+            .chain(step)
+            .chain(due)
+            .chain(self.save_at)
+            .chain(self.keep_at)
+            .chain(beside)
+            .chain(companion)
+            .chain(meter)
+            .min()
+    }
+
+    /// Time passed in the phone's preview, `woken` by a thread or not: its page's own tick, and when it wants the next. What the
+    /// app does whichever window is looked at is the main one's ([`Host::tick`]).
+    fn tick_beside(&mut self, woken: bool) -> Option<Instant> {
+        if self.companion.is_some() {
+            return self.companion_tick();
+        }
+        let now = self.now();
+        if woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at) {
+            self.dispatch(Input::Tick);
+        }
+        let moves = self.ground_moves(self.now());
+        self.redraw |= self.ground.tick(nanos(self.now()), moves);
+        let now = self.now();
+        let step = self.ground.due(nanos(now), moves).map(|due| Duration::from_nanos(due.unsigned_abs()));
+        let next = self.shell.wakes(&self.app, now);
+        let next = next.map(|at| Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
+        step.into_iter().chain(next).min().map(|wait| Instant::now() + wait)
     }
 
     /// The deck saved to the preview's own library, when it has changed: never a scene's, and never an empty deck that
     /// was never saved, or starting afresh would put an empty one in the library.
     pub fn save(&mut self) {
         self.save_at = None;
-        let builder = &self.app.builder;
-        if builder.dirty && (builder.deck_id.is_some() || builder.deck.total_cards() > 0) {
+        if owes_deck(&self.app) {
             self.write_deck();
         }
     }
@@ -752,9 +1305,21 @@ impl Host {
             return false;
         }
         match neue_pages::library::save_builder(&mut self.app) {
-            Ok(()) => self.invalidate(),
+            Ok(()) => {
+                self.told.0 = false;
+                self.invalidate();
+            }
             Err(why) => {
                 (self.say)(&format!("the deck was not saved: {why}"));
+                // Said on the window once, and tried again until it is written: the deck is only in memory until then. With Auto
+                // save off nothing is written unasked: what stands on the builder by then may be more than the save asked for.
+                let again = self.app.builder.prefs.auto_save;
+                self.save_at = again.then(|| Instant::now() + TRY_AGAIN);
+                if !std::mem::replace(&mut self.told.0, true) {
+                    let next = if again { "It will be tried again" } else { "Save it again in a moment" };
+                    self.app.note(format!("The deck was not saved: {why}. {next}."));
+                    self.invalidate();
+                }
                 return false;
             }
         }

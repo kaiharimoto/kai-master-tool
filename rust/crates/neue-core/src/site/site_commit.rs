@@ -4,6 +4,7 @@
 //! It asks for one call after another and is given each answer; whoever holds the network and the token makes them. Until
 //! the branch moves, on the last call, nothing that was sent hangs on anything, and the site is as it was.
 
+use super::git_blob;
 use super::site_publish::{self, API, PAGE, SiteState};
 use crate::json::{self, Element, Object};
 use crate::ydk::deck_exports::base64;
@@ -119,7 +120,7 @@ pub fn publish(
 ) -> SiteCommit {
     SiteCommit {
         state: state.clone(),
-        ours: files.iter().map(|f| (f.name.clone(), blob_sha(&f.bytes))).collect(),
+        ours: files.iter().map(|f| (f.name.clone(), git_blob::sha(&f.bytes))).collect(),
         files,
         may_replace: [may_be_up, may_replace].concat(),
         message: message.to_string(),
@@ -343,45 +344,4 @@ fn standing(tree: &Element) -> Option<Vec<(String, String)>> {
     }
     let Element::Array(entries) = tree.as_object()?.get("tree")? else { return None };
     entries.iter().map(|e| Some((text(e, &["path"])?, text(e, &["sha"])?))).collect()
-}
-
-/// Git's own hash of a file that holds `bytes` (`git hash-object`; Kotlin's `blobSha`): what GitHub calls its `sha`.
-#[must_use]
-pub fn blob_sha(bytes: &[u8]) -> String {
-    let mut whole = format!("blob {}\0", bytes.len()).into_bytes();
-    whole.extend_from_slice(bytes);
-    sha1(whole)
-}
-
-/// SHA-1, in hexadecimal. It names a file as git does and keeps nothing secret.
-fn sha1(mut bytes: Vec<u8>) -> String {
-    let bits = u64::try_from(bytes.len()).unwrap_or(u64::MAX).wrapping_mul(8);
-    bytes.push(0x80);
-    while bytes.len() % 64 != 56 {
-        bytes.push(0);
-    }
-    bytes.extend_from_slice(&bits.to_be_bytes());
-    let mut hash: [u32; 5] = [0x6745_2301, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476, 0xc3d2_e1f0];
-    for block in bytes.chunks_exact(64) {
-        let mut words: Vec<u32> = block.chunks_exact(4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]])).collect();
-        for i in 16..80 {
-            words.push((words[i - 3] ^ words[i - 8] ^ words[i - 14] ^ words[i - 16]).rotate_left(1));
-        }
-        let mut now = hash;
-        for (i, word) in words.iter().enumerate() {
-            let [first, second, third, fourth, fifth] = now;
-            let (mix, add) = match i {
-                0..20 => ((second & third) | (!second & fourth), 0x5a82_7999),
-                20..40 => (second ^ third ^ fourth, 0x6ed9_eba1),
-                40..60 => ((second & third) | (second & fourth) | (third & fourth), 0x8f1b_bcdc),
-                _ => (second ^ third ^ fourth, 0xca62_c1d6_u32),
-            };
-            let next = [mix, fifth, add, *word].into_iter().fold(first.rotate_left(5), u32::wrapping_add);
-            now = [next, first, second.rotate_left(30), third, fourth];
-        }
-        for (all, one) in hash.iter_mut().zip(now) {
-            *all = all.wrapping_add(one);
-        }
-    }
-    format!("{:08x}{:08x}{:08x}{:08x}{:08x}", hash[0], hash[1], hash[2], hash[3], hash[4])
 }

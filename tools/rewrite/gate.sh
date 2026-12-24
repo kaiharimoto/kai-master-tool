@@ -39,10 +39,13 @@ else
 fi
 cargo test -q --workspace --locked --no-fail-fast > "$L/test.log" 2>&1 || fail "tests (see $L/test.log)"
 echo "tests: $(grep -c 'test result: ok' "$L/test.log") ok"
+# Where the fixtures are is built into this one: in a build folder two worktrees share it may be the other's.
+cargo clean -q -p neue-parity
 cargo xtask parity > "$L/parity.log" 2>&1 || fail "parity (see $L/parity.log)"
 grep -E "^parity:|negative" "$L/parity.log"
-"$W/tools/rewrite/ulp.sh" > "$L/ulp.log" 2>&1 || fail "a lane holds the last digit of a maths function (see $L/ulp.log)"
-echo "another system's maths: no lane notices"
+# A lane that differs here holds a last digit that is each system's own: hold it near, or move the case off its edge.
+"$W/tools/rewrite/ulp.sh" > "$L/ulp.log" 2>&1 || { grep -E "^lane .*differ" "$L/ulp.log"; fail "on another system's maths (see $L/ulp.log)"; }
+echo "on another system's maths: $(grep -E '^parity:' "$L/ulp.log")"
 cargo xtask deps > "$L/deps.log" 2>&1 || fail "deps (see $L/deps.log)"
 tail -1 "$L/deps.log"
 { cargo run --quiet --locked --release --package neue-pages --example builder_page -- "$L/pages" && cargo xtask builder-page --candidate "$L/pages"; } > "$L/builder.log" 2>&1 || fail "builder-page (see $L/builder.log)"

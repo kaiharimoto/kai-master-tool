@@ -133,7 +133,7 @@ def blame(stdout, turn):
             continue
         errors += 1
         s = spans[0]
-        while s.get('expansion') and 'neue-core' not in s['file_name']:
+        while s.get('expansion') and '/crates/' not in '/' + s['file_name'].replace(COPY, ''):
             s = s['expansion']['span']
         name = s['file_name'] if s['file_name'].startswith('/') else COPY + '/' + s['file_name']
         if not os.path.isfile(name):
@@ -247,4 +247,5 @@ def main():
         show(a.path)
 
 
-main()
+if __name__ == '__main__':
+    main()

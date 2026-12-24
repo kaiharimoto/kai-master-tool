@@ -32,10 +32,13 @@ import kotlinx.coroutines.flow.map
 import com.kaiharimoto.mastertool.core.sync.WebDavStore
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.SecretStore
+import com.kaiharimoto.neue.platform.DamagedDatabase
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import com.kaiharimoto.mastertool.core.present.pictureNames
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.kaiharimoto.neue.ai.recheckMatchups
@@ -54,7 +57,7 @@ import java.io.File
  */
 class SyncCenter(private val h: NeueHolders) {
     private val dir = File(Platform.dataDir, "sync")
-    private val stateFile = File(dir, "state.json")
+    private val memory = SyncMemory(dir) { DamagedDatabase.names() + UnreadDocuments.names() }
     private val seen = SeenTimes(File(dir, "seen.json")) { h.deps.now() }
     private val queue = SyncQueue()
     private var checks = SyncChecks()
@@ -95,6 +98,26 @@ class SyncCenter(private val h: NeueHolders) {
     }
 
     fun update(change: (SyncPrefs) -> SyncPrefs) = h.neue.update { it.copy(sync = change(it.sync)) }
+
+    private var checkedPresent = -1
+
+    /** Whether the person was told, since the app was opened, that sync stopped for its server's address. */
+    private var toldNotEncrypted = false
+
+    /** A completed transfer is different from a second device seeing the document and every pinned file. */
+    fun presentationStatus(p: com.kaiharimoto.mastertool.core.present.Presentation): String {
+        if (h.presentStarted && h.present.saving) return h.present.saveProblem ?: "Saving here…"
+        if (!on) return "On this device. Connect both devices in Settings › Sync or export a travel copy."
+        if (running) return "Checking presentations…"
+        problem?.let { return it }
+        val report = last?.takeIf { checkedPlace == place(prefs) && checkedPresent == h.presentChanges.value }
+            ?: return if (prefs.auto) "Waiting for sync." else "Saved here. Tap Sync now."
+        val files = p.pictureNames().map { "present/media/$it" } + "present/${p.id}.json"
+        if (files.any { it !in report.presentationPeers }) return "Some files have not synced. Check pictures and sync again."
+        val peers = files.map { report.presentationPeers.getValue(it) }.reduce { a, b -> a intersect b }
+        return if (peers.isEmpty()) "Synced ${clock(report.at)}. No other device has confirmed this copy yet."
+            else "Matched ${peers.mapNotNull { report.peerNames[it] }.joinToString()} at ${clock(report.at)}."
+    }
 
     fun openGuide(deckId: String) {
         activeGuide = deckId
@@ -171,7 +194,7 @@ class SyncCenter(private val h: NeueHolders) {
      * off it (1.0.92): a pinch changes the settings on every event, and none of that travels.
      */
     suspend fun followChanges() {
-        snapshotFlow { Watched(h.decksReload, h.neue.prefs, h.layout.preferences.format, h.webs.revision, h.prep.doc, h.ai.bookVersion, h.customArt.version) }
+        snapshotFlow { Watched(h.decksReload, h.neue.prefs, h.layout.preferences.format, h.webs.revision, h.prep.doc, h.ai.bookVersion, h.customArt.version, h.presentChanges.value) }
             .conflate()
             .map { w -> withContext(Dispatchers.Default) { w.key() } }
             .distinctUntilChanged()
@@ -191,8 +214,9 @@ class SyncCenter(private val h: NeueHolders) {
         val prep: PrepDoc,
         val book: Int,
         val art: Int,
+        val presentations: Int,
     ) {
-        fun key(): List<Any?> = listOf(decks, SyncedPrefs.extract(prefs).contentHashCode(), format, webs, prep.hashCode(), book, art)
+        fun key(): List<Any?> = listOf(decks, SyncedPrefs.extract(prefs).contentHashCode(), format, webs, prep.hashCode(), book, art, presentations)
     }
 
     /** The other devices' manifests as last read from [manifestsAt], for the app's lifetime: never stored. */
@@ -220,20 +244,26 @@ class SyncCenter(private val h: NeueHolders) {
             if (request == SyncQueue.Request.CHECK) {
                 if (!checks.ready(now)) return
                 if (store is GoogleDriveStore && checks.canProbe(now) && guideArt.failed == 0) {
-                    val mine = onDisk?.device + ".json"
+                    val mine = memory.onDisk?.device + ".json"
                     if (checks.unchanged(store.deviceStamps()?.minus(mine))) return
                 }
             }
             running = true
             settleOpenDeck()
-            val state = readState(where)
-            val version = h.ai.bookVersion
+            val presentVersion = withContext(Dispatchers.Main) {
+                h.flushPresent()
+                if (h.presentStarted) h.present.saveProblem?.let { throw SyncException(it) }
+                h.presentChanges.value
+            }
             val files = NeueSyncLocal(h, seen)
             local = files
+            files.ready()
+            val state = memory.read(where, ::newDevice)
+            val version = h.ai.bookVersion
             val (next, report) = SyncEngine(store, files, state.device, deviceName, { h.deps.now() }, manifests).run(state)
             if (where != place(prefs)) return
             // The comparison excludes time alone to avoid rewriting the entire state on an idle desk.
-            if (onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || placeFile().readTextOrNull() != where) writeState(next, where)
+            if (memory.onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || !memory.holds(where)) memory.write(next, where)
             seen.save()
             val others = if (store is GoogleDriveStore) store.stamps(Sync.DEVICES)
                 .filterKeys { it.endsWith(".json") && it != "${state.device}.json" } else null
@@ -244,6 +274,7 @@ class SyncCenter(private val h: NeueHolders) {
                 reloaded = true
                 reload(files.changed)
                 if (unedited) checkedVersion = h.ai.bookVersion
+                checkedPresent = presentVersion
                 checkedPlace = where
                 recoveryFiles = originals
                 guideArt = GuideArtTransfers(guideArt.sent + files.guideArt.sent, guideArt.received + files.guideArt.received, files.guideArt.failed)
@@ -256,7 +287,10 @@ class SyncCenter(private val h: NeueHolders) {
         } catch (e: Exception) {
             checks.failed(h.deps.now())
             problem = if (e is SyncException) e.message else "Sync could not finish: ${e.message ?: e::class.simpleName}"
-            if (!quiet) h.neue.note = com.kaiharimoto.neue.Note(problem ?: "Sync could not finish")
+            // It worked before the app was updated, and stops for good until the address is changed: said once, whoever asked (B665).
+            val stopped = e is SyncException && e.message == WebDavStore.NOT_ENCRYPTED && !toldNotEncrypted
+            if (stopped) toldNotEncrypted = true
+            if (!quiet || stopped) h.neue.note = com.kaiharimoto.neue.Note(problem ?: "Sync could not finish", lastsMs = if (stopped) 30_000 else 6_000)
         } finally {
             running = false
             // Files installed before an unrelated download failed are already readable.
@@ -278,8 +312,6 @@ class SyncCenter(private val h: NeueHolders) {
         if (changed.isEmpty()) return
         if ("decks" in changed) {
             h.decksReload++
-            val open = h.builder.deckId
-            if (open != null && "deck:$open" in changed && !h.builder.dirty) h.builder.load(open)
         }
         if ("ai" in changed) h.ai.bookChanged()
         // What came in may move a check's reading (W.2a): the open deck's cheap checks — its matchups, by the games — run
@@ -426,29 +458,6 @@ class SyncCenter(private val h: NeueHolders) {
     }
 
     // ---- this device's state ---------------------------------------------------------------------
-
-    /** The state as `state.json` holds it, read or written last. */
-    private var onDisk: SyncState? = null
-
-    private fun readState(where: String): SyncState {
-        val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), stateFile.readText()) }.getOrNull()
-        onDisk = stored
-        // Each place is met afresh: a device moved to another store has agreed nothing with it yet.
-        return if (stored != null && stored.device.isNotBlank() && placeFile().readTextOrNull() == where) stored
-        else SyncState(stored?.device?.takeIf { it.isNotBlank() } ?: newDevice(), lastSync = 0)
-    }
-
-    private fun writeState(state: SyncState, where: String) {
-        val files = com.kaiharimoto.neue.ai.AiFiles(dir)
-        val moved = placeFile().readTextOrNull() != where
-        if (moved) files.write(placeFile().name, "")
-        files.write(stateFile.name, Sync.json.encodeToString(SyncState.serializer(), state))
-        if (moved) files.write(placeFile().name, where)
-        onDisk = state
-    }
-
-    private fun placeFile() = File(dir, "place.txt")
-    private fun File.readTextOrNull() = runCatching { readText() }.getOrNull()
 
     /** Where this device syncs, as one line: a different line is a different store. */
     private fun place(p: SyncPrefs) = when (p.service) {

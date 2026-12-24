@@ -362,3 +362,31 @@ tasks.matching { it.name == "jvmTest" }.configureEach {
     outputs.upToDateWhen { uiTokensWrite.get().isEmpty() }
     outputs.doNotCacheIf("the UI tokens are being written") { uiTokensWrite.get().isNotEmpty() }
 }
+
+// A local, offline check of an exported file using the same renderer as Present. No app library or sign-in.
+tasks.register<JavaExec>("proofPresent") {
+    group = "verification"
+    description = "Render an editable travel copy or profile with explicit local fixtures. See docs/PRESENT-PROFILES.md."
+    dependsOn("jvmTestClasses")
+    // Consume the compiled test runtime, without starting the entire test suite for a local preview.
+    classpath(tasks.named<Test>("jvmTest").get().classpath)
+    mainClass.set("com.kaiharimoto.neue.present.ProfileProof")
+    maxHeapSize = "2048m"
+    systemProperty("java.awt.headless", "true")
+}
+
+// Same document, through an isolated editor and presenter console. Only the test holders run.
+tasks.register<JavaExec>("proofStudio") {
+    group = "verification"
+    description = "Proof a travel file in the editor and private console at laptop widths."
+    dependsOn("jvmTestClasses")
+    classpath(tasks.named<Test>("jvmTest").get().classpath)
+    mainClass.set("com.kaiharimoto.neue.present.ProfileStudioProof")
+    maxHeapSize = "2048m"
+    systemProperty("java.awt.headless", "true")
+    val home = layout.buildDirectory.dir("profile-proof-home").get().asFile
+    systemProperty("neue.proof.home", home.path)
+    systemProperty("user.home", home.path)
+    environment("APPDATA", File(home, "appdata").path)
+    environment("XDG_DATA_HOME", File(home, "data").path)
+}

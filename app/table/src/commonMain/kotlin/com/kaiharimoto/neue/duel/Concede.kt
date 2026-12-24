@@ -27,7 +27,7 @@ import com.kaiharimoto.neue.kit.holdOver
 val Duels.canConcede: Boolean
     get() {
         val s = shown?.state ?: return false
-        return !s.solo && replay == null && !spectating && !network.watching && s.conceded == null && DuelResults.ending(s) == null
+        return !s.solo && replay == null && !spectating && !network.watching && !network.left && s.conceded == null && DuelResults.ending(s) == null
     }
 
 /**

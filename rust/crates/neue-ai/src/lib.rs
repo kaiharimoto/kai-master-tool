@@ -1,0 +1,24 @@
+//! Reaching a model, and the conversation that runs on it (`docs/harness/briefs/r67b.md`): the folders that are
+//! this device's alone. The keys themselves are `neue-store`'s. The logic is `neue-core`'s; nothing here draws, and no window is needed to test it.
+
+pub mod anthropic;
+mod asking;
+pub mod cli_backend;
+pub mod crews;
+pub mod gemini;
+pub mod helper;
+pub mod mcp_desk;
+pub mod memory_room;
+pub mod offers;
+pub mod open_ai;
+pub mod picture_files;
+pub mod private_folders;
+pub mod programs;
+pub mod remote;
+pub mod secrets;
+pub mod sleep;
+pub mod swarm;
+pub mod talk;
+pub mod talks;
+pub mod traces;
+pub mod web;

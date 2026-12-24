@@ -1,0 +1,192 @@
+//! The guides' files, `ai/guides/…` in the data folder, and what of reading them outlives the reader (`AiFiles`,
+//! `GuideShelf.kt`, `saveGuideMarks`). Every write reads its file again first, keeps what it does not know, and never puts
+//! anything in the place of a file it cannot read.
+
+use std::collections::{HashMap, HashSet};
+
+use neue_core::ai::deck_learning;
+use neue_core::ai::exam::author_exam;
+use neue_core::ai::memory::ai_memory::{self, MemoryKind};
+use neue_core::ai::playbook::playbook::{self, Playbook};
+use neue_core::ai::report::book::book_notes::{self, BookNotes, Kept};
+use neue_core::ai::report::book::guide_book;
+use neue_core::ai::report::{reader_guide, session_report};
+use neue_core::ai::seminar::seminar;
+use neue_core::json::Element;
+use neue_core::kotlin;
+
+use crate::library;
+use crate::shell::{App, Held};
+use crate::sync;
+
+/// What reading keeps while the app is open: where each guide was left, and the step each line and stepper shows.
+#[derive(Debug, Default)]
+pub struct Books {
+    /// Moved on whenever a file of a guide is written (`bookVersion`).
+    pub version: u64,
+    /// The row each deck's guide was left at (`bookPlaces`).
+    pub places: HashMap<String, (String, i32)>,
+    /// Where a deck's guide is to open, once (`bookLanding`).
+    pub landing: HashMap<String, String>,
+    /// The step a line's board shows, by the line's id (`LineSteps`).
+    pub steps: HashMap<String, usize>,
+    /// The frame a stepper shows, by its id (`StepperFrames`).
+    pub frames: HashMap<String, usize>,
+    /// Where a dialog over the reader asked it to go.
+    pub jump: Option<String>,
+    /// Something asked of the reader by a dialog over it, by the name of the reader's own control for it.
+    pub asked: Option<String>,
+    /// A file chosen as artwork for a guide's home: its name, and what it holds.
+    pub picked: Option<(String, Vec<u8>)>,
+    /// The passage a card's own page asked it to go to: the block, its section, and the card.
+    pub passage: Option<(String, String, i32)>,
+}
+
+impl Held for Books {
+    fn make(_: &App) -> Self {
+        Self::default()
+    }
+}
+
+/// `bookChanged()`: a guide's file was written here, so whoever shows it reads it again, and it goes out with the next sync.
+pub fn changed(app: &mut App) {
+    came(app);
+    sync::book_changed(app);
+}
+
+/// A sync or a restore wrote one.
+pub fn came(app: &mut App) {
+    app.with(|books: &mut Books, _| books.version += 1);
+}
+
+/// Now, in milliseconds.
+pub(super) fn now() -> i64 {
+    library::now()
+}
+
+/// Where a file of Ai's folder is in the app's.
+fn placed(path: &str) -> String {
+    format!("ai/{path}")
+}
+
+/// `AiFiles.read(path)`: what the file says; none where it is not there or is no text.
+pub fn read(app: &App, path: &str) -> Option<String> {
+    String::from_utf8(app.folder.as_ref()?.read(&placed(path)).ok()?).ok()
+}
+
+/// Whether the file is there at all, readable or not.
+pub fn there(app: &App, path: &str) -> bool {
+    let path = placed(path);
+    let Some((folder, name)) = path.rsplit_once('/') else { return false };
+    let listed = app.folder.as_ref().and_then(|root| root.list(folder).ok());
+    listed.is_some_and(|names| names.iter().any(|n| n == name))
+}
+
+/// `AiFiles.write(path, text)`: the whole file in one step.
+///
+/// # Errors
+///
+/// The window keeps nothing, or the folder would not take it: in the words said to the person.
+pub fn write(app: &App, path: &str, text: &str) -> Result<(), String> {
+    let Some(root) = &app.folder else { return Err("This window keeps nothing, so nothing was saved.".to_string()) };
+    let path = placed(path);
+    let folder = path.rsplit_once('/').map_or("ai", |(folder, _)| folder);
+    let kept = root.create_dir(folder).and_then(|()| root.write(&path, text.as_bytes()));
+    kept.map_err(|why| why.to_string())
+}
+
+/// The hash of what Ai keeps on a deck, as a chapter says which notes it was written from.
+pub fn notes_hash(app: &App, deck: &str) -> Option<String> {
+    let text = read(app, &ai_memory::path(MemoryKind::Guide, Some(deck)))?;
+    (!kotlin::is_blank(&text)).then(|| reader_guide::hash_of(&text))
+}
+
+/// `guideChapters`: how many chapters each of `ids`' guides has, for those with any. Titles are no identities: a copy can
+/// share a name with a deck that has a guide.
+pub fn chapters<'a>(app: &App, ids: impl Iterator<Item = &'a str>) -> HashMap<String, usize> {
+    let count =
+        |id: &str| guide_book::read(read(app, &guide_book::path(id)).as_deref()).map_or(0, |b| b.chapters.len());
+    ids.map(|id| (id.to_string(), count(id))).filter(|(_, count)| *count > 0).collect()
+}
+
+/// The person's marks on `deck`'s guide.
+pub fn marks(app: &App, deck: &str) -> BookNotes {
+    book_notes::read(read(app, &book_notes::path(deck)).as_deref())
+}
+
+/// `saveGuideMarks`: what changed from `base` to `next`, put into the file as it is now.
+///
+/// # Errors
+///
+/// The file cannot be read, a mark changed elsewhere since, or it would not be written: in the words said to the person.
+pub fn save_marks(app: &App, deck: &str, base: &BookNotes, next: &BookNotes) -> Result<(), String> {
+    let path = book_notes::path(deck);
+    let text = read(app, &path);
+    if text.is_none() && there(app, &path) {
+        return Err("Your notes could not be read. Try again.".to_string());
+    }
+    let latest = book_notes::read(text.as_deref());
+    if latest.unread.iter().any(|e| !matches!(e, Element::Object(_) | Element::Array(_))) {
+        return Err("Your saved notes could not be read. Check your original copies before editing.".to_string());
+    }
+    let of = |notes: &BookNotes, block: &str| notes.marks.iter().rfind(|m| m.mark.block == block).cloned();
+    let blocks = base.marks.iter().chain(&next.marks).map(|m| m.mark.block.clone());
+    let changed: HashSet<String> = blocks.filter(|b| of(base, b) != of(next, b)).collect();
+    if changed.is_empty() {
+        return Ok(());
+    }
+    // The file's own first mark on a passage is the one it is known by (`latest.of`).
+    let first = |block: &str| latest.marks.iter().find(|m| m.mark.block == block).cloned();
+    if !changed.iter().map(|b| (b, first(b))).all(|(b, now)| now == of(base, b) || now == of(next, b)) {
+        return Err("A mark on this passage changed. Check the latest note and try again.".to_string());
+    }
+    let apart = |notes: &BookNotes, mine: bool| {
+        notes.marks.iter().filter(|m| changed.contains(&m.mark.block) == mine).cloned().collect::<Vec<Kept>>()
+    };
+    let marks = apart(&latest, false).into_iter().chain(apart(next, true)).collect();
+    let mut out = latest.clone();
+    out.marks = marks;
+    let out = book_notes::write(&out).map_err(|_| "Your note could not be saved. Try again.")?;
+    write(app, &path, &out)
+}
+
+/// `forgetDeckLearning`: everything Ai learned of a deck that is deleted goes with it, its guide and the person's marks on
+/// it among them (`DeckLearning`, the one list).
+pub fn forget(app: &App, deck: &str) {
+    let Some(root) = &app.folder else { return };
+    let sittings = root.list(&placed(author_exam::DIR)).unwrap_or_default();
+    let mut files: Vec<String> = deck_learning::paths(deck, &sittings).iter().map(|path| placed(path)).collect();
+    files.extend(deck_learning::outside(deck));
+    for folder in deck_learning::folders(deck).iter().map(|dir| placed(dir)).chain([seminar::audio_dir(deck)]) {
+        files.extend(root.files(&folder).unwrap_or_default());
+    }
+    for file in files {
+        // One that is not there, or will not go, keeps none of the others.
+        let _ = root.remove_file(&file);
+    }
+}
+
+/// `carryLearning`: a copy of a deck takes what was learned of it, and never in the place of something it has.
+pub fn carry(app: &App, from: &str, to: &str) {
+    if from == to {
+        return;
+    }
+    for (source, copy) in deck_learning::carried(from, to) {
+        let Some(text) = read(app, &source).filter(|_| read(app, &copy).is_none()) else { continue };
+        // What names its deck is made to name the copy.
+        let text = if source == session_report::path(from) {
+            let mut all = session_report::read(Some(&text));
+            for report in &mut all {
+                report.deck_id = to.to_string();
+            }
+            session_report::write(&all).unwrap_or(text)
+        } else if source == playbook::path(from) {
+            let own = playbook::read(Some(&text), to);
+            own.and_then(|b| playbook::write(&Playbook { deck_id: to.to_string(), ..b }).ok()).unwrap_or(text)
+        } else {
+            text
+        };
+        // Each is a copy of a file that is still there: one that will not be written is only not carried.
+        let _ = write(app, &copy, &text);
+    }
+}

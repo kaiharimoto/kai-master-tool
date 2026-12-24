@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.world.WorldPaths
 import com.kaiharimoto.mastertool.core.world.WorldPrefs
 import com.kaiharimoto.mastertool.core.world.WorldPrelude
 import com.kaiharimoto.mastertool.core.world.RunLog
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.world.apps.WorldApps
 import com.kaiharimoto.neue.world.apps.describeDesk
 import com.kaiharimoto.neue.world.browser.WorldBrowser
@@ -96,6 +97,9 @@ class Worlds(val dir: File) {
     private val scope = Background.scope("Ai World", Dispatchers.Main)
     private val io = Mutex()
 
+    /** One save of the editor at a time: a second one begun meanwhile waits, and finds nothing owed ([keepEditor]). */
+    private val keeping = Mutex()
+
     /** The app as a world's scripts see it, read now: set by the app's holders. */
     var host: suspend () -> WorldHost = { error("The World has no app to read yet.") }
 
@@ -107,6 +111,9 @@ class Worlds(val dir: File) {
      * World page forward.
      */
     var comeForward: () -> Unit = {}
+
+    /** Something the person is told in a quiet note, whatever window is in front, and what the note may offer to do about it. */
+    var say: (words: String, action: String?, does: () -> Unit) -> Unit = { _, _, _ -> }
 
     /** The desktop (1.1.x, `docs/world/DESKTOP.md`): windows, the avatar, notices — the shell's own part of this holder. */
     val desk = WorldDeskState(this)
@@ -136,6 +143,17 @@ class Worlds(val dir: File) {
     /** The editor's text differs from the file: the person's own edit, not yet saved. */
     var edited by mutableStateOf(false)
 
+    /** The person's edit would not be saved: it stays, with a way to let it go ([letGo]). */
+    var refused by mutableStateOf(false)
+        private set
+
+    /** Why the file in the editor is one the person only reads, as the app's own are; null when they may write in it. */
+    val readOnly: String?
+        get() {
+            val (m, rel) = editorPath?.let(WorldPaths::safe)?.let(::mountOf) ?: return null
+            return if (m.writable(rel)) m.refuse(rel, WorldEvent.YOU) else "The app's own file: it is only read here"
+        }
+
     /** Ai is typing into the editor: it is read-only until it finishes. */
     var typing by mutableStateOf(false)
         private set
@@ -150,6 +168,10 @@ class Worlds(val dir: File) {
     private val aiSaw = HashMap<String, Int>()
 
     val terminal = mutableStateListOf<TermLine>()
+
+    /** Every line the Terminal was given, those it let go of too: it holds [MAX_TERMINAL], and goes on. */
+    var printed by mutableStateOf(0L)
+        private set
 
     /** What is running, in words, or null. */
     var running by mutableStateOf<String?>(null)
@@ -191,12 +213,14 @@ class Worlds(val dir: File) {
 
     fun load() {
         scope.launch {
+            val before = list.map { it.id }
             val read = withContext(Dispatchers.IO) {
                 dir.listFiles { f -> f.isDirectory }.orEmpty().mapNotNull { d ->
                     WorldCodec.decode(File(d, "world.json").takeIf { it.isFile }?.readText())
                 }.sortedByDescending { it.updated }
             }
-            list = read
+            // One made while the folder was read stays.
+            list = list.filter { w -> w.id !in before && read.none { it.id == w.id } } + read
             if (open == null) prefs().open?.let { id -> read.firstOrNull { it.id == id } }?.let { openNow(it) }
         }
     }
@@ -210,9 +234,13 @@ class Worlds(val dir: File) {
         }
     }
 
+    /** A new world, opened. The file in the editor is saved first ([keepEditor]); it throws where that cannot be. */
     suspend fun create(title: String, scopeOf: String?, by: String = WorldEvent.AI): World {
+        check(keepEditor()) { NOT_KEPT }
         val now = System.currentTimeMillis()
-        val w = World(id = "w" + now.toString(36), title = title.trim().ifEmpty { "World" }.take(80), scope = scopeOf, created = now, updated = now)
+        // Two made in one moment are two worlds.
+        val id = generateSequence(now) { it + 1 }.map { "w" + it.toString(36) }.first { id -> list.none { it.id == id } }
+        val w = World(id = id, title = title.trim().ifEmpty { "World" }.take(80), scope = scopeOf, created = now, updated = now)
         withContext(Dispatchers.IO) {
             filesDir(w).mkdirs()
             File(filesDir(w), "README.md").writeText("# ${w.title}\n\nWhat this world is for, and what each file answers.\n")
@@ -224,7 +252,9 @@ class Worlds(val dir: File) {
         return w
     }
 
-    fun openWorld(id: String): World? {
+    /** The world [id] opened, the file in the editor saved first; null when there is none, or that could not be saved. */
+    suspend fun openWorld(id: String): World? {
+        if (list.none { it.id == id } || !keepEditor()) return null
         val w = list.firstOrNull { it.id == id } ?: return null
         openNow(w)
         return w
@@ -258,8 +288,25 @@ class Worlds(val dir: File) {
     /** Lists the files again: a mount's folder changed outside a world (a sync, a compile). */
     fun refreshListing() = refreshFiles()
 
-    /** Opens [path] in the editor (the person's click, or Ai's). */
+    /** The person's way to another world. */
+    fun turnTo(id: String) {
+        scope.launch { openWorld(id) }
+    }
+
+    /**
+     * [path] put in the editor for the person, what they typed there saved first (B324): where it cannot be, or while Ai types,
+     * the file there stays. [then] follows either way.
+     */
+    fun openHere(path: String, then: () -> Unit = {}) {
+        scope.launch {
+            if (!typing && keepEditor()) showFile(path)
+            then()
+        }
+    }
+
+    /** Puts [path] in the editor at once, whatever is there: [openHere] and [keepEditor] are the ways that lose nothing. */
     fun showFile(path: String?) {
+        refused = false
         editorPath = path
         editorText = path?.let { readRaw(it) }.orEmpty()
         edited = false
@@ -314,36 +361,57 @@ class Worlds(val dir: File) {
             require(m.writable(rel)) { "${m.prefix} holds the app's own files: write $safe as one of them, or somewhere else in the world." }
             m.refuse(rel, by)?.let { error(it) }
         }
+        // The person is writing in another file: it stays in the editor with what they typed, and Ai's is written beside it (B324).
+        var theirs: String? = null
         if (by == WorldEvent.AI) {
             // Take over (§5.5): a file the person is editing, or changed since Ai last read it, is theirs.
             val unsaved = editorPath == safe && edited
             val changed = safe in yours && readRaw(safe)?.hashCode() != aiSaw[safe]
             check(!unsaved && !changed) { "The person is editing $safe: read it again with world_read and send edits." }
             desk.arrive(BuiltInApp.EDITOR.ref, AiDoes.Write(safe))
-            typeOut(safe, text)
+            theirs = editorPath?.takeIf { edited && it != safe }
+            if (theirs == null) typeOut(safe, text)
         }
-        withContext(Dispatchers.IO) {
-            val f = mounted?.let { (m, rel) -> File(m.dir, rel) } ?: File(filesDir(w), safe)
-            f.parentFile?.mkdirs()
-            val tmp = File(f.path + ".tmp")
-            tmp.writeText(text)
-            if (!tmp.renameTo(f)) {
-                f.writeText(text)
-                tmp.delete()
-            }
-        }
+        withContext(Dispatchers.IO) { put(mounted?.let { (m, rel) -> File(m.dir, rel) } ?: File(filesDir(w), safe), text) }
         refreshFiles()
-        if (editorPath == safe || by == WorldEvent.AI) {
+        // What was typed while the file was written is not in it, and is still owed.
+        val since = edited && editorText != text
+        if ((editorPath == safe || by == WorldEvent.AI && theirs == null) && !since) {
             editorPath = safe
             editorText = text
             edited = false
         }
         if (by == WorldEvent.AI) aiSaw[safe] = text.hashCode() else yours += safe
-        touch(w.copy(open = safe))
+        touch(w.copy(open = if (theirs == null) safe else w.open))
         log(WorldEvent(now(), WorldEvent.Kind.WRITE, by, path = safe, text = "Wrote $safe (${text.lines().size} lines)"))
         val heard = mounted?.let { (m, rel) -> m.changed(rel, by, deleted = false) }
         heard?.let { line(TermLine.Kind.NOTE, it) }
-        "Wrote $safe: ${text.lines().size} lines." + heard?.let { "\n$it" }.orEmpty()
+        "Wrote $safe: ${text.lines().size} lines." + heard?.let { "\n$it" }.orEmpty() +
+            theirs?.let { "\nThe Editor stays on $it, which the person is writing and has not saved." }.orEmpty()
+    }
+
+    /**
+     * The person's New file: an empty one at [path], and its path back to be opened. One that is there already stays as it is
+     * and is the one opened, which is said (B326: it was emptied).
+     */
+    suspend fun newFile(path: String): Result<String> {
+        val safe = WorldPaths.safe(path.trim())
+        if (safe != null && sizeOf(safe) != null) {
+            say("$safe is there already, so it is opened as it is.", null) {}
+            return Result.success(safe)
+        }
+        return write(path, "", WorldEvent.YOU).map { path.trim() }
+    }
+
+    /** [text] in [f], whole or not at all. */
+    private fun put(f: File, text: String) {
+        f.parentFile?.mkdirs()
+        val tmp = File(f.path + ".tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(f)) {
+            f.writeText(text)
+            tmp.delete()
+        }
     }
 
     /** Ai's text, typed in at the person's chosen pace, never longer than a few seconds whatever its length. */
@@ -383,6 +451,7 @@ class Worlds(val dir: File) {
         }
         val f = mounted?.let { (m, rel) -> File(m.dir, rel) } ?: File(filesDir(w), safe)
         require(f.isFile) { "There is no $safe." }
+        check(by != WorldEvent.AI || !edited || editorPath != safe) { "The person is editing $safe: it stays." }
         withContext(Dispatchers.IO) { f.delete() }
         refreshFiles()
         if (editorPath == safe) showFile(files.firstOrNull())
@@ -404,7 +473,7 @@ class Worlds(val dir: File) {
 
     /** The person typed in the editor: the file is theirs until Ai reads it again. */
     fun personEdited(text: String) {
-        if (typing) return
+        if (typing || readOnly != null) return
         editorText = text
         edited = true
         editorPath?.let { yours += it }
@@ -430,17 +499,65 @@ class Worlds(val dir: File) {
             File(filesDir(w), from).delete()
         }
         refreshFiles()
-        if (editorPath == from) showFile(dest)
+        if (editorPath == from) {
+            val typed = editorText.takeIf { edited }
+            showFile(dest)
+            // What was typed and not yet saved goes with the file.
+            typed?.let(::personEdited)
+        }
         log(WorldEvent(now(), WorldEvent.Kind.WRITE, WorldEvent.YOU, path = dest, text = "Renamed $from to $dest"))
         "Renamed $from to $dest."
     }
 
     /** The person's own edit in the editor, saved. */
     fun saveEditor() {
-        val path = editorPath ?: return
-        if (!edited || typing) return
+        scope.launch { keepEditor() }
+    }
+
+    /**
+     * What the person typed in the editor saved, and what they type meanwhile with it, before another file takes its place
+     * (B324). False when it could not be, which is said: then nothing may take it.
+     */
+    suspend fun keepEditor(): Boolean = keeping.withLock {
+        while (edited && !typing) {
+            val path = editorPath ?: break
+            val text = editorText
+            val failed = write(path, text, WorldEvent.YOU).exceptionOrNull()
+            if (failed is CancellationException) throw failed
+            if (failed != null) {
+                val why = failed.message ?: "it could not be written"
+                line(TermLine.Kind.ERR, why)
+                refused = true
+                say("$path was not saved: $why", LET_GO, ::letGo)
+                return@withLock false
+            }
+            refused = false
+            if (editorPath == path && editorText == text) edited = false
+        }
+        true
+    }
+
+    /** The person's own word that an edit which would not be saved may go: the file is read again as it is. */
+    fun letGo() {
+        if (refused) showFile(editorPath)
+    }
+
+    /** What is typed and not saved written now, without waiting: the app is closing, or going out of sight. */
+    fun flush() {
+        val w = open ?: return
+        val safe = editorPath?.takeIf { edited && !typing }?.let(WorldPaths::safe) ?: return
         val text = editorText
-        scope.launch { write(path, text, WorldEvent.YOU) }
+        runCatching {
+            val slug = WorldApps.slugOfCode(safe)
+            val mounted = mountOf(safe)
+            when {
+                slug != null -> apps.keep(slug, text)
+                mounted == null -> put(File(filesDir(w), safe), text)
+                mounted.first.writable(mounted.second) && mounted.first.refuse(mounted.second, WorldEvent.YOU) == null -> put(File(mounted.first.dir, mounted.second), text)
+                else -> return
+            }
+            if (editorText == text) edited = false
+        }.onFailure { DiagnosticLog.event("The World's editor was not saved as the app closed: ${it::class.simpleName}") }
     }
 
     // ---- The person's own hands (the page's buttons and keys) --------------------------------------------------
@@ -460,17 +577,15 @@ class Worlds(val dir: File) {
     fun runEditor() {
         if (runBlocked != null) return
         val path = editorPath ?: return
-        val text = editorText
-        val save = edited
         scope.launch {
-            if (save) write(path, text, WorldEvent.YOU)
+            if (!keepEditor()) return@launch
             run(path, null, null, by = WorldEvent.YOU).onFailure { line(TermLine.Kind.ERR, it.message ?: "The run failed.") }
         }
     }
 
     /** The person's New world. */
     fun make(title: String, scopeOf: String?) {
-        scope.launch { create(title, scopeOf, WorldEvent.YOU) }
+        scope.launch { if (keepEditor()) create(title, scopeOf, WorldEvent.YOU) }
     }
 
     /** The person's × on a board. */
@@ -500,6 +615,7 @@ class Worlds(val dir: File) {
         refreshFiles()
         terminal.clear()
         terminal += lines
+        printed += lines.size
         activity = events
         apps.load(root(w))
         showFile(editor)
@@ -521,7 +637,7 @@ class Worlds(val dir: File) {
             !code.isNullOrBlank() -> code
             else -> error("Give a path to run, or code.")
         }
-        val language = safe?.let { WorldPaths.lang(it) ?: error("$it is not code: .js or .py") } ?: (lang ?: WorldPaths.LANG_JS)
+        val language = path?.let { WorldPaths.runsIn(it) ?: error("$safe is not code: .js or .py") } ?: (lang ?: WorldPaths.LANG_JS)
         val limit = seconds.coerceIn(1, 120)
         val label = safe ?: "snippet.$language"
         if (by == WorldEvent.AI) desk.arrive(BuiltInApp.TERMINAL.ref, AiDoes.Run(label))
@@ -567,7 +683,7 @@ class Worlds(val dir: File) {
         val python = withContext(Dispatchers.IO) { WorldPython.find(p.pythonPath) }
             ?: error("No Python 3 was found${if (p.pythonPath.isNotBlank()) " at ${p.pythonPath}" else " on the PATH"}.")
         val base = filesDir(w)
-        val support = File(root(w), ".py")
+        val support = File(root(w), SUPPORT)
         val script = withContext(Dispatchers.IO) {
             support.mkdirs()
             File(support, WorldPrelude.PY_MODULE).writeText(WorldPrelude.PYTHON)
@@ -738,6 +854,7 @@ class Worlds(val dir: File) {
     private fun line(kind: TermLine.Kind, text: String) {
         scope.launch {
             terminal += TermLine(kind, text)
+            printed++
             if (terminal.size > MAX_TERMINAL) terminal.removeRange(0, terminal.size - MAX_TERMINAL)
         }
     }
@@ -771,13 +888,36 @@ class Worlds(val dir: File) {
         }
     }
 
+    /**
+     * Whether [w] may hold words from outside: a program (Python) ran in it, which can reach the network and write any of its
+     * files, or somebody who had read outside changed it ([markOutside]). A program's folder is there from the moment one
+     * begins; the log and the mark say so on the person's other devices too.
+     */
+    suspend fun holdsOutside(w: World): Boolean = withContext(Dispatchers.IO) {
+        File(root(w), SUPPORT).isDirectory || markedOutside(w) ||
+            WorldCodec.events(File(root(w), "log.jsonl").takeIf { it.isFile }?.readText()).any { it.run?.lang == WorldPaths.LANG_PY }
+    }
+
+    /** [w], made or about to be changed by a task that read outside: whatever is read of it from now on counts as outside.
+     * The whole world and not a file of it, since a script may copy one into another. */
+    suspend fun markOutside(w: World) {
+        withContext(Dispatchers.IO) { File(root(w), OUTSIDE).takeIf { !it.isFile }?.apply { parentFile?.mkdirs(); writeText("1") } }
+    }
+
+    /** Whether [w] was marked so. */
+    suspend fun markedOutside(w: World): Boolean = withContext(Dispatchers.IO) { File(root(w), OUTSIDE).isFile }
+
+    /** Whether [path] is in one of the app's folders that every world sees ([mounts]). */
+    fun shared(path: String): Boolean = WorldPaths.safe(path)?.let { mountOf(it) } != null
+
     /** The world as Ai reads it (`world_state`): its files, boards and last runs. */
     fun describe(w: World? = open): String {
         if (w == null) {
             return if (list.isEmpty()) "No worlds yet: world_new makes one." else
                 "Worlds (newest first):\n" + list.joinToString("\n") { "- ${it.id} | ${it.title}${it.scope?.let { s -> " | $s" }.orEmpty()} | ${it.boards.size} boards" }
         }
-        val runs = activity.filter { it.kind == WorldEvent.Kind.RUN }.takeLast(5)
+        // The activity is the open world's: another is told without it, as it is without its files.
+        val runs = if (w.id == open?.id) activity.filter { it.kind == WorldEvent.Kind.RUN }.takeLast(5) else emptyList()
         return buildString {
             appendLine("World ${w.id}: “${w.title}”${w.scope?.let { " ($it)" }.orEmpty()}${if (w.id == open?.id) ", open" else ""}.")
             appendLine("Files: " + (if (w.id == open?.id) files else emptyList()).joinToString().ifEmpty { "none" })
@@ -797,9 +937,21 @@ class Worlds(val dir: File) {
     }
 
     companion object {
+        /** What a note and the Editor's bar call [letGo]. */
+        const val LET_GO = "Let it go"
+
+        /** What Ai is told when the person's own words in the editor could not be saved, so nothing took their place. */
+        const val NOT_KEPT = "The person is writing in the Editor and what they typed could not be saved, so nothing was put in its place. Tell the person."
+
         // 16 MB from 1.1.x (`docs/world/DESKTOP.md` §11): the number lives in core, beside the World's other limits.
         const val MAX_FILE = WorldLimits.MAX_FILE
         const val MAX_OUTPUT = 64_000
+
+        /** What a world keeps for the programs that ran in it. */
+        private const val SUPPORT = ".py"
+
+        /** Says that somebody who had read outside changed the world ([markOutside]). */
+        private const val OUTSIDE = "outside"
         const val MAX_TERMINAL = 2_000
         const val MAX_ACTIVITY = 500
         const val MAX_TYPING_MS = 6_000L

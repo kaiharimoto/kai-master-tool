@@ -205,6 +205,12 @@ pub trait SyncStore {
         Ok(None)
     }
 
+    /// `lengths(folder)`: how long each file was as [`SyncStore::list`] last found it, or none when the store does not say.
+    /// It asks nothing of the store. A write that was cut off can leave a file short, under the name of a whole one.
+    fn lengths(&self, _folder: &str) -> Option<HashMap<String, i64>> {
+        None
+    }
+
     /// `read(name)`: a file, or none when it is not there.
     ///
     /// # Errors
@@ -403,6 +409,10 @@ pub struct SyncReport {
     pub recoveries: Vec<String>,
     /// The other devices that hold the agreed book, marks and suggestions, by the book's path.
     pub guide_peers: Vec<(String, Vec<String>)>,
+    /// The other devices, by id, that hold each file of a presentation as agreed, by the file's path.
+    pub presentation_peers: Vec<(String, Vec<String>)>,
+    /// Every other device's name, by its id.
+    pub peer_names: Vec<(String, String)>,
 }
 
 impl SyncReport {

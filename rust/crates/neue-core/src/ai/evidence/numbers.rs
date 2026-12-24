@@ -21,15 +21,35 @@ pub struct Claimed {
     pub decimals: i32,
 }
 
-static PERCENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?<![\w.])(\d{1,3}(?:\.\d+)?)\s?%", false));
-static ODDS: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?<![\w.])(\d+(?:\.\d+)?)\s+(?:in|out of)\s+(\d+(?:\.\d+)?)(?![\w.])", true));
-static DECIMAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?<![\w.%])(0\.\d+)(?![\w.%])", false));
+/// What may stand between a number and its sign: spaces of any kind, what cannot be seen, and marks of emphasis.
+const GAP: &str = "[\\s\u{a0}\u{2000}-\u{200f}\u{2028}-\u{202f}\u{205f}-\u{2064}\u{3000}\u{feff}*_~`]{0,6}";
+/// The sign itself, or the word for it.
+const SIGN: &str = "(?:[%\u{ff05}\u{fe6a}\u{66a}]|per[\\s\u{a0}-]?cent(?![A-Za-z])|pct(?![A-Za-z]))";
+/// Nothing that would make the number before it another one. A full stop that ends a sentence is no part of it.
+const ENDS: &str = r"(?![A-Za-z0-9]|\.\d)";
+const NUMBER: &str = r"(?<![A-Za-z0-9.])(\d{1,3}(?:\.\d+)?)";
+
+static PERCENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("{NUMBER}{GAP}{SIGN}"), true));
+static ODDS: LazyLock<Regex> = LazyLock::new(|| {
+    let between = "[\\s\u{a0}-]+";
+    let first = r"(?<![\w.])(\d+(?:\.\d+)?)[*_]{0,3}";
+    Regex::new(&format!(r"{first}{between}(?:in|out\s+of){between}[*_]{{0,3}}(\d+(?:\.\d+)?){ENDS}"), true)
+});
+static DECIMAL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(&format!(r"(?<![\w.%])(0\.\d+)(?![A-Za-z0-9]|\.\d|{GAP}{SIGN})"), true));
 static ANY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"-?\d+(?:\.\d+)?(?:[eE]-?\d+)?", false));
 static RANGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new("(?<![\\w.])(\\d{1,3}(?:\\.\\d+)?)\\s?[\u{2013}-]\\s?(\\d{1,3}(?:\\.\\d+)?)\\s?%", false)
+    let to = "(?:[\u{2013}\u{2014}-]|to)";
+    Regex::new(&format!(r"{NUMBER}{GAP}{to}{GAP}(\d{{1,3}}(?:\.\d+)?){GAP}{SIGN}"), true)
 });
-static SLASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?<![\w.])(\d+)\s*/\s*(\d+)(?![\w.])", false));
+static SLASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?<![\w.])(\d+)\s*/\s*(\d+){ENDS}"), false));
+/// "9/10 hands": a share of what is counted, never "3/3 copies" or a date.
+static SHARE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?<![\w./])(\d+)\s*/\s*(\d+)[*_]{0,3}\s+(?:(?:opening|sample|test|dealt)\s+)?(?:hands?|games?|matches|times|openings|duels|deals|tries)(?![A-Za-z])",
+        true,
+    )
+});
 static KEYED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#""([A-Za-z_]+)"\s*:\s*(-?\d+(?:\.\d+)?(?:[eE]-?\d+)?)"#, false));
 static PROBABILITY_KEY: LazyLock<Regex> = LazyLock::new(|| {
@@ -58,14 +78,26 @@ pub fn claimed(text: &str) -> Vec<Claimed> {
             Claimed { written: m.value().to_string(), value: number(n) / 100.0, decimals: decimals_of(n) + 2 },
         ));
     }
-    for m in ODDS.find_all(text) {
-        let a = number(m.group(1));
-        let b = number(m.group(2));
-        if b > 0.0 && a <= b {
-            out.push((m.start, Claimed { written: m.value().to_string(), value: a / b, decimals: 3 }));
+    // "70\u{2013}75 %" claims both its ends: the second is read as any percentage is.
+    let ranges = RANGE.find_all(text);
+    for m in &ranges {
+        let n = m.group(1);
+        out.push((
+            m.start,
+            Claimed { written: m.value().to_string(), value: number(n) / 100.0, decimals: 2 + decimals_of(n) },
+        ));
+    }
+    for counted in [&*ODDS, &*SHARE] {
+        for m in counted.find_all(text) {
+            let part = number(m.group(1));
+            let all = number(m.group(2));
+            if all > 0.0 && part <= all {
+                out.push((m.start, Claimed { written: m.value().to_string(), value: part / all, decimals: 3 }));
+            }
         }
     }
-    for m in DECIMAL.find_all(text) {
+    let inside = |at: usize| ranges.iter().any(|r| (r.start..r.start + r.value().len()).contains(&at));
+    for m in DECIMAL.find_all(text).into_iter().filter(|m| !inside(m.start)) {
         out.push((
             m.start,
             Claimed { written: m.value().to_string(), value: number(m.value()), decimals: decimals_of(m.value()) },
@@ -93,10 +125,10 @@ pub fn values(source: &str, bare: bool) -> Vec<f64> {
     }
     for re in [&*ODDS, &*SLASH] {
         for m in re.find_all(source) {
-            let a = number(m.group(1));
-            let b = number(m.group(2));
-            if b > 0.0 && a <= b {
-                out.push(a / b);
+            let part = number(m.group(1));
+            let all = number(m.group(2));
+            if all > 0.0 && part <= all {
+                out.push(part / all);
             }
         }
     }

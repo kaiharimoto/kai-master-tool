@@ -223,13 +223,13 @@ object ChatMarkdown {
 
     // Compiled once: parse runs on every frame of a streaming reply.
     private val HEADING = Regex("#{1,6} .*")
-    private val RULE = Regex("^\\|?\\s*:?-{2,}:?\\s*(\\|\\s*:?-{2,}:?\\s*)*\\|?$")
+    private val RULE_CELL = Regex("\\s*:?-{2,}:?\\s*")
     private val BOLD = Regex("\\*\\*")
     private val NUMBERED = Regex("^(\\d{1,3})[.)] (.*)")
 
-    /** `| --- | :---: | ---: |`, with or without the outer pipes. */
+    /** `| --- | :---: | ---: |`, with or without the outer pipes, of any number of columns: a cell at a time. */
     private fun isRule(t: String): Boolean =
-        '-' in t && t.matches(RULE)
+        '-' in t && t.removePrefix("|").removeSuffix("|").split('|').all { it.matches(RULE_CELL) }
 
     private fun cells(row: String): List<List<Inline>> = split(row).map { inline(it.trim()) }
 

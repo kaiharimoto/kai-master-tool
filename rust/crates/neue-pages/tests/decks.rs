@@ -167,7 +167,7 @@ impl Shelf {
     }
 
     fn typed(&mut self, words: &str) {
-        self.hands.dispatch(Input::Typed(words));
+        self.hands.typed(words);
     }
 
     fn key(&mut self, key: &str) {
@@ -1384,6 +1384,10 @@ fn a_deck_file_dropped_is_the_builders_next_deck_and_anything_else_says_why_not(
     let builder = &shelf.hands.app.builder;
     assert_eq!((builder.name.as_str(), builder.deck.main.len(), builder.deck.side.len()), ("Reed Boat", 2, 1));
     assert!(builder.history.can_undo(), "a step back from it");
+    // An older program's file, whose comment is not UTF-8: read as the Import dialog reads it.
+    shelf.hands.app.given("Clay Pot.ydk", b"#created by Jos\xe9\n#main\n900000003\n");
+    assert_eq!((shelf.hands.app.builder.name.as_str(), shelf.hands.app.builder.deck.main.len()), ("Clay Pot", 1));
+    shelf.hands.app.builder.undo();
     shelf.hands.app.given("notes.txt", b"#main\n900000003\n");
     shelf.hands.lay_out();
     assert!(shelf.noted("That is not a deck file or a picture Neue can read."));

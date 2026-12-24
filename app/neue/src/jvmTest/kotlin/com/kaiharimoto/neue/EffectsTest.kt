@@ -153,6 +153,81 @@ class EffectsTest {
         assertFalse(withContext(Dispatchers.Main) { s.effects.trust() }.playedByYou(HERALD))
     }
 
+    /**
+     * B430: the marks, the asked list and a deck's targets, there and not to be read just now, are never written over; what was
+     * done meanwhile is put together with them once they can be.
+     */
+    @Test
+    fun whatCouldNotBeReadIsNeverWrittenOver() = runBlocking {
+        val nobodys = File("/proc/self/mem")
+        if (!nobodys.exists()) return@runBlocking
+        val s = setup()
+        val target = EndBoard("t1", "Two bodies", "d1", listOf(BoardCond.Interruptions(1)), EndBoard.PERSON)
+        val fish = File(s.data, "effects/goldfish/d1.json")
+        val marks = File(s.data, "effects/played.json")
+        suspend fun until(done: () -> Boolean) = kotlinx.coroutines.withTimeout(20_000) { while (!done()) kotlinx.coroutines.delay(20) }
+        s.effects.putTarget("d1", target)
+        withContext(Dispatchers.Main) { s.effects.played(listOf(FxPlayedUse(HERALD, "aa", "e1")), kept = true) }
+        until { marks.readTextOrNull().orEmpty().contains("aa") }
+        listOf(fish, marks).forEach { f ->
+            f.renameTo(File(f.path + ".aside"))
+            Files.createSymbolicLink(f.toPath(), nobodys.toPath())
+        }
+        val again = Effects.under(s.data).also { it.pool = { index } }
+        again.reloadNow()
+        assertNull(again.putTarget("d1", target.copy(id = "t2", name = "Another")))
+        withContext(Dispatchers.Main) { again.played(listOf(FxPlayedUse(HERALD, "bb", "e1")), kept = true) }
+        kotlinx.coroutines.delay(500)
+        listOf(fish, marks).forEach { f ->
+            assertTrue(Files.isSymbolicLink(f.toPath()), "${f.name} is as it was")
+            f.delete()
+            File(f.path + ".aside").renameTo(f)
+        }
+        assertNotNull(again.putTarget("d1", target.copy(id = "t2", name = "Another")))
+        assertEquals(listOf("t1", "t2"), again.goldfish("d1").targets.map { it.id })
+        withContext(Dispatchers.Main) { again.played(listOf(FxPlayedUse(HERALD, "bb", "e1")), kept = true) }
+        until { marks.readTextOrNull().orEmpty().let { "aa" in it && "bb" in it } }
+        until { again.played.marks.size == 2 }
+        assertEquals(mapOf("aa" to 1, "bb" to 2), again.played.marks.associate { it.script to it.uses })
+    }
+
+    /** Critic A's: marks read well, then not to be read at one reload (a sync), then readable again: a use is never counted twice. */
+    @Test
+    fun marksReadOnceAreNotAddedToThemselves() = runBlocking {
+        val nobodys = File("/proc/self/mem")
+        if (!nobodys.exists()) return@runBlocking
+        val s = setup()
+        val marks = File(s.data, "effects/played.json")
+        suspend fun until(done: () -> Boolean) = kotlinx.coroutines.withTimeout(20_000) { while (!done()) kotlinx.coroutines.delay(20) }
+        withContext(Dispatchers.Main) { s.effects.played(listOf(FxPlayedUse(HERALD, "aa", "e1")), kept = true) }
+        until { marks.readTextOrNull().orEmpty().contains("aa") }
+        val again = Effects.under(s.data).also { it.pool = { index } }
+        again.reloadNow()
+        assertEquals(1, again.played.marks.single().uses)
+        marks.renameTo(File(marks.path + ".aside"))
+        Files.createSymbolicLink(marks.toPath(), nobodys.toPath())
+        again.reloadNow()
+        marks.delete()
+        File(marks.path + ".aside").renameTo(marks)
+        withContext(Dispatchers.Main) { again.played(listOf(FxPlayedUse(HERALD, "bb", "e1")), kept = true) }
+        until { marks.readTextOrNull().orEmpty().contains("bb") }
+        kotlinx.coroutines.delay(200)
+        assertEquals(mapOf("aa" to 1, "bb" to 1), again.played.marks.associate { it.script to it.uses })
+    }
+
+    /** Critic A's: marks that are read and say nothing this version knows are left as they are, as a deck's targets are. */
+    @Test
+    fun marksThisVersionCannotReadAreLeft() = runBlocking {
+        val s = setup()
+        val marks = File(s.data, "effects/played.json").also { it.parentFile.mkdirs() }
+        marks.writeText("{ not this version's")
+        val again = Effects.under(s.data).also { it.pool = { index } }
+        again.reloadNow()
+        withContext(Dispatchers.Main) { again.played(listOf(FxPlayedUse(HERALD, "bb", "e1")), kept = true) }
+        kotlinx.coroutines.delay(1_000)
+        assertEquals("{ not this version's", marks.readText())
+    }
+
     @Test
     fun theLibrarysOwnFilesAreNeverAWorldsToWrite() = runBlocking {
         val s = setup()

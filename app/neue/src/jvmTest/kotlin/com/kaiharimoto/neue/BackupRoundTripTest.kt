@@ -5,10 +5,13 @@ import com.kaiharimoto.mastertool.core.world.WorldPrefs
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.mapper.train.MapperTrainPrefs
 import com.kaiharimoto.mastertool.core.backup.BackupManifest
+import com.kaiharimoto.mastertool.core.backup.BackupRoom
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.start.StartPrefs
 import com.kaiharimoto.neue.backup.BackupCenter
+import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +85,11 @@ class BackupRoundTripTest {
         // So was Claude at your desk, its door open: a restore never turns it on (Phase K, law 1).
         h.neue.update {
             it.copy(
-                foil = "rt-$stamp", ai = it.ai.copy(heavySwarm = true, swarmKeepAwake = true, swarmLoginStart = true),
+                foil = "rt-$stamp", ai = it.ai.copy(
+                    heavySwarm = true, swarmKeepAwake = true, swarmLoginStart = true,
+                    // A way to reach Ai, the study's browser and a yes to everything: this device's too.
+                    connections = listOf(AiConnection(id = "rt", provider = "openai", program = "/rt/app")), active = "rt", courseBrowser = "/rt/browser", alwaysAllow = true,
+                ),
                 operator = OperatorPrefs(on = true, door = true, onlyClaude = false, port = 48000),
                 // And Python allowed, the Lounge open to the house, Mapper training on: none comes back with a restore.
                 world = it.world.copy(python = true, pythonPath = "/rt/python"), lounge = it.lounge.copy(lan = true, port = 48001),
@@ -107,7 +114,10 @@ class BackupRoundTripTest {
         trials.writeText("{}")
         h.neue.update {
             it.copy(
-                foil = "changed", start = StartPrefs(seen = "after-$stamp"), ai = it.ai.copy(heavySwarm = false, swarmKeepAwake = false, swarmLoginStart = false),
+                foil = "changed", start = StartPrefs(seen = "after-$stamp"), ai = it.ai.copy(
+                    heavySwarm = false, swarmKeepAwake = false, swarmLoginStart = false,
+                    connections = emptyList(), active = null, courseBrowser = "", alwaysAllow = false,
+                ),
                 operator = OperatorPrefs(), world = WorldPrefs(), lounge = LoungePrefs(), mapperTrain = MapperTrainPrefs(),
             )
         }
@@ -127,6 +137,10 @@ class BackupRoundTripTest {
         assertFalse(h.neue.prefs.ai.heavySwarm, "a backup never turns Heavy Swarm on")
         assertFalse(h.neue.prefs.ai.swarmKeepAwake)
         assertFalse(h.neue.prefs.ai.swarmLoginStart, "nor claims a login entry this device does not have")
+        assertTrue(h.neue.prefs.ai.connections.isEmpty() && h.neue.prefs.ai.active == null, "a backup never says how this device reaches Ai")
+        assertEquals("", h.neue.prefs.ai.courseBrowser, "nor which program a study opens")
+        assertFalse(h.neue.prefs.ai.alwaysAllow, "nor lets Ai do anything unasked")
+        assertTrue("Connect Ai again" in h.neue.note?.message.orEmpty(), h.neue.note?.message)
         assertEquals(OperatorPrefs(), h.neue.prefs.operator, "a backup never turns Claude at your desk on, nor opens its door")
         assertEquals(WorldPrefs(), h.neue.prefs.world, "a backup never allows Python")
         assertEquals(LoungePrefs(), h.neue.prefs.lounge, "nor opens the Lounge")
@@ -138,6 +152,32 @@ class BackupRoundTripTest {
         listOf(secret, cli, oldKey, replay).forEach { it.delete() }
         if (memoryWas != null) memory.writeText(memoryWas) else memory.delete()
         trials.parentFile.deleteRecursively()
+        b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
+    }
+
+    /** B318: put back in the middle of a duel, a backup would take the table away while the other device plays on. */
+    @Test
+    fun aBackupIsNotPutBackWhileADuelIsOpenToAnotherDevice() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val id = "table-" + UUID.randomUUID()
+        runBlocking { h.deps.deckRepository.save(id, "As it was", Deck(listOf(CardId(14558127))), null) }
+        val before = b.list().size
+        b.backUpNow()
+        waitFor("a backup was made") { b.list().size > before && b.working == null }
+        val made = b.list().first()
+        runBlocking { h.deps.deckRepository.delete(id) }
+        h.duel.network.role = Duels.NetRole.HOST
+        h.neue.note = null
+        b.restore(made)
+        waitFor("the person is told") { h.neue.note != null }
+        assertEquals("Leave the table first: a backup is not put back while a duel is open to another device", h.neue.note?.message)
+        assertEquals(null, b.working)
+        assertEquals(null, runBlocking { h.deps.deckRepository.byId(id) }, "nothing was put back")
+        h.duel.network.role = null
+        b.restore(made)
+        waitFor("it is put back once the table is left") { runBlocking { h.deps.deckRepository.byId(id) } != null && b.working == null }
         b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
     }
 
@@ -176,6 +216,28 @@ class BackupRoundTripTest {
         assertFalse(File(Platform.dataDir, "fxcache/v-$id.json").exists(), "a device's cache is its own")
         assertFalse(File(Platform.dataDir, "from-a-newer-build.json").exists())
         runBlocking { h.deps.deckRepository.delete(id) }
+        zip.delete()
+    }
+
+    /** A file that would open into far more than one of its size holds is refused as it is read, and nothing of it is put back. */
+    @Test
+    fun aBackupOutOfProportionIsRefused() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val id = "large-" + UUID.randomUUID()
+        val zip = File(b.dir.apply { mkdirs() }, "hand-built-$id.nmtbackup")
+        java.util.zip.ZipOutputStream(zip.outputStream()).use { out ->
+            fun add(name: String, text: ByteArray) { out.putNextEntry(java.util.zip.ZipEntry(name)); out.write(text); out.closeEntry() }
+            add("decks/$id.json", """{"id":"$id","name":"Large"}""".encodeToByteArray())
+            val nothing = ByteArray(16 * 1024 * 1024)
+            repeat(20) { add("duel/replays/$id-$it.json", nothing) }
+            add(BackupManifest.NAME, """{"version":"1.0.69"}""".encodeToByteArray())
+        }
+        b.restore(BackupCenter.Entry(zip, BackupManifest()))
+        waitFor("it was refused") { BackupRoom.TOO_MUCH in h.neue.note?.message.orEmpty() && b.working == null }
+        assertEquals(null, runBlocking { h.deps.deckRepository.byId(id) })
+        assertFalse(File(Platform.dataDir, "duel/replays/$id-0.json").exists())
         zip.delete()
     }
 

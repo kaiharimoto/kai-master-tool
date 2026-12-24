@@ -8,6 +8,7 @@ use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
@@ -51,6 +52,11 @@ fn place(page: PageId, active: bool) -> Press {
     if active { press } else { press.caption(format!("{} \u{2192}", page.title())) }
 }
 
+/// What a page's place in the index is to a screen reader: one of a few, of which the one on show is chosen.
+fn here(active: bool) -> Modifier {
+    Modifier::Is(Box::new(Is::a(What::Choice).on(active)))
+}
+
 /// The index on a ground of its own, out over the page or pinned beside it.
 pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) -> Node {
     let grid = tokens().grid;
@@ -66,6 +72,7 @@ pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) ->
         cells.push(kit.words(page.title(), active, false).weighted(1.0, true));
         cells.extend(count.map(|count| kit.label(&count, true)));
         Node::row(px(grid.unit * 3), Bias::CENTER, cells).outside(vec![
+            here(active),
             Modifier::FillMaxWidth,
             Modifier::Height(px(grid.line + grid.unit * 2)),
             Modifier::Press(place(page, active).tip(page.title(), keys(turns(page)).as_deref())),
@@ -147,10 +154,13 @@ fn status(app: &App) -> Option<&'static str> {
 pub(super) fn strip(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId, height: i32) -> Node {
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
-    // The strip is as wide as it was at every size of words: its own words keep theirs.
-    let small = kit.clone().with_text(kit.text_scale / app.text_scale());
-    let word =
-        |words: &str, active: bool| small.nu_text(words, Role::Label, tone(kit, active), Some(1), TextAlign::Left);
+    // The strip is as wide as it was at every size of words the app has: its own words keep theirs, and grow with the
+    // system's no further than it is wide.
+    let small = kit.clone().with_text(app.font_scale);
+    let word = |words: &str, active: bool| {
+        let small = small.fitted(&[words], px(grid.strip) - 2 * px(grid.unit), 1.0);
+        small.nu_text(words, Role::Label, tone(kit, active), Some(1), TextAlign::Left)
+    };
     let cell = |name: &str, does: &str, words: &str, active: bool, tall: i32| {
         Node::stack((Bias::CENTER, Bias::CENTER), vec![word(words, active)]).outside(vec![
             Modifier::FillMaxWidth,
@@ -227,16 +237,36 @@ fn tabbed(page: PageId, active: bool) -> Press {
     Press { label: Some(page.title().into()), shows_words: false, ..place(page, active) }
 }
 
-/// A phone's index along the bottom, under the thumbs: each tab as wide as its name and an even share of what is left.
-pub(super) fn tabs(kit: &Kit, on: PageId) -> Node {
+/// The least between two names of the tabs, and the tabs' two lines at the kit's own size with 4 dp over and under, in dp.
+const TAB_GAP: f32 = 4.0;
+const TAB_WORDS: f32 = 40.0;
+
+/// A phone's index along the bottom, `width` pixels wide, under the thumbs: each tab as wide as its name and an even share of
+/// what is left. The bar is as tall and as wide as it is, so its letters grow while every name is whole (B533).
+pub(super) fn tabs(kit: &Kit, on: PageId, width: i32) -> Node {
     let grid = tokens().grid;
+    let names = TABS.map(PageId::title);
+    let room = width - 2 * kit.px((grid.unit * 2) as f32);
+    let kit = &if kit.text_scale > 1.0 {
+        let most = kit.fitted(&names, room - kit.px(TAB_GAP * names.len() as f32), 1.0).text_scale;
+        kit.clone().with_text(most.min(TABS_DP as f32 / TAB_WORDS).max(1.0))
+    } else {
+        kit.clone()
+    };
+    let wide = |page: PageId| kit.width_of(page.title(), Role::Label) as f32 / kit.density;
+    let gutter = grid.gutter as f32;
+    let gap = if kit.text_scale > 1.0 {
+        let left = room as f32 / kit.density - TABS.into_iter().map(wide).sum::<f32>();
+        (left / names.len() as f32).clamp(0.0, gutter)
+    } else {
+        gutter
+    };
     let cells = TABS
         .into_iter()
         .map(|page| {
-            let words = kit.width_of(page.title(), Role::Label) as f32 / kit.density;
             tab(kit, page, page == on, false)
-                .outside(vec![Modifier::Press(tabbed(page, page == on)), Modifier::FillMaxHeight])
-                .weighted(words + grid.gutter as f32, true)
+                .outside(vec![here(page == on), Modifier::Press(tabbed(page, page == on)), Modifier::FillMaxHeight])
+                .weighted(wide(page) + gap, true)
         })
         .collect();
     Node::row(0, Bias::START, cells).outside(vec![
@@ -251,10 +281,16 @@ pub(super) fn tabs(kit: &Kit, on: PageId) -> Node {
 /// The same lying down, along the left: the numerals, which scroll, and Search, which stays put.
 pub(super) fn side_tabs(kit: &Kit, app: &App, on: PageId) -> Node {
     let grid = tokens().grid;
+    // Its words no larger than it is wide, 2 dp either side.
+    let room = kit.px(grid.strip as f32 - 4.0);
+    let kit = &kit.fitted(&["Search"], room, 1.0).fitted(&[PageId::Settings.title()], room, 1.0);
     let row = |node: Node, press: Press| {
         node.outside(vec![Modifier::FillMaxWidth, Modifier::Height(kit.px(PHONE_ROW)), Modifier::Press(press)])
     };
-    let cells = TABS.into_iter().map(|page| row(tab(kit, page, page == on, true), tabbed(page, page == on))).collect();
+    let cells = TABS
+        .into_iter()
+        .map(|page| row(tab(kit, page, page == on, true), tabbed(page, page == on)).outside(vec![here(page == on)]))
+        .collect();
     let pages = Node::column(0, Bias::START, cells)
         .outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(STRIP))])
         .named(STRIP)

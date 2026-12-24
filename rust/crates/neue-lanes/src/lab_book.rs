@@ -133,7 +133,8 @@ pub fn lab_book(input: &Value) -> Value {
         "run" => run(input),
         "actions" => json!(lab_book::ACTIONS.iter().chain(lab_book::WRITES).collect::<Vec<_>>()),
         "measure" => {
-            let proofs = Proofs { sources: all(input, "sources"), calculated: all(input, "calculated") };
+            let proofs =
+                Proofs { sources: all(input, "sources"), calculated: all(input, "calculated"), ..Proofs::default() };
             let against = Against {
                 deck: &deck(input),
                 field: &all(input, "field"),
@@ -178,10 +179,10 @@ pub fn lab_book(input: &Value) -> Value {
             let report: Option<SessionReport> = maybe(input, "report").map(given);
             let series = brain_series::Reading {
                 pairs: 10,
-                both: 4,
-                only_with: 3,
-                only_without: 1,
-                neither: 2,
+                both: 3,
+                only_with: 4,
+                only_without: 2,
+                neither: 1,
                 unpaired: 0,
                 short: Vec::new(),
                 drawn: 0,

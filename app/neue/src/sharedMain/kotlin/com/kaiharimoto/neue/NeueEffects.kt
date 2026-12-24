@@ -37,7 +37,9 @@ import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.carryLearning
 import com.kaiharimoto.neue.ai.foldIntoWeb
 import com.kaiharimoto.neue.ai.shutDown
+import com.kaiharimoto.mastertool.core.data.databaseWaits
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -66,6 +68,28 @@ fun NeueEffects(h: NeueHolders) {
     LaunchedEffect(Unit) {
         if (Platform.os == DesktopOs.ANDROID) return@LaunchedEffect
         withContext(Dispatchers.Default) { h.guardMemory() }
+    }
+    // Another program holding the library's file (B156): what is changed meanwhile waits to be written, which nobody would know.
+    LaunchedEffect(Unit) {
+        databaseWaits.collect { waits ->
+            if (waits) neue.note = Note("Another program is using your library. What you change is saved once it lets go", lastsMs = 20_000)
+        }
+    }
+    LaunchedEffect(Unit) {
+        UnreadDocuments.losing.collect { losing -> if (losing) neue.note = Note(UnreadDocuments.NOT_KEPT, lastsMs = 30_000) }
+    }
+    // A document of the person's that did not read was set aside, whole (B643): said once, with where it is.
+    LaunchedEffect(Unit) {
+        snapshotFlow { neue.ready && h.webs.loaded && h.prep.loaded }.first { it }
+        val files = withContext(Dispatchers.IO) {
+            // Every deck read once, so that one whose groups do not read is among them.
+            runCatching { h.deps.deckRepository.all() }
+            UnreadDocuments.untold()
+        }
+        if (files.isNotEmpty()) {
+            neue.note = Note(UnreadDocuments.words(files), lastsMs = 30_000)
+            withContext(Dispatchers.IO) { UnreadDocuments.told(files) }
+        }
     }
     // What the window shows, in the minute line beside its frames and memory (docs/PERFORMANCE.md §1).
     LaunchedEffect(Unit) {
@@ -181,6 +205,7 @@ fun NeueEffects(h: NeueHolders) {
                 neue.flush()
                 h.prep.flush()
                 h.flushDuel()
+                h.flushWorld()
                 h.flushPresent()
                 h.flushSeminar()
             }

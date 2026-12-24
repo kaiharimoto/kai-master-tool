@@ -3,13 +3,15 @@
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
+use neue_core::input::key_chord::KeyChord;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Node, Placed};
 
 use super::app::App;
+use super::field::Field;
 use super::menu::Row;
 use super::palette::Command;
-use crate::desk::{Input, Outcome};
+use crate::desk::{Ask, Input, Outcome};
 
 /// The pages, in the index's order (`Page`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -161,6 +163,29 @@ pub struct Claim {
     pub actions: Vec<Node>,
 }
 
+/// The pointer over a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Pointer {
+    /// The app's own triangle.
+    #[default]
+    Triangle,
+    /// The system's arrow (`CursorMode.NATIVE`), under a mark of the page's own.
+    System,
+    /// None.
+    Hidden,
+}
+
+/// A window of a page's own beside the app's: the slides, while this one is the presenter's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Beside {
+    /// What it is called.
+    pub title: &'static str,
+    /// Whether it covers another screen, with no frame, and the keys stay here; else it is an ordinary one.
+    pub covers: bool,
+    /// The pointer over it.
+    pub pointer: Pointer,
+}
+
 /// A page's own rows in a phone's More (`phoneMenu`).
 #[derive(Default)]
 pub struct More {
@@ -174,6 +199,18 @@ pub struct More {
     pub last: Vec<Row>,
 }
 
+/// What of a press is held: its name starts so, and what it does begins as it goes down and ends as it comes up.
+pub const HOLD: &str = "hold:";
+
+/// What is held down.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hold<'a> {
+    /// The key of a row that is held.
+    Key(DeskAction),
+    /// The press of this name, which starts with [`HOLD`].
+    Press(&'a str),
+}
+
 /// A page. All of it is optional but what it is and how it is drawn; a page says only what it needs.
 ///
 /// Drawing reads the app and changes nothing. What a press, a key or a wheel changes is changed in [`Page::input`],
@@ -182,7 +219,9 @@ pub struct More {
 /// What is pressed is a name: a node says it with [`neue_kit::press::Press`], and [`Page::chose`] is told when the press
 /// comes up on it, whatever pressed it. The window keeps the names that start `shell:` and `menu:`, scrolls every box
 /// called `scroll:…`, and says the captions and the tips; a finger that strays from what it came down on in a box called
-/// `swipe:…` is handed to [`Page::input`] from where it came down; a page's own names start with whatever it likes.
+/// `swipe:…` is handed to [`Page::input`] from where it came down; what says it is
+/// [`handed`](neue_kit::press::Press::handed) is that from the press itself; what stands over a `scroll:…` box without
+/// being in it is a box called `scroll:wall:…`; a page's own names start with whatever it likes.
 pub trait Page {
     /// Which page it is.
     fn id(&self) -> PageId;
@@ -221,6 +260,35 @@ pub trait Page {
         Vec::new()
     }
 
+    /// Whether it has the whole window, and what it draws [`over`](Page::over) it is all there is but the dialogs, the menus and the
+    /// notes: a presentation being shown.
+    fn fills(&self, _app: &App) -> bool {
+        false
+    }
+
+    /// The pointer over what it draws.
+    fn pointer(&self, _app: &App) -> Pointer {
+        Pointer::Triangle
+    }
+
+    /// The window it has beside the app's, while it wants one.
+    fn beside(&self, _app: &App) -> Option<Beside> {
+        None
+    }
+
+    /// That window, so many pixels wide and high.
+    fn beside_drawn(&self, _kit: &Kit, _app: &App, _size: (i32, i32)) -> Node {
+        Node::space()
+    }
+
+    /// A pointer or a finger on that window, so many pixels large; a key there is this window's.
+    fn beside_input(&mut self, _app: &mut App, _input: Input<'_>, _size: (i32, i32)) -> Outcome {
+        Outcome::default()
+    }
+
+    /// That window was closed by the person.
+    fn beside_closed(&mut self, _app: &mut App) {}
+
     /// Something of its own was pressed, by its name.
     fn chose(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _name: &str) -> Outcome {
         Outcome::default()
@@ -229,6 +297,27 @@ pub trait Page {
     /// The menu of something of its own was asked for, `at` a point of the window: a right-click, or a finger held on what
     /// said it has one ([`Press::with_menu`](neue_kit::press::Press::with_menu)), or on anything standing on it.
     fn menu(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _name: &str, _at: (f32, f32)) -> Outcome {
+        Outcome::default()
+    }
+
+    /// A key this page has the use of before the table of keys is read, where the keys are its own: what it is held for.
+    fn holds(&self, _app: &App, _chord: &KeyChord<'_>) -> Option<DeskAction> {
+        None
+    }
+
+    /// What lasts as long as it is held, taken hold of or let go of. None where it is not this page's.
+    fn hold(&mut self, _app: &mut App, _what: Hold<'_>, _down: bool) -> Option<Outcome> {
+        None
+    }
+
+    /// The middle button came up on something of its own it went down on.
+    fn middle(&mut self, _app: &mut App, _name: &str) -> Outcome {
+        Outcome::default()
+    }
+
+    /// A press or a first finger came down at `at` while nothing stands over the page, before anything takes it, `on` the
+    /// name of what is there: a window that comes forward whatever in it is pressed. The press goes on to do what it does.
+    fn touched(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _on: Option<&str>, _at: (f32, f32)) -> Outcome {
         Outcome::default()
     }
 
@@ -257,9 +346,38 @@ pub trait Page {
         None
     }
 
+    /// Hands its field that has the keys to `change`, which moves the caret in it or chooses some of its words, and never changes
+    /// them: what does is typed, or a key. Whether one has them.
+    fn edits(&mut self, _app: &mut App, _change: &mut dyn FnMut(&mut Field)) -> bool {
+        false
+    }
+
     /// What its field that has the keys says; none while none has them, and its unmodified keys are then its own.
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         None
+    }
+
+    /// What its own keys stand on while the window's are on nothing, by the name of its press or what its hands know it by: the
+    /// arrows on the duel's table.
+    fn stands(&self, _app: &App) -> Option<String> {
+        None
+    }
+
+    /// What a screen reader asked of something its hands know as `name`, answered by what it is and not by where it is drawn;
+    /// none to have it pressed where it stands.
+    fn asked(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _name: &str, _ask: Ask) -> Option<Outcome> {
+        None
+    }
+
+    /// What its field that has the keys is called, where the page is to stand clear of the soft keyboard and show it. None by
+    /// default, and the page keeps its height.
+    fn typing(&self) -> Option<&str> {
+        None
+    }
+
+    /// Whether its field that has the keys may be several lines.
+    fn many_lines(&self) -> bool {
+        false
     }
 
     /// The scope its keys are read in (`deskContext`).
@@ -270,6 +388,12 @@ pub trait Page {
 
     /// Puts away `what`, which it said was there to put away.
     fn unwind(&mut self, _app: &mut App, _what: Unwind) {}
+
+    /// Back would turn to the builder: the page puts away something inside it instead, an editor back to its library. Whether
+    /// it did. Esc never asks.
+    fn leaves(&mut self, _app: &mut App) -> bool {
+        false
+    }
 
     /// One of the desk's actions the window does not answer itself (`run(action)`), and whether it was its
     /// ([`Outcome::handled`]). The page on show is asked first, then the others in the index's order; one that answers from

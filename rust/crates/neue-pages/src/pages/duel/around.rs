@@ -5,12 +5,14 @@
 use neue_core::duel::record::duel_results;
 use neue_core::duel::text::words;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::layout::clear_of;
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_core::layout::slot::Slot;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 
 use super::bar::{NEW, REPLAYS};
@@ -24,7 +26,6 @@ pub(super) const TAB: &str = "duel:tab:";
 pub(super) const SHUT: &str = "duel:drawer:close";
 pub(super) const VEIL: &str = "duel:drawer:veil";
 pub(super) const TEST: &str = "duel:test";
-pub(super) const THROW: &str = "duel:opening:throw:";
 pub(super) const FIRST: &str = "duel:opening:first";
 pub(super) const SECOND: &str = "duel:opening:second";
 
@@ -32,7 +33,10 @@ pub(super) const SECOND: &str = "duel:opening:second";
 const PANEL_W: f32 = 300.0;
 const PANEL_H: f32 = 120.0;
 const PANEL_ROOM: f32 = 170.0;
-const PANEL_Z: f32 = 61.0;
+/// Over the arrows, and under the dice that roll across it.
+const PANEL_Z: f32 = super::dice::DICE_Z - 1.0;
+/// How near the table's edge the panel may stand, dp.
+const EDGE: f32 = 4.0;
 /// The log in a drawer, dp.
 const LOG_DRAWER: f32 = 480.0;
 
@@ -59,12 +63,15 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
     let (kit, l) = (v.kit, v.layout());
     let viewer = if let [one] = v.scene.viewers.as_slice() { Some(*one) } else { None };
     let boxed = |b: &Slot| ((kit.px(b.left), kit.px(b.top)), (kit.px(b.width), kit.px(b.height)));
+    // How much of what ends `foot` pixels down the soft keyboard stands over.
+    let covered = |foot: i32| v.app.ime - (height - foot);
     let mut out = Vec::new();
     if let Some((at, (w, h))) = l.inspector.as_ref().map(boxed) {
-        out.push((at, if l.log_in_inspector { tabbed(v, viewer, (w, h), log_tab) } else { card(v, w, h) }));
+        let covered = covered(at.1 + h);
+        out.push((at, if l.log_in_inspector { tabbed(v, viewer, (w, h), (log_tab, covered)) } else { card(v, w, h) }));
     }
     if let Some((at, size)) = l.log.as_ref().map(boxed) {
-        out.push((at, log::rail(v, viewer, size)));
+        out.push((at, log::rail(v, viewer, size, covered(at.1 + size.1))));
     }
     if let Some(drawer) = v.duels.drawer.filter(|_| l.drawers) {
         out.push(((0, 0), drawn_out(v, viewer, (width, height), drawer)));
@@ -80,9 +87,11 @@ pub(super) fn round(v: &View<'_>, (width, height): (i32, i32), log_tab: bool) ->
     if v.duels.replay.is_some() {
         return out;
     }
-    out.extend(rails::proposal(kit, v.duels, v.state(), across).map(|node| (at, node)));
+    if !v.duels.spectating() {
+        out.extend(rails::proposal(kit, v.duels, v.state(), across).map(|node| (at, node)));
+    }
     if let Some(end) = duel_results::ending(v.state()) {
-        out.push((at, rails::over_bar(kit, v.duels.networked(), v.state(), end, across)));
+        out.push((at, rails::over_bar(kit, v.duels.networked(), v.state(), end, (across, height))));
     }
     out
 }
@@ -91,8 +100,8 @@ fn card(v: &View<'_>, width: i32, height: i32) -> Node {
     rails::inspector(v, width, Some(height)).outside(vec![Modifier::Width(width), Modifier::Height(height)])
 }
 
-/// The one rail there is room for: the card read, or the log.
-fn tabbed(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), log_tab: bool) -> Node {
+/// The one rail there is room for: the card read, or the log with the soft keyboard over `covered` pixels of its foot.
+fn tabbed(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), (log_tab, covered): (bool, i32)) -> Node {
     let kit = v.kit;
     let tabs = ["Card", "Log"].into_iter().enumerate().map(|(i, words)| {
         let on = (i == 1) == log_tab;
@@ -103,7 +112,7 @@ fn tabbed(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), log_ta
     let row = Node::row(0, Bias::CENTER, tabs.collect()).outside(vec![Modifier::Padding(start, top, 0, 0)]);
     let used = neue_kit::layout::measure(&row, neue_kit::layout::Constraints::up_to(INFINITY, INFINITY)).bounds.height;
     let rest = (height - used).max(0);
-    let shown = if log_tab { log::rail(v, viewer, (width, rest)) } else { card(v, width, rest) };
+    let shown = if log_tab { log::rail(v, viewer, (width, rest), covered) } else { card(v, width, rest) };
     Node::column(0, Bias::START, vec![row, shown]).outside(vec![Modifier::Width(width), Modifier::Height(height)])
 }
 
@@ -127,13 +136,19 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
     ]);
     let inside = match drawer {
         Drawer::Card => rails::inspector(v, wide, None),
-        Drawer::Log => log::rail(v, viewer, (wide, kit.px(LOG_DRAWER))),
+        Drawer::Log => {
+            let head =
+                neue_kit::layout::measure(&header, neue_kit::layout::Constraints::up_to(wide, height)).bounds.height;
+            let log = kit.px(LOG_DRAWER);
+            log::rail(v, viewer, (wide, log), v.app.ime - (height - head - log))
+        }
     };
     let sheet = Node::column(0, Bias::START, vec![header, inside]).outside(vec![
         Modifier::Press(Press::hold()),
         Modifier::Width(wide),
         Modifier::Height(height),
     ]);
+    let sheet = sheet.is(Is::a(What::Dialog).called(title));
     let veil = Node::space().outside(vec![
         Modifier::Press(Press::new(VEIL)),
         Modifier::Width(width),
@@ -144,39 +159,39 @@ fn drawn_out(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), dra
         .outside(vec![Modifier::Width(width), Modifier::Height(height)])
 }
 
-/// `OpeningPanel`: who has thrown what, and the winner's choice. The dice themselves are not here yet (R7.3d), so a seat that
-/// may throw has the word for it.
+/// `OpeningPanel`: who has thrown what, and the winner's choice, once each seat's dice have come to rest: the log has the
+/// numbers at once, the table lets them land first. It stands clear of where they come to rest.
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
 pub(super) fn opening(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
-    let Some(o) = s.opening.as_ref().filter(|o| o.first.is_none() && v.duels.replay.is_none()) else { return };
+    let Some(o) = s.opening.as_ref().filter(|o| !o.decided() && v.duels.replay.is_none()) else { return };
     let Some(chain) = l.get(DuelSpot::Chain) else { return };
     let wide = PANEL_W.min(l.width - 16.0);
     let left = (chain.center_x() - wide / 2.0).clamp(8.0, (l.width - wide - 8.0).max(8.0));
     let above = l.spots.iter().map(|(_, b)| b.top).fold(f32::INFINITY, f32::min);
     let top = if above.is_finite() && above >= PANEL_ROOM {
-        (above - PANEL_ROOM) / 2.0 + 4.0
+        (above - PANEL_ROOM) / 2.0 + EDGE
     } else {
-        (chain.center_y() - PANEL_H / 2.0).max(4.0)
+        (chain.center_y() - PANEL_H / 2.0).max(EDGE)
     };
-    let may = |seat: i32| v.duels.may_roll(seat, v.scene.both);
+    let may = |seat: i32| v.duels.may_roll(v.app, seat, v.scene.both);
     let head = if o.round > 1 { format!("Opening roll \u{b7} round {}", o.round) } else { "Opening roll".to_string() };
     let mut rows = vec![kit.label(&head, true)];
-    let sum = |seat: i32| usize::try_from(seat).ok().and_then(|i| o.dice.get(i)).map_or(0, |d| d.iter().sum::<i32>());
+    let of = |seat: i32| usize::try_from(seat).ok().and_then(|i| o.dice.get(i)).cloned().unwrap_or_default();
+    let settled = |seat: i32| !of(seat).is_empty() && !v.dice.borrow().rolling(seat);
+    let both = settled(0) && settled(1);
     for seat in [1 - l.bottom, l.bottom].into_iter().filter(|seat| l.two_sided || *seat == l.bottom) {
-        let dice = usize::try_from(seat).ok().and_then(|i| o.dice.get(i)).cloned().unwrap_or_default();
-        let words = match dice.as_slice() {
-            [a, b, ..] => format!("{a} + {b} = {}", sum(seat)),
-            _ => "To throw".to_string(),
+        let words = match of(seat).as_slice() {
+            [] => "To throw".to_string(),
+            _ if !settled(seat) => "Rolling\u{2026}".to_string(),
+            [a, b] => format!("{a} + {b} = {}", a + b),
+            more => more.iter().sum::<i32>().to_string(),
         };
         let name = line_of(kit, &words::seat_name(s, seat), false, false, 1);
-        let mut row = vec![name.outside(vec![Modifier::Width(kit.px(110.0))]), kit.label(&words, dice.is_empty())];
-        if o.waits_on(seat) && may(seat) {
-            row.push(action(kit, &format!("{THROW}{seat}"), "Throw", ActionStyle::default(), None));
-        }
+        let row = vec![name.outside(vec![Modifier::Width(kit.px(110.0))]), kit.label(&words, !settled(seat))];
         rows.push(Node::row(kit.px(8.0), Bias::CENTER, row));
     }
-    if let Some(winner) = o.winner {
+    if let Some(winner) = o.winner.filter(|_| both) {
         let name = words::seat_name(s, winner);
         rows.push(line_of(kit, &format!("{name} wins the roll: first or second?"), false, false, 2));
         rows.push(if may(winner) {
@@ -189,21 +204,24 @@ pub(super) fn opening(v: &View<'_>, out: &mut Layers<'_>) {
         } else {
             kit.words(&format!("{name} chooses."), false, true)
         });
-    } else if o.tied {
-        rows.push(kit.words(&format!("A tie at {}: both throw again.", sum(0)), false, false));
+    } else if o.tied && both {
+        let sum: i32 = of(0).iter().sum();
+        rows.push(kit.words(&format!("A tie at {sum}: both throw again."), false, false));
     } else if let Some(key) = key_of(DeskAction::DuelRoll).filter(|_| (0..2).any(|seat| o.waits_on(seat) && may(seat)))
     {
         rows.push(kit.words(&format!("Throw with a drag, a click, or {key}"), false, true));
     }
     let (x, y) = (kit.px(12.0), kit.px(8.0));
-    out.put(
-        PANEL_Z,
-        (left, top),
-        Node::column(kit.px(6.0), Bias::START, rows).outside(vec![
-            Modifier::Width(kit.px(wide)),
-            over(kit),
-            Modifier::Named("duel:opening".into()),
-            Modifier::Padding(x, y, x, y),
-        ]),
-    );
+    let panel = Node::column(kit.px(6.0), Bias::START, rows).outside(vec![
+        Modifier::Width(kit.px(wide)),
+        over(kit),
+        Modifier::Named("duel:opening".into()),
+        Modifier::Padding(x, y, x, y),
+    ]);
+    let high =
+        neue_kit::layout::measure(&panel, neue_kit::layout::Constraints::up_to(INFINITY, INFINITY)).bounds.height;
+    let want = Slot { left, top, width: wide, height: high as f32 / kit.density };
+    let within = Slot { left: EDGE, top: EDGE, width: l.width - 2.0 * EDGE, height: l.height - 2.0 * EDGE };
+    let at = clear_of::place(want, &super::dice::come_to_rest(v), within);
+    out.put(PANEL_Z, (at.left, at.top), panel);
 }

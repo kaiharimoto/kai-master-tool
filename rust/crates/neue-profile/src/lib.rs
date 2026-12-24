@@ -43,8 +43,11 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
 pub mod lexical;
+pub mod lock;
 
 use lexical::{Lexical, fold};
 
@@ -474,6 +477,40 @@ fn allowed(path: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Checks 2 and 3 for a folder on the way to the preview's, made because it was missing: it may hold Kotlin's folders, as
+/// `~/.local` does on a computer that never had one, but may not be one or be inside one.
+fn on_the_way(path: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
+    named(path)?;
+    match roots.iter().find(|root| path.is_within(root)) {
+        Some(root) => Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Within }),
+        None => Ok(()),
+    }
+}
+
+/// Makes one folder that only the person who runs the app may open, on Linux and the Mac. On Windows a folder takes the
+/// rights of the one it is in, and the person's own folders are theirs alone already.
+fn make_private(path: &Path) -> io::Result<()> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(path)
+}
+
+/// A data folder an earlier build left open to other people of this computer, closed to them. What is in it is reached
+/// through it alone. A disk that keeps no such rights says no, and the folder is used as it is.
+#[cfg(unix)]
+fn close_to_others(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(mode) = fs::metadata(path).map(|metadata| metadata.permissions().mode()) else { return };
+    if mode & 0o077 != 0 {
+        let _ = fs::set_permissions(path, fs::Permissions::from_mode(mode & 0o700));
+    }
+}
+
+#[cfg(not(unix))]
+fn close_to_others(_: &Path) {}
+
 /// Where the preview's data folder would be for `env`, by the path's text alone: nothing on disk is read or made.
 ///
 /// The folder [`DIR_ENV`] names when it is set, else `%LOCALAPPDATA%\NeueRsPreview`,
@@ -777,16 +814,24 @@ fn lineage(path: &Lexical) -> Vec<(u64, u64)> {
 /// one. `roots` are the Kotlin folders that are there, each with its identity and the identities above it.
 fn identified(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
     let Some(mine) = identity(Path::new(&path.text())) else { return Ok(()) };
-    let above_me = lineage(path);
-    for (root, id, above_root) in roots {
-        if above_me.contains(id) {
-            return Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Within });
+    within_none(path, roots)?;
+    match roots.iter().find(|(_, _, above_root)| above_root.contains(&mine)) {
+        Some((root, _, _)) => {
+            Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Holds })
         }
-        if above_root.contains(&mine) {
-            return Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Holds });
-        }
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// The first half of [`identified`]: `path` is not one of the Kotlin app's folders, nor inside any of them.
+fn within_none(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
+    let above_me = lineage(path);
+    match roots.iter().find(|(_, id, _)| above_me.contains(id)) {
+        Some((root, _, _)) => {
+            Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Within })
+        }
+        None => Ok(()),
+    }
 }
 
 /// The Kotlin folders of `roots` that are there, with their identities.
@@ -817,7 +862,7 @@ fn make(os: Os, target: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
     };
     for folder in missing.iter().rev() {
         let path = PathBuf::from(folder.text());
-        match fs::create_dir(&path) {
+        match make_private(&path) {
             Ok(()) => made.push(path.clone()),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => {
@@ -826,7 +871,7 @@ fn make(os: Os, target: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
             }
         }
         let checked = resolved(os, &path).and_then(|real| {
-            allowed(&real, roots)?;
+            if folder == target { allowed(&real, roots) } else { on_the_way(&real, roots) }?;
             above(&real)
         });
         if let Err(refusal) = checked {
@@ -901,7 +946,7 @@ impl DataRoot {
         let dir = loop {
             let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let candidate = base.join(format!("neue-rs-scratch-{}-{n}", std::process::id()));
-            match fs::create_dir(&candidate) {
+            match make_private(&candidate) {
                 Ok(()) => break candidate,
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(io(&candidate, &error)),
@@ -991,7 +1036,7 @@ impl DataRoot {
         }
         inspect(&real_path)?;
         inspect_deep(&real_path)?;
-        identified_or_above(&real, &known)?;
+        identified_or_beside(&real, &known)?;
 
         // The first write, a folder at a time. Everything is then checked once more on what is really there, since
         // the checks above and the making are not one step.
@@ -1011,6 +1056,7 @@ impl DataRoot {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(io(&marker, &error)),
         }
+        close_to_others(&made_path);
         Ok(Self { path: made_path, real: made, roots, identified: known })
     }
 
@@ -1073,6 +1119,16 @@ impl DataRoot {
         self.inside(relative)
     }
 
+    /// Holds the folder for this process ([`lock`]), trying for `wait`; none while another process holds it to the end.
+    ///
+    /// # Errors
+    ///
+    /// The wall refuses the lock's file, or the system will not lock it (a folder on some shares cannot be).
+    pub fn hold(&self, wait: std::time::Duration) -> Result<Option<lock::Hold>, Refusal> {
+        let path = self.inside(lock::FILE)?;
+        lock::take(&path, wait).map_err(|error| io(&path, &error))
+    }
+
     /// The bytes of a file inside the folder.
     pub fn read(&self, relative: &str) -> Result<Vec<u8>, Refusal> {
         let path = self.inside(relative)?;
@@ -1082,13 +1138,36 @@ impl DataRoot {
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
     /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        self.write_as(relative, bytes, false)
+    }
+
+    /// The same for what only the person may read (`OwnerOnly`): the file is its owner's alone before the first byte goes in,
+    /// where the system keeps such a thing by the file. On Windows it has the access of the person's own folder it is in.
+    pub fn write_private(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        self.write_as(relative, bytes, true)
+    }
+
+    fn write_as(&self, relative: &str, bytes: &[u8], private: bool) -> Result<(), Refusal> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let target = self.inside(relative)?;
-        let beside = format!("{relative}.writing-{}", std::process::id());
+        // A name no other write of this process has, so two threads never write into one.
+        let beside = format!("{relative}.writing-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
         let temporary = self.inside(&beside)?;
-        let written = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        if private {
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = private;
+        let make = || options.open(&temporary);
+        let written = make()
+            // One that is there already was left by a process that ended in a write and had this one's number.
+            .or_else(|error| match error.kind() {
+                io::ErrorKind::AlreadyExists => fs::remove_file(&temporary).and_then(|()| make()),
+                _ => Err(error),
+            })
             .and_then(|mut file| io::Write::write_all(&mut file, bytes).and_then(|()| file.sync_all()));
         if let Err(error) = written {
             let _ = fs::remove_file(&temporary);
@@ -1120,10 +1199,39 @@ impl DataRoot {
         io::Write::write_all(&mut file, bytes).map_err(|error| io(&target, &error))
     }
 
+    /// [`DataRoot::append`] for a journal: a last line that a crash cut off is ended first, so that it alone is lost, and what
+    /// is added is on the disk before this returns.
+    pub fn append_line(&self, relative: &str, line: &[u8]) -> Result<(), Refusal> {
+        let target = self.inside(relative)?;
+        let opened = fs::OpenOptions::new().read(true).append(true).create(true).open(&target);
+        let mut file = opened.map_err(|error| io(&target, &error))?;
+        if self.inside(relative)? != target || !is_the_file_at(&file, &target) {
+            return Err(Refusal::Outside { path: relative.to_string() });
+        }
+        let mut add = || {
+            let mut last = *b"\n";
+            if file.metadata()?.len() > 0 {
+                io::Seek::seek(&mut file, io::SeekFrom::End(-1))?;
+                io::Read::read_exact(&mut file, &mut last)?;
+            }
+            let whole = if last == *b"\n" { line.to_vec() } else { [b"\n", line].concat() };
+            io::Write::write_all(&mut file, &whole)?;
+            file.sync_all()
+        };
+        add().map_err(|error| io(&target, &error))
+    }
+
     /// How many bytes a file inside the folder holds.
     pub fn size(&self, relative: &str) -> Result<u64, Refusal> {
         let path = self.inside(relative)?;
         fs::metadata(&path).map(|metadata| metadata.len()).map_err(|error| io(&path, &error))
+    }
+
+    /// How many bytes a file inside the folder holds, and when it was last written: whether it is the one that was read.
+    pub fn stamp(&self, relative: &str) -> Result<(u64, SystemTime), Refusal> {
+        let path = self.inside(relative)?;
+        let stamp = fs::metadata(&path).and_then(|metadata| Ok((metadata.len(), metadata.modified()?)));
+        stamp.map_err(|error| io(&path, &error))
     }
 
     /// Makes a folder inside the folder, and each folder on the way that is missing, every one checked as it is
@@ -1136,7 +1244,7 @@ impl DataRoot {
             }
             so_far.push_str(part);
             let path = self.inside(&so_far)?;
-            match fs::create_dir(&path) {
+            match make_private(&path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => {}
                 Err(error) => return Err(io(&path, &error)),
@@ -1164,9 +1272,14 @@ impl DataRoot {
     /// Every file below a folder inside the folder, by its path from the data folder with `/` between names, in
     /// order: a name beginning with `.`, a file ending `.tmp` and a file half written by [`DataRoot::write`] are left
     /// out, as a backup leaves them, and a link is never followed. Nothing when the folder is not there.
-    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As the Kotlin app's backup reads names: case for case.
     pub fn files(&self, relative: &str) -> Result<Vec<String>, Refusal> {
-        let mut out = Vec::new();
+        self.files_and_links(relative).map(|(files, _)| files)
+    }
+
+    /// The same, with the links that were passed by: what lies behind one is not here, and is not gone either.
+    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As the Kotlin app's backup reads names: case for case.
+    pub fn files_and_links(&self, relative: &str) -> Result<(Vec<String>, Vec<String>), Refusal> {
+        let (mut out, mut links) = (Vec::new(), Vec::new());
         let mut folders = vec![relative.to_string()];
         while let Some(folder) = folders.pop() {
             let path = self.inside(&folder)?;
@@ -1184,10 +1297,11 @@ impl DataRoot {
                 // it points.
                 let seen = path.join(&name);
                 let meta = fs::symlink_metadata(&seen).map_err(|error| io(&seen, &error))?;
+                let child = format!("{folder}/{name}");
                 if meta.file_type().is_symlink() {
+                    links.push(child);
                     continue;
                 }
-                let child = format!("{folder}/{name}");
                 self.inside(&child)?;
                 if meta.is_dir() {
                     folders.push(child);
@@ -1197,7 +1311,17 @@ impl DataRoot {
             }
         }
         out.sort();
-        Ok(out)
+        links.sort();
+        Ok((out, links))
+    }
+
+    /// Gives a file inside the folder another name in it, one nothing has yet: never written over.
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), Refusal> {
+        let (from, to) = (self.inside(from)?, self.inside(to)?);
+        if fs::symlink_metadata(&to).is_ok() {
+            return Err(io(&to, &io::ErrorKind::AlreadyExists.into()));
+        }
+        fs::rename(&from, &to).map_err(|error| io(&from, &error))
     }
 
     /// Removes a file inside the folder.
@@ -1215,6 +1339,23 @@ fn identified_or_above(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
             return identified(&folder, roots);
         }
         current = folder.parent();
+    }
+    Ok(())
+}
+
+/// [`identified`] on a data folder that is there. One that is still to be made is judged by the nearest folder above it
+/// that is: that one may hold the Kotlin app's folder, as the folder of every app's data does where the two apps lie side
+/// by side, but may not be inside one. What is then made is checked by itself ([`make`], and [`identified`] after it).
+fn identified_or_beside(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
+    if identity(Path::new(&path.text())).is_some() {
+        return identified(path, roots);
+    }
+    let mut above = path.parent();
+    while let Some(folder) = above {
+        if identity(Path::new(&folder.text())).is_some() {
+            return within_none(&folder, roots);
+        }
+        above = folder.parent();
     }
     Ok(())
 }

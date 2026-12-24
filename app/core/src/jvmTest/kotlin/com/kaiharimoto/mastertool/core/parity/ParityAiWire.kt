@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolGroup
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.Withheld
 import com.kaiharimoto.mastertool.core.ai.schema
 import com.kaiharimoto.mastertool.core.ai.wire.AnthropicModels
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiEndpoint
@@ -177,7 +178,7 @@ internal object ParityAiWire {
         cases += ParityCase(
             "stream: $name",
             buildJsonObject { put("op", "stream"); put("dialect", dialect); put("lines", JsonArray(lines.map(::JsonPrimitive))); put("at", at) },
-            buildJsonObject { put("lines", read); put("finish", eventJson(stream.finish(at))) },
+            buildJsonObject { put("lines", read); put("finish", eventJson(stream.finish(at))); put("done", stream.done) },
         )
     }
 
@@ -297,6 +298,17 @@ internal object ParityAiWire {
             ),
         )
         streamCase(cases, "nothing at all", "", emptyList())
+        // Where an answer ends: with a last word, a reason, both, or cut off before either.
+        val words = d("""{"choices":[{"delta":{"content":"Half an ans"}}]}""")
+        fun bare(at: Int) = d("""{"choices":[{"delta":{"tool_calls":[{"index":$at,"id":"call-$at","function":{"name":"made_up_tool","arguments":""}}]}}]}""")
+        fun over(why: String) = """data: {"choices":[{"finish_reason":"$why","delta":{}}]}"""
+        for ((name, end) in listOf(
+            "cut off" to emptyList(), "a last word" to listOf("data: [DONE]"), "a reason" to listOf(over("stop")), "an empty reason" to listOf(over(" ")),
+            "the length" to listOf(over("length")), "the length and a last word" to listOf(over("length"), "data: [DONE]"), "withheld" to listOf(over("content_filter")),
+        )) {
+            streamCase(cases, "words, then $name", "", listOf(words) + end)
+            streamCase(cases, "calls with nothing in them, then $name", "", listOf(bare(0), bare(1)) + end)
+        }
         streamCase(cases, "a duplicated key", "", listOf(d("""{"choices":[{"delta":{"content":"first"}}],"choices":[{"delta":{"content":"second"}}]}""")))
 
         for ((i, lines) in ParityStir.documents("chunks", chunks.toList()).chunked(4).withIndex()) {
@@ -428,6 +440,8 @@ internal object ParityAiWire {
             Triple("h.example/x", "  ", null), Triple("https://h.example", null, null), Triple("https://h.example", "Failed to connect to h", "X"),
             Triple("", "something odd", null), Triple("ftp://h.example/", " Temporary failure in name resolution ", null),
             Triple("https://h.example", "Failed to connect: no such host is known", null),
+            Triple("https://h.example/v1?key=made-up", "odd", null), Triple("https://name:word@homehost:1/v1", "odd", null), Triple("https://h.example?key=made-up", "timeout", null),
+            Triple("http://[::1]:11434/v1", "odd", null), Triple("http://a:1@homehost\\x", "odd", null), Triple("https://?key=made-up", "odd", null),
         ).forEachIndexed { i, (url, message, kind) ->
             cases += ParityCase(
                 "say ${i + 1}",
@@ -435,6 +449,32 @@ internal object ParityAiWire {
                 buildJsonObject { put("said", Unreachable.say(url, message, kind)); put("host", Unreachable.host(url)) },
             )
         }
-        return ParityLane("ai-wire", "com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable", cases)
+        val secrets = listOf("made-up-1", " made-up-1-longer ", "seven77", "eight888", "", "made-up-1")
+        listOf(
+            "sent made-up-1-longer and made-up-1, seven77 and eight888", "MADE-UP-1", "https://h.example/v1?key=made-up-1", "at HTTPS://name:word@Homehost:8/x) then http://b.example", "(http://?a) \"https://c.example/d\" 'http://[::1]:5/x'",
+            "https:// alone", "", "made-up-1made-up-1",
+        ).forEachIndexed { i, text ->
+            cases += ParityCase(
+                "withheld ${i + 1}",
+                buildJsonObject { put("op", "withheld"); put("text", text); put("secrets", JsonArray(secrets.map(::JsonPrimitive))) },
+                JsonArray(listOf(Withheld.from(text, secrets), Withheld.keys(text, secrets), Withheld.from(text, emptyList())).map(::JsonPrimitive)),
+            )
+        }
+        // One long enough that a piece of it is hidden, and one kept as JSON; both made up, as their first words say.
+        val held = listOf("made-up-long-key/0123456789+abcdef", "{\"refresh\":\"made-up.token/9876543210_zyxwvu\",\"account\":\"someone@homehost-by-the-pond\",\"n\":12345678901234567890123,\"in\":[\"two words that are long enough\",\"short\"]}", "word-7/x", "{ no json")
+        val key = held[0]
+        fun escaped(t: String) = t.map { "\\u%04x".format(it.code) }.joinToString("")
+        listOf(
+            "key $key.", key.dropLast(1), "Bearer " + key.take(12) + "\u2026", key.takeLast(9) + " was sent", key.take(7), "x-made-up-key: $key; and again $key", escaped(key), "{\"said\":\"${key.replace("/", "\\/")}\"}",
+            escaped(key).replace("\\", "\\\\"), "?k=" + key.replace("/", "%2F").replace("+", "%2b"), "?k=" + key.replace("/", "%252F"), "token made-up.token/9876543210_zyxwvu here", "someone@homehost-by-the-pond and 12345678901234567890123", "two words that are long enough",
+            "word-7/x word-7 word-7\\/x", "\\u00", "100% of %zz and %e9 \\n \\", "https:\\/\\/h.example\\/v1?key=other", "https:/\\/name:word@homehost/x", "\ud83e\udd8a${key}\ud83e\udd8a", key.uppercase(), key.chunked(6).joinToString(" "),
+        ).forEachIndexed { i, text ->
+            cases += ParityCase(
+                "withheld, a long key ${i + 1}",
+                buildJsonObject { put("op", "withheld"); put("text", text); put("secrets", JsonArray(held.map(::JsonPrimitive))) },
+                JsonArray(listOf(Withheld.from(text, held), Withheld.keys(text, held), Withheld.from(text, emptyList())).map(::JsonPrimitive)),
+            )
+        }
+        return ParityLane("ai-wire", "com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire, OpenAiStream, ThinkSplitter, WireDialect, AnthropicModels, Unreachable; ai.Withheld", cases)
     }
 }

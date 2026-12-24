@@ -83,6 +83,7 @@ class DuelReplays(private val d: Duels) {
                         r.entries.count { it.seat != null },
                         r.header.seats.mapNotNull { it.deckName.ifBlank { null } }.joinToString(" v ").ifBlank { r.header.seats.joinToString(" v ") { it.name } },
                         r.parent,
+                        steps = r.entries.size,
                     )
                 }.sortedByDescending { it.saved }
             }
@@ -288,6 +289,7 @@ class DuelReplays(private val d: Duels) {
         d.attacking = null
         d.game = Replays.branch(r.record, r.at)
         origin = r.id to r.at
+        d.network.dealt()
         closeReplay()
         d.picking.clearSelection()
         d.save()

@@ -349,11 +349,14 @@ internal class AiMapper(private val h: NeueHolders) {
             return ok(text, "Mapped one hand")
         }
         val hands = (ToolArgs.int(i, "hands") ?: AI_HANDS).coerceIn(1, AI_MOST)
+        val before = m.sides[first]?.run
         val job = m.startHands(deck, kit, hands, seed, first) ?: return fail(m.said ?: "The run could not start.")
         job.join()
-        val side = m.sides[first] ?: MapperSide()
-        val run = side.run ?: return fail(m.said ?: "The run kept nothing.")
-        return ok(MapperReport.run(run) + "\nRead the library with mapper_library.", "Mapped ${GoldfishWords.count(run.hands)} dealt hands")
+        // This deck's, whichever the page shows by now; and this run's, never an earlier one where it failed.
+        val run = files(id).first[first]?.run?.takeIf { it != before } ?: return fail(m.said ?: "The run kept nothing.")
+        // What was mapped and could not be kept is said to be so.
+        val failed = m.said?.takeIf { it.startsWith("The run failed") }?.let { "\n$it" }.orEmpty()
+        return ok(MapperReport.run(run) + failed + "\nRead the library with mapper_library.", "Mapped ${GoldfishWords.count(run.hands)} dealt hands")
     }
 
     private suspend fun preset(i: JsonObject): MetaAnswer {
@@ -363,6 +366,7 @@ internal class AiMapper(private val h: NeueHolders) {
             val p = m.presets.presets.firstOrNull { it.name.equals(n, ignoreCase = true) || it.id == n } ?: return fail("No preset “$n”.")
             if (p.by != BoardPreset.AI) return fail("“${p.name}” is the person's preset: only they delete it.")
             m.deletePreset(p.id)?.join()
+            if (m.presets.byId(p.id) != null) return fail(m.said ?: "The preset could not be deleted.")
             return ok("Deleted your preset “${p.name}”.", "Deleted a mapper preset")
         }
         val name = ToolArgs.string(i, "name") ?: return fail("Give the preset a name.")
@@ -371,6 +375,7 @@ internal class AiMapper(private val h: NeueHolders) {
         val (query, problems) = MapperTools.query(i, BoardPreset(), ::card)
         val p = query.copy(id = same?.id ?: "", name = name, why = ToolArgs.string(i, "why").orEmpty())
         m.putAiPreset(p)?.join()
+        if (m.presets.presets.none { it.copy(id = "") == p.copy(id = "", by = BoardPreset.AI) }) return fail(m.said ?: "The preset could not be kept.")
         return ok("Kept “$name” as your preset and put it on page 10: ${MapperReport.query(p, nameOf)}." + problems.joinToString("") { "\n$it" }, "Kept a mapper preset: $name")
     }
 
@@ -403,6 +408,7 @@ internal class AiMapper(private val h: NeueHolders) {
         if (ToolArgs.bool(i, "propose") == true) {
             if (m.suite.byKey(key) != null) return ok("${setName(key)} is in the suite already.", "Read the stress suite")
             m.putAiSet(set)?.join()
+            if (m.suite.byKey(key) == null) return fail(m.said ?: "The set could not be kept.")
             return ok("Added ${setName(key)} to the suite as yours; the person keeps or removes it.", "Proposed a stress set")
         }
         val missing = StressRun.missing(set, kit)

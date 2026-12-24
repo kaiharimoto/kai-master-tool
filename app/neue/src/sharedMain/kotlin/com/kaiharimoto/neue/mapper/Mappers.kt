@@ -9,12 +9,13 @@ import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishKit
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishWords
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardEntry
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardFilter
+import com.kaiharimoto.mastertool.core.data.Changes
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardLibrary
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardPreset
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardQuery
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardTraits
-import com.kaiharimoto.mastertool.core.duel.mapper.MapReplay
 import com.kaiharimoto.mastertool.core.duel.mapper.MapLine
+import com.kaiharimoto.mastertool.core.duel.mapper.MapReplay
 import com.kaiharimoto.mastertool.core.duel.mapper.MapSearch
 import com.kaiharimoto.mastertool.core.duel.mapper.MapWork
 import com.kaiharimoto.mastertool.core.duel.mapper.Mapper
@@ -43,6 +44,8 @@ import com.kaiharimoto.mastertool.core.duel.mapper.compare.VersionCompare
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressRun
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSet
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSuite
+import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -241,7 +244,7 @@ class Mappers(private val effectsDir: File) {
     fun putSet(set: StressSet): Job? {
         val id = deckId ?: return null
         stressSet = set.key
-        return setSuite(id, suite.put(set))
+        return setSuite(id) { it.put(set) }
     }
 
     /** A set Ai proposes: kept as Ai's with its reason, as its presets are; the person removes it like any other. */
@@ -250,15 +253,41 @@ class Mappers(private val effectsDir: File) {
     fun removeSet(key: String): Job? {
         val id = deckId ?: return null
         if (stressSet == key) stressSet = null
-        return setSuite(id, suite.remove(key))
+        return setSuite(id) { it.remove(key) }
     }
 
-    private fun setSuite(id: String, next: StressSuite): Job {
-        suite = next
-        return scope.launch { work.withLock { withContext(Dispatchers.IO) { atomic(File(effectsDir, MapperPaths.suite(id)), next.encode()) } } }
+    private fun setSuite(id: String, change: (StressSuite) -> StressSuite): Job =
+        changed(suiteMade, change, File(effectsDir, MapperPaths.suite(id)), "effects/" + MapperPaths.suite(id), StressSuite::decode, StressSuite(), StressSuite::encode) { of ->
+            if (of === suiteMade) suite = of.shown
+        }
+
+    /** The open deck's suite and its presets as they were last known kept, with what was done to them since. */
+    private var suiteMade = Changes(StressSuite())
+    private var presetsMade = Changes(MapperPresets())
+
+    /**
+     * [change] made on screen at once, and to what [f] holds now, never to what was read of it when the deck was opened: one that
+     * could not be read then showed as empty, and would be written over with this change alone (B430). Refused, it is taken off
+     * the screen again, and [said] says why. [show] is told each time what [of] shows is another; [of] is one deck's alone.
+     */
+    private fun <T : Any> changed(of: Changes<T>, change: (T) -> T, f: File, name: String, decode: (String) -> T?, none: T, encode: (T) -> String, show: (Changes<T>) -> Unit): Job {
+        of.make(change)
+        show(of)
+        return scope.launch {
+            try {
+                of.known(work.withLock { withContext(Dispatchers.IO) { change(FileToChange.read(f, name, decode) ?: none).also { atomic(f, encode(it)) } } }, listOf(change))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // One that could not be read, or written (a full disk): not kept, so not shown as kept.
+                said = if (e is UnreadableFile) e.message else "That could not be written just now (is the disk full?), so it was not kept. Try again in a moment."
+                of.dropped(listOf(change))
+            }
+            show(of)
+        }
     }
 
-    /** [id]'s suite, read on this thread; an unreadable file reads as none (and is never written over by reading). */
+    /** [id]'s suite, read on this thread; an unreadable file reads as none (and is never written over, by reading or by [setSuite]). */
     fun readSuite(id: String): StressSuite =
         File(effectsDir, MapperPaths.suite(id)).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }?.let(StressSuite::decode) ?: StressSuite()
 
@@ -277,11 +306,13 @@ class Mappers(private val effectsDir: File) {
         }
         val keys = boards.take(StressRun.MOST_BOARDS)
         val rows = sides[first]?.starters?.rows.orEmpty().sortedWith(compareByDescending<StarterTable.Row> { it.ends.size }.thenByDescending { it.odds }.thenBy { it.cards.joinToString(",") })
+        // What it begins from, taken here: another deck may be on the page by the time it runs.
+        val from = sides[first] ?: MapperSide()
         return launchRun(Running(Kind.STRESS, id, first, keys.size + rows.size)) { posted ->
-            val lib = (sides[first] ?: MapperSide()).library
+            val lib = from.library
             val t0 = System.nanoTime()
-            val (next, report) = StressRun.run(lib, rows, deck, set, kit, keys, budget, seed = sides[first]?.starters?.seed ?: 1L, stop = { stopping }) { done, all -> posted(done, all, t0) }
-            write(id, first, library = next)
+            val (next, report) = StressRun.run(lib, rows, deck, set, kit, keys, budget, seed = from.starters?.seed ?: 1L, stop = { stopping }) { done, all -> posted(done, all, t0) }
+            write(id, first, from.library, library = next)
             withContext(Dispatchers.Main) { stressed = stressed + ((set.key to first) to report) }
             "Stress tested ${report.tested} boards (${report.settled} settled) and ${report.hands.size} starters: ${GoldfishWords.count(report.moves.toInt())} engine moves." +
                 if (report.stopped) " Stopped before the end; what was tested is kept." else ""
@@ -571,8 +602,13 @@ class Mappers(private val effectsDir: File) {
             }
             if (deckId != id) return@launch
             sides = s
-            presets = p
-            suite = kept
+            // Another deck's changes on their way end with that deck's; this one's stay on the screen.
+            if (!loaded) {
+                presetsMade = Changes(p)
+                suiteMade = Changes(kept)
+            }
+            presets = presetsMade.known(p)
+            suite = suiteMade.known(kept)
             if (!loaded) query = p.byId(p.chosen) ?: BoardPreset.DEFAULT
             loaded = true
             revision++
@@ -647,9 +683,11 @@ class Mappers(private val effectsDir: File) {
         val id = deck.id!!
         val total = StarterTable.starters(deck.main.map(kit::canonical), kit, pairs).size
         val seed = seed
+        // What it begins from, taken here: another deck may be on the page by the time it runs.
+        val from = sides[first] ?: MapperSide()
         return launchRun(Running(Kind.STARTERS, id, first, total)) { posted ->
             val scripts = Mapper.scripts(deck, kit)
-            val before = (sides[first] ?: MapperSide()).adopted(deck.also, deck.fingerprint).library.rebased(deck.fingerprint, scripts)
+            val before = from.adopted(deck.also, deck.fingerprint).library.rebased(deck.fingerprint, scripts)
             val (prior, how) = runCatching { priors(deck, kit) }.getOrElse { MovePrior.NONE to null }
             val t0 = System.nanoTime()
             val r = StarterTable.runOn(
@@ -662,7 +700,7 @@ class Mappers(private val effectsDir: File) {
                 deckId = id, deck = deck.fingerprint, library = scripts, first = first, seed = seed, budget = MapSearch.DEFAULT_BUDGET,
                 pairs = pairs, rows = r.rows, moves = r.rows.sumOf { it.moves.toLong() }, ms = ms, at = now, stopped = r.rows.size < total,
             )
-            write(id, first, library = r.library, starters = table)
+            write(id, first, from.library, library = r.library, starters = table)
             val words = "Mapped ${r.rows.size} of $total starters: ${GoldfishWords.count(r.library.boards.size)} boards in the library." +
                 (if (table.stopped) " Stopped before the end; what was mapped is kept." else "") + how?.let { " $it" }.orEmpty()
             words
@@ -686,13 +724,15 @@ class Mappers(private val effectsDir: File) {
         val id = deck.id!!
         val setup = MapperSetup(deck, first, hands.coerceIn(1, Mapper.MOST_HANDS), seed, budget)
         val plan = Mapper.Plan(setup, kit)
+        // What it begins from, taken here: another deck may be on the page by the time it runs.
+        val from = sides[first] ?: MapperSide()
         return launchRun(Running(Kind.HANDS, id, first, plan.deals.size)) { posted ->
             // Made on the deck as it is under its earlier print: kept, not staled, by the upgrade to print 2.
-            val before = (sides[first] ?: MapperSide()).adopted(deck.also, deck.fingerprint).library
+            val before = from.adopted(deck.also, deck.fingerprint).library
             val (prior, how) = runCatching { priors(deck, kit) }.getOrElse { MovePrior.NONE to null }
             val t0 = System.nanoTime()
             val (run, lib) = Mapper.run(setup.copy(prior = prior), kit, before, stop = { stopping }, progress = { p -> posted(p.done, p.total, t0) }, now = now)
-            write(id, first, library = lib, run = run)
+            write(id, first, from.library, library = lib, run = run)
             MapperReport.run(run) + how?.let { " $it" }.orEmpty()
         }
     }
@@ -702,14 +742,15 @@ class Mappers(private val effectsDir: File) {
         val id = deck.id ?: run { said = "Save the deck first."; return null }
         if (running != null || id != deckId || !loaded) return null
         sides[first]?.unreadable?.takeIf { it.isNotEmpty() }?.let { said = "${it.joinToString()} could not be read; nothing is written over it."; return null }
-        val lib = (sides[first] ?: MapperSide()).adopted(deck.also, deck.fingerprint).library
+        val from = sides[first] ?: MapperSide()
+        val lib = from.adopted(deck.also, deck.fingerprint).library
         if (lib.boards.isEmpty()) return null
         return launchRun(Running(Kind.CHECK, id, first, lib.boards.size)) { _ ->
             val scripts = Mapper.scripts(deck, kit)
             val main = deck.main.map(kit::canonical)
             val extra = deck.extra.map(kit::canonical)
             val next = lib.rebased(deck.fingerprint, scripts).revalidated(main, extra, kit)
-            write(id, first, library = next)
+            write(id, first, from.library, library = next)
             val live = next.boards.count { !it.stale }
             "Played every line again: ${GoldfishWords.count(live)} of ${GoldfishWords.count(next.boards.size)} boards still land on the deck as it is."
         }
@@ -763,22 +804,38 @@ class Mappers(private val effectsDir: File) {
     fun storedStarters(id: String, first: Boolean): StarterRun? =
         File(effectsDir, MapperPaths.starters(id, first)).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }?.let(StarterRun::decode)
 
-    /** [library], [run] and [starters] of [id] going [first] written, then put on screen if [id] is still the deck loaded. */
-    private suspend fun write(id: String, first: Boolean, library: BoardLibrary? = null, run: MapperRun? = null, starters: StarterRun? = null) {
-        work.withLock {
-            withContext(Dispatchers.IO) {
-                library?.let { atomic(File(effectsDir, MapperPaths.library(id, first)), it.encode()) }
-                run?.let { atomic(File(effectsDir, MapperPaths.run(id, first)), it.encode()) }
-                starters?.let { atomic(File(effectsDir, MapperPaths.starters(id, first)), it.encode()) }
+    /**
+     * [library], [run] and [starters] of [id] going [first] written, then put on screen if [id] is still the deck loaded.
+     * [before] is the library the run began from: a file that says something else by now was brought by a sync meanwhile, and
+     * is put together with what the run made (B439). What could not be written is on screen all the same, and thrown.
+     */
+    private suspend fun write(id: String, first: Boolean, before: BoardLibrary, library: BoardLibrary, run: MapperRun? = null, starters: StarterRun? = null) {
+        var whole = library
+        val failed = try {
+            work.withLock {
+                withContext(Dispatchers.IO) {
+                    val rel = MapperPaths.library(id, first)
+                    val there = FileToChange.read(File(effectsDir, rel), "effects/$rel", BoardLibrary::decode)
+                    if (there != null && there != before) whole = library.merged(there)
+                    atomic(File(effectsDir, rel), whole.encode())
+                    run?.let { atomic(File(effectsDir, MapperPaths.run(id, first)), it.encode()) }
+                    starters?.let { atomic(File(effectsDir, MapperPaths.starters(id, first)), it.encode()) }
+                }
             }
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
         }
         withContext(Dispatchers.Main) {
             if (deckId == id) {
                 val old = sides[first] ?: MapperSide()
-                sides = sides + (first to old.copy(library = library ?: old.library, run = run ?: old.run, starters = starters ?: old.starters))
+                sides = sides + (first to old.copy(library = whole, run = run ?: old.run, starters = starters ?: old.starters))
             }
             revision++
         }
+        failed?.let { throw it }
     }
 
     /** The query on screen saved as a preset named [name] (a new one, or the one of that name replaced), and chosen. */
@@ -787,7 +844,7 @@ class Mappers(private val effectsDir: File) {
         val n = name.trim().ifEmpty { return null }
         val old = presets.presets.firstOrNull { it.name.equals(n, ignoreCase = true) }
         val p = query.copy(id = old?.id ?: "p${System.currentTimeMillis()}", name = n, by = BoardPreset.PERSON, why = "")
-        return setPresets(id, presets.put(p).copy(chosen = p.id)).also { query = p }
+        return setPresets(id) { it.put(p).copy(chosen = p.id) }.also { query = p }
     }
 
     /** A preset Ai suggests, kept as Ai's with its reason, and put on screen. */
@@ -795,13 +852,13 @@ class Mappers(private val effectsDir: File) {
         val id = deckId ?: return null
         val kept = p.copy(by = BoardPreset.AI, id = p.id.ifEmpty { "ai${System.currentTimeMillis()}" })
         query = kept
-        return setPresets(id, presets.put(kept).copy(chosen = kept.id))
+        return setPresets(id) { it.put(kept).copy(chosen = kept.id) }
     }
 
     fun deletePreset(pid: String): Job? {
         val id = deckId ?: return null
         if (query.id == pid) query = BoardPreset.DEFAULT
-        return setPresets(id, presets.remove(pid))
+        return setPresets(id) { it.remove(pid) }
     }
 
     /** A preset put on screen, and remembered as the one last chosen. */
@@ -809,15 +866,13 @@ class Mappers(private val effectsDir: File) {
         val p = presets.byId(pid) ?: return
         query = p
         val id = deckId ?: return
-        if (presets.chosen != pid) setPresets(id, presets.copy(chosen = pid))
+        if (presets.chosen != pid) setPresets(id) { it.copy(chosen = pid) }
     }
 
-    private fun setPresets(id: String, next: MapperPresets): Job {
-        presets = next
-        return scope.launch {
-            work.withLock { withContext(Dispatchers.IO) { atomic(File(effectsDir, MapperPaths.presets(id)), next.encode()) } }
+    private fun setPresets(id: String, change: (MapperPresets) -> MapperPresets): Job =
+        changed(presetsMade, change, File(effectsDir, MapperPaths.presets(id)), "effects/" + MapperPaths.presets(id), MapperPresets::decode, MapperPresets(), MapperPresets::encode) { of ->
+            if (of === presetsMade) presets = of.shown
         }
-    }
 
     /** [text] written to [f] through a file beside it, so a reader never sees half a file. */
     private fun atomic(f: File, text: String) {

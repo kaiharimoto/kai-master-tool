@@ -90,6 +90,7 @@ impl SyncEngine<'_> {
             base: base_by,
             remote,
             listed: None,
+            lengths: HashMap::new(),
             agreed: HashOrdered::of(base.0),
             report: SyncReport::default(),
         };
@@ -116,6 +117,8 @@ impl SyncEngine<'_> {
         report.at = now;
         report.devices = others.iter().map(|m| m.called().to_string()).collect();
         report.guide_peers = guide_peers(&pass.agreed, &others);
+        report.presentation_peers = presentation_peers(&pass.agreed, &others);
+        report.peer_names = peer_names(&others);
         Ok((SyncState { device: self.device.to_string(), items, last_sync: now }, report))
     }
 
@@ -180,6 +183,37 @@ fn guide_peers(agreed: &HashOrdered<Version>, others: &[&Manifest]) -> Vec<(Stri
     out
 }
 
+/// Which others hold each agreed file of a presentation, a device named once.
+fn presentation_peers(agreed: &HashOrdered<Version>, others: &[&Manifest]) -> Vec<(String, Vec<String>)> {
+    let mut out = Vec::new();
+    for (path, v) in agreed.entries() {
+        if v.content().is_none() || !path.starts_with("present/") {
+            continue;
+        }
+        let mut held: Vec<String> = Vec::new();
+        for m in others {
+            let same = m.items.0.iter().any(|(p, theirs)| p == path && theirs.content() == v.content());
+            if same && !held.contains(&m.device) {
+                held.push(m.device.clone());
+            }
+        }
+        out.push((path.to_string(), held));
+    }
+    out
+}
+
+/// Each other device's name by its id, the last of two that say they are one.
+fn peer_names(others: &[&Manifest]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for m in others {
+        match out.iter_mut().find(|(id, _)| *id == m.device) {
+            Some(held) => held.1 = m.called().to_string(),
+            None => out.push((m.device.clone(), m.called().to_string())),
+        }
+    }
+    out
+}
+
 fn valid_hash(hash: &str) -> bool {
     hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'a'..=b'f' | b'0'..=b'9'))
 }
@@ -194,6 +228,8 @@ struct Pass<'a> {
     remote: HashMap<String, Version>,
     /// The contents the store holds, listed once and only when one is about to be sent.
     listed: Option<HashSet<String>>,
+    /// How long each of them is, where the store says.
+    lengths: HashMap<String, i64>,
     agreed: HashOrdered<Version>,
     report: SyncReport,
 }
@@ -206,6 +242,7 @@ impl Pass<'_> {
     fn holds(&mut self, hash: &str) -> Result<bool, SyncError> {
         if self.listed.is_none() {
             self.listed = Some(self.engine.store.list(BLOBS)?.into_iter().collect());
+            self.lengths = self.engine.store.lengths(BLOBS).unwrap_or_default();
         }
         Ok(self.listed.as_ref().is_some_and(|l| l.contains(hash)))
     }
@@ -257,8 +294,11 @@ impl Pass<'_> {
     }
 
     fn put_blob(&mut self, hash: &str, bytes: &[u8]) -> Result<(), SyncError> {
-        if !self.holds(hash)? {
+        // One that stands there short was cut off as it was sent: it is sent again.
+        let length = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
+        if !self.holds(hash)? || self.lengths.get(hash).is_some_and(|l| *l != length) {
             self.engine.store.write(&format!("{BLOBS}/{hash}"), bytes)?;
+            self.lengths.insert(hash.to_string(), length);
             self.listed.get_or_insert_default().insert(hash.to_string());
         }
         Ok(())
@@ -472,7 +512,11 @@ impl Pass<'_> {
 }
 
 /// Two copies made one by the item's rule; none when one side does not read, which is never merged into.
-fn joined(
+///
+/// # Errors
+///
+/// A document that cannot be written.
+pub fn joined(
     rule: ConflictRule,
     base: Option<&[u8]>,
     mine: &[u8],

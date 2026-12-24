@@ -32,8 +32,9 @@ class MemoryLocal(private val clock: () -> Long) : SyncLocal {
     fun text(path: String) = items[path]?.first?.decodeToString()
 
     override suspend fun snapshot() = items.mapValues { (_, v) -> LocalItem.of(v.first, v.second) }
-    override suspend fun apply(path: String, bytes: ByteArray?) {
+    override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
         if (bytes == null) items.remove(path) else items[path] = bytes to clock()
+        return true
     }
     override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean {
         if (!path.startsWith("decks/")) return false
@@ -55,6 +56,37 @@ class SyncTest {
             state = s
             return r
         }
+    }
+
+    @Test
+    fun presentationAcknowledgementRequiresEachDeviceToHaveTheSameDocumentAndPictures() = runTest {
+        val drive = MemoryStore()
+        val desktop = Device("studio", drive)
+        val laptop = Device("travel", drive)
+        val doc = "present/p42.json"
+        val face = "present/media/0123456789abcdef.jpg"
+        desktop.local.put(doc, "talk 1")
+        desktop.local.put(face, "art")
+        val put = desktop.sync()
+        assertEquals(emptySet(), put.presentationPeers[doc])
+        assertEquals(emptySet(), put.presentationPeers[face])
+        laptop.sync()
+        assertEquals("talk 1", laptop.local.text(doc))
+        assertEquals("art", laptop.local.text(face))
+        val matched = desktop.sync()
+        assertEquals(setOf("travel"), matched.presentationPeers[doc])
+        assertEquals(setOf("travel"), matched.presentationPeers[face])
+        assertEquals("travel's device", matched.peerNames["travel"])
+        desktop.local.put(doc, "talk 2")
+        val changed = desktop.sync()
+        assertEquals(emptySet(), changed.presentationPeers[doc])
+        assertEquals(setOf("travel"), changed.presentationPeers[face])
+        laptop.sync()
+        assertEquals("talk 2", laptop.local.text(doc))
+        laptop.local.put(doc, "talk 3")
+        laptop.sync()
+        desktop.sync()
+        assertEquals("talk 3", desktop.local.text(doc))
     }
 
     @Test
@@ -248,6 +280,33 @@ class SyncTest {
         override suspend fun read(name: String): ByteArray? = inner.read(name).also { reads += name }
         override suspend fun write(name: String, bytes: ByteArray) = inner.write(name, bytes)
         override suspend fun delete(name: String) = inner.delete(name)
+    }
+
+    /** A store that writes in place, as a folder granted on Android is: a write cut off leaves half a file under its name. */
+    private class InPlaceStore(private val inner: MemoryStore = MemoryStore()) : SyncStore by inner {
+        var cut = false
+        override suspend fun lengths(folder: String) = inner.files.filterKeys { it.startsWith("$folder/") }.entries.associate { (k, v) -> k.removePrefix("$folder/") to v.size.toLong() }
+        override suspend fun write(name: String, bytes: ByteArray) {
+            if (cut) {
+                cut = false
+                inner.files[name] = bytes.copyOf(bytes.size / 2)
+                throw SyncException("The app was closed.")
+            }
+            inner.write(name, bytes)
+        }
+    }
+
+    @Test
+    fun aFileCutOffAsItWasSentIsSentAgain() = runTest {
+        val folder = InPlaceStore()
+        val phone = Device("phone", folder)
+        val desk = Device("desk", folder)
+        phone.local.put("ai/SOUL.md", "a voice of some length")
+        folder.cut = true
+        assertFailsWith<SyncException> { phone.sync() }
+        phone.sync()
+        desk.sync()
+        assertEquals("a voice of some length", desk.local.text("ai/SOUL.md"))
     }
 
     @Test

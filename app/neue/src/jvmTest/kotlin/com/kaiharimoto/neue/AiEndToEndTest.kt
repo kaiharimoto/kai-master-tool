@@ -325,6 +325,10 @@ class AiEndToEndTest {
         assertEquals(before, asked, "the kept copy is read, not the site")
         assertTrue("from the copy kept on this device" in again.content, again.content)
         assertTrue("illegal under the January 2025 Lists (TCG) were left out" in again.content && "Pot Control" in again.content, again.content)
+        // What people called their decks is outside text in a refusal too.
+        h.deps.deckRepository.save("deck-compared", "Compared", Deck(listOf(CardId(12580477)), emptyList(), emptyList()))
+        val none = h.tool("field_compare", "deck_id" to "deck-compared", "strategy" to "Nobody's", "as_of" to "2025-02-15", "format" to "tcg")
+        assertTrue(none.isError && none.content.substringAfter("They are:\n").startsWith("<") && "Pot Control" in none.content, none.content)
         // Today the one-Pot lists are Forbidden too, and the window is the last days.
         val todayDay = FieldArchive.day(FieldSnapshot(System.currentTimeMillis(), "TCG", 2, 45))
         val todayFile = File(Platform.dataDir, "field/${FieldArchive.FOLDER}/" + FieldArchive.name(todayDay, "TCG", 2, 45))
@@ -456,6 +460,44 @@ class AiEndToEndTest {
     }
 
     @Test
+    fun anAssistantCollectsOnePlayersReasonWithoutEditingTheGroupOrDeck() = runBlocking {
+        val h = holders()
+        h.art.enable(false)
+        h.tool("new_deck", "name" to "Private test", "main" to listOf("3 Ash Blossom & Joyous Spring", "Raigeki"))
+        val saved = withTimeout(5_000) {
+            while (h.builder.deckId == null) delay(20)
+            h.builder.deckId!!
+        }
+        try {
+            val create = h.tool("present_edit", "ops" to listOf(input("action" to "create", "deck_id" to saved,
+                "guide_profile" to true, "name" to "Test choice", "card_details" to true, "theme" to "neue")))
+            assertFalse(create.isError, create.content)
+            val initial = requireNotNull(h.present.open)
+            val card = initial.slides.single { it.source?.focus == 14558127 }
+            val check = h.tool("present_state", "mode" to "check")
+            assertTrue("What happens if I draw two?" in check.content, check.content)
+            val answer = "Three copies give me an opening play."
+            val edited = h.tool("present_edit", "ops" to listOf(input(
+                "action" to "edit_slide", "slide" to card.id, "notes" to "Mention the last round.",
+                "slots" to input("body" to answer))))
+            assertFalse(edited.isError, edited.content)
+            val p = requireNotNull(h.present.open)
+            assertEquals(initial.deck, p.deck)
+            val after = p.slides.single { it.id == card.id }
+            assertEquals(answer, after.elements.single { it.name == "Explanation" }.plainText)
+            assertEquals("Mention the last round.", after.notes)
+            assertEquals(card.elements.filterNot { it.name == "Explanation" }, after.elements.filterNot { it.name == "Explanation" })
+            val again = h.tool("present_state", "mode" to "check")
+            assertFalse("What happens if I draw two?" in again.content)
+            assertTrue("How do I get to this one copy?" in again.content)
+            h.present.undo()
+            assertEquals(card, h.present.open!!.slides.single { it.id == card.id })
+        } finally {
+            h.present.open?.let { h.present.delete(it) }
+        }
+    }
+
+    @Test
     fun aiBuildsADeckProfileOnPresentThroughItsTools() = runBlocking {
         val h = holders()
         h.tool(
@@ -502,6 +544,17 @@ class AiEndToEndTest {
             val view = h.tool("present_view", "slide" to "1")
             assertFalse(view.isError, view.content)
             assertTrue(view.content.startsWith("Slide 1 of"), view.content)
+            val sources = h.tool("present_state", "mode" to "sources", "deck_id" to deckId)
+            assertTrue("listStamp" in sources.content && "14558127" in sources.content, sources.content)
+            val checked = h.tool("present_state", "mode" to "check")
+            assertTrue("prints attached" in checked.content, checked.content)
+            val page = h.tool("present_state", "start" to 1, "count" to 1)
+            assertTrue("Continue with start=2" in page.content, page.content)
+            val rejected = h.tool("present_edit", "ops" to listOf(input("action" to "create",
+                "profile_plan" to input("deckId" to deckId, "listStamp" to "stale", "name" to "Do not import",
+                    "pages" to listOf(input("layout" to "row", "title" to "Test", "cards" to listOf(14558127)))))))
+            assertTrue("changed" in rejected.content, rejected.content)
+            assertEquals(p.id, h.present.open?.id)
         } finally {
             h.present.open?.let { h.present.delete(it) }
         }

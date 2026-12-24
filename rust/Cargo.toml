@@ -18,16 +18,22 @@ publish = false
 repository = "https://github.com/kaiharimoto/kai-master-tool"
 
 [workspace.dependencies]
+neue-ai = { path = "crates/neue-ai" }
 neue-core = { path = "crates/neue-core" }
+neue-devices = { path = "crates/neue-devices" }
 neue-host = { path = "crates/neue-host" }
 neue-kit = { path = "crates/neue-kit" }
 neue-lanes = { path = "crates/neue-lanes" }
 neue-net = { path = "crates/neue-net" }
+neue-operator = { path = "crates/neue-operator" }
 neue-pages = { path = "crates/neue-pages" }
 neue-parity = { path = "crates/neue-parity" }
 neue-profile = { path = "crates/neue-profile" }
+neue-script = { path = "crates/neue-script" }
+neue-sound = { path = "crates/neue-sound" }
 neue-specimen = { path = "crates/neue-specimen" }
 neue-store = { path = "crates/neue-store" }
+neue-takes = { path = "crates/neue-takes" }
 # zlib for the deck's QR codes (neue-core's ydk::deck_qr), as the specimen's pictures already pull it in. Pure Rust.
 miniz_oxide = "0.8"
 # Reads the specimen's pictures (crates/neue-specimen). Pure Rust, no system library.
@@ -42,9 +48,18 @@ hmac = "0.13"
 pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 # Comparing a secret in a time that does not tell where it differs; rustls brings it in already.
 subtle = "2.6"
+# The system's random numbers, for the token of the app's own server (neue-ai's mcp_desk).
+getrandom = "0.4"
+# An HTTP request's head, read strictly (neue-net's door). In the graph already, by the client.
+httparse = "1.10"
+# A command-line app in a session of its own, and on Windows in a job that ends with the app (neue-ai's programs): the calls
+# for either are unsafe, which this workspace's own code never is.
+process-wrap = { version = "11.1", default-features = false, features = ["std", "process-session", "job-object", "creation-flags", "kill-on-drop"] }
+# The record lock Java takes (neue-profile's `lock`), and a group's signals on Linux and macOS (neue-ai's programs).
+rustix = { version = "1.1", default-features = false, features = ["fs", "process", "std"] }
 # SQLite for the database the Kotlin app keeps (neue-store), built from its own source so every system has one version.
-rusqlite = { version = "0.37", features = ["bundled", "backup"] }
-zip = { version = "2.6", default-features = false, features = ["deflate"] }
+rusqlite = { version = "0.41", features = ["bundled", "backup"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 tempfile = "3"
 # The toolkit: Skia, at the version whose prebuilt archive exists for these features (docs/rust/R3.md).
 skia-safe = { version = "=0.93.1", features = ["textlayout"] }
@@ -92,4 +107,8 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.sha2]
+opt-level = 3
+
+# The World's script engine is C: unoptimised, a test's script takes ten times as long.
+[profile.dev.package.rquickjs-sys]
 opt-level = 3

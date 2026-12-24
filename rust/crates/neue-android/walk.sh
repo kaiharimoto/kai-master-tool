@@ -244,6 +244,14 @@ expect "$m" NeueTouch "finger 0 Up .*: handled; deck $start -> $start;" 10 "a ta
 expect "$m" NeueFrame 'selection Some\(InPool' 10 "the pool's card is selected"
 sleep 2
 shot 2-tapped
+# On a phone a tap opens the card large as well, once no second tap can come (`viewSoon`): Back puts it away, or every step
+# after this one lands on it.
+if [ "${form%% *}" = phone ]; then
+  expect "$m" NeueFrame 'viewing [0-9]+' 10 "a phone's tap opens the card large"
+  m=$(mark)
+  adb shell input keyevent KEYCODE_BACK
+  expect "$m" NeueFrame 'viewing nothing' 10 "Back puts the card away"
+fi
 
 # The pool's cards in view a finger can still add to the Main Deck (the app's own word, `addable=` on its layout line):
 # the Extra and Side Decks are full in the scene, and a card is held to three copies.
@@ -382,6 +390,88 @@ expect "$m" NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "dra
 expect "$m" NeueFrame 'surface 1 frame [0-9]+ drawn: .*picture read back right' 30 "the first card's picture drawn again, from the folder it was kept in"
 sleep 2
 shot 10-reopened
+
+# 8b. A field low on a page, over the soft keyboard (B319): Prep opened from a phone's tabs or a tablet's
+# index, an event begun, and the field for the check-in pressed where it stands low. As the keyboard comes up, by itself and a
+# moment later, the page ends where it begins and the field is brought into sight. Enter ends the field and the keyboard goes;
+# in the notes Enter is another line, and the keyboard stays. Back puts it away.
+if layout | tr ' ' '\n' | grep -q '^shell:go:prep='; then
+  tap_name shell:go:prep
+  sleep 2
+  tap_name prep:new
+  sleep 2
+  x=$(centre prep:in:name | cut -d' ' -f1)
+  for _ in $(seq 1 12); do
+    if [ "$(tall prep:in:check-in)" -ge 60 ]; then break; fi
+    adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 2)" 600
+    sleep 1
+  done
+  if [ "$(tall prep:in:check-in)" -ge 60 ]; then pass "a finger drew the page up to the check-in"; else fail "twelve swipes did not bring the check-in on the page: what follows of this step says nothing of its field"; fi
+  m=$(mark)
+  tap_name prep:in:check-in
+  expect "$m" NeueIme 'keyboard asked for: Page' 10 "a page's own field takes the keys"
+  over=0
+  for _ in $(seq 1 15); do
+    over=$(layout | sed -n 's/.*; keyboard \([0-9]*\); .*/\1/p')
+    [ "${over:-0}" -gt 0 ] && break
+    sleep 1
+  done
+  sleep 1
+  foot=$(layout | tr ' ' '\n' | grep '^prep:in:check-in=' | head -1 | sed 's/^[^=]*=//' | cut -d, -f4)
+  edge=$(($(page_at 1 1) - ${over:-0}))
+  if [ "${over:-0}" -gt 0 ] && [ -n "$foot" ] && [ "$(tall prep:in:check-in)" -ge 60 ] && [ "$foot" -le "$edge" ]; then
+    pass "the field ends at $foot, over the keyboard's edge at $edge"
+  else
+    fail "the field ends at ${foot:-nowhere}, the keyboard (${over:-0} px) begins at $edge"
+  fi
+  shot 10b-field-over-keyboard
+  adb shell input text nine
+  sleep 1
+  # All of it chosen and copied, and put in again after it (B309): the words themselves are never in the log.
+  m=$(mark)
+  adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
+  adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_C
+  expect "$m" NeueAsk 'copied' 10 "a field's words went to the clipboard"
+  adb shell input keyevent KEYCODE_MOVE_END
+  adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_V
+  expect "$m" NeueAsk "the clipboard's words: 4 characters" 10 "and came back from it"
+  sleep 1
+  # The soft keyboard's own Enter, which is no key: at the right of a tablet's second row of letters and of a phone's last row,
+  # looked for down that side. A letter or a backspace met on the way only changes the word.
+  m=$(mark)
+  wide=$(layout | sed -n 's/.* ends: form .* page \([0-9]*\)x.*/\1/p')
+  for part in 47 60 68 75 81 86; do
+    adb shell input tap $((wide * 94 / 100)) $((edge + over * part / 100))
+    wait_for "$m" NeueIme "the page's field is done" 2 && break
+  done
+  expect "$m" NeueIme "the keyboard's own key: .*; the page's field is done" 3 "the soft keyboard's Enter reached the page"
+  expect "$m" NeueIme 'keyboard put away: the field let go' 10 "and ended the field"
+  sleep 2
+  shot 10c-field-ended
+  for _ in 1 2 3 4; do
+    if [ "$(tall prep:in:notes)" -ge 60 ]; then break; fi
+    adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 2)" 600
+    sleep 1
+  done
+  if [ "$(tall prep:in:notes)" -lt 60 ]; then fail "the notes are not on the page"; fi
+  m=$(mark)
+  tap_name prep:in:notes
+  expect "$m" NeueIme 'keyboard asked for: Page \{ lines: true \}' 10 "the notes take the keys, as many lines"
+  sleep 2
+  adb shell input text dice
+  before=$(tall prep:in:notes)
+  for _ in 1 2 3 4; do adb shell input keyevent KEYCODE_ENTER; done
+  sleep 2
+  if [ "$(tall prep:in:notes)" -gt "$before" ]; then pass "Enter in the notes began another line"; else fail "the notes stay $before tall after four Enters"; fi
+  shot 10d-notes
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  if [ -n "$(centre field:search)" ]; then pass "Back put the keyboard away, then led to the builder"; else fail "not on the builder after Back twice"; fi
+else
+  fail "no way to Prep on the page (layout: $(layout | tr ' ' '\n' | grep '^shell:' | tr '\n' ' '))"
+fi
 
 # 9. The network: one request to the pool's host through rustls and Android's own certificate verifier, said with its
 # status; the pool, seeded and so up to date, asked of nobody. An emulator with no network fails here, never passes.
@@ -614,18 +704,24 @@ last_push() {
     function size(v) { return v < 0 ? -v : v }
     { if (NR > 1 && (size($2) > size(x) + 0.2 || size($3) > size(y) + 0.2)) at = $1; x = $2; y = $3 } END { print at + 0 }'
 }
+# Four seconds the emulator moved the phone in are not four seconds held still: they are counted again, twice at the most,
+# and the last count stands whatever it is.
 at_rest=$n
-pushed=$(last_push)
-still=$SECONDS
-end=$((SECONDS + 60))
-while [ $((SECONDS - still)) -lt 14 ] && [ "$SECONDS" -lt "$end" ]; do
-  sleep 1
-  if [ "$(last_push)" != "$pushed" ]; then pushed=$(last_push); still=$SECONDS; fi
+for count in 1 2 3; do
+  pushed=$(last_push)
+  still=$SECONDS
+  end=$((SECONDS + 60))
+  while [ $((SECONDS - still)) -lt 14 ] && [ "$SECONDS" -lt "$end" ]; do
+    sleep 1
+    if [ "$(last_push)" != "$pushed" ]; then pushed=$(last_push); still=$SECONDS; fi
+  done
+  n=$(frames)
+  sleep 4
+  drew=$(( $(frames) - n ))
+  moved=$(last_push)
+  [ "$moved" = "$pushed" ] && break
+  note "- the emulator moved the phone again while it was held still, at ${pushed} ms and then ${moved} ms (count $count of 3)"
 done
-n=$(frames)
-sleep 4
-drew=$(( $(frames) - n ))
-[ "$(last_push)" = "$pushed" ] || note "- the emulator moved the phone again while it was held still, at ${pushed} ms and then $(last_push) ms"
 if [ "$drew" -le 1 ]; then pass "held still, the face draws nothing: $drew frames in four seconds"; else fail "held still, the face still drew $drew frames in four seconds"; fi
 adb emu sensor set acceleration 0:9.81:0 > /dev/null 2>&1
 nt=$(count NeueTilt)

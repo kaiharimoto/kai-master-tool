@@ -31,6 +31,7 @@ use neue_core::search::card_index::CardIndex;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::Look;
 use skia_safe::textlayout::TextAlign;
 
@@ -454,6 +455,7 @@ pub(crate) fn dialog(kit: &Kit, companion: &Companion, dialog: Dialog<'_>, page:
         Modifier::Width(px(fitted + margin * 2.0)),
         Modifier::HeightIn(0, px(tall)),
         Modifier::Named("c:dialog".to_string()),
+        Modifier::Is(Box::new(Is::a(What::Dialog).called(dialog.title))),
         Modifier::Ground(Ground::Paper(kit.colors.paper)),
         Modifier::Padding(edge, edge, edge, edge),
     ]);

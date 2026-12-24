@@ -15,6 +15,8 @@ import com.kaiharimoto.mastertool.core.present.ModuleRef
 import com.kaiharimoto.mastertool.core.present.Para
 import com.kaiharimoto.mastertool.core.present.PresentCodec
 import com.kaiharimoto.mastertool.core.present.Presentation
+import com.kaiharimoto.mastertool.core.present.ProfileOrigin
+import com.kaiharimoto.mastertool.core.present.ProfileSource
 import com.kaiharimoto.mastertool.core.present.Run
 import com.kaiharimoto.mastertool.core.present.RunStyle
 import com.kaiharimoto.mastertool.core.present.Slide
@@ -234,6 +236,21 @@ internal object ParityPresentMade {
         fun case(name: String, p: Presentation, ops: String) = add(ParityCase(name, ask("write") { put("doc", doc(p)); put("ops", ops) }, write(p, ops)))
         each.forEachIndexed { i, op -> case("operation ${i + 1}: ${op.take(120).replace("\"", "")}", base, "[$op]") }
         ParityStir.documents("operations", each).forEachIndexed { i, op -> case("shaken ${i + 1}", base, "[$op]") }
+        // A profile's slide takes its title and its reason, and nothing it worked out by itself.
+        val style = RunStyle(size = 50f)
+        fun words(id: String, name: String, text: String, role: String = Element.ROLE_BODY) = Element(id, Element.TEXT, name = name, role = role, paras = listOf(Para.of(text, style)))
+        val reasons = Slide("r", "Kept", notes = "kept", source = ProfileSource(focus = card(1), zone = "M", copies = 3, kind = "card"), elements = listOf(words("n", "Copies", "3"), words("h", "Title", "Kept", Element.ROLE_TITLE), words("x", "Explanation", "As it was")))
+        val profile = base.copy(slides = listOf(
+            reasons, reasons.copy(id = "i", source = ProfileSource(kind = "index")), reasons.copy(id = "l", elements = reasons.elements.map { it.copy(locked = true) }), reasons.copy(id = "d", elements = reasons.elements + reasons.elements.map { it.copy(id = it.id + "2") }),
+            reasons.copy(id = "f", elements = reasons.elements.map { it.copy(paras = it.paras + Para.of("more", RunStyle(italic = true))) }), reasons.copy(id = "b", elements = emptyList()), reasons.copy(id = "e", elements = reasons.elements.map { it.copy(paras = emptyList()) }),
+            reasons.copy(id = "k", elements = reasons.elements + words("h2", "Title", "Shaped", Element.ROLE_TITLE).copy(type = Element.SHAPE)),
+            reasons.copy(id = "s", elements = reasons.elements.map { if (it.role == Element.ROLE_TITLE) it.copy(type = Element.SHAPE) else it }),
+        ))
+        val slots = listOf(
+            "{}", "{\"title\":\"New\"}", "{\"title\":\"New\\nlines\"}", "{\"body\":\"Because\"}", "{\"left\":\"Because\"}", "{\"body\":\"One\\nTwo\"}", "{\"body\":\"As it was\"}", "{\"body\":\"\"}", "{\"title\":\"New\",\"body\":\"Because\"}", "{\"body\":\"a\",\"left\":\"b\"}", "{\"body\":null,\"left\":\"b\"}", "{\"caption\":\"c\"}",
+            "{\"cards\":[]}", "{\"title\":null}", "{\"title\":[1]}", "{\"body\":[1]}", "{\"left\":7}", "{\"title\":\"New\",\"right\":\"r\"}",
+        )
+        for (s in profile.slides) for (given in slots) case("a profile's slide ${s.id}, ${given.replace("\"", "")}", profile, """[{"action":"edit_slide","slide":"${s.id}","notes":"n","slots":$given}]""")
         val bare = base.copy(deck = null, slides = base.slides.take(1))
         for (op in listOf("""{"action":"steps_from_groups"}""", """{"action":"set_steps"}""", """{"action":"add_slide","layout":"deck"}""", """{"action":"add_slide","deck":{}}""", """{"action":"remove","slide":1}""", """{"action":"add_slide"}""", """{"action":"edit_slide","slide":2}""")) case("with no deck, ${op.replace("\"", "")}", bare, "[$op]")
         case("a deck of nothing", base.copy(deck = deck.copy(main = emptyList(), extra = emptyList(), side = emptyList())), """[{"action":"set_steps","steps":[{}]}]""")
@@ -296,7 +313,16 @@ internal object ParityPresentMade {
             "no deck" to Presentation("p", "", slides = slides), "an empty deck" to Presentation("p", "n", deck = deck.copy(main = emptyList(), extra = emptyList(), side = emptyList()), slides = slides.drop(3)), "nothing" to Presentation("p", "n"),
         )
         val name: (Int) -> String? = { id -> if (id - 900000000 in 1..40) "Lantern ${id - 900000000}" else null }
-        for ((of, p) in shows) {
+        // What a slide rests on, words past where they were cut once, and cues beside their clicks.
+        val rest = ProfileSource(listOf("c1", "c2"), "s1", "Brook", "M", card(5), 3, kind = "card")
+        val sourced = Presentation("p", "Sourced", deck = deck, profile = ProfileOrigin("l"), slides = listOf(
+            Slide("one", "One", source = rest, notes = "${words(90)}\n---\nafter", elements = listOf(t("long", words(60), 100f, 100f, 1700f, 800f), Element("in", Element.TEXT, 0f, 0f, 90f, 90f, paras = listOf(Para.of("61% + 7 = \u2014 \u00b7 \u2212 x")), animations = listOf(Anim("a1"))))),
+            Slide("two", "Two", source = rest.copy(focus = card(77), copies = null, credit = "", topic = "", zone = "S"), notes = "a\n---\nb"), Slide("three", source = ProfileSource()), Slide("four", source = rest.copy(focus = null, chapters = emptyList(), topic = " "), notes = "x\n---"), Slide("five", hidden = true, notes = "x\n---\ny\n---\nz"),
+            Slide("signs", notes = "n", elements = listOf(t("dots", List(40) { "\u00b7 - + =" }.joinToString(" ") + " " + words(45), 100f, 100f, 1700f, 800f), Element("none", Element.TEXT, paras = listOf(Para.of("\u00d7"))))),
+        ))
+        val pages = (-1..8).flatMap { start -> listOf(-1, 0, 1, 2, 6, 7, Int.MAX_VALUE).map { start to it } } + listOf(Int.MIN_VALUE to 1, Int.MAX_VALUE to 1)
+        add(ParityCase("an outline a page at a time", ask("pages") { put("doc", doc(sourced)); put("pages", strings(pages.map { "${it.first} ${it.second}" })) }, strings(pages.map { (start, count) -> PresentReport.outline(sourced, name, start, count) })))
+        for ((of, p) in shows + ("one made from a guide" to sourced)) {
             add(ParityCase("$of, its outline", ask("outline") { put("doc", doc(p)) }, JsonPrimitive(PresentReport.outline(p, name))))
             add(ParityCase("$of, what is wrong", ask("check") { put("doc", doc(p)) }, buildJsonArray { for (i in -1..p.slides.size) add(strings(PresentReport.check(p, i, name))) }))
             add(ParityCase("$of, its deck in words", ask("deckWords") { put("doc", doc(p)) }, strings((-1..p.slides.size).map { PresentReport.deckWords(p, it, name) })))

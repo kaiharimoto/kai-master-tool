@@ -42,6 +42,21 @@ object AnthropicModels {
 
     fun fallbacks(model: String): Boolean = model.trim() in FALLBACKS
 
+    /** What went wrong in the middle of an answer, which began with a 200, by the status its [type] would have had at the start. */
+    fun status(status: Int, type: String?): Int = if (status !in 200..299) status else when (type) {
+        "overloaded_error" -> 529
+        "api_error" -> 500
+        "timeout_error" -> 504
+        "rate_limit_error" -> 429
+        "invalid_request_error" -> 400
+        "authentication_error" -> 401
+        "billing_error" -> 402
+        "permission_error" -> 403
+        "not_found_error" -> 404
+        "request_too_large" -> 413
+        else -> status
+    }
+
     /** Room for an answer: generous, since the stream never times out on length. */
     fun maxTokens(model: String): Long {
         val id = parse(model) ?: return 32_000

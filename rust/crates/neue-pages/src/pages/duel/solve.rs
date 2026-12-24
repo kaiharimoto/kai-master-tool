@@ -117,10 +117,16 @@ impl Duels {
     /// `refusal()`: why the turn on the table cannot be solved now.
     pub fn solve_refusal(&self, app: &App) -> Option<String> {
         let Some(g) = self.shown() else { return Some("No duel is on the table.".to_string()) };
-        if self.networked() {
+        if self.spectating() {
+            return Some("An Ai vs Ai match is on the table.".to_string());
+        }
+        if self.between_two() {
             return Some("A table with another player is theirs and yours: nothing is solved there.".to_string());
         }
         let seat = g.state.active;
+        if self.replay.is_none() && self.searched_seat(app) == Some(seat) {
+            return Some(format!("It is {}'s turn, and its hand is its own.", super::library::ai_name(app)));
+        }
         if !self.viewers(app).contains(&seat) {
             // Kotlin's answer names what the seat across holds; here it is that seat's to ask.
             let who = words::seat_name(&g.state, seat);

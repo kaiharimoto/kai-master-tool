@@ -189,9 +189,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-boards",
         file: SHOW,
-        from: "flatten().copied().reduce(max_of)",
-        to: "flatten().copied().reduce(f64::max)",
-        what: "the most past a hole",
+        from: ".copied().filter(|v| !v.is_nan())",
+        to: ".copied().filter(|_| true)",
+        what: "an empty cell is an end of the scale",
     },
     Mutant {
         lane: "world-boards",

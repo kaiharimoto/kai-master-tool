@@ -12,16 +12,30 @@ import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import com.kaiharimoto.mastertool.core.ai.code.CodePaths
 import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
+import com.kaiharimoto.mastertool.core.ai.crew.ReviewTargets
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
-import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookCodec
-import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.neue.ai.AiCodeTools
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.UnreadableFile
+import com.kaiharimoto.neue.ai.BookLocks
+import com.kaiharimoto.neue.ai.bookChanged
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * What one call of `reader_guide` wrote, for the crew's review: the book as it read it and as it left it. In the call's own
+ * context, with the deck the call was judged on, so a deck opened meanwhile never becomes the one written.
+ */
+class BookWrite(val deck: String) : AbstractCoroutineContextElement(BookWrite) {
+    @Volatile var before: String? = null
+    @Volatile var after: String? = null
+
+    companion object Key : CoroutineContext.Key<BookWrite>
+}
 
 /**
  * The crew-wide review in the app (O.4c): each write an agent made to what it claimed, recorded with its undo as it was
@@ -37,45 +51,38 @@ class CrewReviews(private val ai: AiState) {
         private set
 
     /** What a write by [tool] on [resource] changes, as the review keeps it: the file and its kind, or null (not reviewed). */
-    fun target(tool: String, resource: String): Pair<String, String>? {
-        val kind = resource.substringBefore(':')
-        val id = resource.substringAfter(':', "")
-        return when {
-            kind == "guide" -> AiMemory.path(MemoryKind.GUIDE, id) to CrewWrite.MEMORY
-            kind == "notes" -> AiMemory.path(MemoryKind.DECK, id) to CrewWrite.MEMORY
-            kind == "web" -> AiMemory.path(MemoryKind.WEB, id) to CrewWrite.MEMORY
-            kind == "playbook" -> PlaybookPaths.of(id) to CrewWrite.PLAYBOOK
-            kind == "brain" && tool == "code_propose" -> CodePaths.manifest(id) to CrewWrite.FILE
-            else -> null
-        }
-    }
+    fun target(tool: String, resource: String): Pair<String, String>? = ReviewTargets.target(tool, resource)
 
     /** The texts of [resources]' files now: taken before a write, to compare after. */
     fun snapshot(tool: String, resources: List<String>): Map<String, String?> =
-        resources.mapNotNull { r -> target(tool, r)?.first?.let { r to ai.files.read(it) } }.toMap()
+        resources.mapNotNull { r -> target(tool, r)?.first?.let { r to ai.files.readToChange(it) } }.toMap()
 
     /** After [tool] by [agent] wrote: each of [before]'s files compared, and what changed kept for the review. */
-    fun wrote(agent: CrewRun, tool: String, words: String, before: Map<String, String?>) = wrote(agent.crew, agent.task, agent.role.name, tool, words, before)
+    fun wrote(agent: CrewRun, tool: String, words: String, before: Map<String, String?>, book: BookWrite? = null) =
+        wrote(agent.crew, agent.task, agent.role.name, tool, words, before, book)
 
     /**
      * After [tool] by the root of [crew] wrote (kai, 2026-12-08: "I want it all to be autonomous"): kept for the review as the
      * task [CrewEntry.ROOT], as an agent's write is — a Keep or Undo row, and a write after the root read outside waits for a
      * Keep ([CrewReview.settle] never keeps it).
      */
-    fun wroteRoot(crew: String, tool: String, words: String, before: Map<String, String?>) = wrote(crew, CrewEntry.ROOT, CrewEntry.ROOT, tool, words, before)
+    fun wroteRoot(crew: String, tool: String, words: String, before: Map<String, String?>, book: BookWrite? = null) =
+        wrote(crew, CrewEntry.ROOT, CrewEntry.ROOT, tool, words, before, book)
 
-    private fun wrote(crew: String, task: String, role: String, tool: String, words: String, before: Map<String, String?>) = synchronized(lock) {
+    /** [book] is what `reader_guide` itself read and wrote, under the book's lock: another's chapter written beside it is never put down to it. */
+    private fun wrote(crew: String, task: String, role: String, tool: String, words: String, before: Map<String, String?>, book: BookWrite?) = synchronized(lock) {
         val path = CrewReview.path(crew)
-        var all = CrewReview.read(ai.files.read(path))
+        var all = CrewReview.read(ai.files.readToChange(path))
         before.forEach { (resource, was) ->
             val (file, kind) = target(tool, resource) ?: return@forEach
-            val now = ai.files.read(file)
+            val now = if (kind == CrewWrite.BOOK) book?.after ?: return@forEach else ai.files.readToChange(file)
             val base = CrewWrite(
                 (all.maxOfOrNull { it.n } ?: 0) + 1, task, role, tool, resource, words.take(300), System.currentTimeMillis(), file, kind,
                 outside = outsideOf(crew, task),
             )
             val w = when (kind) {
                 CrewWrite.MEMORY -> CrewReview.memory(base, was, now)
+                CrewWrite.BOOK -> CrewReview.book(base, book?.before, now)
                 CrewWrite.PLAYBOOK -> {
                     val deck = resource.substringAfter(':')
                     CrewReview.playbook(base, PlaybookCodec.read(was, deck), PlaybookCodec.read(now, deck))
@@ -101,6 +108,11 @@ class CrewReviews(private val ai: AiState) {
      * can spawn, while the record's `@desk` is still being written off the frame thread.
      */
     private val here: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /**
+     * What is not in its conversation's record yet, as the record would have it: the disk refused it, or the record did not read
+     * just then. Read with the record, and written as soon as it can be. Touched under [lock] alone.
+     */
+    private val unwritten = HashMap<String, Map<String, List<String>>>()
     private val taintSer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
 
     private fun taintPath(conversation: String) = "${CrewLog.FOLDER}/${AiMemory.safeId(conversation)}/outside.json"
@@ -110,18 +122,19 @@ class CrewReviews(private val ai: AiState) {
      * read as tainted (the review of G2, C(c)), never as nothing read.
      */
     private fun read(conversation: String): Map<String, List<String>>? {
-        val text = runCatching { ai.files.read(taintPath(conversation)) }.getOrElse { return null } ?: return emptyMap()
+        val text = runCatching { ai.files.readToChange(taintPath(conversation)) }.getOrElse { return null } ?: return emptyMap()
         return runCatching { taintJson.decodeFromString(taintSer, text) }.getOrNull()
     }
 
     /**
      * What [task] read from outside the app so far, or nothing: its real reads, as on 1.2.20, which crew review and Heavy Swarm
-     * read. A record that cannot be read is tainted for every task (the review of G2, C(c)). Where the conversation began is
-     * not here: that is [unknownOf], Claude's alone.
+     * read. A record that cannot be read is tainted for every task (the review of G2, C(c)), with what it read since. Where the
+     * conversation began is not here: that is [unknownOf], Claude's alone.
      */
     fun outsideOf(conversation: String, task: String): List<String> {
-        val all = read(conversation) ?: return listOf(Taint.UNREADABLE)
-        return all[task].orEmpty()
+        val (all, more) = known(conversation)
+        val read = if (all == null) listOf(Taint.UNREADABLE) else all[task].orEmpty()
+        return more[task]?.let { Taint.add(read, it) } ?: read
     }
 
     /**
@@ -130,9 +143,9 @@ class CrewReviews(private val ai: AiState) {
      * Keep — never by crew review or Heavy Swarm.
      */
     fun unknownOf(conversation: String): Set<Unwatched> {
-        val all = read(conversation)
+        val (all, more) = known(conversation)
         val begun = conversation in here || (all != null && DESK in all)
-        val marked = all?.get(UNKNOWN).orEmpty().mapNotNull { Unwatched.named(it) }
+        val marked = (all?.get(UNKNOWN).orEmpty() + more[UNKNOWN].orEmpty()).mapNotNull { Unwatched.named(it) }
         return buildSet {
             if (!begun) add(Unwatched.NOT_BEGUN_HERE)
             addAll(marked)
@@ -174,22 +187,44 @@ class CrewReviews(private val ai: AiState) {
         unknown(conversation, setOf(Unwatched.ARRIVED))
     }
 
-    private fun unknown(conversation: String, more: Set<Unwatched>) = synchronized(lock) {
-        if (more.isEmpty()) return@synchronized
-        // An unreadable record is left as it is: it is tainted for every reader already.
-        val all = read(conversation) ?: return@synchronized
-        val now = (all[UNKNOWN].orEmpty() + more.map { it.name }).distinct()
-        if (now == all[UNKNOWN]) return@synchronized
-        ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (UNKNOWN to now)))
+    private fun unknown(conversation: String, more: Set<Unwatched>) {
+        if (more.isNotEmpty()) add(conversation, UNKNOWN, more.map { it.name })
     }
 
     /** [task] read [sources] from outside: every write it makes from now waits for the person's Keep. */
     fun taint(conversation: String, task: String, sources: List<String>) = synchronized(lock) {
         if (sources.isEmpty()) return@synchronized
-        // An unreadable record is left as it is: everything in it reads as tainted ([outsideOf]); a fresh map would forget it.
-        val all = read(conversation) ?: return@synchronized
-        ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (task to Taint.add(all[task].orEmpty(), sources))))
-        runCatching { onTaint?.invoke(conversation, sources) }
+        try {
+            add(conversation, task, sources)
+        } finally {
+            runCatching { onTaint?.invoke(conversation, sources) }
+        }
+    }
+
+    /** [more] put under [key]: in the record, or kept until it can be. What refuses to be written is thrown, and kept. */
+    private fun add(conversation: String, key: String, more: List<String>) = synchronized(lock) {
+        val waiting = unwritten[conversation].orEmpty()
+        unwritten[conversation] = waiting + (key to Taint.add(waiting[key].orEmpty(), more))
+        put(conversation)
+    }
+
+    /**
+     * What waits to be written put into its record, where that reads. One that does not is left as it is: everything in it reads
+     * as tainted ([outsideOf]), and a fresh one in its place would forget it.
+     */
+    private fun put(conversation: String) {
+        val more = unwritten[conversation] ?: return
+        val was = read(conversation) ?: return
+        val all = more.entries.fold(was) { to, (key, sources) -> to + (key to Taint.add(to[key].orEmpty(), sources)) }
+        if (all != was) ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all))
+        unwritten.remove(conversation)
+    }
+
+    /** The record, or null where it does not read, and what is still to be written into it. */
+    private fun known(conversation: String): Pair<Map<String, List<String>>?, Map<String, List<String>>> = synchronized(lock) {
+        // Refused still, it goes on waiting, and is read from here.
+        runCatching { put(conversation) }
+        read(conversation) to unwritten[conversation].orEmpty()
     }
 
     /**
@@ -221,12 +256,12 @@ class CrewReviews(private val ai: AiState) {
         val all = CrewReview.read(ai.files.read(CrewReview.path(conversation)))
         val w = all.firstOrNull { it.n == n && it.pending } ?: return@synchronized "That write is decided already."
         // Later writes to the same file go first: an undo takes back one write, as it was made.
-        if (all.any { it.pending && it.path == w.path && it.n > n }) return@synchronized "A later write to the same place waits: decide it first."
-        val now = ai.files.read(w.path)
+        if (all.any { CrewReview.after(w, it) }) return@synchronized "A later write to the same place waits: decide it first."
+        val now = try { ai.files.readToChange(w.path) } catch (e: UnreadableFile) { return@synchronized e.message }
         val refused: String? = when (w.kind) {
             CrewWrite.MEMORY -> {
                 val next = CrewReview.undoMemory(w, now)
-                if (next == null) ai.files.file(w.path).delete() else ai.files.write(w.path, next)
+                ai.files.putBack(w.path, next)
                 null
             }
             CrewWrite.PLAYBOOK -> {
@@ -234,8 +269,17 @@ class CrewReviews(private val ai: AiState) {
                 val book = PlaybookCodec.read(now, deck) ?: return@synchronized "The playbook could not be read; nothing was undone."
                 CrewReview.undoPlaybook(w, book).fold({ AiLearn(ai.h, ai).save(it); null }, { it.message })
             }
+            // The book is read again under its own lock: a chapter anyone wrote meanwhile stays. The reader's marks and the
+            // person's suggestions are kept by block id beside it, and are not touched.
+            CrewWrite.BOOK -> BookLocks.with(w.resource.substringAfter(':')) {
+                // One that could not be read is said and left as it is (B523).
+                runCatching { ai.files.readToChange(w.path) }.mapCatching { CrewReview.undoBook(w, it, System.currentTimeMillis()).getOrThrow() }.fold({ t ->
+                    ai.files.putBack(w.path, t)
+                    null
+                }, { it.message })
+            }.also { if (it == null) ai.bookChanged() }
             else -> CrewReview.undoFile(w, now).fold({ t ->
-                if (t == null) ai.files.file(w.path).delete() else ai.files.write(w.path, t)
+                ai.files.putBack(w.path, t)
                 // The code library's manifest put back: numbers of a package no longer in use go stale (W.4d; the red team).
                 if (w.resource.startsWith("brain:")) AiCodeTools.restale(ai, w.resource.substringAfter(':'))
                 null
@@ -250,7 +294,7 @@ class CrewReviews(private val ai: AiState) {
 
     private fun decide(conversation: String, n: Int, state: String, why: String) = synchronized(lock) {
         val path = CrewReview.path(conversation)
-        ai.files.write(path, CrewReview.write(CrewReview.decide(CrewReview.read(ai.files.read(path)), n, state, why)))
+        ai.files.write(path, CrewReview.write(CrewReview.decide(CrewReview.read(ai.files.readToChange(path)), n, state, why)))
         revision++
     }
 
