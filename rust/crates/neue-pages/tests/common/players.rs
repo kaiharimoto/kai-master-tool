@@ -47,7 +47,7 @@ pub struct Script {
     pub stuck: AtomicBool,
     /// The provider never says what an answer spent.
     pub silent: AtomicBool,
-    /// It fails, and says back all it was sent.
+    /// It fails, and says back all it was sent; who goes first it still chooses.
     pub repeats: AtomicBool,
     /// What a request reads.
     pub costs: AtomicI64,
@@ -179,7 +179,7 @@ impl ModelBackend for Backend {
         if call.is_none() {
             emit(BackendEvent::TextDelta("Heard: ".into()))?;
         }
-        if self.script.repeats.load(Ordering::SeqCst) {
+        if self.script.repeats.load(Ordering::SeqCst) && !head.contains("\u{b7} choose]") {
             let message = format!("bad request: {}\n{}", request.system, history.join("\n"));
             return emit(BackendEvent::Failed { message, auth: false, retryable: false });
         }

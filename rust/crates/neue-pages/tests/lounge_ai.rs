@@ -216,9 +216,7 @@ impl Room {
     /// Ash at the first seat rolls for herself and lets Ai go first when she wins.
     fn ash_opens(&mut self) {
         for _ in 0..200 {
-            // Ai may win the roll, fail, and concede before anybody goes first.
-            let state = self.game().unwrap().state.clone();
-            let opening = state.opening.clone().filter(|_| state.conceded.is_none());
+            let opening = self.game().unwrap().state.opening.clone();
             let Some(opening) = opening.filter(|o| !o.decided()) else { return };
             match opening.winner {
                 Some(0) => self.does(ASH, DuelAction::GoFirst(GoFirst { seat: 0, first: false })),
