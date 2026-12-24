@@ -20,7 +20,6 @@ mod memory;
 pub mod panel;
 pub mod queue;
 mod quick;
-pub mod remote;
 pub mod rows;
 pub mod run;
 mod scores;

@@ -40,6 +40,7 @@ import com.kaiharimoto.mastertool.core.start.StartSteps
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
+import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckLayoutState
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.AiCodeTools
@@ -213,6 +214,7 @@ class NeueHolders(
         Worlds(java.io.File(Platform.dataDir, "world")).also { w ->
             w.host = { WorldSnapshot.of(this) }
             w.prefs = { neue.prefs.world }
+            w.say = { words, action, does -> neue.note = Note(words, action = action, onAction = does) }
             w.comeForward = { if (neue.page != Page.WORLD) neue.go(Page.WORLD) }
             // What the person is doing as Ai arrives (DESKTOP.md §6.1): typing, or a menu, a dialog or the palette open.
             w.desk.person = {
@@ -316,8 +318,14 @@ class NeueHolders(
         neue.flush()
         prep.flush()
         if (duelHolder.isInitialized()) duel.flush()
+        flushWorld()
         flushPresent()
         flushSeminar()
+    }
+
+    /** What is typed in the World's editor and not saved, written now (B324). */
+    fun flushWorld() {
+        if (worldStarted) world.flush()
     }
 
     /** The duel in play written now, when there is one: the app closing (1.0.85; the last moves were lost in the save's debounce). */
@@ -486,14 +494,8 @@ class NeueHolders(
         val state = builder
         neue.go(Page.BUILDER)
         if (id == state.deckId) return
-        if (state.dirty && (state.deckId != null || !state.deck.isEmpty)) {
-            state.save(quiet = true) {
-                decksReload++
-                state.load(id)
-            }
-        } else {
-            state.load(id)
-        }
+        val owed = state.dirty
+        state.load(id, KeepFirst.ALWAYS) { if (owed) decksReload++ }
     }
 
     /** The deck [step] along in the web of the deck on the builder: `Alt ←`/`Alt →`, and the bar's ‹ ›. */

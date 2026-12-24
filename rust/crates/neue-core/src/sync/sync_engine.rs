@@ -512,7 +512,11 @@ impl Pass<'_> {
 }
 
 /// Two copies made one by the item's rule; none when one side does not read, which is never merged into.
-fn joined(
+///
+/// # Errors
+///
+/// A document that cannot be written.
+pub fn joined(
     rule: ConflictRule,
     base: Option<&[u8]>,
     mine: &[u8],

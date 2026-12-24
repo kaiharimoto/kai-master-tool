@@ -1,0 +1,298 @@
+//! The Kotlin lines the operator is read from, held to the Kotlin source (R6.8b).
+//!
+//! Its server, its life, its reading tools, its sight of the window and what the app shows of it are `:neue`'s, which no lane
+//! can call: `neue_operator` and `neue_pages::operator` are their ports. What `:core` decides of them is held by the
+//! `operator-*` lanes. When one of these lines changes, this fails, and the port, its tests and the pin change together.
+//!
+//! The Kotlin tests that were transcribed are named here one by one, so a new one there is seen here.
+
+use std::fs;
+use std::path::PathBuf;
+
+/// A Kotlin file, and the lines of it the port depends on.
+const PINS: &[(&str, &[&str])] = &[
+    (
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorServer.kt",
+        &[
+            "DoorThrottle(perAddress = 600, total = 600, open = 16, openPerAddress = 16)",
+            "DoorThrottle(perAddress = 240, total = 600, open = 16, openPerAddress = 8)",
+            "InetSocketAddress(InetAddress.getLoopbackAddress(), port)",
+            r#"if (ex.requestMethod != "POST" && ex.requestMethod != "DELETE") {"#,
+            r#"ex.responseHeaders.add("Allow", "POST, DELETE")"#,
+            "if (v.badToken) synchronized(lockout) { lockout.failed(v.address, System.currentTimeMillis()) }",
+            r#"if (v.status == 401) ex.responseHeaders.add("WWW-Authenticate", "Bearer")"#,
+            r#"methods(body).filter { it != "tools/call" && !it.startsWith("notifications/") }"#,
+            r#"ex.requestHeaders.getFirst("User-Agent").orEmpty().take(80)"#,
+            r#"why = if (result.isError) result.content.take(200) else """#,
+            "const val MAX_BODY = 1024 * 1024",
+            "const val MAX_SESSION = 128",
+            "sessions = true,",
+            "pictures = true,",
+        ],
+    ),
+    (
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorHost.kt",
+        &[
+            r#"private fun page(text: String, input: JsonObject): String = OperatorPaging.page(scrub(text), ToolArgs.int(input, "offset") ?: 0)"#,
+            "desk.secrets().filter { it.length >= MIN_SECRET }.fold(text) { t, s -> t.replace(s, WITHHELD) }",
+            "[refused: keys or logins]",
+            "[a link, not followed]",
+            "[leads elsewhere, not opened]",
+            r#"val depth = (ToolArgs.int(input, "depth") ?: 2).coerceIn(1, 4)"#,
+            r#"ToolArgs.int(input, "tail") ?: 200"#,
+            "private val SEEN_WRITE_MS = 60_000L",
+            r#".take(40).filter { it.isLetterOrDigit() || it in "-_." }"#,
+            r#"val limit = (ToolArgs.int(input, "limit") ?: 50).coerceIn(1, 200)"#,
+            ".coerceIn(1_000, cap)",
+            "if (messages.isNotEmpty()) desk.delivered(messages)\n        keepReader(name, next)",
+            "?: last.takeIf { it > 0 && now - it <= 168 * CheckIns.HOUR_MS } ?: (now - 24 * CheckIns.HOUR_MS)",
+            r#"(ToolArgs.int(input, "days") ?: 30).coerceIn(1, 365)"#,
+            "measuresInput(decks = false, releases = 2)",
+            "releases: Int = PairedMeasures.RELEASES + 1",
+            "const val SHOTS_KEPT = 6",
+            r#"const val WITHHELD = "[a key, withheld]""#,
+            "private const val MIN_SECRET = 8",
+            "private const val MAX_TEXT = 32L * 1024 * 1024",
+            "private const val TAIL_READ = 4L * 1024 * 1024",
+            "private const val MAX_PICTURE = 40L * 1024 * 1024",
+            r#"setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")"#,
+            r#"id.length in 1..128 && id != "." && id != ".." && id.all { it.isLetterOrDigit() || it == '.' || it == '_' || it == '-' }"#,
+            r#"listOf("log.jsonl" to 40, "journal.jsonl" to 40, "gates.jsonl" to 20)"#,
+            "live = dir.name in live && stampOf(f) == newest",
+            "groups.size} fingerprints, $crashed crashes kept",
+            "alive.json: none this launch",
+        ],
+    ),
+    (
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/OperatorIcons.kt",
+        &["val SIZES = listOf(48, 96, 192, 512)"],
+    ),
+    (
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/WindowGrab.kt",
+        &[
+            "private val WAIT_MS = 4_000L",
+            "fun fitPart(image: Image, part: ShotBox?, maxWidth: Int, quality: Int = 85): Fitted {",
+            "surface.canvas.clear(-1)",
+            "That part is outside the window (${image.width}×${image.height})",
+        ],
+    ),
+    (
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/WindowSight.kt",
+        &["const val NODES = 6_000", "private const val WAIT_MS = 5_000L"],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorLife.kt",
+        &[
+            "val BACKOFF = listOf(5_000L, 30_000L, 120_000L, 300_000L)",
+            "if (p.on && (handle == null || port != p.port)) {",
+            "val wantDoor = p.on && p.door && running",
+            "if (mine == bindEra && now != null && now.on && handle == null) apply(now)",
+            "if (mine == era && door) {",
+            "if (up.isNotEmpty() && TunnelHolder.CONNECTED in line) {",
+            "} else if (up.isEmpty() && was) {",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorCenter.kt",
+        &[
+            "if (prefs.on && launchAt == 0L) {",
+            "if (prefs.on && loadToken() == null) {",
+            "ByteArray(32).also(SecureRandom()::nextBytes)",
+            r#"const val TOKEN = "operator:token""#,
+            r#"const val ALIVE = "alive.json""#,
+            r#"const val REFUSED_FILE = "refused.jsonl""#,
+            "const val KEEP = 50",
+            "const val MAX_WIDTH = 1280",
+            "const val CONNECTED_MS = 2 * 60_000L",
+            "if (f.length() > OperatorLog.LIMIT) {",
+            "if (f.length() > OperatorLog.LIMIT) f.delete()",
+            "withTimeoutOrNull(3_000)",
+            "if (key !in marks.dismissed && h.neue.note?.message != words) {",
+            r#".filter { it.at > weekAgo && "crash:${it.at}" !in said }.takeLast(5)"#,
+            r#"DateTimeFormatter.ofPattern("EEE HH:mm")"#,
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorDesk.kt",
+        &["onSuccess = { kept -> kept ?: make().takeIf { keep(it).isSuccess } },", "onFailure = { null },"],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorStatus.kt",
+        &[
+            r#"val panel = if (c.id == ai.active) " ← the panel's" else """#,
+            r#"c.model.ifBlank { "the provider's default" }"#,
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorDecisions.kt",
+        &[
+            "val first = kept.minOfOrNull { it.at } ?: Long.MAX_VALUE",
+            "}.filter { it.at < first }",
+            "return logged + kept",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorBadge.kt",
+        &[
+            "if (!op.prefs.on || !op.connected(now)) return",
+            "op.calls.take(6).forEach",
+            "callLine(call).take(72)",
+            r#"MenuEntry("Disconnect", hint = "Turns it off", danger = true"#,
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorSettings.kt",
+        &[
+            r#""Let Claude work in this app","#,
+            r#""••••••••" + it.takeLast(4)"#,
+            r#"DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")"#,
+            r#"(if (call.ok) "ok ${call.ms} ms" else "failed: ${call.why.take(60)}")"#,
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/tunnel/TunnelHolder.kt",
+        &[
+            "if (mine != generation) return",
+            "if (listeners.isEmpty() && running) {",
+            r#"replay = links.sorted().map { registered[it] ?: "$CONNECTED connIndex=$it" }"#,
+            r#"const val CONNECTED = "Registered tunnel connection""#,
+        ],
+    ),
+    ("app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt", &["OperatorBadge(h)"]),
+];
+
+/// Kotlin's tests of what is here, by their names, each transcribed under its own in `neue-operator/tests/`.
+const TESTS: &[(&str, &[&str])] = &[
+    (
+        "OperatorServerTest",
+        &[
+            "theTokenIsAsked",
+            "aWebPagesOriginIsRefused",
+            "theTunnelIsRefusedWhileTheDoorIsShutAndOutsideClaudesRange",
+            "fiveWrongTokensLockAnAddressAndOnlyThatOne",
+            "getIs405AndDeleteIs200",
+            "initializeListsTheToolsWithTheirHints",
+            "everyToolAnswers",
+            "aLongAnswerPagesAndContinues",
+            "theScreenshotIsAnImage",
+            "theProbeAnswersItsOwnNonceThroughTheTunnelOnly",
+            "aPictureInTheDataFolderComesBackAsASmallerJpeg",
+            "theRightTokenIsNeverLockedOutHere",
+            "aPagesGetIsAnsweredBeforeAnythingIsCounted",
+            "theTunnelNeverStarvesThisComputersDoor",
+            "aKeyNeverComesOutAPieceAtATime",
+            "aRunIdNeverLeavesItsFolder",
+            "aSessionBegunOnAnotherBuildsToolsHearsTheyChanged",
+        ],
+    ),
+    (
+        "OperatorLifeTest",
+        &[
+            "theServerStartsAtLaunchWithTheSwitchOnAndNotWithItOff",
+            "theDoorStartsTheTunnelAtLaunchOnlyWithAToken",
+            "anEndedTunnelIsStartedAgainWithBackoff",
+            "aWaitingRestartIsDroppedWhenTheDoorCloses",
+            "theLoungeClosingNeverCutsTheDoorOff",
+            "itIsStartedFromTheAppsLifetime",
+            "aPortInUseIsTriedAgainWithBackoffUntilItOpens",
+            "aTunnelThatLostItsConnectionsNeverShowsConnected",
+            "aDoorThatJoinsARunningTunnelKnowsEveryConnection",
+            "aServerThatCannotOpenNeverSaysItIsAlive",
+        ],
+    ),
+    ("OperatorTokenTest", &["anUnreadableKeysFileIsNeverWrittenOver", "aTokenIsMadeOnlyOverAStoreReadWhole"]),
+    (
+        "OperatorSightTest",
+        &["aPartOfTheWindowAndWhatMovedSinceInTheWindowsPixels", "theTreeIsWordsInTheWindowsPixelsAndNoKey"],
+    ),
+    ("OperatorCrashesTest", &["theListSaysFixedBackAndNew", "anEntryComesBackWholeAndPaged", "noCrashesSaysSo"]),
+    ("OperatorDigestHostTest", &["theHelloKeepsACadenceAndTheDigestReadsTheLogs"]),
+    ("OperatorIconsTest", &["theIconsAreTheMarksPngsAtTheirSizes"]),
+    (
+        "OperatorLawTest",
+        &[
+            "itsToolsAreNotAis",
+            "onlyTheOperatorMakesAnOperatorRun",
+            "aisCodeNeverReachesTheOperator",
+            "itsSwitchesAreThisDevicesAndThePersons",
+            "noActionPaletteOrCommandTurnsItOn",
+            "refusedPathsAreRefused",
+            "noAnswerCarriesAPlantedSecret",
+            "theMeasuresReadOnlyWhatTheAppsCodeWrote",
+        ],
+    ),
+    (
+        "TunnelHolderTest",
+        &[
+            "oneProcessWhileEitherDoorWantsIt",
+            "turningTheOperatorOffLeavesFriendsIn",
+            "anEndedProcessStartsAgainForTheNextDoorAndAnOldEndIsNotHeard",
+            "startAgainStartsOneNewProcessForBothDoorsWithTheNewToken",
+            "noTokenSaysSo",
+        ],
+    ),
+];
+
+/// Kotlin's tests that wait: each of what this version does not have.
+const LATER: &[(&str, &str)] =
+    &[("OperatorServerTest.theProbeAnswersItsOwnNonceThroughTheTunnelOnly", "Settings' Test, with the tunnel")];
+
+fn repository() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+#[test]
+fn the_kotlin_lines_the_operator_is_read_from_are_still_there() {
+    let mut gone = Vec::new();
+    let mut held = 0;
+    for (file, lines) in PINS {
+        let source = fs::read_to_string(repository().join(file))
+            .unwrap_or_else(|why| panic!("{file} cannot be read ({why}). Find where the rule went and pin it here."));
+        for line in *lines {
+            if source.contains(line) {
+                held += 1;
+            } else {
+                gone.push(format!("{file}\n    {line}"));
+            }
+        }
+    }
+    assert!(gone.is_empty(), "change the port to match the new Kotlin, then pin the new line:\n{}", gone.join("\n"));
+    assert!(held >= 91, "pinned lines were lost: {held}");
+}
+
+/// `theTokenIsAsked` as Rust's test is called.
+fn snake(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_uppercase() {
+            out.push('_');
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    out
+}
+
+#[test]
+fn every_kotlin_test_of_it_is_here_by_its_name() {
+    let own = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../neue-operator/tests");
+    let ours: String = fs::read_dir(own)
+        .expect("the operator's tests")
+        .flatten()
+        .filter_map(|entry| fs::read_to_string(entry.path()).ok())
+        .collect();
+    for (file, names) in TESTS {
+        let at = repository().join(format!("app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/operator/{file}.kt"));
+        let source = fs::read_to_string(&at).unwrap_or_else(|why| panic!("{file} cannot be read ({why})"));
+        assert_eq!(
+            source.matches("@Test").count(),
+            names.len(),
+            "{file} has another test: transcribe it, and name it here"
+        );
+        for name in *names {
+            assert!(source.contains(&format!("fun {name}(")), "{file}.{name} is gone");
+            let waits = LATER.iter().any(|(later, _)| *later == format!("{file}.{name}"));
+            let here = ours.contains(&format!("fn {}", snake(name)));
+            assert_ne!(here, waits, "{file}.{name}: here, or named as what waits");
+        }
+    }
+}

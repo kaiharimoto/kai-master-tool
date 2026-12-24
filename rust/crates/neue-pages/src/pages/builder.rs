@@ -40,9 +40,9 @@ const NAME: &str = "action:deck-name";
 const GUIDE: &str = "action:guide";
 const UNDO: &str = "action:undo";
 const REDO: &str = "action:redo";
-const HISTORY: &str = "action:history";
+pub(crate) const HISTORY: &str = "action:history";
 const PLAYED: &str = "action:play";
-const EXPORT: &str = "action:export";
+pub(crate) const EXPORT: &str = "action:export";
 const PICTURE: &str = "action:picture";
 const AUTO: &str = "action:auto-save";
 const SAVE: &str = "action:save";
@@ -75,6 +75,7 @@ impl Page for Builder {
         app.builder.tuck_away();
         // Come back to, it is as it was first opened.
         (self.drawing, app.builder.ai_layer) = (false, (false, false));
+        app.desk.put_down(&mut app.builder);
     }
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
@@ -333,7 +334,7 @@ impl Page for Builder {
     fn run(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         match action {
             DeskAction::NewDeck => {
-                library::begin_another(app);
+                crate::unsaved::new_deck(app);
                 return Outcome::done();
             }
             DeskAction::Import => {

@@ -24,15 +24,17 @@ use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
-use super::{ROW, Settings, lab, seminar, swarm};
+use super::forms::Forms;
+use super::{ROW, lab, operator, remote, seminar, site, swarm, sync};
 use crate::desk::Outcome;
-use crate::parts::Writing;
 use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
-use crate::{backups, offline, start, updates};
+use crate::{backups, diagnostics, offline, start, updates};
 
 /// Said in the place of a control whose part is not here yet.
 const ABSENT: &str = "Not in this version yet. The app you have now has it.";
+/// Why one of several choices cannot be chosen, for the same reason.
+pub(super) const ABSENT_CHOICE: &str = "Not in this version yet";
 
 /// The choices of a setting, each called by this and its place, and the settings with one thing to press.
 const LOOK: &str = "settings:look:";
@@ -53,6 +55,7 @@ const RESTORE: &str = "settings:backup:restore";
 const CHECK_UPDATES: &str = "settings:updates:check";
 const SETUP: &str = "settings:setup";
 const REPORT: &str = "settings:report";
+const DIAGNOSTICS: &str = "settings:diagnostics";
 const DATA: &str = "settings:data";
 const PHONE: &str = "settings:phone";
 const PHONE_TURNED: &str = "settings:phone-turned";
@@ -105,7 +108,19 @@ const MOTION: Switch = Switch {
     read: |app| app.settings().material_motion,
     write: |app, on| app.update_settings(|s| s.material_motion = on),
 };
-const SWITCHES: [Switch; 8] = [TILT, MARKS, EFFECTS, ZEN, MOTION, swarm::HEAVY, lab::ALLOW, seminar::SOUND];
+const SWITCHES: [Switch; 11] = [
+    TILT,
+    MARKS,
+    EFFECTS,
+    ZEN,
+    MOTION,
+    sync::AUTO,
+    operator::ON,
+    remote::THROUGH,
+    swarm::HEAVY,
+    lab::ALLOW,
+    seminar::SOUND,
+];
 
 /// Whether this device has `topic` at all (`SettingsNavigator`'s `available`).
 pub(super) fn has(app: &App, topic: SettingsTopic) -> bool {
@@ -194,26 +209,27 @@ pub(super) struct Listed {
 pub(super) struct Sheet<'a> {
     pub(super) kit: &'a Kit,
     pub(super) app: &'a App,
+    /// What is written on it.
+    pub(super) forms: &'a Forms,
     /// How wide the settings are, in pixels.
     width: i32,
+    /// Whether they stand in the setup, one under another whatever the room (`start/StartScreen.kt`'s own row).
+    setup: bool,
     rows: Vec<Node>,
     /// What each is called, for the one asked for.
     labels: Vec<String>,
-    /// What is being written on the page, and the name typed for Ai and not given it yet.
-    writing: Option<&'a Writing>,
-    naming: Option<&'a str>,
 }
 
 /// `topic`'s settings in `width` pixels, and whether `asked`, the one a search opened, is not here.
 pub(super) fn listed(
     kit: &Kit,
     app: &App,
+    forms: &Forms,
     topic: SettingsTopic,
     width: i32,
-    (page, asked): (&Settings, Option<&str>),
+    asked: Option<&str>,
 ) -> Listed {
-    let (writing, naming) = (page.writing.as_ref(), page.naming.as_deref());
-    let mut sheet = Sheet { kit, app, width, rows: Vec::new(), labels: Vec::new(), writing, naming };
+    let mut sheet = Sheet { kit, app, forms, width, setup: false, rows: Vec::new(), labels: Vec::new() };
     match topic {
         SettingsTopic::Display => sheet.display(),
         SettingsTopic::CardTreatment => sheet.cards(),
@@ -226,14 +242,24 @@ pub(super) fn listed(
         SettingsTopic::Memory => sheet.memory(),
         SettingsTopic::Runs => sheet.runs(),
         SettingsTopic::Backups => sheet.backups(),
+        SettingsTopic::Sync => sheet.sync(),
+        SettingsTopic::Site => sheet.site(),
         SettingsTopic::Offline => sheet.offline(),
         SettingsTopic::Updates => sheet.updates(),
         SettingsTopic::Diagnostics => sheet.diagnostics(),
         SettingsTopic::Licences => sheet.licences(),
+        SettingsTopic::Operator if sheet.operator() => {}
         _ => sheet.absent(topic),
     }
     let missing = asked.is_some_and(|asked| !sheet.labels.iter().any(|shown| catalog::matches_row(asked, shown)));
     Listed { rows: sheet.rows, missing }
+}
+
+/// Device sync's settings in the setup, `width` pixels wide.
+pub(super) fn sync_step(kit: &Kit, app: &App, forms: &Forms, width: i32) -> Node {
+    let mut sheet = Sheet { kit, app, forms, width, setup: true, rows: Vec::new(), labels: Vec::new() };
+    sheet.sync();
+    Node::column(kit.px(12.0), Bias::START, sheet.rows).with(Modifier::FillMaxWidth)
 }
 
 /// A key's own words, for a sentence that names it.
@@ -269,6 +295,13 @@ impl Sheet<'_> {
     /// One setting, with a line of its own under its help (`detail`).
     fn noted(&mut self, label: &str, (help, note): (&str, Option<&str>), whole: Option<&Switch>, control: Node) {
         let (kit, grid) = (self.kit, tokens().grid);
+        if self.setup {
+            let label = kit.nu_text(label, Role::TextMedium, kit.colors.ink, Some(1), TextAlign::Left);
+            let row = Node::column(self.px(6.0), Bias::START, vec![label, kit.words(help, false, true), control]);
+            let pad = self.px(8.0);
+            self.rows.push(row.with(Modifier::Padding(0, pad, 0, pad)).outside(vec![Modifier::FillMaxWidth]));
+            return;
+        }
         let mut said = vec![kit.words(label, false, false), kit.words(help, false, true)];
         if let Some(note) = note {
             let note = kit.nu_text(note, Role::Label, kit.colors.ink, None, TextAlign::Left);
@@ -317,7 +350,7 @@ impl Sheet<'_> {
     }
 
     /// A value with its choices a press away (`Choice.menu`): `name` is what a press is called, `what` what is chosen.
-    fn menu(&self, name: &str, value: &str, what: &str) -> Node {
+    pub(super) fn menu(&self, name: &str, value: &str, what: &str) -> Node {
         let press = Press::new(name).caption(format!("Choose the {what}"));
         self.kit.choice_menu(value).outside(vec![Modifier::Describes(what.to_string()), Modifier::Press(press)])
     }
@@ -549,10 +582,15 @@ impl Sheet<'_> {
     }
 
     fn diagnostics(&mut self) {
-        self.not_here(
+        let working = diagnostics::working(self.app);
+        let off = working.map(|_| "Working");
+        let save = self.action(DIAGNOSTICS, working.unwrap_or("Save the file"), ActionStyle::default(), off);
+        self.row(
             "Diagnostics",
             "One file to send when something goes wrong: the app's log, a crash it caught, and two weeks of Ai's runs \u{2014} \
              rounds, tools, time and cost, never a word of a conversation. No decks, notes or keys.",
+            None,
+            save,
         );
         if desk(self.app) {
             if !self.app.previewing() {
@@ -617,7 +655,7 @@ fn orientation(app: &App) -> ScreenOrientation {
 }
 
 /// The place of the choice `name` is, among those called `prefix` and their place.
-fn at(name: &str, prefix: &str) -> Option<usize> {
+pub(super) fn at(name: &str, prefix: &str) -> Option<usize> {
     name.strip_prefix(prefix).and_then(|at| at.parse().ok())
 }
 
@@ -641,7 +679,10 @@ fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
 }
 
 /// What pressing `name` does.
-pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    if let Some(took) = sync::chose(app, forms, name).or_else(|| site::chose(app, forms, name)) {
+        return took;
+    }
     for switch in SWITCHES.iter().chain(&assistant::SWITCHES) {
         let on = match name.strip_prefix(switch.name) {
             None => continue,
@@ -655,7 +696,8 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         }
         return Outcome::done();
     }
-    if assistant::chose(app, drawn, name) {
+    if assistant::chose(app, forms, drawn, name) || operator::chose(app, drawn, name) || remote::chose(app, drawn, name)
+    {
         return Outcome::done();
     }
     if let Some((word, _)) = at(name, LOOK).and_then(|at| LOOKS.get(at)) {
@@ -689,6 +731,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
             UPDATE_POOL => offline::update(app),
             BACK_UP => backups::back_up(app),
             EXPORT => backups::export(app),
+            DIAGNOSTICS => diagnostics::save(app),
             RESTORE => backups::ask(app),
             CHECK_UPDATES => updates::check(app, true),
             SETUP => start::offer(app, true),
@@ -736,6 +779,15 @@ pub(super) fn opened(app: &mut App) {
     backups::reread(app);
     crate::ai::swarm::campaigns::reread(app);
     lab::opened(app);
+    crate::site::refresh(app);
+    turned(app);
+}
+
+/// Another topic turned to: what was said and shown on the last is put down, and what the remote says of itself read again.
+pub(super) fn turned(app: &mut App) {
+    crate::ai::usage::forget(app);
+    crate::remote::left(app);
+    crate::remote::reread(app);
 }
 
 #[cfg(test)]

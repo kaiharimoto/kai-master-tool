@@ -261,6 +261,17 @@ pub fn field(app: &App) -> Option<&str> {
     Some(ai.field()?.text())
 }
 
+/// The panel's field that has the keys handed to `change`. Whether one had.
+pub fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+    field(app).is_some()
+        && app.with(|ai: &mut AiState, _| {
+            ai.field_mut().is_some_and(|field| {
+                change(field);
+                true
+            })
+        })
+}
+
 impl AiState {
     pub(super) fn field(&self) -> Option<&Field> {
         Some(match self.writing? {
@@ -407,9 +418,15 @@ fn look(ai: &mut AiState, app: &App) {
     ai.directory.look(app, on.as_ref(), &listed);
 }
 
+/// Whether the keys are in the message's own box, which may be several lines: Enter sends it, and Shift with it begins another.
+pub fn in_the_box(app: &App) -> bool {
+    field(app).is_some() && app.held::<AiState>().is_some_and(|ai| ai.writing == Some(Writing::Box))
+}
+
 /// A key pressed while a field of the panel's has the keys. Whether it was the field's.
 pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> bool {
-    if ctrl || alt {
+    // With Shift the keys that move the caret choose, as in any other field.
+    if ctrl || alt || shift && ["left", "right", "home", "end"].contains(&key) {
         return false;
     }
     let Some(writing) = app.with(|ai: &mut AiState, _| ai.writing) else { return false };

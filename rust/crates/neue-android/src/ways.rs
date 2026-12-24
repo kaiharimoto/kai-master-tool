@@ -1,0 +1,110 @@
+//! Android's ways to a synced place (`SyncPlatform.android.kt`): a folder the system's picker granted, a `WebDAV` server, and
+//! the browser coming back from a sign-in; and the Keystore the person's passwords are shut with.
+
+use neue_core::sync::http::Http;
+use neue_core::sync::sync::{SyncError, SyncStore};
+use neue_net::places::Carrier;
+use neue_net::sign_in;
+use neue_pages::site::Reach;
+use neue_pages::sync::{Drive, Ways};
+use neue_profile::DataRoot;
+use neue_store::secrets::Seal;
+use neue_store::tree_place::{self, Document, Documents, TreePlace};
+
+use crate::platform;
+
+/// The device's.
+pub struct Device;
+
+/// The documents of the granted folder of this address.
+struct Granted(String);
+
+fn one(words: Vec<String>, folder: bool) -> Result<Document, String> {
+    let [id, name] = <[String; 2]>::try_from(words).map_err(|_| "the system did not answer")?;
+    Ok(Document { id, name, folder })
+}
+
+impl Documents for Granted {
+    fn root(&self) -> Result<String, String> {
+        platform::tree_root(&self.0)
+    }
+
+    fn children(&self, id: &str) -> Result<Vec<Document>, String> {
+        let words = platform::tree_children(&self.0, id)?;
+        let each = words.chunks_exact(3);
+        Ok(each.map(|w| Document { id: w[0].clone(), name: w[1].clone(), folder: w[2] == "folder" }).collect())
+    }
+
+    fn make(&self, parent: &str, name: &str, folder: bool) -> Result<Document, String> {
+        one(platform::tree_make(&self.0, parent, name, folder)?, folder)
+    }
+
+    fn read(&self, id: &str, most: u64) -> Result<Option<Vec<u8>>, String> {
+        platform::tree_read(&self.0, id, most)
+    }
+
+    fn write(&self, id: &str, bytes: &[u8]) -> Result<(), String> {
+        platform::tree_write(&self.0, id, bytes)
+    }
+
+    fn rename(&self, id: &str, name: &str) -> Result<Document, String> {
+        one(platform::tree_rename(&self.0, id, name)?, false)
+    }
+
+    fn delete(&self, id: &str) -> Result<(), String> {
+        platform::tree_delete(&self.0, id)
+    }
+}
+
+impl Ways for Device {
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(TreePlace::new(self.folder_label(folder), Granted(folder.to_string()))))
+    }
+
+    fn folder_label(&self, folder: &str) -> String {
+        platform::tree_root(folder).map_or_else(|_| folder.to_string(), |root| tree_place::label(&root).to_string())
+    }
+
+    fn web_dav(&self, address: &str) -> Result<Box<dyn Http>, String> {
+        Carrier::web_dav(address).map(|carrier| Box::new(carrier) as Box<dyn Http>)
+    }
+
+    /// As on the desk: it comes with the switch.
+    fn drive(&self) -> Option<Drive> {
+        None
+    }
+
+    fn come_back(&self, page: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        sign_in::come_back(page, stopped).map_err(SyncError::Said)
+    }
+
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        sign_in::random(length).map_err(SyncError::Said)
+    }
+}
+
+/// The way a guide goes up on the person's own site: GitHub, and the pictures it names.
+pub struct ToSite(pub DataRoot);
+
+impl Reach for ToSite {
+    fn github(&self) -> Box<dyn Http + Send> {
+        Box::new(Carrier::github())
+    }
+
+    fn picture(&self, url: &str) -> Option<Vec<u8>> {
+        neue_host::kept::picture(&self.0, url, &|url| neue_net::get(url).ok())
+    }
+}
+
+/// Android's Keystore.
+pub struct Keystore;
+
+impl Seal for Keystore {
+    fn shut(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
+        platform::sealed(plain, true).map_err(|why| format!("The keys could not be shut away: {why}."))
+    }
+
+    fn open(&self, kept: &[u8]) -> Result<Vec<u8>, String> {
+        platform::sealed(kept, false).map_err(|why| format!("The keys file could not be opened: {why}."))
+    }
+}

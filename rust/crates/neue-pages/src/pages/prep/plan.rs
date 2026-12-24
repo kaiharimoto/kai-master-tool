@@ -204,7 +204,7 @@ fn form(sheet: &Sheet<'_>) -> Node {
         sheet.head("Date", Some(days.as_deref().unwrap_or("yyyy-mm-dd"))),
         sheet.field(DATE, "Date", "2026-10-17"),
         sheet.head("Tier", Some("Konami's")),
-        sheet.sideways("scroll:prep:tier", sheet.choice(tier, &TIERS, TIER)),
+        sheet.sideways("scroll:across:prep:tier", sheet.choice(tier, &TIERS, TIER)),
         sheet.head("Players", Some("expected")),
         sheet.field(PLAYERS, "Players", "64"),
         sheet.head("The field", Some("a web on Format")),
@@ -216,7 +216,7 @@ fn form(sheet: &Sheet<'_>) -> Node {
         Node::flow(gap, neue_kit::layout::Along::Start, gap, rest),
         sheet.head("The clock", Some("\u{a7}V.B: an unfinished match is a loss for both")),
         sheet.sideways(
-            "scroll:prep:clock",
+            "scroll:across:prep:clock",
             sheet.choice(
                 Some(usize::from(e.count_time)),
                 &["Leave the clock out", "Count long matches as losses"],

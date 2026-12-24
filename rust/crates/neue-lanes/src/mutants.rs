@@ -20,6 +20,7 @@ mod ai_tools;
 mod anthropic;
 mod builder_pieces;
 mod card_sets;
+mod chessy;
 mod coach;
 mod course;
 mod crash;
@@ -27,6 +28,7 @@ mod crew;
 mod deck;
 mod duel;
 mod duel_ai;
+mod duel_dice;
 mod duel_match;
 mod duel_net;
 mod duel_search;
@@ -40,12 +42,15 @@ mod effects;
 mod effects_library;
 mod eval;
 mod exam;
+mod face;
 mod field;
 mod frame;
 mod goldfish;
 mod guide;
 mod guide_layout;
+mod health;
 mod input;
+mod key_scrub;
 mod lab;
 mod layout;
 mod learn_brain;
@@ -64,6 +69,8 @@ mod library;
 mod lounge;
 mod mapper;
 mod material_time;
+mod operator;
+mod petting;
 mod phone;
 mod pool;
 mod prep;
@@ -80,6 +87,7 @@ mod shootout_bench;
 mod shootout_teach;
 mod siding;
 mod site;
+mod sounds;
 mod swarm;
 mod swarm_keep;
 mod sync;
@@ -124,6 +132,7 @@ pub const SETS: &[&[Mutant]] = &[
     ai::MUTANTS,
     ai_tools::MUTANTS,
     crash::MUTANTS,
+    key_scrub::MUTANTS,
     course::MUTANTS,
     crew::MUTANTS,
     exam::MUTANTS,
@@ -134,6 +143,7 @@ pub const SETS: &[&[Mutant]] = &[
     phone::MUTANTS,
     duel_words::MUTANTS,
     duel_table::MUTANTS,
+    duel_dice::MUTANTS,
     duel_talk::MUTANTS,
     duel_verbs::MUTANTS,
     duel_shortcuts::MUTANTS,
@@ -160,6 +170,8 @@ pub const SETS: &[&[Mutant]] = &[
     remote::MUTANTS,
     prep_kept::MUTANTS,
     ai_outside::MUTANTS,
+    operator::MUTANTS,
+    health::MUTANTS,
     ai_servers::MUTANTS,
     eval::MUTANTS,
     ai_reach::MUTANTS,
@@ -177,6 +189,10 @@ pub const SETS: &[&[Mutant]] = &[
     zen::MUTANTS,
     card_sets::MUTANTS,
     material_time::MUTANTS,
+    face::MUTANTS,
+    chessy::MUTANTS,
+    petting::MUTANTS,
+    sounds::MUTANTS,
 ];
 
 /// Every wrong port, set after set.
@@ -2475,8 +2491,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "store-rows",
         file: STORE_DECKS,
-        from: "\"SELECT createdAtEpochMs FROM deckEntity WHERE id = ?\"",
-        to: "\"SELECT createdAtEpochMs FROM deckEntity WHERE id = ? AND 0\"",
+        from: "let created = there.map_or(now, |(created, _)| created);",
+        to: "let created = there.map_or(now, |_| now);",
         what: "a deck saved again takes the time of this save as its first",
     },
     Mutant {
@@ -2677,9 +2693,9 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "stored-docs",
-        file: SANITISE,
-        from: "let h = kotlin::lowercase(bare.split('/').next().unwrap_or(\"\"));",
-        to: "let h = bare.split('/').next().unwrap_or(\"\").to_string();",
+        file: "crates/neue-core/src/operator/operator_door.rs",
+        from: "let h = kotlin::lowercase(bare.split('/').next().unwrap_or_default());",
+        to: "let h = bare.split('/').next().unwrap_or_default().to_string();",
         what: "the operator's host name kept in its own case",
     },
     Mutant {

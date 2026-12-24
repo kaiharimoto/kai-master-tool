@@ -35,10 +35,12 @@ impl Which {
 enum Holds {
     /// Whatever it is, as it is.
     Any,
+    /// Whatever it is, as it is; it should be this.
+    Is(&'static str),
     /// Words.
     Words,
-    /// Words the library has names of its own for.
-    Named,
+    /// Words the library has names of its own for: those that count as such where the shape is told by them.
+    Named(&'static [&'static str]),
     /// A whole number.
     Whole,
     /// Yes or no.
@@ -75,7 +77,7 @@ enum By {
     List(&'static Shape, &'static Shape),
 }
 
-use Holds::{Any, Kind, Many, ManyOf, Named, Of, One, Whole, Words, Yes};
+use Holds::{Any, Is, Kind, Many, ManyOf, Named, Of, One, Whole, Words, Yes};
 
 const fn shape(keys: &'static [(&'static str, Holds)]) -> Shape {
     Shape { keys, whole: false }
@@ -138,6 +140,34 @@ static LOCATIONS: &[(&str, &Shape)] = &[
 ];
 static CITATION: Union = Union { class: "TextCitation", top: true, by: By::Kind(LOCATIONS) };
 
+// The codes a tool of Anthropic's fails with, each tool's own.
+const RUN: &[&str] = &["invalid_tool_input", "unavailable", "too_many_requests", "execution_time_exceeded"];
+const BASHED: &[&str] =
+    &["invalid_tool_input", "unavailable", "too_many_requests", "execution_time_exceeded", "output_file_too_large"];
+const EDITED: &[&str] =
+    &["invalid_tool_input", "unavailable", "too_many_requests", "execution_time_exceeded", "file_not_found"];
+const READ: &[&str] = &[
+    "invalid_tool_input",
+    "url_too_long",
+    "url_not_allowed",
+    "url_not_in_prior_context",
+    "url_not_accessible",
+    "unsupported_content_type",
+    "too_many_requests",
+    "max_uses_exceeded",
+    "unavailable",
+    "content_too_large",
+];
+const ASKED: &[&str] = &[
+    "max_uses_exceeded",
+    "prompt_too_long",
+    "too_many_requests",
+    "overloaded",
+    "unavailable",
+    "execution_time_exceeded",
+    "model_not_found",
+];
+
 static DIRECT: Shape = kept(&[("type", Any)]);
 static BY_CODE: Shape = kept(&[("tool_id", Any), ("type", Any)]);
 static CALLER: Union = part(
@@ -152,18 +182,19 @@ static WEB_RESULT: Shape = shape(&[
     ("url", Words),
     ("page_age", Words),
 ]);
-static WEB_ERROR: Shape = shape(&[("error_code", Named), ("type", Kind("web_search_tool_result_error"))]);
+static WEB_ERROR: Shape = shape(&[("error_code", Named(&[])), ("type", Kind("web_search_tool_result_error"))]);
 static WEB_FOUND: Union =
     Union { class: "WebSearchToolResultBlockContent", top: true, by: By::List(&WEB_RESULT, &WEB_ERROR) };
 
-static SOURCE_KEPT: Shape = kept(&[("data", Any), ("media_type", Any), ("type", Any)]);
-static SOURCE: Union = part("Source", By::Kind(&[("base64", &SOURCE_KEPT), ("text", &SOURCE_KEPT)]));
+static PDF: Shape = kept(&[("data", Words), ("media_type", Is("application/pdf")), ("type", Is("base64"))]);
+static PLAIN: Shape = kept(&[("data", Words), ("media_type", Is("text/plain")), ("type", Is("text"))]);
+static SOURCE: Union = part("Source", By::Kind(&[("base64", &PDF), ("text", &PLAIN)]));
 static CITES: Shape = shape(&[("enabled", Yes)]);
 static DOCUMENT: Shape =
     shape(&[("source", Of(&SOURCE)), ("type", Kind("document")), ("citations", One(&CITES)), ("title", Words)]);
 static PAGE: Shape =
     shape(&[("content", One(&DOCUMENT)), ("type", Kind("web_fetch_result")), ("url", Words), ("retrieved_at", Words)]);
-static PAGE_ERROR: Shape = shape(&[("error_code", Named), ("type", Kind("web_fetch_tool_result_error"))]);
+static PAGE_ERROR: Shape = shape(&[("error_code", Named(READ)), ("type", Kind("web_fetch_tool_result_error"))]);
 static FETCHED: Union = part("Content", By::Fit(&[&PAGE_ERROR, &PAGE]));
 
 static CODE_FILE: Shape = shape(&[("file_id", Words), ("type", Kind("code_execution_output"))]);
@@ -181,7 +212,7 @@ static CODE_SEALED: Shape = shape(&[
     ("stderr", Words),
     ("type", Kind("encrypted_code_execution_result")),
 ]);
-static CODE_ERROR: Shape = shape(&[("error_code", Named), ("type", Kind("code_execution_tool_result_error"))]);
+static CODE_ERROR: Shape = shape(&[("error_code", Named(RUN)), ("type", Kind("code_execution_tool_result_error"))]);
 static CODE: Union = Union {
     class: "CodeExecutionToolResultBlockContent",
     top: true,
@@ -196,17 +227,18 @@ static BASH_RAN: Shape = shape(&[
     ("stdout", Words),
     ("type", Kind("bash_code_execution_result")),
 ]);
-static BASH_ERROR: Shape = shape(&[("error_code", Named), ("type", Kind("bash_code_execution_tool_result_error"))]);
+static BASH_ERROR: Shape =
+    shape(&[("error_code", Named(BASHED)), ("type", Kind("bash_code_execution_tool_result_error"))]);
 static BASH: Union = part("Content", By::Fit(&[&BASH_ERROR, &BASH_RAN]));
 
 static EDIT_ERROR: Shape = shape(&[
-    ("error_code", Named),
+    ("error_code", Named(EDITED)),
     ("type", Kind("text_editor_code_execution_tool_result_error")),
     ("error_message", Words),
 ]);
 static EDIT_VIEW: Shape = shape(&[
     ("content", Words),
-    ("file_type", Named),
+    ("file_type", Named(&["text", "image", "pdf"])),
     ("type", Kind("text_editor_code_execution_view_result")),
     ("num_lines", Whole),
     ("start_line", Whole),
@@ -227,15 +259,15 @@ static TOOL_NAMED: Shape = shape(&[("tool_name", Words), ("type", Kind("tool_ref
 static TOOLS_FOUND: Shape =
     shape(&[("tool_references", Many(&TOOL_NAMED)), ("type", Kind("tool_search_tool_search_result"))]);
 static TOOLS_ERROR: Shape =
-    shape(&[("error_code", Named), ("type", Kind("tool_search_tool_result_error")), ("error_message", Words)]);
+    shape(&[("error_code", Named(RUN)), ("type", Kind("tool_search_tool_result_error")), ("error_message", Words)]);
 static TOOLS: Union = part("Content", By::Fit(&[&TOOLS_ERROR, &TOOLS_FOUND]));
 
 static ADVICE: Shape = shape(&[("text", Words), ("type", Kind("advisor_result")), ("stop_reason", Words)]);
 static ADVICE_SEALED: Shape =
     shape(&[("encrypted_content", Words), ("type", Kind("advisor_redacted_result")), ("stop_reason", Words)]);
-static ADVICE_ERROR: Shape = shape(&[("error_code", Named), ("type", Kind("advisor_tool_result_error"))]);
+static ADVICE_ERROR: Shape = shape(&[("error_code", Named(ASKED)), ("type", Kind("advisor_tool_result_error"))]);
 static ADVISED: Union = part("Content", By::Fit(&[&ADVICE_ERROR, &ADVICE, &ADVICE_SEALED]));
-static MODEL: Shape = shape(&[("model", Named)]);
+static MODEL: Shape = shape(&[("model", Named(&[]))]);
 
 static TEXT: Shape = shape(&[("text", Words), ("type", Kind("text")), ("citations", ManyOf(&CITATION))]);
 static THINKING: Shape = shape(&[("signature", Words), ("thinking", Words), ("type", Kind("thinking"))]);
@@ -251,7 +283,7 @@ static TOOL_USE: Shape = shape(&[
 static SERVER_USE: Shape = shape(&[
     ("id", Words),
     ("input", Any),
-    ("name", Named),
+    ("name", Named(&[])),
     ("type", Kind("server_tool_use")),
     ("caller", Of(&CALLER)),
 ]);
@@ -351,7 +383,7 @@ fn unnamed(object: &mut Object, shape: &Shape) {
         let Some(value) = object.get(key) else { continue };
         let mut value = value.clone();
         match (holds, &mut value) {
-            (Named, Element::Object(nothing)) if nothing.entries().next().is_none() => value = Element::Null,
+            (Named(_), Element::Object(nothing)) if nothing.entries().next().is_none() => value = Element::Null,
             (One(shape), Element::Object(object)) => unnamed(object, shape),
             (Of(union), Element::Object(object)) => {
                 let kind = kind(&Element::Object(object.clone())).to_string();
@@ -449,8 +481,14 @@ fn fit(object: &Object, shape: &Shape) -> usize {
     let one = |(key, holds): &(&'static str, Holds)| -> usize {
         let Some(value) = object.get(key) else { return 0 };
         match (holds, value) {
-            (Words | Named, Element::Primitive { is_string: true, .. }) => 1,
-            (Kind(kind), Element::Primitive { content, is_string: true }) => usize::from(content == kind),
+            (Words, Element::Primitive { is_string: true, .. }) => 1,
+            (Named(known), Element::Primitive { content, is_string: true }) => {
+                usize::from(known.contains(&content.as_str()))
+            }
+            (Kind(kind) | Is(kind), Element::Primitive { content, is_string: true }) => usize::from(content == kind),
+            (Of(Union { by: By::Kind(all), .. }), Element::Object(inner)) => {
+                found(all, self::kind(value)).map_or(0, |shape| fit(inner, shape))
+            }
             (Whole, Element::Primitive { is_string: false, .. }) => usize::from(value.long_or_null().is_some()),
             (Yes, Element::Primitive { content, is_string: false }) => {
                 usize::from(matches!(content.as_str(), "true" | "false"))
@@ -459,8 +497,12 @@ fn fit(object: &Object, shape: &Shape) -> usize {
             (Many(shape), Element::Array(items)) if all_objects(items) => {
                 items.iter().filter_map(Element::as_object).map(|o| fit(o, shape)).sum()
             }
-            // A list of words, each counted.
-            (Any, Element::Array(items)) => items.len(),
+            // A list of words, each counted, and nothing of one that holds anything else.
+            (Any, Element::Array(items))
+                if items.iter().all(|i| matches!(i, Element::Primitive { is_string: true, .. })) =>
+            {
+                items.len()
+            }
             _ => 0,
         }
     };

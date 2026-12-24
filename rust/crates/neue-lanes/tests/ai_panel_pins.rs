@@ -904,7 +904,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Words(said ?: \"Applied on the builder: save the deck to keep it.\")",
             "Proposal.DECLINED -> Words(\"Not now: the deck was left as it was.\")",
             "else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {",
-            "Action(\"Not now\", { ai.keepProposal(p.copy(state = Proposal.DECLINED, decidedAt = System.currentTimeMillis())) }, Modifier.flushStart())",
+            "Action(\"Not now\", { ai.orSay { ai.keepProposal(p.copy(state = Proposal.DECLINED, decidedAt = System.currentTimeMillis())) } }, Modifier.flushStart())",
             "{ scope.launch { said = runCatching { ai.host.applyProposal(p) }.getOrElse { it.message ?: \"It could not be applied.\" } } },",
             "reason = \"${ai.name} is still answering: Stop it first, or wait\",",
         ],

@@ -115,14 +115,14 @@ pub(super) fn view(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], widt
                  to work on first. Shares are of the room as you set them; a share taken from top cuts over-counts strong \
                  decks.";
     lines.push(kit.words(words, false, true));
-    Node::column(kit.px(14.0), Bias::START, lines)
-        .with(Modifier::Padding(0, 0, 0, kit.px(24.0)))
-        .outside(vec![
-            Modifier::Padding(gutter, 0, gutter, 0),
-            Modifier::Width(width),
-            Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(SCROLL)),
-        ])
-        .named(SCROLL)
+    let lines = Node::column(kit.px(14.0), Bias::START, lines).with(Modifier::Padding(0, 0, 0, kit.px(24.0)));
+    let place = vec![Modifier::Padding(gutter, 0, gutter, 0), Modifier::Width(width)];
+    if sheet.phone {
+        // In the page, which scrolls.
+        return lines.outside(place);
+    }
+    let scrolls = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(SCROLL));
+    lines.outside(place.into_iter().chain([scrolls]).collect()).named(SCROLL)
 }
 
 /// The field in numbers (`FieldStrip`): each deck's share of the room, the person's in medium.

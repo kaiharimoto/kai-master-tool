@@ -48,7 +48,8 @@ pub fn from(text: &str, secrets: &[String]) -> String {
 #[must_use]
 pub fn keys(text: &str, secrets: &[String]) -> String {
     let in_pieces = |k: &Vec<u16>| k.len() >= LONG && k[0] != u16::from(b'{');
-    let (long, short): (Vec<Vec<u16>>, Vec<Vec<u16>>) = held(secrets).into_iter().partition(in_pieces);
+    let sought = held(secrets).into_iter().map(|s| s.encode_utf16().collect::<Vec<u16>>());
+    let (long, short): (Vec<_>, Vec<_>) = sought.partition(in_pieces);
     if long.is_empty() && short.is_empty() {
         return text.to_string();
     }
@@ -84,7 +85,8 @@ pub fn keys(text: &str, secrets: &[String]) -> String {
 
 /// Every value to look for, a document only whole: each as it is, and of one that is JSON the texts in it that are long and of one word, but an
 /// address of mail.
-fn held(secrets: &[String]) -> Vec<Vec<u16>> {
+#[must_use]
+pub fn held(secrets: &[String]) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
     for s in secrets.iter().map(|s| kotlin::trim(s)) {
         all.push(s.to_string());
@@ -92,7 +94,7 @@ fn held(secrets: &[String]) -> Vec<Vec<u16>> {
             texts(&e, &mut all);
         }
     }
-    distinct(all.iter().map(|s| s.encode_utf16().collect::<Vec<u16>>()).filter(|k| k.len() >= SHORTEST))
+    distinct(all.into_iter().filter(|s| kotlin::length(s) >= SHORTEST))
 }
 
 fn texts(e: &Element, out: &mut Vec<String>) {

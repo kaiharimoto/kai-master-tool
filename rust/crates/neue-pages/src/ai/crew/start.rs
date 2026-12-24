@@ -22,7 +22,7 @@ use crate::ai::context::{form, labelled};
 use crate::ai::quick;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Menu, Row};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
 use crate::webs::Webs;
 
 const CANCEL: &str = "ai:start:cancel";
@@ -524,6 +524,10 @@ impl Dialog for Start {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.takes(app, &Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

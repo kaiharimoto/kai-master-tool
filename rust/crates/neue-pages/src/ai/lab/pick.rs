@@ -13,7 +13,7 @@ use crate::ai::context::labelled;
 use crate::ai::course::monitor::first;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog};
+use crate::shell::{After, App, Dialog, Field};
 
 const CLOSE: &str = "ai:lab:close";
 const LATER: &str = "ai:lab:later";
@@ -192,6 +192,10 @@ impl Dialog for Picking {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

@@ -12,7 +12,7 @@ use super::rows::{Sheet, Switch};
 use crate::ai::lab::{self, Lab, cents, dollars, pick};
 use crate::desk::{Input, Outcome};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{App, Held};
+use crate::shell::{App, Field, Held};
 
 /// Comparing a trial's books, by the trial's id.
 const COMPARE: &str = "settings:lab:compare:";
@@ -116,6 +116,11 @@ pub(super) fn typing(app: &App) -> bool {
 /// What it says.
 pub(super) fn field(app: &App) -> Option<&str> {
     app.held::<Typed>()?.writing.as_ref().map(|writing| writing.field.text())
+}
+
+/// What the window does to a field that has the keys, a choice or the caret moved, where it is one of these.
+pub(super) fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+    typing(app) && app.with(|typed: &mut Typed, _| parts::edits(&mut typed.writing, change))
 }
 
 /// The keys let go of the budget, which is kept. Whether it had them.

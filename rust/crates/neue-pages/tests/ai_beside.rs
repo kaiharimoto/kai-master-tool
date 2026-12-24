@@ -8,6 +8,8 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::drafting;
+use neue_pages::menus::Ask;
+use neue_pages::shell::pasting;
 
 /// A window whose side column gives way and comes out as a layer.
 const NARROW: (Form, (i32, i32), f32) = (Form::Desk, (800, 900), 1.0);
@@ -82,4 +84,55 @@ fn enter_presses_what_tab_stands_on_and_not_the_message() {
     assert_eq!(draft(&w), "Still being written", "the box has let the keys go");
     w.key("enter");
     assert!(made.0.borrow().begun.len() <= usize::from(on == "ai:send"), "{on}");
+}
+
+/// Its message is written as any other field's words are.
+#[test]
+fn the_message_is_chosen_copied_and_pasted_into_and_nothing_is_sent() {
+    let (mut w, _) = open(WIDE);
+    w.click("ai:box");
+    w.typed("a lantern here");
+    let chord = |w: &mut Window, key: &'static str, ctrl: bool, shift: bool| {
+        w.hands.dispatch(Input::Key(key, ctrl, shift, false));
+        w.hands.lay_out();
+    };
+    // With Shift a letter is chosen, with Ctrl too a word, and what is typed takes its place.
+    chord(&mut w, "left", false, true);
+    w.typed("d");
+    assert_eq!(draft(&w), "a lantern herd");
+    chord(&mut w, "left", true, true);
+    chord(&mut w, "x", true, false);
+    assert_eq!(draft(&w), "a lantern ");
+    let asked = std::mem::take(&mut w.hands.app.asked);
+    let copied = asked.iter().any(|ask| matches!(ask, Ask::Copy { text, .. } if text == "herd"));
+    assert!(copied, "{} asked", asked.len());
+    chord(&mut w, "v", true, false);
+    assert!(matches!(w.hands.app.asked.pop(), Some(Ask::PasteWords)));
+    for part in pasting("one\ntwo", true) {
+        w.hands.dispatch(part.input_with(true));
+    }
+    w.hands.lay_out();
+    assert_eq!(draft(&w), "a lantern one\ntwo");
+    w.key("up");
+    w.typed("|");
+    assert_eq!(draft(&w), "a la|ntern one\ntwo", "the line above, under the caret");
+    chord(&mut w, "z", true, false);
+    assert_eq!(draft(&w), "a lantern one\ntwo");
+    chord(&mut w, "a", true, false);
+    w.key("delete");
+    assert_eq!(draft(&w), "");
+    assert!(!ai(&w).running(), "nothing was sent");
+}
+
+/// A press in it puts the caret there, and a double-click chooses the word.
+#[test]
+fn a_press_in_the_message_puts_the_caret_where_it_is() {
+    let (mut w, _) = open(WIDE);
+    w.click("ai:box");
+    w.typed("lanterns");
+    let words = w.hands.page.words_of("ai:box").expect("its words");
+    let at = (words[0] + 1.0, f32::midpoint(words[1], words[3]));
+    w.click_at(at, Button::Primary);
+    w.typed("the ");
+    assert_eq!(draft(&w), "the lanterns");
 }

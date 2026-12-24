@@ -11,13 +11,11 @@ use neue_core::ai::chat::{
 };
 use neue_core::ai::eval::eval_sets;
 use neue_core::ai::providers::setup_steps::SetupStep;
-use neue_core::ai::remote::remote_feed;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_core::{json, kotlinx};
 use neue_pages::ai::course::{Studies, monitor, replays};
 use neue_pages::ai::crew::start::{self, Proposal};
-use neue_pages::ai::remote::{Remote, panel};
 use neue_pages::ai::run::{Answer, Asked, Begin, Problem, Run, Told};
 use neue_pages::ai::seminar::{self, list as seminars};
 use neue_pages::ai::swarm::{journal, start as campaign};
@@ -297,12 +295,6 @@ fn opens(talk: &Value, app: &mut App) {
         Some("replays") => replays::open(app),
         Some("campaign") => campaign::open(app),
         Some("seminar") => seminar::start::open(app),
-        Some("desk") => {
-            let feed = talk["desk"].get("feed").map(|feed| remote_feed::decode(&feed.to_string()).expect("a feed"));
-            let note = word(&talk["desk"], "note");
-            app.with(|remote: &mut Remote, _| (remote.feed, remote.note, remote.connected) = (feed, note, true));
-            panel::open(app);
-        }
         Some("seminars") => {
             seminars::open(app);
             std::thread::sleep(std::time::Duration::from_millis(100));

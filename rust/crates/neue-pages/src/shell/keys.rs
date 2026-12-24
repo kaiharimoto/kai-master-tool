@@ -11,12 +11,18 @@ use super::app::App;
 use super::commands;
 use super::dialog::{After, Dialog};
 use super::help::Help;
-use super::page::{Drawn, PageId};
+use super::page::{Drawn, Hold, PageId};
 use super::palette::{self, Palette};
 use super::rail::turned_by;
 use super::{Shell, not_here};
 use crate::ai::hands;
+use crate::chessy::stage;
 use crate::desk::{Input, Outcome};
+
+/// Whether a field of Ai's panel takes the key: never one that something over the page has.
+fn ai_takes(app: &mut App, (key, ctrl, shift, alt): (&str, bool, bool, bool)) -> bool {
+    !app.overlaid() && app.desk.viewing.is_none() && hands::key(app, key, (ctrl, alt, shift))
+}
 
 impl Shell {
     /// A key: what the shortcut table says it does where it was pressed, else the field's that has the keys.
@@ -26,6 +32,20 @@ impl Shell {
         };
         // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
         let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
+        if stage::plays(app) {
+            // Esc alone: a key meant for what was being typed is never the page's.
+            let first = matches!(input, Input::Key(..)) && key == "escape" && !(ctrl || shift || alt);
+            return if first { self.run(app, drawn, DeskAction::Dismiss) } else { Outcome::taken() };
+        }
+        // The key's own repeats while what it started lasts are nothing.
+        if self.holding.iter().any(|(held, _)| held == key) {
+            return Outcome::taken();
+        }
+        if let Some(action) =
+            self.shown().holds(app, &chord).filter(|_| !self.context(app).overlay_open && !app.overlaid())
+        {
+            return self.hold(app, drawn, key, action);
+        }
         // A control the keys were walked to is pressed by them before the table is read: on the builder it gives Enter to the
         // pool and Space to the card, and nothing Tab reaches could be pressed (Kotlin's own fault, not kept).
         if ["enter", "space"].contains(&key)
@@ -37,7 +57,7 @@ impl Shell {
             return outcome;
         }
         // A field of Ai's panel has the keys before the page does, and nothing over the page has them.
-        if !app.overlaid() && app.desk.viewing.is_none() && hands::key(app, key, (ctrl, alt, shift)) {
+        if ai_takes(app, (key, ctrl, shift, alt)) {
             return Outcome::done();
         }
         if let Some(row) = desk_shortcuts::resolve_shortcut(&chord, &self.context(app)) {
@@ -45,11 +65,27 @@ impl Shell {
             if matches!(input, Input::Again(..)) && !row.repeatable {
                 return Outcome::taken();
             }
+            if row.hold {
+                return self.hold(app, drawn, key, row.action);
+            }
             if !self.echo.admit(row.action, time) {
                 return Outcome::taken();
             }
             return self.run_at(app, drawn, row.action, time);
         }
+        let mut held = (key, ctrl, shift, alt);
+        if let Some(outcome) = self.edit_key(app, drawn, &mut held) {
+            return outcome;
+        }
+        if held != (key, ctrl, shift, alt) && ai_takes(app, held) {
+            return Outcome::done();
+        }
+        let (key, ctrl, shift, alt) = held;
+        let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
+        let input = match input {
+            Input::Key(..) => Input::Key(key, ctrl, shift, alt),
+            _ => Input::Again(key, ctrl, shift, alt),
+        };
         if app.palette.is_some() {
             return self.palette_key(app, &chord);
         }
@@ -102,8 +138,39 @@ impl Shell {
         self.shown_mut().input(app, drawn, input, time)
     }
 
+    /// A held row's key gone down: what it starts lasts until the key comes up. One no page holds is done as any other.
+    fn hold(&mut self, app: &mut App, drawn: &Drawn<'_>, key: &str, action: DeskAction) -> Outcome {
+        self.holding.push((key.to_string(), action));
+        self.held_by_a_page(app, Hold::Key(action), true).unwrap_or_else(|| self.run(app, drawn, action))
+    }
+
+    /// The page on show asked first, then the others: what is let go of may have been taken hold of on one turned from.
+    pub(super) fn held_by_a_page(&mut self, app: &mut App, what: Hold<'_>, down: bool) -> Option<Outcome> {
+        let shown = self.at(self.on);
+        let others = (0..self.pages.len()).filter(|at| *at != shown);
+        std::iter::once(shown).chain(others).find_map(|at| self.pages[at].hold(app, what, down))
+    }
+
+    /// A key come up, or every key let go of (`keysLost`): what a held one started ends here.
+    pub fn let_go(&mut self, app: &mut App, key: Option<&str>) -> Outcome {
+        let up = |held: &str| key.is_none_or(|key| key == held);
+        let ended: Vec<DeskAction> =
+            self.holding.extract_if(.., |(held, _)| up(held)).map(|(_, action)| action).collect();
+        let mut outcome = Outcome::default();
+        for action in ended {
+            outcome.handled = true;
+            if let Some(done) = self.held_by_a_page(app, Hold::Key(action), false) {
+                outcome.with(done);
+            }
+        }
+        outcome
+    }
+
     /// An action chosen from the system's menu (`runFromMenu`): only where its key would have worked, and once a press.
     pub(super) fn chosen(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction, time: i64) -> Outcome {
+        if stage::plays(app) && action != DeskAction::Dismiss {
+            return Outcome::taken();
+        }
         if !desk_menu_bar::enabled(action, &self.context(app)) || !self.echo.admit(action, time) {
             return Outcome::default();
         }
@@ -153,6 +220,10 @@ impl Shell {
 
     /// Words typed: the palette's, the newest dialog's, or the page's.
     pub(super) fn typed(&mut self, app: &mut App, drawn: &Drawn<'_>, words: &str, time: i64) -> Outcome {
+        // What a held key would type is nothing either.
+        if !self.holding.is_empty() {
+            return Outcome::taken();
+        }
         if let Some(open) = &mut app.palette {
             if !open.field.typed(words) {
                 return Outcome::default();
@@ -229,6 +300,8 @@ impl Shell {
                     app.open_dialog(Help);
                 }
             }
+            // Chessy goes back to the chat box first.
+            DeskAction::Dismiss if stage::back(app) => {}
             DeskAction::Dismiss => {
                 let mut flags = BackFlags {
                     top: app.covered() || hands::goes_back(app),
@@ -272,6 +345,9 @@ impl Shell {
     /// Back, a phone's: one thing put away, or the builder turned to from another page. Whether there was anything; the
     /// system goes home when there was not.
     pub fn back(&mut self, app: &mut App) -> bool {
+        if stage::back(app) {
+            return true;
+        }
         let Some(what) = self.next_back(app) else { return false };
         self.unwind(app, what);
         app.follow_builder();
@@ -280,7 +356,7 @@ impl Shell {
 
     /// Whether Back has anything to put away.
     pub fn may_go_back(&self, app: &App) -> bool {
-        self.next_back(app).is_some()
+        stage::covers(app) || self.next_back(app).is_some()
     }
 
     /// What Back puts away next, if anything.

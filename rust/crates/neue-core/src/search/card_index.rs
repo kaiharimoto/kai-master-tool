@@ -1,6 +1,7 @@
 //! `core/search/CardIndex.kt`: the whole pool, built once and then only read, and the ranked search over it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use super::card_filter::CardFilter;
 use super::effect_matching;
@@ -33,13 +34,14 @@ impl SearchOutcome<'_> {
     }
 }
 
-/// `CardIndex`: the pool, its passcodes (alternate artworks' too) and its names as search reads them.
+/// `CardIndex`: the pool, its passcodes (alternate artworks' too) and its names as search reads them. It is built once and
+/// then only read, so a clone is the same pool shared, as a reference to Kotlin's is.
 #[derive(Debug, Clone, Default)]
 pub struct CardIndex {
-    cards: Vec<Card>,
-    by_id: HashMap<CardId, usize>,
-    by_normalized_name: HashMap<String, usize>,
-    normalized_names: Vec<String>,
+    cards: Arc<Vec<Card>>,
+    by_id: Arc<HashMap<CardId, usize>>,
+    by_normalized_name: Arc<HashMap<String, usize>>,
+    normalized_names: Arc<Vec<String>>,
 }
 
 /// A hit and its score.
@@ -68,7 +70,12 @@ impl CardIndex {
             by_normalized_name.entry(key.clone()).or_insert(at);
             normalized_names.push(key);
         }
-        Self { cards, by_id, by_normalized_name, normalized_names }
+        Self {
+            cards: Arc::new(cards),
+            by_id: Arc::new(by_id),
+            by_normalized_name: Arc::new(by_normalized_name),
+            normalized_names: Arc::new(normalized_names),
+        }
     }
 
     /// `CardIndex.EMPTY`: no card.

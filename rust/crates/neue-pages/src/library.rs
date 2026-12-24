@@ -16,6 +16,7 @@ use neue_core::library::deck_library::starting_deck;
 use neue_core::library::deck_tags;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::DeckEntry;
+use neue_core::sync::sha256;
 use neue_profile::DataRoot;
 use neue_store::Database;
 use neue_store::decks::{self, StoredDeck};
@@ -215,11 +216,59 @@ pub fn save(library: &Database, state: &mut BuilderState) -> Result<(), String> 
     let extended = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
     let notes = decks::by_id(library, &id).map_err(|why| why.to_string())?;
     let notes = notes.map(|stored| stored.entry.notes).unwrap_or_default();
-    decks::save(library, &id, name, &state.deck, extended.as_ref(), &notes, now()).map_err(|why| format!("{why:?}"))?;
+    decks::save(library, &id, name, &state.deck, extended.as_ref(), &notes, now()).map_err(|why| why.to_string())?;
     state.deck_id = Some(id);
     state.extended = extended;
     state.dirty = false;
     Ok(())
+}
+
+/// Where what does not read is kept (`UnreadDocuments`).
+const UNREAD: &str = "backups/unread";
+
+/// What decks hold beside their cards and does not read, kept whole in files of its own, and the decks let go of it, so they
+/// can be saved and synced again (`UnreadDocuments`, B643). Sync then meets its place afresh, and takes the groups back from
+/// another device. What cannot be kept stays where it is, and [`decks::save`] writes nothing over it. Asked as the library is
+/// opened, and said.
+pub fn set_aside(app: &mut App) {
+    let (Some(library), Some(root)) = (&mut app.library, &app.folder) else { return };
+    let Ok(unread) = decks::unread(library) else { return };
+    if unread.is_empty() {
+        return;
+    }
+    let keep = |of: &decks::Unread| -> Result<(), String> {
+        let plain = |c: char| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' };
+        let id: String = of.id.chars().map(plain).take(80).collect();
+        let at = format!("{UNREAD}/deck-{id}-{}.json", &sha256::hex(of.text.as_bytes())[..12]);
+        let said = |why: neue_profile::Refusal| why.to_string();
+        root.create_dir(UNREAD).map_err(said)?;
+        if root.read(&at).ok().as_deref() != Some(of.text.as_bytes()) {
+            root.write(&at, of.text.as_bytes()).map_err(said)?;
+        }
+        if root.read(&at).map_err(said)? == of.text.as_bytes() { Ok(()) } else { Err("it was not kept whole".into()) }
+    };
+    let mut let_go = |of: &decks::Unread| -> Result<(), String> {
+        let one = library.transaction().map_err(|why| why.to_string())?;
+        crate::sync::meet_afresh(&one)?;
+        decks::let_go(&one, of).and_then(|()| one.commit()).map_err(|why| why.to_string())
+    };
+    let (kept, stay): (Vec<_>, Vec<_>) = unread.iter().partition(|of| keep(of).and_then(|()| let_go(of)).is_ok());
+    let names = |of: &[&decks::Unread]| {
+        of.iter().map(|of| format!("\u{201c}{}\u{201d}", of.name)).collect::<Vec<_>>().join(", ")
+    };
+    if !kept.is_empty() {
+        app.note(format!(
+            "The groups and siding of {} could not be read. Nothing was deleted: they are kept in {UNREAD} in the data folder. \
+             If this device syncs, the next sync brings back what your other devices hold.",
+            names(&kept)
+        ));
+    }
+    if !stay.is_empty() {
+        app.note(format!(
+            "The groups and siding of {} could not be read or set aside, so it cannot be saved. Free some space, and open the app again.",
+            names(&stay)
+        ));
+    }
 }
 
 /// The deck on the builder saved, and its version kept. Why not, when it was not.
@@ -269,13 +318,9 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
     there
 }
 
-/// The builder's deck kept before another takes its place, while Auto save is on and still owes it (B162). Whether the
-/// other may take it: not where it could not be kept, which is said.
-pub fn keep_before_another(app: &mut App) -> bool {
-    !app.builder.prefs.auto_save || keep_standing(app)
-}
-
-/// The same whatever Auto save says, a deck never saved included.
+/// What stands on the builder saved, whatever Auto save says, a deck never saved included. Whether another may take its place:
+/// not where it could not be saved, which is said, or the changes would be gone with it (B162, B320).
+#[must_use]
 pub fn keep_standing(app: &mut App) -> bool {
     let state = &app.builder;
     if app.library.is_none() || !state.dirty || (state.deck_id.is_none() && state.deck.total_cards() == 0) {
@@ -287,14 +332,6 @@ pub fn keep_standing(app: &mut App) -> bool {
             app.note(format!("The deck was not saved: {why}"));
             false
         }
-    }
-}
-
-/// A new deck begun on the builder (`NEW_DECK`), the one before it kept.
-pub(crate) fn begin_another(app: &mut App) {
-    if keep_before_another(app) {
-        app.builder.new_deck();
-        app.go(crate::shell::PageId::Builder, None);
     }
 }
 
@@ -317,7 +354,7 @@ pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
         &entry.notes,
         now(),
     )
-    .map_err(|why| format!("{why:?}"))?;
+    .map_err(|why| why.to_string())?;
     carry(app, id, &copy);
     let own = covers(app, id).to_vec();
     if !own.is_empty() {
@@ -396,11 +433,12 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Everything kept for a deck deleted with it: its versions, its Shootout's hands, and what Ai learned about it by the one
-/// list (`DeckLearning`), its guide with it. The goldfish's, the Mapper's and its guide on the site join with their pages.
+/// Everything kept for a deck deleted with it: its versions, its Shootout's hands, what Ai learned about it by the one list
+/// (`DeckLearning`), its guide with it, and that guide on the person's site. The goldfish's and the Mapper's join with their pages.
 fn forget(app: &mut App, id: &str) {
     crate::shootout::forget(app, id);
     shelf::forget(app, id);
+    crate::site::forget_deck(app, id);
     let Some(root) = &app.folder else { return };
     for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.

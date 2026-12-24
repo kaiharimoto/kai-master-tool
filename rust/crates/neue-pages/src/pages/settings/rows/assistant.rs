@@ -15,14 +15,13 @@ use neue_core::settings::settings_catalog::{self as catalog, SettingsTopic};
 use neue_core::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 use neue_kit::kit::ActionStyle;
 use neue_kit::layout::{Along, Bias, Modifier, Node};
-use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 
+use super::super::forms::{Forms, LINE, Line};
 use super::{Sheet, Switch, at, set, shows};
 use crate::ai::hands;
 use crate::ai::usage::Usage;
 use crate::menus::Ask;
-use crate::parts;
 use crate::shell::{App, Drawn, Menu, Row};
 
 /// The connection: set up or changed, one of those kept chosen, and the one in use forgotten.
@@ -39,10 +38,15 @@ const ADVISOR: &str = "settings:ai:advisor";
 const LIMIT: &str = "settings:ai:limit";
 const TIER: &str = "settings:ai:tier:";
 /// What it is called.
-pub(in crate::pages::settings) const NAME: &str = "settings:ai:name";
-pub(in crate::pages::settings) const RENAME: &str = "settings:ai:rename";
-/// How long a name may be (`AiPrefs.MAX_NAME`).
-pub(in crate::pages::settings) const LONGEST: usize = 24;
+pub(in crate::pages::settings) static NAME: Line = Line {
+    name: "settings:ai:name",
+    // `AiPrefs.MAX_NAME`.
+    most: 24,
+    kept: |app| &app.settings().ai.name,
+    done: |app, forms| rename(app, forms),
+    ..LINE
+};
+const RENAME: &str = "settings:ai:rename";
 
 /// What it knows: its files read, its voice, their folder, and all of it forgotten.
 const BRAIN: &str = "settings:ai:brain";
@@ -358,7 +362,7 @@ impl Sheet<'_> {
     pub(super) fn runs(&mut self) {
         let name = self.app.settings().ai.name.clone();
         for label in catalog::rows(SettingsTopic::Runs) {
-            if !shows(self.app, SettingsTopic::Runs, label) || self.lab(label) {
+            if !shows(self.app, SettingsTopic::Runs, label) || self.lab(label) || (label == "Remote" && self.remote()) {
                 continue;
             }
             if label == "Usage" {
@@ -383,12 +387,10 @@ impl Sheet<'_> {
     }
 
     fn name(&mut self) {
-        let (kit, now) = (self.kit, &self.app.settings().ai.name);
-        let typed = self.naming.unwrap_or(now);
-        let (said, caret) = parts::written(self.writing, NAME, typed);
-        let field = kit.field_typed(said, None, "Ai", caret, None);
-        let mut does =
-            vec![field.outside(vec![Modifier::Width(self.px(NAME_WIDE)), Modifier::Press(Press::field(NAME))])];
+        let now = &self.app.settings().ai.name;
+        let field = self.forms.draw(self.kit, self.app, &NAME, "Ai", false);
+        let mut does = vec![field.outside(vec![Modifier::Width(self.px(NAME_WIDE))])];
+        let said = self.forms.says(self.app, &NAME);
         let trimmed = kotlin::trim(said);
         if trimmed != now && !trimmed.is_empty() {
             does.push(self.action(RENAME, "Rename", ActionStyle::default(), None));
@@ -575,8 +577,21 @@ fn policies_menu(app: &App, of: usize, at: (f32, f32)) -> Option<Menu> {
     Some(Menu::new("settings-policy", at, POLICIES.iter().enumerate().map(row).collect()))
 }
 
+/// Ai called what was typed, unless that is nothing.
+fn rename(app: &mut App, forms: &mut Forms) {
+    let name = forms.says(app, &NAME).to_string();
+    if !kotlin::is_blank(&name) {
+        hands::rename(app, &name);
+        forms.forget(app, &NAME);
+    }
+}
+
 /// What pressing `name` does, where it is one of Ai's; whether it was.
-pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
+pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &str) -> bool {
+    if name == RENAME {
+        rename(app, forms);
+        return true;
+    }
     if let Some(rest) = name.strip_prefix(TIER) {
         if let Some((of, to)) = rest.split_once(':') {
             if let (Ok(of), Ok(to)) = (of.parse(), to.parse()) {

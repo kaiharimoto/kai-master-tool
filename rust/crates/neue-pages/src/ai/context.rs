@@ -16,7 +16,7 @@ use super::panel;
 use super::state::AiState;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog};
+use crate::shell::{After, App, Dialog, Field};
 
 const DONE: &str = "ai:context:done";
 const FOCUS: &str = "ai:context:focus";
@@ -262,6 +262,10 @@ impl Dialog for Context {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

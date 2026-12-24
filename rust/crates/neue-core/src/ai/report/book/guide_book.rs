@@ -117,7 +117,7 @@ impl Chapter {
     }
 
     /// Its blocks, section after section.
-    pub(crate) fn blocks(&self) -> impl Iterator<Item = &Block> {
+    pub fn blocks(&self) -> impl Iterator<Item = &Block> {
         self.sections.iter().flat_map(|s| s.blocks.0.iter())
     }
 
@@ -257,7 +257,7 @@ impl GuideBook {
     }
 
     /// Its blocks, chapter after chapter.
-    pub(crate) fn blocks(&self) -> impl Iterator<Item = &Block> {
+    pub fn blocks(&self) -> impl Iterator<Item = &Block> {
         self.chapters.iter().flat_map(Chapter::blocks)
     }
 

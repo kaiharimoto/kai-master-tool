@@ -1625,8 +1625,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-writer",
         file: TOOL,
-        from: "        all.extend(number_texts(Some(&guide_book::tree(c)?)));\n",
-        to: "        let _ = c;\n",
+        from: "if evidence::plain(&t) { &mut all } else { &mut heard }.push(t);",
+        to: "heard.push(t);",
         what: "a number the chapter already carries refused",
     },
     Mutant {

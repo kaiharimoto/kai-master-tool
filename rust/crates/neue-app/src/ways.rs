@@ -1,138 +1,84 @@
-//! What Ai's setup reaches of this computer and the network ([`neue_pages::ai::setup::Ways`], `AiDesk`): where the plans' apps
-//! are and whether they are signed in, a terminal to sign them in with, and what a provider or a server offers.
+//! The desk's ways to a synced place (`SyncPlatform.jvm.kt`): a folder on this computer, a `WebDAV` server, and the browser
+//! coming back from a sign-in; and to the person's own site.
 
-use std::ops::ControlFlow;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
 
-use neue_ai::anthropic::AnthropicBackend;
-use neue_ai::gemini;
-use neue_ai::open_ai::OpenAiBackend;
-use neue_ai::program::{self, Start};
-use neue_ai::programs::{Places, Programs, System};
-use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
-use neue_core::ai::chat::ChatTurn;
-use neue_core::ai::providers::providers::{Os, Provider, Wire};
-use neue_core::ai::tool_spec::{ToolGroup, ToolSpec, schema};
-use neue_core::ai::video::gemini_video;
-use neue_core::ai::wire::open_ai_chat::OpenAiEndpoint;
-use neue_core::kotlin;
-use neue_net::live::Stop;
-use neue_pages::ai::setup::{Ran, Ways};
+use neue_core::sync::http::Http;
+use neue_core::sync::sync::{SyncError, SyncStore};
+use neue_net::places::Carrier;
+use neue_net::sign_in;
+use neue_pages::site::Reach;
+use neue_pages::sync::{Drive, Ways};
+use neue_profile::DataRoot;
+use neue_store::folder_place::FolderPlace;
 
-use super::talk::now;
+/// The desk's, with the person's own folder, which is said as `~`.
+pub struct Desk {
+    home: Option<PathBuf>,
+}
 
-/// This computer.
-pub struct Here(Programs);
-
-impl Here {
+impl Desk {
+    /// This computer's.
     pub fn new() -> Self {
-        Here(Programs::new(System::here(), Places::here()))
+        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+        Desk { home: home.filter(|home| home.is_absolute()) }
     }
 }
 
-/// Where a provider is asked, with `key` when there is one.
-pub fn endpoint(provider: &Provider, key: &str, base: &str) -> OpenAiEndpoint {
-    let headers = provider.headers.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect();
-    OpenAiEndpoint {
-        headers,
-        sends_effort: provider.sends_effort,
-        api_key: Some(key.to_string()).filter(|key| !kotlin::is_blank(key)),
-        ..OpenAiEndpoint::new(base)
+impl Ways for Desk {
+    fn folder(&self, folder: &str) -> Result<Box<dyn SyncStore>, SyncError> {
+        Ok(Box::new(FolderPlace::new(Path::new(folder))))
+    }
+
+    fn folder_label(&self, folder: &str) -> String {
+        let below = self.home.as_ref().and_then(|home| Path::new(folder).strip_prefix(home).ok());
+        below.map_or_else(|| folder.to_string(), |below| Path::new("~").join(below).display().to_string())
+    }
+
+    fn web_dav(&self, address: &str) -> Result<Box<dyn Http>, String> {
+        Carrier::web_dav(address).map(|carrier| Box::new(carrier) as Box<dyn Http>)
+    }
+
+    /// The preview is not registered with Google and asks for no registration: it comes with the switch, with
+    /// [`Carrier::drive`] for its way there.
+    fn drive(&self) -> Option<Drive> {
+        None
+    }
+
+    fn come_back(&self, page: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
+        sign_in::come_back(page, stopped).map_err(SyncError::Said)
+    }
+
+    fn random(&self, length: usize) -> Result<String, SyncError> {
+        sign_in::random(length).map_err(SyncError::Said)
     }
 }
 
-impl Ways for Here {
-    fn runs_apps(&self) -> bool {
-        true
+/// The way a guide goes up on the person's own site: GitHub, and the pictures it names.
+pub struct ToSite(pub DataRoot);
+
+impl Reach for ToSite {
+    fn github(&self) -> Box<dyn Http + Send> {
+        Box::new(Carrier::github())
     }
 
-    fn os(&self) -> Os {
-        match System::here() {
-            System::Windows => Os::Windows,
-            System::Mac => Os::Mac,
-            System::Linux => Os::Linux,
-        }
-    }
-
-    fn env(&self, name: &str) -> Option<String> {
-        std::env::var(name).ok().filter(|value| !kotlin::is_blank(value))
-    }
-
-    fn which(&self, program: &str, hint: Option<&str>) -> Option<String> {
-        self.0.which(program, hint)
-    }
-
-    fn run(&self, args: &[&str], seconds: u64) -> Ran {
-        let Some(program) = args.first() else { return Ran::default() };
-        let start = Start {
-            args: args.iter().map(ToString::to_string).collect(),
-            folder: None,
-            env: self.0.environment(program, &[]),
-            stdin: None,
-        };
-        let ran = program::run(&start, Duration::from_secs(seconds), &Stop::new());
-        Ran { exit: ran.code, out: ran.out, err: ran.errors }
-    }
-
-    fn open_terminal(&self, command: &str) -> bool {
-        self.0.open_terminal(command)
-    }
-
-    fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String> {
-        if provider.wire == Wire::Anthropic {
-            return AnthropicBackend::new(key, None, Stop::new(), Box::new(now)).models();
-        }
-        let backend = OpenAiBackend::new(endpoint(provider, key, base.unwrap_or_default()), Stop::new(), Box::new(now));
-        backend.models().map_err(|why| why.message.or(why.kind).unwrap_or_default())
-    }
-
-    fn calls_tools(&self, provider: &'static Provider, key: &str, base: &str, model: &str) -> bool {
-        const PING: &str = "ping";
-        let ping = ToolSpec::new(PING, "Answers pong. Call it when asked to ping.", schema(|_| {}), ToolGroup::App);
-        let mut backend = OpenAiBackend::new(endpoint(provider, key, base), Stop::new(), Box::new(now));
-        let asks = vec![ChatTurn::user("Ping, please.", None, now(), Vec::new())];
-        let request = TurnRequest {
-            model: model.to_string(),
-            ..TurnRequest::new("You test tools. Call the ping tool now.", asks, vec![ping])
-        };
-        let mut called = false;
-        let _ = backend.turn(&request, None, &mut |event| {
-            if let BackendEvent::Finished { turn: Some(turn), .. } = &event {
-                called |= turn.tool_uses().iter().any(|call| call.name == PING);
-            }
-            ControlFlow::Continue(())
-        });
-        called
-    }
-
-    fn watches(&self, key: &str) -> Result<String, String> {
-        gemini::check(gemini_video::BASE, key, &Stop::new())
+    fn picture(&self, url: &str) -> Option<Vec<u8>> {
+        neue_host::kept::picture(&self.0, url, &|url| neue_net::get(url).ok())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Here, Ways, endpoint};
-    use neue_core::ai::providers::providers::{COMPATIBLE, by_id};
-    use neue_core::kotlin;
+    use super::*;
 
     #[test]
-    fn a_program_is_run_to_its_end_and_one_that_is_not_there_is_said() {
-        let here = Here::new();
-        assert!(here.runs_apps() && here.which("no-such-program-of-anybodys", None).is_none());
-        let shell = if cfg!(windows) { "cmd" } else { "sh" };
-        let at = here.which(shell, None).expect("a shell");
-        let ran = here.run(&[&at, if cfg!(windows) { "/c" } else { "-c" }, "echo lantern"], 20);
-        assert_eq!((ran.exit, kotlin::trim(&ran.out)), (0, "lantern"));
-        assert_ne!(here.run(&["/no/such/place"], 5).exit, 0);
-        assert!(here.env("NO_SUCH_NAME_OF_ANYBODYS").is_none());
-    }
-
-    #[test]
-    fn a_provider_is_asked_with_its_own_headers_and_no_blank_key() {
-        let router = by_id(Some("openrouter")).expect("a provider");
-        let asks = endpoint(router, "a key", "https://llm.example.com/v1");
-        assert_eq!((asks.headers.len(), asks.api_key.as_deref()), (router.headers.len(), Some("a key")));
-        assert!(endpoint(&COMPATIBLE, " ", "https://llm.example.com/v1").api_key.is_none());
+    fn a_folder_of_the_persons_own_is_said_from_their_own() {
+        let home = std::env::temp_dir();
+        let desk = Desk { home: Some(home.clone()) };
+        let below = home.join("Cloud").join("Neue").display().to_string();
+        assert_eq!(desk.folder_label(&below), Path::new("~").join("Cloud").join("Neue").display().to_string());
+        let beside = format!("{}-other", home.display().to_string().trim_end_matches(['/', '\\']));
+        assert_eq!(desk.folder_label(&beside), beside);
+        assert!(desk.drive().is_none());
     }
 }

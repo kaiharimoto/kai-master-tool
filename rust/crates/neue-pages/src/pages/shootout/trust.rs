@@ -21,7 +21,7 @@ use neue_kit::tokens::tokens;
 use super::{GOES, OPENS, PLAIN, PRIMARY, Sheet, Shootout, charts, results, teach};
 use crate::library::fixed;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Menu, Row, Stands};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row, Stands};
 use crate::shootout::Shootouts;
 
 const SOLO: &str = "trust:solo:";
@@ -533,6 +533,10 @@ impl Dialog for Rubric {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.wrote(app, &crate::desk::Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

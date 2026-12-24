@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.start.StartPrefs
 import com.kaiharimoto.neue.backup.BackupCenter
+import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -151,6 +152,32 @@ class BackupRoundTripTest {
         listOf(secret, cli, oldKey, replay).forEach { it.delete() }
         if (memoryWas != null) memory.writeText(memoryWas) else memory.delete()
         trials.parentFile.deleteRecursively()
+        b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
+    }
+
+    /** B318: put back in the middle of a duel, a backup would take the table away while the other device plays on. */
+    @Test
+    fun aBackupIsNotPutBackWhileADuelIsOpenToAnotherDevice() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val id = "table-" + UUID.randomUUID()
+        runBlocking { h.deps.deckRepository.save(id, "As it was", Deck(listOf(CardId(14558127))), null) }
+        val before = b.list().size
+        b.backUpNow()
+        waitFor("a backup was made") { b.list().size > before && b.working == null }
+        val made = b.list().first()
+        runBlocking { h.deps.deckRepository.delete(id) }
+        h.duel.network.role = Duels.NetRole.HOST
+        h.neue.note = null
+        b.restore(made)
+        waitFor("the person is told") { h.neue.note != null }
+        assertEquals("Leave the table first: a backup is not put back while a duel is open to another device", h.neue.note?.message)
+        assertEquals(null, b.working)
+        assertEquals(null, runBlocking { h.deps.deckRepository.byId(id) }, "nothing was put back")
+        h.duel.network.role = null
+        b.restore(made)
+        waitFor("it is put back once the table is left") { runBlocking { h.deps.deckRepository.byId(id) } != null && b.working == null }
         b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
     }
 

@@ -174,6 +174,16 @@ class NeueSmokeTest {
             onNeue(app, { true }, ms = 60_000)
             instrumentation.runOnMainSync { com.kaiharimoto.neue.platform.Platform.keepAwake("walk", true, "The walk", "Ai at work") }
             assertTrue("Ai's foreground service did not start", AiWorkService.isOn)
+            // Ended and begun again at once, over and over (B537): the app lives, and the service with it.
+            repeat(20) { i ->
+                instrumentation.runOnMainSync {
+                    com.kaiharimoto.neue.platform.Platform.keepAwake("walk", false, "The walk", "Ai at work")
+                    com.kaiharimoto.neue.platform.Platform.keepAwake("walk", true, "The walk", "Ai at work $i")
+                }
+                Thread.sleep(50)
+            }
+            Thread.sleep(2_000)
+            assertTrue("Ai's work begun again at once has no service", AiWorkService.isOn)
             readActivity { it.finish() }
             var gone = false
             repeat(120) {

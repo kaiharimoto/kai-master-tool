@@ -1,27 +1,25 @@
-//! "Ai and combos" (`DuelAi.kt`'s `DuelAiDialog`): who plays Ai's seat and how. The app's own search plays it here
-//! ([`super::search_seat`]); Ai itself at the table is R7.8's, and the combos under them R7.3d's.
+//! Ai's rows of "Ai and combos" (`DuelAi.kt`'s `DuelAiDialog`, whose others are [`super::combos`]'s): who plays Ai's seat
+//! and how. The app's own search plays it here ([`super::search_seat`]); Ai itself at the table is R7.8's.
 
 use neue_core::duel::ai::brief;
 use neue_core::duel::search::search_player::Strength;
 use neue_core::duel::text::words;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Node};
 use neue_kit::press::Press;
-use neue_kit::tokens::tokens;
 
+use super::combos::{labelled, switch};
 use super::duels::Duels;
 use super::library::ai_name;
 use super::search_seat::SEARCH;
-use crate::shell::{After, App, Dialog};
+use crate::shell::{After, App};
 
-const TITLE: &str = "Ai and combos";
 const PLAYS: &str = "duel:ai:seat:";
 const PLAYER: &str = "duel:ai:player:";
 const KNOWS: &str = "duel:ai:knows:";
 const STRENGTH: &str = "duel:ai:strength:";
 const PACE: &str = "duel:ai:pace:";
-const ITSELF: &str = "duel:ai:itself";
-const DRAWS: &str = "duel:ai:draws";
+const ITSELF: &str = "duel:ai:itself:";
 const TURN: &str = "duel:ai:turn";
 
 /// `DuelPrefs.MODEL`: Ai's own connection.
@@ -48,35 +46,12 @@ const STRENGTHS: [(&str, &str, &str); 3] = [
 ];
 const PACES: [(i32, &str); 4] = [(0, "At once"), (250, "Quick"), (450, "Watchable"), (900, "Slow")];
 
-/// The dialog.
-pub(super) struct AtTheTable;
-
-/// Opens it.
-pub(super) fn open(app: &mut App) {
-    app.open_dialog(AtTheTable);
-}
-
-fn labelled(kit: &Kit, label: &str, held: Vec<Node>) -> Node {
-    let mut said = vec![kit.label(label, false)];
-    said.extend(held);
-    Node::column(0, Bias::START, said)
-}
-
 fn choices<'a>(kit: &Kit, name: &str, now: Option<usize>, options: impl Iterator<Item = &'a str>) -> Node {
     let words = options.enumerate().map(|(i, words)| {
         let on = now == Some(i);
         kit.chosen_word(words, on, on).pressing(Press::new(format!("{name}{i}")))
     });
     Node::row(0, Bias::CENTER, words.collect()).outside(vec![kit.flush_start()])
-}
-
-fn toggle(kit: &Kit, name: &str, label: &str, on: bool) -> Node {
-    let caption = if on { "Turn off" } else { "Turn on" };
-    kit.toggle(on, label, false).outside(vec![
-        kit.flush_start(),
-        Modifier::Describes(label.to_string()),
-        Modifier::Press(Press::new(name).caption(caption)),
-    ])
 }
 
 /// A whole number with its thousands apart.
@@ -94,7 +69,7 @@ fn thousands(n: i32) -> String {
 }
 
 /// Ai's part: whose seat, who plays it and how, and this turn played now.
-fn seat(kit: &Kit, app: &App, duels: &Duels) -> Vec<Node> {
+pub(super) fn seat(kit: &Kit, app: &App, duels: &Duels) -> Vec<Node> {
     let Some(g) = &duels.game else { return Vec::new() };
     let (prefs, ai, quiet) = (&app.settings().duel, ai_name(app), |words: &str| kit.words(words, false, true));
     let searches = prefs.ai_player == SEARCH;
@@ -132,7 +107,7 @@ fn seat(kit: &Kit, app: &App, duels: &Duels) -> Vec<Node> {
     parts.push(labelled(kit, "Pace", vec![choices(kit, PACE, pace, PACES.iter().map(|p| p.1))]));
     if !g.state.solo {
         let label = "Takes its seat's turns by itself";
-        parts.push(labelled(kit, label, vec![toggle(kit, ITSELF, label, prefs.ai_plays)]));
+        parts.push(labelled(kit, label, vec![switch(kit, prefs.ai_plays, label, ITSELF)]));
     }
     let primary = ActionStyle { primary: true, ..ActionStyle::default() };
     let player = if searches { "Search" } else { ai };
@@ -141,86 +116,33 @@ fn seat(kit: &Kit, app: &App, duels: &Duels) -> Vec<Node> {
     parts
 }
 
-/// How each turn opens: a table setting, here because it decides who draws for that seat.
-fn turns(kit: &Kit, app: &App) -> Vec<Node> {
-    let settings = app.settings();
-    let on = settings.duel.auto_draw;
-    let words = if on {
-        let mut words = "After End Turn the table draws one card for the next player \u{2014} never on the first turn \
-                         \u{2014} and the turn waits in the Draw Phase: move on (N) through the Standby Phase to Main Phase 1 \
-                         yourself."
-            .to_string();
-        if settings.ai.enabled {
-            let ai = ai_name(app);
-            words = format!(
-                "{words} A response {ai} is watching for in the Draw Phase pauses the draw until {ai} has answered."
-            );
+/// One of these rows pressed. None when it is no press of theirs.
+pub(super) fn chose(app: &mut App, name: &str) -> Option<After> {
+    let at = |from: &str| name.strip_prefix(from).and_then(|i| i.parse::<usize>().ok());
+    if let Some(i) = at(PLAYS) {
+        app.update_settings(|s| s.duel.ai_seat = i32::from(i == 1));
+    } else if let Some(i) = at(PLAYER) {
+        app.update_settings(|s| s.duel.ai_player = if i == 1 { SEARCH } else { MODEL }.into());
+    } else if let Some((key, ..)) = at(KNOWS).and_then(|i| EYES.get(i)) {
+        app.update_settings(|s| s.duel.ai_knowledge = (*key).into());
+    } else if let Some((key, ..)) = at(STRENGTH).and_then(|i| STRENGTHS.get(i)) {
+        app.update_settings(|s| s.duel.ai_strength = (*key).into());
+    } else if let Some((ms, _)) = at(PACE).and_then(|i| PACES.get(i)) {
+        app.update_settings(|s| s.duel.ai_pace = *ms);
+    } else if let Some(way) = name.strip_prefix(ITSELF) {
+        let on = way == "on";
+        app.update_settings(|s| s.duel.ai_plays = on);
+    } else if name == TURN {
+        if app.settings().duel.ai_player == SEARCH {
+            app.with(|duels: &mut Duels, app| duels.poke_the_search(app, true));
+        } else {
+            app.missing(&format!("{} at the table", ai_name(app)));
         }
-        words
+        return Some(After::Closes);
     } else {
-        "Each turn starts in the Draw Phase with nothing drawn: draw (D) and move on (N) yourself.".to_string()
-    };
-    let label = "Draw for each turn's player";
-    vec![
-        kit.words("Turns", true, false),
-        labelled(kit, label, vec![toggle(kit, DRAWS, label, on), kit.words(&words, false, true)]),
-        Node::space(),
-    ]
-}
-
-/// The deck's combos, which are R7.3d's to put here.
-fn combos(kit: &Kit) -> Vec<Node> {
-    vec![kit.words("Combos", true, false), kit.words("Combos are not in this version yet.", false, true)]
-}
-
-impl Dialog for AtTheTable {
-    fn title(&self, _: &App) -> String {
-        TITLE.into()
+        return None;
     }
-
-    fn width(&self) -> f32 {
-        600.0
-    }
-
-    fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
-        let duels = app.held::<Duels>().filter(|_| app.settings().ai.enabled);
-        let mut parts = duels.map(|d| seat(kit, app, d)).unwrap_or_default();
-        parts.extend(turns(kit, app));
-        parts.extend(combos(kit));
-        let gap = kit.px(tokens().grid.line as f32);
-        Some(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth))
-    }
-
-    fn footer(&self, _: &Kit, _: &App) -> Vec<Node> {
-        Vec::new()
-    }
-
-    fn chose(&mut self, app: &mut App, name: &str) -> After {
-        let at = |from: &str| name.strip_prefix(from).and_then(|i| i.parse::<usize>().ok());
-        if let Some(i) = at(PLAYS) {
-            app.update_settings(|s| s.duel.ai_seat = i32::from(i == 1));
-        } else if let Some(i) = at(PLAYER) {
-            app.update_settings(|s| s.duel.ai_player = if i == 1 { SEARCH } else { MODEL }.into());
-        } else if let Some((key, ..)) = at(KNOWS).and_then(|i| EYES.get(i)) {
-            app.update_settings(|s| s.duel.ai_knowledge = (*key).into());
-        } else if let Some((key, ..)) = at(STRENGTH).and_then(|i| STRENGTHS.get(i)) {
-            app.update_settings(|s| s.duel.ai_strength = (*key).into());
-        } else if let Some((ms, _)) = at(PACE).and_then(|i| PACES.get(i)) {
-            app.update_settings(|s| s.duel.ai_pace = *ms);
-        } else if name == ITSELF {
-            app.update_settings(|s| s.duel.ai_plays = !s.duel.ai_plays);
-        } else if name == DRAWS {
-            app.update_settings(|s| s.duel.auto_draw = !s.duel.auto_draw);
-        } else if name == TURN {
-            if app.settings().duel.ai_player == SEARCH {
-                app.with(|duels: &mut Duels, app| duels.poke_the_search(app, true));
-            } else {
-                app.missing(&format!("{} at the table", ai_name(app)));
-            }
-            return After::Closes;
-        }
-        After::Stays
-    }
+    Some(After::Stays)
 }
 
 #[cfg(test)]

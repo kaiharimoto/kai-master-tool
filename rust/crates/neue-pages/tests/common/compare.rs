@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use neue_specimen::page;
 use neue_specimen::picture::Picture;
 
-use super::decks::{Part, Shot, folder_of};
+use super::decks::{Part, Scene, Shot, folder_of};
 use super::{Read, covering, frame, milli, ours, pixels, semantics_at, semantics_in_order};
 
 /// Whether a word is a time or a day, which the studio's say of the moment they are shot.
@@ -24,8 +24,12 @@ pub fn past(theirs: &Picture, ours: &Picture, area: [i32; 4], whole: bool) -> Op
 /// What the studio's picture of `shot` and ours do not share, and where ours is drawn past the bound; nothing while it has not
 /// drawn it.
 pub fn window(shot: &Shot) -> Vec<String> {
+    if shot.studio(&shot.name).is_some() { scene(shot, &shot.scene()) } else { Vec::new() }
+}
+
+/// The same of `scene`, the shot's own.
+pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
     let Some(theirs) = shot.studio(&shot.name) else { return Vec::new() };
-    let scene = shot.scene();
     let size = scene.framed.size;
     let drawn = scene.drawn();
     // `NEUE_SHOTS_OUT=<folder>`: each window written there too, to be laid beside the studio's.
@@ -38,7 +42,8 @@ pub fn window(shot: &Shot) -> Vec<String> {
         let judged = |part: Part| past(&theirs, &shifted(&drawn, part.moved), part.at, true);
         return parts.into_iter().filter_map(judged).map(|why| format!("{}: {why}", shot.name)).collect();
     }
-    let asides = shot.aside();
+    let alone = shot.ours_alone();
+    let asides: Vec<_> = shot.aside().into_iter().chain(alone.iter().copied()).collect();
     let edge = milli([size.0, size.1, size.0, size.1]);
     let shows = |r: &Read| {
         let placed = shot.page != "ai" || !UNPLACED[..1].contains(&r.1.as_str());
@@ -54,6 +59,9 @@ pub fn window(shot: &Shot) -> Vec<String> {
         all
     };
     let (mut kotlin, mut rust) = (read(from(semantics)), read(from(ours(&scene.framed.lay_out()))));
+    let had = rust.len();
+    rust.retain(|r| !alone.iter().any(|a| holds(milli(*a), r.2)));
+    assert!(rust.len() < had || alone.is_empty(), "{}: nothing is ours alone", shot.name);
     if let Some(name) = shot.behind() {
         let theirs = read(semantics_at(&frame::folder().join(format!("{name}.semantics.jsonl"))).into_iter().collect());
         let ours = read(ours(&shot.without("start").scene().framed.lay_out()));

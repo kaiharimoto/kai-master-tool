@@ -614,6 +614,58 @@ fn a_key_for_videos_is_not_kept_beside_ones_that_can_never_be_opened() {
     s.nowhere(KEY);
 }
 
+/// Ctrl with `key`, as a hand presses it.
+fn ctrl(s: &mut Setup, key: &str) {
+    s.w.hands.dispatch(Input::Key(key, true, false, false));
+    s.w.settled();
+}
+
+#[test]
+fn nothing_of_a_key_is_copied_or_cut_and_a_press_among_its_dots_is_at_that_letter() {
+    let setup = || {
+        let mut s = Setup::desk();
+        s.to(BY_KEY, "OpenAI");
+        (s, "ai:setup:field:2", "ai:setup:show")
+    };
+    let videos = || {
+        let mut s = Setup::desk();
+        hands::open_settings(&mut s.w.hands.app);
+        s.w.settled();
+        (s, "ai:video:key", "ai:video:show")
+    };
+    for (mut s, field, show) in [setup(), videos()] {
+        s.w.asked();
+        s.w.click(field);
+        s.w.typed("lantern");
+        s.w.settled();
+        // Seven dots: a press at the left of the field is before the first, and one far past them after the last.
+        let [left, top, right, foot] = s.w.hands.page.press_at(field).expect("the field");
+        let middle = f32::midpoint(top, foot);
+        let mut at = |s: &mut Setup, x: f32| {
+            s.w.click_at((x, middle), neue_pages::desk::Button::Primary);
+            s.w.settled();
+            s.w.hands.shell.caret(&mut s.w.hands.app).expect("a caret").at
+        };
+        assert_eq!((at(&mut s, left + 1.0), at(&mut s, right - 1.0)), (0, 7), "{field}");
+        let between = (1..60).map(|x| at(&mut s, left + x as f32)).collect::<Vec<_>>();
+        assert!(between.is_sorted() && (0..=7).all(|n| between.contains(&n)), "each letter once: {between:?}");
+        for key in ["c", "x"] {
+            ctrl(&mut s, "a");
+            ctrl(&mut s, key);
+            assert!(s.w.asked().is_empty(), "{field}: {key} gives it out");
+        }
+        assert!(s.w.mentions("\u{2022}"), "nor is it cut: {:?}", s.w.said());
+        // Seen as it is typed, it is still not given out, and its letters are where they are drawn.
+        s.w.click(show);
+        s.w.settled();
+        assert_eq!(at(&mut s, right - 1.0), 7);
+        ctrl(&mut s, "a");
+        ctrl(&mut s, "c");
+        assert!(s.w.asked().is_empty());
+        s.nowhere("lantern");
+    }
+}
+
 /// A connection as it was kept, of `provider`, with what is said of it.
 fn saved(id: &str, provider: &str, label: &str, model: &str, base: Option<&str>) -> AiConnection {
     let one = common::ai::connection(id);
