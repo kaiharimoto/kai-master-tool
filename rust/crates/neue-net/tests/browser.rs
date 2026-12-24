@@ -29,6 +29,7 @@ const FIRST: &str = r#"<html><head><title>Going first</title></head><body><h1>Go
 <div id="more" style="display:none"><p>Then the Keeper.</p></div>
 <button onclick="document.getElementById('more').style.display='block'">Show more</button>
 <button onclick="window.open('/guide')">Another window</button>
+<button onclick="setTimeout(() => window.open('/guide'), 2500)">A late window</button>
 <div style="position:relative;width:200px;height:40px"><button style="width:200px;height:40px">Under</button>
 <div style="position:absolute;inset:0;background:#fff">A cover</div></div>
 <script>document.body.insertAdjacentHTML('beforeend', '<p>Drawn by a script.</p>')</script></body></html>"#;
@@ -200,6 +201,10 @@ fn the_studys_browser_reads_a_guide_and_presses_what_reveals_it() {
     // A window a press opens is closed, and the study's own page stays as it was.
     assert_eq!(b.press(named("Another window").handle, &yes), Ok(None));
     assert_eq!(b.here().expect("here").title, "Going first");
+    // One that comes later stands in front, and a picture is of the study's page all the same.
+    assert_eq!(b.press(named("A late window").handle, &yes), Ok(None));
+    thread::sleep(Duration::from_secs(3));
+    assert!(b.screenshot().is_ok_and(|png| png.starts_with(b"\x89PNG")));
     b.scroll(true).expect("scrolled");
 
     let png = b.screenshot().expect("a picture");

@@ -82,7 +82,7 @@ struct Seen {
     late: i64,
     /// Everything said to the model, whole.
     told: Vec<String>,
-    /// The sound the voice model was given.
+    /// The sound the voice model was given, one video's after another's.
     heard: String,
 }
 
@@ -166,7 +166,7 @@ impl Ways for Played {
 
     fn transcribe(&self, sound: &[u8], _: &str, _: f64, _: &Halt) -> Result<Vec<Line>, String> {
         assert!(!sound.is_empty());
-        self.0.seen.lock().unwrap().heard = String::from_utf8_lossy(sound).into_owned();
+        self.0.seen.lock().unwrap().heard += &String::from_utf8_lossy(sound);
         let heard = self.0.given["hears"].as_str().ok_or("nothing listens")?;
         Ok(vec![Line { at_ms: 1_000, text: heard.into() }])
     }
@@ -1196,15 +1196,19 @@ fn a_video_whose_page_leaves_is_kept_as_far_as_it_was_heard() {
     let (cards, scenes) = scenes();
     let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
     let start = text(&given, "start").to_string();
-    for (next, silent) in
-        [(ELSEWHERE.to_string(), false), (start.clone(), false), (format!("{start}/two?lesson=3"), true)]
-    {
+    let cases = [
+        (ELSEWHERE.to_string(), false, 300.0),
+        (start.clone(), false, 300.0),
+        (format!("{start}/two?lesson=3"), true, 400.0),
+        (format!("{start}/two?lesson=4"), false, 400.0),
+    ];
+    for (next, silent, long) in cases {
         let mut given = given.clone();
         given["hears"] = heard_words(0, 200, "spoken").into();
         let page = format!("{}/two", text(&given, "start"));
         given["site"][page.as_str()]["video"] = film(&json!({ "leaves": [100.0, next] }));
         given["site"][page.as_str()]["video"]["captions"] = json!([]);
-        given["site"][next.as_str()]["video"] = film(&json!({}));
+        given["site"][next.as_str()]["video"] = film(&json!({ "duration": long }));
         given["site"][next.as_str()]["sound"] = "another lesson's".into();
         given["site"][next.as_str()]["silent"] = silent.into();
         let (played, mut w) = begun(&cards, &given, None);
@@ -1217,6 +1221,34 @@ fn a_video_whose_page_leaves_is_kept_as_far_as_it_was_heard() {
         assert!(kept.contains("spoken") && kept.contains("(Only the first "), "{next}: {kept}");
         let heard = played.0.seen.lock().unwrap().heard.clone();
         assert!(!heard.is_empty() && !heard.contains("another"), "{next}: {heard}");
+    }
+}
+
+/// A player that writes how far it is in the page's address, under a name of its own, is watched to its end: on the course's page,
+/// whose video is as long as it was, and by itself, where any address of its own site is its own.
+#[test]
+fn a_player_that_writes_its_place_in_the_address_is_heard_to_its_end() {
+    let (cards, scenes) = scenes();
+    let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
+    let page = format!("{}/two", text(&given, "start"));
+    let framed = "https://player.example/v/1";
+    for (at, next) in [(page.as_str(), format!("{page}?currentTime=100")), (framed, "https://player.example/w".into())]
+    {
+        let mut given = given.clone();
+        given["hears"] = heard_words(0, 200, "spoken").into();
+        given["site"][page.as_str()]["video"] = film(&json!({ "frame": framed }));
+        given["site"][at]["video"] = film(&json!({ "leaves": [100.0, next] }));
+        given["site"][next.as_str()]["video"] = film(&json!({}));
+        given["site"][next.as_str()]["sound"] = "the rest".into();
+        given["site"][next.as_str()]["silent"] = true.into();
+        let (played, mut w) = begun(&cards, &given, None);
+        begins(&mut w, &played, text(&given, "start"));
+        settle(&mut w, &played, "the end", |w| !runs(w));
+        let c = course(&mut w);
+        let kept = root_of(&w).read(&format!("ai/{}", course::page_path(&c.id, 2))).unwrap();
+        let kept = String::from_utf8(kept).unwrap();
+        assert!(kept.contains("spoken") && !kept.contains("(Only the first "), "{next}: {kept}");
+        assert!(played.0.seen.lock().unwrap().heard.contains("the rest"), "{next}");
     }
 }
 

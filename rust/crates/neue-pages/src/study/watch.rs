@@ -13,7 +13,7 @@ use neue_core::kotlin;
 use super::engine::{Engine, MOVED, Trouble};
 use super::pictures;
 use super::run::ENOUGH_WORDS;
-use super::tools::page_at;
+use super::tools::{page_at, place};
 
 /// `VIDEO_WORDS`: fewer beside a player, and the chapter is the video.
 const VIDEO_WORDS: usize = 400;
@@ -59,19 +59,74 @@ struct Played {
     left: bool,
 }
 
+/// Where a video is watched, to say whether the browser is still there.
+enum Stands {
+    /// Another site's player, by itself: that site, and nothing more, for a player writes where it is in its own address under
+    /// any name.
+    Player(String),
+    /// The course's own page, by its address and by how long its video is.
+    Page(String, f64),
+}
+
+/// An address's site, on https; empty when it is not.
+fn site(url: &str) -> String {
+    let secure = url.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"));
+    let host = if secure { browse_guard::host(url) } else { String::new() };
+    host.strip_prefix("www.").unwrap_or(&host).to_string()
+}
+
 impl Engine {
+    /// Where the browser stands, asked twice: a page that is just loading may not say.
+    fn looks(&self) -> Result<String, Trouble> {
+        let at = self.on(WebSurface::here).or_else(|_| {
+            self.rest(1_000)?;
+            self.on(WebSurface::here)
+        });
+        Ok(at?.url)
+    }
+
     /// Whether the browser still stands at `stands`, a page: a course may go on to its next lesson by itself, and what is read
     /// there is not this chapter's.
     fn stays(&self, stands: &str) -> Result<bool, Trouble> {
-        Ok(page_at(&self.on(WebSurface::here)?.url) == stands)
+        Ok(page_at(&self.looks()?) == stands)
+    }
+
+    /// Whether the video watched is still the one the browser is at. Two lessons may be at one address but for what follows the
+    /// `?`, where a player may also write how far it is, under a name of its own: there the video's length says which it is.
+    fn watches(&self, stands: &Stands) -> Result<bool, Trouble> {
+        let now = self.looks()?;
+        let (page, length) = match stands {
+            Stands::Player(its) => return Ok(site(&now) == *its),
+            Stands::Page(page, length) => (page, *length),
+        };
+        if page_at(&now) == *page {
+            return Ok(true);
+        }
+        let path = page.split('?').next().unwrap_or_default();
+        if place(&now) != path || length <= 0.0 {
+            return Ok(false);
+        }
+        // One that cannot be asked is a page that has gone.
+        let video = self.on(WebSurface::video).ok().flatten();
+        self.rest(0)?;
+        Ok(video.is_some_and(|video| (video.duration - length).abs() < 0.5))
     }
 
     /// `read` of the page that stands at `stands`, before and after it.
     pub(super) fn still<T>(&self, stands: &str, read: impl FnOnce() -> Result<T, Trouble>) -> Result<T, Trouble> {
-        let before = self.stays(stands)?;
+        self.between(|| self.stays(stands), read)
+    }
+
+    /// `read`, with where the browser is asked before and after it.
+    fn between<T>(
+        &self,
+        there: impl Fn() -> Result<bool, Trouble>,
+        read: impl FnOnce() -> Result<T, Trouble>,
+    ) -> Result<T, Trouble> {
+        let before = there()?;
         // A page that goes as it is asked makes the asking fail: where it stands is looked at first.
         let was = read();
-        if before && self.stays(stands)? { was } else { Err(MOVED.into()) }
+        if before && there()? { was } else { Err(MOVED.into()) }
     }
 
     /// `caption()`: the player's own captions.
@@ -86,12 +141,6 @@ impl Engine {
 
     /// Another site's player at `frame`, embedded by the chapter at `from`: opened once, from there, for this video alone.
     fn player(&self, frame: &str, from: &str) -> Result<Result<Video, &'static str>, Trouble> {
-        // Its host, on https; empty when it is not.
-        let site = |url: &str| {
-            let secure = url.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"));
-            let host = if secure { browse_guard::host(url) } else { String::new() };
-            host.strip_prefix("www.").unwrap_or(&host).to_string()
-        };
         if kotlin::is_blank(&site(frame)) {
             return Ok(Err("The video's player is not on https."));
         }
@@ -113,13 +162,13 @@ impl Engine {
     ) -> Result<Watched, Trouble> {
         let n = chapter.n;
         let spot = format!("ch. {n}");
-        let mut stands = stands.to_string();
-        let Some(mut video) = self.still(&stands, || self.on(WebSurface::video))? else {
+        let Some(mut video) = self.still(stands, || self.on(WebSurface::video))? else {
             return Ok(Watched::Failed("The video would not load.".into()));
         };
+        let mut stands = Stands::Page(stands.to_string(), video.duration);
         if !kotlin::is_blank(&video.frame) {
             match self.player(&video.frame, &chapter.url)? {
-                Ok(own) => (video, stands) = (own, page_at(&self.on(WebSurface::here)?.url)),
+                Ok(own) => (stands, video) = (Stands::Player(site(&video.frame)), own),
                 Err(why) => return Ok(Watched::Failed(why.into())),
             }
         }
@@ -129,7 +178,7 @@ impl Engine {
             "Playing the video muted at {WATCH_RATE}\u{d7} \u{2014} its captions, or its sound for the voice model, and a picture at each new scene."
         );
         self.reads(&watching, &how, &spot);
-        let mut said = self.still(&stands, || self.captions())?;
+        let mut said = self.between(|| self.watches(&stands), || self.captions())?;
         if said.words() > 0 {
             self.reads(&watching, &said.render(&chapter.title), &spot);
         }
@@ -157,7 +206,7 @@ impl Engine {
             }
             if !played.left && (!listen || partial) {
                 let again = self.captions();
-                if self.stays(&stands)? {
+                if self.watches(&stands)? {
                     let again = again?;
                     if again.words() > said.words() {
                         said = again;
@@ -217,7 +266,7 @@ impl Engine {
     /// The video played whole, its pictures put on the disk as it goes, and its sound kept when it is `listen`ed to.
     fn play(
         &self,
-        (video, stands): (&Video, &str),
+        (video, stands): (&Video, &Stands),
         shots: &str,
         listen: bool,
         played: &mut Played,
@@ -225,17 +274,27 @@ impl Engine {
         // As long as it takes at its pace and a minute more, never past the longest video there is.
         let seconds = if video.duration > 0.0 { video.duration.min(MAX_VIDEO) } else { MAX_VIDEO };
         let limit = self.ways.now().saturating_add(ms(seconds / WATCH_RATE)).saturating_add(60_000);
-        let (mut last, mut still) = (0, self.ways.now());
+        let (mut last, mut still, mut unsaid) = (0, self.ways.now(), false);
         while self.ways.now() < limit {
             let due = self.ways.now() - last >= SHOT_EVERY;
             let turn = self.turn(due);
             // Looked at after all of a turn is taken, and before any of it is kept. A page that goes as it is asked makes the
             // asking fail: that is its leaving, and no fault that loses what was heard.
-            if !self.stays(stands)? {
+            if !self.watches(stands)? {
                 played.left = true;
                 break;
             }
-            let (now, shot, sound) = turn?;
+            // One turn a page does not answer, as it writes its address anew, is asked again, and never an hour's hearing lost.
+            let (now, shot, sound) = match turn {
+                Err(Trouble::Halted) => return Err(Trouble::Halted),
+                Err(_) if !unsaid => {
+                    unsaid = true;
+                    self.rest(1_000)?;
+                    continue;
+                }
+                turn => turn?,
+            };
+            unsaid = false;
             if listen {
                 played.sound.extend(sound.into_iter().flatten());
             }
@@ -263,7 +322,7 @@ impl Engine {
         }
         let rest = self.on(WebSurface::stop_listening).and_then(|()| self.on(WebSurface::take_sound));
         // Heard to its end, a page that goes on now takes nothing with it.
-        played.left |= !self.stays(stands)?;
+        played.left |= !self.watches(stands)?;
         if !played.left {
             let rest = rest?;
             if listen {
