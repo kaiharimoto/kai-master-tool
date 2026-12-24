@@ -253,3 +253,7 @@ security session's.
   - `release-prep/installs` at `4b37a07bf`: read, a yes once run 51520575117 is green on Windows and both Macs.
 - **`570314bee` on `hunt/ai`**: yes, the offline Publish is mended. Its nine commits before that (B430's stores, B678) are not read.
 - **The disk**: all of neue-pages' tests fit only with `CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`; they take about 20 minutes.
+- **06:24 UTC.** `hunt/ai`'s nine commits (B430's stores, B678) are read at `570314bee`. Three faults shown by failing tests, none
+  worse than before them (`tools/improve/AttackHeldMarks.patch.txt`, for `EffectsTest` and `MappersTest`): marks counted twice after a reload
+  that could not read them; marks this version cannot read written over; of two presets refused together, the first still shown as kept.
+  All of Neue's tests are running there; the verdict goes out when they end.
