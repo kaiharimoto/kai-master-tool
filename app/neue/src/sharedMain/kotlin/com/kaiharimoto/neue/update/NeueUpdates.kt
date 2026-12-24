@@ -138,10 +138,14 @@ class NeueUpdates(
             downloading = true
             progress = null
             val file = runCatching {
-                withContext(Dispatchers.IO) { keepOwn(update.versionName); download(asset, File(downloadDir, asset.name)) }
+                withContext(Dispatchers.IO) {
+                    if (toldNoWayBack != update.versionName) keepOwn(update.versionName)
+                    download(asset, File(downloadDir, asset.name))
+                }
             }.getOrElse { error ->
                 downloading = false
-                message = "Download failed: ${error.message}"
+                if (error is NoWayBack) toldNoWayBack = update.versionName
+                message = if (error is NoWayBack) error.message else "Download failed: ${error.message}"
                 return@launch
             }
             downloading = false
@@ -149,10 +153,18 @@ class NeueUpdates(
         }
     }
 
+    /** There is no installer of [version] left to go back with. */
+    internal class NoWayBack(version: String) :
+        IllegalStateException("There is no installer of $version left to go back with. Press the button again to go on without one.")
+
+    /** The version the person was told they cannot come back from: pressed again for it, the update goes on. */
+    private var toldNoWayBack: String? = null
+
     /**
      * The installer of the version running now, kept in `<data>/updates/` before the step onto the new build ([NewBuild]): what a
      * person goes back with. None on Android, which never installs an older version over a newer one. Where it cannot be kept
-     * the update stops here.
+     * the update stops here: a full disk or no network passes. Where GitHub has none any more it is a [NoWayBack], and the person
+     * may go on without one.
      */
     internal suspend fun keepOwn(
         versionName: String,
@@ -164,11 +176,11 @@ class NeueUpdates(
         val kept = File(folder, Unattended.keptName(current, os.extension))
         if (kept.isFile) return
         val why = runCatching {
-            val mine = installerOf(current).getOrThrow() ?: error("GitHub has none for this computer")
+            val mine = installerOf(current).getOrThrow()?.takeIf { it.sha256 != null } ?: throw NoWayBack(current)
             if (!folder.isDirectory && !folder.mkdirs()) error("no folder at $folder")
             download(mine, kept)
         }.exceptionOrNull() ?: return
-        if (why is CancellationException) throw why
+        if (why is CancellationException || why is NoWayBack) throw why
         error("the installer of $current could not be kept to go back to (${why.message})")
     }
 

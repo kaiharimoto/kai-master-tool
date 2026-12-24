@@ -176,9 +176,9 @@ class NeueUpdateChecker(
 
     /**
      * This machine's installer of [version] on the track (Phase K, K.2b): the build running now, fetched when no installer of
-     * it was kept, so an update always has a way back. Null when GitHub has none for it.
+     * it was kept, so an update always has a way back. Asked for by its tag: a list holds the newest thirty of every track, and
+     * whoever updates late runs one that is no longer among them. Null when GitHub has none for it.
      */
-    suspend fun installerOf(version: String): Result<ReleaseAsset?> = api.releases().map { releases ->
-        releases.firstOrNull { NeueReleaseTrack.versionOf(it.tagName) == version }?.let { NeueReleaseTrack.installerFor(it, os, arch) }
-    }
+    suspend fun installerOf(version: String): Result<ReleaseAsset?> =
+        api.release(NeueReleaseTrack.TAG_PREFIX + version).map { release -> release?.let { NeueReleaseTrack.installerFor(it, os, arch) } }
 }

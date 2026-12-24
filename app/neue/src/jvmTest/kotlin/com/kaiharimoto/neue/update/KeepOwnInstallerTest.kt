@@ -43,10 +43,20 @@ class KeepOwnInstallerTest {
     @AfterTest
     fun stop() = server.stop(0)
 
+    /** GitHub with thirty newer releases on its list, and 1.3.5's own there only for who asks by its tag. */
     private fun updates(sum: String, os: DesktopOs = DesktopOs.WINDOWS): NeueUpdates {
         val asset = """{"name":"neue-master-tool-1.3.5.msi","browser_download_url":"http://127.0.0.1:${server.address.port}/a.msi","size":${bytes.size},"digest":"sha256:$sum"}"""
-        val body = """[{"tag_name":"neue-v1.3.5","prerelease":true,"html_url":"p","assets":[$asset]}]"""
-        val api = GitHubReleaseApi(HttpClientFactory.create(MockEngine { respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) }))
+        val engine = MockEngine { request ->
+            val json = headersOf(HttpHeaders.ContentType, "application/json")
+            when {
+                request.url.encodedPath.endsWith("/releases") ->
+                    respond((1..30).joinToString(",", "[", "]") { """{"tag_name":"neue-v2.0.$it","prerelease":true,"html_url":"p","assets":[]}""" }, HttpStatusCode.OK, json)
+                request.url.encodedPath.endsWith("/releases/tags/neue-v1.3.5") ->
+                    respond("""{"tag_name":"neue-v1.3.5","prerelease":true,"html_url":"p","assets":[$asset]}""", HttpStatusCode.OK, json)
+                else -> respond("{}", HttpStatusCode.NotFound, json)
+            }
+        }
+        val api = GitHubReleaseApi(HttpClientFactory.create(engine))
         return NeueUpdates(NeueUpdateChecker(api, "1.3.5", os, device = Device(os)), CoroutineScope(SupervisorJob() + Dispatchers.Default))
     }
 
@@ -75,7 +85,15 @@ class KeepOwnInstallerTest {
         val damaged = runCatching { updates("0".repeat(64)).keepOwn("2.0.0", "1.3.5", DesktopOs.WINDOWS, folder) }.exceptionOrNull()
         assertTrue("could not be kept to go back to" in damaged?.message.orEmpty(), "$damaged")
         assertTrue(folder.listFiles().orEmpty().isEmpty())
-        val none = runCatching { updates(sum).keepOwn("2.0.0", "1.3.4", DesktopOs.WINDOWS, folder) }.exceptionOrNull()
-        assertTrue("GitHub has none for this computer" in none?.message.orEmpty(), "$none")
+    }
+
+    @Test
+    fun whereItsReleaseIsGoneThePersonIsToldAndMayGoOn() = runBlocking {
+        for (sumOf in listOf(sum, "none")) {
+            // 1.3.4 has no release any more; 1.3.5's file has no sum to be checked by.
+            val gone = runCatching { updates(sumOf).keepOwn("2.0.0", if (sumOf == sum) "1.3.4" else "1.3.5", DesktopOs.WINDOWS, folder) }.exceptionOrNull()
+            assertTrue(gone is NeueUpdates.NoWayBack, "$gone")
+            assertTrue("go on without one" in gone.message.orEmpty())
+        }
     }
 }
