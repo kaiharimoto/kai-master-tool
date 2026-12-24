@@ -43,9 +43,15 @@ impl Hands {
         self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
         for _ in 0..SETTLES {
             let drawn = Drawn { placed: &self.page, size: self.size, density: self.kit.density };
-            let scrolls = self.app.scrolls.clone();
+            // A box that is gone forgets where it was, and nothing in sight moves.
+            let seen = |app: &App| {
+                let mut all = app.scrolls.clone();
+                all.retain(|name, _| drawn.placed.scroll(name).is_some());
+                all
+            };
+            let scrolls = seen(&self.app);
             if !self.shell.settle(&mut self.app, &drawn) {
-                assert_eq!(self.app.scrolls, scrolls, "a page scrolled is drawn again");
+                assert_eq!(seen(&self.app), scrolls, "a page scrolled is drawn again");
                 break;
             }
             self.page = self.shell.lay_out(&self.kit, &self.app, width, height);

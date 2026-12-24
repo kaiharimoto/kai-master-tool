@@ -390,6 +390,14 @@ pub fn choose_side(app: &mut App) {
     coverage::choose(app);
 }
 
+/// The Side Deck and the plans chosen for a deck's field, and who it faces, without the dialog (`sideChoice`).
+pub(crate) fn side_choice(
+    app: &App,
+    me: &neue_store::decks::StoredDeck,
+) -> Option<(neue_core::siding::side_chooser::Suggestion, Vec<neue_core::siding::side_chooser::Opponent>)> {
+    choice::Choice::of(app, me).map(|c| (c.suggestion, c.opponents))
+}
+
 /// A new opponent begun for the deck being sided, `typed` in its name already (`Webs.newOpponent`).
 pub fn new_opponent(app: &mut App, typed: &str) {
     app.open_dialog(opponent::Opponent::new(None, typed));

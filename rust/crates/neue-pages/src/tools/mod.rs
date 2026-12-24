@@ -1,0 +1,753 @@
+//! What each of Ai's tools does in the app, and whether it may (`ai/AiHost.kt` and the groups its `handlers` lists).
+//!
+//! - **On the thread that owns the app.** A run asks from a thread of its own, through [`Calls`]; the window answers when it is
+//!   ticked, so a tool changes the same state the person's clicks do and two never change one thing at once. What takes long
+//!   is worked off that thread and asked after ([`Reply::Waits`]).
+//! - **One policy** ([`policy`]) in front of every group, and one list of groups tried in turn ([`Host::new`]): a group
+//!   answers its own tools and passes on the rest. A tool nobody answers says that it is not in this version yet.
+//! - **A stop is heard at once.** Letting go of the wait for an answer withdraws the call: what it asked the person goes, and
+//!   whatever it began is let go of.
+//! - **A tool that fails never ends the run**: what it threw is its answer, in words.
+
+mod banlist;
+mod brain;
+mod brains;
+mod courses;
+pub mod crews;
+mod decks;
+mod duel;
+mod duel_words;
+mod edits;
+mod files;
+mod guide;
+pub(crate) mod learn;
+mod measure;
+mod memory;
+mod meta;
+mod numbers;
+mod odds;
+mod outside;
+mod past;
+mod policy;
+mod predict;
+mod prep;
+mod roles;
+mod rulings;
+mod seminars;
+mod settings;
+mod shootout;
+mod usage;
+mod webs;
+mod world;
+mod wrote;
+
+pub use edits::apply_proposal;
+pub(crate) use files::{carry_learning, delete, forget_deck};
+pub use outside::read_by;
+
+use std::collections::VecDeque;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::task::Poll;
+
+use neue_core::ai::agent_loop::{Thrown, ToolRunner};
+use neue_core::ai::ai_tools;
+use neue_core::ai::asked::{Asked, Said};
+use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Image, ToolResult, ToolUse};
+use neue_core::json::{Element, Object, to_text};
+use neue_core::stored::generated::{AiConnection, AiPrefs};
+
+use crate::shell::{App, Held, Waker};
+use crews::{Agent, BookWrite, Crews, NoCrews, Waits};
+
+/// `AiState.PHASE`: the release phase of the tools offered.
+const PHASE: i32 = 3;
+
+/// `CHESSY_NAME`.
+const CHESSY: &str = "Chessy";
+
+/// A tool's answer (`MetaAnswer`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Answer {
+    /// What the model reads.
+    pub content: String,
+    /// What the chat shows for it, a line in words.
+    pub summary: String,
+    /// Whether it failed.
+    pub is_error: bool,
+    /// Pictures for a model that sees.
+    pub pictures: Vec<Image>,
+}
+
+impl Answer {
+    /// `ok(content, summary)`.
+    pub fn ok(content: impl Into<String>, summary: impl Into<String>) -> Self {
+        Answer { content: content.into(), summary: summary.into(), ..Answer::default() }
+    }
+
+    /// `ok(content: JsonElement, summary)`.
+    pub fn json(content: Object, summary: impl Into<String>) -> Self {
+        Answer::ok(to_text(&Element::Object(content)), summary)
+    }
+
+    /// `fail(message)`.
+    pub fn fail(message: impl Into<String>) -> Self {
+        let message = message.into();
+        Answer { content: message.clone(), summary: message, is_error: true, pictures: Vec::new() }
+    }
+}
+
+/// What goes on once the person has said.
+pub type Then = Box<dyn FnOnce(&mut Desk<'_>, Said) -> Reply>;
+
+/// What a group says to a call.
+pub enum Reply {
+    /// Its answer.
+    Done(Answer),
+    /// It broke down, and why: said as "… failed: …", as Kotlin says what a tool threw.
+    Threw(String),
+    /// The person is asked first.
+    Asks(Asked, Then),
+    /// It is not done yet: asked again each time the window is woken.
+    Waits(Waits<Reply>),
+}
+
+impl From<Answer> for Reply {
+    fn from(answer: Answer) -> Self {
+        Reply::Done(answer)
+    }
+}
+
+impl From<Result<Answer, String>> for Reply {
+    fn from(answer: Result<Answer, String>) -> Self {
+        answer.map_or_else(Reply::Threw, Reply::Done)
+    }
+}
+
+/// Tools that belong together (`AiDeckTools`, `AiWebs`, …). It reaches a page through the page's holder alone.
+pub trait Group {
+    /// The answer to the tool called `name`; none when it is not one of these.
+    fn answer(&mut self, desk: &mut Desk<'_>, name: &str, input: &Object) -> Option<Reply>;
+}
+
+/// What only Claude at the person's desk is held to (`OperatorDeckLaw`, `DecisionLaw`): why a change that takes back what the
+/// person decided is theirs to make, or none.
+pub trait Law {
+    /// `change`: a deck's cards going from one list to another.
+    fn change(
+        &self,
+        app: &App,
+        deck: Option<&str>,
+        cards: (&neue_core::model::deck::Deck, &neue_core::model::deck::Deck),
+    ) -> Option<String>;
+    /// `deleting`: a deck deleted.
+    fn deleting(&self, app: &App, deck: &str) -> Option<String>;
+    /// `operatorSetting`: settings changed, each by its path, as it was and as it would be, as JSON.
+    fn settings(&self, app: &App, changes: &[(String, Option<String>, String)]) -> Option<String>;
+    /// `kept`: they were.
+    fn kept(&self, app: &App, changes: &[(String, Option<String>, String)]);
+}
+
+/// A step of a course study (`StudyRun`), as the policy and the groups read it.
+#[derive(Debug, Clone, Default)]
+pub struct Study {
+    /// The course.
+    pub course: String,
+    /// The deck it teaches.
+    pub deck: String,
+    /// The deck's name.
+    pub deck_name: String,
+    /// The one chapter or replay the step notes, when it notes one.
+    pub unit: Option<String>,
+    /// What its numbers are proved against.
+    pub turns: Vec<ChatTurn>,
+    /// `guideRoom`: how long the guide was when the study began, what the study may add to it, and what that is called; none
+    /// when the step writes no guide.
+    pub room: Option<Room>,
+    /// `filled`: what the person is told when the study used all its room, for whoever runs it.
+    pub filled: Arc<Mutex<Option<String>>>,
+}
+
+/// A run's room in the guide: how long it was, what may be added, and the name of the run's intensity.
+pub type Room = (i32, i32, String);
+
+impl Study {
+    fn fill(&self, words: String) {
+        *self.filled.lock().unwrap_or_else(PoisonError::into_inner) = Some(words);
+    }
+}
+
+/// Claude at the person's desk (`OperatorRun`).
+#[derive(Clone)]
+pub struct Operator {
+    /// Whether this is the one call it was made for; one a tool makes inside it takes the ordinary path.
+    pub own: bool,
+    /// What its numbers are proved against.
+    pub turns: Vec<ChatTurn>,
+    /// What it is held to.
+    pub law: std::rc::Rc<dyn Law>,
+}
+
+/// In whose name a tool is called: Kotlin's coroutine context. None of them is the conversation on the panel.
+#[derive(Clone, Default)]
+pub struct Caller {
+    /// An agent of a crew, or the crew a study runs for.
+    pub agent: Option<Agent>,
+    /// A step of a course study.
+    pub study: Option<Study>,
+    /// Claude at the desk.
+    pub operator: Option<Operator>,
+}
+
+/// The conversation on the panel, as the tools read it and what they tell it (`AiState`).
+#[derive(Debug, Default)]
+pub struct Talk {
+    /// It, as it stands.
+    pub session: Option<AiSession>,
+    /// The connection its run began on.
+    pub run_connection: Option<AiConnection>,
+    /// Whether its model runs its own loop, so that what a tool did is told to the chat here.
+    pub own_loop: bool,
+    /// Whether agents run here: on a desk, never on a phone or a tablet.
+    pub desk: bool,
+    /// What the tool that runs is doing, in words.
+    pub working: Option<String>,
+    /// The tool that runs.
+    pub tool: Option<String>,
+    /// Whether something was found just now, which lights up the face.
+    pub found: bool,
+    /// What the tools did, for a model that runs its own loop.
+    pub activity: Vec<Activity>,
+    /// `compactNow`: that the start is to be summed up once the answer is done, and what the summary must keep.
+    pub compact: Option<Option<String>>,
+    /// `renamedTo`: a new name the conversation has not been told of yet.
+    pub renamed: Option<String>,
+    /// `guideStart`: a Fine Tuning run's room in the guide.
+    pub guide_start: Option<Room>,
+    /// `guideFilled`: what the person is told at the run's end when it used all of it.
+    pub guide_filled: Option<String>,
+    /// `lastReport`: the report the session filed, for its PDF.
+    pub report: Option<neue_core::ai::report::session_report::SessionReport>,
+    /// `todos`: the plan the person watches.
+    pub todos: Vec<String>,
+    /// `express`: a face Ai chose to show, by its name, and for how many seconds.
+    pub face: Option<(String, i32)>,
+    /// `served`: the connection that answered last, by its id, and the model its provider said it was.
+    pub served: Option<(String, String)>,
+    /// On a phone or a tablet, the decks whose guide book the desk writes now, as the desk's feed says
+    /// (`swarmWritesOnDesk`).
+    pub desk_writes: Vec<String>,
+}
+
+impl Talk {
+    /// `guideRoom()`: a Fine Tuning run's room in the guide; none in any other conversation.
+    fn room(&self) -> Option<Room> {
+        let tunes = |s: &AiSession| neue_core::ai::chat::DECK_MODES.contains(&s.mode.as_str());
+        self.guide_start.clone().filter(|_| self.session.as_ref().is_some_and(tunes))
+    }
+}
+
+/// A group's call: the app, the conversation and who asks.
+pub struct Desk<'a> {
+    /// The app.
+    pub app: &'a mut App,
+    /// The conversation.
+    pub talk: &'a mut Talk,
+    /// Who asks.
+    pub caller: &'a Caller,
+    /// Where `reader_guide` leaves what it wrote, for the review; none for a call that is not reviewed.
+    pub book: Option<&'a mut BookWrite>,
+}
+
+impl Desk<'_> {
+    /// `ai.prefs`.
+    pub fn prefs(&self) -> &AiPrefs {
+        &self.app.settings().ai
+    }
+
+    /// `ai.name`: what the assistant is called now.
+    pub fn name(&self) -> String {
+        name(self.app)
+    }
+
+    /// The mode of the conversation, when there is one.
+    pub fn mode(&self) -> Option<&str> {
+        self.talk.session.as_ref().map(|s| s.mode.as_str())
+    }
+
+    /// The turns that prove a number in what is written now: a study's step's, else an agent's, else those Claude at the desk
+    /// ran, else the conversation's (`ownProofTurns`).
+    pub fn proof(&self) -> &[ChatTurn] {
+        let caller = self.caller;
+        if let Some(study) = &caller.study {
+            return &study.turns;
+        }
+        self.ran()
+    }
+
+    /// [`Desk::proof`], whatever a study is about: the turns of whoever writes the guide book.
+    pub fn ran(&self) -> &[ChatTurn] {
+        let caller = self.caller;
+        if let Some(agent) = &caller.agent {
+            return &agent.turns;
+        }
+        if let Some(operator) = &caller.operator {
+            return &operator.turns;
+        }
+        self.talk.session.as_ref().map_or(&[], |s| &s.turns)
+    }
+
+    /// `OperatorDeckLaw.operating()`: what Claude at the desk is held to, when it is Claude who asks.
+    pub fn law(&self) -> Option<std::rc::Rc<dyn Law>> {
+        self.caller.operator.as_ref().map(|o| o.law.clone())
+    }
+}
+
+pub(crate) fn name(app: &App) -> String {
+    let prefs = &app.settings().ai;
+    if prefs.persona == "chessy" { CHESSY.to_string() } else { prefs.name.clone() }
+}
+
+/// A call on its way to the window.
+struct Sent {
+    call: ToolUse,
+    caller: Box<dyn FnOnce() -> Caller + Send>,
+    to: To,
+    gone: Arc<AtomicBool>,
+}
+
+/// Where a call's answer goes. Let go of unanswered, whoever waits is told that nothing will come.
+struct To(Sender<Option<ToolResult>>);
+
+impl Drop for To {
+    fn drop(&mut self) {
+        let _ = self.0.send(None);
+    }
+}
+
+/// The way from a run's thread to the window: cloned into it, and asked with a call.
+#[derive(Clone, Default)]
+pub struct Calls {
+    sent: Arc<Mutex<VecDeque<Sent>>>,
+    waker: Waker,
+}
+
+impl std::fmt::Debug for Calls {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Calls").finish_non_exhaustive()
+    }
+}
+
+/// The wait for a call's answer. Let go of, it withdraws the call.
+pub struct Waiting {
+    from: Receiver<Option<ToolResult>>,
+    ends: Sender<Option<ToolResult>>,
+    gone: Arc<AtomicBool>,
+    waker: Waker,
+}
+
+/// What ends a wait, from any thread.
+pub type Ends = Box<dyn FnOnce() + Send>;
+
+impl Waiting {
+    /// The answer, however long it takes; none when the wait was ended, or nobody will answer.
+    pub fn wait(&self) -> Option<ToolResult> {
+        self.from.recv().ok().flatten()
+    }
+
+    /// The answer, if it is here.
+    pub fn now(&self) -> Option<ToolResult> {
+        self.from.try_recv().ok().flatten()
+    }
+
+    /// What ends the wait: for whatever stops the run.
+    pub fn ends(&self) -> Ends {
+        let ends = self.ends.clone();
+        Box::new(move || {
+            let _ = ends.send(None);
+        })
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.gone.store(true, Ordering::Release);
+        self.waker.wake();
+    }
+}
+
+impl Calls {
+    /// `call` handed to the window, in the name of whom `caller` makes there.
+    pub fn ask(&self, call: ToolUse, caller: impl FnOnce() -> Caller + Send + 'static) -> Waiting {
+        let (to, from) = channel();
+        let gone = Arc::new(AtomicBool::new(false));
+        let sent = Sent { call, caller: Box::new(caller), to: To(to.clone()), gone: gone.clone() };
+        self.sent.lock().unwrap_or_else(PoisonError::into_inner).push_back(sent);
+        self.waker.wake();
+        Waiting { from, ends: to, gone, waker: self.waker.clone() }
+    }
+
+    fn take(&self) -> Option<Sent> {
+        self.sent.lock().unwrap_or_else(PoisonError::into_inner).pop_front()
+    }
+}
+
+/// How a call goes on once the person has said.
+type OnceSaid = Box<dyn FnOnce(&mut Host, &mut App, &mut policy::Judged, Said) -> Step>;
+
+/// The tools as a run calls them (`ToolRunner`), on the run's own thread: each call waits for the window, and no longer than
+/// the run.
+pub struct Runner {
+    /// The way to the window.
+    pub calls: Calls,
+    /// In whose name.
+    pub caller: Arc<dyn Fn() -> Caller + Send + Sync>,
+    /// Has a wait ended when the run is stopped, for as long as what it gives back is kept (`Stop::also`).
+    pub until: Box<dyn Fn(Ends) -> Box<dyn std::any::Any> + Send>,
+}
+
+impl ToolRunner for Runner {
+    fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown> {
+        let caller = self.caller.clone();
+        let waiting = self.calls.ask(call.clone(), move || caller());
+        let kept = (self.until)(waiting.ends());
+        let answer = waiting.wait();
+        drop(kept);
+        answer.ok_or_else(|| Thrown { message: Some("it was stopped".into()), kind: "CancellationException".into() })
+    }
+}
+
+/// Where a call has come to.
+enum Stage {
+    /// It waits for something.
+    Waits(Waits<Step>),
+    /// It waits on the person.
+    Asks(u64, OnceSaid),
+}
+
+/// What is next for a call.
+enum Step {
+    /// The policy goes on, from here.
+    Judge(policy::At),
+    /// A group's reply.
+    Replied(Reply),
+    /// It is answered.
+    Over(Answer),
+}
+
+/// A call that is not answered yet.
+struct Running {
+    judged: policy::Judged,
+    stage: Stage,
+    to: To,
+    gone: Arc<AtomicBool>,
+}
+
+/// `AiHost`: every tool answered, held by the app.
+pub struct Host {
+    /// The conversation on the panel.
+    pub talk: Talk,
+    /// The crews.
+    pub crews: Box<dyn Crews>,
+    groups: Vec<Box<dyn Group>>,
+    calls: Calls,
+    running: Vec<Running>,
+    /// What the person is asked, the oldest first; one at a time.
+    asked: VecDeque<(u64, Asked)>,
+    asks: u64,
+}
+
+impl Held for Host {
+    fn make(app: &App) -> Self {
+        let mut host = Host::new(vec![
+            Box::new(decks::Decks),
+            Box::new(edits::Edits),
+            Box::new(settings::Settings),
+            Box::new(webs::WebTools),
+            Box::new(memory::Memory),
+            Box::new(guide::Guide),
+            Box::new(numbers::Numbers),
+            Box::<rulings::Outside>::default(),
+            Box::new(banlist::Banlist),
+            Box::<meta::Meta>::default(),
+            Box::new(prep::PrepTools),
+            Box::new(predict::Predict),
+            Box::new(shootout::ShootoutTools),
+            Box::new(duel::DuelTools),
+            Box::new(learn::Learn),
+            Box::new(brains::Brains),
+            Box::new(courses::Courses),
+            Box::new(world::WorldTools),
+            Box::new(seminars::Seminars),
+            Box::new(usage::Usage),
+            Box::new(roles::Roles),
+        ]);
+        host.calls.waker = app.waker.clone();
+        host.talk.desk = !app.builder.form.touch();
+        host
+    }
+}
+
+impl Host {
+    /// A host of these groups, tried in turn.
+    pub fn new(groups: Vec<Box<dyn Group>>) -> Self {
+        Host {
+            talk: Talk::default(),
+            crews: Box::new(NoCrews),
+            groups,
+            calls: Calls::default(),
+            running: Vec::new(),
+            asked: VecDeque::new(),
+            asks: 0,
+        }
+    }
+
+    /// One more group, tried before the others, so that it may stand in for one of theirs: what runs a model is given by
+    /// whoever has it.
+    pub fn join(&mut self, group: Box<dyn Group>) {
+        self.groups.insert(0, group);
+    }
+
+    /// Whether a group answers the tool called `name`: asked with nothing in it, on an app nobody uses.
+    pub fn knows(&mut self, app: &mut App, name: &str) -> bool {
+        let mut desk = Desk { app, talk: &mut self.talk, caller: &Caller::default(), book: None };
+        self.groups.iter_mut().any(|group| group.answer(&mut desk, name, &Object::default()).is_some())
+    }
+
+    /// What a run's thread asks with.
+    pub fn calls(&self) -> Calls {
+        self.calls.clone()
+    }
+
+    /// The tools there are here ([`offered`]).
+    pub fn tools(&self, app: &App) -> Vec<&'static neue_core::ai::tool_spec::ToolSpec> {
+        offered(app, &self.talk)
+    }
+
+    /// What the person is asked now, and by what it is answered.
+    pub fn asking(&self) -> Option<(u64, &Asked)> {
+        self.asked.front().map(|(id, asked)| (*id, asked))
+    }
+
+    /// The person's answer to the ask called `id`; to one that is gone, nothing.
+    pub fn say(&mut self, app: &mut App, id: u64, said: Said) {
+        let Some(at) = self.running.iter().position(|r| matches!(&r.stage, Stage::Asks(ask, _) if *ask == id)) else {
+            return;
+        };
+        self.asked.retain(|(ask, _)| *ask != id);
+        let mut run = self.running.remove(at);
+        let Stage::Asks(_, then) = run.stage else { return };
+        let step = guarded(app, |app| then(self, app, &mut run.judged, said));
+        self.on(app, run.judged, step, run.to, run.gone);
+    }
+
+    /// What was asked for since, begun, and what waits asked after. Whether anything came of it.
+    fn hear(&mut self, app: &mut App) -> bool {
+        let mut any = self.withdraw();
+        let mut at = 0;
+        while at < self.running.len() {
+            let Stage::Waits(waits) = &mut self.running[at].stage else {
+                at += 1;
+                continue;
+            };
+            let Some(ready) = polled(app, waits) else {
+                at += 1;
+                continue;
+            };
+            let run = self.running.remove(at);
+            self.on(app, run.judged, ready, run.to, run.gone);
+            any = true;
+        }
+        // One at a time while the window owes a page or an action: the next call reads what this one did.
+        while !app.owes() {
+            let Some(sent) = self.calls.take() else { break };
+            if sent.gone.load(Ordering::Acquire) {
+                continue;
+            }
+            self.begin(app, sent.call, (sent.caller)(), sent.to, sent.gone);
+            any = true;
+        }
+        any
+    }
+
+    /// The calls nobody waits for any more, let go of with what they asked.
+    fn withdraw(&mut self) -> bool {
+        let gone = |r: &Running| r.gone.load(Ordering::Acquire);
+        let (away, here): (Vec<_>, Vec<_>) = std::mem::take(&mut self.running).into_iter().partition(gone);
+        self.running = here;
+        for run in &away {
+            if let Stage::Asks(id, _) = &run.stage {
+                self.asked.retain(|(ask, _)| ask != id);
+            }
+            if run.judged.shown {
+                self.talk.working = None;
+                self.talk.tool = None;
+            }
+        }
+        !away.is_empty()
+    }
+
+    fn begin(&mut self, app: &mut App, call: ToolUse, caller: Caller, to: To, gone: Arc<AtomicBool>) {
+        let judged = policy::Judged::new(call, caller);
+        self.on(app, judged, Step::Judge(policy::At::Start), to, gone);
+    }
+
+    /// A call carried on until it waits or is answered.
+    fn on(&mut self, app: &mut App, mut judged: policy::Judged, mut step: Step, to: To, gone: Arc<AtomicBool>) {
+        loop {
+            step = match step {
+                Step::Judge(at) => match self.judge(app, &mut judged, at) {
+                    policy::Next::Step(step) => step,
+                    policy::Next::Wait(waits) => match wait(app, waits) {
+                        Ok(step) => step,
+                        Err(waits) => {
+                            self.running.push(Running { judged, stage: Stage::Waits(waits), to, gone });
+                            return;
+                        }
+                    },
+                    policy::Next::Ask(asked) => {
+                        let id = self.ask(app, asked);
+                        let then = Box::new(|_: &mut Host, _: &mut App, _: &mut policy::Judged, said| {
+                            if said == Said::Confirmed(true) {
+                                Step::Judge(policy::At::Allowed)
+                            } else {
+                                Step::Over(Answer::fail(neue_core::ai::tool_tiers::DENIED))
+                            }
+                        });
+                        self.running.push(Running { judged, stage: Stage::Asks(id, then), to, gone });
+                        return;
+                    }
+                },
+                Step::Replied(Reply::Done(answer)) => Step::Over(answer),
+                Step::Replied(Reply::Threw(why)) => {
+                    Step::Over(Answer::fail(format!("{} failed: {why}", judged.call.name)))
+                }
+                Step::Replied(Reply::Asks(asked, then)) => {
+                    let id = self.ask(app, asked);
+                    let then = Box::new(|host: &mut Host, app: &mut App, judged: &mut policy::Judged, said| {
+                        let mut desk = Desk { app, talk: &mut host.talk, caller: &judged.caller, book: None };
+                        Step::Replied(then(&mut desk, said))
+                    });
+                    self.running.push(Running { judged, stage: Stage::Asks(id, then), to, gone });
+                    return;
+                }
+                Step::Replied(Reply::Waits(mut waits)) => {
+                    match wait(app, Box::new(move |app: &mut App| waits(app).map(Step::Replied))) {
+                        Ok(step) => step,
+                        Err(waits) => {
+                            self.running.push(Running { judged, stage: Stage::Waits(waits), to, gone });
+                            return;
+                        }
+                    }
+                }
+                Step::Over(answer) => {
+                    self.finish(app, &judged, &answer);
+                    let Answer { content, summary, is_error, pictures } = answer;
+                    let mut result = ToolResult::new(&judged.call.id, &judged.call.name, &content);
+                    (result.summary, result.is_error, result.pictures) = (summary, is_error, pictures);
+                    let _ = to.0.send(Some(result));
+                    return;
+                }
+            };
+        }
+    }
+
+    /// The person asked, after whatever they are asked now (`AiState.ask`); the panel comes out for it.
+    fn ask(&mut self, app: &mut App, asked: Asked) -> u64 {
+        // At the duel table a question stands in the log's foot, not beside the page.
+        let at_table = matches!(asked, Asked::Question { .. })
+            && self.talk.session.as_ref().is_some_and(|s| s.mode == neue_core::ai::chat::MODE_DUEL)
+            && app.page() == crate::shell::PageId::Duel;
+        if !at_table && !app.settings().ai.panel_open {
+            app.update_settings(|s| s.ai.panel_open = true);
+        }
+        self.asks += 1;
+        self.asked.push_back((self.asks, asked));
+        self.asks
+    }
+
+    /// Every group in turn; none of them answering, that it is not here yet.
+    fn dispatched(&mut self, app: &mut App, judged: &mut policy::Judged) -> Step {
+        let (groups, talk) = (&mut self.groups, &mut self.talk);
+        let (name, input) = (judged.call.name.as_str(), &judged.input);
+        guarded(app, |app| {
+            let mut desk = Desk { app, talk, caller: &judged.caller, book: judged.book.as_mut() };
+            let reply = groups.iter_mut().find_map(|group| group.answer(&mut desk, name, input));
+            Step::Replied(
+                reply.unwrap_or_else(|| {
+                    Reply::Done(Answer::fail(format!("{name} is not in this version of the app yet.")))
+                }),
+            )
+        })
+    }
+}
+
+/// `AiState.tools`: the tools there are here: a phone or tablet has no crews, and a word to Claude is offered only while Claude at
+/// the desk is on.
+fn offered(app: &App, talk: &Talk) -> Vec<&'static neue_core::ai::tool_spec::ToolSpec> {
+    let crew = neue_core::ai::crew_tools::names();
+    let schedule = neue_core::ai::schedule_tools::names();
+    let claude = neue_core::ai::claude_tools::names();
+    let listens = talk.desk && app.settings().operator.on;
+    ai_tools::offered(PHASE)
+        .into_iter()
+        .filter(|t| talk.desk || !(crew.contains(&t.name) || schedule.contains(&t.name)))
+        .filter(|t| listens || !claude.contains(&t.name))
+        .collect()
+}
+
+/// What is waited for, asked after once: what is ready already is not waited for.
+fn wait(app: &mut App, mut waits: Waits<Step>) -> Result<Step, Waits<Step>> {
+    polled(app, &mut waits).ok_or(waits)
+}
+
+/// What is waited for, if it is ready.
+fn polled(app: &mut App, waits: &mut Waits<Step>) -> Option<Step> {
+    let mut ready = true;
+    let step = guarded(app, |app| match waits(app) {
+        Poll::Ready(step) => step,
+        Poll::Pending => {
+            ready = false;
+            Step::Over(Answer::default())
+        }
+    });
+    ready.then_some(step)
+}
+
+/// `does`, and what it said if it broke down instead: a tool that fails is an answer, never the end of the app.
+fn guarded(app: &mut App, does: impl FnOnce(&mut App) -> Step) -> Step {
+    match catch_unwind(AssertUnwindSafe(|| does(app))) {
+        Ok(step) => step,
+        Err(why) => {
+            app.mend();
+            let words = why.downcast_ref::<&str>().map(ToString::to_string);
+            let words = words.or_else(|| why.downcast_ref::<String>().cloned());
+            Step::Replied(Reply::Threw(words.unwrap_or_else(|| "it ended without a word".into())))
+        }
+    }
+}
+
+/// The window's tick: what the runs asked for since, answered. Whether anything came of it.
+pub(crate) fn hear(app: &mut App) -> bool {
+    if app.held::<Host>().is_none() {
+        return false;
+    }
+    app.with(|host: &mut Host, app| host.hear(app))
+}
+
+/// `ToolArgs.string(i, key)!!`: a field the call cannot do without. That it is there was asked before; one of another shape is
+/// what Kotlin breaks down on, in its words.
+pub(crate) fn must<'a>(i: &'a Object, key: &str) -> Result<&'a str, String> {
+    neue_core::ai::tool_spec::string(i, key).ok_or_else(|| "NullPointerException".to_string())
+}
+
+/// `String.take(n)`: the first `n` UTF-16 units.
+pub(crate) fn units(text: &str, n: usize) -> String {
+    if text.len() <= n {
+        return text.to_string();
+    }
+    let units: Vec<u16> = text.encode_utf16().take(n).collect();
+    String::from_utf16_lossy(&units)
+}

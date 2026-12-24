@@ -3,6 +3,7 @@
 use super::Mutant;
 
 const LISTS: &str = "crates/neue-core/src/remote/tournament_decks.rs";
+const PLAYERS: &str = "crates/neue-core/src/remote/player_pages.rs";
 const BUILDER: &str = "crates/neue-core/src/ai/meta/field_builder.rs";
 const LEGAL: &str = "crates/neue-core/src/ai/meta/field_legality.rs";
 const SHARES: &str = "crates/neue-core/src/ai/meta/field_shares.rs";
@@ -12,6 +13,90 @@ const DATES: &str = "crates/neue-core/src/prep/dates.rs";
 
 /// The wrong ports.
 pub const MUTANTS: &[Mutant] = &[
+    Mutant {
+        lane: "player-pages",
+        file: PLAYERS,
+        from: "landed.contains(\"/not-found\")\n        || HEADING",
+        to: "HEADING",
+        what: "a page that was sent on to Not Found read as one that says something",
+    },
+    Mutant {
+        lane: "player-pages",
+        file: PLAYERS,
+        from: "if career.results.is_empty() && (rows || !html.contains(\"tournament_table_header\"))",
+        to: "if career.results.is_empty() && rows",
+        what: "a page with no table read as a player with no results",
+    },
+    Mutant {
+        lane: "player-pages",
+        file: PLAYERS,
+        from: "None if !html.contains(\"var maindeckjs\") => Err(Unread::Layout(\"deck\")),\n        ",
+        to: "",
+        what: "a deck page of a new design read as no deck",
+    },
+    Mutant {
+        lane: "player-pages",
+        file: PLAYERS,
+        from: "named.filter(|c| !kotlin::contains_ignore_case(c, \"unknown\"))",
+        to: "named",
+        what: "an unknown country a country",
+    },
+    Mutant {
+        lane: "player-pages",
+        file: PLAYERS,
+        from: "position(|u| kotlin::is_letter_or_digit(*u)).unwrap_or(units.len())",
+        to: "position(|u| kotlin::is_letter_or_digit(*u)).unwrap_or(0)",
+        what: "a name of no letters kept as it is",
+    },
+    Mutant {
+        lane: "player-pages",
+        file: PLAYERS,
+        from: "!kotlin::is_blank(&name) && !archetypes.contains(&name)",
+        to: "!kotlin::is_blank(&name)",
+        what: "an archetype named twice",
+    },
+    Mutant {
+        lane: "player-pages",
+        file: PLAYERS,
+        from: "split_once(\" \\u{2013} \")",
+        to: "split_once(\"\\u{2013}\")",
+        what: "an event cut at a dash with no spaces",
+    },
+    Mutant {
+        lane: "player-pages",
+        file: PLAYERS,
+        from: "kotlin::contains_ignore_case(&category, \"genesys\")",
+        to: "category.contains(\"genesys\")",
+        what: "Genesys written with a capital read as the TCG",
+    },
+    Mutant {
+        lane: "player-pages",
+        file: PLAYERS,
+        from: "u16::from_str_radix(hex, 16).ok()",
+        to: "u16::from_str_radix(hex, 10).ok()",
+        what: "a letter of a script by its decimal number",
+    },
+    Mutant {
+        lane: "player-pages",
+        file: PLAYERS,
+        from: "all(|w| name.contains(w))",
+        to: "any(|w| name.contains(w))",
+        what: "a name found by one of its words",
+    },
+    Mutant {
+        lane: "player-pages",
+        file: PLAYERS,
+        from: "kotlin::lowercase(s).chars().map(bare)",
+        to: "s.chars().map(bare)",
+        what: "a name held to its capitals",
+    },
+    Mutant {
+        lane: "player-pages",
+        file: PLAYERS,
+        from: "b\"-_.~\".contains(&b)",
+        to: "b\"-_.\".contains(&b)",
+        what: "a tilde escaped",
+    },
     Mutant {
         lane: "field-lists",
         file: LISTS,

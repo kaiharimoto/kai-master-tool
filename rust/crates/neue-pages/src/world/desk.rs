@@ -384,6 +384,11 @@ impl WorldDesk {
         true
     }
 
+    /// Whether a window of Ai's is still on its way.
+    pub(crate) fn on_its_way(&self) -> bool {
+        self.arriving.is_some()
+    }
+
     /// `aiMadeApp(slug, name, made)`.
     pub fn ai_made_app(&mut self, slug: &str, name: &str, made: bool) {
         self.refresh_apps();
@@ -466,6 +471,11 @@ impl Worlds {
     /// open yet waits for its avatar to get to the icon, when that is on show, and then opens: cause, and then effect.
     pub fn arrive(&mut self, app: &mut App, to: BuiltInApp, does: &AiDoes) {
         self.arrive_in(app, &to.app(), does, true);
+    }
+
+    /// The same, in an app that Ai made.
+    pub(crate) fn arrive_at(&mut self, app: &mut App, to: &AppRef, does: &AiDoes) {
+        self.arrive_in(app, to, does, true);
     }
 
     /// `arriveNow(ref, does)`: the same, with no wait.

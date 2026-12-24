@@ -35,6 +35,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("motion/desk_lean.rs", "LeanField"),
     ("settings/card_lists.rs", "card_lists"),
     // R6.7b, reaching a model and the web.
+    ("remote/player_pages.rs", "player_pages"),
     ("ai/web/redirect.rs", "redirect"),
     ("ai/wire/fallback_blocks.rs", "fallback_blocks"),
     ("ai/wire/anthropic.rs", "anthropic"),
@@ -1480,6 +1481,8 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R6.7c, Ai's tools.
+    ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",
