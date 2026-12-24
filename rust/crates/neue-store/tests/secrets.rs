@@ -34,6 +34,9 @@ fn a_key_is_kept_and_taken_away() {
         secrets.put("a", "one \"two\"\n\u{e9}").expect("kept");
         secrets.put("b", "three").expect("kept");
         secrets.put("a", "four").expect("kept again");
+        assert_eq!(secrets.put_if("a", "five", |kept| kept == Some("one")), Ok(false));
+        assert_eq!(secrets.put_if("c", "six", |kept| kept.is_some()), Ok(false));
+        assert_eq!(secrets.put_if("b", "three", |kept| kept == Some("three")), Ok(true));
         let again = made();
         assert_eq!((again.get("a").as_deref(), again.get("b").as_deref()), (Some("four"), Some("three")));
         let mut values = again.values();

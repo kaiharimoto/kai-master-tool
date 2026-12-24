@@ -25,6 +25,9 @@ page tests; the rules under it had their lanes already (`sync-cloud`, `sync-engi
 - The pack a guide names is read from the very bytes that were agreed. A guide written again during the sync waits for the next one.
 - A guide whose artwork is not on this device is not published, and it is said why. Kotlin says the same after "The site could not
   be reached".
+- After the reviews: the way back answers only the sign-in that asked (any other `state` is a 404 and it waits on); a key is
+  looked at and written in one turn (`Secrets::put_if`); a sign-in sets only what it found, on the settings as they are when it
+  ends; and one whose account has no name is refused, since an account with no name could not be told from another.
 - The remote's page open makes the pace ten seconds at once, not from the next look on.
 
 **For whoever joins R7.7b (Present)**

@@ -53,6 +53,8 @@ struct Kept {
     /// Drive's: how often a new token was asked for, and whether the old ones are let go of.
     tokens: u32,
     signed_out: bool,
+    /// It does not say whose account it is.
+    nameless: bool,
     /// What happens while a token is asked for.
     meanwhile: Option<Box<dyn FnOnce() + Send>>,
 }
@@ -116,7 +118,8 @@ impl Http for Google {
         }
         let url = request.url.strip_prefix("https://www.googleapis.com").ok_or(Unreached)?;
         if url.contains("/about?") {
-            return say(200, r#"{"user":{"emailAddress":"rowan@example.com"}}"#.into());
+            let whose = if kept.nameless { "{}" } else { r#"{"user":{"emailAddress":"rowan@example.com"}}"# };
+            return say(200, whose.into());
         }
         let sum = |bytes: &[u8]| neue_core::sync::sha256::hex(bytes)[..32].to_string();
         match request.method {
@@ -219,7 +222,7 @@ impl Ways for Test {
             .expect("a list")
             .push(waiting.map_or("let go".into(), |(title, line)| format!("{title}. {line}")));
     }
-    fn come_back(&self, page: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
+    fn come_back(&self, page: &str, _state: &str, stopped: &dyn Fn() -> bool) -> Result<String, SyncError> {
         self.said.lock().expect("a list").push(page.to_string());
         let until = Instant::now() + Duration::from_secs(20);
         while Instant::now() < until && !stopped() {
@@ -559,6 +562,12 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     let theirs = phone.app().folder.clone().expect("a folder");
     theirs.create_dir("secrets").and_then(|()| theirs.write("secrets/credentials.json", &kept)).expect("kept");
     phone.app().update_settings(|settings| settings.sync.service = "gdrive".into());
+    // One account's token opens no other's place.
+    phone.reached(true);
+    sync::sync_now(phone.app());
+    phone.rest();
+    assert_eq!(phone.status(), "Sign in to Google Drive in Settings \u{203a} Sync.");
+    phone.app().update_settings(|settings| settings.sync.account = "rowan@example.com".into());
     phone.reached(true);
     phone.window.keep("d2", "From the phone", &[1], None);
     sync::sync_now(phone.app());
@@ -602,6 +611,26 @@ fn a_phone_is_kept_awake_while_its_browser_is_out_and_led_back() {
     let said = phone.said.lock().expect("a list").clone();
     assert!(said[1].contains("<a href=\"made-up://back\">Back to Neue Master Tool</a>"), "{}", said[1]);
     assert_eq!((said.len(), &*said[2]), (3, "let go"));
+}
+
+#[test]
+fn what_is_set_while_the_browser_is_out_stays_set_and_an_account_with_no_name_is_none() {
+    let made = Made::default();
+    let mut desk = Device::new("Desk", &made);
+    desk.reached(true);
+    let answered = |desk: &mut Device| {
+        sync::sign_in(desk.app());
+        desk.app().update_settings(|s| (s.sync.device_name, s.sync.auto) = ("Upstairs".into(), false));
+        *desk.back.lock().expect("its answer") = Some(format!("state={}&code=c", "r".repeat(24)));
+        desk.rest();
+        let sync = desk.app().settings().sync.clone();
+        (sync.service, sync.account, sync.device_name, sync.auto)
+    };
+    made.0.lock().expect("kept").nameless = true;
+    assert_eq!(answered(&mut desk), (sync::OFF.into(), String::new(), "Upstairs".into(), false));
+    assert_eq!(desk.status(), "Google did not say whose account this is. Sign in again.");
+    made.0.lock().expect("kept").nameless = false;
+    assert_eq!(answered(&mut desk), ("gdrive".into(), "rowan@example.com".into(), "Upstairs".into(), false));
 }
 
 #[test]
@@ -738,7 +767,8 @@ fn a_guides_own_artwork_goes_beside_it_by_its_hash_alone() {
     says(&mut desk, " Guide artwork this session \u{b7} 1 sent \u{b7} 0 received.");
     // Another file under its name is not taken for it, and the words come all the same.
     let good = std::fs::read(&blob).expect("read");
-    std::fs::write(&blob, b"another").expect("changed");
+    let other = guide_art::install(&here, b"<p>Another cover</p>", "cover.html").expect("taken");
+    std::fs::write(&blob, guide_art::export(&here, &other).expect("a whole pack")).expect("changed");
     phone.folder(folder.path());
     assert!(there.read("ai/guides/d1.book.json").is_ok() && !guide_art::installed(&there, &id));
     says(&mut phone, " Guide artwork pending. Sync the device with the original, then try again.");
@@ -760,7 +790,12 @@ fn a_guides_own_artwork_goes_beside_it_by_its_hash_alone() {
     write("d3", "../../elsewhere");
     books(&mut desk);
     says(&mut desk, " Guide artwork pending. Sync the device with the original, then try again.");
-    assert_eq!(here.list(guide_art::DIR).expect("the folder"), [format!("{id}.zip")]);
+    let mut packs = [format!("{id}.zip"), format!("{other}.zip")];
+    packs.sort();
+    let mut kept = here.list(guide_art::DIR).expect("the folder");
+    kept.sort();
+    assert_eq!(kept, packs);
+    assert_eq!(there.list(guide_art::DIR).expect("the folder"), [format!("{id}.zip")], "never the other");
 }
 
 #[test]

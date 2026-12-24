@@ -1030,7 +1030,7 @@ impl Ways for ToFolder {
     fn drive(&self) -> Option<Drive> {
         None
     }
-    fn come_back(&self, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
+    fn come_back(&self, _: &str, _: &str, _: &dyn Fn() -> bool) -> Result<String, SyncError> {
         Err(SyncError::said("Nobody comes back."))
     }
     fn random(&self, length: usize) -> Result<String, SyncError> {

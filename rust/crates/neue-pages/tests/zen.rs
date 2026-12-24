@@ -270,6 +270,27 @@ fn a_box_picks_cards_out_and_they_move_as_one() {
 }
 
 #[test]
+fn a_button_held_as_zen_goes_deep_is_let_go_of_with_the_rest() {
+    let mut hands = full_screen();
+    // On no card, which a hold would open.
+    let from = (30.0, 1_050.0);
+    press(&mut hands, from, false);
+    key(&mut hands, "z");
+    hands.wait(3_000);
+    assert_eq!(hands.app.zen.phase(), ZenPhase::Deep);
+    release(&mut hands, from);
+    key(&mut hands, "escape");
+    hands.wait(3_000);
+    // The other button is heard again: it takes a card out of the deck.
+    let count = hands.app.builder.deck.main.len();
+    let at = card(&hands, 0);
+    mouse(&mut hands, at);
+    hands.dispatch(Input::Pressed(at.0, at.1, Button::Secondary, false));
+    hands.dispatch(Input::Released(at.0, at.1, Button::Secondary));
+    assert_eq!(hands.app.builder.deck.main.len(), count - 1, "{:?}", hands.app.desk.viewing);
+}
+
+#[test]
 fn a_window_that_is_left_holds_nothing() {
     let mut hands = deep();
     let from = card(&hands, 0);
