@@ -130,7 +130,8 @@ pub fn put(talk: &Value, app: &mut App) {
         streaming: word(talk, "streaming").unwrap_or_default(),
         reasoning: word(talk, "reasoning").unwrap_or_default(),
         activity: steps.collect(),
-        queued: words(talk, "queued"),
+        queued: words(talk, "queued").into_iter().map(|words| (words, Vec::new())).collect(),
+        attached: Vec::new(),
         served: word(talk, "served").zip(on).map(|(served, (id, model))| (id, model, served)),
         asked: question.or(confirm),
         problem: talk

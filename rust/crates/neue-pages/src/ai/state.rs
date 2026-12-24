@@ -90,8 +90,10 @@ pub struct Standing {
     pub reasoning: String,
     /// What it did on its own side.
     pub activity: Vec<Activity>,
-    /// The messages waiting.
-    pub queued: Vec<String>,
+    /// The messages waiting, each with its pictures.
+    pub queued: Vec<(String, Vec<Attached>)>,
+    /// The pictures beside what is written in the box.
+    pub attached: Vec<Attached>,
     /// The connection, its setting and the model that answered.
     pub served: Option<(String, String, String)>,
     /// What it waits on the person for.
@@ -248,14 +250,27 @@ impl AiState {
 
     /// What stands under the conversation put there as it is, for a picture: nothing runs.
     pub fn stand(&mut self, standing: Standing) {
-        let Standing { draft, todos, working, streaming, reasoning, activity, queued, served, asked, problem, notice } =
-            standing;
+        let Standing {
+            draft,
+            todos,
+            working,
+            streaming,
+            reasoning,
+            activity,
+            queued,
+            attached,
+            served,
+            asked,
+            problem,
+            notice,
+        } = standing;
+        self.attached = attached;
         self.draft = Field::new(draft);
         self.todos = todos;
         self.answering = working.as_ref().map(|_| String::new());
         self.live = Live { written: streaming, reasoning, activity, working, ..Live::default() };
-        for words in queued {
-            self.queue.push(&words, Vec::new());
+        for (words, pictures) in queued {
+            self.queue.push(&words, pictures);
         }
         self.served = served;
         self.asks = asked.map(|what| Ask { id: 0, what, picked: Vec::new(), own: Field::default() });

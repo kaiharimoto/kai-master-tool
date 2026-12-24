@@ -9,6 +9,7 @@ use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
+use neue_pages::ai::queue::Attached;
 use neue_pages::ai::run::{Asked, Told};
 use neue_pages::ai::{AiState, Standing};
 use neue_pages::builder::Form;
@@ -294,4 +295,100 @@ fn an_offer_put_off_makes_room_for_what_is_after_it() {
     w.click(&not_now);
     let now = top(&w, "And after?") - top(&w, "Not now: nothing was asked.");
     assert!(now > 0.0 && (now - line).abs() < 24.0, "{line} {now}");
+}
+
+fn pictures(n: usize) -> Vec<Attached> {
+    vec![Attached { file: "p.png".into(), mime: "image/png".into(), size: (1, 1) }; n]
+}
+
+#[test]
+fn what_waits_says_its_pictures_and_when_it_goes() {
+    let (mut w, _) = open(DESK);
+    let queued = vec![
+        ("Look".to_string(), pictures(1)),
+        (" ".to_string(), pictures(1)),
+        (String::new(), pictures(2)),
+        ("And this".to_string(), Vec::new()),
+    ];
+    stand(&mut w, Standing { working: Some("reading".into()), queued, ..Standing::default() });
+    for line in [
+        "Queued \u{b7} sent when it finishes",
+        "Look  \u{b7} a picture  \u{b7} when it finishes",
+        "A picture  \u{b7} when it finishes",
+        "2 pictures  \u{b7} when it finishes",
+        "And this",
+    ] {
+        assert!(w.says(line), "{line}: {:?}", w.said());
+    }
+    // A picture alone is something to send, and to queue.
+    stand(&mut w, Standing::default());
+    assert_eq!(w.why_not("ai:send").as_deref(), Some("Write something first"));
+    stand(&mut w, Standing { attached: pictures(1), ..Standing::default() });
+    assert_eq!(w.why_not("ai:send"), None);
+    stand(&mut w, Standing { attached: pictures(1), working: Some("reading".into()), ..Standing::default() });
+    assert!(w.has("ai:queue"));
+}
+
+#[test]
+fn what_it_did_with_nothing_to_say_of_it_is_called_by_its_tool() {
+    let (mut w, made) = open(DESK);
+    send(&mut w, "Go");
+    let seen =
+        |name: &str, summary: &str| Told::Event(AgentEvent::ToolSeen { name: name.into(), summary: summary.into() });
+    tell(&mut w, &made, [seen("web_search", " "), seen("web_fetch", "Read a page")]);
+    assert!(w.says("web_search") && w.says("Read a page") && !w.says("web_fetch"), "{:?}", w.said());
+}
+
+#[test]
+fn what_opens_says_whether_a_press_shows_or_hides() {
+    let (mut w, _) = open(DESK);
+    let claims = json!([{"claim": "One", "verdict": "OK"}]);
+    let more = json!({"checks": [{"turn": 0, "claims": claims}], "summary": "Before.", "carriedFrom": "b"});
+    put(&mut w, &json!([said("So.")]), &more);
+    let caption = |w: &Window, name: &str| {
+        let all = w.hands.page.presses();
+        all.into_iter().find(|(press, _)| press.name == name).and_then(|(press, _)| press.caption.clone())
+    };
+    let opens = called(&w, "ai:opens:");
+    assert_eq!(opens.len(), 2);
+    for name in opens {
+        assert_eq!(caption(&w, &name).as_deref(), Some("Show"));
+        w.click(&name);
+        assert_eq!(caption(&w, &name).as_deref(), Some("Hide"));
+    }
+}
+
+#[test]
+fn the_step_in_hand_and_what_is_asked_first_stand_out() {
+    let (mut w, _) = open(DESK);
+    show(&mut w, long(1));
+    let todos = ["[x] One", "[>] Two", "[ ] Three"].map(str::to_string).to_vec();
+    let asked = Some(Asked::Confirm { title: "Delete it?".into(), detail: "Tin.".into(), action: "Delete".into() });
+    stand(&mut w, Standing { todos, asked, ..Standing::default() });
+    w.is_set(&[("t", "\u{2192}"), ("tm", "Two"), ("tq", "One"), ("t", "Three"), ("tm", "Delete it?"), ("t", "Tin.")]);
+}
+
+#[test]
+fn a_narrower_panel_measures_its_rows_again() {
+    let (mut w, _) = open(DESK);
+    w.go(neue_pages::shell::PageId::Settings);
+    w.hands.app.update_settings(|s| s.ai.panel_width = 700.0);
+    let words = "A lantern is found by nearly every card of the deck, and so it is the one to hold back when they answer first.";
+    put(&mut w, &json!([asked(words), asked("And after?")]), &json!({}));
+    let (tall, after) = (top(&w, words), top(&w, "And after?"));
+    w.hands.app.update_settings(|s| s.ai.panel_width = 360.0);
+    w.settled();
+    assert!(top(&w, "And after?") - top(&w, words) > after - tall + 15.0);
+    w.hands.app.update_settings(|s| s.ai.panel_width = 700.0);
+    w.settled();
+    assert!((top(&w, "And after?") - after).abs() < 0.01, "and back");
+}
+
+#[test]
+fn a_card_is_found_by_its_name_or_its_number() {
+    let (mut w, _) = open(DESK);
+    put(&mut w, &json!([said("```cards\n1 Made-up Lantern\n1 900000002\n1 900000099\n```")]), &json!({}));
+    let cards = called(&w, "ai:card:");
+    assert_eq!(cards, ["ai:card:900000001", "ai:card:900000002"]);
+    assert!(w.says("900000099"), "one nobody has is its words: {:?}", w.said());
 }
