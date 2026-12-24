@@ -10,12 +10,17 @@ use std::time::{Duration, Instant};
 
 use common::said::*;
 use common::window::Window;
+use neue_core::ai::agent_loop::ToolRunner;
 use neue_core::ai::ai_settings;
 use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::chat::{AiSession, SESSION_JSON, ToolUse};
+use neue_core::ai::code::admission::Admission;
+use neue_core::ai::code::code_critic::{self, Verdict};
+use neue_core::ai::code::code_package::CodePackage;
 use neue_core::ai::crew::agent_role;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::run_profile::{self, RunProfile};
+use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
 use neue_core::ai::proposals::proposals;
 use neue_core::ai::wire::unreachable::Fault;
 use neue_core::cards::banlist_store;
@@ -33,6 +38,7 @@ use neue_pages::prep::Prep;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::tools::crews::{Agent, Before, BookWrite, Crews, NoCrews, Read, Waits, Wrote};
+use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Caller, Host, Law, Operator, Study, apply_proposal, read_by};
 use neue_pages::webs::Webs;
 use neue_pages::world::Worlds;
@@ -277,6 +283,44 @@ fn window(all: &CardIndex, given: &Value, asked: &Arc<Mutex<Vec<String>>>) -> Wi
 fn app_reads(w: &mut Window) -> bool {
     w.settled();
     w.hands.app.held::<Shootouts>().is_some_and(|s| s.stand.is_none() && s.problem.is_none())
+}
+
+/// The models as the exporter has them: no connection is set up, so what the gates let by the critic refuses.
+struct NoModel;
+
+impl Models for NoModel {
+    fn delegate(
+        &self,
+        _: &Asker,
+        _: (&str, usize),
+        _: &mut dyn ToolRunner,
+        _: &Ending,
+    ) -> Option<Result<String, String>> {
+        unreachable!("no scene asks a helper")
+    }
+
+    fn consult(
+        &self,
+        _: &Asker,
+        _: (&str, &[String]),
+        _: &mut i32,
+        _: &mut dyn ToolRunner,
+        _: &Ending,
+    ) -> Option<Result<String, String>> {
+        unreachable!("no scene asks an advisor")
+    }
+
+    fn critic(&self, _: &Asker, _: (&CodePackage, &Admission), _: &Ending) -> Option<Verdict> {
+        Some(Verdict { gate: code_critic::closed("no connection is set up"), model: String::new() })
+    }
+
+    fn question(&self, _: &Asker, _: &Question, _: Takes, _: &Ending) -> Option<Result<(), String>> {
+        unreachable!("no tool asks one")
+    }
+
+    fn watch(&self, _: &Asker, _: &str, _: Option<&str>, _: &Ending) -> Option<Watched> {
+        unreachable!("no scene watches one")
+    }
 }
 
 /// An address without its escapes, as the exporter writes it.
@@ -530,6 +574,12 @@ fn held(name: &str) {
         let given: Value = serde_json::from_str(&if near_it { today(&given) } else { given }).expect("JSON");
         let mut w = window(&index, &given, &web);
         common::studies::given(&mut w);
+        if name == "code" {
+            w.hands.app.with(|host: &mut Host, _| {
+                let calls = host.calls();
+                host.join(Box::new(Helpers::new(Arc::new(NoModel), calls)));
+            });
+        }
         let mut same =
             Same { ids: Vec::new(), today: day(library::now()), near: if near_it { near() } else { Vec::new() } };
         let mut before = state(&mut w);
@@ -690,4 +740,10 @@ fn the_mapper() {
 #[test]
 fn the_world() {
     held("world");
+}
+
+/// `AiCodeTools.kt`: Ai's own packages, let in and run.
+#[test]
+fn ais_own_code() {
+    held("code");
 }

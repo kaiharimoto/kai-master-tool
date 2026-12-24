@@ -160,7 +160,8 @@ fn kept(app: &App, (kind, id, name): &Target) -> Result<MemoryDoc, String> {
 
 // ---- writing it ----------------------------------------------------------------------------------------------------
 
-/// `AiCodeTools.admittedSource`: whether a package's answer may prove a number, its file admitted on this device as it is.
+/// `AiCodeTools.admittedSource`: whether a package's answer may prove a number, its file admitted on this device as it
+/// is, and its number checked a second way.
 pub(super) fn admitted_source(app: &App, deck: &str, content: &str) -> bool {
     let code = evidence::code_of(content);
     let Some((name, rest)) = code.split_once('@') else { return false };
@@ -168,7 +169,7 @@ pub(super) fn admitted_source(app: &App, deck: &str, content: &str) -> bool {
     let Some(version) = kotlin::to_int_or_null(version) else { return false };
     let Some(text) = files::read(app, &code_package::version(deck, name, version)) else { return false };
     let records = code_tools::read_admitted(files::read(app, &code_tools::admitted_path(deck)).as_deref());
-    code_tools::hash(&text).get(..12) == Some(hash) && code_tools::admitted_here(&records, &text).is_some()
+    code_tools::hash(&text).get(..12) == Some(hash) && code_tools::vouches_here(&records, &text)
 }
 
 /// The guide's ledger after a write: each new entry judged against what the conversation computed and what the person said; an
