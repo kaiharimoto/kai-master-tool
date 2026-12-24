@@ -473,6 +473,11 @@ These need odd input, or are only words.
 | B664 | A device on the same network that knocked at the phone remote's door again and again could fill the app's log. It got no further. Since the remote came (desktop 1.2.10). | `neue/remote/RemoteServer.kt` | Mended in 1.3.3 and 1.5.9: it is said once a minute |
 | B705 | A duel of a deck against itself, both seats played on one screen, is logged in Prep as a loss against that deck. Undo is offered. Met by the walk of 24 December. | `docs/usability/whole-walk.md`, on `usability/practice`, 13 | Open in both |
 | B706 | A new opponent's window opens with the keys in no field, and Enter after the name adds nobody. Met by the same walk in Rust; not looked up in Kotlin. | `docs/usability/whole-walk.md`, on `usability/practice`, 14 | Open |
+| B710 | In the Rust app on Linux, *Import* and *Export* do nothing and say nothing where the system has no file chooser of its own. Met by the usability walk. | `neue-app/src/system.rs` | Open in Rust |
+| B711 | In the Rust app on a phone the Gestures page cannot be read: its three columns stay side by side at 390 dp, so what a gesture does is cut to a letter. Kotlin's was not looked at. | `neue-pages/src/shell/help.rs` | Open in Rust |
+| B712 | A friend who joins a table for two again with the code, while still seated at it, is turned away once with "The table closed. Join again with the same code"; the second press works. A friend whose network ended without a goodbye may be kept out until the host notices, which nobody has tried. | `duel/DuelNetTable.kt`; `neue-pages/src/pages/duel/net.rs` (`guest_arrived`) | Open in both |
+| B713 | On a phone, *Read it* at the duel table shows a card's words without letting them scroll, so a long text has no end, and a finger on it slides the verbs behind. | `neue-pages/src/pages/duel/`; Kotlin's was not looked at | Mended in Rust on `usability/practice`, with the redesigns |
+| B714 | Prep says "8-0 or better makes Top 8" of eight rounds, though nothing is better than 8-0. | `core/prep/Policy.kt` (`cutRecord`) | Open in both; mended on Prep's pages in Rust on `usability/practice`, with the redesigns |
 
 ## In tests, CI and tools
 
