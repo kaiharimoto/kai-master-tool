@@ -409,9 +409,27 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             if (policy() == TierPrefs.OFF) return fail(ToolTiers.offWords(spec, ai.prefs, on, i))
             if (!still()) return fail(MOVED_ON)
         }
+        // A dated check that would read the lists again reaches outside for that alone: judged so, and where it may not, or the
+        // person says no, it reads the lists kept here and says so.
+        val kept = banTools.wouldRead(spec.name, i) && !(study != null && studyCrew == null) && run {
+            val outside = ToolTiers.policy(ToolTier.OUTWARD, ai.prefs, on).let { p -> profile?.let { TierCeiling.stricter(p, it.policy(ToolTier.OUTWARD, ai.prefs, on)) } ?: p }
+            when (outside) {
+                TierPrefs.ALLOW -> false
+                TierPrefs.ASK -> {
+                    val (title, detail) = asking(spec, i, setOf(ToolTier.OUTWARD))
+                    val asker = agent ?: studyCrew
+                    if (asker != null) ai.crews.ask(asker, spec.name, title, detail) != null else !ai.ask(Confirm(title, detail, action = spec.name))
+                }
+                else -> true
+            }
+        }
         // Every handler in turn, the deck's and the app's own first: one list, so a new group is one more line (I.5).
         outsideRefusal()?.let { return fail(it) }
         beforeRun?.invoke()
+        return if (kept) withContext(KeptLists) { answered(spec, i, study) } else answered(spec, i, study)
+    }
+
+    private suspend fun answered(spec: ToolSpec, i: JsonObject, study: StudyRun?): Answer {
         for (handler in handlers) handler(spec.name, i, study)?.let { return Answer(it.content, it.summary, it.isError, it.pictures) }
         return fail("${spec.name} is not in this version of the app yet.")
     }

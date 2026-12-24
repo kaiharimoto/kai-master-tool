@@ -10,10 +10,16 @@ import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.cards.BanlistDoc
+import com.kaiharimoto.mastertool.core.cards.LimitationList
 import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.TierCeiling
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.shootout.select.Proposal
 import com.kaiharimoto.mastertool.core.shootout.store.StoredTrial
 import com.kaiharimoto.neue.ai.AnthropicBackend
@@ -240,6 +246,35 @@ class AiPermissionsTest {
         val (moved, _) = h.yes("rename_deck", "name" to "Fourth") { h.builder.newDeck() }
         assertTrue(moved.isError && "Another deck" in moved.content, moved.content)
         assertFalse(h.builder.deckName == "Fourth")
+    }
+
+    @Test
+    fun aDatedCheckReadsTheKeptListsWhereTheOutsideIsNotAllowed() = runBlocking {
+        val h = TestHolders.make(scope)
+        val index = CardIndex.build(listOf(Card(CardId(900_000_001), "Lantern Keeper", "Effect Monster", "effect")))
+        h.builder.adoptIndex(index)
+        h.tool("new_deck", "name" to "Dated", "main" to listOf("3 Lantern Keeper"))
+        // Kept, and long out of date: one that may reach outside would read them again.
+        h.banlists.use(Format.TCG, BanlistDoc(region = Format.TCG, lists = listOf(LimitationList(Format.TCG, "January 2020 Lists (TCG)", "2020-01-20")), checked = 1))
+        h.tiers(TierPrefs(outward = TierPrefs.OFF))
+        for ((tool, args) in listOf("validate_deck" to arrayOf("as_of" to "2020-02-01"), "hand_odds" to arrayOf("as_of" to "2020-02-01", "cards" to listOf("Lantern Keeper")))) {
+            val r = withTimeout(10_000) { h.tool(tool, *args) }
+            assertFalse(r.isError, r.content)
+            assertTrue("kept on this device" in r.content, r.content)
+        }
+        // Asked first: a no reads the ones kept too.
+        h.tiers(TierPrefs(outward = TierPrefs.ASK))
+        val asked = coroutineScope {
+            val call = async(Dispatchers.Default) { h.tool("validate_deck", "as_of" to "2020-02-01") }
+            withTimeout(10_000) { while (h.ai.confirm == null) delay(10) }
+            h.ai.confirm!!.reply(false)
+            withTimeout(10_000) { call.await() }
+        }
+        assertTrue("kept on this device" in asked.content, asked.content)
+        // None kept: said, never read.
+        h.tiers(TierPrefs(outward = TierPrefs.OFF))
+        val none = withTimeout(10_000) { h.tool("validate_deck", "format" to "OCG", "as_of" to "2020-02-01") }
+        assertTrue(none.isError && "not allowed here" in none.content, none.content)
     }
 
     @Test

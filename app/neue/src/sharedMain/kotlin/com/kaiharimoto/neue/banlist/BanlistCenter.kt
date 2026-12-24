@@ -91,6 +91,12 @@ class BanlistCenter(
         Got(history(region), problem)
     }
 
+    /** [region]'s lists as they are kept, whatever their age: nothing is read from outside. */
+    suspend fun kept(region: Format): Got = withContext(Dispatchers.IO) { Got(history(region), null) }
+
+    /** Whether [ensure] would read [region]'s lists again now. */
+    suspend fun due(region: Format): Boolean = withContext(Dispatchers.IO) { BanlistPlan.stale(stored(region), clock()) }
+
     /** Starts a refresh in the background when one is due (the check, the file's first read too); never waits. */
     fun warm(region: Format) {
         scope.launch { refresh(region) }
