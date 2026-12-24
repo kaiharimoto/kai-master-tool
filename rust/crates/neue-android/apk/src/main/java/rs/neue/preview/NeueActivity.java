@@ -565,7 +565,7 @@ public final class NeueActivity extends GameActivity {
         try {
             byte[] kept = bytes(Uri.fromFile(exportFile()), Long.MAX_VALUE);
             return kept != null ? new String(kept, StandardCharsets.UTF_8) : null;
-        } catch (IOException e) {
+        } catch (IOException | OutOfMemoryError e) {
             return null;
         }
     }
