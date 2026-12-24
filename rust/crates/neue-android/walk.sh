@@ -264,6 +264,32 @@ fi
 # the Extra and Side Decks are full in the scene, and a card is held to three copies.
 addable() { layout | tr ' ' '\n' | sed -n 's/^addable=//p' | tr ',' ' '; }
 
+# Two taps as one double-tap at <x> <y>, then the shell's <more>. A slow emulator may put them further apart than the app's double-tap
+# allows (`DOUBLE_TAP_MS`: 300 from the first finger's lift to the second's touch), which is two taps and opens the card large: the
+# app's own log says when each was. Then the card is put away and it is done again, three times at most, and said. Whether they came
+# close enough; what came of it is the caller's to judge.
+double_tap() {
+  local x=$1 y=$2 more=${3:-} try n gap
+  for try in 1 2 3; do
+    n=$(count NeueTouch)
+    adb shell "input tap $x $y; sleep 0.05; input tap $x $y$more"
+    cwait "$n" NeueTouch 'finger 0 Up ' 10
+    sleep 2
+    gap=$(cafter "$n" NeueTouch | sed -n 's/.*finger 0 \(Down\|Up\) .* t \([0-9]*\): .*/\1 \2/p' |
+      awk '$1 == "Down" && up != "" { gap = ($2 - up + 100000) % 100000; print gap; exit } $1 == "Up" { up = $2 }')
+    if [ -n "$gap" ] && [ "$gap" -le 300 ]; then return 0; fi
+    note "- the emulator put the two taps at $x,$y ${gap:-an unknown number of} ms apart, where a double-tap allows 300: try $try of 3"
+    [ "$try" = 3 ] && return 1
+    # Out of sight already, where <more> is what put it there.
+    adb shell am start -W -n "$activity" > /dev/null 2>&1
+    sleep 1
+    if frame | grep -q -E 'viewing [0-9]+'; then
+      adb shell input keyevent KEYCODE_BACK
+      sleep 2
+    fi
+  done
+}
+
 # 3. A card added from the pool by a finger: a double-tap. `input` on API 31 and up is `cmd input`, a call to the system,
 # yet each still takes 150 ms or more on the emulators (the first walk: 186 ms apart on the tablet, 274 on the phone,
 # against the 300 ms a double-tap allows), so the second follows after 50 ms more.
@@ -274,7 +300,7 @@ else
   read -r x y <<< "$(centre "card:pool:$row")"
   before=$(total)
   m=$(mark)
-  adb shell "input tap $x $y; sleep 0.05; input tap $x $y"
+  double_tap "$x" "$y"
   if wait_total "$((before + 1))" 8; then
     pass "a double-tap on card:pool:$row at $x,$y added it: the deck holds $(total), was $before"
   else

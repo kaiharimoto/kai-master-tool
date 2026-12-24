@@ -43,7 +43,7 @@ if [ -z "$row" ]; then
 else
   read -r x y <<< "$(centre "card:pool:$row")"
   before=$(total)
-  adb shell "input tap $x $y; sleep 0.05; input tap $x $y; sleep 0.4; input keyevent KEYCODE_HOME"
+  double_tap "$x" "$y" "; sleep 0.4; input keyevent KEYCODE_HOME"
   if killed_and_back killed-unsaved; then
     if [ "$(total)" = "$((before + 1))" ]; then pass "the card added a moment before is kept: $(total) cards, $before before it"; else fail "the deck opened with $(total) cards, not the $((before + 1)) it held a moment before"; fi
   fi
@@ -195,7 +195,7 @@ else
   note "- free with the phone filled: $(adb shell run-as "$pkg" df files | tr -d '\r' | awk 'NR == 2 { print $4 }') KB"
   before=$(total)
   read -r x y <<< "$(centre "card:pool:$row")"
-  adb shell "input tap $x $y; sleep 0.05; input tap $x $y"
+  double_tap "$x" "$y"
   sleep 4
   shot 59-no-room
   if alive; then pass "still running with no room left"; else fail "the app is gone with no room left"; fi

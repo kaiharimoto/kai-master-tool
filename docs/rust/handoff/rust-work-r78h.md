@@ -133,3 +133,8 @@ and `NeueActivity.feel` its words for Android's. Nothing on a desk. Held by `tes
    stops as the window loses the keys and syncs at once as it has them again (`sync::looked_at`). The full-size pictures' download goes
    on out of sight in both. The walk's limits (one frame, 0.6 s of the processor a minute at rest, 0.2 s out of sight) are guesses until it
    has run once.
+
+**From the walk on b44d8b3ed.** The tablet passed whole. The phone's one red was the emulator's: 418 ms between two taps where a double-tap
+allows 300. `double_tap` in `walk.sh` reads the gap off the app's own log and tries again, three times at most. Ai's greeting over a
+soft keyboard was squeezed as Kotlin's is, and scrolls now ([B793](../bugs/B793.md)); the studio's `course-phone` has Kotlin's cut line, so
+that one paragraph of it is set aside.
