@@ -53,7 +53,7 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
 - **Mended since**, from critic A's first round at `5357868ad`:
   - A token inside a document kept with the keys is withheld too, by `ai/withheld.rs`'s own rule (`held`).
   - A file's words leave `files.rs` with every key withheld, so no cut, search or end of a file comes before it. The
-    window's tree is made clean before its names are cut, which nobody had seen.
+    window's tree is made clean before its names are cut.
   - `keys.rs` finds a key as JSON or an address writes it, however many times over. Ten keys in 32 MB take
     about a second, optimised, and no memory for each letter. A key cut short before it was written down is not found.
   - A large file of one line has no end to read, since its cut may fall inside a key. A picture on the disk of more than 50

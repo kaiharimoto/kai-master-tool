@@ -1,8 +1,6 @@
 //! The keys withheld from everything the operator reads and says (`OperatorHost.scrub`). Every value kept with the app's keys is
 //! looked for, and the tokens inside one that is kept as JSON ([`withheld::held`], the app's one rule for that); each as it
 //! stands, and as JSON or an address writes it, however many times over.
-//!
-//! Kotlin looks for each value as it stands alone.
 
 use neue_core::ai::withheld;
 
