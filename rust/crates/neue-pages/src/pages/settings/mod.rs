@@ -4,9 +4,11 @@
 //! What is chosen here is changed the moment it is chosen, where the rest of the app changes it. A setting whose part is not
 //! in this version yet keeps its place and says so, with nothing to press.
 //!
-//! - [`rows`]: every topic's settings, and what choosing one does.
+//! - [`rows`]: every topic's settings, and what choosing one does;
+//! - [`swarm`]: Heavy Swarm's.
 
 mod rows;
+mod swarm;
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::kotlin;

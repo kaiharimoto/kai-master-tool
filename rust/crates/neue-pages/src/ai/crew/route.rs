@@ -34,7 +34,7 @@ impl Held for Pinning {
 
 /// None of the roles is being pinned, as an editor opens.
 pub fn afresh(app: &mut App) {
-    app.with(|pinning: &mut Pinning, _| pinning.0.clear());
+    app.with(|pinning: &mut Pinning, _| *pinning = Pinning::default());
 }
 
 /// `role`'s route as this device has it.

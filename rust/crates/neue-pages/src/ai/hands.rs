@@ -219,7 +219,9 @@ pub fn settle(app: &mut App) -> bool {
 
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
 pub fn hear(app: &mut App) -> bool {
-    app.held::<AiState>().is_some() && AiState::hear(app)
+    let campaigns = super::swarm::campaigns::hear(app);
+    let run = app.held::<AiState>().is_some() && AiState::hear(app);
+    campaigns || run
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.

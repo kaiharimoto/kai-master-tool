@@ -95,6 +95,8 @@ internal object StudioTalk {
                 }
                 ai.crewStartOpen = true
             }
+            "campaign" -> h.swarm.startDeck = deck
+            "journal" -> h.swarm.journalOpen = true
             "teach" -> ai.askTune(of)
             "demo" -> {
                 ai.demoStill = of.toInt()

@@ -11,6 +11,7 @@ pub mod crew;
 pub mod demo;
 mod directory;
 pub mod eval_pictures;
+mod feedback;
 pub mod hands;
 mod lazy;
 pub mod panel;
@@ -19,6 +20,7 @@ mod quick;
 pub mod rows;
 pub mod run;
 mod state;
+pub mod swarm;
 mod talk;
 pub mod tune;
 

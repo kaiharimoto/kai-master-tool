@@ -206,7 +206,7 @@ impl Start {
         Read { routes, profile, why }
     }
 
-    fn chosen(&self, kit: &Kit, of: &str, words: &[&'static str], now: Option<usize>) -> Node {
+    fn chosen(kit: &Kit, of: &str, words: &[&'static str], now: Option<usize>) -> Node {
         let words = words.iter().enumerate().map(|(i, words)| {
             let chosen = now == Some(i);
             kit.chosen_word(words, chosen, chosen).pressing(Press::new(format!("{of}{i}")))
@@ -228,7 +228,7 @@ impl Start {
 
     fn budget(&self, kit: &Kit, read: &Read) -> Node {
         let now = KINDS.iter().position(|kind| *kind == self.kind);
-        let mut holds = vec![self.chosen(kit, KIND, &KINDS.map(kind_name), now)];
+        let mut holds = vec![Self::chosen(kit, KIND, &KINDS.map(kind_name), now)];
         match self.kind {
             CLOCK => holds.push(self.short(kit, MINUTES, "Minutes")),
             DOLLARS => holds.push(self.short(kit, SPENDS, "Dollars")),
@@ -311,16 +311,15 @@ impl Start {
              Keep."
         };
         let name = "Nothing from outside the app";
-        let toggle = self.chosen(kit, INSIDE, &["On", "Off"], Some(usize::from(!self.inside)));
-        let toggle = toggle
-            .with(Modifier::HeightIn(kit.line(), INFINITY))
-            .outside(vec![Modifier::Describes(name.to_string())]);
+        let toggle = Self::chosen(kit, INSIDE, &["On", "Off"], Some(usize::from(!self.inside)));
+        let toggle =
+            toggle.with(Modifier::HeightIn(kit.line(), INFINITY)).outside(vec![Modifier::Describes(name.to_string())]);
         labelled(kit, name, vec![toggle, kit.words(about, false, true)])
     }
 
     fn effects(&self, kit: &Kit, app: &App) -> Node {
         let now = POLICIES.iter().position(|policy| *policy == self.effects);
-        let mut holds = vec![self.chosen(kit, EFFECTS, &POLICIES.map(effects_name), now)];
+        let mut holds = vec![Self::chosen(kit, EFFECTS, &POLICIES.map(effects_name), now)];
         let about = match self.effects {
             ALLOW => {
                 holds.push(self.short(kit, CARDS, "Cards"));
@@ -356,7 +355,7 @@ impl Start {
             }
             Wrote::Changed => {
                 let text = writing.field.text();
-                let figures = |most: usize| text.chars().filter(|c| c.is_ascii_digit()).take(most).collect();
+                let figures = |most: usize| text.chars().filter(char::is_ascii_digit).take(most).collect();
                 let kept: String = match writing.name.as_str() {
                     MINUTES => figures(4),
                     CARDS => figures(3),
@@ -427,7 +426,7 @@ impl Dialog for Start {
         let brief = brief.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(BRIEF))]);
         let names: Vec<&str> = OFFERED.iter().map(|id| preset_name(id)).collect();
         let now = OFFERED.iter().position(|id| *id == self.preset);
-        let presets = vec![self.chosen(kit, PRESET, &names, now), kit.words(&preset_words(self.preset), false, true)];
+        let presets = vec![Self::chosen(kit, PRESET, &names, now), kit.words(&preset_words(self.preset), false, true)];
         let parts = vec![
             brief,
             labelled(kit, "Start from", presets),

@@ -90,7 +90,14 @@ const NAMED: &[(&str, &[&str])] = &[
     // and white in every look, as somebody's notes, post, phone or form would be.
     (
         "../neue-pages/src/ai/eval_pictures.rs",
-        &["no boxes or lines", "no colour but the tokens", "one family", "two weights", "three sizes"],
+        &[
+            "no boxes or lines",
+            "no fills but the grounds",
+            "no colour but the tokens",
+            "one family",
+            "two weights",
+            "three sizes",
+        ],
     ),
     // The decklist handed in at an event (`DecklistPdf.kt`, content): a document in Inter and JetBrains Mono, its own two
     // families, which are embedded in it and never drawn with here.

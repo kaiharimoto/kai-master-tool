@@ -15,6 +15,7 @@ use neue_core::{json, kotlinx};
 use neue_pages::ai::course::{Studies, monitor, replays};
 use neue_pages::ai::crew::start::{self, Proposal};
 use neue_pages::ai::run::{Answer, Asked, Begin, Problem, Run, Told};
+use neue_pages::ai::swarm::{journal, start as campaign};
 use neue_pages::ai::{AiState, Standing, demo, hands};
 use neue_pages::builder::Form;
 use neue_pages::shell::{App, Held};
@@ -117,40 +118,7 @@ pub fn put(talk: &Value, app: &mut App) {
         let ai: AiPrefs = kotlinx::decode(&kept.to_string(), &SESSION_JSON).expect("the settings");
         app.update_settings(|s| s.ai = ai);
     }
-    let question = talk.get("question").map(|q| Asked::Question {
-        question: word(q, "question").unwrap_or_default(),
-        options: words(q, "options"),
-        multiple: yes(q, "multiple"),
-        cards: q["cards"].as_array().into_iter().flatten().filter_map(|c| Some(CardId(c.as_i64()? as i32))).collect(),
-        heard: words(q, "heard"),
-    });
-    let confirm = talk.get("confirm").map(|c| Asked::Confirm {
-        title: word(c, "title").unwrap_or_default(),
-        detail: word(c, "detail").unwrap_or_default(),
-        action: word(c, "action").unwrap_or_default(),
-    });
-    let steps = talk["activity"].as_array().into_iter().flatten();
-    let steps = steps.map(|a| Activity {
-        name: word(a, "name").unwrap_or_default(),
-        summary: word(a, "summary").unwrap_or_default(),
-        is_error: yes(a, "isError"),
-    });
-    let standing = Standing {
-        draft: word(talk, "draft").unwrap_or_default(),
-        todos: words(talk, "todos"),
-        working: word(talk, "working"),
-        streaming: word(talk, "streaming").unwrap_or_default(),
-        reasoning: word(talk, "reasoning").unwrap_or_default(),
-        activity: steps.collect(),
-        queued: words(talk, "queued").into_iter().map(|words| (words, Vec::new())).collect(),
-        attached: Vec::new(),
-        served: word(talk, "served").zip(on).map(|(served, (id, model))| (id, model, served)),
-        asked: question.or(confirm),
-        problem: talk
-            .get("problem")
-            .map(|p| Problem { message: word(p, "message").unwrap_or_default(), auth: yes(p, "connection") }),
-        notice: word(talk, "notice"),
-    };
+    let standing = standing(talk, on);
     let session = talk.get("session").map(|s| kotlinx::decode(&s.to_string(), &SESSION_JSON).expect("a conversation"));
     app.with(|ai: &mut AiState, _| {
         ai.runs_on(Box::new(Made::default()));
@@ -169,17 +137,50 @@ pub fn put(talk: &Value, app: &mut App) {
     if talk["files"].as_object().is_some_and(|files| files.keys().any(|path| path.starts_with("ai/courses/"))) {
         courses(app);
     }
-    let open = word(talk, "open");
-    if let Some((what, of)) = open.as_deref().and_then(|open| open.split_once(':')) {
-        match what {
-            "teach" => {
-                let ways =
-                    [MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES, MODE_WRITE, MODE_REFACTOR, MODE_SEMINAR, MODE_COURSE];
-                hands::teach(app, Some(ways.into_iter().find(|way| *way == of).expect("a way")));
-            }
-            _ => demo::show(app, Some(of.parse().expect("a scene"))),
-        }
+    study(talk, app);
+    opens(talk, app);
+}
+
+/// What stands round the conversation: `on`, its connection and that one's model.
+fn standing(talk: &Value, on: Option<(String, String)>) -> Standing {
+    let question = talk.get("question").map(|q| Asked::Question {
+        question: word(q, "question").unwrap_or_default(),
+        options: words(q, "options"),
+        multiple: yes(q, "multiple"),
+        cards: q["cards"].as_array().into_iter().flatten().filter_map(|c| Some(CardId(c.as_i64()? as i32))).collect(),
+        heard: words(q, "heard"),
+    });
+    let confirm = talk.get("confirm").map(|c| Asked::Confirm {
+        title: word(c, "title").unwrap_or_default(),
+        detail: word(c, "detail").unwrap_or_default(),
+        action: word(c, "action").unwrap_or_default(),
+    });
+    let steps = talk["activity"].as_array().into_iter().flatten();
+    let steps = steps.map(|a| Activity {
+        name: word(a, "name").unwrap_or_default(),
+        summary: word(a, "summary").unwrap_or_default(),
+        is_error: yes(a, "isError"),
+    });
+    Standing {
+        draft: word(talk, "draft").unwrap_or_default(),
+        todos: words(talk, "todos"),
+        working: word(talk, "working"),
+        streaming: word(talk, "streaming").unwrap_or_default(),
+        reasoning: word(talk, "reasoning").unwrap_or_default(),
+        activity: steps.collect(),
+        queued: words(talk, "queued").into_iter().map(|words| (words, Vec::new())).collect(),
+        attached: Vec::new(),
+        served: word(talk, "served").zip(on).map(|(served, (id, model))| (id, model, served)),
+        asked: question.or(confirm),
+        problem: talk
+            .get("problem")
+            .map(|p| Problem { message: word(p, "message").unwrap_or_default(), auth: yes(p, "connection") }),
+        notice: word(talk, "notice"),
     }
+}
+
+/// What a study has read and written.
+fn study(talk: &Value, app: &mut App) {
     if let Some(study) = talk.get("study") {
         app.with(|studies: &mut Studies, _| {
             for call in study["calls"].as_array().into_iter().flatten() {
@@ -196,6 +197,21 @@ pub fn put(talk: &Value, app: &mut App) {
             studies.monitor.thinks(&word(study, "thinking").unwrap_or_default());
         });
     }
+}
+
+/// What is open over it all.
+fn opens(talk: &Value, app: &mut App) {
+    let open = word(talk, "open");
+    if let Some((what, of)) = open.as_deref().and_then(|open| open.split_once(':')) {
+        match what {
+            "teach" => {
+                let ways =
+                    [MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES, MODE_WRITE, MODE_REFACTOR, MODE_SEMINAR, MODE_COURSE];
+                hands::teach(app, Some(ways.into_iter().find(|way| *way == of).expect("a way")));
+            }
+            _ => demo::show(app, Some(of.parse().expect("a scene"))),
+        }
+    }
     match open.as_deref() {
         Some("about") => hands::learn_about(app),
         Some("watch") => monitor::open(app),
@@ -209,6 +225,12 @@ pub fn put(talk: &Value, app: &mut App) {
             start::open(app, talk.get("proposal").map(of));
         }
         Some("replays") => replays::open(app),
+        Some("campaign") => campaign::open(app),
+        Some("journal") => {
+            journal::open(app);
+            // It is read on a thread of its own.
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         Some("context") => {
             // The studio's deck has been saved by the time it is asked what is remembered of it.
             app.builder.deck_id = Some("made-up".to_string());

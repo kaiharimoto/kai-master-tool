@@ -66,10 +66,10 @@ fn each_scene_leads_to_the_next_and_the_last_to_the_box() {
     assert!(!w.has("ai:demo:back"));
     after(&mut w, 0);
     after(&mut w, 60_000);
-    for at in 1..SCENES.len() {
+    for (at, scene) in SCENES.iter().enumerate().skip(1) {
         w.click("ai:demo:next");
-        assert!(w.says(&format!("{} of 7", at + 1)) && w.says(SCENES[at].title), "{at}: {:?}", w.said());
-        assert!(!w.says(SCENES[at].activity[0]), "it begins again");
+        assert!(w.says(&format!("{} of 7", at + 1)) && w.says(scene.title), "{at}: {:?}", w.said());
+        assert!(!w.says(scene.activity[0]), "it begins again");
     }
     assert!(!w.has("ai:demo:next"));
     w.click("ai:demo:back");

@@ -326,6 +326,18 @@ STUDY = {
     "thinking": "The kettle is kept back in both games, so it is a choice and not a habit. The third part says why; the replays show when.",
 }
 
+def decided(n, outcome, title, **more):
+    return {"n": n, "at": AT + n * 60_000, "campaign": "made-up", "draft": f"d{n}", "title": title, "outcome": outcome, **more}
+
+
+DECIDED = [
+    decided(1, "KEPT", "One lantern opens the whole board", sure=4, sameModel=True, reasons=["The line runs to its end.", "It is new."]),
+    decided(2, "UNDONE", "Always open on the bell", sure=2, outside=["a page"], reasons=["It says what an entry says already."]),
+    decided(3, "HELD", "The kettle after the lantern, when the first is answered and there is still a card left in the hand to go on with",
+            by={"person": "desk"}, why="Not sure of this one."),
+    decided(4, "REFUSED", "A line with a card the deck does not hold", reasons=["The deck holds no Tin Whistle."], by={"gate": "G2"}),
+]
+
 TALKS = {
     "words": talk(user("What does the deck want?"), said(WORDS)),
     "tables": talk(user("Compare them, and the matchups."), said(TABLES)),
@@ -453,6 +465,22 @@ TALKS = {
             "routeConnections": {"scout": "second"},
         },
     },
+    "campaign": {"connection": CONNECTION, "open": "campaign", "ai": {"heavySwarm": True}},
+    "campaign-two": {
+        "connection": CONNECTION,
+        "open": "campaign",
+        "ai": {
+            "heavySwarm": True,
+            "connections": [CONNECTION, {**CONNECTION, "id": "second", "label": "Tin Lamp", "provider": "openai", "model": "tin-lamp-1"}],
+        },
+    },
+    "journal": {
+        "connection": CONNECTION,
+        "open": "journal",
+        "ai": {"heavySwarm": True},
+        "files": {"ai/swarm/made-up/journal.jsonl": "".join(json.dumps(one) + "\n" for one in DECIDED)},
+    },
+    "journal-empty": {"connection": CONNECTION, "open": "journal", "ai": {"heavySwarm": True}},
     "about": {"connection": CONNECTION, "open": "about"},
     "history": talk(user("What does the deck want?"), said("One card."), open="history"),
 }
@@ -467,14 +495,14 @@ SAVED = ["--save=true"]
 TALL = ["--height=2200"]
 
 SHOTS = [
-    *[(name, name, SAVED if name.startswith(("teach", "course", "replays", "crew")) else []) for name in TALKS],
+    *[(name, name, SAVED if name.startswith(("teach", "course", "replays", "crew", "campaign", "journal")) else []) for name in TALKS],
     *[(f"{name}-tall", name, TALL) for name in ("words", "tables", "charts", "charts-more", "cards", "boards")],
     *[(f"{name}-dark", name, DARK) for name in ("words", "charts", "boards", "queue")],
     *[(f"{name}-material", name, MATERIAL) for name in ("cards", "charts", "asked")],
     *[(f"{name}-tablet", name, TABLET) for name in ("words", "cards", "asked", "queue")],
     *[(f"{name}-phone", name, PHONE) for name in ("words", "tables", "charts", "boards", "queue", "empty", "context", "quick", "offered", "charts-more")],
     *[(f"{name}-phone", name, [*PHONE, *SAVED]) for name in ("teach", "teach-course", "about")],
-    *[(f"{name}-phone", name, [*PHONE, *SAVED]) for name in ("course", "course-watch", "replays", "crew", "crew-proposed")],
+    *[(f"{name}-phone", name, [*PHONE, *SAVED]) for name in ("course", "course-watch", "replays", "crew", "crew-proposed", "campaign-two", "journal")],
     ("crew-tall", "crew", [*SAVED, *TALL]),
     ("crew-proposed-tall", "crew-proposed", [*SAVED, *TALL]),
     ("course-watch-dark", "course-watch", [*SAVED, *DARK]),

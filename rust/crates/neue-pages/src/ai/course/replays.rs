@@ -287,8 +287,8 @@ impl Library {
         }
         let of = |n: usize, one: &str, end: &str| (n > 0).then(|| format!("{n} {one}{} {end}", s(n)));
         let left = [of(game.notes, "play", "kept in words"), of(game.unseen, "card", "never shown")];
-        let left: String = left.into_iter().flatten().map(|words| format!(" \u{b7} {words}")).collect();
-        app.note(format!("Playing {name}: {} moves{left}", game.moves));
+        let said = std::iter::once(format!("Playing {name}: {} moves", game.moves)).chain(left.into_iter().flatten());
+        app.note(said.collect::<Vec<_>>().join(" \u{b7} "));
         app.go(PageId::Duel, None);
         // The page is turned on the next input, and this one is under way.
         app.waker.wake();
@@ -334,7 +334,7 @@ fn row(kit: &Kit, e: &Entry, chosen: bool) -> Node {
     } else {
         kit.words_line(&e.label(), false, TextAlign::Left)
     };
-    let press = Press::labelled(format!("{ROW}{}", e.id), &e.label());
+    let press = Press::labelled(format!("{ROW}{}", e.id), e.label());
     let press = if chosen { press } else { press.caption("Read") };
     Node::column(0, Bias::START, vec![name, kit.words(&about(e), false, true)])
         .outside(vec![Modifier::FillMaxWidth, Modifier::Press(press)])
@@ -500,13 +500,13 @@ impl Dialog for Library {
             parts.push(kit.words(said, false, false).outside(vec![Modifier::Padding(0, unit * 2, 0, 0)]));
         }
         let pane = |of: Node| Node::column(0, Bias::START, vec![of]);
-        let (shelf, reader) = (pane(self.shelf(kit)), pane(self.reader(kit).weighted(1.0, false)));
+        let (list, words) = (pane(self.shelf(kit)), pane(self.reader(kit).weighted(1.0, false)));
         let (both, most) = if room >= kit.px(720.0) {
-            let sides = vec![shelf.weighted(0.9, true), reader.weighted(1.6, true)];
+            let sides = vec![list.weighted(0.9, true), words.weighted(1.6, true)];
             (Node::row(kit.px((grid.gutter * 2) as f32), Bias::START, sides), 600.0)
         } else {
-            let shelf = shelf.outside(vec![Modifier::HeightIn(0, kit.px(280.0))]);
-            (Node::column(line, Bias::START, vec![shelf, reader.weighted(1.0, false)]), 900.0)
+            let list = list.outside(vec![Modifier::HeightIn(0, kit.px(280.0))]);
+            (Node::column(line, Bias::START, vec![list, words.weighted(1.0, false)]), 900.0)
         };
         let both = both.outside(vec![
             Modifier::FillMaxWidth,

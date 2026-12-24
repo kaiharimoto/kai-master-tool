@@ -35,9 +35,9 @@ fn s(n: usize) -> &'static str {
 /// The strip; none while there is no course to say anything of.
 pub(in crate::ai) fn draw(kit: &Kit, app: &App) -> Option<Node> {
     let studies = app.held::<Studies>()?;
-    let studied = studies.studying();
-    let course = studied.or_else(|| studies.examined(app.builder.deck_id.as_deref()))?;
-    let studying = studied.is_some();
+    let now = studies.studying();
+    let course = now.or_else(|| studies.examined(app.builder.deck_id.as_deref()))?;
+    let studying = now.is_some();
     let mut parts =
         vec![kit.label(
             &format!("{}{}", if studying { "Studying \u{b7} " } else { "Exam \u{b7} " }, course.label()),
