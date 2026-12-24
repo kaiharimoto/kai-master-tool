@@ -110,7 +110,7 @@ fn an_answer_that_fails_says_whether_another_try_is_worth_it() {
     assert_eq!(failure(&at), ("HTTP 404: no model".to_string(), false, false));
     assert_eq!(failure(&at), ("HTTP 307".to_string(), false, false));
     let (said, auth, again) = failure(&at);
-    assert!(said.starts_with("Could not reach http://127.0.0.1:") && !auth && again, "{said}");
+    assert!(said.starts_with("Could not reach 127.0.0.1: ") && !auth && again, "{said}");
     let (said, auth, again) = failure(&at);
     assert!(said.starts_with("The app could not read 127.0.0.1's answer: ") && !auth && !again, "{said}");
     assert_eq!(failure(&at), ("bad [your key]".to_string(), false, false));
@@ -195,13 +195,15 @@ fn a_key_said_back_is_not_shown_however_it_is_written() {
     }
 }
 
-/// An address that holds a key is said without it.
+/// An address that holds a key is said by its host alone.
 #[test]
 fn a_key_in_the_address_is_not_shown() {
     let half = "HTTP/1.1 200 OK\r\nContent-Length: 900\r\n\r\ndata: {\"choices\":[]}\n".to_string();
     let (at, _asked) = server(vec![half]);
     let (said, _, again) = failure(&format!("{at}?key={KEY}"));
-    assert!(said.starts_with("Could not reach http://127.0.0.1:") && said.contains("[your key]") && again, "{said}");
+    // Only the host is named: neither the key nor the place it stood in.
+    assert!(said.starts_with("Could not reach 127.0.0.1: ") && !said.contains("key") && again, "{said}");
+    assert!(!said.contains(KEY), "{said}");
 }
 
 #[test]
