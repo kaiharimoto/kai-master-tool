@@ -35,7 +35,7 @@
 | The Mapper (`tools/mapper.rs`), its puzzles, two versions compared, the ratios | done, on R7.5's holder (`Mappers::asked_as`) |
 | Simulated matches (`tools/matches.rs`): offered on the Mapper's page, where the person alone presses Play, and read back | done |
 | Training (`tools/training.rs`), on `Training`, with `TrainTools.tuned` in the core | done |
-| Effects and the goldfish's targets (`tools/effects.rs`), over `effects/compile.rs` and `effects/writing.rs`: scripts compiled again when they change, the library in every World at `lib/effects/` | done, and the session that writes (`effects/asks.rs`; was `Effects::begin`, `ended`): whoever joins the run calls them, and keeps `Talk::spent` |
+| Effects and the goldfish's targets (`tools/effects.rs`), over `effects/compile.rs` and `effects/writing.rs`: scripts compiled again when they change, the library in every World at `lib/effects/` | done, and the session that writes (`effects/asks.rs`) |
 | The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (`duel_ladder`, `value_propose`: Test scores', on rust-work/r713) |
 | Present (`tools/present.rs`), on its real holder: a talk read, edited in one step of Undo, made of a deck, its guide or an outline, and a slide shown as a picture to a model that sees over an API | done |
 | The World (`tools/world.rs`): its state, files, windows, a script written and run, its tools, `run_instrument` | done, but `world_app`, and the live apps and what they threw in `world_state` (R7.6c) |
