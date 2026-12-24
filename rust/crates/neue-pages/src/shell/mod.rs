@@ -8,7 +8,7 @@
 mod ambient;
 mod app;
 mod asked;
-mod bar;
+pub(crate) mod bar;
 pub mod choosing;
 mod commands;
 mod dialog;
@@ -478,6 +478,7 @@ impl Shell {
             None => self.hears(app, drawn, input, time),
         };
         self.follow(app, drawn, time, &mut outcome);
+        outcome.redraw |= crate::pages::duel::at_table::mind(app, self.on == PageId::Duel);
         crate::seminars::follow(app);
         outcome.redraw |= crate::lounge::center::follow(app) | crate::lounge::guest::follow(app);
         // What stands over the page is between the pointer and its cards.

@@ -1642,9 +1642,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/SearchSeat.kt",
         &[
             "private val scope = Background.scope(\"the search seat\", Dispatchers.Main)",
-            "val other = g.header.seats.getOrNull(1 - seat)?.main.orEmpty()",
+            "val other = across?.main.orEmpty()",
             "if (knows == DuelBrief.FULL && other.isNotEmpty()) return Prior.Decklist(other)",
-            "opponent?.takeIf { it.duel == g.header.id && it.main.isNotEmpty() }?.let { return Prior.Decklist(it.main) }",
+            "opponent?.takeIf { it.duel == g.header.id && it.main.isNotEmpty() && it.deckId != across?.deckId && it.main.sorted() != other.sorted() }",
             "val g = d.game ?: return false",
             "return prefs.aiPlayer == DuelPrefs.SEARCH && (prefs.aiPlays || force) && aiAtTable(h) && !g.state.solo &&",
             "d.replay == null && !d.spectating && d.role == null",
