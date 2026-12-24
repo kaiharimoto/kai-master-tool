@@ -377,6 +377,9 @@ pub fn opened(app: &mut App) {
 pub fn began(app: &mut App, began: &Began) {
     let said = match began {
         Began::AsEver => return,
+        Began::Gone => "The file with your decks is not in the data folder, though Neue was used here, so this is an empty Neue. If the \
+                        file may come back, close Neue and wait for it. If not, Settings \u{203a} Backups can restore your decks."
+            .to_string(),
         Began::Kept(kept) => {
             let links = match kept.links {
                 0 => String::new(),

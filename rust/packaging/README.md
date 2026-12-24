@@ -39,6 +39,9 @@ runs the one in this folder and none it finds anywhere else; without it a take h
 | macOS | `Contents/Resources/ffmpeg/` |
 | Linux | `/opt/neue-rs-preview/ffmpeg/` |
 
+`ffmpeg.sh <system> <folder>` fetches it, holds it to its sum and runs it once; both workflows call it. The app's own packages (`app/`) carry it
+in the same places, on Linux in `/opt/neue-master-tool/bin/ffmpeg/`. `windows/ffmpeg.ps1` writes its part of a Windows installer.
+
 ## Release notes
 
 A published preview's notes are `notes/<version>.md`: what it holds, what it does not yet, and how to check a copy of

@@ -63,6 +63,7 @@
       <ComponentRef Id="Licenses" />
       <ComponentRef Id="Desktop" />
       <ComponentRef Id="Menu" />
+      <ComponentGroupRef Id="FFmpeg" />
     </Feature>
   </Product>
 </Wix>

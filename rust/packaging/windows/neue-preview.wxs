@@ -32,6 +32,7 @@
     <Feature Id="Main" Title="Neue (Rust preview)" Level="1">
       <ComponentRef Id="App" />
       <ComponentRef Id="Shortcut" />
+      <ComponentGroupRef Id="FFmpeg" />
     </Feature>
   </Product>
 </Wix>

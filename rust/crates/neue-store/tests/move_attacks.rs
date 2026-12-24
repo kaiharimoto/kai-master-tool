@@ -265,3 +265,19 @@ fn links_are_counted() {
     std::os::unix::fs::symlink("/etc/hostname", dir.path().join("ai/decks/link.md")).expect("a link");
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Kept(kept)) if (kept.files, kept.links) == (1, 1)));
 }
+
+/// The database is away for one start, as in a synced folder that is not down yet: said, and kept once it is back.
+#[test]
+fn a_database_away_for_one_start_is_kept_when_it_is_back() {
+    for last in ["1.3.3", ""] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = home(dir.path(), last, 2);
+        let elsewhere = tempfile::tempdir().expect("a folder");
+        let (db, away) = (dir.path().join(check::DATABASE), elsewhere.path().join("away"));
+        fs::rename(&db, &away).expect("away");
+        assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::Gone)), "{last}");
+        fs::rename(&away, &db).expect("back");
+        let began = start::begin(&root, "2.0.0");
+        assert!(matches!(began, Ok(Began::Kept(_))), "{last}: {began:?}");
+    }
+}
