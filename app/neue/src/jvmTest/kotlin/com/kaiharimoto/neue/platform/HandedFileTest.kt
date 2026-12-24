@@ -4,6 +4,7 @@ import java.io.InputStream
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -31,12 +32,12 @@ class HandedFileTest {
     }
 
     @Test
-    fun aFileThisDeviceCannotHoldIsRefusedAndNotThrown() {
+    fun aFileThisDeviceCannotHoldIsNotTakenForOnePastItsLimit() {
         val heavy = object : InputStream() {
             override fun read(): Int = throw OutOfMemoryError("made up")
             override fun read(b: ByteArray, off: Int, len: Int): Int = throw OutOfMemoryError("made up")
         }
-        assertNull(HandedFile.read(heavy, HandedFile.ANY))
+        assertFailsWith<OutOfMemoryError> { HandedFile.read(heavy, HandedFile.PICTURE) }
     }
 
     /** The Rust app says the same (`limits.rs`). */

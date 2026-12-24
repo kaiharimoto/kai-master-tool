@@ -17,8 +17,8 @@ object HandedFile {
     /** For a backup, which holds every picture and note there is: only what the device can hold. */
     const val ANY = Long.MAX_VALUE
 
-    /** All [from] holds; null where that is more than [most] bytes, or than this device can hold. */
-    fun read(from: InputStream, most: Long): ByteArray? = try {
+    /** All [from] holds; null where that is more than [most] bytes. One this device cannot hold is an [OutOfMemoryError]. */
+    fun read(from: InputStream, most: Long): ByteArray? {
         val out = ByteArrayOutputStream()
         val buffer = ByteArray(65_536)
         var whole = true
@@ -27,12 +27,10 @@ object HandedFile {
             if (n <= 0) break
             if (out.size() + n.toLong() > most) whole = false else out.write(buffer, 0, n)
         }
-        if (whole) out.toByteArray() else null
-    } catch (e: OutOfMemoryError) {
-        null
+        return if (whole) out.toByteArray() else null
     }
 
-    /** What is said of one that holds more than [most]. */
+    /** What is said of one that holds more than [most]; [ANY], of one the device has no memory for, whatever its limit. */
     fun refused(most: Long): String {
         val what = if (most == PICTURE) "picture" else "file"
         return if (most == ANY) "That $what is too large for this device to open." else "That $what is too large to open: ${most / (1024 * 1024)} MB at most."
