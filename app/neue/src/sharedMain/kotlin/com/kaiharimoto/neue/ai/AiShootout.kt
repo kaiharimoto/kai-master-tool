@@ -166,7 +166,8 @@ internal suspend fun AiState.judgeHand(brief: JudgeBrief): Judged {
         val sure = ShootoutTools.sure(i)
         val why = ToolArgs.string(i, "why")
         val prefer = ToolArgs.string(i, "prefer")?.lowercase()
-        val answer = JudgeBrief.parseAnswer(ToolArgs.string(i, "answer"))
+        // Of two hands only the side is asked: a rating given beside it would be shown, and taken, in its place (B727).
+        val answer = if (brief.compare) null else JudgeBrief.parseAnswer(ToolArgs.string(i, "answer"))
         val problem = when {
             brief.compare && prefer !in setOf("left", "right") -> "prefer must be left or right."
             !brief.compare && answer == null -> "answer must be 1 to 5, or its words."

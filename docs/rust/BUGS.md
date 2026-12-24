@@ -520,6 +520,7 @@ These need odd input, or are only words.
 | B724 | When the file that says what a crew read from outside the app could not be read or written for a moment, what was read just then was left out of it. A write that came after could be taken for one that had read nothing outside. Since crews came (desktop 1.2.10). | `neue/ai/crew/CrewReviews.kt` | Mended in 1.3.4: it is kept until it can be written, and counts meanwhile |
 | B725 | A card whose picture's address is no address closed the app as the card was drawn. YGOPRODeck has sent none; one word of its answer would do. | `neue/art/ArtLibrary.kt` | Mended in Kotlin for 1.3.5 and 1.5.11. Rust asks what an address may be before it fetches anything |
 | B719 | Ai edits a presentation with several changes at once and one of them names no action: the changes before it are dropped, though Ai is told they were made. | `neue/ai/AiPresent.kt` (`present_edit`) | Mended in Kotlin, for the release after 1.3.4 and 1.5.10; Rust has never had it |
+| B727 | When Shootout asks which of two hands Ai would rather open with, and the model gives a rating beside its side, the page shows the rating, and *Accept* and Space do nothing. A test of the rewrite's failed now and then by it, as its clock dealt two hands first. | `neue/ai/AiShootout.kt` (`judgeHand`), and the Rust port of it | Mended in both: of two hands only the side is read, with a test in each |
 
 ## In tests, CI and tools
 
