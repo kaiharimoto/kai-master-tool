@@ -89,10 +89,9 @@ error, and look-behind and named groups are read.
 - The Browser: `world/browser.rs`, `pages/world/{browser,pages,tabs}.rs`.
 
 **Where Ai comes in** (R7.8): it fills `Worlds::talk` as it works and gives `Worlds::ai` something that answers `WorldAi` (`ask`,
-`new_topic`). Until then a question says Ai is not here, and its words stay in the line. An answer's words are set plainly by
-`pages/world/words.rs`; `rust-work/r713`'s `Sheet::blocks` takes its place, and with it the asides in
-`tests/common/{decks,worlds}.rs` that say R7.8b go. Until then a conversation that is under way is asked on the plain line and not
-on the panel's composer, and the cards an answer names are words.
+`new_topic`). Until then a question says Ai is not here, and its words stay in the line. Words are drawn as an answer's are
+(`Sheet::blocks`, through `pages/world/words.rs`), in Thoughts, an app's Markdown, the Library's documents and a board's words.
+Of what Ai wrote and what came from outside, a card's name opens the card by a press; links and code are words alone.
 
 **Decided**
 

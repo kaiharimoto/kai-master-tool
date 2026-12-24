@@ -351,7 +351,8 @@ fn what_failed_is_in_ink_and_what_was_sent_the_while_is_read_with_it() {
     assert!(failed < 20 && did > 60, "{failed} and {did}");
     assert_eq!(w.said().iter().filter(|s| *s == "And the kiln?").count(), 1, "{:?}", w.said());
     assert_eq!(w.said().iter().filter(|s| *s == "You").count(), 1);
-    assert!(!w.says("Ai"), "nothing it said");
+    // The face by the line that asks is called by its name; a reply would say it twice more.
+    assert_eq!(w.said().iter().filter(|s| *s == "Ai").count(), 1, "nothing it said");
     w.click("world:thought:go:0:a");
     assert_eq!(on(&mut w, |x, _| x.desk.desk.front.clone()).as_deref(), Some("terminal"));
     // What was being written is saved before a file of its takes the Editor.
