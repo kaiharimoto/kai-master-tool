@@ -46,6 +46,7 @@ use super::reviews::Reviews;
 use super::search_seat::SearchSeat;
 use super::solve::Solver;
 use super::store::{CURRENT, Kept, Store};
+use super::with_ai::WithAi;
 use crate::library::now;
 use crate::shell::{App, Held};
 
@@ -129,6 +130,8 @@ pub struct Aim {
 pub(super) enum Acting {
     /// By its own hand: the dice it throws, and who it lets go first.
     Hand,
+    /// By its own hand, and it is a look at a hidden card.
+    Peek,
     /// By the app's own search, of this name.
     Engine(String),
 }
@@ -155,6 +158,8 @@ pub struct Duels {
     pub net: Net,
     /// The app's own search in Ai's seat.
     pub search: SearchSeat,
+    /// What Ai has at the table.
+    pub ai: WithAi,
     /// The move being made is Ai's.
     pub(super) acting: Option<Acting>,
     /// The seat drawn at the bottom of the table: the one acting, at one screen for two.
@@ -286,6 +291,7 @@ impl Duels {
             solver: Solver::default(),
             net: Net::default(),
             search: SearchSeat::default(),
+            ai: WithAi::default(),
             acting: None,
             bottom: 0,
             selection: Vec::new(),
@@ -408,6 +414,7 @@ impl Duels {
             Err(thrown) => return self.refuse(thrown.what),
         };
         self.replay = None;
+        self.ai.forget();
         self.changed(game);
         self.origin = None;
         self.dealt();
@@ -460,17 +467,19 @@ impl Duels {
         };
         let (net, prefs) = (self.networked(), &app.settings().duel);
         // The seat Ai holds, and what it may know, while it sits here.
-        let sits = !net && (self.searched_seat(app).is_some() || acting.is_some());
+        let sits = !net && app.settings().ai.enabled && (prefs.ai_plays || acting.is_some());
         Provenance {
             by: who.to_string(),
-            ai_seat: sits.then_some(prefs.ai_seat),
+            // At one player's table the only seat is the first.
+            ai_seat: sits.then_some(if self.state().is_some_and(|s| s.solo) { 0 } else { prefs.ai_seat }),
             ai_knows: sits.then(|| prefs.ai_knowledge.clone()),
             eyes: (!net).then(|| prefs.knowledge.clone()),
             net,
             engine: match acting {
                 Some(Acting::Engine(name)) => Some(name.clone()),
-                Some(Acting::Hand) | None => None,
+                Some(Acting::Hand | Acting::Peek) | None => None,
             },
+            peek: matches!(acting, Some(Acting::Peek)),
             ..Provenance::default()
         }
     }

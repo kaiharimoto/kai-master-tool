@@ -49,11 +49,12 @@ pub mod reviews;
 mod scene;
 pub mod search_seat;
 mod seat_dialog;
-mod setup;
+pub(crate) mod setup;
 pub mod solve;
 pub mod store;
 mod table;
 mod wiring;
+pub(crate) mod with_ai;
 
 use duels::Drawer;
 pub(crate) use duels::Duels;

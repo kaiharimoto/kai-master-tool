@@ -170,7 +170,7 @@ private class Said(private val whole: File?, private val near: Boolean) {
     }
 
     private companion object {
-        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,})\b""")
+        val MADE = Regex("""\b(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:ev|g)-[0-9a-z]{8}-[0-9a-z]{1,4}|p-[0-9a-f]{8}-[0-9a-f]{3}|g-[0-9a-f]{8}|[cdr]1[7-9]\d{11}|prop-[0-9a-z]{8}-[0-9a-z]{1,3}|m-[0-9a-z]{7,})\b""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }
@@ -256,6 +256,8 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                 val questions = ArrayList<JsonElement>()
                 asked.clear()
                 val result = answered(h, call, questions)
+                // The duel in play is written a moment after its last move: written now, and never into the next scene.
+                if (call.tool.startsWith("duel_")) withContext(Dispatchers.Main) { h.duel.takeUnsaved()?.let { h.duel.saveNow(it) } }
                 val after = settled(h, before)
                 val line = buildJsonObject {
                     put("tool", call.tool)
@@ -269,7 +271,9 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
                     if (questions.isNotEmpty()) put("asked", JsonArray(questions.map { a -> JsonObject((a as JsonObject).mapValues { (_, v) -> plain(said, v) }) }))
                     val changed = TreeMap<String, JsonElement>()
                     (before.keys + after.keys).filter { before[it] != after[it] }.sorted().forEach { k ->
-                        changed[said.text(k)] = after[k]?.let(said::element) ?: JsonNull
+                        // A duel dealt is dealt by chance: that it was is all that is held.
+                        val chance = call.tool == "duel_setup" && k == "file duel/current.json"
+                        changed[said.text(k)] = if (chance) JsonPrimitive("<dealt>") else after[k]?.let(said::element) ?: JsonNull
                     }
                     if (changed.isNotEmpty()) put("changed", JsonObject(changed))
                 }

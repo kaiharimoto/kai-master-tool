@@ -13,6 +13,8 @@ mod banlist;
 mod brain;
 pub mod crews;
 mod decks;
+mod duel;
+mod duel_words;
 mod edits;
 mod files;
 mod guide;
@@ -466,6 +468,7 @@ impl Held for Host {
             Box::new(prep::PrepTools),
             Box::new(predict::Predict),
             Box::new(shootout::ShootoutTools),
+            Box::new(duel::DuelTools),
         ]);
         host.calls.waker = app.waker.clone();
         host.talk.desk = !app.builder.form.touch();

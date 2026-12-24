@@ -316,13 +316,17 @@ impl Duels {
 
     /// `months()`: the person's misplays by month, over every review kept; only months with a decision judged.
     pub fn misplays(&self, app: &App) -> Vec<Month> {
+        self.months(app).into_iter().filter(|m| m.decisions > 0).collect()
+    }
+
+    /// The same, a month of nothing judged too.
+    pub(crate) fn months(&self, app: &App) -> Vec<Month> {
         let month = |at: i64| {
             let (year, month, _) = civil((at + (app.zone)(at)).div_euclid(86_400_000));
             format!("{year:04}-{month:02}")
         };
         let person = |_: &ReviewBook, j: &Judged| j.by.as_deref() == Some(Provenance::PERSON);
-        let months = misplay_rate::by_month(&self.reviews.books, &person, &month);
-        months.into_iter().filter(|m| m.decisions > 0).collect()
+        misplay_rate::by_month(&self.reviews.books, &person, &month)
     }
 
     /// The deck Ai played in a review, the seat it played and the deck across, when it played any of it.

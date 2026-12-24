@@ -51,6 +51,9 @@ class ToolsFixtureTest {
     @Test
     fun theShootout() = held("shootout") { play(DeckToolScenes.cards, ShootoutToolScenes.scenes, whole) }
 
+    @Test
+    fun theDuel() = held("duel") { play(DeckToolScenes.cards, DuelToolScenes.scenes, whole) }
+
     private companion object {
         const val HOW = "Write it again: cd app && NEUE_TOOLS_WRITE=1 ./gradlew -Pmastertool.android=true :neue:jvmTest --tests '*ToolsFixtureTest' --rerun"
     }

@@ -33,7 +33,7 @@
 | Shootout's five tools (`AiShootoutTools`) | done, but a hand judged and a deck read by Ai, which run a model, and the interview |
 | The Mapper | needs its page (R7.5): not a holder of it is here |
 | Effects, the goldfish, training | need the Effects app and the Mapper's page |
-| The duel | next |
+| The duel table (`AiDuel`), its watches, combos and lines played out (`duel/with_ai.rs`) | done, but the ladder and its proposals (Test scores') and simulated matches (the Mapper's) |
 | Present | needs `core/present` merged |
 | The World and its apps | needs R7.6b |
 | The brain, code, sleep, learning, courses, seminars, usage, crews, schedules, a word to Claude, videos | |
@@ -63,10 +63,10 @@
 - `shootout_rubric` reaches the rubric by `ai/../shootout/…`, which Linux and macOS cannot follow until there is an `ai` folder:
   before Ai has kept anything the rubric reads as empty and writing it fails.
 
-**Left for others**: Chessy's copies beside a tool (R7.8e), the site's guide coming down with its deck (R7.10b), the mapped boards
+**Left for others**: waking Ai for what a watch saw, and the person's moves waiting on its answer (R7.8); Chessy's copies beside a tool (R7.8e), the site's guide coming down with its deck (R7.10b), the mapped boards
 a cut breaks (R7.5), the crews themselves (R6.7d: `Host::crews`).
 
 **CI must watch** `app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/**`, `app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/**`
 and `fixtures/tools/**` for the Rust jobs.
 
-**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (1,053 calls) and `tools_law` (12); clippy on `neue-pages`.
+**Ran**: `ToolsFixtureTest`; `neue-pages`' `tools` (1,289 calls) and `tools_law` (12); clippy on `neue-pages`.

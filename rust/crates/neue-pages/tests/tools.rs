@@ -276,6 +276,14 @@ fn made(text: &str) -> Option<(usize, bool)> {
         let tail = b[14..].iter().take_while(|b| small(b)).count();
         return (1..=3).contains(&tail).then_some((14 + tail, false));
     }
+    if text.starts_with(['c', 'd', 'r'])
+        && b.len() >= 14
+        && b[1] == b'1'
+        && (b'7'..=b'9').contains(&b[2])
+        && b[3..14].iter().all(u8::is_ascii_digit)
+    {
+        return Some((14, false));
+    }
     let moment =
         b.len() >= 13 && b[0] == b'1' && (b'7'..=b'9').contains(&b[1]) && b[2..13].iter().all(u8::is_ascii_digit);
     moment.then_some((13, true))
@@ -598,6 +606,10 @@ fn called(w: &mut Window, call: &Value, raw: &str, same: &mut Same, before: &mut
     keys.dedup();
     for key in keys.into_iter().filter(|k| before.get(*k) != after.get(*k)) {
         let name = same.text(key);
+        if call["tool"] == "duel_setup" && key == "file duel/current.json" {
+            changed.insert(name, "<dealt>".into());
+            continue;
+        }
         let value = after.get(key).map_or(Value::Null, |v| plain(same, &Value::String(v.clone())));
         changed.insert(name, value);
     }
@@ -735,4 +747,10 @@ fn preparation_and_predictions() {
 #[test]
 fn the_shootout() {
     held("shootout");
+}
+
+/// The duel table: read, moved, solved, searched, and what is kept of duels.
+#[test]
+fn the_duel() {
+    held("duel");
 }
