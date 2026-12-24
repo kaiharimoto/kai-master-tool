@@ -1081,6 +1081,8 @@ fn files_are_reached_through_the_folder_and_written_whole() {
     assert!(root.size("decks/lines.txt").is_err());
     assert!(root.append("nowhere/lines.txt", b"x").is_err(), "a folder that is not there is not made");
     assert_eq!(root.read("decks/one.json").expect("read"), b"{\"a\":2}");
+    let top = root.top().expect("listed");
+    assert!(top.contains(&"decks".to_string()) && top.contains(&MARKER.to_string()), "{top:?}");
     let mut names = root.list("decks").expect("listed");
     names.sort();
     assert_eq!(names, ["archive", "one.json"], "nothing is left beside the file");

@@ -3,17 +3,16 @@
 //! app syncs its tablet, and the desk with itself put back (`SyncedStoresTest`). `tools/rewrite/stores.sh --sync` runs the three.
 //!
 //! **Until the switch this app refuses such a place** (`own_place.rs`), which is held first. What comes after is the sync as the
-//! switch is to have it, and two things are the switch's to do: the wall taken away, and Kotlin's own agreement taken over with
-//! the library it was made for. Without the second the desk would come back as another device, meet the place afresh, and what
-//! was deleted on it since its last sync would be there again.
+//! switch is to have it: the wall taken away ([`super::super::SWITCHED`]), and Kotlin's own agreement taken over with the library
+//! it was made for. Without the second the desk would come back as another device, meet the place afresh, and what was deleted
+//! on it since its last sync would be there again.
 //!
 //! `NEUE_STORES_SYNC` names the folder all of it is in; without it there is nothing to do.
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::super::items::Items;
-use super::super::{agreed, memory};
+use super::super::memory;
 use super::*;
 
 /// The Kotlin app's database, by its own name.
@@ -44,12 +43,14 @@ fn files(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     out
 }
 
-/// A sync past the wall, from `state`.
-fn past(desk: &Device, place: &FolderPlace, at: &str, state: &neue_core::sync::sync::SyncState) -> SyncReport {
-    let who = Who { name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
-    let items = Items::new(desk, who.root, who.version, Rc::clone(&who.clock)).expect("read");
-    let mark = desk.mark().expect("a mark");
-    agreed(place, (at, &mark, state), &who, desk, None, &items).expect("synced")
+/// A sync as the app itself makes it.
+fn past(desk: &Device, place: &FolderPlace, at: &str) -> SyncReport {
+    let who = Who { switched: true, name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
+    run_once(place, at, &who, desk, None).0.expect("synced")
+}
+
+fn takes_over(desk: &Device) -> bool {
+    super::super::take_over(&desk.root, desk.app.borrow().library.as_ref().expect("a library")).expect("read")
 }
 
 fn counted(r: &SyncReport) -> [bool; 5] {
@@ -71,6 +72,7 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
         dir,
         root,
         version: "2.0.0".into(),
+        switched: false,
         meanwhile: None.into(),
     };
     let kept = desk.app.borrow().settings().sync.clone();
@@ -88,7 +90,9 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
     assert_eq!(desk.read("sync/place.txt").as_deref(), Some(where_.as_str()));
     let state = memory::on_disk(&desk.root).expect("Kotlin's agreement reads");
     assert!(state.device.starts_with('d') && state.items.0.len() > 40, "{} {}", state.device, state.items.0.len());
-    let first = past(&desk, &place, &where_, &state);
+    // The switch's first start takes it over, once.
+    assert!(takes_over(&desk) && !takes_over(&desk));
+    let first = past(&desk, &place, &where_);
     assert_eq!(counted(&first), [true, true, false, false, false], "{first:?}");
     // All it sends is the desk's letter to the phone paired with it (`ai/mail/desk/feed.json`).
     let sent = memory::on_disk(&desk.root).expect("what was agreed").items.0;
@@ -126,13 +130,131 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
     desk.drop_deck("example-kites");
     let words = desk.read("ai/decks/another.md").expect("there");
     desk.write("ai/decks/another.md", &format!("{words}- [2026-12-02] Written by the Rust app.\n"));
-    let state = memory::on_disk(&desk.root).expect("what was agreed");
-    let second = past(&desk, &place, &where_, &state);
+    let second = past(&desk, &place, &where_);
     assert_eq!((second.sent, counted(&second)), (3, [true, false, false, false, false]), "{second:?}");
-    let state = memory::on_disk(&desk.root).expect("what was agreed");
-    assert!(past(&desk, &place, &where_, &state).nothing());
+    assert!(past(&desk, &place, &where_).nothing());
 
     // Closed, and left under the names the switched app keeps.
     drop(desk.app.replace(App::new(builder(), Faces::new())));
     copy(&own, &at.join("new"), (neue_store::FILE, KOTLIN));
+}
+
+/// Two devices of the Kotlin app that agreed on two decks, one of them handed over since: its library is there, its agreement
+/// is, and nothing of it is this app's yet.
+fn handed_over() -> Pair {
+    let mut pair = Pair::new();
+    (pair.desk.switched, pair.phone.switched) = (true, true);
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.desk.deck("b", "Reed", &[2]);
+    pair.settle();
+    pair.desk.root.remove_file("sync/library.txt").expect("gone");
+    let app = pair.desk.app.borrow();
+    app.library
+        .as_ref()
+        .expect("a library")
+        .execute("DELETE FROM preferenceEntity WHERE prefKey = ?1", [memory::ROW])
+        .expect("gone");
+    drop(app);
+    assert!(
+        memory::on_disk(&pair.desk.root).is_some_and(|state| state.device.starts_with('d')),
+        "named as Kotlin names one"
+    );
+    pair
+}
+
+/// How many devices the place knows.
+fn devices(pair: &Pair) -> usize {
+    use neue_core::sync::sync::DEVICES;
+    pair.place().list(DEVICES).expect("the devices").len()
+}
+
+#[test]
+fn a_deck_deleted_before_the_switch_stays_deleted_after_it() {
+    let pair = handed_over();
+    pair.desk.drop_deck("a");
+    assert!(takes_over(&pair.desk));
+    pair.settle();
+    assert_eq!((pair.phone.decks(), devices(&pair)), (vec!["Reed".to_string()], 2));
+
+    // What it is for: with the agreement left lying, the deck comes back and the device is another.
+    let pair = handed_over();
+    pair.desk.drop_deck("a");
+    pair.settle();
+    assert_eq!(pair.desk.decks(), ["Moss", "Reed"]);
+}
+
+/// Where Kotlin would not hold to it either, or this app met the place afresh on purpose, it is left.
+#[test]
+fn an_agreement_that_does_not_hold_is_not_taken_over() {
+    let row = |desk: &Device| {
+        neue_store::prefs::get(desk.app.borrow().library.as_ref().expect("one"), memory::ROW).expect("read")
+    };
+    let leaves = |what: &str, made: &dyn Fn(&Device)| {
+        let pair = handed_over();
+        made(&pair.desk);
+        let was = row(&pair.desk);
+        assert!(!takes_over(&pair.desk), "{what}");
+        assert_eq!((row(&pair.desk), pair.desk.read("sync/library.txt")), (was, None), "{what}");
+    };
+    leaves("a sync cut short before its place was written", &|d| d.write("sync/place.txt", ""));
+    leaves("no place", &|d| d.root.remove_file("sync/place.txt").expect("gone"));
+    leaves("no agreement", &|d| d.root.remove_file("sync/state.json").expect("gone"));
+    leaves("one that does not read", &|d| d.write("sync/state.json", "{"));
+    leaves("the preview's own", &|d| {
+        let state = d.read("sync/state.json").expect("there");
+        let id = memory::on_disk(&d.root).expect("read").device;
+        d.write("sync/state.json", &state.replacen(&id, "rs-made-up", 1));
+    });
+    let damaged = "kai_master_tool.db.damaged-20261223-180000";
+    leaves("a library set aside since", &|d| d.root.write(damaged, b"damaged").expect("there"));
+    leaves("a document set aside since", &|d| d.write("backups/unread/neue.webs-1.json", "{"));
+    leaves("another set aside since", &|d| {
+        d.root.write(damaged, b"damaged").expect("there");
+        d.write("backups/unread/neue.webs-1.json", "{");
+        d.write("sync/aside.txt", damaged);
+    });
+    leaves("a library met afresh on purpose", &|d| {
+        super::super::meet_afresh(d.app.borrow().library.as_ref().expect("a library")).expect("met");
+    });
+
+    // One it knows of is no reason, nor what stands beside it.
+    let pair = handed_over();
+    pair.desk.root.write(damaged, b"damaged").expect("there");
+    pair.desk.root.write(&format!("{damaged}-wal"), b"").expect("there");
+    pair.desk.root.write(&format!("{damaged}.told"), b"").expect("there");
+    pair.desk.write("backups/unread/told.txt", "neue.webs-1.json");
+    pair.desk.write("sync/aside.txt", &format!("another\n{damaged}"));
+    assert!(takes_over(&pair.desk));
+}
+
+/// Ended between its two writes, it is done again; Kotlin used in between, and its newer agreement holds; put back to an older
+/// library with the agreement of its own time, that one is taken over, whatever mark was left lying.
+#[test]
+fn it_is_taken_over_as_often_as_a_kotlin_app_was_there() {
+    let pair = handed_over();
+    pair.desk.root.write("sync/library.txt", b"of a start that ended").expect("there");
+    assert!(takes_over(&pair.desk));
+    pair.settle();
+
+    // Kotlin again on the same library: it writes its agreement, and knows nothing of the mark.
+    let files = ["sync/state.json", "sync/place.txt"].map(|at| (at, pair.desk.read(at).expect("there")));
+    pair.desk.deck("c", "Sedge", &[3]);
+    pair.settle();
+    assert!(!takes_over(&pair.desk), "it holds as it is");
+    pair.desk.drop_deck("c");
+    pair.settle();
+    assert_eq!((pair.phone.decks(), devices(&pair)), (vec!["Moss".to_string(), "Reed".to_string()], 2));
+
+    // The way back: the library of then with the agreement of then, and the mark of now beside them.
+    let app = pair.desk.app.borrow();
+    let library = app.library.as_ref().expect("a library");
+    library.execute("DELETE FROM preferenceEntity WHERE prefKey = ?1", [memory::ROW]).expect("gone");
+    drop(app);
+    for (at, text) in &files {
+        pair.desk.write(at, text);
+    }
+    pair.desk.drop_deck("b");
+    assert!(takes_over(&pair.desk));
+    pair.settle();
+    assert_eq!((pair.phone.decks(), devices(&pair)), (vec!["Moss".to_string()], 2));
 }

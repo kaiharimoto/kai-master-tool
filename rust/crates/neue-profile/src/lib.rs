@@ -916,6 +916,16 @@ impl Drop for Scratch {
     }
 }
 
+/// The names in the folder at `path`.
+fn names(path: &Path) -> Result<Vec<String>, Refusal> {
+    let entries = fs::read_dir(path).map_err(|error| io(path, &error))?;
+    let name = |entry: io::Result<fs::DirEntry>| {
+        let entry = entry.map_err(|error| io(path, &error))?;
+        entry.file_name().into_string().map_err(|_| Refusal::Unknown { what: "a name that is not text".to_string() })
+    };
+    entries.map(name).collect()
+}
+
 impl DataRoot {
     /// The preview's data folder for this process's environment: decided, checked by every rule of this crate, made
     /// and marked.
@@ -1256,17 +1266,12 @@ impl DataRoot {
 
     /// The names in a folder inside the folder, in no particular order.
     pub fn list(&self, relative: &str) -> Result<Vec<String>, Refusal> {
-        let path = self.inside(relative)?;
-        let entries = fs::read_dir(&path).map_err(|error| io(&path, &error))?;
-        entries
-            .map(|entry| {
-                let entry = entry.map_err(|error| io(&path, &error))?;
-                entry
-                    .file_name()
-                    .into_string()
-                    .map_err(|_| Refusal::Unknown { what: "a name that is not text".to_string() })
-            })
-            .collect()
+        names(&self.inside(relative)?)
+    }
+
+    /// The names in the folder itself, in no particular order.
+    pub fn top(&self) -> Result<Vec<String>, Refusal> {
+        names(&self.path)
     }
 
     /// Every file below a folder inside the folder, by its path from the data folder with `/` between names, in

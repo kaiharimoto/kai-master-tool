@@ -103,14 +103,14 @@ the tablet had written, and synced again. Then Kotlin synced the tablet, and the
 - The tablet got the three changes and no other. Its own deck and note stayed.
 - Kotlin, put back on the desk, had nothing to take, to merge or to choose between.
 
-**The app cannot do this yet, and must not.** The preview refuses a place a Kotlin app has used, and the test holds that too:
-not a byte there changed. What follows the refusal was run past it, inside the crate. So the switch owes two things:
+**The preview does not do this, and must not.** It refuses a place a Kotlin app has used, and the test holds that first: not a
+byte there changes. What the app itself does on the person's own data is written beside it and tried in the same run:
 
-1. **The wall taken away** (`neue_core::sync::own_place`), as [R8](../rust/R8.md#the-last-kotlin-release) says.
-2. **Kotlin's own agreement taken over at the first start**, with the library it was made for. Today `sync/memory.rs` passes over a
-   state whose device does not begin with `rs-`, and one with no `sync/library.txt` beside it. With the wall gone and this left out,
-   the desk comes back as a new device: the old one stays in every list, and a deck deleted on it since its last sync comes back.
-   It must be taken over only where `sync/place.txt` is not empty and `sync/aside.txt` names every library set aside.
+- **The wall is not asked** (`neue_core::sync::own_place`).
+- **Kotlin's own agreement is taken over** at the first start (`neue_pages::sync::take_over`), so that the device goes on as the one
+  it was. Without that, the desk came back as another device, and a deck deleted on it since its last sync came back; a test
+  shows both. It is taken over only where Kotlin itself would hold to it: `sync/place.txt` names a place, and `sync/aside.txt` knows
+  every library and document set aside since. Anywhere else the place is met afresh, and nothing is deleted.
 
 ### What was only opened over
 
