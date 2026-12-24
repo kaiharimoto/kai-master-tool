@@ -265,7 +265,7 @@ pub struct AiState {
     /// What the setup reaches the machine and the network by.
     pub(super) ways: Option<Arc<dyn Ways>>,
     /// Where keys are kept; none where nothing is kept.
-    pub(super) secrets: Option<Secrets>,
+    pub(crate) secrets: Option<Secrets>,
     /// The name it was given since the conversation on screen began (`renamedTo`): what it was begun with is never written
     /// again, so the next message says so, once.
     pub(super) renamed: Option<String>,
