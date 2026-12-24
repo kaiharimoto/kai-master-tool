@@ -43,6 +43,11 @@ on:
       - '.gitattributes'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
+    inputs:
+      ports:
+        description: "Run the wrong ports too, on a branch outside claude/"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -159,8 +164,9 @@ jobs:
       # The lanes run four times in this job, each a debug build's work. Built with the first level of optimising they
       # answer the same, and an overflow still panics.
       CARGO_PROFILE_DEV_OPT_LEVEL: 1
-      # A hundred test programs are linked, once each and never again: a panic's line is all they need to know of it.
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # A hundred test programs are linked, once each and never again. A panic says its line without any of this; line tables
+      # alone would take the crate and the module out of a backtrace's names, which a crash's fingerprint is read from.
+      CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v4
@@ -389,8 +395,14 @@ jobs:
 
   mutants:
     name: Wrong ports are caught (${{ matrix.shard }} of 12)
+    # A worker's own branch, dispatched to see Windows and the Macs, leaves its twelve machines to the runs a release waits for
+    # (2026-12-23), unless it asks: its reviewer has tried the lanes it touched, and the lead's branch tries every one.
+    if: >-
+      inputs.ports || github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+      || startsWith(github.ref, 'refs/heads/claude/')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # A share took 26 to 45 minutes on 2026-12-23, by the machine it was given, and three of twelve were cut off at 45.
+    timeout-minutes: 90
     # Twelve shares side by side, each every twelfth wrong port. A share builds once, with its wrong ports as branches, and
     # switches each on in a run of its own, a few a second; the one in fifteen that cannot be a branch is built alone. On
     # 2026-12-22, with one build each, all twelve ran out of their 45 minutes on 6ae4d1d0's 3,664 wrong ports.
