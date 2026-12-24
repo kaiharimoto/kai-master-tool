@@ -111,6 +111,15 @@ class Reading(unittest.TestCase):
         self.assertIn("asked the model 130 times", self.wrong(answers=130))
         self.assertIn("no crew", self.wrong(crews=[]))
 
+    def test_what_the_crews_leave_is_held(self):
+        crew = night.Night(300).crew
+
+        def after(left):
+            return lambda at: 200 + left * min(max(at - crew[0], 0) / 1_500, 1)
+
+        self.assertEqual(self.wrong(mb=after(50)), "")
+        self.assertIn("the crews left 70 MB behind", self.wrong(mb=after(70)))
+
     def test_what_the_app_refused_is_told(self):
         self.assertIn("refused what was asked of it: desk_set_prefs", self.wrong(refused=["desk_set_prefs: no"]))
 
