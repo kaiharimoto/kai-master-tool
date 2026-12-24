@@ -353,6 +353,19 @@ fn the_first_start_keeps_the_data_as_it_was_and_the_next_keeps_that() {
     }
 }
 
+#[test]
+fn a_deck_whose_payload_does_not_read_is_named() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let library = Connection::open(home(dir.path(), schema::VERSION)).expect("opened");
+    assert_eq!(neue_store::decks::unread(&library).expect("read"), Vec::<String>::new());
+    for (text, names) in [("{}", 0), (" ", 0), ("[]", 1), ("{\"groups\":", 1)] {
+        library.execute("UPDATE deckEntity SET extendedJson = ?", [text]).expect("written");
+        let named = neue_store::decks::unread(&library).expect("read");
+        assert_eq!(named.len(), names, "{text}");
+        assert!(named.iter().all(|name| name == "Made up"), "{named:?}");
+    }
+}
+
 /// A home whose app was ended in a write, as a crash or Android ends it: `begin` leaves the write as far as it goes, and the
 /// files are taken as they then stand on the disk.
 fn cut_off(begin: &str) -> tempfile::TempDir {

@@ -10,7 +10,7 @@ another thing's own id.
 
 | | Stores |
 | --- | ---: |
-| The Rust app cannot read these yet | 17 |
+| The Rust app cannot read these yet | 18 |
 | The format is ported, and nothing in the app opens the file yet | 40 |
 | The Rust app opens these | 24 |
 | Made again when missing | 4 |
@@ -31,6 +31,7 @@ another thing's own id.
 | `duel/puzzles/*.json` | Positions saved as puzzles |
 | `effects/mapper/*/*.json` | Boards the Mapper found, its runs and its stress suites |
 | `guide-art/*.zip` | A guide's own covers |
+| `backups/unread/` | Stored documents that did not read, kept whole |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left |
 | `recovered/*.ydkx` | A deck saved in a hurry when memory ran out |
 | `updates/neue-master-tool-*` | The installers kept to go back with, and their scripts |

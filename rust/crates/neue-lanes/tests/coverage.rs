@@ -2010,6 +2010,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "check_copy",
         "cargo xtask copy-check runs it on a copy made of Kotlin's exchange database and backups",
     ),
+    ("store/decks.rs", "unread", "Rust's own, before a sync: homes.rs and the sync's tests ask it"),
     ("store/decks.rs", "put", "check_copy writes every deck's row as it stands through it"),
     ("store/prefs.rs", "kept_as_it_is", "check_copy keeps what the preview never writes over through it"),
     ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),
@@ -2717,6 +2718,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "of",
         "LocalItem.of, a file whose bytes are in hand: neue-core's tests/sync.rs asks it, as the lane's device reads its files late",
     ),
+    ("sync/sync_engine.rs", "joined", "every merge sync-engine makes of two edits is made with it"),
+    ("sync/synced_prefs.rs", "applied", "apply is it, with this device's own where nothing reads"),
+    ("sync/synced_prefs.rs", "applied_format", "apply_format is it, with this device's own where nothing reads"),
     ("sync/synced_deck.rs", "FOLDER", "path and id_of name a deck by it"),
 ];
 
