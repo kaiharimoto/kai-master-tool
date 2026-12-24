@@ -352,4 +352,12 @@ security session's.
 - **release-prep/installs**: yes at `400d5cde9` (the installer asked for by its tag), at `d4ff5c480` with `38da51939` (the way back) and
   at `a1b48c55a` (B725).
 
-Waiting for r67c's new hash. Nothing else is waiting to be read.
+- **rust-work/r67c `a304d2edd`** with `156aa4ee1`: yes. Should: "deck profile" in the reader closes without a word when the open
+  talk cannot be written.
+- **hunt/ai `cb88eb380`, `94d401b27`** (B452, B453): yes.
+- **improve/a `4a54d21da`** (B715), **`23206fefd`**: yes.
+- **rust-work/r76b `059f3ffc2`**: yes. Shoulds: a deck deleted while a package is judged; `restale` across devices.
+- **improve/a `547f1a818`** (Fine Tuning's lessons): yes. Should: a test for the reader closed under the teaching notes
+  (`tools/improve/attack_lessons.rs`, which passes).
+
+Nothing is waiting to be read. Expected later: r62-book's rule at the run.
