@@ -20,6 +20,13 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("motion/desk_lean.rs", "desk_lean"),
     ("motion/desk_lean.rs", "LeanField"),
     ("settings/card_lists.rs", "card_lists"),
+    // R6.7b, reaching a model and the web.
+    ("ai/web/redirect.rs", "redirect"),
+    ("ai/wire/anthropic.rs", "anthropic"),
+    ("duel/ai/strength.rs", "strength"),
+    ("ai/wire/anthropic_stream.rs", "anthropic_stream"),
+    ("ai/wire/anthropic_stream.rs", "AnthropicStream"),
+    ("ai/web/search_results.rs", "search_results"),
     // R6.7a, the rest of the harness's logic.
     ("ai/advisor/mod.rs", "advisor"),
     ("ai/ai_demo.rs", "ai_demo"),
@@ -1302,6 +1309,12 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R6.7b, reaching a model and the web.
+    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
+    ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R6.7a, the rest of the harness's logic.
     ("ai/cli/claude.rs", "user_line", "ClaudeRun::launch writes a message with pictures by it, which ai-cli asks"),
     ("ai/meta/field_store.rs", "day", "FieldSnapshot::archived_as names a day's file by it, which field-store asks"),
