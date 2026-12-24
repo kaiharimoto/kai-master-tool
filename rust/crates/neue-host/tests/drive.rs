@@ -7,11 +7,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use neue_core::duel::action::DuelAction;
+use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::NeueTheme;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::desk::{Input, Outcome};
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
@@ -219,4 +222,57 @@ fn what_another_thread_of_the_app_wrote_is_its_own() {
     desk.comes_back();
     desk.host.keep_settings();
     assert_eq!(desk.next().1, "1.25");
+}
+
+/// A duel called `id` dealt in the window, its first turn ended.
+fn plays(host: &mut Host, id: &str) {
+    let main: Vec<i32> = host.app.builder.cards.cards().iter().map(|c| c.id.0).cycle().take(40).collect();
+    let seat = |name: &str| SeatSetup { name: name.into(), main: main.clone(), ..SeatSetup::default() };
+    let header = DuelHeader { id: id.into(), seed: 7, seats: vec![seat("One"), seat("Two")], ..DuelHeader::default() };
+    host.app.with(|d: &mut Duels, app| {
+        d.start(app, &header);
+        assert!(d.act(app, &[DuelAction::EndTurn], Some(0)));
+    });
+}
+
+/// The duel another computer left in play is kept as a replay beside the one on this table, and is on it where there is none.
+#[test]
+fn a_duel_left_in_play_elsewhere_is_kept() {
+    for here in [true, false] {
+        let mut desk = Desk::new();
+        if here {
+            plays(&mut desk.host, "here");
+        } else {
+            desk.host.app.with(|_: &mut Duels, _| ());
+        }
+        desk.goes();
+        desk.changes();
+        desk.comes_back();
+        let (mut other, _) = opened(&desk.at("drive/data"));
+        plays(&mut other, "elsewhere");
+        other.app.update_settings(|s| s.theme = NeueTheme::Ink);
+        other.dispatch(Input::Tick);
+        other.keep_settings();
+        drop(other);
+        desk.host.save();
+        let on_it = |host: &mut Host| {
+            host.app.with(|d: &mut Duels, app| {
+                if here {
+                    assert!(d.act(app, &[DuelAction::EndTurn], Some(1)), "it is played on");
+                }
+                d.game.as_ref().map(|g| g.header.id.clone())
+            })
+        };
+        assert_eq!(on_it(&mut desk.host).as_deref(), Some(if here { "here" } else { "elsewhere" }));
+        let duel = desk.at("drive/data/duel");
+        let current = fs::read_to_string(duel.join("current.json")).expect("kept");
+        assert_eq!(current.contains("\"here\""), here);
+        let replays: Vec<String> = fs::read_dir(duel.join("replays"))
+            .into_iter()
+            .flatten()
+            .map(|file| fs::read_to_string(file.expect("a file").path()).expect("words"))
+            .collect();
+        assert_eq!(replays.len(), usize::from(here));
+        assert!(replays.iter().all(|r| r.contains("\"elsewhere\"") && r.contains("Left in play on the drive")));
+    }
 }
