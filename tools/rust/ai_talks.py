@@ -290,6 +290,25 @@ TALKS = {
     ),
     "empty": {"connection": CONNECTION},
     "quick": {"connection": CONNECTION, "open": "quick"},
+    "teach": {"connection": CONNECTION, "open": "teach:tune"},
+    "teach-study": {"connection": CONNECTION, "open": "teach:study"},
+    "teach-course": {"connection": CONNECTION, "open": "teach:course"},
+    "teach-refactor": {
+        "connection": CONNECTION,
+        "open": "teach:refactor",
+        "files": {"ai/guides/<deck>.md": "# How the deck plays\n\n- Goals: Open on one lantern.\n"},
+    },
+    "teach-seminar": {
+        "connection": CONNECTION,
+        "open": "teach:seminar",
+        "files": {
+            f"ai/seminars/<deck>/{name}.json": json.dumps(
+                {"version": 1, "id": name, "deck": "<deck>", "deckName": "deck", "startedAt": at, "durationMs": long}
+            )
+            for name, at, long in (("s-1", AT, 3_725_000), ("s-2", AT - 86_400_000, 754_000))
+        },
+    },
+    "about": {"connection": CONNECTION, "open": "about"},
     "history": talk(user("What does the deck want?"), said("One card."), open="history"),
 }
 
@@ -298,15 +317,20 @@ PHONE = ["--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--
 LYING = ["--form=phone", "--width=2400", "--height=1080", "--density=2.625", "--touch=true"]
 DARK = ["--theme=ink"]
 MATERIAL = ["--look=material", "--material-motion=false"]
+# The deck kept in the library, as a lesson of it needs.
+SAVED = ["--save=true"]
 TALL = ["--height=2200"]
 
 SHOTS = [
-    *[(name, name, []) for name in TALKS],
+    *[(name, name, SAVED if name.startswith("teach") else []) for name in TALKS],
     *[(f"{name}-tall", name, TALL) for name in ("words", "tables", "charts", "charts-more", "cards", "boards")],
     *[(f"{name}-dark", name, DARK) for name in ("words", "charts", "boards", "queue")],
     *[(f"{name}-material", name, MATERIAL) for name in ("cards", "charts", "asked")],
     *[(f"{name}-tablet", name, TABLET) for name in ("words", "cards", "asked", "queue")],
     *[(f"{name}-phone", name, PHONE) for name in ("words", "tables", "charts", "boards", "queue", "empty", "context", "quick", "offered", "charts-more")],
+    *[(f"{name}-phone", name, [*PHONE, *SAVED]) for name in ("teach", "teach-course", "about")],
+    ("teach-seminar-dark", "teach-seminar", [*SAVED, *DARK]),
+    ("teach-material", "teach", [*SAVED, *MATERIAL]),
     *[(f"{name}-lying", name, LYING) for name in ("tables", "queue")],
 ]
 

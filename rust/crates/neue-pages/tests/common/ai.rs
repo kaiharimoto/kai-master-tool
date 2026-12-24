@@ -5,12 +5,15 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Part, Role, SESSION_JSON, ToolResult};
+use neue_core::ai::chat::{
+    Activity, AiSession, ChatTurn, MODE_COURSE, MODE_PRINCIPLES, MODE_REFACTOR, MODE_SEMINAR, MODE_STUDY, MODE_TUNE,
+    MODE_WRITE, Part, Role, SESSION_JSON, ToolResult,
+};
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::AiConnection;
 use neue_pages::ai::run::{Answer, Asked, Begin, Problem, Run, Told};
-use neue_pages::ai::{AiState, Standing, hands};
+use neue_pages::ai::{AiState, Standing, demo, hands};
 use neue_pages::builder::Form;
 use neue_pages::shell::App;
 use serde_json::Value;
@@ -145,7 +148,27 @@ pub fn put(talk: &Value, app: &mut App) {
         ai.show(session);
         ai.stand(standing);
     });
-    match word(talk, "open").as_deref() {
+    let files = talk.get("files").and_then(Value::as_object);
+    if let Some((files, root)) = files.zip(app.folder.as_ref()) {
+        let deck = app.builder.deck_id.clone().unwrap_or_default();
+        for (path, text) in files {
+            let (path, text) = (path.replace("<deck>", &deck), text.as_str().expect("a text").replace("<deck>", &deck));
+            root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
+            root.write(&path, text.as_bytes()).expect("kept");
+        }
+    }
+    let open = word(talk, "open");
+    if let Some((what, of)) = open.as_deref().and_then(|open| open.split_once(':')) {
+        match what {
+            "teach" => {
+                let ways = [MODE_TUNE, MODE_STUDY, MODE_PRINCIPLES, MODE_WRITE, MODE_REFACTOR, MODE_SEMINAR, MODE_COURSE];
+                hands::teach(app, Some(ways.into_iter().find(|way| *way == of).expect("a way")));
+            }
+            _ => demo::show(app, Some(of.parse().expect("a scene"))),
+        }
+    }
+    match open.as_deref() {
+        Some("about") => hands::learn_about(app),
         Some("context") => {
             // The studio's deck has been saved by the time it is asked what is remembered of it.
             app.builder.deck_id = Some("made-up".to_string());

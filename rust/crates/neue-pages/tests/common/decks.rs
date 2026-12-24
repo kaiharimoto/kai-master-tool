@@ -333,9 +333,10 @@ impl Shot {
                 self.arg("covers").map(|at| at.split(',').map(|at| main[at.parse::<usize>().expect("a place")].0));
             library::set_covers(&mut framed.app, &id, covers.map(Iterator::collect));
             framed.app.update_settings(|s| s.default_deck_id = Some(id));
-            // The studio says so, and what is opened over the page comes once the note has gone.
+            // The studio says so, and what is opened over the page comes once the note has gone; a dialog of Ai's too, but for
+            // the look that is put on after it is said.
             framed.app.builder.toast = None;
-            if self.arg("open").is_none() {
+            if self.arg("open").is_none() && (self.page != "ai" || self.arg("look").is_some()) {
                 framed.app.builder.say("Saved \"deck\".");
             }
         }

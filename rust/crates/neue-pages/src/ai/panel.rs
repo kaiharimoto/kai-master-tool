@@ -186,8 +186,9 @@ impl Panel<'_> {
             parts.push(super::directory::draw(self.kit, self.app, self.ai, (self.width, room)).weighted(1.0, true));
             return Node::column(0, Bias::START, parts);
         }
-        // A phone's keyboard takes half the screen: the box and Send keep it, and what teaches steps aside.
-        let typing = self.phone() && self.ai.writing.is_some();
+        // A phone's keyboard takes half the screen: the box and Send keep it, and what teaches steps aside. It goes down
+        // for a dialog.
+        let typing = self.phone() && self.ai.writing.is_some() && !self.app.dialog_open();
         if configured && !typing {
             parts.push(self.tools());
         }
