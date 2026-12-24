@@ -18,7 +18,7 @@ use crate::mapper::puzzles::{self, Puzzles};
 use crate::pages::duel::duels::Duels;
 use crate::pages::sheet::{GOES, PLAIN, PRIMARY};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, PageId};
+use crate::shell::{After, App, Dialog, Field, PageId};
 
 /// Every press of the tab.
 pub(super) const PUZZLE: &str = "mapper:puzzle:";
@@ -378,6 +378,10 @@ impl Dialog for SavePuzzle {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.wrote(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {
