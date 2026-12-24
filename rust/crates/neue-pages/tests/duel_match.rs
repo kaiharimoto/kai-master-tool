@@ -784,3 +784,51 @@ fn a_search_that_runs_late_is_said_to_have() {
     over(&mut t);
     assert!(notes(&t).iter().any(|n| n.contains("no answer in 0 s")), "{:?}", notes(&t));
 }
+
+#[test]
+fn a_series_that_cannot_begin_says_why() {
+    use neue_pages::pages::duel::brain_pairs;
+    let mut p = within_reach(Form::Desk, (1920, 1080), [Plays::Script; 2]);
+    let app = &mut p.t.window.hands.app;
+    let good = choice(rules());
+    assert_eq!(brain_pairs::start(app, &good, 1, 0).as_deref(), Some("Choose how many pairs."));
+    let nobody = "Choose the seat that plays without its brain.";
+    assert_eq!(brain_pairs::start(app, &good, 2, 1).as_deref(), Some(nobody));
+    let mut empty = good;
+    empty.seats[0].main.clear();
+    assert_eq!(brain_pairs::start(app, &empty, 1, 1), None);
+    let pairs = &app.held::<Duels>().expect("the page").pairs;
+    assert!(!pairs.running());
+    assert_eq!(pairs.said.as_deref(), Some("The series ended: alpha has no Main Deck to draw from."));
+}
+
+#[test]
+fn a_series_is_begun_from_the_dialog_the_seat_at_the_bottom_first() {
+    let (mut t, choice) = searches(7, rules());
+    t.window.hands.app.builder.deck.main = choice.seats[0].main.iter().map(|c| CardId(*c)).collect();
+    t.duels(|d, _| d.bottom = 1);
+    t.click("duel:bar:table");
+    t.choose("Ai vs Ai\u{2026}");
+    let said = t.window.said();
+    let at = |words: &str| said.iter().position(|s| s == words).unwrap_or_else(|| panic!("{words}: {said:?}"));
+    assert!(at("Bottom seat") < at("Top seat"));
+    let place = |t: &Table, name: &str| t.window.at(name).1;
+    assert!(place(&t, "duel:match:deck:1") < place(&t, "duel:match:deck:0"), "the bottom seat is Seat 2");
+    t.reach("duel:match:more");
+    t.click("duel:match:more");
+    t.reach("duel:match:blank:1");
+    t.click("duel:match:blank:1");
+    assert!(t.window.says("Off") && t.window.says("Start the match"), "one match until pairs are chosen");
+    let pairs = neue_core::ai::brain::brain_pairs::COUNTS[1];
+    assert!(t.window.says(&pairs.to_string()), "{:?}", t.window.said());
+    t.reach("duel:match:pairs:1");
+    t.click("duel:match:pairs:1");
+    assert!(t.window.says(&format!("Start {pairs} pairs")), "{:?}", t.window.said());
+    t.click("duel:match:start");
+    assert!(!t.window.hands.app.dialog_open(), "{}", t.note());
+    assert!(t.duel().pairs.running() && t.duel().spectating());
+    assert_eq!(t.duel().pairs.total, usize::try_from(pairs).expect("a count") * 2);
+    t.duels(|d, _| d.stop_the_pairs());
+    over(&mut t);
+    assert!(!t.duel().pairs.running());
+}
