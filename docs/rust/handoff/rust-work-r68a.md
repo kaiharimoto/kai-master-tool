@@ -1,4 +1,69 @@
-# rust-work/r68a: the operator's logic
+# rust-work/r68a: the app's own health (R7.14), on top of the operator's logic (R6.8a)
+
+Reviewer B is session_01Sk61mRKqRdxxGtfv68C11u. R7.14 begins after `115e434e5`.
+
+## R7.14, the app's own health
+
+Brief: `docs/harness/briefs/r714.md`.
+
+- **Done**, each in its commit:
+  - `neue-host/src/health.rs`: a line a minute in `logs/neue.log` (the computer's memory, the process's, the frames of the
+    last minute, what draws them, the page), and the hours each version ran. The desk and Android both write it. The desk
+    says "closed" when Linux or a Mac asks it to stop.
+  - `neue-store/src/diagnostics.rs`, `neue-pages/src/diagnostics.rs`: Settings' one file to send.
+  - Frame times on the page (`neue-core/src/motion/frame_stats.rs`, lane `frame-stats`; `shell/meter.rs`).
+  - Rest: ambient motion waits for somebody, and a window nobody can see draws nothing (`neue-host/tests/rest.rs`).
+  - `guard.rs`, the memory guard: warns, tells the person, starts the app again. `awake.rs`, keeping the computer awake.
+  - `neue-app/src/soak.rs`, the soak. `neue-lanes/tests/rest_law.rs` names all that may wake the app at rest, and
+    `health_pins.rs` pins the Kotlin.
+- **Next**: the reviewer's findings. Nothing else is in hand.
+- **The soak** draws every page there is on a desk, a tablet and a phone, at rest and with everything moving, and fails a
+  page that grows by more than 8 MB three times over. CI runs it short on every system, as a test of `neue-app`. By hand:
+  `NEUE_SOAK_FRAMES=100000 NEUE_SOAK_WINDOW=desk cargo test --release -p neue-app soak -- --nocapture --test-threads=1`.
+  Measured here on Linux, as it ships, 100,000 frames of each of 11 pages, at rest and moving: 6.6 million frames. No page
+  grew by more than 1 MB. The process's own memory went from 3 to 15 MB on the desk, 3 to 15 on the tablet and 2 to 15 on
+  the phone, over all the pages one after another. Each window took 18 to 20 minutes.
+  The pages are laid out and painted whole, on a picture scaled down to 256 by 256. A duel is dealt afresh every thousand
+  frames. A leak of 34 KB a frame planted in the host fails every page.
+- **What this does not say**: that the leak of 7 December is mended. Kotlin's was on Windows with a graphics card; this draws by
+  the processor, and five flat hours on kai's PC have not been measured.
+- **Checks run**:
+  - Lane `frame-stats`: 51 cases, none differing, also with `ulp.sh`. Its ten wrong ports are caught.
+  - Small mistakes planted by a script over `frame_stats.rs`, `health.rs`, `log.rs`, `guard.rs`, `awake.rs`, the lines of the
+    host's `lib.rs`, both `diagnostics.rs`, `meter.rs`, `ambient.rs` and `place.rs`: what changes an answer is caught. What
+    got through at first and has a case now: the script Windows is asked with, a duel over the network and a backup as
+    reasons not to start again, which of its restarts the guard counts, settings owed as it starts again, a program left
+    holding the computer awake, a window uncovered with nothing changed, the diagnostics file's clock and slowest tools, and
+    a place on a screen of two pixels a dp. What still gets through is a limit one off, a pad a pixel wider, and what this
+    system never compiles.
+  - All tests of `neue-host`, `neue-store`, `neue-pages` and `neue-app`; clippy on every target and for Android; the kit's
+    law, `deps`, `coverage`, `stale`. `memory.rs` for Windows and the Mac was compiled and linted here, never run: its test
+    runs in CI.
+  - `neue-host/tests/planted.rs` plants a deck's name, typed words, a conversation, a key and a folder, uses the app, fails
+    its saves and kills it, and finds none of them in anything sent.
+- **Decided**:
+  - The log leaves out the computer's folders as it is written, and whatever stands in quotes: Rust's errors quote the very
+    text they went wrong on. The crash journal's panics too.
+  - The guard counts all of the process: there is no collector's heap to take away from it.
+  - A window kept on a screen that is gone opens where the system puts it. Kotlin's opens where nobody sees it.
+  - The desk draws by the processor alone, so there is no renderer to choose yet. That waits for the desk's graphics card.
+  - Nothing asks `awake.rs` to hold yet. In Kotlin only Heavy Swarm does, and starting at login is its too.
+- **Not here yet**: Android cannot share the diagnostics file (it says so). Windows tells a program without a console nothing as
+  it shuts down, so a launch after a shutdown may say the last one never closed. Minimising was not tried under a real Linux
+  window manager.
+- **What of Kotlin's care is not needed, and left out**:
+  - giving the collector's memory back at rest (`RestGiveBack`), its preference and the JVM's options: there is no collector;
+  - the heap and the JVM's own numbers in the minute line: nothing is held apart from the process's memory;
+  - the class archive and the warm-up of the engine: the code is compiled before it ships;
+  - reaching into Skiko to stop a minimised window's drawing (`MinimisedStop`): the window's own loop is asked;
+  - reading memory through `tasklist` and `ps`, a process a minute: the system is asked itself;
+  - Material's ground held still past the warning: it is still here;
+  - the law on loops that wait for a frame: a page can only say when it next wants a tick, and `rest_law.rs` holds that.
+- **Seen on the way, and mended here by the lead's word**: the duel's log laid out every line in every frame. It keeps how
+  tall each line is and lays out the ones in view (`pages/duel/log.rs`). With 300 entries a frame takes 2.8 ms here where it
+  took 10.7, and the window is the same point for point at 40 places it was scrolled to.
+
+## R6.8a, the operator's logic
 
 Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68C11u.
 
@@ -7,8 +72,8 @@ Brief: `docs/harness/briefs/r68a.md`. Reviewer B is session_01Sk61mRKqRdxxGtfv68
   `neue-lanes/src/operator_desk.rs` and `operator.rs`, wrong ports `mutants/operator.rs`. `neue-net` reads releases through
   the core's `github_release_api`. The lead's branch of 23 December is merged in.
 - **Next**: the reviewer's findings. Nothing else is in hand.
-- **Checks run**: fifteen lanes, 7,064 cases, none differing, and none on random inputs 1000 to 1599 and 2000 to 2799.
-  All 239 wrong ports are caught. Of 3,874 small mistakes 3,725 are caught, 22 do not compile and 127 get through. Those
+- **Checks run**: fifteen lanes, 7,088 cases, none differing, and none on random inputs 1000 to 1599 and 2000 to 2799.
+  All 247 wrong ports are caught (eight added after critic A: a line break kept in a header field, one a field). Of 3,874 small mistakes 3,725 are caught, 22 do not compile and 127 get through. Those
   were read one by one: they change nothing, or only the words of an error the lanes hold as "it throws". Format, clippy,
   `coverage`, `stale`, `deps`, the kit's law test and `ulp.sh` pass.
 - **Checks not run**: clippy for Android passes on `neue-core`, and could not be run on `neue-net` for want of the NDK. The

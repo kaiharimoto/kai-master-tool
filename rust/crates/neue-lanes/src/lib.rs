@@ -65,6 +65,7 @@ mod guide_review;
 mod guide_style;
 mod guide_suggestions;
 mod guide_writer;
+mod health;
 mod input;
 mod key_scrub;
 mod lab;
@@ -378,7 +379,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "operator-digest", at_least: 218, answer: operator::operator_digest },
     LaneRunner { name: "operator-door", at_least: 779, answer: operator_desk::operator_door },
     LaneRunner { name: "operator-files", at_least: 686, answer: operator_desk::operator_files },
-    LaneRunner { name: "operator-inbox", at_least: 70, answer: operator::operator_inbox },
+    LaneRunner { name: "operator-inbox", at_least: 94, answer: operator::operator_inbox },
     LaneRunner { name: "operator-keep", at_least: 401, answer: operator::operator_keep },
     LaneRunner { name: "operator-lock", at_least: 288, answer: operator::operator_lock },
     LaneRunner { name: "operator-log", at_least: 65, answer: operator::operator_log },
@@ -388,6 +389,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "operator-sight", at_least: 218, answer: operator_desk::operator_sight },
     LaneRunner { name: "operator-tools", at_least: 27, answer: operator_desk::operator_tools },
     LaneRunner { name: "operator-updates", at_least: 578, answer: operator_desk::operator_updates },
+    LaneRunner { name: "frame-stats", at_least: 51, answer: health::frame_stats },
     LaneRunner { name: "release-track", at_least: 239, answer: settings::release_track },
     LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
     LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },

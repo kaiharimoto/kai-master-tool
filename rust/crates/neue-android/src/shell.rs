@@ -222,6 +222,7 @@ pub fn run(app: &AndroidApp) {
     host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
+    host.app.memory = Some(Arc::new(crashes::health));
     given(&mut host, root.as_ref());
     let asks = Asks::after(host.app.folder.as_ref());
     let mut shell = Shell {
@@ -459,6 +460,7 @@ impl Shell {
                     say(SURFACE, &format!("GL made: {}", gl.said));
                     self.gl = Some(gl);
                 }
+                self.host.set_hidden(false);
                 self.surfaces += 1;
                 self.frames = 0;
                 self.pictured = false;
@@ -487,6 +489,7 @@ impl Shell {
             say(SURFACE, &why);
         }
         say(SURFACE, &format!("surface {} let go after {} frames", self.surfaces, self.frames));
+        self.host.set_hidden(true);
     }
 
     fn resize(&mut self) {
@@ -900,6 +903,7 @@ impl Shell {
         if self.owed && self.target.is_some() {
             self.draw();
         }
+        crashes::at(self.host.shell.page().title());
     }
 
     /// What the network's threads found: pictures for the page, and the pool brought up to date, read again.
@@ -967,6 +971,7 @@ impl Shell {
         target.skia.canvas().restore();
         gl.skia.flush_and_submit();
         self.frames += 1;
+        crashes::drew();
         // Read back twice a surface: the paper of its first frame, and the first card's picture in the first frame
         // that has it, since pictures come from the preview's folder or the network after the page is up.
         let mut read =

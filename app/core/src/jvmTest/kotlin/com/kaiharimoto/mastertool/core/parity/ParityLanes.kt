@@ -174,6 +174,7 @@ internal object ParityLanes {
         { ParityFieldWords.lanes() },
         { ParityOperatorDesk.lanes() },
         { ParityOperator.lanes() },
+        { ParityHealth.lanes() },
         { ParityAiServers.lanes() },
         { ParityEval.lanes() },
         { ParityAiReach.lanes() },

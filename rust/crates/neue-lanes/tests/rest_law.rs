@@ -1,0 +1,204 @@
+//! What may wake the window or a thread of the app, file by file and with why (`AmbientLoopLawTest`, `FrameLoopExitLawTest`,
+//! `docs/PERFORMANCE.md` §1).
+//!
+//! Kotlin's app drew 33 frames a second all night because any part of it may loop on the frame clock, so its law reads every
+//! loop. Here a page has two ways to ask for a tick and no other: `ambient`, which the shell passes on only while somebody is
+//! there, and `wakes`, for what the person asked for and which ends by itself. So a new `wakes`, a thread that sleeps and looks
+//! again, or an event loop that never waits is refused until it is named here with what ends it. That no page there is asks for
+//! anything at rest is `neue-host/tests/rest.rs`'s.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// The files that say when a tick is next wanted, and what ends it.
+const WAKES: &[(&str, &str)] = &[
+    ("neue-pages/src/desk.rs", "a press until it is a hold"),
+    ("neue-pages/src/fingers.rs", "a finger's press until it is a hold, a phone's tap until it opens its card"),
+    ("neue-pages/src/pages/builder.rs", "the desk's"),
+    ("neue-pages/src/pages/duel/mod.rs", "cards gliding, dice in the air, a moment said, a press until it is a hold"),
+    ("neue-pages/src/pages/prep/drills.rs", "the seconds of a drill the person started"),
+    ("neue-pages/src/pages/prep/mod.rs", "the drill's"),
+    ("neue-pages/src/shell/mod.rs", "the page's and a note's, and what moves by itself only while somebody is there"),
+    ("neue-pages/src/shell/page.rs", "none, unless the page says"),
+];
+
+/// The files with a thread that waits by the clock, how many waits each holds, and why it draws nothing and ends.
+const SLEEPS: &[(&str, usize, &str)] = &[
+    ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
+    ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
+    ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
+    ("neue-net/src/table.rs", 1, "once, for a duel's last words to go out before the socket closes"),
+    ("neue-pages/src/banlists.rs", 3, "between two requests, no faster than the site allows"),
+    ("neue-pages/src/field.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
+    ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
+];
+
+/// The words of a wait by the clock, however they are brought in.
+const WAITS: &[&str] = &[
+    "sleep(",
+    "sleep_until(",
+    "recv_timeout(",
+    "recv_deadline(",
+    "wait_timeout(",
+    "wait_timeout_while(",
+    "wait_timeout_ms(",
+    "park_timeout(",
+];
+
+/// The files that ask the window for a frame, that send its loop an event, and that wake it for a page: how many times, and
+/// what for.
+const ASKS: &[(&str, &str, usize, &str)] = &[
+    ("request_redraw(", "neue-app/src/main.rs", 1, "when something drawn changed, and somebody can see it"),
+    ("request_redraw(", "neue-app/src/report.rs", 1, "the crash report's own window, when its page changed"),
+    (
+        "send_event(",
+        "neue-app/src/main.rs",
+        7,
+        "the pool, a picture, a dialog, a minute, a stop, a wake, the Mac's menu",
+    ),
+    ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
+    ("wake(", "neue-android/src/handed.rs", 4, "the system handed something over"),
+    ("wake(", "neue-android/src/platform.rs", 7, "the system handed something over"),
+    ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
+    ("wake(", "neue-pages/src/backups.rs", 1, "a backup ended"),
+    ("wake(", "neue-pages/src/banlists.rs", 2, "a list came"),
+    ("wake(", "neue-pages/src/field.rs", 2, "the field came"),
+    ("wake(", "neue-pages/src/pages/duel/net.rs", 3, "the other player's table said something"),
+    ("wake(", "neue-pages/src/shell/waker.rs", 1, "where it is"),
+    ("wake(", "neue-pages/src/shootout/worker.rs", 2, "a fit ended"),
+    ("wake(", "neue-pages/src/updates.rs", 1, "GitHub answered"),
+    ("wake(", "neue-pages/src/work.rs", 2, "something done beside the window ended"),
+    ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
+];
+
+/// The crates that are the app; a lane, a test and the build's own tools never run with a window open.
+const APP: &[&str] = &[
+    "neue-android",
+    "neue-app",
+    "neue-core",
+    "neue-host",
+    "neue-kit",
+    "neue-net",
+    "neue-pages",
+    "neue-profile",
+    "neue-store",
+];
+
+fn crates() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().expect("the crates")
+}
+
+fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(dir).expect("a folder of sources") {
+        let path = entry.expect("a file").path();
+        if path.is_dir() {
+            sources(&path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+/// The app's own sources by name, without their comments and what is theirs only under test.
+fn shipped() -> Vec<(String, String)> {
+    let crates = crates();
+    let mut files = Vec::new();
+    for name in APP {
+        sources(&crates.join(name).join("src"), &mut files);
+    }
+    files
+        .into_iter()
+        .map(|path| {
+            let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
+            let text = fs::read_to_string(&path).expect("a source");
+            let text = text.split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default();
+            let code = text.lines().filter(|line| !line.trim_start_matches(' ').starts_with("//"));
+            (name, code.collect::<Vec<_>>().join("\n"))
+        })
+        .collect()
+}
+
+/// The files that hold one of `words`, against the ones named: a new one, and one named that no longer does.
+fn held_to(named: &[(&str, &str)], words: &[&str]) {
+    let found: Vec<String> = shipped()
+        .into_iter()
+        .filter(|(_, code)| words.iter().any(|word| code.contains(word)))
+        .map(|(name, _)| name)
+        .collect();
+    let mut found: Vec<&str> = found.iter().map(String::as_str).collect();
+    found.sort_unstable();
+    let named: Vec<&str> = named.iter().map(|(name, _)| *name).collect();
+    assert_eq!(found, named, "the files with {words:?}, and the ones this law names with what ends them");
+}
+
+/// How many times `code` calls one of `words`, each a whole word: `sleep(` is one in `thread::sleep(` and none in
+/// `asleep(`.
+fn calls(code: &str, words: &[&str]) -> usize {
+    let whole = |at: usize| !code[..at].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
+    words.iter().map(|word| code.match_indices(word).filter(|(at, _)| whole(*at)).count()).sum()
+}
+
+/// The files that call one of `words`, and how many times.
+fn counted(words: &[&str]) -> Vec<(String, usize)> {
+    let mut found: Vec<(String, usize)> =
+        shipped().into_iter().map(|(name, code)| (name, calls(&code, words))).filter(|(_, n)| *n > 0).collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn only_what_is_named_asks_the_window_for_anything() {
+    for word in ["request_redraw(", "send_event(", "wake(", "set_control_flow("] {
+        let named = ASKS.iter().filter(|(of, _, _, _)| *of == word).map(|(_, name, n, _)| ((*name).to_string(), *n));
+        assert_eq!(counted(&[word]), named.collect::<Vec<_>>(), "{word}");
+    }
+}
+
+#[test]
+fn a_wait_is_seen_however_it_is_brought_in() {
+    assert_eq!(calls("use std::thread::sleep;\nloop { sleep(MOMENT); come.recv_deadline(at); }", WAITS), 2);
+    assert_eq!(calls("asleep(1); fn sleeps() {}", WAITS), 0);
+}
+
+#[test]
+fn only_what_is_named_asks_for_a_tick() {
+    held_to(WAKES, &["fn wakes("]);
+}
+
+#[test]
+fn only_what_is_named_sleeps_and_looks_again() {
+    let named: Vec<(String, usize)> = SLEEPS.iter().map(|(name, n, _)| ((*name).to_string(), *n)).collect();
+    assert_eq!(
+        counted(WAITS),
+        named,
+        "the waits by the clock in each file, and the ones this law names with what ends them"
+    );
+}
+
+#[test]
+fn the_window_waits_and_never_spins() {
+    let all = shipped();
+    assert!(all.len() > 300, "read {} files", all.len());
+    for (name, code) in &all {
+        // The words of the event loop that never sleeps, and of a frame asked for by the one before it.
+        for word in ["ControlFlow::Poll", "thread::yield_now", "spin_loop"] {
+            assert!(!code.contains(word), "{name} holds {word}: a window at rest would take a whole processor");
+        }
+    }
+    let waits = all.iter().filter(|(_, code)| code.contains("ControlFlow::Wait")).count();
+    assert!(waits > 0, "the desk's loop waits");
+}
+
+/// What moves by itself goes through the one place that knows whether somebody is there.
+#[test]
+fn what_moves_by_itself_is_asked_for_only_while_somebody_is_there() {
+    let all = shipped();
+    let asks: Vec<&str> =
+        all.iter().filter(|(_, code)| code.contains(".ambient(app)")).map(|(name, _)| name.as_str()).collect();
+    assert_eq!(asks, ["neue-pages/src/shell/mod.rs"], "only the shell asks a page what moves on it by itself");
+    let shell = all.iter().find(|(name, _)| name == asks[0]).expect("the shell");
+    assert!(shell.1.contains("page.ambient(app).filter(|at| app.ambient.awake("), "and passes it on only while awake");
+}

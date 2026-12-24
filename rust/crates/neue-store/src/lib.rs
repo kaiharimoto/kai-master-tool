@@ -20,6 +20,7 @@ pub mod backup;
 pub mod cards;
 pub mod check;
 pub mod decks;
+pub mod diagnostics;
 pub mod files;
 pub mod guide_art;
 pub mod pool;

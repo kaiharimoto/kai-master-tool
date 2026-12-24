@@ -180,6 +180,9 @@ impl Asks {
                         Ask::KeepDocument { name, .. } if name.ends_with(neue_core::backup::EXTENSION) => {
                             "Saving a backup elsewhere"
                         }
+                        Ask::KeepDocument { name, .. } if name.starts_with("neue-diagnostics-") => {
+                            "Saving the diagnostics file"
+                        }
                         Ask::KeepDocument { .. } => "Saving a document",
                         Ask::ChooseBackup => "Choosing a backup's file",
                         Ask::ChooseFindings => "Choosing a file of findings",

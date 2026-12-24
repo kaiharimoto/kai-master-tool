@@ -47,6 +47,7 @@ mod frame;
 mod goldfish;
 mod guide;
 mod guide_layout;
+mod health;
 mod input;
 mod key_scrub;
 mod lab;
@@ -167,6 +168,7 @@ pub const SETS: &[&[Mutant]] = &[
     prep_kept::MUTANTS,
     ai_outside::MUTANTS,
     operator::MUTANTS,
+    health::MUTANTS,
     ai_servers::MUTANTS,
     eval::MUTANTS,
     ai_reach::MUTANTS,
