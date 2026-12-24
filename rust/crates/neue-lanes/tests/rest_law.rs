@@ -18,6 +18,7 @@ const WAKES: &[(&str, &str)] = &[
     ("neue-pages/src/pages/duel/mod.rs", "cards gliding, dice in the air, a moment said, a press until it is a hold"),
     ("neue-pages/src/pages/prep/drills.rs", "the seconds of a drill the person started"),
     ("neue-pages/src/pages/prep/mod.rs", "the drill's"),
+    ("neue-pages/src/pages/settings/mod.rs", "the seconds a phone's pairing code on show has left"),
     ("neue-pages/src/shell/mod.rs", "the page's and a note's, and what moves by itself only while somebody is there"),
     ("neue-pages/src/shell/page.rs", "none, unless the page says"),
 ];
