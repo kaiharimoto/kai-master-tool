@@ -154,6 +154,7 @@ impl Room {
         let (made, let_go): (Arc<Made>, Arc<AtomicBool>) = Default::default();
         let mut room = Room { w: Window::bare(Form::Desk, (1280, 800), 1.0), made, let_go };
         let (models, named) = (Arc::clone(&room.made), Named(room.let_go.clone()));
+        room.w.hands.app.models = Some(room.made.clone());
         room.host(|h, _| {
             h.join(Box::new(named));
             let calls = h.calls();
@@ -366,6 +367,8 @@ impl Room {
         room.w.hands.app.builder.deck_id = Some("made-up".into());
         room.w.hands.app.update_settings(|s| s.world.typing = 0);
         assert!(!room.said("world_new", r#"{"title":"Lab"}"#).is_error);
+        // Whoever writes a package is on some connection: with none, nobody can judge it.
+        room.host(|h, _| h.talk.run_connection = Some(connection("the-answer-s")));
         room
     }
 
@@ -401,7 +404,6 @@ fn a_package_goes_in_past_the_gates_and_the_critic_and_runs_only_as_it_was_admit
     let mut room = Room::with_code();
     room.package("odds", (MAIN, TESTS));
     fails(&room.said("code_run", r#"{"name":"odds"}"#), "No package odds is in use");
-    room.host(|h, _| h.talk.run_connection = Some(connection("the-answer-s")));
     let said = room.said("code_propose", ODDS);
     assert!(!said.is_error && said.content.starts_with("odds@1 admitted and in use"), "{}", said.content);
     assert!(said.content.contains("Passed: tests catch mutants") && said.content.contains("Mutants caught: "));
@@ -521,7 +523,7 @@ fn what_is_no_package_is_never_written() {
 }
 
 #[test]
-fn a_classifier_is_kept_as_a_reading_and_a_target_has_nowhere_to_go_yet() {
+fn a_classifier_is_kept_as_a_reading_and_a_target_goes_to_the_mapper_s_presets() {
     let mut room = Room::with_code();
     room.package("shapes", (CLASSES, CLASSES_TESTS));
     let said = room.said(
@@ -539,7 +541,8 @@ fn a_classifier_is_kept_as_a_reading_and_a_target_has_nowhere_to_go_yet() {
     let said =
         room.said("code_propose", r#"{"path":"lab/board.js","name":"board","kind":"target","summary":"A board"}"#);
     assert!(!said.is_error, "{}", said.content);
-    fails(&room.said("code_apply", r#"{"name":"board"}"#), "are not in this version of the app yet");
+    let put = room.said("code_apply", r#"{"name":"board"}"#);
+    assert!(!put.is_error && put.content.contains("the Mapper's presets as"), "{}", put.content);
 }
 
 /// It answers its example with no number, and one for other arguments: every gate passes, and none saw it.

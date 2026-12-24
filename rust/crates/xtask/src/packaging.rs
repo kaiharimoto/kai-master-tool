@@ -112,4 +112,45 @@ mod tests {
             assert!(!workflow.contains(kotlin), "{kotlin}: the Kotlin app's track");
         }
     }
+
+    /// Only the build that takes the Kotlin app's place opens the Kotlin app's data (`neue-profile`'s `switched`): the release's
+    /// and its trial's. The preview's never does, and no other crate asks for it.
+    #[test]
+    fn nothing_but_the_release_and_its_trial_opens_the_kotlin_app_s_data() {
+        let crates = crate::repository().join("rust/crates");
+        for entry in std::fs::read_dir(crates).expect("the crates").map(|entry| entry.expect("a crate")) {
+            let name = entry.file_name().into_string().expect("text");
+            let Ok(manifest) = std::fs::read_to_string(entry.path().join("Cargo.toml")) else { continue };
+            let said: Vec<&str> = manifest.lines().filter(|line| line.contains("switched")).collect();
+            let own: &[&str] = match name.as_str() {
+                "neue-app" | "neue-android" => &[r#"switched = ["neue-core/switched", "neue-profile/switched"]"#],
+                "neue-core" | "neue-profile" => &["switched = []"],
+                _ => &[],
+            };
+            let said: Vec<&str> = said.into_iter().filter(|line| !line.starts_with('#')).collect();
+            assert_eq!(said, own, "{name}");
+        }
+        for all in ["rust/Cargo.toml", "rust/.cargo/config.toml"] {
+            assert!(!read(all).contains("switched"), "{all}: for every build at once");
+        }
+
+        let workflows = crate::repository().join(".github/workflows");
+        for entry in std::fs::read_dir(workflows).expect("the workflows").map(|entry| entry.expect("a workflow")) {
+            let name = entry.file_name().into_string().expect("text");
+            // The bare word, however the feature is asked for (`-F`, `=`, `neue-app/switched`); a comment builds nothing.
+            let steps = std::fs::read_to_string(entry.path()).expect("read");
+            let text: Vec<&str> =
+                steps.lines().filter(|line| !neue_core::kotlin::trim_start(line).starts_with('#')).collect();
+            let text = text.join("\n");
+            let builds = text.contains("switched") || text.contains("neueTakesOver");
+            assert_eq!(builds, ["rust-release.yml", "rust-switch-trial.yml"].contains(&name.as_str()), "{name}");
+            assert!(!text.contains("--all-features"), "{name}: that is `switched` too");
+        }
+        // The APK's build is handed the feature only with the version it takes over as.
+        let gradle = read("rust/crates/neue-android/apk/build.gradle.kts");
+        assert_eq!(gradle.matches("\"switched\"").count(), 1);
+        assert!(gradle.contains("(if (takesOver != null) listOf(\"--features\", \"switched\") else emptyList())"));
+        let java = read("rust/crates/neue-android/apk/src/main/java/rs/neue/preview/StartActivity.java");
+        assert!(java.contains(&format!("KOTLINS = \"{}\"", neue_profile::KOTLIN_APK)), "Java looks where Rust does");
+    }
 }

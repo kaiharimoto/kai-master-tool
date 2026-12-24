@@ -529,6 +529,10 @@ impl Examines for Sits {
     }
 
     fn stop(&mut self) {}
+
+    fn tries(&mut self, _: exams::Trying) -> Result<Box<dyn exams::Trial>, String> {
+        Err("never asked here".into())
+    }
 }
 
 /// Never two of Ai's at once: no trial begins while Test scores run.

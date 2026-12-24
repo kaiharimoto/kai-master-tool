@@ -15,7 +15,7 @@ import android.util.Log;
 
 /**
  * The paired desk followed while the app is out of sight ({@code AiWorkService.kt}, its part for the remote): a foreground
- * service that keeps the process and its line alive (and the sign-in's, while the browser is up), with a partial wake lock for a screen that goes off, under a notification
+ * service that keeps the process and its line alive (and a sign-in's while the browser is up, and Ai's while it answers), with a partial wake lock for a screen that goes off, under a notification
  * that says so; and a notification when the desk asks something or a run of its ends. It stops the moment nothing is
  * followed. What each says is Rust's ({@code src/remote.rs}), which starts and stops it.
  */
@@ -25,6 +25,8 @@ public final class DeskFollow extends Service {
     private static final String CHANNEL_REMOTE = "remote";
     private static final int FOLLOWING = 7301;
     private static final int REMOTE = 7400;
+    private static final String CHANNEL_ANSWERED = "ai-answered";
+    private static final int ANSWERED = 7302;
     private static final String TITLE = "title";
     private static final String LINE = "line";
     private static final String STOP = "stop";
@@ -158,6 +160,20 @@ public final class DeskFollow extends Service {
         }
     }
 
+    /** Ai answered while the app was out of sight ({@code AiWorkService.answered}). */
+    static void answered(Context context, String title, String line) {
+        try {
+            manager(context).notify(ANSWERED, made(context, title, line, CHANNEL_ANSWERED));
+        } catch (RuntimeException e) {
+            Log.w(LOG, "that Ai answered was not shown: " + e);
+        }
+    }
+
+    /** It goes once the app is looked at again. */
+    static void seen(Context context) {
+        manager(context).cancel(ANSWERED);
+    }
+
     private static NotificationManager manager(Context context) {
         return context.getSystemService(NotificationManager.class);
     }
@@ -166,12 +182,15 @@ public final class DeskFollow extends Service {
         boolean following = CHANNEL_FOLLOWING.equals(channel);
         NotificationManager manager = manager(context);
         if (manager.getNotificationChannel(channel) == null) {
-            NotificationChannel made = following
-                    ? new NotificationChannel(channel, "Out of sight", NotificationManager.IMPORTANCE_LOW)
-                    : new NotificationChannel(channel, "Your desk", NotificationManager.IMPORTANCE_DEFAULT);
+            boolean answered = CHANNEL_ANSWERED.equals(channel);
+            String name = following ? "Out of sight" : answered ? "Ai answered" : "Your desk";
+            NotificationChannel made = new NotificationChannel(
+                    channel, name, following ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_DEFAULT);
             made.setDescription(following
-                    ? "Shown while this phone follows a run on your computer, or waits for a sign-in, with the app out of sight."
-                    : "While this phone follows a run on your computer: a question it asks, and a run that finished.");
+                    ? "Shown while Ai works, a run on your computer is followed or a sign-in is waited for, with the app out of sight."
+                    : answered
+                            ? "When Ai finishes an answer while the app is out of sight."
+                            : "While this phone follows a run on your computer: a question it asks, and a run that finished.");
             manager.createNotificationChannel(made);
         }
         Intent front = new Intent(context, StartActivity.class)

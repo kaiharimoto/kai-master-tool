@@ -83,10 +83,6 @@ impl ArtWays for Originals {
             Err(why) => Err(why.to_string()),
         }
     }
-
-    fn free(&self) -> bool {
-        true
-    }
 }
 
 #[cfg(test)]

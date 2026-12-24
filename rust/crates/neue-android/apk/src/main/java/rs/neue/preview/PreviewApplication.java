@@ -26,9 +26,12 @@ public final class PreviewApplication extends Application {
         }
     }
 
+    /** What this app is called: the name on its icon, which the APK in the Kotlin one's place has another of. */
+    static volatile String called = "Neue (Rust preview)";
+
     /** The device in a line, as Kotlin's {@code systemLine()} says it when Neue's own is not attached. */
     static String systemLine() {
-        return "Neue (Rust preview) \u00b7 Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ") \u00b7 "
+        return called + " \u00b7 Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ") \u00b7 "
                 + Build.MANUFACTURER + " " + Build.MODEL;
     }
 
@@ -55,6 +58,7 @@ public final class PreviewApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        called = String.valueOf(getApplicationInfo().loadLabel(getPackageManager()));
         final File crashFile = StartActivity.crashFile(this);
         final String system = systemLine();
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();

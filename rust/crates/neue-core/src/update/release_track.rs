@@ -135,8 +135,11 @@ pub struct Track {
 }
 
 impl Track {
-    /// The Kotlin app's desktop releases. The preview never asks for them.
+    /// The app's on a desk. The preview never asks for them.
     pub const NEUE: Track = Track { prefix: "neue-v" };
+
+    /// The app's on a phone or a tablet, whose tags have nothing before the `v`.
+    pub const PHONE: Track = Track { prefix: "v" };
 
     /// The preview's own (`rust/packaging/README.md`).
     pub const PREVIEW: Track = Track { prefix: "neue-rs-v" };

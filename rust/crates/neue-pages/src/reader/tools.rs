@@ -10,7 +10,7 @@ use super::exports::{self, Kind};
 use super::item::OPEN;
 use super::page::{DESIGN, EDIT, PASS, PUBLISH, REVIEWS, Reader, STYLE, SUGGEST, TAGLINE, TEACHING, UPDATE};
 use super::shelf::Books;
-use crate::present::holder::Presentations;
+use crate::present::holder;
 use crate::shell::{After, App, Dialog, Drawn, PageId};
 use crate::sync;
 
@@ -164,12 +164,10 @@ impl Dialog for Tools {
             return After::Stays;
         }
         if name == PROFILE {
-            // The talk open there is written first: the page may be left for good.
-            let kept = app.with(|present: &mut Presentations, _| {
-                present.flush_now();
-                present.save_problem.is_none()
-            });
-            if !kept {
+            // The talk open there is written first: the page may be left for good. One that could not be stays where it is, and
+            // why is said (Kotlin's Guide tools close and say nothing).
+            if let Some(why) = holder::kept_now(app) {
+                app.note(why);
                 return After::Closes;
             }
             app.shut::<Reader>();

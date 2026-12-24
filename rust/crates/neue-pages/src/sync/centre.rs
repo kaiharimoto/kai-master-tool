@@ -357,7 +357,13 @@ impl Job {
     }
 
     fn with(&self, place: &dyn SyncStore, window: &Remote, out: &mut Synced) -> Result<SyncReport, SyncError> {
-        let who = Who { name: &self.name, root: &self.root, version: &self.version, clock: self.clock() };
+        let who = Who {
+            switched: self.root.taken(),
+            name: &self.name,
+            root: &self.root,
+            version: &self.version,
+            clock: self.clock(),
+        };
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let (done, changed, waiting, art) = run_once(place, &self.at, &who, window, Some(&mut known));
         (out.changed, out.waiting, out.art) = (changed, waiting, art);

@@ -897,3 +897,14 @@ decisions are at the top of each section, each with its date (UTC).
   there stays as it is. In the Lounge a player who leaves their seat during a duel may not sit in it again after watching it; one whose
   connection is cut keeps their seat as today.
 - **Ai's seat at the table joined on improve-a's reading**, with its last two commits read by the lead.
+- **neue-v1.3.5 and v1.5.11 were built from `90088080b`** (24 December, 17:40 UTC), every one of its jobs and the Android walk green. The two
+  weeks R8 asks for run from them.
+- **Ai at work behind the window is a crate of its own, `neue-runs`**, that the desk's window and Android's both open. What only a computer
+  has is handed in: Claude at the desk's way to the crews is there but in no phone's build, and the start at login is the window's own.
+- **Two sessions built the running of Ai's code, and the read one was kept** (`rust-work/r62-book`'s, with reviewer B's yes); a crew's agent of
+  Ai's own code goes through it, and reviewer C's test of that agent holds it.
+- **The two builds of a goldfish's target asked from outside its page both stay**: one waits by a ticket, one by a channel, each with its
+  own tests.
+- **In the Lounge, a player cut off for more than their three minutes may still sit again** after watching. kai answered for one who leaves; the
+  other is put to them as a question. So is another watcher, who has seen both hands and takes an empty seat while the duel goes on: both apps let
+  them, as they always did, and kai's answer said nothing of it.

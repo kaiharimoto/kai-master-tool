@@ -1,14 +1,167 @@
 //! `OperatorDesk`: what the operator's server reads of the app. [`crate::center::Center`] is the app's; a test gives its own.
 
+use neue_core::ai::crew::crew_review::CrewWrite;
+use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::crew::unwatched::Unwatched;
+use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
+use neue_core::json::Object;
 use neue_core::operator::desk_sight::{ShotBox, SightNode};
 use neue_core::operator::operator_inbox::InboxMessage;
 use neue_core::operator::operator_log::{OperatorCall, OperatorRefusal};
 use neue_core::operator::paired_measures::MeasuredDeck;
 use neue_core::stored::generated::OperatorPrefs;
+use neue_core::update::release_track::{ReleaseAsset, Update};
 use neue_profile::DataRoot;
 
 use crate::inbox::Inbox;
 use crate::sight::Shot;
+
+/// The writes a crew made and the person decides (`CrewReviews`), by whoever keeps them for the whole app: the person's own
+/// Keep and Undo, and a phone's, go through the same.
+pub trait CrewWrites: Send + Sync {
+    /// `of(conversation)`.
+    fn of(&self, conversation: &str) -> Vec<CrewWrite>;
+    /// `unknownOf(conversation)`: what this desk does not know of how it began.
+    fn unknown(&self, conversation: &str) -> Vec<Unwatched>;
+    /// `keep(conversation, n, why)`.
+    ///
+    /// # Errors
+    ///
+    /// It is decided already, or was not written down.
+    fn keep(&self, conversation: &str, n: i32, why: &str) -> Result<(), String>;
+    /// `undo(conversation, n)`.
+    ///
+    /// # Errors
+    ///
+    /// Why it stays as it is.
+    fn undo(&self, conversation: &str, n: i32) -> Result<(), String>;
+}
+
+/// How this computer starts the app by itself (`DeskLaunch`). None of it is asked on the window's thread: it runs programs of the
+/// system's.
+pub trait Launch: Send + Sync {
+    /// `canKeepRunning`: this is an installed build, on a system that can.
+    fn can_keep_running(&self) -> bool;
+    /// `keepRunning(on)`: Keep Neue running registered, or taken away.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not, in words to say.
+    fn keep_running(&self, on: bool) -> Result<(), String>;
+    /// `keepRunningLeft()`: something of it is still here, whatever the switch says.
+    fn keep_running_left(&self) -> bool;
+    /// `extension`: what this system's installers end in.
+    fn extension(&self) -> &'static str;
+    /// `canInstall`: whether this build can put another in its own place.
+    ///
+    /// # Errors
+    ///
+    /// Why it cannot, a sentence.
+    fn can_install(&self) -> Result<(), String>;
+    /// `install(…)`: a script begun that waits for this program to go, puts the new version in its place and starts it, and puts the
+    /// kept one back when it does not say that it is alive. The app is to close once this answers.
+    ///
+    /// # Errors
+    ///
+    /// Nothing was begun, and why.
+    fn install(&self, what: &Install<'_>) -> Result<(), String>;
+    /// This program ended at once, whatever it is doing.
+    fn end(&self);
+}
+
+/// Where a version's installer is kept (`Unattended.keptName`), under the preview's own name: its folder takes no file named as
+/// the shipping app's are.
+#[must_use]
+pub fn kept_name(version: &str, extension: &str) -> String {
+    format!("neue-rs-{version}.{extension}")
+}
+
+/// A version put in place of the one that runs. An installer is named as it is kept in `updates/`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Install<'a> {
+    /// The new version's.
+    pub installer: &'a str,
+    /// The one that runs, to go back to.
+    pub kept: &'a str,
+    /// The new version.
+    pub version: &'a str,
+    /// The one that runs.
+    pub from: &'a str,
+    /// Whether the new one must open the operator's server too.
+    pub server: bool,
+}
+
+/// A newer version, and the notes of every release after the one that runs, by its version.
+pub type Newer = (Update, Vec<(String, String)>);
+
+/// The app's own releases, asked for on whatever thread asks.
+pub trait Releases: Send + Sync {
+    /// The newest version after the one that runs; none when that is the newest.
+    ///
+    /// # Errors
+    ///
+    /// GitHub was not reached, or the notes of one of them could not be read.
+    fn newer(&self) -> Result<Option<Newer>, String>;
+    /// `installerOf(version)`: this computer's installer of a version; none where its release has none.
+    ///
+    /// # Errors
+    ///
+    /// As [`Releases::newer`].
+    fn installer_of(&self, version: &str) -> Result<Option<ReleaseAsset>, String>;
+    /// `fetch(asset, file)`: fetched into `updates/` as `name`, checked against what GitHub says of it; one that is there and is
+    /// that already is left. Every other installer there but `keep`'s goes.
+    ///
+    /// # Errors
+    ///
+    /// Why it is not there.
+    fn keep(&self, asset: &ReleaseAsset, name: &str, keep: Option<&str>) -> Result<(), String>;
+}
+
+/// A question of a crew's that waits for the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asks {
+    /// Who asks, to the person.
+    pub who: String,
+    /// What.
+    pub title: String,
+}
+
+/// The crews and Heavy Swarm's decisions as the person's own hand has them, for Claude at their desk alone: what it begins is
+/// begun in its name, and what it decides is written down as its word. Every one is asked on a thread of the server's; some wait
+/// for the window, so never inside [`crate::window::Window::does`].
+pub trait CrewRuns: Send + Sync {
+    /// The conversations whose crews have a task at work now.
+    fn working(&self) -> Vec<String>;
+    /// `has(conversation)`: whether its crew is open in the app.
+    fn has(&self, conversation: &str) -> bool;
+    /// `providersBegunOn(conversation, task)`: the providers its tasks began on, where they go on when they are taken up again.
+    ///
+    /// # Errors
+    ///
+    /// Its log is there and does not read.
+    fn begun_on(&self, conversation: &str, task: Option<&str>) -> Result<Vec<String>, String>;
+    /// `startCrew(brief, profile, by)`: the conversation it runs in.
+    ///
+    /// # Errors
+    ///
+    /// Why nothing began, in words.
+    fn start(&self, brief: &str, profile: &RunProfile, by: &str) -> Result<String, String>;
+    /// Every agent of its crew stopped.
+    fn stop(&self, conversation: &str);
+    /// Its crew as the app left it, read again.
+    fn restore(&self, conversation: &str);
+    /// A task taken up again.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not.
+    fn resume(&self, conversation: &str, task: &str) -> Result<(), String>;
+    /// The question `row` answered, once; none where none waits by that name.
+    fn answer(&self, row: &str, yes: bool) -> Option<Asks>;
+    /// `reverse(campaign, n, to, OPERATOR, why)`: a draft kept, held or undone; its gates run as they do for the person. What came
+    /// of it, in words.
+    fn reverse(&self, campaign: &str, n: i32, to: JournalOutcome, why: &str) -> String;
+}
 
 /// What the server and its tools ask of the app. Every one is asked on a thread of the server's, never the window's.
 pub trait Desk: Send + Sync + 'static {
@@ -24,6 +177,8 @@ pub trait Desk: Send + Sync + 'static {
     fn token(&self) -> Option<String>;
     /// Its switches.
     fn prefs(&self) -> OperatorPrefs;
+    /// `probeNonce()`: the number Settings' Test is knocking with now; none while it is not.
+    fn probe_nonce(&self) -> Option<String>;
     /// `live()`: `desk_status`'s own part.
     ///
     /// # Errors
@@ -40,18 +195,18 @@ pub trait Desk: Send + Sync + 'static {
     ///
     /// The window did not answer.
     fn prefs_json(&self) -> Result<String, String>;
-    /// `shot(crop)`.
+    /// `shot(crop)`, of the window or of the `phone`'s preview.
     ///
     /// # Errors
     ///
     /// Why there is no picture.
-    fn shot(&self, crop: Option<ShotBox>) -> Result<Shot, String>;
+    fn shot(&self, phone: bool, crop: Option<ShotBox>) -> Result<Shot, String>;
     /// `tree()`.
     ///
     /// # Errors
     ///
     /// Why it cannot be read.
-    fn tree(&self) -> Result<SightNode, String> {
+    fn tree(&self, _phone: bool) -> Result<SightNode, String> {
         Err("This desk has no window to read".to_string())
     }
     /// `secrets()`: every value kept with the app's keys, withheld from every answer.
@@ -66,6 +221,12 @@ pub trait Desk: Send + Sync + 'static {
     }
     /// `delivered(messages)`: these were just given to a reader.
     fn delivered(&self, _messages: &[InboxMessage]) {}
+    /// `operate(name, input, who)`: a tool that acts, as the person; none on a desk that has nothing to act on.
+    fn operate(&self, _name: &str, _input: &Object) -> Option<Result<String, String>> {
+        None
+    }
+    /// The server is closing: whoever waits for the app is let go.
+    fn closing(&self) {}
     /// `measureDecks()`.
     fn measure_decks(&self) -> Vec<MeasuredDeck> {
         Vec::new()

@@ -92,11 +92,11 @@ fn each_preset_says_what_it_may_do() {
 }
 
 #[test]
-fn start_begins_nothing_yet_and_says_so() {
+fn start_begins_nothing_where_nobody_runs_them_and_says_so() {
     let (mut w, made) = asked();
     write(&mut w, "ai:start:brief", "Read.");
     w.click(WHY);
-    assert!(w.mentions("A swarm is not in this version yet"), "{:?}", w.said());
+    assert!(w.says("This window keeps nothing, so no swarm can run in it."), "{:?}", w.said());
     assert!(w.says("Read.") && w.has(WHY), "what was written stays");
     let root = w.hands.app.folder.as_ref().expect("a folder");
     assert!(root.read("ai/run/routes-seen.json").is_err(), "nothing was begun, so nothing was seen begun");

@@ -863,6 +863,12 @@ pub(crate) fn settled(app: &mut App) -> (bool, Option<String>) {
     })
 }
 
+/// The last edits in their files, as another page is about to turn to the presentations; why one could not be.
+pub(crate) fn kept_now(app: &mut App) -> Option<String> {
+    flushed(app);
+    app.held::<Presentations>().filter(|present| present.saving())?.save_problem.clone()
+}
+
 /// What stands in the way of a presentation being anywhere else: it is still being saved here, or could not be.
 pub(crate) fn unsaved(app: &App) -> Option<&str> {
     let present = app.held::<Presentations>().filter(|present| present.saving())?;
