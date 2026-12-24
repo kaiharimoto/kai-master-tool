@@ -2,6 +2,8 @@
 //! and beside it everything the side column says, with everything that can be done to it. On a window taller than it is wide
 //! its words come first and its picture has the height they leave (`TextFirstCard.kt`). A press outside it, Esc or × closes it.
 
+use crate::effects::asks;
+use neue_core::duel::effects::fx_asks::VIEWER;
 use neue_core::layout::text_first;
 use neue_core::model::card::Card;
 use neue_kit::grounds::Ground;
@@ -14,7 +16,6 @@ use skia_safe::textlayout::TextAlign;
 
 use crate::builder::{CARD_RATIO, SCROLL_REACH, Selection};
 use crate::card_menu;
-use crate::effects::coverage;
 use crate::faces::{self, Shown, Slot};
 use crate::inspector::{self, chose as read};
 use crate::own_art::Artwork;
@@ -118,7 +119,7 @@ fn art(kit: &Kit, app: &App, card: &Card) -> Node {
 fn effects(kit: &Kit, app: &App, card: &Card) -> Option<Node> {
     let written = app.builder.effect.as_ref()?;
     let paper = Node::space().with(Modifier::Height(kit.px(tokens().grid.unit as f32 * 3.0)));
-    let said = vec![paper, kit.section("Effect as code"), written.node(kit, &app.builder.cards, card)];
+    let said = vec![paper, kit.section("Effect as code"), written.node(kit, &app.builder.cards, card, VIEWER)];
     Some(Node::column(kit.px(12.0), Bias::START, said))
 }
 
@@ -216,7 +217,7 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     }
     match name {
         CLOSE | OUTSIDE => close(app),
-        coverage::WRITE => coverage::not_written(app),
+        _ if asks::chose(app, name) => {}
         FULL => {
             close(app);
             showcase::open(app, &card);

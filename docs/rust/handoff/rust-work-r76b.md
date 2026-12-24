@@ -223,6 +223,22 @@ Of what Ai wrote and what came from outside, a card's name opens the card by a p
 - **Not here**: a video without captions is not heard (no voice model that listens yet), and a lesson of Fine Tuning is another
   slice's.
 
+## Ai's face on Android
+
+In the walk's pictures (run 51645647711) every one of its faces was blank. **Mended, and the walk has to say so**: no device ran it.
+
+- **What it is**: Skia draws a curved path on GL by tessellating it. The emulator's log names the programs the app linked, and those
+  of the tessellator are the only ones for a path (`resolveLevel_and_idx`, `p01`, `p23`, `curveType`, then `fillBounds`,
+  `affineMatrix`). No page of the walk but Ai's draws a curve, so nothing else was missed. Why its driver draws nothing is not known.
+- **It was wrong on any phone**: with one sample a pixel the tessellator does not smooth an edge. Mesa and SwiftShader's own GL ES 3.0
+  both draw the face, and both draw it in steps.
+- **The mend** (`gl.rs`, `TESSELLATES`): that way is off for the whole app. What Skia does instead uses the programs that cards and
+  words already show with there.
+- **`neue-android/tests/paths.rs`** draws the twenty faces, and the window with a foiled deck, charts and Chessy, by Mesa's GL in memory
+  and without GL, and compares them. It needs `libegl1` and `libegl-mesa0`; `NEUE_GL=must` makes a machine without them fail.
+- **Seen on the way, not touched**: made small on a desk, Chessy's picture is rough and can lose her mouth, since without GL no
+  smaller copies of it are drawn from.
+
 ## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
 
 Both were read in the code and not run.

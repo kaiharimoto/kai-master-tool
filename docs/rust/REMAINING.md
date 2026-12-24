@@ -121,16 +121,15 @@ Then the pages.
 | ☑ | [R7.8j](R7.md#r78j-the-lab-from-its-window-and-a-stale-number-worked-out-again) The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
 
 **What the app still says it has not got.** Counted from the app's own words ("is not in this version yet"), again on 24 December 2026 as
-the operator's door, an exam on a phone and the lab joined: 38 places, down from 41 an hour before. Nothing is left at the end that nobody was
-building. A slice that brings one takes its words away.
+the last buttons joined: 30 places, down from 38 two hours before. Nothing is left at the end that nobody was building. A slice that
+brings one takes its words away.
 
 | What says so | With |
 | --- | --- |
-| Shootout's supervised and apprentice sessions, Ai's reading of the deck, judging the hands again | `improve/a`'s half of R7.8g |
-| Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c`, built, to be brought onto the newest base |
-| Ai at a room's table in the Lounge, and its row in Settings; reading a player's conversation in a match | `rust-work/r62-book` |
-| *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. R8 takes the two rows away |
-| What is said where nothing was given to the window at all (a scene, a test) | Last of all: said in other words, for it is no longer a matter of a version |
+| Shootout's supervised and apprentice sessions, a writing pass, a course's own tools, the Lounge's window, and what is said where no model can be had | `rust-work/r67c` (`af3a90761`) and `rust-work/r64b-studying`, both in review |
+| Ai at a room's table in the Lounge, and its row in Settings; reading a player's conversation in a match | `rust-work/r62-book` (`768d173f9`), in review |
+| The first setup's step for the Lounge | `usability/practice` |
+| *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. `rust-work/r64b-studying` takes the two rows away |
 
 `neue-pages/tests/not_here_yet.rs` holds every one of them, by its file and its words. A slice that brings one takes its line out
 there; one said anew needs a line there and an owner here. Empty, the app says it nowhere (R8's second step).
