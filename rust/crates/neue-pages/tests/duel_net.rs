@@ -146,6 +146,29 @@ fn a_table_is_opened_joined_by_its_code_and_dealt() {
     }
 }
 
+/// Whoever hands on a picture or the words of the window covers a table's code: as words, as a picture, in the table's row and
+/// where it is typed.
+#[test]
+fn a_tables_code_says_that_it_is_a_key_wherever_it_stands() {
+    let keys = |t: &Table| -> Vec<String> {
+        t.window.hands.page.keys_shown().into_iter().map(|(_, words)| words.to_string()).collect()
+    };
+    let mut host = app();
+    let code = hosted(&mut host);
+    assert_eq!(keys(&host), [code.as_str(), code.as_str()], "its picture and its words");
+    let mut phone = Table::phone();
+    phone.duels(|d, _| {
+        d.net.role = Some(Role::Host);
+        d.net.code = Some(code.clone());
+    });
+    phone.still();
+    assert!(phone.window.says(&code));
+    assert_eq!(keys(&phone), [code.as_str()], "the row of the table's own");
+    let mut guest = app();
+    joins(&mut guest, "K7Q2");
+    assert_eq!(keys(&guest), ["K7Q2"], "as far as it is typed");
+}
+
 #[test]
 fn a_whole_duel_is_played_from_both_ends() {
     let (mut host, mut guest, _) = seated();

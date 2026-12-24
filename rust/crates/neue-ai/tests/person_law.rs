@@ -21,15 +21,21 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 
 /// The app's own answer to the page's presses (`neue_pages::ai::crews::Engine`): who may ask it is
 /// `neue-pages/tests/crews_law.rs`'s.
-const APP: &str = "neue-app/src/crews.rs";
+const APP: &str = "neue-runs/src/crews.rs";
+
+/// Claude at the desk, for the person (`neue_operator::desk::CrewRuns`): what may ask it is `neue-operator/tests/law.rs`'s.
+const AT_DESK: &str = "neue-app/src/desk_crews.rs";
 
 /// What a call reads like once its white space is gone, and who may make it.
-const LAW: [(&str, &[&str]); 14] = [
+const LAW: [(&str, &[&str]); 16] = [
     ("start_swarm(", &["neue-ai/src/crews/start.rs", APP]),
     (".begins.begin(", &[]),
     ("reviews().keep(", &["neue-ai/src/remote/standing.rs", APP]),
     ("reviews().undo(", &["neue-ai/src/remote/standing.rs", APP]),
-    ("tray().reply(", &["neue-ai/src/remote/on_desk.rs", APP]),
+    ("tray().reply(", &["neue-ai/src/remote/on_desk.rs", APP, AT_DESK]),
+    // Begun in the person's name by Claude at their desk, and by nobody else.
+    (".starts(brief,", &[AT_DESK]),
+    (".decides((campaign,", &[AT_DESK]),
     ("schedules().confirm_again(", &[]),
     ("schedules.confirm_again(", &["neue-ai/src/crews/schedule_runs.rs"]),
     ("schedules().confirm_from_remote(", &["neue-ai/src/remote/standing.rs"]),
@@ -37,7 +43,7 @@ const LAW: [(&str, &[&str]); 14] = [
     ("schedules().add(", &[]),
     ("schedules.add(", &["neue-ai/src/crews/schedule_runs.rs"]),
     (".confirm_schedule(", &[APP]),
-    ("sleep.decide(", &["neue-app/src/brains.rs"]),
+    ("sleep.decide(", &["neue-runs/src/brains.rs"]),
     (".reverse_batch(", &["neue-ai/src/remote/desk.rs", "neue-ai/src/remote/on_desk.rs"]),
 ];
 

@@ -7,19 +7,21 @@
 use std::io::{self, BufReader, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_core::duel::lounge::lounge_wire::{self, MAX_IN};
 
-use crate::door_relay;
+use crate::{door_relay, line};
 
 /// `pingPeriodMillis`: how often a quiet browser is asked whether it is there.
 const PING: Duration = Duration::from_secs(20);
 /// `timeoutMillis`: how long it may say nothing at all, an answer to that included.
 const SILENCE: Duration = Duration::from_secs(40);
+/// How often what waits for a browser's words looks whether it is to end: Windows wakes no read of a socket that another thread shut.
+const LOOK: Duration = Duration::from_millis(250);
 /// `BURST`: messages a socket may send at once.
 const BURST: f64 = 40.0;
 /// `RATE`: and a second after that.
@@ -106,6 +108,8 @@ pub struct Says {
     line: Sender<Told>,
     waiting: Arc<AtomicUsize>,
     stream: Arc<TcpStream>,
+    /// Its socket was ended from here.
+    ended: Arc<AtomicBool>,
 }
 
 impl Says {
@@ -113,6 +117,7 @@ impl Says {
         let size = frame.len();
         if self.waiting.fetch_add(size, Ordering::SeqCst) + size > BEHIND {
             // It reads nothing: its socket ends, and with it what waits.
+            self.ended.store(true, Ordering::SeqCst);
             let _ = self.stream.shutdown(Shutdown::Both);
             return;
         }
@@ -156,7 +161,7 @@ pub(crate) fn says(mut to: TcpStream, stays: Box<dyn Fn() -> bool + Send>) -> io
         let _ = to.shutdown(Shutdown::Both);
     };
     thread::Builder::new().name("told to a guest".into()).spawn(writes)?;
-    Ok(Says { line, waiting, stream })
+    Ok(Says { line, waiting, stream, ended: Arc::default() })
 }
 
 /// One frame of a browser's: whether it is a message's last, its kind and its body, unmasked.
@@ -216,16 +221,37 @@ impl Pace {
     }
 }
 
-/// A browser heard until it ends: each message handed on, those past its pace and those that are none let go of.
+/// A browser's words, waited for as long as it may be silent, and no longer than until `over`.
+struct Listens<F> {
+    from: BufReader<TcpStream>,
+    over: F,
+}
+
+impl<F: Fn() -> bool> Read for Listens<F> {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        let begun = Instant::now();
+        loop {
+            match self.from.read(into) {
+                Err(why) if line::late(&why) && !(self.over)() && begun.elapsed() < SILENCE => {}
+                read => return read,
+            }
+        }
+    }
+}
+
+/// A browser heard until it ends or the door is `shut`: each message handed on, those past its pace and those that are none let go of.
 pub(crate) fn hears(
-    mut from: BufReader<TcpStream>,
+    from: BufReader<TcpStream>,
     answers: &Says,
+    shut: &AtomicBool,
     stays: impl Fn() -> bool,
     mut heard: impl FnMut(String),
 ) {
-    if from.get_ref().set_read_timeout(Some(SILENCE)).is_err() {
+    if from.get_ref().set_read_timeout(Some(LOOK)).is_err() {
         return;
     }
+    let over = || shut.load(Ordering::SeqCst) || answers.ended.load(Ordering::SeqCst);
+    let mut from = Listens { from, over };
     let mut pace = Pace { budget: BURST, since: Instant::now() };
     let mut message: Option<(u8, Vec<u8>)> = None;
     while let Ok((last, kind, body)) = read(&mut from) {

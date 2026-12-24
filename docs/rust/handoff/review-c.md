@@ -39,4 +39,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **R7.15, the last doors**, mine to build and reviewer B's to read: `9820831bf`, then an agent of Ai's own code and a key for a seat of
   Ai vs Ai, which security reads too. The record is in [R7](../R7.md).
 - **The lead's base `7e5f5dc36`** merged under it. Its seat for Ai, with a key and what was learned, was `rust-work/r78a`'s, and was kept.
-- **Next**: what reviewer B and security find in R7.15, then what the lead gives.
+- **R7.15 and `rust-work/r712`** are joined.
+- **Whole crews played by both languages** (row 10 of `LATER.md` on `hunt/ai`): done on the lead's `5c349adf5`. The record is in
+  [R6](../R6.md), under R6.7d. `LATER.md` is not on this branch, so its row is still to be ticked. Both sides again:
+  `tools/rewrite/neue-tests.sh '*CrewFixtureTest'` and `cargo test -p neue-runs --lib crews_played`.
+- **Next**: whether a crew cut off in the night should wait for its root, in both apps. The lead's to say.

@@ -1484,8 +1484,8 @@ impl neue_pages::world::WorldMount for Effects {
     fn prefix(&self) -> &'static str {
         "lib/effects/"
     }
-    fn dir(&self) -> &'static str {
-        "effects"
+    fn dir(&self) -> String {
+        "effects".into()
     }
     fn readable(&self, _: &str) -> bool {
         true

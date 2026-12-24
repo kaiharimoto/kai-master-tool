@@ -60,7 +60,7 @@ import kotlin.test.fail
  * Whole crews, for the Rust rewrite (`docs/rust/R6.md`, R6.8k): the made-up crews of `fixtures/crews/scripts.json` — what the
  * person starts, and what each agent's made-up model says and calls — played on Kotlin's own app. `fixtures/crews/played.json`
  * holds what each model was sent, the crew's log and what it folds to, what the person was asked, and every file left;
- * `rust/crates/neue-app/src/crews_played.rs` plays the same. With no variable set the file must be what Kotlin does now; with
+ * `rust/crates/neue-runs/src/crews_played.rs` plays the same. With no variable set the file must be what Kotlin does now; with
  * `NEUE_CREWS_WRITE=1` it is written.
  *
  * What agents at work at once do between them has no order, so requests are told by who is asked and the log by whose line it

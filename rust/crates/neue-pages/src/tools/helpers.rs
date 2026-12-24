@@ -58,7 +58,7 @@ impl Group for Helpers {
             "delegate" => self.delegate(desk, i),
             "consult" => self.consult(desk, i),
             "watch_video" => self.watch(desk, i),
-            _ => code::answer(self, desk, name, i)?,
+            _ => return None,
         };
         Some(reply.unwrap_or_else(Reply::Threw))
     }
@@ -149,7 +149,11 @@ impl Helpers {
         library: &str,
         asked: &str,
     ) -> Result<Waits<Result<AgentRole, String>>, String> {
-        code::agent_role(self, desk, library, asked)
+        let own = desk.caller.agent.as_ref().and_then(|agent| agent.connection.clone());
+        let on = own.or_else(|| desk.talk.run_connection.clone()).or_else(|| desk.prefs().connection().cloned());
+        let read = code::agent_role(desk.app, library, asked, on)?;
+        let mut came = self.work(desk, "an agent of Ai's code", move |_, _, _, ending| Some(read(ending)))?;
+        Ok(Box::new(move |app| came(app).map(|came| came?)))
     }
 
     fn delegate(&self, desk: &mut Desk<'_>, i: &Object) -> Result<Reply, String> {

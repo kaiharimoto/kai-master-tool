@@ -5,12 +5,14 @@
 //!
 //! It is a start's work because nothing else has the files open then. Whoever calls it holds the folder already.
 
+use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
+
 use neue_core::kotlin;
 use neue_profile::{DataRoot, Refusal};
 
-use crate::adopt::{self, Back, Copied, KEPT, Stops, moment};
+use crate::adopt::{self, Back, Copied, Home, KEPT, Stops, moment};
 use crate::check::DATABASE;
-use crate::file;
 
 /// How often a way back that is cut off in the middle is gone on with before the app opens all the same.
 const TRIES: usize = 3;
@@ -89,15 +91,18 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
         return Ok(Began::AsEver);
     }
     is_there(root)?;
+    // The library lies in this folder on every desk, and Android gives an app's own no links.
+    if let Some(folder) = root.file_path(DATABASE).map_err(refused)?.parent() {
+        adopt::no_link_leads_out(folder)?;
+    }
     let asking = said(root, ASKED);
     let mut asked = asking.lines();
     if let Some(place) = asked.next()
         && ours(root)
     {
-        let database = root.file_path(DATABASE).map_err(refused)?;
-        let Some(folder) = database.parent() else { return Err(Stops::Nothing) };
+        let (folder, library) = places(root)?;
         let tried = asked.count();
-        let done = adopt::put_back_held(folder, place);
+        let done = adopt::put_back_held(Home { folder: &folder, library: &library }, place);
         if let Err(why @ Stops::Midway(_)) = &done
             && tried + 1 < TRIES
         {
@@ -110,6 +115,29 @@ pub fn begin(root: &DataRoot, version: &str) -> Result<Began, Stops> {
         return Ok(done.map_or_else(Began::NotPutBack, Began::PutBack));
     }
     keep(root, version)
+}
+
+/// [`begin`] in a process that may be opened more than once, as Android's is: once it has succeeded, `done` says so and the data is open
+/// already. One that stopped is tried again, since nothing was kept; and two at once wait for each other.
+///
+/// # Errors
+///
+/// As [`begin`]'s, at every try until one succeeds.
+pub fn begin_once(root: &DataRoot, version: &str, done: &Mutex<bool>) -> Result<Began, Stops> {
+    let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
+    if *done {
+        return Ok(Began::AsEver);
+    }
+    let began = begin(root, version)?;
+    *done = true;
+    Ok(began)
+}
+
+/// The folder, and the library, which on Android lies in another.
+fn places(root: &DataRoot) -> Result<(PathBuf, PathBuf), Stops> {
+    let backups = root.file_path("backups").map_err(refused)?;
+    let folder = backups.parent().ok_or(Stops::Nothing)?.to_path_buf();
+    Ok((folder, root.file_path(DATABASE).map_err(refused)?))
 }
 
 /// Whether the last to open the folder was this app, in any of its versions.
@@ -138,8 +166,7 @@ pub fn came_back(root: &DataRoot, version: &str) -> Result<(), Stops> {
 
 /// What a start does but for a way back.
 fn keep(root: &DataRoot, version: &str) -> Result<Began, Stops> {
-    let database = root.file_path(DATABASE).map_err(refused)?;
-    let Some(folder) = database.parent() else { return Err(Stops::Nothing) };
+    let (folder, database) = places(root)?;
     let last = said(root, LAST);
     let mut by: Vec<String> = said(root, TAKEN_BY).lines().map(str::to_string).collect();
     let ours = by.contains(&last);
@@ -157,7 +184,7 @@ fn keep(root: &DataRoot, version: &str) -> Result<Began, Stops> {
     if !database.try_exists().map_err(|why| Stops::Io(format!("{DATABASE}: {why}")))? {
         // Away for one start (a synced folder not down yet, a file in quarantine): once it is back it is kept as at any first start,
         // though the window makes an empty database in its place and writes this version down as the last.
-        if !last.is_empty() || !adopt::files_in(folder)?.is_empty() {
+        if !last.is_empty() || !adopt::files_in(&folder)?.is_empty() {
             if root.read(GONE).is_err() {
                 write(GONE, &last)?;
             }
@@ -174,7 +201,11 @@ fn keep(root: &DataRoot, version: &str) -> Result<Began, Stops> {
     }
     let gone = root.read(GONE).is_ok() && !made_here(&database);
     let from = if gone { said(root, GONE) } else { last };
-    let began = if ours && !gone { Began::AsEver } else { Began::Kept(adopt::keep_held(folder, &plain(&from))?) };
+    let began = if ours && !gone {
+        Began::AsEver
+    } else {
+        Began::Kept(adopt::keep_held(Home { folder: &folder, library: &database }, &plain(&from))?)
+    };
     if !by.iter().any(|one| one == version) {
         by.push(version.to_string());
         write(TAKEN_BY, &by.join("\n"))?;
@@ -251,9 +282,8 @@ pub fn is_asked(root: &DataRoot) -> bool {
 /// How many of a taken folder's files do not read, by the folder at the top they lie in: each is left as it is.
 #[must_use]
 pub fn unread(root: &DataRoot) -> Vec<(String, usize)> {
-    let Ok(database) = root.file_path(file(root)) else { return Vec::new() };
-    let Some(folder) = database.parent() else { return Vec::new() };
-    let read = crate::files::read_all(folder, &["secrets", "cli-run", "browser", "backups"]);
+    let Ok((folder, _)) = places(root) else { return Vec::new() };
+    let read = crate::files::read_all(&folder, &["secrets", "cli-run", "browser", "backups"]);
     let mut out: Vec<(String, usize)> = Vec::new();
     for (kind, tally) in read.kinds.iter().filter(|(_, tally)| tally.unread > 0) {
         let top = kind.split('/').next().unwrap_or(kind).to_string();

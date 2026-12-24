@@ -20,10 +20,12 @@ use super::check::fact_check::{Claim, Verdict};
 use super::evidence::numbers;
 use super::memory::ai_memory;
 use super::take;
+use super::vision::sight::{self, Sight};
 use crate::kotlin;
 use crate::kotlin::regex::Regex;
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
+use crate::stored::generated::AiConnection;
 
 /// `EvalItem`: one question.
 #[derive(Debug, Clone, PartialEq)]
@@ -339,6 +341,21 @@ const JSON: Config = Config {
     coerce_input_values: true,
     ..Config::DEFAULT
 };
+
+/// Why `set` cannot be asked of `connection` (`startEval`): `own_loop`, whether its model runs its own tools.
+#[must_use]
+pub fn refusal(set: &EvalSet, connection: &AiConnection, own_loop: bool) -> Option<String> {
+    if own_loop {
+        return Some("Test scores run on API connections: a plan's command-line app runs its own loop and every tool, so its answers cannot be held to the look-up tools.".into());
+    }
+    let pictures = set.items.iter().any(|item| item.picture.is_some());
+    (pictures && sight::of(&connection.provider, &connection.model) == Sight::No).then(|| {
+        format!(
+            "{} are pictures, and {} does not see pictures: run them on a model that does.",
+            set.title, connection.model
+        )
+    })
+}
 
 /// `EvalLog.path(connection)`.
 #[must_use]

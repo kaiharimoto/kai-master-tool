@@ -12,6 +12,10 @@ repository.workspace = true
 name = "neue-preview"
 path = "src/main.rs"
 
+[features]
+# The app itself, and not the preview (neue-core's edition).
+switched = ["neue-core/switched", "neue-profile/switched"]
+
 [dependencies]
 # Ai's connections, the conversation that runs on them (`src/talk.rs`), and the models that sit at a match (`src/seats.rs`).
 neue-ai = { workspace = true }
@@ -28,6 +32,7 @@ neue-takes = { workspace = true }
 neue-operator = { workspace = true }
 neue-prior = { workspace = true }
 neue-profile = { workspace = true }
+neue-runs = { workspace = true }
 neue-store = { workspace = true }
 skia-safe = { workspace = true }
 # The window (docs/rust/R0.md): winit for the window and its input, softbuffer to put the kit's frames on it.
@@ -74,9 +79,6 @@ log = "0.4"
 # A data folder of a test's own, and the soak's scene seeded into one behind the same wall (`src/soak.rs`).
 neue-profile = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true }
-# What `fixtures/crews/` holds, read and compared (`src/crews_played.rs`).
-neue-specimen = { workspace = true }
-serde_json = { workspace = true }
 
 [lints]
 workspace = true

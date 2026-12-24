@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# The app itself, in the Kotlin app's place, and not the preview (src/edition.rs). Asked for by the switch's build and by no crate.
+switched = []
+
 [dependencies]
 hmac = { workspace = true }
 miniz_oxide = { workspace = true }

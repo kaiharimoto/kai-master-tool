@@ -64,11 +64,10 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 **R6's proof** is `AiToolsTest`'s catalogue (R6.1b) and the operator's tests (R6.8b).
 
 **Ai's tools still unanswered**, by who has each. `NOT_YET` in `neue-pages/tests/tools_law.rs` lists more: a bare window does not
-answer the ones that run a model or a crew, and the app does (`neue-app/src/crew_tools.rs`, `model.rs`).
+answer the ones that run a model or a crew, and the app does (`neue-runs/src/crew_tools.rs`, `neue-pages/src/tools/helpers.rs`).
 
 | Tools | With |
 | --- | --- |
-| `duel_ladder`, `value_propose` | `rust-work/r713`, with Test scores' own work, built; being read |
 | `tell_claude` | `rust-work/r68a`, with the operator |
 
 ## R7, the pages
@@ -97,7 +96,7 @@ Then the pages.
 | ☑ | [R7.3c](R7.md#r73c-the-duels-table) The duel's table: a duel alone and at one screen for two, by mouse, keys, typing and finger, its log, its look | `:table`, `neue/duel`, `core/layout` | R7.1a, R7.3a |
 | ☑ | [R7.3d](R7.md#r73d-the-spotlight-the-dice-the-shortcut-window-and-combos) The Shortcut window, the Spotlight, dice and coins, spoken commands and combos | `:table`, `neue/duel` | R7.3c |
 | ☑ | [R7.3e](R7.md#r73e-replays-records-the-review-two-devices-and-the-search-at-the-table) Replays, records, review, solving a turn, a duel on two devices, and the app's own search at the table. The ladder's runs are R7.8's and series R7.5's | `:table`, `neue/duel` | R7.3b, R7.3c |
-| ☐ | R7.3f Ai at the table and Ai against Ai, watched, with the series between two versions of a deck | `neue/duel` | R6.7c, R7.3d, R7.3e |
+| ☐ | R7.3f Ai at the table and Ai against Ai, watched, with the series between two versions of a deck: joined, but Ai in the Lounge's rooms and a player's conversation read | `neue/duel` | R6.7c, R7.3d, R7.3e |
 | ☑ | [R7.4b](R7.md#r74b-preps-page-and-the-event-a-web-is-played-at) Prep, with Format's event view and the field's cache | `neue/prep`, `pages` | R7.2b, R7.4a |
 | ☑ | [R7.4c](R7.md#r74c-shootouts-page) Shootout, with the games at each of a deck's versions | `neue/shootout` | R7.4b |
 | ☑ | [R7.5](R7.md#r75-gameplay-mapper-the-effects-the-goldfish-and-the-training) Mapper, Effects and training; what Ai does there is R7.8's | `neue/mapper`, `effects` | R7.3c, R7.10a |
@@ -120,30 +119,27 @@ Then the pages.
 | ☑ | [R7.2c](R7.md#r72c-every-cards-full-size-picture) The library of every card's full-size picture, its download and its row in Settings, and a card shown full screen, turning with the hand | `neue/art/ArtLibrary`, `builder/Showcase` | R7.2a |
 | ☐ | R7.8f Ai's face on the window: the bar, the panel, the box and each place Kotlin puts its mark; Chessy's ways in and her settings; the first setup's steps for Ai, the pictures, the World and the camera | `neue/ai/avatar`, `chessy`, `start` | R7.8e, R7.12 |
 | ☐ | R7.8g Every button that begins a conversation of its own kind, and a change Ai proposes, applied | `neue/ai`, `reader`, `present`, `shootout` | R7.8b, the panel's run |
-| ☐ | R7.8h Ai answering on a phone and a tablet, and at work out of sight ([brief](../harness/briefs/r78h.md)) | `neue/ai` (`androidMain`), `androidApp` | R7.8b, the panel's run |
-| ☐ | R7.8i A course studied from its window: begun, paused, stopped, its exam, its review, its copy and its replays ([brief](../harness/briefs/r78i.md)) | `neue/ai/course` | R6.7e, R7.8b |
+| ☑ | R7.8h Ai answering on a phone and a tablet, and at work out of sight ([brief](../harness/briefs/r78h.md)) | `neue/ai` (`androidMain`), `androidApp` | R7.8b, the panel's run |
+| ☑ | R7.8i A course studied from its window: begun, paused, stopped, its exam, its review, its copy and its replays ([brief](../harness/briefs/r78i.md)) | `neue/ai/course` | R6.7e, R7.8b |
 | ☐ | R7.15 The last doors: every place that still says "not in this version yet" though its work has joined, a crew's agent of Ai's own code, a key for a seat of Ai against Ai, the Data folder on Android; and the list of such places as a test that only shrinks | `neue/*` | the rest |
 | ☐ | R7.8j The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
 
-**What the app still says it has not got.** Counted on 24 December 2026 on `39a44602d`, and again on `7e5f5dc36`, from the app's own words ("is not in this
-version yet"), so that nothing is left at the end that nobody was building. A slice that brings one takes its words away.
+**What the app still says it has not got.** Counted from the app's own words ("is not in this version yet"), again on 24 December 2026 as
+R7.8h, R7.8i, R7.15, the operator and the ladder joined, so that nothing is left at the end that nobody was building. A slice that brings
+one takes its words away.
 
 | What says so | With |
 | --- | --- |
-| Ai's face in the bar, the panel and the box, drawn since R7.8e and put nowhere; who answers, cat mode, the takeover and petting's sounds in Settings; the setup's steps for Ai and the World, the camera and offline art | R7.8f, `usability/practice` |
-| Shootout's interview, supervised and apprentice sessions, Ai's reading of the deck, judging the hands again, learning from a seminar | R7.8g, `improve/a`; applying a proposal, a drill's position and "what can you do?" are joined |
-| Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c`, paused |
-| A player's conversation in a match, a tool of a connected app | R7.3f |
-| A course studied, its exam and its copy; a replay added | R7.8i, `rust-work/r76b` |
-| Seminars recorded, learnt from and written out | `rust-work/r712` |
+| Ai's face in the bar, the panel and the box, drawn since R7.8e and put nowhere; who answers, cat mode, the takeover and petting's sounds in Settings; the setup's steps for Ai and the World, the camera and offline art | R7.8f, `usability/practice`, built, being read |
+| Shootout's supervised and apprentice sessions, Ai's reading of the deck, judging the hands again | `improve/a`'s half of R7.8g |
+| Present built and restyled by Ai; writing a card's effect | R7.8g's other half, `rust-work/r67c`, built, to be brought onto the newest base |
+| Ai at a room's table in the Lounge, and its row in Settings; reading a player's conversation in a match | `rust-work/r62-book` |
+| Seminars recorded, learnt from and written out; their language and speech model; speaking, talk mode, speaking a command; the setup's steps for voice and seminars; *Data folder* on Android | `rust-work/r712`, built, being read |
 | The lab: two books side by side, a trial's chapter kept | R7.8j, `rust-work/r710a-sync` |
-| "Start when you log in" | R6.8b with `rust-work/r68a` |
-| The ladder's own section, and agents together against one | `rust-work/r713` |
-| Any answer of Ai's on a phone or a tablet, a writing pass over the guide and Sleep there, and what else only the desk's window hands the app | R7.8h, `rust-work/r67b-apps` |
-| Speaking, talk mode, Speaking a command; the setup's steps for voice and seminars | `rust-work/r712` |
-| The operator's door: its hostname, its test, its address | R6.8b |
-| *Data folder* on Android, which wants the folder lent to the Files app | `rust-work/r712`'s builder |
+| An exam on a phone | `rust-work/r76b` |
+| The operator's door: its hostname, its test, its address | `rust-work/r68a` |
 | *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. R8 takes the two rows away |
+| What is said where nothing was given to the window at all (a scene, a test) | Last of all: said in other words, for it is no longer a matter of a version |
 
 `neue-pages/tests/not_here_yet.rs` holds every one of them, by its file and its words. A slice that brings one takes its line out
 there; one said anew needs a line there and an owner here. Empty, the app says it nowhere (R8's second step).

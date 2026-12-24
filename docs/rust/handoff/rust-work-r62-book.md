@@ -1,3 +1,34 @@
+# rust-work/r62-book: Ai's own code (`code_propose`, `code_run`, `code_admit`, `code_apply`)
+
+- **Where it lives.** `neue-pages/src/tools/code/`: `library.rs` (versions, the admissions by hash, a run) and `mod.rs` (the four
+  tools, the sandbox that reads cards and decks alone, `lib/deck/` in the worlds, an agent package's role). It stands in place of the
+  base's own `tools/code.rs`, which puts no target yet; the critic is the base's (`neue_core::ai::helping::Models`).
+- **Its answers** are Kotlin's: `CodeToolScenes.kt` writes `fixtures/tools/code.json`, `ais_own_code` asks them again.
+  `tools/code/tests.rs` is `CodeLibraryTest.kt`'s part.
+- **Shootout** sorts its opening hands by a classifier let in here ("Also by Ai's code").
+- **A number proves something only where it was checked** (`Admit.vouches`, `CodeTools.vouchesHere`; both apps): the package's own
+  example answered a number that a test holds to the app's maths. Otherwise `code_run` answers with no proof line and says so,
+  its older numbers go stale as they are next asked after, and one that prints such a line itself is refused. Still open: one that
+  vouches does so for its answer to other arguments too, and for other numbers in its lines.
+- **A package out of use** takes its numbers with it: at a new version, and as a crew's write to the library is undone. Where a file
+  of the library is there and does not read, they are left as they are.
+- **Waits for its callers.** The guide's recheck (`recheckGuide`, `AiTuning.kt:203`) and a series' own prior
+  (`PlaybookSeries.kt:79`) are not in Rust yet; the panel runs Ai with no tools, so these four are reached through the host only;
+  and `agent_role` has nobody that starts a crew with it.
+- **For BUGS.md**, two rows and a remark:
+  - A package of Ai's code whose example arguments are not JSON passed two gates it was never held to. The run with them failed, so
+    it answered nothing: "checked a second way" read that as "its answer is not a number", and "its output decodes" asks nothing of
+    an instrument or an evaluator that answers nothing. **Seen**: one that says 39.4% where the truth is 33.8% (six cards
+    counted for five) was refused with `{}` and went past every gate with `five cards`; only the critic was left. Where:
+    `ai/code/Admission.kt:106`. **Mended in both**, a gate of its own ("its example runs"): an example that is not JSON, that main
+    throws at or that never ends refuses the package, with why. One let in before on "its answer is not a number" is let in no
+    longer until `code_admit` judges it again, unless its kind's shape was checked; where it is refused then, its numbers go stale.
+  - What a classifier's answer is kept under is the name written inside its file, not the one it is in use by. A file whose two names
+    differ, as one arrived by sync may, writes over another classifier's reading. Found by reading. Open in both. Where:
+    `neue/ai/AiCodeTools.kt:188`.
+- **Differences from Kotlin.** A records' file that cannot be read is never written over. The Mapper's small files are asked for
+  once, not three times.
+
 # rust-work/r62-book: R7.5, Gameplay Mapper, the effects and training
 
 In hand. One commit a piece, in the order of `docs/harness/briefs/r75.md`; what R7.3e left is below it.

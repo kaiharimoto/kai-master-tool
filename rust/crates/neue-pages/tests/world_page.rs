@@ -2600,8 +2600,8 @@ impl neue_pages::world::WorldMount for Own {
     fn prefix(&self) -> &'static str {
         "lib/own/"
     }
-    fn dir(&self) -> &'static str {
-        "own"
+    fn dir(&self) -> String {
+        "own".into()
     }
     fn readable(&self, _: &str) -> bool {
         true

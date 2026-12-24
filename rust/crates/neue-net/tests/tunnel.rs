@@ -75,7 +75,7 @@ fn took(heard: &Heard) -> Vec<String> {
 }
 
 #[test]
-fn one_program_while_either_door_wants_it() {
+fn one_process_while_either_door_wants_it() {
     let (runs, _, tunnel) = tunnel();
     let ((lounge, a, b), (operator, c, d)) = (door(), door());
     tunnel.want(LOUNGE, &a, &b).unwrap();
@@ -97,7 +97,19 @@ fn one_program_while_either_door_wants_it() {
 }
 
 #[test]
-fn an_ended_program_starts_again_for_the_next_door_and_an_old_end_is_not_heard() {
+fn turning_the_operator_off_leaves_friends_in() {
+    let (runs, _, tunnel) = tunnel();
+    let ((_, a, b), (lounge, c, d)) = (door(), door());
+    tunnel.want(OPERATOR, &a, &b).unwrap();
+    tunnel.want(LOUNGE, &c, &d).unwrap();
+    tunnel.release(OPERATOR);
+    assert_eq!((runs.stops(), tunnel.wanting()), (0, vec![LOUNGE.to_string()]));
+    runs.says(0, "still here");
+    assert_eq!(took(&lounge), ["still here"]);
+}
+
+#[test]
+fn an_ended_process_starts_again_for_the_next_door_and_an_old_end_is_not_heard() {
     let (runs, _, tunnel) = tunnel();
     let ((lounge, a, b), (_, c, d)) = (door(), door());
     tunnel.want(LOUNGE, &a, &b).unwrap();
@@ -112,7 +124,7 @@ fn an_ended_program_starts_again_for_the_next_door_and_an_old_end_is_not_heard()
 }
 
 #[test]
-fn start_again_starts_one_new_program_for_both_doors_with_the_new_token() {
+fn start_again_starts_one_new_process_for_both_doors_with_the_new_token() {
     let (runs, token, tunnel) = tunnel();
     let ((heard, a, b), (_, c, d)) = (door(), door());
     tunnel.restart().unwrap();
@@ -131,7 +143,7 @@ fn start_again_starts_one_new_program_for_both_doors_with_the_new_token() {
 }
 
 #[test]
-fn no_token_and_no_start_are_said() {
+fn no_token_says_so_and_neither_does_one_that_will_not_start() {
     let (runs, token, tunnel) = tunnel();
     let (_, a, b) = door();
     *token.lock().unwrap() = None;

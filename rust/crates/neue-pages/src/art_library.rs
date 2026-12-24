@@ -10,7 +10,7 @@
 //! - **Nothing idles.** The threads wait to be told; turned off, they stop at the picture in hand. What is here is still drawn.
 //! - **It says how far it is** ([`Told`]): what is here, what there is no original of (settled, or it would stand at 99% for
 //!   ever), and how fast they come. Nobody there, nothing is told: the first look of whoever comes back says all of it.
-//! - **On a phone** it waits for a network that costs nothing.
+//! - **On a phone** it waits for a network that costs nothing ([`App::unmetered`]).
 //!
 //! How a picture is fetched is the app's to hand over ([`Ways`]); it is kept in the app's own folder, under [`FOLDER`].
 
@@ -81,9 +81,6 @@ pub trait Ways: Send + Sync + 'static {
     ///
     /// It could not be reached, or would not say.
     fn picture(&self, url: &str) -> Result<Option<Vec<u8>>, String>;
-
-    /// Whether the network costs nothing (`Platform.onUnmeteredNetwork`); a desk's never does.
-    fn free(&self) -> bool;
 }
 
 /// How far it is, as the window was last told.
@@ -656,7 +653,7 @@ impl Art {
         let on = app.settings().hd_art;
         let due = now || self.looked.is_none_or(|at| app.android && on && app.time - at >= LOOKS);
         if on && due {
-            (self.waits, self.looked) = (!library.ways.free(), Some(app.time));
+            (self.waits, self.looked) = (!(app.unmetered)(), Some(app.time));
         } else if !on {
             (self.waits, self.looked) = (false, None);
         }
