@@ -547,8 +547,7 @@ impl Mappers {
 
     /// `putSet(set)`: a set put into the suite, in place of its twin, and shown. Whether it was.
     pub fn put_set(&mut self, set: &StressSet) -> bool {
-        let next = self.files.suite.put(set);
-        let kept = self.set_suite(next);
+        let kept = self.set_suite(|suite| suite.put(set));
         if kept {
             self.stress_set = Some(set.key());
         }
@@ -557,29 +556,39 @@ impl Mappers {
 
     /// `removeSet(key)`.
     pub fn remove_set(&mut self, key: &str) -> bool {
-        let next = self.files.suite.remove(key);
-        let kept = self.set_suite(next);
+        let kept = self.set_suite(|suite| suite.remove(key));
         if kept && self.stress_set.as_deref() == Some(key) {
             self.stress_set = None;
         }
         kept
     }
 
-    fn set_suite(&mut self, next: StressSuite) -> bool {
-        let Some(id) = self.keeping(1) else { return false };
+    fn set_suite(&mut self, change: impl FnOnce(&StressSuite) -> StressSuite) -> bool {
+        let Some(id) = self.keeping() else { return false };
+        let rel = mapper_files::suite(&id);
+        let Some(held) = self.held(&rel, stress_suite::decode) else { return false };
+        let next = change(&held);
         let text = next.encode();
-        self.files.suite = next;
-        self.write_small(&mapper_files::suite(&id), text);
+        (self.files.suite, self.files.unread[1]) = (next, None);
+        self.write_small(&rel, text);
         true
     }
 
-    /// The deck a small file may be written for now; one that did not read is left as it is, and that is said.
-    fn keeping(&mut self, which: usize) -> Option<String> {
-        if let Some(name) = self.files.unread[which] {
-            self.said = Some(unread(name));
-            return None;
-        }
+    /// The deck a small file may be written for now.
+    fn keeping(&self) -> Option<String> {
         self.deck_id.clone().filter(|_| self.loaded)
+    }
+
+    /// `changed(f, …)`: what a small file holds now, which a change is made to, never to what was read of it as the deck was
+    /// opened. One that is there and does not read is left as it is, and said; the next change asks for it again.
+    fn held<T: Default>(&mut self, rel: &str, parse: impl Fn(&str) -> Option<T>) -> Option<T> {
+        match self.store.to_change(rel, 1, parse) {
+            Ok(held) => Some(held.unwrap_or_default()),
+            Err(why) => {
+                self.said = Some(why);
+                None
+            }
+        }
     }
 
     /// `stressReport(key, first)`: the last run of a set since the app opened.
@@ -780,8 +789,7 @@ impl Mappers {
         let id = old.map_or_else(|| format!("p{}", now()), |p| p.id.clone());
         let by = board_query::PERSON.to_string();
         let kept = BoardPreset { id, name: name.to_string(), by, why: String::new(), ..self.query.clone() };
-        let next = MapperPresets { chosen: kept.id.clone(), ..presets.put(kept.clone()) };
-        let saved = self.set_presets(next);
+        let saved = self.set_presets(|held| MapperPresets { chosen: kept.id.clone(), ..held.put(kept.clone()) });
         if saved {
             self.query = kept;
         }
@@ -790,8 +798,7 @@ impl Mappers {
 
     /// `deletePreset(id)`.
     pub fn delete_preset(&mut self, id: &str) -> bool {
-        let next = self.files.presets.remove(id);
-        let gone = self.set_presets(next);
+        let gone = self.set_presets(|held| held.remove(id));
         if gone && self.query.id == id {
             self.query = BoardPreset::default_preset();
         }
@@ -802,17 +809,19 @@ impl Mappers {
     pub fn choose_preset(&mut self, id: &str) {
         let Some(preset) = self.files.presets.by_id(id) else { return };
         self.query = preset;
-        if self.files.presets.chosen != id && self.files.unread[0].is_none() {
-            let next = MapperPresets { chosen: id.to_string(), ..self.files.presets.clone() };
-            self.set_presets(next);
+        if self.files.presets.chosen != id {
+            self.set_presets(|held| MapperPresets { chosen: id.to_string(), ..held.clone() });
         }
     }
 
-    fn set_presets(&mut self, next: MapperPresets) -> bool {
-        let Some(id) = self.keeping(0) else { return false };
+    fn set_presets(&mut self, change: impl FnOnce(&MapperPresets) -> MapperPresets) -> bool {
+        let Some(id) = self.keeping() else { return false };
+        let rel = mapper_files::presets(&id);
+        let Some(held) = self.held(&rel, mapper_files::decode_presets) else { return false };
+        let next = change(&held);
         let text = next.encode();
-        self.files.presets = next;
-        self.write_small(&mapper_files::presets(&id), text);
+        (self.files.presets, self.files.unread[0]) = (next, None);
+        self.write_small(&rel, text);
         true
     }
 

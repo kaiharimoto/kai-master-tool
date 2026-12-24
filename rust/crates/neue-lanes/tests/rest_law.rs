@@ -60,6 +60,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/programs/tree.rs", 2, "once, for an app's last line after its end"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
+    (
+        "neue-core/src/duel/mapper/map_work.rs",
+        1,
+        "for the engine's workers' next answer, looking between whether the run was stopped, until all of it is mapped",
+    ),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
@@ -88,6 +93,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-pages/src/finder.rs", 1, "for the typing to pause, until it does or the search is stopped"),
     ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
     ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
+    (
+        "neue-pages/src/pages/duel/store.rs",
+        1,
+        "a moment, for whoever holds a file that is about to be written over, three tries at most",
+    ),
     ("neue-pages/src/shot.rs", 1, "for the sets a picture is drawn with, no longer than they are waited for"),
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),

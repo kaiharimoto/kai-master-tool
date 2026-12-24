@@ -265,11 +265,7 @@ impl Sheet<'_> {
         let chosen = g.chosen().map(|t| t.id.as_str());
         parts.extend(doc.targets.iter().map(|t| self.target(g, t, chosen == Some(&*t.id))));
         let full = doc.targets.len() >= MOST_TARGETS;
-        let why = if g.unread() {
-            Some("This deck's file could not be read".to_string())
-        } else {
-            full.then(|| format!("At most {MOST_TARGETS} end boards a deck: delete one first"))
-        };
+        let why = full.then(|| format!("At most {MOST_TARGETS} end boards a deck: delete one first"));
         parts.push(self.flush(self.unless("New end board", PLAIN, NEW, why.as_deref())));
         self.block(parts)
     }
@@ -426,13 +422,7 @@ impl Sheet<'_> {
         parts.extend(r.not_computable.iter().map(|no| self.words(&no.why)));
         if !s.kept {
             let seconds = kotlin::double_to_string((r.ms / 100) as f64 / 10.0);
-            let why = if s.deck_id.is_none() {
-                Some("Save the deck first")
-            } else if g.unread() {
-                Some("This deck's file could not be read")
-            } else {
-                None
-            };
+            let why = s.deck_id.is_none().then_some("Save the deck first");
             let says = format!("Kept with the deck, its seed beside it, to compare with the next run. {seconds} s.");
             let row = vec![self.unless("Keep this result", PLAIN, KEEP, why), self.quiet(&says).weighted(1.0, true)];
             parts.push(self.flush(self.line(8.0, row)));
