@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use neue_core::ai::crew::routes;
 use neue_core::ai::feedback::{self as taps, GOOD, NOT_GOOD};
-use neue_core::ai::swarm::keep::keep_journal::{self, DESK, JournalEntry, JournalOutcome};
+use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::swarm_paths;
 use neue_core::kotlin;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -17,7 +17,7 @@ use neue_profile::DataRoot;
 use skia_safe::textlayout::TextAlign;
 
 use crate::ai::context::form;
-use crate::ai::crews;
+use crate::ai::crews::{self, Campaigns};
 use crate::ai::feedback;
 use crate::shell::{After, App, Dialog};
 use crate::work::{Came, Work};
@@ -49,7 +49,7 @@ struct Journal {
     read: bool,
     said: String,
     reading: Option<Work<Vec<JournalEntry>>>,
-    /// The person's undo or keep under way: the gates run again, and what came of it is said.
+    /// What the person pressed on one of them, under way.
     reversing: Option<Work<String>>,
 }
 
@@ -90,25 +90,15 @@ pub fn open(app: &mut App) {
     app.open_dialog(journal);
 }
 
-/// The entry agreed with: a line of its own at the journal's end, counted for how well the advisor judges. Whether it was kept.
-fn agree(root: &DataRoot, of: &JournalEntry) -> bool {
-    let (path, all) = journal(root, &of.campaign);
-    let Some(of) = all.iter().find(|entry| entry.n == of.n) else { return false };
-    let agreed = keep_journal::agreement(&all, of, DESK, crate::library::now(), false);
-    let Ok(line) = keep_journal::line(&agreed) else { return false };
-    // A last line cut short by a crash is ended first, so it alone is lost.
-    let cut = root.read(&path).is_ok_and(|kept| kept.last().is_some_and(|last| *last != b'\n'));
-    root.append(&path, format!("{}{line}", if cut { "\n" } else { "" }).as_bytes()).is_ok()
-}
-
 impl Journal {
     fn read(&mut self, app: &App) {
         let Some(root) = app.folder.clone() else { return };
         self.reading = Work::begin("ai-journal", app.waker.clone(), move |_, tell| tell.say(standing(&root))).ok();
     }
 
-    /// One turned round by the person, one at a time: the gates may take a while.
-    fn reverse(&mut self, app: &App, campaign: String, n: i32, keep: bool) {
+    /// One turned round or agreed with by the person, asked of whatever runs Heavy Swarm, which alone writes its journal: one at
+    /// a time, since the gates may take a while. What came of it is said.
+    fn asks(&mut self, app: &App, meanwhile: &str, what: impl FnOnce(&dyn Campaigns) -> String + Send + 'static) {
         if self.reversing.is_some() {
             self.said = "Wait for the one under way.".to_string();
             return;
@@ -117,12 +107,9 @@ impl Journal {
             self.said = "Heavy Swarm does not run here.".to_string();
             return;
         };
-        let work = Work::begin("ai-journal-reverse", app.waker.clone(), move |_, tell| {
-            tell.say(swarm.reverse(&campaign, n, keep));
-        });
-        match work {
+        match Work::begin("ai-journal", app.waker.clone(), move |_, tell| tell.say(what(&*swarm))) {
             Ok(work) => {
-                self.said = "The gates run again\u{2026}".to_string();
+                self.said = meanwhile.to_string();
                 self.reversing = Some(work);
             }
             Err(why) => self.said = why,
@@ -230,11 +217,13 @@ impl Dialog for Journal {
         let turns = [(UNDO, false), (KEEP, true)];
         if let Some((entry, keep)) = turns.into_iter().find_map(|(of, keep)| Some((self.at(name, of)?, keep))) {
             let (campaign, n) = (entry.campaign.clone(), entry.n);
-            self.reverse(app, campaign, n, keep);
-        } else if let Some((entry, root)) = self.at(name, AGREE).zip(app.folder.as_ref()) {
-            let kept = agree(root, entry);
-            self.said = if kept { "Marked as looked at." } else { "That could not be marked." }.to_string();
-            self.read(app);
+            self.asks(app, "The gates run again\u{2026}", move |swarm| swarm.reverse(&campaign, n, keep));
+        } else if let Some(entry) = self.at(name, AGREE) {
+            let (campaign, n) = (entry.campaign.clone(), entry.n);
+            self.asks(app, "", move |swarm| match swarm.agree(&campaign, n) {
+                Ok(()) => "Marked as looked at.".to_string(),
+                Err(why) => format!("That could not be marked. {why}"),
+            });
         } else if let Some((entry, kind, says)) =
             taps.into_iter().find_map(|(of, kind, says)| Some((self.at(name, of)?, kind, says)))
         {

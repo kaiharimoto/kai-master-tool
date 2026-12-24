@@ -64,6 +64,10 @@ pub(crate) struct Key {
     pub picture: u32,
     pub ground: Option<skia_safe::Color>,
     pub size: (i32, i32),
+    /// The part of it that is kept, in its own pixels: all of it, or what showed of one that hangs over an edge.
+    pub part: [i32; 4],
+    /// Whether it was drawn in a layer of its own, where nothing of the page is behind it.
+    pub faded: bool,
     pub light: Option<(u32, u32)>,
     pub shine: crate::foil::Shine,
     pub lies: Lies,
@@ -169,6 +173,8 @@ pub struct Lights {
     /// How many times the page was painted.
     paintings: Cell<u64>,
     faces: RefCell<Kept>,
+    /// How many times a card was shaded and not put down from what was kept.
+    anew: Cell<u64>,
     /// The sheets of the cards afloat.
     sheets: RefCell<Vec<Sheet>>,
     masks: RefCell<Masks>,
@@ -258,7 +264,7 @@ impl Lights {
         if self.leans.borrow().iter().all(|(other, _)| *other != slot) {
             return Foil::Here;
         }
-        let of = Key { light: None, lies: Lies::default(), ..*key };
+        let of = Key { light: None, part: [0; 4], faded: false, lies: Lies::default(), ..*key };
         let mut sheets = self.sheets.borrow_mut();
         let turn = u32::try_from(sheets.len()).unwrap_or(0) % SHEET;
         let Some(sheet) = sheets.iter_mut().find(|sheet| sheet.slot == slot) else {
@@ -418,6 +424,17 @@ impl Lights {
         Some(drawn.clone())
     }
 
+    /// A card is shaded: how many were so far is what [`Lights::shaded_anew`] says.
+    pub(crate) fn shades(&self) {
+        self.anew.set(self.anew.get() + 1);
+    }
+
+    /// How many times a card was shaded and not put down from what was kept, which is most of what a page costs a processor.
+    #[must_use]
+    pub fn shaded_anew(&self) -> u64 {
+        self.anew.get()
+    }
+
     /// `drawn` kept for `slot`, drawn from `key`, in place of what was; past [`FACE_BYTES`], the ones that left the page longest
     /// ago are let go.
     pub(crate) fn keep(&self, slot: Slot, key: Key, drawn: Drawn) {
@@ -485,6 +502,8 @@ mod tests {
             picture,
             ground: None,
             size: (100, 146),
+            part: [0, 0, 100, 146],
+            faded: false,
             light: None,
             shine: crate::foil::Shine::default(),
             lies: Lies::default(),

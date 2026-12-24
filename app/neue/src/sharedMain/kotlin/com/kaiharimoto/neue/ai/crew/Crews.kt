@@ -255,10 +255,14 @@ class Crews(private val ai: AiState) {
             engine.unresumable(task, "Its transcript could not be read: start it again as a new task.")
             return "$task's transcript could not be read: it cannot be taken up again. Start it again as a new task."
         }
-        val mode = (if (ai.session?.id == conversation) ai.session?.mode else ai.stored(conversation)?.mode) ?: AiSession.MODE_CHAT
+        val held = ai.session?.takeIf { it.id == conversation } ?: ai.stored(conversation)
+        val mode = held?.mode ?: AiSession.MODE_CHAT
         // On the model it began on (O.3c), never a newer one its route resolves to now.
         val began = if (v.model.isBlank() || v.model == connection.model) connection else connection.copy(model = v.model)
-        return engine.resume(task, Roles.named(v.role)) { w -> run(w, conversation, began, mode, resumed = true) }
+        // Judged as it was when it began: its route's limit never loosens that of the connection its conversation is held on.
+        val limit = held?.connection?.let { on -> ai.prefs.connections.firstOrNull { it.id == on } }?.ceiling
+        val judgedOn = if (limit == null) began else began.copy(ceiling = began.ceiling.with(limit))
+        return engine.resume(task, Roles.named(v.role)) { w -> run(w, conversation, began, mode, resumed = true, judgedOn = judgedOn) }
     }
 
     /** The profile [conversation]'s crew runs under, or null for the panel's own scouts (the person's tiers alone). */

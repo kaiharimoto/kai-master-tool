@@ -66,12 +66,16 @@ fn sources(folder: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// `noPromptBriefRecallOrToolReadsHistory`: a file that names it is the writer of it, its codec, or what asks them questions.
-/// The panel's own history joins this list by name when it is drawn, and nothing that writes a prompt ever does.
+/// The panel's own history is among them by name, and nothing that writes a prompt ever is.
 #[test]
 fn no_prompt_brief_recall_or_tool_reads_history() {
-    const ALLOWED: [&str; 9] = [
+    const ALLOWED: [&str; 12] = [
         "neue-ai/src/crews/asked.rs",
         "neue-ai/src/crews/running.rs",
+        // What the panel shows of another device's, and who reads it for that.
+        "neue-app/src/crews.rs",
+        "neue-pages/src/ai/crews/block.rs",
+        "neue-pages/src/ai/crews/mod.rs",
         "neue-core/src/ai/crew/crew_history.rs",
         "neue-core/src/ai/crew/mod.rs",
         "neue-core/src/ai/deck_learning.rs",
@@ -79,6 +83,13 @@ fn no_prompt_brief_recall_or_tool_reads_history() {
         "neue-lanes/src/mutants/ai_tools.rs",
         "neue-lanes/src/mutants/crew.rs",
         "neue-store/src/files.rs",
+    ];
+    // What the panel holds of it is taken from the crews in one place, for the block that draws it and nothing else.
+    const HANDED: [&str; 4] = [
+        "neue-app/src/crews.rs",
+        "neue-pages/src/ai/crews/block.rs",
+        "neue-pages/src/ai/crews/hears.rs",
+        "neue-pages/src/ai/talk.rs",
     ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut files = Vec::new();
@@ -97,4 +108,13 @@ fn no_prompt_brief_recall_or_tool_reads_history() {
     };
     let readers: Vec<String> = files.iter().filter_map(named).collect();
     assert!(readers.is_empty(), "history read where Ai might see it: {readers:?}");
+    let takes = |path: &PathBuf| {
+        let name = path.strip_prefix(&crates).expect("inside").to_string_lossy().replace('\\', "/");
+        let of_ai = name.starts_with("neue-pages/src/ai/") || name.starts_with("neue-pages/src/tools/");
+        let of_ai = of_ai || name.starts_with("neue-app/src/");
+        (of_ai && fs::read_to_string(path).expect("read").contains(".elsewhere")).then_some(name)
+    };
+    let mut handed: Vec<String> = files.iter().filter_map(takes).collect();
+    handed.sort();
+    assert_eq!(handed, HANDED, "handed to something that does not draw it");
 }

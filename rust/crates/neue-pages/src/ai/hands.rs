@@ -14,6 +14,7 @@ use super::crew;
 use super::crews;
 use super::demo;
 use super::directory::{self, Read, Scope, Shown};
+use super::in_world;
 use super::joined;
 use super::living::{self, Living};
 use super::memory::{Forgetting, Memory};
@@ -30,6 +31,7 @@ use super::state::{AiState, Place, Writing};
 use super::talk;
 use super::trust::Trust;
 use super::tune;
+use super::video_key;
 use super::voice::Voice;
 use crate::menus::Ask;
 use crate::reader::page;
@@ -156,6 +158,14 @@ pub fn new_chat(app: &mut App) {
     set_open(app, true);
     if open(app) {
         app.with(|ai: &mut AiState, _| ai.new_chat());
+    }
+}
+
+/// "What can you do?" asked from elsewhere: the panel opened, and its show played there.
+pub fn show_what(app: &mut App) {
+    set_open(app, true);
+    if open(app) {
+        demo::show(app, None);
     }
 }
 
@@ -300,6 +310,7 @@ impl AiState {
             Writing::Name => &self.naming,
             Writing::Find => &self.directory.find,
             Writing::Own => &self.asks.as_ref()?.own,
+            Writing::Video => &self.video.as_ref()?.field,
             Writing::Setup(line) => self.wizard.field(line),
         })
     }
@@ -310,6 +321,7 @@ impl AiState {
             Writing::Name => &mut self.naming,
             Writing::Find => &mut self.directory.find,
             Writing::Own => &mut self.asks.as_mut()?.own,
+            Writing::Video => &mut self.video.as_mut()?.field,
             Writing::Setup(line) => self.wizard.field_mut(line),
         })
     }
@@ -375,8 +387,11 @@ pub fn hear(app: &mut App) -> bool {
     let courses = Studies::hear(app);
     let pictures = pictures::hear(app);
     let crews = crews::hear(app);
+    let video = video_key::hear(app);
+    let world = in_world::hear(app);
+    let exams = super::exams::hear(app);
     let listed = super::crew::listed::hear(app);
-    listed || campaigns || lab || run || courses || pictures || crews
+    listed || exams || campaigns || lab || run || courses || pictures || crews || video || world
 }
 
 /// What plays in the panel by itself, at `time` on the window's clock. Whether any of it is drawn.
@@ -424,7 +439,8 @@ pub fn typed(app: &mut App, words: &str) -> bool {
 pub fn said(app: &mut App, words: &str) -> bool {
     let took = app.with(|ai: &mut AiState, _| {
         let Some(field) = ai.field_mut().filter(|field| field.text() != words) else { return false };
-        *field = Field::new(words);
+        // What was a key's field is still one: nothing of it is told or copied out.
+        field.say(words.to_string());
         true
     });
     if took {
@@ -443,6 +459,9 @@ fn written(app: &mut App) {
         }
         if let Some(Writing::Setup(line)) = ai.writing {
             setup::written(ai, app, line);
+        }
+        if let (Some(Writing::Video), Some(card)) = (ai.writing, &mut ai.video) {
+            card.written();
         }
     });
 }
@@ -474,6 +493,9 @@ pub fn key(app: &mut App, key: &str, (ctrl, alt, shift): (bool, bool, bool)) -> 
             stops(app);
         }
         (Writing::Own, "enter") => answer(app),
+        (Writing::Video, "enter") => {
+            video_key::saves(app);
+        }
         (Writing::Setup(line), "enter") => setup::entered_key(app, line),
         (Writing::Name, "escape") => {
             app.with(|ai: &mut AiState, _| ai.writing = None);
@@ -594,10 +616,14 @@ pub fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
         });
     } else if name.starts_with(setup::OWN) {
         setup::chose(app, drawn, name);
+    } else if name == video_key::FIELD {
+        write_in(app, Writing::Video);
+    } else if name.starts_with(video_key::OWN) {
+        video_key::pressed(app, name);
     } else if name.starts_with(talk::WRITE) {
         app.missing("Writing a card's effect");
-    } else if name.starts_with(talk::APPLY) {
-        app.missing("Applying a change Ai proposes");
+    } else if let Some(at) = number(talk::APPLY) {
+        proposed::apply(app, at);
     } else {
         press(app, drawn, name);
     }

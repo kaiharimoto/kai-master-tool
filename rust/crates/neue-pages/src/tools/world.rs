@@ -1,6 +1,6 @@
 //! Ai's hands in its World (`AiWorld.kt`, and `AiWorldApps.kt`'s `world_open` and `world_read`): the same holder the person's
 //! clicks change, so what it writes is typed into the editor they watch, what it runs prints into their terminal, and what it
-//! shows is a page of their Browser. The apps it makes there (`world_app`) come with the window they run in (R7.6c).
+//! shows is a page of their Browser. The apps it makes there are [`super::world_app`]'s.
 
 use std::fmt::Write as _;
 use std::task::Poll;
@@ -22,7 +22,7 @@ use neue_core::world::world_limits::{READ_PAGE, WorldPage};
 use neue_script::python;
 
 use super::learn::away;
-use super::{Answer, Desk, Group, Reply, Within};
+use super::{Answer, Desk, Group, Reply, Within, world_app};
 use crate::shell::{App, PageId};
 use crate::work::LetGo;
 use crate::world::{Worlds, Written, on_worlds};
@@ -30,9 +30,9 @@ use crate::world::{Worlds, Written, on_worlds};
 /// The World's tools.
 pub(super) struct WorldTools;
 
-const NO_WORLD: &str = "No world is open: world_new makes one.";
+pub(super) const NO_WORLD: &str = "No world is open: world_new makes one.";
 /// What a run or a write comes to when the world it was in was shut first.
-const SHUT: &str = "The world was closed before that ended.";
+pub(super) const SHUT: &str = "The world was closed before that ended.";
 
 /// What Ai is told when the person's own words in the editor could not be saved, so nothing took their place.
 const NOT_KEPT: &str = "The person is writing in the Editor and what they typed could not be saved, so nothing was put in its place. \
@@ -119,6 +119,7 @@ impl Group for WorldTools {
             "world_read" => told(read(app, string("path").unwrap_or_default(), int("from").unwrap_or(0).max(0))),
             "world_open" => landed(open(app, string("address").unwrap_or_default())),
             "world_show" => landed(show(app, i)),
+            "world_app" => world_app::answer(app, i),
             _ => return None,
         })
     }
@@ -143,7 +144,7 @@ fn told(said: Said) -> Reply {
 }
 
 /// Whether the window Ai goes to is still on its way there.
-fn coming(app: &mut App) -> bool {
+pub(super) fn coming(app: &mut App) -> bool {
     on_worlds(app, |w, _| !w.desk.arrived() && w.desk.on_its_way())
 }
 
@@ -175,7 +176,7 @@ fn state(app: &mut App, id: Option<&str>) -> Said {
 
 /// `Worlds.describe(w)`: a world as Ai reads it: its files, its boards, its last runs and what is on its desktop; with none, the
 /// worlds there are.
-fn describe(w: &Worlds, app: &App, of: Option<&World>) -> String {
+fn describe(w: &mut Worlds, app: &App, of: Option<&World>) -> String {
     let Some(of) = of else {
         if w.list.is_empty() {
             return "No worlds yet: world_new makes one.".into();
@@ -213,7 +214,7 @@ fn describe(w: &Worlds, app: &App, of: Option<&World>) -> String {
         let _ = writeln!(out, "- {}: {}", e.text, came.unwrap_or_default());
     }
     if here {
-        out += &describe_desk(w);
+        out += &w.describe_desk();
     }
     let python = if !python::POSSIBLE {
         "not on this device"
@@ -223,44 +224,6 @@ fn describe(w: &Worlds, app: &App, of: Option<&World>) -> String {
         "off (the person allows it in Settings)"
     };
     out + "Python: " + python
-}
-
-/// `describeDesk()`: the apps made here, the Browser's tabs and the windows open. Which of the apps runs, and what one threw,
-/// come with them (R7.6c).
-fn describe_desk(w: &Worlds) -> String {
-    let (desk, apps) = (&w.desk.desk, &w.desk.apps);
-    let mut out = "\n".to_string();
-    out += if apps.is_empty() {
-        "Apps: none yet. world_app make builds one when the person will use it again.\n"
-    } else {
-        "Apps (world://apps/<slug> opens one):\n"
-    };
-    for m in apps {
-        let about =
-            if kotlin::is_blank(&m.description) { String::new() } else { format!(" \u{2014} {}", m.description) };
-        let _ = writeln!(out, "- {} | {} | {} | v{}{about}", m.slug, m.title(), m.kind, m.version);
-    }
-    let tabs = &desk.tabs;
-    if !tabs.tabs.is_empty() {
-        out += "Browser tabs:\n";
-    }
-    for t in &tabs.tabs {
-        let board = match t.parsed() {
-            WorldAddress::Board(id) => w.open.as_ref().and_then(|w| Some(w.board(&id)?.title.clone())),
-            _ => None,
-        };
-        let board = board.map(|title| format!(" \u{201c}{title}\u{201d}")).unwrap_or_default();
-        let selected = if tabs.selected.as_ref() == Some(&t.id) { " (selected)" } else { "" };
-        let kept = if t.kept { " (kept)" } else { "" };
-        let _ = writeln!(out, "- {}{board}{selected}{kept}", t.address);
-    }
-    let made = apps.iter().map(|m| AppRef::Made(m.slug.clone()));
-    let open: Vec<String> = BuiltInApp::ENTRIES.into_iter().map(BuiltInApp::app).chain(made).map(|a| a.key()).collect();
-    let open: Vec<String> = open.into_iter().filter(|key| desk.is_open(key)).collect();
-    if !open.is_empty() {
-        let _ = writeln!(out, "Windows open: {}", open.join(", "));
-    }
-    out
 }
 
 /// `take(n)`: as many UTF-16 units.
@@ -389,21 +352,23 @@ fn edited(w: &mut Worlds, path: &str, edits: &[&Object]) -> Result<String, Strin
     if edits.is_empty() {
         return Err("Give text (the whole file) or edits.".into());
     }
-    let there = w.read(path);
-    let mut text = there.ok_or_else(|| format!("There is no {path} to edit; write it whole with text."))?;
+    let text = w.read(path).ok_or_else(|| format!("There is no {path} to edit; write it whole with text."))?;
+    changed(text, edits, path, &format!(" in {path}"))
+}
+
+/// `text` with each of `edits` made in turn; what is wrong with one says where it was looked for.
+pub(super) fn changed(mut text: String, edits: &[&Object], within: &str, twice: &str) -> Result<String, String> {
     for (n, e) in (1..).zip(edits) {
         let find = tool_spec::string(e, "find").unwrap_or_default();
         let replace = tool_spec::string(e, "replace").unwrap_or_default();
         let named = units(find, 80);
         let Some(at) = text.find(find).filter(|_| !find.is_empty()) else {
-            return Err(format!("Edit {n}: \u{201c}{named}\u{201d} is not in {path}."));
+            return Err(format!("Edit {n}: \u{201c}{named}\u{201d} is not in {within}."));
         };
         // Looked for from its second letter on, so one that overlaps itself is there twice.
         let next = at + find.chars().next().map_or(1, char::len_utf8);
         if text[next..].contains(find) {
-            return Err(format!(
-                "Edit {n}: \u{201c}{named}\u{201d} appears more than once in {path}; give more of it."
-            ));
+            return Err(format!("Edit {n}: \u{201c}{named}\u{201d} appears more than once{twice}; give more of it."));
         }
         text.replace_range(at..at + find.len(), replace);
     }

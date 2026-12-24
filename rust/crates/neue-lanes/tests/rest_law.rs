@@ -31,11 +31,24 @@ const WAKES: &[(&str, &str)] = &[
     ("neue-pages/src/pages/duel/mod.rs", "cards gliding, dice in the air, a moment said, a press until it is a hold"),
     ("neue-pages/src/pages/prep/drills.rs", "the seconds of a drill the person started"),
     ("neue-pages/src/pages/prep/mod.rs", "the drill's"),
+    ("neue-pages/src/pages/present/canvas.rs", "a finger held on the slide until its menu opens"),
+    ("neue-pages/src/pages/present/editor.rs", "the canvas's"),
+    (
+        "neue-pages/src/pages/present/export.rs",
+        "a frame waiting for its pictures, until they are there or it gives them up",
+    ),
+    ("neue-pages/src/pages/present/mod.rs", "the show's, the editor's, an export's and what is to be kept"),
+    (
+        "neue-pages/src/pages/present/show.rs",
+        "a slide on its way in, the seconds of a clock on show, and the pointer until it hides",
+    ),
     (
         "neue-pages/src/pages/settings/mod.rs",
         "the seconds a code to pair a phone by has left, until it is over or put away",
     ),
     ("neue-pages/src/pages/world/mod.rs", "its clock as a minute begins, a run's seconds while it goes on, the desk's"),
+    ("neue-pages/src/present/holder.rs", "an edit to be written, until it is"),
+    ("neue-pages/src/present/takes.rs", "the seconds of the take the person records, until it is stopped or paused"),
     (
         "neue-pages/src/reader/page.rs",
         "a glide to a passage, and the pointer at rest on a link until its preview opens",
@@ -70,6 +83,8 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
+    ("neue-devices/src/sound.rs", 3, "for a device, while it is listened to or played on by whoever opened it"),
+    ("neue-devices/src/whisper.rs", 1, "for the clip before this one to be written out, while this one is wanted"),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
@@ -103,6 +118,12 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-pages/src/pages/duel/net.rs", 1, "once, for a guest to say who it is"),
     ("neue-pages/src/pages/duel/search_seat.rs", 2, "for the app's own player's answer, until it comes or is stopped"),
+    ("neue-pages/src/present/render.rs", 1, "for a video's pictures, until they are there or it is stopped"),
+    (
+        "neue-pages/src/present/takes.rs",
+        2,
+        "for a microphone to open, three seconds at most; and a picture of a render, until it is let go of",
+    ),
     ("neue-pages/src/shot.rs", 1, "for the sets a picture is drawn with, no longer than they are waited for"),
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
@@ -110,6 +131,14 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
     ("neue-script/src/run.rs", 1, "for a script, until it ends, is stopped or its time is up"),
+    ("neue-sound/src/aloud.rs", 2, "for what is read aloud to end, or to be hushed"),
+    ("neue-sound/src/recognised.rs", 1, "for what a phone hears, while somebody speaks to it"),
+    ("neue-sound/src/source.rs", 1, "for a microphone's next piece, while it is listened to"),
+    ("neue-sound/src/waits.rs", 1, "for a microphone to be shut, no longer than whoever waits said"),
+    ("neue-takes/src/microphone.rs", 1, "silence at the clock's pace, while a take has no microphone"),
+    ("neue-takes/src/phone.rs", 3, "for Java, and for its encoder, while a take or its video wants them"),
+    ("neue-takes/src/program.rs", 3, "for a camera's next picture, and for FFmpeg to end, while either is wanted"),
+    ("neue-takes/src/video.rs", 3, "for FFmpeg to read or to take a picture, while a video is made"),
 ];
 
 /// The words of a wait by the clock, however they are brought in.
@@ -127,6 +156,7 @@ const WAITS: &[&str] = &[
 /// The files that ask the window for a frame, that send its loop an event, and that wake it for a page: how many times, and
 /// what for.
 const ASKS: &[(&str, &str, usize, &str)] = &[
+    ("request_redraw(", "neue-app/src/beside.rs", 1, "the slides' own window, when something on it changed"),
     (
         "request_redraw(",
         "neue-app/src/main.rs",
@@ -146,14 +176,16 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-android/src/platform.rs", 8, "the system handed something over"),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
+    ("wake(", "neue-android/src/voice.rs", 1, "Java is asked to listen or to read"),
     (
         "wake(",
         "neue-app/src/crew_tools.rs",
         1,
         "what an agent, a helper or the person was waited for has come, or ended",
     ),
-    ("wake(", "neue-app/src/crews.rs", 1, "a run of an agent's said something to the panel"),
+    ("wake(", "neue-app/src/crews.rs", 1, "a question is taken back, for whoever asked it has ended"),
     ("wake(", "neue-app/src/operator.rs", 1, "what Claude's desk says of itself is another"),
+    ("wake(", "neue-app/src/scores.rs", 1, "a question of Test scores was graded, or the last of them"),
     ("wake(", "neue-app/src/talk.rs", 1, "the run said something"),
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
@@ -177,6 +209,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/field.rs", 2, "the field came"),
     ("wake(", "neue-pages/src/ground.rs", 1, "Material's clock, as somebody came back"),
     ("wake(", "neue-pages/src/pages/duel/net.rs", 3, "the other player's table said something"),
+    (
+        "wake(",
+        "neue-pages/src/present/takes.rs",
+        3,
+        "a camera's picture came, or a microphone's level where it is shown",
+    ),
     ("wake(", "neue-pages/src/remote.rs", 1, "a letter for the desk was written, for whoever syncs"),
     ("wake(", "neue-pages/src/shell/resting.rs", 3, "zen, by a key or a press"),
     ("wake(", "neue-pages/src/shell/waker.rs", 1, "where it is"),
@@ -188,6 +226,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-pages/src/updates.rs", 3, "GitHub answered, or an installer came or could not"),
     ("wake(", "neue-pages/src/work.rs", 2, "something done beside the window ended"),
     ("wake(", "neue-pages/src/zen.rs", 4, "where zen is woken, and what wakes it"),
+    ("wake(", "neue-takes/src/phone.rs", 1, "Java is asked for a camera, a microphone or a video"),
     ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
 ];
 
@@ -197,6 +236,7 @@ const APP: &[&str] = &[
     "neue-android",
     "neue-app",
     "neue-core",
+    "neue-devices",
     "neue-host",
     "neue-kit",
     "neue-net",
@@ -204,7 +244,9 @@ const APP: &[&str] = &[
     "neue-pages",
     "neue-profile",
     "neue-script",
+    "neue-sound",
     "neue-store",
+    "neue-takes",
 ];
 
 fn crates() -> PathBuf {
@@ -232,6 +274,8 @@ fn shipped() -> Vec<(String, String)> {
     }
     files
         .into_iter()
+        // Tests that stand in a file of their own.
+        .filter(|path| !path.ends_with("tests.rs"))
         .map(|path| {
             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("a source");

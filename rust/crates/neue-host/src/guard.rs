@@ -23,12 +23,13 @@ use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
 use neue_pages::ai::AiState;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
+use neue_pages::ai::exams::Exams;
 use neue_pages::library::{civil, fixed};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, Note};
 use neue_pages::shootout::Shootouts;
 use neue_pages::world::Worlds;
-use neue_pages::{backups, deck_files, site, sync, updates};
+use neue_pages::{backups, deck_files, present, site, sync, updates};
 use neue_profile::DataRoot;
 
 use crate::crash;
@@ -113,18 +114,22 @@ const UNITS: &str = "Heavy Swarm: ";
 
 /// What of Kotlin's list (`restartBlockers`) is here, in its order and its words: `tests/waits.rs` holds it to that list, with
 /// what is not here yet named beside why. Something new that a restart would cut short is a line in both.
-const WORK: [Work; 16] = [
+const WORK: [Work; 20] = [
     ("Ai is answering in the panel", |app| app.held::<AiState>().is_some_and(AiState::running)),
     (SWARM, |app| !crews::at_work(app).is_empty()),
     (UNITS, |app| crews::units_at_work(app).is_some()),
     ("a course study", |app| app.held::<Studies>().is_some_and(|s| s.running)),
     ("a course's exam", |app| app.held::<Studies>().is_some_and(|s| s.exam.running)),
+    ("Ai's test scores", |app| app.held::<Exams>().is_some_and(Exams::running)),
     ("a Shootout fit", |app| app.held::<Shootouts>().is_some_and(|s| s.thinking || s.versus.thinking)),
+    ("Ai's exam on Shootout's hands", |app| app.held::<Shootouts>().is_some_and(|s| s.teach.exam_running())),
+    ("Ai judging Shootout's hands again", |app| app.held::<Shootouts>().is_some_and(|s| s.compared().is_some())),
     ("a script of Ai World", |app| app.held::<Worlds>().is_some_and(|w| w.running().is_some())),
     ("a duel over the network", |app| app.held::<Duels>().is_some_and(|d| d.networked() && d.can_leave())),
     ("an Ai vs Ai match", |app| app.held::<Duels>().is_some_and(|d| d.matches.running())),
     ("a review of a duel", |app| app.held::<Duels>().is_some_and(Duels::reviewing)),
     ("a series with the brain and without", |app| app.held::<Duels>().is_some_and(|d| d.pairs.running())),
+    ("a take recording or rendering", |app| present::takes::recording(app) || present::takes::renders(app)),
     ("a backup", |app| backups::working(app).is_some()),
     ("a sync", sync::running),
     ("your site being updated", site::busy),

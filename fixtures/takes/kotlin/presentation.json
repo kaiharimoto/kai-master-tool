@@ -1,0 +1,57 @@
+{
+    "id": "p-takes",
+    "name": "A made-up talk",
+    "webcam": {
+        "enabled": true
+    },
+    "slides": [
+        {
+            "id": "one",
+            "title": "Slide one",
+            "elements": [
+                {
+                    "id": "tone",
+                    "type": "TEXT",
+                    "x": 0.05,
+                    "y": 0.1,
+                    "w": 0.9,
+                    "h": 0.3,
+                    "anchor": "STAGE",
+                    "paras": [
+                        {
+                            "runs": [
+                                {
+                                    "text": "Made-up one"
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "two",
+            "title": "Slide two",
+            "elements": [
+                {
+                    "id": "ttwo",
+                    "type": "TEXT",
+                    "x": 0.05,
+                    "y": 0.1,
+                    "w": 0.9,
+                    "h": 0.3,
+                    "anchor": "STAGE",
+                    "paras": [
+                        {
+                            "runs": [
+                                {
+                                    "text": "Made-up two"
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

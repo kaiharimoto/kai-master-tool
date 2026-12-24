@@ -39,6 +39,14 @@ impl System for Toy {
     fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>) {
         self.0.borrow_mut().said.push(format!("save {what:?}: {} {name} {}", what.title(name), bytes.len()));
     }
+    fn keep(&mut self, name: &str, from: PathBuf) {
+        self.0.borrow_mut().said.push(format!("keep {name} from {}", from.display()));
+    }
+    fn open_own(&mut self, path: &Path) -> Result<(), String> {
+        let mut asked = self.0.borrow_mut();
+        asked.said.push(format!("show {}", path.display()));
+        if asked.refuses { Err("nothing opens it".into()) } else { Ok(()) }
+    }
     fn copy(&mut self, words: &str) -> Result<(), String> {
         let mut asked = self.0.borrow_mut();
         asked.said.push(format!("copy {words}"));
@@ -118,6 +126,9 @@ fn import_opens_a_deck_file_once_and_the_file_is_the_builders_deck() {
     assert_eq!(host.app.builder.deck, was, "put away, it changes nothing");
     ask(&mut host, Ask::ImportFile);
     assert_eq!(asked.borrow().said.len(), 2, "and it may be opened again");
+    host.answered(Answer::Nowhere);
+    assert!(says(&mut host, "nothing to choose a file with"), "where no dialog can stand that is said");
+    ask(&mut host, Ask::ImportFile);
     let deck = b"#main\n900000003\n900000003\n!side\n900000004\n".to_vec();
     host.answered(Answer::Opened(Opens::Deck, "Reed Boat.ydk".into(), Ok(deck)));
     let builder = &host.app.builder;
@@ -311,6 +322,22 @@ fn the_data_folder_is_shown_where_there_is_one() {
     asked.borrow_mut().refuses = true;
     ask(&mut host, Ask::DataFolder);
     assert!(says(&mut host, "The data folder could not be opened: there is no file manager"));
+}
+
+#[test]
+fn a_video_is_opened_and_a_copy_of_it_kept_one_dialog_at_a_time() {
+    let (mut host, asked) = scene();
+    let video = || PathBuf::from("/made-up/Take 1.mp4");
+    ask(&mut host, Ask::Show(video()));
+    let keep = || Ask::KeepFile { name: "Take 1.mp4".into(), from: video() };
+    ask(&mut host, keep());
+    ask(&mut host, keep());
+    assert_eq!(asked.borrow().said, ["show /made-up/Take 1.mp4", "keep Take 1.mp4 from /made-up/Take 1.mp4"]);
+    host.answered(Answer::Saved(Saves::Document, "Take 1.mp4".into(), Ok(())));
+    assert!(says(&mut host, "Saved Take 1.mp4"));
+    asked.borrow_mut().refuses = true;
+    ask(&mut host, Ask::Show(video()));
+    assert!(says(&mut host, "It could not be opened: nothing opens it"));
 }
 
 #[test]

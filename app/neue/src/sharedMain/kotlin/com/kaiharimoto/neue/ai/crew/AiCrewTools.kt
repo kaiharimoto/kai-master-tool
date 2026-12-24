@@ -64,8 +64,9 @@ internal class AiCrewTools(private val ai: AiState) {
                 val all = ToolArgs.string(i, "until") != "any"
                 val seconds = (ToolArgs.int(i, "seconds") ?: 600).coerceIn(5, 1800)
                 val got = crew.wait(ids, all, seconds * 1000L, waiter = self)
-                crew.inbox(self) // what the reports say is in this answer: read
-                MetaAnswer(got.joinToString("\n\n") { report(it) }, "${got.count { it.state.ended }} of ${got.size} agents ended")
+                // What the reports say is in this answer: read. A note is in no report, so it is handed over beside them (B442).
+                val notes = crew.inbox(self).filter { it.kind == CrewEntry.NOTE }.map(::message)
+                MetaAnswer((got.map(::report) + notes).joinToString("\n\n"), "${got.count { it.state.ended }} of ${got.size} agents ended")
             }
             "agent_send" -> {
                 val to = ToolArgs.string(i, "to").orEmpty().trim()
@@ -84,7 +85,7 @@ internal class AiCrewTools(private val ai: AiState) {
                     MetaAnswer("No new messages.", "No new messages")
                 } else {
                     MetaAnswer(
-                        got.joinToString("\n\n") { e -> Untrusted.wrap("agent:${e.from}", "${e.kind} from ${e.from}: ${e.text}".trim()) },
+                        got.joinToString("\n\n", transform = ::message),
                         "${got.size} new messages",
                     )
                 }
@@ -130,6 +131,9 @@ internal class AiCrewTools(private val ai: AiState) {
             else -> null
         }
     }
+
+    /** One message as it is read, its sender's words in an envelope. */
+    private fun message(e: CrewEntry): String = Untrusted.wrap("agent:${e.from}", "${e.kind} from ${e.from}: ${e.text}".trim())
 
     /** One agent's end as its starter reads it: its words in an envelope — a report, never a checked fact. */
     private fun report(t: TaskView): String = buildString {

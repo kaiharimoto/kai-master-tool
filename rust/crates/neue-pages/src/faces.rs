@@ -17,13 +17,13 @@ use neue_kit::layout::{Bias, INFINITY, Modifier, Node, Painter, Rect};
 use skia_safe::canvas::SrcRectConstraint;
 use skia_safe::textlayout::TextAlign;
 use skia_safe::{
-    AlphaType, ColorType, CubicResampler, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, PaintStyle, RoundOut,
-    SamplingOptions, images, surfaces,
+    AlphaType, ColorType, CubicResampler, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, PaintStyle, Pixmap,
+    RoundOut, SamplingOptions, images, surfaces,
 };
 
 use crate::decode;
 use crate::foil::{self, Mask, Shine, Style};
-use crate::light::{Drawn, Foil, Key, Lies, Lights};
+use crate::light::{Foil, Key, Lies, Lights};
 
 /// The width of the full-size original (`ORIGINAL_WIDTH`).
 const ORIGINAL_WIDTH: i32 = 813;
@@ -93,6 +93,8 @@ pub enum Slot {
     Pick(i32),
     /// A card in a guide's picture: which picture, and which of its cards.
     Guide(u32, usize),
+    /// A card on a slide of Present: where the slide stands, and its passcode.
+    Slide(u8, i32),
     /// The card opened large.
     Viewer,
     /// A row of the search pop-out, by passcode, and the card read beside them.
@@ -146,6 +148,8 @@ pub struct Faces {
     fetched: bool,
     /// The picture each card is drawn with where that is not its own, by the card's passcode (`LocalArts`).
     worn: HashMap<i32, i32>,
+    /// Cards nothing in the window draws whose pictures are wanted all the same: a video's ([`Faces::also`]).
+    also: Vec<i32>,
     /// The person's own pictures, each a file: its place here is its number ([`Faces::own`]).
     own: Vec<String>,
     /// When each picture kept was last drawn, by [`Faces::settle`]'s count.
@@ -320,6 +324,16 @@ impl Faces {
         self.wanted.or(self.large.get()).filter(|passcode| !self.has_whole(*passcode) && !self.failed(whole(*passcode)))
     }
 
+    /// The pictures of `passcodes` wanted from now on as if each were drawn in every frame; of none, no more.
+    pub fn also(&mut self, passcodes: Vec<i32>) {
+        self.also = passcodes;
+    }
+
+    /// The picture of `passcode` as its file decodes, when it is here.
+    pub fn original(&self, passcode: i32) -> Option<Image> {
+        self.originals.get(&passcode).cloned()
+    }
+
     /// The whole original of `passcode`, when it is here.
     pub fn whole(&self, passcode: i32) -> Option<Image> {
         self.whole.as_ref().filter(|(p, _)| *p == passcode).map(|(_, image)| image.clone())
@@ -374,7 +388,9 @@ impl Faces {
     /// of a card no longer drawn is forgotten, as Compose forgets a box's state with the box, so drawn again it is asked
     /// for again; and past [`KEPT`] pictures, the ones drawn longest ago are let go.
     pub fn settle(&mut self) -> Vec<i32> {
-        let (order, now) = std::mem::take(self.drawn.get_mut());
+        let (mut order, mut now) = std::mem::take(self.drawn.get_mut());
+        // What something being made waits for is wanted as if it were drawn.
+        order.extend(self.also.iter().filter(|passcode| now.insert(**passcode)));
         self.on = now;
         let on_screen: HashSet<i32> = self.on.union(&self.beside).copied().collect();
         self.settled += 1;
@@ -619,13 +635,32 @@ pub(crate) fn picture(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: 
     }))
 }
 
-/// What is on `canvas` in a box `size` pixels from the corner `at`.
+/// What is on `canvas` in a box `size` pixels from the corner `at`: out of the layer that is drawn in, which is a faded card's
+/// own, since the page beneath does not have it yet.
 fn read(canvas: &skia_safe::Canvas, at: (i32, i32), size: (i32, i32)) -> Option<Image> {
     let info = ImageInfo::new(size, ColorType::N32, AlphaType::Premul, None);
     let row = info.min_row_bytes();
     let mut pixels = vec![0; info.compute_byte_size(row)];
-    let there = canvas.read_pixels(&info, &mut pixels, row, at);
+    let top = canvas.access_top_layer_pixels()?;
+    let from = (at.0 - top.origin.x, at.1 - top.origin.y);
+    let layer = Pixmap::new(&top.info, top.pixels, top.row_bytes)?;
+    let there = layer.read_pixels(&info, &mut pixels, row, from);
     there.then(|| images::raster_from_data(&info, Data::new_copy(&pixels), row)).flatten()
+}
+
+/// What of a card `size` pixels standing at `at` on the screen an edge leaves, in its own pixels: left, top, right and bottom. A
+/// duel's hands hang over the window's. None where nothing shows, and where the edge is not a straight one between two pixels.
+fn left_of(canvas: &skia_safe::Canvas, at: (i32, i32), size: (i32, i32)) -> Option<[i32; 4]> {
+    let clip = canvas.device_clip_bounds().filter(|_| canvas.is_clip_rect())?;
+    let (across, down) = (|x: i32| (x - at.0).clamp(0, size.0), |y: i32| (y - at.1).clamp(0, size.1));
+    let part = [across(clip.left), down(clip.top), across(clip.right), down(clip.bottom)];
+    (part[0] < part[2] && part[1] < part[3]).then_some(part)
+}
+
+/// Whether what is drawn on `canvas` goes to a layer of its own first, as a faded card does.
+fn in_a_layer(canvas: &skia_safe::Canvas) -> bool {
+    let page = canvas.peek_pixels().map(|page| page.addr());
+    canvas.access_top_layer_pixels().map(|top| top.pixels.as_ptr().cast()) != page
 }
 
 /// A picture that wears foil, as it is painted: whose it is, how it shines, and the light on it.
@@ -645,9 +680,9 @@ struct Foiled {
 
 impl Foiled {
     /// The card over `bounds`: `print` and the foil on it, under the light on it now. The processor keeps one whose light stands
-    /// still as it came out, and only puts it down again. One upright and whole is drawn where it is and read back, since Skia
-    /// rounds a scaled picture's pixels by where on the page it stands; one that is cut off or turned is drawn on a sheet of its
-    /// own first. A graphics chip has nothing to save by either.
+    /// still as it came out, and only puts it down again. One upright is drawn where it is and read back, since Skia
+    /// rounds a scaled picture's pixels by where on the page it stands; one turned or scaled is drawn on a sheet of its own
+    /// first. A graphics chip has nothing to save by either.
     fn draw(&self, canvas: &skia_safe::Canvas, bounds: Rect, print: impl Fn(&skia_safe::Canvas, Rect)) {
         let place = skia_rect(bounds);
         let mut seen = canvas.local_clip_bounds().unwrap_or_default();
@@ -667,6 +702,8 @@ impl Foiled {
             picture,
             ground: self.ground,
             size: (bounds.width, bounds.height),
+            part: [0, 0, bounds.width, bounds.height],
+            faded: false,
             light: light.map(|(x, y)| (x.to_bits(), y.to_bits())),
             shine: self.shine,
             lies,
@@ -675,20 +712,12 @@ impl Foiled {
             self.stamped(canvas, bounds, (light, &key, raster), print);
             return;
         }
-        let kept = still.then(|| self.lights.kept(self.slot, &key)).flatten();
-        let keep = |drawn: &Drawn| {
-            if still {
-                self.lights.keep(self.slot, key, drawn.clone());
-            }
-        };
-        if kept.is_none() && lies.upright() && seen == place {
-            self.stamped(canvas, bounds, (light, &key, raster), print);
-            if still && let Some(image) = read(canvas, corner, key.size) {
-                keep(&(image, (0, 0)));
-            }
+        if lies.upright() {
+            let part = if seen == place { Some(key.part) } else { left_of(canvas, corner, key.size) };
+            self.upright(canvas, bounds, (light, key, still.then_some(part).flatten()), corner, print);
             return;
         }
-        let drawn = kept.or_else(|| {
+        let drawn = still.then(|| self.lights.kept(self.slot, &key)).flatten().or_else(|| {
             let mut on = matrix;
             on.post_translate((-corner.0 as f32, -corner.1 as f32));
             let within: skia_safe::IRect = on.map_rect(place).0.round_out();
@@ -696,7 +725,9 @@ impl Foiled {
             surface.canvas().translate((-within.left, -within.top)).concat(&on);
             self.stamped(surface.canvas(), bounds, (light, &key, raster), &print);
             let drawn = (surface.image_snapshot(), (within.left, within.top));
-            keep(&drawn);
+            if still {
+                self.lights.keep(self.slot, key, drawn.clone());
+            }
             Some(drawn)
         });
         let Some((image, at)) = drawn else { return };
@@ -704,6 +735,31 @@ impl Foiled {
         canvas.reset_matrix();
         canvas.draw_image(&image, (corner.0 + at.0, corner.1 + at.1), None);
         canvas.restore();
+    }
+
+    /// The card on whole pixels, neither turned nor scaled, its corner at `corner` on the screen: `part` of it put down from what
+    /// is kept, or drawn and then kept. None is of one that is not to be kept.
+    fn upright(
+        &self,
+        canvas: &skia_safe::Canvas,
+        bounds: Rect,
+        (light, key, part): (Option<(f32, f32)>, Key, Option<[i32; 4]>),
+        corner: (i32, i32),
+        print: impl Fn(&skia_safe::Canvas, Rect),
+    ) {
+        let key = Key { part: part.unwrap_or_default(), faded: part.is_some() && in_a_layer(canvas), ..key };
+        if part.is_some()
+            && let Some((image, at)) = self.lights.kept(self.slot, &key)
+        {
+            canvas.draw_image(&image, (bounds.x + at.0, bounds.y + at.1), None);
+            return;
+        }
+        self.stamped(canvas, bounds, (light, &key, true), print);
+        if let Some([left, top, right, bottom]) = part
+            && let Some(image) = read(canvas, (corner.0 + left, corner.1 + top), (right - left, bottom - top))
+        {
+            self.lights.keep(self.slot, key, (image, (left, top)));
+        }
     }
 
     /// The card drawn where the canvas is: the faint ink, `print` and the foil over it.
@@ -714,6 +770,7 @@ impl Foiled {
         (light, key, raster): (Option<(f32, f32)>, &Key, bool),
         print: impl Fn(&skia_safe::Canvas, Rect),
     ) {
+        self.lights.shades();
         self.ground.into_iter().for_each(|ground| grounded(canvas, bounds, ground));
         within(canvas, bounds, || {
             print(canvas, bounds);

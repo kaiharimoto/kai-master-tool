@@ -28,6 +28,7 @@ use super::cards::Names;
 use super::context;
 use super::demo::Demo;
 use super::directory::{Directory, Listed};
+use super::in_world::InWorld;
 use super::joined;
 use super::pictures::Pictures;
 use super::queue::{Attached, Message, Queue};
@@ -36,9 +37,10 @@ use super::rows::{self, Entry};
 use super::run::{Answer, Asked, Begin, Problem, Run, Told, Work};
 use super::setup::{self, Line, Ways, Wizard};
 use super::talk::thought_key;
+use super::video_key::Card;
 use crate::library::now;
 use crate::shell::{App, Field, Held};
-use crate::tools::Host;
+use crate::tools::{Host, helpers};
 
 /// The cards whose effects the person has asked for (`Effects.asked`).
 const ASKED: &str = "effects/asked.json";
@@ -133,6 +135,8 @@ pub(super) enum Writing {
     Name,
     /// The search behind More.
     Find,
+    /// The key videos are watched with, in its box under the answer.
+    Video,
     /// One of the setup's.
     Setup(Line),
 }
@@ -188,11 +192,21 @@ pub struct AiState {
     pub(super) asked: FxAsked,
     /// The offers to write effects the person has put off (`Effects.declined`).
     pub(super) not_now: HashSet<String>,
+    /// What came of each Apply pressed while the app is open, by its proposal.
+    pub(super) applied: HashMap<String, String>,
+    /// The proposals made on the builder while the app is open, whether or not their book took it.
+    pub(super) made: HashSet<String>,
+    /// What the games since say of the proposals applied, by the proposal.
+    pub(super) since: HashMap<String, String>,
     /// The tokens the conversation is, counted once for as many turns as it has.
     counted: Cell<Option<(usize, i64)>>,
     run: Option<Box<dyn Run>>,
+    /// Ai's own computer, which asks here and shows what is said.
+    pub(super) in_world: InWorld,
     /// The lesson under way, when the conversation on screen is one.
     pub(super) lesson: Option<Lesson>,
+    /// The box for the key a video needed, under the answer (`videoKeyAsked`).
+    pub(super) video: Option<Card>,
     /// The setup, and whether the panel shows it in the conversation's place.
     pub(super) wizard: Wizard,
     pub(super) wizard_open: bool,
@@ -489,26 +503,56 @@ impl AiState {
 
     /// A conversation of `mode` begun on the connection in use, and `words` its first message (`begin`, `send`), by the person's
     /// press: what was on screen stops first, and what is written in the box stays there. Its id; none where none was begun.
-    pub(super) fn opens_with(&mut self, app: &mut App, mode: &str, words: &str) -> Option<String> {
+    pub(super) fn opens_with(
+        &mut self,
+        app: &mut App,
+        mode: &str,
+        deck: Option<(String, String)>,
+        words: &str,
+    ) -> Option<String> {
         let connection = app.settings().ai.connection()?.id.clone();
         self.stop();
         self.demo = None;
         (self.history_open, self.wizard_open, self.groups_shown) = (false, false, false);
         self.todos = Vec::new();
-        let session = AiSession { mode: mode.to_string(), ..begun(&connection, now()) };
+        let (deck_id, deck_name) = deck.unzip();
+        let session = AiSession { mode: mode.to_string(), deck_id, deck_name, ..begun(&connection, now()) };
         let id = session.id.clone();
         // It is begun with the name it has now.
         self.renamed = None;
         self.show(Some(session));
+        self.goes_on_with(app, words).then_some(id)
+    }
+
+    /// `words` of the person's said elsewhere than in the box, which keeps what is written there. Whether they were sent.
+    pub(super) fn goes_on_with(&mut self, app: &mut App, words: &str) -> bool {
         let box_of = (std::mem::take(&mut self.draft), std::mem::take(&mut self.attached));
         let said = self.says(app, words, "");
         (self.draft, self.attached) = box_of;
-        said.then_some(id)
+        said
+    }
+
+    /// Whether there is anything that answers.
+    pub(super) fn answers(&self) -> bool {
+        self.run.is_some()
+    }
+
+    /// A fresh conversation of `mode` with nothing said in it yet (`newChat(mode)`).
+    pub(super) fn new_topic(&mut self, app: &App, mode: &str) {
+        self.new_chat();
+        if let Some(connection) = app.settings().ai.connection() {
+            self.show(Some(AiSession { mode: mode.to_string(), ..begun(&connection.id, now()) }));
+        }
     }
 
     fn begin(&mut self, app: &mut App, session: AiSession, connection: AiConnection, work: Work) {
         self.live = Live::default();
         self.follow.0.sent();
+        // A package of the open deck's may have left use by a sync: the guide is not given with its numbers as checked.
+        if let Some(deck) = app.builder.deck_id.clone() {
+            // A ledger that cannot be read now is looked at again with the next message.
+            let _ = helpers::restale(app, &deck);
+        }
         let id = session.id.clone();
         self.answers_on = Some((connection.id.clone(), connection.model.clone()));
         let inbox = std::sync::Arc::new(self.queue.clone());
@@ -518,6 +562,7 @@ impl AiState {
             host.talk.session = Some(session.clone());
             host.talk.run_connection = Some(connection.clone());
             host.talk.own_loop = own_loop;
+            host.talk.consults = 0;
             (host.tools(app).into_iter().cloned().collect(), host.calls())
         });
         self.does = (work.clone(), session.summarized);

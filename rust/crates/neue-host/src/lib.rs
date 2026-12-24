@@ -58,9 +58,10 @@ use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
-use neue_pages::phone_preview::{self, Beside, Viewport};
-use neue_pages::shell::{App, Drawn, PageId, SETTLES, Shell};
-use neue_pages::{backups, diagnostics, operator, prep, sync, updates, webs, world};
+use neue_pages::phone_preview::{self, Viewport};
+use neue_pages::present::holder::Presentations;
+use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
+use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, webs, world};
 use neue_store::prefs::{self, SaveError};
 use skia_safe::{Canvas, Image};
 
@@ -76,6 +77,9 @@ pub const KEEP_SETTINGS: Duration = Duration::from_millis(400);
 /// How long after a write that failed it is tried again: a disk that was full or a database another program held may be
 /// free by then, and a person who has stopped typing never makes the edit that would try it.
 pub const TRY_AGAIN: Duration = Duration::from_secs(10);
+
+/// How often at most the library's file is looked at for what the app's own threads wrote to it.
+const LOOKS_AGAIN: Duration = Duration::from_secs(30);
 
 /// Where a window asks for the pictures of the cards it draws.
 pub trait Pictures {
@@ -140,7 +144,7 @@ impl Laid {
 struct Other {
     /// What the preview is of.
     view: Viewport,
-    own: Beside,
+    own: phone_preview::Beside,
     shell: Shell,
     window: Option<Window>,
     laid: Option<Laid>,
@@ -183,6 +187,11 @@ pub struct Host {
     save_at: Option<Instant>,
     /// When changed settings are next kept.
     keep_at: Option<Instant>,
+    /// The library's file as this window last saw it, and when it last looked.
+    seen: Option<Seen>,
+    looked: Instant,
+    /// The data folder held again, where the drive it was held on went away.
+    hold: Option<neue_profile::lock::Hold>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
     /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
@@ -228,6 +237,23 @@ pub struct Host {
     other: Option<Box<Other>>,
 }
 
+/// The library as this window last saw it: how often this window had written to it, how often others had, and its file then.
+struct Seen {
+    own: u64,
+    others: Option<i64>,
+    print: neue_store::Print,
+}
+
+/// What became of a library that could not be written.
+enum Back {
+    /// It is away, or could be written but for something else.
+    Away,
+    /// It is back as it was.
+    Same,
+    /// It is back, and another app wrote to it meanwhile.
+    Other,
+}
+
 /// Whether the builder's deck has changes a library would take: one with nothing in it that was never saved has none.
 pub(crate) fn owes_deck(app: &App) -> bool {
     let builder = &app.builder;
@@ -242,7 +268,7 @@ impl Host {
         let classic = (state.format, state.prefs.search_effects);
         let mut ground = WindowGround::default();
         ground.on_a_thread(loaded.app.waker.clone());
-        Host {
+        let mut host = Host {
             fonts,
             app: loaded.app,
             shell: Shell::new(),
@@ -255,6 +281,9 @@ impl Host {
             ground,
             save_at: None,
             keep_at: None,
+            seen: None,
+            looked: Instant::now(),
+            hold: None,
             owed: (false, false),
             told: (false, false),
             classic,
@@ -278,7 +307,9 @@ impl Host {
             metered: None,
             wanted: Vec::new(),
             other: None,
-        }
+        };
+        host.sees();
+        host
     }
 
     /// The other window made the one that is drawn and pressed, and this one the other; asked again, back. Whether there is
@@ -320,7 +351,7 @@ impl Host {
                 ground.on_a_thread(self.app.waker.clone());
                 self.other = Some(Box::new(Other {
                     view,
-                    own: Beside::preview(view),
+                    own: phone_preview::Beside::preview(view),
                     shell: Shell::new(),
                     window: None,
                     laid: None,
@@ -452,11 +483,52 @@ impl Host {
         self.pressed.take()
     }
 
-    /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): never for the companion, which
-    /// lets it sleep, in Standby most of all. Deep zen does, and a card shown full screen; a presentation is
-    /// R7.10's, added here with its page.
+    /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): while a presentation is shown, and
+    /// never for the companion, which lets it sleep, in Standby most of all. Deep zen keeps it on, a card shown full
+    /// screen, and a take's video being made, which a phone gone to sleep would stop.
     pub fn keeps_screen_on(&self) -> bool {
-        self.companion.is_none() && (self.app.zen.deep() || neue_pages::showcase::is_open(&self.app))
+        let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
+        let rests = self.app.zen.deep() || neue_pages::showcase::is_open(&self.app);
+        let renders = present::takes::renders(&self.app);
+        self.companion.is_none() && (shows || rests || renders)
+    }
+
+    /// The pointer over the window.
+    pub fn pointer(&self) -> Pointer {
+        if self.companion.is_some() { Pointer::Triangle } else { self.shell.wears(&self.app) }
+    }
+
+    /// The window the page on show has beside this one, while it wants one: the slides of a presentation.
+    pub fn beside(&self) -> Option<Beside> {
+        if self.companion.is_some() { None } else { self.shell.beside(&self.app) }
+    }
+
+    /// Whether that window is to be drawn again, since this was last asked.
+    pub fn take_beside_redraw(&mut self) -> bool {
+        std::mem::take(&mut self.app.beside_changed)
+    }
+
+    /// That window painted at `size` pixels and the system's `density`.
+    pub fn paint_beside(&self, canvas: &Canvas, size: (u32, u32), density: f32) {
+        let (look, high) = self.app.look();
+        let density = density * self.app.settings().scale;
+        let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), density);
+        self.shell.lay_out_beside(&kit, &self.app, (size.0 as i32, size.1 as i32)).paint(canvas);
+    }
+
+    /// One input on that window, `size` pixels large, or (`None`) it was closed by the person. A key there is this window's.
+    pub fn dispatch_beside(&mut self, input: Option<Input<'_>>, size: (u32, u32)) {
+        let time = self.now();
+        self.app.ambient.input(time);
+        if self.lay_out().is_none() {
+            return;
+        }
+        let Some(laid) = &self.laid else { return };
+        let given = (input, (size.0 as i32, size.1 as i32));
+        if self.shell.beside_input(&mut self.app, &laid.drawn(), given, time).redraw {
+            self.invalidate();
+        }
+        self.follow();
     }
 
     /// What became of asking the launcher to pin the shortcut.
@@ -579,15 +651,26 @@ impl Host {
         next
     }
 
-    /// How the screen may turn (`NeueState.orientation`): what the settings say, else the form's own way.
+    /// How the screen may turn (`MainActivity.applyOrientation`): lying down on Present and while a show stands, whose slides are
+    /// 16:9, else as [`Host::chosen_way`] has it.
     pub fn orientation(&self) -> ScreenOrientation {
+        let shows = self.app.held::<Presentations>().is_some_and(|present| present.playing.is_some());
+        self.way(self.companion.is_none() && (self.shell.page() == PageId::Present || shows))
+    }
+
+    /// `NeueState.orientation`: what the settings say, else the form's own way.
+    fn chosen_way(&self) -> ScreenOrientation {
+        self.way(false)
+    }
+
+    fn way(&self, lying: bool) -> ScreenOrientation {
         let form = if self.app.builder.form.phone() { FormFactor::Phone } else { FormFactor::Tablet };
-        ScreenOrientation::resolve(self.app.builder.prefs.orientation.as_deref(), form, false)
+        ScreenOrientation::resolve(self.app.builder.prefs.orientation.as_deref(), form, lying)
     }
 
     /// The next of the three ways the screen may turn (`NeueState.rotate`), kept in the settings.
     fn rotate(&mut self) {
-        let next = self.orientation().next();
+        let next = self.chosen_way().next();
         self.app.update_settings(|settings| settings.orientation = Some(next.key().to_string()));
         self.app.note(format!("Screen: {}", next.label()));
     }
@@ -616,6 +699,8 @@ impl Host {
         self.laid = None;
         self.heard_whole = false;
         self.redraw = true;
+        // What changed here may stand there too.
+        self.app.beside_changed = true;
     }
 
     fn invalidate_other(&mut self) {
@@ -931,6 +1016,8 @@ impl Host {
         let Some(laid) = &self.laid else { return Outcome::default() };
         let filled = self.app.immersive();
         let outcome = self.shell.input(&mut self.app, &laid.drawn(), input, time);
+        // A tick says itself whether the window beside this one moved: the presenter's clock is not on it.
+        let beside = !matches!(input, Input::Tick) || self.app.beside_changed;
         match input {
             Input::Moved(x, y) => self.ground.points(Some((x, y)), nanos(time)),
             Input::Finger(finger) => self.ground.points(Some((finger.x, finger.y)), nanos(time)),
@@ -950,6 +1037,7 @@ impl Host {
                 self.invalidate_own();
             }
         }
+        self.app.beside_changed = beside;
         // What one window changes of the deck, the settings or anything else they share is seen in the other.
         if outcome.redraw || outcome.edited {
             self.invalidate_other();
@@ -1067,9 +1155,25 @@ impl Host {
     }
 
     /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
-    /// World's editor and desktop with it.
+    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. Kotlin's
+    /// desktop loses a deck changed within Auto save's second and a half of the close.
     pub fn closing(&mut self) {
+        if self.app.builder.prefs.auto_save {
+            self.save();
+        }
         world::keep(&mut self.app);
+        present::holder::closing(&mut self.app);
+        self.keep_settings();
+    }
+
+    /// The app out of sight on a phone (`MainActivity.onStop`), which may end it there and not say so: what is owed is written,
+    /// and a take being recorded is kept as it stands. A video being made goes on for as long as the phone lets it.
+    pub fn out_of_sight(&mut self) {
+        if self.app.builder.prefs.auto_save {
+            self.save();
+        }
+        world::keep(&mut self.app);
+        present::holder::out_of_sight(&mut self.app);
         self.keep_settings();
     }
 
@@ -1078,6 +1182,75 @@ impl Host {
     /// A settings document this
     /// build cannot read whole is not written over, and that is said.
     pub fn keep_settings(&mut self) {
+        self.keep_owed(true);
+    }
+
+    /// The library opened anew where its drive went away and is back ([`neue_store::again`]). What is owed may be written to it
+    /// only where it is as this window last saw it: a drive may have been at another computer meanwhile, whose work is the newer.
+    fn library_again(&mut self) -> Back {
+        let (Some(root), Some(library)) = (self.app.folder.clone(), &self.app.library) else { return Back::Away };
+        let print = neue_store::print(&root);
+        let Some(now) = neue_store::again(&root, library) else { return Back::Away };
+        // The folder is held by a file that went with the drive. One that another app holds by now is its own.
+        self.hold = None;
+        match root.hold(Duration::ZERO) {
+            Ok(None) => return Back::Away,
+            // A folder that cannot be held (some shares) is used without, as it is at a start.
+            hold => self.hold = hold.ok().flatten(),
+        }
+        let same = print.is_some() && self.seen.as_ref().is_some_and(|seen| Some(seen.print) == print);
+        (self.app.library, self.seen) = (Some(now), None);
+        self.sees();
+        if same {
+            (self.say)("the library was opened again: the file that was open had gone away");
+            return Back::Same;
+        }
+        (self.say)("the library was opened again, changed by another app while it was away: it is read as it stands");
+        self.stands_beside();
+        Back::Other
+    }
+
+    /// The library is another's work by now: the deck on the builder, if it has changes, is made a deck of its own beside it, and
+    /// everything else is read from where it is kept.
+    fn stands_beside(&mut self) {
+        let state = &mut self.app.builder;
+        let own = state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0);
+        let mut words =
+            "The drive with your decks is back, and was changed somewhere else meanwhile. What is on it stands"
+                .to_string();
+        if own {
+            if state.deck_id.take().is_some() {
+                state.name = format!("{} (from this window)", state.name);
+            }
+            if state.prefs.auto_save && neue_pages::library::save_builder(&mut self.app).is_err() {
+                self.save_at = Some(Instant::now() + TRY_AGAIN);
+            }
+            let kept = if self.app.builder.dirty { "is on the builder, not saved yet" } else { "is kept beside it" };
+            words = format!("{words}, and your deck {kept} as \u{201c}{}\u{201d}", self.app.builder.name);
+        }
+        (self.owed, self.keep_at) = ((false, false), None);
+        backups::another_library(&mut self.app);
+        self.told = (false, false);
+        self.sees();
+        self.app.note(format!("{words}. Settings and events changed here since are not kept."));
+        self.follow();
+        self.invalidate();
+    }
+
+    /// The library's file as it stands remembered, where this window or another thread of the app wrote to it.
+    fn sees(&mut self) {
+        let (Some(root), Some(library)) = (&self.app.folder, &self.app.library) else { return };
+        let (own, others) = (neue_store::changes(library), neue_store::others(library));
+        let moved = self.seen.as_ref().is_none_or(|seen| (seen.own, seen.others) != (own, others));
+        // Of a file that cannot be read nothing new is known, and one put in its place is not it.
+        if let Some(print) = neue_store::print(root).filter(|_| moved && others.is_some()) {
+            self.seen = Some(Seen { own, others, print });
+        }
+        self.looked = Instant::now();
+    }
+
+    /// `again`: whether a library that went away may be looked for once more.
+    fn keep_owed(&mut self, again: bool) {
         self.keep_at = None;
         webs::keep_typed(&mut self.app);
         if prep::keep(&mut self.app) {
@@ -1104,6 +1277,16 @@ impl Host {
         // it is tried.
         if self.owed != (false, false) {
             self.keep_at = Some(Instant::now() + TRY_AGAIN);
+        }
+        if again && self.keep_at.is_some() {
+            match self.library_again() {
+                Back::Same => return self.keep_owed(false),
+                Back::Other => return,
+                Back::Away => {}
+            }
+        }
+        if failed.is_empty() {
+            self.sees();
         }
         let told = self.told.1;
         if settings || classic {
@@ -1182,6 +1365,9 @@ impl Host {
         if self.keep_at.is_some_and(|at| Instant::now() >= at) {
             self.keep_settings();
         }
+        if self.looked.elapsed() >= LOOKS_AGAIN {
+            self.sees();
+        }
         let companion = self.companion_tick();
         // Asleep until something happens, but for a tick the page or a note asked for, a save that is owed or the round clock.
         let now = self.now();
@@ -1241,9 +1427,18 @@ impl Host {
         if self.app.library.is_none() {
             return false;
         }
-        match neue_pages::library::save_builder(&mut self.app) {
+        let mut saved = neue_pages::library::save_builder(&mut self.app);
+        if saved.is_err() {
+            match self.library_again() {
+                Back::Same => saved = neue_pages::library::save_builder(&mut self.app),
+                Back::Other => return !self.app.builder.dirty,
+                Back::Away => {}
+            }
+        }
+        match saved {
             Ok(()) => {
                 self.told.0 = false;
+                self.sees();
                 self.invalidate();
             }
             Err(why) => {

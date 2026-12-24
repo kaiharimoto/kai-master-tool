@@ -231,11 +231,13 @@ internal fun SidingEditor(
     var creating by remember { mutableStateOf(webs.newOpponent != null) }
     var changing by remember { mutableStateOf<Matchup?>(null) }
     fun remove(m: Matchup) {
-        val before = siding
+        val at = siding.matchups.indexOfFirst { it.id == m.id }
         save(siding.remove(m.id))
         selected = opponents.firstOrNull()?.entry?.id ?: siding.matchups.firstOrNull()?.let { "m:${it.id}" }
         neue.note = com.kaiharimoto.neue.Note("Removed “${m.name}”", action = "Undo") {
-            save(before)
+            // This one alone, where it stood: another device's plans may have come since (B333).
+            val now = siding.matchups
+            if (at >= 0 && now.none { it.id == m.id }) save(siding.copy(matchups = now.toMutableList().apply { add(at.coerceAtMost(now.size), m) }))
             selected = "m:${m.id}"
         }
     }

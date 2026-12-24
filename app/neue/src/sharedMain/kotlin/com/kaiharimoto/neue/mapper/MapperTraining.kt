@@ -126,12 +126,15 @@ class MapperTraining(private val h: NeueHolders) {
     /** The studio's picture is on screen: nothing is read over it ([demo]). */
     private var pictured = false
 
-    /** [id]'s run read (off the frame thread), unless it is the one shown. */
-    fun open(id: String?, force: Boolean = false) {
-        if (pictured || id == null || (id == deckId && !force)) return
-        if (running && id != deckId) return
+    /** The last reading of a deck's run, to wait on: until it is over, what is shown may be another's, or older. */
+    private var reading: Job? = null
+
+    /** [id]'s run read (off the frame thread), unless it is the one shown; that reading, to wait on (Ai's `train_gate`). */
+    fun open(id: String?, force: Boolean = false): Job? {
+        if (pictured || id == null || (id == deckId && !force)) return reading
+        if (running && id != deckId) return reading
         deckId = id
-        scope.launch {
+        return scope.launch {
             val (s, l, g) = withContext(Dispatchers.IO) {
                 val st = store(id)
                 Triple(
@@ -144,7 +147,7 @@ class MapperTraining(private val h: NeueHolders) {
             state = s
             ladder = l
             gateSet = g
-        }
+        }.also { reading = it }
     }
 
     /** The person's switch (the Training tab's alone): on, Python is looked for and the machine probed. */

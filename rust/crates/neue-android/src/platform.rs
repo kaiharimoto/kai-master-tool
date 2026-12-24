@@ -9,6 +9,7 @@
 //! names the linker finds, and the activity's reference taken as an object.
 #![allow(unsafe_code)]
 
+use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::num::NonZeroU32;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -23,9 +24,10 @@ use glutin::context::{ContextAttributes, NotCurrentContext};
 use glutin::display::{Display, DisplayApiPreference, GlDisplay};
 use glutin::surface::{Surface, SurfaceAttributesBuilder, WindowSurface};
 use jni::errors::LogErrorAndDefault;
-use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JObjectArray, JString, JValue};
+use jni::objects::{JByteArray, JClass, JFloatArray, JObject, JObjectArray, JShortArray, JString, JValue};
 use jni::refs::Global;
 use jni::{Env, EnvUnowned, JavaVM, jni_sig, jni_str};
+use neue_takes::phone::{Piece, Told};
 use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
 
 /// `GameActivity`'s entry, on a thread of its own; called again for an activity made anew in the same process.
@@ -420,6 +422,140 @@ pub extern "system" fn Java_rs_neue_preview_Rust_hold<'local>(
     hold: u8,
 ) {
     crate::crashes::HOLD.store(hold != 0, Ordering::SeqCst);
+}
+
+/// `Rust.recognises(there)`: whether the phone has a recogniser.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_recognises<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    there: u8,
+) {
+    crate::voice::phone().0.0.has(there != 0);
+}
+
+/// `Rust.heard(number, kind, value, words)`: what a listening or a reading came to. Whoever waits for it has a thread of
+/// their own, which wakes the window itself.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_heard<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    number: i64,
+    kind: i32,
+    value: f32,
+    words: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let words = words.try_to_string(env)?;
+        if let (Ok(number), Some(told)) = (u64::try_from(number), crate::voice::told(kind, value, words)) {
+            crate::voice::phone().1.told(number, told);
+        }
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// Java's number for a thing asked; none for one that is no number of ours.
+fn numbered(number: i64) -> Option<(u64, &'static neue_takes::phone::Phone)> {
+    Some((u64::try_from(number).ok()?, crate::takes::phone()))
+}
+
+/// `Rust.takes(number, kind, value, words)`: what a thing asked for a take came to. Whoever waits for it has a thread of
+/// their own, which wakes the window itself.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_takes<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    number: i64,
+    kind: i32,
+    value: i32,
+    words: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let words = words.try_to_string(env)?;
+        if let (Some((number, phone)), Some(told)) = (numbered(number), neue_takes::phone::told(kind, value, words)) {
+            phone.told(number, told);
+        }
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `Rust.picture(number, bytes, length)`: a camera's picture, a JPEG.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_picture<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    number: i64,
+    bytes: JByteArray<'local>,
+    length: i32,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let mut read = vec![0i8; usize::try_from(length).unwrap_or_default()];
+        bytes.get_region(env, 0, &mut read)?;
+        if let Some((number, phone)) = numbered(number) {
+            phone.told(number, Told::Picture(read.into_iter().map(i8::cast_unsigned).collect()));
+        }
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `Rust.samples(number, samples, count)`: a piece of a microphone's sound.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_samples<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    number: i64,
+    samples: JShortArray<'local>,
+    count: i32,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let mut read = vec![0i16; usize::try_from(count).unwrap_or_default()];
+        samples.get_region(env, 0, &mut read)?;
+        if let Some((number, phone)) = numbered(number) {
+            phone.told(number, Told::Samples(read));
+        }
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+thread_local! {
+    /// What is handed to an encoder, on its own thread: as large as its pictures, and made once.
+    static PIECE: RefCell<(Vec<u8>, Vec<i8>)> = const { RefCell::new((Vec::new(), Vec::new())) };
+}
+
+/// `Rust.nextOfVideo(number, into)`: an encoder comes for what is next of its video. What fails here is no longer wanted
+/// there (-3), never nothing yet: it would come again for ever.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_nextOfVideo<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    number: i64,
+    into: JByteArray<'local>,
+) -> i32 {
+    let mut said = Piece::LetGo.number();
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let Some((number, phone)) = numbered(number) else { return Ok(()) };
+        let room = into.len(env)?;
+        PIECE.with_borrow_mut(|(piece, signed)| {
+            piece.resize(room, 0);
+            let next = phone.next(number, piece);
+            let some = match next {
+                Piece::Picture => room,
+                Piece::Sound(bytes) => bytes.min(room),
+                _ => 0,
+            };
+            signed.clear();
+            signed.extend(piece[..some].iter().map(|byte| byte.cast_signed()));
+            into.set_region(env, 0, signed)?;
+            said = next.number();
+            Ok(())
+        })
+    })
+    .resolve::<LogErrorAndDefault>();
+    said
 }
 
 /// `Rust.companion()`: the companion's shortcut was pressed.

@@ -40,6 +40,12 @@ cd app && NEUE_PARITY_OUT="$PWD/../../parity-fresh" ./gradlew -Pmastertool.andro
 With `NEUE_PARITY_WRITE` or `NEUE_PARITY_OUT` set the test always runs: Gradle never takes it as up to date or from
 its cache, because a skipped test writes nothing. Setting both is refused.
 
+## `takes/`
+
+A second of a made-up talk, recorded by each app for the other to make a video of (`docs/present/RECORDING.md`). `kotlin/` is written
+by `TakeFixtureTest` in `app/neue` and rendered by `neue-pages/tests/present_render.rs`; `rust/` is written by the second and rendered by
+the first. `NEUE_TAKES_WRITE=1` records either again. The Rust half needs FFmpeg beside it (`NEUE_FFMPEG=<its folder>`, `--ignored`).
+
 ## `ui/`
 
 What Neue UI looks like in Kotlin, for the rewrite's rule "same pixels, same law" (`docs/perf/RUST-PLAN.md` §1,

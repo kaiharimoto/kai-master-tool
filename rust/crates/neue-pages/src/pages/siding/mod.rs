@@ -468,16 +468,25 @@ fn keep_plan(app: &mut App, (turn, plan): (Turn, SidePlan)) {
 
 /// The matchup taken away, until its note undoes it.
 fn remove(app: &mut App) {
-    let Some((deck, before, matchup)) =
+    let Some((deck, plans, matchup)) =
         read(app, |m| Some((m.me.entry.id.clone(), m.siding.clone(), m.matchup()?.clone())))
     else {
         return;
     };
-    keep(app, &deck, &before.clone().remove(&matchup.id));
+    let Some(place) = plans.matchups.iter().position(|m| m.id == matchup.id) else { return };
+    keep(app, &deck, &plans.remove(&matchup.id));
     app.with(|webs: &mut Webs, _| webs.editor.selected = None);
     let at = format!("{LOOSE}{}", matchup.id);
     app.notes.say(Note::new(format!("Removed \u{201c}{}\u{201d}", matchup.name)).with("Undo", move |app| {
-        keep(app, &deck, &before);
+        // This one alone, where it stood: another device's plans may have come since (B333).
+        let now = app.with(|webs: &mut Webs, app| {
+            webs.follow(app);
+            webs.deck(&deck).map(|stored| webs::siding_of(app, stored))
+        });
+        if let Some(mut now) = now.filter(|now| now.matchups.iter().all(|m| m.id != matchup.id)) {
+            now.matchups.insert(place.min(now.matchups.len()), matchup.clone());
+            keep(app, &deck, &now);
+        }
         app.with(|webs: &mut Webs, _| webs.editor.selected = Some(at.clone()));
     }));
 }

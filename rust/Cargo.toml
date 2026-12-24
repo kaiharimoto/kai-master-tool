@@ -20,6 +20,7 @@ repository = "https://github.com/kaiharimoto/kai-master-tool"
 [workspace.dependencies]
 neue-ai = { path = "crates/neue-ai" }
 neue-core = { path = "crates/neue-core" }
+neue-devices = { path = "crates/neue-devices" }
 neue-host = { path = "crates/neue-host" }
 neue-kit = { path = "crates/neue-kit" }
 neue-lanes = { path = "crates/neue-lanes" }
@@ -30,8 +31,10 @@ neue-parity = { path = "crates/neue-parity" }
 neue-profile = { path = "crates/neue-profile" }
 neue-script = { path = "crates/neue-script" }
 neue-foil = { path = "crates/neue-foil" }
+neue-sound = { path = "crates/neue-sound" }
 neue-specimen = { path = "crates/neue-specimen" }
 neue-store = { path = "crates/neue-store" }
+neue-takes = { path = "crates/neue-takes" }
 # zlib for the deck's QR codes (neue-core's ydk::deck_qr), as the specimen's pictures already pull it in. Pure Rust.
 miniz_oxide = "0.8"
 # Reads the specimen's pictures (crates/neue-specimen). Pure Rust, no system library.

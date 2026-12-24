@@ -214,7 +214,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
                 // O.4d: what it read from outside, the reports it read of agents that did, and knowledge a tainted write left
                 // waiting — each taints what it writes after.
                 if (Taint.readsOutside(spec.name)) reviews.taint(agent.crew, agent.task, listOf(Taint.source(spec.name, input)))
-                if (spec.name == "agent_wait" || spec.name == "agent_inbox" || spec.name == "consult") {
+                if (spec.name in REPORTS) {
                     reviews.inherit(agent.crew, agent.task, ai.crews.of(agent.crew).snapshot().children(agent.task).map { it.id })
                 }
                 if (spec.name in Taint.KNOWLEDGE_READS) reviews.launder(agent.crew, agent.task)
@@ -307,7 +307,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         withContext(Dispatchers.IO) {
             val reviews = ai.crews.reviews
             if (outside || Taint.readsOutside(tool)) reviews.taint(conversation, CrewEntry.ROOT, listOf(Taint.source(tool, input)))
-            if ((tool == "agent_wait" || tool == "agent_inbox" || tool == "consult") && ai.crews.has(conversation)) {
+            if (tool in REPORTS && ai.crews.has(conversation)) {
                 reviews.inherit(conversation, CrewEntry.ROOT, ai.crews.of(conversation).snapshot().children(CrewEntry.ROOT).map { it.id })
             }
             if (tool in Taint.KNOWLEDGE_READS) reviews.launder(conversation, CrewEntry.ROOT)
@@ -758,6 +758,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     }
 
     private companion object {
+        /** The tools an agent's report comes back through: what the agent read from outside comes with it. */
+        val REPORTS = setOf("agent_wait", "agent_inbox", "consult", "delegate")
+
         /** What Ai is told when another deck or web came into view while the person was asked: their yes was to the one before. */
         const val MOVED_ON = "Another deck, web, world, presentation or duel was opened while the person was asked, so this was not done: look at what is open now, and ask again if it is still wanted."
     }

@@ -7,7 +7,7 @@ mod common;
 use common::hands::Hands;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_pages::builder::Form;
-use neue_pages::desk::{Button, Input};
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::showcase;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo, surfaces};
@@ -318,4 +318,60 @@ fn a_face_alone_leans_by_its_pose_and_fills_its_place_at_rest() {
     assert!(plain <= rest && rest == 200 * 292, "{plain} {rest}");
     let leant = covered(Some(LeanPose { rotation_y: 20.0, ..LeanPose::REST }));
     assert!(leant < rest * 98 / 100, "turned aside it is narrower: {leant} of {rest}");
+}
+
+/// What a slow computer lives by (`docs/release/SLOW.md`): a card nothing moved on is shaded once, however often the page is laid
+/// out before it is painted, as one turn of a wheel does, and whether or not an edge of the page cuts it.
+#[test]
+fn a_card_is_not_shaded_again_for_a_page_laid_out_again() {
+    let mut hands = desk();
+    let first = painted(&mut hands);
+    let shaded = |hands: &Hands| hands.app.faces.lights().shaded_anew();
+    let once = shaded(&hands);
+    let foiled = u64::try_from(hands.page.targets("card:").len()).expect("a count");
+    assert!(once > 40 && foiled > 40, "{once} shaded of {foiled}");
+    for _ in 0..4 {
+        for _ in 0..5 {
+            hands.lay_out();
+        }
+        let then = painted(&mut hands);
+        assert_eq!(differs(&hands, &first, &then), None, "to the pixel");
+    }
+    assert_eq!(shaded(&hands), once, "every one of them from what was kept");
+
+    // Turned by a wheel's notch, the pool's last row is cut by the window's edge: shaded where it came to, and then kept.
+    let pool = hands.page.targets("wheel:pool").first().expect("the pool").1;
+    hands.dispatch(Input::Moved(f32::midpoint(pool[0], pool[2]), pool[3] - 4.0));
+    let wheel = Wheel { notches: 1.0, shift: false, system: WheelSystem::Windows, lines: 3.0 };
+    hands.dispatch(Input::Wheel(wheel));
+    hands.dispatch(Input::Left);
+    hands.wait(1_000);
+    hands.lay_out();
+    painted(&mut hands);
+    let turned = painted(&mut hands);
+    let settled = shaded(&hands);
+    assert!(settled > once, "the wheel turned the pool");
+    hands.lay_out();
+    let then = painted(&mut hands);
+    assert_eq!(differs(&hands, &turned, &then), None);
+    assert_eq!(shaded(&hands), settled, "the ones an edge cuts too");
+}
+
+/// A card that is raised, as the one chosen is, is drawn in a layer that scales it: kept as it came out there too.
+#[test]
+fn a_raised_card_is_not_shaded_again_either() {
+    let mut hands = desk();
+    let rest = painted(&mut hands);
+    let at = middle(hands.rect("card:main:14"));
+    click(&mut hands, at);
+    hands.dispatch(Input::Left);
+    hands.wait(1_000);
+    hands.lay_out();
+    let chosen = painted(&mut hands);
+    assert!(differs(&hands, &rest, &chosen).is_some(), "it is raised");
+    let shaded = hands.app.faces.lights().shaded_anew();
+    hands.lay_out();
+    let again = painted(&mut hands);
+    assert_eq!(differs(&hands, &chosen, &again), None);
+    assert_eq!(hands.app.faces.lights().shaded_anew(), shaded);
 }

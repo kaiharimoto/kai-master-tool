@@ -22,8 +22,9 @@ pub struct Choice<'a> {
     pub copies: i32,
 }
 
-/// The one text element the reason stands in.
-fn explanation(s: &Slide) -> Option<&Element> {
+/// `explanation(s)`: the one text element the reason stands in.
+#[must_use]
+pub fn explanation(s: &Slide) -> Option<&Element> {
     let mut found = s.elements.iter().filter(|e| e.name == "Explanation" && e.kind == Element::TEXT);
     let one = found.next();
     if found.next().is_some() { None } else { one }

@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
@@ -32,7 +33,7 @@ use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
 use crate::zen::Zen;
-use crate::{field, imports, offline, own_art, remote, rules, shootout, shot};
+use crate::{field, imports, offline, own_art, present, remote, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -42,6 +43,9 @@ pub trait Held: Any {
     where
         Self: Sized;
 }
+
+/// What takes a file by its name and what it holds, and whether it did.
+type Takes = fn(&mut App, &str, &[u8]) -> bool;
 
 /// Something the app is fetching, as the bar and the index say it (`Offline.readout`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -81,6 +85,8 @@ pub struct App {
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
     pub library: Option<Database>,
+    /// Whoever can reach a model for a page; none in a version that holds nobody who can.
+    pub models: Option<Arc<dyn Models>>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
     pub folder: Option<DataRoot>,
     /// Ai's files whose last read failed, though they are there (`AiFiles.unread`): what is made of nothing is not written over
@@ -142,8 +148,19 @@ pub struct App {
     /// Held while a guide book is read, changed and written (`BookLocks`): an agent's write taken back on another thread and a
     /// save of the person's never write over each other.
     pub books: BookLock,
+    /// What takes a file for the page on show, before the builder does: set as the page is turned to, and cleared as it is
+    /// turned from.
+    pub(crate) taking: Option<Takes>,
+    /// The time of the input being answered, on the clock [`Page::input`](super::Page::input) is given.
+    pub time: i64,
+    /// How many screens this computer has, as the window last counted them.
+    pub screens: usize,
+    /// The window beside this one is to be drawn again, and this one need not be.
+    pub beside_changed: bool,
     /// The dialogs, the newest last.
     pub(super) dialogs: Vec<Box<dyn Dialog>>,
+    /// What kind of dialog was last closed by what it was asked.
+    shut: Option<TypeId>,
     /// The settings, as they are kept.
     settings: NeuePreferences,
     /// What the faces were last given their artworks from ([`crate::own_art`]).
@@ -235,6 +252,7 @@ impl App {
             desk: Desk::new(),
             faces,
             library: None,
+            models: None,
             folder: None,
             unread: RefCell::default(),
             books: BookLock::default(),
@@ -263,7 +281,12 @@ impl App {
             meter: None,
             memory: None,
             waker: Waker::default(),
+            taking: None,
+            time: 0,
+            screens: 1,
+            beside_changed: false,
             dialogs: Vec::new(),
+            shut: None,
             settings,
             worn: own_art::Worn::default(),
             unsaved: false,
@@ -453,11 +476,13 @@ impl App {
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
+        let presented =
+            present::holder::follow(self) | present::takes::follow(self) | crate::pages::present::show_takes(self);
         let taken = shot::follow(self);
         let listed = lists::follow(self);
         remote::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || ruled || read || judged || taken || found
+        field::beside(self) || ruled || read || judged || presented || taken || found
     }
 
     /// Says `words` in a passing note (`neue.note`).
@@ -494,11 +519,17 @@ impl App {
                 return;
             }
             let took = self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, bytes)));
+            if took != Some(true) && self.takes(name, bytes) {
+                return;
+            }
             match (took, self.builder.inspected().cloned()) {
                 (Some(_), _) => {}
                 (None, Some(card)) => ArtCrop::open(self, &card, Some(bytes.to_vec())),
                 (None, None) => self.note("Point at a card, then drop the picture to make it its art"),
             }
+            return;
+        }
+        if self.takes(name, bytes) {
             return;
         }
         if imports::is_deck(name) {
@@ -507,6 +538,11 @@ impl App {
         } else {
             self.note("That is not a deck file or a picture Neue can read.");
         }
+    }
+
+    /// Whether the page on show took a file for itself.
+    fn takes(&mut self, name: &str, bytes: &[u8]) -> bool {
+        self.taking.is_some_and(|taking| taking(self, name, bytes))
     }
 
     /// Opens a dialog over what is open.
@@ -531,6 +567,14 @@ impl App {
         self.dialogs.iter().any(|dialog| (dialog.as_ref() as &dyn Any).is::<T>())
     }
 
+    /// Closes the dialog of type `T`, wherever among them it stands: what it was open for is over.
+    pub(crate) fn shut<T: Dialog>(&mut self) {
+        self.dialogs.retain(|dialog| !(dialog.as_ref() as &dyn Any).is::<T>());
+        // One that closes itself is off the list while it is asked.
+        self.shut = Some(TypeId::of::<T>());
+        self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
+    }
+
     /// Where a menu was scrolled to, forgotten once it is not the one open: the next opens at its top.
     pub(super) fn forget_menus(&mut self) {
         let open = self.menu.as_ref().map(Menu::scroll);
@@ -541,10 +585,10 @@ impl App {
     pub(super) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
         let mut dialog = self.dialogs.pop()?;
         let at = self.dialogs.len();
-        self.finished = false;
+        (self.shut, self.finished) = (None, false);
         let (after, said) = change(dialog.as_mut(), self);
-        let after = if std::mem::take(&mut self.finished) { After::Closes } else { after };
-        if after == After::Stays {
+        let shut = self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id());
+        if after == After::Stays && !std::mem::take(&mut self.finished) && !shut {
             // Under any it opened itself.
             self.dialogs.insert(at.min(self.dialogs.len()), dialog);
         } else {

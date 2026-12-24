@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use common::ai::{Made, called};
@@ -17,6 +18,7 @@ use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::shell::PageId;
+use neue_pages::tools::Host;
 use neue_store::secrets::{Seal, Secrets};
 
 const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
@@ -35,8 +37,10 @@ struct Machine {
     no_terminal: bool,
     device: bool,
     asked: Vec<String>,
-    /// How long it takes to answer, in milliseconds.
-    slow: u64,
+    /// It keeps its answers back until the test lets them go.
+    holds: bool,
+    /// How many questions it has been asked and has not answered.
+    open: usize,
 }
 
 #[derive(Clone, Default)]
@@ -47,8 +51,16 @@ impl Fake {
         does(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    fn waits(&self) {
-        std::thread::sleep(std::time::Duration::from_millis(self.has(|m| m.slow)));
+    /// `does` answered once the test lets it be.
+    fn answers<R>(&self, does: impl FnOnce(&mut Machine) -> R) -> R {
+        self.has(|m| m.open += 1);
+        while self.has(|m| m.holds) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        self.has(|m| {
+            m.open -= 1;
+            does(m)
+        })
     }
 }
 
@@ -86,8 +98,7 @@ impl Ways for Fake {
         })
     }
     fn models(&self, provider: &'static Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String> {
-        self.waits();
-        self.has(|m| {
+        self.answers(|m| {
             m.asked.push(format!("models {} {key} {}", provider.id, base.unwrap_or("-")));
             m.models.clone().unwrap_or_else(|| Err("nobody there".into()))
         })
@@ -99,8 +110,7 @@ impl Ways for Fake {
         })
     }
     fn watches(&self, key: &str) -> Result<String, String> {
-        self.waits();
-        self.has(|m| {
+        self.answers(|m| {
             m.asked.push(format!("watches {key}"));
             m.models.clone().unwrap_or_else(|| Err("nobody there".into())).map(|models| models[0].clone())
         })
@@ -150,7 +160,7 @@ impl Setup {
 
     /// Waits until the page says `words`.
     fn until(&mut self, words: &str) {
-        for _ in 0..400 {
+        for _ in 0..8_000 {
             self.w.settled();
             if self.w.mentions(words) {
                 return;
@@ -160,9 +170,24 @@ impl Setup {
         panic!("never {words:?}: {:?}", self.w.said());
     }
 
-    /// Long enough for whatever a slow machine was asked to have come, and to have been read.
+    /// The made-up machine has been asked, and is not answering.
+    fn is_asked(&self) {
+        for _ in 0..20_000 {
+            if self.fake.has(|m| m.open > 0) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        panic!("nothing was asked: {:?}", self.w.said());
+    }
+
+    /// Whatever the machine was asked is answered, and has been read.
     fn after_all(&mut self) {
-        std::thread::sleep(std::time::Duration::from_millis(SLOW + 150));
+        self.fake.has(|m| m.holds = false);
+        while self.fake.has(|m| m.open > 0) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
         for _ in 0..10 {
             self.w.settled();
         }
@@ -220,8 +245,6 @@ impl Setup {
     }
 }
 
-/// How long a slow machine takes, in milliseconds.
-const SLOW: u64 = 250;
 const PLAN: &str = "I pay for Claude or ChatGPT";
 const BY_KEY: &str = "I have an API key";
 const LOCAL: &str = "Run it on my own machine";
@@ -595,6 +618,78 @@ fn the_key_for_videos_is_tried_kept_and_never_seen_again() {
     assert_eq!(s.asked(), [format!("watches {KEY}"), format!("watches {KEY}")]);
 }
 
+/// A video needed a key: its box stands under the answer, with nothing else asked.
+fn needs_a_key() -> Setup {
+    let mut s = Setup::desk();
+    s.to(BY_KEY, "OpenAI");
+    s.write(2, KEY);
+    s.fake.has(|m| m.models = Some(Ok(vec!["gemini-9.9-flash".into()])));
+    s.press("Try the key");
+    s.until("Choose a model");
+    s.press("Next");
+    s.press("Next");
+    s.on("Ready");
+    s.press("Start chatting");
+    common::ai::show(&mut s.w, common::ai::long(2));
+    assert!(!s.w.has("ai:video:key"));
+    s.w.hands.app.with(|host: &mut Host, _| host.talk.video_key_asked.store(true, Ordering::Release));
+    s.w.settled();
+    s
+}
+
+#[test]
+fn a_video_with_no_key_asks_for_one_under_the_answer_and_goes_once_one_works() {
+    const OTHER: &str = "another-made-up-key";
+    let mut s = needs_a_key();
+    assert!(s.w.says("Watch videos with Gemini") && s.w.mentions("3. Ask again."), "{:?}", s.w.said());
+    s.w.click("ai:video:key");
+    s.w.hands.dispatch(Input::Query(&format!(" {OTHER} ")));
+    s.w.settled();
+    assert!(s.w.hides(), "a soft keyboard is to learn nothing of it");
+    s.nowhere(OTHER);
+    s.press("Show");
+    s.nowhere(OTHER);
+    s.press("Hide");
+    s.fake.has(|m| m.models = Some(Err(format!("The Gemini key was refused: {OTHER}"))));
+    s.w.click("ai:video:key");
+    s.w.key("enter");
+    s.until("Not saved: The Gemini key was refused");
+    s.nowhere(OTHER);
+    assert!(s.secrets.get("video:gemini").is_none() && s.w.has("ai:video:key"));
+    s.fake.has(|m| m.models = Some(Ok(vec!["gemini-9.9-flash".into()])));
+    s.press("Save the key");
+    s.until("Gemini key saved. Ask again, and Ai will watch the video.");
+    assert!(!s.w.has("ai:video:key") && !s.w.hides());
+    assert_eq!(s.secrets.get("video:gemini").as_deref(), Some(OTHER));
+    s.nowhere(OTHER);
+}
+
+#[test]
+fn the_box_for_a_video_s_key_is_put_away_and_comes_back_when_one_is_needed_again() {
+    let mut s = needs_a_key();
+    s.w.click("ai:video:key");
+    s.w.typed("half");
+    s.press("Not now");
+    assert!(!s.w.has("ai:video:key") && !s.w.hides());
+    s.w.hands.app.with(|host: &mut Host, _| host.talk.video_key_asked.store(true, Ordering::Release));
+    s.w.settled();
+    s.w.click("ai:video:key");
+    assert!(!s.w.mentions("\u{2022}"), "what was typed is gone with it");
+    s.w.key("escape");
+    assert!(s.w.has("ai:video:key") && !s.w.hides(), "Esc lets go of the field alone");
+}
+
+#[test]
+fn a_key_a_soft_keyboard_writes_is_a_key_still() {
+    let mut s = Setup::desk();
+    s.to(BY_KEY, "OpenAI");
+    s.w.click("ai:setup:field:2");
+    s.w.hands.dispatch(Input::Query(KEY));
+    s.w.settled();
+    assert!(s.w.hides(), "nothing of it is learned, copied or told");
+    s.nowhere(KEY);
+}
+
 #[test]
 fn what_it_can_do_is_shown_once_it_is_connected_and_not_when_its_key_cannot_be_kept() {
     let ready = || {
@@ -958,12 +1053,13 @@ fn only_the_key_for_videos_that_was_tried_is_ever_kept() {
         let mut s = Setup::desk();
         hands::open_settings(&mut s.w.hands.app);
         s.w.settled();
-        s.fake.has(|m| (m.models, m.slow) = (Some(Ok(vec!["gemini-9.9-flash".into()])), SLOW));
+        s.fake.has(|m| (m.models, m.holds) = (Some(Ok(vec!["gemini-9.9-flash".into()])), true));
         s.w.click("ai:video:key");
         s.w.hands.dispatch(Input::Query(KEY));
         s.w.settled();
         s.press("Save the key");
         assert!(s.w.says("Trying"));
+        s.is_asked();
         s
     };
     let mut s = trying();
@@ -979,13 +1075,16 @@ fn only_the_key_for_videos_that_was_tried_is_ever_kept() {
     // One removed while another is tried is not put back by it.
     s.w.click("ai:video:key");
     s.w.hands.dispatch(Input::Query(KEY));
+    s.fake.has(|m| m.holds = true);
     s.press("Save the key");
+    s.is_asked();
     s.press("Remove the key");
     s.after_all();
     assert_eq!(s.secrets.get("video:gemini"), None);
     // Left alone, it is kept.
     let mut s = trying();
     s.after_all();
+    s.until("Saved: ");
     assert_eq!(s.secrets.get("video:gemini").as_deref(), Some(KEY));
 }
 
@@ -996,8 +1095,9 @@ fn what_a_check_finds_is_of_what_stood_in_the_fields_as_it_was_asked() {
         s.to(BY_KEY, neue_core::ai::providers::providers::COMPATIBLE.label);
         s.press("DeepSeek");
         s.write(2, KEY);
-        s.fake.has(|m| (m.models, m.slow) = (Some(Ok(vec!["paper-lamp-2".into()])), SLOW));
+        s.fake.has(|m| (m.models, m.holds) = (Some(Ok(vec!["paper-lamp-2".into()])), true));
         s.press("Try the key");
+        s.is_asked();
         s
     };
     // The key changed, the address changed, another service pressed, and the step left: none goes on by itself.
@@ -1023,7 +1123,7 @@ fn what_a_check_finds_is_of_what_stood_in_the_fields_as_it_was_asked() {
     }
     let mut s = trying();
     s.after_all();
-    s.on("Choose a model");
+    s.until("Choose a model");
 }
 
 #[test]
@@ -1178,9 +1278,10 @@ fn the_models_of_the_connection_before_are_not_offered_for_the_one_chosen_after(
     assert!(s.w.menu().iter().any(|row| row == "lantern-2"), "{:?}", s.w.menu());
     s.w.key("escape");
     // The other's own list is slow to come, and then does not.
-    s.fake.has(|m| (m.models, m.slow) = (Some(Err("nobody there".into())), SLOW));
+    s.fake.has(|m| (m.models, m.holds) = (Some(Err("nobody there".into())), true));
     s.w.hands.app.update_settings(|set| set.ai.active = Some("two".into()));
     s.w.settled();
+    s.is_asked();
     for _ in 0..2 {
         assert!(!s.w.mentions("2 offered") && !s.w.mentions("lantern-2"), "{:?}", s.w.said());
         if s.w.has("ai:quick:model") {

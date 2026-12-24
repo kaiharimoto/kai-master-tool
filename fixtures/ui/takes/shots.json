@@ -1,0 +1,11 @@
+[
+  {"name": "setup", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=setup"]},
+  {"name": "countdown", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=countdown"]},
+  {"name": "bar", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=bar"]},
+  {"name": "paused", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=paused"]},
+  {"name": "takes", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=takes"]},
+  {"name": "rendering", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=rendering"]},
+  {"name": "takes-dark", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=takes", "--theme=ink"]},
+  {"name": "setup-lying", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=setup", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
+  {"name": "takes-lying", "args": ["--page=present", "--present=demo", "--present-names=made-up", "--present-slide=2", "--present-record=takes", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]}
+]
