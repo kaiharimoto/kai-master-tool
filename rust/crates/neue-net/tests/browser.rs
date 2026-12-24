@@ -33,6 +33,11 @@ const FIRST: &str = r#"<html><head><title>Going first</title></head><body><h1>Go
 <div style="position:absolute;inset:0;background:#fff">A cover</div></div>
 <script>document.body.insertAdjacentHTML('beforeend', '<p>Drawn by a script.</p>')</script></body></html>"#;
 
+/// A page that is another as the button goes down on it.
+const MOVES: &str = r#"<html><head><title>One</title></head><body>
+<button onmousedown="history.pushState(null, '', '?lesson=2')" onclick="document.body.append('Clicked.')">Next words</button>
+<button onclick="document.body.append('Still here.')">These words</button></body></html>"#;
+
 const WATCH: &str = r#"<html><head><title>Replay</title></head><body><p>Loading the replay.</p><script>setTimeout(function () {
 var xhr = new XMLHttpRequest(); xhr.open("POST", "/view-replay?id=1-11", true);
 xhr.onreadystatechange = function () { if (xhr.readyState == 4) document.body.insertAdjacentHTML('beforeend', '<p>Loaded.</p>') };
@@ -70,6 +75,7 @@ impl Pages {
         let pages: HashMap<&str, (&str, &str)> = HashMap::from([
             ("/guide", ("text/html", GUIDE)),
             ("/guide/going-first", ("text/html", FIRST)),
+            ("/moves", ("text/html", MOVES)),
             ("/replay", ("text/html", WATCH)),
             ("/view-replay", ("text/plain", REPLAY)),
             ("/login", ("text/html", LOGIN)),
@@ -203,6 +209,27 @@ fn the_studys_browser_reads_a_guide_and_presses_what_reveals_it() {
     b.close();
     assert!(!b.alive());
     assert_eq!(b.here().expect_err("closed"), "The browser was closed.");
+}
+
+/// The button comes up where it went down or presses nothing: a page that moved under it is read again, and never clicked.
+#[test]
+fn a_page_that_moves_as_it_is_pressed_is_not_pressed() {
+    let Some(program) = chrome() else { return };
+    let (pages, folder) = (Pages::open(), tempfile::tempdir().expect("a folder"));
+    let b = begun(&program, folder.path(), never());
+    b.open(&format!("{}/moves", pages.base), None).expect("the page");
+    let shown = b.elements().expect("what can be pressed");
+    let named = |words: &str| shown.iter().find(|e| e.text == words).expect("the button").handle;
+    assert_eq!(b.press(named("These words"), &yes), Ok(None));
+    assert!(b.html().expect("its page").contains("Still here."));
+    let why = b.press(named("Next words"), &yes).expect_err("it moved");
+    assert!(why.starts_with("The page changed as it was pressed"), "{why}");
+    assert!(b.here().expect("here").url.ends_with("/moves?lesson=2"));
+    // On the page it moved to, the same button is that page's own.
+    assert!(
+        !b.html().expect("its page").contains(">Clicked.")
+            && !b.html().expect("its page").contains("Still here.Clicked.")
+    );
 }
 
 fn course() -> Course {

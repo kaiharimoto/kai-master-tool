@@ -18,6 +18,7 @@ use neue_core::ai::course::course::CourseState;
 use neue_core::ai::course::page_snapshot::PageImage;
 use neue_core::ai::course::transcript::Line;
 use neue_core::ai::course::web_surface::{Fault, Judge, Loaded, Received, Video, WebSurface};
+use neue_core::ai::exam::author_exam;
 use neue_core::ai::queued::Queued;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
@@ -488,6 +489,10 @@ impl WebSurface for Made {
         if let Some(to) = v["leaves"][1].as_str().filter(|_| leaves).map(str::to_string) {
             self.show(&to);
             self.plays = true;
+            // A page that goes just as it is asked answers nothing.
+            if self.page["silent"] == true {
+                return Err(Fault::Said("The page went away.".into()));
+            }
         }
         Ok(Some(said))
     }
@@ -1186,7 +1191,10 @@ fn a_video_is_heard_where_its_captions_do_not_say_enough() {
 fn a_video_whose_page_leaves_is_kept_as_far_as_it_was_heard() {
     let (cards, scenes) = scenes();
     let (given, _) = scenes.into_iter().find(|(given, _)| given["name"] == "videos that cannot be watched").unwrap();
-    for next in [ELSEWHERE.to_string(), text(&given, "start").to_string()] {
+    let start = text(&given, "start").to_string();
+    for (next, silent) in
+        [(ELSEWHERE.to_string(), false), (start.clone(), false), (format!("{start}/two?lesson=3"), true)]
+    {
         let mut given = given.clone();
         given["hears"] = heard_words(0, 200, "spoken").into();
         let page = format!("{}/two", text(&given, "start"));
@@ -1194,6 +1202,7 @@ fn a_video_whose_page_leaves_is_kept_as_far_as_it_was_heard() {
         given["site"][page.as_str()]["video"]["captions"] = json!([]);
         given["site"][next.as_str()]["video"] = film(&json!({}));
         given["site"][next.as_str()]["sound"] = "another lesson's".into();
+        given["site"][next.as_str()]["silent"] = silent.into();
         let (played, mut w) = begun(&cards, &given, None);
         begins(&mut w, &played, text(&given, "start"));
         settle(&mut w, &played, "the end", |w| !runs(w));
@@ -1272,6 +1281,33 @@ fn nothing_is_studied_over_codex() {
         assert!(!runs(&mut w));
     }
     assert!(played.0.seen.lock().unwrap().log.is_empty(), "a browser was opened");
+}
+
+/// The sittings kept, there and not to be read just now, are not none: a sitting's end is not written over them, and it is told
+/// again once they are.
+#[test]
+fn a_sitting_is_never_written_over_those_that_cannot_be_read() {
+    let (cards, all) = scenes();
+    let given = &all.iter().find(|(s, _)| s["sits"][0]["stop"].is_u64()).expect("an exam").0;
+    let (played, mut w) = begun(&cards, given, None);
+    let root = w.hands.app.folder.clone().unwrap();
+    let path = format!("ai/{}", author_exam::path("lantern-deck"));
+    // A folder stands where the file is looked for: it is there, and says nothing.
+    let _ = root.remove_file(&path);
+    root.create_dir(&path).expect("made");
+    let its = course(&mut w);
+    let sat = |w: &mut Window| {
+        studies(w, |s, app| s.sit(app, &its, false));
+        settle(w, &played, "its end", |w| !studies(w, |s, _| s.exam()).running);
+        studies(w, |s, _| s.exam()).line
+    };
+    let line = sat(&mut w);
+    assert!(line.contains("could not be read just now"), "{line}");
+    std::fs::remove_dir(root.file_path(&path).unwrap()).unwrap();
+    let asked = played.0.seen.lock().unwrap().points;
+    sat(&mut w);
+    assert_eq!(studies(&mut w, |s, _| s.exam_results("lantern-deck")).len(), 1);
+    assert_eq!(played.0.seen.lock().unwrap().points, asked, "every answer given is kept, and none asked again");
 }
 
 /// The exam is blind and asks one state of knowledge: never on Codex, never beside a study, and no study beside it.
@@ -1443,6 +1479,12 @@ fn a_page_that_leaves_as_it_is_read_is_not_read() {
         let with = json!({ "elements": link, "flees": { what: "https://guides.example/ben/short/one" } });
         let (said, ..) = read_two(&with, &[call(tool, &json!({}))]);
         assert!(said[1].contains("The page changed while it was read"), "{tool}: {said:?}");
+        // Nor is one that differs in no more than what follows the `?`; where its player stands is no other page.
+        for (after, another) in [("?lesson=2", true), ("?t=30", false), ("#words", false)] {
+            let with = json!({ "elements": link, "flees": { what: format!("{TWO}{after}") } });
+            let (said, ..) = read_two(&with, &[call(tool, &json!({}))]);
+            assert_eq!(said[1].contains("The page changed while it was read"), another, "{tool} {after}: {said:?}");
+        }
     }
 }
 

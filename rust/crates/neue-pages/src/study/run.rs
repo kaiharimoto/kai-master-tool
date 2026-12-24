@@ -26,7 +26,7 @@ use super::engine::{Engine, Review, Trouble, asks_the_app, logged_out};
 use super::halt::held;
 use super::replays_data;
 use super::step::Step;
-use super::tools::place;
+use super::tools::page_at;
 use crate::tools::{units, wrote};
 
 /// `ENOUGH_WORDS`: what a page must show to be kept as the chapter's text without asking Ai.
@@ -319,7 +319,7 @@ impl Engine {
             let why = "A DuelingBook replay is not a chapter: it is read as a replay.";
             return self.save(&study_queue::failed(start, n, why));
         }
-        let stands = place(&self.visit(start, &chapter.url)?.url);
+        let stands = page_at(&self.visit(start, &chapter.url)?.url);
         let snap = self.keep_page(start, n)?;
         let text = self.page_text(start, snap.as_ref())?;
         self.reads(&format!("Reading chapter {n}: {}", chapter.title), &text, &format!("ch. {n}"));

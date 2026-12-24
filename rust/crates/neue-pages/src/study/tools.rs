@@ -92,6 +92,17 @@ pub(super) fn place(url: &str) -> String {
     bare.trim_end_matches('/').to_string()
 }
 
+/// An address as the one page it is, to say whether a page is still the one it was: whole up to the `#`, for two lessons may
+/// differ in no more than what follows the `?`; less what a player writes there as it plays.
+pub(super) fn page_at(url: &str) -> String {
+    const PLAYS: [&str; 4] = ["t", "time", "position", "progress"];
+    let url = url.split('#').next().unwrap_or_default();
+    let asks = url.split_once('?').map_or("", |(_, asks)| asks);
+    let kept =
+        asks.split('&').filter(|one| !one.is_empty() && !PLAYS.contains(&one.split('=').next().unwrap_or_default()));
+    kept.fold(place(url), |at, one| format!("{at}?{one}"))
+}
+
 /// `notOurs(run, unit)`: why a step that notes one chapter or replay may not write another's.
 fn not_ours(run: &Study, unit: &str) -> Option<String> {
     let mine = run.unit.as_ref().filter(|mine| *mine != unit)?;
@@ -563,7 +574,7 @@ impl Engine {
         if let Some(no) = self.led(course, &after.url, db_replay::is_replay(&after.url))? {
             return Ok(Err(no));
         }
-        if place(&after.url) != place(&here.url) {
+        if page_at(&after.url) != page_at(&here.url) {
             return Ok(Err(Answer::fail(MOVED)));
         }
         Ok(Ok((here, was?)))

@@ -75,7 +75,20 @@ impl Files {
     }
 
     fn text(&self, path: &str) -> Option<String> {
-        self.root.read(path).ok().and_then(|bytes| String::from_utf8(bytes).ok())
+        self.known(path).ok().flatten()
+    }
+
+    /// What a file says, a byte that is no letter as `\u{fffd}` (`readText`); none only where there is no file.
+    ///
+    /// # Errors
+    ///
+    /// It is there and cannot be read now: what it holds is not known, and nothing may be made of that.
+    fn known(&self, path: &str) -> Result<Option<String>, String> {
+        match self.root.read(path) {
+            Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+            Err(why) if self.there(path) => Err(why.to_string()),
+            Err(_) => Ok(None),
+        }
     }
 
     /// The names in a folder; none when it is not there.
@@ -184,7 +197,8 @@ impl Files {
     }
 
     /// `recover()`: each working copy left behind set against its synced file and written, its sound kept at 16 kHz, the copy
-    /// gone; never the one recording now. One that cannot be written stays for the next start.
+    /// gone; never the one recording now. One that cannot be read or written stays for the next start: only a copy that was read
+    /// is ever removed.
     pub fn recover(&self) {
         for dir in self.decks() {
             // A working copy, or one caught as it was put in place.
@@ -200,16 +214,20 @@ impl Files {
                     .filter(|name| seminar(name).as_ref() == Some(id))
                     .map(|name| format!("{dir}/{name}"))
                     .collect();
-                let read = copies.iter().filter_map(|path| seminar_codec::read(self.text(path).as_deref()));
-                // The longer of its copies; the first of two as long.
-                let newest = read.reduce(|a, b| if b.duration_ms > a.duration_ms { b } else { a });
-                let kept = newest.as_ref().is_none_or(|s| {
-                    let synced = self.read(&s.deck, &s.id);
-                    self.keep(&seminar_recovery::promote(s, synced.as_ref()), false)
+                let kept = self.newest(&copies).and_then(|newest| {
+                    let Some(s) = &newest else { return Ok((newest, true)) };
+                    let synced = seminar_codec::read(self.known(&text_of(&s.deck, &s.id))?.as_deref());
+                    let kept = self.keep(&seminar_recovery::promote(s, synced.as_ref()), false);
+                    Ok((newest, kept))
                 });
-                if !kept {
-                    continue;
-                }
+                let newest = match kept {
+                    Ok((newest, true)) => newest,
+                    Ok((_, false)) => continue,
+                    Err(why) => {
+                        self.event(&format!("A seminar could not be recovered ({id}): {why}"));
+                        continue;
+                    }
+                };
                 if let Some(s) = &newest {
                     self.convert(&s.deck, &s.id);
                     let (id, long) = (&s.id, s.duration_ms);
@@ -220,6 +238,18 @@ impl Files {
                 }
             }
         }
+    }
+
+    /// The longer of a seminar's working copies, the first of two as long; none where they were read and hold none.
+    fn newest(&self, copies: &[String]) -> Result<Option<Seminar>, String> {
+        let mut newest: Option<Seminar> = None;
+        for path in copies {
+            let Some(s) = seminar_codec::read(self.known(path)?.as_deref()) else { continue };
+            if newest.as_ref().is_none_or(|was| s.duration_ms > was.duration_ms) {
+                newest = Some(s);
+            }
+        }
+        Ok(newest)
     }
 
     /// `sweep()`: sound, recordings and duels whose seminar is gone, deleted here or on another device and then by sync. Never
@@ -285,7 +315,7 @@ pub(crate) fn all(root: &DataRoot) -> Vec<Seminar> {
         let inside = path.strip_prefix(&folder).unwrap_or_default();
         inside.matches('/').count() == 2 && inside.strip_suffix(".json").is_some()
     };
-    let text = |path: &String| root.read(path).ok().and_then(|bytes| String::from_utf8(bytes).ok());
+    let text = |path: &String| root.read(path).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
     let files = root.files(&folder).unwrap_or_default();
     let mut out: Vec<Seminar> =
         files.iter().filter(own).filter_map(|path| seminar_codec::read(text(path).as_deref())).collect();

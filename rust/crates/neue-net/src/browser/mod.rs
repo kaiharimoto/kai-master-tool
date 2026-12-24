@@ -35,6 +35,8 @@ use crate::live::{Also, Stop};
 
 /// How long the browser has to answer one thing asked of it.
 const ANSWER: Duration = Duration::from_secs(30);
+/// What a press comes to whose page was another as the button went down.
+const MOVED: &str = "The page changed as it was pressed: read it again.";
 /// How often a browser told to close is looked at.
 const LOOK: Duration = Duration::from_millis(50);
 /// How long a page is given to settle.
@@ -578,10 +580,21 @@ impl Browser {
         Ok((at, all))
     }
 
+    /// Which page the browser shows now, by its own word: its loading and its address.
+    fn page(&self) -> Asked<(String, String)> {
+        let tree = self.send("Page.getFrameTree", &json!({}))?;
+        let frame = &tree["frameTree"]["frame"];
+        Ok((text(frame, "loaderId"), format!("{}{}", text(frame, "url"), text(frame, "urlFragment"))))
+    }
+
     /// `click(ref)`: the element pressed as a person presses it, and never what lies over it. `judge` says why it may not be,
     /// or nothing: it is asked of everything the press would reach, with the pointer over it and the button next, for what the
     /// page showed when it was listed may be something else by now. What it said is given back, and nothing was pressed.
+    ///
+    /// The button goes down and comes up on the page that was listed: where another came meanwhile it is let go of off the page's
+    /// edge, which presses nothing.
     pub fn press(&self, number: i32, judge: &dyn Fn(&[PageElement]) -> Asked<Option<String>>) -> Asked<Option<String>> {
+        let page = self.page()?;
         let (at, all) = self.reaches(number)?;
         if let Some(why) = judge(&all)? {
             return Ok(Some(why));
@@ -600,7 +613,14 @@ impl Browser {
         if let Some(why) = judge(&all)? {
             return Ok(Some(why));
         }
+        if self.page()? != page {
+            return Err(MOVED.into());
+        }
         mouse("mousePressed", &now)?;
+        if !self.page().is_ok_and(|still| still == page) {
+            mouse("mouseReleased", &json!({ "x": -1, "y": -1 }))?;
+            return Err(MOVED.into());
+        }
         mouse("mouseReleased", &now)?;
         self.settle()?;
         // A tab or a window the press opened is closed: the study reads the one page it was given.

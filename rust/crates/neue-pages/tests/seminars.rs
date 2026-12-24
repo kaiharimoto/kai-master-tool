@@ -573,6 +573,34 @@ fn an_app_that_closes_on_one_keeps_it_and_the_next_says_where_it_closed() {
     assert_eq!((kept - 44) / 2, (long - 44) / 6, "a third of the samples, every one of them");
 }
 
+/// A copy that cannot be read just now is no copy of nothing: it stays, and so does what was kept of it before. One whose bytes
+/// are not all letters is a seminar all the same.
+#[test]
+fn a_copy_that_cannot_be_read_is_never_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = DataRoot::open_at(&dir.path().join("data")).unwrap();
+    let desk = Desk::new(None);
+    let files = Files::new(root.clone(), Arc::clone(&desk) as Arc<dyn Ways>);
+    let mut said = br#"{"id":"s41","deck":"odd-deck","deckName":"Lanterns"#.to_vec();
+    said.push(0xff);
+    said.extend(br#"","durationMs":5000}"#);
+    let copy = seminar::working("odd-deck", "s41");
+    puts(&root, &copy, &said);
+    // A folder stands where another's copy is looked for: it is there, and says nothing.
+    let held = seminar::working("odd-deck", "s42");
+    puts(&root, &format!("{held}/in-the-way"), b"x");
+    // And one that was read, and is no seminar.
+    let none = seminar::working("odd-deck", "s43");
+    puts(&root, &none, b"nothing");
+    files.recover();
+    files.sweep();
+    assert_eq!(files.read("odd-deck", "s41").expect("kept").deck_name, "Lanterns\u{fffd}");
+    assert_eq!(files.all().len(), 1);
+    assert!(!has(&root, &copy) && !has(&root, &none) && root.size(&format!("{held}/in-the-way")).is_ok());
+    let events = desk.events.lock().unwrap();
+    assert!(events.iter().any(|e| e.starts_with("A seminar could not be recovered (s42): ")), "{events:?}");
+}
+
 #[test]
 fn a_failed_write_keeps_the_working_copy_to_recover() {
     let dir = tempfile::tempdir().unwrap();
@@ -588,7 +616,7 @@ fn a_failed_write_keeps_the_working_copy_to_recover() {
     files.recover();
     files.sweep();
     assert!(has(&root, &copy), "kept for the next start");
-    assert!(desk.events.lock().unwrap()[0].starts_with("A seminar could not be written: "));
+    assert!(desk.events.lock().unwrap()[0].starts_with("A seminar could not be recovered (s40): "));
     std::fs::remove_dir_all(root.file_path(&text).unwrap()).unwrap();
     files.recover();
     assert!(!has(&root, &copy) && files.read(&s.deck, &s.id).is_some());

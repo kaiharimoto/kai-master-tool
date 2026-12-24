@@ -23,7 +23,7 @@ use neue_profile::DataRoot;
 
 use super::halt::{Also, Halt, held};
 use super::monitor::Monitor;
-use super::tools::place;
+use super::tools::page_at;
 use super::ways::Ways;
 use crate::shell::Waker;
 use crate::tools::{Calls, soul_of, unread};
@@ -532,7 +532,7 @@ impl Engine {
         let was = self.on(|b| Ok(read(b, &here)))?;
         let after = self.on(WebSurface::here)?;
         let after = self.arrived(course, after, false)?;
-        if place(&after.url) != place(&here.url) {
+        if page_at(&after.url) != page_at(&here.url) {
             return Err(MOVED.into());
         }
         Ok((here, was?))

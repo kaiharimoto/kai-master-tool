@@ -468,7 +468,8 @@ impl Sits {
         answers.sort_by_key(|a| paper.points.iter().position(|p| p.id() == a.id));
         let run = paper.run(engine.ways.now(), answers);
         let path = exam::path(&course.deck_id);
-        let before = exam::read(engine.read(&path).as_deref());
+        // Those there that cannot be read are not none: this sitting is never written over them.
+        let before = exam::read(engine.known(&path)?.as_deref());
         let mut all = before.clone();
         all.push(run.clone());
         engine.write(&path, &exam::write(&all).map_err(|why| why.what)?)?;

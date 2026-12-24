@@ -13,7 +13,7 @@ use neue_core::kotlin;
 use super::engine::{Engine, MOVED, Trouble};
 use super::pictures;
 use super::run::ENOUGH_WORDS;
-use super::tools::place;
+use super::tools::page_at;
 
 /// `VIDEO_WORDS`: fewer beside a player, and the chapter is the video.
 const VIDEO_WORDS: usize = 400;
@@ -60,17 +60,18 @@ struct Played {
 }
 
 impl Engine {
-    /// Whether the browser still stands at `stands`, a place: a course may go on to its next lesson by itself, and what is read
+    /// Whether the browser still stands at `stands`, a page: a course may go on to its next lesson by itself, and what is read
     /// there is not this chapter's.
     fn stays(&self, stands: &str) -> Result<bool, Trouble> {
-        Ok(place(&self.on(WebSurface::here)?.url) == stands)
+        Ok(page_at(&self.on(WebSurface::here)?.url) == stands)
     }
 
     /// `read` of the page that stands at `stands`, before and after it.
     pub(super) fn still<T>(&self, stands: &str, read: impl FnOnce() -> Result<T, Trouble>) -> Result<T, Trouble> {
         let before = self.stays(stands)?;
-        let was = read()?;
-        if before && self.stays(stands)? { Ok(was) } else { Err(MOVED.into()) }
+        // A page that goes as it is asked makes the asking fail: where it stands is looked at first.
+        let was = read();
+        if before && self.stays(stands)? { was } else { Err(MOVED.into()) }
     }
 
     /// `caption()`: the player's own captions.
@@ -118,7 +119,7 @@ impl Engine {
         };
         if !kotlin::is_blank(&video.frame) {
             match self.player(&video.frame, &chapter.url)? {
-                Ok(own) => (video, stands) = (own, place(&self.on(WebSurface::here)?.url)),
+                Ok(own) => (video, stands) = (own, page_at(&self.on(WebSurface::here)?.url)),
                 Err(why) => return Ok(Watched::Failed(why.into())),
             }
         }
@@ -155,9 +156,12 @@ impl Engine {
                 return Err(MOVED.into());
             }
             if !played.left && (!listen || partial) {
-                let again = self.captions()?;
-                if again.words() > said.words() && self.stays(&stands)? {
-                    said = again;
+                let again = self.captions();
+                if self.stays(&stands)? {
+                    let again = again?;
+                    if again.words() > said.words() {
+                        said = again;
+                    }
                 }
             }
         }
@@ -223,17 +227,15 @@ impl Engine {
         let limit = self.ways.now().saturating_add(ms(seconds / WATCH_RATE)).saturating_add(60_000);
         let (mut last, mut still) = (0, self.ways.now());
         while self.ways.now() < limit {
-            let now = self.on(WebSurface::video)?;
-            let due = self.ways.now() - last >= SHOT_EVERY && now.as_ref().is_some_and(|now| !now.ended);
-            let shot = if due { self.on(|b| b.video_frame(1.0))? } else { None };
-            let over = now.as_ref().is_none_or(|now| now.ended);
-            // What an ended video still holds is taken once, after it.
-            let sound = if over { Vec::new() } else { self.on(WebSurface::take_sound)? };
-            // Looked at after all of a turn is taken, and before any of it is kept.
+            let due = self.ways.now() - last >= SHOT_EVERY;
+            let turn = self.turn(due);
+            // Looked at after all of a turn is taken, and before any of it is kept. A page that goes as it is asked makes the
+            // asking fail: that is its leaving, and no fault that loses what was heard.
             if !self.stays(stands)? {
                 played.left = true;
                 break;
             }
+            let (now, shot, sound) = turn?;
             if listen {
                 played.sound.extend(sound.into_iter().flatten());
             }
@@ -249,26 +251,38 @@ impl Engine {
             }
             if due {
                 last = self.ways.now();
-                if let Some(shot) = shot {
-                    let at = ms(now.time);
-                    self.write_bytes(&format!("{shots}/{at}.jpg"), &shot)?;
-                    played.thumbs.push((at, pictures::thumbnail(&shot)));
-                    let caption = format!("{} of {}", clock(at), clock(ms(video.duration)));
-                    self.monitored(|m| m.sees(shot, &caption));
-                }
+            }
+            if let Some(shot) = shot {
+                let at = ms(now.time);
+                self.write_bytes(&format!("{shots}/{at}.jpg"), &shot)?;
+                played.thumbs.push((at, pictures::thumbnail(&shot)));
+                let caption = format!("{} of {}", clock(at), clock(ms(video.duration)));
+                self.monitored(|m| m.sees(shot, &caption));
             }
             self.rest(1_000)?;
         }
-        self.on(WebSurface::stop_listening)?;
-        if listen && !played.left {
-            let sound = self.on(WebSurface::take_sound)?;
-            if self.stays(stands)? {
-                played.sound.extend(sound.into_iter().flatten());
-            } else {
-                played.left = true;
+        let rest = self.on(WebSurface::stop_listening).and_then(|()| self.on(WebSurface::take_sound));
+        // Heard to its end, a page that goes on now takes nothing with it.
+        played.left |= !self.stays(stands)?;
+        if !played.left {
+            let rest = rest?;
+            if listen {
+                played.sound.extend(rest.into_iter().flatten());
             }
         }
         Ok(())
+    }
+
+    /// What one turn of a video's play gives: where it is, a picture of it when one is `due`, and its sound since the last. What
+    /// an ended video still holds is taken once, after it.
+    #[allow(clippy::type_complexity)] // A turn's three.
+    fn turn(&self, due: bool) -> Result<(Option<Video>, Option<Vec<u8>>, Vec<Vec<u8>>), Trouble> {
+        let now = self.on(WebSurface::video)?;
+        if now.as_ref().is_none_or(|now| now.ended) {
+            return Ok((now, None, Vec::new()));
+        }
+        let shot = if due { self.on(|b| b.video_frame(1.0))? } else { None };
+        Ok((now, shot, self.on(WebSurface::take_sound)?))
     }
 
     /// `keepFrames(id, n, shots, thumbs)`: the shots of a new scene each, in the place of the chapter's frames from before; when.
@@ -366,7 +380,7 @@ impl Engine {
             let done = Chapter { video_checked: true, watched: true, ..chapter.clone() };
             return self.save(&course.with_chapter(&done));
         }
-        let stands = place(&self.visit(course, &chapter.url)?.url);
+        let stands = page_at(&self.visit(course, &chapter.url)?.url);
         if !self.still(&stands, || self.on(WebSurface::has_video))? {
             let c = self.load(&course.id).unwrap_or_else(|| course.clone());
             let now = c.chapter(n).unwrap_or(chapter).clone();
