@@ -114,7 +114,7 @@ Then the pages.
 | ☑ | [R7.14](R7.md#r714-the-apps-own-health) The app's own health: the minute line, the report, frame times, resting, keeping awake and memory | `neue/platform`, `perf` | R7.1a |
 | ☑ | [R7.2c](R7.md#r72c-every-cards-full-size-picture) The library of every card's full-size picture, its download and its row in Settings, and a card shown full screen, turning with the hand | `neue/art/ArtLibrary`, `builder/Showcase` | R7.2a |
 | ☑ | R7.8f Ai's face on the window: the bar, the panel, the box and each place Kotlin puts its mark; Chessy's ways in and her settings; the first setup's steps for Ai, the pictures, the World and the camera | `neue/ai/avatar`, `chessy`, `start` | R7.8e, R7.12 |
-| ☐ | R7.8g Every button that begins a conversation of its own kind, and a change Ai proposes, applied | `neue/ai`, `reader`, `present`, `shootout` | R7.8b, the panel's run |
+| ☑ | [R7.8g](R7.md#r78g-conversations-of-their-own-kind) Every button that begins a conversation of its own kind, and a change Ai proposes, applied | `neue/ai`, `reader`, `present`, `shootout` | R7.8b, the panel's run |
 | ☑ | [R7.8h](R7.md#r78h-ai-answering-on-a-phone-and-a-tablet) Ai answering on a phone and a tablet, and at work out of sight ([brief](../harness/briefs/r78h.md)) | `neue/ai` (`androidMain`), `androidApp` | R7.8b, the panel's run |
 | ☑ | [R7.8i](R7.md#r78i-a-course-studied-from-its-window) A course studied from its window: begun, paused, stopped, its exam, its review, its copy and its replays ([brief](../harness/briefs/r78i.md)) | `neue/ai/course` | R6.7e, R7.8b |
 | ☐ | R7.15 The last doors: every place that still says "not in this version yet" though its work has joined, a crew's agent of Ai's own code, a key for a seat of Ai against Ai, the Data folder on Android; and the list of such places as a test that only shrinks | `neue/*` | the rest |
@@ -126,7 +126,7 @@ brings one takes its words away.
 
 | What says so | With |
 | --- | --- |
-| Shootout's supervised and apprentice sessions, a writing pass, a course's own tools, the Lounge's window, and what is said where no model can be had | `rust-work/r67c` (`af3a90761`) and `rust-work/r64b-studying`, both in review |
+| A course's own tools, a package's proof on a phone, the Lounge's window, and speaking at the duel's table | `rust-work/r64b-studying` (`c2ae12795`), in review |
 | The first setup's step for the Lounge | `usability/practice` |
 | *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. `rust-work/r64b-studying` takes the two rows away |
 

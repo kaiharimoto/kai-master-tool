@@ -650,7 +650,7 @@ fn what_cannot_play_a_seat_says_why() {
     assert_eq!(matches::start(app, &gone).as_deref(), Some("Could not connect to My server: it is not there"));
     assert!(!app.held::<Duels>().expect("the page").spectating());
     app.with(|c: &mut Connections, _| c.0 = None);
-    assert!(says(app, &good)[0].contains("in this version yet"));
+    assert!(says(app, &good)[0].contains("data folder could not be used as it opened"));
     app.update_settings(|s| s.ai.enabled = false);
     assert!(says(app, &good)[0].starts_with("Ai is off"));
 }

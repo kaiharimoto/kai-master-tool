@@ -713,7 +713,7 @@ fn what_it_can_do_is_shown_once_it_is_connected_and_not_when_its_key_cannot_be_k
     let mut s = ready();
     s.w.hands.app.with(|ai: &mut AiState, _| ai.reaches(Arc::new(Fake::default()), None));
     s.press("What can you do?");
-    assert!(s.w.mentions("nowhere to keep a key"), "{:?}", s.w.said());
+    assert!(s.w.mentions("Nothing was saved: the app's data folder could not be used"), "{:?}", s.w.said());
     let (fake, keys) = (s.fake.clone(), s.secrets.clone());
     s.w.hands.app.with(|ai: &mut AiState, _| ai.reaches(Arc::new(fake), Some(keys)));
     s.press("Start chatting");

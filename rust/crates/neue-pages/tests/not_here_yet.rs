@@ -10,8 +10,6 @@ use neue_core::kotlin::trim;
 /// The file under `rust/crates`, and what is said there: the words, or what is handed over in their place.
 const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/ai/hands.rs", "\\u{201c}{}\\u{201d}"),
-    ("neue-pages/src/ai/memory/brain.rs", "Sleep, which tidies what it knows, is not in this version yet"),
-    ("neue-pages/src/ai/state.rs", "Answering is not in this version yet"),
     ("neue-pages/src/lounge/desk.rs", "TITLE"),
     ("neue-pages/src/pages/duel/bar.rs", "what"),
     ("neue-pages/src/pages/duel/mod.rs", "what"),
@@ -23,18 +21,11 @@ const SAID: &[(&str, &str)] = &[
     ("neue-pages/src/pages/settings/rows.rs", "Not in this version yet"),
     ("neue-pages/src/pages/settings/rows/assistant.rs", "label, &about(label, &name)"),
     ("neue-pages/src/pages/world/mod.rs", "crate::pages::duel::ai_name(app).to_string().as_str()"),
-    ("neue-pages/src/reader/pass.rs", "A writing pass"),
     ("neue-pages/src/reader/tools.rs", "what"),
     ("neue-pages/src/shell/app.rs", "what"),
     ("neue-pages/src/shell/app.rs", "{what} is not in this version yet"),
     ("neue-pages/src/shell/keys.rs", "\\u{201c}{does}\\u{201d}"),
-    ("neue-pages/src/shootout/ablation.rs", "Judging your Shootout hands again"),
-    ("neue-pages/src/shootout/asks.rs", "&what"),
-    ("neue-pages/src/shootout/asks.rs", "name"),
-    ("neue-pages/src/shootout/teach.rs", "A supervised session with Ai"),
-    ("neue-pages/src/shootout/teach.rs", "An apprentice session with Ai"),
     ("neue-pages/src/start.rs", "Not in this version yet"),
-    ("neue-pages/src/study/tools.rs", "{name} is not in this version of the app yet"),
     ("neue-pages/src/tools/mod.rs", "{name} is not in this version of the app yet"),
 ];
 

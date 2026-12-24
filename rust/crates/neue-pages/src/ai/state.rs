@@ -47,7 +47,7 @@ use super::setup::{self, Line, Ways, Wizard};
 use super::talk::thought_key;
 use super::video_key::Card;
 use crate::library::now;
-use crate::shell::{App, Field, Held, Waker};
+use crate::shell::{App, Field, Held, UNREACHED, Waker};
 use crate::tools::{Calls, Host, helpers, told};
 
 /// The cards whose effects the person has asked for (`Effects.asked`).
@@ -779,7 +779,7 @@ impl AiState {
     }
 
     /// Whether there is anything that answers.
-    pub(super) fn answers(&self) -> bool {
+    pub fn answers(&self) -> bool {
         self.run.is_some()
     }
 
@@ -822,7 +822,7 @@ impl AiState {
         self.waker = Some(app.waker.clone());
         let begun = match &mut self.run {
             Some(run) => run.begin(with),
-            None => Err("Answering is not in this version yet. The app you have now has it.".to_string()),
+            None => Err(UNREACHED.to_string()),
         };
         match begun {
             Ok(()) => {
