@@ -24,8 +24,9 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
 - **Held to the Kotlin source:** 95 lines of `DuelMatches`, `LiveMatch`, `BrainPairsRunner` and `AiVsAi` (`duel_pins.rs`).
 - **The lead's 32d569900 is merged** (R7.8e joined there). At 0c99fe215 every test of `neue-kit` and `neue-pages` passed (1,555),
   with `neue-host`'s and `neue-app`'s and Chessy's 12 lanes; on the merge after it, clippy over the workspace, Android's over
-  `neue-core`, `xtask deps` and `xtask stores`. Planted mistakes: 10 of 10 caught in `matches.rs` and the bar; the bar again, the
-  dialog and the pairs are being run.
+  `neue-core`, `xtask deps` and `xtask stores`. The first
+  review (improve-a) asked for two things, mended at 784629d20: the wait before a model is asked again, and tests for a match's
+  laws; 19 planted mistakes of 19 caught. The dialog's and the pairs' own are being run.
 - **Ai's rows of "Ai and combos"** came with R7.3e (`seat_dialog.rs`). Three wait, since nothing answers them yet: "May move your
   cards too", "Responds by itself" and what it watches for.
 - **Next:** Ai's seat, its cues, its watches and its moves, once R6.7c (`rust-work/r67c`) is in the lead's branch: its
