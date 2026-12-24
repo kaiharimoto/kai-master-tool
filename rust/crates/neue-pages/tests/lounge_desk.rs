@@ -299,6 +299,12 @@ fn it_is_set_up_in_the_settings() {
     assert!(t.window.says("At least 8 characters: it stands between the internet and this computer"));
     typed(&mut t, "settings:lounge:passcode", "a-quiet-night");
     assert!(!t.everything().iter().any(|w| w.contains("quiet-night")), "a passcode is not shown");
+    // Nor copied: drawn as dots, it is a password's field to the clipboard too.
+    t.window.hands.app.asked.clear();
+    for key in ["a", "c", "x"] {
+        t.window.hands.dispatch(Input::Key(key, true, false, false));
+    }
+    assert!(!t.window.hands.app.asked.iter().any(|ask| matches!(ask, Ask::Copy { .. })));
     t.window.click("settings:lounge:passcode:save");
     until(&mut t, "the passcode", |t| center(t).has_passcode);
     let hash = secrets.get(PASSCODE).unwrap();
@@ -331,12 +337,18 @@ fn it_is_set_up_in_the_settings() {
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     t.window.settled();
     assert!(secrets.get(TUNNEL).is_some() && center(&t).has_token);
-    // Taken away on a press of its own, which is there while one is kept and none is being pasted.
+    // It goes by its own press, and the same line brings it back.
     t.window.click("settings:lounge:token:remove");
-    assert!(secrets.get(TUNNEL).is_none() && !center(&t).has_token);
-    assert!(!t.window.has("settings:lounge:token:remove") && t.window.mentions("No token yet."));
+    assert!(secrets.get(TUNNEL).is_none() && !center(&t).has_token && !t.window.has("settings:lounge:token:remove"));
     typed(&mut t, "settings:lounge:token", "eyJhIjoiYiJ9eyJhIjoiYiJ9eyJhIjoiYiJ9");
+    t.window.hands.app.asked.clear();
+    for key in ["a", "c"] {
+        t.window.hands.dispatch(Input::Key(key, true, false, false));
+    }
+    assert!(!t.window.hands.app.asked.iter().any(|ask| matches!(ask, Ask::Copy { .. })));
     t.window.click("settings:lounge:token:save");
+    assert!(center(&t).has_token);
+    // It stands there while one is kept and none is being pasted.
     typed(&mut t, "settings:lounge:token", "e");
     assert!(!t.window.has("settings:lounge:token:remove"), "one is being pasted");
     t.window.hands.dispatch(Input::Key("backspace", false, false, false));

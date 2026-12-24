@@ -100,7 +100,7 @@ Then the pages.
 | ☑ | [R7.8b](R7.md#r78b-ais-panel) Ai's panel: the conversation, its blocks and cards, the box, the context and the model's picker | `neue/ai` | R6.7b, R7.1a |
 | ☑ | [R7.8d](R7.md#r78d-ais-setup-settings-memory-papers-and-test-scores) Ai's setup, settings, memory and papers | `neue/ai` | R7.8b |
 | ☑ | [R7.8e](R7.md#r78e-ais-face-chessy-and-the-takeover-drawn) Ai's face and Chessy drawn, petting, the gifts and the takeover | `neue/ai/avatar`, `chessy` | R7.1a, R7.8a |
-| ☐ | R7.8c Fine Tuning, courses, seminars, crews, Heavy Swarm and Test scores on screen | `neue/ai`, `remote`, `seminar` | R6.7d, R6.7e, R6.7f, R7.8d |
+| ☑ | [R7.8c](R7.md#r78c-ais-last-windows) Fine Tuning, courses, seminars, crews, Heavy Swarm and Test scores on screen | `neue/ai`, `remote`, `seminar` | R6.7d, R6.7e, R6.7f, R7.8d |
 | ☑ | R7.9a The guide's reader: notes, editing by hand, suggestions, the Review Center and exports | `neue/ai/reader` | R6.3, R7.1a |
 | ☑ | [R7.10b](R7.md#r710b-sync-and-your-site-running) Sync and Your site, running: the places, the centre and their settings | `neue/sync`, `site` | R7.9a, R7.10a |
 | ☐ | R7.10c The Lounge, with its page in the browser | `neue/lounge`, `:guest` | R7.3b, R7.3e |

@@ -1067,8 +1067,12 @@ impl Host {
     }
 
     /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
-    /// World's editor and desktop with it.
+    /// World's editor and desktop with it, and the deck where Auto save owes it. Kotlin's desktop loses a deck changed within
+    /// Auto save's second and a half of the close.
     pub fn closing(&mut self) {
+        if self.app.builder.prefs.auto_save {
+            self.save();
+        }
         world::keep(&mut self.app);
         self.keep_settings();
     }

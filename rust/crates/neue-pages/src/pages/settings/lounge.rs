@@ -185,7 +185,12 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
     if [PASSCODE, TOKEN, ADDRESS, PORT, NICK].contains(&name) {
         app.with(|fields: &mut Fields, _| {
             let said = fields.kept(name).map(|(kept, _)| kept.clone()).unwrap_or_default();
-            fields.writing = Some(Writing::new(name, &said, false));
+            let mut writing = Writing::new(name, &said, false);
+            if [PASSCODE, TOKEN].contains(&name) {
+                // Drawn as dots, and never copied out.
+                writing.field = writing.field.hidden();
+            }
+            fields.writing = Some(writing);
         });
     } else if let Some(on) = on(OPEN) {
         app.with(|center: &mut Center, app| if on { center.open(app) } else { center.close(app) });
@@ -356,6 +361,7 @@ impl Sheet<'_> {
             self.dense(TOKEN, &fields.token, empty, (160.0, 240.0), true),
             self.does(KEEP, "Save", none),
         ];
+        // As Your site's token goes: by a press of its own, and never by a field left empty.
         parts.extend((kept && none.is_some()).then(|| self.does(REMOVE, "Remove", None)));
         parts.extend((open && prefs.tunnel).then(|| self.does(AGAIN, "Start again", None)));
         parts.extend(fields.token_said.as_deref().map(|why| self.kit.words(why, true, false)));
