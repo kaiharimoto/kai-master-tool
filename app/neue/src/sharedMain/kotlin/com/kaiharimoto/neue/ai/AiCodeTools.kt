@@ -41,6 +41,7 @@ import com.kaiharimoto.mastertool.core.world.WorldHost
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.model.DeckEntry
+import com.kaiharimoto.neue.effects.Effects
 import com.kaiharimoto.neue.world.WorldMount
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.Dispatchers
@@ -330,7 +331,7 @@ internal class AiCodeTools(private val h: NeueHolders, private val ai: AiState) 
             val same = doc.targets.firstOrNull { it.name.equals(label, ignoreCase = true) }
             if (same != null && same.by != EndBoard.AI) return fail("“$label” is the person's target: name the package's differently.")
             val t = runCatching { GoldfishCodec.target(same?.id ?: "ai-$now", label, deck, all, EndBoard.AI, now) }.getOrElse { return fail("Not kept: ${it.message}") }
-            fx.putTarget(deck, t)
+            fx.putTarget(deck, t) ?: return fail(Effects.GOLDFISH_HELD)
             said += "the goldfish's targets as “$label”"
         }
         (o["mapper"] as? JsonObject)?.let { fields ->
