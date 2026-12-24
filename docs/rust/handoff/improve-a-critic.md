@@ -403,4 +403,7 @@ lost: under `pipefail`, `cut | grep -q` is false once `cut` dies of SIGPIPE. Sho
 themselves: right, nothing lost in the plain, hot and wal homes here, and three other plants were caught. Should: a slow disk against the
 update's 120 seconds, the Mac's flushes on the window's thread, and a real error before the library is put back.
 
-Expected: r62-book's next hash.
+**r62-book `8460350d0` and `fdf5b642e`**: yes, once `undo` in `adopt.rs` waits for what it copies before it names it, one line. No other round.
+The script fails now when disks are lost (planted: 644). `rust-power-cut.yml` has not run; its Mac job says what a save costs there.
+
+Expected: nothing.
