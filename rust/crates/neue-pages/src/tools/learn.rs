@@ -697,8 +697,8 @@ fn course_search(app: &App, deck: &str, i: &Object) -> Answer {
     let limit = tool_spec::int(i, "limit").unwrap_or(20);
     let hits = course_reading::search(&docs, query, usize::try_from(limit).unwrap_or(0));
     if hits.is_empty() {
-        let names = courses.iter().map(Course::label).collect::<Vec<_>>().join(", ");
-        return Answer::ok(format!("Nothing in {names} matches \u{201c}{query}\u{201d}."), "Searched the course");
+        let said = format!("Nothing in the courses studied for this deck matches \u{201c}{query}\u{201d}.");
+        return Answer::ok(said, "Searched the course");
     }
     let mut out = String::new();
     for hit in &hits {
@@ -721,7 +721,8 @@ fn contents(c: &Course) -> Answer {
     for r in studied {
         out += &format!("replay {} (ch. {}) {}\n", r.n, r.chapter, r.players);
     }
-    Answer::ok(kotlin::trim(&out), "Read the course's contents")
+    let of = format!("{}, its contents", c.label());
+    Answer::ok(untrusted::wrap(&of, kotlin::trim(&out)), "Read the course's contents")
 }
 
 fn course_open(app: &App, deck: &str, i: &Object) -> Answer {

@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.ai.crew.Unwatched
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
@@ -12,6 +13,7 @@ import com.kaiharimoto.neue.ai.AiFiles
 import com.kaiharimoto.neue.ai.UnreadableFile
 import com.kaiharimoto.neue.ai.brainRead
 import com.kaiharimoto.neue.ai.carryLearning
+import com.kaiharimoto.neue.ai.crew.CrewReviews
 import com.kaiharimoto.neue.ai.foldIntoWeb
 import com.kaiharimoto.neue.ai.offerCourseReview
 import com.kaiharimoto.neue.ai.orSaid
@@ -194,6 +196,42 @@ class UnreadFileTest {
             reviews.taint(c, "scout", listOf("web_search"))
         }
         assertEquals(before, h.ai.files.read(path))
+    }
+
+    @Test
+    fun whatIsToldWhileACrewsRecordDoesNotReadWaitsForIt() {
+        val h = holders()
+        val reviews = h.ai.crews.reviews
+        val c = "c-meanwhile"
+        reviews.begunHere(c)
+        val told = ArrayList<String>()
+        reviews.onTaint = { _, sources -> told += sources }
+        h.ai.files.holding("crews/$c/outside.json") {
+            reviews.taint(c, "scout", listOf("web_search"))
+            reviews.arrived(c)
+            assertTrue("web_search" in reviews.outsideOf(c, "scout"))
+            assertEquals(setOf(Unwatched.ARRIVED), reviews.unknownOf(c) - Unwatched.NOT_BEGUN_HERE)
+        }
+        assertEquals(listOf("web_search"), told)
+        assertEquals(listOf("web_search"), reviews.outsideOf(c, "scout"))
+        // Written down by that look: another run of the app knows it.
+        val later = CrewReviews(h.ai)
+        assertEquals(listOf("web_search"), later.outsideOf(c, "scout"))
+        assertEquals(setOf(Unwatched.ARRIVED), later.unknownOf(c))
+    }
+
+    @Test
+    fun whatACrewsRecordRefusesToTakeIsStillKnown() {
+        val h = holders()
+        val reviews = h.ai.crews.reviews
+        val folder = h.ai.files.file("crews/c-refused")
+        folder.parentFile.mkdirs()
+        folder.writeText("in the way")
+        assertTrue(runCatching { reviews.taint("c-refused", "scout", listOf("web_search")) }.isFailure, "whatever read it goes no further")
+        assertEquals(listOf("web_search"), reviews.outsideOf("c-refused", "scout"))
+        assertTrue(folder.delete())
+        assertEquals(listOf("web_search"), reviews.outsideOf("c-refused", "scout"))
+        assertEquals(listOf("web_search"), CrewReviews(h.ai).outsideOf("c-refused", "scout"))
     }
 
     @Test

@@ -268,6 +268,17 @@ impl Duels {
         true
     }
 
+    /// `keepReplay(name, game)`: a game that was never the person's kept in the library.
+    pub(super) fn keep_game(&mut self, name: &str, game: &DuelGame) {
+        let now = self.now();
+        let mut at = now;
+        while matches!(self.store.read(&format!("{FOLDER}/r{at}{ENDS}"), |_| Some(())), Kept::Read(()) | Kept::Unread) {
+            at += 1;
+        }
+        self.write_replay(&format!("r{at}"), &game.record(name, None, None, now));
+        self.load_replays();
+    }
+
     fn on_the_table(&mut self, replay: Replay) {
         self.load_reviews();
         // A line half typed, or a question half answered, was for the duel in play.

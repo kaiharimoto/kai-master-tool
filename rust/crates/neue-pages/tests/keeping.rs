@@ -336,7 +336,7 @@ fn what_the_table_holds_is_what_was_restored() {
     let rule = |window: &mut Window, text: &str| {
         window.hands.app.with(|duels: &mut Duels, _| {
             duels.clock = now;
-            duels.keep_ruling(None, None, text);
+            duels.keep_ruling(None, None, text).expect("kept");
         });
     };
     let on_the_table = |window: &mut Window, id: &str| {

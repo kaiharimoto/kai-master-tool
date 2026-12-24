@@ -298,6 +298,17 @@ impl Banlists {
         self.lists[at(region)].as_ref()
     }
 
+    /// `BanlistCenter.kept`: `region`'s lists as they are kept, whatever their age: nothing is asked for.
+    pub(crate) fn kept(&self, region: Format) -> Lists {
+        let history = self.center.stored(region).map(|doc| BanlistHistory::new(region, &doc.lists));
+        Lists { history: history.filter(|h| !h.is_empty()).map(Rc::new), problem: None }
+    }
+
+    /// `BanlistCenter.due`: whether `region`'s lists are to be read again.
+    pub(crate) fn due(&self, region: Format) -> bool {
+        store::stale(self.center.stored(region).as_ref(), (self.center.clock)())
+    }
+
     /// Whether there is a way out for them.
     pub(crate) fn fetches(&self) -> bool {
         self.center.fetch.is_some()

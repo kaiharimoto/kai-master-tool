@@ -35,6 +35,7 @@ use crate::carry::{Carry, Targets};
 use crate::cursor::{self, Caption};
 use crate::fingers::{self, Finger, FingerPhase, Fingers};
 use crate::lean::Motion;
+use crate::shell::Field;
 use crate::{panes, phone};
 
 /// A mouse button.
@@ -711,12 +712,10 @@ impl Desk {
         };
         let Some(action) = desk_shortcuts::resolve(&chord, &context) else {
             // A key nothing binds, in the search: a field's own editing.
-            if state.search_focused && chord.key == "backspace" && !chord.ctrl && !chord.alt {
-                let mut query = state.query.clone();
-                query.pop();
-                return set_query(state, view, query);
+            if chord.ctrl || chord.alt {
+                return Outcome::default();
             }
-            return Outcome::default();
+            return write(state, view, |field| field.key(chord.key));
         };
         let mut outcome = Outcome { redraw: true, handled: true, ..Outcome::default() };
         self.run(state, view, action, &mut outcome);
@@ -1049,11 +1048,24 @@ fn pool_columns(state: &BuilderState, view: &View<'_>) -> i32 {
 fn typed(state: &mut BuilderState, view: &View<'_>, words: &str) -> Outcome {
     // Pasted, its lines are one.
     let words = if words == "\n" { words.to_string() } else { words.replace('\n', " ") };
-    if !state.search_focused || words.chars().any(char::is_control) {
+    write(state, view, |field| field.typed(&words))
+}
+
+/// What the hands do in the search's field, when it has the keys: the caret moved alone searches for nothing again.
+fn write(state: &mut BuilderState, view: &View<'_>, does: impl FnOnce(&mut Field) -> bool) -> Outcome {
+    if !state.search_focused {
         return Outcome::default();
     }
-    let mut query = state.query.clone();
-    query.push_str(&words);
+    let field = state.search();
+    if !does(field) {
+        return Outcome::default();
+    }
+    let query = field.text().to_string();
+    if query == state.query {
+        return Outcome::done();
+    }
+    // An input method says anew what it is composing.
+    state.composing = None;
     set_query(state, view, query)
 }
 
