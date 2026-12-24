@@ -267,3 +267,5 @@ security session's.
   `tools/improve/attack-first-start.patch` has the failing test and a mend tried here (49 of 49 pass).
 - **06:42 UTC.** The first start is mended on the lead's branch, `f5e0a25cf`, better than the patch here: yes, sent. Waiting for: installs' new run on both
   Macs, `hunt/ai`'s next hash (six pins, Rust's combos and rulings), R6.7d's mends, r67c's six.
+- **06:49 UTC.** `rust-work/r67c` at `44c45c796`: **yes**, sent. The six are mended; tools 17, tools_crews 25, tools_learn 20 and the hook's own test pass.
+  One small fault its mend brought: an answer after a stop leaves the panel saying a tool is at work (`tools/improve/attack-late-answer.patch`).

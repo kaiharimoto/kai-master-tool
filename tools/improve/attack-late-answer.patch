@@ -1,0 +1,29 @@
+diff --git a/rust/crates/neue-pages/tests/tools_crews.rs b/rust/crates/neue-pages/tests/tools_crews.rs
+index 994dc9fd6..b5fe6b260 100644
+--- a/rust/crates/neue-pages/tests/tools_crews.rs
++++ b/rust/crates/neue-pages/tests/tools_crews.rs
+@@ -1007,3 +1007,24 @@ fn a_yes_after_a_stop_begins_nothing() {
+     u.w.settled();
+     assert_eq!(u.ran(), Vec::<String>::new());
+ }
++
++/// Attack: an answer that comes after a stop leaves nothing said to be at work.
++#[test]
++fn attack_a_late_answer_leaves_no_work_said() {
++    let mut u = real(Double::default()).free();
++    let made = ToolUse {
++        id: "a".into(),
++        name: "ask_user".into(),
++        input: object(r#"{"question":"Which one?","options":["One","Two"]}"#),
++        extra: None,
++        extra_from: String::new(),
++    };
++    let waiting = u.host(|h| h.calls()).ask(made, Caller::default);
++    u.w.settled();
++    let id = u.host(|h| h.asking().map(|(id, _)| id)).expect("asked");
++    eprintln!("before {:?}", u.host(|h| h.talk.working.is_some()));
++    drop(waiting);
++    u.w.hands.app.with(|h: &mut Host, app| h.say(app, id, Said::Confirmed(true)));
++    u.w.settled();
++    assert!(u.host(|h| h.talk.working.is_none()), "still said to be at work");
++}
