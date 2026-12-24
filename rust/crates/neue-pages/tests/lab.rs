@@ -425,7 +425,7 @@ fn asked(step: &Value) -> &str {
 }
 
 fn new_same() -> Same {
-    Same { ids: Vec::new(), today: day(library::now()), near: Vec::new() }
+    Same::new(day(library::now()), Vec::new())
 }
 
 /// Every file of the lab's and of Ai's, said the same on every run.

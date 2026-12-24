@@ -38,7 +38,13 @@ mod shown;
 mod soak;
 mod study;
 mod system;
+#[cfg(test)]
+mod table_tests;
 mod talk;
+#[cfg(test)]
+mod told_tests;
+#[cfg(test)]
+mod tools_tests;
 mod ways;
 mod zone;
 
@@ -777,6 +783,8 @@ fn hosted(
     let secrets = host.app.folder.clone().map(|root| Secrets::new(root, None));
     let runs = if own {
         keep_match(&mut host, proxy);
+        // Every card's original, in the preview's own folder.
+        host.opens_art(Arc::new(ways::Originals));
         reaching_out(&mut host.app, proxy, secrets.as_ref())
     } else {
         None
@@ -846,11 +854,13 @@ fn reaching_out(
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The Mapper's networks: trained by the person's own Python once they switch it on, and run on this computer.
+    training::train_over(app, Arc::new(neue_prior::Desk::default()));
     sounding(app);
     recording(app);
     // The models of two seats that play each other, their conversations kept in the preview's folder.
-    if let Some(root) = app.folder.clone() {
-        seats::sit(app, root);
+    if let Some((root, secrets)) = app.folder.clone().zip(secrets) {
+        seats::sit(app, root, secrets.clone());
     }
     // Ai, in the panel, and its crews; and both doors, each listening to nothing until the person opens it: the one for their
     // paired phones, which reaches the crews, and the Lounge's, which also carries a phone from outside to it while they have

@@ -333,16 +333,7 @@ impl Asks {
             Answer::Ended { ask: what::SHARE_VIDEO, outcome: ended, name, text } => {
                 video_shared(host, ended == outcome::DONE, &name, &text);
             }
-            Answer::Ended { ask: what::INSTALL, outcome: ended, text, .. } => match ended {
-                outcome::DONE => {}
-                outcome::CANCELLED => {
-                    host.app.note(format!(
-                        "Allow installing updates for {}, then press Download again",
-                        neue_core::edition::NAME
-                    ));
-                }
-                _ => host.app.note(format!("The update could not be installed: {text}")),
-            },
+            Answer::Ended { ask: what::INSTALL, outcome: ended, text, .. } => installed(host, ended, &text),
             Answer::Ended { ask: from @ (what::COPY | what::WORDS), outcome: ended, name, text } => {
                 clipboard(host, from, ended, (name, text));
             }
@@ -453,6 +444,18 @@ fn no_code(host: &mut Host, from: i32, ended: i32) {
     };
     say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
     remote::ended(&mut host.app, how);
+}
+
+/// Android's installer took the newer version, or why it did not.
+fn installed(host: &mut Host, ended: i32, text: &str) {
+    match ended {
+        outcome::DONE => {}
+        outcome::CANCELLED => {
+            let name = neue_core::edition::NAME;
+            host.app.note(format!("Allow installing updates for {name}, then press Download again"));
+        }
+        _ => host.app.note(format!("The update could not be installed: {text}")),
+    }
 }
 
 /// How a video's sharing ended: Android's own sheet shows that it did, and that it did not is said.

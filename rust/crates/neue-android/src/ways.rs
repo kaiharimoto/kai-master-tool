@@ -8,8 +8,9 @@ use neue_core::sync::http::Http;
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_net::live::Stop;
 use neue_net::places::Carrier;
-use neue_net::sign_in;
+use neue_net::{NetError, sign_in};
 use neue_pages::ai::setup::{Ran, Ways as SetupWays};
+use neue_pages::art_library::Ways as ArtWays;
 use neue_pages::site::Reach;
 use neue_pages::sync::{Drive, Ways};
 use neue_profile::DataRoot;
@@ -115,6 +116,27 @@ impl Reach for ToSite {
 
     fn picture(&self, url: &str) -> Option<Vec<u8>> {
         neue_host::kept::picture(&self.0, url, &|url| neue_net::get(url).ok())
+    }
+}
+
+/// Every card's original, from the pictures' own server alone.
+pub struct Originals;
+
+impl ArtWays for Originals {
+    fn may_ask(&self, url: &str) -> bool {
+        neue_net::allowed(url)
+    }
+
+    fn picture(&self, url: &str) -> Result<Option<Vec<u8>>, String> {
+        match neue_net::get(url) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(NetError::Status(404)) => Ok(None),
+            Err(why) => Err(why.to_string()),
+        }
+    }
+
+    fn free(&self) -> bool {
+        platform::network_free()
     }
 }
 

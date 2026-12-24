@@ -84,7 +84,15 @@ impl Secrets {
         // Only one that is not there is empty: a folder the system would not look into may hold every key.
         match std::fs::symlink_metadata(root.file_path(self.at()).map_err(|_| unread())?) {
             Ok(_) => {}
-            Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            // Windows says the same of a folder that is something else, and of one that went with its drive.
+            Err(why) if why.kind() == std::io::ErrorKind::NotFound => {
+                let folder = root.file_path(FOLDER).map_err(|_| unread())?;
+                return match std::fs::symlink_metadata(folder) {
+                    Ok(there) if there.is_dir() => Ok(Vec::new()),
+                    Err(why) if why.kind() == std::io::ErrorKind::NotFound && root.list_top().is_ok() => Ok(Vec::new()),
+                    _ => Err(unread()),
+                };
+            }
             Err(_) => return Err(unread()),
         }
         let kept = root.read(self.at()).map_err(|_| unread())?;

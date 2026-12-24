@@ -186,38 +186,7 @@ pub fn run(app: &AndroidApp) {
         say(START, "a crash from last time waits to be shown: the builder does not start");
         return;
     }
-    let files = app.internal_data_path();
-    // The preview's own folder, inside the app's own files: checked by the data wall's Android rules.
-    let root = match &files {
-        Some(files) => DataRoot::open_android(files).map_err(|why| why.to_string()),
-        None => Err("Android named no folder of the app's own".to_owned()),
-    };
-    match &root {
-        Ok(root) => say(START, &format!("data folder {}", root.describe())),
-        Err(why) => say(START, &format!("data folder refused: {why}")),
-    }
-    // What the Kotlin app left is kept before a byte of it is written, off this thread, which goes on answering the system. What
-    // cannot be kept is not opened: the window says why, and that nothing done in it is kept.
-    let mut waited = Waited::default();
-    let mut began = Began::AsEver;
-    let root = root.and_then(|root| {
-        began = kept_first(app, &root, &mut waited)?;
-        Ok(root)
-    });
-    if waited.gone {
-        return;
-    }
-    if let Err(why) = &root {
-        say(START, &format!("the data is not opened: {why}"));
-    }
-    if let (Some(files), Ok(root)) = (&files, &root) {
-        seed_if_asked(files, root);
-    }
-    let root = root.map(Arc::new);
-    if let Ok(root) = &root {
-        crashes::opened(root);
-        say(CRASH, &crashes::journal_said());
-    }
+    let Some(Opened { root, began, waited }) = opened(app) else { return };
     let fonts = match Fonts::for_a_person() {
         Ok(fonts) => fonts,
         Err(why) => {
@@ -262,6 +231,8 @@ pub fn run(app: &AndroidApp) {
     host.app.memory = Some(Arc::new(crashes::health));
     given(&mut host, root.as_ref());
     backups::began(&mut host.app, &began);
+    // Every card's original, in the app's own folder, over a network that costs nothing.
+    host.opens_art(Arc::new(ways::Originals));
     let asks = Asks::after(host.app.folder.as_ref());
     let mut shell = Shell {
         app: app.clone(),
@@ -309,18 +280,62 @@ struct Waited {
     focused: bool,
     /// The activity is in sight.
     in_sight: bool,
-    /// The activity is gone.
-    gone: bool,
+}
+
+/// The app's data as the shell begins with it.
+struct Opened {
+    /// The folder, or why it is not opened.
+    root: Result<Arc<DataRoot>, String>,
+    /// What the first start did.
+    began: Began,
+    waited: Waited,
+}
+
+/// The app's own folder, opened, and what the Kotlin app left there kept before a byte of it is written. What cannot be kept is not
+/// opened: the window says why, and that nothing done in it is kept. None where the activity went meanwhile.
+fn opened(app: &AndroidApp) -> Option<Opened> {
+    let files = app.internal_data_path();
+    // Inside the app's own files: checked by the data wall's Android rules.
+    let root = match &files {
+        Some(files) => DataRoot::open_android(files).map_err(|why| why.to_string()),
+        None => Err("Android named no folder of the app's own".to_owned()),
+    };
+    match &root {
+        Ok(root) => say(START, &format!("data folder {}", root.describe())),
+        Err(why) => say(START, &format!("data folder refused: {why}")),
+    }
+    let mut waited = Waited::default();
+    let mut began = Began::AsEver;
+    let root = match root {
+        Ok(root) => kept_first(app, &root, &mut waited)?.map(|did| {
+            began = did;
+            Arc::new(root)
+        }),
+        Err(why) => Err(why),
+    };
+    if let Err(why) = &root {
+        say(START, &format!("the data is not opened: {why}"));
+    }
+    if let (Some(files), Ok(root)) = (&files, &root) {
+        seed_if_asked(files, root);
+    }
+    if let Ok(root) = &root {
+        crashes::opened(root);
+        say(CRASH, &crashes::journal_said());
+    }
+    Some(Opened { root, began, waited })
 }
 
 /// The first start's work on a folder taken over, done once in the life of a process and tried again until it is
-/// ([`neue_store::start::begin_once`]): an activity made anew finds the data open, or is told again why it is not. The copy can take longer than Android lets an app say nothing, so it is made on a thread
-/// of its own, and what the system says meanwhile is heard here and kept in `waited`.
-fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Result<Began, String> {
+/// ([`neue_store::start::begin_once`]): an activity made anew finds the data open, or is told again why it is not. The copy can take
+/// longer than Android lets an app say nothing, so it is made on a thread of its own, and what the system says meanwhile is heard here
+/// and kept in `waited`. None where the activity went, which is said once the data is kept.
+fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Option<Result<Began, String>> {
     static DONE: Mutex<bool> = Mutex::new(false);
     if !root.taken() {
-        return Ok(Began::AsEver);
+        return Some(Ok(Began::AsEver));
     }
+    let mut gone = false;
     let (tell, ended) = mpsc::channel();
     let kept = root.clone();
     let run = move || {
@@ -328,14 +343,18 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Result<
         let _ = tell.send(neue_store::start::begin_once(&kept, VERSION, &DONE).map_err(|why| why.to_string()));
         platform::wake();
     };
-    std::thread::Builder::new().name("the first start".into()).spawn(run).map_err(|why| why.to_string())?;
+    if let Err(why) = std::thread::Builder::new().name("the first start".into()).spawn(run) {
+        return Some(Err(why.to_string()));
+    }
     loop {
         match ended.try_recv() {
             Ok(began) => {
                 say(START, &format!("the first start: {}", began.as_ref().map_or("stopped", |_| "done")));
-                return began;
+                return (!gone).then_some(began);
             }
-            Err(mpsc::TryRecvError::Disconnected) => return Err("the first start ended without a word".to_string()),
+            Err(mpsc::TryRecvError::Disconnected) => {
+                return (!gone).then(|| Err("the first start ended without a word".to_string()));
+            }
             Err(mpsc::TryRecvError::Empty) => {}
         }
         app.poll_events(Some(IDLE), |event| {
@@ -347,7 +366,7 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, waited: &mut Waited) -> Result<
                 MainEvent::LostFocus => waited.focused = false,
                 MainEvent::Start => waited.in_sight = true,
                 MainEvent::Stop => waited.in_sight = false,
-                MainEvent::Destroy => waited.gone = true,
+                MainEvent::Destroy => gone = true,
                 _ => {}
             }
         });

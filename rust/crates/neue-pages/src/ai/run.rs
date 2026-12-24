@@ -23,6 +23,10 @@ pub struct Begin {
     pub connection: AiConnection,
     /// The settings as they stand now: how hard it thinks, what it may do, whether it may read the web.
     pub prefs: AiPrefs,
+    /// How strong it plays at the duel's table (`DuelPrefs.aiStrength`).
+    pub strength: String,
+    /// What is in view, by name: of its own notes, those about it are the first its instructions hold.
+    pub names: Vec<String>,
     /// What it is to do.
     pub work: Work,
     /// Every tool there is here; which are offered is the run's to work out.
@@ -126,6 +130,11 @@ pub trait Run {
 
     /// Whether the connection it runs on reads the queue at its next step; one that does not is sent it at the end.
     fn reads_queue(&self) -> bool;
+
+    /// A conversation as it was last kept, one on its way to the disk before the file; none where whoever runs keeps none.
+    fn stored(&self, _id: &str) -> Option<AiSession> {
+        None
+    }
 
     /// Whether a connection's model runs its own loop (a plan's command-line app), so that what the tools did is told by them and not by
     /// the run.

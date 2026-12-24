@@ -46,6 +46,13 @@ use neue_core::update::download;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
+/// Whether the port `authority` names is one, where it names any. An address is taken with one that does not read, and would be asked
+/// at its scheme's own port instead: a key sent to something else on that computer.
+fn port_reads(authority: &ureq::http::uri::Authority) -> bool {
+    let named = authority.as_str().rsplit(['@', ']']).next().and_then(|host| host.rsplit_once(':'));
+    named.is_none_or(|(_, port)| port.is_empty() || port.parse::<u16>().is_ok())
+}
+
 /// The only hosts anything may be asked of: YGOPRODeck's card database, its pictures and its tournament lists, and
 /// Yugipedia's lists. GitHub is asked for the preview's own releases and nothing else ([`releases`]).
 pub const HOSTS: [&str; 4] = ["db.ygoprodeck.com", "images.ygoprodeck.com", "ygoprodeck.com", "yugipedia.com"];

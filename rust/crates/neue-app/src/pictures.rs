@@ -15,11 +15,12 @@
 
 use neue_core::edition::NAME;
 use std::collections::{HashSet, VecDeque};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_host::kept::{keep, kept_as};
+use neue_pages::art_library::Library;
 use neue_pages::faces;
 use neue_profile::DataRoot;
 use skia_safe::Image;
@@ -51,6 +52,8 @@ struct Shared {
     pace: Mutex<Option<Instant>>,
     /// The preview's folder, where pictures are kept; none when it cannot be used, and then nothing is kept.
     root: Option<DataRoot>,
+    /// Where the originals are kept, once it is open.
+    library: OnceLock<Arc<Library>>,
 }
 
 /// The cards waiting, in the order they were drawn, and the ones being fetched now.
@@ -74,6 +77,7 @@ impl Pictures {
             ready: Condvar::new(),
             pace: Mutex::new(None),
             root,
+            library: OnceLock::new(),
         });
         for i in 0..WORKERS {
             let (shared, tell) = (Arc::clone(&shared), tell.clone());
@@ -101,6 +105,11 @@ impl neue_host::Pictures for Pictures {
         drop(queue);
         self.shared.ready.notify_all();
     }
+
+    fn originals(&mut self, library: Arc<Library>) {
+        // Opened once in a window's life.
+        let _ = self.shared.library.set(library);
+    }
 }
 
 /// A thread's life: the next card waiting, fetched, told, for as long as the program runs.
@@ -124,6 +133,13 @@ fn work(shared: &Shared, tell: &dyn Fn(PictureEvent)) {
 
 /// One card's picture: kept from before, else asked for in its turn and kept.
 fn fetch(shared: &Shared, passcode: i32, url: &str) -> PictureEvent {
+    if passcode < 0
+        && let Some(library) = shared.library.get()
+    {
+        let bytes = library.ensure(faces::whole(passcode), Some(url));
+        let image = bytes.and_then(|bytes| faces::decode(passcode, &bytes).ok());
+        return image.map_or(PictureEvent::Failed(passcode), |image| PictureEvent::Arrived(passcode, image));
+    }
     let kept = kept_as(url);
     if let (Some(root), Some((_, file))) = (&shared.root, &kept)
         && let Ok(bytes) = root.read(file)
