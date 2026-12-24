@@ -33,6 +33,7 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   | The address guard | `9ffc7484a` | Pair B's builder, trying the same code at `56e527f29` |
   | B635 to B640 | `176213211` to `8d4cd6a14` | Reviewer C |
   | B664, the remote's log | `3499b5ded` | Reviewer C |
+  | The World's mark | `68a4d43ee`, `3282cbdd4` | Reviewer C, by reading |
   | The log's scrubbing | `255b103b1`, `e858d328a` | Reviewer B |
   | B624 | `9548383fc`, `089f7a8c9`, `5d9e491d1` | Critic A |
   | B209, B210 | `61015de00` | On the lead's list |
@@ -44,7 +45,11 @@ The release's security and privacy (`docs/harness/briefs/rel-security.md`).
   | B665 | `5bbd0f53e`, `173a977bd` | Reviewer B, by reading |
   | hunt/ai's seven, with B422 to B425, B631, B632 and B645 | `c39844013`, `8743abd9f`, `bce1470d0`, `881d5130a`, `bc23615be`, `116cec60b`, `f3bcb937c`, `894218336`, `9f4ff9ec5`, `5790bf521`, `4003b803a`, `c66d1c014` | Critic A; the Rust halves reviewer B |
 
-- **On it and waiting**: `68a4d43ee` with `3282cbdd4`, for reviewer C's second reading. To be taken out if refused.
+- **A choice in the World's mark**: what the person's own conversation writes under `lib/effects/` is not marked. They asked for
+  those cards, and writing effects has to read rulings. Python in a World can write wherever the person's account can; it is off
+  until they allow it.
+- **For whoever merges `3282cbdd4`**: add `outside` to `xtask/src/stores.txt`, under `world/*/`, on the line of
+  `neue/world/Worlds.kt`, in the same merge; that file is on `review/c`, and its check refuses the name before then.
 - **Not on it**: hunt/duel's `3536b82b`, which needs B200 and B208 beside it, and B205 and B207, until that session says who
   passed them. B523 (`2b7d128fd`), which nobody has passed for this patch.
 - B636, B637, B639 and B640 have their Rust half with R6.7c's builder; B635 and B638 carry theirs.
