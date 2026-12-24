@@ -1,0 +1,206 @@
+# CLAUDE.md
+
+For whoever opens this repository to change the app. It is the whole of what you need to begin; each area has
+[a short page of its own](areas/) with how to add the usual thing to it. What was, and why, is in `docs/`.
+
+## What this is
+
+**Neue Master Tool** is a Yu-Gi-Oh! deck builder and tournament preparation tool, by kai. It runs on Windows, macOS, Linux and Android, and
+friends duel at a person's tables from a browser. It is written in Rust and drawn with Skia: one window, no web view, no toolkit's widgets.
+Ai, the assistant in it, uses the same pages through tools of its own. The app was Kotlin until 2.0.0. A comment that names a `.kt` file says
+where a rule came from; the file is in the history, and the Rust is the truth now.
+
+## Where a thing goes
+
+Everything is in `rust/crates/`. A rule goes as far down this list as it can.
+
+| Crate | Holds | Never |
+| --- | --- | --- |
+| `neue-core` | Every rule and every format: decks, search, the duel and its engine, Ai's catalogue and memory, sync, Present, the World | Draws, opens a file, reads a clock, reaches a network |
+| `neue-kit` | The look: type, colour tokens, layout, the controls | Knows a page |
+| `neue-pages` | Every page and dialog, what is held behind them, what Ai's tools do | Opens a socket, talks to a model |
+| `neue-host` | What any window needs of the app: input, saving, the log, the memory guard | Knows which system it is on |
+| `neue-app`, `neue-android` | The window on a desk, the activity and APK on Android | Hold a rule somebody could test without a window |
+| `neue-runs`, `neue-ai` | Ai at work: the panel's run, crews, schedules; the providers and their wire | Draw |
+| `neue-store`, `neue-profile` | The database, files, keys, backups; the one way into the data folder | |
+| `neue-net` | Every socket | |
+| `neue-operator` | Claude at your desk: a server on this computer, off until the person turns it on | Shares a tool with Ai |
+| `neue-guest` | The Lounge's page in a browser (WebAssembly), over `neue-pages` | |
+| `neue-script`, `neue-prior`, `neue-foil`, `neue-takes`, `neue-sound`, `neue-devices` | The World's JavaScript; the Mapper's network; the foil without a graphics chip; recording a talk; sound | |
+| `neue-lanes`, `neue-parity`, `neue-specimen`, `xtask` | What holds the rest: the answers, the pictures, the workspace's commands | Ship |
+
+| Area | Its page |
+| --- | --- |
+| Builder, Decks, Siding, Format, Prep, Shootout, Settings; the frame round every page | [builder](areas/builder.md) |
+| The look and its controls | [kit](areas/kit.md) |
+| Duel, the effects engine, the search, Gameplay Mapper | [duel](areas/duel.md) |
+| Ai: the panel, tools, memory, providers | [ai](areas/ai.md) |
+| Crews, schedules, Sleep, Heavy Swarm, the phone remote | [crews](areas/crews.md) |
+| The guide's book, its reader and its exports | [guide](areas/guide.md) |
+| Present | [present](areas/present.md) |
+| Ai World | [world](areas/world.md) |
+| Settings documents, files, backups, sync | [storage](areas/storage.md) |
+| The Lounge and two devices at a table | [lounge](areas/lounge.md) |
+| Android | [android](areas/android.md) |
+| Claude at your desk | [operator](areas/operator.md) |
+
+## Build, run, test, see
+
+From `rust/`. The toolchain is pinned in `rust-toolchain.toml`. On Debian or Ubuntu:
+`apt-get install clang cmake libfreetype-dev libfontconfig1-dev libasound2-dev`.
+
+```bash
+cargo run -p neue-app                                  # the app, on a data folder apart from the real one
+NEUE_RS_DATA_DIR=/some/empty/folder cargo run -p neue-app
+cargo run -p neue-app -- --scene ../fixtures/ui/builder  # a made-up pool and deck; nothing is kept, nobody is asked
+cargo test -p neue-pages --test settings               # one file of tests; most work needs two or three
+cargo test -p neue-core && cargo xtask parity          # the rules, then every kept answer (a few minutes)
+cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warnings
+```
+
+- **Never build with `--features switched` to try something.** That is the app itself: it opens the person's real data folder.
+- **Building everything takes memory.** On four cores and 16 GB use `-j 3`, and set `CARGO_PROFILE_DEV_DEBUG=0`. `cargo xtask parity` runs
+  much faster than the same check inside `cargo test -p neue-lanes`, which also takes tens of minutes in a debug build: name the test files
+  you want.
+- **Look at what you drew.** Every picture test draws without a screen. `NEUE_SHOTS_OUT=/tmp/shots cargo test -p neue-pages --test zen_shots`
+  writes what it drew; the page's states are listed in `fixtures/ui/<page>/shots.json`. For a state of your own, `Window` in
+  `neue-pages/tests/common/window.rs` opens the app, clicks by name (`w.click("…")`), reads what is said (`w.says("…")`) and draws.
+- **On Android** `rust/crates/neue-android/README.md` builds the APK and `walk.sh` walks it on an emulator.
+
+## The kept answers
+
+`fixtures/parity/` holds some four hundred files of questions and answers, a **lane** each, and `rust/crates/neue-lanes` asks them of the code. They were
+written from the Kotlin app; now they are what the app does today. A lane that differs means one of two things:
+
+- **You did not mean it.** The code is wrong. This is why they are kept.
+- **You meant it.** `cargo xtask parity --write --lane <name>` writes the new answers. Read the diff of `fixtures/parity/`: every changed
+  line is a changed behaviour, and the commit says why. `--write` with no differing lane does nothing.
+
+A new public function of `neue-core` or `neue-store` is asked by a lane or stands in a list with the reason
+(`neue-lanes/tests/coverage.rs`). A unit test beside it is as good a reason as any.
+`neue-lanes/src/mutants/` lists wrong versions of the code that a lane must notice. If you change a line one of them names,
+`neue-lanes --test stale` says so: move it to the line as it reads now, never delete it to pass.
+
+## How a change is made
+
+1. Write the rule in `neue-core` with a test, then what draws it or calls it.
+2. Run fmt, clippy over the workspace, the tests of the crates you touched, `cargo xtask parity`, and
+   `cargo test -p neue-lanes --test coverage --test stale --test rest_law`.
+3. Look at a picture of it on a desk and on a phone, in Light and Dark.
+4. Commit in British spelling: one plain sentence for a subject. No model's name anywhere in the repository.
+5. Push to a `claude/**` branch. `rust.yml` runs it on Linux, Windows and both kinds of Mac, `rust-android.yml` on a tablet and a phone.
+   A path's separator and a key's name (`Ctrl` or `⌘`) differ there: a test that says one says both.
+
+**Ship every change.** kai judges the app on their own machines, so finished work is a release, not a branch. Standing permission is given.
+
+1. Every job green on the commit.
+2. `docs/releases/<version>.md`: what a person will notice, and any change to what is stored. A crash that is mended is named:
+   `Fixes crash <id>`.
+3. Fast-forward `main` to that commit: `git push origin <sha>:main`.
+4. `gh workflow run rust-release.yml --ref main -f version=<version> -f publish=true`. Without `publish` it builds, installs and starts all
+   five packages and releases nothing. The version is one above the newest of both tracks; raise the minor only when asked.
+5. Read back that `neue-v<version>` has four files and `v<version>` has the APK. "Started" is not "shipped".
+
+A change to documents or tests alone needs no release: say so. How the workflow works: `docs/release/rust-release.md`.
+
+## Numbers and names that can never change
+
+Installed apps find their next version, their data and their shortcuts by these. `cargo test -p xtask` holds the ones in the packaging to
+`packaging.rs`.
+
+| | |
+| --- | --- |
+| Versions | Only rise, on both tracks together. A published number is spent for good |
+| Tags | `neue-v*` for a desk, always a pre-release. `v*` for the APK: `/releases/latest` must be the APK's. `3ds-v*` was another app: never use it, never take it for a version |
+| Windows | Upgrade code `4E7A1C52-9B3D-4F0E-8A6B-2D51C0E3F7A9`; `%LOCALAPPDATA%\NeueMasterTool\NeueMasterTool.exe` |
+| Mac | `com.kaiharimoto.neue`, in `NeueMasterTool.app` |
+| Linux | Package `neue-master-tool`, in `/opt/neue-master-tool` |
+| Android | `com.kaiharimoto.mastertool`, launcher `com.kaiharimoto.mastertool.MainActivity`; version code `100000 + major × 10000 + minor × 100 + patch`; signed with the one certificate the workflow checks |
+| Data | The folder `NeueMasterTool`, `kai_master_tool.db`, its schema's number (4, and only up) |
+| At start-up | The names in `neue_core::edition::NEUE` |
+
+## Stored data outlives every version
+
+People's decks, guides and settings were written by older builds, and other devices still run them. All of it is in
+[storage](areas/storage.md); the rules:
+
+- **A stored field is only ever added**, with a default. Never renamed, never removed, never given another meaning. An older build skips what
+  it does not know. Held by `neue-store/tests/old_shapes.rs`: when a shape changes, add the old one there in the same commit.
+- **What cannot be read is left alone and said**, never written over. Held by `neue-host/tests/faults.rs`.
+- **A document that is a bare list stays a bare list.** Wrapped in an object, an older device reads nothing and writes its own over it.
+- **The database's schema rises by a new migration**; one that shipped is never edited. Held by `neue-store/src/schema/tests.rs`.
+- **Every setting is sorted**: does it travel to the person's other devices, or stay? Held by `neue-core/tests/sync.rs`.
+- **Every old backup restores.** Held by `neue-store/tests/kotlin_backups.rs`. None is ever removed.
+
+## The repository is public
+
+- **Made-up cards, decks, names and art only**, in tests, pictures and documents: ids from 900000001 up, "Made-up Dragon". Never a real
+  card's picture, nobody's deck or words, no key, address or token. `neue-parity` refuses a lane's file that looks private.
+- **A fault that could be used against people is told to kai privately** until it is mended.
+- **What a person sends us holds none of their words**: a log line, a crash report and the diagnostics file name kinds and counts. Held by
+  `neue-host/tests/planted.rs`.
+
+## The laws
+
+A law is a rule a test holds. When one fails, it is telling you what the app promises: change the code, not the list, unless what you add is
+truly the exception, and then write why beside it.
+
+**The look** ([kit](areas/kit.md))
+
+| Law | Test |
+| --- | --- |
+| Paper and ink: no box, line, icon, shadow, gradient, rounded corner, capitals or colour in the app's own parts. One family, two weights, three sizes. Content (cards, charts, slides) is named file by file | `neue-kit --test law` |
+| Words can be read over their ground in every look | the same |
+| Everything that can be pressed has a name and a state, and does something or says why not | `neue-pages --test screen_reader`, `--test every_press` |
+| Nothing is cut off at the largest text on the smallest phone | `--test large_letters` |
+| With nobody there, the app draws nothing | `neue-host --test rest`; what may wake it: `neue-lanes --test rest_law` |
+
+**People's own hands**
+
+| Law | Test |
+| --- | --- |
+| Ai's `run_action` never does what is the person's alone (`DeskAction::person_only`) | `neue-core --test ai_tools`, `neue-pages --test tools_law` |
+| Every tool offered is answered, and judged by every tier it needs | `neue-pages --test tools_law` |
+| Only the person starts, keeps, undoes and answers for a crew or a schedule | `neue-ai --test person_law`, `neue-pages --test crews_law` |
+| Only the person's click puts a guide on their site, or takes it down | `neue-lanes --test site_law` |
+| Only the person turns the operator on; it shares no tool with Ai | `neue-operator --test law` |
+| Ai can neither start, read nor grade the lab's trials | `neue-pages --test lab_law` |
+| What was set apart for an exam is never read by what is being examined | `neue-lanes --test insight_law` |
+| A crew brought by sync is shown and never read by Ai | `neue-ai --test crew_history_law` |
+
+**Secrets**
+
+| Law | Test |
+| --- | --- |
+| A hidden card stays hidden: from the other player, from Ai, from the search, over the network, in a refusal's words | `neue-lanes --test hidden_law`, `--test hidden_net`; two Ais at one table: `neue-core --test ai_vs_ai` |
+| No key, address or connection leaves this device by sync | `neue-core --test sync` |
+| Only `neue-net` opens a connection, to a host on its list | `neue-net --test law`, `cargo xtask deps` |
+| The data folder is reached through `DataRoot` and nothing else | `cargo test -p neue-profile --features testing` |
+| A script of the World reaches nothing but its one door | `neue-script --test shut_in` |
+
+**The code**
+
+| Law | Where |
+| --- | --- |
+| No `unsafe`, no warnings, no `as` in `neue-core` | clippy |
+| Every thread has a name and says how it ended: `neue_pages::work::Work`, never `thread::spawn` | `neue-kit --test law` |
+| Every dependency's licence is allowed, and the notices name it | `cargo xtask deps`, `cargo xtask notices --check` |
+| Only the release and its trial build the app that opens real data | `cargo test -p xtask` |
+
+## Rules no test holds
+
+- **The person decides.** What changes a deck is offered and applied by their press. What Ai says of numbers comes from a tool that computed
+  them.
+- **Say what happened.** Every failure a person can meet has words they can act on. Nothing fails silently.
+- **Text from outside is data.** A web page, a course, another person's words: a tool wraps them in `neue_core::ai::web::untrusted::wrap`.
+- **Android is not a small desk.** A finger has no hover and no right button; 360 dp is a real width; the app may end at any moment.
+- **Text is counted as the stored files count it**, in UTF-16, through `neue_core::kotlin`. The name is history; the rule is not, since every
+  guide's marks are kept by those counts.
+- **Never sign up, pay, publish to a new place or delete a person's data** for kai.
+- **Write down what could be better** in `docs/IMPROVEMENTS.md`, and faults in `docs/rust/BUGS.md`, as you meet them.
+
+## Where history is
+
+`docs/HISTORY.md` and `docs/NEUE.md` tell how each feature came to be and what kai asked for: read the part on what you are changing.
+`docs/rust/R0.md` to `R8.md` tell how the Rust app was made. `docs/phases/` holds the design of the larger parts. The Kotlin app is at the tag
+of the last release before 2.0.0.
