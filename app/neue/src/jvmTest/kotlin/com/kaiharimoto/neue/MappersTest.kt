@@ -286,6 +286,29 @@ class MappersTest {
         assertEquals(listOf("Negates", "Two"), opened(effects).presets.presets.map { it.name })
     }
 
+    /** B439: what a sync brings while a run goes on is put together with what the run made, never written over. */
+    @Test
+    fun whatASyncBringsDuringARunIsKeptWithWhatTheRunMade() = runBlocking {
+        val effects = dir()
+        val m = opened(effects)
+        assertNotNull(withContext(Dispatchers.Main) { m.startStarters(deck, kit) }).join()
+        val f = File(effects, MapperPaths.library("pond", true))
+        val mine = assertNotNull(BoardLibrary.decode(f.readText()))
+        assertEquals(mine, withContext(Dispatchers.Main) { m.sides.getValue(true).library }, "what is held is what the file says")
+        val theirs = mine.copy(boards = mine.boards + mine.boards.first().copy(key = "zz-their-board"))
+        val job = withContext(Dispatchers.Main) {
+            val run = m.startHands(deck, kit, 40, 3L, true)
+            f.writeText(theirs.encode())
+            m.reload()
+            run
+        }
+        assertNotNull(job).join()
+        val kept = assertNotNull(BoardLibrary.decode(f.readText()))
+        assertTrue("zz-their-board" in kept.byKey, "the other device's board")
+        assertTrue(mine.boards.all { it.key in kept.byKey } && kept.boards.size > theirs.boards.size, "ours, and what the run found")
+        withContext(Dispatchers.Main) { assertTrue("zz-their-board" in m.sides.getValue(true).library.byKey, "on the page too") }
+    }
+
     @Test
     fun aLinePlayedAgainOpensOnTheDuelPageAndADeletedDecksFolderGoes() = runBlocking {
         val effects = dir()

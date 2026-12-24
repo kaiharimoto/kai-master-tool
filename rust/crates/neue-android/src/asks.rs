@@ -363,13 +363,7 @@ impl Asks {
                 if matches!(self.whose, Whose::Remote) =>
             {
                 self.whose.taken(host.app.folder.as_ref());
-                let how = match ended {
-                    outcome::CANCELLED => remote::Ended::PutAway,
-                    outcome::NO_CAMERA => remote::Ended::NoCamera,
-                    _ => remote::Ended::NotFound,
-                };
-                say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
-                remote::ended(&mut host.app, how);
+                no_code(host, from, ended);
             }
             Answer::Codes { ask: from, texts } => self.codes(app, host, from, &texts),
             Answer::Picked { ask: from, name, bytes } => {
@@ -434,6 +428,17 @@ impl Asks {
 fn remote_codes(host: &mut Host, from: i32, texts: &[String]) {
     say(ASK, &format!("codes: {} read from the {} for the remote", texts.len(), source(from)));
     neue_pages::remote::code_read(&mut host.app, texts);
+}
+
+/// A scan for the remote that read no code, and why.
+fn no_code(host: &mut Host, from: i32, ended: i32) {
+    let how = match ended {
+        outcome::CANCELLED => remote::Ended::PutAway,
+        outcome::NO_CAMERA => remote::Ended::NoCamera,
+        _ => remote::Ended::NotFound,
+    };
+    say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
+    remote::ended(&mut host.app, how);
 }
 
 /// How a video's sharing ended: Android's own sheet shows that it did, and that it did not is said.

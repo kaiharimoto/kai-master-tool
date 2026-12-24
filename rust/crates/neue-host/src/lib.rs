@@ -1114,8 +1114,12 @@ impl Host {
     }
 
     /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
-    /// World's editor and desktop with it, and a take under way is kept.
+    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. Kotlin's
+    /// desktop loses a deck changed within Auto save's second and a half of the close.
     pub fn closing(&mut self) {
+        if self.app.builder.prefs.auto_save {
+            self.save();
+        }
         world::keep(&mut self.app);
         present::holder::closing(&mut self.app);
         self.keep_settings();
@@ -1124,6 +1128,9 @@ impl Host {
     /// The app out of sight on a phone (`MainActivity.onStop`), which may end it there and not say so: what is owed is written,
     /// and a take being recorded is kept as it stands. A video being made goes on for as long as the phone lets it.
     pub fn out_of_sight(&mut self) {
+        if self.app.builder.prefs.auto_save {
+            self.save();
+        }
         world::keep(&mut self.app);
         present::holder::out_of_sight(&mut self.app);
         self.keep_settings();

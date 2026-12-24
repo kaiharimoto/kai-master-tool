@@ -42,11 +42,6 @@ object MacChrome {
         runCatching { desktop.setPreferencesHandler { h.runFromMenu(DeskAction.GO_SETTINGS) } }
         runCatching {
             desktop.setQuitHandler { _, response ->
-                h.neue.flush()
-                h.flushDuel()
-                h.flushWorld()
-                h.flushPresent()
-                h.flushSeminar()
                 response.cancelQuit()
                 quit()
             }

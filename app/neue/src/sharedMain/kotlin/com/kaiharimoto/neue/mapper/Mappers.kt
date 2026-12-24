@@ -306,11 +306,13 @@ class Mappers(private val effectsDir: File) {
         }
         val keys = boards.take(StressRun.MOST_BOARDS)
         val rows = sides[first]?.starters?.rows.orEmpty().sortedWith(compareByDescending<StarterTable.Row> { it.ends.size }.thenByDescending { it.odds }.thenBy { it.cards.joinToString(",") })
+        // What it begins from, taken here: another deck may be on the page by the time it runs.
+        val from = sides[first] ?: MapperSide()
         return launchRun(Running(Kind.STRESS, id, first, keys.size + rows.size)) { posted ->
-            val lib = (sides[first] ?: MapperSide()).library
+            val lib = from.library
             val t0 = System.nanoTime()
-            val (next, report) = StressRun.run(lib, rows, deck, set, kit, keys, budget, seed = sides[first]?.starters?.seed ?: 1L, stop = { stopping }) { done, all -> posted(done, all, t0) }
-            write(id, first, library = next)
+            val (next, report) = StressRun.run(lib, rows, deck, set, kit, keys, budget, seed = from.starters?.seed ?: 1L, stop = { stopping }) { done, all -> posted(done, all, t0) }
+            write(id, first, from.library, library = next)
             withContext(Dispatchers.Main) { stressed = stressed + ((set.key to first) to report) }
             "Stress tested ${report.tested} boards (${report.settled} settled) and ${report.hands.size} starters: ${GoldfishWords.count(report.moves.toInt())} engine moves." +
                 if (report.stopped) " Stopped before the end; what was tested is kept." else ""
@@ -681,9 +683,11 @@ class Mappers(private val effectsDir: File) {
         val id = deck.id!!
         val total = StarterTable.starters(deck.main.map(kit::canonical), kit, pairs).size
         val seed = seed
+        // What it begins from, taken here: another deck may be on the page by the time it runs.
+        val from = sides[first] ?: MapperSide()
         return launchRun(Running(Kind.STARTERS, id, first, total)) { posted ->
             val scripts = Mapper.scripts(deck, kit)
-            val before = (sides[first] ?: MapperSide()).adopted(deck.also, deck.fingerprint).library.rebased(deck.fingerprint, scripts)
+            val before = from.adopted(deck.also, deck.fingerprint).library.rebased(deck.fingerprint, scripts)
             val (prior, how) = runCatching { priors(deck, kit) }.getOrElse { MovePrior.NONE to null }
             val t0 = System.nanoTime()
             val r = StarterTable.runOn(
@@ -696,7 +700,7 @@ class Mappers(private val effectsDir: File) {
                 deckId = id, deck = deck.fingerprint, library = scripts, first = first, seed = seed, budget = MapSearch.DEFAULT_BUDGET,
                 pairs = pairs, rows = r.rows, moves = r.rows.sumOf { it.moves.toLong() }, ms = ms, at = now, stopped = r.rows.size < total,
             )
-            write(id, first, library = r.library, starters = table)
+            write(id, first, from.library, library = r.library, starters = table)
             val words = "Mapped ${r.rows.size} of $total starters: ${GoldfishWords.count(r.library.boards.size)} boards in the library." +
                 (if (table.stopped) " Stopped before the end; what was mapped is kept." else "") + how?.let { " $it" }.orEmpty()
             words
@@ -720,13 +724,15 @@ class Mappers(private val effectsDir: File) {
         val id = deck.id!!
         val setup = MapperSetup(deck, first, hands.coerceIn(1, Mapper.MOST_HANDS), seed, budget)
         val plan = Mapper.Plan(setup, kit)
+        // What it begins from, taken here: another deck may be on the page by the time it runs.
+        val from = sides[first] ?: MapperSide()
         return launchRun(Running(Kind.HANDS, id, first, plan.deals.size)) { posted ->
             // Made on the deck as it is under its earlier print: kept, not staled, by the upgrade to print 2.
-            val before = (sides[first] ?: MapperSide()).adopted(deck.also, deck.fingerprint).library
+            val before = from.adopted(deck.also, deck.fingerprint).library
             val (prior, how) = runCatching { priors(deck, kit) }.getOrElse { MovePrior.NONE to null }
             val t0 = System.nanoTime()
             val (run, lib) = Mapper.run(setup.copy(prior = prior), kit, before, stop = { stopping }, progress = { p -> posted(p.done, p.total, t0) }, now = now)
-            write(id, first, library = lib, run = run)
+            write(id, first, from.library, library = lib, run = run)
             MapperReport.run(run) + how?.let { " $it" }.orEmpty()
         }
     }
@@ -736,14 +742,15 @@ class Mappers(private val effectsDir: File) {
         val id = deck.id ?: run { said = "Save the deck first."; return null }
         if (running != null || id != deckId || !loaded) return null
         sides[first]?.unreadable?.takeIf { it.isNotEmpty() }?.let { said = "${it.joinToString()} could not be read; nothing is written over it."; return null }
-        val lib = (sides[first] ?: MapperSide()).adopted(deck.also, deck.fingerprint).library
+        val from = sides[first] ?: MapperSide()
+        val lib = from.adopted(deck.also, deck.fingerprint).library
         if (lib.boards.isEmpty()) return null
         return launchRun(Running(Kind.CHECK, id, first, lib.boards.size)) { _ ->
             val scripts = Mapper.scripts(deck, kit)
             val main = deck.main.map(kit::canonical)
             val extra = deck.extra.map(kit::canonical)
             val next = lib.rebased(deck.fingerprint, scripts).revalidated(main, extra, kit)
-            write(id, first, library = next)
+            write(id, first, from.library, library = next)
             val live = next.boards.count { !it.stale }
             "Played every line again: ${GoldfishWords.count(live)} of ${GoldfishWords.count(next.boards.size)} boards still land on the deck as it is."
         }
@@ -797,22 +804,38 @@ class Mappers(private val effectsDir: File) {
     fun storedStarters(id: String, first: Boolean): StarterRun? =
         File(effectsDir, MapperPaths.starters(id, first)).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }?.let(StarterRun::decode)
 
-    /** [library], [run] and [starters] of [id] going [first] written, then put on screen if [id] is still the deck loaded. */
-    private suspend fun write(id: String, first: Boolean, library: BoardLibrary? = null, run: MapperRun? = null, starters: StarterRun? = null) {
-        work.withLock {
-            withContext(Dispatchers.IO) {
-                library?.let { atomic(File(effectsDir, MapperPaths.library(id, first)), it.encode()) }
-                run?.let { atomic(File(effectsDir, MapperPaths.run(id, first)), it.encode()) }
-                starters?.let { atomic(File(effectsDir, MapperPaths.starters(id, first)), it.encode()) }
+    /**
+     * [library], [run] and [starters] of [id] going [first] written, then put on screen if [id] is still the deck loaded.
+     * [before] is the library the run began from: a file that says something else by now was brought by a sync meanwhile, and
+     * is put together with what the run made (B439). What could not be written is on screen all the same, and thrown.
+     */
+    private suspend fun write(id: String, first: Boolean, before: BoardLibrary, library: BoardLibrary, run: MapperRun? = null, starters: StarterRun? = null) {
+        var whole = library
+        val failed = try {
+            work.withLock {
+                withContext(Dispatchers.IO) {
+                    val rel = MapperPaths.library(id, first)
+                    val there = FileToChange.read(File(effectsDir, rel), "effects/$rel", BoardLibrary::decode)
+                    if (there != null && there != before) whole = library.merged(there)
+                    atomic(File(effectsDir, rel), whole.encode())
+                    run?.let { atomic(File(effectsDir, MapperPaths.run(id, first)), it.encode()) }
+                    starters?.let { atomic(File(effectsDir, MapperPaths.starters(id, first)), it.encode()) }
+                }
             }
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
         }
         withContext(Dispatchers.Main) {
             if (deckId == id) {
                 val old = sides[first] ?: MapperSide()
-                sides = sides + (first to old.copy(library = library ?: old.library, run = run ?: old.run, starters = starters ?: old.starters))
+                sides = sides + (first to old.copy(library = whole, run = run ?: old.run, starters = starters ?: old.starters))
             }
             revision++
         }
+        failed?.let { throw it }
     }
 
     /** The query on screen saved as a preset named [name] (a new one, or the one of that name replaced), and chosen. */
