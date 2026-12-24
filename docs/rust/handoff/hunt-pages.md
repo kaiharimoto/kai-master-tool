@@ -44,7 +44,7 @@
   `tools_pins`. The lead is told.
 - **Typing in tests** is `Hands::typed`, a key first and then its letter. `Input::Typed` by itself is left where a test means just that:
   words handed over at once, a letter that is nobody's, and `naming`, which the lead is mending.
-- **Passed by critic A**: B699 and B332. B333 (Kotlin) is with r72a-decks' session.
+- **Passed**: B699 and B332 (critic A), B333 (r72a-decks' session). Its Undo, mended in both since, waits for them.
 - **Next**: the lead's next base; then each test file twenty times under load again (five rounds of the last such run found nothing
   more); then a last pass.
 - **Seen once**: `world_page`'s `the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out` failed at its last line with Gradle running
