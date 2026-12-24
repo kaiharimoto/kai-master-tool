@@ -20,6 +20,7 @@ use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
 use neue_core::kotlin;
 use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
+use neue_pages::ai::crews;
 use neue_pages::library::{civil, fixed};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, Note};
@@ -104,6 +105,12 @@ pub fn blockers(app: &App) -> Vec<String> {
     let mut out = Vec::new();
     if app.held::<Duels>().is_some_and(|duels| duels.networked() && duels.can_leave()) {
         out.push("a duel over the network");
+    }
+    if crews::at_work(app) {
+        out.push("a crew");
+    }
+    if crews::campaign_at_work(app) {
+        out.push("a campaign");
     }
     if backups::working(app).is_some() {
         out.push("a backup");

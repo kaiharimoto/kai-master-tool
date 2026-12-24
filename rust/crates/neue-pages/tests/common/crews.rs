@@ -32,6 +32,8 @@ pub struct Kept {
     pub schedules: Vec<Standing>,
     pub models: Vec<String>,
     pub last: String,
+    pub unit: bool,
+    pub working: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -80,7 +82,7 @@ impl Engine for Acts {
     }
 
     fn working(&self) -> Vec<String> {
-        Vec::new()
+        self.at(|kept| kept.working.clone())
     }
 
     fn tray(&self) -> Vec<Row> {
@@ -172,6 +174,10 @@ impl Engine for Acts {
 impl Campaigns for Acts {
     fn last_unit(&self) -> String {
         self.at(|kept| kept.last.clone())
+    }
+
+    fn at_work(&self) -> bool {
+        self.at(|kept| kept.unit)
     }
 
     fn awake_why(&self) -> Option<String> {

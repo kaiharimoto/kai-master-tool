@@ -191,6 +191,8 @@ pub trait Sleeps: Send + Sync {
 pub trait Campaigns: Send + Sync {
     /// At once: `lastUnit`: what the last unit started by hand came to.
     fn last_unit(&self) -> String;
+    /// At once: whether a unit of it is at work.
+    fn at_work(&self) -> bool;
     /// At once: `awakeWhy`: why this computer could not be held awake.
     fn awake_why(&self) -> Option<String>;
     /// `studyLine(deck, "")`: one unit on the deck, started by the person.
@@ -306,6 +308,16 @@ impl Held for Crews {
             doing: Vec::new(),
         }
     }
+}
+
+/// Whether a crew has a task at work, which starting the app again would cut short.
+pub fn at_work(app: &App) -> bool {
+    engine(app).is_some_and(|engine| !engine.working().is_empty())
+}
+
+/// Whether a unit of Heavy Swarm is at work.
+pub fn campaign_at_work(app: &App) -> bool {
+    swarm(app).is_some_and(|swarm| swarm.at_work())
 }
 
 /// How often an engine has said that something is another, as of the last tick: what is read of its files is read again when
