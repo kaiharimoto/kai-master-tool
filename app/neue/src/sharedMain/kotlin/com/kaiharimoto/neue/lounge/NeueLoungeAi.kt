@@ -19,7 +19,6 @@ import com.kaiharimoto.mastertool.core.duel.match.MatchRules
 import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.AiLearn
-import com.kaiharimoto.neue.ai.UnreadableFile
 import com.kaiharimoto.neue.ai.closeBackend
 import com.kaiharimoto.neue.ai.guideForPrompt
 import com.kaiharimoto.neue.ai.newBackend
@@ -29,6 +28,7 @@ import com.kaiharimoto.neue.ai.windowOf
 import com.kaiharimoto.neue.duel.DuelMatches
 import com.kaiharimoto.neue.duel.tableGuide
 import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File

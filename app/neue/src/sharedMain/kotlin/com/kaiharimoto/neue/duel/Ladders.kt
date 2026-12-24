@@ -14,8 +14,8 @@ import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderMatch
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderReading
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderRoster
 import com.kaiharimoto.mastertool.core.duel.search.ladder.LadderRun
-import com.kaiharimoto.neue.ai.UnreadableFile
 import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

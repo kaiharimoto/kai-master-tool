@@ -41,8 +41,8 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.world.WorldEvent
-import com.kaiharimoto.neue.ai.UnreadableFile
 import com.kaiharimoto.neue.platform.FileToChange
+import com.kaiharimoto.neue.platform.UnreadableFile
 import com.kaiharimoto.neue.world.WorldMount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
