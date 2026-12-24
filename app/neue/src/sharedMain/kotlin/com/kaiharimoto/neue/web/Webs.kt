@@ -250,6 +250,9 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
     /** Every plan written this session, by deck: newer than any copy read before it was written. */
     private val written = androidx.compose.runtime.mutableStateMapOf<String, DeckSiding>()
 
+    /** Deck [id]'s plans, where they were written or came this session. */
+    fun plansOf(id: String): DeckSiding? = written[id]
+
     /** [stored] put in the library from elsewhere, by sync or from a backup: its plan is the one there is now (B330). */
     fun came(stored: StoredDeck) {
         written[stored.entry.id] = SidingCodec.read(stored.extended)

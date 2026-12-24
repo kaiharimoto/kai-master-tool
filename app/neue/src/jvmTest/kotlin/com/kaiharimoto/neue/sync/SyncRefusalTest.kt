@@ -19,6 +19,7 @@ import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +29,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -75,14 +77,25 @@ class SyncRefusalTest {
         suspend fun sync() { state = SyncEngine(store, this, "newer", "newer", { now++ }).run(state).first }
     }
 
+    /** The library's own threads, a person's hand let in before the work that is [left] works away. */
+    private class Interrupted : CoroutineDispatcher() {
+        @Volatile var left = -1
+        var first: () -> Unit = {}
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            val now = left == 0
+            if (left >= 0) left--
+            Dispatchers.IO.dispatch(context, if (now) Runnable { first(); block.run() } else block)
+        }
+    }
+
     private inner class Here(val h: NeueHolders, val store: Store) {
         private val seen = SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { now++ }
         var state = SyncState("here")
         suspend fun sync() { state = SyncEngine(store, NeueSyncLocal(h, seen), "here", "here", { now++ }).run(state).first }
     }
 
-    private suspend fun holders(): NeueHolders {
-        val h = TestHolders.make(scope)
+    private suspend fun holders(library: CoroutineDispatcher = Dispatchers.IO): NeueHolders {
+        val h = TestHolders.make(scope, library = library)
         h.prep.load()
         withTimeout(10_000) { while (!h.webs.loaded || !h.prep.loaded) delay(10) }
         return h
@@ -266,6 +279,38 @@ class SyncRefusalTest {
         assertTrue(names.size == 2 && names.any { "Fox, edited" in it } && names.any { "Theirs" in it }, "both are kept: $names")
         assertTrue("Both are kept" in h.neue.note?.message.orEmpty(), "and the person is told")
     }
+
+    /** B330: the open deck edited while what came is being written stays as the person has it, and what came is kept beside it. */
+    private fun editedAsItIsWritten(andSaved: Boolean) = runBlocking {
+        val store = Store()
+        val library = Interrupted()
+        val here = Here(holders(library), store)
+        val newer = Newer(store)
+        val h = here.h
+        open(here, newer, SyncedDeck("Theirs", listOf(900000002), emptyList(), emptyList()))
+        library.first = {
+            runBlocking {
+                withContext(window) { h.builder.rename("Fox, edited") }
+                if (andSaved) saved(h)
+            }
+        }
+        // The deck is read, and then written.
+        store.onRead = { name -> name.startsWith("blobs/").also { if (it) library.left = 1 } }
+        here.sync()
+        assertEquals(-1, library.left, "it was edited")
+        assertEquals("Fox, edited", h.builder.deckName)
+        assertTrue("Both are kept" in h.neue.note?.message.orEmpty(), "and the person is told")
+        saved(h)
+        repeat(3) { here.sync(); newer.sync() }
+        val names = h.deps.deckRepository.all().map { it.entry.name }
+        assertTrue(names.size == 2 && names.any { "Fox, edited" in it } && names.any { "Theirs" in it }, "both are kept: $names")
+    }
+
+    @Test
+    fun aDeckEditedWhileWhatCameIsWrittenStays() = editedAsItIsWritten(andSaved = false)
+
+    @Test
+    fun aDeckEditedAndSavedWhileWhatCameIsWrittenStays() = editedAsItIsWritten(andSaved = true)
 
     /** B330: a plan written here before is not the one there is once another device's has come. */
     @Test
