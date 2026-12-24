@@ -619,6 +619,9 @@ internal object ParityOperator {
         val trees = nows + listOf("""{"a.b":1,"a":{"b":2,"c":{},"d":[{"e":1}]},"n":null,"t":true}""", """{"a":{"b":3},"a.b":2.0}""")
         for (a in trees) for (b in trees) c.ask("changed", { put("before", a); put("after", b) }, list(ClaudeSettings.changes(obj(a), obj(b), 9).map { list(it.at, it.path, it.before, it.after) }, DecisionLog.leaves(obj(a)), listOf("a.b", "a", "a.c", "a.d.0", "ai.effort", "", "n").map { DecisionLog.at(obj(a), it) }))
         listOf(null, "1", "1.0", "\"1\"", " 1", "1e0", "NaN", "x", "true").let { vs -> for (a in vs) for (b in vs) c.ask("same", { put("a", a); put("b", b) }, JsonPrimitive(DecisionLaw.sameValue(a, b))) }
+        // What the law says of a record that is there and does not read, and which words are such a record.
+        for (t in docs + whole.aSettings.orEmpty() + listOf("", " ", "null", "[]", "{broken")) c.ask("known", { put("text", t) }, ClaudeSettings.known(t)?.size?.let { JsonPrimitive(it) } ?: JsonNull)
+        for (s in listOf("ai/proposals/d1.json", "operator/settings.json\n- a row", " ", "x".repeat(700))) c.ask("unread", { put("source", s); put("doing", "deleting the deck") }, JsonPrimitive(DecisionLaw.unread(s, "deleting the deck").said))
         c.ask("fixed", {}, list(DecisionLog.PROPOSAL, DecisionLog.SWARM, DecisionLog.CREW, DecisionLog.SETTING, DecisionLaw.WINDOW_MS, ClaudeSettings.FILE))
         return lane("operator-decisions", "operator: DecisionLog, DecisionLaw, ClaudeSettings", c)
     }

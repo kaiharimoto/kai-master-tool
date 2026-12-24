@@ -152,6 +152,12 @@ const NAMED: &[(&str, &[&str])] = &[
     // The decklist handed in at an event (`DecklistPdf.kt`, content): a document in Inter and JetBrains Mono, its own two
     // families, which are embedded in it and never drawn with here.
     ("../neue-pages/src/decklist_pdf.rs", &["one family"]),
+    // The decklists of Test scores (`EvalPictures.kt`, content): a picture a model is asked to read, black and white in faces
+    // of its own, as lists come to people. It is never shown in the app.
+    (
+        "../neue-pages/src/eval_pictures.rs",
+        &["no boxes or lines", "no colour but the tokens", "one family", "two weights", "three sizes"],
+    ),
     // The back of a card (`CardBackArt.kt`, content): the app's own artwork, read from the folder Kotlin keeps it in.
     ("../neue-pages/src/card_back.rs", &["one family"]),
     // The guide's page embeds the family by its weights, and the site's own icons go up beside it.
@@ -165,6 +171,8 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/pages/duel/dice.rs", &["no boxes or lines"]),
     // A replay's timeline and the misplays by month (`ReplayCharts.kt`, content): ticks, marks and bars in ink and quiet.
     ("../neue-pages/src/pages/duel/charts.rs", &["no boxes or lines"]),
+    // The Mapper's charts (`MapperCharts.kt`, content): the map's squares and the training's curves, in ink.
+    ("../neue-pages/src/pages/mapper/charts.rs", &["no boxes or lines"]),
     // The World's icons (`IconPaint.kt`, content): core's shapes in ink, and the letters of an app Ai made in JetBrains Mono.
     ("../neue-pages/src/pages/world/icons.rs", &["no boxes or lines", "one family"]),
     // What Ai pins to a world's boards (`WorldPaint.kt`, content on kai's word): its charts, webs and tables, with colour.

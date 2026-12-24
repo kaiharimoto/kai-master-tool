@@ -16,8 +16,8 @@ use super::commands;
 use super::keys::choose_command;
 use super::page::{Drawn, HOLD, Hold, PageId};
 use super::{
-    After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, UPDATE, VEIL, WORK, notes, palette,
-    turn,
+    After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, Tapped, UPDATE, VEIL, WORK, notes,
+    palette, turn,
 };
 use crate::ai::{self, AiState, hands};
 use crate::builder::IMMERSIVE_TOP;
@@ -59,6 +59,8 @@ pub(super) struct Hands {
     came: (f32, f32),
     /// Whether a press is the page's: everything is, until it comes up.
     pub(super) page: bool,
+    /// The mouse's button whose press is under way: it alone ends what it began, and no other is heard until then.
+    pub(super) button: Option<Button>,
     /// What the middle button went down on, until it comes up.
     middle: Option<String>,
     /// What opens a menu under a finger that is the page's, held still: its name, where the finger is and when it does.
@@ -374,6 +376,10 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         self.hands.pointer = Some(at);
+        if self.hands.button.is_some_and(|held| held != button) {
+            return Outcome::taken();
+        }
+        self.hands.button = Some(button);
         let folded = self.press_outside(app, drawn, at);
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
         if self.press_words(app, drawn, (at, button, shift), time) {
@@ -432,6 +438,7 @@ impl Shell {
             self.press_field(app, drawn, (&name, at, time), before);
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
+            app.tapped = Tapped { down: time, up: time, at };
             self.hands.came = at;
         }
         outcome
@@ -481,6 +488,10 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         self.hands.pointer = Some(at);
+        if self.hands.button.is_some_and(|held| held != button) {
+            return Outcome::taken();
+        }
+        self.hands.button = None;
         if button == Button::Primary && (self.release_field() || choosing::released(app)) {
             return Outcome::taken();
         }
@@ -508,7 +519,26 @@ impl Shell {
         if down.name.is_empty() || !over {
             return Outcome::taken();
         }
+        app.tapped.up = time;
         self.choose(app, drawn, &down.name)
+    }
+
+    /// The window lost the focus: a press under way does nothing, and nothing is held by it any more.
+    pub(super) fn lost(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> Outcome {
+        if self.hands.button.take().is_none() {
+            return Outcome::default();
+        }
+        if self.hands.grip.is_some() {
+            let outcome = self.grip(app, drawn, |_| Grip::Up(0));
+            self.hands.grip = None;
+            return outcome;
+        }
+        let pressed = self.hands.down.take().is_some();
+        let mut outcome = Outcome { redraw: pressed, ..Outcome::default() };
+        if std::mem::take(&mut self.hands.page) {
+            outcome.with(self.shown_mut().input(app, drawn, Input::Lost, time));
+        }
+        outcome
     }
 
     /// The wheel: the list under the pointer, else the page's own.
@@ -597,6 +627,7 @@ impl Shell {
                 self.hands.on.push(finger.id);
                 self.hands.tap.downs.push((finger.id, finger.time, at));
                 if self.hands.on.len() == 1 {
+                    app.tapped = Tapped { down: finger.time, up: finger.time, at };
                     outcome = self.touch(app, drawn, finger, time);
                     if !self.hands.page {
                         return outcome;
@@ -899,6 +930,7 @@ impl Shell {
                 if down.name != crate::builder::SEARCH {
                     app.builder.let_go_of_search();
                 }
+                app.tapped.up = finger.time;
                 let at = (finger.x, finger.y);
                 if drawn.placed.pressed(at.0, at.1).is_some_and(|(press, _)| press.text && press.name == down.name) {
                     // In a field the caret goes where the finger was.

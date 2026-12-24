@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.operator.ChannelGovernor
 import com.kaiharimoto.mastertool.core.operator.InboxMessage
 import com.kaiharimoto.mastertool.core.operator.OperatorBecause
 import com.kaiharimoto.mastertool.core.operator.OperatorDeliveries
+import com.kaiharimoto.mastertool.core.operator.OperatorCodes
 import com.kaiharimoto.mastertool.core.operator.OperatorLock
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import com.kaiharimoto.mastertool.core.operator.ShotBox
@@ -32,7 +33,7 @@ import com.kaiharimoto.mastertool.core.operator.OperatorReader
 import com.kaiharimoto.mastertool.core.operator.CheckIns
 import com.kaiharimoto.mastertool.core.operator.OperatorAlive
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
-import com.kaiharimoto.mastertool.core.operator.Decision
+import com.kaiharimoto.mastertool.core.operator.DecisionLaw
 import com.kaiharimoto.mastertool.core.operator.SettingChange
 import com.kaiharimoto.mastertool.core.operator.ClaudeSettings
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
@@ -135,14 +136,12 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
             saveAi = { text -> synchronized(writeLock) { writeWhole(channel, text) } },
             // A message that could not be written is still held from memory, and said (the review of G2, G17).
             failed = { words -> DiagnosticLog.event("Claude at your desk: $words") },
-        ).also { box ->
-            runBlocking {
-                box.restore(
-                    runCatching { file.readLines() }.getOrDefault(emptyList()).asSequence(),
-                    runCatching { channel.takeIf { it.isFile }?.readText() }.getOrNull(),
-                )
-            }
-        }
+            // One that is there and does not read is not an empty one: Ai may have said something in it nobody has read.
+            load = {
+                fun read(f: File) = FileToChange.read(f, "${OperatorLog.FOLDER}/${f.name}", { it }, tries = 1)
+                OperatorInbox.Kept(read(file).orEmpty().lineSequence(), read(channel))
+            },
+        )
     }
 
     /** Says [words] to Claude, while the operator is on (off, nothing is kept: nobody would read it). Any thread. */
@@ -182,7 +181,9 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         synchronized(deliveries) {
             // What the inbox keeps, read inside this lock (the review of G2, G10): a list read before it could miss a message
             // read meanwhile, and prune its read. The inbox's own lock never waits on this one, so the order is safe.
-            val kept = runBlocking { inbox.fromAi() }
+            val kept = runBlocking { if (inbox.unread() == null) inbox.fromAi() else null }
+            // What was read is kept beside messages that are there and not known: none of it is let go of.
+                ?: return
             because.read(messages.map { it.id })
             // Reads go with their messages, never before them (the second review, M4).
             val changed = deliveries.read(messages.filter { it.isAi }, now) or deliveries.retain(kept)
@@ -243,6 +244,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
      */
     suspend fun lockRefusal(reach: OperatorLock.Reach): OperatorLock.Refusal? {
         if (reach == OperatorLock.Reach.OPEN || reach == OperatorLock.Reach.NARROWING) return null
+        notKnown()?.let { return it }
         return OperatorLock.refusal(reach, inbox.fromAi(), synchronized(deliveries) { deliveries.all }, System.currentTimeMillis())
     }
 
@@ -255,6 +257,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
      */
     suspend fun lockHandingOver(reach: OperatorLock.Reach): OperatorLock.Refusal? {
         if (reach == OperatorLock.Reach.OPEN || reach == OperatorLock.Reach.NARROWING) return null
+        notKnown()?.let { return it }
         val messages = inbox.fromAi()
         val before = synchronized(deliveries) { deliveries.all }
         val held = OperatorLock.refusal(reach, messages, before, System.currentTimeMillis()) ?: return null
@@ -264,6 +267,14 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         withContext(Dispatchers.IO) { delivered(given) }
         val after = OperatorLock.refusal(reach, inbox.fromAi(), synchronized(deliveries) { deliveries.all }, System.currentTimeMillis())
         return OperatorLock.handedOver(after, given, unread.size - given.size)
+    }
+
+    /** While the inbox is there and does not read, Ai may have said something nobody has read: not known is held. */
+    private suspend fun notKnown(): OperatorLock.Refusal? = inbox.unread()?.let {
+        OperatorLock.Refusal(
+            OperatorCodes.LOCK,
+            "Whether a message of Ai's waits for you is not known: $it What acts waits until the inbox reads again; what only reads goes on.",
+        )
     }
 
     /** Every call kept in the operator's log, oldest first: what Claude has read, for the rules that ask (C1.2, K6). */
@@ -328,12 +339,20 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     }
 
     /** Claude's settings changes the law reads now (the store, and the log for older ones). */
-    suspend fun settingDecisions(): List<Decision> = withContext(Dispatchers.IO) { OperatorDecisions.settings(Platform.dataDir) }
+    internal suspend fun settingDecisions(): OperatorDecisions.Read = withContext(Dispatchers.IO) { OperatorDecisions.settingsRead(Platform.dataDir) }
+
+    /** Why [paths] are kai's to set, each read now by [current], or null: said too where what Claude set cannot be read. */
+    suspend fun settingsRefusal(paths: Collection<String>, current: (String) -> String?): OperatorLock.Refusal? {
+        val mine = settingDecisions()
+        mine.unread?.let { return DecisionLaw.unread(it, "setting this") }
+        return DecisionLaw.settings(paths, current, mine.all, System.currentTimeMillis())
+    }
 
     suspend fun calls(): List<OperatorCall> = withContext(Dispatchers.IO) { runCatching { OperatorLog.read(logFile.readText()) }.getOrDefault(emptyList()) }
 
     /** A Keep on [targets]: Claude's own read of them after Ai's message about them, from the log (REDTEAM C1.2), or why not. */
     suspend fun keepNeedsRead(targets: Set<String>): OperatorLock.Refusal? {
+        notKnown()?.let { return it }
         val messages = inbox.fromAi()
         val calls = withContext(Dispatchers.IO) { runCatching { OperatorLog.read(logFile.readText()) }.getOrDefault(emptyList()) }
         return OperatorLock.keepNeedsRead(targets, messages, synchronized(deliveries) { deliveries.all }, calls)

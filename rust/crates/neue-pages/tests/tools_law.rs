@@ -42,30 +42,12 @@ const NOT_YET: &[&str] = &[
     "fx_check",
     "fx_request",
     "fx_target",
-    "mapper_library",
-    "mapper_starters",
-    "mapper_map",
-    "mapper_preset",
-    "deck_compare",
-    "mapper_ablate",
-    "mapper_stress",
-    "deck_ratios",
-    "mapper_solve",
     "train_status",
     "train_start",
     "train_pause",
     "train_tune",
     "train_gate",
     "eval_heldout",
-    "course_frames",
-    "course_pictures",
-    "course_page_save",
-    "browser_open",
-    "browser_read",
-    "browser_elements",
-    "browser_click",
-    "browser_scroll",
-    "browser_screenshot",
     "agent_spawn",
     "agent_wait",
     "agent_send",
@@ -124,6 +106,7 @@ fn answered(w: &mut Window, name: &str, text: &str) -> ToolResult {
 #[test]
 fn every_tool_offered_is_answered() {
     let mut w = Window::bare(neue_pages::builder::Form::Desk, (1280, 800), 1.0);
+    common::studies::given(&mut w);
     let mut silent = Vec::new();
     for spec in ai_tools::all() {
         // Asked of the groups alone, with nothing in it: what matters is that one of them knows the name.

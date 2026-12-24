@@ -315,6 +315,10 @@ fn studios(name: &str, (left, top): (f32, f32), last: &str) -> Vec<(String, [i64
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "measured against a picture drawn on Linux, whose letters another system draws otherwise"
+)]
 fn every_word_stands_where_the_studio_has_it() {
     // The panel's answers begin here in a window of the studio's size, and are this wide.
     let (corner, width) = ((1_448.0, 212.0), 432);

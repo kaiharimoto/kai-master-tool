@@ -33,6 +33,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import java.io.File
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -144,7 +145,100 @@ class OperatorDecisionsTest {
         assertTrue(kept.any { it.path == "duel.facing" && it.after == "true" }, kept.toString())
     }
 
+    /** Every read of [path] under `ai/` fails while [does] runs, as one does while another program holds the file. */
+    private suspend fun <T> NeueHolders.holding(path: String, does: suspend () -> T): T {
+        val held = ai.files.file(path)
+        ai.files.words = { f -> if (f == held) throw IOException("held") else f.readText() }
+        try {
+            return does()
+        } finally {
+            ai.files.words = { it.readText() }
+        }
+    }
+
+    @Test
+    fun aRecordThatIsThereAndDoesNotReadHoldsWhatItWouldJudge() = runBlocking {
+        val h = fresh()
+        val op = OperatorOperate(h)
+        suspend fun call(name: String, input: String) = op.run(name, obj(input), "here 127.0.0.1")
+        fun held(r: Operated, file: String) =
+            assertTrue(r.error && r.text.startsWith("[${OperatorCodes.LAW}]") && file in r.text && "is not known" in r.text, r.text)
+        val deck = "d-unread-$tag"
+        val book = "proposals/$deck.json"
+        write("ai/$book", ProposalCodec.encode(ProposalBook(deck)))
+        h.deps.deckRepository.save(deck, "Deck U", Deck(emptyList(), emptyList(), emptyList()))
+        h.builder.load(deck)
+        withTimeout(5_000) { while (h.builder.deckId != deck) delay(10) }
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(enabled = true)) } }
+        withContext(Dispatchers.Main) { h.builder.setCards(Deck(listOf(CardId(27204311)), emptyList(), emptyList()), "kai's own") }
+
+        // A deck's proposals: held by a read that fails, and by words that say nothing.
+        val ways = listOf(
+            OperatorTools.AI_TOOL to """{"tool":"undo","input":{}}""",
+            OperatorTools.ACTION to """{"action":"UNDO"}""",
+            OperatorTools.AI_TOOL to """{"tool":"delete_deck","input":{"deck_id":"$deck"}}""",
+        )
+        for ((name, input) in ways) h.holding(book) { held(call(name, input), "ai/$book") }
+        write("ai/$book", "{\"deckId\": cut short")
+        for ((name, input) in ways) held(call(name, input), "ai/$book")
+        assertEquals(listOf(CardId(27204311)), withContext(Dispatchers.Main) { h.builder.deck.main }, "nothing was undone")
+        assertTrue(h.deps.deckRepository.byId(deck) != null, "nothing was deleted")
+        // One that reads, and one that is not there, hold nothing.
+        write("ai/$book", ProposalCodec.encode(ProposalBook(deck)))
+        assertFalse(call(OperatorTools.ACTION, """{"action":"UNDO"}""").error)
+        assertTrue(File(Platform.dataDir, "ai/$book").delete())
+        assertFalse(call(OperatorTools.ACTION, """{"action":"REDO"}""").error)
+
+        // Heavy Swarm's journal.
+        val campaign = "camp-unread-$tag"
+        val journal = "swarm/$campaign/journal.jsonl"
+        val row = JournalEntry(1, now - 3 * DAY, campaign, "draft-a", title = "Line: made up", outcome = JournalOutcome.HELD, by = DecidedBy(person = DecidedBy.DESK), deck = deck)
+        write("ai/$journal", KeepJournal.line(row))
+        for (way in listOf("keep", "undo", "hold")) {
+            h.holding(journal) { held(call(OperatorTools.CREW, """{"op":"$way","campaign":"$campaign","n":1}"""), "ai/$journal") }
+        }
+        write("ai/$journal", KeepJournal.line(row.copy(by = DecidedBy(gate = "G1"))))
+        // Its draft is not there: where it read from is not known, so it is not kept.
+        val gone = call(OperatorTools.CREW, """{"op":"keep","campaign":"$campaign","n":1}""")
+        assertTrue(gone.error && gone.text.startsWith("Not kept: the draft of entry 1"), gone.text)
+
+        // Claude's settings changes, by both ways to a setting; turning the server off is never held.
+        val store = File(Platform.dataDir, "${OperatorLog.FOLDER}/${ClaudeSettings.FILE}")
+        write("${OperatorLog.FOLDER}/${ClaudeSettings.FILE}", "{\"changes\":[{")
+        held(call(OperatorTools.SET_PREFS, """{"patch":{"duel":{"facing":true}}}"""), ClaudeSettings.FILE)
+        held(call(OperatorTools.AI_TOOL, """{"tool":"set_setting","input":{"key":"searchEffects","value":false}}"""), ClaudeSettings.FILE)
+        assertEquals("{\"changes\":[{", store.readText(), "left as it is")
+        val off = call(OperatorTools.SET_PREFS, """{"patch":{"operator":{"on":false}}}""")
+        assertFalse(off.error, off.text)
+        assertTrue(store.delete())
+        val applied = call(OperatorTools.SET_PREFS, """{"patch":{"duel":{"facing":true}}}""")
+        assertFalse(applied.error, applied.text)
+    }
+
+    @Test
+    fun aCrewsWriteWhoseRecordDidNotReadIsNeverKeptUnjudged() = runBlocking {
+        val h = fresh()
+        val crew = "c-unread-$tag"
+        val record = CrewReview.path(crew)
+        write(
+            "ai/$record",
+            CrewReview.write(listOf(CrewWrite(1, "t1", "worker", "memory", "guide:made-up", "Added", now, "guides/made-up.md", CrewWrite.MEMORY, outside = listOf("web: made up")))),
+        )
+        h.ai.crews.reviews.begunHere(crew)
+        // The record fails to read as it is judged, and reads again as it would be kept.
+        val asked = h.ai.files.file(record)
+        var fails = FAILS
+        h.ai.files.words = { f -> if (f == asked && fails-- > 0) throw IOException("held") else f.readText() }
+        val keep = """{"op":"keep","conversation":"$crew","n":1}"""
+        val r = OperatorOperate(h).run(OperatorTools.CREW, obj(keep), "here 127.0.0.1")
+        h.ai.files.words = { it.readText() }
+        assertTrue(r.error, r.text)
+        assertTrue(CrewReview.read(asked.readText()).single().pending, "it waits still")
+    }
+
     private companion object {
+        /** One read, asked again as often as a file to be changed is. */
+        const val FAILS = 3
         const val DAY = 24 * 3_600_000L
     }
 }

@@ -1,0 +1,1 @@
+{"card":900000002,"vocab":1,"name":"Made-up Heron","text":"24a85972b617","effects":[{"id":"e1","label":"Set up","kind":"TRIGGER","from":["MONSTER_ZONE"],"trigger":{"on":{"event":"SPECIAL_SUMMONED"}},"opt":{"t":"name"},"does":[{"op":{"t":"add","pick":{"from":[{"area":"DECK"}],"where":{"t":"name","card":900000034}}}}]}],"source":"33b12fafd9cf"}

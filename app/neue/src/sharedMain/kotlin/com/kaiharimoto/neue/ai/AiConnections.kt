@@ -182,6 +182,8 @@ fun AiState.rename(to: String) {
 
 /** Ai off: every trace gone, nothing running, nothing listening. */
 fun AiState.shutDown() {
+    // Whether or not an answer is under way: listening is no part of one.
+    shutVoice()
     stop()
     // The study's browser closes too, and nothing waits for a login (1.1.52: it stayed open, Begin still on screen).
     courses.letGo()

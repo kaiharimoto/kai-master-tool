@@ -1,0 +1,149 @@
+{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{"Shape":"RectangleShape"}}
+{"id":23,"parent":3,"owner":0,"bounds":[24.0,14.0,102.0,34.0],"props":{"ContentDescription":"[Mapper: Open the index]","Focused":"false","Role":"Button"}}
+{"id":24,"parent":23,"owner":0,"bounds":[24.0,16.0,39.0,32.0],"props":{"Text":"[10]"}}
+{"id":25,"parent":23,"owner":0,"bounds":[51.0,14.0,102.0,34.0],"props":{"Text":"[Mapper]"}}
+{"id":724,"parent":3,"owner":0,"bounds":[400.0,10.0,818.0,38.0],"props":{"Text":"[deck · Going first · 71 boards · 60 hands counted]"}}
+{"id":728,"parent":3,"owner":0,"bounds":[1238.0,12.0,1300.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":729,"parent":728,"owner":0,"bounds":[1246.0,14.0,1292.0,34.0],"props":{"Text":"[Library]"}}
+{"id":730,"parent":3,"owner":0,"bounds":[1300.0,12.0,1369.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":731,"parent":730,"owner":0,"bounds":[1308.0,14.0,1361.0,34.0],"props":{"Text":"[Starters]"}}
+{"id":732,"parent":3,"owner":0,"bounds":[1369.0,12.0,1426.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":733,"parent":732,"owner":0,"bounds":[1377.0,14.0,1418.0,34.0],"props":{"Text":"[Stress]"}}
+{"id":734,"parent":3,"owner":0,"bounds":[1426.0,12.0,1492.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":735,"parent":734,"owner":0,"bounds":[1434.0,14.0,1484.0,34.0],"props":{"Text":"[Puzzles]"}}
+{"id":736,"parent":3,"owner":0,"bounds":[1492.0,12.0,1561.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":737,"parent":736,"owner":0,"bounds":[1500.0,14.0,1553.0,34.0],"props":{"Text":"[Training]"}}
+{"id":738,"parent":3,"owner":0,"bounds":[1567.0,16.0,1616.0,32.0],"props":{"Text":"[L S T P N]"}}
+{"id":741,"parent":3,"owner":0,"bounds":[1632.0,12.0,1717.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"true"}}
+{"id":742,"parent":741,"owner":0,"bounds":[1640.0,14.0,1709.0,34.0],"props":{"Text":"[Going first]"}}
+{"id":743,"parent":3,"owner":0,"bounds":[1717.0,12.0,1824.0,36.0],"props":{"Focused":"false","Role":"RadioButton","Selected":"false"}}
+{"id":744,"parent":743,"owner":0,"bounds":[1725.0,14.0,1816.0,34.0],"props":{"Text":"[Going second]"}}
+{"id":745,"parent":3,"owner":0,"bounds":[1830.0,16.0,1840.0,32.0],"props":{"Text":"[G]"}}
+{"id":33,"parent":3,"owner":0,"bounds":[1872.0,12.0,1896.0,36.0],"props":{"ContentDescription":"[Full screen]","Focused":"false","Role":"Button"}}
+{"id":34,"parent":33,"owner":0,"bounds":[1879.0,14.0,1889.0,34.0],"props":{"Text":"[↗]"}}
+{"id":715,"parent":3,"owner":0,"bounds":[0.0,48.0,1920.0,1080.0],"props":{}}
+{"id":795,"parent":715,"owner":0,"bounds":[32.0,58.0,1464.0,78.0],"props":{"Text":"[Counted from 60 hands dealt with seed 1]"}}
+{"id":796,"parent":715,"owner":0,"bounds":[1474.0,56.0,1593.0,80.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":798,"parent":796,"owner":0,"bounds":[1482.0,58.0,1585.0,78.0],"props":{"Text":"[Hands and seed]"}}
+{"id":799,"parent":715,"owner":0,"bounds":[1603.0,56.0,1690.0,80.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":801,"parent":799,"owner":0,"bounds":[1611.0,58.0,1682.0,78.0],"props":{"Text":"[Map hands]"}}
+{"id":802,"parent":715,"owner":0,"bounds":[1700.0,60.0,1708.0,76.0],"props":{"Text":"[R]"}}
+{"id":803,"parent":715,"owner":0,"bounds":[1718.0,56.0,1840.0,80.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":805,"parent":803,"owner":0,"bounds":[1726.0,58.0,1832.0,78.0],"props":{"Text":"[Map the starters]"}}
+{"id":806,"parent":715,"owner":0,"bounds":[1850.0,60.0,1888.0,76.0],"props":{"Text":"[Shift R]"}}
+{"id":809,"parent":715,"owner":0,"bounds":[0.0,100.0,300.0,1080.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@6b6d776e","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":810,"parent":809,"owner":0,"bounds":[20.0,120.0,72.0,136.0],"props":{"Text":"[The suite]"}}
+{"id":811,"parent":809,"owner":0,"bounds":[20.0,148.0,280.0,208.0],"props":{"Text":"[What the other seat holds, a set at a time: in hand, nothing on the field, answering at the worst moment for you.]"}}
+{"id":812,"parent":809,"owner":0,"bounds":[20.0,220.0,280.0,329.0],"props":{"Focused":"false"}}
+{"id":817,"parent":812,"owner":0,"bounds":[36.0,228.0,64.0,269.0],"props":{"Shape":"RectangleShape"}}
+{"id":1042,"parent":817,"owner":0,"bounds":[36.0,228.0,64.0,269.0],"props":{"ContentDescription":"[Made-up Gazebo]","Role":"Image"}}
+{"id":821,"parent":812,"owner":0,"bounds":[36.0,275.0,149.0,295.0],"props":{"Text":"[Made-up Gazebo]"}}
+{"id":822,"parent":812,"owner":0,"bounds":[36.0,301.0,202.0,321.0],"props":{"Text":"[played by 61 % of the field]"}}
+{"id":823,"parent":809,"owner":0,"bounds":[20.0,341.0,280.0,470.0],"props":{"Focused":"false"}}
+{"id":828,"parent":823,"owner":0,"bounds":[36.0,349.0,64.0,390.0],"props":{"Shape":"RectangleShape"}}
+{"id":1043,"parent":828,"owner":0,"bounds":[36.0,349.0,64.0,390.0],"props":{"ContentDescription":"[Made-up Gazebo]","Role":"Image"}}
+{"id":833,"parent":823,"owner":0,"bounds":[68.0,349.0,96.0,390.0],"props":{"Shape":"RectangleShape"}}
+{"id":1044,"parent":833,"owner":0,"bounds":[68.0,349.0,96.0,390.0],"props":{"ContentDescription":"[Made-up Hinge]","Role":"Image"}}
+{"id":837,"parent":823,"owner":0,"bounds":[36.0,396.0,261.0,416.0],"props":{"Text":"[Made-up Gazebo + Made-up Hinge]"}}
+{"id":838,"parent":823,"owner":0,"bounds":[36.0,422.0,280.0,462.0],"props":{"Text":"[Ai's: the field's two most played answers together]"}}
+{"id":841,"parent":809,"owner":0,"bounds":[20.0,506.0,80.0,522.0],"props":{"Text":"[Add a card]"}}
+{"id":842,"parent":809,"owner":0,"bounds":[20.0,530.0,280.0,558.0],"props":{}}
+{"id":843,"parent":842,"owner":0,"bounds":[20.0,534.0,110.0,554.0],"props":{"Text":"[A card's name]"}}
+{"id":844,"parent":842,"owner":0,"bounds":[20.0,530.0,280.0,558.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"","Focused":"false","ImeAction":"Done","InputText":"","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
+{"id":847,"parent":844,"owner":0,"bounds":[20.0,534.0,124.0,555.0],"props":{"Shape":"RectangleShape"}}
+{"id":849,"parent":809,"owner":0,"bounds":[20.0,566.0,280.0,606.0],"props":{"Text":"[Read the field on the Prep page, and its most played answers are offered here.]"}}
+{"id":851,"parent":715,"owner":0,"bounds":[316.0,100.0,1524.0,1080.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@6b6d776e","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=115.0, reverseScrolling=false)"}}
+{"id":852,"parent":851,"owner":0,"bounds":[340.0,124.0,579.0,152.0],"props":{"Text":"[Through Made-up Gazebo]"}}
+{"id":853,"parent":851,"owner":0,"bounds":[340.0,168.0,1092.0,188.0],"props":{"Text":"[The other seat holds it in hand, nothing else, and answers at the worst moment for you, knowing your hand. Going first.]"}}
+{"id":855,"parent":851,"owner":0,"bounds":[332.0,204.0,448.0,228.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":857,"parent":855,"owner":0,"bounds":[340.0,206.0,440.0,226.0],"props":{"Text":"[Remove the set]"}}
+{"id":858,"parent":851,"owner":0,"bounds":[456.0,204.0,542.0,228.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":860,"parent":858,"owner":0,"bounds":[464.0,206.0,534.0,226.0],"props":{"Text":"[Stress test]"}}
+{"id":861,"parent":851,"owner":0,"bounds":[340.0,244.0,379.0,260.0],"props":{"Text":"[Boards]"}}
+{"id":864,"parent":851,"owner":0,"bounds":[340.0,276.0,352.0,304.0],"props":{"Text":"[2]"}}
+{"id":865,"parent":851,"owner":0,"bounds":[340.0,304.0,446.0,324.0],"props":{"Text":"[kept by 2 boards]"}}
+{"id":867,"parent":851,"owner":0,"bounds":[470.0,276.0,482.0,304.0],"props":{"Text":"[1]"}}
+{"id":868,"parent":851,"owner":0,"bounds":[470.0,304.0,584.0,324.0],"props":{"Text":"[kept by 27 boards]"}}
+{"id":870,"parent":851,"owner":0,"bounds":[608.0,276.0,620.0,304.0],"props":{"Text":"[0]"}}
+{"id":871,"parent":851,"owner":0,"bounds":[608.0,304.0,722.0,324.0],"props":{"Text":"[kept by 31 boards]"}}
+{"id":872,"parent":851,"owner":0,"bounds":[340.0,340.0,1082.0,360.0],"props":{"Text":"[60 of 71 boards tested. 7 lose interruptions to it when their line is answered at its worst point; the rest keep every one.]"}}
+{"id":873,"parent":851,"owner":0,"bounds":[332.0,376.0,499.0,400.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":875,"parent":873,"owner":0,"bounds":[340.0,378.0,476.0,398.0],"props":{"Text":"[Weigh it in the library]"}}
+{"id":876,"parent":873,"owner":0,"bounds":[476.0,378.0,491.0,398.0],"props":{}}
+{"id":878,"parent":851,"owner":0,"bounds":[340.0,444.0,386.0,460.0],"props":{"Text":"[Starters]"}}
+{"id":879,"parent":851,"owner":0,"bounds":[340.0,476.0,1500.0,539.0],"props":{"Focused":"false"}}
+{"id":883,"parent":879,"owner":0,"bounds":[360.0,484.0,392.0,531.0],"props":{"Shape":"RectangleShape"}}
+{"id":1045,"parent":883,"owner":0,"bounds":[360.0,484.0,392.0,531.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
+{"id":888,"parent":879,"owner":0,"bounds":[404.0,487.0,518.0,507.0],"props":{"Text":"[Made-up Lantern]"}}
+{"id":889,"parent":879,"owner":0,"bounds":[404.0,509.0,738.0,529.0],"props":{"Text":"[They answer: Made-up Gazebo on Made-up Lantern]"}}
+{"id":890,"parent":879,"owner":0,"bounds":[1471.0,498.0,1500.0,518.0],"props":{"Text":"[0 / 2]"}}
+{"id":891,"parent":851,"owner":0,"bounds":[340.0,555.0,1500.0,618.0],"props":{"Focused":"false"}}
+{"id":895,"parent":891,"owner":0,"bounds":[360.0,563.0,392.0,610.0],"props":{"Shape":"RectangleShape"}}
+{"id":1046,"parent":895,"owner":0,"bounds":[360.0,563.0,392.0,610.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
+{"id":900,"parent":891,"owner":0,"bounds":[404.0,566.0,507.0,586.0],"props":{"Text":"[Made-up Heron]"}}
+{"id":901,"parent":891,"owner":0,"bounds":[404.0,588.0,577.0,608.0],"props":{"Text":"[They never need to answer]"}}
+{"id":902,"parent":891,"owner":0,"bounds":[1471.0,577.0,1500.0,597.0],"props":{"Text":"[0 / 0]"}}
+{"id":903,"parent":851,"owner":0,"bounds":[340.0,634.0,1500.0,697.0],"props":{"Focused":"false"}}
+{"id":907,"parent":903,"owner":0,"bounds":[360.0,642.0,392.0,689.0],"props":{"Shape":"RectangleShape"}}
+{"id":1047,"parent":907,"owner":0,"bounds":[360.0,642.0,392.0,689.0],"props":{"ContentDescription":"[Made-up Pergola]","Role":"Image"}}
+{"id":912,"parent":903,"owner":0,"bounds":[404.0,645.0,516.0,665.0],"props":{"Text":"[Made-up Pergola]"}}
+{"id":913,"parent":903,"owner":0,"bounds":[404.0,667.0,737.0,687.0],"props":{"Text":"[They answer: Made-up Gazebo on Made-up Pergola]"}}
+{"id":914,"parent":903,"owner":0,"bounds":[1471.0,656.0,1500.0,676.0],"props":{"Text":"[0 / 1]"}}
+{"id":915,"parent":851,"owner":0,"bounds":[340.0,713.0,1500.0,776.0],"props":{"Focused":"false"}}
+{"id":919,"parent":915,"owner":0,"bounds":[360.0,721.0,392.0,768.0],"props":{"Shape":"RectangleShape"}}
+{"id":1048,"parent":919,"owner":0,"bounds":[360.0,721.0,392.0,768.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
+{"id":924,"parent":915,"owner":0,"bounds":[396.0,721.0,428.0,768.0],"props":{"Shape":"RectangleShape"}}
+{"id":1049,"parent":924,"owner":0,"bounds":[396.0,721.0,428.0,768.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
+{"id":929,"parent":915,"owner":0,"bounds":[440.0,724.0,678.0,744.0],"props":{"Text":"[Made-up Lantern + Made-up Lantern]"}}
+{"id":930,"parent":915,"owner":0,"bounds":[440.0,746.0,774.0,766.0],"props":{"Text":"[They answer: Made-up Gazebo on Made-up Lantern]"}}
+{"id":931,"parent":915,"owner":0,"bounds":[1471.0,735.0,1500.0,755.0],"props":{"Text":"[0 / 2]"}}
+{"id":932,"parent":851,"owner":0,"bounds":[340.0,792.0,1500.0,855.0],"props":{"Focused":"false"}}
+{"id":936,"parent":932,"owner":0,"bounds":[360.0,800.0,392.0,847.0],"props":{"Shape":"RectangleShape"}}
+{"id":1050,"parent":936,"owner":0,"bounds":[360.0,800.0,392.0,847.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
+{"id":941,"parent":932,"owner":0,"bounds":[396.0,800.0,428.0,847.0],"props":{"Shape":"RectangleShape"}}
+{"id":1051,"parent":941,"owner":0,"bounds":[396.0,800.0,428.0,847.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
+{"id":946,"parent":932,"owner":0,"bounds":[440.0,803.0,668.0,823.0],"props":{"Text":"[Made-up Lantern + Made-up Heron]"}}
+{"id":947,"parent":932,"owner":0,"bounds":[440.0,825.0,613.0,845.0],"props":{"Text":"[They never need to answer]"}}
+{"id":948,"parent":932,"owner":0,"bounds":[1471.0,814.0,1500.0,834.0],"props":{"Text":"[0 / 0]"}}
+{"id":949,"parent":851,"owner":0,"bounds":[340.0,871.0,1500.0,934.0],"props":{"Focused":"false"}}
+{"id":953,"parent":949,"owner":0,"bounds":[360.0,879.0,392.0,926.0],"props":{"Shape":"RectangleShape"}}
+{"id":1052,"parent":953,"owner":0,"bounds":[360.0,879.0,392.0,926.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
+{"id":958,"parent":949,"owner":0,"bounds":[396.0,879.0,428.0,926.0],"props":{"Shape":"RectangleShape"}}
+{"id":1053,"parent":958,"owner":0,"bounds":[396.0,879.0,428.0,926.0],"props":{"ContentDescription":"[Made-up Pergola]","Role":"Image"}}
+{"id":963,"parent":949,"owner":0,"bounds":[440.0,882.0,677.0,902.0],"props":{"Text":"[Made-up Lantern + Made-up Pergola]"}}
+{"id":964,"parent":949,"owner":0,"bounds":[440.0,904.0,773.0,924.0],"props":{"Text":"[They answer: Made-up Gazebo on Made-up Pergola]"}}
+{"id":965,"parent":949,"owner":0,"bounds":[1471.0,893.0,1500.0,913.0],"props":{"Text":"[1 / 2]"}}
+{"id":966,"parent":851,"owner":0,"bounds":[340.0,950.0,1500.0,1013.0],"props":{"Focused":"false"}}
+{"id":970,"parent":966,"owner":0,"bounds":[360.0,958.0,392.0,1005.0],"props":{"Shape":"RectangleShape"}}
+{"id":1054,"parent":970,"owner":0,"bounds":[360.0,958.0,392.0,1005.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
+{"id":975,"parent":966,"owner":0,"bounds":[396.0,958.0,428.0,1005.0],"props":{"Shape":"RectangleShape"}}
+{"id":1055,"parent":975,"owner":0,"bounds":[396.0,958.0,428.0,1005.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
+{"id":980,"parent":966,"owner":0,"bounds":[440.0,961.0,658.0,981.0],"props":{"Text":"[Made-up Heron + Made-up Heron]"}}
+{"id":981,"parent":966,"owner":0,"bounds":[440.0,983.0,613.0,1003.0],"props":{"Text":"[They never need to answer]"}}
+{"id":982,"parent":966,"owner":0,"bounds":[1491.0,972.0,1500.0,992.0],"props":{"Text":"[0]"}}
+{"id":983,"parent":851,"owner":0,"bounds":[340.0,1029.0,1500.0,1080.0],"props":{"Focused":"false"}}
+{"id":987,"parent":983,"owner":0,"bounds":[360.0,1037.0,392.0,1080.0],"props":{"Shape":"RectangleShape"}}
+{"id":1056,"parent":987,"owner":0,"bounds":[360.0,1037.0,392.0,1080.0],"props":{"ContentDescription":"[Made-up Heron]","Role":"Image"}}
+{"id":992,"parent":983,"owner":0,"bounds":[396.0,1037.0,428.0,1080.0],"props":{"Shape":"RectangleShape"}}
+{"id":1057,"parent":992,"owner":0,"bounds":[396.0,1037.0,428.0,1080.0],"props":{"ContentDescription":"[Made-up Pergola]","Role":"Image"}}
+{"id":997,"parent":983,"owner":0,"bounds":[440.0,1040.0,667.0,1060.0],"props":{"Text":"[Made-up Heron + Made-up Pergola]"}}
+{"id":998,"parent":983,"owner":0,"bounds":[440.0,1062.0,773.0,1080.0],"props":{"Text":"[They answer: Made-up Gazebo on Made-up Pergola]"}}
+{"id":999,"parent":983,"owner":0,"bounds":[1471.0,1051.0,1500.0,1071.0],"props":{"Text":"[1 / 2]"}}
+{"id":1019,"parent":715,"owner":0,"bounds":[1540.0,100.0,1920.0,1080.0],"props":{"IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@6b6d776e","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":1021,"parent":1019,"owner":0,"bounds":[1564.0,124.0,1722.0,152.0],"props":{"Text":"[Made-up Lantern]"}}
+{"id":1022,"parent":1019,"owner":0,"bounds":[1564.0,164.0,1896.0,204.0],"props":{"Text":"[Through Made-up Gazebo: 0 of 2 interruptions guaranteed.]"}}
+{"id":1023,"parent":1019,"owner":0,"bounds":[1564.0,216.0,1823.0,236.0],"props":{"Text":"[Searched to the end: no line keeps more.]"}}
+{"id":1024,"parent":1019,"owner":0,"bounds":[1564.0,248.0,1609.0,264.0],"props":{"Text":"[The line]"}}
+{"id":1026,"parent":1019,"owner":0,"bounds":[1564.0,276.0,1579.0,292.0],"props":{"Text":"[01]"}}
+{"id":1027,"parent":1019,"owner":0,"bounds":[1587.0,276.0,1812.0,296.0],"props":{"Text":"[Normal Summon Made-up Lantern]"}}
+{"id":1029,"parent":1019,"owner":0,"bounds":[1564.0,308.0,1579.0,324.0],"props":{"Text":"[02]"}}
+{"id":1030,"parent":1019,"owner":0,"bounds":[1587.0,308.0,1816.0,328.0],"props":{"Text":"[They answer with Made-up Gazebo]"}}
+{"id":1032,"parent":1019,"owner":0,"bounds":[1564.0,340.0,1579.0,356.0],"props":{"Text":"[03]"}}
+{"id":1033,"parent":1019,"owner":0,"bounds":[1587.0,340.0,1699.0,360.0],"props":{"Text":"[To the End Phase]"}}
+{"id":1034,"parent":1019,"owner":0,"bounds":[1564.0,372.0,1896.0,412.0],"props":{"Text":"[Playing around it costs nothing when they do not have it.]"}}
+{"id":1035,"parent":1019,"owner":0,"bounds":[1564.0,424.0,1667.0,440.0],"props":{"Text":"[The board it keeps]"}}
+{"id":1038,"parent":1019,"owner":0,"bounds":[1564.0,452.0,1604.0,510.0],"props":{"Shape":"RectangleShape"}}
+{"id":1060,"parent":1038,"owner":0,"bounds":[1564.0,452.0,1604.0,510.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
+{"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}

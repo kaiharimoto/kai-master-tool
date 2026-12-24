@@ -1,101 +1,65 @@
-//! The seminars kept, searched and read (`AiSeminarTools`): what the person said and did while they taught a deck.
+//! Seminars read by Ai (`ai/AiSeminarTools.kt`): `seminar_search` over every line of the seminars kept, `seminar_read` one a
+//! part at a time or a stretch of it by its moments. Both only read, and read the files away from the window.
 
-use neue_core::ai::seminar::seminar::{self, Seminar};
-use neue_core::ai::seminar::seminar_timeline::{self, CHUNK, moment};
-use neue_core::ai::seminar::{seminar_codec, seminar_recovery, seminar_search};
+use neue_core::ai::seminar::seminar::Seminar;
+use neue_core::ai::seminar::{seminar_search, seminar_timeline};
 use neue_core::ai::{seminar_tools, tool_spec};
 use neue_core::json::Object;
 use neue_core::kotlin;
 
-use super::{Answer, Desk, Group, Reply, files, learn, units};
-use crate::library::day;
-use crate::shell::App;
+use super::{Answer, Desk, Group, Reply, away, learn, units};
+use crate::seminars::files::all;
+use crate::seminars::{clock, day, state};
 
-/// The seminars' two tools.
+/// The tools for seminars.
 pub(super) struct Seminars;
 
 impl Group for Seminars {
     fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
-        if !seminar_tools::names().iter().any(|tool| tool == name) {
+        if !seminar_tools::names().iter().any(|n| n == name) {
             return None;
         }
-        if name == "seminar_read" {
-            return Some(read(&kept(desk.app), i).into());
-        }
         let study = desk.caller.study.as_ref().map(|s| s.deck.clone());
-        let of = study.or_else(|| learn::in_view(desk));
-        Some(search(desk.app, &kept(desk.app), i, of.as_deref()).into())
+        let own = study.or_else(|| learn::in_view(desk));
+        let (root, zone, i) = (desk.app.folder.clone(), desk.app.zone, i.clone());
+        let looks = name == "seminar_search";
+        Some(away(desk.app, "seminars", move || {
+            let all = root.as_ref().map(all).unwrap_or_default();
+            if looks { search(&all, &i, own.as_deref(), zone) } else { read(&all, &i) }
+        }))
     }
 }
 
-/// `Seminars.readAll()`, without their sound: the newest first.
-fn kept(app: &App) -> Vec<Seminar> {
-    let Some(root) = &app.folder else { return Vec::new() };
-    let folder = format!("ai/{}", seminar::FOLDER);
-    let listed = |dir: &str| {
-        let mut names = root.list(dir).unwrap_or_default();
-        names.sort();
-        names
-    };
-    let mut all: Vec<Seminar> = Vec::new();
-    for deck in listed(&folder) {
-        for name in listed(&format!("{folder}/{deck}"))
-            .iter()
-            .filter(|n| n.strip_suffix(".json").is_some() && !n.starts_with('.'))
-        {
-            let text = files::read(app, &format!("{}/{deck}/{name}", seminar::FOLDER));
-            all.extend(seminar_codec::read(text.as_deref()));
-        }
-    }
-    all.sort_by_key(|s| std::cmp::Reverse(s.started_at));
-    all
-}
-
-/// `Seminars.clock(ms)`.
-fn clock(ms: i64) -> String {
-    let s = ms / 1000;
-    let (minutes, seconds) = (s / 60, s % 60);
-    if s >= 3600 { format!("{}:{:02}:{seconds:02}", s / 3600, minutes % 60) } else { format!("{minutes}:{seconds:02}") }
-}
-
-/// `Seminars.state(s, sound = false)`.
-fn state(s: &Seminar) -> String {
-    let written = match s.transcription.state.as_str() {
-        seminar::DONE => format!("written out, {} lines", s.speech.len()),
-        seminar::PARTIAL => format!("written out to {}", clock(s.transcription.up_to_ms)),
-        _ => "not written out".to_string(),
-    };
-    let cut = if seminar_recovery::interrupted(s) { " \u{b7} the app closed during it" } else { "" };
-    format!("{} things done \u{b7} {written} \u{b7} no sound here{cut}", s.events.len())
-}
-
+/// What its deck is called.
 fn deck_of(s: &Seminar) -> &str {
     if kotlin::is_blank(&s.deck_name) { &s.deck } else { &s.deck_name }
 }
 
-fn search(app: &App, all: &[Seminar], i: &Object, in_view: Option<&str>) -> Answer {
-    let asked = tool_spec::string(i, "deck_id").filter(|id| !kotlin::is_blank(id));
-    let of = if asked == Some("all") { None } else { asked.or(in_view) };
-    let mine: Vec<Seminar> = all.iter().filter(|s| of.is_none_or(|deck| s.deck == deck)).cloned().collect();
+fn search(all: &[Seminar], i: &Object, deck: Option<&str>, zone: fn(i64) -> i64) -> Answer {
+    let of = |deck: &str| all.iter().filter(|s| s.deck == deck).cloned().collect::<Vec<_>>();
+    let mine = match tool_spec::string(i, "deck_id").filter(|d| !kotlin::is_blank(d)) {
+        Some("all") => all.to_vec(),
+        Some(asked) => of(asked),
+        None => deck.map_or_else(|| all.to_vec(), of),
+    };
     let query = tool_spec::string(i, "query").unwrap_or_default();
     if kotlin::is_blank(query) {
         if mine.is_empty() {
             return Answer::ok("No seminars are kept for this deck.", "No seminars");
         }
-        let one = |s: &Seminar| {
-            let on = if s.started_at <= 0 { String::new() } else { day(s.started_at + (app.zone)(s.started_at)) };
-            format!("- {} \u{b7} {} \u{b7} {on} \u{b7} {} \u{b7} {}", s.id, deck_of(s), clock(s.duration_ms), state(s))
+        let line = |s: &Seminar| {
+            let (began, ran) = (day(s.started_at, zone), clock(s.duration_ms));
+            format!("- {} \u{b7} {} \u{b7} {began} \u{b7} {ran} \u{b7} {}", s.id, deck_of(s), state(s, false))
         };
-        let list = mine.iter().map(one).collect::<Vec<_>>().join("\n");
+        let list = mine.iter().map(line).collect::<Vec<_>>().join("\n");
         return Answer::ok(format!("Seminars kept (newest first):\n{list}"), format!("{} seminars", mine.len()));
     }
-    let most = i32::try_from(seminar_search::MOST).unwrap_or(i32::MAX);
-    let limit = tool_spec::int(i, "limit").unwrap_or(20).clamp(1, most);
-    let hits = seminar_search::search(&mine, query, usize::try_from(limit).unwrap_or(1));
+    let most = usize::try_from(tool_spec::int(i, "limit").unwrap_or(20)).unwrap_or(1).clamp(1, seminar_search::MOST);
+    let hits = seminar_search::search(&mine, query, most);
     if hits.is_empty() {
         return Answer::ok(format!("Nothing in the seminars matches \u{201c}{query}\u{201d}."), "No hits");
     }
-    let lines: Vec<String> = hits.iter().map(|hit| format!("{} \u{2014} {}", hit.source(), hit.text)).collect();
+    let lines: Vec<String> = hits.iter().map(|h| format!("{} \u{2014} {}", h.source(), h.text)).collect();
     Answer::ok(lines.join("\n"), format!("{} hits", hits.len()))
 }
 
@@ -104,41 +68,52 @@ fn read(all: &[Seminar], i: &Object) -> Answer {
     let Some(s) = all.iter().find(|s| s.id == id) else {
         return Answer::fail(format!("No seminar {id} is kept here; seminar_search lists them."));
     };
-    // "mm:ss" or "h:mm:ss", as ms.
-    let at = |key: &str| {
-        let Some(said) = tool_spec::string(i, key) else { return Ok(None) };
-        let source = format!("{}x@{}", seminar_search::PREFIX, kotlin::trim(said));
-        seminar_search::parse(&source).map(|(_, ms)| Some(ms)).ok_or(format!("{key} is mm:ss or h:mm:ss"))
-    };
-    let (from, to) = match (at("from"), at("to")) {
-        (Ok(from), Ok(to)) => (from, to),
-        (Err(why), _) | (_, Err(why)) => return Answer::fail(why),
-    };
-    let head = format!("Seminar {} \u{b7} {} \u{b7} {} \u{b7} {}", s.id, deck_of(s), clock(s.duration_ms), state(s));
-    if from.is_some() || to.is_some() {
-        let from = from.unwrap_or(0);
-        let mut text = seminar_timeline::render(s, from, to.unwrap_or(i64::MAX));
-        if text.encode_utf16().count() > CHUNK {
-            text = units(&text, CHUNK) + "\n\u{2026} (cut: read on from a later moment)";
+    let (mut from, mut to) = (None, None);
+    for (key, at) in [("from", &mut from), ("to", &mut to)] {
+        let Some(said) = tool_spec::string(i, key) else { continue };
+        *at = moment(said);
+        if at.is_none() {
+            return Answer::fail(format!("{key} is mm:ss or h:mm:ss"));
         }
-        let said = if kotlin::is_blank(&text) { "(nothing in that stretch)" } else { &text };
-        return Answer::ok(format!("{head}\n\n{said}"), format!("Read {} from {}", s.id, moment(from)));
     }
-    let parts = seminar_timeline::chunks(s, CHUNK);
-    let of = parts.len();
+    let head =
+        format!("Seminar {} \u{b7} {} \u{b7} {} \u{b7} {}", s.id, deck_of(s), clock(s.duration_ms), state(s, false));
+    if from.is_some() || to.is_some() {
+        let whole = seminar_timeline::render(s, from.unwrap_or(0), to.unwrap_or(i64::MAX));
+        let text = if kotlin::length(&whole) > seminar_timeline::CHUNK {
+            format!("{}\n\u{2026} (cut: read on from a later moment)", units(&whole, seminar_timeline::CHUNK))
+        } else {
+            whole
+        };
+        let text = if kotlin::is_blank(&text) { "(nothing in that stretch)" } else { &text };
+        let began = seminar_timeline::moment(from.unwrap_or(0));
+        return Answer::ok(format!("{head}\n\n{text}"), format!("Read {} from {began}", s.id));
+    }
+    let parts = seminar_timeline::chunks(s, seminar_timeline::CHUNK);
     if parts.is_empty() {
         return Answer::ok(format!("{head}\n\n(nothing was said or done in it)"), "Empty");
     }
+    let of = parts.len();
     let n = usize::try_from(tool_spec::int(i, "part").unwrap_or(1)).unwrap_or(1).clamp(1, of);
-    let p = &parts[n - 1];
-    let more =
-        if n < of { format!("write what this part taught, then read part {}", n + 1) } else { "the end".to_string() };
-    let cite = seminar_search::source(&s.id, p.from);
-    let said = format!(
-        "{head}\nPart {n} of {of}, {}\u{2013}{}; cite as {cite} and so on.\n\n{}\n\n(part {n} of {of}: {more})",
-        moment(p.from),
-        moment(p.to),
-        p.text
-    );
-    Answer::ok(said, format!("Part {n} of {of}"))
+    let Some(part) = parts.get(n - 1) else { return Answer::fail(format!("There is no part {n}.")) };
+    let more = if n < of {
+        format!("(part {n} of {of}: write what this part taught, then read part {})", n + 1)
+    } else {
+        format!("(part {n} of {of}: the end)")
+    };
+    let (began, ended) = (seminar_timeline::moment(part.from), seminar_timeline::moment(part.to));
+    let cite = seminar_search::source(&s.id, part.from);
+    Answer::ok(
+        format!(
+            "{head}\nPart {n} of {of}, {began}\u{2013}{ended}; cite as {cite} and so on.\n\n{}\n\n{more}",
+            part.text
+        ),
+        format!("Part {n} of {of}"),
+    )
+}
+
+/// `mm:ss` or `h:mm:ss` in milliseconds.
+fn moment(text: &str) -> Option<i64> {
+    let source = format!("{}x@{}", seminar_search::PREFIX, kotlin::trim(text));
+    seminar_search::parse(&source).map(|(_, at)| at)
 }

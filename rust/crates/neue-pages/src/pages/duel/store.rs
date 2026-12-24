@@ -2,7 +2,7 @@
 //! written whole beside itself and put in its place. A file that is there and cannot be read is left as it is and never
 //! written over, and that is said ([`Kept::Unread`]); Kotlin reads it as nothing, and its next save writes over it.
 
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use neue_profile::DataRoot;
 
@@ -23,6 +23,13 @@ pub enum Kept<T> {
     Unread,
 }
 
+impl<T> Kept<T> {
+    /// It is there, and is not one this version can read.
+    pub fn unread(&self) -> bool {
+        matches!(self, Kept::Unread)
+    }
+}
+
 /// A file of a folder: its name, how long it is, and when it was last written, in milliseconds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
@@ -34,22 +41,45 @@ pub struct Found {
     pub modified: i64,
 }
 
+/// How often a file that is there is asked for before it counts as one that cannot be read (`FileToChange.TRIES`).
+pub const TRIES: u32 = 3;
+
+/// How far apart a file somebody holds is asked for (`FileToChange.TRY_AGAIN_MS`).
+const TRY_AGAIN: Duration = Duration::from_millis(40);
+
 /// The page's files; nothing is kept for a scene, which has no folder.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Store {
     root: Option<DataRoot>,
+    folder: &'static str,
+}
+
+/// Nothing is kept.
+impl Default for Store {
+    fn default() -> Self {
+        Store::new(None)
+    }
 }
 
 impl Store {
     /// The files in the app's folder.
     pub fn new(root: Option<DataRoot>) -> Self {
-        Store { root }
+        Store::under(root, FOLDER)
+    }
+
+    /// The same of another folder of the app's.
+    pub fn under(root: Option<DataRoot>, folder: &'static str) -> Self {
+        Store { root, folder }
+    }
+
+    fn path(&self, name: &str) -> String {
+        format!("{}/{name}", self.folder)
     }
 
     /// `read(name)`, made what it holds by `parse`.
     pub fn read<T>(&self, name: &str, parse: impl FnOnce(&str) -> Option<T>) -> Kept<T> {
         let Some(root) = &self.root else { return Kept::None };
-        let file = format!("{FOLDER}/{name}");
+        let file = self.path(name);
         let there = root.file_path(&file).is_ok_and(|path| path.exists());
         if !there {
             return Kept::None;
@@ -58,11 +88,39 @@ impl Store {
         read.and_then(|text| parse(&text)).map_or(Kept::Unread, Kept::Read)
     }
 
+    /// `FileToChange.read(f, name, decode)`: what a file about to be written over holds; none where there is none. One that is
+    /// there and does not read is never taken for that, and why is said in words. A file another program holds for a moment
+    /// is asked for `tries` times, a little apart: once on the window's thread, which does not wait.
+    pub fn to_change<T>(&self, name: &str, tries: u32, parse: impl Fn(&str) -> Option<T>) -> Result<Option<T>, String> {
+        let Some(root) = &self.root else { return Ok(None) };
+        let file = self.path(name);
+        for again in 1..=tries {
+            if !root.file_path(&file).is_ok_and(|path| path.exists()) {
+                return Ok(None);
+            }
+            match root.read(&file).ok().map(String::from_utf8) {
+                Some(Ok(text)) if let Some(held) = parse(&text) => return Ok(Some(held)),
+                Some(_) => {
+                    return Err(format!(
+                        "{file} is there but this version of Neue cannot read what it says, so nothing was written and it \
+                         is as it was. A newer version may have written it."
+                    ));
+                }
+                None if again < tries => std::thread::sleep(TRY_AGAIN),
+                None => {}
+            }
+        }
+        Err(format!(
+            "{file} is there but could not be read just now, so nothing was written and it is as it was. Another program may \
+             be holding it: try again in a moment."
+        ))
+    }
+
     /// `write(name, text)`: why it could not be, when it could not.
     pub fn write(&self, name: &str, text: &str) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
-        let file = format!("{FOLDER}/{name}");
-        let folder = file.rsplit_once('/').map_or(FOLDER, |(folder, _)| folder);
+        let file = self.path(name);
+        let folder = file.rsplit_once('/').map_or(self.folder, |(folder, _)| folder);
         root.create_dir(folder).map_err(|refusal| refusal.to_string())?;
         root.write(&file, text.as_bytes()).map_err(|refusal| refusal.to_string())
     }
@@ -70,7 +128,7 @@ impl Store {
     /// `list(folder, ends)`: the files of a folder under the page's own whose names end so, in no order.
     pub fn list(&self, folder: &str, ends: &str) -> Vec<Found> {
         let Some(root) = &self.root else { return Vec::new() };
-        let folder = format!("{FOLDER}/{folder}");
+        let folder = self.path(folder);
         let names = root.list(&folder).unwrap_or_default().into_iter().filter(|name| name.ends_with(ends));
         let found = names.filter_map(|name| {
             let stat =
@@ -85,10 +143,20 @@ impl Store {
     /// `delete(name)`: a file taken away; why it could not be. One that is not there is.
     pub fn remove(&self, name: &str) -> Result<(), String> {
         let Some(root) = &self.root else { return Ok(()) };
-        let file = format!("{FOLDER}/{name}");
+        let file = self.path(name);
         if !root.file_path(&file).is_ok_and(|path| path.exists()) {
             return Ok(());
         }
         root.remove_file(&file).map_err(|refusal| refusal.to_string())
+    }
+
+    /// A folder of it taken away with everything in it; why the first thing that stayed did.
+    pub fn remove_all(&self, folder: &str) -> Result<(), String> {
+        let Some(root) = &self.root else { return Ok(()) };
+        let mut why = None;
+        for file in root.files(&self.path(folder)).map_err(|refusal| refusal.to_string())? {
+            why = why.or(root.remove_file(&file).err());
+        }
+        why.map_or(Ok(()), |refusal| Err(refusal.to_string()))
     }
 }
