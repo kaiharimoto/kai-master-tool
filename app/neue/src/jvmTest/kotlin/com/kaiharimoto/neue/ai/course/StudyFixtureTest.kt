@@ -259,10 +259,10 @@ class StudyFixtureTest {
             val settings = NeuePreferences(ai = AiPrefs(connections = listOf(connection), active = connection.id))
             fun of(vararg n: Int) = n.map { DeckToolScenes.cards[it - 1].id }
             val deck = Deck(main = of(1, 1, 1, 2, 2, 13, 4, 6), extra = of(8), side = emptyList<CardId>())
-            val h = TestHolders.make(scope, cards = DeckToolScenes.cards) { decks, preferences ->
+            val h = TestHolders.make(scope, cards = DeckToolScenes.cards, fill = { decks, preferences ->
                 decks.save("lantern-deck", "Lanterns", deck, null)
                 preferences.saveNeue(settings)
-            }
+            })
             made[h] = listOf(scope)
             runBlocking {
                 withContext(Dispatchers.Main) {
