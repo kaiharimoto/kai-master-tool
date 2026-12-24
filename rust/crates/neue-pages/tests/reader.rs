@@ -1661,6 +1661,31 @@ fn a_card_choice_is_written_in_by_hand() {
     assert!(whys.iter().any(|why| why.contains("Two is right.")), "{whys:?}");
 }
 
+/// Every line of the guide's is worked as every other field is (B673): the search, a note, a passage, the cover's line.
+#[test]
+fn what_is_written_in_a_guide_is_worked_as_every_field_is() {
+    let mut reading = Reading::desk();
+    reading.click(page::INDEX);
+    reading.hands.works_with("reader:find", "reed pond");
+    let mut reading = Reading::desk();
+    reading.go("start/why");
+    let marks = reading.hands.page.whole("reader:marks:start/why").expect("the marks' room");
+    reading.hands.dispatch(Input::Moved(marks[0] + 40.0, marks[3] - 4.0));
+    reading.click("reader:note:start/why");
+    let presses = reading.hands.page.presses();
+    let note =
+        presses.iter().find(|(press, _)| press.text).map(|(press, _)| press.name.clone()).expect("a note's line");
+    reading.hands.works_with(&note, "reed pond");
+    let mut reading = writing(Reading::desk());
+    reading.go("start/why");
+    reading.click("reader:words:start/why/0");
+    reading.hands.works_with("editor:field:text", "reed pond");
+    let mut reading = writing(Reading::desk());
+    reading.click("reader:tagline");
+    reading.click("tagline:template:custom");
+    reading.hands.works_with("tagline:caption", "reed pond");
+}
+
 /// `B327`: every field of the reader and of its editors is chosen in, copied from and taken back.
 #[test]
 fn the_reader_s_fields_are_chosen_in() {

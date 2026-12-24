@@ -43,8 +43,6 @@ pub fn answer(outcome: i32, said: &str, signature: Option<Vec<u8>>) -> Result<Ve
 
 #[cfg(test)]
 mod tests {
-    use neue_core::ai::remote::approval_key_plan::{ApprovalKeyPlan as Plan, VALIDITY_SECONDS};
-
     use super::*;
 
     #[test]
@@ -74,6 +72,7 @@ mod tests {
     /// The numbers and the plans' names are Java's too.
     #[test]
     fn java_says_the_same_numbers() {
+        use neue_core::ai::remote::approval_key_plan::{ApprovalKeyPlan as Plan, VALIDITY_SECONDS};
         let java = include_str!("../apk/src/main/java/rs/neue/preview/PhoneKeys.java");
         let numbers = [
             ("SIGNED", SIGNED),

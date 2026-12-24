@@ -1,0 +1,108 @@
+//! Shootout (`AiShootoutTools`): the matchup on its page in words, its results, what a change to the deck does to them, and the
+//! rubric Ai judges by. A hand is judged and a deck read only in a request of Shootout's own.
+
+use std::sync::mpsc::TryRecvError;
+use std::task::Poll;
+
+use neue_core::ai::evidence::evidence::{self, Verdict};
+use neue_core::ai::memory::ai_memory::MemoryWrite;
+use neue_core::ai::tool_spec;
+use neue_core::json::Object;
+use neue_core::kotlin;
+use neue_core::shootout::store::shootout_paths;
+use neue_core::shootout::teach::rubric;
+
+use super::{Answer, Desk, Group, Reply, files, units};
+use crate::library::now;
+use crate::shell::App;
+use crate::shootout::{Shootouts, Told};
+
+/// The tools of the Shootout page.
+pub(super) struct ShootoutTools;
+
+const NO_DECK: &str = "Shootout has no deck chosen: open the page (navigate shootout) on a saved deck.";
+
+impl Group for ShootoutTools {
+    fn answer(&mut self, desk: &mut Desk<'_>, name: &str, i: &Object) -> Option<Reply> {
+        let word = |key: &str| tool_spec::string(i, key).map(String::from);
+        Some(match name {
+            "shootout_state" => told(desk.app, "Looked at the Shootout", Shootouts::describe),
+            "shootout_results" => told(desk.app, "Read the Shootout's results", Shootouts::describe_results),
+            "shootout_whatif" => {
+                let (from, to) = (word("from"), word("to"));
+                told(desk.app, "Asked Shootout what a change does", |s| s.what_if(from, to))
+            }
+            "shootout_judge" => {
+                Answer::fail("shootout_judge is answered only when Shootout asks you to judge a hand.").into()
+            }
+            "shootout_priors" => Answer::fail(format!(
+                "shootout_priors is answered only when Shootout asks you to read the deck (Ask {} to read the deck, on its page).",
+                desk.name()
+            ))
+            .into(),
+            "shootout_rubric" => write(desk, i).into(),
+            _ => return None,
+        })
+    }
+}
+
+/// What the page says once it has been worked out.
+fn told(app: &mut App, did: &'static str, ask: impl FnOnce(&mut Shootouts) -> Option<Told>) -> Reply {
+    let Some(told) = app.with(|s: &mut Shootouts, _| ask(s)) else { return Answer::fail(NO_DECK).into() };
+    Reply::Waits(Box::new(move |_| {
+        Poll::Ready(match told.try_recv() {
+            Err(TryRecvError::Empty) => return Poll::Pending,
+            Err(TryRecvError::Disconnected) => Answer::fail(NO_DECK).into(),
+            Ok(Err(thrown)) => Reply::Threw(thrown),
+            Ok(Ok(Ok(words))) => Answer::ok(words, did).into(),
+            Ok(Ok(Err(why))) => Answer::fail(why).into(),
+        })
+    }))
+}
+
+fn write(desk: &mut Desk<'_>, i: &Object) -> Result<Answer, String> {
+    let string = |key: &str| tool_spec::string(i, key);
+    let on = desk.app.with(|s: &mut Shootouts, app| {
+        Some((s.rubric_of(app)?, s.deck_name.clone(), s.opponent_name().map(String::from)))
+    });
+    let Some(((id, against), title, opponent)) = on else {
+        return Ok(Answer::fail("Shootout has no saved deck chosen, so there is no rubric to write."));
+    };
+    let path = shootout_paths::rubric(&id, against.as_deref());
+    let doc = rubric::read(files::beside(desk.app, &path).as_deref(), &title, opponent.as_deref());
+    let (action, text, old) = (string("action"), string("text"), string("old_text"));
+    if action == Some("read") {
+        let said = doc.render();
+        let said = if kotlin::is_blank(&said) { "(empty)".to_string() } else { said };
+        return Ok(Answer::ok(said, "Read the Shootout rubric"));
+    }
+    // Numbers carry their proof: one nobody computed or said is refused.
+    if let Some(text) = text.filter(|_| matches!(action, Some("add" | "replace")))
+        && let Verdict::Refused(why) =
+            evidence::judge(text, &evidence::sources(desk.proof()), "", now(), &[], &|_| false)
+    {
+        return Ok(Answer::fail(why));
+    }
+    let write = match (action, old, text) {
+        (Some("add"), _, Some(text)) => rubric::add(&doc, text),
+        (Some("add"), ..) => return Ok(Answer::fail("add needs text.")),
+        (Some("replace"), Some(old), Some(text)) => rubric::replace(&doc, old, text),
+        (Some("replace"), None, _) => return Ok(Answer::fail("replace needs old_text.")),
+        (Some("replace"), ..) => return Ok(Answer::fail("replace needs text.")),
+        (Some("remove"), Some(old), _) | (Some("remove"), None, Some(old)) => rubric::remove(&doc, old),
+        (Some("remove"), ..) => return Ok(Answer::fail("remove needs old_text.")),
+        _ => return Ok(Answer::fail("Actions: read, add, replace, remove.")),
+    };
+    match write {
+        MemoryWrite::Refused(why) => Ok(Answer::fail(why)),
+        MemoryWrite::Done(doc, message) => {
+            desk.app.with(|s: &mut Shootouts, app| s.keep_rubric(app, &path, doc.render()))?;
+            let did = match action {
+                Some("add") => format!("Wrote to the rubric: {}", units(text.unwrap_or_default(), 100)),
+                Some("replace") => "Sharpened a rule of the rubric".to_string(),
+                _ => "Took a rule out of the rubric".to_string(),
+            };
+            Ok(Answer::ok(message, did))
+        }
+    }
+}

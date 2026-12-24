@@ -10,6 +10,7 @@ use neue_core::siding::opponent_guess;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::{EDIT, LINK, LOOSE, REMOVE, Sheet, UNLINK, keep, read};
@@ -37,7 +38,8 @@ pub(super) fn header(sheet: &Sheet<'_>) -> Node {
         row.push(Node::row(kit.px(3.0), Bias::START, faces.collect()));
     }
     let name = format!("vs {}", model.name());
-    let mut said = vec![kit.nu_text(&name, Role::Title, kit.colors.ink, Some(2), TextAlign::Left)];
+    let mut said =
+        vec![kit.nu_text(&name, Role::Title, kit.colors.ink, Some(2), TextAlign::Left).is(Is::a(What::Heading))];
     let made = model.opponent().is_none() && model.matchup().is_some();
     let linked = model.linked().map(|d| d.entry.name.clone());
     if made {

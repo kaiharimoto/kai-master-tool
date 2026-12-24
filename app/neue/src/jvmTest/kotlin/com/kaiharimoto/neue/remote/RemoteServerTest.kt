@@ -372,10 +372,34 @@ class RemoteServerTest {
             fun seconds() = (System.nanoTime() - began) / 1e9
             // Nothing is said by the phone and nothing changes at the desk for more than twice the silence allowed.
             while (seconds() < 8) assertTrue(r.readLine() != null, "closed after ${seconds()} s with a run going")
+            // Words cut off half way are no silence: that line ends, though the run goes on.
+            val cut = p.ctx.socketFactory.createSocket(InetAddress.getLoopbackAddress(), quick.port) as SSLSocket
+            cut.soTimeout = 20_000
+            cut.outputStream.apply { write("{\"type\":".toByteArray()); flush() }
+            val words = cut.inputStream.bufferedReader()
+            while (words.readLine() != null) assertTrue(seconds() < 20, "a line cut off half way stays")
             now = crew(over = true)
-            while (r.readLine() != null) assertTrue(seconds() < 25, "a silent line with nothing going stays")
+            while (r.readLine() != null) assertTrue(seconds() < 40, "a silent line with nothing going stays")
         } finally {
             quick.close()
         }
+    }
+
+    /** Whoever knocks and says no handshake is said once a minute, however often it knocks. */
+    @Test
+    fun strangersCannotFillTheLog() {
+        repeat(12) {
+            Socket(InetAddress.getLoopbackAddress(), server.port).use { s ->
+                s.soTimeout = 5_000
+                runCatching {
+                    s.getOutputStream().apply { write("no handshake at all\n".toByteArray()); flush() }
+                    while (s.getInputStream().read() >= 0) Unit
+                }
+            }
+        }
+        val until = System.currentTimeMillis() + 5_000
+        while (logged.isEmpty() && System.currentTimeMillis() < until) Thread.sleep(20)
+        Thread.sleep(300)
+        assertEquals(1, logged.size, logged.toString())
     }
 }

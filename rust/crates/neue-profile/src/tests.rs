@@ -517,6 +517,49 @@ fn a_new_folder_is_made_marked_and_opened_again() {
 }
 
 #[test]
+fn a_home_with_none_of_the_folders_on_the_way_gets_them() {
+    let (_keep, base) = scratch();
+    // Where the folder is by default, below a home that has never had an app keep anything in it.
+    let mut env = here(&base, &base.join("unused"));
+    env.chosen = Var::Unset;
+    let home = base.join("home");
+    fs::remove_dir_all(&home).expect("cleared");
+    fs::create_dir(&home).expect("a new home");
+    let root = DataRoot::open_in(&env).expect("a new home is no reason to refuse");
+    assert!(root.path().starts_with(&home) && root.path().join(MARKER).is_file(), "{}", root.path().display());
+    // A folder that holds the Kotlin app's is still never the preview's own.
+    let holds = PathBuf::from(production_roots(&env).expect("known")[0].parent().expect("a folder above").text());
+    fs::remove_dir_all(&home).expect("cleared");
+    fs::create_dir(&home).expect("a new home");
+    env.chosen = text(holds.to_str().expect("text"));
+    let refusal = DataRoot::open_in(&env).expect_err("it would hold the Kotlin app's folder");
+    assert!(matches!(refusal, Refusal::ProductionRoot { relation: Relation::Holds, .. }), "{refusal}");
+    assert!(listing(&home).is_empty(), "nothing was made");
+}
+
+#[cfg(unix)]
+#[test]
+fn other_people_of_the_computer_cannot_open_the_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let rights = |path: &Path| fs::metadata(path).expect("there").permissions().mode() & 0o777;
+    let (_keep, base) = scratch();
+    let chosen = base.join("preview").join("data");
+    let env = here(&base, &chosen);
+    let root = DataRoot::open_in(&env).expect("opened");
+    root.create_dir("ai/sessions").expect("made");
+    for folder in [base.join("preview"), chosen.clone(), chosen.join("ai"), chosen.join("ai/sessions")] {
+        assert_eq!(rights(&folder), 0o700, "{}", folder.display());
+    }
+    // One an earlier build made for everyone is closed as it is opened again.
+    fs::set_permissions(&chosen, fs::Permissions::from_mode(0o755)).expect("opened to all");
+    DataRoot::open_in(&env).expect("opened again");
+    assert_eq!(rights(&chosen), 0o700);
+    // And the working copy a backup is read into, which lies in the folder everyone shares.
+    let copy = DataRoot::scratch().expect("a scratch folder");
+    assert_eq!(rights(copy.root().path()), 0o700);
+}
+
+#[test]
 fn an_empty_folder_is_taken() {
     let (_keep, base) = scratch();
     let chosen = base.join("empty");
@@ -644,6 +687,48 @@ fn a_path_inside_is_a_plain_name_by_windows_rules() {
     let root = DataRoot::open_in(&here(&base, &base.join("data"))).expect("opened");
     for relative in ["C:", "C:x", "D:\\x", "a:stream", "nul", "con.txt", "a.", "a ", "a/b.", "a*b", "a?b"] {
         assert!(root.inside(relative).is_err(), "{relative:?} was allowed");
+    }
+}
+
+/// The first start on a computer that has the Kotlin app: its folder is there, and the preview's, beside it, is not yet.
+#[test]
+fn the_first_start_opens_beside_the_kotlin_apps_folder() {
+    let (_keep, base) = scratch();
+    let env = here(&base, &base.join("unused"));
+    let known = identities(&production_roots(&env).expect("Kotlin's folders"));
+    assert!(known.is_empty(), "nothing of Kotlin's is there yet");
+    let kotlin = production_roots(&env).expect("Kotlin's folders").first().expect("one").text();
+    fs::create_dir_all(&kotlin).expect("made");
+    fs::write(Path::new(&kotlin).join("kai_master_tool.db"), b"decks").expect("written");
+    let kept = Path::new(&kotlin).parent().expect("the folder both apps lie in");
+    for chosen in [kept.join("beside-it"), kept.join("not-there-yet").join("nor-this")] {
+        for _ in 0..2 {
+            let opened = DataRoot::open_in(&Env { chosen: text(chosen.to_str().expect("text")), ..env.clone() })
+                .expect("opened beside it, and again");
+            opened.write("a.json", b"{}").expect("written");
+        }
+    }
+    assert_eq!(fs::read_dir(&kotlin).expect("read").count(), 1, "Kotlin's folder is as it was");
+    assert_eq!(fs::read(Path::new(&kotlin).join("kai_master_tool.db")).expect("read"), b"decks");
+}
+
+/// A folder above that holds one of Kotlin's folders is let past, and that never hides that it lies in another.
+#[cfg(unix)]
+#[test]
+fn what_holds_one_of_kotlins_folders_is_still_refused_inside_another() {
+    let (_keep, base) = scratch();
+    let os = Os::host().expect("a desktop system");
+    let read = |path: &Path| Lexical::read(os, path.to_str().expect("text")).expect("a plain path");
+    let outer = base.join("outer");
+    let between = outer.join("between");
+    let inner = between.join("inner");
+    fs::create_dir_all(&inner).expect("made");
+    let missing = read(&between.join("new"));
+    identified_or_beside(&missing, &identities(&[read(&inner)])).expect("beside the one, in none");
+    identified(&read(&between), &identities(&[read(&inner)])).expect_err("a folder that is there may not hold one");
+    for roots in [[read(&inner), read(&outer)], [read(&outer), read(&inner)]] {
+        let refusal = identified_or_beside(&missing, &identities(&roots)).expect_err("inside the other");
+        assert!(matches!(refusal, Refusal::ProductionRoot { relation: Relation::Within, .. }), "{refusal}");
     }
 }
 

@@ -7,6 +7,7 @@ use neue_core::input::cursor_target::CursorTarget;
 use neue_core::input::desk_touch;
 use neue_core::input::two_finger;
 use neue_core::layout::edge_reveal::{self, Bars, Revealed, Strips};
+use neue_kit::layout::Placed;
 use neue_kit::tokens::tokens;
 
 use super::app::App;
@@ -17,19 +18,20 @@ use super::{
     After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, UPDATE, VEIL, WORK, notes, palette,
     turn,
 };
+use crate::ai::{self, AiState, hands};
 use crate::builder::IMMERSIVE_TOP;
 use crate::chessy::stage;
 use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
-use crate::{operator, updates, viewer};
+use crate::{operator, updates, viewer, zen};
 use neue_core::input::desk_shortcuts::DeskAction;
 
 /// What a finger touches of a small thing at the least (Compose's `minimumTouchTargetSize`), dp.
 const TOUCHED_DP: f32 = 48.0;
 
 /// What a scrolling box the window moves is called.
-const SCROLL: &str = "scroll:";
+pub(super) const SCROLL: &str = "scroll:";
 /// One that runs across the page and not down it, on the page and in a dialog.
 const ACROSS: [&str; 2] = ["scroll:across:", "scroll:dialog:across:"];
 
@@ -45,24 +47,28 @@ pub(super) struct Hands {
     /// Where the pointer is, while it is over the window.
     pub(super) pointer: Option<(f32, f32)>,
     /// What the pointer is told of the chrome it is over.
-    caption: Option<Caption>,
+    pub(super) caption: Option<Caption>,
     /// The press on the window's chrome, until it comes up.
-    down: Option<Down>,
+    pub(super) down: Option<Down>,
     /// Whether a press is the page's: everything is, until it comes up.
-    page: bool,
+    pub(super) page: bool,
     /// What the middle button went down on, until it comes up.
     middle: Option<String>,
     /// What opens a menu under a finger that is the page's, held still: its name, where the finger is and when it does.
     rests: Option<(String, (f32, f32), i64)>,
     /// The list under a finger that is the page's, which takes it once it runs along it.
-    list: Option<Run>,
+    pub(super) list: Option<Run>,
     /// Fingers on the glass, and the tap they may be making together.
-    on: Vec<i32>,
+    pub(super) on: Vec<i32>,
     tap: Tap,
     /// The first of them, as the window's bars are reached for with it.
     lead: Option<Lead>,
     /// The part of a dialog that is held ([`super::GRIP`]), by its name, until every hand has let go.
     grip: Option<String>,
+    /// The time of the input being answered.
+    pub(super) now: i64,
+    /// Ai's panel held by its edge: how far across the hand was last.
+    edge: Option<f32>,
     /// The press that is held ([`HOLD`]), and by which finger, none for the mouse.
     held: Option<(String, Option<i32>)>,
     /// What was last chosen, for a window's log.
@@ -72,7 +78,7 @@ pub(super) struct Hands {
 }
 
 /// A press on the chrome.
-struct Down {
+pub(super) struct Down {
     /// What it is on; empty for what is only in the way.
     name: String,
     /// The finger, if it is one, and the list it may run along.
@@ -83,7 +89,7 @@ struct Down {
 
 /// A finger that may run along a list.
 #[derive(Clone)]
-struct Run {
+pub(super) struct Run {
     finger: i32,
     /// The scrolling boxes it is over, from the one on top.
     lists: Vec<String>,
@@ -112,6 +118,12 @@ struct Lead {
 }
 
 impl Hands {
+    /// Whether a finger runs along a list.
+    pub(super) fn runs(&self) -> bool {
+        let own = self.down.as_ref().and_then(|down| down.run.as_ref());
+        self.list.iter().chain(own).any(|run| run.running)
+    }
+
     /// Where the pointer is, while it is over the window.
     pub(super) fn pointer(&self) -> Option<(f32, f32)> {
         self.pointer
@@ -186,7 +198,8 @@ impl Shell {
 
     /// Whether a button is held, for the triangle drawn hollow.
     pub fn holding(&self, app: &App) -> bool {
-        self.hands.down.is_some() || self.hands.page && self.hands.caption.is_some() || app.desk.holding()
+        let page = self.hands.page && self.hands.caption.is_some();
+        self.hands.down.is_some() || page || app.desk.holding() || app.zen.held()
     }
 
     pub(super) fn moved(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32), time: i64) -> Outcome {
@@ -199,6 +212,11 @@ impl Shell {
         if self.hands.grip.is_some() {
             outcome.with(self.grip(app, drawn, |to| Grip::Moved(0, to(at))));
             return outcome;
+        }
+        if let Some(from) = self.hands.edge {
+            self.hands.edge = Some(at.0);
+            hands::widen(app, (from - at.0) / drawn.density);
+            return Outcome::done();
         }
         if self.hands.held.is_some() {
             outcome.with(self.hold_on(app, drawn, at));
@@ -214,6 +232,7 @@ impl Shell {
         }
         outcome.redraw |= self.point(app, drawn);
         outcome.redraw |= point_dialog(app, drawn, Some(at), time);
+        outcome.redraw |= hands::pointed(app, drawn.placed.pressed(at.0, at.1).map(|(press, _)| press.name.as_str()));
         let over = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
         if let Some(row) = over.and_then(|press| press.name.strip_prefix(palette::ROW)?.parse::<usize>().ok())
             && let Some(open) = &mut app.palette
@@ -221,6 +240,15 @@ impl Shell {
         {
             open.at = row;
             outcome.redraw = true;
+        }
+        if let Some(card) = over.filter(|_| !app.covered()).and_then(|press| hands::reads(app, &press.name)) {
+            // The page has nothing under the pointer, and what is read beside it is the answer's card.
+            if app.builder.hovered != Some(card) {
+                outcome.with(self.shown_mut().input(app, drawn, Input::Left, time));
+                app.builder.hovered = Some(card);
+                outcome.redraw = true;
+            }
+            return outcome;
         }
         let mine = over.is_some_and(|press| press.holds() || press.name.starts_with("shell:"));
         let input = if mine || app.covered() { Input::Left } else { Input::Moved(at.0, at.1) };
@@ -251,7 +279,7 @@ impl Shell {
                 top_height: self.folded.get() as f32,
                 bottom_height: 0.0,
             };
-            let suppress = app.builder.carry.is_some() || app.menu.is_some();
+            let suppress = app.builder.carry.is_some() || app.menu.is_some() || app.zen.deep();
             let at = (at.map(|p| p.0), at.map(|p| p.1));
             let next = edge_reveal::next(self.revealed, at, bars, app.immersive(), self.writing(app), suppress);
             // The builder has no footer since 1.0.9: nothing comes up from the bottom.
@@ -307,6 +335,9 @@ impl Shell {
     /// The same after the window was laid out under a pointer that did not move.
     pub(super) fn rest(&mut self, app: &App, drawn: &Drawn<'_>) -> bool {
         self.hands.density = drawn.density;
+        if app.zen.deep() {
+            return self.over_the_garden(app, drawn);
+        }
         !self.pressing() && self.point(app, drawn)
     }
 
@@ -327,6 +358,14 @@ impl Shell {
         let folded = self.press_outside(app, drawn, at);
         let mut outcome = Outcome { redraw: folded, ..Outcome::default() };
         let found = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
+        self.focus.pressed(found.filter(|press| press.text && !press.off).map(|press| press.name.as_str()));
+        // What has a menu and no press of its own: a group's line.
+        if found.is_none()
+            && button == Button::Secondary
+            && let Some(name) = menu_at(app, drawn, at)
+        {
+            outcome.with(self.menu_of(app, drawn, &name, at));
+        }
         if !app.overlaid() {
             outcome.with(self.shown_mut().touched(app, drawn, found.map(|press| press.name.as_str()), at));
         }
@@ -356,13 +395,15 @@ impl Shell {
         } else if button == Button::Primary && press.name.starts_with(GRIP) {
             self.hands.grip = Some(press.name.clone());
             outcome.with(self.grip(app, drawn, |to| Grip::Down(0, to(at))));
+        } else if button == Button::Primary && press.name == hands::EDGE {
+            self.hands.edge = Some(at.0);
         } else if button == Button::Primary && !press.off && press.name.starts_with(HOLD) {
             outcome.with(self.take_hold(app, press.name.clone(), None));
         } else if button == Button::Primary && press.text && !press.off {
             // A field takes the keys as it is pressed, and the caret goes where the press is.
             let name = press.name.clone();
             let before = if shift { self.caret_of(app, drawn, &name) } else { None };
-            outcome.with(self.choose(app, drawn, &name, time));
+            outcome.with(self.give_keys(app, drawn, &name));
             self.press_field(app, drawn, (&name, at, time), before);
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
@@ -405,6 +446,9 @@ impl Shell {
         if std::mem::take(&mut self.hands.page) {
             return self.shown_mut().input(app, drawn, Input::Released(at.0, at.1, button), time);
         }
+        if button == Button::Primary && self.hands.edge.take().is_some() {
+            return Outcome::taken();
+        }
         if button == Button::Primary && self.hands.held.is_some() {
             return self.let_hold_go(app);
         }
@@ -418,7 +462,7 @@ impl Shell {
         if down.name.is_empty() || !over {
             return Outcome::taken();
         }
-        self.choose(app, drawn, &down.name, time)
+        self.choose(app, drawn, &down.name)
     }
 
     /// The wheel: the list under the pointer, else the page's own.
@@ -486,6 +530,16 @@ impl Shell {
         let at = (finger.x, finger.y);
         let slop = SLOP_DP * drawn.density;
         let mut outcome = Outcome::default();
+        if let Some(from) = self.hands.edge {
+            self.hands.edge = (finger.phase == FingerPhase::Moved).then_some(at.0);
+            hands::widen(app, (from - at.0) / drawn.density);
+            return Outcome::done();
+        }
+        let grips = |placed: &Placed| placed.pressed(at.0, at.1).is_some_and(|(press, _)| press.name == hands::EDGE);
+        if finger.phase == FingerPhase::Down && self.hands.on.is_empty() && grips(drawn.placed) {
+            self.hands.edge = Some(at.0);
+            return Outcome::taken();
+        }
         if let Some(outcome) = self.gripping(app, drawn, finger).or_else(|| self.holding_on(app, drawn, finger)) {
             return outcome;
         }
@@ -641,15 +695,17 @@ impl Shell {
         }
         let handed = found.is_some_and(|press| press.handed && !press.off) && !app.overlaid();
         let hold = time + desk_touch::hold_ms(LONG_PRESS_MS);
-        let Some(press) = found.filter(|_| !handed) else {
+        let opens = menu_at(app, drawn, at);
+        let found = found.filter(|_| !handed);
+        if found.is_none() && (handed || opens.is_none()) {
             self.hands.page = true;
             self.hands.list = (!run.lists.is_empty()).then_some(run);
-            self.hands.rests = menu_at(app, drawn, at).filter(|_| handed).map(|name| (name, at, hold));
+            self.hands.rests = opens.filter(|_| handed).map(|name| (name, at, hold));
             return outcome;
-        };
-        let closed = press.name == VEIL && app.menu.take().is_some();
-        let name = if closed || press.off { String::new() } else { press.name.clone() };
-        let opens = menu_at(app, drawn, at).filter(|_| !closed);
+        }
+        let closed = found.is_some_and(|press| press.name == VEIL) && app.menu.take().is_some();
+        let name = found.filter(|press| !closed && !press.off).map_or(String::new(), |press| press.name.clone());
+        let opens = opens.filter(|_| !closed);
         self.hands.down = Some(Down { name, run: Some(run), menu: opens.map(|name| (name, hold)) });
         outcome.with(if closed { Outcome::done() } else { Outcome::taken() });
         outcome
@@ -788,12 +844,14 @@ impl Shell {
                 if down.name != crate::builder::SEARCH {
                     app.builder.let_go_of_search();
                 }
-                outcome.with(self.choose(app, drawn, &down.name, finger.time));
-                // In a field the caret goes where the finger was.
                 let at = (finger.x, finger.y);
                 if drawn.placed.pressed(at.0, at.1).is_some_and(|(press, _)| press.text && press.name == down.name) {
+                    // In a field the caret goes where the finger was.
+                    outcome.with(self.give_keys(app, drawn, &down.name));
                     self.press_field(app, drawn, (&down.name, at, time), None);
                     self.release_field();
+                } else {
+                    outcome.with(self.choose(app, drawn, &down.name));
                 }
             }
         }
@@ -831,9 +889,12 @@ impl Shell {
     }
 
     /// What was pressed, by its name: the window's own answered here, the rest by the newest dialog or the page.
-    fn choose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, time: i64) -> Outcome {
+    pub(super) fn choose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         self.hands.chose = Some(name.to_string());
-        if let Some(outcome) = stage::chose(app, name, time) {
+        if zen::chose(app, name, self.hands.now) {
+            return Outcome::done();
+        }
+        if let Some(outcome) = stage::chose(app, name, self.hands.now) {
             return outcome;
         }
         if name.starts_with(MENU) {
@@ -887,7 +948,17 @@ impl Shell {
             name if app.dialog_open() && !clear_of_veil(drawn, name) => {
                 app.with_dialog(|dialog, app| (dialog.chose_at(app, drawn, name), ()));
             }
-            name => return self.shown_mut().chose(app, drawn, name),
+            name if name.starts_with(hands::OWN) => {
+                self.shown_mut().unwind(app, Unwind::Focus);
+                hands::chose(app, drawn, name);
+            }
+            name if app.desk.viewing.is_some() && self.on != PageId::Builder => {
+                viewer::chose(app, drawn, name);
+            }
+            name => {
+                hands::lets_go(app);
+                return self.shown_mut().chose(app, drawn, name);
+            }
         }
         Outcome::done()
     }
@@ -950,13 +1021,22 @@ fn lists_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Vec<String> {
 
 /// Whether the box called `list` has any way left to go, toward its end where `by` is more than nought.
 fn moves(app: &App, drawn: &Drawn<'_>, list: &str, by: f32) -> bool {
-    let Some((_, most)) = drawn.placed.scroll(list) else { return false };
+    // One of which only what is on show is laid out knows its own ends (`ai::lazy`): it is asked as it is moved.
+    let Some((_, most)) = drawn.placed.scroll(list) else { return true };
     let at = app.scrolled(list).min(most);
     if by > 0.0 { at < most } else { at > 0 }
 }
 
 /// The box called `list` scrolled `pixels` down, held to its ends. Whether it moved.
-fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) -> bool {
+pub(super) fn scroll(app: &mut App, drawn: &Drawn<'_>, list: &str, pixels: f32) -> bool {
+    if list.starts_with(ai::SCROLL)
+        && let Some(moved) = app.with(|ai: &mut AiState, _| ai.scrolls(list, pixels))
+    {
+        return moved;
+    }
+    if let Some(moved) = app.with_dialog(|dialog, _| (After::Stays, dialog.moves(list, pixels))).flatten() {
+        return moved;
+    }
     let Some((_, most)) = drawn.placed.scroll(list) else { return false };
     if !pixels.is_finite() || pixels == 0.0 {
         return false;

@@ -143,6 +143,8 @@ internal object ParityAnthropic {
             one(Asked(name, h, tools = listOf(own)))
             one(Asked("$name, with an advisor", h, tools = listOf(own), advisor = "claude-opus-5-5"))
         }
+        // A model nothing takes over from asks for the flag only when the conversation holds a takeover.
+        for ((name, h) in histories.filter { "fallback" in it.second }) one(Asked("$name, asked of a model without one", h, tools = listOf(own), model = "claude-wren-4-6"))
         val models = listOf("", " ", AnthropicModels.DEFAULT, "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-wren-4-5", "claude-wren-4-6", "claude-wren-4-7", "claude-haiku-9-1", "claude-wren-9-20990101", "model-a", " claude-opus-5-5 ", "claude-wren-99999999999")
         for (m in models) for ((i, e) in listOf("", "xhigh", "low").withIndex()) one(Asked("a model $m, effort $i", talk, model = m, effort = e, tools = listOf(search, own, fetch), serverWeb = i > 0, advisor = if (i == 2) "claude-opus-5-5" else null))
         one(Asked("no tools", talk))
@@ -228,7 +230,7 @@ internal object ParityAnthropic {
         fun tool(i: Int) = block(i, """{"type":"tool_use","id":"tu_$i","name":"made_up_tool","input":{}}""", typed(i, "{}"))
         one("taken over", whole(block(0, THINKS, thought(0, "Hm"), sealed(0, "S")), block(1, EMPTY, said(1, "Half")), tool(2), block(3, over), block(4, THINKS, thought(4, "So"), sealed(4, "S")), block(5, EMPTY, said(5, "whole.")), tool(6), reason = "tool_use"))
         one("taken over twice", whole(block(0, EMPTY, said(0, "One.")), block(1, over), tool(2), block(3, EMPTY, said(3, "Two.")), block(4, again), block(5, EMPTY, said(5, "Three.")), tool(6)))
-        one("taken over after a search", whole(block(0, searched, typed(0, "{\"query\":\"newt\"}")), block(1, results), block(2, searched.replace("st_1", "st_7")), block(3, results.replace("st_1", "st_8")), block(4, over), block(5, EMPTY, said(5, "x"))))
+        one("taken over after a search", whole(block(0, searched, typed(0, "{\"query\":\"newt\"}")), block(1, results), block(2, searched.replace("st_1", "st_7"), typed(2, "{\"query\":\"eft\"}")), block(3, results.replace("st_1", "st_8")), block(4, over), block(5, EMPTY, said(5, "x"))))
         one("taken over by nobody in particular", whole(block(0, over.replace("\"model\":\"claude-opus-5\"", "\"model\":\" \"")), block(1, EMPTY, said(1, "x"))))
         one("taken over, and nothing after", whole(tool(0), block(1, over), reason = "refusal"))
         one("a block of no known name", whole(block(0, """{"type":"made_up_block","n":1}"""), block(1, EMPTY, said(1, "x"))))
@@ -331,6 +333,8 @@ internal object ParityAnthropic {
         for (advised in listOf(false, true)) add(answered("never got through, advised $advised", "", "made-up", advised, refused = true))
         val said = listOf("""{"type":"error","error":{"type":"made_up_error","message":"Made-up."}}""", "", " ", "<html>No.</html>", "{\"a\":1} more", "null", "{\"a\":1.50}\n", "7", """ { "error" : { "message" : "a\b\f\r\t\/\\\"b" , "n" : [ 1 , { "z" : 2 , "a" : [ ] } ] } , "b" : null } """)
         for (s in listOf(400, 401, 403, 404, 408, 413, 422, 429, 499, 500, 503, 529, 302)) for ((i, t) in said.withIndex()) if (i == 0 || s in listOf(401, 500)) add(answered("answered $s, $i", t, "claude-sonnet-5-5", i % 2 == 1, status = s))
+        // Refused at its start, it is what its status says, whatever kind it names.
+        for (s in listOf(400, 500)) for (k in listOf("authentication_error", "overloaded_error")) add(answered("answered $s, a kind of its own $k", """{"type":"error","error":{"type":"$k","message":"Made-up."}}""", "claude-sonnet-5-5", false, status = s))
         repeat(120) { i -> add(answered("made up $i", madeUp(r), listOf("claude-opus-5-5", "made-up")[i % 2], i % 3 == 0)) }
         ParityStir.drawn("anthropic's answers", ::madeUp).forEachIndexed { i, t -> add(answered("drawn $i", t, "claude-opus-5-5", i % 3 == 0)) }
 

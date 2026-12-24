@@ -30,11 +30,13 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/dice/toss.rs", "toss"),
     // R7.13, the builder's last pieces.
     ("deck/group_stats.rs", "group_stats"),
+    ("deck/group_drafts.rs", "GroupDraft"),
     ("layout/text_first.rs", "text_first"),
     ("motion/desk_lean.rs", "desk_lean"),
     ("motion/desk_lean.rs", "LeanField"),
     ("settings/card_lists.rs", "card_lists"),
     // R6.7b, reaching a model and the web.
+    ("remote/player_pages.rs", "player_pages"),
     ("ai/web/redirect.rs", "redirect"),
     ("ai/wire/fallback_blocks.rs", "fallback_blocks"),
     ("ai/wire/anthropic.rs", "anthropic"),
@@ -583,6 +585,11 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("input/present_input.rs", "present_input"),
     ("input/shootout_input.rs", "shootout_input"),
     ("layout/follow_scroll.rs", "FollowScroll"),
+    ("look/material/cadence.rs", "cadence"),
+    ("remote/card_set_release.rs", "card_set_release"),
+    ("ydk/file_names.rs", "file_names"),
+    ("look/material/cadence.rs", "MaterialCadence"),
+    ("look/material/cadence.rs", "MaterialLadder"),
     ("look/material/tables.rs", "tables"),
     ("look/material/tile.rs", "tile"),
     ("look/material/tile.rs", "MaterialTile"),
@@ -629,6 +636,15 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("motion/device_tilt.rs", "TiltFilter"),
     ("motion/lean_pose.rs", "lean_pose"),
     ("motion/lean_pose.rs", "LeanPose"),
+    ("motion/zen.rs", "zen"),
+    ("motion/zen.rs", "Homes"),
+    ("motion/zen.rs", "ZenArrangement"),
+    ("motion/zen.rs", "ZenShadow"),
+    ("motion/zen.rs", "ZenStage"),
+    ("motion/zen_labels.rs", "zen_labels"),
+    ("model/hsb.rs", "hsb"),
+    ("layout/name_ink.rs", "name_ink"),
+    ("layout/showcase.rs", "showcase"),
     ("layout/deck_box.rs", "deck_box"),
     ("layout/deck_fit.rs", "deck_fit"),
     ("layout/deck_fit.rs", "SectionFitRequest"),
@@ -1480,6 +1496,29 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    // R6.7b, reaching a model and the web.
+    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
+    ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
+    ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
+    // R7.11, Material's motion.
+    (
+        "look/material/cadence.rs",
+        "STEPS",
+        "a step's seconds are read by it, which material-time asks of ground_dt and awake_dt",
+    ),
+    (
+        "look/material/cadence.rs",
+        "PERIOD",
+        "MaterialCadence's steps are due by it, which material-time looks at to the nanosecond",
+    ),
+    // R7.11, zen.
+    ("motion/zen.rs", "in_java_order", "ints_in_java_order is asked by every lane that walks a HashMap of Ints"),
+    ("motion/zen.rs", "snap", "ZenArrangement::drop is where it settles, which zen-cards asks"),
+    ("motion/zen.rs", "snap_all", "ZenArrangement::drop_all is where they settle, which zen-cards asks"),
+    // R6.7c, Ai's tools.
+    ("remote/player_pages.rs", "career", "read_career reads a page through it, which player-pages asks"),
     // R6.7b, an answer another model took over.
     (
         "ai/wire/fallback_blocks.rs",
@@ -1667,12 +1706,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "install",
         "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
     ),
-    // R6.7b, reaching a model and the web.
-    ("ai/check/fact_check.rs", "wrong", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/check/fact_check.rs", "unsure", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/check/fact_check.rs", "opinions", "fact_check::summary counts them, which fact-check asks"),
-    ("ai/wire/anthropic.rs", "blocks", "anthropic::request makes every message of it, which anthropic-request asks"),
-    ("ai/wire/anthropic.rs", "model", "anthropic::request asks it for the model, which anthropic-request asks"),
     // R7.8a, Ai's face, Chessy and the sounds: what a lane reaches through another function.
     ("ai/avatar/eye_shape.rs", "POINTS", "eye_shape::glyph and target give that many, which avatar-faces asks whole"),
     ("ai/chessy/chessy.rs", "GRIN", "chessy::face_of_mood answers it, which chessy-moods asks of every mood"),
@@ -1839,6 +1872,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/lounge/rooms.rs", "FAST", "lounge_rules::apply lets a room think as hard as it says"),
     ("duel/lounge/rooms.rs", "STRONG", "a room made by lounge_rules::apply starts with it"),
     ("duel/lounge/rooms.rs", "MAX", "lounge_rules::apply lets a room think as hard as it says"),
+    ("duel/lounge/rooms.rs", "empty", "lounge_rules::apply asks it of a seat, and Room::can_start of both"),
     ("duel/lounge/rooms.rs", "new", "lounge_rules::apply makes a room with it"),
     (
         "duel/lounge/rooms.rs",
@@ -1966,6 +2000,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/crew/routes.rs", "panels", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "no_family", "resolve, route_for, budgetable and the routes kept read it"),
     ("ai/crew/routes.rs", "is_plan", "resolve, route_for, budgetable and the routes kept read it"),
+    ("ai/crew/routes.rs", "capital", "a route's words and resolve's name a family by it, which the lane routes asks"),
     (
         "ai/crew/run_profile.rs",
         "NONE",
@@ -2310,7 +2345,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
     ),
     ("ai/report/book/guide_book.rs", "blocks", "what every part of a guide is found by, from hero to its review"),
-    ("ydk/deck_exports.rs", "base64", "ydke_encode writes a deck through it, which the lane ydke asks"),
     ("ydk/deck_exports.rs", "unbase64", "ydke_decode reads every section through it"),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
@@ -2323,7 +2357,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "check",
         "CardRepository.check asks the network, so no lane can call Kotlin's: neue-store's tests run every answer against a made-up source, and it decides by PoolFreshness.isCurrent, which pool-sync holds",
     ),
-    ("stored/documents.rs", "default_preferences", "neue_ui answers settings that do not read with it"),
     (
         "store/prefs.rs",
         "get",
@@ -2869,7 +2902,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "with_capacity",
         "HandCounter::probability keeps each card's states in it, sized as Kotlin's",
     ),
-    ("kotlin.rs", "round_to_long", "words::pct and mapper_report's tenths round through it"),
     ("world/hand_math.rs", "of", "starter_odds::probability counts a deck's cards through it"),
     ("world/hand_math.rs", "probability", "starter_odds::probability is it"),
     ("world/hand_math.rs", "meets", "HandCounter::probability asks every hand's counts through it"),
@@ -2922,6 +2954,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/calc/calc.rs", "LARGEST", "choose, at_least and at_most refuse a count past it"),
     ("ai/chat.rs", "of_context", "ChatTurn::user puts the page and AiSession::sent the summary through it"),
     ("ai/tool_tiers.rs", "lang", "runs_python reads a path's language through it, which ai-tiers' calls ask"),
+    (
+        "ai/tool_tiers.rs",
+        "runs_in",
+        "runs_python and the operator's tool_refusal read a path through it, which ai-tiers and operator-reach ask",
+    ),
     ("ai/trace/run_trace.rs", "feed", "Traced::event feeds every event of a traced run through it"),
     ("ai/trace/run_trace.rs", "served", "feed and Traced::turn_event keep the model said to answer through it"),
     ("ai/trace/run_trace.rs", "retry", "feed counts every retry through it"),

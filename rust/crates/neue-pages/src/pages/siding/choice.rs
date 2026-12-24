@@ -20,14 +20,14 @@ use neue_store::decks::StoredDeck;
 use super::read;
 use crate::prep::Prep;
 use crate::shell::{After, App, Dialog};
-use crate::webs;
+use crate::webs::{self, Webs};
 
 const CLOSE: &str = "choice:close";
 
 /// What was chosen, and the names it is said by.
 pub(super) struct Choice {
-    suggestion: Suggestion,
-    opponents: Vec<Opponent>,
+    pub(super) suggestion: Suggestion,
+    pub(super) opponents: Vec<Opponent>,
 }
 
 /// The games of a deck the evidence is read from (`MatchupLedger.select`): people's, and those of the sources the person
@@ -93,18 +93,25 @@ const SEED: i64 = 7;
 impl Choice {
     /// Chosen now for the deck on the page; none where its web has gone.
     pub(super) fn read(app: &mut App) -> Option<Self> {
-        let (deck, opponents, games, judged) = read(app, |m| {
-            let web = m.web?;
-            let field = web.entries.iter().filter(|e| !e.mine && e.deck_id != m.me.entry.id);
-            let field: Vec<_> = field.filter_map(|e| Some((m.webs.deck(&e.deck_id)?, e.share.unwrap_or(1)))).collect();
-            let named = field.iter().map(|(d, share)| Opponent {
-                id: d.entry.id.clone(),
-                name: d.entry.name.clone(),
-                share: f64::from(*share),
-            });
-            let judged: Vec<_> = field.iter().map(|(d, _)| judged(m.app, m.me, d)).collect();
-            Some((m.deck.clone(), named.collect::<Vec<_>>(), games(m.app, &m.me.entry.id), judged))
-        })?;
+        let me = read(app, |m| Some(m.me.clone()))?;
+        Self::of(app, &me)
+    }
+
+    /// Chosen now for `me` (`sideChoice`); none where it is in no web.
+    pub(super) fn of(app: &App, me: &StoredDeck) -> Option<Self> {
+        let webs = app.held::<Webs>()?;
+        let web = webs.library().web_of(Some(&me.entry.id))?;
+        let field = web.entries.iter().filter(|e| !e.mine && e.deck_id != me.entry.id);
+        let field: Vec<_> = field.filter_map(|e| Some((webs.deck(&e.deck_id)?, e.share.unwrap_or(1)))).collect();
+        let named = field.iter().map(|(d, share)| Opponent {
+            id: d.entry.id.clone(),
+            name: d.entry.name.clone(),
+            share: f64::from(*share),
+        });
+        let opponents: Vec<Opponent> = named.collect();
+        let judged: Vec<_> = field.iter().map(|(d, _)| judged(app, me, d)).collect();
+        let games = games(app, &me.entry.id);
+        let deck = webs::deck_of(app, me).clone();
         let state = &app.builder;
         let card = |code: i32| state.cards.by_id(CardId(code));
         let canonical = |code: i32| card(code).map_or(code, |c| c.id.0);

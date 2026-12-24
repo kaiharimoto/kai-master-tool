@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.db.MasterToolDatabase
 import com.kaiharimoto.mastertool.core.cards.BanlistDoc
 import com.kaiharimoto.mastertool.core.cards.LimitationList
 import com.kaiharimoto.mastertool.core.model.BanStatus
+import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.Format
@@ -124,6 +125,11 @@ internal object TestHolders {
         scope: CoroutineScope,
         updates: NeueUpdates? = null,
         webClient: (() -> KtorClient)? = null,
+        /** The pool, when it is another than the seeded one (the tools' fixture: made-up cards alone). */
+        cards: List<Card>? = null,
+        clock: () -> Long = System::currentTimeMillis,
+        /** What is stored before the app opens on it. */
+        fill: suspend (DeckRepository, PreferencesRepository) -> Unit = { _, _ -> },
         picked: ImportedFile? = null,
         opened: (JdbcSqliteDriver) -> Unit = {},
         library: CoroutineDispatcher = Dispatchers.IO,
@@ -136,7 +142,7 @@ internal object TestHolders {
         val database = DatabaseFactory.create { driver }
         under(database)
         stored.forEach { (key, text) -> database.preferenceQueries.upsert(key, text) }
-        database.transaction {
+        if (cards != null) database.transaction { cards.forEach { insert(database, it) } } else database.transaction {
             listOf(
                 Seed(14558127, "Ash Blossom & Joyous Spring", "Effect Monster", "effect", alts = listOf(14558128)),
                 Seed(27204311, "Nibiru, the Primal Being", "Effect Monster", "effect"),
@@ -152,16 +158,19 @@ internal object TestHolders {
                     atk = 0L, def = 0L, level = if (s.frame == "link") null else 4L,
                     linkValue = if (s.frame == "link") 4L else null, linkMarkers = "", pendulumScale = null, archetype = null,
                     imageUrl = null, imageUrlSmall = null, tcgBanStatus = s.tcg, ocgBanStatus = "UNLIMITED", alternateIds = (listOf(s.id) + s.alts).joinToString(","),
-                                                                                                             konamiId = null, tcgDate = null, ocgDate = null, formats = "", genesysPoints = null,
+                    konamiId = null, tcgDate = null, ocgDate = null, formats = "", genesysPoints = null,
                 )
             }
         }
         // Nothing here may reach the network: the pool's refresh is answered with an error.
         val offline = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
+        val decks = DeckRepository(database = database, clock = clock, ioDispatcher = library, unread = unread)
+        val preferences = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO, unread = unread)
+        runBlocking { fill(decks, preferences) }
         val deps = AppDependencies(
-            cardRepository = CardRepository(database = database, api = YgoProDeckApi(offline), clock = System::currentTimeMillis, ioDispatcher = Dispatchers.IO),
-            deckRepository = DeckRepository(database = database, clock = System::currentTimeMillis, ioDispatcher = library, unread = unread),
-            preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO, unread = unread),
+            cardRepository = CardRepository(database = database, api = YgoProDeckApi(offline), clock = clock, ioDispatcher = Dispatchers.IO),
+            deckRepository = decks,
+            preferencesRepository = preferences,
             fileAccess = object : DeckFileAccess {
                 override suspend fun importDeck(): ImportedFile? = picked
                 override suspend fun exportDeck(suggestedName: String, content: String) = false
@@ -175,7 +184,7 @@ internal object TestHolders {
                 override fun openReleasePage(url: String) = Unit
             },
             newDeckId = { UUID.randomUUID().toString() },
-            now = System::currentTimeMillis,
+            now = clock,
             // Ai's own web tools too: a scripted search answered offline, never the live web (StudyCrewProofTest, 48009823802).
             webClient = webClient ?: { offline },
         )
@@ -195,9 +204,18 @@ internal object TestHolders {
         )
         builder.start()
         h.webs.load()
-        runBlocking { withTimeout(10_000) { while (builder.index.size < 7) delay(20) } }
+        runBlocking { withTimeout(10_000) { while (builder.index.size < (cards?.size ?: 7)) delay(20) } }
         return h
     }
+
+    private fun insert(database: MasterToolDatabase, c: Card) = database.cardQueries.insert(
+        id = c.id.value.toLong(), name = c.name, type = c.type, frameType = c.frameType, description = c.description, race = c.race,
+        attribute = c.attribute.name, atk = c.atk?.toLong(), def = c.def?.toLong(), level = c.level?.toLong(), linkValue = c.linkValue?.toLong(),
+        linkMarkers = c.linkMarkers.joinToString(","), pendulumScale = c.pendulumScale?.toLong(), archetype = c.archetype, imageUrl = null,
+        imageUrlSmall = null, tcgBanStatus = c.tcgBanStatus.name, ocgBanStatus = c.ocgBanStatus.name,
+        alternateIds = c.alternateIds.joinToString(",") { it.value.toString() }, konamiId = c.konamiId?.toLong(), tcgDate = c.tcgDate,
+        ocgDate = c.ocgDate, formats = c.formats.joinToString(","), genesysPoints = c.genesysPoints?.toLong(),
+    )
 
     private class Seed(val id: Int, val name: String, val type: String, val frame: String, val tcg: String = "UNLIMITED", val alts: List<Int> = emptyList())
 }

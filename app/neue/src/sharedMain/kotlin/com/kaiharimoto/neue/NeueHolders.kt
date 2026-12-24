@@ -100,6 +100,8 @@ class NeueHolders(
     internal val desktop: NeueHolders? = null,
 ) {
     init {
+        // A deck deleted by way of its web is deleted as any other is; the phone preview shares the desk's webs.
+        if (desktop == null) webs.onDeckGone = { deckGone(it) }
         // What Auto save still owes is saved before another deck takes the builder's place (B162).
         builder.savesByItself = { neue.prefs.autoSave }
     }

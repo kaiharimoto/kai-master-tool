@@ -1,27 +1,33 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last at 22:15 UTC. The brief is `docs/harness/briefs/review-a.md`. Slices: R7.3, R7.5, R7.7, R7.9 to
-R7.11 and R7.13. R7.12 is reviewer B's since this evening.
+Written 2026-12-23, last on 24 December at 06:35 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
-**R7.13, the rest of the builder** (`rust-work/r713`, session_01Sk61mSooCzY55RBquYXHqC): read, mended, merged here at `62ad6a12a`
-with its record and its tick. Its branch goes on with R7.8b.
+**Held and sent to the lead: `05a391a8e`**, with R7.8b, R7.11 and R7.9a's pictures, over R7.13. The records and ticks are in it.
 
-**R7.9a, the guide's reader** (`rust-work/r72a-decks`, session_01Sk61mR8rsYnL4DtPZLxGcX): read, mended, merged here over R7.13 at
-`ea90561ce`, with its record and its tick. Seven files met R7.13's; `Dialog::whole` is the reader's (it answers a `Node`), and an
-export's `Goods` shares the pool instead of copying it. The lead has Kotlin's pictures of it, and its builder lays them beside
-these on top of `ea90561ce`.
+**Next, in the lead's order**
 
-**R7.5, the Mapper's page** (`rust-work/r62-book`, session_01Sk61mS3JJ3FNqYVk5dA9Nt), read whole at `6a8442061`, still being built.
+1. **Under way**: `rust-work/r713` at `235bc2478` taken whole (R7.8b, R7.11, R7.8c and the lead's base `32d569900`), with my
+   records, two checks mended and Ai's message written as other fields are. Its own gate is running; the note's next change says
+   how it ended. `0d49349b0` was my own join of the same things: nobody needs it.
+2. `eb02740c3` on `rust-work/r710a-sync` (R7.11's tests and a phone's drawer told as a dialog): read, no fault. Merge it.
+3. R7.8d at `6b959d665` on the same branch, to be read. R7.8c on `r713` was passed by critic A at `07c30ead2`; small mistakes are
+   still to be planted by hand in `neue-app/src/talk.rs`.
+4. R7.10c, below.
 
-- With its builder: a damaged `run.json` ends the app; the Starters tab is laid out in 130 ms and more; four small ones.
-- **Next**: read what it pushes, plant mistakes, then merge, gate and record as the others. Its lanes are `duel-stores` and
-  `mapper-replay`. Compare, the ratios, the stress tests, puzzles and training are not on the page yet.
+**R7.5, the Mapper's page**, is reviewer C's now. Its builder has all that I found, to `a68ca31ba`.
+
+**When a gate is run with `CARGO_TARGET_DIR`**, look at what is under `rust/target` too: `ulp.sh` once asked an old program there.
+
+**R7.10c, the Lounge** (`hunt/duel`, session_01Sk61mSGfhQgR9PgMRTFBx3), read again at `43373ac49`: the five faults are rightly
+mended. One more is with its builder by message alone, and no release has the Lounge until it is mended. It waits for R6.7c (from
+`rust-work/r67c`) and R6.7f to go in first, each by its own reviewer. Then: its hash, mistakes planted, the merge, and
+`tools/lounge/walk-rust.sh`, which nobody has run on it.
 
 **`usability/first-deck`** at `14b7a9319`: read in both apps, no fault. It waits for the end of the rewrite; the lead has what its
 merge must mind.
 
 **The tests of merged pages**, `review/a-tests`: `tools/mistakes/pages.py` (its README has how). The lead has all of it up to
-`5dd93ae26`.
+`5dd93ae26`; `e75d8983d` adds five for the guide's reader.
 
-**The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. Android's tools are in `/opt/android`. A Gradle build of
+**The machine.** If Maven Central answers 429, run `tools/rewrite/maven.sh`. A Gradle build of
 `:neue` and two Rust builds at once run out of memory.

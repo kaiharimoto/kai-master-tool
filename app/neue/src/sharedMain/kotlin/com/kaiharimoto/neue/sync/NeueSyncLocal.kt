@@ -160,6 +160,8 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         val before = h.builder.stands()
         if (d == null) {
             h.deps.deckRepository.delete(id)
+            // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
+            h.site.deletedElsewhere(id)
             stood = stood?.minus(path)
             return true
         }

@@ -3,10 +3,12 @@
 mod common;
 
 use common::window::Window;
+use neue_core::world::world::YOU;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
 use neue_pages::shell::{PageId, pasting};
+use neue_pages::world::Worlds;
 
 const NAME: &str = "format:name";
 
@@ -280,36 +282,6 @@ fn a_finger_s_tap_puts_the_caret_where_it_is_and_two_choose_a_word() {
     assert_eq!(said(&window), "Marsh newer choir twice");
 }
 
-/// `B327`: a page or a dialog that says what its field says hands the field over too, or nothing can be chosen in it.
-#[test]
-fn whatever_says_a_field_s_words_hands_it_over() {
-    let mut folders = vec![std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")];
-    let (mut kept, mut held) = (Vec::new(), 0);
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(folder).expect("the source") {
-            let path = entry.expect("a file").path();
-            if path.is_dir() {
-                folders.push(path);
-                continue;
-            }
-            let source = std::fs::read_to_string(&path).expect("its words");
-            for part in source.split("\nimpl ").skip(1) {
-                let whose = part.lines().next().unwrap_or_default();
-                let body = part.split("\n}").next().unwrap_or_default();
-                if !(whose.starts_with("Dialog for") || whose.starts_with("Page for")) || !body.contains("fn field") {
-                    continue;
-                }
-                held += 1;
-                if !body.contains("fn edits") {
-                    kept.push(format!("{}: {whose}", path.file_name().unwrap_or_default().to_string_lossy()));
-                }
-            }
-        }
-    }
-    assert!(kept.is_empty(), "{kept:?}");
-    assert!(held > 20, "{held} looked at");
-}
-
 #[test]
 fn a_question_s_fields_are_chosen_in() {
     let mut window = Window::desk(PageId::Builder);
@@ -413,4 +385,115 @@ fn a_finger_puts_the_caret_in_the_pool_s_search_and_leaves_the_dock_where_it_was
         window.key("backspace");
         assert_eq!(window.hands.app.builder.query, "reed boats", "{form:?}");
     }
+}
+/// `page` over the made-up field, with a world open.
+fn over(form: Form, page: PageId) -> Window {
+    let (size, density) = if form == Form::Desk { ((1920, 2400), 1.0) } else { ((1080, 2400), 2.625) };
+    let mut w = Window::over(form, size, density, PageId::Builder);
+    if page == PageId::World {
+        w.hands.app.with(|x: &mut Worlds, app| x.create(app, "Ponds", None, YOU));
+    }
+    w.go(page);
+    w
+}
+
+/// Every field a page shows as it opens, and those one press away from it, are worked as every other is, a click in one that
+/// has the keys keeping what may be taken back in it (B673). A page added to the index is walked with the rest.
+#[test]
+fn every_page_s_fields_are_worked_as_every_field_is() {
+    let mut walked: Vec<String> = Vec::new();
+    let mut walk = |w: &mut Window, page: PageId| {
+        let shown = |r: &[f32; 4]| r[2] - r[0] > 2.0 && r[3] - r[1] > 2.0;
+        let presses = w.hands.page.presses();
+        let fields = presses.into_iter().filter(|(press, r)| press.text && !press.off && shown(r));
+        let names: Vec<String> = fields.map(|(press, _)| press.name.clone()).collect();
+        for name in names {
+            let known = format!("{page:?} {name}");
+            // An empty chance is said to be an even one, so it is never empty.
+            if walked.contains(&known) || !w.has(&name) || name.ends_with(":rest-win") {
+                continue;
+            }
+            // A number and a day are kept as such.
+            let words = if [":low", ":high", ":players", ":rest"].iter().any(|end| name.ends_with(end)) {
+                "25"
+            } else if name.ends_with(":date") || name.ends_with(":due") {
+                "2026-12-24"
+            } else {
+                "reed pond"
+            };
+            w.works_with(&name, words);
+            walked.push(known);
+        }
+    };
+    for form in [Form::Desk, Form::Phone { tall: true }] {
+        for page in PageId::ALL {
+            let mut first = over(form, page);
+            let presses = first.hands.page.presses();
+            let opens =
+                presses.into_iter().filter(|(press, r)| !press.off && !press.text && !press.holds() && r[2] > r[0]);
+            let names: Vec<String> = opens.map(|(press, _)| press.name.clone()).collect();
+            walk(&mut first, page);
+            for name in names.iter().filter(|_| form == Form::Desk) {
+                let mut w = over(form, page);
+                if w.has(name) {
+                    w.click(name);
+                    w.settled();
+                    walk(&mut w, page);
+                }
+            }
+        }
+    }
+    // The pool's own facets are further down than its panel is tall.
+    let mut w = over(Form::Desk, PageId::Builder);
+    w.click("pool:filters");
+    let low = "pool:filter:atk:low";
+    for down in (0..4_000).step_by(100) {
+        w.hands.app.scrolls.insert("scroll:pool-filters".into(), down as f32);
+        w.settled();
+        if w.hands.page.press_at(low).is_some_and(|r| r[3] - r[1] > 20.0) {
+            break;
+        }
+    }
+    walk(&mut w, PageId::Builder);
+    for field in [
+        "Builder field:search",
+        "Builder studio:query",
+        "Builder studio:filter:atk:low",
+        "Builder pool:filter:atk:low",
+        "Decks decks:find",
+        "Format format:notes",
+        "Prep prep:in:date",
+        "Duel duel:say",
+        "World world:field:code",
+        "World world:field:address",
+        "Settings settings:find",
+    ] {
+        assert!(walked.iter().any(|name| name == field), "{field} was not met: {walked:#?}");
+    }
+}
+
+/// What a page or a dialog says its field reads, it hands to the window too: without that a field has no caret to put, nothing
+/// chosen in it, no Undo and no paste.
+#[test]
+fn whatever_has_a_field_hands_it_to_the_window() {
+    fn files(folder: &std::path::Path, all: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(folder).expect("the sources") {
+            let path = entry.expect("a file").path();
+            if path.is_dir() { files(&path, all) } else { all.push(path) }
+        }
+    }
+    let (mut all, mut met) = (Vec::new(), 0);
+    files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
+    for path in all {
+        let text = std::fs::read_to_string(&path).expect("text");
+        for (at, _) in text.match_indices("\nimpl ") {
+            let block = text[at + 1..].split("\n}\n").next().unwrap_or_default();
+            let head = block.lines().next().unwrap_or_default();
+            if (head.contains("Page for ") || head.contains("Dialog for ")) && block.contains("fn field") {
+                met += 1;
+                assert!(block.contains("fn edits"), "{}: {head} has a field and no `edits`", path.display());
+            }
+        }
+    }
+    assert!(met > 20, "{met} looked at");
 }

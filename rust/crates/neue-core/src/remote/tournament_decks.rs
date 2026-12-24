@@ -1,6 +1,6 @@
 //! `core/remote/YgoProDeckDecks.kt`: tournament decklists off YGOPRODeck's curated meta decks. Reading an answer
-//! ([`parse`]) is apart from asking for it (`neue_pages::tournaments`), as Kotlin's is. The players' pages, one deck by its
-//! number and a past day's field are Ai's tools' (R6).
+//! ([`parse`]) is apart from asking for it (`neue_pages::tournaments`), as Kotlin's is. The players' pages and one deck by its number are
+//! [`player_pages`](super::player_pages)'s.
 //!
 //! Kotlin's date patterns ignore case the Unicode way, so a long s stands for an s there and not here; no page writes one.
 //!
@@ -184,7 +184,7 @@ fn found(text: &str, word: &str, from: usize) -> Option<usize> {
 }
 
 /// `PlayerPages.text`: words out of a bit of HTML, tags gone, references decoded, runs of space one.
-fn plain(html: &str) -> String {
+pub(super) fn plain(html: &str) -> String {
     let mut bare = String::with_capacity(html.len());
     let mut rest = html;
     while let Some(c) = rest.chars().next() {
@@ -219,7 +219,7 @@ const NAMED: [(&str, &str); 13] = [
 ];
 
 /// `PlayerPages.entities`: those, and any numeric one; anything else as it was written.
-fn entities(s: &str) -> String {
+pub(super) fn entities(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(c) = rest.chars().next() {

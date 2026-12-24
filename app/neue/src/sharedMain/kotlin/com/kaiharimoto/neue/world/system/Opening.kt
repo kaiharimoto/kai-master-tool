@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.world.desk.DeskOp
 import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.world.desk.WorldDeskState
+import kotlinx.coroutines.flow.drop
 
 /*
  * Where a thing opens on the desktop (`docs/world/DESKTOP.md` §3, §4): code and text in the Editor; markdown, pictures,
@@ -60,17 +61,21 @@ internal fun openAddress(h: NeueHolders, address: WorldAddress) {
 /** The file's language for the Editor's bar: `js`, `py`, or its extension. */
 internal fun languageOf(path: String): String = WorldPaths.lang(path) ?: path.substringAfterLast('.', "text").lowercase()
 
-/** Keeps [list] at its end as it grows, only while the reader is there (`ChatFollow`, the chat's rule). */
+/**
+ * Keeps [list] at its end as it grows, only while the reader is there (`ChatFollow`, the chat's rule). It opens at its end.
+ * [printed] counts every line there ever was: a list that holds its most lines grows no more, and still has new ones.
+ */
 @Composable
-internal fun FollowEnd(list: LazyListState, key: Any?, size: Int) {
+internal fun FollowEnd(list: LazyListState, key: Any?, size: Int, printed: Long) {
     val follow = remember(key) { ChatFollow() }
     val ours = remember { booleanArrayOf(false) }
     LaunchedEffect(list) {
-        snapshotFlow { list.isScrollInProgress }.collect { moving ->
+        // What it says first, as it opens, is no scroll of the reader's.
+        snapshotFlow { list.isScrollInProgress }.drop(1).collect { moving ->
             if (!moving && !ours[0]) follow.readerScrolled(atEnd = !list.canScrollForward)
         }
     }
-    LaunchedEffect(size) {
+    LaunchedEffect(printed) {
         if (size > 0 && follow.shouldFollow(readerScrolling = list.isScrollInProgress)) {
             ours[0] = true
             try {
