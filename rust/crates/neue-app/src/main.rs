@@ -19,6 +19,7 @@ mod place;
 mod pointer;
 mod pool;
 mod report;
+mod seats;
 mod shown;
 mod system;
 mod zone;
@@ -588,6 +589,10 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The models of two seats that play each other, their conversations kept in the preview's folder.
+    if let Some(root) = app.folder.clone() {
+        seats::sit(app, root);
+    }
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,
