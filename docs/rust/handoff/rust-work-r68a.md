@@ -33,9 +33,8 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     `CrewWrites`. Until R6.7d gives `Follows`, a playbook's write cannot be undone, and says so.
   - The phone's preview is seen by `desk_screenshot` and `desk_tree` with `window: phone`, and opened, turned and closed.
 - **Seams that wait**, and where each joins:
-  - *The harness lab*: `desk_lab` is not served. The lab itself is in no slice here yet.
-  - *Runs, crews, Lounge*: `window.rs`'s `live` says in one line that they are not told there. As each is joined it also needs its
-    line in `guard.rs`'s `blockers`, or the memory guard would cut it short (reviewer B).
+  - None is left in `window.rs`'s `live`: it tells the crews at work, Heavy Swarm and the Lounge. What runs also needs its line in `guard.rs`'s
+    `blockers`, or the memory guard would cut it short (reviewer B).
 - **Decided for the operating half**:
   - An inbox file that is there and does not read (`inbox.jsonl`, `channel.json`) holds all that acts, says so once in the log and
     is never written over; it is read again by whoever asks next (reviewer B).
@@ -124,7 +123,10 @@ Brief: `docs/harness/briefs/r68b.md`. The new crate is `rust/crates/neue-operato
     `OperatorUnreadInboxTest` are whole, by name.
 - **Settings' rows are all here**: Keep Neue running where the app can be kept running, as Kotlin has it, and the door's five where there is a
   tunnel. Neither says any more that it is not in this version.
-- **Next**: what reviewer A and security find in the channel; then `live()` telling what runs, and the harness lab with its own slice.
+- **The walk**: `tools/rewrite/operator-walk.sh`, both apps as they really run, in homes of their own with made-up cards and no way out of the
+  machine. What is known to differ is named in `operator-walk.py`'s `KNOWN` with why; any other line fails it. Quit is tried as the system's own
+  asking to stop, since no window manager runs there; the window's own close is not.
+- **Next**: what critic A finds in the walk.
 - **Reviewed**: critic A said yes at `6342a1450`, at `704bef4bf` for the pieces of a cut key and at `7f987c712` for the quit file.
 - **Mended since**, from critic A's first round at `5357868ad`:
   - A token inside a document kept with the keys is withheld too, by `ai/withheld.rs`'s own rule (`held`).

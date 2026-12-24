@@ -458,5 +458,4 @@ What this file says of the connection is as true there: the same tools, contract
 - **`desk_tree`** is the page's own list of presses and words, not Java's accessibility: `text` where Kotlin says `label`, and beside each
   press its caption, its tip and why it is off.
 - **`desk_status`** has no heap or JVM in its line of memory.
-- **Not there yet**: `desk_lab`.
 - **`tools/rewrite/operator-walk.sh`** walks both apps as they really run and lays their answers side by side.

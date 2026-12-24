@@ -370,7 +370,7 @@ impl Runs {
     }
 
     /// Whether Heavy Swarm runs.
-    pub(crate) fn swarms(&self) -> bool {
+    pub fn swarms(&self) -> bool {
         self.swarms.get().is_some()
     }
 

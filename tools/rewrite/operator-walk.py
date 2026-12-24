@@ -82,8 +82,7 @@ ASKED = {name: tool for name, tool, _, _ in ASKS}
 # The lines known to be otherwise in the two, by the answer they are in, and why. All others must be the same.
 KNOWN = {
     "(what it says of itself)": (r'"(name|title|version|instructions)":', "the preview says which app it is"),
-    "(its tools)": (r'"name": "desk_lab"', "the harness lab comes with its own slice"),
-    "hello": (r"the operator's contract|^Operate, as kai", "the app's name, and no desk_lab"),
+    "hello": (r"the operator's contract", "the app's name"),
     "status": (r"^App: |^Running for: ", "the app's name, and what a Java program says of its memory"),
     "files": (r"kai_master_tool|neue-rs-|neue\.lock|nmtbackup|ai/$|run/$|cli-run/|updates/|notes\.json|desk\.id", "each app's own files"),
     "the log": (r"^<when>", "each app's own words"),
