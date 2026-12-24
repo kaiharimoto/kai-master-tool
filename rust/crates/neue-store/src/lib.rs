@@ -20,6 +20,7 @@ pub mod cards;
 pub mod check;
 pub mod decks;
 pub mod diagnostics;
+pub mod guide_art;
 pub mod pool;
 pub mod prefs;
 pub mod schema;

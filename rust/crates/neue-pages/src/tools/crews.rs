@@ -1,0 +1,119 @@
+//! What the policy asks of the crews (`ai/crew/Crews.kt`, `CrewReviews.kt`): under which profile one runs, what its agents
+//! claimed, and what is written down of what they read and wrote. The crews run in R6.7d; until one is given, a conversation
+//! has none.
+
+use std::task::Poll;
+
+use neue_core::ai::chat::ChatTurn;
+use neue_core::ai::crew::agent_role::AgentRole;
+use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::stored::generated::AiConnection;
+
+use crate::shell::App;
+
+/// An agent of a crew, whose call a tool answers (`CrewRun`).
+#[derive(Debug, Clone)]
+pub struct Agent {
+    /// The conversation that started its crew.
+    pub crew: String,
+    /// Its task: "t2".
+    pub task: String,
+    /// What it is.
+    pub role: AgentRole,
+    /// The mode of the conversation that started its crew.
+    pub mode: String,
+    /// The connection its calls are judged on; none for a run that is no agent's.
+    pub connection: Option<AiConnection>,
+    /// Its own conversation so far, which proves its numbers.
+    pub turns: Vec<ChatTurn>,
+}
+
+impl Agent {
+    /// `label`: how the person is told who asks.
+    pub fn label(&self) -> String {
+        format!("{}, a {}", self.task, self.role.name)
+    }
+}
+
+/// What a write may change, as text just before it ran: a file's name and what it said, none where there was none.
+pub type Before = Vec<(String, Option<String>)>;
+
+/// An answer that may take the person's time: asked again each time the window is woken, until it is ready.
+pub type Waits<T> = Box<dyn FnMut(&mut App) -> Poll<T>>;
+
+/// The crews, as the policy reads and writes them.
+pub trait Crews {
+    /// `profileOf`: what `conversation`'s crew may do, when the person started one.
+    fn profile_of(&self, conversation: &str) -> Option<RunProfile>;
+    /// `budgeted(conversation)?.beforeRootTool()`: why the crew's root may use no more tools, once its budget is known.
+    fn before_root_tool(&mut self, conversation: &str) -> Waits<Option<String>>;
+    /// `claimsOf`: what an agent and the one that started it claimed.
+    fn claims_of(&self, agent: &Agent) -> Vec<Claim>;
+    /// `ask`: an agent's question, answered as its crew's profile says: none for yes, else what the agent is told.
+    fn ask(&mut self, agent: &Agent, tool: &str, title: &str, detail: &str) -> Waits<Option<String>>;
+    /// `reviews.snapshot`: the files a write may change, as they are.
+    fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Before;
+    /// `reviews.outsideOf`: what a task read from outside the app, or was handed by one that had.
+    fn outside_of(&self, crew: &str, task: &str) -> Vec<String>;
+    /// `reviews.taint`, `inherit` and `launder`, as a tool that answered calls for ([`Read`]).
+    fn read(&mut self, crew: &str, task: &str, read: &Read);
+    /// `reviews.wrote` and `wroteRoot`: a write with its undo, for the review; by an agent, or by the crew's root.
+    fn wrote(&mut self, app: &App, by: Wrote<'_>, tool: &str, summary: &str, before: &Before);
+}
+
+/// Who wrote.
+#[derive(Debug, Clone, Copy)]
+pub enum Wrote<'a> {
+    /// An agent of a crew.
+    Agent(&'a Agent),
+    /// The conversation itself, a crew's root.
+    Root(&'a str),
+}
+
+/// What a tool brought in that taints what is written after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Read {
+    /// Something from outside the app.
+    Outside(String),
+    /// The reports of the agents it started.
+    Reports,
+    /// What Ai knows, which a tainted write may be waiting in.
+    Knowledge,
+}
+
+/// No crews: nothing runs under a profile, and no agent is here to ask.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct NoCrews;
+
+impl Crews for NoCrews {
+    fn profile_of(&self, _: &str) -> Option<RunProfile> {
+        None
+    }
+
+    fn before_root_tool(&mut self, _: &str) -> Waits<Option<String>> {
+        Box::new(|_| Poll::Ready(None))
+    }
+
+    fn claims_of(&self, _: &Agent) -> Vec<Claim> {
+        Vec::new()
+    }
+
+    /// `profileOf(crew)?.asks ?: ASSUME`: nobody is there to say yes.
+    fn ask(&mut self, _: &Agent, tool: &str, title: &str, _: &str) -> Waits<Option<String>> {
+        let no = neue_core::ai::crew::assumptions::assumed_no(tool, title);
+        Box::new(move |_| Poll::Ready(Some(no.clone())))
+    }
+
+    fn snapshot(&self, _: &App, _: &str, _: &[String]) -> Before {
+        Vec::new()
+    }
+
+    fn outside_of(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn read(&mut self, _: &str, _: &str, _: &Read) {}
+
+    fn wrote(&mut self, _: &App, _: Wrote<'_>, _: &str, _: &str, _: &Before) {}
+}

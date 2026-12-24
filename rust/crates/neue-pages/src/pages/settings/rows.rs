@@ -18,8 +18,9 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 
-use super::{ROW, operator, remote};
+use super::{ROW, lounge, operator, remote};
 use crate::desk::Outcome;
+use crate::phone_preview::Viewport;
 use crate::shell::{App, Drawn, Menu, Row, keys};
 use crate::{backups, diagnostics, offline, start, updates};
 
@@ -48,6 +49,8 @@ const SETUP: &str = "settings:setup";
 const REPORT: &str = "settings:report";
 const DIAGNOSTICS: &str = "settings:diagnostics";
 const DATA: &str = "settings:data";
+const PHONE: &str = "settings:phone";
+const PHONE_TURNED: &str = "settings:phone-turned";
 
 /// How wide a page is that has room for a setting's control beside its words, in dp.
 const BESIDE: f32 = 600.0;
@@ -134,7 +137,8 @@ const WHEN: &[When] = &[
     (SettingsTopic::Sync, &["Folder"], |app| app.settings().sync.service == "folder"),
     (SettingsTopic::Sync, &["WebDAV"], |app| app.settings().sync.service == "webdav"),
     (SettingsTopic::Sync, &["This device", "Status"], |app| app.settings().sync.service != "off"),
-    (SettingsTopic::Diagnostics, &["Phone preview", "Drawing", "Memory at rest"], desk),
+    (SettingsTopic::Diagnostics, &["Phone preview"], |app| desk(app) && !app.previewing()),
+    (SettingsTopic::Diagnostics, &["Drawing", "Memory at rest"], desk),
 ];
 
 fn desk(app: &App) -> bool {
@@ -190,6 +194,7 @@ pub(super) fn listed(kit: &Kit, app: &App, topic: SettingsTopic, width: i32, ask
         SettingsTopic::Pictures => sheet.pictures(),
         SettingsTopic::Backups => sheet.backups(),
         SettingsTopic::Offline => sheet.offline(),
+        SettingsTopic::Lounge => sheet.lounge(),
         SettingsTopic::Updates => sheet.updates(),
         SettingsTopic::Diagnostics => sheet.diagnostics(),
         SettingsTopic::Licences => sheet.licences(),
@@ -498,10 +503,21 @@ impl Sheet<'_> {
             save,
         );
         if desk(self.app) {
-            self.not_here(
-                "Phone preview",
-                "Open the touch layout beside this window. Both windows edit the same deck and guides.",
-            );
+            if !self.app.previewing() {
+                let open = self.app.preview.is_some();
+                let words = if open { "Close phone" } else { "Open phone" };
+                let mut does = Vec::new();
+                if open {
+                    does.push(self.action(PHONE_TURNED, "Rotate", ActionStyle::default(), None));
+                }
+                does.push(self.action(PHONE, words, ActionStyle::default(), None));
+                self.row(
+                    "Phone preview",
+                    "Open the touch layout beside this window. Both windows edit the same deck and guides.",
+                    None,
+                    Node::row(0, Bias::START, does),
+                );
+            }
             self.not_here(
                 "Drawing",
                 "What draws the window. Automatic is the system's best; change it only to compare. Takes effect the next \
@@ -574,6 +590,9 @@ fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
 
 /// What pressing `name` does.
 pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    if lounge::chose(app, name) {
+        return Outcome::done();
+    }
     for switch in &SWITCHES {
         let on = match name.strip_prefix(switch.name) {
             None => continue,
@@ -624,6 +643,8 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
             CHECK_UPDATES => updates::check(app, true),
             SETUP => start::offer(app, true),
             REPORT => updates::report(app),
+            PHONE => app.preview = app.preview.is_none().then(Viewport::default),
+            PHONE_TURNED => app.preview = app.preview.map(Viewport::rotated),
             DATA => app.asked.push(crate::menus::Ask::DataFolder),
             _ => return Outcome::default(),
         }
@@ -660,6 +681,7 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 /// The page opened: what it shows of files is read again.
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
+    lounge::opened(app);
     turned(app);
 }
 

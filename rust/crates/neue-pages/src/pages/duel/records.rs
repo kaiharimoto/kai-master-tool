@@ -30,7 +30,7 @@ pub struct Records {
     unread: Vec<String>,
     read: bool,
     looked: Option<Looked>,
-    /// The duel last logged to Prep.
+    /// The game last logged to Prep.
     logged: Option<String>,
 }
 
@@ -84,7 +84,7 @@ impl Duels {
             return;
         }
         let game = g.clone();
-        self.log_to_prep(app, &game);
+        self.log_to_prep(app, &game, &looked.0);
         self.note_result(app, &game, &looked.0);
         self.records.looked = Some(looked);
     }
@@ -112,6 +112,18 @@ impl Duels {
         }
     }
 
+    /// The results kept, read when they were not yet.
+    pub(crate) fn results_read(&mut self) -> &[DuelResult] {
+        self.load_results();
+        &self.records.results
+    }
+
+    /// `keep(r)`: a duel's record that was never this table's.
+    pub(crate) fn keep_result(&mut self, r: DuelResult) {
+        self.load_results();
+        self.write_result(r);
+    }
+
     fn write_result(&mut self, r: DuelResult) {
         if self.records.unread.contains(&file_of(&r.id)) {
             self.unsaid.push(format!(
@@ -135,17 +147,22 @@ impl Duels {
     }
 
     /// `logFinishedDuel`: a duel that has ended with known decks on both sides is a practice game on Prep, once. The note
-    /// that says so has Undo.
-    fn log_to_prep(&mut self, app: &mut App, g: &DuelGame) {
+    /// that says so has Undo. The game is named after its duel, so an end taken back takes it out again, another end is written
+    /// in its place, and a finished duel still on the table when the app opens is not logged twice.
+    fn log_to_prep(&mut self, app: &mut App, g: &DuelGame, result: &str) {
         let s = &g.state;
-        let done = self.records.logged.as_ref() == Some(&g.header.id);
-        if s.solo
-            || self.networked()
-            || !app.settings().duel.log_games
-            || self.replay.is_some()
-            || done
-            || duel_results::ending(s).is_none()
-        {
+        if s.solo || self.networked() || !app.settings().duel.log_games || self.replay.is_some() {
+            return;
+        }
+        let id = format!("g-{result}");
+        let kept = app.with(|prep: &mut Prep, _| {
+            prep.doc().games.iter().find(|game| game.id == id).map(|game| game.result.clone())
+        });
+        if duel_results::ending(s).is_none() {
+            if kept.is_some() {
+                app.with(|prep: &mut Prep, app| prep.remove_game(app, &id));
+            }
+            self.records.logged = None;
             return;
         }
         // The person's seat: the one Ai does not play, else the bottom.
@@ -159,7 +176,6 @@ impl Duels {
         let deck = Deck { main: ids(&mine.main), extra: ids(&mine.extra), ..Deck::default() };
         let find = |id: CardId| app.builder.cards.by_id(id);
         let print = (!mine.main.is_empty()).then(|| ledger::fingerprint(&deck, Some(&find)));
-        let id = app.with(|prep: &mut Prep, _| prep.new_id("g"));
         let with = Practised {
             id: &id,
             at: self.now(),
@@ -173,7 +189,12 @@ impl Duels {
         let Some(game) = duel_scores::practice(g, me, &with) else { return };
         let opening = duel_results::opening_hand(g, me).ok().filter(|hand| !hand.is_empty());
         let game = TestGame { opening, ..game };
-        self.records.logged = Some(g.header.id.clone());
+        // The same end looked at again; or one the person took out of Prep themselves.
+        let taken_out = kept.is_none() && self.records.logged.as_ref() == Some(&id);
+        if taken_out || kept.as_ref() == Some(&game.result) {
+            return;
+        }
+        self.records.logged = Some(id.clone());
         let word = match game.result.as_str() {
             prep_model::WIN => "win",
             prep_model::LOSS => "loss",

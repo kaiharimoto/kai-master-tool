@@ -44,7 +44,7 @@ use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
 use crate::handed::{self, Screen};
 use crate::log::{
-    self, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
+    self, ASK, BACK, COMPANION, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, SCREEN, START, SURFACE, TOUCH, say,
 };
 use crate::panics::Provoked;
 use crate::{crashes, keys, platform, text};
@@ -211,6 +211,7 @@ pub fn run(app: &AndroidApp) {
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = env!("CARGO_PKG_VERSION").to_string();
     host.app.waker.bind(platform::wake);
+    host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     host.app.memory = Some(Arc::new(crashes::health));
@@ -257,6 +258,9 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     neue_pages::pages::duel::net::table_over(&mut host.app, Network { open, dial, talk });
     if let Some(root) = root {
         keep_match(host, root);
+        // This phone as a remote of the person's desk, once they scan its code in Settings.
+        let keys = Box::new(crate::remote_keys::PhoneKeys);
+        crate::remote::joined(&mut host.app, DataRoot::clone(root), keys, |words| say(ASK, words));
         offline::worked_by(&mut host.app, Arc::new(|job| fetch::tell(Found::Asked(job))));
     }
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read

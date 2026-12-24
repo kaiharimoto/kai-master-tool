@@ -1,0 +1,395 @@
+//! The page's window in the browser: what the script says told to the page, what the page wants said to the script, and its
+//! frame drawn when something changed. What is told is read leniently and never trusted to be there.
+
+use std::collections::BTreeSet;
+
+use neue_core::layout::form_factor::FormFactor;
+use neue_core::stored::generated::NeueTheme;
+use neue_kit::fonts::Fonts;
+use neue_kit::kit::Kit;
+use neue_kit::layout::Placed;
+use neue_kit::tokens::{Look, tokens};
+use neue_pages::builder::Form;
+use neue_pages::cursor;
+use neue_pages::desk::{Button, Holding, Input, Wheel, WheelSystem};
+use neue_pages::faces;
+use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::ground::WindowGround;
+use neue_pages::lounge::guest::{self, Answer, Asks};
+use neue_pages::shell::{App, Drawn, Shell};
+use serde_json::{Value, json};
+use skia_safe::{AlphaType, ColorType, ImageInfo, Surface, surfaces};
+
+use crate::keys;
+
+/// The largest window drawn, in pixels either way: a size past it is a mistake.
+const MOST: i64 = 8_192;
+
+/// The page in its window.
+pub struct View {
+    app: App,
+    shell: Shell,
+    fonts: Fonts,
+    ground: WindowGround,
+    /// Its size in pixels, and its pixels a dp.
+    size: (i32, i32),
+    density: f32,
+    laid: Option<(Placed, Kit)>,
+    /// Whether what is drawn is not what stands.
+    stale: bool,
+    surface: Option<Surface>,
+    pixels: Vec<u8>,
+    /// The pictures asked of the browser and not come yet.
+    fetching: BTreeSet<i32>,
+    wants: Vec<Value>,
+    /// What the field that has the keys said when the browser was last told, if one did.
+    field: Option<String>,
+    /// Whether that was the passcode.
+    hides: bool,
+    now: i64,
+}
+
+/// When a frame is wanted, as the script is told: less than none for never, and at once for what is moving, whose moment is the
+/// least there is.
+pub fn when(at: Option<i64>) -> f64 {
+    at.map_or(-1.0, |at| at.max(0) as f64)
+}
+
+fn number(v: &Value, key: &str) -> f32 {
+    v.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32
+}
+
+fn whole(v: &Value, key: &str) -> i64 {
+    v.get(key).and_then(Value::as_f64).unwrap_or(0.0) as i64
+}
+
+fn word<'a>(v: &'a Value, key: &str) -> &'a str {
+    v.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+fn is(v: &Value, key: &str) -> bool {
+    v.get(key).and_then(Value::as_bool).unwrap_or(false)
+}
+
+impl View {
+    /// The page opened: what this browser kept by its names under `kept`, the day under `today`, and whether it asks for a dark
+    /// page; with the window's size as [`View::told`] reads one.
+    pub fn open(message: &Value) -> Option<Self> {
+        let fonts = Fonts::new().ok()?;
+        let kept = |key: &str| message.get("kept")?.get(key)?.as_str().map(str::to_string);
+        let (mut app, shell) = guest::page(kept, word(message, "today"));
+        if is(message, "dark") {
+            app.update_settings(|settings| settings.theme = NeueTheme::Ink);
+        }
+        let mut view = View {
+            app,
+            shell,
+            fonts,
+            ground: WindowGround::default(),
+            size: (0, 0),
+            density: 1.0,
+            laid: None,
+            stale: true,
+            surface: None,
+            pixels: Vec::new(),
+            fetching: BTreeSet::new(),
+            wants: Vec::new(),
+            field: None,
+            hides: false,
+            now: 0,
+        };
+        view.sized(message);
+        Some(view)
+    }
+
+    /// The window's size, its pixels a dp, and whether it is touched.
+    fn sized(&mut self, v: &Value) {
+        let (width, height) = (whole(v, "width").clamp(1, MOST) as i32, whole(v, "height").clamp(1, MOST) as i32);
+        self.density = number(v, "density").clamp(0.5, 8.0);
+        self.size = (width, height);
+        let (w, h) = (width as f32 / self.density, height as f32 / self.density);
+        self.app.builder.form = match FormFactor::of(w, h, is(v, "touch")) {
+            FormFactor::Desk => Form::Desk,
+            FormFactor::Tablet => Form::Tablet,
+            FormFactor::Phone => Form::Phone { tall: h > w },
+        };
+        self.surface = None;
+        self.changed();
+    }
+
+    fn changed(&mut self) {
+        (self.laid, self.stale) = (None, true);
+    }
+
+    /// Something the script says: `is` says what.
+    pub fn told(&mut self, v: &Value) {
+        self.now = self.now.max(whole(v, "at"));
+        let at = (number(v, "x"), number(v, "y"));
+        let button = if whole(v, "button") == 2 { Button::Secondary } else { Button::Primary };
+        if v.get("shift").is_some() {
+            let held = Holding { ctrl: is(v, "ctrl"), shift: is(v, "shift"), alt: is(v, "alt") };
+            if held != self.app.holding {
+                self.does(Input::Holding(held));
+            }
+        }
+        match word(v, "is") {
+            "size" => self.sized(v),
+            "me" => self.answered(Answer::Me(whole(v, "status") as u16)),
+            "entered" => self.answered(Answer::Entered(whole(v, "status") as u16, word(v, "words").to_string())),
+            "opened" => self.answered(Answer::Opened),
+            "heard" => self.answered(Answer::Heard(word(v, "text").to_string())),
+            "closed" => self.answered(Answer::Closed),
+            "file" => self.answered(Answer::File(word(v, "name").to_string(), word(v, "text").to_string())),
+            "time" => self.answered(Answer::Time),
+            "move" => self.does(Input::Moved(at.0, at.1)),
+            "down" => self.does(Input::Pressed(at.0, at.1, button, is(v, "shift"))),
+            "up" => self.does(Input::Released(at.0, at.1, button)),
+            "left" => self.does(Input::Left),
+            "lost" => self.does(Input::Lost),
+            "wheel" => {
+                // Its pixels, as notches of the Mac's 10 dp: a list goes as far as the browser would have scrolled it.
+                let notches = number(v, "by") / 10.0;
+                let shift = is(v, "shift");
+                self.does(Input::Wheel(Wheel { notches, shift, system: WheelSystem::Mac, lines: 1.0 }));
+            }
+            "finger" => {
+                let phase = match word(v, "phase") {
+                    "down" => FingerPhase::Down,
+                    "move" => FingerPhase::Moved,
+                    "up" => FingerPhase::Up,
+                    _ => FingerPhase::Cancelled,
+                };
+                let (id, time) = (whole(v, "id") as i32, self.now);
+                self.does(Input::Finger(Finger { id, phase, x: at.0, y: at.1, time }));
+            }
+            "key" => self.key(v),
+            "typed" => self.does(Input::Typed(word(v, "text"))),
+            "says" => {
+                // A soft keyboard keeps the field's whole text itself.
+                self.field = Some(word(v, "text").to_string());
+                self.does(Input::Query(word(v, "text")));
+            }
+            _ => {}
+        }
+    }
+
+    /// A key, and what it types where nothing took it.
+    fn key(&mut self, v: &Value) {
+        let (ctrl, shift, alt) = (is(v, "ctrl"), is(v, "shift"), is(v, "alt"));
+        let name = keys::name(word(v, "code"));
+        let handled = name.is_some_and(|name| {
+            let name = name.as_str();
+            self.input(if is(v, "again") {
+                Input::Again(name, ctrl, shift, alt)
+            } else {
+                Input::Key(name, ctrl, shift, alt)
+            })
+        });
+        // A key's own text is one character; a key with a name ("Shift", "Dead") types nothing.
+        let text = word(v, "key");
+        if !handled && !ctrl && text.chars().count() == 1 {
+            self.does(Input::Typed(text));
+        }
+    }
+
+    fn does(&mut self, input: Input<'_>) {
+        self.input(input);
+    }
+
+    fn input(&mut self, input: Input<'_>) -> bool {
+        if !matches!(input, Input::Tick) {
+            self.app.ambient.input(self.now);
+        }
+        self.lay_out();
+        let Some((placed, kit)) = &self.laid else { return false };
+        let drawn = Drawn { placed, size: self.size, density: kit.density };
+        let outcome = self.shell.input(&mut self.app, &drawn, input, self.now);
+        if outcome.redraw {
+            self.changed();
+            self.settles();
+        }
+        outcome.handled
+    }
+
+    fn settles(&mut self) {
+        self.lay_out();
+        let Some((placed, kit)) = &self.laid else { return };
+        let drawn = Drawn { placed, size: self.size, density: kit.density };
+        if self.shell.settle(&mut self.app, &drawn) {
+            self.changed();
+        }
+    }
+
+    fn answered(&mut self, answer: Answer) {
+        guest::answered(&mut self.app, answer);
+        self.changed();
+        // A card that came to stand somewhere else begins to move there.
+        self.does(Input::Tick);
+    }
+
+    /// The cards, for 0, or a card's picture as its file; no bytes, and it could not be had.
+    pub fn given(&mut self, passcode: i32, bytes: Vec<u8>) {
+        if passcode == 0 {
+            self.answered(Answer::Cards((!bytes.is_empty()).then_some(bytes)));
+            return;
+        }
+        self.fetching.remove(&passcode);
+        match faces::decode(passcode, &bytes) {
+            Ok(image) => self.app.faces.put(passcode, image),
+            Err(_) => self.app.faces.fail(passcode),
+        }
+        self.changed();
+    }
+
+    fn lay_out(&mut self) {
+        if self.laid.is_some() {
+            return;
+        }
+        let (look, high): (Look, bool) = self.app.look();
+        let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), self.density);
+        let placed = self.shell.lay_out(&kit, &self.app, self.size.0, self.size.1);
+        for passcode in self.app.faces.settle() {
+            let had = self.app.faces.has(passcode) || self.app.faces.failed(passcode);
+            if !had && self.fetching.insert(passcode) {
+                // Asked of the door by its number alone, whatever a card's own record says.
+                self.wants.push(json!({ "do": "picture", "id": passcode }));
+            }
+        }
+        self.laid = Some((placed, kit));
+    }
+
+    /// What is wanted of the browser, as one JSON list, and the field that has the keys when that changed.
+    pub fn asks(&mut self) -> String {
+        for ask in guest::asks(&mut self.app) {
+            self.wants.push(match ask {
+                Asks::Me => json!({ "do": "me" }),
+                Asks::Enter(body) => json!({ "do": "enter", "body": body }),
+                Asks::Cards => json!({ "do": "cards" }),
+                Asks::Open => json!({ "do": "open" }),
+                Asks::Send(text) => json!({ "do": "send", "text": text }),
+                Asks::Shut => json!({ "do": "shut" }),
+                Asks::Keep(name, kept) => json!({ "do": "keep", "name": name, "kept": kept }),
+                Asks::Choose => json!({ "do": "choose" }),
+                Asks::Save { name, text } => json!({ "do": "save", "name": name, "text": text }),
+                Asks::Wait(ms) => json!({ "do": "wait", "ms": ms }),
+                Asks::HoldKeys(on) => json!({ "do": "keys", "on": on }),
+            });
+        }
+        // What a page asks of the system that a browser has too; the rest is the app's alone.
+        for ask in std::mem::take(&mut self.app.asked) {
+            if let neue_pages::menus::Ask::Copy { text, .. } = ask {
+                self.wants.push(json!({ "do": "copy", "text": text }));
+            }
+        }
+        let field = self.shell.field(&self.app);
+        let hides = guest::hides(&self.app);
+        if field != self.field.as_deref() || hides != self.hides {
+            self.field = field.map(str::to_string);
+            self.hides = hides;
+            self.wants.push(json!({ "do": "field", "says": self.field, "hides": hides }));
+        }
+        Value::Array(std::mem::take(&mut self.wants)).to_string()
+    }
+
+    /// When a frame is next wanted though nothing is done.
+    pub fn wakes(&self, now: i64) -> Option<i64> {
+        self.shell.wakes(&self.app, now)
+    }
+
+    /// The page at `now`, when it is not what was last drawn: red, green, blue and alpha, a byte each, row by row.
+    pub fn frame(&mut self, now: i64) -> Option<&[u8]> {
+        self.now = self.now.max(now);
+        if self.app.introduce() {
+            self.changed();
+        }
+        if self.wakes(self.now).is_some_and(|at| at <= self.now) || self.app.waker.take() {
+            self.does(Input::Tick);
+        }
+        if !std::mem::take(&mut self.stale) {
+            return None;
+        }
+        self.lay_out();
+        let (width, height) = self.size;
+        let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
+        if self.surface.is_none() {
+            self.surface = surfaces::raster(&info, None, None);
+        }
+        let (Some(surface), Some((placed, kit))) = (&mut self.surface, &mut self.laid) else { return None };
+        self.ground.paint(surface.canvas(), kit, None, self.size, placed);
+        if let Some(caption) = self.shell.caption(&self.app) {
+            cursor::draw_caption(surface.canvas(), kit, caption, self.size);
+        }
+        // The page's paper covers all of it, so nothing is see-through and the colours are whole.
+        let row = width as usize * 4;
+        self.pixels.resize(row * height as usize, 0);
+        surface.read_pixels(&info, &mut self.pixels, row, (0, 0)).then_some(&self.pixels)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{View, when};
+    use serde_json::{Value, json};
+
+    fn opened(v: &Value) -> View {
+        let mut open = json!({ "width": 800, "height": 600, "density": 1, "today": "2026-12-15", "kept": {} });
+        if let (Some(open), Some(more)) = (open.as_object_mut(), v.as_object()) {
+            open.extend(more.clone());
+        }
+        View::open(&open).expect("a page")
+    }
+
+    fn does(asks: &str) -> Vec<String> {
+        let all: Vec<Value> = serde_json::from_str(asks).expect("a list");
+        all.iter().map(|ask| ask["do"].as_str().expect("what").to_string()).collect()
+    }
+
+    #[test]
+    fn the_page_asks_who_it_is_draws_and_types_the_passcode() {
+        let mut view = opened(&json!({}));
+        assert_eq!(does(&view.asks()), ["me"]);
+        assert_eq!(view.frame(1).expect("a first frame").len(), 800 * 600 * 4);
+        assert!(view.frame(2).is_none(), "nothing changed");
+        view.told(&json!({ "is": "me", "status": 401, "at": 3 }));
+        assert!(view.asks().contains(r#"{"do":"field","hides":true,"says":""}"#), "the passcode's field has the keys");
+        for key in ["a", "B", " ", "1"] {
+            view.told(&json!({ "is": "key", "code": "", "key": key }));
+        }
+        view.told(&json!({ "is": "key", "code": "ShiftLeft", "key": "Shift" }));
+        view.told(&json!({ "is": "key", "code": "KeyV", "key": "v", "ctrl": true, "shift": false }));
+        assert!(view.app.holding.ctrl, "what is held is known to the hands");
+        view.told(&json!({ "is": "holding", "shift": false }));
+        assert!(!view.app.holding.ctrl);
+        assert!(view.asks().contains(r#""says":"aB 1""#));
+        view.told(&json!({ "is": "says", "text": "from a phone" }));
+        assert_eq!(view.asks(), "[]", "what the keyboard itself said is not said back to it");
+        view.told(&json!({ "is": "key", "code": "Enter", "key": "Enter" }));
+        assert!(view.asks().contains(r#"{\"passcode\":\"from a phone\"}"#));
+        assert!(view.frame(4).is_some());
+        // The name is a word like any other, though both fields begin empty.
+        view.asks();
+        view.told(&json!({ "is": "entered", "status": 204, "words": "" }));
+        let asked = view.asks();
+        assert!(!asked.contains(r#""hides":true"#) && asked.contains(r#""hides":false"#), "{asked}");
+    }
+
+    #[test]
+    fn what_moves_is_drawn_at_once_and_what_rests_never() {
+        let told = [Some(i64::MIN), Some(70), None].map(|at| when(at).to_string());
+        assert_eq!(told, ["0", "70", "-1"]);
+    }
+
+    #[test]
+    fn whatever_the_script_says_is_lived_with() {
+        let mut view = opened(&json!({ "width": -5, "height": 1e300, "density": "x", "dark": true }));
+        for v in
+            [json!(null), json!([]), json!({ "is": 7 }), json!({ "is": "size" }), json!({ "is": "finger", "x": "no" })]
+        {
+            view.told(&v);
+        }
+        view.told(&json!({ "is": "heard", "text": "{\"no\":" }));
+        view.given(0, b"not cards".to_vec());
+        view.given(12, Vec::new());
+        assert!(view.frame(9).is_some());
+    }
+}

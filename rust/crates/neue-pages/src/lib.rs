@@ -36,6 +36,7 @@
 //! - [`start`]: the setup offered as the app opens (`start/`).
 //! - [`backups`]: when a backup is made, the ones kept, and one put back (`backup/`).
 //! - [`updates`], [`offline`]: a newer version and the card pool, asked after (`update/`, `DeckBuilderState`).
+//! - [`tools`]: what each of Ai's tools does in the app, and whether it may (`ai/AiHost.kt` and its groups).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
 pub mod art_crop;
@@ -43,6 +44,7 @@ pub mod backups;
 pub mod banlists;
 pub mod builder;
 mod card_back;
+mod card_menu;
 pub mod carry;
 pub mod companion;
 pub mod covers;
@@ -57,14 +59,19 @@ pub mod edits;
 pub mod effects;
 pub mod faces;
 pub mod field;
+pub mod filters;
+pub mod finder;
 pub mod fingers;
 pub mod foil;
 pub mod ground;
 pub mod groups;
 pub mod imports;
 pub mod inspector;
+mod lean;
 pub mod legality;
 pub mod library;
+pub mod lists;
+pub mod lounge;
 pub mod markers;
 pub mod menus;
 pub mod offline;
@@ -74,20 +81,27 @@ pub mod pages;
 pub mod panel;
 mod parts;
 pub mod phone;
+pub mod phone_preview;
 mod playbooks;
 pub mod prep;
 pub mod qr;
 pub mod qr_dialog;
+pub mod questions;
 pub mod reader;
 pub mod remote;
 pub(crate) mod rules;
 pub mod scene;
+pub mod sets;
 pub mod shell;
 pub mod shootout;
 pub mod shot;
+pub mod slides;
 pub mod start;
+pub mod studio;
+pub mod tools;
 pub mod tournaments;
 pub mod updates;
 pub mod versions;
+pub mod viewer;
 pub mod webs;
 mod work;

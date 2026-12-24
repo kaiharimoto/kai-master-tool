@@ -18,6 +18,7 @@ use neue_pages::webs;
 
 use crate::log::{ASK, say};
 use crate::platform;
+use crate::remote;
 
 /// `NeueActivity.ask`'s numbers: what Rust asks of Java.
 pub mod what {
@@ -118,6 +119,8 @@ enum Whose {
     WebFile,
     /// A deck for the web of this id.
     Web(String),
+    /// The remote's: a desk's code, to pair this phone by.
+    Remote,
 }
 
 /// The asks in flight and the codes read so far.
@@ -170,7 +173,10 @@ impl Asks {
                 | Ask::PastePicture
                 | Ask::KeepPicture { .. }
                 | Ask::KeepDocument { .. }
-                | Ask::ChooseBackup => {
+                | Ask::ChooseBackup
+                | Ask::ChooseArt
+                | Ask::ChooseFindings
+                | Ask::OpenGuide { .. } => {
                     host.app.missing(match &asked {
                         Ask::KeepPicture { .. } => "Sharing the deck's picture",
                         Ask::KeepDocument { name, .. } if name.ends_with(neue_core::backup::EXTENSION) => {
@@ -179,8 +185,11 @@ impl Asks {
                         Ask::KeepDocument { name, .. } if name.starts_with("neue-diagnostics-") => {
                             "Saving the diagnostics file"
                         }
-                        Ask::KeepDocument { .. } => "Saving the decklist",
+                        Ask::KeepDocument { .. } => "Saving a document",
                         Ask::ChooseBackup => "Choosing a backup's file",
+                        Ask::ChooseFindings => "Choosing a file of findings",
+                        Ask::ChooseArt => "Choosing artwork",
+                        Ask::OpenGuide { .. } => "Opening the guide's page",
                         _ => "Choosing a picture",
                     });
                     host.invalidate();
@@ -192,6 +201,11 @@ impl Asks {
                 // Settings has no such row on Android.
                 Ask::Companion | Ask::Rotate | Ask::Web { .. } | Ask::DataFolder => {}
             }
+        }
+        // The remote's own scan, which reads a desk's code and no deck.
+        if let Some(camera) = remote::asked() {
+            (self.whose, self.reading) = (Whose::Remote, None);
+            ask(app, if camera { what::SCAN_CAMERA } else { what::SCAN_PICTURE }, "", "");
         }
         let answers = std::mem::take(&mut *lock(&ANSWERS));
         let changed = !answers.is_empty();
@@ -216,7 +230,7 @@ impl Asks {
             {
                 let into = match std::mem::take(&mut self.whose) {
                     Whose::Web(id) => Some(id),
-                    Whose::Builder | Whose::WebFile => None,
+                    Whose::Builder | Whose::WebFile | Whose::Remote => None,
                 };
                 say(ASK, &format!("document: {name} read for a web, {} characters", text.chars().count()));
                 webs::file(&mut host.app, into.as_deref(), &name, &text);
@@ -233,6 +247,24 @@ impl Asks {
                     ),
                 );
                 host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+            }
+            Answer::Codes { ask: from, texts } if matches!(self.whose, Whose::Remote) => {
+                self.whose = Whose::Builder;
+                // Never what it says: a desk's code is a secret while it is good.
+                say(ASK, &format!("codes: {} read from the {} for the remote", texts.len(), source(from)));
+                neue_pages::remote::code_read(&mut host.app, &texts);
+            }
+            Answer::Ended { ask: from @ (what::SCAN_CAMERA | what::SCAN_PICTURE), outcome: ended, .. }
+                if matches!(self.whose, Whose::Remote) =>
+            {
+                self.whose = Whose::Builder;
+                let how = match ended {
+                    outcome::CANCELLED => remote::Ended::PutAway,
+                    outcome::NO_CAMERA => remote::Ended::NoCamera,
+                    _ => remote::Ended::NotFound,
+                };
+                say(ASK, &format!("{}: for the remote: {how:?}", source(from)));
+                remote::ended(&mut host.app, how);
             }
             Answer::Codes { ask: from, texts } => {
                 say(ASK, &format!("codes: {} read from the {}", texts.len(), source(from)));

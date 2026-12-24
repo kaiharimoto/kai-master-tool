@@ -48,16 +48,30 @@ impl Shell {
             }
         }
         let paste = ctrl && !alt && key == "v";
+        let save = ctrl && !alt && key == "s";
+        if save
+            && app.menu.is_none()
+            && app.with_dialog(|dialog, app| dialog.saves(app).map_or((After::Stays, false), |after| (after, true)))
+                == Some(true)
+        {
+            return Outcome::done();
+        }
         let keyed = |dialog: &mut dyn Dialog, app: &mut App| {
             // A field of its own has the paste.
-            if paste && dialog.field().is_none() { dialog.pastes(app) } else { dialog.key(app, key) }
+            if paste && dialog.field().is_none() {
+                return dialog.pastes(app);
+            }
+            dialog.chorded(app, &chord) || dialog.key(app, key)
         };
         if app.menu.is_none()
-            && let Some(took) = app.with_dialog(|dialog, app| (After::Stays, keyed(dialog, app)))
+            && let Some(took) = app.with_dialog(|dialog, app| {
+                let took = keyed(dialog, app);
+                (if dialog.over() { After::Closes } else { After::Stays }, took)
+            })
         {
             return if took { Outcome::done() } else { Outcome::default() };
         }
-        if app.overlaid() {
+        if app.covered() {
             return Outcome::default();
         }
         self.shown_mut().input(app, drawn, input, time)
@@ -155,6 +169,12 @@ impl Shell {
 
     /// One of the desk's actions done (`run(action)`), however it was asked for.
     pub fn run(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        // `TableKeys`: a friend's page has the duel's keys and no others.
+        let duels = action.name().starts_with("DUEL_");
+        let theirs = duels || matches!(action, DeskAction::Dismiss | DeskAction::Undo | DeskAction::Redo);
+        if app.guest && !theirs {
+            return Outcome::default();
+        }
         if let Some(page) = turned_by(action) {
             self.go(app, page, None);
             return Outcome::done();

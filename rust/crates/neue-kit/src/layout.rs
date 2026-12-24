@@ -208,6 +208,12 @@ pub enum Modifier {
     /// `graphicsLayer(rotationZ, scaleX = s, scaleY = s, transformOrigin)`: what is inside drawn turned, and read where it is
     /// drawn, laid out as it was: a card lying across, a card shrinking to where it is held.
     Turned(Turned),
+    /// `graphicsLayer { … }` with what it says read as it is drawn: what is inside turned by the matrix it gives then, or as it
+    /// is for none. It is laid out, read and pressed as if there were no layer.
+    Layered(Layered),
+    /// Of what is placed inside, the one it chooses as they are drawn is drawn over the others (`zIndex`), all but so many at
+    /// the end, which stay over it.
+    Over(Over),
     /// `verticalScroll(…)` at its top: what is inside laid out as tall as it asks, with no most height, the box no
     /// taller than what comes in allows, and clipped as [`Modifier::ScrollClip`] clips, this many pixels out either side.
     VerticalScroll(i32),
@@ -249,6 +255,75 @@ impl Turned {
     fn stays(&self, r: Rect) -> (f32, f32) {
         (r.x as f32 + r.width as f32 * self.about.0, r.y as f32 + r.height as f32 * self.about.1)
     }
+}
+
+/// What a layer read as it is drawn draws a box laid out in the bounds it is given with.
+#[derive(Clone)]
+pub struct Layered(pub Rc<dyn Fn(Rect) -> Option<skia_safe::Matrix>>);
+
+impl PartialEq for Layered {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::fmt::Debug for Layered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Layered")
+    }
+}
+
+/// Chooses one of the boxes it is given, by its place.
+pub type Chooses = Rc<dyn Fn(&[Rect]) -> Option<usize>>;
+
+/// Which of the boxes it is given is drawn over the others, and how many at the end stay over it.
+#[derive(Clone)]
+pub struct Over(pub Chooses, pub usize);
+
+impl PartialEq for Over {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0) && self.1 == other.1
+    }
+}
+
+impl std::fmt::Debug for Over {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Over")
+    }
+}
+
+/// `graphicsLayer(rotationX, rotationY, rotationZ, scaleX = s, scaleY = s, translationX, translationY, cameraDistance)`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct View {
+    /// Degrees about the axis across, which takes the top edge away, the one down, which takes the right edge away, and the one
+    /// through, with the clock.
+    pub degrees: (f32, f32, f32),
+    /// How many times its size.
+    pub scale: f32,
+    /// How far it is moved, in pixels.
+    pub by: (f32, f32),
+    /// How far off the eye is, in pixels (`cameraDistance`, times 72).
+    pub eye: f32,
+}
+
+/// The matrix a layer over `bounds` is drawn with, about its middle, as the system's render node makes it: scaled, turned about
+/// each axis, and seen from the eye.
+pub fn turned(bounds: Rect, view: &View) -> skia_safe::Matrix {
+    let middle = (bounds.x as f32 + bounds.width as f32 / 2.0, bounds.y as f32 + bounds.height as f32 / 2.0);
+    let ((sin_x, cos_x), (sin_y, cos_y)) =
+        (view.degrees.0.to_radians().sin_cos(), view.degrees.1.to_radians().sin_cos());
+    #[rustfmt::skip]
+    let seen = skia_safe::Matrix::new_all(
+        cos_y,                      0.0,              0.0,
+        sin_y * sin_x,              cos_x,             0.0,
+        sin_y * cos_x / view.eye,   -sin_x / view.eye, 1.0,
+    );
+    let mut out = skia_safe::Matrix::translate((middle.0 + view.by.0, middle.1 + view.by.1));
+    out.pre_concat(&seen);
+    out.pre_rotate(view.degrees.2, None);
+    out.pre_scale((view.scale, view.scale), None);
+    out.pre_translate((-middle.0, -middle.1));
+    out
 }
 
 /// What a screen reader is told of a box, as Compose's semantics properties name it.
@@ -447,6 +522,12 @@ impl Node {
         Node { children, ..Node::of(Kind::Flow { space, along, lines, across: Bias::CENTER }) }
     }
 
+    /// A `FlowRow` left as it comes: from the start of its line, its children at the line's top.
+    pub fn flow_plain(space: i32, lines: i32, children: Vec<Node>) -> Self {
+        let along = Along::At(Bias::START);
+        Node { children, ..Node::of(Kind::Flow { space, along, lines, across: Bias::START }) }
+    }
+
     /// A `BoxWithConstraints`: `build` makes its child from what the box may be.
     pub fn build(align: (Bias, Bias), build: impl Fn(Constraints) -> Node + 'static) -> Self {
         Node::of(Kind::Build { align, build: Rc::new(build) })
@@ -538,6 +619,10 @@ pub struct Placed {
     pub scale: Option<f32>,
     /// How what is inside is turned.
     pub turned: Option<Turned>,
+    /// The layer read as it is drawn.
+    pub layered: Option<Layered>,
+    /// Which of its children is drawn over the others.
+    pub over: Option<Over>,
     /// How far a scrolling box is scrolled, and how far it may be, in pixels.
     pub scrolled: Option<(i32, i32)>,
     /// What a press on it is.
@@ -634,6 +719,8 @@ impl Placed {
             reads: Vec::new(),
             scale: None,
             turned: None,
+            layered: None,
+            over: None,
             scrolled: None,
             press: None,
             children: Vec::new(),
@@ -840,6 +927,11 @@ impl Placed {
 
     /// [`Self::paint`], over `tile` where the look is Material's.
     pub fn paint_on(&mut self, canvas: &Canvas, tile: Option<&Tile>) {
+        let layered = self.layered.as_ref().and_then(|Layered(layer)| layer(self.bounds)).map(|matrix| {
+            let saved = canvas.save();
+            canvas.concat(&matrix);
+            saved
+        });
         let scaled = self.scale.map(|s| {
             let saved = canvas.save();
             let r = self.bounds;
@@ -884,8 +976,25 @@ impl Placed {
                 crate::grounds::caret(canvas, [*x + left, *y + top, width, height], colour);
             }
         }
-        for child in &mut self.children {
-            child.paint_on(canvas, tile);
+        let last = self.children.len();
+        // Where the chosen one is drawn instead: before those that stay over it.
+        let over = self.over.as_ref().and_then(|Over(chosen, stay)| {
+            let bounds: Vec<Rect> = self.children.iter().map(|child| child.bounds).collect();
+            chosen(&bounds).map(|at| (at, last.saturating_sub(*stay))).filter(|(at, then)| at < then)
+        });
+        for i in 0..last {
+            if let Some((at, then)) = over {
+                if i == then {
+                    self.children[at].paint_on(canvas, tile);
+                }
+                if i == at {
+                    continue;
+                }
+            }
+            self.children[i].paint_on(canvas, tile);
+        }
+        if let Some((at, _)) = over.filter(|(_, then)| *then == last) {
+            self.children[at].paint_on(canvas, tile);
         }
         if let Some(saved) = clipped {
             canvas.restore_to_count(saved);
@@ -897,6 +1006,9 @@ impl Placed {
             canvas.restore_to_count(saved);
         }
         if let Some(saved) = scaled {
+            canvas.restore_to_count(saved);
+        }
+        if let Some(saved) = layered {
             canvas.restore_to_count(saved);
         }
     }
@@ -945,16 +1057,7 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         Modifier::HeightIn(min, max) => sized(node, rest, constraints, None, Some((*min, *max))),
         Modifier::AspectRatio(ratio) => in_ratio(node, rest, constraints, *ratio),
         Modifier::FillMaxWidth | Modifier::FillMaxHeight | Modifier::FillMaxSize => {
-            let mut c = constraints;
-            if *first != Modifier::FillMaxHeight && c.max_width != INFINITY {
-                c.min_width = c.max_width;
-            }
-            if *first != Modifier::FillMaxWidth && c.max_height != INFINITY {
-                c.min_height = c.max_height;
-            }
-            let inner = chain(node, rest, c);
-            let (w, h) = (inner.bounds.width, inner.bounds.height);
-            Placed::around(inner, w, h)
+            filled(node, first, rest, constraints)
         }
         Modifier::Named(name) => wrapped(node, rest, constraints, |p| p.name = Some(name.clone())),
         Modifier::Ground(ground) => wrapped(node, rest, constraints, |p| p.ground = Some(*ground)),
@@ -976,6 +1079,12 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         Modifier::WordsOver => wrapped(node, rest, constraints, Placed::read_over),
         Modifier::Editable(value) => {
             wrapped(node, rest, constraints, |p| p.reads.push((Property::EditableText, value.clone())))
+        }
+        Modifier::Layered(layer) => wrapped(node, rest, constraints, |p| p.layered = Some(layer.clone())),
+        Modifier::Over(over) => {
+            let mut inner = chain(node, rest, constraints);
+            inner.over = Some(over.clone());
+            inner
         }
         Modifier::Scale(s) => wrapped(node, rest, constraints, |p| p.scale = Some(*s)),
         Modifier::Turned(by) => wrapped(node, rest, constraints, |p| p.turned = Some(*by)),
@@ -1027,6 +1136,20 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             Placed::around(inner, width, height)
         }
     }
+}
+
+/// What is inside as wide, as tall or as big as it may be, by which `fill` it is.
+fn filled(node: &Node, fill: &Modifier, rest: &[Modifier], constraints: Constraints) -> Placed {
+    let mut c = constraints;
+    if *fill != Modifier::FillMaxHeight && c.max_width != INFINITY {
+        c.min_width = c.max_width;
+    }
+    if *fill != Modifier::FillMaxWidth && c.max_height != INFINITY {
+        c.min_height = c.max_height;
+    }
+    let inner = chain(node, rest, c);
+    let (w, h) = (inner.bounds.width, inner.bounds.height);
+    Placed::around(inner, w, h)
 }
 
 /// A box the size of what is inside it, with `then` setting what it adds.

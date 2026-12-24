@@ -23,7 +23,7 @@ use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
 use neue_pages::library::{civil, fixed};
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::shell::{App, Note};
-use neue_pages::{backups, deck_files};
+use neue_pages::{backups, deck_files, lounge};
 use neue_profile::DataRoot;
 
 use crate::crash;
@@ -104,6 +104,9 @@ pub fn blockers(app: &App) -> Vec<String> {
     let mut out = Vec::new();
     if app.held::<Duels>().is_some_and(|duels| duels.networked() && duels.can_leave()) {
         out.push("a duel over the network");
+    }
+    if lounge::center::is_open(app) {
+        out.push("the Lounge is open");
     }
     if backups::working(app).is_some() {
         out.push("a backup");

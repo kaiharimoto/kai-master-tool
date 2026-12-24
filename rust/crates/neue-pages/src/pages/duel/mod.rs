@@ -29,7 +29,7 @@ mod charts;
 mod chrome;
 pub mod duels;
 mod focus;
-mod glide;
+pub(crate) mod glide;
 mod hands;
 mod lessons;
 mod library;
@@ -46,6 +46,7 @@ pub mod records;
 mod replay_bar;
 pub mod replays;
 pub mod reviews;
+pub(crate) mod room;
 mod scene;
 pub mod search_seat;
 mod seat_dialog;
@@ -55,11 +56,12 @@ pub mod store;
 mod table;
 mod wiring;
 
-pub(crate) use library::ai_name;
-
-use duels::{Drawer, Duels};
+pub(crate) use chrome::{can_concede, over};
+use duels::Drawer;
+pub(crate) use duels::Duels;
 use glide::Glides;
 use hands::{Hands, Who};
+pub(crate) use library::ai_name;
 use scene::Scene;
 use table::{Layers, View};
 
@@ -81,7 +83,7 @@ const ASK_REPLAYS: &str = "replays";
 
 /// The page: the hands on the table and what it is drawn with. The duel is [`Duels`]'.
 #[derive(Default)]
-pub(super) struct Duel {
+pub(crate) struct Duel {
     hands: Hands,
     glides: RefCell<Glides>,
     log: RefCell<log::Kept>,
@@ -153,6 +155,21 @@ impl Duel {
             battle_let_go: self.battle_let_go,
             log: &self.log,
         }
+    }
+
+    /// The table in `room`, or `none` where there is none; on a phone what a networked table waits on has a row of its own over
+    /// it.
+    pub(crate) fn area(&self, kit: &Kit, app: &App, room: Room, none: impl FnOnce() -> Node) -> Node {
+        let duels = app.held::<Duels>();
+        let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| {
+            // A friend's page has a way out of its own, so there the row stands only while something waits.
+            online::bar(kit, d, app.guest.then_some(room.width))
+        });
+        let used = net.as_ref().map_or(0, |net| measure(net, Constraints::up_to(room.width, INFINITY)).bounds.height);
+        let size = (room.width, (room.height - used).max(0));
+        let table = duels.and_then(|d| self.play_area(kit, app, d, (room.left, room.top + used), size));
+        let rows = net.into_iter().chain([table.unwrap_or_else(none)]).collect();
+        Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
     }
 
     /// `DuelPlayArea`: the table and what stands round it, `size` pixels, its corner at `at`.
@@ -438,7 +455,7 @@ impl Duel {
                     duels.shuffle(app, seat);
                     duels.strip = None;
                 }
-                _ => duels.close_strip(),
+                _ => duels.close_strip(app),
             }
             return true;
         }
@@ -600,15 +617,8 @@ impl Page for Duel {
             let both = [bar::PHONE_ROWS.0, bar::PHONE_ROWS.1];
             used = both.iter().take(rows.len()).map(|h| kit.px(*h)).sum();
         }
-        // On a phone the networked table has a row of its own.
-        let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| online::bar(kit, d, None));
-        if let Some(net) = net {
-            used += measure(&net, Constraints::up_to(room.width, INFINITY)).bounds.height;
-            rows.push(net);
-        }
-        let size = (room.width, (room.height - used).max(0));
-        let table = duels.and_then(|d| self.play_area(kit, app, d, (room.left, room.top + used), size));
-        rows.push(table.unwrap_or_else(|| around::empty(kit)));
+        let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
+        rows.push(self.area(kit, app, left, || around::empty(kit)).weighted(1.0, true));
         Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
     }
 
@@ -679,6 +689,10 @@ impl Page for Duel {
                 self.at = None;
                 let left = !self.hands.busy() && self.on_table(app, |_, _, duels| Hands::leave(duels));
                 left | self.point(app, drawn)
+            }
+            Input::Lost => {
+                self.on_table(app, |page, _, duels| page.hands.cut_off(duels));
+                true
             }
             Input::Wheel(wheel) => self.at.is_some_and(|at| {
                 self.on_table(app, |page, app, duels| {
@@ -754,7 +768,7 @@ impl Page for Duel {
         match what {
             Unwind::Focus => self.writing = None,
             _ => {
-                self.on_table(app, |_, _, duels| wiring::dismiss(duels));
+                self.on_table(app, |_, app, duels| wiring::dismiss(app, duels));
             }
         }
     }
@@ -812,3 +826,36 @@ impl Page for Duel {
         self.glides.get_mut().forget();
     }
 }
+
+/// What the pool says of a duel's cards, and of no other.
+struct Named(std::collections::HashMap<i32, Option<neue_core::duel::verbs::DuelCardInfo>>);
+
+impl neue_core::duel::verbs::DuelCatalog for Named {
+    fn info(&self, code: i32) -> Option<neue_core::duel::verbs::DuelCardInfo> {
+        self.0.get(&code).cloned().flatten()
+    }
+}
+
+/// The deck Ai plays at the table: its seat's, or the one seat's of a duel played alone.
+pub(crate) fn ais_deck(app: &App) -> Option<String> {
+    let game = app.held::<Duels>()?.game.as_ref()?;
+    let seat = if game.state.solo { 0 } else { usize::try_from(app.settings().duel.ai_seat).ok()? };
+    game.header.seats.get(seat)?.deck_id.clone()
+}
+
+/// The table as it stands with what its cards are called, when Ai's words are read across it: a duel for two on this device
+/// alone.
+pub(crate) fn seen_by_both(app: &mut App) -> Option<SeenByBoth> {
+    use neue_core::duel::verbs::DuelCatalog as _;
+    app.with(|duels: &mut Duels, app| {
+        let state =
+            duels.game.as_ref().filter(|g| duels.net.role.is_none() && !g.state.solo).map(|g| g.state.clone())?;
+        let pool = duels.pool(app);
+        let known = state.cards.values().map(|c| (c.code, pool.info(c.code))).collect();
+        Some((state, std::rc::Rc::new(Named(known)) as _))
+    })
+}
+
+/// A table, and what its cards are called.
+pub(crate) type SeenByBoth =
+    (std::rc::Rc<neue_core::duel::state::DuelState>, std::rc::Rc<dyn neue_core::duel::verbs::DuelCatalog>);

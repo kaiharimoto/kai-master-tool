@@ -7,6 +7,7 @@
 //! ([`Host::answered`]).
 
 use neue_pages::menus::{Ask, From};
+use neue_pages::reader::shelf::Books;
 use neue_pages::{backups, imports, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
@@ -24,6 +25,10 @@ pub enum Opens {
     Picture,
     /// A backup, to restore from.
     Backup,
+    /// Artwork for a guide's home.
+    Art,
+    /// What a review of a guide found.
+    Findings,
 }
 
 impl Opens {
@@ -33,6 +38,8 @@ impl Opens {
             Opens::Deck | Opens::Web(_) => "Import deck",
             Opens::Picture => "Choose a picture for this card",
             Opens::Backup => "Choose a backup to restore",
+            Opens::Findings => "Import review findings",
+            Opens::Art => "Choose artwork, HTML or an art pack",
         }
     }
 
@@ -42,6 +49,8 @@ impl Opens {
             Opens::Deck | Opens::Web(_) => &["ydk", "ydkx", "ydkw"],
             Opens::Picture => &neue_pages::own_art::EXTENSIONS,
             Opens::Backup => &[neue_core::backup::EXTENSION, "zip"],
+            Opens::Findings => &["json"],
+            Opens::Art => &["png", "webp", "jpg", "jpeg", "html", "zip"],
         }
     }
 
@@ -50,7 +59,8 @@ impl Opens {
     pub fn most(&self) -> u64 {
         const MEGABYTE: u64 = 1024 * 1024;
         match self {
-            Opens::Deck | Opens::Web(_) | Opens::Picture => 64 * MEGABYTE,
+            Opens::Deck | Opens::Web(_) | Opens::Picture | Opens::Findings => 64 * MEGABYTE,
+            Opens::Art => 128 * MEGABYTE,
             Opens::Backup => 4 * 1024 * MEGABYTE,
         }
     }
@@ -129,6 +139,9 @@ pub trait System {
 
     /// The preview's own folder shown in the system's file manager, or why it could not be.
     fn reveal(&mut self, folder: &DataRoot) -> Result<(), String>;
+
+    /// The page `file` of the preview's own folder opened in the system's browser, or why it could not be.
+    fn show(&mut self, folder: &DataRoot, file: &str) -> Result<(), String>;
 }
 
 /// Whether `url` is one a browser may be handed: a page on the web, over an encrypted connection. What a release or a
@@ -162,7 +175,13 @@ impl Host {
                 Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
                     self.export(&name, &bytes);
                 }
-                Ask::ImportFile | Ask::ChoosePicture | Ask::ChooseBackup | Ask::Web { from: From::File, .. } => {
+                Ask::OpenGuide { html, .. } => self.export("guide.html", html.as_bytes()),
+                Ask::ImportFile
+                | Ask::ChoosePicture
+                | Ask::ChooseBackup
+                | Ask::ChooseArt
+                | Ask::ChooseFindings
+                | Ask::Web { from: From::File, .. } => {
                     self.app.note("Drop the file on the window: there is no file dialog here");
                 }
                 Ask::Copy { .. } => self.app.missing("Copying a deck"),
@@ -178,6 +197,8 @@ impl Host {
             Ask::ImportFile
             | Ask::ChoosePicture
             | Ask::ChooseBackup
+            | Ask::ChooseArt
+            | Ask::ChooseFindings
             | Ask::Keep { .. }
             | Ask::KeepPicture { .. }
             | Ask::KeepDocument { .. }
@@ -187,6 +208,9 @@ impl Host {
             Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
             Ask::ChooseBackup => self.opening(system, Opens::Backup),
+            Ask::ChooseArt => self.opening(system, Opens::Art),
+            Ask::ChooseFindings => self.opening(system, Opens::Findings),
+            Ask::OpenGuide { html, finish, tuner } => self.show_guide(system, &html, finish.as_deref(), tuner),
             Ask::DataFolder => {
                 let shown = self.app.folder.as_ref().map(|folder| system.reveal(folder));
                 if let Some(Err(why)) = shown {
@@ -237,6 +261,27 @@ impl Host {
         system.open(what);
     }
 
+    /// A guide's page written to the preview's own folder with its artwork's tuner beside it, and one of them opened in the
+    /// browser. The last few have a folder each, so a later one never takes the tuner an open page links to.
+    fn show_guide(&mut self, system: &mut dyn System, html: &str, finish: Option<&str>, tuner: bool) {
+        const FOLDER: &str = "guide-preview";
+        const KEPT: usize = 8;
+        let Some(root) = self.app.folder.clone() else {
+            self.app.note("This window keeps nothing, so there is no page to open");
+            return;
+        };
+        let folder = format!("{FOLDER}/{}", self.guides % KEPT);
+        self.guides += 1;
+        let (page, studio) = (format!("{folder}/guide.html"), format!("{folder}/tuner.html"));
+        let written = root.create_dir(&folder).and_then(|()| root.write(&page, html.as_bytes()));
+        let written = written.and_then(|()| finish.map_or(Ok(()), |finish| root.write(&studio, finish.as_bytes())));
+        let opened = if tuner && finish.is_some() { &studio } else { &page };
+        let shown = written.map_err(|why| why.to_string()).and_then(|()| system.show(&root, opened));
+        if let Err(why) = shown {
+            self.app.note(format!("The guide could not be opened: {why}"));
+        }
+    }
+
     /// How a dialog ended: the file opened made the builder's deck or a card's picture, or the one written said so.
     pub fn answered(&mut self, answer: Answer) {
         self.dialog = false;
@@ -254,6 +299,9 @@ impl Host {
             }
             Answer::Opened(Opens::Picture, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),
+            Answer::Opened(Opens::Art | Opens::Findings, name, Ok(bytes)) => {
+                self.app.with(|books: &mut Books, _| books.picked = Some((name, bytes)));
+            }
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
             Answer::Saved(Saves::Picture(0) | Saves::Document, name, Ok(())) => self.app.note(format!("Saved {name}")),
             Answer::Saved(Saves::Picture(missing), name, Ok(())) => {

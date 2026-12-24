@@ -289,7 +289,6 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::Memory, 7),
         (SettingsTopic::Runs, 11),
         (SettingsTopic::Sync, 1),
-        (SettingsTopic::Lounge, 9),
         (SettingsTopic::Operator, 11),
         (SettingsTopic::Site, 4),
     ];
@@ -301,6 +300,8 @@ fn a_setting_whose_part_is_not_here_says_so_and_has_nothing_to_press() {
         (SettingsTopic::CardTreatment, 1),
         (SettingsTopic::Navigation, 1),
         (SettingsTopic::Offline, 1),
+        // What Ai may spend at the rooms' tables stands below the window's foot.
+        (SettingsTopic::Lounge, 0),
         (SettingsTopic::Diagnostics, 3),
         (SettingsTopic::Display, 0),
     ];
@@ -618,6 +619,17 @@ fn an_issue_the_data_folder_and_the_setup_are_opened_from_here() {
     assert!(window.says(&folder), "it says where it is");
     window.click("settings:data");
     assert_eq!(window.asked(), [Ask::DataFolder]);
+}
+
+#[test]
+fn the_phone_s_preview_is_opened_and_closed_by_its_one_row() {
+    let mut window = desk();
+    turn(&mut window, SettingsTopic::Diagnostics);
+    assert!(window.hands.app.preview.is_none() && !window.has("settings:phone-turned"));
+    window.click("settings:phone");
+    assert!(window.hands.app.preview.is_some() && window.has("settings:phone-turned"));
+    window.click("settings:phone");
+    assert!(window.hands.app.preview.is_none() && !window.has("settings:phone-turned"));
 }
 
 #[test]

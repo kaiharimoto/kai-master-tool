@@ -15,11 +15,13 @@ use neue_host::system::{Answer, Opens, Pasted, Saves, System};
 use neue_host::{Host, builder, crash, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::backups;
+use neue_pages::lounge::center::{self, Center, Ended, House, Line, Opened, PASSCODE, Ways};
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::pages::duel::net::Role;
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
 
 const MINUTE: i64 = 60_000;
 
@@ -302,6 +304,45 @@ fn a_deck_auto_save_still_owes_is_saved_before_the_app_starts_again() {
     assert_eq!(desk.root.files("recovered").expect("no folder"), [""; 0]);
 }
 
+/// A door of the Lounge's that nobody can knock at.
+struct Nowhere;
+
+impl Ways for Nowhere {
+    fn open(&self, _: Arc<House>, _: u16, _: bool) -> Result<Opened, String> {
+        Ok(Opened { holds: Box::new(()), id: "this-door".to_string() })
+    }
+    fn tunnel(&self, _: Line, _: Ended) -> Result<(), String> {
+        Ok(())
+    }
+    fn release(&self) {}
+    fn installed(&self) -> bool {
+        false
+    }
+    fn lan(&self) -> Option<String> {
+        None
+    }
+    fn knock(&self) -> fn(&str) -> Result<(u16, String), String> {
+        |_| Err("nowhere".to_string())
+    }
+    fn chance(&self) -> fn() -> u64 {
+        || 4
+    }
+}
+
+#[test]
+fn friends_at_the_lounge_are_not_cut_off() {
+    let mut desk = desk();
+    let secrets = Secrets::new(DataRoot::clone(&desk.root), None);
+    secrets.put(PASSCODE, "made-up").expect("kept");
+    center::opened_by(&mut desk.host.app, Box::new(Nowhere), secrets);
+    desk.host.app.with::<Center, _>(Center::open);
+    assert_eq!(blockers(&desk.host.app), ["the Lounge is open"]);
+    desk.left_for(11);
+    assert!(!desk.minute(9_000));
+    desk.host.app.with::<Center, _>(Center::close);
+    assert!(desk.minute(9_000));
+}
+
 #[test]
 fn a_table_that_was_left_holds_nothing_up() {
     let mut desk = desk();
@@ -361,6 +402,9 @@ impl System for Stands {
         Ok(())
     }
     fn reveal(&mut self, _: &DataRoot) -> Result<(), String> {
+        Ok(())
+    }
+    fn show(&mut self, _: &DataRoot, _: &str) -> Result<(), String> {
         Ok(())
     }
 }

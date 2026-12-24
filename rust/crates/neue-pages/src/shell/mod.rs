@@ -33,6 +33,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 pub use ambient::Ambient;
+pub(crate) use app::Own;
 pub(crate) use app::not_here;
 pub use app::{App, Held, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
@@ -97,9 +98,14 @@ impl Default for Shell {
 impl Shell {
     /// Every page, open on the builder.
     pub fn new() -> Self {
+        Shell::of(pages::all(), PageId::Builder)
+    }
+
+    /// A window of these pages, open on one of them.
+    pub(crate) fn of(pages: Vec<Box<dyn Page>>, on: PageId) -> Self {
         Shell {
-            pages: pages::all(),
-            on: PageId::Builder,
+            pages,
+            on,
             revealed: Revealed::NONE,
             held: false,
             folded: Cell::new(0),
@@ -143,8 +149,10 @@ impl Shell {
         let (from, to) = (self.at(self.on), self.at(page));
         if from != to {
             self.pages[from].close(app);
+            app.desk.leave(&mut app.builder);
         }
         self.on = page;
+        app.on = page;
         if from != to || about.is_some() {
             self.pages[to].open(app, about);
         }
@@ -162,13 +170,16 @@ impl Shell {
 
     /// Whether the index is out over the page: never where it stands beside it, nor over a phone's tabs.
     fn index_out(&self, app: &App) -> bool {
+        if app.guest {
+            return false;
+        }
         let folds = app.immersive() || !app.builder.form.phone();
         folds && !app.index_stands() && (self.revealed.left || self.held)
     }
 
     /// Whether the bar is out over the page, in immersive mode.
     fn bar_out(&self, app: &App) -> bool {
-        app.immersive() && self.revealed.top
+        app.immersive() && !app.guest && self.revealed.top
     }
 
     /// Immersive mode left, when it is on (`Main.kt`'s watch on the window's own placement).
@@ -200,7 +211,8 @@ impl Shell {
         };
         // In immersive mode the window is the page: its bars slide over it, for one that pushed would fit the deck anew,
         // and every card would jump.
-        let immersive = app.immersive();
+        // A friend's page in a browser is a page and nothing else, too.
+        let immersive = app.immersive() || app.guest;
         if immersive {
             self.folded.set(tall);
         }
@@ -265,8 +277,9 @@ impl Shell {
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }
-        for (at, dialog) in standing(Stands::Middle) {
-            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
+        let over_page = |stands: Stands| matches!(stands, Stands::Middle | Stands::Own | Stands::At(..));
+        for (at, dialog) in app.dialogs().enumerate().filter(|(_, dialog)| over_page(dialog.stands())) {
+            layers.push(dialog::draw(kit, app, dialog, at, (width, height)));
         }
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, height))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
@@ -287,7 +300,10 @@ impl Shell {
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         app.forget_menus();
         // What the window itself changes of the deck (the palette's rows, Undo from a menu) is an edit like any other.
-        let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_) | Input::Holding(_));
+        let quiet = matches!(
+            input,
+            Input::Moved(..) | Input::Left | Input::Lost | Input::Tick | Input::Wheel(_) | Input::Holding(_)
+        );
         let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
         let before = (!quiet).then(|| deck(app));
         let mut outcome = match input {
@@ -295,6 +311,7 @@ impl Shell {
             Input::Pressed(x, y, button, shift) => self.pressed(app, drawn, ((x, y), button, shift), time),
             Input::Released(x, y, button) => self.released(app, drawn, ((x, y), button), time),
             Input::Left => self.left(app, drawn, time),
+            Input::Lost => self.lost(app, drawn, time),
             Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
             Input::Finger(finger) => self.finger(app, drawn, finger, time),
             Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
@@ -307,15 +324,25 @@ impl Shell {
             }
             Input::Tick => {
                 let mut outcome = self.held_still(app, drawn, time);
+                outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.tick(app, time))) == Some(true);
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= crate::lounge::center::hear(app);
+                outcome.redraw |= crate::reader::exports::hear(app);
+                outcome.redraw |= crate::tools::hear(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
         };
         self.follow(app, drawn, &mut outcome);
+        outcome.redraw |= crate::lounge::center::follow(app) | crate::lounge::guest::follow(app);
         outcome.redraw |= notes::tick(app, time);
         outcome.redraw |= operator::tick(app, time);
+        // What a dialog turns by itself holds still under the pointer.
+        let pointer = self.pointer().filter(|_| !app.builder.form.touch());
+        let on = pointer.and_then(|(x, y)| drawn.placed.pressed(x, y));
+        let rested = on.is_some_and(|(press, _)| press.name != VEIL);
+        outcome.redraw |= app.with_dialog(|dialog, app| (After::Stays, dialog.lives(app, rested, time))) == Some(true);
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;
             outcome.redraw = true;
@@ -349,7 +376,8 @@ impl Shell {
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let caption = self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
-        self.shown_mut().settle(app, drawn) || caption || dressed
+        let over = app.settle_dialogs(drawn);
+        self.shown_mut().settle(app, drawn) || caption || dressed || over
     }
 
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was
@@ -357,9 +385,15 @@ impl Shell {
     pub fn wakes(&self, app: &App, time: i64) -> Option<i64> {
         let page = self.shown();
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
+        let dialog = app.top_dialog().and_then(|dialog| dialog.ambient(app));
+        let dialog = dialog.filter(|at| app.ambient.awake(time.max(*at)));
         let menu = self.holds_until();
+        let over = app.top_dialog().and_then(Dialog::wakes);
         let claude = operator::next(app);
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu, claude].into_iter().flatten().min()
+        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, dialog, menu, over, claude]
+            .into_iter()
+            .flatten()
+            .min()
     }
 }
 
