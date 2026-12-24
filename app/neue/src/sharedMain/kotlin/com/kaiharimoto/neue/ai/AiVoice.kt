@@ -58,8 +58,7 @@ fun AiState.listen(send: Boolean) {
         return
     }
     stopSpeaking()
-    val before = draft.trimEnd()
-    fun joined(words: String) = if (before.isEmpty()) words.trim() else "$before ${words.trim()}"
+    val inBox = HeardWords(draft)
     hearing = true
     // One microphone (1.0.87): the duel's push-to-talk, if it listens, is stopped first; holding M later takes it back.
     voiceJob = Mic.listen(scope, "ai", onLost = { micTaken() }) {
@@ -68,7 +67,7 @@ fun AiState.listen(send: Boolean) {
                 when (heard) {
                     is com.kaiharimoto.neue.platform.Heard.Level -> voiceLevel = heard.rms
                     is com.kaiharimoto.neue.platform.Heard.Partial -> {
-                        draft = joined(heard.text)
+                        composerField = inBox.heard(composerField, heard.text)
                         // Speech is input: talk mode goes minutes with no key or pointer (docs/PERFORMANCE.md §1).
                         Ambient.input()
                     }
@@ -77,9 +76,9 @@ fun AiState.listen(send: Boolean) {
                         transcribing = true
                     }
                     is com.kaiharimoto.neue.platform.Heard.Final -> {
-                        draft = joined(heard.text)
+                        composerField = inBox.heard(composerField, heard.text)
                         Ambient.input()
-                        if (send) send(draft) else focusTick++
+                        if (send && heard.text.isNotBlank()) send(draft) else focusTick++
                     }
                     is com.kaiharimoto.neue.platform.Heard.Failed -> {
                         if (talkMode) {
