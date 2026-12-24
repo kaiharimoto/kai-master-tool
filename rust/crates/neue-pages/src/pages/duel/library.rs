@@ -13,8 +13,8 @@ use super::duels::Duels;
 use super::replay_bar::points;
 use super::replays::{self, ReplayInfo};
 use crate::desk::Input;
-use crate::parts::{Writing, Wrote, written};
-use crate::shell::{After, App, Dialog};
+use crate::parts::{self, Writing, Wrote, written};
+use crate::shell::{After, App, Dialog, Field};
 
 const TITLE: &str = "Replays";
 const NAME: &str = "duel:library:name";
@@ -89,7 +89,7 @@ impl Library {
 }
 
 /// Something done to the duel by the dialog, and what it has to say said over the dialog.
-fn told<R>(app: &mut App, does: impl FnOnce(&mut Duels, &mut App) -> R) -> R {
+pub(super) fn told<R>(app: &mut App, does: impl FnOnce(&mut Duels, &mut App) -> R) -> R {
     app.with(|duels: &mut Duels, app| {
         let answer = does(duels, app);
         for words in duels.unsaid.drain(..).chain(duels.problem.take()) {
@@ -100,7 +100,7 @@ fn told<R>(app: &mut App, does: impl FnOnce(&mut Duels, &mut App) -> R) -> R {
 }
 
 /// What Ai is called (`AiState.name`).
-pub(super) fn ai_name(app: &App) -> &str {
+pub(crate) fn ai_name(app: &App) -> &str {
     let ai = &app.settings().ai;
     if ai.persona == "chessy" { CHESSY } else { &ai.name }
 }
@@ -308,6 +308,10 @@ impl Dialog for Library {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.takes(app, &Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

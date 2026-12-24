@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +42,8 @@ import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.WithLetters
+import com.kaiharimoto.neue.kit.fittedLetters
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.LocalNuFonts
@@ -141,6 +144,8 @@ private val TABS = listOf(Page.BUILDER, Page.DECKS, Page.SIDING, Page.FORMAT, Pa
 @Composable
 fun TabBar(neue: NeueState, modifier: Modifier = Modifier, vertical: Boolean = false, onSearch: () -> Unit = {}) {
     if (vertical) {
+        // The strip's words no larger than it is wide, 2 dp either side (B533).
+        val letters = minOf(fittedLetters(listOf("Search"), NuGrid.strip - 4.dp), fittedLetters(listOf(Page.SETTINGS.title), NuGrid.strip - 4.dp))
         Column(
             modifier
                 .width(NuGrid.strip)
@@ -151,30 +156,46 @@ fun TabBar(neue: NeueState, modifier: Modifier = Modifier, vertical: Boolean = f
             // 270 to 320 under the bar, so Settings and Search had no height (the red team, 2026-10).
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 TABS.forEach { page ->
-                    Tab(page, neue.page == page, Modifier.fillMaxWidth().height(48.dp), compact = true) { neue.go(page) }
+                    WithLetters(letters) { Tab(page, neue.page == page, Modifier.fillMaxWidth().height(48.dp), compact = true) { neue.go(page) } }
                 }
             }
             Box(
                 Modifier.fillMaxWidth().height(48.dp).cursorPointer(caption = "Search", label = "Search").muClickable(onClick = onSearch),
                 contentAlignment = Alignment.Center,
-            ) { Label("Search") }
+            ) { WithLetters(letters) { Label("Search") } }
         }
         return
     }
-    val label = NuType.label(LocalNuFonts.current)
-    Row(
+    BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .height(PHONE_TABS)
             .hold()
             .padding(horizontal = NuGrid.unit * 2),
     ) {
-        TABS.forEach { page ->
-            val words = NuType.widthOf(page.title, label).value
-            Tab(page, neue.page == page, Modifier.weight(words + NuGrid.gutter.value).fillMaxHeight()) { neue.go(page) }
+        // The bar is as tall and as wide as it is: past the letters it was made for, they grow while every name is whole (B533).
+        val asked = LocalDensity.current.fontScale
+        val most = minOf(fittedLetters(TABS.map { it.title }, maxWidth - TAB_GAP * TABS.size), PHONE_TABS / TAB_WORDS)
+        val letters = if (asked <= 1f) asked else most.coerceAtLeast(1f)
+        WithLetters(letters) {
+            val label = NuType.label(LocalNuFonts.current)
+            val words = TABS.map { NuType.widthOf(it.title, label).value }
+            // What is left, shared alike: the gutter as it was where the letters are the bar's own.
+            val gap = if (letters <= 1f) NuGrid.gutter.value else ((maxWidth.value - words.sum()) / TABS.size).coerceIn(0f, NuGrid.gutter.value)
+            Row(Modifier.fillMaxSize()) {
+                TABS.forEachIndexed { i, page ->
+                    Tab(page, neue.page == page, Modifier.weight(words[i] + gap).fillMaxHeight()) { neue.go(page) }
+                }
+            }
         }
     }
 }
+
+/** The least between two names of the tab bar. */
+private val TAB_GAP = 4.dp
+
+/** The bar's two lines of Label at the kit's own size, and 4 dp over and under them. */
+private val TAB_WORDS = 40.dp
 
 /** How tall the phone's tab bar is: a thumb's target, and the rail's row. */
 val PHONE_TABS = 56.dp

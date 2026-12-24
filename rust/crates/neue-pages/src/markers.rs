@@ -248,7 +248,9 @@ fn label(
         max_lines: Some(1),
         composing: None,
         struck: false,
+        first: 0,
         caret: None,
+        chosen: None,
         field: false,
     };
     let mut paragraph = words.paragraph();

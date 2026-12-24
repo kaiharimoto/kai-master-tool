@@ -19,7 +19,7 @@ use super::online;
 use crate::desk::Input;
 use crate::library::now;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Menu, Row};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
 use neue_store::decks;
 
 /// What no one across the table is kept as.
@@ -377,6 +377,10 @@ impl Dialog for Setup {
 
     fn said(&mut self, _: &mut App, words: &str) -> bool {
         self.takes(&Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

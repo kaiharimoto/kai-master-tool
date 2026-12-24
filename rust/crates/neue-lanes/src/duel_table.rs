@@ -67,7 +67,7 @@ fn zone_kind(name: &str) -> ZoneKind {
     *ZoneKind::ENTRIES.iter().find(|k| k.serial_name() == name).unwrap_or_else(|| panic!("no zone {name:?}"))
 }
 
-fn window(p: &[&str]) -> DuelLayout {
+pub(crate) fn window(p: &[&str]) -> DuelLayout {
     let form = match p[3] {
         "DESK" => FormFactor::Desk,
         "TABLET" => FormFactor::Tablet,

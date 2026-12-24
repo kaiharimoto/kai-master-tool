@@ -26,7 +26,7 @@ internal object ParityStir {
      * reads as an address, a decimal outside a text.
      */
     fun lanes(): Sequence<ParityLane> = sequenceOf<() -> List<ParityLane>>(
-        ParityLanes::exchanged, ParitySearch::lanes, { listOf(ParityBackup.lane()) }, { listOf(ParitySyncMerges.lane()) }, ParitySync::lanes, ParitySyncEngine::lanes, ParitySyncCloud::lanes, ParitySite::lanes, ParityTrain::lanes, ParityStored::lanes, ParityCrash::lanes,
+        ParityLanes::exchanged, ParitySearch::lanes, { listOf(ParityBackup.lane()) }, { listOf(ParitySyncMerges.lane()) }, ParitySync::lanes, ParitySyncEngine::lanes, ParitySyncCloud::lanes, ParitySite::lanes, ParityTrain::lanes, ParityStored::lanes, ParityCrash::lanes, { listOf(ParityKeyScrub.lane()) },
         { ParityDuel.lanes() + ParityDuelLog.lanes() + ParityTables.light(ParityDuelVerbs.lanes().take(1)) }, { ParityEffects.lanes().filter { it.name in setOf("fx-codec", "fx-moves") } }, { ParityDuelSearch.lanes().take(4) }, { ParityMapper.lanes().filter { it.name in setOf("mapper-run", "mapper-stress", "mapper-puzzle") } }, { ParityAiSession.lanes().take(1) }, ParityAiWire::lanes, { ParityAiTrace.lanes().take(1) }, ParityAiSeminar::lanes, ParityAiLab::lanes,
         ParityAiText::lanes, ParityAiMemory::lanes, ParityAiEvidence::lanes, ParityAiCourse::lanes, ParityAiCourseStudy::lanes, ParityAiExam::lanes,
         { listOf(ParityAiRules.lane(), ParityAiLineRead.lane(), ParityAiPlaybook.lane(), ParityAiSleep.lane()) },
@@ -35,11 +35,14 @@ internal object ParityStir {
         ParityCrewEngine::lanes, ParityCrew::lanes, ParitySwarm::lanes, ParitySwarmKeep::lanes, ParityRemote::lanes,
         ParityEffectsLibrary::lanes, ParityGoldfish::kept,
         ParityPresent::lanes, ParityPresentMade::lanes, ParityProfiles::lanes, ParityPrep::lanes, ParityShootoutBench::lanes, ParityShootoutTeach::lanes, ParityTakes::lanes, { ParityTables.light(ParityDuelText.lanes()) }, ParityField::stirred, ParitySiding::stirred, ParityPrepKept::lanes, ParitySettings::stirred,
-        { ParityTables.light(ParityDuelTable.lanes()) },
+        { ParityTables.light(ParityDuelTable.lanes()) }, { ParityTables.light(ParityDuelDice.lanes()) },
         { ParityTables.light(ParityDuelAi.lanes() + ParityDuelMatch.lanes() + ParityDuelSeries.lanes() + ParityCoach.lanes()) },
         { ParityTables.light(ParityDuelNet.lanes() + ParityLounge.lanes()) },
         ParityWorldDesk::lanes, ParityWorldAvatar::lanes, ParityWorldPages::lanes, ParityWorldStudy::lanes,
-        ParityAiOutside::lanes, ParityFieldWords::lanes, ParityAiServers::lanes, ParityEval::lanes, ParityAiReach::lanes, ParityAnthropic::lanes,
+        ParityAiOutside::lanes, ParityFieldWords::lanes, ParityAiServers::lanes, ParityEval::lanes,
+        ParityOperatorDesk::lanes, ParityOperator::lanes,
+        ParityAiReach::lanes, ParityAnthropic::lanes,
+        ParityFace::stirred, ParityChessy::stirred, ParityPetting::stirred,
     ).flatMap { it() }.map(::cleaned)
 
     /** A lane less the cases no fixture may hold. */

@@ -43,8 +43,9 @@ pub fn answer(outcome: i32, said: &str, signature: Option<Vec<u8>>) -> Result<Ve
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use neue_core::ai::remote::approval_key_plan::{ApprovalKeyPlan as Plan, VALIDITY_SECONDS};
+
+    use super::*;
 
     #[test]
     fn only_a_yes_with_its_signature_is_one() {

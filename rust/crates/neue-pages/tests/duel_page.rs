@@ -5,30 +5,17 @@ mod common;
 
 use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::action::{DuelAction, OpeningRoll};
+use neue_core::duel::action::{DuelAction, Lp, OpeningRoll};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::pages::duel::duels::Drawer;
-use neue_pages::shell::PageId;
 
 const NOT_YET: &str = "not in this version yet";
 
 fn file(t: &Table, name: &str) -> std::path::PathBuf {
     t.window.dir.path().join("data").join("duel").join(name)
-}
-
-/// The app closed and opened again over the same folder: the page finds what it kept.
-fn again(t: &mut Table) {
-    let root = t.window.hands.app.folder.clone();
-    let settings = t.window.hands.app.settings().clone();
-    let mut hands = common::hands::Hands::new(Form::Desk, 1920, 1080, 1.0);
-    hands.app.folder = root;
-    hands.app.update_settings(|s| *s = settings);
-    t.window.hands = hands;
-    t.window.go(PageId::Duel);
-    t.still();
 }
 
 // ---- setting up
@@ -128,17 +115,6 @@ fn a_roll_is_thrown_by_each_seat_and_its_winner_chooses() {
     assert!(!t.window.mentions("Opening roll"), "the panel goes with the choice");
 }
 
-#[test]
-fn a_throw_pressed_is_two_dice() {
-    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
-    let mut dealt = header(&t.window);
-    dealt.opening_roll = true;
-    t.duels(|d, app| d.start(app, &dealt));
-    t.click("duel:opening:throw:0");
-    let dice = t.state().opening.clone().expect("a roll").dice[0].clone();
-    assert!(dice.len() == 2 && dice.iter().all(|d| (1..=6).contains(d)), "{dice:?}");
-}
-
 // ---- what is kept
 
 #[test]
@@ -150,7 +126,7 @@ fn the_duel_in_play_is_kept_as_it_goes_and_read_back() {
     t.key("ctrl z");
     let log = t.log();
     assert_eq!(std::fs::read_to_string(file(&t, "current.json")).expect("kept"), log, "the file is the log");
-    again(&mut t);
+    t.opened_again();
     assert_eq!(t.log(), log);
     assert_eq!(t.zone(0, ZoneKind::Monster, 3), Some(uid));
     t.key("ctrl shift z");
@@ -163,7 +139,7 @@ fn a_duel_it_cannot_read_is_left_alone_and_said() {
     let path = file(&t, "current.json");
     let odd = "{\"not\": \"a duel this version knows\"";
     std::fs::write(&path, odd).expect("written");
-    again(&mut t);
+    t.opened_again();
     assert!(t.duel().game.is_none());
     assert!(t.note().contains("The duel left in play cannot be read by this version."), "{}", t.note());
     // A new duel is played all the same, and that file is never written over.
@@ -186,7 +162,7 @@ fn a_ruling_agreed_is_kept_read_beside_its_card_and_forgotten() {
     let kept = std::fs::read_to_string(file(&t, "rulings.json")).expect("kept");
     assert!(kept.contains("it stays face-up"));
     let id = t.duel().rulings.rulings[0].id.clone();
-    again(&mut t);
+    t.opened_again();
     t.click_at(t.card(uid), Button::Primary);
     assert!(t.window.says("it stays face-up"));
     t.click(&format!("duel:ruling:{id}"));
@@ -264,6 +240,68 @@ fn the_log_says_each_move_and_follows_the_last() {
     t.key("d");
     assert_eq!(t.hand(0).len(), cards + 1);
     assert!(t.window.says(&first), "and a move made since does not take the reader away");
+}
+
+/// A frame lays out the lines in view and few more, wherever a log of 300 entries is scrolled to, and every one of them can
+/// be scrolled to and stands under the one before it.
+#[test]
+fn of_a_long_log_only_the_lines_in_view_are_laid_out() {
+    let mut t = Table::desk();
+    t.duels(|d, app| {
+        for n in 1..=300 {
+            // Some of it said, in words long enough to be broken into lines.
+            if n % 7 == 0 {
+                d.say(app, &"still here ".repeat(12));
+            } else {
+                assert!(d.act(app, &[DuelAction::Lp(Lp { seat: n % 2, delta: 0, set: Some(n) })], Some(0)));
+            }
+        }
+    });
+    let entries = t.entries();
+    assert!(entries >= 300, "{entries}");
+    let list = t.window.hands.page.whole("scroll:duel:log").expect("the list");
+    let laid = |t: &Table| -> Vec<(usize, [f32; 4])> {
+        (0..entries).filter_map(|i| Some((i, t.window.hands.page.whole(&format!("duel:line:{i}"))?))).collect()
+    };
+    let (_, most) = t.window.hands.page.scroll("scroll:duel:log").expect("it scrolls");
+    assert!(most as f32 > 5.0 * (list[3] - list[1]), "{most}");
+    let mut seen = vec![None; entries];
+    for by in (0..=most).step_by(97).chain([most, most * 2]) {
+        t.window.hands.app.scrolls.insert("scroll:duel:log".into(), by as f32);
+        t.window.settled();
+        let laid = laid(&t);
+        assert!((10..120).contains(&laid.len()), "{} lines laid out at {by}", laid.len());
+        for (i, at) in laid {
+            // Where it stands in the list, whatever that is scrolled by.
+            let top = at[1] + by.min(most) as f32;
+            assert!(seen[i].is_none_or(|was: (f32, f32)| was == (top, at[3] - at[1])), "line {i} moved at {by}");
+            seen[i] = Some((top, at[3] - at[1]));
+        }
+    }
+    let stands: Vec<(f32, f32)> = seen.into_iter().flatten().collect();
+    assert!(stands.len() >= 300 - 300 / 7, "every move was in view somewhere: {}", stands.len());
+    let between: Vec<f32> = stands.windows(2).map(|two| two[1].0 - two[0].0 - two[0].1).collect();
+    assert!(between.iter().all(|room| *room >= 0.0), "one under another");
+    assert!(between.iter().any(|room| *room > 1.5 * stands[0].1), "what was said takes the lines it takes");
+}
+
+#[test]
+fn a_log_told_a_few_lines_at_once_goes_on_to_the_last_and_told_many_stays_where_it_was() {
+    let told = |lines: i32| {
+        let mut t = Table::desk();
+        for i in 0..40 {
+            t.duels(|d, app| d.say(app, &format!("line {i}")));
+        }
+        assert!(t.window.mentions("line 39"));
+        t.duels(|d, app| {
+            for i in 40..40 + lines {
+                d.say(app, &format!("line {i}"));
+            }
+        });
+        t.window.mentions(&format!("line {}", 39 + lines))
+    };
+    assert!(told(3));
+    assert!(!told(4));
 }
 
 #[test]
@@ -415,13 +453,10 @@ fn every_row_of_the_table_menu_does_what_it_says_or_that_it_is_not_here_yet() {
 }
 
 #[test]
-fn what_opens_a_window_still_to_come_says_so() {
+fn what_is_still_to_come_says_so() {
     let mut t = Table::desk();
-    for name in ["duel:bar:command", "duel:bar:speak", "duel:combos"] {
-        t.window.hands.app.notes = neue_pages::shell::Notes::default();
-        t.click(name);
-        assert!(t.note().contains(NOT_YET), "{name}: {:?}", t.note());
-    }
+    t.click("hold:duel:speak");
+    assert!(t.note().contains(NOT_YET), "{:?}", t.note());
 }
 
 #[test]
@@ -586,4 +621,36 @@ fn a_cards_glide_ends_where_the_layout_has_it() {
     assert!((from.0 - to.0).hypot(from.1 - to.1) > 100.0, "and it had some way to go");
     let (narrowest, widest) = ratios.iter().fold((f32::MAX, 0.0_f32), |(a, b), r| (a.min(*r), b.max(*r)));
     assert!(widest - narrowest < 0.03, "never squashed on the way: {narrowest} to {widest}");
+}
+
+/// The box the log is typed into rises over a soft keyboard (`DuelLog.kt`, `imePadding`), wherever the log stands, and the
+/// table under it keeps its size.
+#[test]
+fn the_box_under_the_log_stands_over_a_soft_keyboard() {
+    let forms = [
+        (Form::Phone { tall: true }, (1080, 2400), 2.625, 950),
+        (Form::Phone { tall: false }, (2400, 1080), 2.625, 560),
+        (Form::Tablet, (2560, 1600), 2.0, 700),
+    ];
+    for (form, size, density, keyboard) in forms {
+        let mut t = Table::new(form, size, density);
+        t.duels(|d, _| d.drawer = Some(Drawer::Log));
+        t.window.settled();
+        t.window.tap("duel:say");
+        assert!(t.window.hands.shell.field(&t.window.hands.app).is_some(), "{form:?}");
+        t.window.settled();
+        let cards = t.window.hands.page.targets("duel:card:");
+        t.window.hands.app.ime = keyboard;
+        t.window.settled();
+        let [_, top, _, foot] = t.window.hands.page.whole("duel:say").expect("the box");
+        assert!(top > 0.0 && foot <= (size.1 - keyboard) as f32, "{form:?}: {top} to {foot}");
+        let now = t.window.hands.page.targets("duel:card:");
+        let moved: Vec<_> = cards.iter().zip(&now).filter(|(was, is)| was != is).collect();
+        assert!(moved.is_empty() && cards.len() == now.len(), "{form:?}: the table stays: {moved:?}");
+        t.window.typed("Good luck");
+        t.window.key("enter");
+        t.window.hands.app.ime = 0;
+        t.window.settled();
+        assert!(t.window.mentions("Good luck"), "{form:?}");
+    }
 }

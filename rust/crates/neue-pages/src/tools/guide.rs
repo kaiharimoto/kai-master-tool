@@ -119,7 +119,7 @@ fn write(desk: &mut Desk<'_>, i: &Object) -> Told {
     let mut sources = said(rest);
     sources.push(entries.join("\n"));
     let calculated = said(bare);
-    let proofs = Proofs { sources: &sources, calculated: &calculated, review_notes: review.as_ref() };
+    let proofs = Proofs { sources: &sources, calculated: &calculated, heard: &[], review_notes: review.as_ref() };
     let result = reader_guide_tool::run(&book, i, &ctx, &proofs).map_err(|why| why.what)?;
     if !result.ok {
         return no(result.message);

@@ -194,6 +194,12 @@ pub extern "system" fn Java_rs_neue_preview_Rust_started<'local>(
     .resolve::<LogErrorAndDefault>();
 }
 
+/// `Rust.watched(debuggable)`: whether the device's log may say what is typed and where everything stands.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_watched(_env: *mut c_void, _class: *mut c_void, debuggable: u8) {
+    crate::log::watched(debuggable != 0);
+}
+
 /// `Rust.initNet(context)`: Android's certificate verifier made ready for the preview's one way out, before a request.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_initNet<'local>(

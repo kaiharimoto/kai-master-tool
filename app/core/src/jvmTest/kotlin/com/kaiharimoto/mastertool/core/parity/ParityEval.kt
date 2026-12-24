@@ -44,8 +44,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 /*
  * R6.7a's third lanes: Test scores. `ai-eval`: answers graded and runs kept. `ai-eval-sets`: the built-in sets, the drawn

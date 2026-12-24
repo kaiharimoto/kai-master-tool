@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use neue_specimen::page;
 use neue_specimen::picture::Picture;
 
-use super::decks::{Part, Shot, folder_of};
+use super::decks::{Part, Scene, Shot, folder_of};
 use super::{Read, covering, frame, milli, ours, pixels, semantics_at, semantics_in_order};
 
 /// The most a point of a page may differ by under a drawer's veil, which leaves an eighth of it to be seen: past that, what
@@ -28,8 +28,12 @@ pub fn past(theirs: &Picture, ours: &Picture, area: [i32; 4], whole: bool) -> Op
 /// What the studio's picture of `shot` and ours do not share, and where ours is drawn past the bound; nothing while it has not
 /// drawn it.
 pub fn window(shot: &Shot) -> Vec<String> {
+    if shot.studio(&shot.name).is_some() { scene(shot, &shot.scene()) } else { Vec::new() }
+}
+
+/// The same of `scene`, the shot's own.
+pub fn scene(shot: &Shot, scene: &Scene) -> Vec<String> {
     let Some(theirs) = shot.studio(&shot.name) else { return Vec::new() };
-    let scene = shot.scene();
     let size = scene.framed.size;
     let drawn = scene.drawn();
     // `NEUE_SHOTS_OUT=<folder>`: each window written there too, to be laid beside the studio's.

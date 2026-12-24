@@ -5,8 +5,11 @@
 //! in this version yet keeps its place and says so, with nothing to press.
 //!
 //! - [`rows`]: every topic's settings, and what choosing one does.
+//! - [`remote`]: the phone remote's.
 
 mod lounge;
+mod operator;
+mod remote;
 mod rows;
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
@@ -21,7 +24,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::cursor;
 use crate::desk::{Button, Input, Outcome};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{App, Bar, Claim, Drawn, Page, PageId, Room};
+use crate::shell::{App, Bar, Claim, Drawn, Field, Page, PageId, Room, bring};
 
 /// The search's field; what is done from the navigator; and what its results and its topics are called, by their place.
 const FIND: &str = "settings:find";
@@ -162,6 +165,7 @@ impl Settings {
             app.scrolls.remove(DETAIL);
         }
         (self.topic, self.family) = (topic, topic.family());
+        rows::turned(app);
     }
 
     /// The setting `found` opened over the search (`selectResult`), brought into view.
@@ -170,6 +174,7 @@ impl Settings {
         (self.topic, self.family) = (found.topic, found.topic.family());
         (self.opened, self.picking, self.at, self.writing) = (Some(found), false, None, None);
         self.bring = found.row.map(|row| format!("{ROW}{row}"));
+        rows::turned(app);
     }
 
     /// Whether there is anything of the navigator's to put away (`hasBack`).
@@ -301,11 +306,12 @@ impl Page for Settings {
         Outcome::done()
     }
 
-    fn input(&mut self, app: &mut App, _drawn: &Drawn<'_>, input: Input<'_>, _time: i64) -> Outcome {
+    fn input(&mut self, app: &mut App, _drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         match input {
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) if lounge::takes(app, &input) => {
                 Outcome::done()
             }
+            Input::Tick => Outcome { redraw: crate::remote::tick(app, time), ..Outcome::default() },
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => self.keys(app, &input),
             // A press on the page itself lets go of the search.
             Input::Pressed(_, _, Button::Primary, _) => {
@@ -328,6 +334,26 @@ impl Page for Settings {
         bring(app, drawn, list, &name)
     }
 
+    fn typing(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.name.as_str())
+    }
+
+    fn many_lines(&self) -> bool {
+        self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
+    }
+
+    fn wakes(&self, app: &App) -> Option<i64> {
+        crate::remote::next(app)
+    }
+
+    fn close(&mut self, app: &mut App) {
+        crate::remote::left(app);
+    }
+
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|writing| writing.field.text()).or_else(|| lounge::field(app))
     }
@@ -337,8 +363,10 @@ impl Page for Settings {
     }
 
     fn unwind(&mut self, app: &mut App, what: Unwind) {
-        if what == Unwind::SettingsNavigation {
-            self.back(app);
+        match what {
+            Unwind::SettingsNavigation => self.back(app),
+            Unwind::Focus => self.writing = None,
+            _ => {}
         }
     }
 
@@ -361,23 +389,6 @@ fn stored(app: &App) -> String {
         () => "computer",
     };
     format!("Stored on this {device} \u{b7} v{}", app.version)
-}
-
-/// What is called `name` scrolled into sight in the box `list`, by as little as shows it whole (`bringIntoView`). Whether
-/// that moved it.
-fn bring(app: &mut App, drawn: &Drawn<'_>, list: &str, name: &str) -> bool {
-    let placed = drawn.placed;
-    let Some((_, most)) = placed.scroll(list) else { return false };
-    let (Some(seen), Some(row)) = (placed.whole(list), placed.whole(name)) else { return false };
-    let was = app.scrolled(list);
-    let by = match () {
-        () if row[1] < seen[1] => row[1] - seen[1],
-        () if row[3] > seen[3] => (row[3] - seen[3]).min(row[1] - seen[1]),
-        () => return false,
-    };
-    let to = (was as f32 + by).clamp(0.0, most as f32);
-    app.scrolls.insert(list.to_string(), to);
-    app.scrolled(list) != was
 }
 
 /// The page being drawn.

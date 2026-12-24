@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.files.KeyScrub
 import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.TreeMap
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -81,7 +82,7 @@ object DiagnosticLog {
                 Thread.sleep(EVERY_MS)
                 // A minute that cannot be written down is passed over; the next is tried.
                 runCatching {
-                    val now = doing.entries.sortedBy { it.key }.joinToString(" · ") { (k, v) -> "$k: $v" }
+                    val now = doingNow().joinToString(" · ")
                     write("memory ${DiagnosticSystem.memory()}" + if (now.isNotBlank()) " · $now" else "")
                 }
                 runCatching { RunHoursKeeper.minute() }
@@ -102,17 +103,17 @@ object DiagnosticLog {
 
     /** What [what] is doing now, in the minute's line; null when it is done. */
     fun note(what: String, line: String?) {
-        if (line.isNullOrBlank()) doing.remove(what) else doing[what] = KeyScrub.scrub(line).replace('\n', ' ').take(200)
+        if (line.isNullOrBlank()) doing.remove(what) else doing[what] = KeyScrub.line(line, 200)
     }
 
     /** What is going on, as the minute's line would say it. */
-    fun doingNow(): List<String> = doing.entries.sortedBy { it.key }.map { (k, v) -> "$k: $v" }
+    fun doingNow(): List<String> = TreeMap(doing).map { (k, v) -> "$k: $v" }
 
     /** The log's last [n] lines, read without throwing. */
     fun lastLines(n: Int): List<String> = runCatching { file.readLines().takeLast(n) }.getOrDefault(emptyList())
 
     /** One thing that happened, now. */
-    fun event(text: String) = write(KeyScrub.scrub(text).replace('\n', ' ').take(600))
+    fun event(text: String) = write(KeyScrub.line(text, 600))
 
     @Synchronized
     private fun write(line: String, at: LocalDateTime = LocalDateTime.now()) {

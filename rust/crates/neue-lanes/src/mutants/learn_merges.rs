@@ -165,8 +165,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "rounds.min_by(|a, b| kotlin::compare(a, b))",
-        to: "rounds.max_by(|a, b| kotlin::compare(a, b))",
+        from: "let first = seen.iter().min_by(|a, b| kotlin::compare(a, b))?;",
+        to: "let first = seen.iter().max_by(|a, b| kotlin::compare(a, b))?;",
         what: "another entry kept of two merged each into the other",
     },
     Mutant {

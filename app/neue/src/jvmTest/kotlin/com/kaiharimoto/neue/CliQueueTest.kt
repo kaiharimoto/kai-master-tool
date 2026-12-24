@@ -2,6 +2,7 @@ package com.kaiharimoto.neue
 
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Queued
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
@@ -74,6 +75,46 @@ class CliQueueTest {
         assertTrue(failed.auth, failed.message)
     }
 
+    /** An app that never says a word never read the queue, so nothing is taken from it. */
+    @Test
+    fun whatIsQueuedStaysQueuedWhenTheAppNeverBegins() = runBlocking {
+        // It ends at once, at its first line, or after the lines with which it says that nobody is signed in or a limit is reached.
+        for (mode in listOf("silent", "refused", "signed-out", "limit")) {
+            var asked = 0
+            val events = withTimeout(20_000) { backend(program(mode)).turn(request.copy(inbox = { asked++; listOf(Queued("Keep three")) })).toList() }
+            assertIs<BackendEvent.Failed>(events.last(), mode)
+            assertTrue(events.none { it is BackendEvent.Delivered }, "$mode $events")
+            assertEquals(0, asked, mode)
+        }
+    }
+
+    /** A conversation it no longer knows is begun again, with what was queued and shown as delivered before that was plain. */
+    @Test
+    fun aQueuedMessageGoesWithAConversationBegunAgain() = runBlocking {
+        val fake = program("lost")
+        var given = false
+        val inbox = { if (given) emptyList() else listOf(Queued("Keep three Ash Blossom")).also { given = true } }
+        val events = withTimeout(20_000) { backend(fake).turn(request.copy(inbox = inbox, resume = "old")).toList() }
+        assertIs<BackendEvent.Finished>(events.last())
+        assertEquals(1, events.count { it is BackendEvent.Delivered })
+        val heard = File(fake.parentFile, "run/again.txt").readText()
+        assertTrue("Read the field" in heard && "Keep three Ash Blossom" in heard, heard)
+    }
+
+    /** Codex reads a picture's file by itself, so only one of Ai's own pictures is named to it. */
+    @Test
+    fun aPictureIsNamedToCodexOnlyWhereAiKeepsThem() = runBlocking {
+        val fake = program("plain")
+        val home = fake.parentFile
+        listOf("ai/images/s/a.png", "ai/sessions/s.json", "kept.txt").forEach { File(home, it).apply { parentFile.mkdirs(); writeText("made up") } }
+        val names = listOf("images/s/a.png", "sessions/s.json", "../kept.txt", "images/../../kept.txt", File(home, "kept.txt").absolutePath)
+        val asked = TurnRequest("system", listOf(ChatTurn.user("Read").let { t -> t.copy(parts = t.parts + names.map { Part.Image(it, "image/png") }) }), emptyList())
+        withTimeout(20_000) { CliBackend(Wire.CODEX_CLI, fake.absolutePath, File(home, "run"), File(home, "ai"), mcp).turn(asked).toList() }
+        val args = File(home, "run/args.txt").readText()
+        assertTrue(File(home, "ai/images/s/a.png").absolutePath in args, args)
+        assertTrue("kept.txt" !in args && "s.json" !in args, args)
+    }
+
     @Test
     fun withNoInboxTheProgramGetsPlainWordsOnAClosedStdinAsBefore() = runBlocking {
         // A crew's task, a study step, a helper: no inbox. Its stdin is the message's words alone, then end of file.
@@ -98,14 +139,46 @@ private object CliQueueFixture {
             println("""{"type":"result","subtype":"success","result":"ok"}""")
             return
         }
-        checkNotNull(input.readLine())
+        val first = checkNotNull(input.readLine())
+        if (args.first() == "silent") {
+            Thread.sleep(700)
+            System.err.println("Invalid API key")
+            kotlin.system.exitProcess(1)
+        }
+        val refusal = """{"type":"result","subtype":"success","is_error":true,"result":"Invalid API key"}"""
+        if (args.first() == "refused") {
+            println(refusal)
+            System.out.flush()
+            Thread.sleep(700)
+            return
+        }
+        if (args.first() == "lost" && "--resume" !in args) {
+            File("again.txt").writeText(first)
+            println("""{"type":"result","subtype":"success","result":"ok"}""")
+            return
+        }
         println("""{"type":"system","subtype":"init","session_id":"s1","model":"claude-fable-5-2","mcp_servers":[]}""")
         System.out.flush()
+        if (args.first() == "signed-out" || args.first() == "limit") {
+            Thread.sleep(400)
+            val why = if (args.first() == "limit") "You've hit your limit" else "Invalid API key · Please run /login"
+            println("""{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"$why"}]}}""")
+            System.out.flush()
+            Thread.sleep(400)
+            println(refusal)
+            return
+        }
         if (args.first() == "auth") {
             System.err.println("Invalid API key · Please run /login")
             kotlin.system.exitProcess(1)
         }
+        println("""{"type":"stream_event","event":{"type":"message_start","message":{}}}""")
+        System.out.flush()
         check(checkNotNull(input.readLine()).contains("Keep three Ash Blossom"))
+        if (args.first() == "lost") {
+            System.err.println("No conversation found with session ID: old")
+            kotlin.system.exitProcess(1)
+        }
         println("""{"type":"assistant","message":{"model":"claude-fable-5-2","content":[{"type":"text","text":"Noted."}]}}""")
         println("""{"type":"result","subtype":"success","result":"Noted.","usage":{"input_tokens":1,"output_tokens":1}}""")
     }
