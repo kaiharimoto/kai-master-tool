@@ -99,6 +99,17 @@ class GitHubReleaseApi(
         withContext(Dispatchers.Default) { response.body<List<ReleaseDto>>().filterNot { it.draft }.map { it.toDomain() } }
     }
 
+    /** The release tagged [tag], however many came after it; null when there is none, or it was taken down. */
+    suspend fun release(tag: String): Result<Release?> = runCatching {
+        val response: HttpResponse = client.get("$baseUrl/repos/$owner/$repo/releases/tags/$tag") {
+            header("Accept", "application/vnd.github+json")
+            header("X-GitHub-Api-Version", "2022-11-28")
+        }
+        if (response.status.value == 404) return@runCatching null
+        if (!response.status.isSuccess()) error("GitHub returned ${response.status}")
+        withContext(Dispatchers.Default) { response.body<ReleaseDto>().takeIf { !it.draft }?.toDomain() }
+    }
+
     @Serializable
     private data class ReleaseDto(
         @SerialName("tag_name") val tagName: String = "",

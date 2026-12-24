@@ -450,6 +450,12 @@ internal object ParityGoldfish {
             val g = GoldfishHands.game(m, listOf(FxRef.BRIDGE), 12L + k, k, f, "A name", deal)
             add(case("game/$n/$k/$deal/$f", "game", { put("main", ints(m)); put("extra", ints(listOf(FxRef.BRIDGE))); put("seed", "${12L + k}"); put("k", k); put("first", f); put("deal", deal) }, strings(listOf("${g.floor} ${g.cursor}", sha(DuelCodec.encode(g.record())), GoldfishHands.hand(m, 12L + k, k, f, deal).joinToString()))))
         }
+        // A deck with one card in another's place, each new copy dealt where the one it replaced was.
+        val swapped = mainPond.map { if (it == FROG) FxRef.WARD else it }
+        for (k in 0..3) for (f in listOf(true, false)) {
+            val g = GoldfishHands.game(swapped, listOf(FxRef.BRIDGE), 12L + k, k, f, "A name", keyAs = mainPond)
+            add(case("game/keyed/$k/$f", "game", { put("main", ints(swapped)); put("extra", ints(listOf(FxRef.BRIDGE))); put("seed", "${12L + k}"); put("k", k); put("first", f); put("deal", GoldfishHands.DEAL); put("keyAs", ints(mainPond)) }, strings(listOf("${g.floor} ${g.cursor}", sha(DuelCodec.encode(g.record())), GoldfishHands.hand(swapped, 12L + k, k, f, GoldfishHands.DEAL, mainPond).joinToString()))))
+        }
         add(case("constants", "constants", {}, buildJsonObject {
             put("hands", ints(listOf(Goldfish.DESK_HANDS, Goldfish.PHONE_HANDS, Goldfish.MOST_HANDS))); put("search", ints(listOf(GoldfishSearch.DEFAULT_DEPTH, GoldfishSearch.DEFAULT_BUDGET, GoldfishPlan.MATCH_DEPTH)))
             put("kept", ints(listOf(GoldfishDoc.VERSION, GoldfishDoc.MOST_RESULTS, GoldfishDoc.MOST_TARGETS, TargetDraft.MOST))); put("follow", ints(listOf(LineFollow.BUDGET, LineFollow.MOST_FILLERS, LineFollow.FINISH_DEPTH, LineCheck.BUDGET, LineCheck.SEEDS)))

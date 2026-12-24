@@ -62,14 +62,16 @@ case $system in
     if [ -d "$(cygpath "$APPDATA")/NeueMasterTool" ]; then base=$(cygpath "$APPDATA"); else base=$(cygpath "$LOCALAPPDATA"); fi
     waits "$base" NeueMasterTool NeueRsPreview
     sleep 10
-    tasklist //FI "IMAGENAME eq NeueMasterTool.exe" | grep -q NeueMasterTool || fail "it did not stay open"
+    tasklist //FI "IMAGENAME eq NeueMasterTool.exe" | grep NeueMasterTool > /dev/null || fail "it did not stay open"
     taskkill //F //IM NeueMasterTool.exe > /dev/null || true ;;
   android)
     id=com.kaiharimoto.mastertool
     adb wait-for-device
     [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1 ] || fail "this is no emulator"
     adb install "$package" > /dev/null
-    adb shell dumpsys package "$id" | tr -d '\r' | grep -q "versionName=$version$" || fail "not $version"
+    # Read to its end: a grep that is content early ends the pipe, and with pipefail that counts as a failure.
+    is=$(adb shell dumpsys package "$id" | tr -d '\r' | sed -n 's/^ *versionName=//p' | sort -u)
+    [ "$is" = "$version" ] || fail "installed as ${is:-nothing}, not $version"
     adb logcat -c
     adb shell am start -W -n "$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$id" | tr -d '\r' | tail -1)" > /dev/null
     sleep 30

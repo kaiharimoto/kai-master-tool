@@ -60,7 +60,7 @@ fun SyncSection(sync: SyncCenter, row: @Composable (label: String, help: String,
             null,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                prefs.folder?.takeIf { prefs.service == SyncPrefs.FOLDER }?.let { Words(SyncPlatform.folderLabel(it), Modifier.widthIn(max = 320.dp), maxLines = 1) }
+                prefs.folder?.takeIf { prefs.service == SyncPrefs.FOLDER }?.let { Words(SyncPlatform.folderLabel(it), Modifier.weight(1f, fill = false).widthIn(max = 320.dp), maxLines = 1) }
                 Action(if (prefs.folder != null && prefs.service == SyncPrefs.FOLDER) "Change" else "Choose folder", { sync.chooseFolder() }, opens = true)
             }
         }

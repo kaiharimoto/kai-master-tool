@@ -453,7 +453,7 @@ impl Kit {
     pub fn count(&self, count: i32, min: i32, max: i32) -> Node {
         let value = self
             .words_line(&count.to_string(), false, TextAlign::Center)
-            .with(Modifier::WidthIn(self.line(), INFINITY));
+            .with(Modifier::WidthIn(self.px(LINE), INFINITY));
         Node::row(
             0,
             Bias::CENTER,

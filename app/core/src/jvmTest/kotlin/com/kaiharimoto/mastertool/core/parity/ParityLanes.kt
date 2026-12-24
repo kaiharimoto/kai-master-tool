@@ -152,6 +152,7 @@ internal object ParityLanes {
         { ParityTables.light(ParityDuelText.lanes() + ParityDuelVerbs.lanes() + ParityDuelShortcuts.lanes()) },
         { ParityTables.light(ParityDuelAi.lanes() + ParityDuelMatch.lanes() + ParityDuelSeries.lanes() + ParityCoach.lanes()) },
         { ParityLibrary.lanes() },
+        { ParityDuelStores.lanes() },
         { ParityCrewEngine.lanes() },
         { ParityCrew.lanes() },
         { ParitySwarm.lanes() },

@@ -239,18 +239,9 @@ fn a_command_ends_when_its_key_is_let_go_and_never_at_a_pause() {
     assert_eq!((t.handed()[0].samples, t.handed()[0].command), (50 * SLICE - 2_400 - 1_600, true));
 }
 
-#[test]
-fn the_slice_under_way_as_a_key_comes_up_is_heard_and_no_more() {
-    let (more, plays) = channel::<Vec<i16>>();
-    let plays = Mutex::new(Some(plays));
-    let play: Plays = Arc::new(move |to| {
-        let plays = plays.lock().expect("a list").take().expect("opened once");
-        let _ = to.send(Sound::Open);
-        for some in plays {
-            let _ = to.send(Sound::Samples(some));
-        }
-    });
-    let t = table(play, Writer::default());
+/// The key comes up in the middle of a slice, and the rest of it and one more are heard 20 ms later. How long after the key that
+/// was, by the clock, comes back.
+fn a_key_comes_up(t: &Table, more: &Sender<Vec<i16>>) -> (Duration, Listener) {
     let listener = t.listen(Owner::Duel, true);
     for _ in 0..5 {
         more.send(level(VOICE)).expect("heard");
@@ -258,14 +249,38 @@ fn the_slice_under_way_as_a_key_comes_up_is_heard_and_no_more() {
     more.send(level(VOICE)[..800].to_vec()).expect("heard");
     listener.until_levels(5);
     thread::sleep(Duration::from_millis(20));
+    let up = Instant::now();
     listener.hold.stop();
     thread::sleep(Duration::from_millis(20));
-    // The rest of the slice, and a whole one with it.
     more.send(level(VOICE).repeat(2)[..2_400].to_vec()).expect("heard");
-    until(|| t.handed().len() == 1);
-    assert_eq!(listener.levels(), 6);
-    assert_eq!(t.handed()[0].samples, 7 * SLICE - 4_000);
-    assert_eq!(listener.end(), said("some words"));
+    (up.elapsed(), listener)
+}
+
+#[test]
+fn the_slice_under_way_as_a_key_comes_up_is_heard_and_no_more() {
+    // A computer that slept through the time the rest of a slice is waited for has tried nothing: it is asked again.
+    for _ in 0..50 {
+        let (more, plays) = channel::<Vec<i16>>();
+        let plays = Mutex::new(Some(plays));
+        let play: Plays = Arc::new(move |to| {
+            let plays = plays.lock().expect("a list").take().expect("opened once");
+            let _ = to.send(Sound::Open);
+            for some in plays {
+                let _ = to.send(Sound::Samples(some));
+            }
+        });
+        let t = table(play, Writer::default());
+        let (late, listener) = a_key_comes_up(&t, &more);
+        if late > Duration::from_millis(60) {
+            continue;
+        }
+        until(|| t.handed().len() == 1);
+        assert_eq!(listener.levels(), 6);
+        assert_eq!(t.handed()[0].samples, 7 * SLICE - 4_000);
+        assert_eq!(listener.end(), said("some words"));
+        return;
+    }
+    panic!("this computer is too busy to say");
 }
 
 #[test]
