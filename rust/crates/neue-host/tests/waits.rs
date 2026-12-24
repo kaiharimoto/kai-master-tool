@@ -690,8 +690,8 @@ const BEGUN: [(&str, Begins); 29] = [
     }),
     ("an Ai vs Ai match", plays_itself),
     ("a review of a duel", reviews),
-    ("the playbook's series", |desk| desk.app().with(|s: &mut PlaybookSeries, _| s.as_if = true)),
     ("simulated matches", plays_versions),
+    ("the playbook's series", |desk| desk.app().with(|s: &mut PlaybookSeries, _| s.as_if = true)),
     // Between two of its matches, when no match goes on.
     ("a series with the brain and without", |desk| {
         desk.app().go(PageId::Duel, None);
